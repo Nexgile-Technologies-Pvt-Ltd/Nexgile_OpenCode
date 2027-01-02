@@ -11,7 +11,7 @@ import type { AppFunction, FunctionParts, PrepareParts } from '../index.ts'
 import { changedIn, namedBy, nameFrom, objectOf } from './kinds.ts'
 import { kindToWrite } from './many.ts'
 import { sharedQuotes } from './offers.ts'
-import { type Asks, beside, CRM, HUBSPOT_MARK, listOf, namesOf, numberOf, readAll, type Row, searched, since, time, written } from './shared.ts'
+import { asItWasRead, type Asks, beside, CRM, HUBSPOT_MARK, listOf, namesOf, numberOf, readAll, type Row, searched, since, time, written } from './shared.ts'
 
 /** Our words, and the signs of HubSpot's search. A "*" stands for whatever follows. */
 const SIGNS = { same: 'EQ', other: 'NEQ', one_of: 'IN', none_of: 'NOT_IN', contains: 'CONTAINS_TOKEN', begins_with: 'CONTAINS_TOKEN', more: 'GT', less: 'LT', at_least: 'GTE', at_most: 'LTE', empty: 'NOT_HAS_PROPERTY', not_empty: 'HAS_PROPERTY' } as const
@@ -105,6 +105,7 @@ const change: AppFunction = async (parts) => {
   const record = numberOf(parts.input.record, 'record')
   const values = await wanted(parts, object, false)
   await lineIsOpen(parts, object, record)
+  await asItWasRead(parts, object, record)
   await parts.ask({ method: 'PATCH', path: `${CRM}/{object}/{record}`, body: { properties: '${input.values}' } }, { object, record, values })
   return { record }
 }

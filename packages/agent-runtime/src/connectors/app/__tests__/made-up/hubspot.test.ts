@@ -31,7 +31,7 @@ describe('the common list', () => {
     read: (state) => ['read-ticket', { ticket: fire(state) }],
     change: (state) => ['change-ticket', { ticket: fire(state), stage: '2', more: { contract_level: 'silver' } }],
     meddle: (apps) => apps.do('hubspot', 'change', { person: 'eddie', ticket: fire(apps.state('hubspot')), properties: { hs_ticket_priority: 'LOW' } }),
-    holdsVersion: false,
+    holdsVersion: true,
     answer: (state, text) => ['answer-customer', { ticket: fire(state), text }],
     note: { write: (state, text) => ['write-note-on-ticket', { ticket: fire(state), text }], all: (state) => state.notes.map((one: any) => one.hs_note_body) },
     sentOut: (state) => state.mails.map((one: any) => one.text),

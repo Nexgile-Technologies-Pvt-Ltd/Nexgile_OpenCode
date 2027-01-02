@@ -118,9 +118,12 @@ actions:
           takes: [301, 302, 303, 307, 308, 403, 404, 410]
   change-ticket:
     - input: { ticket: "35000035", status: solved, priority: low, tags: [hot, done], more: { cf_contract: Gold } }
+      version: "2027-03-30T10:04:03Z"
       before:
         - request: { method: GET, path: /ticket_fields }
           answer: *a1
+        - request: { method: GET, path: /tickets/35000035 }
+          answer: { id: 35000035, updated_at: "2027-03-30T10:04:03Z" }
       request: { method: PUT, path: /tickets/35000035, body: { status: 4, priority: 1, tags: [hot, done], custom_fields: { cf_contract: Gold } } }
       answer: { cc_emails: [], fwd_emails: [], reply_cc_emails: [], ticket_cc_emails: [], fr_escalated: false, spam: false, email_config_id: null, group_id: null, priority: 1, requester_id: 35000034, responder_id: null, source: 2, company_id: 320107846, status: 4, subject: Printer, association_type: null, support_email: null, to_emails: null, product_id: null, id: 35000035, type: Problem, due_by: "2027-04-02T10:00:01Z", fr_due_by: "2027-04-02T10:00:01Z", is_escalated: false, description: "It is hot &amp; loud.<br>Please &lt;help&gt;.", description_text: "It is hot & loud.\nPlease <help>.", custom_fields: { cf_nexgile_attempt: "${run.attempt}", cf_contract: Gold, cf_machine: null, cf_model: null, cf_serial: null, cf_printers: 2, cf_refund: null, cf_visit: null, cf_on_site: false, cf_history: null }, created_at: "2027-03-30T10:00:01Z", updated_at: "2027-03-30T10:04:03Z", tags: [hot, done] }
       output: {}
@@ -178,9 +181,12 @@ actions:
       output: { customer: "35000038", name: Vera Vogel, mail: vera@kunde.test, phone: "+49 30 0000009", mobile: null, jobTitle: Buyer, language: de, about: null, madeAt: "2027-03-30T10:04:01Z", changedAt: "2027-03-30T10:04:01Z", more: { salutation: Frau } }
   change-customer:
     - input: { customer: "35000038", phone: "+49 30 0000010", about: null, more: { customer_number: K-17 } }
+      version: "2027-03-30T10:04:01Z"
       before:
         - request: { method: GET, path: /contact_fields }
           answer: *a2
+        - request: { method: GET, path: /contacts/35000038 }
+          answer: { id: 35000038, updated_at: "2027-03-30T10:04:01Z" }
       request: { method: PUT, path: /contacts/35000038, body: { phone: "+49 30 0000010", custom_fields: { customer_number: K-17 } } }
       answer: { active: false, address: null, view_all_tickets: false, other_companies: [], other_emails: [], time_zone: Berlin, twitter_id: null, tags: [], id: 35000038, name: Vera Vogel, email: vera@kunde.test, phone: "+49 30 0000010", mobile: null, job_title: Buyer, company_id: null, language: de, description: null, custom_fields: { customer_number: K-17, salutation: Frau }, created_at: "2027-03-30T10:04:01Z", updated_at: "2027-03-30T10:04:01Z" }
       output: {}
@@ -235,9 +241,12 @@ actions:
       output: { company: "35000039", name: Vogel AG, domains: [vogel.test], about: null, note: null, industry: Printing, madeAt: "2027-03-30T10:04:01Z", changedAt: "2027-03-30T10:04:01Z", more: { region: "Süd", machines: 12 } }
   change-company:
     - input: { company: "35000039", note: Pays late, more: { machines: 13 } }
+      version: "2027-03-30T10:04:01Z"
       before:
         - request: { method: GET, path: /company_fields }
           answer: *a3
+        - request: { method: GET, path: /companies/35000039 }
+          answer: { id: 35000039, updated_at: "2027-03-30T10:04:01Z" }
       request: { method: PUT, path: /companies/35000039, body: { note: Pays late, custom_fields: { machines: 13 } } }
       answer: { id: 35000039, name: Vogel AG, domains: [vogel.test], description: null, note: Pays late, industry: Printing, custom_fields: { region: "Süd", machines: 13 }, health_score: null, account_tier: null, renewal_date: null, created_at: "2027-03-30T10:04:01Z", updated_at: "2027-03-30T10:04:01Z" }
       output: {}

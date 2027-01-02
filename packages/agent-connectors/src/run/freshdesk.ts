@@ -10,7 +10,7 @@
  * text and by being younger than the attempt, and when our account has written anything else there since then, nobody can say.
  */
 import { startOf } from '@nexgile/agent-spec/cut'
-import { BadInput } from '../calls/fill.ts'
+import { BadInput, ChangedThere } from '../calls/fill.ts'
 import type { Json, JsonObject } from '../json.ts'
 import { fieldNameOf } from '../names.ts'
 import { attemptAt, CLOCKS_MS, inAnswer, isNotThere, isSameText, isText, squeezed } from './common.ts'
@@ -150,15 +150,27 @@ function written(text: Json | undefined): string {
 
 const htmlOf = (input: JsonObject): string => htmlIn({ ...input, text: written(input.text) })
 
+/** Freshdesk takes no condition with a change. So one that rests on what was read asks right before it whether the record is still the one of then. Its clock knows seconds only. */
+async function asItWasRead(kind: Kind, { ask, run }: PrepareParts): Promise<void> {
+  if (!isText(run.version ?? undefined)) return
+  const { value } = await ask({ method: 'GET', path: PATHS[kind] })
+  if ((value as JsonObject).updated_at !== run.version) throw new ChangedThere('Somebody has changed this record in Freshdesk since it was read. Read it again.')
+}
+const change = (kind: Kind): Prepare => async (parts) => {
+  const changes = await changed(kind, parts)
+  await asItWasRead(kind, parts)
+  return { changes }
+}
+
 export const PREPARE: Readonly<Record<string, Prepare>> = {
   'find-tickets': findTickets, 'find-tickets-of-customer': ticketsOfCustomer, 'find-customers': customers, 'by-name': byName,
   'make-ticket': makeTicket,
   message: ({ input }) => ({ html: htmlOf(input) }),
-  'change-ticket': async (parts) => ({ changes: await changed('ticket', parts) }),
+  'change-ticket': change('ticket'),
   'make-customer': async (parts) => ({ changes: await changesOf('contact', parts, true) }),
-  'change-customer': async (parts) => ({ changes: await changed('contact', parts) }),
+  'change-customer': change('contact'),
   'make-company': async (parts) => ({ changes: await changesOf('company', parts, true) }),
-  'change-company': async (parts) => ({ changes: await changed('company', parts) }),
+  'change-company': change('company'),
 }
 
 // ── What is found again ───────────────────────────────────────────────────────────

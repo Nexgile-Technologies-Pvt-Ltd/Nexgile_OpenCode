@@ -120,7 +120,7 @@ class Stage {
  */
 const STILL_THE_ONE: Readonly<Record<string, { ask: readonly [name: string, value: string]; says(path: string): Json }>> = {
   dynamics: { ask: ['$select', '_masterid_value'], says: () => ({ _masterid_value: null }) },
-  hubspot: { ask: ['properties', 'hs_object_id'], says: (path) => ({ id: path.slice(path.lastIndexOf('/') + 1) }) },
+  hubspot: { ask: ['properties', 'hs_object_id'], says: (path) => ({ id: path.slice(path.lastIndexOf('/') + 1), updatedAt: RUN.version }) },
 }
 
 /** What a system says beside the way to the next page: whether there is one. */

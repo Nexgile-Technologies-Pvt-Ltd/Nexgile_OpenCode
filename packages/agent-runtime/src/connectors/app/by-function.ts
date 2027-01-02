@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto'
 import { type AppFile, type AppFunction, type AskedAnswer, type AskHow, BadInput, ChangedThere, type FunctionParts, InUse, KeptClosed, NotAllowed, NotDone, NotInAnswer, NotReady, NotYet, type PrepareParts, StillAtWork, TookLonger } from '@nexgile/agent-connectors/run'
 import type { ActionDescription, AppRequest } from '@nexgile/agent-connectors/schema'
 import { mediaTypeOf } from '@nexgile/agent-spec/schema'
-import { type CameAlong, IN_USE, type Json, type JsonObject, placeOfFile, STILL_AT_WORK, TOO_MANY_CALLS, type ToolCall, type Turn } from '../../contracts/index.ts'
+import { type CallMemory, type CameAlong, IN_USE, type Json, type JsonObject, placeOfFile, STILL_AT_WORK, TOO_MANY_CALLS, type ToolCall, type Turn } from '../../contracts/index.ts'
 import { isAway } from '../../store/index.ts'
 import { isTime, paused } from '../deadline.ts'
 import { CallFailure, SETTINGS_AWAY, VERSION_CHANGED } from '../failure.ts'
@@ -50,7 +50,34 @@ export interface FunctionCall extends Omit<PrepareParts, 'ask'> {
   signal: AbortSignal
   /** How a function waits between two looks. A test waits shorter. */
   pause?: typeof paused
+  /** The turn with the record that the change is about, which ends after this function. */
+  held?: Turn | null
 }
+
+export const TOOK_TOO_LONG = 'This took so long that another change of the same thing may have begun. Nothing more was asked of the system.'
+/** Our turn with something, before anything was changed. Null: nobody here keeps turns. */
+export async function turnWith(memory: CallMemory | undefined, name: string, signal: AbortSignal): Promise<Turn | null> {
+  if (memory?.turn === undefined) return null
+  const turn = await memory.turn({ name, isOfAccount: false }, signal).catch((error: unknown) => {
+    throw new CallFailure('not_sent', isAway(error) ? SETTINGS_AWAY : 'not_written', NOT_SEEN)
+  })
+  if (turn === null) throw new CallFailure('not_sent', TOO_MANY_CALLS, STILL_WORKS, true)
+  return turn
+}
+/** What is done while our turn lasts. When nobody knows whether something is still on its way, the others wait until the turn is over by itself. */
+export async function inTurn<T>(turn: Turn | null, work: () => Promise<T>): Promise<T> {
+  let isOpen = false
+  try {
+    return await work()
+  } catch (error) {
+    isOpen = !(error instanceof CallFailure) || error.kind === 'not_known'
+    throw error
+  } finally {
+    await turn?.end(!isOpen)
+  }
+}
+const NOT_SEEN = 'Whether another change of the same thing is at work could not be seen, so nothing more was asked of the system.'
+const STILL_WORKS = 'Another change of the same thing is still at work. Try it again in a moment.'
 
 /** The file of the case behind a number in the input. */
 export function appFileOf(files: ToolCall['files'], id: Json | undefined, signal: AbortSignal, bad: (message: string) => CallFailure): AppFile {
@@ -76,7 +103,7 @@ const MOST_BEFORE = 2_000_000
 /** A mistake in a function of the catalogue. */
 export class WrongFunction extends Error {}
 
-export async function byFunction({ kind, what, named, action, limit, call: { files, memory }, ask, signal, pause = paused, ...parts }: FunctionCall): Promise<Omit<Answered, 'status' | 'file'> & { files: CameAlong[] }> {
+export async function byFunction({ kind, what, named, action, limit, call: { files, memory }, ask, signal, pause = paused, held, ...parts }: FunctionCall): Promise<Omit<Answered, 'status' | 'file'> & { files: CameAlong[] }> {
   let last: Answered | null = null
   let isChanged = false
   /** Whether something was changed before the last request. */
@@ -100,9 +127,9 @@ export async function byFunction({ kind, what, named, action, limit, call: { fil
   }
   const ours = async <T>(asked: Promise<T | null>): Promise<T> => {
     const got = await asked.catch((error: unknown) => {
-      throw notWritten(error, 'Whether another change of the same thing is at work could not be seen, so nothing more was asked of the system.')
+      throw notWritten(error, NOT_SEEN)
     })
-    if (got === null) throw new CallFailure(isChanged ? 'not_known' : 'not_sent', TOO_MANY_CALLS, 'Another change of the same thing is still at work. Try it again in a moment.', true)
+    if (got === null) throw new CallFailure(isChanged ? 'not_known' : 'not_sent', TOO_MANY_CALLS, STILL_WORKS, true)
     return got
   }
   try {
@@ -117,7 +144,7 @@ export async function byFunction({ kind, what, named, action, limit, call: { fil
         const changes = kind === 'write' && !isRead && how.prepares !== true
         const prepares = kind === 'write' && !isRead && how.prepares === true && how.mayRepeat !== true
         wasChanged = isChanged
-        if (changes && turns.some((turn) => !turn.isOurs())) throw notSent(TOO_MANY_CALLS)('This took so long that another change of the same thing may have begun. Nothing more was asked of the system.')
+        if (changes && [...(held ? [held] : []), ...turns].some((turn) => !turn.isOurs())) throw notSent(TOO_MANY_CALLS)(TOOK_TOO_LONG)
         try {
           last = await ask(request, values, how, isRead || kind === 'read')
           hasPrepared ||= prepares

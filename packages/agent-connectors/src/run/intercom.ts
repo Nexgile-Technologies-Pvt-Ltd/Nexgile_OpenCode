@@ -10,7 +10,7 @@
  * minutes: until then "not found" is no answer.
  */
 import { startOf } from '@nexgile/agent-spec/cut'
-import { BadInput } from '../calls/fill.ts'
+import { BadInput, ChangedThere } from '../calls/fill.ts'
 import { asText } from '../calls/html.ts'
 import type { Json, JsonObject } from '../json.ts'
 import { fieldNameOf } from '../names.ts'
@@ -245,15 +245,32 @@ async function changedTicket(parts: PrepareParts): Promise<JsonObject> {
   return changes
 }
 
+/** Intercom takes no condition with a change. So one that rests on what was read asks right before it whether the record is still the one of then. Its clock knows seconds only. */
+async function asItWasRead(path: string, { ask, run }: PrepareParts): Promise<void> {
+  if (!isText(run.version ?? undefined)) return
+  const { value } = await ask({ method: 'GET', path })
+  if (String((value as JsonObject).updated_at) !== run.version) throw new ChangedThere('Somebody has changed this record in Intercom since it was read. Read it again.')
+}
+const change = (kind: Kind): Prepare => async (parts) => {
+  const changes = await changed(kind, parts)
+  await asItWasRead(RECORDS[kind], parts)
+  return { changes }
+}
+const changeTicket: Prepare = async (parts) => {
+  const changes = { ...(await changedTicket(parts)), admin_id: Number(await adminOf(parts)) }
+  await asItWasRead('/tickets/{ticket}', parts)
+  return { changes }
+}
+
 export const PREPARE: Readonly<Record<string, Prepare>> = {
   'find-conversations': findConversations, 'find-tickets': findTickets, 'find-customers': findCustomers, 'find-companies': findCompanies, made: news('created_at'), changed: news('updated_at'),
   'by-admin': byAdmin, assigned,
-  'make-ticket': makeTicket, 'change-ticket': async (parts) => ({ changes: { ...(await changedTicket(parts)), admin_id: Number(await adminOf(parts)) } }),
-  'change-conversation': async (parts) => ({ changes: await changed('conversation', parts) }),
+  'make-ticket': makeTicket, 'change-ticket': changeTicket,
+  'change-conversation': change('conversation'),
   // somebody who is known, and not a visitor without a name
   'make-customer': async (parts) => ({ values: { role: 'user', ...usual('contact', parts.input), ...attributesOf(await ownFields('contact', parts, true)) } }),
-  'change-customer': async (parts) => ({ changes: await changed('contact', parts) }),
-  'make-company': makeCompany, 'change-company': async (parts) => ({ changes: await changed('company', parts) }),
+  'change-customer': change('contact'),
+  'make-company': makeCompany, 'change-company': change('company'),
 }
 
 // ── Messages ───────────────────────────────────────────────────────────────────

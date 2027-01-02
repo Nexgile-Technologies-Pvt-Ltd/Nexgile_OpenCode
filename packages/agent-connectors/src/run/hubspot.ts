@@ -30,7 +30,7 @@ import * as setup from './hubspot/setup.ts'
 import * as starts from './hubspot/starts.ts'
 import { KINDS } from './hubspot/kinds.ts'
 import { type Attachment, filed, load } from './hubspot/talk-files.ts'
-import { askedFor, CRM, HUBSPOT_MARK, is, type Kind, link, namesOf, numberOf, since, time, usualOf, withOwn, written } from './hubspot/shared.ts'
+import { asItWasRead, askedFor, CRM, HUBSPOT_MARK, is, type Kind, link, namesOf, numberOf, since, time, usualOf, withOwn, written } from './hubspot/shared.ts'
 import { htmlIn, isOurs, wordsIn } from './texts/letter.ts'
 import { apartBy, saidApart, wholeGiven } from './texts/mail.ts'
 import { filesOf, listedOf, picturesOf } from './ticket-files.ts'
@@ -242,7 +242,11 @@ export const PREPARE: Readonly<Record<string, Prepare>> = {
   ...each('find-', question, ({ many }) => many),
   ...each('read-', (kind): Prepare => async (parts) => ({ names: (await names(kind, parts)).join(',') })),
   ...each('make-', made),
-  ...each('change-', (kind): Prepare => async (parts) => ({ properties: await changes(kind, parts) })),
+  ...each('change-', (kind): Prepare => async (parts) => {
+    const values = await changes(kind, parts)
+    await asItWasRead(parts, kind.many, numberOf(parts.input[kind.one], kind.one))
+    return { properties: values }
+  }),
   ...each('note-on-', note),
   ...Object.fromEntries(KINDS.flatMap((kind) => [[`${kind.one}-made`, news(kind, false)], [`${kind.one}-changed`, news(kind, true)]])),
   ...offers.PREPARE,

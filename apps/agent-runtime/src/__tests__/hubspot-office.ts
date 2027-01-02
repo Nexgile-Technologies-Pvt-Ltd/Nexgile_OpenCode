@@ -25,7 +25,7 @@ export const workflow = (id: string, title: string, key: string, fields: Record<
   id, title, time_zone: 'Europe/Berlin', case: { key }, triggers: [{ id: 'by-hand', kind: 'manual' }], input: { type: 'object', properties: fields, required: Object.keys(fields) }, steps, deadline: '1d', ...more,
 })]
 export const hubFiles = (...own: Array<[path: string, text: string]>): Record<string, string> => filesOfOffice({ hubspot: { kind: 'app', app: 'hubspot', title: 'HubSpot', access: 'itself' } },
-  ...['deal', 'product', 'quote', 'call', 'contact', 'email'].map((id) => object(id, id[0]!.toUpperCase() + id.slice(1))), ...own)
+  ...['deal', 'product', 'quote', 'call', 'contact', 'email', 'ticket'].map((id) => object(id, id[0]!.toUpperCase() + id.slice(1))), ...own)
 
 /** One contact with new values for some fields, as `change-many` takes it. */
 export const CHANGED = { type: 'array', minItems: 1, maxItems: 1_000, items: { type: 'object', properties: { record: NUMBER, values: { type: 'array', maxItems: 5, items: { type: 'object', properties: { field: NAME, value: NAME }, required: ['field', 'value'] } } }, required: ['record', 'values'] } }

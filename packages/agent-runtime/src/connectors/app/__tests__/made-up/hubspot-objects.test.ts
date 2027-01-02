@@ -238,3 +238,98 @@ describe('what starts a run', () => {
     expect(await look()).toEqual([])
   })
 })
+
+describe('two people change the same record at the same moment', () => {
+  const [EMAIL, CAMPAIGN] = ['60000000001', 'f0e1d2c3-b4a5-4968-8776-5a4b3c2d1e0f']
+  const quote = async (): Promise<string> => (await world.done('make-quote-for-deal', { deal: deal(), title: 'Angebot', expiresOn: '2027-05-01', lines: [{ name: 'Ware', price: '10', quantity: '1' }] })).quote
+  /** What is read, what the one who was faster writes, and what the second one writes. */
+  const RECORDS: Record<string, () => Promise<[one: JsonObject, theirs: JsonObject, ours: JsonObject]>> = {
+    contact: async () => [{ contact: kim() }, { phone: '+49 30 1' }, { phone: '+49 30 2' }],
+    company: async () => [{ company: String(listed('companies')[0]!.id) }, { city: 'Kiel' }, { city: 'Köln' }],
+    deal: async () => [{ deal: deal() }, { amount: '900.00' }, { amount: '100.00' }],
+    ticket: async () => [{ ticket: String(listed('tickets')[0]!.id) }, { stage: '2' }, { stage: '3' }],
+    product: async () => [{ product: '70000000001' }, { price: '210.00' }, { price: '190.00' }],
+    'line-item': async () => [{ lineItem: (await world.done('make-line-item', { deal: deal(), name: 'Papier', price: '4', quantity: '1' })).lineItem }, { quantity: '5' }, { quantity: '7' }],
+    quote: async () => [{ quote: await quote() }, { title: 'Angebot, neu' }, { title: 'Angebot für Kim' }],
+    campaign: async () => [{ campaign: CAMPAIGN }, { notes: 'Wartet auf Preise' }, { notes: 'Geht los' }],
+    'marketing-email': async () => [{ email: EMAIL }, { subject: 'Neue Preise' }, { subject: 'Alte Preise' }],
+    event: async () => [{ kind: 'task', event: (await world.done('make-task', { contact: kim(), title: 'Anrufen' })).event }, { title: 'Kim anrufen' }, { title: 'Nicht anrufen' }],
+    object: async () => [{ object: OWN, record: MACHINE }, { more: { running_hours: 1300 } }, { more: { running_hours: 1400 } }],
+  }
+  test.each(Object.keys(RECORDS))('the second change of a %s is told, and overwrites nothing', async (kind) => {
+    const [one, theirs, ours] = await RECORDS[kind]!()
+    world.later(1_000)
+    const before = await world.answered(`read-${kind}`, one)
+    expect(before.version).toBeString()
+    world.later(1)
+    // the first one has read the same, and is a thousandth of a second earlier
+    await world.good(`change-${kind}`, { ...one, ...theirs }, { expectVersion: before.version! })
+    await world.notDone(`change-${kind}`, { ...one, ...ours }, 'Somebody has changed this record in HubSpot since it was read. Read it again.', 'version_changed', { expectVersion: before.version! })
+    const now = await world.answered(`read-${kind}`, one)
+    expect(now.version).not.toBe(before.version)
+    world.later(1_000)
+    await world.good(`change-${kind}`, { ...one, ...ours }, { expectVersion: now.version! })
+  })
+  /** One after the other for each name, as the ledger does it. `seen`: who had which turn, and how it ended. */
+  function turns({ isOurs = true, seen = [] as string[] } = {}) {
+    const last = new Map<string, Promise<unknown>>()
+    return {
+      seen,
+      of: async ({ name }: { name: string }) => {
+        const before = last.get(name)
+        let end = (): void => {}
+        last.set(name, new Promise<void>((resolve) => { end = resolve }))
+        await before
+        seen.push(name)
+        return { isOurs: () => isOurs, end: async (isSettled: boolean) => { seen.push(isSettled ? 'over' : 'nobody knows'); end() } }
+      },
+    }
+  }
+  const memory = (turn: unknown) => ({ memory: { known: null, write: async () => {}, turn } as unknown as JsonObject })
+  test.each([['contact', () => ({ contact: kim() }), (n: number) => ({ jobTitle: `Number ${n}` })], ['object', () => ({ object: OWN, record: MACHINE }), (n: number) => ({ more: { running_hours: 2_000 + n } })]] as const)(
+    'six of our own change a %s in the same moment: one does it, and the others are told', async (kind, one, change) => {
+      const { version } = await world.answered(`read-${kind}`, one())
+      const { of, seen } = turns()
+      let sent = 0
+      // the clock goes on with each request, as in real life
+      world.onTheWay(([method], send) => { world.later(1); if (method === 'PATCH') sent++; return send() })
+      const all = await Promise.all([1, 2, 3, 4, 5, 6].map((n) => world.write(`change-${kind}`, { ...one(), ...change(n) }, { expectVersion: version!, ...memory(of) })))
+      expect(all.map((outcome: any) => outcome.code ?? outcome.kind).sort()).toEqual(['done', ...Array(5).fill('version_changed')])
+      expect(sent).toBe(1)
+      const name = `HubSpot record ${kind === 'contact' ? `contact/"${kim()}"` : `"${OWN}"/"${MACHINE}"`}`
+      expect(seen).toEqual(Array(6).fill([name, 'over']).flat())
+      // who has read nothing waits for nobody
+      await world.good(`change-${kind}`, { ...one(), ...change(7) }, memory(of))
+      expect(seen).toHaveLength(12)
+    })
+  test('a change whose answer is lost holds the others off, one whose turn was lost is not sent, and while others have it all the time the case tries again', async () => {
+    const { version } = await world.answered('read-contact', { contact: kim() })
+    const of = (more: JsonObject) => ({ expectVersion: version!, ...more })
+    const mine = turns()
+    await world.lost('change-contact', { contact: kim(), phone: '+49 30 5' }, { method: 'PATCH' }, of(memory(mine.of)))
+    expect(mine.seen).toEqual([`HubSpot record contact/"${kim()}"`, 'nobody knows'])
+    const before = listed('contacts').find(({ id }) => String(id) === kim())
+    const { version: now } = await world.answered('read-contact', { contact: kim() })
+    for (const [turn, words] of [[turns({ isOurs: false }).of, 'This took so long that'], [async () => null, 'is still at work. Try it again in a moment.'], [async () => { throw new Error('no answer') }, 'could not be seen, so nothing more was asked']] as const) {
+      const outcome = await world.write('change-contact', { contact: kim(), phone: '+49 30 6' }, { expectVersion: now!, ...memory(turn) })
+      expect(outcome).toMatchObject({ kind: 'not_sent', message: expect.stringContaining(words) })
+    }
+    expect(listed('contacts').find(({ id }) => String(id) === kim())).toEqual(before!)
+  })
+  test('a change that rests on no read asks nothing more, and is made', async () => {
+    const asked: string[] = []
+    world.onTheWay(([method, { pathname, search }], send) => { asked.push(`${method} ${pathname.split('/').at(-1)}${search}`); return send() })
+    await world.good('change-contact', { contact: kim(), phone: '+49 30 3' })
+    await world.good('change-campaign', { campaign: CAMPAIGN, notes: 'x' })
+    expect(asked.filter((one) => one.startsWith('GET') && one.includes(CAMPAIGN))).toEqual([])
+    // whether the contact was joined with another one is asked in any case
+    expect(asked.filter((one) => one.startsWith('GET') && one.includes(kim()))).toEqual([`GET ${kim()}?properties=hs_object_id`])
+  })
+  test('a record that became another one in the meantime is named, also when the change carries a version', async () => {
+    const [gone, left] = [otto(), kim()]
+    await does('merge', { contact: 'otto@northwind.test', into: 'kim@kunde.test' })
+    world.later(1_000)
+    const { version } = await world.answered('read-contact', { contact: gone })
+    await world.notDone('change-contact', { contact: gone, phone: '+49 30 4' }, `was merged into "${left}"`, 'merged_into', { expectVersion: version! })
+  })
+})

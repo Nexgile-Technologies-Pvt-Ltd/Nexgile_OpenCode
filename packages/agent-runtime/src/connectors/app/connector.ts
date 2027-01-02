@@ -18,7 +18,7 @@ import { ownIn, withOwn } from '@nexgile/agent-spec/apps'
 import { startOf as textStart } from '@nexgile/agent-spec/cut'
 import { AppActionCallSchema, AppReadCallSchema, type DataSchema, durationMs, IdSchema, KeySentAsSchema, type ObjectData, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { Turns } from '../../clock/index.ts'
-import { type AnsweredSince, type AppEntry, type AppointmentTimes, type AskedForStart, type AskForStart, type CameAlong, type CameBackThen, type ConnectionTest, DAY_USED_UP, type DoneThere, type FoundWrite, isBusy, type Json, type JsonObject, type LeavesRecord, type OwnWrite, type ShownBefore, type TestAsked, type ToolCall, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
+import { type AnsweredSince, type AppEntry, type AppointmentTimes, type AskedForStart, type AskForStart, type CameAlong, type CameBackThen, type ConnectionTest, DAY_USED_UP, type DoneThere, type FoundWrite, isBusy, type Json, type JsonObject, type LeavesRecord, type OwnWrite, type ShownBefore, type TestAsked, TOO_MANY_CALLS, type ToolCall, type ToolConnector, type ToolOutcome, type Turn } from '../../contracts/index.ts'
 import { filePlaces } from '../../files/in-input.ts'
 import { USUAL_MOST_OF_AN_AREA } from '../../files/rules.ts'
 import { lengthOf } from '../../interpreter/index.ts'
@@ -39,7 +39,7 @@ import { asRefusal, entriesIn, entryIn, meantBy, outputFrom, personalIn, type Re
 import { bodyOf, type FilesOfCall } from './body.ts'
 import { boundProblem, mayLieWithin } from './bounds.ts'
 import { beforeChangeOf, type Gone, isOther, mayBeMerged, MOST_MERGED, type Named, namedIn, notedMerged, refusedMerged, shownMerged, withLeft } from './merged.ts'
-import { answerFor, type Answered, appFileOf, beforeChange, byFunction, NoRightHelps, otherAnswer, refusedBefore, saidByQuestion, WrongFunction, nameOfCame, typeOfCame } from './by-function.ts'
+import { answerFor, type Answered, appFileOf, beforeChange, byFunction, inTurn, NoRightHelps, otherAnswer, refusedBefore, saidByQuestion, TOOK_TOO_LONG, turnWith, WrongFunction, nameOfCame, typeOfCame } from './by-function.ts'
 import { LEAST_OWN_BYTES, MARK_OF_SECRET } from './events.ts'
 import { CompanyFields } from './fields.ts'
 import { choiceProblem, entryFor, isWanted, startOf } from './happened.ts'
@@ -535,7 +535,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
   }
 
   /** What the description has a function for. */
-  async function doneByFunction({ system, app, action }: OfFunction, call: Asker & Pick<ToolCall, 'files' | 'memory' | 'takeFile' | 'mostOfAFile'>, given: Given, own: ObjectData['properties'], kind: 'read' | 'write', hasKey: boolean, limit: number, more: Pick<FunctionParts, 'told' | 'agreed' | 'isAgreed' | 'remembered' | 'aiWords' | 'below'> = {}): ReturnType<typeof byFunction> {
+  async function doneByFunction({ system, app, action }: OfFunction, call: Asker & Pick<ToolCall, 'files' | 'memory' | 'takeFile' | 'mostOfAFile'>, given: Given, own: ObjectData['properties'], kind: 'read' | 'write', hasKey: boolean, limit: number, more: Pick<FunctionParts, 'told' | 'agreed' | 'isAgreed' | 'remembered' | 'aiWords' | 'below'> & { held?: Turn | null } = {}): ReturnType<typeof byFunction> {
     const named = Object.hasOwn(functions, app.id) && Object.hasOwn(functions[app.id]!, action.code!) ? functions[app.id]![action.code!]! : null
     if (!named) throw new CallFailure('not_sent', 'no_action', `This version of the Runtime has no function "${action.code}" for ${app.name}.`)
     const notes = new Set<string>()
@@ -594,7 +594,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
       const named = namedIn(app, action, input)
       const below = kind === 'write' && action.below !== undefined ? call.below : undefined
       if (kind === 'write' && app.merged?.stays) {
-        const other = await leftOf(work, call, beforeChangeOf(named, action, call.expectVersion !== null)).catch((error: unknown) => { throw beforeChange(error) })
+        const other = await leftOf(work, call, beforeChangeOf(named, action, call.expectVersion !== null && action.holds_version !== true)).catch((error: unknown) => { throw beforeChange(error) })
         if (other) throw refusedMerged(other, app.name)
       }
       /** The system says no to a number. That can be why, and it says so nowhere else. */
@@ -609,30 +609,36 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         const { own, reading, shape } = how
         const early = new Set<string>()
         for (const one of gone) early.add(notedMerged(one, app.name))
-        const given = await preparedFor(system, call, action.prepare, { input, run: values }, own, kind, early)
-        if (isList(action)) {
-          const most = ('limit' in operation && operation.limit) || PACKAGE_LIMITS.readRows
-          const { entries, at, notes, more, files, fields } = action.code === undefined ? { ...(await listed(system, { ...reading, request: action.request, answer: action.answer }, given, most)), files: [], fields: null } : await listedByFunction(work, call, given, how, most)
-          // what belonged to the other one belongs to the one that is left now, and the system only says that there is nothing
-          if (kind === 'read' && entries.length === 0) goOn(await leftOf(work, call, named))
-          const whole = await withOwnFields(system, call, action, input, own, entries, fields)
-          const { output, notes: ofNumbers } = outputFrom(shape, whole.entries, system.name)
-          return { kind: 'done', output, at: at.toISOString(), version: null, more, notes: [...early, ...notes, ...whole.notes, ...ofNumbers], ...leavesOf(system, action), ...personalIn(action), ...(files.length > 0 && { files }) }
-        }
-        // nobody was asked, so nobody has said what it is: it is made here in the same way
-        const agreed = kind === 'write' && action.shows !== undefined && action.code !== undefined ? (call.agreed ?? (await shownBy(system, call, action.shows, given, own, 'write', early).catch((error: unknown) => { throw beforeChange(error) }))) : undefined
-        const { value, headers, at, notes, files } = action.code === undefined ? { ...(await asked(system, action.request!, given, action.answer, { isRead: kind === 'read', hasKey, files: call.files })), files: [] } : await doneByFunction(work, call, given, own, kind, hasKey, 1, { ...(agreed && { agreed, ...(call.agreed !== undefined && { isAgreed: true }) }), ...(call.aiWords && { aiWords: true }), ...(below !== undefined && { below }) })
-        if (kind === 'read') goOn(shownMerged(app, action, input, value))
-        const said = { kind: 'done', at: at.toISOString(), version: versionIn(value, action.answer ?? {}, headers, values), more: false, ...leavesOf(system, action), ...personalIn(action), ...(files.length > 0 && { files }) } as const
-        // the system has said yes, and nothing about what it made
-        const withThings = (answer: Json | undefined) => {
-          const things = kind === 'write' ? thingsDone(app, operation.action, input, answer) : []
-          return things.length > 0 && { things }
-        }
-        if (kind === 'write' && value === undefined && needsAnswer(action.output)) return { ...said, output: null, notes: [...early, ...notes], ...withThings(undefined) }
-        const whole = await withOwnFields(system, call, action, input, own, [entryIn(value, action.answer ?? {}, reading, values)])
-        const { output, notes: ofNumbers } = outputFrom(shape, whole.entries[0]!, system.name)
-        return { ...said, output, notes: [...early, ...notes, ...whole.notes, ...ofNumbers], ...withThings(whole.entries[0]) }
+        // a function looks at the version and then changes the record. Another change of ours would fit in between, so each has its turn and sees what the one before has done
+        const record = kind === 'write' && action.holds_version && call.expectVersion !== null ? recordOf(action, input) : null
+        const held = record === null ? null : await turnWith(call.memory, `${app.name} record ${record}`, system.signal)
+        return inTurn(held, async (): Promise<ToolOutcome> => {
+          const given = await preparedFor(system, call, action.prepare, { input, run: values }, own, kind, early)
+          if (action.code === undefined && held?.isOurs() === false) throw new CallFailure('not_sent', TOO_MANY_CALLS, TOOK_TOO_LONG)
+          if (isList(action)) {
+            const most = ('limit' in operation && operation.limit) || PACKAGE_LIMITS.readRows
+            const { entries, at, notes, more, files, fields } = action.code === undefined ? { ...(await listed(system, { ...reading, request: action.request, answer: action.answer }, given, most)), files: [], fields: null } : await listedByFunction(work, call, given, how, most)
+            // what belonged to the other one belongs to the one that is left now, and the system only says that there is nothing
+            if (kind === 'read' && entries.length === 0) goOn(await leftOf(work, call, named))
+            const whole = await withOwnFields(system, call, action, input, own, entries, fields)
+            const { output, notes: ofNumbers } = outputFrom(shape, whole.entries, system.name)
+            return { kind: 'done', output, at: at.toISOString(), version: null, more, notes: [...early, ...notes, ...whole.notes, ...ofNumbers], ...leavesOf(system, action), ...personalIn(action), ...(files.length > 0 && { files }) }
+          }
+          // nobody was asked, so nobody has said what it is: it is made here in the same way
+          const agreed = kind === 'write' && action.shows !== undefined && action.code !== undefined ? (call.agreed ?? (await shownBy(system, call, action.shows, given, own, 'write', early).catch((error: unknown) => { throw beforeChange(error) }))) : undefined
+          const { value, headers, at, notes, files } = action.code === undefined ? { ...(await asked(system, action.request!, given, action.answer, { isRead: kind === 'read', hasKey, files: call.files })), files: [] } : await doneByFunction(work, call, given, own, kind, hasKey, 1, { ...(agreed && { agreed, ...(call.agreed !== undefined && { isAgreed: true }) }), ...(call.aiWords && { aiWords: true }), ...(below !== undefined && { below }), held })
+          if (kind === 'read') goOn(shownMerged(app, action, input, value))
+          const said = { kind: 'done', at: at.toISOString(), version: versionIn(value, action.answer ?? {}, headers, values), more: false, ...leavesOf(system, action), ...personalIn(action), ...(files.length > 0 && { files }) } as const
+          // the system has said yes, and nothing about what it made
+          const withThings = (answer: Json | undefined) => {
+            const things = kind === 'write' ? thingsDone(app, operation.action, input, answer) : []
+            return things.length > 0 && { things }
+          }
+          if (kind === 'write' && value === undefined && needsAnswer(action.output)) return { ...said, output: null, notes: [...early, ...notes], ...withThings(undefined) }
+          const whole = await withOwnFields(system, call, action, input, own, [entryIn(value, action.answer ?? {}, reading, values)])
+          const { output, notes: ofNumbers } = outputFrom(shape, whole.entries[0]!, system.name)
+          return { ...said, output, notes: [...early, ...notes, ...whole.notes, ...ofNumbers], ...withThings(whole.entries[0]) }
+        })
       }).catch(orMerged)
     }, signal))
     let outcome = await once()

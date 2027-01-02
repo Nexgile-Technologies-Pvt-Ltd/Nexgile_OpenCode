@@ -27,7 +27,7 @@ describe('the common list', () => {
     read: (state) => ['read-ticket', { ticket: fire(state) }],
     change: (state) => ['change-ticket', { ticket: fire(state), status: 'pending', more: { cf_contract: 'Silver' } }],
     meddle: (apps) => apps.do('freshdesk', 'change', { person: 'eddie', ticket: fire(apps.state('freshdesk')), priority: 1 }),
-    holdsVersion: false,
+    holdsVersion: true,
     answer: (state, text) => ['answer-customer', { ticket: fire(state), text }],
     note: { write: (state, text) => ['write-note', { ticket: fire(state), text }], all: (state) => state.tickets.flatMap((one: any) => one.messages.filter((message: any) => !message.isPublic).map((message: any) => message.text)) },
     sentOut: (state) => state.mails.map((one: any) => one.text),

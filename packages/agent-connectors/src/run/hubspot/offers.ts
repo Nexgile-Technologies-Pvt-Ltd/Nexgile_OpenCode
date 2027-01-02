@@ -19,7 +19,7 @@ import type { AppFunction, FunctionParts, Prepare, PrepareParts } from '../index
 import { amountFrom, compared, quantityFrom, quantityOf } from '../money.ts'
 import type { Show, ShownPart } from '../shown.ts'
 import { nameFrom } from './kinds.ts'
-import { type Asks, beside, CRM, currencyHere, HUBSPOT_MARK, inParts, is, type Kind, link, listOf, MOST_FOUND, namesOf, numberOf, numbersOf, once, readAll, type Row, said, searched, since, textOr, time, usualOf, withOwn, written } from './shared.ts'
+import { asItWasRead, type Asks, beside, CRM, currencyHere, HUBSPOT_MARK, inParts, is, type Kind, link, listOf, MOST_FOUND, namesOf, numberOf, numbersOf, once, readAll, type Row, said, searched, since, textOr, time, usualOf, withOwn, written } from './shared.ts'
 import { type Line, percentOf, priceOf, type Sum, sumOf, sumsOf } from './sums.ts'
 
 const PRODUCT: Kind = {
@@ -347,6 +347,7 @@ const changeQuote: Prepare = async (parts) => {
   const values = await quoteValues(parts)
   if (Object.keys(values).length === 0) throw new BadInput('Say what to change: the input has nothing beside the number of the quote.')
   await isOpenStill(parts, id)
+  await asItWasRead(parts, QUOTE.many, id)
   return { properties: values }
 }
 
@@ -447,9 +448,13 @@ const isThere = async (parts: Asks, kind: Kind, id: string): Promise<string> => 
 
 export const PREPARE: Readonly<Record<string, Prepare>> = {
   'make-product': async (parts) => ({ properties: { ...(await valuesOf(PRODUCT, parts, true)), [HUBSPOT_MARK]: parts.run.attempt! } }),
-  'change-product': async (parts) => ({ properties: await changesOf(PRODUCT, parts) }),
+  'change-product': async (parts) => {
+    const values = await changesOf(PRODUCT, parts)
+    await asItWasRead(parts, PRODUCT.many, numberOf(parts.input.product, 'product'))
+    return { properties: values }
+  },
   'make-line-item': makeLine,
-  'change-line-item': async (parts) => { const lineItem = await lineStillOpen(parts); await checkRates(parts, [parts.input.taxRate]); return { lineItem, properties: await changesOf(LINE, parts) } },
+  'change-line-item': async (parts) => { const lineItem = await lineStillOpen(parts); await checkRates(parts, [parts.input.taxRate]); const properties = await changesOf(LINE, parts); await asItWasRead(parts, LINE.many, lineItem); return { lineItem, properties } },
   'change-quote': changeQuote,
 }
 const archive = (kind: Kind, id: string, mayGo: (parts: FunctionParts, number: string) => Promise<unknown> = async () => undefined): AppFunction => async (parts) => {

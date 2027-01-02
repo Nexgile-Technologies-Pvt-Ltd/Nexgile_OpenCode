@@ -203,7 +203,7 @@ actions:
     prepare: read-contact
     own_fields: *contact_own
     request: { method: GET, path: "/crm/objects/2026-09/contacts/{contact}", query: { properties: "${made.names}", associations: "companies" } }
-    answer: { fields: *from_contact }
+    answer: { version: updatedAt, fields: *from_contact }
 
   make-contact:
     version: "1"
@@ -254,6 +254,7 @@ actions:
     repeat: look
     right: [crm.objects.contacts.write, crm.objects.contacts.read]
     record: "contact/{contact}"
+    holds_version: true
     input:
       type: object
       properties:
@@ -423,7 +424,7 @@ actions:
     prepare: read-company
     own_fields: *company_own
     request: { method: GET, path: "/crm/objects/2026-09/companies/{company}", query: { properties: "${made.names}" } }
-    answer: { fields: *from_company }
+    answer: { version: updatedAt, fields: *from_company }
 
   make-company:
     version: "1"
@@ -474,6 +475,7 @@ actions:
     repeat: look
     right: [crm.objects.companies.write, crm.objects.companies.read]
     record: "company/{company}"
+    holds_version: true
     input:
       type: object
       properties:
@@ -637,7 +639,7 @@ actions:
     prepare: read-deal
     own_fields: *deal_own
     request: { method: GET, path: "/crm/objects/2026-09/deals/{deal}", query: { properties: "${made.names}", associations: "contacts,companies" } }
-    answer: { fields: *from_deal }
+    answer: { version: updatedAt, fields: *from_deal }
 
   make-deal:
     version: "1"
@@ -690,6 +692,7 @@ actions:
     repeat: look
     right: [crm.objects.deals.write, crm.objects.deals.read]
     record: "deal/{deal}"
+    holds_version: true
     input:
       type: object
       properties:
@@ -852,7 +855,7 @@ actions:
     prepare: read-ticket
     own_fields: *ticket_own
     request: { method: GET, path: "/crm/objects/2026-09/tickets/{ticket}", query: { properties: "${made.names}", associations: "contacts,companies" } }
-    answer: { fields: *from_ticket }
+    answer: { version: updatedAt, fields: *from_ticket }
 
   make-ticket:
     version: "1"
@@ -904,6 +907,7 @@ actions:
     repeat: look
     right: [crm.objects.tickets.write, crm.objects.tickets.read]
     record: "ticket/{ticket}"
+    holds_version: true
     input:
       type: object
       properties:
@@ -1238,7 +1242,9 @@ actions:
     input: &one_product { type: object, properties: { product: { type: string, title: Number of the product, maxLength: 30 } }, required: [product] }
     output: *product
     own_fields: *product_own
+    record: "product/{product}"
     code: read-product
+    answer: { version: changedAt }
 
   make-product:
     version: "1"
@@ -1297,6 +1303,7 @@ actions:
     repeat: look
     right: [crm.objects.products.write, crm.objects.products.read]
     record: "product/{product}"
+    holds_version: true
     input:
       type: object
       properties:
@@ -1435,7 +1442,9 @@ actions:
         quote: { type: string, title: "Number of the quote", nullable: true }
       required: [lineItem, name, currency, net, tax, total, madeAt, changedAt]
     own_fields: *line_own
+    record: "line/{lineItem}"
     code: read-line-item
+    answer: { version: changedAt }
 
   make-line-item:
     version: "1"
@@ -1500,6 +1509,7 @@ actions:
     repeat: look
     right: [crm.objects.line_items.write, crm.objects.line_items.read, crm.objects.quotes.read]
     record: "line/{lineItem}"
+    holds_version: true
     input:
       type: object
       properties:
@@ -1694,7 +1704,9 @@ actions:
         company: { type: string, title: "Number of the company", nullable: true }
       required: [quote, title, currency, madeAt, changedAt, lines, discount, net, tax, total, people]
     own_fields: *quote_own
+    record: "quote/{quote}"
     code: read-quote
+    answer: { version: changedAt }
 
   make-quote-for-deal:
     version: "1"
@@ -1760,6 +1772,7 @@ actions:
     repeat: look
     right: [crm.objects.quotes.write, crm.objects.quotes.read]
     record: "quote/{quote}"
+    holds_version: true
     input:
       type: object
       properties:
@@ -1919,7 +1932,9 @@ actions:
     input: &one_campaign { type: object, properties: { campaign: { type: string, title: Number of the campaign, maxLength: 64 } }, required: [campaign] }
     output: *campaign
     choices: { campaign: campaign }
+    record: "campaign/{campaign}"
     code: read-campaign
+    answer: { version: changedAt }
 
   make-campaign:
     version: "1"
@@ -1972,6 +1987,7 @@ actions:
     repeat: look
     right: [marketing.campaigns.write, marketing.campaigns.read]
     record: "campaign/{campaign}"
+    holds_version: true
     input:
       type: object
       properties:
@@ -2144,7 +2160,9 @@ actions:
         testVersion: { type: string, title: "Number of the second version", nullable: true }
         test: { type: object, title: The test, nullable: true, properties: { share: { type: integer, title: Percent of the people who get each version, nullable: true }, hours: { type: integer, title: Hours until the better one goes to all others, nullable: true }, winsBy: { type: string, title: What makes it the better one, enum: [opens, clicks, clicks_of_opens], nullable: true } } }
       required: [email, name, state, lists, notLists, isTestVersion, texts]
+    record: "email/{email}"
     code: read-marketing-email
+    answer: { version: changedAt }
 
   make-marketing-email:
     version: "1"
@@ -2202,6 +2220,7 @@ actions:
     repeat: look
     right: marketing-email
     record: "email/{email}"
+    holds_version: true
     input:
       type: object
       properties:
@@ -2698,7 +2717,9 @@ actions:
     output: *record
     choices: { object: kind }
     own_fields: *any_own
+    record: "{object}/{record}"
     code: read-object
+    answer: { version: changedAt }
 
   make-object:
     version: "1"
@@ -2743,6 +2764,7 @@ actions:
     repeat: look
     right: *write_any
     record: "{object}/{record}"
+    holds_version: true
     input:
       type: object
       properties:
@@ -3157,7 +3179,9 @@ actions:
         deals: { type: array, title: "Numbers of its deals", items: { type: string } }
         tickets: { type: array, title: "Numbers of its tickets", items: { type: string } }
       required: [kind, event, at, madeAt, changedAt, contacts, companies, deals, tickets]
+    record: "{kind}/{event}"
     code: read-event
+    answer: { version: changedAt }
 
   change-event:
     version: "2"
@@ -3177,6 +3201,7 @@ actions:
     repeat: look
     right: [crm.objects.contacts.write, crm.objects.contacts.read, sales-email-read]
     record: "{kind}/{event}"
+    holds_version: true
     input:
       type: object
       properties:
@@ -4326,6 +4351,7 @@ older:
       repeat: look
       right: [crm.objects.contacts.write, crm.objects.contacts.read, sales-email-read]
       record: "{kind}/{event}"
+      holds_version: true
       input:
         type: object
         properties:

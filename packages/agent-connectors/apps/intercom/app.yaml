@@ -171,7 +171,7 @@ actions:
       required: [conversation, state, tags, messages, madeAt, changedAt]
     own_fields: *conversation_own
     code: read-conversation
-    answer: { fields: { <<: *from_conversation, text: said, messages: messages } }
+    answer: { version: updated_at, fields: { <<: *from_conversation, text: said, messages: messages } }
 
   read-files:
     version: "1"
@@ -382,6 +382,7 @@ actions:
     repeat: look
     right: [write_conversations, read_conversations]
     record: "conversation/{conversation}"
+    holds_version: true
     input: { type: object, properties: { conversation: *number, title: { type: string, title: Title, maxLength: 255 }, more: &more { type: object, title: Fields of your own, properties: {} } }, required: [conversation] }
     output: *nothing
     own_fields: { of: { kind: conversation }, input: more }
@@ -524,7 +525,7 @@ actions:
     output: { type: object, properties: { <<: *ticket_fields, more: { type: object, title: Fields of your own, properties: {} }, messages: *messages }, required: [ticket, shownAs, type, typeName, state, stateNumber, stateName, isOpen, messages, madeAt, changedAt] }
     own_fields: { of: { field: type }, output: more, at: ticket_attributes }
     code: read-ticket
-    answer: { fields: { <<: *from_ticket, messages: messages } }
+    answer: { version: updated_at, fields: { <<: *from_ticket, messages: messages } }
 
   read-ticket-files:
     version: "1"
@@ -600,6 +601,7 @@ actions:
     repeat: look
     right: [write_tickets, read_tickets, read_admins]
     record: "ticket/{ticket}"
+    holds_version: true
     input:
       type: object
       properties:
@@ -758,7 +760,7 @@ actions:
     output: *customer
     own_fields: *customer_own
     request: { method: GET, path: "/contacts/{customer}", query: { escape_identity: "false" } }
-    answer: { fields: *from_customer }
+    answer: { version: updated_at, fields: *from_customer }
 
   make-customer:
     version: "1"
@@ -805,6 +807,7 @@ actions:
     repeat: look
     right: [write_users_companies, read_users_companies]
     record: "customer/{customer}"
+    holds_version: true
     input:
       type: object
       properties:
@@ -905,7 +908,7 @@ actions:
     output: *company
     own_fields: *company_own
     request: { method: GET, path: "/companies/{company}" }
-    answer: { fields: *from_company }
+    answer: { version: updated_at, fields: *from_company }
 
   read-company-by-our-number:
     version: "1"
@@ -968,6 +971,7 @@ actions:
     repeat: look
     right: [write_users_companies, read_users_companies]
     record: "company/{company}"
+    holds_version: true
     input:
       type: object
       properties:

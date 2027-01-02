@@ -179,7 +179,7 @@ actions:
     codes: *codes
     own_fields: *own
     code: read-ticket
-    answer: { fields: { <<: *from, text: said } }
+    answer: { version: updated_at, fields: { <<: *from, text: said } }
 
   read-conversation:
     version: "3"
@@ -394,6 +394,7 @@ actions:
     repeat: look
     right: [freshdesk.tickets.edit, freshdesk.tickets.view]
     record: "ticket/{ticket}"
+    holds_version: true
     input:
       type: object
       properties:
@@ -523,7 +524,7 @@ actions:
     output: *customer
     own_fields: *customer_own
     request: { method: GET, path: "/contacts/{customer}" }
-    answer: { fields: *from_customer }
+    answer: { version: updated_at, fields: *from_customer }
 
   make-customer:
     version: "1"
@@ -572,6 +573,7 @@ actions:
     repeat: look
     right: [freshdesk.contacts.edit, freshdesk.contacts.view]
     record: "customer/{customer}"
+    holds_version: true
     input:
       type: object
       properties:
@@ -671,7 +673,7 @@ actions:
       required: [company, name, madeAt, changedAt]
     own_fields: { of: { kind: company }, output: more, at: custom_fields }
     request: { method: GET, path: "/companies/{company}" }
-    answer: { fields: { company: { text: "{id}" }, about: description, madeAt: { time: created_at }, changedAt: { time: updated_at } } }
+    answer: { version: updated_at, fields: { company: { text: "{id}" }, about: description, madeAt: { time: created_at }, changedAt: { time: updated_at } } }
 
   make-company:
     version: "1"
@@ -718,6 +720,7 @@ actions:
     repeat: look
     right: [freshdesk.companies.edit, freshdesk.companies.view]
     record: "company/{company}"
+    holds_version: true
     input:
       type: object
       properties:

@@ -16,7 +16,7 @@ import { attemptAt, CLOCKS_MS, inAnswer, isText, squeezed, textOrNull } from '..
 import type { AppFunction, FunctionParts, PrepareParts } from '../index.ts'
 import type { Show } from '../shown.ts'
 import { namedBy, nameFrom, objectOf } from './kinds.ts'
-import { type Asks, beside, CRM, inParts, is, joinedTo, numberOf, numbersOf, QUESTION, readAll, type Row, searched, since, textOr, time } from './shared.ts'
+import { asItWasRead, type Asks, beside, CRM, inParts, is, joinedTo, numberOf, numbersOf, QUESTION, readAll, type Row, searched, since, textOr, time } from './shared.ts'
 import { htmlIn } from '../texts/letter.ts'
 
 // ── Calls, meetings, emails, tasks and notes ──────────────────────────────────────────────────
@@ -164,7 +164,9 @@ const change: AppFunction = async (parts) => {
   const its = eventOf(input.kind)
   const values = eventValues(String(input.kind), input, run, false)
   if (Object.keys(values).length === 0) throw new BadInput('Say what to change: nothing here is something that an event of this kind has.')
-  await ask({ method: 'PATCH', path: `${CRM}/{many}/{event}`, body: { properties: '${input.values}' } }, { many: its.many, event: numberOf(input.event, 'event'), values })
+  const event = numberOf(input.event, 'event')
+  await asItWasRead(parts, its.many, event)
+  await ask({ method: 'PATCH', path: `${CRM}/{many}/{event}`, body: { properties: '${input.values}' } }, { many: its.many, event, values })
   return { kind: input.kind!, event: input.event! }
 }
 const isSo = (wanted: string, there: string | null | undefined): boolean => {

@@ -65,7 +65,7 @@ export function shownMerged(app: OfMerged, action: OfRecord, input: JsonObject, 
 }
 export const isOther = (record: string, into: Json | undefined): into is string => typeof into === 'string' && into !== '' && into.toLowerCase() !== record.toLowerCase()
 
-/** Those that have to be looked up before a change. With a version, the system says itself that the record has become another one. */
+/** Those that have to be looked up before a change. Where the change carries the version, the system says itself that the record has become another one. */
 export const beforeChangeOf = (named: readonly Named[], action: OfRecord, hasVersion: boolean): Named[] => (hasVersion ? named.filter(({ field }) => field !== aboutOf(action)) : [...named])
 
 /** The same input with the record that is left. */

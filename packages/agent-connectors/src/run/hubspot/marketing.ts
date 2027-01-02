@@ -18,7 +18,7 @@ import type { AppFunction, FunctionParts, PrepareParts } from '../index.ts'
 import { amountFrom, quantityFrom } from '../money.ts'
 import type { Show, ShownBefore, ShownPart } from '../shown.ts'
 import { nameFrom } from './kinds.ts'
-import { type Asks, inParts, listOf, numberOf, numbersOf, QUESTION, readAll, type Row, textOr } from './shared.ts'
+import { type Asks, inParts, isStillThat, listOf, numberOf, numbersOf, QUESTION, readAll, type Row, textOr } from './shared.ts'
 
 const CAMPAIGNS = '/marketing/campaigns/2026-09'
 const EMAILS = '/marketing/emails/2026-09'
@@ -63,10 +63,13 @@ const madeCampaign: AppFunction = async (parts) => {
   const from = Date.parse(attemptAt(parts.run)) - CLOCKS_MS
   return { found: (await campaigns(parts, { words: String(parts.input.name), sort: '-createdAt' }, 100)).filter(({ properties, createdAt }) => properties.hs_name === parts.input.name && Date.parse(createdAt) >= from).map(campaignFrom) }
 }
-const changeCampaign: AppFunction = async ({ input, ask }) => {
+const changeCampaign: AppFunction = async (parts) => {
+  const { input, ask, run } = parts
   const values = campaignValues(input)
   if (Object.keys(values).length === 0) throw new BadInput('Say what to change: the input has nothing beside the campaign.')
-  return campaignFrom((await ask({ method: 'PATCH', path: `${CAMPAIGNS}/{campaign}`, body: { properties: '${input.values}' } }, { campaign: campaignOf(input.campaign), values })).value as unknown as Campaign)
+  const campaign = campaignOf(input.campaign)
+  if (isText(run.version ?? undefined)) isStillThat(run.version, (await readOne(parts, campaign)).updatedAt)
+  return campaignFrom((await ask({ method: 'PATCH', path: `${CAMPAIGNS}/{campaign}`, body: { properties: '${input.values}' } }, { campaign, values })).value as unknown as Campaign)
 }
 const changedCampaign: AppFunction = async (parts) => {
   const there = await readOne(parts, campaignOf(parts.input.campaign))
@@ -230,9 +233,10 @@ function isDraft(one: Email, now: Date): void {
 }
 const patch = ({ ask }: Pick<FunctionParts, 'ask'>, email: string, values: JsonObject, how: { prepares?: true; mayRepeat?: true } = {}) => ask({ method: 'PATCH', path: `${EMAILS}/{email}`, body: '${input.values}' }, { email, values }, how)
 const changeEmail: AppFunction = async (parts) => {
-  const { input, now } = parts
+  const { input, now, run } = parts
   const there = await emailOf(parts, numberOf(input.email, 'email'))
   isDraft(there, now())
+  isStillThat(run.version, there.updatedAt)
   const values = emailValues(input, there)
   if (Object.keys(values).length === 0) throw new BadInput('Say what to change: the input has nothing beside the email.')
   const { value } = await patch(parts, there.id, values)

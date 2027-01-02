@@ -6416,17 +6416,28 @@ actions:
       output: {campaign: c0de0000-0000-4000-8000-000000000253, name: Sommer 2027, state: planned, startsOn: '2027-06-01', endsOn: '2027-08-31', audience: null, notes: null, owner: null, utm: null, currency: EUR, budget: null, spent: null, madeAt: '2027-03-30T11:00:01.000Z', changedAt: '2027-03-30T11:00:01.000Z'}
   change-campaign:
   - input: {campaign: f0e1d2c3-b4a5-4968-8776-5a4b3c2d1e0f, state: paused, notes: Wartet auf die neuen Preise}
+    version: '2027-02-28T11:00:01.000Z'
     request:
-      method: PATCH
+      method: GET
       path: /marketing/campaigns/2026-09/f0e1d2c3-b4a5-4968-8776-5a4b3c2d1e0f
-      body:
-        properties: {hs_campaign_status: paused, hs_notes: Wartet auf die neuen Preise}
+      query: {properties: 'hs_name,hs_start_date,hs_end_date,hs_campaign_status,hs_audience,hs_notes,hs_currency_code,hs_owner,hs_utm,hs_budget_items_sum_amount,hs_spend_items_sum_amount'}
     answer:
       id: f0e1d2c3-b4a5-4968-8776-5a4b3c2d1e0f
-      properties: {hs_name: Frühjahr 2027, hs_start_date: '2027-03-01', hs_end_date: '2027-05-31', hs_campaign_status: paused, hs_currency_code: EUR, hs_notes: Wartet auf die neuen Preise}
+      properties: {hs_name: Frühjahr 2027, hs_start_date: '2027-03-01', hs_end_date: '2027-05-31', hs_campaign_status: active, hs_audience: null, hs_notes: null, hs_currency_code: EUR, hs_owner: null, hs_utm: null, hs_budget_items_sum_amount: null, hs_spend_items_sum_amount: null}
       createdAt: '2027-02-28T11:00:01.000Z'
-      updatedAt: '2027-03-30T11:00:01.000Z'
+      updatedAt: '2027-02-28T11:00:01.000Z'
     output: {campaign: f0e1d2c3-b4a5-4968-8776-5a4b3c2d1e0f, name: Frühjahr 2027, state: paused, startsOn: '2027-03-01', endsOn: '2027-05-31', audience: null, notes: Wartet auf die neuen Preise, owner: null, utm: null, currency: EUR, budget: null, spent: null, madeAt: '2027-02-28T11:00:01.000Z', changedAt: '2027-03-30T11:00:01.000Z'}
+    then:
+    - request:
+        method: PATCH
+        path: /marketing/campaigns/2026-09/f0e1d2c3-b4a5-4968-8776-5a4b3c2d1e0f
+        body:
+          properties: {hs_campaign_status: paused, hs_notes: Wartet auf die neuen Preise}
+      answer:
+        id: f0e1d2c3-b4a5-4968-8776-5a4b3c2d1e0f
+        properties: {hs_name: Frühjahr 2027, hs_start_date: '2027-03-01', hs_end_date: '2027-05-31', hs_campaign_status: paused, hs_currency_code: EUR, hs_notes: Wartet auf die neuen Preise}
+        createdAt: '2027-02-28T11:00:01.000Z'
+        updatedAt: '2027-03-30T11:00:01.000Z'
     look:
       request:
         method: GET
@@ -6797,6 +6808,7 @@ actions:
       subject: Drei neue Drucker
       texts:
       - {place: hello, text: 'Hallo & guten Tag,'}
+    version: '2027-02-28T11:00:01.000Z'
     request: {method: GET, path: /marketing/emails/2026-09/60000000001}
     answer:
       name: Newsletter April

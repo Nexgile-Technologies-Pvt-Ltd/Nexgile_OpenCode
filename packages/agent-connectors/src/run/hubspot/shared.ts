@@ -1,6 +1,6 @@
 /** What all parts of HubSpot need: the kinds of records, a search page by page, and the values of properties as HubSpot takes them. */
 import { startOf } from '@nexgile/agent-spec/cut'
-import { BadInput } from '../../calls/fill.ts'
+import { BadInput, ChangedThere } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { inAnswer, isText } from '../common.ts'
 import { writtenFields } from '../fields.ts'
@@ -109,6 +109,18 @@ export async function readAll({ ask }: Asks, object: string, ids: readonly strin
     found.push(...(value as unknown as { results: Row[] }).results)
   }
   return found
+}
+/**
+ * HubSpot changes a record whatever somebody else has written into it a moment before, and takes no condition. So a change that rests on what was read asks
+ * right before it whether the record is still the one of then.
+ */
+export async function asItWasRead({ ask, run }: Pick<PrepareParts, 'ask' | 'run'>, object: string, id: string): Promise<void> {
+  if (!isText(run.version ?? undefined)) return
+  const { value } = await ask({ method: 'GET', path: `${CRM}/{object}/{id}`, query: { properties: 'hs_object_id' } }, { object, id })
+  isStillThat(run.version!, (value as unknown as Row).updatedAt)
+}
+export function isStillThat(read: string | null | undefined, now: string | null | undefined): void {
+  if (isText(read ?? undefined) && read !== now) throw new ChangedThere('Somebody has changed this record in HubSpot since it was read. Read it again.')
 }
 /** The ones that hang on a record, each once, in the order of their numbers. One with a label of its own stands there twice. */
 export const beside = ({ associations }: Row, name: string): string[] => [...new Set((associations?.[name]?.results ?? []).map(({ id }) => id))].sort((a, b) => Number(a) - Number(b))

@@ -27,7 +27,7 @@ describe('the common list', () => {
     read: (state) => ['read-ticket', { ticket: burns(state), type: '41' }],
     change: (state) => ['change-ticket', { ticket: burns(state), type: '41', state: '9002', more: { Machine: 'Scanner' } }],
     meddle: (apps) => apps.do('intercom', 'change', { person: 'eddie', ticket: burns(apps.state('intercom')), state: 'Resolved' }),
-    holdsVersion: false,
+    holdsVersion: true,
     answer: (state, text) => ['answer-customer', { conversation: fire(state), text }],
     note: { write: (state, text) => ['write-note', { conversation: fire(state), text }], all: (state) => state.conversations.flatMap((one: any) => one.messages.filter((part: any) => !part.isPublic).map((part: any) => part.text)) },
     sentOut: (state) => state.sent.map((one: any) => one.text),
