@@ -86,6 +86,10 @@ test('three places say how each of them tells what is new: SharePoint sends noti
     await expect(cameIn(sharePoint).first()).toContainText(/\d+\ss$/)
     await library.change('Contracts', { grants: only(adam) })
     await expect(cameIn(sharePoint).filter({ hasText: 'Other people may read 1 document now' })).toHaveCount(1, SOON)
+    // what is different is found from here, also when the next reading has found nothing; other rights make no version
+    const different = cameIn(sharePoint).getByRole('link')
+    await expect(different).toHaveText('What is different in version 4') // each of the three places has brought one before
+    await expect(different).toHaveAttribute('href', /\/versions\?from=3&to=4$/)
     await expect(sharePoint).toContainText(/Rights\s*taken over, last change \d{2}:\d{2}/)
 
     // what the page looks like beside the picture of the issue

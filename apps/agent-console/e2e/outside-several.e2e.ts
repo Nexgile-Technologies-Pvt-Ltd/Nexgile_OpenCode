@@ -8,7 +8,7 @@ import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
 import { saidIn } from './support/said.ts'
-import { settled } from './support/settled.ts'
+import { askedOnceMore, settled } from './support/settled.ts'
 import { walkTo } from './support/walk.ts'
 
 const AREA = 'envoy'
@@ -131,6 +131,7 @@ test('eight suppliers, three have to say yes: the links of the email choose the 
   await enter(slow.page, bench, `${pages[6]}.yes`, emails[6]!)
   await slow.page.getByLabel('What do you want to tell us?').fill('Only from ten pieces.')
   // the page looks again every quarter of a minute and would say it by itself: here the press comes first
+  await askedOnceMore(slow.page)
   const isPressed = Promise.withResolvers<void>()
   await slow.page.route('**/api/v1/outside/**', async (route) => {
     if (route.request().method() === 'GET') await isPressed.promise

@@ -34,7 +34,8 @@ interface Entry extends Known<unknown> {
   /** Ends when the last question has its answer, or none comes. */
   last: Promise<void>
   /** Asks the same once more. */
-  again(): Promise<void>
+  /** `isAside`: because of something else on the page. */
+  again(isAside?: boolean): Promise<void>
   shown: Known<unknown>
 }
 
@@ -42,7 +43,33 @@ interface Entry extends Known<unknown> {
 const KEPT = 100
 /** What a page asks so soon after something was changed here is what became of that. */
 const AFTER_MS = 1000
+/** So soon after the last time, what stands beside something that moved on waits: a run can take a step every second. After a press it waits only this short, as no person presses that often. */
+const BESIDE_MS = 5000
+const PRESSED_MS = 1000
+/** So long after a press the page asks once more: some things the Runtime does only after it has said yes, such as going on with a run. */
+const DONE_MS = 1000
+/** What was asked in the same moment is as new. */
+const SAME_MOMENT_MS = 250
 const NOTHING: Known<unknown> = { data: undefined, at: null, heardAt: null, error: null, isLoading: true, isLost: false }
+
+/** How far each thing in an answer is, by its id, and what has none by where it stands. */
+function statesIn(value: unknown, place: string | null = '', states = new Map<string, unknown>()): Map<string, unknown> {
+  if (Array.isArray(value)) for (const one of value) statesIn(one, null, states)
+  else if (value !== null && typeof value === 'object') {
+    const { id, state } = value as { id?: unknown; state?: unknown }
+    const key = typeof id === 'string' ? id : place
+    if (typeof state === 'string' && key !== null) states.set(key, state)
+    for (const [name, one] of Object.entries(value)) statesIn(one, place === null ? null : `${place}.${name}`, states)
+  }
+  return states
+}
+
+/** Something that stands in both answers is in another state now. What is new, or gone from a list, says nothing about the rest of the page. */
+function hasMovedOn(before: unknown, now: unknown): boolean {
+  if (before === undefined || now === undefined) return false
+  const states = statesIn(before)
+  return states.size > 0 && [...statesIn(now)].some(([key, state]) => states.has(key) && states.get(key) !== state)
+}
 
 export class Answers {
   private readonly entries = new Map<string, Entry>()
@@ -55,6 +82,11 @@ export class Answers {
   private changedTick = -Infinity
   /** How often somebody has pressed "Try again". */
   private presses = 0
+  /** What was asked for before this is asked for again, when and since when that is planned, and when it was done last, by the clock of `ticks`. */
+  private movedTick = -Infinity
+  private besideTick = -Infinity
+  private beside: { at: number; timer: ReturnType<typeof setTimeout> } | null = null
+  private onceMore: ReturnType<typeof setTimeout> | undefined
 
   constructor(
     private readonly client: Client,
@@ -65,6 +97,8 @@ export class Answers {
     private readonly comes: () => () => void = () => () => {},
     /** Only goes on, whatever becomes of the clock of the computer. */
     private readonly ticks: () => number = steadyNow,
+    /** The Runtime answers, and somebody is signed in. If not, nothing asks beside something else: as soon as it is so again, the whole page asks anyway. */
+    private readonly isAnswered: () => boolean = () => true,
   ) {}
 
   static key(id: RouteId, input: unknown): string {
@@ -81,10 +115,14 @@ export class Answers {
     return () => entry.listeners.delete(listener)
   }
 
-  /** Somebody has changed something with this Console: what came before may not be so any more. */
-  changed(): void {
+  /** Somebody has changed something with this Console: what came before may not be so any more, and the page asks for it once more. `isPiece`: a step of a file on its way, which nothing else on the page is about. */
+  changed(isPiece = false): void {
     this.changedAt = this.now()
     this.changedTick = this.ticks()
+    if (isPiece) return
+    this.askBeside(this.changedTick, PRESSED_MS)
+    clearTimeout(this.onceMore)
+    this.onceMore = setTimeout(() => this.askBeside(this.ticks(), 0), DONE_MS)
   }
 
   /** The answer is not older than that, and nothing was changed here since. */
@@ -119,11 +157,13 @@ export class Answers {
    */
   ask<Id extends RouteId>(id: Id, input: CallInput<Id> | undefined, timeoutMs?: number): Promise<void> {
     const entry = this.entry(Answers.key(id, input))
-    // The page asks what holds after a press, and draws it anew: the keyboard may go to another place then, and what is read out before that is cut off
-    const isThere = timeoutMs === undefined && this.now() - this.changedAt <= AFTER_MS ? this.comes() : null
-    entry.again = () => this.ask(id, input, timeoutMs)
-    entry.last = this.askOnce(entry, id, input, timeoutMs).finally(() => isThere?.())
-    return entry.last
+    entry.again = (isAside = false) => {
+      // The page asks what holds after a press, and draws it anew: the keyboard may go to another place then, and what is read out before that is cut off
+      const isThere = !isAside && timeoutMs === undefined && this.now() - this.changedAt <= AFTER_MS ? this.comes() : null
+      entry.last = this.askOnce(entry, id, input, timeoutMs).finally(() => isThere?.())
+      return entry.last
+    }
+    return entry.again()
   }
 
   /** Ends when the page knows what holds since the last change: when all that it has asked since then has its answer, or none comes. After `mostMs` in any case. */
@@ -217,7 +257,31 @@ export class Answers {
   /** The Runtime has answered: what was asked for, or no. */
   private heard(entry: Entry, data: unknown, error: ApiError | null): void {
     const heardAt = this.now()
+    if (hasMovedOn(entry.data, data)) this.askBeside(entry.lastAt - SAME_MOMENT_MS, BESIDE_MS)
     this.show(entry, { data, at: error ? null : heardAt, heardAt, error, isLoading: false, isLost: false })
+  }
+
+  /**
+   * Each part of a page asks by itself, some every few seconds and some every half minute, and whoever presses a button asks only for what it is about. But other parts may speak of
+   * the same thing, and a page that says "sent" here and "waits for a second look" there is believed by nobody. So after a press, and when one answer says that something is in another
+   * state, whoever took that step, all that is older asks at once. What takes long only asks as always.
+   */
+  private askBeside(since: number, leastMs: number): void {
+    this.movedTick = Math.max(this.movedTick, since)
+    const now = this.ticks()
+    const at = Math.max(now, this.besideTick + leastMs)
+    if (this.beside && this.beside.at <= at) return
+    if (this.beside) clearTimeout(this.beside.timer)
+    const isOlder = (one: Entry): boolean => one.listeners.size > 0 && one.timeoutMs === undefined && one.lastAt < this.movedTick
+    const timer = setTimeout(() => {
+      this.beside = null
+      if (!this.isAnswered()) return
+      this.besideTick = this.ticks()
+      for (const one of this.entries.values()) {
+        if (isOlder(one)) void (one.open === 0 ? one.again(true) : one.last.then(() => (isOlder(one) ? one.again(true) : undefined)))
+      }
+    }, at - now)
+    this.beside = { at, timer }
   }
 
   private show(entry: Entry, change: Partial<Known<unknown>>): void {

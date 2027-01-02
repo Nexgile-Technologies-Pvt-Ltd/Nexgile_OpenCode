@@ -40,6 +40,9 @@ export interface ConsoleOptions {
   connection?: Pick<ConnectionOptions, 'now' | 'firstMs' | 'longestMs'>
 }
 
+/** Nothing else on a page is another one after these: a file goes to the Runtime in many small pieces, and what somebody types is looked at while they type. */
+const PIECES: ReadonlySet<RouteId> = new Set<RouteId>(['files.go_on', 'knowledge_bases.go_on_with_file', 'event_addresses.look', 'schedules.look'])
+
 export function createConsole({ base, build, memory = createMemory(), ...options }: ConsoleOptions): Console {
   const address = new Address({ base: new URL(base).pathname, window: options.window })
   // nobody is signed in on the page of somebody outside the company, so a session never ends there, and the Runtime is back as soon as it says no
@@ -64,7 +67,7 @@ export function createConsole({ base, build, memory = createMemory(), ...options
       throw error
     } finally {
       // also when no answer came: it may have been done
-      answers.changed()
+      answers.changed(PIECES.has(id))
     }
   }
   // that a page broke changes nothing of what the others show
@@ -72,7 +75,8 @@ export function createConsole({ base, build, memory = createMemory(), ...options
   const leaving = new Leaving(options.window ?? (globalThis.window as LeavingWindow | undefined))
   const connection = new Connection({ build, probe: () => client('me.get'), isLeaving: () => leaving.isNow, ...options.connection })
   const voice = new Voice()
-  const answers = new Answers(client, options.connection?.now, isStranger, () => voice.hold())
+  // a page that asks has changed nothing, also where it asks with a POST, such as with the secret of a link: else it would ask because it has asked, without end
+  const answers = new Answers(ask, options.connection?.now, isStranger, () => voice.hold(), undefined, () => connection.get().awaySince === null && !connection.get().signedOut)
   return { client, openStream: createOpenStream(asks), fetchFile: createFetchFile(asks), connection, leaving, answers, address, left, memory, voice, lastUse }
 }
 

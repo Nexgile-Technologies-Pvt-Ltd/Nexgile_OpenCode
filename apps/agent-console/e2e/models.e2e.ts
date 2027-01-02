@@ -75,8 +75,8 @@ test('an administrator tests the models, puts them in another order and saves it
   await expect(role(page)).toContainText('You have changed this role. It is not saved yet.')
   await role(page).getByRole('slider', { name: 'Temperature: 0.2' }).press('ArrowRight')
   await expect(role(page).getByRole('slider', { name: 'Temperature: 0.25' })).toBeFocused()
-  // with another temperature nobody knows whether they work
-  await expect(role(page).getByText('Not tested: does not step in')).toHaveCount(2)
+  // with another temperature nobody knows whether they work, and the page soon knows that they were tested with the one of before
+  await expect(role(page).getByText('Tested before, perhaps with other values: does not step in')).toHaveCount(2)
   await expectAccessible(page)
 
   await role(page).getByRole('button', { name: 'Save' }).press('Enter')

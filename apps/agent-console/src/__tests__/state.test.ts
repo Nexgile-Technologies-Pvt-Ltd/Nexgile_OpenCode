@@ -1,4 +1,4 @@
-import { describe, expect, spyOn, test } from 'bun:test'
+import { describe, expect, jest, spyOn, test } from 'bun:test'
 import { ApiError, Unreachable, type Answered, type Client } from '../api/client.ts'
 import { Address, areaPath, pathAtWork, placeOf, workPath } from '../state/address.ts'
 import { Answers } from '../state/answers.ts'
@@ -316,6 +316,148 @@ describe('what the Runtime answered last', () => {
       expect(answers.get(key)).toEqual({ data: 'page', at: 77, heardAt: 77, error: saysItIsOver ? isOver : null, isLoading: false, isLost: false })
     }
   })
+  test('when something is in another state, what else stands on the page asks again, a busy page not more than every five seconds', async () => {
+    jest.useFakeTimers()
+    try {
+      let ticks = 10_000
+      const asks: string[] = []
+      const said: Record<string, unknown> = {
+        'case_tests.get': { id: 't-1', state: 'asked', open: { count: 1 } },
+        'quality.runs': { runs: [{ run: 'r-1', caseTest: { id: 't-1', state: 'asked' } }] },
+        'releases.changes': {}, 'inbox.count': { count: 1 }, 'box.get': { state: 'open' },
+      }
+      const answers = new Answers((async (id: string) => {
+        asks.push(id)
+        return said[id]
+      }) as unknown as Client, undefined, false, undefined, () => ticks)
+      const ask = (id: string, timeoutMs?: number) => answers.ask(id as 'box.get', undefined, timeoutMs)
+      const look = (id: string) => answers.subscribe(Answers.key(id as 'box.get', undefined), () => {})
+      for (const id of Object.keys(said)) if (id !== 'box.get') look(id)
+      // one that takes long, and one of a page that nobody looks at any more
+      await ask('releases.changes', 90_000)
+      for (const id of ['quality.runs', 'inbox.count', 'box.get', 'case_tests.get']) await ask(id)
+      const asksAfter = async (ms: number): Promise<string[]> => {
+        asks.length = 0
+        ticks += ms
+        jest.advanceTimersByTime(ms)
+        for (let n = 0; n < 10; n++) await Promise.resolve()
+        return asks.toSorted()
+      }
+
+      // the same once more, another number, and a thing that is new: nothing has moved on
+      said['case_tests.get'] = { id: 't-1', state: 'asked', open: { count: 2 }, next: { id: 't-2', state: 'sent' } }
+      ticks += 10_000
+      await ask('case_tests.get')
+      expect(await asksAfter(1)).toEqual([])
+
+      said['case_tests.get'] = { id: 't-1', state: 'sent', open: { count: 2 } }
+      said['quality.runs'] = { runs: [{ run: 'r-1', caseTest: { id: 't-1', state: 'sent' } }] }
+      ticks += 10_000
+      await ask('case_tests.get')
+      expect(await asksAfter(1)).toEqual(['inbox.count', 'quality.runs'])
+      // that they say it now too is no news for the one that began
+      expect((await asksAfter(30_000)).filter((id) => id !== 'case_tests.get')).toEqual([])
+
+      // steps that follow each other: at once for the first one, and once more when the last one is heard
+      const step = async (state: string) => {
+        said['case_tests.get'] = { id: 't-1', state }
+        await ask('case_tests.get')
+      }
+      ticks += 10_000
+      await step('a')
+      expect(await asksAfter(1)).toEqual(['inbox.count', 'quality.runs'])
+      for (const state of ['b', 'c', 'd']) {
+        ticks += 1000
+        jest.advanceTimersByTime(1000)
+        await step(state)
+      }
+      expect(await asksAfter(1000)).toEqual([])
+      expect(await asksAfter(1000)).toEqual(['inbox.count', 'quality.runs'])
+      expect(await asksAfter(60_000)).toEqual([])
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+  test('after a press all that was asked for before it is asked for again, also what is on its way, and once more a second later; the pieces of a file are no press', async () => {
+    jest.useFakeTimers()
+    try {
+      let ticks = 10_000
+      const asks: string[] = []
+      const open: (() => void)[] = []
+      let isSlow = false
+      let isAnswered = true
+      const holds: number[] = []
+      const answers = new Answers((async (id: string) => {
+        asks.push(id)
+        if (isSlow && id === 'inbox.count') await new Promise<void>((done) => open.push(done))
+        return {}
+      }) as unknown as Client, () => ticks, false, () => () => void holds.push(ticks), () => ticks, () => isAnswered)
+      const ask = (id: string) => answers.ask(id as 'box.get', undefined)
+      for (const id of ['quality.runs', 'case_tests.list', 'inbox.count']) {
+        answers.subscribe(Answers.key(id as 'box.get', undefined), () => {})
+        await ask(id)
+      }
+      // of a page that nobody looks at any more
+      await ask('box.get')
+      const pass = async (ms: number): Promise<string[]> => {
+        asks.length = 0
+        ticks += ms
+        jest.advanceTimersByTime(ms)
+        for (let n = 0; n < 10; n++) await Promise.resolve()
+        return asks.toSorted()
+      }
+      ticks += 10_000
+      answers.changed(true)
+      expect(await pass(6000)).toEqual([])
+
+      // what the button asks for itself is not asked for twice, and only that holds back what is read out
+      answers.changed()
+      ticks += 1
+      await ask('quality.runs')
+      expect(holds).toHaveLength(1)
+      expect(await pass(1)).toEqual(['case_tests.list', 'inbox.count'])
+      // what the Runtime does only after it has said yes
+      expect(await pass(900)).toEqual([])
+      expect(await pass(100)).toEqual(['case_tests.list', 'inbox.count', 'quality.runs'])
+      expect(holds).toHaveLength(1)
+      expect(await pass(60_000)).toEqual([])
+
+      // it was asked before the press and answers after it: that may be of before
+      isSlow = true
+      void ask('inbox.count')
+      ticks += 1
+      answers.changed()
+      expect(await pass(1)).toEqual(['case_tests.list', 'quality.runs'])
+      open[0]!()
+      expect(await pass(1)).toEqual(['inbox.count'])
+      isSlow = false
+      open[1]!()
+
+      // one press right after the other: what the page asks for comes a second later, and not after each press
+      const all = ['case_tests.list', 'inbox.count', 'quality.runs']
+      for (const ms of [2000, 2000]) await pass(ms)
+      answers.changed()
+      expect(await pass(1)).toEqual(all)
+      ticks += 1
+      answers.changed()
+      expect(await pass(500)).toEqual([])
+      answers.changed()
+      expect(await pass(400)).toEqual([])
+      expect(await pass(200)).toEqual(all)
+      expect(await pass(1000)).toEqual(all)
+      expect(await pass(60_000)).toEqual([])
+
+      // the press found nobody signed in, or no Runtime: the page asks when it is there again, and not before
+      isAnswered = false
+      answers.changed()
+      expect(await pass(60_000)).toEqual([])
+      isAnswered = true
+      answers.changed()
+      expect(await pass(1)).toEqual(all)
+    } finally {
+      jest.useRealTimers()
+    }
+  })
   test('"Try again" beside one part asks for every part on the page that ended with a mistake of the Runtime, and for nothing else', async () => {
     const asks: string[] = []
     const failing = new Map<string, unknown>()
@@ -446,6 +588,29 @@ describe('what the Runtime answered last', () => {
       expect(console.answers.isFresh(key, 60_000)).toBe(false)
       await Bun.sleep(2)
     }
+  })
+  test('a page that asks with a POST has changed nothing: it asks once, and not because it has asked', async () => {
+    const asked: string[] = []
+    const { answers, client } = createConsole({
+      base: 'https://tools.example.com/agents/', build: 'b1', window: windowAt('https://tools.example.com/agents/'),
+      fetch: async (url, { method }) => {
+        asked.push(`${method} ${new URL(url).pathname.split('/').at(-1)}`)
+        return Response.json({ id: 'p1' })
+      },
+    })
+    const look = { params: { place: 'a', invitation: 'i' }, body: { number: 1, secret: 's' } }
+    answers.subscribe(Answers.key('outside_page.look', look), () => {})
+    await answers.ask('outside_page.look', look)
+    await Bun.sleep(2_200)
+    expect(asked).toEqual(['POST look'])
+    // what somebody types is looked at while they type
+    await client('schedules.look', { params: { area: 'a' }, body: { name: 'n', value: null } })
+    await Bun.sleep(1_200)
+    expect(asked).toEqual(['POST look', 'POST look'])
+    // a press is another thing: at once, and a second later
+    await client('sign_in.end')
+    await Bun.sleep(1_200)
+    expect(asked).toEqual(['POST look', 'POST look', 'POST sign-out', 'POST look', 'POST look'])
   })
   test('every request says for whom the page is drawn, except the question who is signed in: also after somebody else has signed in', async () => {
     // an id with such letters is one that no header takes as it is

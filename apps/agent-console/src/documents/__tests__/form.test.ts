@@ -1,6 +1,7 @@
 /** What the owner of a document writes, and what of it goes to the Runtime. */
 import { expect, test } from 'bun:test'
-import { type ApprovedDocument, approvalOf, casesIn, firstWritten, MISSING, needsOwner, refusalOf, type Written, yearAfter } from '../form.ts'
+import { type ApprovedDocument, approvalOf, casesIn, firstWritten, MISSING, refusalOf, type Written, yearAfter } from '../form.ts'
+import { needsOwner } from '../owner.ts'
 
 const TODAY = '2026-12-25'
 const before = (more: Partial<ApprovedDocument> = {}): ApprovedDocument => ({

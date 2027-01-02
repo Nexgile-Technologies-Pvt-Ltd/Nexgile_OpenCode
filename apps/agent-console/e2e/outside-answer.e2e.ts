@@ -6,6 +6,7 @@ import { fits } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
 import { seen } from './support/opens-in.ts'
 import { saidIn } from './support/said.ts'
+import { askedOnceMore } from './support/settled.ts'
 import { walkTo } from './support/walk.ts'
 
 interface Asked {
@@ -300,6 +301,7 @@ test('after an hour the page asks for a code once more, and what was written is 
   await page.getByRole('radio', { name: 'No' }).check()
   await page.getByRole('textbox').fill('Too late for us.')
   const { text: first } = await bench.tell('mail', { to: email, words: 'Your code is' })
+  await askedOnceMore(page)
   await bench.tell('pageEnds', { invitation: asked.invitation })
   await press(page, 'Send the answer')
   await expect(heading(page, 'Envoy asks you for an answer')).toBeFocused()
