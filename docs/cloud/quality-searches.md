@@ -20,7 +20,7 @@ what it will do before you press **Start**. A search only reads.
 
 What these four find is no weakness, so it does not mix with security:
 
-- The list of findings shows security at first. **Slow places**, **Unused code**, **Missing tests** and **Barriers** are views of their own above it, each with its own numbers.
+- The list of findings shows security at first. **Slow places**, **Unused code**, **Missing tests** and **Barriers** are views of their own above it, each with its own numbers. A view is there as soon as something of its kind was found.
 - Nobody gets a message about them. **Does the program get there?** is not asked for them.
 - States, who looks after one, **Not a problem**, **Accepted** and the files that go out are the same as for a weakness ([security-findings.md](security-findings.md)).
 - A slow place says how much it is, such as "about 51 questions for one page of 50 orders". **About** means: counted by reading. The real number comes with the repair. For missing tests the number is the

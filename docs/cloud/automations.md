@@ -53,6 +53,8 @@ Of two hundred messages a day perhaps five are worth a run. **Only when …** lo
 - **A sentence**, such as "Only when customers cannot buy." A small model answers yes, no or not sure. That costs a small part of a cent.
 - **A script** of your workspace decides, for example by the severity.
 
+It looks at what comes in from outside. A time of the schedule always begins a run, so a task that should cost nothing while nothing is new is better started by what is new: a trigger, or a message to its address.
+
 **Try with the last ten** shows what it would have said, before you save. What was skipped stands under **What came in** with the reason, and **Run it anyway** starts it all the same.
 
 ## How much it may use

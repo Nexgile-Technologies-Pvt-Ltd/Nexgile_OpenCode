@@ -363,7 +363,8 @@ test('who may not, and why: their own, two approvals, an account that is unlinke
   await openPage(page, org, shop, number)
   // their own pull request: the organisation does not let them, and the page says why
   await expect(decision(page, 'approve')).toBeDisabled()
-  await expect(page.locator('[data-as]')).toHaveText(`${words('decide.as', { login: ME, host: 'GitHub' })} ${words('decide.ownAuthor')}`)
+  await expect(page.locator('[data-as]')).toHaveText(`${words('decide.as', { login: ME, host: 'GitHub' })} ${words('decide.ownAuthor')} ${words('decide.ownChanges', { host: 'GitHub' })}`)
+  await expect(decision(page, 'ask_for_changes')).toBeDisabled()
   await inBothThemes(page, 'review-own')
   const at = { orgId: org.id, repositoryId: shop.id, number }
   const { head, version } = await platformClient(page.request).call('pullRequestReview.get', { params: at, query: { head: 'HEAD' } as never }).catch(async () => ({ head: (await platformClient(page.request).call('pullRequests.get', { params: at })).head, version: 0 }))

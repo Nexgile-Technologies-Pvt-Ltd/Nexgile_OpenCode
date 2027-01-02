@@ -83937,6 +83937,7 @@
   "web.pullRequests.decide.onlyRead_personalSpace": "You can read and ask here.",
   "web.pullRequests.decide.ownAgent": "You cannot approve what an agent wrote for you.",
   "web.pullRequests.decide.ownAuthor": "You cannot approve your own pull request.",
+  "web.pullRequests.decide.ownChanges": "{{host}} lets nobody ask for changes on their own pull request.",
   "web.pullRequests.decide.reading": "Reading your review…",
   "web.pullRequests.decide.sayWhat": "Say what shall change, here or beside a line.",
   "web.pullRequests.decide.sendingAll": "Your review is on its way to {{host}}.",

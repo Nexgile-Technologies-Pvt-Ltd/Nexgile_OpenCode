@@ -27325,6 +27325,7 @@
   "web.pullRequests.decide.onlyRead_personalSpace": "你可以在这里阅读和提问。",
   "web.pullRequests.decide.ownAgent": "你不能批准智能体为你写的内容。",
   "web.pullRequests.decide.ownAuthor": "你不能批准自己的 pull request。",
+  "web.pullRequests.decide.ownChanges": "{{host}} 不允许任何人请求更改自己发起的 pull request。",
   "web.pullRequests.decide.reading": "正在读取你的审查…",
   "web.pullRequests.decide.sayWhat": "在这里或某一行旁说明需要改什么。",
   "web.pullRequests.decide.sendingAll": "你的审查正在发往 {{host}}。",

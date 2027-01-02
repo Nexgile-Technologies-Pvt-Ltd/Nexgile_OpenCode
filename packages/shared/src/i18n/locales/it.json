@@ -29935,6 +29935,7 @@
   "web.pullRequests.decide.onlyRead_personalSpace": "Qui puoi leggere e fare domande.",
   "web.pullRequests.decide.ownAgent": "Non puoi approvare ciò che un agente ha scritto per te.",
   "web.pullRequests.decide.ownAuthor": "Non puoi approvare la tua pull request.",
+  "web.pullRequests.decide.ownChanges": "{{host}} non permette a nessuno di chiedere modifiche sulla propria pull request.",
   "web.pullRequests.decide.reading": "Lettura della tua revisione…",
   "web.pullRequests.decide.sayWhat": "Scrivi cosa deve cambiare, qui o accanto a una riga.",
   "web.pullRequests.decide.sendingAll": "La tua revisione è in viaggio verso {{host}}.",
