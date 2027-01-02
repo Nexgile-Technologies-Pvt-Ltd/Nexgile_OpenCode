@@ -9,7 +9,7 @@
  * anything else is `web.common.unexpected` with the request id.
  */
 import { WAITLIST_LIMITS, type PlatformClient, type WaitlistEntryInput } from '@nexgile/platform-client'
-import { codeOf, invalidFields, requestIdOf, retryAfterOf } from '../shell/errors'
+import { codeOf, invalidFields, retryAfterOf, unexpected, type Unexpected } from '../shell/errors'
 
 export const WAITLIST_FIELDS = ['email', 'name', 'company', 'useCase'] as const
 export type WaitlistField = (typeof WAITLIST_FIELDS)[number]
@@ -20,7 +20,7 @@ export type WaitlistOutcome =
   | { kind: 'received' }
   | { kind: 'invalid'; fields: WaitlistField[] }
   | { kind: 'rateLimited'; seconds: number }
-  | { kind: 'unexpected'; requestId?: string }
+  | Unexpected
 
 /** The body: every value trimmed, the optional fields left out when empty. */
 export function waitlistBody(input: WaitlistInput): WaitlistEntryInput {
@@ -45,8 +45,7 @@ export function waitlistProblem(error: unknown): Exclude<WaitlistOutcome, { kind
     return { kind: 'invalid', fields: named.length > 0 ? [...new Set(named)] : ['email'] }
   }
   if (code === 'rate_limited') return { kind: 'rateLimited', seconds: retryAfterOf(error, 3600) }
-  const requestId = requestIdOf(error)
-  return requestId ? { kind: 'unexpected', requestId } : { kind: 'unexpected' }
+  return unexpected(error)
 }
 
 /** Sends the form once. */

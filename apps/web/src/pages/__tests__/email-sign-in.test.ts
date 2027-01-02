@@ -146,10 +146,10 @@ describe('asking for a code', () => {
     const out = async (answer: Answer) => startEmailSignIn(starting(answer).c, 'ada@acme.example', '/')
     expect(await out(errorAnswer(400, 'validation_failed', [{ path: 'body.email', message: 'The mail server does not take this address.' }]))).toEqual({ kind: 'invalidEmail' })
     for (const error of EMAIL_SIGN_IN_REFUSALS) expect(await out(errorAnswer(403, 'sign_in_refused', { error }))).toEqual({ kind: 'refused', error })
-    expect(await out(errorAnswer(403, 'sign_in_refused', { error: 'made_up' }))).toEqual({ kind: 'unexpected', requestId: 'req_test_1' })
+    expect(await out(errorAnswer(403, 'sign_in_refused', { error: 'made_up' }))).toEqual({ kind: 'unexpected', words: { key: 'web.common.unexpectedWithId', values: { requestId: 'req_test_1' } } })
     expect(await out(errorAnswer(429, 'rate_limited', { retryAfterSeconds: 840 }, { 'retry-after': '840' }))).toEqual({ kind: 'rateLimited', seconds: 840 })
     expect(await out(errorAnswer(503, 'unavailable'))).toEqual({ kind: 'sendFailed' })
-    expect(await out(errorAnswer(403, 'csrf_invalid'))).toEqual({ kind: 'unexpected', requestId: 'req_test_1' })
+    expect(await out(errorAnswer(403, 'csrf_invalid'))).toEqual({ kind: 'unexpected', words: { key: 'web.common.unexpectedWithId', values: { requestId: 'req_test_1' } } })
   })
 
   test('an address the route schema refuses is named without a request for a code', async () => {
@@ -175,7 +175,7 @@ describe('typing the code', () => {
     expect(await out(errorAnswer(400, 'sign_in_code_invalid', { reason: 'made_up' }))).toEqual({ kind: 'code', reason: 'wrong' })
     for (const error of EMAIL_SIGN_IN_REFUSALS) expect(await out(errorAnswer(403, 'sign_in_refused', { error }))).toEqual({ kind: 'refused', error })
     expect(await out(errorAnswer(429, 'rate_limited', { retryAfterSeconds: 120 }, { 'retry-after': '120' }))).toEqual({ kind: 'rateLimited', seconds: 120 })
-    expect(await out(errorAnswer(500, 'internal'))).toEqual({ kind: 'unexpected', requestId: 'req_test_1' })
+    expect(await out(errorAnswer(500, 'internal'))).toEqual({ kind: 'unexpected', words: { key: 'web.common.unexpectedWithId', values: { requestId: 'req_test_1' } } })
   })
 
   test('a code that is not 8 digits is refused by the client before any request', async () => {

@@ -10,6 +10,7 @@ import {
 } from '@nexgile/platform-client'
 import { formatNumber, startSentence } from '../../../format'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../../pages/page-parts'
+import { mayStandThere } from '../../../shell/errors'
 import { platform } from '../../../shell/platform'
 import { Choice } from '../../components/form-fields'
 import { ProblemNotice } from '../../components/ProblemNotice'
@@ -90,7 +91,7 @@ export function RuleDialog({ orgId, list, rule, onSaved, onStale, onClose }: Rul
           : await platform.call('messageRules.create', { params: { orgId }, body: { name: name.trim(), what, then, on: form.on, setId: form.setId } }),
       )
     } catch (error) {
-      if (isChangedMeanwhile(error)) onStale()
+      if (isChangedMeanwhile(error) || mayStandThere(error, 'name_taken')) onStale()
       const named = faultsSaid(error, t)
       setSaid(named)
       if (Object.keys(named).length === 0) setProblem(ruleProblem(error))

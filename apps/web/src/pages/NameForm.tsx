@@ -74,7 +74,7 @@ export function NameForm({ initial, label, hint, submitLabel, autoFocus = false,
       onSaved?.()
     } else if (outcome.kind === 'invalid') setError(t(NAME_PROBLEM_KEYS[outcome.problem], { max: DISPLAY_NAME_MAX_LENGTH }))
     else if (outcome.kind === 'rateLimited') setError(t('web.account.name.error.rateLimited', { count: Math.max(1, Math.ceil(outcome.seconds / 60)) }))
-    else if (outcome.kind === 'unexpected') setError(outcome.requestId ? t('web.common.unexpectedWithId', { requestId: outcome.requestId }) : t('web.common.unexpected'))
+    else if (outcome.kind === 'unexpected') setError(t(outcome.words.key, outcome.words.values))
     setBusy(false)
   }
 

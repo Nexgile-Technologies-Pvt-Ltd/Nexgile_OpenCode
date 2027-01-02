@@ -6,7 +6,7 @@ import { ATTACK_TEST_CHECKS, ATTACK_TEST_LIMITS as L, type AttackTest, type Atta
 import { activeLanguage, browserTimeZone, dateTimeFormat, formatNumber, typedNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
-import { reasonOf, wasMaybeDone } from '../../shell/errors'
+import { mayStandThere } from '../../shell/errors'
 import { amount, dollarsIn } from '../amount'
 import { Labelled, saidOf } from '../Labelled'
 import { FIELD } from '../looks'
@@ -29,7 +29,7 @@ export function AddTargetDialog({ client, orgId, onClose, onAdded, onOld }: {
   orgId: string
   onClose(): void
   onAdded(address: string, detail: AttackTestProofDetail): void
-  /** The address may stand on the list all the same, or stands there already: whoever reads that looks for it. */
+  /** The list is older than what it is about. */
   onOld(): void
 }) {
   const { t } = useTranslation()
@@ -42,7 +42,7 @@ export function AddTargetDialog({ client, orgId, onClose, onAdded, onOld }: {
   const trimmed = address.trim()
   const submit = () => run(async () => {
     const detail = await client.call('attackTests.targets.add', { params: { orgId }, body: { address: trimmed, proof, repositoryId } }).catch((error: unknown) => {
-      if (wasMaybeDone(error) || reasonOf(error) === 'address_taken') onOld()
+      if (mayStandThere(error, 'address_taken')) onOld()
       throw error
     })
     onAdded(trimmed, detail)

@@ -4,7 +4,7 @@
  * people of their organisations read "Unnamed member" until then.
  */
 import { DISPLAY_NAME_MAX_LENGTH, DisplayName, type PlatformClient, type WorkArea } from '@nexgile/platform-client'
-import { codeOf, isHandledBySession, requestIdOf, retryAfterOf } from '../shell/errors'
+import { codeOf, isHandledBySession, retryAfterOf, unexpected, type Unexpected } from '../shell/errors'
 
 type Client = Pick<PlatformClient, 'call'>
 
@@ -30,7 +30,7 @@ export type SaveNameOutcome =
   | { kind: 'rateLimited'; seconds: number }
   /** The session ended or must be renewed: the shell shows that, the form nothing. */
   | { kind: 'session' }
-  | { kind: 'unexpected'; requestId?: string }
+  | Unexpected
 
 /** Saves the trimmed name, and what the person mostly does where that was asked with it; a name the client refuses is not sent. */
 export async function saveDisplayName(client: Client, value: string, workArea: WorkArea | null = null): Promise<SaveNameOutcome> {
@@ -44,7 +44,6 @@ export async function saveDisplayName(client: Client, value: string, workArea: W
     const code = codeOf(error)
     if (code === 'validation_failed') return { kind: 'invalid', problem: 'characters' }
     if (code === 'rate_limited') return { kind: 'rateLimited', seconds: retryAfterOf(error, 60) }
-    const requestId = requestIdOf(error)
-    return requestId ? { kind: 'unexpected', requestId } : { kind: 'unexpected' }
+    return unexpected(error)
   }
 }
