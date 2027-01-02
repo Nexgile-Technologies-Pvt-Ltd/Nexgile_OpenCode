@@ -50,6 +50,12 @@ describe('Word, Excel and PowerPoint', () => {
     expect(word({ 'docProps/custom.xml': `<Properties>MSIP_Label_${ONE}` })).toEqual([])
     expect(labelsInside(bytes('PK and then nothing'), DOCX)).toEqual([])
   })
+
+  test('a broken part of a megabyte is given up in a moment: the file is looked at where everybody else is answered too', () => {
+    const before = performance.now()
+    expect(word({ 'docProps/custom.xml': `<Properties>MSIP_Label_${ONE}${'<a>'.repeat(300_000)}` })).toEqual([])
+    expect(performance.now() - before).toBeLessThan(3_000)
+  })
 })
 
 describe('emails, PDFs and files of older formats', () => {
