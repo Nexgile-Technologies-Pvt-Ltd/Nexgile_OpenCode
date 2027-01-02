@@ -1,6 +1,6 @@
 /**
  * #2547 on PostgreSQL: a requirement says one of two things that its source can mean ("03/04/2027" in a letter, "3 April 2027" in the requirement).
- * Covered: the source with both readings, for a file, a comment's words and what somebody said; a file that settles how it writes its days; the
+ * Covered: the source with both readings, for a file, what somebody said, and each other kind whose words a person wrote; a file that settles how it writes its days; the
  * same answer in the sources, the checks, `read_spec_document` and the brief of a work item; what `read_knowledge_file` says in front of a page; who may say which is meant, and who may not; the
  * other sources of the same file; two people at once, and one who changes it; a file that the reader may not open; a place that says the other
  * one; the switch; what the audit log holds; a source whose file is deleted or whose words are hidden. Run by `bun run test:platform`.
@@ -8,7 +8,7 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { RequirementSource, SpecChecksResult } from '@nexgile/platform-client'
+import { REQUIREMENT_SOURCE_KINDS, RequirementSource, SpecChecksResult } from '@nexgile/platform-client'
 import { sourceAnchorsOf } from '@nexgile/spec-model/source-anchors'
 import { FlagService, staticFlagSource } from '../src/flags/flags.ts'
 import { chunkMarkdown } from '../src/knowledge/chunker.ts'
@@ -16,6 +16,7 @@ import { replaceChunks } from '../src/knowledge/ingest.ts'
 import { clearQuotes } from '../src/knowledge/removal/remove.ts'
 import { ensureInternalAgentClient, issueInternalAgentToken } from '../src/modules/oauth/internal-agent.ts'
 import { checkSourceTarget, insertSources } from '../src/specs/requirement-sources.ts'
+import { twoWaysOfSources } from '../src/specs/source-two-ways.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../src/specs/store.ts'
 import { addKnowledgeFile, readByOnly } from './helpers/knowledge-file.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from './helpers/two-orgs.ts'
@@ -161,6 +162,13 @@ describe('a source whose words can be read in two ways', () => {
     expect((await name(documentId, '1.3', { kind: 'statement', statement: 'Nobody sees a price before 04/03/2027, says the head of sales.' })).twoWays?.values[0]?.readings).toEqual(['4 March 2027', '3 April 2027'])
     expect((await name(documentId, '1.3', { kind: 'statement', statement: 'Everybody sees the price, says the head of sales.' })).twoWays).toBeUndefined()
     expect((await sources(documentId)).map((s) => s.twoWays?.values.length ?? 0)).toEqual([1, 1, 1, 0])
+  })
+
+  test('of each kind whose words somebody wrote, and of none that a program wrote or read', async () => {
+    const all = REQUIREMENT_SOURCE_KINDS.map((kind) => ({ id: kind, kind, quote: DAY, fileId: null, fileVersion: null }))
+    const found = await inA((tx) => twoWaysOfSources(tx, P.owner.userId, projectId, all))
+    expect([...found.keys()].sort()).toEqual(['attachment', 'comment', 'knowledge', 'statement', 'ticket', 'web'])
+    for (const { values } of found.values()) expect(values).toMatchObject([A_DAY])
   })
 
   test('a file that says elsewhere how it writes its days and amounts settles them', async () => {
