@@ -1,5 +1,6 @@
 /**
- * #2546: a project that can be changed again, because its system was opened again (RPL-9, parity/closing/service.ts) or it was restored from the archive, catches up by itself.
+ * #2546: a project that can be changed again, because its system was opened again (RPL-9, parity/closing/service.ts), it was restored from the archive, or the project that
+ * replaced it was deleted for good (jobs.ts), catches up by itself.
  * While it was closed, no push to its repositories was followed (`ofClosedProject`), and the next one may be weeks away.
  *
  * - Its repositories are read again (`git.repositories.read_again` with `always`): evidence, marks, links, new code, reports and differences hear of the branch as it is now. No

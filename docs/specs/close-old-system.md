@@ -94,7 +94,7 @@ Good to know:
   also not the person who was asked by name.
 - When the plan compares two states of **one** project, closing makes nothing read-only: the new system lives there.
 - An old project that was archived before stays archived, and gets no note.
-- When the plan or the new project is deleted for good, the old project can be changed again.
+- When the new project is deleted for good, the old project can be changed again, and catches up as when it is opened again.
 
 ## Later dates
 

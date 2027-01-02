@@ -40,6 +40,7 @@ import { followControls, followControlsEnv } from '../controls/follow.ts'
 import { startDesignDocs } from '../design-docs/index.ts'
 import { tellOfNewCode } from '../new-code/notices.ts'
 import { OPEN_AGAIN_SUBSCRIBER, startOpenAgain } from '../open-again.ts'
+import { purgeSpecs } from '../jobs.ts'
 import { openPointRemindersEnv, runDuePoints } from '../open-points/reminders.ts'
 import { closingRemindersEnv, runDueDates } from '../parity/closing/reminders.ts'
 import { createProjectDoc } from '../project-docs.ts'
@@ -48,7 +49,7 @@ import { runQuestionSets } from '../question-sets/daily.ts'
 import { questionSetsEnv } from '../question-sets/env.ts'
 import { tellOfFixes } from '../release-fixes/notices.ts'
 import { startSearchIndex } from '../search/index.ts'
-import { archiveProject, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, removeMember, restoreProject, type SpecsContext } from '../store.ts'
+import { archiveProject, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, removeMember, restoreProject, SPECS_RETENTION_DAYS, type SpecsContext } from '../store.ts'
 import { urgentFixesEnv } from '../urgent-fixes/index.ts'
 import { remindUrgentFixes } from '../urgent-fixes/reminders.ts'
 
@@ -655,7 +656,7 @@ describe('closing the system', () => {
     expect(await asked(P.editor)).toEqual(before)
   })
 
-  test('#2546: opened again, and restored from the archive, the old project has its repositories read again; the project of the new system does not', async () => {
+  test('#2546: opened again, restored from the archive, and when the new one is deleted for good, the old project has its repositories read again; the project of the new system does not', async () => {
     const p = await aList([])
     const [installation, repository] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
     await w.t.admin`
@@ -690,6 +691,13 @@ describe('closing the system', () => {
       await inOrg((tx) => archiveProject(tx, sctx, person(P.owner), p.projectId))
       await inOrg((tx) => restoreProject(tx, sctx, person(P.owner), p.projectId))
       expect(await asked()).toBe(1)
+      // the new one is deleted for good: nothing says any more that the old system was switched off
+      await inOrg((tx) => archiveProject(tx, sctx, person(P.owner), p.projectId))
+      expect(await asked()).toBe(0)
+      await w.t.admin`update spec_projects set archived_at = ${new Date(w.clock.now - (SPECS_RETENTION_DAYS + 1) * 86_400_000)} where id = ${p.projectId}`
+      expect(await purgeSpecs(w.t.db, w.clock.now)).toMatchObject({ projects: 1, failed: [] })
+      expect(await asked()).toBe(1)
+      expect((await w.call(P.editor, 'POST', `${org()}/spec-projects/${p.oldId}/work-items`, { title: 'Go on', type: 'chore' })).status).toBe(201)
     } finally {
       stop()
     }
