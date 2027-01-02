@@ -11,6 +11,8 @@ type Values = Record<string, string | number>;
 type Translate = (key: string, values: Values) => string;
 type Read = (found: readonly string[], language: string, t: Translate) => Values;
 const number = (text: string, language: string): string => new Intl.NumberFormat(language).format(Number(text.replaceAll(',', '')));
+/** `no working day` is 0 of them. */
+const countIn = (text: string, language: string): string => number(text === 'no' ? '0' : text, language);
 /** `USD, GBP and CHF` as the language writes it. */
 const listed = (text: string, language: string): string => new Intl.ListFormat(language).format(text.split(/, | and /));
 const namesIn = (text: string): string[] => text.slice(1, -1).split(/", "|" and "/);
@@ -94,6 +96,18 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
   { key: 'dataAnswer.says.notTheYear', isBeside: true, is: /^The question speaks of a business year, and these are not the days of one\.$/, read: () => ({}) },
   // working days (`working-days` of agent-spec, `working-days.ts` of Ask)
   { key: 'dataAnswer.says.noHolidays', is: /^Working days are Monday to Friday here, and public holidays are counted like them: the company map does not say on which days nobody works\.$/, read: () => ({}) },
+  // how many there are in the time of a line (`working-days-of-lines.ts`)
+  {
+    key: ([, , , today, , all]) => (today === undefined ? 'dataAnswer.says.daysOfTime' : all === undefined ? 'dataAnswer.says.daysToToday' : 'dataAnswer.says.daysToTodayOfAll'),
+    is: /^There (?:is|are) (no|\d+) working days? from (\d{4}-\d\d-\d\d) to (today, )?(\d{4}-\d\d-\d\d)(?:, and (\d+) up to the end of this time, (\d{4}-\d\d-\d\d))?\.$/,
+    read: ([, count, from, , to, all, end], language) => ({ number: countIn(count!, language), from: dayOf(from!, language), to: dayOf(to!, language), ...(all !== undefined && { all: number(all, language), end: dayOf(end!, language) }) }),
+  },
+  {
+    key: 'dataAnswer.says.daysOfOpen', is: /^"(.+)" is not over yet: it has (no|\d+) working days? up to today, (\d{4}-\d\d-\d\d), and (\d+) in all\.$/,
+    read: ([, name, count, day, all], language) => ({ name: marked(name!, language), number: countIn(count!, language), day: dayOf(day!, language), all: number(all!, language) }),
+  },
+  { key: 'dataAnswer.says.daysUntilToday', is: /^This time is not over yet, and its working days are counted up to today, (\d{4}-\d\d-\d\d)\.$/, read: ([, day], language) => ({ day: dayOf(day!, language) }) },
+  { key: 'dataAnswer.says.noWorkingDay', is: /^In (\d+) of these (\d+) lines no working day lies in the time, and nothing is divided by 0 there\.$/, read: ([, count, all], language) => ({ number: number(count!, language), all: number(all!, language) }) },
   {
     key: 'dataAnswer.says.workingDays', is: /^Working days are counted as "(.+)" says: ((?:[A-Z][a-z]+day|, and | and |, | to )+?)(?:, without the public holidays of ([^()]+) \(([a-z]{2}(?:-[a-z]+)*)\))?((?:,| and) without (?:one day|\d+ days) on which the company is closed)?\.$/,
     read: ([, word, week, called, place, closed], language, t) => ({

@@ -61,8 +61,8 @@ const freeIn = (times: readonly Days[], today: string, days: WorkingDays): strin
 
 /** Which days the query took for working days, as the card says it. Somebody who divides by less than there are has left days out, and nobody knows which. */
 export function sayDaysTaken(question: string, query: string, periods: ReadonlyArray<Days>, today: string, said: readonly SaidDays[] = []): string | null {
-  // what counts them from one day to another says it by itself
-  if (!speaksOfWorkingDays(question) || /\bworking_days_between\b/i.test(query)) return null
+  // what counts them itself says so
+  if (!speaksOfWorkingDays(question) || /\bworking_days(?:_between)?\s*\(/i.test(query)) return null
   const { days, of } = ours(said)
   const isDividedBy = (counted: WorkingDays): boolean => { const many = workingDaysOf(periods, today, counted); return dividesBy(query).some((by) => by === many) }
   const week = weekIn(query)
@@ -127,7 +127,7 @@ export function perDay(what: PerDay, question: string, days: string | undefined,
   const [time, other] = [...timesOf(days).values()]
   const isWorking = speaksOfWorkingDays(question)
   const many = time === undefined || other !== undefined ? 0 : isWorking ? workingDaysIn(time, today, ours(said).days) : daysIn(time, today)
-  const all = many === 0 ? 'Divide the number of the whole time by how many days it has' : `From ${time!.from} to ${endOf(time!, today)} there are ${many} ${isWorking ? calledBy(said) : 'days'}: divide the number of the whole time by them, so write / ${many}.0`
+  const all = many === 0 ? `Divide the number of the whole time by how many days it has${isWorking ? ', so write / working_days()' : ''}` : `From ${time!.from} to ${endOf(time!, today)} there are ${many} ${isWorking ? calledBy(said) : 'days'}: divide the number of the whole time by them, so write / ${isWorking ? 'working_days()' : `${many}.0`}`
   return what.by === 'rows'
     ? `The question asks for how much there is per day, and query gives the mean of each row, because it divides by how many rows there are. ${all}. When the question does ask for the mean of a row, count again as it is.`
     : `query divides by the days on which there is a row: ${what.by === 'days' ? `count(DISTINCT ${what.day})` : `a line for each ${what.day}`} leaves out every day on which nothing happened, and with them it is less per day. ${all}. When only the days with a row are meant, count again as it is: the card says so.`
@@ -137,7 +137,7 @@ export function perDay(what: PerDay, question: string, days: string | undefined,
 export function whatTheyAre(said: readonly SaidDays[] = []): string | null {
   const { of } = ours(said)
   if (of === null && said.length > 0) return null
-  return `${of === null ? 'Working days are Monday to Friday here. The card says so, and that holidays are among them, so nothing is open there.' : `"${of.title}" of the map says what a working day is: ${sayWorkingDays(of)}. So nothing is open there.`} For how much there is per working day, divide the number of the whole time by how many ${calledBy(said)} it has, and not by the days on which there is a row. For a time from one day to another, write working_days_between(first_day, last_day). So count it. When something else is open, say the same again.`
+  return `${of === null ? 'Working days are Monday to Friday here. The card says so, and that holidays are among them, so nothing is open there.' : `"${of.title}" of the map says what a working day is: ${sayWorkingDays(of)}. So nothing is open there.`} For how much there is per working day, divide the number of the whole time by working_days(), which counts ${of === null ? 'Monday to Friday' : 'them'}, and not by the days on which there is a row. For a time from one day to another, write working_days_between(first_day, last_day). So count it. When something else is open, say the same again.`
 }
 
 /** So many days may be named in a query. */
@@ -155,7 +155,7 @@ export function withoutWeekends(days: string | undefined, today: string, said: r
   const known = of === null
     ? 'Working days are Monday to Friday: the card says so, and that holidays are among them, so do not ask back what a working day is.'
     : `"${of.title}" of the map: ${sayWorkingDays(of)}. So do not ask back what a working day is.`
-  return `The question speaks of working days, and query takes Saturdays and Sundays like every other day. For how much there is of something per working day, divide the number of the whole time by them${many === 0 ? '' : `: from ${time!.from} to ${endOf(time!, today)} there are ${many} ${calledBy(said)}, so write / ${many}.0`}, and leave none of it out for its day of the week. For a line for each working day, or for what happened on them alone, write weekday(that_day) ${inWeek}${without} into WHERE. ${known} When every day is meant, count again as it is.`
+  return `The question speaks of working days, and query takes Saturdays and Sundays like every other day. For how much there is of something per working day, divide by working_days(): SELECT count(*) / working_days() AS per_day. It counts them in the time of each line, such as each month of GROUP BY date_trunc('month', that_day), up to today${many === 0 ? '' : `, and from ${time!.from} to ${endOf(time!, today)} there are ${many} ${calledBy(said)}`}. Leave none of it out for its day of the week. For a line for each working day, or for what happened on them alone, write weekday(that_day) ${inWeek}${without} into WHERE. ${known} When every day is meant, count again as it is.`
 }
 /** What the model hears of a time between two days. */
 export const byEachDay = (question: string, inDays: InDays, said: readonly SaidDays[]): string | null =>

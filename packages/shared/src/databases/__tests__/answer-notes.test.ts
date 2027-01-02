@@ -203,6 +203,12 @@ const OF_YEAR: ReadonlyArray<[note: string, says: string]> = [
 /** Of the days on which a company works (packages/agent-spec/src/working-days, apps/platform-api/src/company-map/ask/working-days.ts). Only the first one stands beside the number. */
 const OF_WORKING_DAYS: ReadonlyArray<[note: string, says: string]> = [
   ['Working days are Monday to Friday here, and public holidays are counted like them: the company map does not say on which days nobody works.', 'Working days are Monday to Friday here, and public holidays count like other days. The company map does not say on which days nobody works.'],
+  ['There are 23 working days from 2026-07-01 to 2026-07-31.', 'Working days from Jul 1, 2026 to Jul 31, 2026: 23.'], ['There is no working day from 2026-12-25 to 2026-12-25.', 'Working days from Dec 25, 2026 to Dec 25, 2026: 0.'],
+  ['There is 1 working day from 2026-12-01 to today, 2026-12-01.', 'Working days from Dec 1, 2026 to today, Dec 1, 2026: 1.'],
+  ['There are 11 working days from 2026-12-01 to today, 2026-12-15, and 21 up to the end of this time, 2026-12-31.', 'Working days from Dec 1, 2026 to today, Dec 15, 2026: 11. Up to the end of this time, Dec 31, 2026, there are 21.'],
+  ['"2026-12" is not over yet: it has 11 working days up to today, 2026-12-15, and 21 in all.', '“2026-12” is not over yet. Working days up to today, Dec 15, 2026: 11 of 21.'],
+  ['This time is not over yet, and its working days are counted up to today, 2026-12-15.', 'This time is not over yet. Its working days are counted up to today, Dec 15, 2026.'],
+  ['In 8 of these 30 lines no working day lies in the time, and nothing is divided by 0 there.', 'Lines with no working day in their time: 8 of 30. They have no number per working day.'],
   ['Working days are counted as "Working day" says: Monday to Friday.', 'Working days as in “Working day”: Monday – Friday.'],
   ['Working days are counted as "Working day" says: Monday to Friday, without the public holidays of Germany, Berlin (de-be) and without 2 days on which the company is closed.', 'Working days as in “Working day”: Monday – Friday, without public holidays (Germany, Berlin) and days on which the company is closed.'],
   ['Working days are counted as "Day in the shop" says: Monday, Tuesday, and Thursday to Saturday, without one day on which the company is closed.', 'Working days as in “Day in the shop”: Monday, Tuesday, and Thursday – Saturday, without days on which the company is closed.'],

@@ -573,6 +573,7 @@ group by 1 order by 1
 | `weekday(…)`, `month(…)`, `quarter(…)`, `day(…)`, `year(…)` | a group for each of these numbers: all Mondays together, every January together. See [days of the week](#days-of-the-week-and-months-of-every-year) |
 | `days_between(opened, closed)` | whole days |
 | `working_days_between(opened, closed)` | without the weekends, and without the days on which your company does not work ([how many working days](#how-many-working-days)) |
+| `count(*) / working_days()` | how much there is [per working day](#how-much-there-is-per-working-day) in the time of each line, such as each month |
 | `hours_between(opened, closed)`, `minutes_between(opened, closed)` | of two columns with a time. An hour and a half is 1.5 |
 | `case when … then 'small' else 'large' end` | groups of your own, with fixed texts |
 | `join customer on order.customer = customer.customer_no` | along a link of the map, and no other way |
@@ -772,12 +773,37 @@ working_days: { week: [mon, tue, wed, thu, fri], holidays: de-be, days_off: [202
 - **A time counts by its day where the company is**, by the clock of `time_zone`: an order of 23:30 UTC is one of the next day in Berlin.
 - **The map can have several**, such as the days of the office and those of the shop. When they differ, a query names the word that it means: `working_days_between(ordered_on, shipped_on, 'Shop day')`. One that names none is refused with what each of them says. So is a number, and its page in the company map says it.
 - **Whoever asks for working days and gets all days hears it.** An agent is told of `working_days_between` and of your word before it writes a query. In Ask, a question that speaks of working days, in one of many languages, and was counted with `days_between` goes back to the model once. When it stays so, the number says beside it that every day counts.
-- **How much there is per working day** ("orders per working day in December") needs the number of these days. In Ask the program counts them by your word and tells the model: "from 2026-12-01 to 2026-12-31 there are 20 working days", and which days a list has to leave out. The card says by which days it went.
 - **Public holidays are left out for the years 2000 to 2040**, from 2016 on as they were in that year and before by the rules of 2016. In other years only the days of the week and `days_off` count. A holiday of a single town, or one that a government named for one year, belongs into `days_off`.
 - **What it cannot say:** half days, the holidays of two places in one word, and hours of work. Write two words for two places. The time in which somebody has to answer [an approval](approvals.md#only-while-people-work) goes by the working time of the area, and not by this word.
 - **An older Runtime** does not know the field and refuses a package that has it.
 
 This was tried with a program that walks along the calendar day by day: each day from 2000 to 2040, in PostgreSQL, MySQL, MariaDB, SQL Server, Oracle, MongoDB, in files, and in the SQL of SAP as far as another database can run it. Over 3 million rows in PostgreSQL it took less than a second. No real model was asked.
+
+### How much there is per working day
+
+In Berlin, May 2026 has 18 working days and July has 23. Who holds the turnover of one month against the other sees a drop of a fifth, and nothing has dropped. `working_days()` is the number of working days in the time of a line:
+
+```sql
+SELECT date_trunc('month', order_day) AS month, turnover / working_days() AS per_day
+FROM order WHERE during(order_day, 'this year') GROUP BY 1 ORDER BY 1
+```
+
+| month | turnover | `working_days()` with the word above | per day |
+| --- | --- | --- | --- |
+| 2026-05 | 18,000.00 EUR | 18 | 1,000.00 EUR |
+| 2026-07 | 23,000.00 EUR | 23 | 1,000.00 EUR |
+
+- **The time of a line** is the day, week, month, quarter or year by which it is grouped, as far as the question asks for it: with `order_day >= '2026-03-11'`, March begins on the 11th. Without such a group it is the time in `WHERE`, for everything or for each region. `weekday(order_day)` and `month(order_day)` work too: all Mondays of this year, every May since 2024.
+- **A time that is not over yet counts up to today**, and the answer says so: "2026-12" is not over yet: it has 11 working days up to today, 2026-12-15, and 20 in all. For days that lie ahead, such as what falls due until the end of the month, the second number is the right one. A month that has not begun counts as a whole.
+- **Which days count** says [your word for them](#how-many-working-days), and without one Monday to Friday. `working_days('Shop day')` names one of several.
+- **A program counts them out of the lines**, as with [`OVER`](#out-of-the-lines-of-an-answer), and no source is asked for them. So it is the same over every kind of database, over several sources, and for numbers of the company.
+- **It stands behind `SELECT` and `ORDER BY`**, with `+ - * /` and `round`. To choose lines by it, write a `SELECT` around it: `SELECT month, per_day FROM (SELECT …) WHERE per_day > 100`.
+- **Where no day is a working day**, such as on a Sunday, the line has no number per working day, and the answer says for how many lines that is so.
+- **A query for which nobody knows the time is refused**, with what to write: without a time in `WHERE` and in `GROUP BY`, with single days taken out of it (`weekday(order_day) < 6`), and with a `FILTER` for a part of it.
+- **In Ask**, a question that speaks of working days and was counted with every day goes back to the model once, with `working_days()` and how many there are. The card says which days counted, and how many.
+- **What it cannot say:** it stands in no number of the company map yet. Write it into the question.
+
+This was tried against a program that looks at each day, for 400 times and lines made up by chance. No real model was asked.
 
 ### How a question runs
 

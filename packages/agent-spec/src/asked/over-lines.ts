@@ -26,6 +26,8 @@ import { type StandsInLines, standsInLines } from './standings.ts'
 import { saysTax } from './tax.ts'
 import { saysUnit } from './units.ts'
 import { mapped } from './walk.ts'
+import { CountedLines, isWorkingDays, type LineDays, NOT_IN_A_FUNCTION, notesOfLineDays, timeOfLines } from './working-days-of-lines.ts'
+import { ONLY_BEHIND_SELECT } from '../working-days/index.ts'
 
 export type LineHow = HowMade | 'median'
 export type LineFormula =
@@ -38,6 +40,8 @@ export type LineFormula =
   | { is: 'over'; how: LineHow; of: LineFormula | null; by: number[]; upTo: { at: number; isDescending: boolean } | null; /** Of these lines alone. */ only?: LineTest }
   /** The place among those that have the same in `by`. Lines with the same value share one, and `isDense` leaves no gap behind them. */
   | { is: 'place'; by: number[]; order: Array<{ by: LineFormula; isDescending: boolean }>; isDense: boolean }
+  /** How many working days there are in the time of the line (`working-days-of-lines.ts`), by the days that `writeWorkingDays` has written. */
+  | { is: 'days'; of: string }
 /** Which lines stay. What is empty is neither more nor less than anything, as in every database. */
 export type LineTest =
   | { is: 'compare'; op: CompareSign; left: LineFormula; right: LineFormula }
@@ -55,10 +59,15 @@ export interface OverLines {
   each: { columns: LineColumn[]; order: Array<{ by: LineFormula; isDescending: boolean }>; limit: number; kept?: LineTest } | null
   /** Then: one line, made of all of them. */
   one: LineColumn[] | null
+  /** Which time a line stands for, when something is worked out of its working days. */
+  days?: LineDays
 }
 
 const fail = (code: QueryCode, message: string, { from, to }: Spot): never => { throw new QueryError(code, message, from, to) }
 const isOver = (expr: AskedExpr): boolean => everyPart(expr).some(({ kind }) => kind === 'over' || kind === 'place')
+const hasDays = (expr: AskedExpr): boolean => everyPart(expr).some(isWorkingDays)
+/** A program works it out, and no source. */
+const isOfLines = (expr: AskedExpr): boolean => isOver(expr) || hasDays(expr)
 /** `insideAll` does not look into what stands in front of OVER, and into nothing else that no formula has. */
 const everyPart = (expr: AskedExpr): AskedExpr[] => insideAll(expr).flatMap((part) => (part.kind === 'over' && part.of ? [part, ...everyPart(part.of)] : [part]))
 /** What is written there, wherever it stands in the text. */
@@ -76,22 +85,24 @@ export interface Split {
 }
 const namesOf = ({ as, expr }: AskedItem): string[] => [...(as === null ? [] : [as]), ...(expr.kind === 'name' ? [expr.name] : expr.kind === 'call' && expr.args.length === 0 ? [expr.name] : [])].map((name) => name.toLowerCase())
 
-/** Takes out of a query what is worked out of its lines. Null: nothing is. With neither `each` nor `one` it was one SELECT in another one that says what one alone says. Throws what is wrong with it. */
-export function splitOff(asked: AskedQuery): Split | null {
-  const { around = null, kept = null, ...whole } = withLinesChosen(withMedian(asked))
+/** Takes out of a query what is worked out of its lines. Null: nothing is. With neither `each` nor `one` it was one SELECT in another one that says what one alone says. Throws what is wrong with it. `daysOf`: the days that `working_days()` counts. */
+export function splitOff(asked: AskedQuery, daysOf: (expr: Extract<AskedExpr, { kind: 'call' }>) => string): Split | null {
+  const { around = null, kept = null, ...whole } = withDaysNamed(withLinesChosen(withMedian(asked)))
   const one = around && around.items
-  const isEach = kept !== null || whole.items.some(({ expr }) => isOver(expr)) || whole.orderBy.some(({ expr }) => isOver(expr))
+  const isEach = kept !== null || whole.items.some(({ expr }) => isOfLines(expr)) || whole.orderBy.some(({ expr }) => isOfLines(expr))
   for (const expr of [whole.where, whole.having, ...whole.groupBy]) {
     const wrong = expr && everyPart(expr).find(isOver)
     if (wrong) fail('not_allowed', `OVER stands behind SELECT, QUALIFY and ORDER BY alone. To choose lines by it, write ${BEST_OF_EACH}.`, wrong)
+    const days = expr && everyPart(expr).find(isWorkingDays)
+    if (days) fail('not_allowed', ONLY_BEHIND_SELECT, days)
   }
   if (!isEach) return asked.around || one ? { query: whole, each: null, one, names: whole.items.map(namesOf) } : null
-  if (whole.isDistinct) fail('not_allowed', 'SELECT DISTINCT and OVER do not go together. Use GROUP BY.', whole.items[0]!)
+  if (whole.isDistinct) fail('not_allowed', `SELECT DISTINCT and ${whole.items.some(({ expr }) => isOver(expr)) ? 'OVER' : 'working_days()'} do not go together. Use GROUP BY.`, whole.items[0]!)
 
   const items: AskedItem[] = []
   const places = new Map<string, number>()
   const asks = (item: AskedItem): number => { const at = items.push(item) - 1; places.set(shapeOf(item.expr), places.get(shapeOf(item.expr)) ?? at); return at }
-  const straight = new Map(whole.items.flatMap((item) => (isOver(item.expr) ? [] : [[item, asks(item)] as const])))
+  const straight = new Map(whole.items.flatMap((item) => (isOfLines(item.expr) ? [] : [[item, asks(item)] as const])))
   /** `region` for the column `customer.region`: behind GROUP BY there is no other one. */
   const ofGroups = (name: string): [AskedItem, number] | undefined => { const all = whole.groupBy.length === 0 ? [] : [...straight].filter(([item]) => item.as === null && namesOf(item).includes(name.toLowerCase())); return all.length === 1 ? all[0] : undefined }
   /** The place of a column that is needed for it, by its name behind AS or by what it is. */
@@ -102,7 +113,7 @@ export function splitOff(asked: AskedQuery): Split | null {
   /** `rank() OVER (ORDER BY share DESC)`, where the share is worked out of the lines itself. */
   const besideEach = (expr: AskedExpr): LineFormula | null => {
     const meant = expr.kind === 'name' && expr.table === null ? whole.items.find((item) => item.as?.toLowerCase() === expr.name.toLowerCase() && !everyPart(item.expr).some(({ kind }) => kind === 'place'))?.expr : expr
-    return meant && isOver(meant) ? wantedOf(meant).formula : null
+    return meant && isOfLines(meant) ? wantedOf(meant).formula : null
   }
   const formulaOf = (expr: AskedExpr, isInside = false): LineFormula => {
     switch (expr.kind) {
@@ -122,12 +133,15 @@ export function splitOff(asked: AskedQuery): Split | null {
         return { is: 'place', by: expr.by.map(placeOf), order: expr.order.map((one) => ({ by: besideEach(one.expr) ?? { is: 'cell', at: placeOf(one.expr) }, isDescending: one.isDescending })), isDense: expr.name === 'dense_rank' }
       }
       case 'call': {
+        if (isWorkingDays(expr)) return { is: 'days', of: daysOf(expr) }
         // nothing is divided by zero here without a word: there is no number then
         if (expr.name === 'nullif' && expr.args.length === 2 && isZero(expr.args[1]!)) return formulaOf(expr.args[0]!, isInside)
         if (expr.name === 'round' && isOver(expr)) fail('not_allowed', 'round stands around the whole column: round(100 * x / sum(x) OVER (), 1).', expr)
         if (isOver(expr)) fail('not_allowed', `OVER stands in no function but round: "${expr.name}" takes none.`, expr)
+        if (hasDays(expr)) fail('not_allowed', expr.name === 'round' ? 'round stands around the whole column: round(sum(net) / working_days(), 1).' : NOT_IN_A_FUNCTION, expr)
       }
     }
+    if (hasDays(expr)) fail('not_allowed', 'With working_days() only + - * / and round are possible.', expr)
     if (isOver(expr)) fail('not_allowed', 'With what OVER gives only + - * / and round are possible.', expr)
     return { is: 'cell', at: placeOf(expr) }
   }
@@ -137,7 +151,7 @@ export function splitOff(asked: AskedQuery): Split | null {
 
   /** What a line is put in order by, when it is worked out. */
   const workedBy = (expr: AskedExpr): LineFormula | null => {
-    if (isOver(expr)) return wantedOf(expr).formula
+    if (isOfLines(expr)) return wantedOf(expr).formula
     const item = expr.kind === 'number' ? whole.items[Number(expr.value) - 1] : expr.kind === 'name' && expr.table === null ? whole.items.find(({ as }) => as !== null && as.toLowerCase() === expr.name.toLowerCase()) : undefined
     const found = item && columns[whole.items.indexOf(item)]
     return found && 'formula' in found ? found.formula : null
@@ -148,8 +162,15 @@ export function splitOff(asked: AskedQuery): Split | null {
   // whoever reads all lines of a source gets them in any order, so what the sources know counts here too
   const order = orders.map(({ one, by }) => ({ by: by ?? { is: 'cell' as const, at: placeOf(rest.find(({ from }) => from === one.from)!.expr) }, isDescending: one.isDescending, spot: one }))
   const groupBy = whole.groupBy.map((expr) => (expr.kind === 'number' && whole.items[Number(expr.value) - 1] ? whole.items[Number(expr.value) - 1]!.expr : expr))
+  const all = [...columns.flatMap((one) => ('formula' in one ? [one.formula] : [])), ...order.map(({ by }) => by), ...(test ? insideTest(test.test) : [])].flatMap(everyFormula)
+  // which time a line stands for, says what it is grouped by, also when nobody wants to see it
+  if (all.some(({ is }) => is === 'days')) for (const expr of groupBy) if (expr.kind === 'call') placeOf(expr)
+  // `SELECT working_days() FROM order WHERE during(order_day, 'this month')` alone asks no source for anything, and is one line all the same
+  if (items.length === 0) asks({ expr: { kind: 'call', name: 'count', args: [], isDistinct: false, only: null, from: whole.items[0]!.from, to: whole.items[0]!.to }, as: null, from: whole.items[0]!.from, to: whole.items[0]!.to })
+  // what is made of each line alone needs no other one, so the first ones are enough
+  const isOfEach = test === null && order.every(({ by }) => by.is === 'cell') && !all.some(({ is }) => is === 'over' || is === 'place')
   if (items.length > MAX_ITEMS) fail('too_large', `At most ${MAX_ITEMS} columns can stand here.`, whole.items[0]!)
-  return { query: { ...whole, items, groupBy, orderBy: rest, limit: null }, each: { items: columns, order, limit: whole.limit, kept: test }, one, names: whole.items.map(namesOf) }
+  return { query: { ...whole, items, groupBy, orderBy: rest, limit: isOfEach ? whole.limit : null }, each: { items: columns, order, limit: whole.limit, kept: test }, one, names: whole.items.map(namesOf) }
 }
 
 /**
@@ -184,6 +205,17 @@ function withLinesChosen(query: AskedQuery): AskedQuery {
       orderBy: around.orderBy.length > 0 ? around.orderBy.map((one) => ({ ...one, expr: one.expr.kind === 'number' || isOwn(one.expr) ? one.expr : inside(one.expr) })) : inner.orderBy.map((one) => ({ ...one, expr: meant(one.expr) })), limit: around.limit,
     }),
   }
+}
+/** `SELECT count(*) AS n, working_days() AS d, n / d AS per_day`: a source knows no column "d". One can be made of another one that is made of it, so the query is looked at once more. */
+function withDaysNamed(query: AskedQuery, times = 4): AskedQuery {
+  // what is made of a rounded number is made of all its digits
+  const exact = (expr: AskedExpr): AskedExpr => (expr.kind === 'call' && expr.name === 'round' ? (expr.args[0] ?? expr) : expr)
+  const days = new Map(query.items.flatMap(({ as, expr }) => (as !== null && hasDays(expr) ? [[as.toLowerCase(), exact(expr)] as const] : [])))
+  let isChanged = false
+  const meant = (expr: AskedExpr): AskedExpr => withNames(expr, (name) => { const own = name.table === null ? days.get(name.name.toLowerCase()) : undefined; isChanged ||= own !== undefined; return own ?? name })
+  const items = query.items.map((item) => ({ ...item, expr: meant(item.expr) })), kept = query.kept && meant(query.kept)
+  const orderBy = query.orderBy.map((one) => (one.expr.kind === 'name' ? one : { ...one, expr: meant(one.expr) }))
+  return isChanged && times > 0 ? withDaysNamed({ ...query, items, orderBy, ...(kept && { kept }) }, times - 1) : query
 }
 const withNames = (expr: AskedExpr, by: (name: Extract<AskedExpr, { kind: 'name' }>) => AskedExpr): AskedExpr => mapped(expr, (one) => (one.kind === 'name' ? by(one) : one))
 const noSuchName = (name: string, names: Split['names']): string => `The SELECT inside has no column "${name}". It has ${names.flatMap(([first]) => first ?? []).join(', ') || 'none with a name'}. Give each one a name with AS.`
@@ -229,28 +261,32 @@ export function overLinesOf({ query, each, one, names }: Split, question: Checke
   const stands = standsInLines(question, (id) => askable.tables.find((table) => table.id === id))
   const cells = question.columns.map((column, at): Cell => ({ column, stands: stands[at], part: partIn(column, askable), adds: canBeAdded(column, question), isMixed: isInSeveralCurrencies(column, question, askable), tax: taxIn(column, question), ...unitOf(column, question), mayAdd: (isSum) => mayAdd(at, isSum) }))
   const ofEach = question.used.numbers[0] === undefined ? '' : outOfEach(askable, question.used.numbers[0], 'median')
+  const isOfOthers = (formula: LineFormula): boolean => everyFormula(formula).some(({ is }) => is === 'over' || is === 'place')
+  const withDays = each && [...each.items.flatMap((item) => ('at' in item ? [] : [{ formulas: [item.formula], spot: item.item as Spot }])), ...each.order.map(({ by, spot }) => ({ formulas: [by], spot })), ...(each.kept ? [{ formulas: insideTest(each.kept.test), spot: each.kept.spot }] : [])].find(({ formulas }) => formulas.flatMap(everyFormula).some(({ is }) => is === 'days'))
+  const days = withDays ? timeOfLines(question, withDays.spot) : undefined
   const lines = (spot: Spot): void => {
     if (question.isGrouped && question.keys.length === 0) fail('not_allowed', `The query gives one line, of everything, so nothing can be made of its lines. Say with GROUP BY what each line stands for${ofEach === '' ? '.' : `, such as ${ofEach}, with the WHERE inside.`}`, spot)
   }
   const beside = each && {
     columns: each.items.map((item): LineColumn => {
       if ('at' in item) return { column: question.columns[item.at]!, from: { is: 'cell', at: item.at } }
-      lines(item.item)
+      if (isOfOthers(item.formula)) lines(item.item)
       return { column: columnOf(item.formula, cells, item.digits, item.item, titleOf(item.item), notes), from: item.formula }
     }),
-    order: each.order.map(({ by, isDescending, spot }) => { if (by.is !== 'cell') { lines(spot); columnOf(by, cells, null, spot, '', notes) } return { by, isDescending } }),
+    order: each.order.map(({ by, isDescending, spot }) => { if (by.is !== 'cell') { if (isOfOthers(by)) lines(spot); columnOf(by, cells, null, spot, '', notes) } return { by, isDescending } }),
     limit: Math.min(each.limit ?? limit, limit), ...(each.kept && { kept: checkedTest(each.kept.test, cells, each.kept.spot, notes) }),
   }
   if (each?.kept) lines(each.kept.spot)
-  const beyond = each && [...each.items.flatMap((item) => ('at' in item ? [] : [{ formulas: everyFormula(item.formula), spot: item.item as Spot }])), ...(each.kept ? [{ formulas: insideTest(each.kept.test).flatMap(everyFormula), spot: each.kept.spot }] : [])].find(({ formulas }) => formulas.some(({ is }) => is === 'over' || is === 'place'))
+  const isOfAll = each !== null && query.limit === null
+  const beyond = each && [...each.items.flatMap((item) => ('at' in item ? [] : [{ formulas: everyFormula(item.formula), spot: item.item as Spot }])), ...(each.kept ? [{ formulas: insideTest(each.kept.test).flatMap(everyFormula), spot: each.kept.spot }] : [])].find(({ formulas }) => formulas.some(isOfOthers))
   if (beyond && isOneLine(question)) fail('not_allowed', ALONE, beyond.spot)
-  if (one === null) return { isOfAll: true, each: beside, one: null }
+  if (one === null) return { isOfAll, each: beside, one: null, ...(days && { days }) }
   const standing = (from: LineFormula): StandsInLines | undefined => everyFormula(from).flatMap((part) => (part.is === 'cell' && cells[part.at]!.stands ? [cells[part.at]!.stands] : []))[0]
   // what stands beside each line can be added up too: the shares of the ten largest
   const own = beside === null ? cells : beside.columns.map(({ column, from }): Cell => (from.is === 'cell' ? { ...cells[from.at]!, ...(isOfNewest(each?.kept?.test, cells[from.at]!.stands) && { stands: undefined }) } : { column, part: partIn(column, askable), adds: isAdded(from, cells), isMixed: false, stands: isOfNewest(each?.kept?.test, standing(from)) ? undefined : standing(from), tax: taxIn(column, question), ...unitOf(column, question, beside.columns), mayAdd: () => undefined }))
   lines(one[0]!)
   return {
-    isOfAll: each !== null || query.limit === null,
+    isOfAll: isOfAll || query.limit === null, ...(days && { days }),
     each: beside && { ...beside, limit: each!.limit ?? Infinity },
     one: one.map((item) => {
       const isRound = item.expr.kind === 'call' && item.expr.name === 'round' && (item.expr.args.length === 1 || item.expr.args.length === 2)
@@ -307,6 +343,7 @@ function madeOfAll(expr: AskedExpr, names: Split['names'], isInside = false): Li
     case 'name': return isInside ? cell(expr.name, expr) : fail('not_allowed', `"${expr.name}" has another value in each line. Say what to make of them, such as avg(${expr.name}). When the lines themselves are wanted, ask the SELECT inside alone.`, expr)
     case 'call': {
       const [of, ...more] = expr.args
+      if (isWorkingDays(expr)) return fail('not_allowed', 'working_days() stands in the SELECT inside, where each line has a time: SELECT avg(per_day) FROM (SELECT sum(net) / working_days() AS per_day … GROUP BY 1).', expr)
       if (expr.name === 'nullif' && more.length === 1 && isZero(more[0]!)) return madeOfAll(of!, names, isInside)
       if (isInside || !(expr.name === 'median' || Object.hasOwn(FUNCTIONS, expr.name))) return fail('not_allowed', `Around another SELECT stand sum, avg, min, max, median and count, with + - * / and round, and not "${expr.name}".`, expr)
       // `sum(CASE WHEN place <= 10 THEN turnover END)` says the same as FILTER
@@ -330,7 +367,7 @@ const exprOf = (formula: LineFormula, cells: readonly Cell[]): Expr => {
     case 'minus': return { kind: 'minus', of: exprOf(formula.of, cells), ...at }
     case 'math': return { kind: 'math', op: formula.op, left: exprOf(formula.left, cells), right: exprOf(formula.right, cells), ...at }
     case 'over': return { kind: 'call', name: formula.how, args: [], ...at }
-    case 'place': return { kind: 'call', name: 'count', args: [], ...at }
+    case 'place': case 'days': return { kind: 'call', name: 'count', args: [], ...at }
     default: return { kind: 'call', name: cells[formula.at]!.column.how ?? 'value', args: [], ...at }
   }
 }
@@ -406,6 +443,7 @@ function columnOf(formula: LineFormula, cells: readonly Cell[], digits: number |
         return { kind, unit, tax, measure }
       }
       case 'minus': return numbered(madeOf(one.of))
+      case 'days': return { kind: 'whole', unit: null, tax: null, measure: null }
       case 'place': {
         const [first] = one.order
         const kinds = one.order.map(({ by }) => (by.is === 'cell' && !cells[by.at]!.isMixed ? cells[by.at]!.column : madeOf(by)).kind)
@@ -499,6 +537,7 @@ function partOf(formula: LineFormula, cells: readonly Cell[]): Part<LineFormula>
     case 'math': return formula
     case 'minus': return { is: 'same', of: formula.of }
     case 'over': return formula.of === null || formula.how === 'count' || formula.how === 'count_different' ? { is: 'count', name: 'count(*)' } : { is: 'same', of: formula.of }
+    case 'days': return { is: 'count', name: 'working_days()' }
     case 'place': return { is: 'other' }
     case 'cell': return cells[formula.at]!.part
   }
@@ -527,21 +566,24 @@ export function workOnLines(question: CheckedQuestion, lines: readonly AnswerLin
   let now: WorkedOn = { question: asked, rows: lines.map((line) => [...line]), more: false, notes: [] }
   if (over.each) {
     const { columns, order, limit, kept } = over.each
-    const made = new Lines(now.rows, asked)
+    const made = new Lines(now.rows, asked, over.days)
     const all = made.sorted(order).filter((at) => kept === undefined || made.passes(kept, at))
     const sharedLast = (of: readonly LineColumn[], [first]: typeof order, sorted: readonly number[]): string[] => {
       const by = first && of.find((one) => isSameShape(one.from, first.by))
-      const [last, next] = [sorted[limit - 1], sorted[limit]].map((at) => (by === undefined || at === undefined ? null : made.written(by, at, false)))
-      return by !== undefined && NUMBERS.has(by.column.kind) && last != null && last === next ? [SHARED_PLACE] : []
+      const [last, after] = [sorted[limit - 1], sorted[limit]].map((at) => (by === undefined || at === undefined ? null : made.written(by, at, false)))
+      // the source was asked for the first ones alone, and for the one behind them
+      const behind = after ?? (first?.by.is === 'cell' ? (next?.[first.by.at] ?? null) : null)
+      return by !== undefined && NUMBERS.has(by.column.kind) && last != null && last === behind ? [SHARED_PLACE] : []
     }
-    now = { question: { ...asked, columns: columns.map(({ column }) => column), ...(order.some(({ by }) => by.is !== 'cell') && { order: [] }) }, rows: all.slice(0, limit).map((at) => columns.map((one) => made.written(one, at, over.one !== null))), more: all.length > limit, notes: [] }
-    now.notes = over.one ? [] : [...fromNothing(question, now.rows, columns), ...sameWeight(columns, null), ...sharedLast(columns, order, all)]
+    now = { question: { ...asked, columns: columns.map(({ column }) => column), ...(order.some(({ by }) => by.is !== 'cell') && { order: [] }) }, rows: all.slice(0, limit).map((at) => columns.map((one) => made.written(one, at, over.one !== null))), more: isCut || all.length > limit, notes: [] }
+    const ofDays = over.days ? notesOfLineDays(all.slice(0, limit).map((at) => lines[at]!), over.days, [...new Set([...columns.map(({ from }) => from), ...order.map(({ by }) => by), ...(kept ? insideTest(kept) : [])].flatMap(everyFormula).flatMap((one) => (one.is === 'days' ? [one.of] : [])))], asked.today) : []
+    now.notes = over.one ? ofDays : [...ofDays, ...fromNothing(question, now.rows, columns), ...sameWeight(columns, null), ...sharedLast(columns, order, all)]
   }
   if (over.one) {
     const made = new Lines(now.rows, now.question)
     now = {
       question: { ...asked, columns: over.one.map(({ column }) => column), keys: [], isGrouped: true, having: null, order: [] }, rows: [over.one.map((one) => made.written(one, 0))], more: false,
-      notes: [`${OUT_OF_LINES} ${now.rows.length} ${now.rows.length === 1 ? 'line' : 'lines'}${keysOf(now.question)}.`, ...(now.rows.length > 1 ? sameWeight(over.one, over.each?.columns ?? null) : [])],
+      notes: [...now.notes, `${OUT_OF_LINES} ${now.rows.length} ${now.rows.length === 1 ? 'line' : 'lines'}${keysOf(now.question)}.`, ...(now.rows.length > 1 ? sameWeight(over.one, over.each?.columns ?? null) : [])],
     }
   }
   return now
@@ -577,8 +619,11 @@ class Lines {
   private readonly known = new Map<LineFormula, { same: ReadonlyMap<string, readonly number[]>; made: Map<string, string | Exact | null> }>()
   private readonly places = new Map<LineFormula, ReadonlyMap<number, Exact>>()
 
-  constructor(lines: readonly AnswerLine[], { columns }: Pick<CheckedQuestion, 'columns'>) {
+  private readonly days: CountedLines | null
+
+  constructor(lines: readonly AnswerLine[], { columns, today }: Pick<CheckedQuestion, 'columns' | 'today'>, days?: LineDays) {
     this.lines = lines
+    this.days = days ? new CountedLines(days, today) : null
     this.kinds = columns.map(({ kind }) => kind)
   }
 
@@ -715,6 +760,7 @@ class Lines {
       case 'number': return parseExact(formula.value)
       case 'cell': { const cell = this.lines[at]?.[formula.at]; return cell == null ? null : parseExact(cell) }
       case 'minus': { const of = this.value(formula.of, at); return of && negate(of) }
+      case 'days': { const found = this.days?.at(this.lines[at]!, formula.of); return found ? wholeNumber(found.count) : null }
       case 'place':
       case 'over': { const found = this.any(formula, at); return typeof found === 'string' ? null : found }
       case 'math': {

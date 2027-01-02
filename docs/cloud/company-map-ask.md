@@ -128,8 +128,9 @@ read. When the map knows a nearer table with the same groups, such as the sales 
   eleven languages against each of them, and words that only look like one: "翌日配送" is a way to send something and no day, "タイヤ" is a tyre and not Thailand, and "결제 수단" is a means of payment and not Sudan. A word that is missing there
   brings no wrong number by itself. It means that nobody is told when the model forgets what the word says.
 - Working days are known by their words in these languages and in some more ("営業日", "jours ouvrés", "أيام العمل"). A question for them that was counted with every day goes back to the model once, with the
-  [function that leaves weekends and holidays out](../agents/questions.md#how-many-working-days) and the word of the map that says which days those are. For "how many per working day" the model hears how many of
-  these days the time has (`ask/working-days.ts`): a program counts them, by the word of the map, or from Monday to Friday where no word says it. When it stays with every day, the number says so beside it.
+  [function that leaves weekends and holidays out](../agents/questions.md#how-many-working-days) and the word of the map that says which days those are. For "how many per working day" the model hears of
+  [`working_days()`](../agents/questions.md#how-much-there-is-per-working-day), and how many of these days the time has (`ask/working-days.ts`): a program counts them, by the word of the map, or from Monday to Friday where no word
+  says it. When it stays with every day, the number says so beside it.
 - Whether a number for each of something is missing ("je Verkäufer") can only be told by the word itself where the question and the map are in one language. In another one the model is asked about it only where a single number came.
 - A number in the question may stand in what the model writes, however the person wrote it: "15,000", "15.000", "15 000", "15k", "15 Tsd.", "1万5千", "١٥٠٠٠", "5 लाख", "half a million", "un million et demi". Any other one is refused, and no digit of any alphabet stands in the words beside a number when nobody gave it.
 

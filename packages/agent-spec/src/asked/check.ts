@@ -19,12 +19,12 @@ import { misreadIn } from './misread.ts'
 import { checkBeside, checkNumbers, insideAll, ofTime } from './numbers.ts'
 import { fieldAt, type OverLines, overLinesOf, splitOff } from './over-lines.ts'
 import { dayPartOf, digitsOf, FUNCTIONS, inUnits, isZero, MEASURES, onlySomeRows, type Outside, partsOfAnd, plainNumber, textsIn, workedOut } from './outside.ts'
-import { notesOfWorkingDays, type SaidDays } from '../working-days/index.ts'
+import { daysCounted, notesOfWorkingDays, type SaidDays, whyNoWorkingDays, writeWorkingDays } from '../working-days/index.ts'
 import { aboutYear } from './business-year.ts'
 import { askedByLines, handedOver } from './own-words.ts'
 import { QueryError, type QueryCode, type QueryProblem } from './problem.ts'
 import { saysRoundAbout } from './round-about.ts'
-import { both, call, compare, day, not, onlyOneIn, Rows, typeOf, wordsUsed, type Money, type PeriodUsed } from './rows.ts'
+import { both, call, compare, day, LIKE_WORKING_DAYS, not, onlyOneIn, Rows, typeOf, wordsUsed, type Money, type PeriodUsed } from './rows.ts'
 import type { CommonKey } from './things.ts'
 import { sameTwice } from './same-twice.ts'
 import { listOf, outOfEach, refTo, Scope, wordOf, type JoinedBy, type UsedColumn, type UsedTable } from './scope.ts'
@@ -238,13 +238,16 @@ export function checkQuestion(text: string, askable: Askable, options: QuestionO
 function checkAsked(text: string, askable: Askable, options: QuestionOptions): QuestionCheck {
   if (options.overLines === undefined) return checkLines(text, parseQuery(text, { mayChoose: askable.isAcross === true }), askable, options)
   const parsed = parseQuery(text, { mayChoose: askable.isAcross === true, mayWorkOn: true })
-  const split = parsed.ok ? orProblem(() => splitOff(withSumsOfSums(parsed.query, columnsAsked(parsed.query, askable)))) : null
+  /** By which days of the map `working_days()` counts. */
+  const counted = new Map<string | undefined, SaidDays | null>()
+  const split = parsed.ok ? orProblem(() => splitOff(withSumsOfSums(parsed.query, columnsAsked(parsed.query, askable)), (expr) => { const { days, of } = daysNamed(expr, askable); counted.set(of?.id, of); return writeWorkingDays(days) })) : null
   if (!parsed.ok || split === null) return checkLines(text, parsed, askable, options)
   if ('problems' in split) return split
   if (split.each === null && split.one === null) return checkLines(text, { ok: true, query: split.query }, askable, options)
   const checked = checkLines(text, { ok: true, query: split.query }, askable, { ...options, limit: options.overLines, ...(split.one !== null && { isCounted: true }) })
   if (!checked.ok) return checked
-  const { question } = checked
+  const days = [...new Map([...(checked.question.used.days ?? []).map((one) => [one?.id, one] as const), ...counted]).values()]
+  const question = counted.size === 0 ? checked.question : { ...checked.question, used: { ...checked.question.used, days } }
   /** What the query chooses that whoever reads the number has to hear of. */
   const left = new Set<string>()
   /** What may not be added up in a query may not be added up by a program either: a price, a code, or the amount of an order that stands there once for each of its lines. */
@@ -269,7 +272,17 @@ function checkAsked(text: string, askable: Askable, options: QuestionOptions): Q
   const made = (over.one ?? over.each?.columns ?? []).map(({ column }) => column)
   // what comes out has other names than the columns of the lines
   const ofLines = new Set([...aboutTax(question.columns), ...aboutCents(question.columns)])
-  return { ok: true, question: { ...question, notes: [...new Set([...question.notes.filter((note) => !ofLines.has(note)), ...left, ...unsaid, ...sharesOfAllDays(parsed.query, question, askable), ...aboutTax(made), ...aboutCents(made)])], over } }
+  return { ok: true, question: { ...question, notes: [...new Set([...question.notes.filter((note) => !ofLines.has(note)), ...left, ...unsaid, ...notesOfWorkingDays([...counted.values()]), ...sharesOfAllDays(parsed.query, question, askable), ...aboutTax(made), ...aboutCents(made)])], over } }
+}
+/** `working_days()`, or `working_days('Shop day')` where the map has more than one kind of them. */
+function daysNamed(expr: Extract<AskedExpr, { kind: 'call' }>, { workingDays = [] }: Askable): NonNullable<ReturnType<typeof daysCounted>> {
+  const [kind, more] = expr.args
+  if (more || (kind && kind.kind !== 'text') || expr.isDistinct || expr.only) throw new QueryError('wrong_arguments', "working_days() takes the time of the line by itself: the month by which it is grouped, or the time in WHERE. So write it with nothing between its brackets. Only where the map has more than one kind of working days, the name of one stands there in quotes.", expr.from, expr.to)
+  const named = kind?.kind === 'text' ? kind.value : null
+  const found = daysCounted(workingDays, named)
+  const { from, to } = kind ?? expr
+  if (found === null) throw new QueryError('wrong_arguments', whyNoWorkingDays(named, workingDays, 'working_days()'), from, to)
+  return found
 }
 function orProblem<T>(work: () => T): T | Extract<QuestionCheck, { ok: false }> {
   try {
@@ -693,6 +706,7 @@ class Check {
       return of
     }
     if (name === 'nullif' && args.length === 2 && isZero(args[1]!)) return this.outside(args[0]!)
+    if (LIKE_WORKING_DAYS.has(name)) return this.fail('unknown_function', `There is no function "${name}" here. How many working days there are in the time of each line says working_days(): count(*) / working_days() AS per_day.`, expr)
     if (!Object.hasOwn(FUNCTIONS, name)) return this.fail('unknown_function', `There is no function "${name}" here. Over many rows there are sum, avg, min, max, count and count(DISTINCT …), each of them with FILTER (WHERE …), and round and + - * / between them.`, expr)
     const apart = FUNCTIONS[name] === 'sum' ? sumOfCases(expr) : null
     return apart === null ? this.overRows(FUNCTIONS[name]!, expr) : this.outside(apart)

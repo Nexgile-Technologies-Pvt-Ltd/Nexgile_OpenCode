@@ -119,7 +119,7 @@ describe('in words', () => {
     const [berlin, shop] = [said('a', 'Arbeitstag', BERLIN), said('c', "Dealer's day", { ...SHOP, closed: [] })]
     expect(tellWorkingDays()).toEndWith('The map does not say which days of the company are working days: Monday to Friday count, and no public holiday is left out.')
     expect(tellWorkingDays([berlin])).toEndWith('"Arbeitstag": Monday to Friday, without the public holidays of Germany, Berlin (de-be) and without 2 days on which the company is closed.')
-    expect(tellWorkingDays([berlin, shop])).toContain("There is more than one kind, so name one as the third value: 'Arbeitstag' (Monday to Friday, ")
+    expect(tellWorkingDays([berlin, shop])).toContain("There is more than one kind, so name one as the third value, and as the only one of working_days: 'Arbeitstag' (Monday to Friday, ")
     expect(tellWorkingDays([berlin, shop])).toContain("'Dealer''s day' (Tuesday to Saturday)")
     expect(whyNoWorkingDays(null, [berlin, shop])).toContain("Name the one that is meant: working_days_between(first_day, last_day, 'Arbeitstag').")
     expect(whyNoWorkingDays('Werktag', [shop])).toBe('"Werktag" is none of the working days of the map. There is "Dealer\'s day" (Tuesday to Saturday). Write working_days_between(first_day, last_day, \'Dealer\'\'s day\').')

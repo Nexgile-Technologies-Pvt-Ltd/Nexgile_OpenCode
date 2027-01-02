@@ -91,7 +91,7 @@ describe('what an agent is told', () => {
   const told = (askable: Askable, ...words: string[]) => tellTables(askable, words).text
   test('the days of the company where the map says them, and else only when somebody speaks of them', () => {
     expect(told(ONE, 'Umsatz pro Region')).toContain('"Arbeitstag": Monday to Friday, without the public holidays of Germany, Berlin (de-be) and without one day on which the company is closed.')
-    expect(told(TWO, 'Umsatz pro Region')).toContain("name one as the third value: 'Arbeitstag'")
+    expect(told(TWO, 'Umsatz pro Region')).toContain("name one as the third value, and as the only one of working_days: 'Arbeitstag'")
     expect(told(ASKABLE, 'Umsatz pro Region')).not.toContain('public holiday')
     expect(told(ASKABLE, 'Wie viele Arbeitstage brauchen wir?')).toContain('no public holiday is left out')
   })

@@ -209,6 +209,16 @@ test('working days go by the word of the map that says which ones they are, as l
   expect(ours.lines).toEqual(walked((day, weekday) => weekday >= 1 && weekday <= 4 && !['2026-12-24', '2026-12-31'].includes(day)))
   expect(ours.lines.length).toBeGreaterThan(100)
   expect(ours.notes).toContain('"Working day"')
+  // how much there is per working day: a program counts them in each month, and the database only the orders
+  w.package = { ...whole, words: { ...whole.words, 'working-day': word as never } }
+  w.restart()
+  try {
+    const { result } = await w.ask('olivia', "select date_trunc('month', order_day) as month, count(*) as orders, working_days() as days, orders / days as per_day from order where region = 'DACH' and during(order_day, '2026') group by 1 order by 1")
+    const months = Map.groupBy(w.rows.order.filter(({ region }) => ['DE', 'AT', 'CH'].includes(region as string)).map(({ order_day }) => inHamburg.format(new Date(order_day as string))).filter((day) => day.startsWith('2026')), (day) => day.slice(0, 7))
+    const openIn = (month: string): number => Array.from({ length: 31 }, (_, at) => new Date(Date.parse(`${month}-01`) + at * 86_400_000)).filter((day) => day.toISOString().startsWith(month) && day.getUTCDay() >= 1 && day.getUTCDay() <= 4 && !['2026-12-24', '2026-12-31'].includes(day.toISOString().slice(0, 10))).length
+    expect(rowsOf(result)).toEqual([...months].toSorted(([one], [other]) => (one < other ? -1 : 1)).map(([month, { length }]) => [month, String(length), String(openIn(month)), String(Number((length / openIn(month)).toFixed(4)))]))
+    expect((result as { notes?: string[] }).notes?.join(' ')).toContain('"Working day"')
+  } finally { w.package = whole; w.restart() }
   // the database counts them, and the record says with which statement
   expect((await w.asked(ours.scope))[0]!.sql).not.toContain('working_days_between')
   // without such a word, and with one that nobody approved or that does not hold yet: Monday to Friday, and the answer says so

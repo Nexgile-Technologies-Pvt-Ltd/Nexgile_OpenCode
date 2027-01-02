@@ -23,7 +23,7 @@ describe('a question about working days (#2557)', () => {
     const question = 'How many jobs do we finish per working day in December 2026?'
     for (const query of [
       "SELECT jobs FILTER (WHERE during(finished_at, '2026-12')) / 23.0 AS a_day FROM job", "SELECT jobs FROM job WHERE during('2026-12') AND weekday(finished_at) BETWEEN 1 AND 5", "SELECT jobs_per_working_day FROM job WHERE during('2026-12')",
-      "SELECT count(*) FROM job WHERE is_working_day",
+      "SELECT count(*) FROM job WHERE is_working_day", "SELECT date_trunc('month', finished_at) AS month, jobs / working_days() AS a_day FROM job GROUP BY 1",
     ]) expect([query, takesEveryDay(question, query, DECEMBER, TODAY)]).toEqual([query, false])
     expect(takesEveryDay(question, 'SELECT daily_jobs FROM job', DECEMBER, TODAY, ['{"title":"Daily jobs","description":"Jobs of each business day."}'])).toBe(false)
     expect(takesEveryDay(question, 'SELECT daily_jobs FROM job', DECEMBER, TODAY, ['{"title":"Daily jobs"}'])).toBe(true)
@@ -62,8 +62,8 @@ describe('a question about working days (#2557)', () => {
   })
   test('the model hears how many there are, up to today', () => {
     expect([workingDaysIn({ from: '2026-12-01', to: '2026-12-31' }, '2027-01-02'), workingDaysIn({ from: '2026-12-01', to: '2026-12-31' }, '2026-12-07'), workingDaysIn({ from: '2026-12-05', to: '2026-12-06' }, '2027-01-02')]).toEqual([23, 5, 0])
-    expect(withoutWeekends('"finished_at" is 2026-12-01 to 2026-12-31.', '2027-01-02')).toContain('divide the number of the whole time by them: from 2026-12-01 to 2026-12-31 there are 23 days from Monday to Friday, so write / 23.0, and leave none of it out for its day of the week.')
-    for (const days of ['', undefined, '"a" is 2026-12-01 to 2026-12-31. "b" is 2026-11-01 to 2026-11-30.']) expect(withoutWeekends(days, '2027-01-02')).toContain('divide the number of the whole time by them, and leave none of it out for its day of the week. For a line')
+    expect(withoutWeekends('"finished_at" is 2026-12-01 to 2026-12-31.', '2027-01-02')).toContain('It counts them in the time of each line, such as each month of GROUP BY date_trunc(\'month\', that_day), up to today, and from 2026-12-01 to 2026-12-31 there are 23 days from Monday to Friday. Leave none of it out for its day of the week.')
+    for (const days of ['', undefined, '"a" is 2026-12-01 to 2026-12-31. "b" is 2026-11-01 to 2026-11-30.']) expect(withoutWeekends(days, '2027-01-02')).toContain('divide by working_days(): SELECT count(*) / working_days() AS per_day. It counts them in the time of each line, such as each month of GROUP BY date_trunc(\'month\', that_day), up to today. Leave none of it out for its day of the week. For a line')
   })
   test('how much there is per day is no mean of each row, and the days without a row belong to it (#2564)', () => {
     const isDay = (column: string) => ['sent_on', 'finished_at'].includes(column)
@@ -94,7 +94,7 @@ describe('a question about working days (#2557)', () => {
     expect([leavesDaysOut({ by: 'days', day: 'sent_on' }, DAYS, []), leavesDaysOut({ by: 'rows' }, DAYS, [MISSING]), leavesDaysOut(null, DAYS, [MISSING])]).toEqual([true, false, false])
 
     const [may, mays] = ['"sent_on" is 2026-05-01 to 2026-05-31.', '"sent_on" is 2026-05-01 to 2026-05-31. "b" is 2026-11-01 to 2026-11-30.']
-    expect(perDay({ by: 'days', day: 'sent_on' }, 'Invoices per working day', may, TODAY)).toContain('From 2026-05-01 to 2026-05-31 there are 21 days from Monday to Friday: divide the number of the whole time by them, so write / 21.0.')
+    expect(perDay({ by: 'days', day: 'sent_on' }, 'Invoices per working day', may, TODAY)).toContain('From 2026-05-01 to 2026-05-31 there are 21 days from Monday to Friday: divide the number of the whole time by them, so write / working_days().')
     expect(perDay({ by: 'lines', day: 'sent_on' }, 'Invoices per day', may, TODAY)).toContain('a line for each sent_on leaves out every day on which nothing happened')
     expect(perDay({ by: 'rows' }, 'Invoices per day', may, '2026-05-10')).toContain('From 2026-05-01 to 2026-05-10 there are 10 days: divide the number of the whole time by them, so write / 10.0.')
     for (const days of ['', undefined, mays]) expect(perDay({ by: 'rows' }, 'Invoices per day', days, TODAY)).toContain('Divide the number of the whole time by how many days it has.')
@@ -106,7 +106,7 @@ describe('a question about working days (#2557)', () => {
     expect([workingDaysIn(DECEMBER[0]!, '2027-01-02', OURS), workingDaysIn(DECEMBER[0]!, '2026-12-28', OURS), workingDaysIn(DECEMBER[0]!, '2027-01-02', SHOP)]).toEqual([20, 18, 23])
     const heard = withoutWeekends('"finished_at" is 2026-12-01 to 2026-12-31.', '2027-01-02', [OURS])
     for (const part of [
-      'from 2026-12-01 to 2026-12-31 there are 20 working days as "Working day" says them, so write / 20.0', "write weekday(that_day) IN (1, 2, 3, 4, 5) AND that_day NOT IN ('2026-12-24', '2026-12-25', '2026-12-31') into WHERE",
+      'from 2026-12-01 to 2026-12-31 there are 20 working days as "Working day" says them. Leave', "write weekday(that_day) IN (1, 2, 3, 4, 5) AND that_day NOT IN ('2026-12-24', '2026-12-25', '2026-12-31') into WHERE",
       '"Working day" of the map: Monday to Friday, without the public holidays of Germany, Berlin (de-be) and without 2 days on which the company is closed.',
     ]) expect(heard).toContain(part)
     expect(withoutWeekends('"finished_at" is 2026-12-01 to 2026-12-31.', '2027-01-02', [SHOP])).toContain('write weekday(that_day) IN (2, 3, 4, 5, 6) into WHERE')
@@ -118,10 +118,10 @@ describe('a question about working days (#2557)', () => {
     const question = 'How many jobs do we finish per working day in December 2026?'
     for (const [said, by, is] of [[OURS, 20, false], [OURS, 23, false], [OURS, 18, false], [OURS, 31, true], [OURS, 4, true], [SHOP, 23, false], [SHOP, 31, true]] as const) expect([said.id, by, takesEveryDay(question, `SELECT jobs / ${by}.0 FROM job`, DECEMBER, TODAY, [], [said])]).toEqual([said.id, by, is])
     const december = '"finished_at" is 2026-12-01 to 2026-12-31.'
-    expect(perDay({ by: 'rows' }, question, december, TODAY, [OURS])).toContain('From 2026-12-01 to 2026-12-31 there are 20 working days as "Working day" says them: divide the number of the whole time by them, so write / 20.0.')
+    expect(perDay({ by: 'rows' }, question, december, TODAY, [OURS])).toContain('From 2026-12-01 to 2026-12-31 there are 20 working days as "Working day" says them: divide the number of the whole time by them, so write / working_days().')
     expect(perDay({ by: 'rows' }, 'Jobs per day', december, TODAY, [OURS])).toContain('there are 31 days: divide')
-    expect(whatTheyAre()).toContain('Working days are Monday to Friday here. The card says so, and that holidays are among them, so nothing is open there. For how much there is per working day, divide the number of the whole time by how many days from Monday to Friday it has,')
-    for (const part of ['"Working day" of the map says what a working day is: Monday to Friday, without the public holidays of Germany, Berlin (de-be)', 'by how many working days as "Working day" says them it has', 'write working_days_between(first_day, last_day)']) expect(whatTheyAre([OURS])).toContain(part)
+    expect(whatTheyAre()).toContain('Working days are Monday to Friday here. The card says so, and that holidays are among them, so nothing is open there. For how much there is per working day, divide the number of the whole time by working_days(), which counts Monday to Friday,')
+    for (const part of ['"Working day" of the map says what a working day is: Monday to Friday, without the public holidays of Germany, Berlin (de-be)', 'by working_days(), which counts them, and', 'write working_days_between(first_day, last_day)']) expect(whatTheyAre([OURS])).toContain(part)
     // which of two kinds is meant is worth asking
     expect(whatTheyAre([OURS, SHOP])).toBeNull()
   })
@@ -133,7 +133,7 @@ describe('a question about working days (#2557)', () => {
       [OURS, "SELECT day, jobs FROM job WHERE weekday(day) NOT IN (6, 7) AND day NOT IN ('2026-12-24', '2026-12-25')", DECEMBER, MONDAY_TO_FRIDAY], [OURS, 'SELECT day, jobs FROM job WHERE weekday(day) <= 5', [], MONDAY_TO_FRIDAY],
       [SHOP, 'SELECT day, jobs FROM job WHERE weekday(day) BETWEEN 2 AND 6', DECEMBER, word(SHOP)], [SHOP, 'SELECT day, jobs FROM job WHERE weekday(day) < 6', DECEMBER, MONDAY_TO_FRIDAY], [SHOP, 'SELECT day, jobs FROM job WHERE weekday(day) BETWEEN 2 AND 5', DECEMBER, null],
       // the time between two days says by itself which ones it counted
-      [OURS, 'SELECT sum(working_days_between(a, b)) / 20.0 FROM job', DECEMBER, null],
+      [OURS, 'SELECT sum(working_days_between(a, b)) / 20.0 FROM job', DECEMBER, null], [OURS, 'SELECT jobs / working_days() AS a_day FROM job WHERE weekday(day) <= 5', DECEMBER, null],
     ] as const) expect([query, sayDaysTaken('Jobs per working day', query, periods, '2027-01-02', [said])]).toEqual([query, is])
   })
 })

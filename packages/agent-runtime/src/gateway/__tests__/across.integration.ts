@@ -146,6 +146,8 @@ test('so is the word that says which days are working days, when a question coun
     const counted = (name: string) => BY_SEGMENT.replace(/select /i, `select avg(${name}(o.order_day, o.shipped_day)), `)
     expect(await restsOn(counted('working_days_between'))).toEqual([{ entry: 'word/day', title: 'Working day', from: at }])
     expect(await restsOn(counted('days_between'))).toEqual([])
+    // how much there is of something per working day, where the program that joins the two systems counts them
+    expect(await restsOn(BY_SEGMENT.replace('turnover', 'turnover / working_days() as per_day').replace('group by', "where during(o.order_day, '2026') group by"))).toEqual([{ entry: 'word/day', title: 'Working day', from: at }])
   } finally {
     w.package = before
     w.restart()

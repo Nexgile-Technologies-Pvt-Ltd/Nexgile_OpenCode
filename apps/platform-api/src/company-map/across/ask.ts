@@ -296,7 +296,7 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
     const partners = missingOf(found, nameOf)
     const none = noNumber(partners, found)
     if (none !== null) throw new No('refused', 'no_partner', [`${none.message}${SAY_SO}`, ...sayNoPairs(withoutPairs)].join(' '), none.instead)
-    const worked = over ? workOnLines({ ...question, over }, all.rows, all.isCut) : null
+    const worked = over ? workOnLines({ ...question, over }, all.rows, all.isCut, next) : null
     const width = question.columns.length
     const lines = beside === null ? all : { ...all, columns: all.columns.slice(0, width), rows: all.rows.map((row) => row.slice(0, width)) }
     const plain = {

@@ -97,6 +97,23 @@ describe('a question that counts working days', () => {
     expect(answer?.notes).toContain(BY_WORD)
   })
 
+  test('how much there is per working day in each month, in one system and over two of them, and sorted by what comes out', async () => {
+    const months = [...new Set(PARCELS.map(({ ordered }) => ordered.slice(0, 7)))].sort()
+    const lastOf = (month: string): string => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0)).toISOString().slice(0, 10)
+    const before = (month: string): string => new Date(Date.parse(`${month}-01`) - 86_400_000).toISOString().slice(0, 10)
+    const short = (value: number): string => String(Number(value.toFixed(4)))
+    const open = (month: string): number => walked(before(month), lastOf(month) < '2026-12-30' ? lastOf(month) : '2026-12-30')
+    const ordered = (month: string, region?: string): number => PARCELS.filter((one) => one.ordered.startsWith(month) && (region === undefined || regionOf(one.customer) === region)).length
+    const { answer, question } = await a.ask("select date_trunc('month', ordered_on) as month, count(*) as parcels, working_days() as days, parcels / days as per_day from parcel group by 1 order by 1")
+    expect(answer?.rows).toEqual(months.map((month) => [month, String(ordered(month)), String(open(month)), short(ordered(month) / open(month))]))
+    expect([answer!.notes.includes(BY_WORD), question.uses.map(({ kind, id }) => `${kind}/${id}`).sort()]).toEqual([true, ['object/parcel', 'word/working-day']])
+    // the region stands in another system
+    const both = await a.ask("select date_trunc('month', p.ordered_on) as month, c.region, count(*) / working_days() as per_day from parcel p join customer c on c.customer_no = p.customer_no where during(p.ordered_on, '2026-05') group by 1, 2 order by c.region")
+    expect([both.question.parts.filter(({ isExtra }) => !isExtra).length, both.answer?.rows]).toEqual([2, ['North', "South's"].map((region) => ['2026-05', region, short(ordered('2026-05', region) / open('2026-05'))])])
+    const best = await a.ask("select date_trunc('month', ordered_on) as month, count(*) / working_days() as per_day from parcel group by 1 order by per_day desc limit 1")
+    expect(best.answer?.rows).toEqual([months.map((month) => [month, ordered(month) / open(month)] as const).toSorted(([, one], [, other]) => other - one).map(([month, perDay]) => [month, short(perDay)])[0]!])
+  })
+
   test('between two days that lie in two systems', async () => {
     const { answer, question } = await a.ask('select sum(working_days_between(p.shipped_on, r.arrived_on)) as days from arrival r join parcel p on r.no = p.no')
     expect([question.message, answer?.rows]).toEqual([null, [[sum(SHIPPED.map(({ shipped, arrived }) => walked(shipped, arrived)))]]])
@@ -192,10 +209,15 @@ describe('Ask', () => {
     const inMay = PARCELS.filter(({ ordered }) => ordered.startsWith('2026-05'))
     const open = walked('2026-04-30', '2026-05-31')
     const each = "SELECT avg(parcels) AS a_day FROM (SELECT date_trunc('day', ordered_on) AS day, count(*) AS parcels FROM parcel WHERE during(ordered_on, '2026-05') GROUP BY 1)"
-    const { answer, heard } = await ask(asked, [count(each, asked, 'parcels'), count(`SELECT count(*) / ${open}.0 AS a_day FROM parcel WHERE during(ordered_on, '2026-05')`, asked, 'parcels')])
+    const { answer, heard } = await ask(asked, [count(each, asked, 'parcels'), count("SELECT count(*) / working_days() AS a_day FROM parcel WHERE during(ordered_on, '2026-05')", asked, 'parcels')])
     expect([inMay.length, open]).toEqual([31, 18])
-    expect(heard).toContain('from 2026-05-01 to 2026-05-31 there are 18 working days as "Working day" says them, so write / 18.0')
+    expect(heard).toContain('divide by working_days(): SELECT count(*) / working_days() AS per_day.')
+    expect(heard).toContain('and from 2026-05-01 to 2026-05-31 there are 18 working days as "Working day" says them. Leave none of it out')
     expect(heard).toContain("write weekday(that_day) IN (1, 2, 3, 4, 5) AND that_day NOT IN ('2026-05-01', '2026-05-14', '2026-05-25') into WHERE")
-    expect([Number(answer?.card?.value).toFixed(4), answer?.card?.says?.filter((note) => /working day/i.test(note))]).toEqual([(31 / 18).toFixed(4), [BY_WORD]])
+    expect([Number(answer?.card?.value).toFixed(4), answer?.card?.says?.filter((note) => /working day/i.test(note))]).toEqual([(31 / 18).toFixed(4), ['There are 18 working days from 2026-05-01 to 2026-05-31.', BY_WORD]])
+    // whoever writes their number by hand is right too
+    const own = count(`SELECT count(*) / ${open}.0 AS a_day FROM parcel WHERE during(ordered_on, '2026-05')`, asked, 'parcels')
+    const byHand = await ask(asked, [own, own])
+    expect([Number(byHand.answer?.card?.value).toFixed(4), byHand.answer?.card?.says?.filter((note) => /working day/i.test(note))]).toEqual([(31 / 18).toFixed(4), [BY_WORD]])
   })
 })

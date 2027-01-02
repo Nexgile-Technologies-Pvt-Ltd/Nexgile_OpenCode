@@ -8,7 +8,7 @@ import type { CompareOp, Expr, Spot } from '../expr/tree.ts'
 import { allOf, isOpenUnit, looksLikeRate, openUnit, rateOf, rightsOf, taxOfField, type TaxOf, unitOfField, type UnitOf, type UnitSide, unitWith, WORKING_DAYS, workingDaysOf } from '../meanings/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import { sameWord } from '../schema/questions.ts'
-import { daysCounted, type SaidDays, whyNoWorkingDays, writeWorkingDays } from '../working-days/index.ts'
+import { DAYS_OF_LINE, daysCounted, ONLY_BEHIND_SELECT, type SaidDays, whyNoWorkingDays, writeWorkingDays } from '../working-days/index.ts'
 import type { Askable, AskableAcross, AskableNumber, AskableTable } from './askable.ts'
 import { dayIn, unitIn } from './days.ts'
 import { AS_THEY_STAND, type AskedExpr, type CompareSign } from './parse.ts'
@@ -66,7 +66,8 @@ const DIFFERENCES = new Set(['days_between', 'datediff', 'date_diff', 'timestamp
 /** What makes another text out of one. */
 const MAKES_TEXT = new Set(['replace', 'regexp_replace', 'translate', 'lpad', 'rpad', 'left', 'right', 'substring', 'substr', 'mid', 'concat', 'split_part', 'format', 'to_char'])
 /** As spreadsheets and other databases call it. They count the first day too, or only leave out the weekends. */
-const LIKE_WORKING_DAYS = new Set(['networkdays', 'networkdays_intl', 'workdays_between', 'business_days_between', 'businessdays_between', 'weekdays_between', 'workday_diff', 'business_days', 'working_days', 'workdays', 'bus_days', 'working_day_of'])
+/** What other programs call it. */
+export const LIKE_WORKING_DAYS: ReadonlySet<string> = new Set(['networkdays', 'networkdays_intl', 'workdays_between', 'business_days_between', 'businessdays_between', 'weekdays_between', 'workday_diff', 'business_days', 'workdays', 'bus_days', 'working_day_of'])
 const TIMES_BETWEEN = new Set(['minutes_between', 'hours_between'])
 const isMinute = (expr: AskedExpr | undefined): boolean => (expr?.kind === 'text' ? /^(?:mi|minutes?)$/i.test(expr.value) : expr?.kind === 'name' && expr.table === null && /^(?:mi|minutes?)$/i.test(expr.name))
 const TREE_OP: Readonly<Record<CompareSign, CompareOp>> = { '=': '==', '<>': '!=', '<': '<', '<=': '<=', '>': '>', '>=': '>=' }
@@ -575,7 +576,8 @@ export class Rows {
       return { type: { is: 'number', isWhole: false, money: null, tax: null, measure: null }, expr: { kind: 'math', op: '/', left: minutes, right: number('60', expr), from: expr.from, to: expr.to }, column: null }
     }
     if (name === WORKING_DAYS) return whole(this.inWorkingDays(expr))
-    if (LIKE_WORKING_DAYS.has(name)) return this.fail('unknown_function', `There is no function "${name}" here. Write working_days_between(first_day, last_day): from Friday to Monday it is 1. The first day does not count, so add 1 where both of them do.`, expr)
+    if (name === DAYS_OF_LINE) return this.fail('not_allowed', ONLY_BEHIND_SELECT, expr)
+    if (LIKE_WORKING_DAYS.has(name)) return this.fail('unknown_function', `There is no function "${name}" here. Write working_days_between(first_day, last_day): from Friday to Monday it is 1. The first day does not count, so add 1 where both of them do. How many there are in the time of each line, such as a month, says working_days().`, expr)
     if (DIFFERENCES.has(name)) {
       const unit = args.length === 3 ? (unitIn(args[0]) ?? unitIn(args[2])) : 'day'
       if (args.length < 2 || args.length > 3 || unit !== 'day') return this.fail('wrong_arguments', 'Write days_between(first_day, last_day), and for columns with a time hours_between(first_time, last_time) or minutes_between(first_time, last_time).', expr)
