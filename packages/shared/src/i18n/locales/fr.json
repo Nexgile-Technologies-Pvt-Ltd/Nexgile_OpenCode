@@ -9991,6 +9991,7 @@
   "dataAnswer.says.notTheYear": "La question parle d’un exercice, et les jours comptés ne sont pas ceux d’un exercice.",
   "dataAnswer.says.nothing.different": "Dans « {{field}} » de « {{of}} », il y a des valeurs qui ne servent souvent qu’à remplir un champ vide : {{values}}. Chacune compte ici comme une valeur à part entière.",
   "dataAnswer.says.nothing.missing": "Dans « {{field}} » de « {{of}} », il y a des valeurs qui ne servent souvent qu’à remplir un champ vide : {{values}}. Ces lignes ne comptent pas ici comme vides.",
+  "dataAnswer.says.nothing.perhaps": "Dans « {{field}} » de « {{of}} », il y a des valeurs qui ne servent souvent qu’à remplir un champ vide : {{values}}. Certaines de ces lignes peuvent compter ici.",
   "dataAnswer.says.nothing.there": "Dans « {{field}} » de « {{of}} », il y a des valeurs qui ne servent souvent qu’à remplir un champ vide : {{values}}. Ces lignes comptent ici comme remplies.",
   "dataAnswer.says.nothing.value": "Dans « {{field}} » de « {{of}} », il y a des valeurs qui ne servent souvent qu’à remplir un champ vide : {{values}}. Elles comptent ici comme toute autre valeur.",
   "dataAnswer.says.ofItsKind": "« {{field}} » de « {{of}} » peut être « {{text}} ». Ici, tous les autres comptent aussi.",

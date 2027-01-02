@@ -9559,6 +9559,7 @@
   "dataAnswer.says.notTheYear": "The question speaks of a business year, and the days that were counted are not those of one.",
   "dataAnswer.says.nothing.different": "In “{{field}}” of “{{of}}” there are values that often only fill an empty field: {{values}}. Each of them counts here as a value of its own.",
   "dataAnswer.says.nothing.missing": "In “{{field}}” of “{{of}}” there are values that often only fill an empty field: {{values}}. These rows do not count here as empty.",
+  "dataAnswer.says.nothing.perhaps": "In “{{field}}” of “{{of}}” there are values that often only fill an empty field: {{values}}. Some of these rows may count here.",
   "dataAnswer.says.nothing.there": "In “{{field}}” of “{{of}}” there are values that often only fill an empty field: {{values}}. These rows count here as filled in.",
   "dataAnswer.says.nothing.value": "In “{{field}}” of “{{of}}” there are values that often only fill an empty field: {{values}}. They count here like any other value.",
   "dataAnswer.says.ofItsKind": "“{{field}}” of “{{of}}” can be “{{text}}”. All the others count here too.",

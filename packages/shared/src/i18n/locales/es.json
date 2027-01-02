@@ -9991,6 +9991,7 @@
   "dataAnswer.says.notTheYear": "La pregunta habla de un ejercicio, y los días contados no son los de un ejercicio.",
   "dataAnswer.says.nothing.different": "En «{{field}}» de «{{of}}» hay valores que a menudo solo rellenan un campo vacío: {{values}}. Cada uno de ellos cuenta aquí como un valor propio.",
   "dataAnswer.says.nothing.missing": "En «{{field}}» de «{{of}}» hay valores que a menudo solo rellenan un campo vacío: {{values}}. Estas filas no cuentan aquí como vacías.",
+  "dataAnswer.says.nothing.perhaps": "En «{{field}}» de «{{of}}» hay valores que a menudo solo rellenan un campo vacío: {{values}}. Algunas de estas filas pueden contar aquí.",
   "dataAnswer.says.nothing.there": "En «{{field}}» de «{{of}}» hay valores que a menudo solo rellenan un campo vacío: {{values}}. Estas filas cuentan aquí como rellenas.",
   "dataAnswer.says.nothing.value": "En «{{field}}» de «{{of}}» hay valores que a menudo solo rellenan un campo vacío: {{values}}. Cuentan aquí como cualquier otro valor.",
   "dataAnswer.says.ofItsKind": "«{{field}}» de «{{of}}» puede ser «{{text}}». Aquí cuentan también todos los demás.",

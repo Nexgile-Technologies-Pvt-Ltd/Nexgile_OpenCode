@@ -9051,6 +9051,7 @@
   "dataAnswer.says.notTheYear": "질문은 회계연도에 관한 것인데, 계산한 날짜는 회계연도의 기간이 아닙니다.",
   "dataAnswer.says.nothing.different": "“{{of}}”의 “{{field}}”에 흔히 빈칸만 채우는 값이 있습니다: {{values}}. 여기서는 각각 별개의 값으로 셉니다.",
   "dataAnswer.says.nothing.missing": "“{{of}}”의 “{{field}}”에 흔히 빈칸만 채우는 값이 있습니다: {{values}}. 여기서는 이 행을 빈 행으로 보지 않습니다.",
+  "dataAnswer.says.nothing.perhaps": "“{{of}}”의 “{{field}}”에 흔히 빈칸만 채우는 값이 있습니다: {{values}}. 이 행 중 일부가 여기에 포함될 수 있습니다.",
   "dataAnswer.says.nothing.there": "“{{of}}”의 “{{field}}”에 흔히 빈칸만 채우는 값이 있습니다: {{values}}. 여기서는 이 행을 채워진 행으로 셉니다.",
   "dataAnswer.says.nothing.value": "“{{of}}”의 “{{field}}”에 흔히 빈칸만 채우는 값이 있습니다: {{values}}. 여기서는 다른 값과 똑같이 셉니다.",
   "dataAnswer.says.ofItsKind": "“{{of}}”의 “{{field}}”은(는) “{{text}}”일 수 있습니다. 여기서는 나머지도 모두 셉니다.",

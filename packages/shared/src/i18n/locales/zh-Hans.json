@@ -9051,6 +9051,7 @@
   "dataAnswer.says.notTheYear": "问题问的是财年，而计算的日期并不是一个财年的日期。",
   "dataAnswer.says.nothing.different": "“{{of}}”的“{{field}}”中有一些值通常只用来填充空字段：{{values}}。这里每个都单独算作一个值。",
   "dataAnswer.says.nothing.missing": "“{{of}}”的“{{field}}”中有一些值通常只用来填充空字段：{{values}}。这些行在这里不算空。",
+  "dataAnswer.says.nothing.perhaps": "“{{of}}”的“{{field}}”中有一些值通常只用来填充空字段：{{values}}。其中一些行可能计入这里的结果。",
   "dataAnswer.says.nothing.there": "“{{of}}”的“{{field}}”中有一些值通常只用来填充空字段：{{values}}。这些行在这里算作已填写。",
   "dataAnswer.says.nothing.value": "“{{of}}”的“{{field}}”中有一些值通常只用来填充空字段：{{values}}。它们在这里和其他值一样计入。",
   "dataAnswer.says.ofItsKind": "“{{of}}”的“{{field}}”可以是“{{text}}”。这里也计入所有其他项。",

@@ -9521,6 +9521,7 @@
   "dataAnswer.says.notTheYear": "Die Frage spricht von einem Geschäftsjahr, und die gezählten Tage sind nicht die eines Geschäftsjahres.",
   "dataAnswer.says.nothing.different": "In „{{field}}“ von „{{of}}“ gibt es Werte, die oft nur ein leeres Feld füllen: {{values}}. Jeder davon zählt hier als eigener Wert.",
   "dataAnswer.says.nothing.missing": "In „{{field}}“ von „{{of}}“ gibt es Werte, die oft nur ein leeres Feld füllen: {{values}}. Diese Zeilen zählen hier nicht als leer.",
+  "dataAnswer.says.nothing.perhaps": "In „{{field}}“ von „{{of}}“ gibt es Werte, die oft nur ein leeres Feld füllen: {{values}}. Manche dieser Zeilen können hier mitzählen.",
   "dataAnswer.says.nothing.there": "In „{{field}}“ von „{{of}}“ gibt es Werte, die oft nur ein leeres Feld füllen: {{values}}. Diese Zeilen zählen hier als ausgefüllt.",
   "dataAnswer.says.nothing.value": "In „{{field}}“ von „{{of}}“ gibt es Werte, die oft nur ein leeres Feld füllen: {{values}}. Sie zählen hier wie jeder andere Wert.",
   "dataAnswer.says.ofItsKind": "„{{field}}“ von „{{of}}“ kann „{{text}}“ sein. Hier zählen auch alle anderen.",

@@ -5,12 +5,13 @@
  */
 import { typeOfData } from '../expr/index.ts'
 import type { Expr, LiteralType } from '../expr/tree.ts'
-import { columnsIn, partsOf } from '../meanings/index.ts'
+import { columnsIn, mapColumns, partsOf } from '../meanings/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import type { Askable } from './askable.ts'
 import type { CheckedColumn, CheckedQuestion } from './check.ts'
 import { codesOf, conditionsIn } from './forgotten-codes.ts'
 import { clip, valuesOf } from './looks-past.ts'
+import { placeOf, tablesOfSums } from './things.ts'
 import { MOST_COLUMNS, titleOf, word } from './unexplained.ts'
 
 /** What a query makes of such a value: it says that something is there, that nothing is missing, that it is one more of different ones, or what it is worth. */
@@ -19,6 +20,7 @@ export const TAKEN_FOR = {
   missing: 'these rows do not count here as empty',
   different: 'each of them counts here as a value of its own',
   value: 'they count here like any other value',
+  perhaps: 'some of these rows may count here',
 } as const
 type TakenFor = keyof typeof TAKEN_FOR
 /** In the note of an answer that has such values. */
@@ -32,6 +34,11 @@ export interface StandsForNothing {
   among: { column: string; texts: readonly string[] } | null
   /** The sentence for whoever reads the answer, out of these lines. Null: there is none of these values. */
   note: (rows: Rows) => string | null
+  /**
+   * For when no single source can be asked that, because another one says which rows count or each thing counts once: the same of the one table with the column, which is one of `tablesOfSums`.
+   * Null: it is asked already.
+   */
+  alone: Omit<StandsForNothing, 'alone'> | null
 }
 
 /** As people and programs write them. Each is compared as it stands, so a source with many rows has only a list of texts to look for. "X" is none of them: in many systems it says yes. */
@@ -56,14 +63,30 @@ const call = (name: string, args: Expr[]): Expr => ({ kind: 'call', name, args, 
 const both = (all: ReadonlyArray<Expr | null | undefined>): Expr | null => all.reduce<Expr | null>((left, right) => (left && right ? { kind: 'logic', op: 'and', left, right, ...at } : (left ?? right ?? null)), null)
 const pathOf = (expr: Expr | undefined): string | null => (expr?.kind === 'reference' && expr.reference.root === 'row' ? expr.reference.path.join('.') : null)
 
+const sideOf = (path: string): string => path.slice(0, path.lastIndexOf('.'))
+
 type Kind = 'text' | 'day' | 'number'
 function kindOf(field: ObjectField): Kind | null {
   const { kind } = typeOfData(field)
   return kind === 'text' ? 'text' : kind === 'date' || kind === 'time' ? 'day' : kind === 'whole' || kind === 'decimal' || kind === 'money' ? 'number' : null
 }
 /** A column, what it is taken for, and the rows of which that is so. */
-interface Use { path: string; for: TakenFor; rows: Expr | null; values?: readonly string[] }
+interface Use { path: string; for: TakenFor; rows: Expr | null; values?: readonly string[]; but?: readonly string[] }
 
+/** "stars is missing, or 0": the one column that all of it is about, and the values that it names itself. */
+function missingOr(expr: Expr): { path: string; named: string[] } | null {
+  if (expr.kind === 'call' && expr.name === 'is_missing') { const path = pathOf(expr.args[0]); return path === null ? null : { path, named: [] } }
+  if (expr.kind !== 'logic' || expr.op !== 'or') return null
+  const sides = [expr.left, expr.right].map((side) => missingOr(side) ?? nameds(side))
+  const [left, right] = sides
+  return left && right && left.path === right.path && [expr.left, expr.right].some((side) => missingOr(side) !== null) ? { path: left.path, named: [...left.named, ...right.named] } : null
+}
+/** "0" of `stars == 0`, and every one of a list. */
+function nameds(expr: Expr): { path: string; named: string[] } | null {
+  const [of, ...values] = expr.kind === 'compare' && expr.op === '==' ? (pathOf(expr.left) === null ? [expr.right, expr.left] : [expr.left, expr.right]) : expr.kind === 'call' && expr.name === 'one_of' ? expr.args : []
+  const path = pathOf(of)
+  return path === null ? null : { path, named: values.flatMap((one) => (one.kind === 'literal' ? [String(one.value)] : [])) }
+}
 /** What a list of conditions says of single columns. `beside`: what holds besides them. */
 function usesIn(conditions: readonly Expr[], beside: Expr | null): Use[] {
   const rows = both([beside, ...conditions])
@@ -71,10 +94,8 @@ function usesIn(conditions: readonly Expr[], beside: Expr | null): Use[] {
   const uses: Use[] = []
   for (const [place, one] of conditions.entries()) {
     const [isNot, of] = one.kind === 'not' ? [true, one.of] : [false, one]
-    if (of.kind === 'call' && of.name === 'is_missing') {
-      const path = pathOf(of.args[0])
-      if (path !== null) uses.push(isNot ? { path, for: 'there', rows } : { path, for: 'missing', rows: both([beside, ...conditions.filter((_, other) => other !== place)]) })
-    }
+    const empty = missingOr(of)
+    if (empty !== null) uses.push({ path: empty.path, but: empty.named, ...(isNot ? { for: 'there', rows } : { for: 'missing', rows: both([beside, ...conditions.filter((_, other) => other !== place)]) }) })
     if (one.kind !== 'compare' || one.op === '!=') continue
     for (const [side, isLeft] of [[one.left, true], [one.right, false]] as const) {
       const path = pathOf(side)
@@ -89,6 +110,11 @@ function usesIn(conditions: readonly Expr[], beside: Expr | null): Use[] {
   for (const [path, { from, to }] of sides) if (from !== to) uses.push({ path, for: 'value', rows, values: to ? [...EARLY, ...NUMBERS] : NUMBERS })
   return uses
 }
+/** The same with other names for its columns. Null: one of them has none there. */
+function named(expr: Expr, as: (path: string) => string | null): Expr | null {
+  const paths = columnsIn(expr).map(as)
+  return paths.length === 0 || paths.includes(null) ? null : mapColumns(expr, ([path]) => [as(path!)!])
+}
 /** What is worked out of a column over many rows, and how many arguments say of what. One more is the condition of the rows that it takes. */
 const WORKED: Readonly<Record<string, number>> = { average: 1, min: 1, max: 1, sum: 1, count_different: 1, count: 0 }
 function usesOf({ where, columns, order, keys, isGrouped }: CheckedQuestion): Use[] {
@@ -96,16 +122,18 @@ function usesOf({ where, columns, order, keys, isGrouped }: CheckedQuestion): Us
     .flatMap((part) => (part.kind === 'call' && Object.hasOwn(WORKED, part.name) ? [part] : []))
   const first = where === null ? [] : usesIn(conditionsIn(where), null)
   return [
-    ...first,
     ...calls.flatMap(({ name, args }): Use[] => {
       const only = args[WORKED[name]!] ?? null
       const rows = both([where, only])
       const of = WORKED[name] === 0 ? undefined : args[0]
       const worked = of === undefined ? [] : name === 'count_different' ? [pathOf(of)].flatMap((path): Use[] => (path === null ? [] : [{ path, for: 'different', rows }])) : columnsIn(of).map((path): Use => ({ path, for: 'value', rows }))
       // one wrong number of many changes an average, and a sum is as wrong as its rows: nobody is asked for each turnover. How long something took is another matter
-      const isSum = name === 'sum' && of !== undefined && pathOf(of) !== null
+      const added = name === 'sum' ? pathOf(of) : null
+      // a number over several sources asks for its average as a sum and as how many there are
+      const isSum = added !== null && !calls.some((other) => other.name === 'count' && other.args[0]?.kind === 'not' && missingOr(other.args[0].of)?.path === added)
       return [...(isSum ? [] : worked), ...(only === null ? [] : usesIn(conditionsIn(only), where))]
     }),
+    ...first,
     // "our oldest customers": a list that begins with them
     ...(isGrouped ? [] : order.slice(0, 1).flatMap(({ by, isDescending }): Use[] => {
       const key = 'key' in by ? keys[by.key] : undefined
@@ -114,28 +142,52 @@ function usesOf({ where, columns, order, keys, isGrouped }: CheckedQuestion): Us
   ]
 }
 
-/** What is to be asked beside a question. `text`: as it is written. What a number of the company goes by, somebody has approved. */
-export function mayStandForNothing(text: string, question: CheckedQuestion, askable: Askable): StandsForNothing[] {
-  if (question.across) return []
+/** "0: not rated" and "9999-12-31 stands for no end" explain that there is nothing. */
+const SAYS_NOTHING = /(?<!\p{L})(?:un(?:known|limited|defined|rated)|not? (?:known|end|rated|given|set|date|answer|rating|value|limit)|nobody|nothing|none|empty|missing|open[- ]end(?:ed)?|unb(?:ekannt|efristet|egrenzt)|kein\p{L}*|ohne|leer|niemand|nicht (?:bekannt|bewertet|angegeben|gesetzt)|inconnue?|sans|aucune?|non (?:not[ée]e?|renseign[ée]e?)|sin|desconocid[oa]|ningun[oa]?|sconosciut[oa]|senza|nessun[oa]?|sem|desconhecid[oa]|nenhuma?)(?!\p{L})|不明|なし|未評価|未知|无|없음|미정/iu
+/**
+ * What is to be asked beside a question. `text`: as it is written. `sums`: what it asks of each source when it is about numbers over several (`firstQuestions` of `packages/data-across/src/numbers`), whose
+ * tables are those of `tablesOfSums`.
+ */
+export function mayStandForNothing(text: string, question: CheckedQuestion, askable: Askable, sums: readonly CheckedQuestion[] = []): StandsForNothing[] {
+  const tables = question.across ? tablesOfSums(askable.tables) : askable.tables
+  // "0 stars count as well" in the text of a number that somebody has approved
+  const approved = [...askable.numbers, ...(askable.overThings?.numbers ?? [])].filter(({ id }) => question.used.numbers.includes(id)).map(({ title, description }) => `${title} ${description ?? ''}`).join(' ')
   const seen = new Set<string>()
-  return usesOf(question).flatMap((use): StandsForNothing[] => {
-    const [as, name] = [use.path.slice(0, use.path.lastIndexOf('.')), use.path.slice(use.path.lastIndexOf('.') + 1)]
-    const table = askable.tables.find(({ id }) => id === question.tables.find((one) => one.as === as)?.id)
+  const found = (question.across ? sums.filter(({ isFirstDay }) => !isFirstDay) : [question]).flatMap((one) => usesOf(one).flatMap((use): Array<StandsForNothing & { kind: Kind }> => {
+    const [as, name] = [sideOf(use.path), use.path.slice(use.path.lastIndexOf('.') + 1)]
+    const asked = one.tables.find((each) => each.as === as)
+    const table = tables.find(({ id }) => id === asked?.id)
     const field = table?.fields[name]
     const kind = field && kindOf(field)
-    if (!table || !field || !kind || seen.has(use.path) || !word(name).test(text)) return []
-    const known = new Set(codesOf(field).map(({ value }) => value))
-    const values = (kind === 'text' ? (use.for === 'value' ? [] : TEXTS) : kind === 'day' ? [...EARLY, ...LATE] : use.for === 'value' ? NUMBERS : []).filter((one) => !known.has(one) && (use.values === undefined || use.values.includes(one)))
+    // the key of a row says which one it is, and nobody leaves it empty
+    if (!asked || !table || !field || !kind || table.key.includes(name) || asked.once?.fields.includes(name) || seen.has(`${table.id} ${name}`)) return []
+    const known = new Set(codesOf(field).filter(({ says }) => !SAYS_NOTHING.test(says)).map(({ value }) => value))
+    const isDecided = (value: string): boolean => !word(name).test(text) && new RegExp(`(?<![\\p{L}\\p{N}-])${RegExp.escape(value)}(?![\\p{L}\\p{N}])`, 'u').test(approved)
+    const values = (kind === 'text' ? (use.for === 'value' ? [] : TEXTS) : kind === 'day' ? [...EARLY, ...LATE] : NUMBERS)
+      .filter((value) => !known.has(value) && !isDecided(value) && !use.but?.includes(value) && (use.values === undefined || use.values.includes(value)))
     if (values.length === 0) return []
-    seen.add(use.path)
+    seen.add(`${table.id} ${name}`)
     const of = `"${titleOf(name, field)}" of "${table.title}"`
-    const note = (found: readonly Found[]): string | null => noteOf(of, use.for, found)
-    if (kind === 'text') return [{ asks: valuesOf(question, use.path, use.rows), among: { column: use.path, texts: values }, note: (rows) => note(rows.flatMap(([value, many]) => (value ? [{ value, many: Number(many) }] : []))) }]
-    return [{ asks: asksFor(question, use, kind, values), among: null, note: ([line]) => note(line ? foundIn(line, kind, values) : []) }]
-  }).slice(0, MOST_COLUMNS)
+    const made = (from: CheckedQuestion, path: string, rows: Expr | null, as: TakenFor): Omit<StandsForNothing, 'alone'> => {
+      const note = (found: readonly Found[]): string | null => noteOf(of, as, found)
+      if (kind === 'text') return { asks: valuesOf(from, path, rows), among: { column: path, texts: values }, note: (lines) => note(lines.flatMap(([value, many]) => (value ? [{ value, many: Number(many) }] : []))) }
+      return { asks: asksFor(from, path, rows, kind, values), among: null, note: ([line]) => note(line ? foundIn(line, kind, values) : []) }
+    }
+    // a thing has the field of one of its parts. What is asked of the others does not help to choose among the rows of this one
+    const { object, field: own } = placeOf(table, name)
+    const whereOf = (path: string): string | null => { const place = sideOf(path) === as ? placeOf(table, path.slice(path.lastIndexOf('.') + 1)) : null; return place?.object === object ? `t0.${place.field}` : null }
+    const ofItself = use.rows === null ? [] : conditionsIn(use.rows).flatMap((each) => named(each, whereOf) ?? [])
+    const { chosen: _, ...rest } = one
+    const alone = made({ ...rest, tables: [{ as: 't0', id: object, isOptional: false, on: null }] }, `t0.${own}`, both(ofItself), 'perhaps')
+    // where each thing counts once, a source is asked for its rows all the same, and not all of them count
+    if (one.tables.some((each) => each.once !== undefined)) return [{ ...alone, alone: null, kind }]
+    return [{ kind, ...made(one, use.path, use.rows, use.for), alone: one.tables.length > 1 || one.chosen !== undefined || table.thing !== undefined ? alone : null }]
+  }))
+  // a contract that runs until 9999 counts two million days, which is worse than any price that is none
+  return found.toSorted((left, right) => Number(right.kind === 'day') - Number(left.kind === 'day')).slice(0, MOST_COLUMNS).map(({ kind: _, ...one }) => one)
 }
 /** How many rows have each of these days or numbers, and of numbers the smallest and the largest other one. */
-function asksFor({ tables, chosen, today, used }: CheckedQuestion, { path, rows }: Use, kind: 'day' | 'number', values: readonly string[]): CheckedQuestion {
+function asksFor({ tables, chosen, today, used }: CheckedQuestion, path: string, rows: Expr | null, kind: 'day' | 'number', values: readonly string[]): CheckedQuestion {
   const of = values.map((value) => literal(kind === 'day' ? 'date' : 'whole', value))
   const isOne = (one: Expr): Expr => ({ kind: 'compare', op: '==', left: column(path), right: one, ...at })
   const made = (title: string, how: CheckedColumn['how'], formula: Expr): CheckedColumn => ({ title, how, kind: how === 'count' ? 'whole' : 'number', from: { formula }, isOwnTitle: true, unit: null, digits: null, isPersonal: false, number: null })
