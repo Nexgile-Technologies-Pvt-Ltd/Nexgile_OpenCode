@@ -3,14 +3,14 @@ import { DEV_SERVICELY, type FakeBusiness, type World } from '../../../../../../
 import { sysId } from '../../../../../../../infra/dev/fake-business/servicely.ts'
 import { ServiceNow } from '../servicenow.ts'
 import { NOW } from './compare.ts'
-import { comparedAs, type MadeUpTable } from './made-up-app.ts'
+import { addedAs, isRate, type MadeUpTable } from './made-up-app.ts'
 import type { TableName } from './random-questions.ts'
 
 /** What the fields of the small company are called there. */
 export const NAMES = {
   Account: 'u_customer', Person: 'u_seller', Opportunity: 'u_deal', Id: 'sys_id', Name: 'u_name', Region__c: 'u_region', Revenue: 'u_revenue', IsActive: 'u_is_active', CreatedDate: 'u_made_at', ParentId: 'u_parent', City: 'u_city', AccountId: 'u_account',
   StageName: 'u_stage', Amount: 'u_amount', CloseDate: 'u_closes', IsWon: 'u_is_won', OwnerId: 'u_owner', Seats: 'u_seats', Notes: 'u_notes', Chance: 'u_chance', Level: 'u_level', Invoice: 'u_invoice', Moved: 'u_moved', Entered: 'u_entered',
-  ...comparedAs((name) => `u_${name}`),
+  ...addedAs((name) => `u_${name}`),
 } as const
 const named = (name: string): string => NAMES[name as keyof typeof NAMES]
 export const idOf = (table: TableName, at: number): string => sysId(`small company:${table}:${at}`)
@@ -22,7 +22,7 @@ export function startOf(tables: readonly MadeUpTable[], more: Record<string, unk
     ...more,
     own_tables: Object.fromEntries(tables.map(({ name, fields, rows }) => [named(name), {
       label: { Account: 'Customer', Person: 'Seller', Opportunity: 'Deal' }[name]!,
-      fields: Object.fromEntries(fields.filter((field) => field.name !== 'Id').map((field) => [named(field.name), field.to ? { type: 'reference', reference: named(field.to[0]!.table) } : { type: TYPES[field.type] ?? 'string', label: field.name }])),
+      fields: Object.fromEntries(fields.filter((field) => field.name !== 'Id').map((field) => [named(field.name), field.to ? { type: 'reference', reference: named(field.to[0]!.table) } : { type: TYPES[field.type] ?? 'string', label: field.name, ...(isRate(field) && { attributes: `edge_encryption_enabled=true,scale=${field.digits![1]}` }) }])),
       records: rows.map((row) => Object.fromEntries(fields.map((field, at) => [named(field.name), field.type === 'moment' ? (row[at]?.slice(0, 19).replace('T', ' ') ?? '') : (row[at] ?? '')]))),
     }])),
   }

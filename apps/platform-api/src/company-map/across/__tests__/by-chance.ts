@@ -270,6 +270,7 @@ export function chanceTests(title: string, open: OpenShops, questions: number, {
       const together = changed.length === 0 ? [] : inEuros
         ? (await Promise.all(changed.map(({ at, columns }) => answersOfOne([writtenAlike(found[at]!.truth, inEuros, columns)], inEuros.tables, rowsInEuros(own, rows, WAYS[at % 2]!), 'boss', anyCapitals)))).flat()
         : await inOne(changed.map(({ at, columns }) => writtenAlike(found[at]!.question, askable, columns)))
+      const apart = [...right]
       for (const [place, { at }] of changed.entries()) right[at] = together[place]!
       const saysOf = new Map(changed.map(({ at, columns }) => [at, columns.map((column) => sayAlike(column, true))]))
       const wrong: unknown[] = []
@@ -307,11 +308,15 @@ export function chanceTests(title: string, open: OpenShops, questions: number, {
           if (answer.notes.some((note) => / the match ".+" says which one /.test(note))) byMatch++
           const inOrder = question.order.length > 0 && !isOne
           const sorted = (lines: Lines): string[] => { const all = lines.map((line) => (isAny ? JSON.stringify(line).toLowerCase() : JSON.stringify(line))); return inOrder ? all : all.sort() }
-          const [got, wanted] = [sorted(withoutFilled(answer.rows, answer.differs, question)), sorted(kept ? asShown(one.rows, question, askable.tables) : rated ? shownInEuros(one.rows, question) : one.rows)]
+          // a system in which capitals do not count has put them together itself, and may show the same way of writing in each of its lines: then nobody can know that there is another one
+          const isShown = (note: string): boolean => columnsOfLines(question, askable, answer.rows, answer.rows.length >= question.limit).some(({ asks, values, ...column }) => note.startsWith(column.of) && (asks !== null || alikeOf(column, values, true) !== null))
+          const says = (saysOf.get(at) ?? []).filter((note) => !isAny || answer.notes.includes(note) || isShown(note))
+          const unsaid = says.filter((note) => !answer.notes.includes(note))
+          const { rows: lines, more } = says.length > 0 ? one : (apart[at] ?? one)
+          const [got, wanted] = [sorted(withoutFilled(answer.rows, answer.differs, question)), sorted(kept ? asShown(lines, question, askable.tables) : rated ? shownInEuros(lines, question) : lines)]
           // of a list without an order that is longer than what may come back, each choice of lines is right
-          const isOpen = one.more && !inOrder
+          const isOpen = more && !inOrder
           const first = got.findIndex((line, place) => line !== wanted[place])
-          const unsaid = (saysOf.get(at) ?? []).filter((note) => !answer.notes.includes(note))
           if (unsaid.length > 0) { wrong.push({ text, unsaid, notes: answer.notes }); continue }
           if (got.length !== wanted.length || (!isOpen && first >= 0)) wrong.push({ text, at: first, got: got.slice(Math.max(first, 0), first + 4), wanted: wanted.slice(Math.max(first, 0), first + 4), lines: [got.length, wanted.length] })
         }

@@ -42,10 +42,10 @@ export function ownTablesIn(given: unknown, standard: readonly string[], bad: (w
 }
 
 function fieldIn(name: string, said: unknown, where: string, tables: readonly string[], bad: (words: string) => never): ServicelyField {
-  const { type = 'string', label = name, max, reference, choices, ...others } = isRecord(said) ? said : ({ others: said } as Record<string, unknown>)
-  if (!/^[a-z][a-z0-9_]{0,79}$/.test(name) || Object.keys(others).length > 0) bad(`${where} is { type, label, max, reference, choices }`)
+  const { type = 'string', label = name, max, attributes, reference, choices, ...others } = isRecord(said) ? said : ({ others: said } as Record<string, unknown>)
+  if (!/^[a-z][a-z0-9_]{0,79}$/.test(name) || Object.keys(others).length > 0) bad(`${where} is { type, label, max, attributes, reference, choices }`)
   if (!TYPES.includes(type as FieldType) || typeof label !== 'string') bad(`${where}.type is one of ${TYPES.join(', ')}`)
   if ((type === 'reference') !== (reference !== undefined) || (reference !== undefined && !tables.includes(reference as string))) bad(`${where}: a reference names the table to which it leads, and nothing else does`)
   if (choices !== undefined && !(isRecord(choices) && Object.values(choices).every(one => typeof one === 'string'))) bad(`${where}.choices has the text of each value`)
-  return { name, type: type as FieldType, label: label as string, ...(typeof max === 'number' && { max }), ...(reference !== undefined && { reference: reference as string }), ...(choices !== undefined && { choices: choices as Record<string, string> }) }
+  return { name, type: type as FieldType, label: label as string, ...(typeof max === 'number' && { max }), ...(typeof attributes === 'string' && { attributes }), ...(reference !== undefined && { reference: reference as string }), ...(choices !== undefined && { choices: choices as Record<string, string> }) }
 }

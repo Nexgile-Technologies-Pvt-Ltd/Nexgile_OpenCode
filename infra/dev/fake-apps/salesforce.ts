@@ -1049,15 +1049,17 @@ export function createSalesforce(around: Around): AppService {
   }
 
   function addField(input: Input): void {
-    onlyFields(input, 'kind', 'name', 'label', 'type', 'to')
+    onlyFields(input, 'kind', 'name', 'label', 'type', 'to', 'digits')
     const kind = kindOf(textIn(input, 'kind'))
     const name = textIn(input, 'name')
     if (!kind || !/^[A-Za-z][A-Za-z0-9_]*__c$/.test(name) || fieldsOf(kind, null).some((one) => one.name === name)) throw new BadCommand('kind is a kind of record, and name a new name that ends in __c')
     const type = ADDED.find((one) => one === (maybeText(input, 'type') ?? 'string'))
     const to = type === 'reference' ? kindOf(textIn(input, 'to')) : null
     if (type === undefined || (type === 'reference' && !to)) throw new BadCommand(`type is one of ${ADDED.join(', ')}, and a reference has "to" with a kind of record`)
+    const { digits = 2 } = input
+    if (typeof digits !== 'number' || !Number.isInteger(digits) || digits < 0 || digits > 17) throw new BadCommand('digits is how many stand behind the point, from 0 to 17')
     added.set(kind.name, [...(added.get(kind.name) ?? []), {
-      name, label: maybeText(input, 'label') ?? name, type, ...(type === 'string' && { length: 255 }), ...(['currency', 'double'].includes(type) && { digits: [16, 2] as const }), ...(to && { to: [to.name], way: name.replace(/__c$/, '__r') }),
+      name, label: maybeText(input, 'label') ?? name, type, ...(type === 'string' && { length: 255 }), ...(['currency', 'double'].includes(type) && { digits: [Math.min(16, 18 - digits), digits] as const }), ...(to && { to: [to.name], way: name.replace(/__c$/, '__r') }),
     }])
   }
   function valuesIn(kind: Kind, fields: Record<string, unknown>, isNew: boolean, row: Row | null = null): Record<string, Value> {
