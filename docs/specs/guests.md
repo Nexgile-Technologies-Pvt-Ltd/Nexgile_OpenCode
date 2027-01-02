@@ -31,7 +31,8 @@ of, who else is a guest, the versions, the activity, work items, tests, files, c
 settings. Asking for something that is not theirs is answered as if it did not exist, whether it exists or not.
 Whoever has the document open is shown above it; there another guest is only **Guest**, without a name.
 
-When the system of the project [was switched off](close-old-system.md#close-it), every guest is a Viewer.
+When the system of the project [was switched off](close-old-system.md#close-it), every guest is a Viewer. What they approved stays. A change
+request they were asked to decide and questions they were asked can still be read, and wait for them again once the system is opened.
 
 **An Approver needs something to approve**: a spec, or documents with its requirements, design or tasks among them. Nobody
 approves a page of the product, a feature or an API contract by itself, so the dialog offers Viewer and Commenter there and says why,

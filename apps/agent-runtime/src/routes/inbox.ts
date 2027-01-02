@@ -8,8 +8,8 @@
  * thing as it is now, so that the page shows what holds.
  */
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
-import { FORM_LIMITS, INBOX_REFUSALS, LONGEST_REASON, namesOf, type AnswerProblem, type InboxRefusal, type Refused } from '@nexgile/agent-runtime/people'
-import { countInbox, getPersonInArea, getRunEvent, listInbox, listRuns, pageOf, SENDER_DOUBTS, type InboxEntry, type PersonInArea } from '@nexgile/agent-runtime/store'
+import { FORM_LIMITS, INBOX_REFUSALS, LONGEST_REASON, namesOf, ownNamesOf, type AnswerProblem, type InboxRefusal, type Refused } from '@nexgile/agent-runtime/people'
+import { countInbox, getPersonInArea, getRunEvent, listInbox, listRuns, pageOf, SENDER_DOUBTS, waitingByArea, type InboxEntry, type PersonInArea } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
@@ -24,7 +24,7 @@ import { QuestionFileView, QuestionView, questionView } from '../inbox/question-
 import { countUnknown, UnknownLine, unknownLines, UnknownView, unknownView } from '../inbox/unknown-view.ts'
 import { EVENTS_PAGE, Told, toldOf } from '../runs/told.ts'
 import { wordsAbout } from '../runs/words-about.ts'
-import { personOf } from './people.ts'
+import { assertPerson, personOf } from './people.ts'
 
 const PEOPLE = { kind: 'any_role', people: true } as const
 const OPERATORS = { kind: 'roles', roles: ['operator'], people: true } as const
@@ -189,6 +189,22 @@ export const inboxRoutes = [
       const [waiting, yours, later] = await runtime.store.inArea(area, async (tx) => [await countInbox(tx, asked), await countInbox(tx, { ...asked, forThem: true }, 100), await countInbox(tx, { ...asked, goesOut: true }, 100)] as const, 'inbox.count')
       const looks = person.roles.includes('operator') || person.roles.includes('auditor')
       return { waiting, yours, later, unknown: looks ? await countUnknown(runtime, area) : 0 }
+    },
+  }),
+
+  route({
+    id: 'me.waiting',
+    method: 'GET',
+    path: '/api/v1/me/waiting',
+    who: { kind: 'signed_in', people: true },
+    summary: 'In which of your areas something waits for you, and how much (100 at most of each): approvals and questions that are yours to answer, and for an operator the results that nobody knows. An area where nothing waits is not named.',
+    answer: z.object({ areas: z.array(z.object({ id: Id, waiting: z.int() })) }),
+    async handle({ runtime, caller }) {
+      assertPerson(caller)
+      // what the installation asks itself is for nobody
+      const without = runtime.whole?.places.without ?? []
+      const found = await runtime.store.asAdministrator((tx) => waitingByArea(tx, { personId: caller.id, names: ownNamesOf(caller), without, now: runtime.clock.now() }), 'me.waiting')
+      return { areas: found.map(({ area, waiting }) => ({ id: area, waiting })) }
     },
   }),
 

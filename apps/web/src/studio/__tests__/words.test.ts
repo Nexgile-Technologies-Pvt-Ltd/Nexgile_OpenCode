@@ -233,6 +233,8 @@ test('numbers, amounts and days follow the language of the person', () => {
 test('an amount keeps all its digits, also a very large one', () => {
   const plain = (text: string) => text.replaceAll('\u00a0', ' ')
   expect(plain(amountWords('5000.00', 'EUR'))).toBe('EUR 5,000.00')
+  // no line ends behind the minus
+  expect(['en', 'de', 'ja', 'ar'].map((language) => plain(amountWords('-5000.00', 'EUR', language)).replace(/[\u200e\u200f\u061c]/g, ''))).toEqual(['EUR -5,000.00', '-5.000,00 EUR', 'EUR -5,000.00', '-5,000.00 EUR'])
   expect(plain(amountWords('0.105', 'USD'))).toBe('USD 0.105')
   expect(plain(amountWords('12345678901234567890.12', 'EUR'))).toBe('EUR 12,345,678,901,234,567,890.12')
   expect(plain(amountWords('100', 'JPY'))).toBe('JPY 100')

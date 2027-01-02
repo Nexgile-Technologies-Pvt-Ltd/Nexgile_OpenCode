@@ -18,6 +18,7 @@ import { PassOnDialog } from './PassOnDialog'
 
 export interface LeftBehind {
   people: readonly HandoverPerson[]
+  isLoading?: boolean
   refresh(): void
 }
 
@@ -31,7 +32,7 @@ export function useLeftBehind(client: SpecsClient, orgId: string, projectId: str
       : await client.call('handover.project.people', { params: { orgId, projectId } })
     return answer.items
   })
-  return { people: state.status === 'ready' ? state.data : [], refresh }
+  return { people: state.status === 'ready' ? state.data : [], isLoading: on && state.status === 'loading', refresh }
 }
 
 export function LeftBehindList({ people, mayPassOn, onPassOn }: { people: readonly HandoverPerson[]; mayPassOn: boolean; onPassOn(person: HandoverPerson): void }) {
@@ -58,7 +59,7 @@ export function LeftBehindList({ people, mayPassOn, onPassOn }: { people: readon
 export function LeftBehindBlock({ client, orgId, project, left, mayPassOn, frame, onChanged }: { client: SpecsClient; orgId: string; project: Pick<SpecProjectDetail, 'id' | 'name'> | null; left: LeftBehind; mayPassOn: boolean; frame(content: ReactNode): ReactNode; onChanged?(): void }) {
   const { t } = useTranslation()
   const [passing, setPassing] = useState<HandoverPerson | null>(null)
-  if (left.people.length === 0 && !passing) return null
+  if (left.people.length === 0 && !passing) return left.isLoading ? <div data-answer-waits="" /> : null
   return (
     <>
       {left.people.length > 0 && frame(<LeftBehindList people={left.people} mayPassOn={mayPassOn} onPassOn={setPassing} />)}

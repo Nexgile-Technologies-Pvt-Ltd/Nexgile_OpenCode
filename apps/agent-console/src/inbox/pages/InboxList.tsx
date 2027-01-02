@@ -7,6 +7,7 @@ import { useTimes } from '../../runs/pages/useTimes.ts'
 import type { Answer } from '../../api/client.ts'
 import { withLateTexts } from '../../i18n/index.ts'
 import { MyAbsence } from '../../people/pages/MyAbsence.tsx'
+import { InOtherAreas } from '../../shell/OtherAreas.tsx'
 import { beginsAtWork, maySee } from '../../pages/index.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
@@ -74,6 +75,7 @@ export function InboxList({ place }: { place: Pick<InboxPlace, 'area'> }) {
             }))}
           />
         )}
+        <InOtherAreas area={place.area.id} />
         <MyAbsence area={place.area.id} />
         <ListForm
           key={String(filter.isLater)}

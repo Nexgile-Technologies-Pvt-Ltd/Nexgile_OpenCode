@@ -17,6 +17,7 @@ import { visible } from '../../ui/outside.ts'
 import { roleName } from '../../ui/role-name.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { isBlocked, useSend } from '../use-send.ts'
+import { otherReadings } from '../other-reading.ts'
 import { deedOf } from '../own-title.ts'
 import { pace } from '../pace.ts'
 import { AT_ONCE, isSaid, readWhen, type When } from '../when.ts'
@@ -25,12 +26,13 @@ import { ChangeText, textsOf } from './ChangeText.tsx'
 import { Undo } from './Undo.tsx'
 import { SayNo, Sentences, useNeeded } from './SayNo.tsx'
 import { HowReal } from './HowReal.tsx'
-import { Section, SendingNotice, type InboxPlace } from './parts.tsx'
+import { Section, type InboxPlace } from './parts.tsx'
+import { SendingNotice } from './SendingNotice.tsx'
 import type { TogetherProps } from './Together.tsx'
 import { WhenField } from './WhenField.tsx'
 
 /** Only where a package lets people say yes to several at once. */
-const TOGETHER = { path: 'inbox/together', load: async () => (await withLateTexts(import('./Together.tsx'), 'content.kind', 'files', 'inbox.data', 'inbox.decide', 'inbox.done', 'inbox.files', 'inbox.limit', 'inbox.problem', 'inbox.together', 'inbox.values')).Together }
+const TOGETHER = { path: 'inbox/together', load: async () => (await withLateTexts(import('./Together.tsx'), 'content.kind', 'files', 'inbox.data', 'inbox.decide', 'inbox.done', 'inbox.files', 'inbox.limit', 'inbox.lost', 'inbox.problem', 'inbox.together', 'inbox.values')).Together }
 
 type Outcome = Answer<'approvals.decide'>
 type Panel = 'no' | 'ask' | 'hand' | 'when' | 'text'
@@ -61,7 +63,7 @@ export interface DecideCard {
 
 export function Decide({ place, view, at, refresh, times, card }: DecideProps) {
   const texts = useTexts()
-  const { t } = texts
+  const { t, language } = texts
   const { client } = useConsole()
   const { state, send } = useSend(refresh)
   const [since] = useState(() => performance.now())
@@ -241,6 +243,9 @@ export function Decide({ place, view, at, refresh, times, card }: DecideProps) {
             {view.computer ? t('inbox.decide.press', { on: visible(String((view.input as { on?: unknown }).on ?? '')) }) : deed}
           </Button>
         )}
+        {you.may && otherReadings(view, language).map(({ written, value, wanted }) => (
+          <Button key={value} disabled={isOff} aria-describedby={ids.about} onClick={() => no(t('inbox.decide.other.reason', { written, value }), wanted)}>{t('inbox.decide.other', { value })}</Button>
+        ))}
         {you.may && opener('no')}
         {you.may && textsOf(view).length > 0 && opener('text', 'inbox.agent.text')}
         {you.mayAskBack && opener('ask')}

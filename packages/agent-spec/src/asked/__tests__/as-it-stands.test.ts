@@ -73,7 +73,7 @@ describe('an amount of which nobody says the currency, beside a column that does
     // an amount is no rate of itself
     expect(said('select sum(fx_amount) from bill', world({ bill: { ...CURRENCY, fx_amount: cents('Amount') } }))).toEqual([note('Amount', 'Bills')])
     // whoever asks may not group by it, so nobody can look which ones there are
-    expect(asked(query, world({ bill: { waehr: text('Currency', { agents_may: ['show'] }) } })).all).toEqual([{ note: NET, says: 'currency', saidIn: null }])
+    expect(asked(query, world({ bill: { waehr: text('Currency', { agents_may: ['show'] }) } })).all).toEqual([{ note: NET, saidIn: null }])
   })
 })
 

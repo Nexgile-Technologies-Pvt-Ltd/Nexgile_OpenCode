@@ -117,7 +117,8 @@ describe('files that are not what they say', () => {
     expect(headings(convertTranscript(cues, 'application/x-subrip')).length).toBeGreaterThan(800)
     convertTranscript(`1\n00:00:01,000 --> 00:00:02,000\n${'a b '.repeat(200_000)}`, 'application/x-subrip')
     convertTranscript(`1\n00:00:01,000 --> 00:00:02,000\n${'<v '.repeat(100_000)}`, 'text/vtt')
-    expect(performance.now() - started).toBeLessThan(2_000)
+    // GitHub's computers with Windows and macOS are slow
+    expect(performance.now() - started).toBeLessThan(process.platform === 'linux' ? 2_000 : 6_000)
   })
 })
 

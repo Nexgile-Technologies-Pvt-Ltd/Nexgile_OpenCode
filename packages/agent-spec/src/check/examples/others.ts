@@ -161,6 +161,11 @@ expect: { result: booked, actions: [{ action: book-refund, times: 1 }] }
 /** The letters lie in a document system. */
 const HTTP_LETTERS = 'connection: ledgerly\ncall: { method: GET, path: "/customers/{customerId}/letters" }\n'
 const SEARCHED_LETTERS = 'connection: handbook\ncall: { search: "${input.customerId}", limit: 5 }\n'
+const BOOK_REFUND = 'ontology/actions/book-refund.yaml'
+const VOUCHER = 'ontology/actions/give-voucher.yaml'
+/** What stands in the refund of `refund`. */
+const HEAD_OF_FINANCE = 'stand_in: role:finance-head'
+const IN_PARTS = 'in_parts: { sum_of: "${input.amount}", currency: EUR, over: "500.00", within: 90d, same: ["${input.invoiceId}"] }'
 const HANDBOOK = 'connections:\n  handbook: { kind: sharepoint, title: The letters, access: person }\n'
 const OWN_DOCUMENTS = 'connections:\n  handbook: { kind: documents, access: itself }\n'
 const ORDER = 'ontology/objects/order.yaml'
@@ -1013,6 +1018,19 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
     repair: [swap(MOVE_DELIVERY, '    reason: { type: string, title: Why, maxLength: 200 }\n', '    reason: { type: string, title: Why, enum: [strike, holiday, other] }\n')],
   },
   {
+    code: 'APPROVAL_IN_PARTS', name: 'five-refunds-of-499', base: 'refund', at: { file: BOOK_REFUND, path: 'approval' },
+    changes: [swap(BOOK_REFUND, 'key: ["${input.invoiceId}"]', 'key: ["${run.caseId}", "${input.invoiceId}"]')],
+    repair: [swap(BOOK_REFUND, HEAD_OF_FINANCE, `${HEAD_OF_FINANCE}, ${IN_PARTS}`)],
+  },
+  {
+    code: 'PARTS_DO_NOT_MEET', name: 'a-voucher-for-each-order', base: 'refund', at: { file: VOUCHER, path: 'approval.in_parts.same' },
+    changes: [
+      swap(BOOK_REFUND, HEAD_OF_FINANCE, `${HEAD_OF_FINANCE}, ${IN_PARTS.replace(' }', ', name: money-back }')}`),
+      copy(BOOK_REFUND, VOUCHER, ['id: book-refund', 'id: give-voucher'], ['title: Book a refund', 'title: Give a voucher'], ['same: ["${input.invoiceId}"]', 'same: ["${input.invoiceId}", "${run.caseId}"]']),
+    ],
+    repair: [swap(VOUCHER, ', "${run.caseId}"], name', '], name')],
+  },
+  {
     code: 'BRANCH_BY_A_WORD', name: 'bad-in-other-letters', base: 'credit-check', at: { file: CHECK_CUSTOMER, path: 'steps[1].branches[0].when' },
     changes: [
       swap(CREDIT_EXPERT, 'enum: [good, unsure, bad] }', 'maxLength: 20 }'),
@@ -1023,6 +1041,10 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
   {
     code: 'NO_SENTENCES_TO_HOLD', name: 'an-amount-and-one-of-four-words', base: 'refund', at: { file: READER, path: 'sources' },
     changes: [swap(READER, 'budget:\n', 'sources: { every_sentence: true }\nbudget:\n')],
+  },
+  {
+    code: 'NO_SENTENCES_TO_HOLD', name: 'an-amount-that-says-nothing-of-the-work', base: 'refund', at: { file: READER, path: 'sources' },
+    changes: [swap(READER, 'budget:\n', 'sources: { every_sentence: false, what_was_done: true }\nbudget:\n')],
   },
   {
     code: 'NO_LIST_IN_ANSWER', name: 'an-amount-in-the-short-form', base: 'refund', at: { file: READER, path: 'lists.answer' },

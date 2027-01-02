@@ -129,7 +129,7 @@ describe('with the switch on', () => {
     expect([questions.length, counts]).toEqual([3, { known: 3, marked: 2, drafts: 0, most: 1_000 }])
 
     const out = await as('eddie', 'GET', `${file}?language=de`)
-    expect([out.status, out.headers.get('content-type'), out.headers.get('content-disposition')]).toEqual([200, 'application/octet-stream', expect.stringContaining(`${base}-questions.csv`)])
+    expect([out.status, out.headers.get('content-type'), out.headers.get('content-disposition')]).toEqual([200, 'application/octet-stream', expect.stringContaining(`"finance-${base}-questions.csv"`)])
     const other = await newBase(RULES)
     expect(await good(as('eddie', 'POST', `${BASES}/${other}/questions/file`, table(out.body as string)))).toMatchObject({ questions: 3, rows: 4, problems: [] })
     // as a spreadsheet of France takes it, and it comes in again just the same

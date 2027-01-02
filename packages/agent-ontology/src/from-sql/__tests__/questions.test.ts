@@ -232,3 +232,13 @@ describe('a draft for a page that cannot go on later', () => {
     expect(await stopped.catch((error: Error) => error.message)).toBe('Nobody waits')
   })
 })
+
+test('whole numbers that say how much there was on a day may be added up over the places, and the numbers of the places may not', async () => {
+  const day = (n: number) => `2026-12-${String((n % 20) + 1).padStart(2, '0')}`
+  const levels = table('s.container_levels', { day: 'date', site: 'text', site_id: 'integer', containers: 'integer', line: 'integer' }, { primaryKey: ['day', 'site'], data: rows(40, (n) => ({ day: day(n), site: n < 20 ? 'north' : 'south', site_id: n < 20 ? 1 : 2, containers: 10 + n, line: 1 })) })
+  // the same column in a table that says nothing of a day is asked about as before
+  const sites = table('s.sites', { site: 'text', containers: 'integer' }, { primaryKey: ['site'], data: rows(20, (n) => ({ site: `S-${n}`, containers: n })) })
+  const { map } = (await draft({ tables: [levels, sites] })).placed
+  const may = (id: string, name: string) => field(map, id, name).agents_may
+  expect([may('container-level', 'containers'), may('container-level', 'site_id'), may('container-level', 'line'), may('site', 'containers')]).toEqual([['show', 'add_up'], ['show'], ['show'], ['show']])
+})

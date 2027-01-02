@@ -51,6 +51,7 @@ import { COMPANY_MAP_FLAG } from '../../company-map/flag.ts'
 import { viewerOf } from '../../company-map/viewer.ts'
 import { countingWords } from '../map-words/words.ts'
 import { usableTerms } from '../terms.ts'
+import { twoWaysOn } from '../two-ways.ts'
 import { variantsOn } from '../variants/flag.ts'
 import { projectVariants } from '../variants/store.ts'
 import { ChecksCache, ChecksStopped, createChecksRunner, type ChecksRunner } from './runner.ts'
@@ -102,7 +103,7 @@ async function markdownOf(tx: OrgTx, ids: string[]): Promise<Map<string, { markd
   return new Map(rows.map((r) => [r.id, { markdown: r.markdown, revision: r.revision }]))
 }
 
-/** The key of a result: the documents at their revisions, the options the grammar reads, the project's language, the terms, the criteria with a test case, the places with a source, the requirements that are "not now", the variants, the test sets of features that use AI, and whether the requirements of a feature are checked. */
+/** The key of a result: the documents at their revisions, the options the grammar reads, the project's language, the terms, the criteria with a test case, the places with a source, the requirements that are "not now", the variants, the test sets of features that use AI, and whether the requirements of a feature, and days and amounts that can be two, are checked. */
 export function checksKey(documents: readonly CheckedDocument[], options: Omit<SpecChecksOptions, 'secrets' | 'compareMeanings'>): string {
   const docs = [...documents].sort((a, b) => a.id.localeCompare(b.id)).map((d) => `${d.id}@${d.revision}`)
   const hash = (value: unknown) => new Bun.CryptoHasher('sha256').update(JSON.stringify(value)).digest('hex')
@@ -113,10 +114,10 @@ export function checksKey(documents: readonly CheckedDocument[], options: Omit<S
   const sourced = options.sourced ? (options.sourced.length ? hash(options.sourced) : 'none') : ''
   const variants = options.variants?.length ? hash(options.variants) : ''
   const aiTestSets = options.aiTestSets ? hash(options.aiTestSets) : ''
-  return `${docs.join(',')}|${options.name ?? ''}|${options.type ?? ''}|${options.language ?? ''}|${terms}|${mapWords}|${tested}|${sourced}|${options.notNow?.length ? hash(options.notNow) : ''}|${variants}|${aiTestSets}|${options.featureRequirements ? 'depth' : ''}`
+  return `${docs.join(',')}|${options.name ?? ''}|${options.type ?? ''}|${options.language ?? ''}|${terms}|${mapWords}|${tested}|${sourced}|${options.notNow?.length ? hash(options.notNow) : ''}|${variants}|${aiTestSets}|${options.featureRequirements ? 'depth' : ''}|${options.twoWays ? 'two' : ''}`
 }
 
-type GivenOptions = Omit<SpecChecksOptions, 'secrets' | 'compareMeanings' | 'terms' | 'mapWords' | 'language' | 'tested' | 'sourced' | 'notNow' | 'variants' | 'aiTestSets' | 'featureRequirements'> & { specId?: string }
+type GivenOptions = Omit<SpecChecksOptions, 'secrets' | 'compareMeanings' | 'terms' | 'mapWords' | 'language' | 'tested' | 'sourced' | 'notNow' | 'variants' | 'aiTestSets' | 'featureRequirements' | 'twoWays'> & { specId?: string }
 
 /**
  * SCP-5: the criteria an active test case covers, for the check of quality targets without a proof. None while the Tests
@@ -143,7 +144,8 @@ async function projectOptions(ctx: RequestContext, deps: AppDeps, tx: OrgTx, pro
   const variants = variantsOn(deps.flags, tx.orgId, userId) ? (await projectVariants(tx, projectId)).dimensions : []
   const aiTestSets = documents.some((d) => d.kind === 'requirements') && aiChecksOn(deps.flags, tx.orgId, userId) ? await testSetFacts(tx, projectId) : undefined
   const featureRequirements = documents.some((d) => d.kind === 'feature') && fullDepthOn(deps.flags, tx.orgId, userId)
-  return { ...options, language, ...(featureRequirements ? { featureRequirements } : {}), ...(aiTestSets ? { aiTestSets } : {}), ...(variants.length > 0 ? { variants } : {}), ...(terms.length > 0 ? { terms } : {}), ...(mapWords.length > 0 ? { mapWords } : {}), ...(tested ? { tested } : {}), ...(sourced ? { sourced } : {}), ...(notNow.length > 0 ? { notNow } : {}) }
+  const twoWays = twoWaysOn(deps.flags, tx.orgId, userId)
+  return { ...options, language, ...(twoWays ? { twoWays } : {}), ...(featureRequirements ? { featureRequirements } : {}), ...(aiTestSets ? { aiTestSets } : {}), ...(variants.length > 0 ? { variants } : {}), ...(terms.length > 0 ? { terms } : {}), ...(mapWords.length > 0 ? { mapWords } : {}), ...(tested ? { tested } : {}), ...(sourced ? { sourced } : {}), ...(notNow.length > 0 ? { notNow } : {}) }
 }
 
 interface Checked {

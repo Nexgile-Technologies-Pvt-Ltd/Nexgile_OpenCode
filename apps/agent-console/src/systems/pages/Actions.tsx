@@ -179,7 +179,7 @@ const TRYING: readonly string[] = ['builder', 'operator', 'administrator']
 function TryHere(props: Omit<TryItProps, 'examples'>) {
   const { id } = props.app
   const page = useMemo(() => ({ path: `connections/try/${id}`, load: async (): Promise<ComponentType<Omit<TryItProps, 'examples'>>> => {
-    const form = withLateTexts(import('../tries/TryIt.tsx'), 'connections', 'connections.account', 'connections.actions', 'connections.actions.first', 'connections.try', 'content.kind', 'files', 'inbox.comes', 'inbox.field', 'inbox.files', 'inbox.values', 'starts', 'starts.form', 'unsure')
+    const form = withLateTexts(import('../tries/TryIt.tsx'), 'connections', 'connections.account', 'connections.actions', 'connections.actions.first', 'connections.try', 'content.kind', 'files', 'inbox.comes', 'inbox.field', 'inbox.files', 'inbox.lost', 'inbox.values', 'starts', 'starts.form', 'unsure')
     const [{ TryIt }, examples] = await Promise.all([form, loadExamples(id)])
     return (given) => <TryIt {...given} examples={examples} />
   } }), [id])

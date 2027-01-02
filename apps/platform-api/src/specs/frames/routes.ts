@@ -14,7 +14,7 @@ import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import type { ConnectionCaller } from '../../knowledge/connections/service.ts'
 import { storageOrigins } from '../attachments.ts'
-import { mayChooseFromConnections, SpecsForbidden, specsCheckOf } from '../authz.ts'
+import { mayChooseFromConnections, refuseReadOnly, SpecsForbidden, specsCheckOf } from '../authz.ts'
 import { actorOf, projectResource, READS, traceProject, WRITES } from '../http.ts'
 import { FIGMA_FRAMES_FLAG } from './read.ts'
 import { addFile, askNow, figmaOfProject, frameDeps, removeFile, setReadyOnly } from './service.ts'
@@ -41,6 +41,11 @@ export function figmaHandlers(deps: AppDeps): Handlers<typeof SPECS_FIGMA_ROUTES
   }
   /** 404 for a project that is archived, or that the person does not see. */
   const sees = (ctx: RequestContext, projectId: string) => (tx: OrgTx) => check(tx, actorOf(ctx), 'project.view', { projectId })
+  /** And 403 for one that can only be read (RPL-9). */
+  const mayAdd = (ctx: RequestContext, projectId: string) => async (tx: OrgTx) => {
+    await sees(ctx, projectId)(tx)
+    await refuseReadOnly(tx, projectId)
+  }
   const view = async (ctx: RequestContext, orgId: string, projectId: string) => {
     const { tx, standing } = orgScope(ctx)
     const manage = await check(tx, actorOf(ctx), 'project.manage', { projectId }).then(
@@ -87,7 +92,7 @@ export function figmaHandlers(deps: AppDeps): Handlers<typeof SPECS_FIGMA_ROUTES
           deps.metrics.specsLimitReached.inc({ limit })
           ctx.log.info('Limit of files in Figma reached', { event: 'specs.limit_reached', limit })
         }
-        return { file: await addFile(frames, callerOf(ctx, params.orgId), params.projectId, body, { sees: sees(ctx, params.projectId), onLimit }) }
+        return { file: await addFile(frames, callerOf(ctx, params.orgId), params.projectId, body, { sees: mayAdd(ctx, params.projectId), onLimit }) }
       },
     },
 

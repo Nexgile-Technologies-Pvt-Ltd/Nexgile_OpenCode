@@ -87,7 +87,12 @@ export interface Shift {
  * such a midnight is still on its day.
  */
 const [FIRST_YEAR, YEARS_AHEAD, YEARS_BY_MONTH] = [1916, 10, 40]
-const known = new Map<string, Shift[]>()
+interface Between {
+  all: Shift[]
+  /** The same minutes as the first list less the second one: how far the clock of the company is ahead of UTC, and how far that of the database is. Both by the time of the database. */
+  apart: [company: Shift[], database: Shift[]]
+}
+const known = new Map<string, Between>()
 
 /** Only those that matter for these days, the first and the last one among them. */
 export function shiftsWithin(shifts: readonly Shift[], { first, last }: DaysLeft, clocks: Clocks): Shift[] {
@@ -99,27 +104,28 @@ export function shiftsWithin(shifts: readonly Shift[], { first, last }: DaysLeft
   return kept.map((shift, at) => (at === kept.length - 1 ? { ...shift, since: null } : shift))
 }
 
+/** So far is this clock ahead of UTC. */
+const aheadAt = (moment: bigint, zone: string): bigint => { const { day, time } = clockAt(moment, zone); return BigInt(day) * DAY + time - moment }
 /** The moments at which a clock is put forward or back. */
 function turnsOf(zone: string, begin: bigint, end: bigint): bigint[] {
   if (zone === 'UTC') return []
-  const aheadAt = (moment: bigint): bigint => { const { day, time } = clockAt(moment, zone); return BigInt(day) * DAY + time - moment }
   const turns: bigint[] = []
-  let ahead = aheadAt(begin)
+  let ahead = aheadAt(begin, zone)
   for (let at = begin; at < end; at += WEEK) {
     // two changes in one week would be missed, and no clock has them. Two clocks together have them: those of New York and Berlin were put back on the same Sunday until 2006
-    const after = aheadAt(at + WEEK)
+    const after = aheadAt(at + WEEK, zone)
     if (after === ahead) continue
     let [low, high] = [at, at + WEEK]
     const narrow = (to: bigint): void => {
       while (high - low > to) {
         const middle = low + ((high - low) / 2n / to) * to
-        if (aheadAt(middle) === ahead) low = middle
+        if (aheadAt(middle, zone) === ahead) low = middle
         else high = middle
       }
     }
     narrow(MINUTE)
     // some clocks of a hundred years ago were changed between two minutes of UTC
-    if (aheadAt(high - SECOND) !== ahead) narrow(SECOND)
+    if (aheadAt(high - SECOND, zone) !== ahead) narrow(SECOND)
     turns.push(high)
     ahead = after
   }
@@ -127,27 +133,42 @@ function turnsOf(zone: string, begin: bigint, end: bigint): bigint[] {
 }
 
 /** How the two clocks differ, the newest time first, because most rows are new. One entry: always the same. */
-export function shiftsOf({ from, to }: Clocks, today: string): Shift[] {
-  if (from === to) return [{ since: null, minutes: 0 }]
+export const shiftsOf = (clocks: Clocks, today: string): Shift[] => between(clocks, today).all
+/**
+ * The same for each of the two clocks alone. Together they change four times a year, on days that fall in with each other in another way every few years, and that fills a statement: a list with four
+ * times was refused as too long, for a database in New York and a company in Berlin. Each clock alone has few rules.
+ */
+export const shiftsApart = (clocks: Clocks, today: string): readonly [company: Shift[], database: Shift[]] => between(clocks, today).apart
+
+function between({ from, to }: Clocks, today: string): Between {
+  if (from === to) { const none = [{ since: null, minutes: 0 }]; return { all: none, apart: [none, none] } }
   const lastYear = Number(today.slice(0, 4)) + YEARS_AHEAD
   const key = `${from} ${to} ${lastYear}`
   const before = known.get(key)
   if (before) return before
-  const minutesAt = (moment: bigint): number => {
-    const [ours, theirs] = [clockAt(moment, to), clockAt(moment, from)]
-    // the clock of Amsterdam was 19 minutes and 32 seconds ahead until 1937. With a part of a minute less, its midnight would lie on the day before
-    return Math.ceil(Number(BigInt(ours.day - theirs.day) * DAY + ours.time - theirs.time) / Number(MINUTE)) + 0
-  }
   const [begin, end] = [FIRST_YEAR, lastYear + YEARS_BY_MONTH].map((year) => BigInt(parseDay(`${year}-01-01`)!) * DAY) as [bigint, bigint]
-  const all: Shift[] = [{ since: null, minutes: minutesAt(begin) }]
-  for (const turn of [...turnsOf(from, begin, end), ...turnsOf(to, begin, end)].sort((one, other) => (one < other ? -1 : one > other ? 1 : 0))) {
-    const minutes = minutesAt(turn)
-    if (minutes !== all[0]!.minutes) all.unshift({ since: written(clockAt(turn, from)), minutes })
+  const listed = (turns: readonly bigint[], minutesAt: (moment: bigint) => number): Shift[] => {
+    const shifts: Shift[] = [{ since: null, minutes: minutesAt(begin) }]
+    for (const turn of turns) {
+      const minutes = minutesAt(turn)
+      if (minutes !== shifts[0]!.minutes) shifts.unshift({ since: written(clockAt(turn, from)), minutes })
+    }
+    return shifts
   }
-  const shifts = byMonths(all, lastYear)
+  // the clock of Amsterdam was 19 minutes and 32 seconds ahead until 1937. With a part of a minute less, its midnight would lie on the day before
+  const minutesOf = (ahead: bigint, round: (minutes: number) => number): number => round(Number(ahead) / Number(MINUTE)) + 0
+  const [theirs, ours] = [turnsOf(from, begin, end), turnsOf(to, begin, end)]
+  const all = byMonths(listed([...theirs, ...ours].sort((one, other) => (one < other ? -1 : one > other ? 1 : 0)), (moment) => minutesOf(aheadAt(moment, to) - aheadAt(moment, from), Math.ceil)), lastYear)
+  // what goes by its month is the difference of both, so there the clock of the database has none
+  const since = `${lastYear}-01-01 00:00:00`
+  const apartUntil = (shifts: Shift[], later: Shift): Shift[] => [later, ...shifts.filter((one) => one.since === null || one.since < since)]
+  const apart: Between['apart'] = [
+    apartUntil(listed(ours, (moment) => minutesOf(aheadAt(moment, to), Math.ceil)), { ...all[0]!, since }),
+    apartUntil(listed(theirs, (moment) => minutesOf(aheadAt(moment, from), Math.floor)), { since, minutes: 0 }),
+  ]
   if (known.size > 200) known.clear()
-  known.set(key, shifts)
-  return shifts
+  known.set(key, { all, apart })
+  return { all, apart }
 }
 /** From this year on one entry with the largest difference that each month has in the years that are known. */
 function byMonths(shifts: readonly Shift[], year: number): Shift[] {
@@ -165,15 +186,16 @@ function byMonths(shifts: readonly Shift[], year: number): Shift[] {
   return [{ since, minutes: months[0]!, months }, ...counted]
 }
 
-/** Years in which a clock is put forward and back again, all of them from the same difference to the same other one. */
+/** Years in which a clock is put forward and back again, all of them with the same difference on the first day of January and on the last one of December. */
 export interface Summers {
   since: string | null
   /** In each of them on the first day of January. */
   minutes: number
-  /** Between the two changes: in the north in summer, and in the south in winter. */
-  other: number
-  /** The newest one first. `spans`: from the first minute of the other difference to its last one, as `minuteInYear` writes them. */
-  years: Array<{ year: number; spans: Array<readonly [from: number, to: number]> }>
+  /**
+   * Each other difference, with the years that have it, the newest one first: of one clock in the north the one in summer, and in the south the one in winter. Two clocks that are not changed on
+   * the same days have two or three of them in a year. `spans`: from the first minute of the other difference to its last one, as `minuteInYear` writes them.
+   */
+  others: Array<{ minutes: number; years: Array<{ year: number; spans: Array<readonly [from: number, to: number]> }> }>
 }
 /** 25 October, 01:30 is 10250130. */
 export const minuteInYear = (month: number, day: number, hour: number, minute: number): number => ((month * 100 + day) * 100 + hour) * 100 + minute
@@ -186,16 +208,55 @@ export function summersOf(shifts: readonly Shift[]): Array<Shift | Summers> {
   const all: Array<Shift | Summers> = []
   const byYear = Map.groupBy(shifts.filter(({ since, months }) => since !== null && !months).reverse(), ({ since }) => Number(since!.slice(0, 4)))
   const oldest = shifts.at(-1)!
+  const changesOf = new Map<Shift | Summers, Shift[]>()
   all.push(oldest)
   let minutes = oldest.minutes
   for (const [year, changes] of byYear) {
-    const other = changes[0]!.minutes
-    const isRegular = changes.length % 2 === 0 && changes.every((change, at) => change.minutes === (at % 2 === 0 ? other : minutes))
-    if (!isRegular) { all.push(...changes); minutes = changes.at(-1)!.minutes; continue }
-    const spans = changes.flatMap(({ since }, at) => (at % 2 === 0 ? [[inYear(since!), inYear(minuteBefore(changes[at + 1]!.since!))] as const] : []))
-    const last = all.at(-1)!
-    if ('years' in last && last.minutes === minutes && last.other === other) last.years.unshift({ year, spans })
-    else all.push({ since: `${year}-01-01 00:00:00`, minutes, other, years: [{ year, spans }] })
+    if (changes.at(-1)!.minutes !== minutes) { all.push(...changes); minutes = changes.at(-1)!.minutes; continue }
+    let last = all.at(-1)!
+    if (!('others' in last) || last.minutes !== minutes) {
+      all.push((last = { since: `${year}-01-01 00:00:00`, minutes, others: [] }))
+      changesOf.set(last, [])
+    }
+    changesOf.get(last)!.unshift(...[...changes].reverse())
+    const spans = changes.slice(0, -1).map((change, at) => ({ minutes: change.minutes, span: [inYear(change.since!), inYear(minuteBefore(changes[at + 1]!.since!))] as const }))
+    for (const [other, those] of Map.groupBy(spans.filter((one) => one.minutes !== minutes), (one) => one.minutes)) {
+      const all = last.others.find((one) => one.minutes === other) ?? { minutes: other, years: [] }
+      if (all.years.length === 0) last.others.push(all)
+      all.years.unshift({ year, spans: those.map(({ span }) => span) })
+    }
   }
-  return [...shifts.filter(({ months }) => months), ...all.reverse()]
+  // a few years are shorter as they are
+  const short = all.reverse().flatMap((one) => ('others' in one && changesOf.get(one)!.length < WORTH * conditionsOf(one) ? changesOf.get(one)! : [one]))
+  return [...shifts.filter(({ months }) => months), ...short]
+}
+const WORTH = 8
+const conditionsOf = ({ others }: Summers): number => others.reduce((all, { years }) => all + Math.max(...years.map(({ spans }) => spans.length)), 0)
+
+/** In each year from `first` to `last` the same day of the week in the same week of a month, at the same time. */
+export interface YearsOfRule { first: number; last: number; latest: number; offset: number }
+/** Fewer years than these are shorter as a list. */
+const YEARS_OF_A_RULE = 8
+/**
+ * The same day comes one day of the week later in the next year, and two behind a 29 February. So "the last Sunday of March" is 31 March less 0 to 6 days, and this says how many. It holds from 1901
+ * to 2099.
+ */
+const daysEarlier = (year: number, offset: number): number => (Math.floor(year * 1.25) + offset) % 7
+
+/** `each`: one time for each year, the newest first. `day`: so much larger is its number a day later. `rest`: the years that stand in no rule. */
+export function rulesOf<Each extends { year: number; at: number }>(each: readonly Each[], day: number): { rules: YearsOfRule[]; rest: Each[] } {
+  const [rules, rest]: [YearsOfRule[], Each[]] = [[], []]
+  for (let begin = 0; begin < each.length;) {
+    const { year, at } = each[begin]!
+    const [longest] = [0, 1, 2, 3, 4, 5, 6].map((offset) => {
+      const latest = at + day * daysEarlier(year, offset)
+      const end = each.findIndex((one, index) => index > begin && (one.year !== year - (index - begin) || one.at !== latest - day * daysEarlier(one.year, offset)))
+      return { latest, offset, count: (end === -1 ? each.length : end) - begin }
+    }).sort((one, other) => other.count - one.count) as [{ latest: number; offset: number; count: number }]
+    const { latest, offset, count } = longest
+    if (count < YEARS_OF_A_RULE) { rest.push(each[begin++]!); continue }
+    rules.push({ first: year - count + 1, last: year, latest, offset })
+    begin += count
+  }
+  return { rules, rest }
 }

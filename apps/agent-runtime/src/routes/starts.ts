@@ -528,7 +528,7 @@ export const startRoutes = [
       maxHere: ({ files, settings }, { address = '' }) => (hasFeature(settings, areaIn(address), 'event_addresses') ? MOST_OF_AN_EVENT : mostOfAnEvent(files.isOn(areaIn(address)))),
       anyTypeHere: ({ settings }, { address = '' }) => hasFeature(settings, areaIn(address), 'event_addresses'),
     },
-    answer: { own: '202, or 200 where the documents of the other system ask for exactly that: the run is written down, and its work begins. The same event again gives the same run. A question of the other system, whether somebody is there, is answered as text.', type: 'text/plain', json: { 200: TakenEvent, 202: TakenEvent } },
+    answer: { own: '202, or 200 where the documents of the other system ask for exactly that: the run is written down, and its work begins. The same event again gives the same run. A question of the other system, whether somebody is there, is answered as text, and an outbound message of Salesforce with the XML that it wants to read.', type: ['text/plain', 'text/xml'], json: { 200: TakenEvent, 202: TakenEvent } },
     errors: ['not_signed_in', 'forbidden', 'not_found', 'conflict', 'unprocessable', 'too_many'],
     async handle({ runtime, request, params, query, file: body }) {
       const { headers } = request

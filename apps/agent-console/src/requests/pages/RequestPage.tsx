@@ -23,6 +23,7 @@ import { isAtWork, lawNames, linesOf, type OneRequest, PROVEN_HOW, whoIn } from 
 import { AnswerPart } from './AnswerPart.tsx'
 import { DuesList } from './Dues.tsx'
 import { HandPlaces } from './HandPlaces.tsx'
+import { HeldBack } from './HeldBack.tsx'
 import { RequestState } from './RequestList.tsx'
 import { WhereItIs } from './WhereItIs.tsx'
 
@@ -68,6 +69,7 @@ export function RequestPage({ area, number }: { area: AreaOfMe; number: number }
           {request.state !== 'over' && request.needsProof && <WhoAsks {...parts} />}
           {request.state !== 'over' && request.places && request.proof && <WhereItIs {...parts} />}
           {request.places && request.proof && <HandPlaces {...parts} />}
+          <HeldBack area={area} request={request} />
           {request.state !== 'over' && <AnswerPart {...parts} />}
           <p className="text-label text-secondary">{t('requests.notedBy', { who: request.notedBy.name === null ? t('shell.somebody') : visible(request.notedBy.name), at: momentIn(language, Date.parse(request.notedAt)) })}</p>
         </div>

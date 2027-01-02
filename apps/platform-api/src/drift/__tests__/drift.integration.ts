@@ -821,6 +821,31 @@ describe('the routes', () => {
     const noDay = Buffer.from(`2026-99-99T00:00:00Z|${Bun.randomUUIDv7()}`).toString('base64url')
     expect((await w.call(P.viewer, 'GET', `${org()}/spec-projects/${project.nex}/drift/checks?limit=2&cursor=${noDay}`)).status).toBe(400)
   })
+
+  test('the checks of one millisecond are all read, and a place that the version before gave is still understood', async () => {
+    const list = async (query: string) => (await w.call(P.viewer, 'GET', `${org()}/spec-projects/${project.nex}/drift/checks?${query}`)).body as { items: Array<{ id: string; createdAt: string }>; nextCursor: string | null }
+    const before = (await w.t.admin`select id, created_at::text as at from drift_checks where project_id = ${project.nex} order by created_at desc, id desc limit 4`) as Array<{ id: string; at: string }>
+    expect(before.length).toBe(4)
+    const one = new Date(Date.now() + 1_000).toISOString().slice(0, -1)
+    try {
+      for (const [n, { id }] of before.entries()) await w.t.admin`update drift_checks set created_at = ${`${one}${900 - n}Z`}::timestamptz where id = ${id}`
+      const read: string[] = []
+      let cursor: string | null = null
+      do {
+        const page = await list(`limit=1${cursor ? `&cursor=${cursor}` : ''}`)
+        read.push(...page.items.map(({ id }) => id))
+        cursor = page.nextCursor
+      } while (cursor && read.length < 4)
+      expect(read).toEqual(before.map(({ id }) => id))
+      // the place of the version before holds the milliseconds only: it goes on behind all of them
+      const [first] = (await list('limit=1')).items
+      const old = await list(`limit=1&cursor=${Buffer.from(`${first!.createdAt}|${first!.id}`).toString('base64url')}`)
+      expect(old.items.map(({ id }) => id)).not.toContain(first!.id)
+      expect(old.items.length).toBeLessThanOrEqual(1)
+    } finally {
+      for (const { id, at } of before) await w.t.admin`update drift_checks set created_at = ${at}::timestamptz where id = ${id}`
+    }
+  })
 })
 
 // ---- M2: the agent job, its verdict, its suggestions and what GitHub shows ----

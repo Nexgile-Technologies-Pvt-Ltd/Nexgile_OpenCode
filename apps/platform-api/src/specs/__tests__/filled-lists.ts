@@ -60,6 +60,8 @@ export async function fillSpecs(name: string, lists: readonly string[], { many, 
         }
         pages.push(answer.body)
         next = way === undefined ? null : ((answer.body.nextCursor ?? answer.body.next ?? answer.body.nextOffset ?? null) as string | null)
+        // or only that there are more, which begin after the last of its rows
+        if (next === null && way === 'before' && answer.body.more === true) next = ((answer.body[rows] as Json[] | undefined)?.at(-1)?.id ?? null) as string | null
         // a list that is asked from a row on says how many rows there are, and not where the next page begins
         const read = pages.reduce((sum, page) => sum + ((page[rows] as Json[] | undefined)?.length ?? 0), 0)
         if (next === null && way === 'offset' && typeof answer.body.total === 'number' && read < answer.body.total) next = String(read)
@@ -69,4 +71,17 @@ export async function fillSpecs(name: string, lists: readonly string[], { many, 
     },
   }
   return filled
+}
+
+/** What somebody can make of a cursor, and of what stands in one. */
+export const madeOf = (cursor: string): string[] => {
+  const text = Buffer.from(cursor, 'base64url').toString('utf8')
+  const isText = Buffer.from(text, 'utf8').toString('base64url') === cursor
+  const other = [
+    (was: string) => `${was}\u0000`, (was: string) => was.slice(0, -2), (was: string) => was.replace(/\d/g, '9'), (was: string) => was.replace(/\d/g, '0'), (was: string) => was.replace(/\d+/, '99999999999999999999'), (was: string) => was.replace(/\d+/, '-1'),
+    (was: string) => was.replace(/\d{4}-\d\d-\d\dT/, '2027-02-30T'), (was: string) => was.replace(/T\d\d:/, 'T24:'), (was: string) => was.replace(/[0-9a-f]{8}-/g, "' or 1=1 --"), (was: string) => was.replace(/\d{4}-\d\d-\d\dT/, '0000-00-00T'), (was: string) => was.replace(/\d{4}-\d\d-\d\dT/, '+275760-09-13T'), (was: string) => was.replace(/[.,_|~]/g, ''), (was: string) => `${was}${was}`,
+    (was: string) => was.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/, '-'.repeat(36)), (was: string) => was.replace(/"[^"]*"/, '"\\u0000"'), (was: string) => was.replace(/"[^"]*"/g, 'null'), (was: string) => was.replace(/.$/, '\u0000$&'), (was: string) => was.replace(/\d+/, '5000000000'), (was: string) => was.replace(/\d+/, '1.5'),
+    (was: string) => was.replace(/"([^"]*)"/g, '"$1\\u0000"'), (was: string) => was.replace(/\d{4}-\d\d-\d\dT[^"|_ ]*/, '1'), (was: string) => was.replace(/\d{13}/, '9999999999999999'), (was: string) => was.replace(/\d{13}/, '999999999999999'),
+  ]
+  return [...new Set([...other.map((of) => of(cursor)), ...(isText ? other.map((of) => Buffer.from(of(text), 'utf8').toString('base64url')) : []), 'x', '!', '0', '-1', '[]', Buffer.from('[]').toString('base64url'), Buffer.from('null').toString('base64url'), Buffer.from('{}').toString('base64url'), '\u0000', 'x'.repeat(3_000)])].filter((one) => one !== cursor && one !== '')
 }

@@ -648,7 +648,7 @@ describe('the checks of the open document', () => {
     }
     expect(await run(true)).toEqual({ found: [[11, 'ANALYZE_AMBIGUITY']], underlined: 1 })
     expect(await run(false)).toEqual({ found: [], underlined: 0 })
-    expect(asked).toEqual([{ featureRequirements: true }, {}])
+    expect(asked).toEqual([{ featureRequirements: true, twoWays: true }, { twoWays: true }])
   })
 
   test('a text that is there when the page opens is checked at once; an empty one, and a very long one, after the wait', async () => {
@@ -974,6 +974,86 @@ describe('the checks of the open document', () => {
         stop?.()
         stop = null
       }
+    })
+  })
+
+  describe('#2547: days and amounts that can be two', () => {
+    const TEXT = ['# Requirements Document', '', '## Introduction', '', 'The new price of the company holds from 03/04/2027, and an order above 1.500 EUR waits.', ''].join('\n')
+    const anchor = ((_kind: string, state: EditorState, from: number, to: number) => ({ quote: { exact: state.doc.textBetween(from, to) } })) as never
+    const found = () => checksStore.get(DOCUMENT_ID).findings.filter((f) => f.source === 'values')
+    const panel = (allowed: string[]) => render(createElement(ChecksPanel, { ctx: { documentId: DOCUMENT_ID, allowed: allowed as never } }))
+
+    function start(editor: ReturnType<typeof standIn>, { on = true, language = 'en', kind = 'requirements' as const as 'requirements' | 'product' } = {}) {
+      const asked: unknown[] = []
+      const api = {
+        call: async (route: string, input: { body?: unknown }) => {
+          if (route === 'specs.suggestions.create') return void asked.push(input.body)
+          if (route === 'specs.writingStandard.get') return { language, ids: 'numbered', sections: false, sourceRequired: false }
+          throw Object.assign(new Error(route), { status: 404, code: 'not_found' })
+        },
+      } as never
+      stop = startSpecChecks(editor as never, { orgId: 'o', projectId: `p-${language}`, specId: null, documentId: DOCUMENT_ID, kind }, { client: createChecksClient({ createWorker: fakeWorker().create }), api, t, report: () => {}, debounceMs: 5, anchor, twoWaysOn: () => on })
+      return asked
+    }
+
+    test('each is found on its words, with a button for each of the two', async () => {
+      const editor = standIn(TEXT)
+      const asked = start(editor)
+      await until(() => found().length === 2)
+      expect(found().map((f) => [f.severity, f.text, f.readings])).toEqual([
+        ['warning', '03/04/2027 can be read in two ways: as 3 April 2027, or as 4 March 2027. Write the one that is meant.', ['3 April 2027', '4 March 2027']],
+        ['warning', '1.500 can be read in two ways: as 1,500, or as 1.50. Write the one that is meant.', ['1,500', '1.50']],
+      ])
+      const range = checkRange(editor.state, found()[0]!.id)!
+      expect(editor.state.doc.textBetween(range.from, range.to)).toBe('03/04/2027')
+      const markup = panel(['document.suggest'])
+      expect(textOf(markup)).toContain('Days and amounts')
+      expect(markup).toContain('role="group" aria-label="Which one is meant"')
+      expect(markup).toContain('aria-label="Replace 03/04/2027 with 4 March 2027"')
+      expect(markup.match(/data-check-replace=/g)).toHaveLength(4)
+      // who may only read is told, and has nothing to press
+      expect(panel(['document.read'])).not.toContain('data-check-replace')
+      expect(textOf(panel(['document.read']))).toContain('can be read in two ways')
+
+      await checksStore.replace(DOCUMENT_ID, found()[0]!.id, '4 March 2027')
+      expect(asked).toEqual([{ kind: 'replace', anchor: { quote: { exact: '03/04/2027' } }, text: '4 March 2027' }])
+      expect(textOf(panel(['document.suggest']))).toContain('Suggested: 4 March 2027.')
+      // nothing else than the two goes into the document
+      await expect(checksStore.replace(DOCUMENT_ID, found()[1]!.id, '2,500')).rejects.toMatchObject({ code: 'anchor_not_found' })
+      await expect(checksStore.replace(DOCUMENT_ID, found()[1]!.id)).rejects.toMatchObject({ code: 'anchor_not_found' })
+      expect(asked).toHaveLength(1)
+    })
+
+    test('a later run says which one is proposed', async () => {
+      const editor = standIn(TEXT)
+      start(editor)
+      await until(() => found().length === 2)
+      const { from, to } = checkRange(editor.state, found()[1]!.id)!
+      const mark = { suggestionId: '00000000-0000-4000-8000-0000000000f2' }
+      editor.view.dispatch(editor.state.tr.addMark(from, to, schema.marks.suggestionDelete!.create(mark)).insert(to, schema.text('1,500', [schema.marks.suggestionInsert!.create(mark)])))
+      await until(() => found()[1]?.suggested === true)
+      expect(found().map((f) => [f.suggested, f.proposed])).toEqual([[undefined, undefined], [true, '1,500']])
+      expect(textOf(panel(['document.read']))).toContain('Suggested: 1,500.')
+    })
+
+    test('a page that does not show its language has the one of its project, whatever its kind', async () => {
+      for (const kind of ['requirements', 'product'] as const) {
+        start(standIn('# 1\n\n03/04/2027\n'), { language: 'de', kind })
+        await until(() => checksStore.get(DOCUMENT_ID).status === 'ready' && found().length === 0)
+        await wait(30)
+        expect(found()).toEqual([])
+        stop?.()
+        start(standIn('# 1\n\n03/04/2027\n'), { language: 'en', kind })
+        await until(() => found().length === 1)
+        stop?.()
+        stop = null
+      }
+    })
+
+    test('nothing while the switch is off', async () => {
+      start(standIn(TEXT), { on: false })
+      await until(() => checksStore.get(DOCUMENT_ID).status === 'ready')
+      expect(found()).toEqual([])
     })
   })
 

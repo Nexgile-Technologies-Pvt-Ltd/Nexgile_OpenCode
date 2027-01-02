@@ -11,15 +11,24 @@
  * - **The pages** while it is switched off: a document that is open says so at once, as the map and Knowledge do; nothing waits for
  *   anybody, and nothing is offered that is refused.
  *
+ * - **What other systems bring in**: its projects of Jira and its files in Figma are shown with the one button that is not refused, which
+ *   removes them, and nothing is added; a source of its knowledge rests, and an Admin still says who reads what was copied; opened again
+ *   it all goes on.
+ *
  * The rights, the limits, the search and the export of a closed project, the reminders and what the agent proposes are
  * tested in platform-api (`parity-closing.integration.ts`, `api.integration.ts`).
  */
+import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import { commentMention } from '@nexgile/platform-client'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { stack } from '../support/stack.ts'
 import { BEGIN_NEW } from './support/new-spec.ts'
+import { connectPath, openSource } from './support/knowledge-page.ts'
+import { chosen, ownFigma } from './support/own-figma.ts'
+import { connected, copied, ownJira } from './support/own-jira.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ANA = 'editor@acme.test'
@@ -37,6 +46,8 @@ async function aPlan(team: SpecsTeam) {
   const params = { orgId: team.orgId, projectId: shop.id, planId: plan.id }
   return { client, params, url: `${specsPaths.project(team.orgSlug, NEW)}/parity?plan=${plan.id}&view=closing` }
 }
+/** What stands at a thing of another system that is not read, as its project can only be read. */
+const RESTS = en('specs.automations.state.projectReadOnly')
 const dialog = (page: Page) => page.locator('dialog[open]')
 const point = (page: Page, name: string) => page.locator('[data-closing-point]').filter({ hasText: name })
 const date = (page: Page, name: string) => page.locator('[data-closing-date]').filter({ hasText: name })
@@ -314,4 +325,116 @@ test('an open document says at once that its project can only be read; the map a
   await expect(page.locator('[data-rights-note="more"]')).toContainText(en('specs.project.rights.canChange'))
   await openShown(page, team, `${base}/features/kassa`, page.locator('[data-spec-editor] [contenteditable="true"]'))
   await openShown(page, team, base, waits.locator('[data-wait]').first())
+})
+
+test('the tickets and the files in Figma of a closed project are shown, none is added or read, and each can be removed', async ({ browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }, { email: CAL, orgRole: 'admin' }, { email: VIC, orgRole: 'viewer' }])
+  const { client, params } = await aPlan(team)
+  const orgId = team.orgId
+  const old = (await client.call('specs.projects.list', { params: { orgId } })).items.find(({ key }) => key === OLD)!
+  const settings = (tab: string) => `${specsPaths.project(team.orgSlug, OLD)}/settings/${tab}`
+  const jira = await ownJira(3)
+  const figma = await ownFigma()
+  const tracker = await copied(team, old.id, await connected(team, jira), jira, 3)
+  const [page, ana] = [team.owner.page, team.people[ANA]!.page]
+  const trackerButtons = (of: Page) => of.locator('[data-tracker-action]').evaluateAll((all) => all.map((one) => one.getAttribute('data-tracker-action')))
+  const fileButtons = (of: Page) => of.locator('[data-figma-action]').evaluateAll((all) => all.map((one) => one.getAttribute('data-figma-action')))
+
+  await client.call('specs.closing.start', { params })
+  const version = async () => (await client.call('specs.closing.get', { params })).list!.version
+  const close = async () => client.call('specs.closing.close', { params, body: { version: await version(), on: '2026-12-01', reason: 'Der Rest folgt im Januar.' } })
+  await close()
+  // nothing is chosen in Figma yet: nobody is told to ask somebody who could not do it either
+  await openShown(page, team, settings('figma'), page.locator('[data-figma-none]'))
+  await expect(page.locator('[data-figma-none]')).toHaveText(en('specs.figma.none'))
+  await expect(page.locator('[data-figma-add]')).toHaveCount(0)
+  await client.call('specs.closing.reopen', { params, body: { version: await version() } })
+  await expect(page.locator('[data-switched-off]')).toHaveCount(0)
+  await expect(page.locator('[data-figma-add]')).toBeVisible()
+  await chosen(team, old.id, figma)
+  await close()
+
+  for (const [who, buttons] of [[page, ['remove']], [ana, []]] as const) {
+    await openShown(who, team, settings('tickets'), who.locator(`[data-tracker-key="${jira.key}"]`))
+    await expect(who.locator('[data-tracker-add], [data-trackers-where]')).toHaveCount(0)
+    // what the last reading did is not how it is now
+    await expect(who.locator('[data-tracker-status]')).toHaveText(RESTS)
+    expect(await trackerButtons(who)).toEqual([...buttons])
+    await openShown(who, team, settings('figma'), who.locator('[data-figma-file]'))
+    await expect(who.locator('[data-figma-add]')).toHaveCount(0)
+    await expect(who.locator('[data-figma-file]')).toContainText(RESTS)
+    expect(await fileButtons(who)).toEqual([...buttons])
+  }
+  await expectNoSeriousViolations(page, { include: 'main' })
+  // how the tickets follow is there to read, without a button and without the advice to ask somebody
+  for (const view of ['sync', 'mapping']) {
+    await openShown(page, team, `${settings('tickets')}?${view}=${tracker}`, page.locator(view === 'sync' ? '[data-sync-on]:not([data-sync-on=""])' : '[data-mapping-saved]:not([data-mapping-saved=""])'))
+    await expect(page.locator('[data-switched-off]').first()).toBeVisible()
+    await expect(page.locator('main')).not.toContainText(en(`specs.trackers.${view}.readOnly`, { tracker: 'Jira' }))
+  }
+
+  await openShown(page, team, settings('tickets'), page.locator('[data-tracker-action="remove"]'))
+  await page.locator('[data-tracker-action="remove"]').click()
+  await dialog(page).locator('[data-tracker-copy="delete"]').check()
+  await dialog(page).locator('[data-tracker-remove]').click()
+  await expect(page.locator('[data-trackers-none]')).toHaveText(en('specs.trackers.none'))
+  await expect(page.locator('[data-trackers-where]')).toHaveCount(0)
+
+  // opened again: what was left goes on, and another one can be connected
+  await client.call('specs.closing.reopen', { params, body: { version: await version() } })
+  await expect(page.locator('[data-trackers-where]')).toBeVisible()
+  await openShown(page, team, settings('figma'), page.locator('[data-figma-file]'))
+  await expect(page.locator('[data-figma-add]')).toBeVisible()
+  expect((await fileButtons(page)).sort()).toEqual(['ask', 'remove'])
+})
+
+test('a connected source of a closed project rests: it is not read, and who reads its copies can still be said', async ({ browser, specsTeam }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }, { email: CAL, orgRole: 'admin' }, { email: VIC, orgRole: 'viewer' }])
+  const { client, params } = await aPlan(team)
+  const tag = randomUUID().slice(0, 8)
+  const [key, name] = [`C${tag.toUpperCase()}`, `Handbuch ${tag}`]
+  for (const [command, body] of [['space', { name }], ['page', { title: `Kasse ${tag}`, body: '<p>Am Abend wird die Kasse gezählt.</p>' }]] as const) {
+    const answer = await fetch(`${stack.fakeDocuments}/_dev/${command}`, { method: 'POST', body: JSON.stringify({ product: 'cloud', space: key, ...body }) })
+    if (!answer.ok) throw new Error(`the fake refused ${command}: ${answer.status} ${await answer.text()}`)
+  }
+  await client.call('specs.knowledgeConnections.create', { params: { orgId: team.orgId }, body: { kind: 'confluence_cloud', name: 'Wiki', address: 'https://fabrikam.atlassian.net/wiki', credential: { token: 'made-up-confluence-cloud-token' }, places: [] } })
+  await setFlag('specs.knowledge_connected_sources', '--allow-org', team.orgSlug)
+  await expect.poll(async () => (await client.call('flags.org', { params: { orgId: team.orgId } })).flags['specs.knowledge_connected_sources'], { timeout: 30_000 }).toBe(true)
+  const knowledge = `${specsPaths.project(team.orgSlug, OLD)}/knowledge`
+  const [page, ana] = [team.owner.page, team.people[ANA]!.page]
+  const source = (of: Page) => of.locator('[data-knowledge-connected]')
+  const buttons = (of: Page) => source(of).locator('button').evaluateAll((all) => all.map((one) => (one.getAttribute('aria-label') ?? one.textContent ?? '').trim()))
+
+  await openShown(page, team, connectPath(knowledge), page.locator('[data-knowledge-connect]'))
+  await page.locator('[data-knowledge-connect]').click()
+  await page.locator('[data-place-picker="space"]').getByRole('searchbox').fill(key)
+  await page.locator('[data-place-picker="space"]').getByLabel(name).check()
+  await page.locator('[data-choose-count]').click()
+  await expect(page.locator('[data-choose-step="counted"]')).toBeVisible({ timeout: 60_000 })
+  await page.locator('[data-choose-start]').click()
+  await expect(source(page)).toHaveAttribute('data-knowledge-connected-phase', 'synced', { timeout: 90_000 })
+  const before = await buttons(page)
+
+  await client.call('specs.closing.start', { params })
+  const version = async () => (await client.call('specs.closing.get', { params })).list!.version
+  await client.call('specs.closing.close', { params, body: { version: await version(), on: '2026-12-01', reason: 'Der Rest folgt im Januar.' } })
+
+  for (const who of [page, ana]) {
+    await openSource(who, team, knowledge, name)
+    await expect(source(who).locator('[data-knowledge-connected-status]')).toHaveText(RESTS)
+    // who reads what was copied, and which files nobody reads: the rights are still asked at the source
+    expect(await buttons(who)).toEqual(who === page ? [en('specs.knowledge.readers.row.changeOf', { source: name }), expect.stringContaining('nobody can read')] : [])
+  }
+  await expectNoSeriousViolations(page)
+  await openShown(page, team, connectPath(knowledge), page.getByText(en('specs.closing.note.onlyRead')).first())
+  await expect(page.locator('[data-knowledge-connect]')).toHaveCount(0)
+  await openShown(page, team, knowledge, page.locator('[data-knowledge-home]'))
+  await expect(page.getByText(RESTS).first()).toBeVisible()
+
+  await client.call('specs.closing.reopen', { params, body: { version: await version() } })
+  await openSource(page, team, knowledge, name)
+  await expect(source(page).locator('[data-knowledge-connected-status]')).not.toHaveText(RESTS)
+  expect(await buttons(page)).toEqual(before)
 })

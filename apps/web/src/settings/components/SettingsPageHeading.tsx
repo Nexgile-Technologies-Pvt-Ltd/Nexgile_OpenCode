@@ -23,7 +23,7 @@ export const SaidUnderHeading = () => useContext(UnderHeading)
 /** Fill the space beside the settings navigation, with consistent gutters on every page. The first of several children holds the page's heading. */
 export function SettingsColumn({ children, className = '' }: { children: ReactNode; className?: string }) {
   const [heading, ...rest] = Children.toArray(children)
-  return <div className={`flex w-full max-w-full flex-col gap-6 p-4 font-sans text-foreground ${className}`}>{heading}{rest.length > 0 && <SaidUnderHeading />}{rest}</div>
+  return <div className={`flex w-full max-w-full flex-col gap-6 p-4 max-[16rem]:px-2 font-sans text-foreground ${className}`}>{heading}{rest.length > 0 && <SaidUnderHeading />}{rest}</div>
 }
 
 /** A titled part of a page. */

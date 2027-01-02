@@ -63,6 +63,7 @@ export async function countKeyUses(tx: AreaTx): Promise<KeyUseRow[]> {
         union all select key_id, 'guard_map' from guard_maps where area_id = ${tx.area}
         union all select key_id, 'person_request' from person_requests where area_id = ${tx.area} and key_id is not null
         union all select key_id, 'person_request' from person_request_finds where area_id = ${tx.area}
+        union all select key_id, 'person_request' from said_no_marks where area_id = ${tx.area}
         union all select marker_key, 'source_marker' from knowledge_sources where area_id = ${tx.area} and marker_key is not null
         union all select marker_key, 'source_marker' from knowledge_readings where area_id = ${tx.area} and marker_key is not null
         union all select mark_key, 'source_marker' from knowledge_source_news where area_id = ${tx.area} and mark_key is not null

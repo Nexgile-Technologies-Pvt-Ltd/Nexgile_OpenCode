@@ -122,6 +122,7 @@ Days, whole numbers, choices and the number of a thing are of no kind, and may s
 - **Up to 20 people.** The answer of one is enough, or [as many as you say](#how-many-have-to-say-yes). The others hear that it is not needed any more.
 - **Their address** comes from the case or stands in the package. An address that is none asks nobody ([OUTSIDE_ADDRESS](checks.md#outside_address)).
 - **Who has a role in the area** is not asked from outside. They answer in the inbox, with their role.
+- **Who has said that no agent writes to them** ([said-no.md](said-no.md)) gets no email. People of the area are asked, and the run says why.
 - **Up to 20 files** of the case, which they may open on the page. They see no others, and nothing else of the case.
 - **In a test,** `by: outside` answers for them ([tests.md](tests.md#what-a-test-says)). In a try and in a test nobody gets an email.
 

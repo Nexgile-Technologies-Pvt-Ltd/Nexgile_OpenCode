@@ -4,7 +4,7 @@
  */
 import type { TFunction } from 'i18next'
 import { functionOf, parseExpression, type Expr, type Reference } from '@nexgile/agent-spec/expr'
-import { limitsOf, type Action, type AskMail, type Enough, type Limit, type MailLanguage, type Outside, type SumLimit } from '@nexgile/agent-spec/schema'
+import { limitsOf, type Action, type AskMail, type Enough, type InParts, type Limit, type MailLanguage, type Outside, type SumLimit } from '@nexgile/agent-spec/schema'
 import { isReshape, reshapeWords } from './reshape/words'
 import { activeLanguage, formatDate, formatDateTime, formatLanguageName, formatList, numberFormat } from '../format'
 
@@ -289,7 +289,11 @@ export function amountWords(amount: string, currency: string, locale: string = a
   if (!NUMBER.test(amount) || digits > MOST_DIGITS) return `${amount} ${currency}`
   try {
     // The digits are given as text, so that a large amount is not rounded
-    return numberFormat(locale, { style: 'currency', currency, currencyDisplay: 'code', minimumFractionDigits: digits, maximumFractionDigits: digits }).format(amount as `${number}`)
+    const parts = numberFormat(locale, { style: 'currency', currency, currencyDisplay: 'code', minimumFractionDigits: digits, maximumFractionDigits: digits }).formatToParts(amount as `${number}`)
+    // "EUR -5,000.00": in "-EUR 5,000.00" a line can end behind the minus
+    const [minus, code, first] = (['minusSign', 'currency', 'integer'] as const).map((type) => parts.findIndex((part) => part.type === type)) as [number, number, number]
+    if (minus >= 0 && minus < code && code < first) parts.splice(first - 1, 0, ...parts.splice(minus, 1))
+    return parts.map(({ value }) => value).join('')
   } catch {
     return `${amount} ${currency}`
   }
@@ -318,6 +322,17 @@ export function answerTime(t: TFunction, duration: string, clock: unknown): stri
   return clock === 'working_hours' ? t('studio.words.clock.working_hours', { time }) : time
 }
 
+/** Whether a person is also asked for several small ones that are a large one together. */
+export function inPartsWords(t: TFunction, parts: InParts): string[] {
+  if (!('sum_of' in parts)) return [t('studio.words.approval.inPartsNot', { reason: parts.reason })]
+  const { name, over, currency, within, same } = parts
+  const say = { over: currency === undefined ? numberWords(over) : amountWords(over, currency), time: durationWords(t, within), same: formatList(same.map((one) => templateWords(t, one, 'action'))) }
+  return [
+    name === undefined ? t('studio.words.approval.inParts', say) : t('studio.words.approval.inPartsWith', { ...say, name }),
+    t('studio.words.limit.adds', { value: templateWords(t, parts.sum_of, 'action') }),
+  ]
+}
+
 /** Who has to say yes to an action, and when. The first sentence says it all in short. */
 export function approvalWords(t: TFunction, approval: Action['approval']): string[] {
   if ('reason' in approval) return [t('studio.words.approval.none', { reason: approval.reason })]
@@ -333,6 +348,7 @@ export function approvalWords(t: TFunction, approval: Action['approval']): strin
   ]
   if (outside) sentences.push(t('studio.words.approval.outside', { who: formatList(outsideWords(t, outside, 'action')) }), ...outsideRule(t, outside), ...outsideFiles(t, outside, 'action'))
   if (approval.give_up) sentences.push(t('studio.words.approval.giveUp', { time: durationWords(t, approval.give_up) }))
+  if (approval.in_parts) sentences.push(...inPartsWords(t, approval.in_parts))
   if (approval.own) sentences.push(t(approval.own.only ? 'studio.words.approval.ownOnly' : 'studio.words.approval.own', { reason: approval.own.reason }))
   if (approval.together) sentences.push(t('studio.words.approval.together', { amount: amountWords(approval.together.max_amount.amount, approval.together.max_amount.currency), reason: approval.together.reason }))
   return sentences

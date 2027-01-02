@@ -248,6 +248,7 @@ export const CODE_SEARCH_ROUTES = {
   'codeSearches.settings': defineRoute({
     id: 'codeSearches.settings', method: 'PUT', path: `${PATH}/repositories/:repositoryId/:search`, params: z.strictObject({ orgId: Id, repositoryId: Id, search: Search }),
     body: SetCodeSearchSettingsBody, response: CodeSearchSettings, auth: 'session', scope: 'org',
+    idempotency: 'supported',
   }),
   'codeSearches.estimate': defineRoute({ id: 'codeSearches.estimate', method: 'POST', path: `${PATH}/estimate`, params: OrgParams, body: EstimateCodeSearchBody, response: CodeSearchEstimate, ...write }),
   'codeSearches.start': defineRoute({ id: 'codeSearches.start', method: 'POST', path: PATH, params: OrgParams, body: StartCodeSearchBody, response: CodeSearch, status: 202, idempotency: 'supported', ...write }),

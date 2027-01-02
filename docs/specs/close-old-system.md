@@ -51,12 +51,19 @@ From then on
 
 - the points stay as they are; only a proof that was missing can still be given;
 - **the old system's project can only be read.** Each of its pages says "Switched off on 1 December 2026; replaced by New shop.", also above
-  a document, the map of the designs and Knowledge, and so does the list of projects. Everybody in it has the rights of a viewer, whatever their role is, and [guests](guests.md) only read too. It can still be read,
-  searched and exported. Its owners can still manage who sees it, and people can still take back what is their own, such as a deputy or a running
+  a document, the map of the designs and Knowledge, and so does the list of projects. Nobody changes anything in it, whatever their role is, and [guests](guests.md) only read too. It can still be read,
+  searched and exported. Whoever could edit its documents also still reads what only they could read before: the
+  [questions for people](question-sets.md) with their answers, the [questions to experts](expert-interviews.md), the
+  [progress of the checks](rule-checks.md) and who graded which rule of a sample. A viewer and a commenter see as little of that as before. Its owners can still manage who sees it, and people can still take back what is their own, such as a deputy or a running
   job of theirs;
 - **nothing comes in from outside**: it takes no feedback and its public form answers like one that is off, tickets of [Jira](jira.md) are neither read nor
   written, and pull requests move no work item. A pull request with the label for [urgent fixes](urgent-fixes.md) is recorded in the next project that is
-  connected to the same repository. Files of a connected folder are still kept up to date, until you disconnect it;
+  connected to the same repository. No project of Jira or another tracker and no file of [Figma](connect-figma.md) can be added there. Those that are
+  connected are not read any more, and they can be removed;
+- **its [knowledge](knowledge.md) stays as it was on that day**: the files of its connected folders are kept, and nothing is copied again. Where the source
+  says [who reads the copies](knowledge.md#who-reads-the-copies), it is still asked every day, so a file that is deleted there opens for nobody any more. An
+  Owner or Admin of the organisation who wants to keep such files chooses the people who read them before the folder is deleted. Sources that
+  [the organisation shares](share-a-source.md) go on, as they are not the project's. [Meetings](meetings-arrive.md) that somebody chose for it do not come;
 - **nobody is reminded of what waits there**, because nobody can do it there: no notice about an approval step, an open point, an urgent fix, new code,
   a fix on a release branch, an idea put off until a day or a request to another project. Rounds of questions stay open, and the regulations it was
   measured against are not looked at again. For the same reason **Waits for you** and the numbers in the menu are empty there, a page shows no

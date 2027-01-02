@@ -179,7 +179,7 @@ export function LineTools({ marks, onComment, onAsk, onMore }: { marks: Marks; o
   if (!onComment && !onAsk) return null
   const button = 'min-h-8 gap-1.5 px-2.5 max-sm:min-h-11'
   return (
-    <div role="group" aria-label={linesWord(t, marks.lines)} className="flex min-w-0 flex-wrap items-center gap-2 not-first:pt-2" data-line-tools="">
+    <div role="group" aria-label={linesWord(t, marks.lines)} className="flex min-w-0 flex-wrap items-center gap-2 not-first:pt-2" data-line-tools="" data-at-once="">
       <span className="text-label-sm text-secondary">{linesWord(t, marks.lines)}</span>
       {onComment && <SecondaryButton className={button} onClick={onComment} aria-keyshortcuts="C" data-comment-here=""><MessageSquare aria-hidden="true" className="size-3.5" />{t('web.pullRequests.mark.comment')}</SecondaryButton>}
       {onAsk && <SecondaryButton className={button} onClick={onAsk} aria-keyshortcuts="A" data-ask-here=""><MessageSquareText aria-hidden="true" className="size-3.5" />{t('web.pullRequests.ask.open')}</SecondaryButton>}

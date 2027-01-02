@@ -20,7 +20,7 @@ import type { Who } from '../../authz/own-roles.ts'
 import { projectRepositories } from '../../handoff/workspaces.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { ConnectionCaller, ConnectionDeps } from '../../knowledge/connections/service.ts'
-import { effectiveRole, findLiveProject, projectPeople, wholeProjectCondition } from '../../specs/authz.ts'
+import { effectiveRole, findLiveProject, projectPeople, readOnlyRow, wholeProjectCondition } from '../../specs/authz.ts'
 import { productOf } from '../../trackers/products.ts'
 import { writerOf } from '../../trackers/send/store.ts'
 import { connectionProblem } from '../../trackers/read.ts'
@@ -41,6 +41,8 @@ const labelToBe = (): string => {
 
 interface Row {
   trackerId: string
+  /** By what the list is ordered. */
+  sort: string
   kind: TrackerConnectionKind
   key: string
   name: string
@@ -71,13 +73,13 @@ export function missingOf(r: Pick<Row, 'kind' | 'synced' | 'hooked' | 'writes'>)
 }
 
 const LINE = (tx: OrgTx) => tx.fragment`
-  t.id as "trackerId", t.kind, t.key, t.name, p.id as "projectId", p.key as "projectKey", p.name as "projectName", coalesce(a.assigned, false) as assigned, coalesce(a.mentioned, false) as mentioned, a.started_by as "startedBy",
+  t.id as "trackerId", lower(t.name) as sort, t.kind, t.key, t.name, p.id as "projectId", p.key as "projectKey", p.name as "projectName", coalesce(a.assigned, false) as assigned, coalesce(a.mentioned, false) as mentioned, a.started_by as "startedBy",
   r.id as "repositoryId", r.full_name as "repositoryName", a.accounts->0->>'name' as account, a.problem, coalesce(a.version, 0) as version,
   coalesce(s.state = 'on', false) as synced, s.hook_id is not null and s.hook_problem is distinct from 'turned_off' as hooked,
   (exists (select 1 from tracker_writers w where w.org_id = t.org_id and w.connection_id = t.connection_id) or exists (select 1 from knowledge_connections c where c.org_id = t.org_id and c.id = t.connection_id and c.config ? 'relay')) as writes`
-/** The projects of a tracker that a person sees through their Specs projects. */
+/** The projects of a tracker that a person sees through their Specs projects, without those that were archived or can only be read (RPL-9): no ticket is read there. */
 const FROM = (tx: OrgTx, { who, userId }: Viewer) => tx.fragment`
-  tracker_projects t join spec_projects p on p.org_id = t.org_id and p.id = t.project_id and p.archived_at is null
+  tracker_projects t join spec_projects p on p.org_id = t.org_id and p.id = t.project_id and p.archived_at is null and not ${readOnlyRow(tx)}
     left join spec_project_members pm on pm.org_id = p.org_id and pm.project_id = p.id and pm.user_id = ${userId}
     left join tracker_sync s on s.org_id = t.org_id and s.tracker_id = t.id left join ticket_agent_projects a on a.org_id = t.org_id and a.tracker_id = t.id
     left join repositories r on r.org_id = a.org_id and r.id = a.repository_id and r.removed_at is null
@@ -149,24 +151,30 @@ export const writesJson = async (tx: OrgTx): Promise<TicketWritingSettings> => {
   return { status, questions, report, version }
 }
 
+const ID = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}'
+/** The place holds the name too: the project can be gone when the next page is asked for. The version before wrote the id alone. */
+const PLACE = new RegExp(`^(${ID})(?: ([^\\0]{0,2000}))?$`, 's')
+async function placeIn(tx: OrgTx, cursor: string): Promise<{ name: string; id: string }> {
+  const [, id, name] = PLACE.exec(Buffer.from(cursor, 'base64url').toString('utf8')) ?? []
+  if (id !== undefined && name !== undefined) return { name, id }
+  const [last] = id === undefined ? [] : await tx.named('ticket_agents.cursor')<{ name: string; id: string }>`select lower(name) as name, id from tracker_projects where org_id = ${tx.orgId} and id = ${id}`
+  if (!last) throw invalid('query.cursor', 'is not a cursor of this list')
+  return last
+}
+
 /** A page of the list, by the names of tracker, project and Specs project. */
 export async function listTicketStarts(tx: OrgTx, viewer: Viewer, query: PageQuery & { q?: string | undefined }): Promise<TicketStartsList> {
   const limit = Number(query.limit ?? 25)
   const found = tx.fragment`${FROM(tx, viewer)} and ${holdsWords(tx, tx.fragment`concat_ws(' ', t.key, t.name, p.name)`, query.q)}`
-  let after: { name: string; id: string } | null = null
-  if (query.cursor !== undefined) {
-    const id = Buffer.from(query.cursor, 'base64url').toString('utf8')
-    const [last] = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id) ? await tx.named('ticket_agents.cursor')<{ name: string; id: string }>`select lower(name) as name, id from tracker_projects where org_id = ${tx.orgId} and id = ${id}` : []
-    if (!last) throw invalid('query.cursor', 'is not a cursor of this list')
-    after = last
-  }
+  const after = query.cursor === undefined ? null : await placeIn(tx, query.cursor)
   const rows = await tx.named('ticket_agents.list')<Row>`
     select ${LINE(tx)} from ${found} and (${after?.id ?? null}::uuid is null or (lower(t.name), t.id) > (${after?.name ?? ''}, ${after?.id ?? null}::uuid)) order by lower(t.name), t.id limit ${limit + 1}`
   const [all] = await tx.named('ticket_agents.count')<{ n: number }>`select count(*)::int as n from ${found}`
   const shown = rows.slice(0, limit)
+  const last = rows.length > limit ? shown.at(-1) : undefined
   return {
     items: await toJson(tx, shown),
-    nextCursor: rows.length > limit ? Buffer.from(shown.at(-1)!.trackerId, 'utf8').toString('base64url') : null,
+    nextCursor: last ? Buffer.from(`${last.trackerId} ${last.sort}`, 'utf8').toString('base64url') : null,
     total: all?.n ?? 0,
     writes: await writesJson(tx),
     mayChange: viewer.mayChange,

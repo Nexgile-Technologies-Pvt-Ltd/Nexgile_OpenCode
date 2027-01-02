@@ -7,7 +7,7 @@
  */
 import { type CheckedExpression, type CheckedTemplate, evaluate, evaluateCondition, evaluateTemplate, ofRunPerson } from '../expr/index.ts'
 import { checkPlace, placesOfAction } from '../places/index.ts'
-import { type Action, type CountLimit, limitsOf, needsApproval, type SumLimit } from '../schema/actions.ts'
+import { type Action, type AddedUp, addedUpIn, type CountLimit, limitsOf, needsApproval, type SumLimit } from '../schema/actions.ts'
 import { checkData } from '../schema/data-check.ts'
 import { compareDecimals } from '../schema/data.ts'
 import type { AgentPackage } from '../schema/package.ts'
@@ -33,6 +33,7 @@ const STEP = 'action'
 class Decider {
   private readonly when: CheckedExpression | 'always' | null
   private readonly limits: { limit: SumLimit; amount: CheckedExpression }[]
+  private readonly parts: { said: AddedUp; amount: CheckedExpression; same: CheckedTemplate[] } | null
   private readonly key: CheckedTemplate[]
   readonly expressions: CheckedExpression[]
 
@@ -51,8 +52,10 @@ class Decider {
     this.when = !needsApproval(approval) ? null : approval.when === 'always' ? 'always' : checked('approval.when', 'expression')
     this.limits = limitsOf(action).flatMap((one, index) => ('sum_of' in one ? [{ limit: one, amount: checked(Array.isArray(limit) ? `limit.${index}.sum_of` : 'limit.sum_of', 'expression') }] : []))
     this.key = action.key.map((_, index) => checked(`key.${index}`, 'template'))
+    const said = addedUpIn(approval)
+    this.parts = said && { said, amount: checked('approval.in_parts.sum_of', 'expression'), same: said.same.map((_, index) => checked(`approval.in_parts.same.${index}`, 'template')) }
     // a limit is an edge of the amount as a comparison would be
-    this.expressions = [...(typeof this.when === 'object' && this.when ? [this.when] : []), ...this.limits.map(({ limit: { max }, amount }) => atMost(amount, max))]
+    this.expressions = [...(typeof this.when === 'object' && this.when ? [this.when] : []), ...this.limits.map(({ limit: { max }, amount }) => atMost(amount, max)), ...(this.parts ? [atMost(this.parts.amount, this.parts.said.over)] : [])]
   }
 
   decide(input: JsonFields, at: string): Decided {
@@ -83,7 +86,19 @@ class Decider {
   private asks(values: Parameters<typeof evaluateCondition>[1]): boolean {
     if (this.when === null || this.when === 'always') return this.when !== null
     const result = evaluateCondition(this.when, values)
-    return !result.ok || result.value
+    return !result.ok || result.value || this.addsUp(values)
+  }
+
+  /** Nothing went out before in such a test, so it is this one alone. What nobody can add up is asked about too. */
+  private addsUp(values: Parameters<typeof evaluateCondition>[1]): boolean {
+    if (this.parts === null) return false
+    const { said, amount, same } = this.parts
+    const result = evaluate(amount, values)
+    if (!result.ok || (result.currency !== undefined && result.currency !== said.currency) || compareDecimals(String(result.value), '0') < 0 || compareDecimals(String(result.value), said.over) > 0) return true
+    return same.some((template) => {
+      const one = evaluateTemplate(template, values)
+      return !one.ok || String(one.value).trim() === ''
+    })
   }
 }
 

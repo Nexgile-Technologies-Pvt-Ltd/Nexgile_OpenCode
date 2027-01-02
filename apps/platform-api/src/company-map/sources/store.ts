@@ -15,6 +15,8 @@ export type { Asker }
 
 export interface SourceRow {
   id: string
+  /** By what the list is ordered: the name in small letters as the database writes them. */
+  sort: string
   key: string
   otherKeys: string[]
   name: string
@@ -76,7 +78,7 @@ const seenSources = (tx: OrgTx, asker: Asker): SqlFragment => tx.fragment`
   ) face`
 
 const columns = (tx: OrgTx, asker: Asker): SqlFragment => tx.fragment`
-  s.id, (select k.key from company_source_keys k where k.org_id = s.org_id and k.source_id = face.id) as key,
+  s.id, lower(face.name) as sort, (select k.key from company_source_keys k where k.org_id = s.org_id and k.source_id = face.id) as key,
   array(select k.key from company_source_keys k join company_sources f on f.org_id = k.org_id and f.id = k.source_id where f.org_id = s.org_id and f.root_id = s.id and f.id <> face.id and ${isPartOpen(tx, asker)} order by k.key) as "otherKeys",
   face.name, face.about, face.system, case when face.owner_id is null then null else jsonb_build_object('id', face.owner_id, 'name', (select u.display_name from users u where u.id = face.owner_id)) end as owner, s.audience, ${isOfCowork(tx)} as "isOfCowork",
   s.version, face.created_at as "createdAt", s.updated_at as "updatedAt"`

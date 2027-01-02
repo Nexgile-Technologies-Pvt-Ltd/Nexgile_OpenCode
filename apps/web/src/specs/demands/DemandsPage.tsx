@@ -93,8 +93,6 @@ function Demands({ org, project, client }: PageProps) {
     <ProjectFrame orgSlug={org.slug} project={project} current="demands" own={listId === null && outside === null ? own : undefined}>
       <div className="flex min-w-0 flex-col gap-3" data-demands="">
         {state.status === 'ready' && !state.value.enabled && <Notice tone="info">{t('specs.demands.errors.turnedOff')}</Notice>}
-        {state.status === 'loading' && <SkeletonRows rows={3} label={t('specs.demands.loading')} />}
-        {state.status === 'error' && <SpecsProblemNotice problem={demandsProblem(state.error)} onRetry={() => void reload(false)} />}
         {listId === null && (
           <nav aria-label={t('specs.demands.pages')}>
             <ul data-specs-segments="compact" className="flex min-w-0 flex-wrap gap-1">
@@ -111,6 +109,8 @@ function Demands({ org, project, client }: PageProps) {
             </ul>
           </nav>
         )}
+        {state.status === 'loading' && <SkeletonRows rows={3} label={t('specs.demands.loading')} />}
+        {state.status === 'error' && <SpecsProblemNotice problem={demandsProblem(state.error)} onRetry={() => void reload(false)} />}
         {listId === null && outside !== null && <OutsideView org={org} project={project} client={client} view={outside} type={type} />}
         {state.status === 'ready' && listId === null && outside === null && (
           <section className="flex min-w-0 flex-col gap-3" aria-labelledby={`${id}-title`}>

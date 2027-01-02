@@ -42,7 +42,7 @@ export const placed = (text: string, names: SiteNames): string =>
   (Object.keys(BUILT) as (keyof SiteNames)[]).reduce((so, what) => so.replaceAll(BUILT[what], names[what] ?? BUILT[what]), text)
 
 /** What belongs to the site. The maps and the report of the build are for us, as in our own deploys (scripts/deploy/web-publish.ts). */
-export const isSite = (path: string): boolean => !/\.map$|\/bundle-report\.json$|\/\.vite(?:\/|$)/.test(path)
+export const isSite = (path: string): boolean => !/\.map$|[\\/]bundle-report\.json$|[\\/]\.vite(?:[\\/]|$)/.test(path)
 
 const filesOf = (folder: string): string[] => readdirSync(folder, { recursive: true, withFileTypes: true }).filter((one) => one.isFile()).map((one) => join(one.parentPath, one.name)).filter(isSite)
 

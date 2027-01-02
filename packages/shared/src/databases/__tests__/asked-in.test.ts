@@ -114,8 +114,8 @@ test('a question that holds one number against another, in every language of the
 })
 
 test('a question for a count or an amount, and not for a share', () => {
-  for (const question of ['How many of them came over the web?', 'And how much is that?', 'And what were those worth?', 'Wie viele kamen über das Web?', 'und wieviel war das', 'Combien de commandes ?', '¿Cuántos pedidos?', 'Quanti ordini?', 'Quantas encomendas?']) expect([question, asksHowMany(question)]).toEqual([question, true])
-  for (const question of ['How many percent came over the web?', 'What share of them came over the web?', 'And for the phone?', 'Turnover in 2026', '']) expect([question, asksHowMany(question)]).toEqual([question, false])
+  for (const question of ['How many of them came over the web?', 'And how much is that?', 'And what were those worth?', 'Wie viele kamen über das Web?', 'und wieviel war das', 'Combien de commandes ?', '¿Cuántos pedidos?', 'Quanti ordini?', 'Quantas encomendas?', 'By how many did our orders change?', 'Um wie viel ist der Umsatz gestiegen?', 'De combien les ventes ont-elles augmenté ?', '¿En cuánto aumentaron las ventas?']) expect([question, asksHowMany(question)]).toEqual([question, true])
+  for (const question of ['How many percent came over the web?', 'By how many percent did our orders change?', 'Um wie viel Prozent ist der Umsatz gestiegen?', 'What share of them came over the web?', 'And for the phone?', 'Turnover in 2026', '']) expect([question, asksHowMany(question)]).toEqual([question, false])
 })
 
 test('the quarter that a question is about, in figures and in words', () => {
@@ -129,11 +129,11 @@ test('the quarter that a question is about, in figures and in words', () => {
 test('a word by which a question judges is found in every language, and not where it judges nobody', () => {
   const found: Array<[string, string]> = [
     ['Who are our best customers?', 'best'], ['How many large customers do we have?', 'large'], ['How good was our quality?', 'good'], ['Our important suppliers?', 'important'], ['Wer sind unsere besten Kunden?', 'besten'],
-    ['Wie viele große Kunden haben wir?', 'große'], ['Combien de gros clients avons-nous ?', 'gros'], ['Qui sont nos meilleurs clients ?', 'meilleurs'], ['¿Cuántos clientes importantes tenemos?', 'importantes'], ['Chi sono i nostri migliori clienti?', 'migliori'],
+    ['Wie viele große Kunden haben wir?', 'große'], ['Combien de gros clients avons-nous ?', 'gros'], ['Qui sont nos meilleurs clients ?', 'meilleurs'], ['¿Cuántos clientes importantes tenemos?', 'importantes'], ['¿Quién es nuestro mejor cliente?', 'mejor'], ['Quem é o nosso melhor cliente?', 'melhor'], ['Chi sono i nostri migliori clienti?', 'migliori'],
     ['Quem são os nossos melhores clientes?', 'melhores'], ['大口の顧客は何社ありますか？', '大口'], ['우리의 중요한 고객은 누구입니까?', '중요한'], ['我们有多少重要客户？', '重要'], ['हमारे कितने बड़े ग्राहक हैं?', 'बड़े'], ['من هم أفضل عملائنا؟', 'أفضل'],
   ]
   for (const [question, said] of found) expect([question, judgedIn(question)]).toEqual([question, said.normalize('NFC')])
-  for (const question of ['How large is our share of the market?', 'Who are our five largest customers?', 'What are our best sellers?', 'Who are our best customers by turnover?', 'Wer sind unsere besten Kunden nach Umsatz?', 'Wie groß ist unser Lager?', 'Welche Lampe verkauft sich am besten?',
+  for (const question of ['How large is our share of the market?', 'Who are our five largest customers?', 'What are our best sellers?', 'Which product group sold best in each region?', 'Which lamps sell worst?', '¿Qué lámpara se vende mejor?', 'Qual lâmpada vendeu melhor?', 'Who are our best customers by turnover?', 'Wer sind unsere besten Kunden nach Umsatz?', 'Wie groß ist unser Lager?', 'Welche Lampe verkauft sich am besten?',
     'Quels sont nos plus gros clients ?', 'Combien de grands comptes avons-nous ?', 'Combien de bons de commande ?', 'Quelles sont les meilleures ventes ?', '¿Cuáles son los clientes más importantes?', 'हमारे सबसे बड़े ग्राहक कौन हैं?', 'How many goods came back?', ''])
     expect([question, judgedIn(question)]).toEqual([question, null])
 })

@@ -34,6 +34,10 @@ up: a burst (a bulk action, a backfill), a slow handler, or too few workers (`PL
 per instance). Watch whether it drains (`jobs_claimed_total{kind}` against the depth); a kind stuck behind another
 kind's slow jobs needs more workers; a runaway producer is turned off with its feature's switch.
 
+Many jobs of one organisation that wait for its own system (a Git server, a tracker, an address that hangs) do not stop the others: those get places
+beside them, and the log says `worker_beside_slow` with the organisation (`org_id`) and how many of its jobs are slow. The depth then is that
+organisation's own, and goes down when its system answers.
+
 ### Work from outside lies still
 
 LST-4: the oldest message to a task, thread from outside, message to such a thread, or review of a pull request has waited for more than 15 minutes, and

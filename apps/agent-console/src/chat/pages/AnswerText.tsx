@@ -6,6 +6,7 @@ import { visible } from '../../ui/outside.ts'
 import { InBrackets } from '@nexgile/ui/in-brackets'
 import { type Block, blocksOf, headsOf, type Inline, type Item, soFar, TAGS, wayOf, wordsOf } from '@nexgile/agent-spec/answer-text'
 import { markSentences, withWords } from '../../sentences/marks.ts'
+import { noSourceKey, wordsBehind } from '../../sentences/words.ts'
 import { heldOf, isUnsourced, type Opened, type Sentence, sourcesOfSentence } from '../held.ts'
 import { type AnswerMessage, type Part, partsOf, textOf } from '../talk.ts'
 import { sourceTitle } from '../words.ts'
@@ -119,7 +120,7 @@ export const AnswerText = memo(function AnswerText({ text, sources, held = null,
 export const spoken = (text: string): string => wordsOf(text).replace(/ +([.,;:!?])/g, '$1').trim()
 
 /** The text, with words behind each sentence that has no source. */
-export const inWords = ({ t }: Texts, answer: AnswerMessage): string => withWords(textOf(answer), heldOf(answer)?.sentences.filter(isUnsourced) ?? [], t('sentences.words'))
+export const inWords = ({ t }: Texts, answer: AnswerMessage): string => withWords(textOf(answer), heldOf(answer)?.sentences.filter(isUnsourced) ?? [], (one) => t(wordsBehind(one)))
 
 /** The answer as somebody takes it along: with its sources below it, and in words which sentences have none. */
 export function takenAlong(texts: Texts, answer: AnswerMessage): string {
@@ -141,14 +142,14 @@ const SIGN = /\[source \d{1,6}\]/
 /** What stands behind a sentence. One whose sources the agent has named itself needs no second sign. */
 function SentenceMarks({ held, sentence, text, cited, onSource }: Pick<AnswerTextProps, 'onSource'> & { held: Part<'held'>; sentence: Sentence; text: string; cited: readonly Source[] }) {
   const texts = useTexts()
-  const { is, missing, says = '' } = sentence
+  const { is, missing, says = '', deed } = sentence
   if (is === 'held' && SIGN.test(text)) return null
   const sources = sourcesOfSentence(texts, held, sentence, cited)
   if (is === 'none' || is === 'unknown') {
-    const opened: Opened = { kind: 'unsourced', is, text: spoken(text), missing, says, sources }
+    const opened: Opened = { kind: 'unsourced', is, deed, text: spoken(text), missing, says, sources }
     return (
       <button type="button" data-sentence={is} onClick={({ currentTarget }) => onSource(opened, currentTarget)} className={`${NO_SOURCE} hover:underline pointer-coarse:leading-8`}>
-        <InBrackets>{texts.t(is === 'none' ? 'sentences.none' : 'sentences.unknown')}</InBrackets>
+        <InBrackets>{texts.t(noSourceKey(sentence))}</InBrackets>
       </button>
     )
   }

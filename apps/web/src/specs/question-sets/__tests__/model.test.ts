@@ -336,6 +336,8 @@ test('each refusal has a sentence of its own, and says when the page is older th
   expect(of(403, 'feature_disabled', { flag: 'specs.open_points' }).key).not.toStartWith('specs.questionSets.')
   expect(of(403, 'forbidden', { reason: 'outside' })).toEqual({ key: 'specs.questionSets.people.notYou' })
   expect(of(403, 'forbidden').key).not.toStartWith('specs.questionSets.')
+  // RPL-9: the system was switched off a moment ago, so the page is read again and offers nothing
+  expect(of(403, 'forbidden', { reason: 'project_read_only' })).toMatchObject({ key: 'specs.refusals.projectReadOnly', stale: true })
   expect(of(422, 'limit_reached', { limit: 'question_sets', max: 500 })).toEqual({ key: 'specs.questionSets.errors.limit', values: { max: 500 } })
   expect(of(400, 'validation_failed', { issues: [] }).stale).toBeUndefined()
   expect(of(404, 'not_found').gone).toBe(true)

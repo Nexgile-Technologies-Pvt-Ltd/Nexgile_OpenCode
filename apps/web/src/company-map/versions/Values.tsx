@@ -5,6 +5,7 @@
 import { useEffect, useRef } from 'react'
 import type { CompanyMapValue, CompanyMapValueOf, CompanyMapValues } from '@nexgile/platform-client'
 import { noteInWords } from '@nexgile/shared/databases/answer-notes'
+import { WholeAmounts } from '@nexgile/ui/whole-amounts'
 import { useAnswer } from '../../cloud/use-answer'
 import { activeLanguage } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
@@ -94,11 +95,11 @@ export function Known({ known: { is, comesTo, isRight, ...days } }: { known: Non
   const t = useMapText()
   const words = { period: daysName(t, days), answer: valueInWords(is, comesTo.unit) }
   if (isRight !== false) return (
-    <p className="min-w-0 text-label text-secondary wrap-anywhere" data-known-answer={isRight ? 'right' : 'unknown'}>{t(isRight ? 'companyMap.values.known.right' : 'companyMap.values.known.unknown', words)}{!isRight && <> <Why of={comesTo} /></>}</p>
+    <p className="min-w-0 text-label text-secondary wrap-anywhere" data-known-answer={isRight ? 'right' : 'unknown'}><WholeAmounts>{t(isRight ? 'companyMap.values.known.right' : 'companyMap.values.known.unknown', words)}</WholeAmounts>{!isRight && <> <Why of={comesTo} /></>}</p>
   )
   return (
     <div className="rule-point text-label" data-risk="high" data-known-answer="wrong">
-      <p className="min-w-0 wrap-anywhere">{t('companyMap.values.known.wrong', words)} <Said of={comesTo} /></p>
+      <p className="min-w-0 wrap-anywhere"><WholeAmounts>{t('companyMap.values.known.wrong', words)}</WholeAmounts> <Said of={comesTo} /></p>
       <p className="min-w-0 text-label-sm wrap-anywhere">{t('companyMap.values.known.which')}</p>
     </div>
   )
@@ -106,7 +107,7 @@ export function Known({ known: { is, comesTo, isRight, ...days } }: { known: Non
 
 function Said({ of }: { of: CompanyMapValue }) {
   const t = useMapText()
-  if (of.value !== null) return <strong className="font-semibold tabular-nums">{valueInWords(of.value, of.unit)}</strong>
+  if (of.value !== null) return <strong className="font-semibold tabular-nums"><WholeAmounts>{valueInWords(of.value, of.unit)}</WholeAmounts></strong>
   return of.why === null ? <span className="text-secondary" data-no-value="none">{t('companyMap.values.why.none')}</span> : <Why of={of} />
 }
 

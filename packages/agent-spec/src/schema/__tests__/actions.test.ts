@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { ActionSchema, PACKAGE_LIMITS as L, limitsOf, needsApproval, type Action } from '../index.ts'
+import { ActionSchema, addedUpIn, PACKAGE_LIMITS as L, limitsOf, needsApproval, type Action } from '../index.ts'
 import { bookRefund, digest, long } from './examples.ts'
 import { onlyProblem, places, problemsOf, valid, without } from './helpers.ts'
 
@@ -73,9 +73,24 @@ describe('an action', () => {
     expect(problemsOf(ActionSchema, action({ limit: [{ max: 'none', reason: 'x' }] })).length).toBeGreaterThan(0)
   })
 
+  test('small ones that are added up: what, for whom, in which time, and why not', () => {
+    const IN_PARTS = { sum_of: '${input.amount}', currency: 'EUR', over: '500.00', within: '30d', same: ['${input.invoiceId}'] }
+    const inParts = (in_parts: unknown, change: object = {}) => action({ approval: { ...bookRefund.approval, ...change, in_parts } })
+    for (const one of [IN_PARTS, { ...IN_PARTS, name: 'refunds' }, { ...IN_PARTS, currency: undefined, over: '3' }, { ...IN_PARTS, within: '1h' }, { ...IN_PARTS, within: '366d' }, { over: 'none', reason: 'The bank adds them up.' }]) valid(ActionSchema, inParts(one))
+    expect(addedUpIn((inParts(IN_PARTS) as Action).approval)).toMatchObject({ over: '500.00', same: ['${input.invoiceId}'] })
+    for (const none of [undefined, { over: 'none', reason: 'Why not.' }]) expect(addedUpIn((inParts(none) as Action).approval)).toBeNull()
+    expect(onlyProblem(ActionSchema, inParts('no'), 'approval.in_parts')).toContain('When several small ones are fine, write { over: none, reason: "why" }')
+    expect(places(ActionSchema, inParts({ over: 'none' }))).toEqual(['approval.in_parts.reason missing'])
+    for (const field of ['sum_of', 'within', 'same']) expect(places(ActionSchema, inParts({ ...IN_PARTS, [field]: undefined }))).toEqual([`approval.in_parts.${field} missing`])
+    expect(onlyProblem(ActionSchema, inParts({ ...IN_PARTS, within: '59m' }), 'approval.in_parts.within')).toContain('an hour or longer')
+    expect(onlyProblem(ActionSchema, inParts({ ...IN_PARTS, within: '367d' }), 'approval.in_parts.within')).toContain('at most 366 days')
+    expect(onlyProblem(ActionSchema, inParts({ ...IN_PARTS, same: [] }), 'approval.in_parts.same')).not.toBe('')
+    expect(onlyProblem(ActionSchema, inParts(IN_PARTS, { when: 'always' }), 'approval.in_parts')).toContain('Leave "in_parts" out')
+  })
+
   test('approvals: two people, a last end after the deadline, and who may not approve', () => {
     const approval = (change: object) => action({ approval: { ...bookRefund.approval, ...change } })
-    valid(ActionSchema, approval({ when: 'always', people: 2, give_up: '96h', own: { reason: 'The branch has one person.' }, together: { max_amount: { amount: '100.00', currency: 'EUR' }, reason: 'Many small ones.' } }))
+    valid(ActionSchema, approval({ when: 'always', in_parts: undefined, people: 2, give_up: '96h', own: { reason: 'The branch has one person.' }, together: { max_amount: { amount: '100.00', currency: 'EUR' }, reason: 'Many small ones.' } }))
     expect(onlyProblem(ActionSchema, approval({ give_up: '48h' }), 'approval.give_up')).toContain('longer than the deadline (48h)')
     expect(onlyProblem(ActionSchema, approval({ people: 3 }), 'approval.people')).toContain('One or two')
     expect(onlyProblem(ActionSchema, approval({ stand_in: 'role:finance-lead' }), 'approval.stand_in')).toContain('another role')

@@ -511,7 +511,7 @@ describe('when something fails', () => {
 
   test('an answer that repeats signs which nobody sees says so, with each of its marks where it belongs', async () => {
     await w.link('ada')
-    w.talks.answer = () => ({ kind: 'done', answer: saying('The file is \u202egpj.exe. It is safe.', { unsourced: [21], sources: [{ title: 'Rules\u200b', link: null }], beside: [{ title: 'Plan\u202e', link: 'https://agents.acme.test/areas/finance/x' }] }) })
+    w.talks.answer = () => ({ kind: 'done', answer: saying('The file is \u202egpj.exe. It is safe.', { unsourced: [{ at: 21, kind: 'said' }], sources: [{ title: 'Rules\u200b', link: null }], beside: [{ title: 'Plan\u202e', link: 'https://agents.acme.test/areas/finance/x' }] }) })
     await w.write({ text: 'Is it safe?' })
     const [answer, beside] = w.chat.sent.slice(-2).map(({ message }) => message)
     expect(answer).toMatchObject({ text: 'The file is [U+202E]gpj.exe. *(no source says this)* It is safe.', sources: [{ title: 'Rules[U+200B]', link: null }] })

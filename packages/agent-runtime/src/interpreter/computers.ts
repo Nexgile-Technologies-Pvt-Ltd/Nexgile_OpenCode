@@ -10,6 +10,7 @@ import { ComputerGone, computerTools } from '../computers/tools.ts'
 import { rulesOf } from '../computers/words.ts'
 import type { Actor, Json, JsonObject } from '../contracts/index.ts'
 import { limitsWithin } from '../plans/requests.ts'
+import { withDeeds } from './deeds.ts'
 import { agentRequest, askedByRules, type AskedByRules, mustFit } from './attempts.ts'
 import { budgetsOver, sharedBudgets } from './budgets.ts'
 import { lengthOf } from './checked.ts'
@@ -63,7 +64,7 @@ export async function computer(run: WorkflowRun, work: Work<ComputerStep>): Prom
     const key = attempt === 1 ? name.key : `${name.key}/attempt-${attempt}`
     keys.push(key)
     const own = computerTools({ ctx, desk: computers!, scope, step: name.key, actor, of: step, until: frame.deadline, waits: waiting('waits'), works: waiting('works') })
-    const request = withFolder(agentRequest(run, step, key, value, rests, asks), step)
+    const request = withFolder(await withDeeds(run, work, agentRequest(run, step, key, value, rests, asks)), step)
     let result: AgentStepResult | Failed
     let asked: AgentStepRequest | null = null
     try {

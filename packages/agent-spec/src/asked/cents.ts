@@ -26,13 +26,14 @@ export function isKeptInCents(name: string, field: ObjectField): boolean {
 }
 
 const MADE: ReadonlySet<string> = new Set(['sum', 'average', 'min', 'max', 'median', 'round', 'number', 'decimal'])
-const literal = (expr: Expr): number | null => (expr.kind === 'literal' && expr.type !== 'boolean' && expr.type !== 'text' ? Number(expr.value) : expr.kind === 'call' && expr.args.length > 0 && (expr.name === 'number' || expr.name === 'decimal') && expr.args[0]!.kind === 'literal' ? Number(expr.args[0]!.value) : null)
+/** What a number in a formula says, also as `decimal('100')`. */
+export const numberOf = (expr: Expr): number | null => (expr.kind === 'literal' && expr.type !== 'boolean' && expr.type !== 'text' ? Number(expr.value) : expr.kind === 'call' && expr.args.length > 0 && (expr.name === 'number' || expr.name === 'decimal') && expr.args[0]!.kind === 'literal' ? Number(expr.args[0]!.value) : null)
 /** A hundred, and a hundred thousand for whoever wants thousands. */
 export const isHundreds = (value: number | null): boolean => value !== null && value >= 100 && value % 100 === 0
 export const isHundredth = (value: number | null): boolean => value !== null && value > 0 && value <= 0.01
-type CentsAt = (path: readonly string[]) => number
+export type CentsAt = (path: readonly string[]) => number
 /** How often cents stand in a formula: 1 in their sum, and 0 in the ratio of two of them, and after a division by 100. */
-function centsIn(expr: Expr, at: CentsAt): number {
+export function centsIn(expr: Expr, at: CentsAt): number {
   const of = (one: Expr): number => centsIn(one, at)
   switch (expr.kind) {
     case 'reference': return expr.reference.root === 'row' ? at(expr.reference.path) : 0
@@ -40,8 +41,8 @@ function centsIn(expr: Expr, at: CentsAt): number {
     case 'call': return MADE.has(expr.name) && expr.args[0] !== undefined ? of(expr.args[0]) : 0
     case 'math': {
       const [left, right] = [of(expr.left), of(expr.right)]
-      if (expr.op === '/') return left > 0 && isHundreds(literal(expr.right)) ? left - 1 : left - right
-      if (expr.op === '*') return left + right - ((left > 0 && isHundredth(literal(expr.right))) || (right > 0 && isHundredth(literal(expr.left))) ? 1 : 0)
+      if (expr.op === '/') return left > 0 && isHundreds(numberOf(expr.right)) ? left - 1 : left - right
+      if (expr.op === '*') return left + right - ((left > 0 && isHundredth(numberOf(expr.right))) || (right > 0 && isHundredth(numberOf(expr.left))) ? 1 : 0)
       return Math.max(left, right)
     }
     default: return 0

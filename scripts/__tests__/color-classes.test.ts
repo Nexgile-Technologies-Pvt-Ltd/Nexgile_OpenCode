@@ -100,7 +100,7 @@ describe('the line of the focus', () => {
     for (const folder of [...SOURCES, 'apps/agent-console/src']) {
       for await (const file of new Bun.Glob('**/*.{ts,tsx}').scan({ cwd: join(root, folder) })) {
         // the box of a message says its line in the next string; the playground is a page for whoever builds the app
-        if (/__tests__|\/playground\/|composer-styles\.ts$/.test(file)) continue
+        if (/__tests__|[\\/]playground[\\/]|composer-styles\.ts$/.test(file)) continue
         const text = await Bun.file(join(root, folder, file)).text()
         if (!/focus[a-z-]*:border-/.test(text)) continue
         for (const [classes] of text.matchAll(/`(?:[^`\\]|\\.)*`|'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"/g)) if (isOnlyAnEdge(classes)) pale.push(`${folder}/${file}: ${classes.slice(0, 120)}`)

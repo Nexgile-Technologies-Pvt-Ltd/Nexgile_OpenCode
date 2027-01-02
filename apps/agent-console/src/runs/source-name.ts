@@ -1,5 +1,5 @@
 /** What the source of a sentence is called (SAF-5). A conversation needs this, and not the words of the story of a run, which `sentenced.ts` has. */
-import type { HeldSource } from '@nexgile/agent-runtime/contracts'
+import type { DeedState, HeldSource } from '@nexgile/agent-runtime/contracts'
 import type { SentenceLine } from '@nexgile/agent-spec/claims'
 import type { TextKey, Texts } from '../i18n/index.ts'
 
@@ -8,12 +8,19 @@ const OWN: Partial<Record<HeldSource['kind'], TextKey>> = { input: 'runs.sentenc
 /** In a conversation the title is empty: what the instructions say is for whoever builds the agent. */
 const INSTRUCTIONS = 'The instructions of the agent'
 
-/** "Refund rules, page 3" */
-export function sourceName({ t }: Pick<Texts, 't'>, { kind, title, place }: { kind: string; title: string; place: string }): string {
+/** An action or a step that an answer is held against: what was done needs no more words. */
+const STATES: Partial<Record<DeedState, TextKey>> = {
+  failed: 'runs.sentences.state.failed', unknown: 'runs.sentences.state.unknown', approved: 'runs.sentences.state.approved', refused: 'runs.sentences.state.refused', over: 'runs.sentences.state.over',
+  withdrawn: 'runs.sentences.state.withdrawn', open: 'runs.sentences.state.open', comes: 'runs.sentences.state.comes', may_come: 'runs.sentences.state.may_come', with_it: 'runs.sentences.state.with_it',
+}
+
+/** "Refund rules, page 3", "Book a refund, waits for the yes of a person" */
+export function sourceName({ t }: Pick<Texts, 't'>, { kind, title, place, state }: { kind: string; title: string; place: string; state?: string | null | undefined }): string {
   const own = OWN[kind as HeldSource['kind']] ?? (kind === 'package' && (title === INSTRUCTIONS || title === '') ? 'runs.sentences.source.package' : null)
   const name = own ? t(own) : title
   const [, what, number] = /^(Page|Line) (\d+)$/.exec(place) ?? []
-  const where = what === undefined ? place : t(what === 'Page' ? 'runs.sentences.page' : 'runs.sentences.line', { number: number! })
+  const stands = STATES[state as DeedState]
+  const where = stands ? t(stands) : what === undefined ? place : t(what === 'Page' ? 'runs.sentences.page' : 'runs.sentences.line', { number: number! })
   return where === '' ? name : t('runs.sentences.place', { title: name, place: where })
 }
 

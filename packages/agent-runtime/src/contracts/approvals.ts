@@ -3,7 +3,7 @@ import type { CheckFinding, FoundInFile } from './content.ts'
 import type { ComputerPicture } from './events.ts'
 import type { SeenBy } from './gateway.ts'
 import type { Decimal, Json, JsonObject, Time } from './json.ts'
-import type { LimitUse } from './ledger.ts'
+import type { LimitUse, PartsBefore } from './ledger.ts'
 import type { Problem, RunScope } from './scope.ts'
 import type { AskReason, ShownBefore } from './tools.ts'
 
@@ -113,6 +113,20 @@ export interface SaidOutside {
   answer?: JsonObject
 }
 
+/** A day or a number of an input that stands in a text of the case where it can be read in two ways: "03/04/2027", "1.234". `readTwoWays` of `@nexgile/agent-spec/claims` finds them. */
+export interface TwoWays {
+  /** `/day`, `/parts/1/on` */
+  path: string
+  kind: 'day' | 'number'
+  /** As it stands in the text. */
+  written: string
+  took: string
+  other: string
+  /** What says that the other one is meant: the same text, with `by`; what the area says about how people write there; the language of the text, in `by`, such as `fr`; or nothing. */
+  tells: 'text' | 'area' | 'language' | 'nothing'
+  by?: string
+}
+
 export interface ApprovalRequest {
   scope: RunScope
   requestKey: string
@@ -154,6 +168,11 @@ export interface ApprovalRequest {
    */
   isCalculated?: boolean
   /**
+   * Days and numbers of the input that somebody took out of a text where they can be two, such as "03/04/2027", and nothing in the case says that it is
+   * the one that was taken. `askedBy` is `reading-check` when a person is asked because of it alone.
+   */
+  twoWays?: TwoWays[]
+  /**
    * Why the system itself wants a person to say yes, also when the package asks nobody: everybody can see it, it goes to many, and so on. `askedBy` is
    * `system-check` then, unless there is another reason too.
    */
@@ -168,7 +187,8 @@ export interface ApprovalRequest {
   inFiles?: FoundInFile[]
   /**
    * The servers of the company that want a person to look, or that did not answer (SAF-7). `askedBy` is `company-check` then, unless the package
-   * asks too. With `judged` it is no server: a model has judged the text by a rule in words (GRD-4), and `askedBy` is `content-check`.
+   * asks too. With `judged` it is no server: a model has judged the text by a rule in words (GRD-4), and `askedBy` is `content-check`. `SAID_NO_CHECK` is
+   * none either: somebody whom it is about has said no to it, and `askedBy` is `said-no` when nothing else asks.
    */
   checks?: Array<Pick<CheckFinding, 'check' | 'reason' | 'isAway' | 'judged'>>
   /**
@@ -178,6 +198,12 @@ export interface ApprovalRequest {
   takenBack?: { attemptId: string; person: string | null; at: Time }
   /** The condition of that rule, as the package has it: `decimal(${input.amount}) > 500`. Null when it asks every time. */
   because?: string | null
+  /**
+   * The same rule asks because of what went out before without a yes: together with this one it is more than `over`. `before` is null when nobody can tell
+   * what belongs together here, such as without the number of the customer. `same`: for whom it is added up, with the signs of hidden values. Not there: that is not
+   * why somebody is asked.
+   */
+  inParts?: { before: PartsBefore | null; over: Decimal; currency: string | null; withinMs: number; same: string[] }
   /** Who started it or in whose name it happens. They cannot approve it, unless `ownAllowed` says so. */
   excluded: string[]
   /** The package lets those of `excluded` approve it all the same, for this reason. The reason is kept with the decision. */

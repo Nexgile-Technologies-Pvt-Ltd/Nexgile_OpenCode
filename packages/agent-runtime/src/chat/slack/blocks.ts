@@ -7,7 +7,7 @@
  * https://docs.slack.dev/messaging/formatting-message-text
  */
 import { createHash } from 'node:crypto'
-import { forSlack } from '@nexgile/agent-connectors/messages'
+import { forSlack, markdownForSlack } from '@nexgile/agent-connectors/messages'
 import { fieldId } from '../calls.ts'
 import type { AskCard, Button, CardField, HomePage, Message } from '../channel.ts'
 import { type Chart, drawable } from '../chart.ts'
@@ -32,8 +32,6 @@ const MOST_LISTED = 10
 
 /** A text that no program reads for a sign: neither a person nor a whole channel is called by it. */
 export const escaped = forSlack
-/** `<!channel>` and `<@U123>` call people. Nothing says that they do not in a Markdown block, so a sign without a width stands in them. */
-const CALLS = /<(?=!(?:channel|here|everyone|subteam\^|date\^)|@[UW][A-Z0-9]|#[CG][A-Z0-9])/g
 /** Never in the middle of a letter. Slack does not say what it counts, so it is the larger one of the two ways. */
 const shortened = (text: string, most: number): string => (text.length <= most ? text : `${text.slice(0, most - 1).replace(/[\uD800-\uDBFF]$/, '')}…`)
 
@@ -46,23 +44,8 @@ export function markdownOf(text: string): string {
     if (link === null) whole = whole.replaceAll(raw, () => words)
     else if (host !== null) whole = whole.replaceAll(raw, () => `${raw} (${host})`)
   }
-  return rewritten(whole).replace(CALLS, '<\u2060')
+  return markdownForSlack(whole)
 }
-/**
- * Slack names the signs before which a stroke means nothing, and says nothing of HTML (https://docs.slack.dev/reference/block-kit/blocks/markdown-block, read on
- * 2 January 2027). Whatever it does not name is written so that it is right in both cases. Code stays as it is.
- */
-const WRITTEN = /(`{3,}|~{3,})[^]*?(?:\n[ >]*\1|(?![^]))|(`+)(?!`)[^]*?(?<!`)\2(?!`)|(?<!\\~)\\([<>$^:=\n]|~(?!\\~))|\\[^]|<u>([^<]*)<\/u>|[ \t]*<br\s*\/?>[ \t]*|^((?:> ?|[ \t])*)___$/gim
-const rewritten = (text: string): string => text.replace(WRITTEN, (all, fence, code, sign: string | undefined, underlined: string | undefined, before: string | undefined, at: number) => {
-  if (fence !== undefined || code !== undefined) return all
-  if (sign !== undefined) return sign
-  if (underlined !== undefined) return underlined
-  if (before !== undefined) return `${before}---`
-  if (all.startsWith('\\')) return all
-  // a cell has one line
-  const line = text.slice(text.lastIndexOf('\n', at) + 1, at)
-  return /^[ >]*\|/.test(line) ? (/^\s*•/.test(text.slice(at + all.length)) ? ' ' : ' · ') : '\n'
-})
 
 const rich = (pieces: readonly Piece[], id?: string): Block => ({ type: 'rich_text', ...(id !== undefined && { block_id: id }), elements: [{ type: 'rich_text_section', elements: pieces }] })
 const words = (text: string, style?: object): Piece => ({ type: 'text', text, ...(style && { style }) })

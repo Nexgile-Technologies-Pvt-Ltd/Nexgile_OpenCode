@@ -715,6 +715,10 @@
               "type": "boolean",
               "description": "Whether every sentence of the answer is held against what the agent has read: its input, documents, answers of systems and rules. A program compares numbers, days and names, a model the rest. \"false\" in a step switches it off for this step."
             },
+            "what_was_done": {
+              "type": "boolean",
+              "description": "Whether the sentences that say that something was done, or that somebody will do it, are held against what was really done: \"I have refunded you EUR 200\", \"A colleague will call you tomorrow\". The actions of this answer count, those before it in the case or the conversation, and the steps of the workflow after it. Each of these sentences has to be true, whatever \"least\" says, or \"below\" says what becomes of the answer. The text of an action, such as a mail, is held against the same before it goes out. It works with \"every_sentence\" and without it."
+            },
             "least": {
               "type": "string",
               "pattern": "^(?:0\\.(?:0[1-9]|[1-9][0-9]?)|1(?:\\.0{1,2})?)$",

@@ -70,8 +70,11 @@ export function fieldsOf(form: Record<string, unknown>, details: Readonly<Record
 export const isUnclear = (text: string): boolean => /^-?[1-9]\d{0,2}[.,]\d{3}$/.test(text)
 /** A number that is kept, as it stands in a field: one that could be read in two ways gets one more digit. */
 export const clearOf = (number: string): string => (isUnclear(number) ? `${number}0` : number)
-/** What somebody wrote as a decimal, with a point. What cannot be read as one stays as it is. */
-export const decimalOf = (text: string): string => (/^-?\d+,\d+$/.test(text) ? text.replace(',', '.') : text)
+/** What somebody wrote as a decimal, with a point, and with its minus before it: lists out of SAP have it behind, `500,00-`. What cannot be read as one stays as it is. */
+export const decimalOf = (text: string): string => {
+  const plain = text.replace(/^(\d+[.,]\d\d)\s?[-−]$/, '-$1').replace(/^−(?=\d)/, '-')
+  return /^-?\d+,\d+$/.test(plain) ? plain.replace(',', '.') : plain
+}
 
 /**
  * What the Runtime gets. An empty field is left out: the Runtime says when it is needed. What cannot be read as the kind of its field goes

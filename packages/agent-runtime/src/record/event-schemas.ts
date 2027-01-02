@@ -13,7 +13,7 @@ import { INFORMATION_CLASSES } from '@nexgile/agent-spec/classes'
 import { FIT_BY, FIT_RULES, FOLLOWS, SENSELESS, SEVERITIES, TOPIC_FITS } from '@nexgile/agent-spec/content-rules'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
-import { BENCH_IMAGES, PACKAGE_KINDS, WORKBENCH_DOES, WORKBENCH_ENDS, BOX_LANGUAGES, BOX_LIMITS, BOX_WAYS, CODE_REFUSALS, COMPUTER_DOES, COMPUTER_ENDS, COMPUTER_REASONS, EXCHANGE_MARKS, type Json, type JsonObject, MOST_OBSERVATIONS, type NewerEvent, NOT_ASKED, notJson, PROBLEM_SAID_BY, type RunEvent, type RunEventType } from '../contracts/index.ts'
+import { BENCH_IMAGES, PACKAGE_KINDS, WORKBENCH_DOES, WORKBENCH_ENDS, BOX_LANGUAGES, BOX_LIMITS, BOX_WAYS, CODE_REFUSALS, COMPUTER_DOES, COMPUTER_ENDS, COMPUTER_REASONS, EXCHANGE_MARKS, type Json, type JsonObject, MOST_OBSERVATIONS, type NewerEvent, NOT_ASKED, NOT_ASKED_BEFORE, notJson, PROBLEM_SAID_BY, type RunEvent, type RunEventType } from '../contracts/index.ts'
 import { LEFT_OUT } from '../contracts/documents.ts'
 import { CHECK_SAYS, CONTENT_GAPS, CONTENT_HARMS, CONTENT_MARKS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_LEVELS, HARM_RULES } from '../contracts/content.ts'
 
@@ -157,6 +157,40 @@ const codeEnded = z.strictObject({
   errors: personal(printed),
   files: personal(codeFiles),
 })
+const heldSentence = z.strictObject({ field: name, start: count, end: count, is: z.enum(['held', 'none', 'nothing', 'unknown']), missing: z.array(words), by: z.array(count), says: words.optional() })
+const heldSource = z.strictObject({
+  kind: z.enum(['input', 'file', 'person', 'earlier', 'read', 'action', 'rule', 'calculation', 'memory', 'know_how', 'package']), title: words, tool: name.nullable(), receipt: name.nullable(),
+  document: z.strictObject({ page: name, version: name, address: words }).optional(), number: count.optional(),
+})
+const checkedSentences = z.strictObject({
+  texts: z.array(z.strictObject({ field: name, text: z.string() })),
+  sentences: z.array(heldSentence),
+  passages: z.array(z.strictObject({ source: count, place: words, quote: words, mark: name })),
+  sources: z.array(heldSource),
+})
+const sentencesChecked = z.strictObject({
+  type: z.literal('sentences.checked'),
+  v: v1,
+  step: name,
+  answer: count,
+  claims: count,
+  held: count,
+  percent: count,
+  least: decimal,
+  below: z.enum(['person', 'say_so', 'try_again']),
+  became: z.enum(['enough', 'said', 'again', 'asks', 'let_go', 'taken_out', 'stopped']),
+  person: name.nullable(),
+  without: name.nullable(),
+  output: personal(checkedSentences),
+})
+const sentenceWithDeed = heldSentence.extend({ deed: z.enum(['did', 'will']).optional() })
+const DEED_STATES = ['done', 'failed', 'unknown', 'approved', 'refused', 'over', 'withdrawn', 'open', 'comes', 'may_come'] as const
+const sentencesCheckedWithDeeds = sentencesChecked.extend({
+  v: v2,
+  deeds: z.strictObject({ said: count, held: count }).nullable(),
+  output: personal(checkedSentences.extend({ sentences: z.array(sentenceWithDeed), sources: z.array(heldSource.extend({ state: z.enum(DEED_STATES).optional() })) })),
+})
+
 const computerOpened = z.strictObject({ type: z.literal('computer.opened'), v: v1, step: name, times: count, sites: hosts, never: hosts, forms: hosts, ms: milliseconds, place: name.optional() })
 const databaseAsked = z.strictObject({
   type: z.literal('database.asked'),
@@ -212,6 +246,23 @@ const caseGivenOut = z.strictObject({
 })
 
 /** Every form that was ever written. Add a version; never change or remove one. */
+const outsideAsked2 = z.strictObject({
+  type: z.literal('outside.asked'),
+  v: v2,
+  outsideId: name,
+  about: z.enum(['approval', 'question']),
+  askedId: name,
+  address: personal(words),
+  name: personal(words.nullable()),
+  language: name,
+  until: time,
+  link: count,
+  by: name.nullable(),
+  refused: z.enum(NOT_ASKED_BEFORE).nullable(),
+  group: personal(words.nullable()),
+  insteadOf: name.nullable(),
+})
+
 export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
   'run.started': {
     1: z.strictObject({
@@ -541,30 +592,14 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
     }),
   },
   'sentences.checked': {
-    1: z.strictObject({
-      type: z.literal('sentences.checked'),
-      v: v1,
-      step: name,
-      answer: count,
-      claims: count,
-      held: count,
-      percent: count,
-      least: decimal,
-      below: z.enum(['person', 'say_so', 'try_again']),
-      became: z.enum(['enough', 'said', 'again', 'asks', 'let_go', 'taken_out', 'stopped']),
-      person: name.nullable(),
-      without: name.nullable(),
-      output: personal(
-        z.strictObject({
-          texts: z.array(z.strictObject({ field: name, text: z.string() })),
-          sentences: z.array(z.strictObject({ field: name, start: count, end: count, is: z.enum(['held', 'none', 'nothing', 'unknown']), missing: z.array(words), by: z.array(count), says: words.optional() })),
-          passages: z.array(z.strictObject({ source: count, place: words, quote: words, mark: name })),
-          sources: z.array(z.strictObject({
-            kind: z.enum(['input', 'file', 'person', 'earlier', 'read', 'action', 'rule', 'calculation', 'memory', 'know_how', 'package']), title: words, tool: name.nullable(), receipt: name.nullable(),
-            document: z.strictObject({ page: name, version: name, address: words }).optional(), number: count.optional(),
-          })),
-        }),
-      ),
+    1: sentencesChecked,
+    // what the answer says of its own work was held against what was done
+    2: sentencesCheckedWithDeeds,
+    // the text of an action was, before it was done
+    3: sentencesCheckedWithDeeds.extend({
+      v: v3,
+      action: z.strictObject({ id: name, requestKey: name }),
+      output: personal(checkedSentences.extend({ sentences: z.array(sentenceWithDeed), sources: z.array(heldSource.extend({ state: z.enum([...DEED_STATES, 'with_it']).optional() })) })),
     }),
   },
   'fit.checked': {
@@ -945,24 +980,11 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       until: time,
       link: count,
       by: name.nullable(),
-      refused: z.enum(NOT_ASKED).nullable(),
+      refused: z.enum(NOT_ASKED_BEFORE).nullable(),
     }),
-    2: z.strictObject({
-      type: z.literal('outside.asked'),
-      v: v2,
-      outsideId: name,
-      about: z.enum(['approval', 'question']),
-      askedId: name,
-      address: personal(words),
-      name: personal(words.nullable()),
-      language: name,
-      until: time,
-      link: count,
-      by: name.nullable(),
-      refused: z.enum(NOT_ASKED).nullable(),
-      group: personal(words.nullable()),
-      insteadOf: name.nullable(),
-    }),
+    2: outsideAsked2,
+    // somebody has said no to what agents do with them
+    3: outsideAsked2.extend({ v: v3, refused: z.enum(NOT_ASKED).nullable() }),
   },
   'outside.sent': {
     1: z.strictObject({

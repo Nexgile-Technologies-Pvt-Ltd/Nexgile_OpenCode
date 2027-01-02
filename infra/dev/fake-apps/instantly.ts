@@ -599,7 +599,7 @@ export function createInstantly(around: Around): AppService {
       campaigns: team.campaigns.map((one) => ({ id: one.id, status: one.status, ...one.settings })),
       lists: team.lists.map(({ id, name }) => ({ id, name })),
       leads: team.leads.map(({ made: _made, changed: _changed, ...one }) => ({ ...one, campaign: team.campaigns.find(({ id }) => id === one.campaign)?.settings.name ?? null, list: team.lists.find(({ id }) => id === one.list)?.name ?? null })),
-      mails: team.mails.map(({ id, from, to, cc, subject, text: said, type, thread, isUnread }) => ({ id, from, to, cc, subject, text: said, type, thread, isUnread })),
+      mails: team.mails.map(({ id, from, to, cc, subject, text: said, html: page, type, thread, isUnread }) => ({ id, from, to, cc, subject, text: said, html: page, type, thread, isUnread })),
       checked: [...team.checks.keys()],
     })),
     signIns: () => ({ api: `${around.at(HOST)}/api/v2`, keys: Object.fromEntries([...keys.values()].filter(({ isEnded }) => !isEnded).map(({ value, team, scopes }) => [scopes === INSTANTLY_SCOPES ? team.key : `${team.key}, with ${scopes.length} scopes`, value])) }),

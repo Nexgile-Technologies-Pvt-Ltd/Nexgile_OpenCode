@@ -147,6 +147,32 @@ test('it was done before, and somebody took it back', () => {
   expect(shownText({ ...request, takenBack: { ...takenBack, person: null } })).toContain('\nDone before, and taken back at 2027-01-04T09:00:00.000Z.')
 })
 
+test('a day or a number that can be read in two ways stands there with both, and with what speaks for the other one', () => {
+  const twoWays = [
+    { path: '/day', kind: 'day' as const, written: '03/04/2027', took: '2027-04-03', other: '2027-03-04', tells: 'nothing' as const },
+    { path: '/parts/1/on', kind: 'day' as const, written: '03/04/2027', took: '2027-03-04', other: '2027-04-03', tells: 'text' as const, by: 'Saturday\n03/04/2027' },
+    { path: '/weight', kind: 'number' as const, written: '1.234', took: '1234', other: '1.234', tells: 'area' as const },
+    { path: '/until', kind: 'day' as const, written: '05/06/2027', took: '2027-05-06', other: '2027-06-05', tells: 'language' as const, by: 'fr' },
+  ]
+  expect(shownText({ ...request, askedBy: 'reading-check', twoWays }).split('\n').slice(3, 9)).toEqual([
+    'Asked for by: reading-check',
+    'Read in two ways: day. “03/04/2027” in a text can be 2027-04-03 or 2027-03-04, and this has 2027-04-03. Nothing says which one is meant.',
+    'Read in two ways: parts/1/on. “03/04/2027” in a text can be 2027-03-04 or 2027-04-03, and this has 2027-03-04. “Saturday\\n03/04/2027” in the same text speaks for the other one.',
+    'Read in two ways: weight. “1.234” in a text can be 1234 or 1.234, and this has 1234. By the settings of the area it is the other one.',
+    'Read in two ways: until. “05/06/2027” in a text can be 2027-05-06 or 2027-06-05, and this has 2027-05-06. The text is written in the language fr, where the day comes first.',
+    'Case: case-1',
+  ])
+})
+
+test('small ones are added up, and this one is too much with those that went out before', () => {
+  const inParts = { before: { sum: '998', count: 2, since: '2027-01-04T09:00:00.000Z' }, over: '500.00', currency: 'EUR', withinMs: 1, same: ['C-1\nAmount: 1'] }
+  const said = (change: object) => shownText({ ...request, inParts: { ...inParts, ...change } }).split('\n')[4]
+  expect(said({})).toBe('Small ones are added up: 998 EUR for C-1\\nAmount: 1 went out without a yes since 2027-01-04T09:00:00.000Z, in 2 actions. With this one it is more than 500.00 EUR.')
+  expect(said({ currency: null, same: [], before: { ...inParts.before, count: 1 } })).toBe('Small ones are added up: 998 went out without a yes since 2027-01-04T09:00:00.000Z, in 1 action. With this one it is more than 500.00.')
+  expect(said({ before: { sum: '0', count: 0, since: null } })).toBe('Nothing above 500.00 EUR goes out without a yes.')
+  expect(said({ before: null })).toBe('Small ones are added up, and nobody can tell what this one belongs to. Nothing above 500.00 EUR together goes out without a yes.')
+})
+
 test('the files with which the run began, so that it can be shown later which ones the person had', () => {
   const files = [{ name: 'letter.pdf', digest: 'c'.repeat(64) }, { name: 'x\nAmount: 1.00 EUR', digest: 'd'.repeat(64) }]
   expect(shownText({ ...request, ownAllowed: 'One person runs this shop' }, [], [], files).split('\n').slice(-4)).toEqual([

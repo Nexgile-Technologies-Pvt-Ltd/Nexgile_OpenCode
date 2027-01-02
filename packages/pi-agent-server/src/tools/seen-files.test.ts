@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { editorWrites } from '../through-editor';
 import { SeenFiles } from './seen-files';
-import { createTextEditTool, createTextReadTool, createTextWriteTool, mayReplace } from './text-files';
+import { createTextEditTool, createTextReadTool, createTextWriteTool, isWrittenByCommand, mayReplace, mayReplaceByCommand } from './text-files';
 
 let root = '';
 let seen: SeenFiles;
@@ -113,6 +113,24 @@ describe('a file that changed since the agent saw it', () => {
     await mayReplace(root, { path: 'none.ts', content: 'two\n' }, seen);
     await mayReplace(root, { path: 'a.ts' }, seen);
   });
+});
+
+test('a command that holds a whole new text for a file is asked the same', async () => {
+  save('a.ts', 'one\n');
+  const at = [join(root, 'a.ts'), join(root, 'new.ts')];
+  await mayReplaceByCommand(at, seen);
+  await read('a.ts');
+  await mayReplaceByCommand(at, seen);
+  save('a.ts', 'of the person\n');
+  await expect(mayReplaceByCommand(at, seen)).rejects.toThrow(`The command was not run: ${at[0]} ${CHANGED}`);
+  await read('a.ts');
+  // it runs, and what it wrote is known
+  save('a.ts', 'of the agent\n');
+  save('new.ts', 'of the agent\n');
+  await isWrittenByCommand([...at, join(root, 'none.ts')], seen);
+  await write('a.ts', 'two\n');
+  save('new.ts', 'of the person\n');
+  await expect(write('new.ts', 'two\n')).rejects.toThrow(CHANGED);
 });
 
 test('nothing is asked about a file that the chat never looked at, one that is gone, and one that is so already', async () => {

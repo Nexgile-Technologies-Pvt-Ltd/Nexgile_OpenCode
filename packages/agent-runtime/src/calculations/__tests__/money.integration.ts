@@ -60,6 +60,9 @@ test('it is never approved together with others, also where the package lets peo
   expect(await askedFor([reads, pays('12.00'), over('paid')])).toMatchObject({ askedBy: 'action:book-refund', together: 'They are small.' })
   const asked = await askedFor([reads, code('print(12)'), pays('12.00'), over('paid')])
   expect(asked).toMatchObject({ askedBy: 'action:book-refund', isCalculated: true, together: null })
+  // "1,230" can be more than a thousand: nobody says yes to that in a heap
+  const said = (await c.w.approvals.get('finance', (await acts([pays('1.23', 'R-3'), over('paid')], { invoiceId: 'Please give back 1,230 for R-3' }, small)).approval!.id))!.request
+  expect(said).toMatchObject({ askedBy: 'action:book-refund', together: null, twoWays: [{ path: '/amount', kind: 'number', written: '1,230', took: '1.23', other: '1230', tells: 'nothing' }] })
 })
 
 test('whoever was asked decides, also when somebody has said the amount meanwhile', async () => {

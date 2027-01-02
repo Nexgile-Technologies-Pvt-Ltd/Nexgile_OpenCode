@@ -4,7 +4,8 @@
  */
 import type { Db } from '@nexgile/db'
 import type { Logger } from '../../observability/logger.ts'
-import { ask, MachineAwayError } from './calls.ts'
+import { ask, MachineAwayError, MachineCallError, MachineSilentError } from './calls.ts'
+import { Silence } from './silence.ts'
 import { isConnected, machineOf } from './store.ts'
 import type { CallResult, MachineCall, StreamOpen } from './wire/messages.ts'
 import type { Mux, MuxStream } from './wire/mux.ts'
@@ -46,6 +47,7 @@ interface Place {
 export class MachineHub {
   private readonly held = new Map<string, HeldLine>()
   private readonly places = new Map<string, Place>()
+  readonly silence = new Silence()
   peers: PeerPort | null = null
 
   constructor(private readonly o: { db: Db; logger: Logger; now(): number }) {}
@@ -55,6 +57,7 @@ export class MachineHub {
   hold(line: HeldLine): void {
     const before = this.held.get(line.machineId)
     this.held.set(line.machineId, line)
+    this.silence.begins(line.machineId)
     this.places.delete(`${line.orgId}/${line.machineId}`)
     before?.close(1000, 'the machine has a new connection')
   }
@@ -114,7 +117,16 @@ export class MachineHub {
   }
 
   async call<C extends MachineCall>(orgId: string, machineId: string, call: C, timeoutMs = CALL_MS): Promise<CallResult<C['do']>> {
-    return ask(await this.open(orgId, machineId, { k: 'call' }), call, timeoutMs)
+    const stream = await this.open(orgId, machineId, { k: 'call' })
+    try {
+      const result = await ask(stream, call, timeoutMs)
+      this.silence.answered(machineId)
+      return result
+    } catch (err) {
+      if (err instanceof MachineCallError) this.silence.answered(machineId)
+      if (err instanceof MachineSilentError) this.silence.saidNothing(machineId)
+      throw err
+    }
   }
 
   /** Whether the program behind a connection answers now, wherever the connection is. */

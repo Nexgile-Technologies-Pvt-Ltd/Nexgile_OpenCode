@@ -94,11 +94,13 @@ describe('the program', () => {
       // a release needs every test, and the others stand in its report alone
       [...one, '--release', '--only', 'a'], [...one, '--before', 'b.tar.gz'], [...one, '--locked', 'c.json'], [...one, '--area', ''], [...one, '--by', 'person:mia@acme.test'],
       [...one, '--against', 'nobody'], [...one, '--against', ''], [...one, '--release', '--against', 'one-agent'],
+      ...['', 'tomorrow', '2028-02-29', '2027-02-29T12:00:00Z', '2028-02-29T12:00:00'].map((time) => [...one, '--at', time]), [...one, '--release', '--at', '2028-02-29T12:00:00Z'],
     ]
     for (const args of wrong) expect([args, await run(['test', ...args])]).toEqual([args, { code: 2, out: [], err: [TEST_USAGE] }])
     expect(readTestCommand([...one, '--only', 'a', '--only', 'b', '--runs', '5', '--at-once', '1', '--minutes', '10', '--settings', 'x.yaml'])).toEqual({ package: 'a.tar.gz', only: ['a', 'b'], runs: 5, atOnce: 1, longestMs: 600_000, settings: 'x.yaml', release: null })
     expect(readTestCommand([...one, '--with', 'c.tar.gz', '--with', 'd.tar.gz'])).toEqual({ package: 'a.tar.gz', with: ['c.tar.gz', 'd.tar.gz'], release: null })
     expect(readTestCommand([...one, '--with', ''])).toBeNull()
+    expect(readTestCommand([...one, '--at', '2028-02-29T23:58:00+01:00'])).toEqual({ package: 'a.tar.gz', at: '2028-02-29T23:58:00+01:00', release: null })
     expect(readTestCommand([...one, '--against', 'one-agent', '--only', 'a'])).toEqual({ package: 'a.tar.gz', only: ['a'], againstOneAgent: true, release: null })
     expect(readTestCommand([...one, '--release', '--before', 'b.tar.gz', '--by', 'person:mia@acme.test'])).toEqual({ package: 'a.tar.gz', release: { before: 'b.tar.gz', locked: null, by: 'person:mia@acme.test' } })
     expect(readTestCommand([...one, '--release'])).toMatchObject({ release: { before: null, by: 'agent-runtime test' } })

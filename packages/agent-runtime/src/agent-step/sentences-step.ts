@@ -3,12 +3,12 @@
  * finished and has its shape. Here its sentences are held against what was read, the record gets the result, and when too few of them have a source, a
  * person can let it go, take sentences out or stop it. Whether the agent answers once more is in the hands of the step itself.
  */
-import { type AnswerText, claimsOf, isEnough, markOf, percentOf, type StretchOfField, textsIn, withoutSentences } from '@nexgile/agent-spec/claims'
+import { type AnswerText, claimsOf, markOf, percentOf, type StretchOfField, textsIn, withoutSentences } from '@nexgile/agent-spec/claims'
 import { askedAbout, wordsOfField } from '@nexgile/agent-spec/own-questions'
-import type { DataSchema } from '@nexgile/agent-spec/schema'
-import { type AskModel, holdAnswer } from '../claims/index.ts'
+import type { DataSchema, DeedsMode } from '@nexgile/agent-spec/schema'
+import { type AskModel, type Deed, type DeedQuestion, holdAnswer, holdWithDeeds, isEnoughWith } from '../claims/index.ts'
 import {
-  type Actor, type BelowLeast, type CheckedSentences, type DurableContext, type HeldSentence, type HeldSource, type Json, type JsonObject, type Question, type Questions, questionSignal, type RunEvent, type RunRecord, type RunScope,
+  type Actor, type BelowLeast, type CheckedSentences, type DeedKind, type DurableContext, type HeldSentence, type HeldSource, type Json, type JsonObject, type Question, type Questions, questionSignal, type RunEvent, type RunRecord, type RunScope,
   type SentenceShare,
 } from '../contracts/index.ts'
 import { shorten, wholeCharacters } from './data-text.ts'
@@ -23,6 +23,8 @@ export interface StepSources {
   below: BelowLeast
   /** The role of the model that says whether a source says a sentence. */
   model: string
+  /** What the answer says that was done, or will be done, is held against what was really done. `only`: and no other sentence needs a source. */
+  deeds?: DeedsMode
 }
 
 export interface LookedAt {
@@ -44,33 +46,55 @@ const LONGEST_TICK = 240
 const MOST_OF_AN_ANSWER = 30_000
 const AT_ONCE = 4
 
-export const isEnoughOf = ({ claims, held, least }: SentenceShare): boolean => isEnough({ claims, held }, least)
+export const isEnoughOf = (share: SentenceShare): boolean => isEnoughWith(share, share.least)
 
-/** Holds each sentence of the answer against what was read. `ask`: asks the model once, by a key that is the same after a restart. */
-export async function lookAtSentences(ctx: DurableContext, { output, schema, things, least, answer, ask }: { output: Json; schema: DataSchema | undefined; things: readonly ReadThing[]; least: string; answer: number; ask: AskModel }): Promise<LookedAt> {
+export interface ToLookAt {
+  output: Json
+  schema: DataSchema | undefined
+  things: readonly ReadThing[]
+  /** What was done before, in and after this step. */
+  done: readonly Deed[]
+  sources: Pick<StepSources, 'least' | 'deeds'>
+  answer: number
+  /** Asks the model once, by a key that is the same after a restart. */
+  askFor: (which: DeedQuestion) => AskModel
+}
+
+/** Holds each sentence of the answer against what was read, and what it says of its own work against what was done. */
+export async function lookAtSentences(ctx: DurableContext, { output, schema, things, done, sources: { least, deeds: mode }, answer, askFor }: ToLookAt): Promise<LookedAt> {
   const texts = textsIn(output, schema)
-  const { claims, share, problem, passages } = await holdAnswer(texts, things, ask, (all) => ctx.all(all, { atOnce: AT_ONCE }))
-  const [ofPassage, ofSource] = [new Map<number, number>(), new Map<number, number>()]
+  const sideBySide = <T>(all: ReadonlyArray<() => Promise<T>>) => ctx.all(all, { atOnce: AT_ONCE })
+  const { claims, problem, passages, deeds } = mode === undefined ? { ...(await holdAnswer(texts, things, askFor('sentences'), sideBySide)), deeds: undefined } : await holdWithDeeds({ texts, ...(typeof output !== 'string' && { whole: shorten(JSON.stringify(output, null, 1), '', MOST_OF_AN_ANSWER, false).text }), sources: things, deeds: done, mode }, askFor, sideBySide)
+  const [ofPassage, ofSource] = [new Map<number | Deed, number>(), new Map<number | Deed, number>()]
   const checked: CheckedSentences = { texts, sentences: [], passages: [], sources: [] }
-  const placeOf = (number: number): number => {
-    if (!ofPassage.has(number)) {
-      const { source, place, text } = passages.get(number)!
-      if (!ofSource.has(source)) {
-        const { kind, title, tool, receipt, document } = things[source]!
-        ofSource.set(source, checked.sources.push({ kind, title, tool, receipt, ...(document && { document }) }) - 1)
-      }
-      ofPassage.set(number, checked.passages.push({ source: ofSource.get(source)!, place, quote: cut(text, LONGEST_QUOTE), mark: markOf(text) }) - 1)
-    }
-    return ofPassage.get(number)!
+  const keep = (by: number | Deed, of: number | Deed, source: HeldSource, place: string, text: string): number => {
+    if (!ofSource.has(of)) ofSource.set(of, checked.sources.push(source) - 1)
+    ofPassage.set(by, checked.passages.push({ source: ofSource.get(of)!, place, quote: cut(text, LONGEST_QUOTE), mark: markOf(text) }) - 1)
+    return ofPassage.get(by)!
   }
-  for (const { field, start, end, is, by, missing, says } of claims) checked.sentences.push({ field, start, end, is, missing, by: by.map(placeOf), ...(says !== '' && { says }) })
-  return { output: checked, share: shareOf(checked.sentences, least, share), without: problem, answer }
+  const placeOf = (number: number): number => {
+    const { source, place, text } = passages.get(number)!
+    const { kind, title, tool, receipt, document } = things[source]!
+    return ofPassage.get(number) ?? keep(number, source, { kind, title, tool, receipt, ...(document && { document }) }, place, text)
+  }
+  const placeOfDeed = (at: number): number => {
+    const deed = done[at]!
+    const { title, tool, receipt, state, with: given } = deed
+    return ofPassage.get(deed) ?? keep(deed, deed, { kind: 'action', title, tool, receipt, state }, '', given || title)
+  }
+  for (const { field, start, end, is, by, missing, says, ...one } of claims) {
+    const { deed, byDeeds = [] } = one as { deed?: DeedKind; byDeeds?: number[] }
+    checked.sentences.push({ field, start, end, is, missing, by: [...byDeeds.map(placeOfDeed), ...by.map(placeOf)], ...(says !== '' && { says }), ...(deed && { deed }) })
+  }
+  return { output: checked, share: { ...shareOf(checked.sentences, least), ...(deeds !== undefined && { deeds }) }, without: problem, answer }
 }
 
 const cut = (text: string, most: number): string => (text.length <= most ? text : `${wholeCharacters(text.slice(0, most - 1), 'end')}…`)
 
-const shareOf = (sentences: readonly HeldSentence[], least: string, { claims, held } = { claims: sentences.filter(({ is }) => is !== 'nothing').length, held: sentences.filter(({ is }) => is === 'held').length }): SentenceShare =>
-  ({ claims, held, percent: percentOf({ claims, held }, least), least })
+const shareOf = (sentences: readonly HeldSentence[], least: string): SentenceShare => {
+  const share = { claims: sentences.filter(({ is }) => is !== 'nothing').length, held: sentences.filter(({ is }) => is === 'held').length }
+  return { ...share, percent: percentOf(share, least), least }
+}
 
 /** The sentences for which a source is missing, in their order. */
 export const withoutSource = ({ output: { sentences } }: LookedAt): HeldSentence[] => sentences.filter(({ is }) => is === 'none' || is === 'unknown')
@@ -86,32 +110,52 @@ export interface SentencesOf {
   /** The key of the agent step. */
   step: string
   below: BelowLeast
+  /** They stand in the text of an action that the agent is about to do. */
+  action?: { id: string; title: string; requestKey: string }
 }
 
+const keyOf = ({ step, action }: Pick<SentencesOf, 'step' | 'action'>, answer: number): string => `${action?.requestKey ?? step}/sentences-${answer}`
+
 /** One answer can have more than one line: what was found, that a person is asked, and what they said. */
-export const recordSentences = async ({ ctx, record, scope, actor, step, below }: SentencesOf, { output, share, without, answer }: LookedAt, became: Checked['became'], person: string | null = null): Promise<void> => {
-  const key = `${step}/sentences-${answer}/${became === 'asks' ? 'asked' : became === 'stopped' || became === 'let_go' || became === 'taken_out' ? 'decided' : 'checked'}`
+export const recordSentences = async ({ ctx, record, scope, actor, step, below, action }: SentencesOf, { output, share, without, answer }: LookedAt, became: Checked['became'], person: string | null = null): Promise<void> => {
+  const { deeds, ...counted } = share
+  const key = `${keyOf({ step, ...(action && { action }) }, answer)}/${became === 'asks' ? 'asked' : became === 'stopped' || became === 'let_go' || became === 'taken_out' ? 'decided' : 'checked'}`
   await ctx.step(
     key,
     async () => {
-      await record.append({ scope, eventKey: key, actor, event: { type: 'sentences.checked', v: 1, step, answer, ...share, below, became, person, without, output } })
+      await record.append({ scope, eventKey: key, actor, event: { type: 'sentences.checked', ...(deeds === undefined ? { v: 1 as const } : action ? { v: 3 as const, deeds, action: { id: action.id, requestKey: action.requestKey } } : { v: 2 as const, deeds }), step, answer, ...counted, below, became, person, without, output } })
       return null
     },
     RECORD_OPTIONS,
   )
 }
 
-/** To the agent, which answers once more. It knows its sources, and can read more. */
+/** Each in a line of its own, with what is wrong about it. */
+export const linesOfThem = (looked: LookedAt, some: readonly HeldSentence[]): string => some.map((one) => `- ${JSON.stringify(wordsOf(looked, one))}${whyOf(one, ' ')}`).join('\n')
+
+/** To the agent, which answers once more. It knows its sources and what it has done, and can read more and do what is missing. */
 export function tellAgent(looked: LookedAt): string {
-  const lines = withoutSource(looked).map((one) => `- ${JSON.stringify(wordsOf(looked, one))}${whyOf(one, ' ')}`)
+  const all = withoutSource(looked)
+  const lines = (some: readonly HeldSentence[]): string => linesOfThem(looked, some)
+  const [untrue, unsaid] = [all.filter(({ deed }) => deed !== undefined), all.filter(({ deed }) => deed === undefined)]
   return [
-    `Nothing that you have read says these sentences of your answer:\n${lines.join('\n')}`,
-    'Write the whole answer again. Take out what nothing says that you have read, or write what is really there. Where you can still read what is missing, read it first. Calculate and promise nothing yourself. When something is not known, leave it out or say so.',
+    ...(untrue.length === 0 ? [] : [
+      `These sentences of your answer say that something was done, or that somebody is going to do it. Nothing that was done shows it, so they are not true:\n${lines(untrue)}`,
+      'When one of your tools does it, and the rules that you have allow it in this case, do it now and say what came of it. Otherwise say what is really so: what was not done, and who can do it. Promise nothing in the name of others.',
+    ]),
+    ...(unsaid.length === 0 ? [] : [`Nothing that you have read says these sentences of your answer:\n${lines(unsaid)}`]),
+    unsaid.length === 0
+      ? 'Then write the whole answer again. Leave the other sentences as they are.'
+      : 'Write the whole answer again. Take out what nothing says that you have read, or write what is really there. Where you can still read what is missing, read it first. Calculate and promise nothing yourself. When something is not known, leave it out or say so.',
   ].join('\n\n')
 }
 
-const whyOf = ({ missing, says }: HeldSentence, before: string): string =>
-  missing.length > 0 ? `${before}No source says ${missing.map((one) => JSON.stringify(one)).join(', ')}.` : says ? `${before}What there is about it: ${says}` : ''
+function whyOf({ missing, says, deed }: HeldSentence, before: string): string {
+  const what = missing.length === 0 ? null : `${deed ? 'Nothing that was done has' : 'No source says'} ${missing.map((one) => JSON.stringify(one)).join(', ')}.`
+  const rest = says && (deed || what === null) ? `What there is about it: ${says}` : null
+  const all = [what, rest].filter((one) => one !== null)
+  return all.length === 0 ? '' : `${before}${all.join(before)}`
+}
 
 export interface Said {
   said: 'go' | 'without' | 'stop' | 'nobody' | 'overdue'
@@ -122,12 +166,12 @@ export interface Said {
 
 /** `rest`: what is left when all sentences without a source go. Null: then the answer would not have its shape, so nobody can choose it. */
 export async function askAboutSentences(
-  { ctx, scope, step, questions, agent, until, onWait }: SentencesOf & { questions: Questions; /** Its title. */ agent: string; until?: Date | null; onWait?: HearsWaits },
+  { ctx, scope, step, action, questions, agent, until, onWait }: SentencesOf & { questions: Questions; /** Its title. */ agent: string; until?: Date | null; onWait?: HearsWaits },
   looked: LookedAt,
   rest: Json | null,
 ): Promise<Said> {
   const without = withoutSource(looked)
-  const requestKey = `${step}/sentences-${looked.answer}`
+  const requestKey = keyOf({ step, ...(action && { action }) }, looked.answer)
   const now = ctx.now().getTime()
   const asked = (await ctx.step(
     requestKey,
@@ -135,8 +179,8 @@ export async function askAboutSentences(
       const { questionId } = await questions.ask({
         scope,
         requestKey,
-        ...questionFor(looked, without, agent),
-        ...formFor(looked, without, rest !== null),
+        ...questionFor(looked, without, agent, action),
+        ...formFor(action ? 'deed_text' : kindOf(looked), looked, without, rest !== null),
         people: {
           role: ASKED.role,
           standInRole: ASKED.standInRole,
@@ -164,8 +208,8 @@ export async function askAboutSentences(
 /** The names of the two fields. The Console knows the question by them. */
 export const [GOES, OUT] = ['answer', 'take_out'] as const
 
-function formFor(looked: LookedAt, without: readonly HeldSentence[], mayGoWithout: boolean): Pick<Parameters<Questions['ask']>[0], 'form' | 'details'> {
-  const { title, options: { go, without: goWithout, stop } } = wordsOfField('sentences', GOES)
+function formFor(kind: 'sentences' | 'deeds' | 'deed_text', looked: LookedAt, without: readonly HeldSentence[], mayGoWithout: boolean): Pick<Parameters<Questions['ask']>[0], 'form' | 'details'> {
+  const { title, options: { go, without: goWithout, stop } } = wordsOfField(kind, GOES)
   const ways = { go, ...(mayGoWithout && { without: goWithout }), stop }
   const ticks = Object.fromEntries(without.slice(0, MOST_TO_TICK).map((one, at) => [String(at + 1), cut(`${at + 1}. ${wordsOf(looked, one)}`, LONGEST_TICK)]))
   return {
@@ -173,7 +217,7 @@ function formFor(looked: LookedAt, without: readonly HeldSentence[], mayGoWithou
       type: 'object',
       properties: {
         [GOES]: { type: 'string', enum: Object.keys(ways), title },
-        ...(mayGoWithout && { [OUT]: { type: 'array', items: { type: 'string', enum: Object.keys(ticks) }, title: wordsOfField('sentences', OUT).title } }),
+        ...(mayGoWithout && { [OUT]: { type: 'array', items: { type: 'string', enum: Object.keys(ticks) }, title: wordsOfField(kind, OUT).title } }),
       },
       required: [GOES],
       additionalProperties: false,
@@ -182,12 +226,20 @@ function formFor(looked: LookedAt, without: readonly HeldSentence[], mayGoWithou
   }
 }
 
-function questionFor(looked: LookedAt, without: readonly HeldSentence[], agent: string): { title: string; text: string } {
-  const { share: { claims, percent, least }, output: { texts }, without: problem } = looked
-  return askedAbout('sentences', {
-    agent, without: String(without.length), claims: String(claims), sentences: claims === 1 ? 'sentence' : 'sentences', have: without.length === 1 ? 'has' : 'have', percent: String(percent), least: String(Math.round(Number(least) * 100)), noModel: problem !== null,
+/** What the person is asked about. Sentences without a source can stand there too when something was not done. */
+const kindOf = ({ share: { deeds } }: LookedAt): 'sentences' | 'deeds' => (deeds === undefined || (deeds !== null && deeds.held >= deeds.said) ? 'sentences' : 'deeds')
+
+function questionFor(looked: LookedAt, without: readonly HeldSentence[], agent: string, action?: SentencesOf['action']): { title: string; text: string } {
+  const { share: { claims, percent, least, deeds }, output: { texts }, without: problem } = looked
+  const theirs = {
     lines: without.map((one, at) => `${at + 1}. ${wordsOf(looked, one)}${whyOf(one, '\n   ')}`).join('\n'),
     answer: shorten(texts.map(({ field, text }) => (field === '' ? text : `${field}:\n${text}`)).join('\n\n'), '', MOST_OF_AN_ANSWER, false).text,
+  }
+  if (action) return askedAbout('deed_text', { agent, action: action.title, without: String(without.length), noLook: problem !== null, ...theirs })
+  if (kindOf(looked) === 'deeds') return askedAbout('deeds', { agent, without: String(deeds ? deeds.said - deeds.held : without.length), noLook: problem !== null, ...theirs })
+  return askedAbout('sentences', {
+    agent, without: String(without.length), claims: String(claims), sentences: claims === 1 ? 'sentence' : 'sentences', have: without.length === 1 ? 'has' : 'have', percent: String(percent), least: String(Math.round(Number(least) * 100)), noModel: problem !== null,
+    ...theirs,
   })
 }
 
@@ -207,7 +259,10 @@ export function takeOut(output: Json, schema: DataSchema | undefined, looked: Lo
       return { ...left[next]!.one, ...place }
     }),
   )
-  return { output: now, looked: { ...looked, output: { ...looked.output, texts, sentences }, share: shareOf(sentences, looked.share.least) } }
+  const { least, deeds } = looked.share
+  const said = sentences.filter(({ deed }) => deed !== undefined)
+  const share = { ...shareOf(sentences, least), ...(deeds !== undefined && { deeds: deeds && { said: said.length, held: said.filter(({ is }) => is === 'held').length } }) }
+  return { output: now, looked: { ...looked, output: { ...looked.output, texts, sentences }, share } }
 }
 
 /** Whether each text that had words still has some. An empty letter is no letter. */

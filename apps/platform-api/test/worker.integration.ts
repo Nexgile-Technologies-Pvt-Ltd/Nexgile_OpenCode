@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, setSystemTime, test }
 import { createJobQueue, PostgresRateLimitStore, type JobQueue } from '@nexgile/db'
 import { registerPlatformJobs } from '../src/jobs/platform-jobs.ts'
 import { JobRegistry, type JobContext, type JobPlaces } from '../src/jobs/registry.ts'
-import { startWorker } from '../src/jobs/worker.ts'
+import { SLOW_MS, startWorker } from '../src/jobs/worker.ts'
 import { Lifecycle } from '../src/lifecycle.ts'
 import { createCapturingLogger } from '../src/observability/logger.ts'
 import type { PlatformProcess } from './helpers/process.ts'
@@ -197,13 +197,13 @@ describe('organisations take turns', () => {
         },
       })
     }
-    const { logger } = createCapturingLogger()
-    const w = startWorker({ logger, lifecycle: new Lifecycle(), db: t.db, jobs: { pollMs: 20, concurrency: 8, lockSeconds: 60 }, registry })
+    const log = createCapturingLogger()
+    const w = startWorker({ logger: log.logger, lifecycle: new Lifecycle(), db: t.db, jobs: { pollMs: 20, concurrency: 8, lockSeconds: 60 }, registry })
     const open = () => {
       opened = true
       for (const go of waiting.splice(0)) go()
     }
-    return { now, w, open }
+    return { now, w, open, log }
   }
 
   test('a worker with nothing to do does not give all its places to whoever queued first', async () => {
@@ -218,6 +218,58 @@ describe('organisations take turns', () => {
     const [left] = (await t.admin`select count(*)::int as n from jobs where kind = 'test.turns' and status <> 'done'`) as unknown as Array<{ n: number }>
     expect(left!.n).toBe(0)
   }, 90_000)
+
+  test('one organisation whose own systems hang holds every place: from the third second on the others get places beside it, and it gets no more', async () => {
+    await jobsOf(BIG, 'test.hangs', 60, 60)
+    const { now, w, open, log } = heldWorker({ 'test.hangs': undefined, 'test.other': undefined })
+    expect(await within(5000, async () => now.length === 8)).not.toBeNull()
+    await Bun.sleep(SLOW_MS + 500)
+    expect(now).toHaveLength(8)
+    await jobsOf(SMALL, 'test.other', 10, 0)
+    expect(await within(2_000, async () => now.length > 8)).not.toBeNull()
+    // theirs hang as well: half as many places again, and not one more
+    await Bun.sleep(SLOW_MS + 500)
+    expect(now.slice(8)).toEqual(Array(4).fill('test.other small'))
+    expect(log.entries().filter((line) => line.event === 'worker_beside_slow')).toEqual([expect.objectContaining({ org_id: BIG, jobs: 8, jobs_of_org: 8 })])
+    open()
+    expect(await within(20_000, async () => now.length === 70)).not.toBeNull()
+    await w.stop()
+    const [left] = (await t.admin`select count(*)::int as n from jobs where kind in ('test.hangs', 'test.other') and status <> 'done'`) as unknown as Array<{ n: number }>
+    expect(left!.n).toBe(0)
+  }, 60_000)
+
+  test('places of their own that wait for somebody outside have such places too, and those that spare this computer do not', async () => {
+    const [waiting, spared] = [{ most: () => 2, isWaiting: true }, { most: () => 2 }]
+    await jobsOf(BIG, 'test.waiting_hangs', 9, 60)
+    await jobsOf(BIG, 'test.spared_hangs', 9, 60)
+    const { now, w, open } = heldWorker({ 'test.waiting_hangs': waiting, 'test.waiting_other': waiting, 'test.spared_hangs': spared, 'test.spared_other': spared, 'test.free': undefined })
+    expect(await within(5000, async () => now.length === 4)).not.toBeNull()
+    await jobsOf(SMALL, 'test.waiting_other', 3, 0)
+    await jobsOf(SMALL, 'test.spared_other', 3, 0)
+    expect(await within(8_000, async () => now.length > 4)).not.toBeNull()
+    // four of eight places are free all the while, and are for everybody
+    await jobsOf(BIG, 'test.free', 2, 0)
+    expect(await within(2_000, async () => now.length === 7)).not.toBeNull()
+    await Bun.sleep(500)
+    expect(now.slice(4).sort()).toEqual(['test.free big', 'test.free big', 'test.waiting_other small'])
+    open()
+    expect(await within(20_000, async () => now.length === 26)).not.toBeNull()
+    await w.stop()
+  }, 60_000)
+
+  test('who has one slow job goes on beside those of another', async () => {
+    await jobsOf(SMALL, 'test.long', 1, 60)
+    await jobsOf(BIG, 'test.hangs_too', 20, 30)
+    const { now, w, open } = heldWorker({ 'test.long': undefined, 'test.hangs_too': undefined, 'test.after': undefined })
+    expect(await within(5000, async () => now.length === 8)).not.toBeNull()
+    expect(now).toContain('test.long small')
+    await jobsOf(SMALL, 'test.after', 1, 0)
+    expect(await within(8_000, async () => now.length === 9)).not.toBeNull()
+    expect(now.at(-1)).toBe('test.after small')
+    open()
+    expect(await within(20_000, async () => now.length === 22)).not.toBeNull()
+    await w.stop()
+  }, 60_000)
 
   test('kinds that share places keep to them, however many claims a look takes', async () => {
     await jobsOf(BIG, 'test.shared_one', 20, 60)

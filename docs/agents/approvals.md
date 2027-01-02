@@ -19,9 +19,59 @@ An approval is for one action with one input. It is bound to a digest (SHA-256) 
 
 When an agent has [calculated with code](calculate.md#what-it-says-about-a-decision) and asks for an action with an amount of money that nobody else has said, a person is asked, also where the package asks for no approval. The page of the approval says so, and shows the program beside the values on which the action rests. The people who approve this action otherwise decide. Where the package names nobody, those who answer for the action (`owner`) are asked.
 
+## An amount below zero
+
+Many systems keep a credit note as an amount with a minus: -4,000. It is as much money as 4,000, and it is not "above 500". So an approval with `when: decimal(${input.amount}) > 500` asks nobody about it. [The check of a package](checks.md#approval_not_below_zero) warns where that can happen. Write one of the two:
+
+- The amount is never below zero: `minimum: "0"` at the field in `input`. The Runtime refuses every other one, and nobody is asked because nothing is done.
+- It can be: `when: decimal(${input.amount}) > 500 or decimal(${input.amount}) < -500`.
+
+A [limit](package-format.md#limits) that adds amounts up (`sum_of`) refuses an amount below zero by itself: otherwise a credit note would make room for a payment. Where [small ones are added up](#a-large-amount-in-small-parts) for an approval, a person is asked about each one below zero. So the check is quiet in both cases.
+
+Programs write the minus in many ways: `-500.00`, `−500.00`, `EUR -500.00`, `-€500.00`, and `500.00-` in lists out of SAP. The Runtime takes them for the same amount wherever it compares one text with another: an answer with what it was read in, a [translation](#in-another-language) with its text, and two sentences that an agent [remembers](memory.md). `(500.00)`, `500.00 CR` and `500,00 H` can mean either, so they are never taken for a mistake by themselves.
+
+On an approval page, in emails and in chats the minus stands right at the digits, `EUR -4,000.00`, so that no line ends between the two.
+
+## A day or a number that can be read in two ways
+
+A letter says "Please deliver it on 03/04/2027". In London that is 3 April, in Chicago 4 March. "1.234 kg" is more than a ton in Berlin and a little more than a kilogram in Dublin. An agent that takes such a value over has chosen one of two, and a delivery that was moved to the wrong month looks like every other one.
+
+So before an action is done, the Runtime looks for each day and each number of its input in the texts of the case: what started it, what people wrote, what the systems answered and the files. Where it stands there only in a way that can be read in two ways, this is what happens:
+
+| What says which one is meant | What happens |
+| --- | --- |
+| The text itself says the one that the agent took: "Saturday 03/04/2027", "28/03/2027" beside it, "3 April 2027" in another place, "1.234,50 kg" | Nobody is asked for this |
+| The text itself says **the other one** | A person is asked, in every area, whatever the package says |
+| Nothing in the texts but the language: in a French or a German letter the day comes first | A person is asked only when the agent took the month first, in every area. English says nothing |
+| Nothing in the texts, and the area says how people write here | As the area says it: a person is asked only when the agent took the other one |
+| Nothing in the texts, and the area says `ask` | A person is asked |
+| Nothing at all | Nobody is asked for this alone. Where a person decides about the action anyway, they read it |
+
+Whoever is asked reads above the buttons: "The text says “03/04/2027”. That can be 3 April 2027 or 4 March 2027. This request takes it as 3 April 2027." So do the cards in a conversation and in a [chat program](#in-a-chat-program). The button "No, take 4 March 2027" says no and gives the agent the input with the other day, and the agent can go on with it. Nobody is asked about the same day twice in a run. Such a request is never decided together with others (`approval.together`). The people who approve this action otherwise decide, also where somebody decides alone about what they asked for. Where the package names nobody, those who answer for the action (`owner`) are asked.
+
+**Say once how people write here.** An administrator chooses it on the first page of the area, under **How people write days and numbers here** (with the part `settings`), or writes it into the settings file:
+
+```yaml
+areas:
+  orders:
+    writing:
+      days: day_first      # 03/04/2027 is 3 April. month_first: 4 March. ask: people write both here, so a person decides
+      numbers: comma       # 1.234 is more than a thousand, and 1.234,50 has a comma. point: 1,234.50. ask: a person decides
+```
+
+- **What can be two.** A day whose day and month are both 12 or less and not the same, with a year, or without one behind a word such as "on" or "by". With points, as in 03.04.2027, and with the year first it is never two. A number of one to three digits, one sign and three digits: `1.234`, `12,345`. An amount of money in euros or dollars is not one of them, because nobody writes a thousandth of a cent: EUR 1.234 is more than a thousand. Nor is a number of pieces or people.
+- **What counts as one text.** A letter, a file, an email, all that one person wrote in a conversation. The values that a system gives are one text, and a letter in a field of it is a text of its own: each has a writer, and each writer one way.
+- **What the texts say counts more than the setting.** One customer from Chicago writes 03/28/2027 in a letter to Dublin, and the other days of this letter are read like it. Where the setting says `month_first` and a letter is in French, each says something else, so a person is asked.
+- **Only actions are looked at**, and only fields of the input that are a day (`format: date`), a moment (`format: date-time`), a decimal or a whole number. An answer that names its sources is held to them: where the document shows how it writes its days, [only the one that it means counts](sources-of-answers.md).
+- **A day that an agent works out** stands in no text, so mostly nothing is said about it. By chance it can be the other one: 30 days after 04/03/2027 is 3 April. Then it is looked at like one that was taken over, and whoever is asked sees what it is.
+
 ## What a system asks for by itself
 
 Some changes wait for a person, also where the package asks for no approval: a post that everybody can see, a mail to many people, something that is gone for good. The [description of the ready connection](ready-connections.md#a-person-says-yes-first) says which ones and why, and the page of the approval tells the reason. The people who approve this action otherwise decide. Where the package names nobody, those who answer for the action (`owner`) are asked. An administrator can write actions that need no yes in this area into the settings of the connection (`asks_nobody`). Whoever takes something back has decided it themselves, so nobody else is asked for that reason.
+
+## Somebody has said no
+
+Whoever does not want that a program decides about them stands in the [list of the area](said-no.md). Each action about them then waits for a yes, also one that the agent otherwise does by itself. The page says so, with the number of the entry.
 
 ## What would come of it
 
@@ -38,6 +88,44 @@ For weeks the refunds were of 40 euros or so, and two hundred of them got a yes.
 - **It waits alone.** Where a package lets people decide equal small ones together (`approval.together`), such a one is never among them.
 
 It is a help for whoever reads, and no limit. What must never happen without somebody else belongs into the package: a [limit](gateway.md#limits), or `approval.people: 2`.
+
+## A large amount in small parts
+
+The package asks a person from 500 euros on. A customer writes five letters, or an agent has seen that the smaller one works, and five refunds of 499 go out: 2,495 euros, and nobody was asked. So a package says with `in_parts` what belongs together, and a person is asked as soon as the small ones are a large one together:
+
+```yaml
+approval:
+  when: "decimal(${input.amount}) > 500"
+  by: role:finance-lead
+  deadline: 48h
+  stand_in: role:finance-head
+  in_parts: { sum_of: "${input.amount}", currency: EUR, over: "500.00", within: 30d, same: ["${input.customerId}"] }
+```
+
+The first 499 go out. With the second ones it would be 998, so a person is asked, and the page says why above the buttons: "Small ones are added up. Since 2 Jan 2027, one other for cus-1001 went out without a yes: €499.00. With this one it is more than €500.00." The cards in a conversation and in a [chat program](#in-a-chat-program) say it too, and the record keeps the sentence with the decision.
+
+| Field | What it says |
+| --- | --- |
+| `sum_of`, `currency` | What is added up. Without a currency it is a number of pieces. Another currency is never added to this one |
+| `over` | A person is asked when it is more than this, together with the one that is asked for now |
+| `within` | For how long something counts, from one hour to 366 days. It is a moving window and no month: there is no first of the month on which it begins again |
+| `same` | What belongs together, over all cases, agents and workflows of the area: the number of the customer, the account that gets the money, or both |
+| `name` | Actions of the package with the same name are added up with each other, such as a refund and a voucher. Without it, each action by itself |
+
+- **Only what nobody was asked about is added up.** What a person has said yes to, for whatever reason, does not count for the next one. Otherwise people would be asked about each one of five euros for a month after a large one.
+- **What counts is what may have happened.** What failed for certain, and what somebody [took back](gateway.md#taking-an-action-back), does not count. What nobody knows yet does, and what a system has done twice counts twice. What a step of a workflow books and another one cancels counts too: there, a person is asked once too often and never once too little.
+- **Ten at the same moment** wait for each other for this one question, so exactly as many go out as fit.
+- **When nobody can tell, a person is asked:** when the number of the customer is missing or empty, and when the amount is below zero.
+- **One spelling.** `CUS-1001` and `cus-1001 ` are one customer. Two customer numbers for one person are two: the Runtime cannot know it, so take what the money goes to where the input has it.
+- **Each request waits by itself**, also where the package lets people decide [equal small ones together](#what-a-person-can-say). A no stays a no, also when the ones of before have left the window.
+- **Tests and tries** are counted for their own case, and never with the real ones.
+- The database holds no number of a customer for this, only a digest with a key of the Runtime, and the amounts. They are deleted a month after the longest window.
+
+The [check of Studio](checks.md) warns when an amount leads to a person, nothing is added up, and the same thing can be done several times: when the key of the action holds the case, for example, each letter of a customer pays the same invoice once more. It is quiet where the key is what the thing is found by, such as the number of the invoice alone, because each invoice is then paid back once at most. Several invoices of one customer are still several refunds there, and the check does not know whether that is right: say it with `in_parts` where the input has the customer. Where small ones are fine, write `in_parts: { over: none, reason: "…" }`, and whoever approves the release reads the reason.
+
+In the kit for TypeScript it is `inParts: { sumOf: 'amount', over: money('500.00', 'EUR'), within: '30d', same: ({ input }) => [input.customerId] }`, and in the one for Python `in_parts=approval.added_up("amount", money("500.00", "EUR"), within="30d", same=["customerId"])`.
+
+It needs a Runtime that knows the field. An older one refuses the release and says so.
 
 ## An email stands behind it
 
@@ -241,6 +329,7 @@ An area can let its people answer approvals and questions in Microsoft Teams and
 
 - **It is the same answer.** It goes through the same check of who may decide, the same limits, content checks and look at the data of now, and the first answer counts, wherever it was given. The record names the chat program beside the person, the time and the text that they saw, which is then the text of the card.
 - **Only yes and no**, with a reason, and the answer to a question. Asking back, giving it to the stand-in, wanting other values and saying yes to several at once stay in the Console.
+- **A card says which area it is from** to somebody who has a role in more than one: “finance lead is asked · Area Purchasing”.
 - **Somebody with a card needs no email.** The notice ends as `in_chat` in the table [`notices`](database.md), once the chat program has the card. When it does not have it after two minutes, or the card goes while the person is still asked, the email goes out.
 - **Not in Telegram.** The bot there can say that something waits, with a link to the Console, and only when an administrator has switched that on. The answer is given in the Console. That message takes the place of the email, as a card does ([Telegram](telegram-channel.md#say-when-something-waits)).
 
@@ -282,7 +371,7 @@ A package can ask a customer or an auditor who has no account here, when the are
 
 ## Emails
 
-An email says that something waits, until when, and where. It does not say what: no title, no amount, no name, and no button that decides. The link leads to the inbox, which asks for the sign-in.
+An email says that something waits, until when, and where. It does not say what: no title, no amount, no name, and no button that decides. It names the area, also below words that a package brings. The link leads to the inbox, which asks for the sign-in.
 
 A package can bring [words of its own](outside-answers.md#an-email-in-your-own-words) for an approval or a question. They stand in the email when the area has the part `flows` on, and a value of the case stands in them only when the package asks for its kind and the area allows it. No email ever has a button that decides.
 
@@ -393,6 +482,7 @@ await new InboxClockwork(deps, { mail }).run(signal) // reminders, stand-ins, en
 - `approvals.useIn(tx, …)` uses an approval inside the transaction that claims the key of the action. `approvalDigest(subject)` makes the digest.
 - A decision, its event and its emails are one transaction. The signal to the run follows (`approval:<id>`, `question:<id>`). When the engine does not take it, the clockwork sends it again; the engine knows it by its id.
 - `fileMailer(folder)` writes each email as a file, for a developer's machine.
+- `readTwoWays` of `@nexgile/agent-spec/claims` finds the days and numbers that can be two and says what speaks for the other one. `TakenFromTexts` of `@nexgile/agent-runtime/gateway` gives it the texts of a case, and the gateway keeps what it found as `twoWays` of the request.
 - `listInbox` and `countInbox` of the store give what waits for a person. `namesOf(person)` gives the names under which a person can be asked.
 
 ### A question of the Runtime itself

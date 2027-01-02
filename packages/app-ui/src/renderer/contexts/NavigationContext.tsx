@@ -96,6 +96,7 @@ import { OPEN_SHARED_ARTIFACT_ACTION, requestOpenSharedArtifact } from '@/compon
 import { skillsAtom } from '@/atoms/skills'
 import { routeAfterSkillDelete, routeAfterSourceDelete } from './after-delete'
 import { isListedChat } from '@/utils/session'
+import { chatIsMade } from '@/components/app-shell/input/typed-ahead'
 import {
   panelStackAtom,
   pushPanelAtom,
@@ -779,9 +780,11 @@ export function NavigationProvider({
           try {
             session = await onCreateSession(workspaceId, createOptions)
           } catch (error) {
+            chatIsMade(null)
             showChatNotStarted(t, error)
             return
           }
+          chatIsMade(session.id)
 
           if (parsed.params.name) {
             await window.electronAPI.sessionCommand(session.id, { type: 'rename', name: parsed.params.name })
@@ -944,6 +947,7 @@ export function NavigationProvider({
 
       let parsed = parseRoute(route)
       if (!workspaceId && parsed?.type === 'action' && parsed.name === 'new-session') {
+        chatIsMade(null)
         const menu = peekAppHost()?.workspaceMenu
         if (menu?.Composer) {
           route = routes.view.allSessions()
@@ -959,6 +963,7 @@ export function NavigationProvider({
       // A creation's browser view (Open in browser) shows only that creation: a chat, the gallery or
       // an action it leads to opens in an app window of the workspace instead
       if (ARTIFACT_WINDOW && !staysInArtifactWindow(ARTIFACT_WINDOW, route)) {
+        chatIsMade(null)
         void window.electronAPI.showInMainWindow(route).catch(err => console.warn('[Navigation] Could not show in the app window:', err))
         return
       }

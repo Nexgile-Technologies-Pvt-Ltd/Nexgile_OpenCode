@@ -48,3 +48,21 @@ test('the line below an answer', () => {
   expect(said({ without: 'model_away' })).toEndWith('could not be asked about every sentence, so sentences can be marked here that have a source.')
   expect(said({ held: 3, without: 'model_away' })).toBe('Every sentence has a source.')
 })
+
+test('the line below an answer that says something of its own work', () => {
+  const said = (more: Partial<Held>): string => heldInWords(texts, held({ least: '1', ...more }))
+  // only that was looked at: nothing is said about sources
+  expect(said({ claims: 0, held: 0, deeds: { said: 0, held: 0 } })).toBe('')
+  expect(said({ claims: 2, held: 2, deeds: { said: 2, held: 2 } })).toBe('What the answer says was done, or is going to be done, is true.')
+  expect(said({ claims: 2, held: 1, deeds: { said: 2, held: 1 } })).toBe('2 sentences say that something was done, or is going to be done. True: 1.')
+  expect(said({ claims: 1, held: 0, deeds: { said: 1, held: 0 } })).toBe('One sentence says that something was done, or is going to be done, and nothing shows it.')
+  expect(said({ claims: 2, held: 0, deeds: null, without: 'model_away' })).toStartWith('The model that compares the meaning could not be asked')
+  // and beside sources for every sentence, both
+  expect(said({ least: '0.8', claims: 3, held: 2, deeds: { said: 1, held: 0 } })).toBe('2 of 3 sentences have a source. One sentence says that something was done, or is going to be done, and nothing shows it.')
+})
+
+test('a booking that waits says so beside its name', () => {
+  const source = (state: string) => held({ passages: [{ source: 0, place: '', mark: 'm1', quote: null }] as never, sources: [{ kind: 'action', title: 'Book a refund', tool: 'action:book-refund', receipt: 'a1', state }] as never })
+  expect(sourcesOfSentence(texts, source('open'), { by: [0] }, [])[0]!.name).toBe('Book a refund, waits for the yes of a person')
+  expect(sourcesOfSentence(texts, source('done'), { by: [0] }, [])[0]!.name).toBe('Book a refund')
+})

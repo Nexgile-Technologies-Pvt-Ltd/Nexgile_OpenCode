@@ -53,7 +53,7 @@ export function RightsTable({ rights, saved, newRights, unseen, mine, busy, onCh
       {groups.length === 0 && <p className="text-label-sm text-secondary" role="status">{t('web.roles.rights.nothingFound')}</p>}
       {groups.map(({ group, all, shown }) => (
         <section key={group} aria-labelledby={`${id}-${group}`} className="min-w-0 rounded-lg border border-border" data-role-group={group}>
-          <h4 id={`${id}-${group}`} className="flex items-center justify-between gap-2 rounded-t-lg bg-sunken px-3 py-2 text-label-sm font-semibold">
+          <h4 id={`${id}-${group}`} className="flex items-center justify-between gap-x-2 rounded-t-lg bg-sunken px-3 py-2 text-label-sm font-semibold @max-[14rem]:flex-wrap">
             <span className="min-w-0 wrap-anywhere">{t(GROUP_WORDS[group])}</span>
             <span className="shrink-0 text-caption font-normal tabular-nums text-secondary">{t('web.roles.person.some', { has: formatNumber(all.filter(right => rights.includes(right)).length, { locale }), all: formatNumber(all.length, { locale }) })}</span>
           </h4>
@@ -78,7 +78,7 @@ function Row({ right, id, has, lacked, isNew, isMine, busy, onTurn }: { right: R
     ...(has && !isMine ? [t('web.roles.rights.onlyOff')] : []),
   ]
   return (
-    <li className="flex min-w-0 items-start gap-3 px-3 py-2.5" data-role-right={right} data-on={has}>
+    <li className="flex min-w-0 items-start gap-3 px-3 py-2.5 @max-[14rem]:flex-col" data-role-right={right} data-on={has}>
       <div className="grid min-w-0 flex-1 gap-x-4 gap-y-1 @md:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]">
         <div className="flex min-w-0 flex-wrap content-start items-center gap-1.5">
           <label htmlFor={onTurn && !isLocked ? id : undefined} className="min-w-0 text-label-sm font-medium wrap-anywhere">{name}</label>

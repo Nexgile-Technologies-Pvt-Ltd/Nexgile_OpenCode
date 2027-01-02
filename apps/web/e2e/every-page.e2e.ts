@@ -7,22 +7,33 @@
  * - A part that is off is nowhere: its address says so, and no menu leads there.
  * - In a low window (a laptop that draws everything at 125 percent, a phone on its side) each button, field and link can be reached, and what stays in its
  *   place leaves room for the page.
+ * - With what somebody has set for themselves it holds as well: a contrast theme of the system, less motion, lines and letters further apart, letters of twice
+ *   the size, a zoom of 200 and 400 percent; and so it does in a very wide window, on paper, and read aloud, where no two controls have one name.
  *
  * The pages are read from the lists that the app itself works with, so a new page is looked at from its first day. What the pages do, and how they look with
  * much on them, is in the test of each part.
  */
 import { join } from 'node:path'
 import type { Page, Response } from '@playwright/test'
+import { lostInHighContrast } from '@nexgile/ui/high-contrast'
 import { lostInLowWindow } from '@nexgile/ui/low-window'
+import { lostOnPaper } from '@nexgile/ui/on-paper'
+import { palePartsOf } from '@nexgile/ui/pale-parts'
+import { lostWithWideText } from '@nexgile/ui/wide-text'
+import { watchMotion } from './specs/support/less-motion.ts'
 import { everyPartOf } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { account, areas, type Place, settings } from './support/every-place.ts'
 import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
 import { hasLoaded, layoutProblems } from './support/layout.ts'
+import { setLetters } from './support/letters.ts'
+import { littleRoom } from './support/little-room.ts'
 import { freshOwner } from './support/notifications.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { onPhone } from './support/phone.ts'
+import { sameNames } from './support/same-names.ts'
 import { en } from './support/session-checks.ts'
+import { sideways } from './support/sideways.ts'
 
 const WIDE = { width: 1440, height: 900 }
 const PHONE = { width: 390, height: 844 }
@@ -35,6 +46,8 @@ const TO_CHANGE = /^(Connect|Add|New|Create|Invite|Set it up|Set up|Turn on|Scan
 
 /** What stands in an empty message box is one line on purpose (`RichTextInput`). */
 const CUT_ON_PURPOSE = '[role="textbox"] + div'
+/** With letters of twice the size the name of the workspace ends in "…" where it opens the list of them all, in which it stands whole. */
+const CUT_WITH_LARGE_LETTERS = `${CUT_ON_PURPOSE}, [data-workspace-switcher]`
 
 /** Opens each place, looks at it, and answers with what is wrong with any of them. */
 async function look(page: Page, org: TestOrg, places: readonly Place[], isOn: boolean, role: 'owner' | 'viewer'): Promise<string[]> {
@@ -162,5 +175,65 @@ for (const [half, placesOf] of HALVES) {
       }
     }
     expect(lost).toEqual([])
+  })
+}
+
+/** What is asked of a page as it stands at a desk. */
+const AT_A_DESK: readonly (readonly [string, (page: Page) => Promise<string[]>])[] = [
+  ['one name for several', sameNames],
+  ['with wide text', lostWithWideText],
+  ['on paper', lostOnPaper],
+  ['with a contrast theme', lostInHighContrast],
+]
+/** A zoom of 200 and 400 percent of a laptop, and of each half of its screen, and the widest screens. */
+const WIDTHS = [768, 1024, 1280, 2560, 320]
+const ZOOMED = [{ width: 640, height: 360 }, { width: 320, height: 256 }]
+/** A page that leaves less of the window than this to what it shows is one to scroll in, not one to read. */
+const ROOM = 0.3
+
+for (const [half, placesOf] of HALVES) {
+  test(`every page of ${half} holds with what somebody has set for themselves: contrast, motion, letters, zoom @slow`, async ({ page, org, browserName, consoleGuard }) => {
+    test.skip(browserName !== 'chromium', 'only Chromium has a contrast theme and a size of letters for a test')
+    test.setTimeout(1_200_000)
+    consoleGuard.allow(/Failed to load resource/)
+    changed = org
+    await everyPartOf(org, 'on')
+    const wrong: string[] = []
+    const moved = await watchMotion(page)
+    const only = process.env.NEXGILE_WALK_ONLY?.split(',')
+    for (const { name, address } of placesOf()) {
+      if (only && !only.includes(name)) continue
+      const say = (how: string, all: readonly string[]) => wrong.push(...all.map((what) => `${name} ${how}: ${what}`))
+      await page.setViewportSize(WIDE)
+      await page.goto(address.replace(':orgSlug', org.slug))
+      await expect(page.locator('main :is(h1, h2), [data-composer-mode]').filter({ visible: true }).first(), name).toBeVisible({ timeout: 90_000 })
+      await hasLoaded(page)
+      say('moves', await moved())
+      for (const [how, ask] of AT_A_DESK) say(how, await ask(page))
+      for (const colorScheme of ['dark', 'light'] as const) {
+        await page.emulateMedia({ colorScheme })
+        await page.waitForFunction((isDark) => document.documentElement.classList.contains('dark') === isDark, colorScheme === 'dark')
+        say(`too pale, ${colorScheme}`, await palePartsOf(page, { stops: 25, chosen: true }))
+      }
+      for (const width of WIDTHS) {
+        await page.setViewportSize({ width, height: 900 })
+        say(`at ${width}`, await sideways(page))
+      }
+      for (const size of ZOOMED) {
+        await page.setViewportSize(size)
+        const how = `at ${size.width} x ${size.height}`
+        say(how, [...(await sideways(page)), ...(await lostInLowWindow(page)), ...(await littleRoom(page, ROOM, '#main :is(h1, h2):not([role="alert"] *)'))])
+      }
+      await setLetters(page, 32)
+      for (const size of [{ width: 1280, height: 900 }, PHONE]) {
+        await page.setViewportSize(size)
+        const how = `with letters of twice the size at ${size.width}`
+        // an example in a field may end before its end, and an address has no place to break
+        const cut = (await layoutProblems(page, CUT_WITH_LARGE_LETTERS)).filter(({ kind, text }) => kind !== 'cut hint' && !(kind === 'broken word' && text.includes('@')))
+        say(how, [...(await sideways(page)), ...cut.map(({ kind, text, where }) => `${kind}: ${text} (${where})`), ...(await lostInLowWindow(page))])
+      }
+      await setLetters(page, 16)
+    }
+    expect(wrong).toEqual([])
   })
 }

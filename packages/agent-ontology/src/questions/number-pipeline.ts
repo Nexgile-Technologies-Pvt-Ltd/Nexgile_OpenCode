@@ -7,7 +7,7 @@ import type { NumberRows } from './number.ts'
 import { writePipeline, type WrittenPipeline } from './pipeline.ts'
 import { NotWritten, type AskedRows, type Asking } from './write.ts'
 
-export interface NumberPipeline extends Pick<WrittenPipeline, 'collection' | 'stages' | 'first' | 'others' | 'names'> {
+export interface NumberPipeline extends Pick<WrittenPipeline, 'collection' | 'stages' | 'first' | 'others' | 'names' | 'counted'> {
   /** Out of what the database gave: one row, or none. Null: there is no number, as when something is divided by zero. */
   value(rows: ReadonlyArray<ReadonlyArray<string | null>>): Exact | null
 }

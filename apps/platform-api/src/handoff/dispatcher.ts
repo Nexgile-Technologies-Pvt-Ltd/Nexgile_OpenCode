@@ -55,6 +55,7 @@ import { runContracts } from './contracts.ts'
 import { runMeetings } from './meetings.ts'
 import { forWorkspace, modelsForRound } from './models.ts'
 import { runProjectDocuments } from './project-documents.ts'
+import { TWO_WAYS_FLAG } from '../specs/two-ways.ts'
 import { forgetRunnerWorkspace, runnerWorkspaceId } from '../specs/agent-jobs/runner-workspace.ts'
 import { isArchived } from '../specs/authz.ts'
 import { buildBrief } from '../specs/work-items/brief.ts'
@@ -171,7 +172,7 @@ async function buildRequest(env: HandoffEnv, tx: OrgTx, run: RunRow, repository:
   const requestedBy = await requesterName()
   const org = await tx.named('handoff.org_slug')<{ slug: string }>`select slug from organizations where id = ${tx.orgId}`
   const waitsFor = story ? deps.waitsFor.filter((d) => !items.some((row) => row.id === d.id)) : deps.waitsFor
-  const brief = await buildBrief(tx, { item: json, spec, criteria, waitsFor, ...(story ? { story } : { subItems }) }, run.requestedBy, { logger: env.logger, words: { flagEnabled: env.flagEnabled, now: env.now } })
+  const brief = await buildBrief(tx, { item: json, spec, criteria, waitsFor, ...(story ? { story } : { subItems }) }, run.requestedBy, { logger: env.logger, words: { flagEnabled: env.flagEnabled, now: env.now }, twoWays: env.flagEnabled(TWO_WAYS_FLAG, { orgId: tx.orgId, ...(run.requestedBy ? { userId: run.requestedBy } : {}) }) })
   const acceptance = asked.lines.map((line) => line.text)
   const baseBranch = run.baseBranch ?? repository.defaultBranch
   const inBranch = spec ? await specInBranch(tx, run, spec.id, baseBranch) : 'none'

@@ -3,7 +3,8 @@ import { AudioLines, Clock, Cloud, CloudAlert, Ellipsis, FileText, Folder, Folde
 import { isKnowledgeImageType, isKnowledgeRecordingType, KNOWLEDGE_TRANSCRIPT_CONTENT_TYPES, type KnowledgeFileNeed, type KnowledgeTreeItem } from '@nexgile/platform-client'
 import type { TreeLook } from '../contents/TreeRows'
 import { serverNow } from '../../server-clock'
-import { connectedSources, connectionKey, phaseOf, phaseWords, type SourcePhase } from './sources-model'
+import { RESTS } from './model'
+import { connectedSources, connectionKey, isLetGo, phaseOf, phaseWords, type SourcePhase } from './sources-model'
 import { ONLY_YOU, type KnowledgeNode, type KnowledgeRow, type TreeSource } from './tree-model'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
@@ -42,6 +43,7 @@ export function sourceSaid(t: Translate, from: TreeSource, now = serverNow()): {
   if (from.isShared) return { words: t('specs.knowledge.tree.shared'), waits: false }
   const [source] = connectedSources([from.source])
   if (!source) return { words: '', waits: false }
+  if (from.rests && !isLetGo(source)) return { words: t(RESTS.key), waits: false }
   const phase = phaseOf(source, now)
   return { words: t(connectionKey(source) ?? phaseWords(phase).key), waits: WAITING.has(phase) }
 }

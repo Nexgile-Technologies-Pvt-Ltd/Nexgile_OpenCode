@@ -56,7 +56,7 @@ const LEADS_OUT: Record<string, LeadsOut> = {
 }
 /** They have a column whose name sounds like a key, and stay as they are. */
 const STAY: Record<string, string> = {
-  'something that the area knows, which a copy is made for. It leads nowhere': 'area_settings class_prints event_messages files guard_maps hidden_values knowledge_document_records knowledge_facts observations organization_rules person_request_finds person_requests record_lists run_files run_questions studio_trust',
+  'something that the area knows, which a copy is made for. It leads nowhere': 'area_settings class_prints event_messages files guard_maps hidden_values knowledge_document_records knowledge_facts observations organization_rules person_request_finds person_requests record_lists run_files run_questions said_no_marks studio_trust',
   'the number of a secret of `event_secrets`, or the name of one of `secrets`': 'event_arrivals triggers connections',
   'a visitor of a page of the first one, whose cookie is for its address only': 'public_visitors',
   'ends with the sign-ins and the work in chats, as after a restore': 'channel_events channel_messages channel_offers',

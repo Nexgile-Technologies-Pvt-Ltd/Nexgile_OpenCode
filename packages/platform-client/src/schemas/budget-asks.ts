@@ -148,7 +148,7 @@ const RULE = '/api/v1/orgs/:orgId/budgets/rule'
 
 export const BUDGET_ASK_ROUTES = {
   'budgets.asks': defineRoute({ ...read, id: 'budgets.asks', path: '/api/v1/orgs/:orgId/budgets/mine/asks', response: OwnAsks }),
-  'budgets.ask': defineRoute({ ...person, id: 'budgets.ask', method: 'POST', path: REQUESTS, params: Org, body: AskForMoreBody, response: z.strictObject({ ask: BudgetAsk }) }),
+  'budgets.ask': defineRoute({ ...person, id: 'budgets.ask', method: 'POST', path: REQUESTS, params: Org, body: AskForMoreBody, response: z.strictObject({ ask: BudgetAsk }), idempotency: 'supported' }),
   'budgets.ask.back': defineRoute({ ...person, id: 'budgets.ask.back', method: 'DELETE', path: `${REQUESTS}/:requestId`, params: One, response: z.undefined(), status: 204 }),
   'budgets.requests': defineRoute({
     ...read,
@@ -166,6 +166,7 @@ export const BUDGET_ASK_ROUTES = {
     body: AnswerAskBody,
     /** `stillEnded`: after a yes, whose other budget is at its end for this person, so that they cannot go on yet. */
     response: z.strictObject({ request: BudgetAskToAnswer, stillEnded: BudgetAskScope.nullable() }),
+    idempotency: 'supported',
   }),
   'budgets.rule': defineRoute({ ...read, id: 'budgets.rule', path: RULE, response: BudgetRule }),
   'budgets.rule.set': defineRoute({ ...person, id: 'budgets.rule.set', method: 'PUT', path: RULE, params: Org, body: z.strictObject({ on: z.boolean(), amountUsd: More.optional() }), response: BudgetRule }),

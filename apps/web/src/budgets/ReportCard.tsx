@@ -40,7 +40,7 @@ export function ReportCard({ orgId, timeZone, isPersonal }: { orgId: string; tim
   const [snapshot, list] = usePagedList<BudgetReportLine, BudgetReport>(
     `budget-report:${orgId}:${by}:${month}:${q}`,
     cursor => platform.call('budgets.report', { params: { orgId }, query: { by, ...(month ? { month } : {}), ...(q ? { q } : {}), ...(cursor ? { cursor } : {}) } }),
-    { keyOf: line => line.key, quiet: true },
+    { keyOf: line => line.key, counts: true, quiet: true },
   )
   const head = useSaidBeside(snapshot)
   const file = useReportFile(orgId)

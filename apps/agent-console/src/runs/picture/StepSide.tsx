@@ -131,7 +131,7 @@ function OneTime({ area, run, one, holdsOthers, innerRun, events, index, below, 
       {problem && (
         <Part title={t('picture.failed.why')}>
           <p className="text-label break-words text-destructive">{whyWords(words, problem)}</p>
-          {problem.message !== '' && problem.message !== whyWords(words, problem) && <p className="mt-1 text-label break-words text-secondary">{visible(shortened(problem.message))}</p>}
+          {problem.message !== '' && problem.message !== whyWords(words, problem) && <p className="mt-1 text-label break-words text-secondary">{visible(shortened(words.saidOf(problem)))}</p>}
         </Part>
       )}
       {tries > 1 && (

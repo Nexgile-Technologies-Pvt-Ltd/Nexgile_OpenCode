@@ -26,7 +26,7 @@ import {
 } from '@nexgile/platform-client'
 import type { Who } from '../../authz/own-roles.ts'
 import { ApiError } from '../../http/errors.ts'
-import { allowedSpecsActions, findLiveProject, mayChooseFromConnections, privateAreaIn, worksInSpecs } from '../../specs/authz.ts'
+import { allowedSpecsActions, findLiveProject, mayChooseFromConnections, privateAreaIn, refuseReadOnly, worksInSpecs } from '../../specs/authz.ts'
 import { knowledgeActionsAt } from '../authz.ts'
 import { ConnectionProblem } from '../connections/kinds.ts'
 import type { ConnectionCaller, ConnectionDeps } from '../connections/service.ts'
@@ -269,6 +269,8 @@ export async function changeMeetingChoice(tx: OrgTx, deps: ConnectionDeps, asked
     outsideAgreedAt: body.outsideKnow === undefined ? choice.outsideAgreedAt : body.outsideKnow ? (choice.outsideAgreedAt ?? new Date(deps.now())) : null,
   }
   if (next.isPrivate !== choice.isPrivate) requireMay(may, next.isPrivate)
+  // in a project that can only be read, what was agreed can be taken back, and nothing is agreed any more (RPL-9)
+  if (next.outsideAgreedAt !== null && choice.outsideAgreedAt === null) await refuseReadOnly(tx, projectId)
   if (next.isPrivate !== choice.isPrivate || next.outsideAgreedAt !== choice.outsideAgreedAt) {
     requireOn(deps, caller.orgId, kind)
     await changeChoice(tx, choice.id, next)

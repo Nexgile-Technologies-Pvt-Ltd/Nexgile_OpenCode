@@ -2,9 +2,10 @@
  * "How many repairs did the workshop open?" counted every job, because nobody had written down that a job can be an inspection too, and "What did we charge for transport?" added francs to euros
  * (#2519). Which columns a query did not look at, the map says. What stands there, only the sources say. They are asked like by any other question, with the rights of whoever asks.
  */
-import { asItStandsIn, checkQuestion, codesChosen, explainsCodes, type FlagColumn, flagsUnsaid, inPlaceOfNames, type InPlaceOf, isFormOf, type KindColumn, kindsBehind, kindsCounted, kindsIn, type LedElsewhere, ledElsewhere, numberOfRows, type OtherDay, otherDayIn, type TwoDays, twoDaysIn, valueSaid, wordsApart, wordsLeft, wordsOf } from '@nexgile/agent-spec/asked'
+import { asItStandsIn, type CentsLimit, centsLimits, checkQuestion, codesChosen, explainsCodes, type FlagColumn, flagsUnsaid, inPlaceOfNames, type InPlaceOf, isFormOf, type KindColumn, kindsBehind, kindsCounted, kindsIn, type LedElsewhere, ledElsewhere, nearerGroup, numberOfRows, type OtherDay, otherDayIn, speaksOfCents, type TwoDays, twoDaysIn, valueSaid, wordsApart, wordsLeft, wordsOf } from '@nexgile/agent-spec/asked'
 import { closedInPlace, codeChosen, ofItsKind } from '@nexgile/shared/databases/answer-notes'
 import { judgedIn } from '@nexgile/shared/databases/asked-in'
+import { GivenNumbers, plainDigits } from '@nexgile/shared/databases/given-numbers'
 import { memberNow } from '../../authz/own-roles.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
 import type { AcrossAnswer } from '../across/ask.ts'
@@ -31,8 +32,6 @@ const ASKING = new Set((
 export interface StandsThere {
   /** What the amounts are in that are added up as they stand, for a model. */
   currencies: string[]
-  /** The same of quantities: in what they are counted. */
-  units: string[]
   /** Kinds that the question names and the query does not. `says` is for whoever reads the answer. */
   named: Array<{ says: string; tell: string }>
   /** Kinds of which none is a word of the question: it may mean one of them in another language. */
@@ -53,6 +52,10 @@ export interface StandsThere {
   led: LedElsewhere | null
   /** "Best" and "large" in the question, of which neither the query, nor what the map says of its tables and numbers, nor a word of the company says what it means. */
   judged: string | null
+  /** Limits of the question that the query holds against an amount in cents as they are: 10,000 euros, and it counts from 100 on. */
+  inCents: CentsLimit[]
+  /** The same limits where somebody has turned them into cents, as they are in the currency itself. */
+  turned: string[]
   /** Columns with yes or no by which the query chooses, and of which the question says no word. */
   flags: FlagColumn[]
 }
@@ -72,10 +75,24 @@ export const hasWords = (text: string, words: string): boolean => {
   const own = wordsOf(words)
   return own.length > 0 && own.every((one) => all.some((other) => other === one || isFormOf(other, one)))
 }
+/** "The three best product groups of each region with their turnover": the question names the amount that the query takes, so it says itself by what. "Our best customers" names no amount. */
+const saysByWhat = (asking: string, title: string, { unit, also }: CountingEntry['content']): boolean => typeof unit === 'string' && [title, ...((also as string[] | undefined) ?? [])].some((name) => {
+  const long = wordsOf(name).filter((word) => word.length > 3)
+  return hasWords(asking, long.length > 0 ? long.join(' ') : name)
+})
 /** What the words of the company say that the question has: "Grands comptes" is no word of the column "Key account", and somebody can have written down that it means it. */
 const meantBy = (asking: string, words: readonly CountingEntry[]): string[] =>
   words.filter(({ title, content }) => [title, ...((content.also as string[] | undefined) ?? [])].some((name) => hasWords(asking, name))).map(({ content }) => JSON.stringify(content))
 
+/** Where the question gives both, such as "from 100 to 10,000 euros", nobody knows which of them it is. */
+function limitsIn(asking: string, all: readonly CentsLimit[]): Pick<StandsThere, 'inCents' | 'turned'> {
+  const given = new GivenNumbers().text(plainDigits(asking))
+  const isAsItIs = speaksOfCents(asking)
+  return {
+    inCents: isAsItIs ? [] : all.filter(({ cents }) => given.gave(cents) && !given.gave(cents / 100)),
+    turned: all.filter(({ cents }) => given.gave(cents / 100)).map(({ cents }) => (cents / 100).toFixed(2)),
+  }
+}
 /** `asking`: what the person wrote. `ask` puts one small question. */
 export async function whatStandsThere(env: DataEnv, { orgId, userId, mapAt }: AskingMap, { query, asking, numbers, notes, seen }: { query: string; asking: string; /** The ids of the numbers of the company that it uses. */ numbers: readonly string[]; /** What the answer says already. That some amounts are added up as they stand is in it only when they are in several currencies. */ notes: readonly string[]; seen: SeenThere }, ask: (query: string) => Promise<{ answer: AcrossAnswer | null }>): Promise<StandsThere> {
   const found = await env.db.withOrg(orgId, async (tx) => {
@@ -84,9 +101,10 @@ export async function whatStandsThere(env: DataEnv, { orgId, userId, mapAt }: As
     const { askable, counting } = await openMap(tx, { userId, standing, isPerson: false }, env.now(), mapAt)
     const today = new Date(env.now()).toISOString().slice(0, 10)
     const ofNumbers = counting.filter(({ kind, id }) => kind === 'number' && numbers.includes(id)).map(({ content }) => JSON.stringify(content))
-    const unsaid = (notWritten(asking, query, ofNumbers, today) ?? restAsked(asking, query, ofNumbers))?.said ?? null
     const checked = checkQuestion(query, askable, { today, limit: 1, overLines: 1 })
     if (!checked.ok) return null
+    const limits = limitsIn(asking, centsLimits(checked.question, askable))
+    const unsaid = (notWritten(asking, query, [...ofNumbers, ...limits.turned], today) ?? restAsked(asking, query, ofNumbers))?.said ?? null
     const left = wordsLeft(asking, query, checked.question, askable)
     const apart = wordsApart(asking, query, checked.question, askable)
     const [judges, yes] = [judgedIn(asking), flagsUnsaid(asking, query, checked.question, askable)]
@@ -94,11 +112,11 @@ export async function whatStandsThere(env: DataEnv, { orgId, userId, mapAt }: As
     const flags = yes.filter(({ column, title }) => !meant.some((text) => hasWords(text, column.replaceAll('_', ' ')) || hasWords(text, title)))
     const ids = new Set([...checked.question.tables, ...(checked.question.chosen ?? []).flatMap(({ tables }) => tables)].map(({ id }) => id))
     const told = judges === null ? [] : [query, ...counting.filter(({ kind, id }) => (kind === 'number' ? numbers.includes(id) : (kind === 'object' || kind === 'thing') && ids.has(id))).map(({ content }) => JSON.stringify(content)), ...meant]
-    const judged = judges === null || told.some((text) => hasWords(text, judges)) ? null : judges
+    const judged = judges === null || told.some((text) => hasWords(text, judges)) || counting.some(({ kind, id, title, content }) => kind === 'number' && numbers.includes(id) && saysByWhat(asking, title, content)) ? null : judges
     const open = left.filter((word) => word.length > 3 && !ASKING.has(word))
-    return { guessed: codesChosen(asking, query, checked.question, askable), counted: kindsCounted(asking, query, checked.question, askable), behind: open.length === 0 ? [] : kindsBehind(open, query, checked.question, askable), unsaid, own: numbers.length > 0 ? null : numberOfRows(query, askable), led: ledElsewhere(query, checked.question, askable), judged, flags, inPlace: inPlaceOfNames(asking, checked.question, askable), day: otherDayIn(left, query, checked.question, askable), twoDays: twoDaysIn(query, checked.question, askable), amounts: asItStandsIn(query, checked.question, askable).filter(({ note }) => notes.includes(note)), left, apart, kinds: left.length + apart.length === 0 ? [] : kindsIn(query, checked.question, askable) }
+    return { limits, guessed: codesChosen(asking, query, checked.question, askable), counted: kindsCounted(asking, query, checked.question, askable), behind: open.length === 0 ? [] : kindsBehind(open, query, checked.question, askable), unsaid, own: numbers.length > 0 ? null : numberOfRows(query, askable), led: ledElsewhere(query, checked.question, askable), judged, flags, inPlace: inPlaceOfNames(asking, checked.question, askable), day: otherDayIn(left, query, checked.question, askable), twoDays: twoDaysIn(query, checked.question, askable), amounts: asItStandsIn(query, checked.question, askable).filter(({ note }) => notes.includes(note)), left, apart, kinds: left.length + apart.length === 0 ? [] : kindsIn(query, checked.question, askable) }
   }, { name: 'map_ask.what_stands_there' })
-  const all: StandsThere = { currencies: [], units: [], named: [], open: [], codes: [], guessed: found?.guessed.map(({ title, of, values }) => codeChosen(title, of, values)) ?? [], unsaid: found?.unsaid ?? null, own: found?.own ?? null, led: found?.led ?? null, judged: found?.judged ?? null, flags: found?.flags ?? [], day: found?.day ? tellDay(found.day) : found?.twoDays ? tellTwoDays(found.twoDays) : null, inPlace: found?.inPlace ? { tell: tellInPlace(found.inPlace), says: closedInPlace(found.inPlace.closed, found.inPlace.by) } : null }
+  const all: StandsThere = { inCents: found?.limits.inCents ?? [], turned: found?.limits.turned ?? [], currencies: [], named: [], open: [], codes: [], guessed: found?.guessed.map(({ title, of, values }) => codeChosen(title, of, values)) ?? [], unsaid: found?.unsaid ?? null, own: found?.own ?? null, led: found?.led ?? null, judged: found?.judged ?? null, flags: found?.flags ?? [], day: found?.day ? tellDay(found.day) : found?.twoDays ? tellTwoDays(found.twoDays) : null, inPlace: found?.inPlace ? { tell: tellInPlace(found.inPlace), says: closedInPlace(found.inPlace.closed, found.inPlace.by) } : null }
   if (found === null) return all
 
   const valuesOf = async ({ table, column }: { table: string; column: string }): Promise<readonly string[] | null> => {
@@ -117,8 +135,8 @@ export async function whatStandsThere(env: DataEnv, { orgId, userId, mapAt }: As
     Promise.all(found.amounts.map(async (one) => ({ ...one, values: one.saidIn && await valuesOf(one.saidIn) }))),
     Promise.all([...near.filter(({ known }) => known !== null), ...toAsk].map(async (kind) => ({ kind, values: kind.known ?? (await valuesOf(kind))?.map((value) => ({ value, word: value })) ?? [] }))),
   ])
-  for (const { says, saidIn, values } of ofAmounts) {
-    if (values !== null) all[says === 'unit' ? 'units' : 'currencies'].push(`${saidIn!.column} of ${saidIn!.table} has ${values.slice(0, MOST_TOLD).map(text).join(', ')}.`)
+  for (const { saidIn, values } of ofAmounts) {
+    if (values !== null) all.currencies.push(`${saidIn!.column} of ${saidIn!.table} has ${values.slice(0, MOST_TOLD).map(text).join(', ')}.`)
   }
   for (const { kind, values } of ofKinds) {
     const said = valueSaid(asking, [...found.left, ...found.apart, ...(isCounted(kind) ? found.counted.words : [])], values)
@@ -141,3 +159,15 @@ const tellInPlace = ({ by, of, closed, isNames }: InPlaceOf): string => {
   return isNames ? `The question names "${of}", and query groups by "${by}", which several of them have in common. ${why}` : `The question asks by ${inWords(closed.map((one) => `"${one}"`))}, and query groups by "${by}" of "${of}" in place of it. ${why}`
 }
 const inWords = (names: readonly string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}`)
+
+/** What the model hears of a question that needs too many lines, when a nearer table has the same groups. */
+export async function fewerLines(env: DataEnv, { orgId, userId, mapAt }: AskingMap, query: string): Promise<string | null> {
+  const found = await env.db.withOrg(orgId, async (tx) => {
+    const standing = await memberNow(tx, userId)
+    if (!standing) return null
+    const { askable } = await openMap(tx, { userId, standing, isPerson: false }, env.now(), mapAt)
+    const checked = checkQuestion(query, askable, { today: new Date(env.now()).toISOString().slice(0, 10), limit: 1, overLines: 1 })
+    return checked.ok ? nearerGroup(checked.question, askable) : null
+  }, { name: 'map_ask.fewer_lines' })
+  return found && `${found.column} lies further away than another column for the same: JOIN ${found.by} ON ${found.on}, group by a name of ${found.by} in place of ${found.column}, and leave ${found.without} out. That needs far fewer lines. Do so when it means the same for this question.`
+}

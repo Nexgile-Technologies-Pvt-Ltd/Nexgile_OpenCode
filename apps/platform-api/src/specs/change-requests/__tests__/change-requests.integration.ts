@@ -27,6 +27,7 @@ import {
   type SpecPhase,
 } from '@nexgile/platform-client'
 import { guestRows } from '../../../../test/helpers/guests.ts'
+import { switchOff } from '../../../../test/helpers/switched-off.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { anUrgentFix } from '../../../../test/helpers/urgent-fixes.ts'
 import { changeFlag } from '../../../flags/store.ts'
@@ -898,6 +899,30 @@ describe('a person from outside who decides', () => {
     await w.t.admin`update org_guest_grants set ended_at = now() where id in (${grantId}, ${other.grantId})`
     expect((await asGuest(P.guest, `/${sent.id}`)).status).toBe(404)
     expect((await get(sent)).request.verdicts[0]).toMatchObject({ guestDomain: 'client.test', by: { name: expect.any(String) } })
+  })
+
+  test('RPL-9: in a project whose system was switched off nobody decides, neither somebody from outside nor the Owner; opened again it waits for them as before', async () => {
+    const projectId = await aProject()
+    const spec = await aSpec(projectId)
+    await give(spec, P.guest)
+    await give(spec, P.otherGuest, 'commenter')
+    const [theirs, ours] = [await send((await create(projectId, full(spec))).request, { outsideUserId: P.guest.userId }), await send((await create(projectId, full(spec))).request)]
+    const open = await switchOff(w.t.admin, A, projectId)
+    const ask = () => asGuest(P.guest, `/${theirs.id}/decisions`, 'POST', { decision: 'accepted', reason: 'We pay for it', version: theirs.version })
+    // it is still read, and says that there is nothing to press
+    expect(GuestChangeRequestList.parse((await asGuest(P.guest)).body).items).toMatchObject([{ id: theirs.id, state: 'in_review', readOnly: true }])
+    expect(GuestChangeRequest.parse((await asGuest(P.guest, `/${theirs.id}`)).body)).toMatchObject({ state: 'in_review', verdict: null, readOnly: true })
+    expect(await ask()).toMatchObject({ status: 403, body: { error: { code: 'forbidden', details: { reason: 'project_read_only' } } } })
+    // who decides nothing there learns nothing of it, as before
+    expect([GuestChangeRequestList.parse((await asGuest(P.otherGuest)).body).items, (await asGuest(P.otherGuest, `/${theirs.id}`)).status]).toEqual([[], 404])
+    expect((await decide(P.owner, ours, 'accepted')).status).toBe(403)
+    expect([(await get(theirs)).request.state, (await get(ours)).request.state]).toEqual(['in_review', 'in_review'])
+    await open()
+    expect(GuestChangeRequest.parse((await asGuest(P.guest, `/${theirs.id}`)).body)).not.toHaveProperty('readOnly')
+    expect((await ask()).status).toBe(200)
+    // what they decided is still theirs to read when the system is switched off again
+    await switchOff(w.t.admin, A, projectId)
+    expect(GuestChangeRequest.parse((await asGuest(P.guest, `/${theirs.id}`)).body)).toMatchObject({ state: 'decided', verdict: { reason: 'We pay for it' }, readOnly: true })
   })
 
   test('reads what a request of suggestions alone changes, on the documents they were given; without any of those it needs words', async () => {

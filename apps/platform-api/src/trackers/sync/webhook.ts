@@ -19,6 +19,7 @@ import { checkSignature } from '../../modules/git/github/signature.ts'
 import { unpackEncrypted, type DecryptForOrg } from '../../notifications/email-data.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { Counter } from '../../observability/metrics.ts'
+import { ofClosedProject } from '../../specs/authz.ts'
 import { holdsSecret, SECRET_HEADER, workItemOf } from '../azure/webhooks.ts'
 import { noteNews } from '../../automations/ticket-starts/news.ts'
 import { isObject, numberIdOf } from '../jira/fields.ts'
@@ -118,7 +119,7 @@ export async function receiveWebhook(deps: WebhookDeps, message: WebhookMessage)
   const [hook] = await deps.db.system(
     'webhook.route',
     (tx) => tx.named('trackers.hook.find')<{ orgId: string; trackerId: string; kind: string; externalId: string; address: string; key: string; secret: Uint8Array; on: boolean }>`
-      select s.org_id as "orgId", s.tracker_id as "trackerId", p.kind, p.external_id as "externalId", p.address, p.key, s.hook_secret as secret, s.state = 'on' and p.state = 'active' as on
+      select s.org_id as "orgId", s.tracker_id as "trackerId", p.kind, p.external_id as "externalId", p.address, p.key, s.hook_secret as secret, s.state = 'on' and p.state = 'active' and not ${ofClosedProject(tx, tx.fragment`p.org_id`, tx.fragment`p.project_id`)} as on
       from tracker_sync s join tracker_projects p on p.org_id = s.org_id and p.id = s.tracker_id join organizations o on o.id = s.org_id
       where s.hook_id = ${message.hookId} and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null`,
     { name: 'trackers.webhook' },

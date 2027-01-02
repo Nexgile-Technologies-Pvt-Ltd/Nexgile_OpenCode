@@ -4,7 +4,7 @@ import { firstWords } from '@nexgile/agent-runtime/for-tests'
 import { chatAgentOf } from '@nexgile/agent-spec/chats'
 import { lookAlikes, nameOfSign, written } from '@nexgile/agent-spec/signs'
 import { decimalIn, type Fields, insideOf, moneyIn, nameOf, type Row, rowsOf } from '@nexgile/agent-spec/values'
-import { type CardWord, sayOnCard } from './words.ts'
+import { askedOnCard, type CardWord, sayOnCard } from './words.ts'
 
 /** What is more than this, nobody reads in a chat, and nobody shall say yes to what they have not read. The Console has all of it. */
 export const MOST_CARD_ROWS = 20
@@ -21,12 +21,22 @@ const isGroup = (value: unknown): value is Record<string, unknown> => typeof val
 
 /** Writes for one person: in the language of their chat program, and in the time of the area. */
 export class CardWriter {
-  /** `isForTests`: of the area. A card has no page around it, so its title says so. */
-  constructor(readonly language: Language, readonly timeZone: string, private readonly now: Date, private readonly isForTests = false) {}
+  /** `isForTests`: of the area. A card has no page around it, so its title says so. `area`: its name, for somebody who works in several: nothing else on a card says from which one it is. */
+  constructor(readonly language: Language, readonly timeZone: string, private readonly now: Date, private readonly isForTests = false, private readonly area: string | null = null) {}
 
   /** The title of a card, written out. */
   titled(title: string): string {
     return firstWords(this.isForTests, title)
+  }
+
+  /** The area, where it has to be said. */
+  get where(): string | null {
+    return this.area === null ? null : this.say('in_area', { area: this.text(this.area) })
+  }
+
+  /** Who is asked, and where. */
+  asked(view: Parameters<typeof askedOnCard>[1]): string | null {
+    return [askedOnCard(this.language, view), this.where].filter((one) => one !== null).join(BETWEEN) || null
   }
 
   say(word: CardWord, values?: Record<string, string>): string {
@@ -53,8 +63,23 @@ export class CardWriter {
     return new Intl.NumberFormat(LOCALE[this.language]).format(Number(number))
   }
 
+  /** `1.234` as people of this language write it. */
+  decimal(number: string): string {
+    return decimalIn(this.language, number)
+  }
+
+  /** `3 April 2027`, with the month as a word: nobody can take it for 4 March. */
+  longDay(day: string): string {
+    return new Intl.DateTimeFormat(LOCALE[this.language], { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`))
+  }
+
   day(day: string): string {
     return new Intl.DateTimeFormat(LOCALE[this.language], { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`))
+  }
+
+  /** `French` */
+  languageName(code: string): string {
+    return new Intl.DisplayNames(LOCALE[this.language], { type: 'language' }).of(code) ?? code
   }
 
   list(names: readonly string[]): string {

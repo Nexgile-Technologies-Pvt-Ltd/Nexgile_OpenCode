@@ -262,7 +262,7 @@ export const byFunction = action('by-function', {
   keySentAs: 'none',
   check: { read: oneOrder, expect: 'true' },
   limit: { sumOf: ({ input }) => input.amount, max: money('1.00', 'USD'), per: 'month', for: 'agent' },
-  approval: { when: 'never', reason: 'Nobody has to.' },
+  approval: { when: ({ input }) => input.amount.above('0.50'), by: LEAD, deadline: '1m', standIn: HEAD, inParts: { over: 'none', reason: 'Each one stands by itself.' } },
   ...TESTED,
 })
 
@@ -278,7 +278,10 @@ export const byTool = action('by-tool', {
   keySentAs: { header: 'X-Request-Id' },
   check: { read: oneOrder, expect: 'true' },
   limit: { countOf: 'actions', max: 1, per: 'case', for: 'workflow' },
-  approval: { when: ({ input }) => input.amount.is('1.00'), by: LEAD, deadline: '1m', standIn: HEAD },
+  approval: {
+    when: ({ input }) => input.amount.is('1.00'), by: LEAD, deadline: '1m', standIn: HEAD,
+    inParts: { sumOf: 'amount', over: money('10.00', 'USD'), within: '7d', same: ({ run, input }) => [run.caseId, input.amount], name: 'sums' },
+  },
   ...TESTED,
 })
 
@@ -313,7 +316,7 @@ export const helper = agent('helper', {
   knows: [order, mayClose],
   skills: [tidyDesk],
   alwaysRead: [howWeWrite, ourProducts],
-  memory: { about: 'orderId', what: 'How the order is packed.', keep: '90d', propose: { kinds: ['How the order is packed', 'Who takes it at the door'], ask: false, model: 'small' } }, calculate: { seconds: 60, memoryMb: 512 }, sources: { everySentence: true, least: '0.85', below: 'try_again', model: 'small' },
+  memory: { about: 'orderId', what: 'How the order is packed.', keep: '90d', propose: { kinds: ['How the order is packed', 'Who takes it at the door'], ask: false, model: 'small' } }, calculate: { seconds: 60, memoryMb: 512 }, sources: { everySentence: true, whatWasDone: true, least: '0.85', below: 'try_again', model: 'small' },
   workbench: BENCH,
   writeFiles: { kinds: ['docx', 'csv', 'picture'], templates: ({ input, run }) => [{ template: letter, name: `Order ${input.orderId} in ${run.caseId}`, with: { orderId: input.orderId, lines: ['a', 'b'] }, as: 'pdf' }, { template: page, name: `Page ${input.orderId}`, with: { orderId: input.orderId, photo: input.photo }, html: { scripts: true, picturesFrom: ['pictures.example.test'] } }],
     data: ({ input }) => [
@@ -389,7 +392,7 @@ export const everything: WorkflowEntry<typeof ORDER_ID> = workflow(
     safeAgain: 'from_failed_step',
   },
   (w) => {
-    const think = w.agent('think', helper, { orderId: 'a' }, { description: 'First.', after: [], when: 'true', sources: { everySentence: true, least: '1', below: 'say_so', model: 'small' }, retry: { attempts: 2, wait: '1s', errors: 'any_error' }, timeout: '1m', onFailure: 'continue' })
+    const think = w.agent('think', helper, { orderId: 'a' }, { description: 'First.', after: [], when: 'true', sources: { everySentence: true, whatWasDone: true, least: '1', below: 'say_so', model: 'small' }, retry: { attempts: 2, wait: '1s', errors: 'any_error' }, timeout: '1m', onFailure: 'continue' })
     const look = w.read('look', oneOrder, { orderId: 'a' }, { ...THEN, after: [think], retry: { attempts: 2, wait: '1s' }, timeout: '1m', onFailure: 'continue' })
     const judge = w.rule('judge', mayClose, { country: 'DE' }, { ...THEN, after: [look], onFailure: 'continue' })
     const close = w.action('close', closeOrder, { orderId: 'a' }, { ...THEN, after: [judge], retry: { attempts: 2, wait: '1s', errors: 'before_effect' }, timeout: '1m', onFailure: { steps: (f) => f.end('sorry'), then: 'continue' } })

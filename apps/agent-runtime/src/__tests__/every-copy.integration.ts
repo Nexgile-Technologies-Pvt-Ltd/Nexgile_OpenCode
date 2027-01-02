@@ -97,6 +97,7 @@ const CHANGES: Record<SettingOfPages, Array<[key: string | null, value: any]>> =
   usage: [[null, { months: 2, byPerson: false, costCentres: [{ id: '4711', title: 'Service' }], costCentre: '4711' }]],
   work: [[null, { name: 'Acme agents', colour: '#123abc', sign: 'AG', contact: 'it-help@acme.test' }]],
   workingTime: [[null, { week: { mon: '08:00-16:00', sat: '10:00-12:00' }, holidays: 'de-by', closed: ['2027-12-24'] }]],
+  writing: [[null, { days: 'ask' }]],
 }
 
 /** What the second copy cannot say here, whatever it knows of the settings. */

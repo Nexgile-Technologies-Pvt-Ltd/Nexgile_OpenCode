@@ -120,7 +120,7 @@ what is right is tried on the files of that pull request: the report is asked, t
 
 A second message has five jobs with something in their way: a check that runs longer than a shell command may, a logo at an address that the workspace may not reach, a program that wants a
 key that nobody gave, and two changes of the same line. The person has to hear which address and which key is missing, nothing may be made up, and both changes of the line have to be there
-after both merges. `-g 'four jobs'` and `-g 'five jobs'` take one message alone.
+after both merges: between them a person presses **Resolve conflicts** on the card of the second pull request. `-g 'four jobs'` and `-g 'five jobs'` take one message alone.
 
 It needs a key and costs a few cents. The file `…-tools.txt` beside each page has every tool that the model called and what came back: read there where it lost its way.
 

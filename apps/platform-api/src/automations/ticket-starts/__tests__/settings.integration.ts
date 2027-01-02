@@ -5,6 +5,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { TicketStartsDetails, TicketStartsList } from '@nexgile/platform-client'
+import { switchOff } from '../../../../test/helpers/switched-off.ts'
 import type { Answer } from '../../../../test/helpers/two-orgs.ts'
 import { add, choicesOf, closed, connect, drain, server } from '../../../trackers/__tests__/trackers-world.ts'
 import { set } from '../../../trackers/sync/__tests__/sync-world.ts'
@@ -108,6 +109,20 @@ describe('who and what is refused', () => {
     expect(seen.items.map((i) => i.name)).toEqual(['Web shop'])
   })
 
+  test('RPL-9: a project whose system was switched off has no line and is not changed; opened again it is as it was', async () => {
+    const s = await shop({ on: { assigned: true, mentioned: false } })
+    const before = (await read(s.trackerId)).item
+    const turnOn = await switchOff(w.t.admin, A, project)
+    try {
+      expect(await list()).toMatchObject({ total: 0, items: [] })
+      expect((await app.call(P.owner, 'GET', settingsPath(s.trackerId))).status).toBe(404)
+      for (const body of [{ mentioned: true }, { assigned: false }]) expect((await app.call(P.owner, 'PATCH', settingsPath(s.trackerId), { ...body, version: before.version })).status).toBe(404)
+    } finally {
+      await turnOn()
+    }
+    expect((await read(s.trackerId)).item).toEqual(before)
+  })
+
   test('wrong bodies change nothing', async () => {
     const s = await shop()
     const send = (body: unknown) => app.call(P.owner, 'PATCH', settingsPath(s.trackerId), body as never)
@@ -163,6 +178,17 @@ describe('the list', () => {
     expect((await list(P.owner, '?q=clos')).items.map((i) => i.name)).toEqual(['Project E'])
     expect(await list(P.owner, '?q=%25')).toMatchObject({ items: [], total: 0 })
     expect((await app.call(P.owner, 'GET', `${LIST()}?cursor=nonsense`)).status).toBe(400)
+
+    // the project on which the next page rests is gone when it is asked for
+    const [one, two] = first.items
+    const old = Buffer.from(one!.trackerId).toString('base64url')
+    const after = async (cursor: string) => (await list(P.owner, `?limit=2&cursor=${encodeURIComponent(cursor)}`)).items.map((i) => i.name)
+    expect(await after(old)).toEqual(['Project B', 'Project C'])
+    await w.t.admin`delete from tracker_projects where id = ${two!.trackerId}`
+    expect(await after(first.nextCursor!)).toEqual(['Project C', 'Project D'])
+    expect(await after(old)).toEqual(['Project C', 'Project D'])
+    expect((await app.call(P.owner, 'GET', `${LIST()}?cursor=${Buffer.from(`${two!.trackerId}`).toString('base64url')}`)).status).toBe(400)
+    await add(connection, jira[1]!.id)
 
     const made = await app.call(P.owner, 'POST', `/api/v1/orgs/${A}/spec-projects/${project}/automations`, {
       name: 'Build it', trigger: { type: 'work_item_labeled', labels: ['ship it'], startedBy: { roles: ['admin'], people: [P.editor.userId] } }, action: { type: 'cloud_task', prompt: 'Build the item', useTriggerWorkItem: true }, restrictions: { cloudTaskPermissionMode: 'allow-all', mayOpenPullRequests: true },

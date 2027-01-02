@@ -28,7 +28,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, PageQuery, Timestamp } from './common.ts'
+import { Id, NAME_CURSOR_CHARS, PageQuery, Timestamp } from './common.ts'
 
 export const CHAT_PROGRAM_LIMITS = {
   /** Programs of an organisation. */
@@ -154,7 +154,7 @@ export const ChatRoom = z.strictObject({
 export type ChatRoom = z.infer<typeof ChatRoom>
 
 const SearchQuery = PageQuery.extend({ q: z.string().max(200).optional() })
-const counted = <T extends z.ZodType>(item: T) => z.strictObject({ items: z.array(item).max(100), nextCursor: z.string().min(1).max(512).nullable(), /** All that the search finds, on every page. */ total: z.number().int().min(0) })
+const counted = <T extends z.ZodType>(item: T) => z.strictObject({ items: z.array(item).max(100), nextCursor: z.string().min(1).max(NAME_CURSOR_CHARS).nullable(), /** All that the search finds, on every page. */ total: z.number().int().min(0) })
 export const ChatRoomList = counted(ChatRoom)
 export type ChatRoomList = z.infer<typeof ChatRoomList>
 export const ChatRoomDetails = z.strictObject({ item: ChatRoom, repositories: z.array(Repository).max(CHAT_PROGRAM_LIMITS.repositories), people: z.array(Person).max(CHAT_PROGRAM_LIMITS.people) })
@@ -316,21 +316,21 @@ export const CHAT_PROGRAM_ROUTES = {
   'chatPrograms.prepare': defineRoute({ id: 'chatPrograms.prepare', method: 'POST', path: `${PATH}/chat-programs/prepare`, params: Org, body: PrepareChatProgramBody, response: PreparedChatProgram, ...session }),
   // without a session the answer is a redirect too, to the sign-in
   'chatPrograms.installed': defineRoute({ id: 'chatPrograms.installed', method: 'GET', path: CHAT_INSTALLED_PATH, query: InstalledQuery, response: { kind: 'redirect' }, status: 303, auth: 'session', scope: 'user' }),
-  'chatPrograms.update': defineRoute({ id: 'chatPrograms.update', method: 'PATCH', path: `${PATH}/chat-programs/:programId`, params: One, body: UpdateChatProgramBody, response: z.strictObject({ item: ChatProgram }), ...session }),
+  'chatPrograms.update': defineRoute({ id: 'chatPrograms.update', method: 'PATCH', path: `${PATH}/chat-programs/:programId`, params: One, body: UpdateChatProgramBody, response: z.strictObject({ item: ChatProgram }), ...session, idempotency: 'supported' }),
   'chatPrograms.check': defineRoute({ id: 'chatPrograms.check', method: 'POST', path: `${PATH}/chat-programs/:programId/check`, params: One, response: z.strictObject({ item: ChatProgram }), ...session }),
   'chatPrograms.problems': defineRoute({ id: 'chatPrograms.problems', method: 'GET', path: `${PATH}/chat-programs/:programId/problems`, params: One, response: z.strictObject({ items: z.array(ChatProblem).max(CHAT_PROGRAM_LIMITS.problems) }), ...session }),
   'chatPrograms.remove': defineRoute({ id: 'chatPrograms.remove', method: 'DELETE', path: `${PATH}/chat-programs/:programId`, params: One, response: Nothing, ...session }),
   'chatPrograms.rooms': defineRoute({ id: 'chatPrograms.rooms', method: 'GET', path: `${PATH}/chat-rooms`, params: Org, query: SearchQuery, response: ChatRoomList, ...session }),
   'chatPrograms.readRoom': defineRoute({ id: 'chatPrograms.readRoom', method: 'GET', path: `${PATH}/chat-rooms/:roomId`, params: Room, response: ChatRoomDetails, ...session }),
-  'chatPrograms.updateRoom': defineRoute({ id: 'chatPrograms.updateRoom', method: 'PATCH', path: `${PATH}/chat-rooms/:roomId`, params: Room, body: UpdateChatRoomBody, response: z.strictObject({ item: ChatRoom }), ...session }),
+  'chatPrograms.updateRoom': defineRoute({ id: 'chatPrograms.updateRoom', method: 'PATCH', path: `${PATH}/chat-rooms/:roomId`, params: Room, body: UpdateChatRoomBody, response: z.strictObject({ item: ChatRoom }), ...session, idempotency: 'supported' }),
   'chatPrograms.people': defineRoute({ id: 'chatPrograms.people', method: 'GET', path: `${PATH}/chat-people`, params: Org, query: SearchQuery, response: ChatPeopleList, ...session }),
   'chatPrograms.unlink': defineRoute({ id: 'chatPrograms.unlink', method: 'DELETE', path: `${PATH}/chat-accounts/:accountId/link`, params: z.strictObject({ orgId: Id, accountId: Id }), response: Nothing, ...session }),
   'chatPrograms.lookAtLink': defineRoute({ id: 'chatPrograms.lookAtLink', method: 'POST', path: `${PATH}/chat-links/look`, params: Org, body: Token, response: ChatLink, ...session }),
-  'chatPrograms.claimLink': defineRoute({ id: 'chatPrograms.claimLink', method: 'POST', path: `${PATH}/chat-links/claim`, params: Org, body: Token, response: ChatLinkCode, ...session }),
+  'chatPrograms.claimLink': defineRoute({ id: 'chatPrograms.claimLink', method: 'POST', path: `${PATH}/chat-links/claim`, params: Org, body: Token, response: ChatLinkCode, ...session, idempotency: 'supported' }),
   'chatPrograms.homes': defineRoute({ id: 'chatPrograms.homes', method: 'GET', path: `${PATH}/chat-workstreams`, params: Org, response: ChatHomeList, ...session }),
   'chatPrograms.workstreams': defineRoute({ id: 'chatPrograms.workstreams', method: 'GET', path: `${PATH}/chat-workstreams/of/:workspaceId`, params: z.strictObject({ orgId: Id, workspaceId: Id }), response: ChatWorkstreams, ...session }),
-  'chatPrograms.connectHome': defineRoute({ id: 'chatPrograms.connectHome', method: 'POST', path: `${PATH}/chat-workstreams`, params: Org, body: ConnectChatHomeBody, response: z.strictObject({ item: ChatHome }), ...session }),
-  'chatPrograms.updateHome': defineRoute({ id: 'chatPrograms.updateHome', method: 'PATCH', path: `${PATH}/chat-workstreams/:homeId`, params: Home, body: UpdateChatHomeBody, response: z.strictObject({ item: ChatHome }), ...session }),
+  'chatPrograms.connectHome': defineRoute({ id: 'chatPrograms.connectHome', method: 'POST', path: `${PATH}/chat-workstreams`, params: Org, body: ConnectChatHomeBody, response: z.strictObject({ item: ChatHome }), ...session, idempotency: 'supported' }),
+  'chatPrograms.updateHome': defineRoute({ id: 'chatPrograms.updateHome', method: 'PATCH', path: `${PATH}/chat-workstreams/:homeId`, params: Home, body: UpdateChatHomeBody, response: z.strictObject({ item: ChatHome }), ...session, idempotency: 'supported' }),
   'chatPrograms.removeHome': defineRoute({ id: 'chatPrograms.removeHome', method: 'DELETE', path: `${PATH}/chat-workstreams/:homeId`, params: Home, response: Nothing, ...session }),
   'chatPrograms.hear': defineRoute({
     id: 'chatPrograms.hear', method: 'POST', path: '/api/v1/webhooks/chat/:programId', params: z.strictObject({ programId: Id }), response: { kind: 'stream', contentTypes: ['text/plain', 'application/json'] },

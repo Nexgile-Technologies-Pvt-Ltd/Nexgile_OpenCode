@@ -8,7 +8,6 @@ import { expect, test } from './support/fixtures.ts'
 import { englishLeft, said } from './support/languages.ts'
 import { budgetCounts } from './support/perf.ts'
 import { stack } from './support/stack.ts'
-import { steady } from './support/waits.ts'
 
 test.beforeAll(async ({ request }) => {
   const client = await request.get(`${stack.web}/@vite/client`)
@@ -23,8 +22,20 @@ const open = async (page: Page, query = 'sample=20000'): Promise<void> => {
 }
 const picture = (page: Page): Locator => page.locator('[data-map-picture]')
 const stops = (page: Page): Locator => page.locator('[data-stop]')
+/** It is where it was for 200 ms and for three pictures: a slow browser takes longer than that for the next one while it still flies. */
 const rests = async (page: Page): Promise<void> => {
-  await steady(() => stops(page).first().evaluate((one) => one.parentElement?.style.transform), 200, { what: 'the picture' })
+  await page.evaluate(() => new Promise<void>((done) => {
+    const where = (): string | undefined => document.querySelector<HTMLElement>('[data-stop]')?.parentElement?.style.transform
+    let [last, same, since] = [where(), 0, performance.now()]
+    const look = (): void => {
+      const now = where()
+      if (now === last) same++
+      else [last, same, since] = [now, 0, performance.now()]
+      if (same >= 3 && performance.now() - since >= 200) done()
+      else requestAnimationFrame(look)
+    }
+    requestAnimationFrame(look)
+  }))
 }
 const press = async (page: Page, one: Locator): Promise<void> => {
   const { x, y, width, height } = (await one.boundingBox())!
@@ -95,6 +106,8 @@ test('with the keyboard alone into an area and out again: the focus is never los
   const focused = (): Promise<string | null> => page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.stop ?? null)
   await stops(page).first().focus()
   const first = await focused()
+  // a button is about as large as it looks, and not as large as a group is in the picture and made small: WebKit then needed 7 seconds for the line around it
+  expect(await stops(page).first().evaluate((one) => (one as HTMLElement).offsetWidth)).toBeLessThan(2_000)
   await page.keyboard.press('ArrowRight')
   expect(await focused()).not.toBe(first)
   expect(await focused()).toMatch(/^group\//)

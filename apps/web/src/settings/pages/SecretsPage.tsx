@@ -330,7 +330,7 @@ function SecretUsage({ workspace, orgSlug, usesAi }: { workspace: boolean; orgSl
         <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 text-label-sm">
           <p className="flex min-w-0 flex-1 basis-96 items-start gap-2 leading-5 text-secondary">
             <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent" />
-            {t('web.settings.secrets.providerHelp')}
+            <span className="min-w-0">{t('web.settings.secrets.providerHelp')}</span>
           </p>
           {!workspace && (
             <SecondaryButton className="min-h-9 gap-2 max-sm:w-full" onClick={() => navigateShell(aiPath)}>

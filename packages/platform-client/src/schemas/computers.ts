@@ -128,6 +128,7 @@ export const COMPUTER_ROUTES = {
   'computers.rules': defineRoute({ id: 'computers.rules', method: 'GET', path: '/api/v1/orgs/:orgId/computer-rules', params: OrgParams, response: ComputerRulesResponse, ...RULES }),
   'computers.saveRules': defineRoute({
     id: 'computers.saveRules', method: 'PUT', path: '/api/v1/orgs/:orgId/computer-rules', params: OrgParams, body: SaveComputerRulesRequest, response: ComputerRulesResponse, ...RULES,
+    idempotency: 'supported',
   }),
 } as const
 

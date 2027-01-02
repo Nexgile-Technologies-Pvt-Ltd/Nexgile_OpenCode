@@ -17,6 +17,7 @@
  * SGN-6: and which of its requirements are those of another project, in which version (`sharedRequirements`).
  * SCP-14: and which goals its requirements serve, or which requirements serve the goals it has (`goals`).
  * DPH-6: and how complete they are, with the cases without an answer (`cases`).
+ * #2547: and which days and amounts can be read in two ways (`twoWays`).
  * IMP-11: and, before the text, that the feature is retired or will be (`retirement`).
  *
  * IMP-4: and, of an API contract, who calls its routes (`apiCallers`), as the view Callers shows it to this person.
@@ -60,6 +61,8 @@ import { SCOPE_FLAG } from '../../specs/scope/flag.ts'
 import { notNowNote, notNowText } from '../../specs/scope/not-now.ts'
 import { coverageOn, withoutSourceNote, withoutSourceText } from '../../specs/source-coverage.ts'
 import { pendingSuggestionsNote, pendingSuggestionsText } from '../../specs/suggestions-note.ts'
+import { projectWritingStandard } from '../../specs/templates.ts'
+import { TWO_WAYS_FLAG, twoWaysNote, twoWaysText } from '../../specs/two-ways.ts'
 import { VARIANTS_FLAG } from '../../specs/variants/flag.ts'
 import { projectVariants } from '../../specs/variants/store.ts'
 import { McpToolFailure } from '../errors.ts'
@@ -216,7 +219,7 @@ export const readSpecDocumentTool = defineSpecsTool('read_spec_document', async 
     }
     throw err
   })
-  const { doc, variant, pending, retirement, states, certainty, changed, today, without, notNow, frames, values, shared, goals, cases } = await inOrg(deps, ctx, found.org, 'read_spec_document', async (tx) => {
+  const { doc, variant, pending, retirement, states, certainty, changed, today, without, notNow, frames, values, shared, goals, cases, twoWays } = await inOrg(deps, ctx, found.org, 'read_spec_document', async (tx) => {
     await authorizeAction(deps, tx, ctx.actor, 'document.read', { projectId: found.hit.projectId, documentId: found.hit.id })
     const row = await getDocument(tx, found.hit.id)
     const on = (flag: Parameters<typeof deps.app.flags.isEnabled>[0]) => row !== null && !input.offset && deps.app.flags.isEnabled(flag, { orgId: found.org.id, userId: ctx.principal.userId })
@@ -224,9 +227,11 @@ export const readSpecDocumentTool = defineSpecsTool('read_spec_document', async 
     const relied = on(RULE_CERTAINTY_FLAG)
     // TRC-2: with the person's own rights on each file, as search_knowledge has it: no token of an agent names knowledge files
     const changed = row && !input.offset ? await changedSourcesNote(tx, { userId: ctx.principal.userId }, { id: row.id, projectId: found.hit.projectId }) : null
+    const variant = row && (await forVariant(deps, ctx, tx, input, { ...row, projectId: found.hit.projectId }))
     return {
       doc: row,
-      variant: row && (await forVariant(deps, ctx, tx, input, { ...row, projectId: found.hit.projectId })),
+      variant,
+      twoWays: row && variant && on(TWO_WAYS_FLAG) ? twoWaysNote({ kind: row.kind, markdown: variant.markdown }, (await projectWritingStandard(tx, found.hit.projectId)).language) : null,
       pending: row && !input.offset ? await pendingSuggestionsNote(tx, row.id, input.suggestions === true) : null,
       retirement: row?.kind === 'feature' && !input.offset ? ((await retirementNotes(tx, [row.id])).get(row.id) ?? null) : null,
       states: row && on(FEATURE_RULES_FLAG) ? await ruleStatesNote(tx, { id: row.id, kind: row.kind, specId: row.specId }, at, { certainty: relied }) : null,
@@ -245,7 +250,7 @@ export const readSpecDocumentTool = defineSpecsTool('read_spec_document', async 
   if (!doc || !variant) throw new McpToolFailure('not_found', `${what} was not found, or you cannot open it.`)
   const { userId } = ctx.principal
   const callers = doc.kind === 'contract' && !input.offset && deps.app.flags.isEnabled(API_CALLERS_FLAG, { orgId: found.org.id, userId }) ? await callersOf(deps, found.org.id, userId, doc.id) : null
-  const { result, text } = answerOf({ id: doc.id, kind: doc.kind, revision: doc.revision, ...(pending ? { pendingSuggestions: pending } : {}), ...(retirement ? { retirement } : {}), ...(states ? { ruleStates: states } : {}), ...(certainty ? { ruleCertainty: certainty } : {}), ...(changed ? { changedSources: changed } : {}), ...(today ? { codeToday: today } : {}), ...(without ? { withoutSource: without } : {}), ...(notNow ? { notNow } : {}), ...(frames ? { frames } : {}), ...(values ? { tableValues: values } : {}), ...(shared ? { sharedRequirements: shared } : {}), ...(goals ? { goals } : {}), ...(cases ? { cases } : {}), ...variant.about, ...(callers ? { apiCallers: callers } : {}) }, variant.markdown, input)
+  const { result, text } = answerOf({ id: doc.id, kind: doc.kind, revision: doc.revision, ...(pending ? { pendingSuggestions: pending } : {}), ...(retirement ? { retirement } : {}), ...(states ? { ruleStates: states } : {}), ...(certainty ? { ruleCertainty: certainty } : {}), ...(changed ? { changedSources: changed } : {}), ...(today ? { codeToday: today } : {}), ...(without ? { withoutSource: without } : {}), ...(notNow ? { notNow } : {}), ...(frames ? { frames } : {}), ...(values ? { tableValues: values } : {}), ...(shared ? { sharedRequirements: shared } : {}), ...(goals ? { goals } : {}), ...(cases ? { cases } : {}), ...(twoWays ? { twoWays } : {}), ...variant.about, ...(callers ? { apiCallers: callers } : {}) }, variant.markdown, input)
   const places = await placesOf(result, variant.markdown)
-  return { result, text: [...(retirement ? [retirementText(retirement)] : []), text, ...(places === null ? [] : [places]), ...(pending ? [pendingSuggestionsText(pending)] : []), ...(states ? [ruleStatesText(states)] : []), ...(certainty ? [ruleCertaintyText(certainty)] : []), ...(today ? [codeTodayText(today)] : []), ...(changed ? [changedSourcesText(changed)] : []), ...(without ? [withoutSourceText(without)] : []), ...(notNow ? [notNowText(notNow)] : []), ...(frames ? [framesNoteText(frames)] : []), ...(values ? [tableValuesText(values)] : []), ...(shared ? [sharedRequirementsText(shared)] : []), ...(goals ? [goalsText(goals)] : []), ...(cases ? [casesText(cases)] : []), ...(variant.said === null ? [] : [variant.said]), ...(callers ? [apiCallersText(callers)] : [])].join('\n\n') }
+  return { result, text: [...(retirement ? [retirementText(retirement)] : []), text, ...(places === null ? [] : [places]), ...(pending ? [pendingSuggestionsText(pending)] : []), ...(states ? [ruleStatesText(states)] : []), ...(certainty ? [ruleCertaintyText(certainty)] : []), ...(today ? [codeTodayText(today)] : []), ...(changed ? [changedSourcesText(changed)] : []), ...(without ? [withoutSourceText(without)] : []), ...(notNow ? [notNowText(notNow)] : []), ...(frames ? [framesNoteText(frames)] : []), ...(values ? [tableValuesText(values)] : []), ...(shared ? [sharedRequirementsText(shared)] : []), ...(goals ? [goalsText(goals)] : []), ...(cases ? [casesText(cases)] : []), ...(twoWays ? [twoWaysText(twoWays)] : []), ...(variant.said === null ? [] : [variant.said]), ...(callers ? [apiCallersText(callers)] : [])].join('\n\n') }
 }, { files: (result) => (result.kind === 'knowledge' ? [result.id] : []) })

@@ -177,5 +177,6 @@ export const INVITATION_ROUTES = {
     response: AcceptInvitationResponse,
     auth: 'session',
     scope: 'user',
+    idempotency: 'supported',
   }),
 } as const

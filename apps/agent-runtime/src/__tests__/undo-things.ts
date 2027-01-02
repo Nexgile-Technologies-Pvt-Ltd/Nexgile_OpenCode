@@ -76,10 +76,23 @@ export interface Refunds {
   book(invoiceId: string, amount: string): Promise<string>
 }
 
-/** It needs the settings of `withLedgerly`. `isFinal`: as the example is, without a way back. */
-export async function refundsIn(program: Program, { isFinal = false }: { isFinal?: boolean } = {}): Promise<Refunds> {
+/** What the package says when small refunds of one customer are added up: with those that went out before without a yes, nothing above 500 euros goes out. */
+const addedUp = (text: string): string =>
+  text
+    .replace('stand_in: role:finance-head', 'stand_in: role:finance-head, in_parts: { sum_of: "${input.amount}", currency: EUR, over: "500.00", within: 30d, same: ["${input.customerId}"] }')
+    .replace('    reason: { type: string,', '    customerId: { type: string, minLength: 1, maxLength: 80 }\n    reason: { type: string,')
+    .replace('required: [invoiceId, amount, reason]', 'required: [invoiceId, amount, reason, customerId]')
+
+/** It needs the settings of `withLedgerly`. `isFinal`: as the example is, without a way back. `customer`: small refunds of this one are added up. */
+export async function refundsIn(program: Program, { isFinal = false, customer }: { isFinal?: boolean; customer?: string } = {}): Promise<Refunds> {
   const { runtime } = program
   const files = new Map([...new Bun.Glob('**/*').scanSync(EXAMPLE)].map((file) => [file.replaceAll('\\', '/'), new Uint8Array(readFileSync(join(EXAMPLE, file)))]))
+  const BOOK = 'ontology/actions/book-refund.yaml'
+  const rewrite = (file: string, change: (text: string) => string) => files.set(file, new TextEncoder().encode(change(new TextDecoder().decode(files.get(file)))))
+  if (customer !== undefined) {
+    rewrite(BOOK, addedUp)
+    rewrite('workflows/refund.yaml', (text) => text.replace('              reason: ${steps.read-letter.output.reason}', (line) => `${line}\n              customerId: \${input.customerId}`))
+  }
   const releaseId = await installedRelease(program, {
     files,
     ...(isFinal ? {} : { add: { 'ontology/actions/cancel-refund.yaml': CANCEL, 'policies/operators.cedar': 'permit (principal in Role::"operator", action == Action::"cancel-refund", resource);\n' }, change: { 'ontology/actions/book-refund.yaml': [FINAL, 'effect: reversible\nundo: cancel-refund'] } }),
@@ -88,7 +101,7 @@ export async function refundsIn(program: Program, { isFinal = false }: { isFinal
   await openConnections(runtime.store, 'finance', (await runtime.releases.load('finance', scope.releaseDigest))!)
   const ask: Refunds['ask'] = (invoiceId, amount, approvalId) =>
     runtime.gateway.act({
-      scope, requestKey: `book-${invoiceId}`, tool: { kind: 'action', id: 'book-refund' }, input: { invoiceId, amount, reason: 'late' }, agentId: null, forPerson: null, observationIds: [],
+      scope, requestKey: `book-${invoiceId}`, tool: { kind: 'action', id: 'book-refund' }, input: { invoiceId, amount, reason: 'late', ...(customer !== undefined && { customerId: customer }) }, agentId: null, forPerson: null, observationIds: [],
       ...(approvalId !== undefined && { approvalId }),
     })
   return {

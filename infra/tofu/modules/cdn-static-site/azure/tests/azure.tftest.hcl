@@ -173,7 +173,7 @@ run "the_rules_follow_web_serve" {
     condition = (
       one([for r in azurerm_cdn_frontdoor_rule.site : one(one(r.actions).url_rewrite).destination_path if r.name == "root"]) == "/index.html" &&
       one([for r in azurerm_cdn_frontdoor_rule.site : one(one(r.actions).url_rewrite).destination_path if r.name == "shell"]) == "/index.html" &&
-      length([for r in azurerm_cdn_frontdoor_rule.site : r if startswith(r.name, "refused") && one(one(r.actions).url_rewrite).destination_path == "/.nexgile-refused"]) == 8
+      length([for r in azurerm_cdn_frontdoor_rule.site : r if startswith(r.name, "refused") && one(one(r.actions).url_rewrite).destination_path == "/.nexgile-refused"]) == 9
     )
     error_message = "/ and shell routes get index.html; build files, source maps, dot paths, backslashes, NULs and undecodable paths a name no deploy writes."
   }

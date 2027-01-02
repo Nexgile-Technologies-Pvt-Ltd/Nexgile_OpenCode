@@ -257,7 +257,7 @@ export function registerSendJob(registry: JobRegistry, senderOf: () => Sender): 
     samplePayload: { reviewId: '01a2273d-97a2-7000-9e62-918f72541c84' },
     maxAttempts: 3,
     // somebody waits for it in front of the page
-    places: { most: (concurrency) => Math.max(1, Math.floor(concurrency / 4)), isFirst: true },
+    places: { most: (concurrency) => Math.max(1, Math.floor(concurrency / 4)), isFirst: true, isWaiting: true },
     async handler(payload, ctx) {
       if (!ctx.orgId) return
       await sendReview(senderOf(), ctx.orgId, (payload as { reviewId: string }).reviewId, ctx.signal)

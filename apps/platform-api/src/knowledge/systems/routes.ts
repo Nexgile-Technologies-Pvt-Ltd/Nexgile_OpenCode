@@ -16,7 +16,7 @@ import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
-import { allowedSpecsActions, findLiveProject, mayChooseFromConnections, specsCheckOf } from '../../specs/authz.ts'
+import { allowedSpecsActions, findLiveProject, isReadOnly, mayChooseFromConnections, refuseReadOnly, specsCheckOf } from '../../specs/authz.ts'
 import { actorOf, projectResource, READS, traceProject, WRITES } from '../../specs/http.ts'
 import { endOwnSignIn, finishSignIn, startSignIn } from './people.ts'
 import { CONNECTED_SYSTEMS_FLAG, connectedSystems, setConnectedSystem, systemsOn } from './service.ts'
@@ -30,7 +30,8 @@ const OWN_ROWS = 'knowledge/systems/people.ts writes specs.systems.signed_in and
 export function specsSystemsHandlers(deps: AppDeps): Handlers<typeof SPECS_SYSTEMS_ROUTES> {
   const check = specsCheckOf(deps)
   const isOn = (orgId: string) => systemsOn((key, scope) => deps.flags.isEnabled(key, scope), orgId)
-  const view = (ctx: RequestContext, tx: OrgTx, orgId: string, projectId: string) => connectedSystems(tx, projectId, { userId: actorOf(ctx).userId, mayChoose: mayChooseFromConnections(orgScope(ctx).standing) }, isOn(orgId), deps.now())
+  // RPL-9: in a project that can only be read nobody chooses any more
+  const view = async (ctx: RequestContext, tx: OrgTx, orgId: string, projectId: string) => connectedSystems(tx, projectId, { userId: actorOf(ctx).userId, mayChoose: mayChooseFromConnections(orgScope(ctx).standing) && !(await isReadOnly(tx, projectId)) }, isOn(orgId), deps.now())
 
   return {
     'specs.systems.get': {
@@ -53,6 +54,7 @@ export function specsSystemsHandlers(deps: AppDeps): Handlers<typeof SPECS_SYSTE
         const { userId, meta } = actorOf(ctx)
         // 404 for a project that is archived, or that the person does not see
         await check(tx, actorOf(ctx), 'project.view', { projectId: params.projectId })
+        if (body.on) await refuseReadOnly(tx, params.projectId)
         if (body.on && !isOn(params.orgId)) throw new ApiError('feature_disabled', undefined, { details: { flag: CONNECTED_SYSTEMS_FLAG } })
         await setConnectedSystem(tx, deps.auditSink, { orgId: params.orgId, userId, meta }, params.projectId, params.connectionId, body.on)
         return view(ctx, tx, params.orgId, params.projectId)

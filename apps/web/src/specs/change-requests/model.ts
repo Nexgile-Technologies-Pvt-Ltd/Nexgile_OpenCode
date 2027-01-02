@@ -323,6 +323,8 @@ export const sendProblem = (problem: ChangeProblem | null, toOutside: boolean): 
 export function changeProblem(error: unknown): ChangeProblem {
   const code = codeOf(error)
   if (code === 'version_conflict') return { key: 'specs.changes.errors.changed', stale: true }
+  // RPL-9: switched off since the page was read; read again, it offers nothing any more
+  if (code === 'forbidden' && reasonOf(error) === 'project_read_only') return { ...specsProblem(error), stale: true }
   if (code === 'conflict') {
     const reason = reasonOf(error) ?? ''
     if (Object.hasOwn(CONFLICT_KEYS, reason)) return { key: CONFLICT_KEYS[reason]!, stale: true }

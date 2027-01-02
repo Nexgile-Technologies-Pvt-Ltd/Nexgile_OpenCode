@@ -13,6 +13,8 @@ import { NoAnswer } from '../ui/NoAnswer.tsx'
 import { PRODUCT } from '../ui/product.ts'
 import { AfterRestore } from './AfterRestore.tsx'
 import { AreaChoice } from './AreaChoice.tsx'
+import { pageIn } from './areas.ts'
+import { Elsewhere } from './Elsewhere.tsx'
 import { Help } from './Help.tsx'
 import { Notices } from './Notices.tsx'
 import { SELECT } from './select.ts'
@@ -117,8 +119,9 @@ export function Frame({ me, area, page, children }: FrameProps) {
         <Link to="" className="rounded-md py-0.5 text-label-lg font-semibold hover:text-accent">
           {PRODUCT}
         </Link>
-        {me.areas.length > 0 && (me.areas.length === 1 && area ? <p className="min-w-0 font-medium wrap-anywhere">{area.name}</p> : <AreaChoice areas={me.areas} area={area} pathOf={({ id }) => areaPath(id, ...(page ? [page] : []))} />)}
+        {me.areas.length > 0 && (me.areas.length === 1 && area ? <p className="min-w-0 font-medium wrap-anywhere">{area.name}</p> : <AreaChoice areas={me.areas} area={area} pathOf={(other) => pageIn(other, page)} />)}
         <TestMark area={area} />
+        {area && <Elsewhere key={area.id} area={area.id} areas={me.areas} />}
         <div className="ms-auto flex min-w-0 flex-wrap items-center gap-2">
           <span title={me.name} className="min-w-0 truncate text-label text-secondary">{me.name}</span>
           {area && <Help key={area.id} area={area} me={me.id} isAtWork={false} />}

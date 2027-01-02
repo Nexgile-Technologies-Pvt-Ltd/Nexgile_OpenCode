@@ -1,6 +1,7 @@
 /** The answer to an approval: yes, or no with a reason. It counts once, so it is chosen first and then sent. */
 import { useId, useRef, useState, type FormEvent } from 'react'
-import { Section, SendingNotice } from '../../inbox/pages/parts.tsx'
+import { Section } from '../../inbox/pages/parts.tsx'
+import { SendingNotice } from '../../inbox/pages/SendingNotice.tsx'
 import { isBlocked, useSend } from '../../inbox/use-send.ts'
 import { refusedText } from '../../inbox/words.ts'
 import { useTexts } from '../../state/console.tsx'

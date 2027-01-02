@@ -2146,7 +2146,9 @@ describe('the permission matrix over HTTP', () => {
       if (writes && ['members.manage', 'project.delete'].includes(route.action)) kept.push(id)
       // #2408: whoever may archive it may finish a copy that stopped, but nothing comes into a project that is read only
       const comesIn = ['specs.projects.copyRest', 'specs.projects.keepCopy'].includes(id)
-      const want = comesIn || (writes && !kept.includes(id)) ? 403 : expectedStatus(route, 'owner')
+      // #2544: what people said of the project is read as before by whoever may write in it
+      const record = ['specs.ruleChecks.progress', 'specs.ruleChecks.rules', 'specs.expertInterviews.list', 'specs.expertInterviews.get'].includes(id)
+      const want = comesIn || (writes && !record && !kept.includes(id)) ? 403 : expectedStatus(route, 'owner')
       const before = want >= 400 ? await count('spec_activity', {}) : 0
       const answer = await route.call(s, P.owner)
       if (answer.status !== want) problems.push(`${id}: ${answer.status} (${answer.text.slice(0, 160)}), expected ${want}`)

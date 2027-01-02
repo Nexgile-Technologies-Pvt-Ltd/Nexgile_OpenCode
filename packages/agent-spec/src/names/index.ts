@@ -30,6 +30,15 @@ export const isInCurrency = (unit: string): boolean => { const word = unit.trim(
 const QUANTITIES = new Set('qty quantity menge anzahl count cnt number pieces stueck stück stk units weight gewicht brgew ntgew kg gross_weight volume volumen hours stunden days tage minutes minuten points punkte score rating percent pct prozent rate'.split(' '))
 /** What is added up in this column is no money. */
 export const isQuantity = (column: string): boolean => nameWords(column).some((word) => QUANTITIES.has(word))
+
+/** For how many pieces a price is: `PEINH`, `KPEIN`, `PriceUnit`, `Preiseinheit`, `price_per`. Screws are sold by the hundred. */
+export function isPricedPer(column: string): boolean {
+  const words = nameWords(column)
+  return words.some((word) => PRICED_PER.has(word)) || /^(?:prices? (?:unit|units|per|qty|quantity|base|basis|factor)|(?:per|pricing) (?:qty|quantity|unit|base)|preis (?:einheit|menge|je|pro|per|basis)|unite de prix|unidad de precio|unita di prezzo)$/.test(words.join(' ')) || /^(?:価格単位|価格数量|价格单位|价格数量|가격단위|가격수량)$/u.test(column.normalize('NFKC').trim())
+}
+const PRICED_PER = new Set('peinh kpein epein preiseinheit preisbasis preismenge priceunit priceper'.split(' '))
+/** And by no name that is a price itself elsewhere: `price_unit` is the price of one piece in Odoo. */
+export const isSurelyPricedPer = (column: string): boolean => isPricedPer(column) && !/^(?:prices? (?:unit|units|base|basis)|priceunit|pricing (?:unit|base)|unite de prix|unidad de precio|unita di prezzo)$/.test(nameWords(column).join(' '))
 const MONEY = new Set('amount net gross price value worth revenue turnover sales cost fee charge total betrag nettobetrag umsatz preis wert erlos erloes kosten netwr netto brutto summe entgelt gebuehr gebuhr montant prix valeur cout importe precio valor coste costo importo prezzo valore fatturato bedrag prijs waarde omzet preco custo'.split(' '))
 /** One word of a name, such as "betrag". */
 export const isMoney = (word: string): boolean => MONEY.has(word)
@@ -47,4 +56,4 @@ export function isExchangeRate(column: string, beside: readonly string[]): boole
   return says.length > 0 && (others.length === 0 ? says.includes('rate') && beside.some(namesMoney) : others.every((word) => OF_MONEY.has(word)))
 }
 
-export { isUnitColumn, looksLikeUnits, measuredIn, namesAmount, unitColumnOf, unitInName } from './units.ts'
+export { isUnitColumn, looksLikeUnits, measuredIn, namesAmount, namesItsUnit, unitColumnOf, unitInName } from './units.ts'

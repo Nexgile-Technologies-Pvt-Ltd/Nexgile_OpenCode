@@ -3,6 +3,7 @@
  * texts and record as everywhere. A channel only carries what a person writes there, and what the agent answers back.
  */
 import type { AnswerFile, SaidBefore } from '../chat/index.ts'
+import type { Unsourced } from '../claims/index.ts'
 import type { AnswerProblem } from '../conversations/types.ts'
 
 export interface TalkAgent {
@@ -37,8 +38,8 @@ export type Taken =
 export interface TalkAnswer {
   /** Markdown, with the signs `[1]`, `[2]` of its sources. */
   text: string
-  /** So many characters of the text stand before the end of each sentence that no source says (SAF-5). Left out: nobody has looked, or there is none. */
-  unsourced?: number[]
+  /** The ends of the sentences that no source says, or that say something was done and nothing shows it (SAF-5). Left out: nobody has looked, or there is none. */
+  unsourced?: Unsourced[]
   /** There is no answer, and `text` says so in English. The run is the one in which it went wrong. */
   failed?: { code: AnswerProblem['code']; run: string | null }
   /** The title of the agent. */

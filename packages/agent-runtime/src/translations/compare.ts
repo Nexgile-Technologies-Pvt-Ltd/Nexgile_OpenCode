@@ -2,6 +2,7 @@
  * What a program can compare between a text and its translation: numbers, addresses and codes. Whether the sentences say the same nobody can count, but an
  * amount that stands in one of them and not in the other is found, whoever has lost it: the model, or a text that wants to look harmless.
  */
+import { fitsSign, type Sign, signAt } from '@nexgile/agent-spec/values'
 import type { Differs } from './types.ts'
 
 /** The zero of each kind of digits that people write numbers with. */
@@ -47,14 +48,21 @@ function numbersIn(written: string): string[] {
 const daysIn = (text: string): Array<{ key: string; numbers: string; written: string }> =>
   [...withOurDigits(text).matchAll(DAY)].map(([written]) => ({ key: partsOfDay(written).join('/'), numbers: partsOfDay(written).sort().join('/'), written }))
 
-/** What is compared, each as often as it stands there: how it is known again, and how it is written. */
-function facts(text: string): Array<{ key: string; written: string }> {
-  const found: Array<{ key: string; written: string }> = []
-  const take = (from: string, what: RegExp, keys: (written: string) => string[]): string =>
-    from.replace(what, (written) => {
-      for (const key of keys(written)) found.push({ key, written })
+type Fact = { key: string; sign: Sign; written: string }
+
+/** What is compared, each as often as it stands there: how it is known again, whether it is below zero, and how it is written. */
+function facts(text: string): Fact[] {
+  const found: Fact[] = []
+  const take = (from: string, what: RegExp, keys: (written: string) => string[], signOf: (at: number, end: number) => Sign = () => 'plus'): string =>
+    from.replace(what, (written, ...more) => {
+      const at = more.find((one): one is number => typeof one === 'number')!
+      const all = keys(written)
+      const sign = all.length === 1 ? signOf(at, at + written.length) : 'plus'
+      for (const key of all) found.push({ key, sign, written: sign === 'minus' ? `-${written}` : written })
       return ' '
     })
+  /** "-20 % on everything" is "20 % off" in another language. */
+  const signIn = (all: string) => (at: number, end: number): Sign => (/^[ \u00a0\u202f]?[%٪％]/.test(all.slice(end, end + 2)) ? 'unclear' : signAt(all, at, end))
   let rest = withOurDigits(text)
   rest = take(rest, SIGN, (sign) => [sign])
   rest = take(rest, ADDRESS, (address) => [address.toLowerCase().replace(/[.,;:!?/]+$/, '')])
@@ -63,8 +71,8 @@ function facts(text: string): Array<{ key: string; written: string }> {
   rest = take(rest, TEN_THOUSANDS, (written) => {
     const [, number, sign] = /^(.*)(.)$/u.exec(written)!
     return [String(Math.round(Number(number!.replace(',', '.')) * (/[萬万]/.test(sign!) ? 1e4 : 1e8)))]
-  })
-  take(rest, NUMBER, numbersIn)
+  }, signIn(rest))
+  take(rest, NUMBER, numbersIn, signIn(rest))
   return found
 }
 
@@ -76,9 +84,18 @@ const MUCH_SHORTER = 0.2
 
 export function whatDiffers(text: string, said: string): Differs {
   const [here, there] = [facts(text), facts(said)]
-  const without = (all: typeof here, others: typeof here): string[] => {
+  const without = (all: Fact[], others: Fact[]): string[] => {
     const left = Map.groupBy(others, ({ key }) => key)
-    return [...new Set(all.filter(({ key }) => left.get(key)?.pop() === undefined).map(({ written }) => written))].slice(0, MOST)
+    const isThere = ({ key, sign }: Fact): boolean => {
+      const same = left.get(key) ?? []
+      const exact = same.findLastIndex((one) => one.sign === sign)
+      const at = exact >= 0 ? exact : same.findLastIndex((one) => fitsSign(one.sign, sign))
+      if (at >= 0) same.splice(at, 1)
+      return at >= 0
+    }
+    // one that says its sign looks first, so that one without takes none away that another needs
+    const missing = new Set([...all.filter(({ sign }) => sign !== 'unclear'), ...all.filter(({ sign }) => sign === 'unclear')].filter((fact) => !isThere(fact)))
+    return [...new Set(all.filter((fact) => missing.has(fact)).map(({ written }) => written))].slice(0, MOST)
   }
   // 03/04/2027 is the third of April for one reader and the fourth of March for another: with the same numbers in another order it is another day
   const [days, saidDays] = [daysIn(text), daysIn(said)]

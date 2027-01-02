@@ -812,7 +812,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 512
+              "maxLength": 8192
             }
           },
           {
@@ -959,7 +959,7 @@
                         "null"
                       ],
                       "minLength": 1,
-                      "maxLength": 512
+                      "maxLength": 8192
                     }
                   },
                   "required": [
@@ -2711,7 +2711,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 512
+              "maxLength": 8192
             }
           },
           {
@@ -3061,7 +3061,7 @@
                         "null"
                       ],
                       "minLength": 1,
-                      "maxLength": 512
+                      "maxLength": 8192
                     }
                   },
                   "required": [
@@ -6513,7 +6513,7 @@
                         "null"
                       ],
                       "minLength": 1,
-                      "maxLength": 512
+                      "maxLength": 8192
                     },
                     "by": {
                       "type": "string",
@@ -7277,7 +7277,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 512
+              "maxLength": 8192
             }
           }
         ],
@@ -7329,7 +7329,7 @@
                         "null"
                       ],
                       "minLength": 1,
-                      "maxLength": 512
+                      "maxLength": 8192
                     },
                     "shown": {
                       "type": "boolean"
@@ -7410,7 +7410,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 512
+              "maxLength": 8192
             }
           }
         ],
@@ -7603,7 +7603,7 @@
                         "null"
                       ],
                       "minLength": 1,
-                      "maxLength": 512
+                      "maxLength": 8192
                     },
                     "total": {
                       "type": "integer",
@@ -8776,7 +8776,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 512
+              "maxLength": 8192
             }
           }
         ],
@@ -8936,7 +8936,7 @@
                         "null"
                       ],
                       "minLength": 1,
-                      "maxLength": 512
+                      "maxLength": 8192
                     }
                   },
                   "required": [
@@ -9494,7 +9494,7 @@
                         "null"
                       ],
                       "minLength": 1,
-                      "maxLength": 512
+                      "maxLength": 8192
                     }
                   },
                   "required": [
@@ -9595,7 +9595,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 512
+              "maxLength": 8192
             }
           }
         ],
@@ -9661,7 +9661,7 @@
                         "null"
                       ],
                       "minLength": 1,
-                      "maxLength": 512
+                      "maxLength": 8192
                     },
                     "by": {
                       "type": "string",
@@ -10142,7 +10142,7 @@
                         "null"
                       ],
                       "minLength": 1,
-                      "maxLength": 512
+                      "maxLength": 8192
                     },
                     "waiting": {
                       "type": "integer",
@@ -10306,7 +10306,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 512
+              "maxLength": 8192
             }
           }
         ],
@@ -10438,7 +10438,7 @@
                         "null"
                       ],
                       "minLength": 1,
-                      "maxLength": 512
+                      "maxLength": 8192
                     }
                   },
                   "required": [
@@ -12105,7 +12105,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/cloud-sign-ins/{signInId}/check": {
@@ -12416,7 +12417,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 512
+              "maxLength": 8192
             }
           },
           {
@@ -25227,7 +25228,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 512
+              "maxLength": 8192
             }
           },
           {
@@ -25625,7 +25626,7 @@
                         "null"
                       ],
                       "minLength": 1,
-                      "maxLength": 512
+                      "maxLength": 8192
                     },
                     "total": {
                       "type": "integer",
@@ -26443,7 +26444,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 512
+              "maxLength": 8192
             }
           },
           {
@@ -26550,7 +26551,7 @@
                         "null"
                       ],
                       "minLength": 1,
-                      "maxLength": 512
+                      "maxLength": 8192
                     },
                     "schemas": {
                       "maxItems": 500,
@@ -27365,7 +27366,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 200
+              "maxLength": 8192
             }
           },
           {
@@ -34282,7 +34283,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 512
+              "maxLength": 8192
             }
           },
           {
@@ -34561,7 +34562,7 @@
                         "null"
                       ],
                       "minLength": 1,
-                      "maxLength": 512
+                      "maxLength": 8192
                     },
                     "kept": {
                       "type": "integer",
@@ -34661,7 +34662,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 512
+              "maxLength": 8192
             }
           },
           {
@@ -34952,7 +34953,7 @@
                         "null"
                       ],
                       "minLength": 1,
-                      "maxLength": 512
+                      "maxLength": 8192
                     }
                   },
                   "required": [
@@ -35609,7 +35610,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 512
+              "maxLength": 8192
             }
           },
           {
@@ -35730,7 +35731,7 @@
                         "null"
                       ],
                       "minLength": 1,
-                      "maxLength": 512
+                      "maxLength": 8192
                     },
                     "schemas": {
                       "maxItems": 500,
@@ -43610,7 +43611,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/environments/{environmentId}/builds": {
@@ -43667,7 +43669,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 512
+              "maxLength": 8192
             }
           }
         ],
@@ -43920,7 +43922,7 @@
                         "null"
                       ],
                       "minLength": 1,
-                      "maxLength": 512
+                      "maxLength": 8192
                     }
                   },
                   "required": [
@@ -48314,7 +48316,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 512
+              "maxLength": 8192
             }
           }
         ],
@@ -52729,7 +52731,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/incidents/{incidentId}/look": {
@@ -63688,7 +63691,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 512
+              "maxLength": 8192
             }
           }
         ],
@@ -63755,7 +63758,7 @@
                         "null"
                       ],
                       "minLength": 1,
-                      "maxLength": 512
+                      "maxLength": 8192
                     }
                   },
                   "required": [
@@ -71819,7 +71822,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/machines": {
@@ -74758,7 +74762,7 @@
                         "null"
                       ],
                       "minLength": 1,
-                      "maxLength": 512
+                      "maxLength": 8192
                     }
                   },
                   "required": [
@@ -76325,7 +76329,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/message-rules/{ruleId}": {
@@ -78403,7 +78408,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/people/file": {
@@ -79169,7 +79175,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/plugin-marketplaces/{marketplaceId}/look": {
@@ -80031,7 +80038,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/plugin-rules/mine": {
@@ -83463,7 +83471,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/plugins/{pluginId}/look": {
@@ -87917,7 +87926,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/public-code": {
@@ -90164,7 +90174,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/pull-requests": {
@@ -91023,7 +91034,7 @@
                         "null"
                       ],
                       "minLength": 1,
-                      "maxLength": 512
+                      "maxLength": 8192
                     }
                   },
                   "required": [
@@ -98093,7 +98104,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/roles/{roleId}/holders": {
@@ -100254,7 +100266,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/rule-sets/{setId}/places": {
@@ -107550,7 +107563,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/security/findings/{findingId}/severity": {
@@ -109064,7 +109078,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/security/findings/state": {
@@ -109485,7 +109500,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/security/groups": {
@@ -112725,7 +112741,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 1024
+              "maxLength": 8192
             }
           }
         ],
@@ -112845,7 +112861,7 @@
                         "string",
                         "null"
                       ],
-                      "maxLength": 1024
+                      "maxLength": 8192
                     },
                     "total": {
                       "type": "integer",
@@ -113843,7 +113859,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/shared-chats/{sharedChatId}/entries": {
@@ -114740,7 +114757,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/shared-chats/{sharedChatId}/people/{personId}": {
@@ -306209,7 +306227,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 512
+              "maxLength": 8192
             }
           },
           {
@@ -306328,7 +306346,7 @@
                         "null"
                       ],
                       "minLength": 1,
-                      "maxLength": 512
+                      "maxLength": 8192
                     }
                   },
                   "required": [
@@ -308066,7 +308084,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 512
+              "maxLength": 8192
             }
           },
           {
@@ -308413,7 +308431,7 @@
                         "null"
                       ],
                       "minLength": 1,
-                      "maxLength": 512
+                      "maxLength": 8192
                     }
                   },
                   "required": [
@@ -313226,7 +313244,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/workspaces/{workspaceId}/previews/apps": {
@@ -314169,7 +314188,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/workspaces/{workspaceId}/publications/look": {
@@ -315088,7 +315108,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/workspaces/{workspaceId}/shared-chats/{chatId}/look": {
@@ -315794,7 +315815,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/workspaces/{workspaceId}/shared-chats/{chatId}/whom": {
@@ -320769,7 +320791,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/workspaces/{workspaceId}/tasks/{taskId}/check/try": {
@@ -327415,7 +327438,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/workspaces/{workspaceId}/tasks/{taskId}/triggers/choices": {
@@ -331245,7 +331269,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/threads/places": {

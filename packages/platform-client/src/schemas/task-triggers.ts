@@ -307,7 +307,7 @@ export const TASK_TRIGGER_ROUTES = {
     idempotency: { refuse: 'It changes nothing, and its answer is about the last event of now.' },
   }),
   'tasks.triggers.add': defineRoute({ id: 'tasks.triggers.add', method: 'POST', path: PATH, params: TaskParams, body: AddTaskTriggerBody, response: One, status: 201, idempotency: 'supported', ...write }),
-  'tasks.triggers.update': defineRoute({ id: 'tasks.triggers.update', method: 'PATCH', path: `${PATH}/:triggerId`, params: TriggerParams, body: UpdateTaskTriggerBody, response: One, ...write }),
+  'tasks.triggers.update': defineRoute({ id: 'tasks.triggers.update', method: 'PATCH', path: `${PATH}/:triggerId`, params: TriggerParams, body: UpdateTaskTriggerBody, response: One, ...write, idempotency: 'supported' }),
   'tasks.triggers.remove': defineRoute({ id: 'tasks.triggers.remove', method: 'DELETE', path: `${PATH}/:triggerId`, params: TriggerParams, response: z.strictObject({ deleted: z.literal(true) }), ...write }),
 } as const
 

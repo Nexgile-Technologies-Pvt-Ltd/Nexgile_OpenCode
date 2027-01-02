@@ -3,7 +3,7 @@ import type { TFunction } from 'i18next'
 import { isEnough, percentOf, type SentenceLine } from '@nexgile/agent-spec/claims'
 import type { TrySentences } from '@nexgile/agent-spec/studio-link'
 import type { StudioTriedSentences } from '@nexgile/platform-client'
-import { formatPercent } from '../../format'
+import { formatNumber, formatPercent } from '../../format'
 
 /** A part of the text in its order. `nothing`: it claims nothing, or stands between two sentences. */
 export interface ShownPiece {
@@ -13,6 +13,8 @@ export interface ShownPiece {
   missing: readonly string[]
   /** What the sources say instead. */
   says: string
+  /** It says that something was done (`did`), or that somebody is going to do it (`will`), and was held against what was really done. */
+  deed?: 'did' | 'will' | null
   /** The passages that say it, or that say something else about it. `quote`: null when it is somebody's conversation, which only they read. */
   by: ReadonlyArray<{ name: string; quote: string | null }>
 }
@@ -22,6 +24,9 @@ export function shareLine(t: TFunction, { claims, held, percent, least }: Pick<S
   if (claims === 0) return t('studio.sentences.end.nothing')
   return t(`studio.sentences.end.${isEnough({ claims, held }, least) ? 'enough' : end}`, { percent: formatPercent(percent), least: formatPercent(Number(least) * 100) })
 }
+
+/** What stands behind a sentence that nothing says. */
+export const lackingLine = (t: TFunction, { deed }: Pick<ShownPiece, 'deed'>): string => t(deed === 'did' ? 'studio.sentences.work.did' : deed === 'will' ? 'studio.sentences.work.will' : 'studio.sentences.none')
 
 const placed = (t: TFunction, title: string, place: string): string => (title === '' || place === '' ? title || place : t('studio.sentences.place', { title, place }))
 
@@ -75,20 +80,38 @@ export function sourceName(t: TFunction, { kind, title, place }: { kind: string;
   return placed(t, name, where)
 }
 
+/** Nobody has looked for a source of the other sentences, or there is none. */
+export const isAboutWork = ({ claims, deeds }: Pick<TrySentences, 'claims' | 'deeds'>): boolean => !!deeds && deeds.said > 0 && deeds.said === claims
+/** Of what it says was done, each sentence has to be true. Null: nobody could look. */
+export const isGoodTry = ({ claims, held, least, deeds }: Pick<TrySentences, 'claims' | 'held' | 'least' | 'deeds'>): boolean => isEnough({ claims, held }, least) && (deeds === undefined || (deeds !== null && deeds.held >= deeds.said))
+
 const BECAME: Readonly<Record<string, string>> = { enough: 'enough', said: 'say_so', again: 'again', asks: 'person', let_go: 'letGo', taken_out: 'takenOut', stopped: 'stopped' }
-export const becameLines = (t: TFunction, view: Pick<TrySentences, 'claims' | 'held' | 'percent' | 'least' | 'became' | 'without'>): string[] => [
-  view.became === 'taken_out' && view.claims > 0 ? t('studio.sentences.end.takenOut', { percent: formatPercent(view.percent) }) : shareLine(t, view, BECAME[view.became] ?? 'other'),
-  ...(view.without !== null && view.held < view.claims ? [withoutLine(t, view.without)] : []),
-]
+export function becameLines(t: TFunction, view: Pick<TrySentences, 'claims' | 'held' | 'percent' | 'least' | 'became' | 'without' | 'deeds'>): string[] {
+  const { claims, held, percent, least, became, without, deeds } = view
+  const end = BECAME[became] ?? 'other'
+  const isWrong = !!deeds && deeds.held < deeds.said
+  // what follows is said once: where it comes from a sentence about the work, or after a person has decided about one
+  const ofWork = isWrong || (isAboutWork(view) && end !== 'enough') ? end : 'enough'
+  const work = deeds && deeds.said > 0 ? [workLine(t, deeds, ofWork)] : deeds === null ? [t('studio.sentences.work.unknown')] : []
+  const ofSources = became === 'taken_out' ? t(claims > 0 ? 'studio.sentences.end.takenOut' : 'studio.sentences.end.allTakenOut', { percent: formatPercent(percent) }) : shareLine(t, view, isWrong && isEnough({ claims, held }, least) ? 'enough' : end)
+  return [...(isAboutWork(view) ? [] : [ofSources]), ...work, ...(without !== null && held < claims ? [withoutLine(t, without)] : [])]
+}
+const WORK_ENDS: ReadonlySet<string> = new Set(['say_so', 'again', 'person', 'letGo', 'takenOut', 'stopped'])
+const workLine = (t: TFunction, { said, held }: { said: number; held: number }, end: string): string =>
+  t(WORK_ENDS.has(end) ? `studio.sentences.work.share.${end}` : 'studio.sentences.work.share', { claims: formatNumber(said), held: formatNumber(held) })
+
+const STATES: ReadonlySet<string> = new Set(['approved', 'comes', 'failed', 'may_come', 'open', 'over', 'refused', 'unknown', 'withdrawn'])
+/** "Book a refund: refused by a person". What was done says nothing more. */
+const withState = (t: TFunction, title: string, state: string | undefined): string => (state !== undefined && STATES.has(state) ? t('studio.sentences.work.entry', { title, state: t(`studio.sentences.work.state.${state}`) }) : title)
 
 /** Each text of the answer with its sentences, in their order. */
 export function groupsOfTry(t: TFunction, { lines }: Pick<TrySentences, 'lines'>): Array<{ field: string; pieces: ShownPiece[] }> {
   return [...Map.groupBy(lines, ({ field }) => field)].map(([field, own]) => ({
     field,
-    pieces: own.flatMap(({ text, is, missing, says, by }, at): ShownPiece[] => [
+    pieces: own.flatMap(({ text, is, missing, says, by, deed }, at): ShownPiece[] => [
       ...(at === 0 ? [] : [{ text: ' ', is: 'nothing' as const, missing: [], says: '', by: [] }]),
       // the Runtime sends no words of a conversation that is somebody's own
-      { text, is, missing, says, by: by.map((one) => ({ name: sourceName(t, one), quote: one.quote || null })) },
+      { text, is, missing, says, ...((deed === 'did' || deed === 'will') && { deed }), by: by.map((one) => ({ name: withState(t, sourceName(t, one), one.state), quote: one.quote || null })) },
     ]),
   }))
 }

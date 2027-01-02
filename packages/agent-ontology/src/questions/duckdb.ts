@@ -20,6 +20,8 @@ export const duckdb: QuestionSql = {
   position: (whole, part) => `strpos(${whole}, ${part})`,
   number: (name, { kind }) => (kind === 'boolean' ? `cast(${name} as integer)` : name),
   count: (what) => `count(${what})`,
+  // DuckDB has room for 18 digits in what it makes of two numbers of up to 18, and ends the question where it needs more: an amount of a million times a rate with six digits behind the point
+  times: (left, right) => `(${left} + cast(0 as decimal(19, 0))) * ${right}`,
   // a macro of the closed process (packages/data-across/src/join/quotient.ts): DuckDB itself divides with 15 digits
   divided: (left, right) => `quotient(${left}, ${right})`,
   yes: (name, { kind }) => (kind === 'boolean' ? name : `${name} <> 0`),

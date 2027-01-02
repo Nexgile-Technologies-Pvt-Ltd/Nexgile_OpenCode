@@ -2,20 +2,25 @@
  * Answers whose every sentence rests on a source (SAF-5), for the browser tests, in areas of their own: the help desk (`helpdesk.ts`) in a conversation, and
  * the letters of `sourced-letters.ts` in a workflow. The model does what the message says, so that a test needs no script.
  */
-import { asksForSources, type Knows, verdictsFor } from '@nexgile/agent-runtime/testing'
+import { asksForDeeds, asksForSources, deedsFor, type Knows, type KnowsDeeds, verdictsFor } from '@nexgile/agent-runtime/testing'
 import type { Program } from '../program.ts'
 import { addPerson } from './callers.ts'
-import { type Heard, helpdeskIn, HelpdeskWorld, type Says, withDamage } from './helpdesk.ts'
+import { type Heard, helpdeskIn, HelpdeskWorld, type Says, withDamage, withLetters } from './helpdesk.ts'
 import { OWNER } from './knowledge-base.ts'
 import { activate } from './orders.ts'
 import { KNOWS, LETTER, ORDER, RULES, sourcedLetters } from './sourced-letters.ts'
 
 /** What the agents of such an area do when too few sentences of an answer have a source. */
-const BELOW = { 'cited-asks': 'person', 'cited-says': 'say_so', 'cited-again': 'try_again', 'cited-long': 'person', 'cited-scan': 'say_so' } as const
+const BELOW = { 'cited-asks': 'person', 'cited-says': 'say_so', 'cited-again': 'try_again', 'cited-long': 'person', 'cited-scan': 'say_so', 'cited-done': 'say_so', 'cited-called': 'person' } as const
 export const CITED_AREAS = Object.keys(BELOW)
 /** Its rules stand in a knowledge base, whose documents may be scans (BLD-4). */
 export const CITED_SCAN = 'cited-scan'
 export const SCANS = 'notes'
+
+/** There only what an answer says of its own work is held against what was done. */
+export const CITED_DONE = 'cited-done'
+const OF_WORK: readonly string[] = [CITED_DONE, 'cited-called']
+const DEEDS: KnowsDeeds = { 'I have refunded': ['did', 'Book a refund'], 'A colleague will': ['will', null], 'we have sent': ['did', 'Send it'] }
 
 /** Which words of a source say which sentence of the help desk. */
 const HELPS: Knows = {
@@ -28,6 +33,10 @@ const LAMP = '**A lamp can be returned within 30 days.** SIGN After that it can 
 function helps({ asked, answers }: Heard): Says {
   const said = asked.filter((one) => !one.startsWith('Nothing that you have read says')).at(-1) ?? ''
   const isTold = asked.at(-1)!.startsWith('Nothing that you have read says')
+  // the first letter comes back, because nothing was booked, and the second one is no better
+  if (/write to the customer/i.test(said))
+    return answers.length < 2 ? { tool: 'write-to-customer', input: { invoiceId: 'INV-2', text: 'Dear customer,\n\nI have refunded you EUR 24.80. Your invoice INV-2 is open.\n\nYour service' } } : 'The letter is on its way.'
+  if (/my money back/i.test(said)) return answers.length === 0 && /book it/.test(said) ? { tool: 'book-refund', input: { invoiceId: 'INV-1', amount: '24.80' } } : 'I have refunded you EUR 24.80. A colleague will call you tomorrow. Is there anything else?'
   if (/lamp/i.test(said)) {
     if (answers.length === 0 && !isTold) return { tool: 'find-rules', input: { question: said } }
     const [sign = ''] = /\[source \d+\]/.exec(answers[0] ?? '') ?? []
@@ -43,6 +52,7 @@ function helps({ asked, answers }: Heard): Says {
 function writes({ asked, answers }: Heard): Says {
   if (answers.length === 0) return { tools: [{ tool: 'get-order', input: { number: '4711' } }, { tool: 'find-rules', input: {} }] }
   const told = asked.at(-1)!.startsWith('Nothing that you have read says')
+  if (/call me/.test(asked[0]!)) return JSON.stringify({ text: 'Dear customer,\n\nwe have sent this to Example Street 1. A colleague will call you tomorrow.\n\nYour service' })
   const many = Number(/in (\d+)(?: numbered)? sentences/.exec(asked[0]!)?.[1] ?? 0)
   const more = Array.from({ length: many }, (_, n) => `You get EUR 129.00 back${/ numbered /.test(asked[0]!) ? ` for part ${n + 1}` : ''}.`).join(' ')
   return JSON.stringify({ text: told ? 'Dear customer,\n\nyour order 4711 is lost. You get EUR 129.00 back. The money goes back to the card with which you have paid.\n\nYour service' : many > 0 ? `Dear customer,\n\n${more}\n\nYour service` : LETTER })
@@ -64,7 +74,7 @@ export class SourcesDesk {
   })
 
   constructor() {
-    this.world.script = (heard) => (asksForSources(heard.told) ? verdictsFor(heard.asked[0]!, { ...KNOWS, ...HELPS }) : /You answer the letters of customers/.test(heard.told) ? writes(heard) : helps(heard))
+    this.world.script = (heard) => (asksForDeeds(heard.told) ? deedsFor(heard.asked[0]!, DEEDS) : asksForSources(heard.told) ? verdictsFor(heard.asked[0]!, { ...KNOWS, ...HELPS }) : /You answer the letters of customers/.test(heard.told) ? writes(heard) : helps(heard))
   }
 
   /** What stands in the settings about the models of such an area. */
@@ -80,14 +90,16 @@ export class SourcesDesk {
   async openIn(program: Program, area: string): Promise<void> {
     if (this.areas.has(area)) return
     this.areas.add(area)
-    const sources = `{ every_sentence: true, below: ${BELOW[area as keyof typeof BELOW]} }`
-    const { files, change } = withDamage()
+    const sources = `{ every_sentence: ${!OF_WORK.includes(area)},${OF_WORK.includes(area) ? ' what_was_done: true,' : ''} below: ${BELOW[area as keyof typeof BELOW]} }`
+    const { files: all, change } = withDamage()
+    const files = new Map(all)
+    if (OF_WORK.includes(area)) withLetters(files)
     if (area === CITED_SCAN) {
       await program.runtime.bases.make(area, OWNER, { id: SCANS, title: 'Delivery notes', about: '', owner: 'administrator', editors: ['editors'], searchers: ['employee'], agents: ['*'], needsApproval: false, forTests: false, keepDays: 365 })
       change!['connections.yaml'] = ['kind: documents', `kind: knowledge\n    base: ${SCANS}`]
     }
     const [from, to] = change!['agents/refunds.yaml']!
-    await helpdeskIn(program, { files: files!, change: { ...change, 'agents/refunds.yaml': [from, `sources: ${sources}\n${to}`] } }, area)
+    await helpdeskIn(program, { files, change: { ...change, 'agents/refunds.yaml': [from, `sources: ${sources}\n${to}`] } }, area)
     const { identities, clock } = program.runtime
     await activate(program, Object.fromEntries(Object.entries(sourcedLetters(sources)).map(([path, text]) => [path, area === 'cited-long' ? text.replaceAll('maxLength: 4000', 'maxLength: 60000').replace('amount: "0.20"', 'amount: "9.00"') : text])), area)
     const sponsor = await addPerson(program, 'Sponsor', { [area]: ['builder'] })

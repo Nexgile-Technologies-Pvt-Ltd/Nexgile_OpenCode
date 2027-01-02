@@ -111,7 +111,7 @@ export const DraftCard = memo(function DraftCard({ store, id, name, host, startR
   const refusal = error === null ? null : writingRefusal(error, host)
   const button = 'min-h-9 max-sm:min-h-11'
   return (
-    <li ref={card} className={`${CARD} flex scroll-my-3 list-none flex-col gap-2 p-3 font-sans`} aria-labelledby={label} onKeyDown={(event) => { if (isAsking && event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); stay() } }} data-draft={id} data-lost={isLost ? '' : undefined}>
+    <li ref={card} className={`${CARD} flex scroll-my-3 list-none flex-col gap-2 p-3 font-sans`} aria-labelledby={label} onKeyDown={(event) => { if (isAsking && event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); stay() } }} data-draft={id} data-lost={isLost ? '' : undefined} data-at-once="">
       <div className="flex min-w-0 items-center gap-2">
         <span aria-hidden="true" className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-info-tint text-label-sm font-semibold text-info">{initialsOf(name)}</span>
         <p id={label} className="min-w-0 flex-1 text-label font-semibold wrap-anywhere">{title}</p>

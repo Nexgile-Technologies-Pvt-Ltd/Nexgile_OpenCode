@@ -1,7 +1,7 @@
 /** 5,000 open approvals for one person (GTW-4), beside 50,000 closed ones: the list, the number, the emails and the clockwork. */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { countInbox, listInbox, type InboxEntry } from '../../store/index.ts'
-import { InboxClockwork, namesOf, type Mail } from '../index.ts'
+import { countInbox, listInbox, waitingByArea, type InboxEntry } from '../../store/index.ts'
+import { InboxClockwork, namesOf, ownNamesOf, type Mail } from '../index.ts'
 import { digestOfText, HOUR, MINUTE, peopleWorld, refundRequest, type PeopleWorld } from './world.ts'
 
 const OPEN = 5_000
@@ -109,3 +109,25 @@ test('somebody who gets the role hears of all of them in one email, and the roun
   expect(mails.map(m => [m.to, m.subject])).toEqual([['nils@acme.test', 'Finance: more than 20 things wait']])
   expect(times[0]).toBeLessThan(5_000)
 }, 60_000)
+
+test('in which of 400 areas something waits for them is one question, however much waits there for others', async () => {
+  const PLANTS = 400
+  await w.sql.begin(async (sql) => {
+    await sql`insert into areas (id, name, time_zone, settings, created_at) select 'plant-' || n, 'Plant ' || n, 'Europe/Berlin', '{}', now() from generate_series(1, ${PLANTS}) n`
+    await sql`insert into area_roles (area_id, person_id, role, source, given_by, given_at) select 'plant-' || n, 'ada', 'finance-lead', 'hand', 'test', now() from generate_series(1, ${PLANTS}) n`
+    // every plant has 50 for somebody else, and every fourth one 3 for them
+    await sql`set local session_replication_role = replica`
+    await sql`insert into approvals (area_id, id, run_id, request_key, digest, request, role, state, created_at, remind_at, due_at, ends_at, next_at, title)
+      select 'plant-' || n, 'p' || n || '-' || i, run_id, request_key, digest || n || '-' || i, request, case when i <= 3 and n % 4 = 0 then role else 'somebody-else' end, 'open', created_at, remind_at, due_at, ends_at, next_at, title
+      from generate_series(1, ${PLANTS}) n, generate_series(1, 53) i, (select * from approvals where state = 'open' limit 1) a`
+  })
+  await w.sql`analyze approvals`
+  const ask = () => w.t.store.asAdministrator((tx) => waitingByArea(tx, { personId: 'ada', names: ownNamesOf({ id: 'ada', email: 'ada@acme.test' }), now: w.clock.now() }))
+  const found = await ask()
+  const ms = await middleMs(ask)
+  console.log(`[many] what waits in ${PLANTS} areas: ${ms.toFixed(1)} ms`)
+  expect(found.length).toBe(PLANTS / 4 + 1)
+  expect(found.find(({ area }) => area === 'finance')).toEqual({ area: 'finance', waiting: 100 })
+  expect(new Set(found.filter(({ area }) => area !== 'finance').map(({ waiting }) => waiting))).toEqual(new Set([3]))
+  expect(ms).toBeLessThan(150)
+})

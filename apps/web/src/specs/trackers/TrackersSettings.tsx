@@ -57,6 +57,8 @@ export function TrackersSettings({ org, project, client, onNotAllowed }: { org: 
   const { orgId } = org
   const commentsOn = useFlag('specs.tracker_comments', orgId)
   const linear = useSetFlag('cloud.ticket_agents', orgId)
+  /** Its system was switched off: nothing is connected and read there any more. What is connected can be removed. */
+  const isOnlyRead = project.switchedOff !== undefined
   const [list, setList] = useState<TrackerList | null>(null)
   const [loadProblem, setLoadProblem] = useState<SpecsProblem | null>(null)
   const [cards, setCards] = useState<Readonly<Record<string, CardState>>>({})
@@ -213,15 +215,15 @@ export function TrackersSettings({ org, project, client, onNotAllowed }: { org: 
       <p role="status" className="sr-only" data-trackers-announcement="">{announcement}</p>
       {!list && !loadProblem && <SkeletonRows rows={2} label={t('specs.trackers.detail.loading')} />}
       {loadProblem && <SpecsProblemNotice problem={loadProblem} onRetry={() => void refresh()} />}
-      {list?.canManage && list.trackers.length > 0 && (
+      {list?.canManage && !isOnlyRead && list.trackers.length > 0 && (
         <PrimaryButton className="min-h-9 w-fit gap-2" onClick={() => setDialog({ kind: 'add' })} data-tracker-add="">
           <Plus aria-hidden="true" className="size-4 shrink-0" />
           {t('specs.trackers.add.button')}
         </PrimaryButton>
       )}
-      {list && list.trackers.length === 0 && (list.canManage
+      {list && list.trackers.length === 0 && (list.canManage && !isOnlyRead
         ? <WhereTickets orgId={orgId} orgSlug={org.slug} client={client} onAdd={(of) => setDialog({ kind: 'add', of })} />
-        : <p className="text-label-sm text-foreground/70" data-trackers-none="">{t('specs.trackers.noneReader')}</p>
+        : <p className="text-label-sm text-foreground/70" data-trackers-none="">{t(isOnlyRead ? 'specs.trackers.none' : 'specs.trackers.noneReader')}</p>
       )}
       {list && list.trackers.length > 0 && (
         <ul className="flex min-w-0 flex-col divide-y divide-border rounded-xl border border-border bg-sunken">
@@ -234,6 +236,7 @@ export function TrackersSettings({ org, project, client, onNotAllowed }: { org: 
                 locale={locale}
                 now={now}
                 canManage={list.canManage}
+                isOnlyRead={isOnlyRead}
                 commentsOn={commentsOn}
                 running={card.running ?? null}
                 problem={card.problem ?? null}

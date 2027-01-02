@@ -8,6 +8,8 @@ import { Link } from '../ui/Link.tsx'
 import { useHeard } from '../ui/Voice.tsx'
 import { byName, lastAreas, MANY_AREAS } from './areas.ts'
 import { areasWith } from './find-areas.ts'
+import { Waiting } from './OtherAreas.tsx'
+import { useWaiting } from './waiting.ts'
 
 export interface AreaListProps {
   areas: readonly AreaOfMe[]
@@ -26,6 +28,7 @@ export function AreaList({ areas, area = null, pathOf, onChoose, field, Heading 
   const { t, language } = useTexts()
   const id = useId()
   const [search, setSearch] = useState('')
+  const waiting = useWaiting(areas)
   const all = byName(areas, language)
   const isLong = areas.length > MANY_AREAS
   const isFinding = search.trim() !== ''
@@ -45,8 +48,9 @@ export function AreaList({ areas, area = null, pathOf, onChoose, field, Heading 
     <ul aria-labelledby={label} className="divide-y divide-subtle rounded-lg border">
       {some.map((one) => (
         <li key={one.id}>
-          <Link to={pathOf(one)} aria-current={one.id === area?.id ? 'true' : undefined} onClick={(event) => !event.ctrlKey && !event.metaKey && !event.shiftKey && onChoose?.()} className="block px-4 py-3 break-words hover:bg-fill-hover aria-[current]:font-semibold">
-            {nameInList(t, one)}
+          <Link to={pathOf(one)} aria-current={one.id === area?.id ? 'true' : undefined} onClick={(event) => !event.ctrlKey && !event.metaKey && !event.shiftKey && onChoose?.()} className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-fill-hover aria-[current]:font-semibold">
+            <span className="min-w-0 break-words">{nameInList(t, one)}</span>
+            {waiting.has(one.id) && <Waiting waiting={waiting.get(one.id)!} />}
           </Link>
         </li>
       ))}

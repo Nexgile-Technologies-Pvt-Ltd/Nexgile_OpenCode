@@ -119,7 +119,7 @@ test('whoever goes on while the page is on its way gets what they went to', asyn
   expect(much(all, 'word/guest')).toBe(1)
 })
 
-test('the form comes after the page: it says so on its way, one that does not come says that too, and what somebody writes in it stays', async ({ page, org, consoleGuard }) => {
+test('the form comes after the page: it says so on its way, and what somebody writes in it stays', async ({ page, org }) => {
   const free = await held(page, FORM_CODE)
   await openEntry(page, org, 'word/takings')
   await openForm(page, 'change').click()
@@ -133,8 +133,10 @@ test('the form comes after the page: it says so on its way, one that does not co
   await holds(() => field(page, 'description').inputValue(), 'All that came in.', 600, 'what was written')
   await page.reload()
   await expect(field(page, 'description')).toHaveValue('All that came in.')
-  await pane.getByRole('button', { name: en('common.cancel') }).click()
+})
 
+test('a form that does not come says so, the entry stays, and it comes once the line is back', async ({ page, org, consoleGuard }) => {
+  const pane = page.locator('[data-map-pane]')
   consoleGuard.allow(/status of 404/)
   const gone = (url: URL) => FORM_CODE.test(url.pathname)
   await page.route(gone, (route) => route.fulfill({ status: 404, contentType: 'text/plain', body: 'Not found' }))

@@ -1,7 +1,7 @@
 /**
  * DOR-7 (#2312): the routes by which people say which tickets give an agent work (`TICKET_START_ROUTES`). Every member reads the lines of the
  * projects that they see; Owners and Admins of the organisation change them (`knowledge.connect`). A project of another organisation, one
- * that is archived and one that the person does not see is 404.
+ * that is archived or can only be read and one that the person does not see is 404.
  */
 import type { TICKET_START_ROUTES } from '@nexgile/platform-client'
 import type { OrgTx } from '@nexgile/db'

@@ -19,7 +19,8 @@ const EDGE = '\u0001'
 /** What a line is on a page stays a line, a point of a list begins with "- ", and what nobody sees is left out. A text without a tag is one already. */
 export function asText(html: string): string {
   if (!/<[A-Za-z!/]/.test(html)) return decoded(html).trim()
-  const seen = html.replaceAll(EDGE, '').replace(/<!--[^]*?(?:-->|$)/g, '').replace(/<(style|script|head|title)\b[^<>]*>[^]*?(?:<\/\1\s*>|$)/gi, '')
+  // what a mail says to programs: which HTML it is, and what only Word reads, such as "<![if !supportLists]>"
+  const seen = html.replaceAll(EDGE, '').replace(/<!--[^]*?(?:-->|$)/g, '').replace(/<!(?:doctype\b|\[)[^<>]*>|<\?[a-z][^<>]*>/gi, '').replace(/<(style|script|head|title)\b[^<>]*>[^]*?(?:<\/\1\s*>|$)/gi, '')
   // a line break within the HTML is only a space on the page
   const inLines = linesOf(seen, ' ')
     .replace(/ {2,}/g, ' ')

@@ -655,7 +655,7 @@ export const qualityRoundRoutes = [
       const [opened, titles] = [await openWorks(runtime, area, round, works, caller), await titlesOf(runtime, area)]
       const text = csvOf(opened, new Map(runs.map((run) => [run.id, run])), titles.agent, { language, separator, timeZone })
       await runtime.store.inArea(area, (tx) => addAreaEvent(tx, runtime.clock, { type: 'quality.round_saved', v: 1, actor: actorOf(caller), details: { round, pieces: works.length } }), 'quality_rounds.saved')
-      return new Response(text, { headers: { 'content-type': 'text/csv; charset=utf-8; header=present', 'content-disposition': `attachment; filename="round-${dayOf(row.askedAt, timeZone)}-${round.slice(-6)}.csv"` } })
+      return new Response(text, { headers: { 'content-type': 'text/csv; charset=utf-8; header=present', 'content-disposition': `attachment; filename="round-${area}-${dayOf(row.askedAt, timeZone)}-${round.slice(-6)}.csv"` } })
     },
   }),
 ]

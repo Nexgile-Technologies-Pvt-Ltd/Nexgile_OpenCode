@@ -4,7 +4,9 @@
  * regular enough to read with expressions, which a workbook of 100,000 cells needs: a tree of it would not fit. Pure.
  */
 
-export function unescapeXml(text: string): string {
+/** The text that stands in XML. A line that ends as Windows ends it is read with `\n`, as XML says: a program on Windows writes a break in a cell so. */
+export function unescapeXml(written: string): string {
+  const text = written.includes('\r') ? written.replace(/\r\n?/g, '\n') : written
   if (!text.includes('&')) return text
   return text
     .replace(/&lt;/g, '<')

@@ -31,7 +31,12 @@ beforeAll(async () => {
       update sales.invoices set paid_on = sent_on + 40, net_ct = (amount * 100)::int, currency = case when no % 10 = 0 then 'CHF' else 'EUR' end, home = 'EUR', half = case when no % 3 = 0 then '' when no % 3 = 1 then 'EUR' end, rate = case when no % 10 = 0 then 1.05 else 1 end;
       create table sales.invoice_items (no int, pos int, item_ct int, primary key (no, pos));
       insert into sales.invoice_items select no, pos, 100 * pos from sales.invoices, generate_series(1, 2) pos;
-      grant select on sales.invoice_items to ${erpShop.reader}`)
+      grant select on sales.invoice_items to ${erpShop.reader};
+      create table sales.articles (article text primary key, name text, base_unit text);
+      insert into sales.articles values ('A1', 'Cable', 'M'), ('A2', 'Lamp', 'ST'), ('A3', 'Oil', 'L');
+      create table sales.deliveries (no int primary key, article text, land text, qty numeric(12, 3), uom text, ordered numeric(12, 3), one text, price numeric(12, 2), price_unit int, per_one int, kind text, movement text, signed numeric(12, 2));
+      insert into sales.deliveries select no, 'A' || (1 + no % 2), case when no % 2 = 0 then 'DE' else 'AT' end, no / 2.0, case when no % 40 = 0 then 'L' when no % 2 = 0 then 'kg' else 'ST' end, 2, case when no % 3 = 0 then 'KG' when no % 3 = 1 then 'kg' end, 4, case when no % 10 = 0 then 100 else 1 end, 1, case when no % 12 = 0 then 'credit_note' else 'invoice' end, case when no % 4 = 0 then 'issue' else 'receipt' end, case when no % 12 = 0 then -5 else 5 end from generate_series(1, 120) no;
+      grant select on sales.articles, sales.deliveries to ${erpShop.reader}`)
   })
   app = w.x.w.app({ deps: { flags: w.x.w.deps.flags }, config: { rateLimitFactor: 1_000, dataHosts: { allowPrivateAddresses: HERE } } })
   env = w.quiet(dataEnv(app.deps))
@@ -176,6 +181,105 @@ test('amounts in two currencies that are added up as they stand: the model hears
   expect(lines.told[0]).toContain("currency of invoice has 'EUR', 'CHF'.")
   expect(lines.card.says).toEqual([note('Invoice item', 'Amount')])
 })
+const DELIVERED = 'SELECT sum(qty) AS delivered FROM delivery'
+const QUANTITY = '"Quantity" of "Delivery" is added up as it stands, whatever unit "Unit" of "Delivery" names'
+let isThere = false
+/** 120 deliveries: 57 in kilograms, 60 in pieces and 3 in litres. */
+async function deliveries(more: object = {}): Promise<void> {
+  const quantity = (title: string) => ({ type: 'string', format: 'decimal', title, agents_may: ['show', 'add_up'] })
+  const questions = { connection: 'erp', rows: [{ who: 'role:staff', all: true }] }
+  const fields = { no: { type: 'integer', title: 'Number', agents_may: ['show', 'group'] }, article: field('Article', { agents_may: ['show', 'group', 'join'] }), land: field('Country'), qty: quantity('Quantity'), ordered: quantity('Ordered quantity'), ...more }
+  if (isThere) return w.change('object/delivery', { fields })
+  isThere = true
+  await w.write('object/delivery', { title: 'Delivery', table: 'sales.deliveries', key: ['no'], fields, questions })
+  await w.write('object/article', { title: 'Article', table: 'sales.articles', key: ['article'], fields: { article: field('Article', { agents_may: ['show', 'group', 'join'] }), name: field('Name'), base_unit: field('Base unit') }, questions })
+  await w.write('link/delivery-article', { title: 'is of', from: { object: 'delivery', fields: ['article'] }, to: { object: 'article', fields: ['article'] }, many: 'from' })
+  for (const key of ['object/delivery', 'object/article', 'link/delivery-article']) await w.approve(key)
+}
+const halves = (is: (no: number) => boolean): number => Array.from({ length: 120 }, (_, at) => at + 1).filter(is).reduce((sum, no) => sum + no / 2, 0)
+test('quantities in kilograms, pieces and litres that are added up as they stand: the model hears it once with the units, and the card says it when nothing is changed', async () => {
+  await deliveries({ uom: field('Unit') })
+  const each = await ask('How much did we deliver?', DELIVERED, count('SELECT uom, sum(qty) AS delivered FROM delivery GROUP BY uom', { row: 'all', label_column: 'uom' }))
+  expect(each.told[0]).toContain(`${QUANTITY}: "ST" 60, "kg" 57 and "L" 3. Kilograms and pieces are no one number.`)
+  expect([each.rounds, each.card.says ?? [], [...each.card.points!.labels].sort()]).toEqual([2, [], ['L', 'ST', 'kg']])
+  const one = await ask('How many kilograms did we deliver?', DELIVERED, "SELECT sum(qty) AS delivered FROM delivery WHERE uom = 'kg'")
+  expect([one.rounds, Number(one.card.value), one.card.says ?? []]).toEqual([2, halves((no) => no % 2 === 0 && no % 40 !== 0), []])
+  const wrong = await ask('What is the sum of all deliveries?', DELIVERED, DELIVERED)
+  expect([wrong.rounds, Number(wrong.card.value), wrong.card.says]).toEqual([2, halves(() => true), [`${QUANTITY}: "ST" 60, "kg" 57 and "L" 3.`]])
+  // only the rows that count are looked at, and each line of a list
+  const abroad = "SELECT sum(qty) AS delivered FROM delivery WHERE land = 'AT'"
+  expect(await ask('What did we deliver to Austria?', abroad)).toMatchObject({ rounds: 1, card: { value: String(halves((no) => no % 2 === 1)) } })
+  const lists = async (by: string): Promise<unknown[]> => { const all = count(`SELECT ${by}, sum(qty) AS delivered FROM delivery GROUP BY ${by}`, { row: 'all', label_column: by }); const { rounds, card } = await ask(`Deliveries by ${by}`, all, all); return [rounds, (card.says ?? []).filter((says) => says.includes('whatever unit'))] }
+  expect(await lists('land')).toEqual([2, [`${QUANTITY}: "ST" 60, "kg" 57 and "L" 3.`]])
+  await deliveries({ uom: field('Unit'), one: field('Kind') })
+  expect(await lists('no')).toEqual([1, []])
+})
+test('quantities that are all in one unit say nothing, however it is written', async () => {
+  await deliveries({ one: field('Unit') })
+  const { rounds, card } = await ask('How much did we deliver?', DELIVERED)
+  expect([rounds, Number(card.value), card.says ?? []]).toEqual([1, halves(() => true), []])
+})
+test('a price for a hundred that is taken times each piece: the model hears it once with the numbers, and the card says it when nothing is changed', async () => {
+  const price = { type: 'string', format: 'decimal', title: 'Price', agents_may: ['show', 'add_up'] }
+  const per = { type: 'integer', title: 'Price unit', agents_may: ['show', 'group'] }
+  await deliveries({ price, price_unit: per })
+  const worth = 'SELECT sum(ordered * price) AS worth FROM delivery'
+  const NOTE = '"Price" of "Delivery" is for as many as "Price unit" says, and nothing here divides by that: "1" 108 and "100" 12.'
+  const right = await ask('What are our orders worth?', worth, 'SELECT sum(ordered * price / price_unit) AS worth FROM delivery')
+  expect(right.told[0]).toContain(`${NOTE} Divide each price by it inside of sum()`)
+  expect([right.rounds, Number(right.card.value), right.card.says ?? []]).toEqual([2, 108 * 8 + 12 * 0.08, []])
+  const wrong = await ask('What are all orders worth?', worth, worth)
+  expect([wrong.rounds, Number(wrong.card.value), wrong.card.says]).toEqual([2, 960, [NOTE]])
+  // each price is for one
+  await deliveries({ price, per_one: { ...per, title: 'Price per' } })
+  const plain = await ask('What are our orders worth?', worth)
+  expect([plain.rounds, Number(plain.card.value), plain.card.says ?? []]).toEqual([1, 960, []])
+})
+test('credit notes without a minus, and what went in and out: the model hears it once with the numbers, and the card says it when nothing is changed', async () => {
+  const amount = (title: string) => ({ type: 'string', format: 'decimal', title, agents_may: ['show', 'add_up'] })
+  const kind = { type: 'string', title: 'Kind', agents_may: ['show', 'group'] }
+  await deliveries({ price: amount('Net amount'), kind })
+  const all = 'SELECT sum(price) AS turnover FROM delivery'
+  const less = "SELECT sum(price) FILTER (WHERE kind <> 'credit_note') - sum(price) FILTER (WHERE kind = 'credit_note') AS turnover FROM delivery"
+  const NOTE = '"Net amount" of "Delivery" is added up without a minus, whatever "Kind" of "Delivery" says: "invoice" 110 and "credit_note" 10.'
+  const right = await ask('What was our turnover?', all, less)
+  expect(right.told[0]).toContain(`${NOTE} Take off what counts the other way round`)
+  expect([right.rounds, Number(right.card.value), right.card.says ?? []]).toEqual([2, 400, []])
+  const wrong = await ask('What was our whole turnover?', all, all)
+  expect([wrong.rounds, Number(wrong.card.value), wrong.card.says]).toEqual([2, 480, [NOTE]])
+  // only the invoices count, and credit notes that have their minus
+  const one = await ask('What did we invoice?', "SELECT sum(price) AS invoiced FROM delivery WHERE kind = 'invoice'")
+  expect([one.rounds, Number(one.card.value), one.card.says ?? []]).toEqual([1, 440, []])
+  await deliveries({ signed: amount('Net amount'), kind })
+  const plain = await ask('What was our turnover?', 'SELECT sum(signed) AS turnover FROM delivery')
+  expect([plain.rounds, Number(plain.card.value), plain.card.says ?? []]).toEqual([1, 500, []])
+  // taken off although it has its minus
+  const twice = await ask('What was our whole turnover?', less.replaceAll('price', 'signed'), ...Array(2).fill('SELECT sum(signed) AS turnover FROM delivery'))
+  expect(twice.told[0]).toContain('"Net amount" of "Delivery" is taken off here, although it is below zero already. Less a number below zero is more.')
+  expect([twice.rounds, Number(twice.card.value), twice.card.says ?? []]).toEqual([3, 500, []])
+  // a warehouse, and nobody has explained what the map lists
+  await deliveries({ ordered: { ...amount('Quantity'), title: 'Quantity' }, movement: { ...kind, title: 'Movement', enum: ['issue', 'receipt'] } })
+  const stock = await ask('What do we have in stock?', 'SELECT sum(ordered) AS stock FROM delivery', "SELECT sum(ordered) FILTER (WHERE movement = 'receipt') - sum(ordered) FILTER (WHERE movement = 'issue') AS stock FROM delivery")
+  expect(stock.told[0]).toContain('"Quantity" of "Delivery" is added up without a minus, whatever "Movement" of "Delivery" says: "receipt" 90 and "issue" 30.')
+  expect([stock.rounds, Number(stock.card.value)]).toEqual([2, 120])
+})
+test('the unit that stands with the article: it is asked for these deliveries, and by another door too', async () => {
+  const notes = async (question: string): Promise<string[]> => {
+    const { answer, question: about } = await askAcross(env, { orgId: w.x.A, id: Bun.randomUUIDv7(), userId: w.editor.userId, workspaceId: null, sessionId: null, title: 'All', question }, AbortSignal.timeout(30_000))
+    if (!answer) throw new Error(about.message ?? '')
+    return answer.notes.filter((one) => one.includes('whatever unit'))
+  }
+  await deliveries()
+  const says = (amount: string, units: string): string => `"${amount}" of "Delivery" is added up as it stands, whatever unit "Base unit" of "Article" names: ${units}.`
+  expect(await notes(DELIVERED)).toEqual([says('Quantity', '"M" 60 and "ST" 60')])
+  expect(await notes(`${DELIVERED} WHERE land = 'AT'`)).toEqual([])
+  expect(await notes('SELECT a.name, sum(d.qty) AS delivered FROM delivery d JOIN article a ON a.article = d.article GROUP BY a.name')).toEqual([])
+  expect(await notes('SELECT article, sum(ordered) AS ordered FROM delivery GROUP BY article')).toEqual([])
+  expect(await notes('SELECT sum(ordered) AS ordered FROM delivery WHERE no > 100')).toEqual([says('Ordered quantity', '"M" 10 and "ST" 10')])
+  // what it asked beside is no part of the question
+  const [last] = await w.sql`select parts from data_questions_across order by asked_at desc limit 1`
+  expect((last!.parts as unknown[]).length).toBe(1)
+})
 test('amounts that are all in one currency say nothing', async () => {
   await w.change('object/invoice', { fields: { ...fieldsOf('object/invoice'), net_ct: cents('Net amount'), home: field('Currency') } })
   const { rounds, card } = await ask('What did we invoice?', NET)
@@ -224,6 +328,7 @@ test('a word by which somebody judges has no meaning until the company has writt
   expect((await ask('Who are our best customers?', list, list)).card.says).toContain(says('best'))
   // the question says it itself
   expect((await ask('Who are our best customers by turnover?', list)).card.says ?? []).not.toContain(says('best'))
+  expect((await ask('Show the five best customers with their turnover', list)).card.says ?? []).not.toContain(says('best'))
   // the company has written down what its people call them
   await w.write('word/grand-compte', { title: 'Grand compte', description: 'Whoever is marked as a key account.', also: ['gros client'] })
   await w.approve('word/grand-compte')

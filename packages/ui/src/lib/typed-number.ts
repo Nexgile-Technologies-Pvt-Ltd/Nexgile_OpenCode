@@ -23,6 +23,8 @@ const isGrouped = (whole: string): boolean => /^\d+$/.test(whole) || IN_LAKHS.te
 export function readTypedNumber(typed: string, { isWhole = false }: { isWhole?: boolean } = {}): TypedNumber {
   // signs that turn a line around come along when somebody copies
   const text = usualDigits(typed).replace(/[\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]/g, '').replace(/[\u00a0\u2009\u202f]/g, ' ').trim()
+    // a list out of SAP has the minus behind: `500,00-`. Without its cents it is no amount yet, and nobody can say what the dash is
+    .replace(/^(\d.*[.,]\d\d)\s?[-–]$/s, '-$1')
   if (text === '') return { is: 'empty' }
   const [, sign = '', body = ''] = /^([-–+]?)\s*(.*)$/s.exec(text) ?? []
   const marks = body.replace(/[^.,]/g, '')

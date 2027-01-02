@@ -70,6 +70,23 @@ describe('at an agent', () => {
     expect(formOf(ofAgent({ every_sentence: false }))).toContain('data-sources="off"')
   })
 
+  test('what it says was done is a switch of its own below it, with what follows and without a share', () => {
+    const said = (value: Json) => textOf(formOf(ofAgent(value)))
+    expect(textOf(formOf(refund))).toContain('What it says was done has to be true “I have refunded you” is held against what was really done')
+    const alone = formOf(ofAgent({ every_sentence: false, what_was_done: true }))
+    expect(alone).toContain('data-sources="off"')
+    expect(alone).toContain('data-work="on"')
+    expect(textOf(alone)).toContain('What it says was done has to be true When nothing shows it, a person decides What follows')
+    expect(said({ every_sentence: false, what_was_done: true, below: 'say_so' })).toContain('When nothing shows it, the answer says so What follows')
+    const both = said({ every_sentence: true, what_was_done: true, below: 'try_again' })
+    expect(both).toContain('Under 80% the agent answers once more, then a person decides 80%')
+    expect(both).toContain('What it says was done has to be true When nothing shows it, the agent answers once more, then a person decides')
+    // one word for both, and one button for it
+    expect(both).not.toContain('What follows')
+    expect(said({ every_sentence: false, what_was_done: true, below: 'nobody' })).toContain('It does not say yet what follows when nothing shows it')
+    expect(textOf(formOfStep(ofAgent({ every_sentence: false, what_was_done: true })))).toContain('When nothing shows it, a person decides, as the file of the agent says Change it here')
+  })
+
   test('says so when the answer of the agent has no text that could need one', () => {
     const none = 'Every sentence of the agent &quot;letter-reader&quot; needs a source, and its answer has no field with a text.'
     expect(textOf(formOf(ofAgent({ every_sentence: true })))).toContain(none)
@@ -110,14 +127,15 @@ describe('at a step that starts an agent', () => {
 
 describe('a press', () => {
   type Press = 'onTurn' | 'onOpen'
-  const press = (value: Json | undefined, agent?: Json, which: Press = 'onTurn') => {
+  /** `of`: the first switch is about the sources, the second one about what was done. */
+  const press = (value: Json | undefined, agent?: Json, which: Press = 'onTurn', of: 0 | 1 = 0) => {
     const written: Array<Json | undefined> = []
     let isPressed = false
     const Probe = () => {
       const made = SourcesRow({ value, ofAgent: agent, disabled: false, problem: null, onSet: (next) => written.push(next), children: null })
       if (!isPressed) {
         isPressed = true
-        ;(made.props as SwitchRowProps)[which]()
+        ;(made.props as { children: Array<{ props: SwitchRowProps }> }).children[of]!.props[which]()
       }
       return null
     }
@@ -143,5 +161,30 @@ describe('a press', () => {
     expect(press(undefined, OFF)).toEqual([ON])
     expect(press(undefined, OWN, 'onOpen')).toEqual([OWN])
     expect(press(OWN, OWN, 'onOpen')).toEqual([])
+  })
+
+  const WORK = { every_sentence: false, what_was_done: true }
+  const turn = (value: Json | undefined, agent?: Json) => press(value, agent, 'onTurn', 1)
+
+  test('on the second switch asks for what was done alone, beside the sources, and leaves what stands there', () => {
+    expect(turn(undefined)).toEqual([WORK])
+    expect(turn(WORK)).toEqual([undefined])
+    expect(turn(OWN)).toEqual([{ ...OWN, what_was_done: true }])
+    expect(turn({ ...OWN, what_was_done: true })).toEqual([OWN])
+    // without the sources there is no share, and what follows stays
+    expect(press({ ...OWN, what_was_done: true, model: 'small' })).toEqual([{ ...WORK, below: 'say_so', model: 'small' }])
+    expect(press({ ...WORK, below: 'say_so' })).toEqual([{ every_sentence: true, what_was_done: true, below: 'say_so' }])
+    const saysWhy = set(refund, READER, ['output', 'properties', 'why'], { type: 'string' })
+    expect(checkPackage(set(saysWhy, READER, ['sources'], WORK)).findings).toEqual(checkPackage(saysWhy).findings)
+  })
+
+  test('on the second switch at a step takes over what its agent says of the sources, and back again it says nothing', () => {
+    expect(turn(undefined, OWN)).toEqual([{ ...OWN, what_was_done: true }])
+    expect(turn({ ...OWN, what_was_done: true }, OWN)).toEqual([undefined])
+    expect(turn(undefined, WORK)).toEqual([OFF])
+    expect(turn(OFF, WORK)).toEqual([undefined])
+    expect(press(undefined, WORK)).toEqual([{ every_sentence: true, what_was_done: true }])
+    expect(press(undefined, { ...OWN, what_was_done: true })).toEqual([{ ...WORK, below: 'say_so' }])
+    expect(press(undefined, WORK, 'onOpen', 1)).toEqual([WORK])
   })
 })

@@ -11,6 +11,7 @@ import { type CompanyMapKind, MAP_ASK_LIMITS, type MapAskExample } from '@nexgil
 import type { AgentDatabase, AgentDatabaseColumns, AgentDatabaseNote } from '@nexgile/shared/databases'
 import { memberNow } from '../../authz/own-roles.ts'
 import { shutTables } from '../../data-connections/ask.ts'
+import { aboutWithDays } from '../../data-connections/how-it-stood.ts'
 import { fits, type KeptNote, notesFor } from '../../data-connections/notes.ts'
 import { pageOfPages } from '../../data-connections/pages.ts'
 import { isAskedState } from '../../data-connections/seen.ts'
@@ -52,8 +53,8 @@ export const noteFor = ({ id, schema, table, term, note, person, at, entry }: Ke
 })
 /** Of a table of which each person sees only their own rows (ACR-5), nobody hears how many there are. */
 export const rowsOf = ({ rows, state }: Pick<store.TableRow, 'rows' | 'state'>): number | null => (state === 'own_rows' ? null : rows)
-export const columnsOf = ({ schema, name, kind, about, rows, columns, hidden, state }: store.TableRow): AgentDatabaseColumns => ({
-  schema, name, kind, about, rows: rowsOf({ rows, state }), hidden: Object.keys(hidden).length, columns: columns.map((column) => ({ name: column.name, type: column.type, about: column.about, shown: hidden[column.name] ?? 'all' })),
+export const columnsOf = ({ schema, name, kind, about, rows, columns, hidden, state, primaryKey }: store.TableRow): AgentDatabaseColumns => ({
+  schema, name, kind, about: aboutWithDays({ name, about, columns, hidden, primaryKey }), rows: rowsOf({ rows, state }), hidden: Object.keys(hidden).length, columns: columns.map((column) => ({ name: column.name, type: column.type, about: column.about, shown: hidden[column.name] ?? 'all' })),
 })
 
 async function tablesFor(tx: OrgTx, row: store.ConnectionRow, notes: readonly KeptNote[], words: readonly string[]): Promise<Pick<Source, 'tables' | 'isMore'>> {

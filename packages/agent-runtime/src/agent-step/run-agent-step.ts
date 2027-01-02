@@ -29,7 +29,7 @@ import { CALCULATE, CALCULATED, type FolderFile, ON_WORKBENCH } from '../calcula
 import { type Decided, repeats } from '../knowledge/compare.ts'
 import { isPassedOnInside } from '../observations/passed-on.ts'
 import { compileSchema, oddSigns, readAnswer, schemaErrors } from './answer.ts'
-import { answerText, LOOK_UP, type GivenTold, lookUpTables, MOST_CORRECTIONS, NO_MORE_CORRECTIONS, tablesOf, tablesText, tellGiven } from './asked-step.ts'
+import { answerText, LOOK_UP, type GivenTold, lookUpTables, MOST_CORRECTIONS, NO_MORE_CORRECTIONS, tablesOf, tablesText, tellGiven, withoutRules } from './asked-step.ts'
 import type { SharedBudget } from './budget.ts'
 import { Decision } from './decision.ts'
 import { heldHarms } from '../content-checks/harm/held.ts'
@@ -64,15 +64,18 @@ import { readsShort, ShortLists } from './short-lists.ts'
 import { hearOlder, SUMMARY_TOKENS } from './summary-step.ts'
 import { PAGES_OVERDUE, stepWithFile } from './long-file.ts'
 import { readOrStep, RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
+import { holdTextOfAction } from './text-of-action.ts'
 import { callTool, type HearsWaits, type ToolOutcome, type ToolStepInput } from './tool-step.ts'
 import { dataFile, dataTool, filledFile, fillTool, ownFile, type StepTemplate, type StepWrites, type Wanted, withWritten, writeFile, writeTool, type WritingTools, type WroteFile } from './write-step.ts'
 import type { AsksForPictures, PictureModel } from '../pictures/index.ts'
-import type { AskModel } from '../claims/index.ts'
+import type { AskModel, Deed } from '../claims/index.ts'
+import { inputInShort } from './older-messages.ts'
 import type { TalkSheets } from '../sheets/types.ts'
 import type { SheetKind } from '@nexgile/agent-spec/sheets'
 import { READ_SHEET, READ_TOOL, readSheet, SHOW_SHEET, showSheet, showTool } from './sheet-step.ts'
 import { onRepositories, WorkbenchGone, workbenchTools } from '../workbenches/tools.ts'
-import { benchRules, type GitOfBench } from '../workbenches/words.ts'
+import { benchRules, type GitOfBench, type GitTool, type WorkbenchTool } from '../workbenches/words.ts'
+import type { ComputerTool } from '../computers/words.ts'
 import { workOnBench } from '../workbenches/work.ts'
 import type { AgentStepFailure, AgentStepRequest, AgentStepResult, AgentStepServices, ChatAnswer, HeldInAnswer, OwnTool, StepEnds, StepTool } from './types.ts'
 
@@ -141,6 +144,8 @@ interface Offered {
   calculates?: true
   /** It gives the text of a file that another tool has brought. */
   opensFiles?: true
+  /** It only looks at its computer, and changes nothing there. */
+  looks?: true
   /** Its calls work in the folder of the programs, or write versions of a file, so they run one after the other. */
   inOrder?: true
   /** It says by itself what of its input does not fit, and people can look at what came. */
@@ -250,6 +255,8 @@ class AgentStep {
   private read: readonly SourceText[] = []
   /** What a sentence of the answer can rest on (SAF-5). */
   private readonly things: ReadThing[] = []
+  /** What it has changed or tried to change, here or outside, in its order. */
+  private readonly deeds: Deed[] = []
   /** Its own answer needs sources, that of a helper does, or the agent that asks it needs to know. */
   private readonly collects: boolean
   /** It has a tool that answers questions out of tables, so its figures come from there. */
@@ -267,6 +274,8 @@ class AgentStep {
   private noPictures = false
   /** It has answered once more, because sentences of its answer had no source. */
   private hasTriedAgain = false
+  /** So often it has heard of a tool that the text for it says what nothing shows, by its name. */
+  private readonly heardOfText = new Map<string, number>()
   /** An error of the engine, such as a canceled run. Pi would turn it into a tool result, so it is kept here. */
   private escaped: { error: unknown } | null = null
   /** It has called a tool of its workbench, so there can be a box. */
@@ -437,7 +446,7 @@ class AgentStep {
       this.system = fits!.only ? `${text}\n\n${onlyThisPart(fits!.only, this.request.chat !== undefined)}` : text
       this.shared = shared
       this.messages.push(...this.first(parts, files, older))
-      if (this.hearsAll) this.toldFirst = [this.system, ...this.messages.map(({ text }) => text)]
+      if (this.hearsAll) this.toldFirst = [withoutRules(this.system), ...this.messages.map(({ text }) => text)]
       await this.findLevel()
       await this.work()
     }
@@ -469,6 +478,7 @@ class AgentStep {
       models: [...this.models],
       read: this.read,
       things: this.things,
+      deeds: this.deeds,
       helpersDid: this.helpersDid,
     }
   }
@@ -497,9 +507,16 @@ class AgentStep {
     const tool = this.tools.get(name)
     if (this.hearsAll) this.toldByTools.push(outcome.text)
     if (tool?.asks && !outcome.isError) this.hasAskedTables = true
-    if (!this.collects || !tool || tool.helper) return
+    if (!tool || tool.helper) return
     const given = (input ?? {}) as JsonObject
     const { text, documents, receipt } = outcome
+    if (this.isDeed(tool, outcome)) {
+      const { ref } = tool
+      const what = outcome.acts ?? given
+      const said = tool.beside || tool.remembers ? null : partsOf(text).map((one) => one.text).join(' ')
+      this.deeds.push({ title: `${tool.title ?? name}${outcome.title ? `: ${outcome.title}` : ''}`, tool: ref && `${ref.kind}:${ref.id}`, receipt, when: 'now', state: outcome.isError ? 'failed' : 'done', with: inputInShort(what), said })
+    }
+    if (!this.collects) return
     // its own words are no source. What a program has added up is, and what stands in a sheet that was there before
     if (tool.beside && (outcome.isError || (tool.beside === 'shows' ? !Array.isArray(given.data) : this.made.has(Number(given.sheet))))) return
     if (tool.remembers === 'remember') return void this.ownWords.add(String(given.text).trim())
@@ -511,6 +528,16 @@ class AgentStep {
     const from = { title: ref?.kind === 'read' ? titleOfRead(title, input) : title, tool: ref && `${ref.kind}:${ref.id}`, receipt }
     if (documents && !outcome.isError) return void this.things.push(...ofDocuments(text, documents, from))
     this.things.push({ kind: ref?.kind ?? tool.gives ?? 'action', ...from, isData: true, parts: partsOf(text) })
+  }
+
+  /** Whether it changes something, here or outside, so that the agent can say "I have done it". What only reads or works something out does not. */
+  private isDeed({ ref, gives, beside, remembers, calculates, opensFiles, asks, looks }: Offered, { acts, onlyPrints }: Extract<ToolOutcome, { kind: 'told' }>): boolean {
+    if (acts !== undefined || ref?.kind === 'action') return true
+    return !onlyPrints && !looks && ref === null && beside !== 'reads' && remembers !== 'recall' && !opensFiles && !asks && (beside === 'shows' || remembers === 'remember' || calculates === true || gives === undefined || gives === 'read')
+  }
+
+  private get doneBefore(): Deed[] {
+    return (this.request.done ?? []).filter(({ when }) => when !== 'after')
   }
 
   /** Asks a model once, with what the step has left of its limits. */
@@ -1093,11 +1120,31 @@ class AgentStep {
       call: (requestKey, given, observationIds) => asks && (this.wrongQueries.get(name) ?? 0) > MOST_CORRECTIONS ? Promise.resolve(NO_MORE_CORRECTIONS) : this.told(requestKey, ref, title ?? ref.id, (onWait) => {
         const { [ANSWERS_QUESTION]: answer, ...rest } = given
         const answersQuestion = answersQuestions ? questionIn(answer) : undefined
+        if (ref.kind === 'action' && this.request.agent.sources?.deeds !== undefined) return this.actWithText({ ref, name, input, title: title ?? ref.id }, requestKey, given, observationIds, onWait)
         return this.callGateway(ref, requestKey, answersQuestions ? rest : given, observationIds, {
           ...(answersQuestion && { answersQuestion }), ...(asks && { tells: answerText }), keepsDocuments: documents !== undefined && (documents.use === 'decide' || this.sources !== null || this.collects), ...(this.calculates && ref.kind === 'read' && { keepsFile: (output: Json) => answerFile(this.services.calculations!, this.request.scope, output) }), ...(onWait && { onWait }),
         })
       }, { ofTables: asks !== undefined }),
     }
+  }
+
+  /** "I have refunded you" in a mail goes out with the mail. So what its text says was done has to be true before the action is. */
+  private async actWithText(tool: Pick<StepTool, 'ref' | 'name' | 'input'> & { title: string }, key: string, given: JsonObject, observationIds: string[], onWait?: HearsWaits): Promise<ToolOutcome> {
+    const { agent, key: step, scope, forPerson, until = null } = this.request
+    const { ctx, record, questions } = this.services
+    const held = await holdTextOfAction({
+      ctx, record, questions, scope, step, actor: this.actor, sources: agent.sources!, agent: agent.title ?? agent.id, agentId: agent.id, forPerson, until,
+      things: this.things, done: this.doneAround(), heard: this.heardOfText, isOver: () => this.isOver(),
+      ask: (askKey, question) => this.askJudge(askKey, agent.sources!.model, question), write: (at, events) => this.written.write(at, events),
+    }, { key, tool: { ...tool, id: tool.ref.id }, input: given, fits: (input) => schemaErrors(this.tools.get(tool.name)!.check, input).length === 0, ...(onWait && { onWait }) })
+    if ('outcome' in held) return held.outcome
+    const outcome = await this.callGateway(tool.ref, key, held.input, observationIds, { ...(onWait && { onWait }) })
+    return held.note === undefined || outcome.kind !== 'told' || outcome.isError ? outcome : { ...outcome, aside: held.note, acts: held.input }
+  }
+
+  /** What was done before this moment, and what comes after the step. */
+  private doneAround(): Deed[] {
+    return [...this.doneBefore, ...this.deeds, ...(this.request.done ?? []).filter(({ when }) => when === 'after')]
   }
 
   private callGateway(tool: ToolRef, requestKey: string, input: JsonObject, observationIds: string[], { answersQuestion, ...more }: Pick<ToolStepInput, 'keepsDocuments' | 'keepsOutput' | 'keepsFile' | 'tells' | 'onWait'> & Partial<Pick<ActionRequest, 'answersQuestion'>>): Promise<ToolOutcome> {
@@ -1234,7 +1281,7 @@ class AgentStep {
   /** What a page says is a source like what a system answers. */
   private ownTool({ name, title, description, input, gives = 'read', call }: OwnTool): Omit<Offered, 'check'> {
     return {
-      ref: null, name: this.freeName(name, '-on-computer'), title, description, input, inOrder: true, gives, ...(gives === 'calculation' && { calculates: true as const }),
+      ref: null, name: this.freeName(name, '-on-computer'), title, description, input, inOrder: true, gives, ...(ONLY_LOOKS.has(name) && { looks: true as const }), ...(gives === 'calculation' && { calculates: true as const }),
       call: async (key, given, observationIds) => {
         let outcome = await call(key, given)
         if (outcome.kind === 'acts') {
@@ -1506,7 +1553,7 @@ class AgentStep {
     const leftMs = Math.max(0, this.request.agent.limits.activeMs - this.use.activeMs)
     const { atOnce } = this.request.agent.team!
     const places = this.places!
-    const asking = { request: this.request, services: this.services, budgets: this.budgets, sameQuestions: this.sameQuestions!, places, leftMs, things: [...this.things], collects: this.collects, run: runAgentStep }
+    const asking = { request: this.request, services: this.services, budgets: this.budgets, sameQuestions: this.sameQuestions!, places, leftMs, things: [...this.things], collects: this.collects, deeds: [...this.doneBefore, ...this.deeds], run: runAgentStep }
     const outcomes: ToolOutcome[] = []
     const answers: Array<HelperAnswer | undefined> = []
     const ask = async (index: number): Promise<HelperAnswer> => {
@@ -1558,6 +1605,7 @@ class AgentStep {
       for (const id of heard.observationIds) this.seen.add(id)
       this.receipts.push(...heard.receipts)
       this.helpersDid.push(...heard.did)
+      this.deeds.push(...heard.deeds)
       // those that it was given it knows already
       if (this.collects) this.things.push(...heard.things.filter((one) => !this.things.includes(one) && one.kind !== 'package'))
       for (const name of heard.models) this.models.add(name)
@@ -1591,7 +1639,8 @@ class AgentStep {
     let before = ''
     if (didNothing) before = isKnown ? SAID_BEFORE : ''
     else if (isAction && outcome && this.countAct(toolName, outcome.acts ?? asked) > 1) before = DONE_BEFORE
-    const text = outcome && !outcome.isError ? `${said}${this.intoFolder(toolName, outcome)}${this.signsFor(toolName, outcome, this.asked.get(toolCallId))}${before}` : `${said}${before}`
+    const aside = outcome?.aside ?? ''
+    const text = outcome && !outcome.isError ? `${said}${aside}${this.intoFolder(toolName, outcome)}${this.signsFor(toolName, outcome, this.asked.get(toolCallId))}${before}` : `${said}${aside}${before}`
     this.messages.push({ role: 'tool', callId: toolCallId, name: toolName, text, isError: event.message.isError })
     if (outcome?.notForCase !== undefined) this.decision?.notForCase(outcome.notForCase)
     if (outcome && !outcome.isError) this.tellDecision(toolName, outcome)
@@ -1797,8 +1846,9 @@ class AgentStep {
     }
     const answer = ++this.settled
     const looked = await lookAtSentences(this.services.ctx, {
-      output, schema: chat ? undefined : agent.output, things: this.things, least: sources.least, answer,
-      ask: (nth, question) => this.askJudge(`${step}/sentences-${answer}/model-${nth}`, sources.model, question),
+      output, schema: chat ? undefined : agent.output, things: this.things, sources, answer,
+      done: this.doneAround(),
+      askFor: (which) => (nth, question) => this.askJudge(`${step}/sentences-${answer}/${which === 'sentences' ? 'model' : which}-${nth}`, sources.model, question),
     })
     if (this.isOver()) return
     const goesOn = async (became: 'enough' | 'said'): Promise<void> => {
@@ -1860,9 +1910,12 @@ class AgentStep {
       return this.goOn(checked.output, left.looked, 'taken_out', chat)
     }
     await recordSentences(of, looked, 'stopped', person)
-    const { share: { claims } } = looked
+    const { share: { claims, deeds } } = looked
     const without = withoutSource(looked).length
-    const what = `${without} of ${claims} ${claims === 1 ? 'sentence' : 'sentences'} of the answer ${without === 1 ? 'has' : 'have'} no source`
+    const untrue = deeds ? deeds.said - deeds.held : 0
+    const what = untrue > 0
+      ? `${untrue} of its sentences ${untrue === 1 ? 'says' : 'say'} that something was done or will be done, and nothing shows it`
+      : `${without} of ${claims} ${claims === 1 ? 'sentence' : 'sentences'} of the answer ${without === 1 ? 'has' : 'have'} no source`
     if (said === 'overdue') fails('overdue', `The time of the run was over before a person had decided: ${what}.`)
     else fails('not_sourced', said === 'stop' ? `A person has said that the answer does not go on: ${what}.` : `Nobody has let the answer go on in time: ${what}.`)
   }
@@ -1962,6 +2015,8 @@ function chatAnswer({ sources: written }: ChatAnswer, text: string, { output, sh
   return { text: signed.text, sources: signed.sources, held: { ...share, ...signed.held, became, without } }
 }
 
+/** The tools of a computer that change nothing there. */
+const ONLY_LOOKS = new Set<string>(['open-page', 'go-back', 'change-tab', 'look-again', 'read_file', 'find', 'list', 'look_at', 'read_checks'] satisfies Array<ComputerTool | WorkbenchTool | GitTool>)
 /** What a person reads while the agent writes a file in its own words. */
 const WRITES_FILE = 'Write a file'
 const MAKES_PICTURE = 'Have a picture made'

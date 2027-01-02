@@ -4,6 +4,7 @@
  * it: another number, or a "not" in one of them. Then a person decides, and the newer one is not simply right.
  */
 import { startOf, tellingWords, wordsOf } from '@nexgile/agent-spec/documents'
+import { signAt } from '@nexgile/agent-spec/values'
 import { withoutStruck } from '../documents/index.ts'
 import { whyNoQuote } from '../knowledge/statements.ts'
 
@@ -57,16 +58,19 @@ export function sentenceWith(passage: string, texts: readonly CaseText[]): { pla
   return null
 }
 
-/** The numbers in a text, however they are written: "5,000", "5 000" and "5000" are one. */
+/** The numbers in a text, however they are written: "5,000", "5 000" and "5000" are one. A debt of 500 (`-500`, `500.00-`) is another one than 500. */
 export function numbersIn(text: string): Set<string> {
   const plain = text.normalize('NFKC').replace(/(?<=\p{Nd})[.,'’ ](?=\p{Nd}{3}(?!\p{Nd}))/gu, '')
-  return new Set(plain.match(/\p{Nd}+/gu) ?? [])
+  return new Set([...plain.matchAll(/\p{Nd}+(?:[.,]\p{Nd}+)*/gu)].flatMap(({ 0: number, index }) => {
+    const [first, ...more] = number.split(/[.,]/)
+    return [`${signAt(plain, index, index + number.length) === 'minus' ? '-' : ''}${first}`, ...more]
+  }))
 }
 
-/** Whether every number of the fact stands in the sentence. */
+/** Whether every number of the fact stands in the sentence. "Owes 500" is what a balance of -500 says, and nothing makes a debt of 500. */
 export function hasItsNumbers(text: string, sentence: string): boolean {
   const there = numbersIn(sentence)
-  return [...numbersIn(text)].every((number) => there.has(number))
+  return [...numbersIn(text)].every((number) => there.has(number) || there.has(`-${number}`))
 }
 
 /** Words that say no, in the languages of most letters. Another language has none here: then the word of the model counts, and a person sees the sentence. */

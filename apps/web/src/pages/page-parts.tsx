@@ -78,12 +78,14 @@ export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElemen
   inputPrefix?: ReactNode
   hint?: string
   error?: string | null
+  /** Its error is read out when it comes: for a form of one field that has no other place for what went wrong, and whose button keeps the focus. */
+  tellsError?: boolean
   /** In place of `onChange`, for a field that finds something in a long list on the page: its letters are there at once (`LookFor`). */
   onLook?(words: string): void
 }
 
 /** A labelled input; its hint and error are linked by `aria-describedby`, the error marks it invalid. */
-export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function TextField({ id, label, inputPrefix, hint, error, className = '', onLook, ...props }, ref) {
+export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function TextField({ id, label, inputPrefix, hint, error, tellsError = false, className = '', onLook, ...props }, ref) {
   const described = [inputPrefix ? `${id}-prefix` : null, hint ? `${id}-hint` : null, error ? `${id}-error` : null].filter(Boolean).join(' ') || undefined
   const given = {
     ref,
@@ -108,7 +110,7 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
         </div>
       ) : input}
       {hint && <p id={`${id}-hint`} className="break-words text-label-sm text-foreground/65">{hint}</p>}
-      {error && <p id={`${id}-error`} className="text-label-sm text-destructive">{error}</p>}
+      {error && <p id={`${id}-error`} role={tellsError ? 'alert' : undefined} className="text-label-sm text-destructive">{error}</p>}
     </div>
   )
 })

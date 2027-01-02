@@ -56,7 +56,7 @@ test('what is not paid yet is overdue only when its days are over until today', 
 test('a unit says what is counted, and never what the rows of an amount are', () => {
   const unit = (number: Record<string, unknown>, more?: Parameters<typeof read>[1]) => one(number, more).said.unit ?? null
   const fees = { title: 'Lesson value', formula: 'sum(part.pieces)' }
-  for (const said of ['lessons', 'Lesson']) expect([said, unit({ ...fees, unit: said })]).toEqual([said, null])
+  for (const said of ['lessons', 'Lesson', 'quantity', 'amount']) expect([said, unit({ ...fees, unit: said })]).toEqual([said, null])
   for (const said of ['pieces', 'hours', '%']) expect([said, unit({ ...fees, unit: said })]).toEqual([said, said])
   expect([unit({ title: 'Lessons', unit: 'lessons' }), unit({ title: 'Lessons for each pupil', formula: 'count() / count_different(pupil.pupil_no)', unit: 'lessons' })]).toEqual(['lessons', 'lessons'])
   // a company that writes Japanese calls them as it does everywhere, and no "lessons"
@@ -602,6 +602,9 @@ describe('what code takes of the answer', () => {
     const { numbers, problems } = read([{ name: 'a', title: 'Lessons' }, { name: 'b', title: 'All lessons' }, { name: 'c', title: 'Number of lessons', where: 'state != "C"' }, { name: 'd', title: 'Lessons', where: 'state == "C"' }])
     expect(numbers.map(({ id, title, also }) => [id, title, also])).toEqual([['a', 'Lessons', ['All lessons']], ['c', 'Number of lessons', []]])
     expect(problems).toEqual([])
+    // nobody knows which of them is which when both stand in one list
+    const turned = read([{ name: 'fee', title: 'Lesson minutes', formula: 'sum(minutes)' }, { name: 'left', title: 'Minutes of the lesson', formula: 'sum(minutes)', where: 'state != "C"' }])
+    expect([turned.numbers.map(({ title }) => title), turned.problems]).toEqual([['Lesson minutes'], []])
   })
   test('a number of others comes after them, and two that are made of each other are none', () => {
     const { numbers, problems } = read([{ name: 'share', title: 'Lessons for each pupil', formula: 'lessons / all_pupils' }, { name: 'lessons', title: 'Lessons', day: 'held_on' }, { name: 'all_pupils', title: 'Pupils', over: 'pupil' }, { name: 'x', title: 'Left', formula: '2 * y' }, { name: 'y', title: 'Right', formula: '2 * x' }])
@@ -687,6 +690,9 @@ describe('what a person is asked', () => {
     const view = [{ id: 'view', title: 'Lessons a month', said: { object: 'ustd', formula: 'count()' } }, { id: 'right', title: 'Minutes a month', said: { thing: 'lesson', formula: 'sum(MIN)', where: 'not pupil.guest' } }]
     const papers = ['Pupil. Somebody who comes to our lessons. A guest counts nowhere.']
     expect(againstPapers(all, view, map, papers).map(({ key, like, numbers }) => [key, like, numbers])).toEqual([['pupil-record.guest marked over school', 'Minutes a month', ['view']]])
+    // one of the same name, counted in another way, is no example for it
+    const likes = (title: string): string[] => againstPapers(all, [{ ...view[0]!, title }], map, papers).map(({ like }) => like)
+    expect([likes('Lessons a month'), likes('Turnover').includes('Turnover')]).toEqual([['Turnover'], false])
     // no paper speaks of them, or only one number leaves them out: then nobody knows that it is meant for all
     expect(againstPapers(all, view, map, ['Lesson. It takes 45 minutes.'])).toEqual([])
     expect(againstPapers(all.slice(2), view, map, papers)).toEqual([])
@@ -704,7 +710,14 @@ describe('what a person is asked', () => {
       { name: 'bills', title: 'Bills', over: 'bill', where: 'not pupil.guest', day: 'sent_on' }, { name: 'pay', title: 'Days to pay', over: 'bill', formula: 'average(days_between(sent_on, paid_on))', where: 'not pupil.guest', day: 'sent_on' },
       { name: 'lessons', title: 'Lessons', where: 'not pupil.guest' },
     ], { given: { ...given, map: apart } }).numbers
-    expect(openRows(numbers, [], apart, ['Guest. Guests count nowhere.']).map(({ like, numbers: ids }) => [like, ids])).toEqual([['Lessons', ['bills', 'pay']]])
+    const asked = (all: typeof numbers) => openRows(all, [], apart, ['Guest. Guests count nowhere.']).map(({ like, numbers: ids }) => [like, ids])
+    expect(asked(numbers)).toEqual([['Lessons', ['bills', 'pay']]])
+    // and not "Bills leaves them out. Do they count in Parts?" beside "Parts leaves them out. Do they count in Bills?"
+    const three = { ...apart, objects: { ...apart.objects, part: { ...map.objects.part!, questions: { connection: 'field', rows: [] } } } }
+    const more = read([
+      { name: 'bills', title: 'Bills', over: 'bill', where: 'not pupil.guest', day: 'sent_on' }, { name: 'parts', title: 'Parts', over: 'part', where: 'not pupil.guest' }, { name: 'lessons', title: 'Lessons', where: 'not pupil.guest' },
+    ], { given: { ...given, map: three } }).numbers
+    expect(openRows(more, [], three, ['Guest. Guests count nowhere.']).map(({ like, numbers: ids }) => [like, ids])).toEqual([['Lessons', ['bills']], ['Lessons', ['parts']]])
   })
   test('a bill says nothing of guests, and its lesson does: then it goes over the lessons. In a system of its own it is asked about apart from them', () => {
     const bills = read([
@@ -796,6 +809,15 @@ describe('beside what is counted already', () => {
     expect(groupNumbers([view, at(other, null)]).groups.map(({ places }) => places[0]!.place.kind)).toEqual(['view'])
     const beside = groupNumbers([view, at(other, { file: 'f1', name: 'handbook.md' })])
     expect([beside.groups.length, beside.conflicts.length]).toEqual([2, 1])
+  })
+  test('what a view counts under a word of its own has the name that people use, also when it is counted in another way', () => {
+    const paper = { file: 'f1', name: 'handbook.md' }
+    const view = { ...at(one({ name: 'v', title: 'Stunden', day: 'held_on' }), null), name: 'stunden', place: { id: 'view v_std', kind: 'view' as const, connection: 'school', name: 'v_std', query: null }, column: 'STUNDEN', model: undefined, title: 'Stunden' }
+    const isIt = (title: string, where: string) => ({ ...at(one({ name: title.toLowerCase(), title, where, day: 'held_on' }), paper), means: 'school view v_std STUNDEN' })
+    const named = (...those: ReturnType<typeof isIt>[]) => groupNumbers([view, ...those]).groups.map(({ title, also }) => [title, also])
+    expect(named(isIt('Lessons', 'state != "C"'))).toEqual([['Lessons', ['Stunden']], ['Lessons', []]])
+    // two that say it leave it as it is
+    expect(named(isIt('Lessons', 'state != "C"'), isIt('Lessons held', 'not is_missing(held_on)'))[0]).toEqual(['Stunden', []])
   })
 })
 test('two ways to write one number are one number, and what only looks like it is another one', () => {

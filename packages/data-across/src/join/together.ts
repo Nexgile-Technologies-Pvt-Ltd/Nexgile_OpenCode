@@ -68,6 +68,8 @@ export interface TogetherAnswer {
   /** One value for each column, as the answer of one database has them. */
   rows: Array<Array<string | null>>
   more: boolean
+  /** With `more`: the first row behind them. */
+  next?: Array<string | null>
 }
 export type TogetherWhy = Exclude<ClosedFailure['why'], 'bad_statement'> | 'nobody' | 'no_rights' | 'not_possible'
 export type TogetherResult =
@@ -207,7 +209,7 @@ export async function putTogether(question: Together, { signal, ask = askClosed 
     const asked = asks.map((one) => written(one, byId, question))
     const beside = also.map((one) => written(one, byId, question))
     const statementOf = (all: readonly CheckedQuestion[]) => ({ sql, values }: ReturnType<typeof written>, at: number) => ({ sql, values, limit: all[at]!.limit })
-    const readBy = (one: CheckedQuestion, { read }: ReturnType<typeof written>, { rows, more }: { rows: Array<Array<string | null>>; more: boolean }): TogetherAnswer => ({ columns: one.columns, rows: rows.map((cells) => read(cells)), more })
+    const readBy = (one: CheckedQuestion, { read }: ReturnType<typeof written>, { rows, more, next }: { rows: Array<Array<string | null>>; more: boolean; next?: Array<string | null> }): TogetherAnswer => ({ columns: one.columns, rows: rows.map((cells) => read(cells)), more, ...(next && { next: read(next) }) })
     const placeOf = ({ part, field }: { part: string; field: string }): { table: string; column: string } => {
       const own = tables[parts.findIndex(({ id }) => id === part)]
       const column = own?.places.get(field)

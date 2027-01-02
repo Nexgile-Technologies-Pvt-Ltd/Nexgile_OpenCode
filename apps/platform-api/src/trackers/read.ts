@@ -36,7 +36,7 @@ import { personalDataOn, personalDataPolicy } from '../knowledge/personal-data/p
 import { retryAfterAt } from '../knowledge/sync-rules.ts'
 import { SYNC_PLACES } from '../knowledge/sync.ts'
 import type { Counter } from '../observability/metrics.ts'
-import { readOnlyRow } from '../specs/authz.ts'
+import { findOpenProject, readOnlyRow } from '../specs/authz.ts'
 import type { TrackerClient } from './client.ts'
 import { commentRuleOf } from './comments.ts'
 import { TrackerError } from './errors.ts'
@@ -99,6 +99,9 @@ export const PASSES: ReadonlySet<string> = new Set<KnowledgeConnectionProblem>([
 /** A closed or missing project, or one that a relay lets nobody change, says nothing about the connection. */
 export const NOT_THE_CONNECTION: ReadonlySet<string> = new Set<KnowledgeConnectionProblem>(['places_closed', 'place_invalid', 'relay_writes_off'])
 
+/** The project cannot be changed any more. */
+class ProjectClosed extends Error {}
+
 type ReadContext = Pick<JobContext, 'orgId' | 'db' | 'log' | 'signal' | 'now' | 'jobId' | 'attempt' | 'maxAttempts'>
 
 const isTooLarge = (err: unknown) => err instanceof ConnectionProblem && err.code === 'unreachable' && err.detail === TOO_LARGE
@@ -137,6 +140,12 @@ export function createReadHandler(deps: TrackerReadDeps, options: ReadOptions = 
         await holdTracker(tx, tracker.id)
         return work(tx)
       })
+    /** What is read comes into an open project only: one that was archived, or whose system was switched off meanwhile (RPL-9), takes not even the page that is on its way. */
+    const storeRead: InTx = (name, work) =>
+      store(name, async (tx) => {
+        if (!(await findOpenProject(tx, tracker.projectId))) throw new ProjectClosed()
+        return work(tx)
+      })
 
     const end = async (state: RunEnd, code: string | null, checked = false): Promise<TurnOutcome> => {
       await store('end', async (tx) => {
@@ -161,11 +170,11 @@ export function createReadHandler(deps: TrackerReadDeps, options: ReadOptions = 
 
     try {
       if (!deps.enabled(orgId)) return await wait('turned_off', new Date(ctx.now().getTime() + OFF_WAIT_MS), false)
-      if (tracker.state !== 'active' || !tracker.connectionId) return await end('stopped', 'stopped')
+      if (tracker.state !== 'active' || !tracker.connectionId || !(await inTx('open', (tx) => findOpenProject(tx, tracker.projectId)))) return await end('stopped', 'stopped')
       if (step.heldUntil) return await wait('connection_waits', new Date(step.heldUntil.getTime() + Math.round(random() * WAIT_FIRST_MS)), false)
       const session = await openConnection(deps.connections, orgId, tracker.connectionId, ctx.signal)
       const client = clientOf(tracker.kind, session)
-      const came = await turn(step, client, session, policy, { inTx, store }, ctx)
+      const came = await turn(step, client, session, policy, { inTx, store: storeRead }, ctx)
       if (ctx.signal.aborted) throw new StepLost()
       if (came === 'more') {
         await store('go_on', (tx) => goOn(tx, step, ctx.now()))
@@ -179,6 +188,7 @@ export function createReadHandler(deps: TrackerReadDeps, options: ReadOptions = 
         ctx.log.info('Tracker step stopped: another job has the run, or it ended', { event: 'trackers.step_lost', run_id: runId, step: number })
         return 'lost'
       }
+      if (err instanceof ProjectClosed) return await end('stopped', 'stopped')
       const problem = err instanceof TrackerError ? err : connectionProblem(err)
       if (!problem) {
         ctx.log.warn('Tracker step failed', { event: 'trackers.step_failed', tracker_id: tracker.id, run_id: runId, step: number, attempt: ctx.attempt, error: err instanceof Error ? err.name : 'error', sql_state: sqlState(err) ?? undefined })

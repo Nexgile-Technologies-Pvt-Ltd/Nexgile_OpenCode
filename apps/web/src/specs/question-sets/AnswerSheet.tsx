@@ -128,7 +128,7 @@ export function AnswerSheet({ source, orgName, people, onNeedPeople, me, above }
       {state.status === 'error' && <SpecsProblemNotice problem={questionSetsProblem(state.error)} onRetry={() => void load(false)} />}
       {state.status === 'gone' && <div data-answer-gone=""><Notice tone="info">{t('specs.questionSets.mine.gone')}</Notice></div>}
       {set && set.intro && (question ? answered === 0 : true) && <p className="text-label whitespace-pre-wrap wrap-anywhere" dir="auto" data-answer-intro="">{set.intro}</p>}
-      {set && !set.open && <div data-answer-closed=""><Notice tone="info">{t('specs.questionSets.mine.closed')}</Notice></div>}
+      {set && !set.open && <div data-answer-closed=""><Notice tone="info">{t(set.readOnly ? 'specs.questionSets.mine.resting' : 'specs.questionSets.mine.closed')}</Notice></div>}
       {set && set.open && set.items.length > 0 && (
         <div className="flex min-w-0 flex-col gap-1">
           <p className="text-label-sm" data-answer-at={at === null ? 'overview' : at + 1}>{at === null ? t('specs.questionSets.mine.answered', { count: set.items.length, done: answered }) : t('specs.questionSets.mine.at', { n: at + 1, of: set.items.length })}</p>

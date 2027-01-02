@@ -8,12 +8,12 @@ import { CONTENT_HARMS, CONTENT_PLACES } from '@nexgile/agent-spec/content'
 import type { Json } from '@nexgile/agent-spec/expr'
 import { USUAL_FLOOR } from '@nexgile/agent-spec/documents'
 import { PROTECT_DOES } from '@nexgile/agent-spec/protect'
-import { isScriptLanguage, PACKAGES_FROM, USUAL_BELOW, USUAL_LEAST, USUAL_SCRIPT_LIMITS, type Action, type Limit } from '@nexgile/agent-spec/schema'
+import { isScriptLanguage, PACKAGES_FROM, USUAL_BELOW, USUAL_LEAST, USUAL_SCRIPT_LIMITS, type Action, type InParts, type Limit } from '@nexgile/agent-spec/schema'
 import { describeSchedule } from '@nexgile/shared/automations/schedule-describe'
 import { activeLanguage, dateTimeFormat, formatBytes, formatDateTime, formatLanguageName, formatList, formatPercent, numberFormat } from '../../format'
 import { apart } from '../../shell/display'
 import { questionName, severityWord } from '../content-rules/severity-words'
-import { amountWords, approvalWords, COLUMNS, conditionWords, dayWords, expressionWords, durationWords, fixedCondition, limitWords, numberWords, templateWords, type StepTitles } from '../words'
+import { amountWords, approvalWords, COLUMNS, conditionWords, dayWords, expressionWords, durationWords, fixedCondition, inPartsWords, limitWords, numberWords, templateWords, type StepTitles } from '../words'
 import { fieldsOf, has, itemsOf, MISSING, type Phrase, raw, type Speaker, who, wordOf } from './phrase'
 
 export { sources, who } from './phrase'
@@ -229,10 +229,12 @@ export const percent: Phrase = (value) => (typeof value === 'number' ? formatPer
 export const share: Phrase = (value) => (has(value) && Number.isFinite(Number(value)) ? numberFormat(activeLanguage(), { style: 'percent', maximumFractionDigits: 0 }).format(Number(value)) : raw(value))
 /** How many sentences of an answer need a source (SAF-5), and what follows when there are fewer. */
 export const sourcesOfAnswer: Phrase = (value, say) => {
-  const { every_sentence: isOn, least = USUAL_LEAST, below = USUAL_BELOW, model } = fieldsOf(value)
-  if (isOn === false) return say.t('studio.changes.value.sourcesOff')
-  const words = { least: share(least, say), below: word('sourcesBelow')(below, say) }
-  return has(model) ? say.t('studio.changes.value.sourcesWithModel', { ...words, model: raw(model) }) : say.t('studio.changes.value.sources', words)
+  const { every_sentence: isOn, what_was_done: ofWork, least = USUAL_LEAST, below = USUAL_BELOW, model } = fieldsOf(value)
+  if (isOn === false && ofWork !== true) return say.t('studio.changes.value.sourcesOff')
+  const words = { least: share(least, say), below: word(isOn === false ? 'workBelow' : 'sourcesBelow')(below, say), ...(has(model) && { model: raw(model) }) }
+  if (isOn === false) return say.t(has(model) ? 'studio.changes.value.workWithModel' : 'studio.changes.value.work', words)
+  const sources = say.t(has(model) ? 'studio.changes.value.sourcesWithModel' : 'studio.changes.value.sources', words)
+  return ofWork === true ? say.t('studio.changes.value.workToo', { sources }) : sources
 }
 /** What an agent remembers when a test begins. */
 export const remembered: Phrase = (value, say) =>
@@ -293,6 +295,7 @@ function sentences(value: Json | undefined, words: (value: Json) => string[]): s
     return raw(value)
   }
 }
+export const inParts: Phrase = (value, say) => sentences(value, (whole) => inPartsWords(say.t, whole as InParts))
 export const together: Phrase = (value, say) => money(fieldsOf(value).max_amount, say)
 /** How the business system gets the key of an order. */
 export const keySent: Phrase = (value, say) => {

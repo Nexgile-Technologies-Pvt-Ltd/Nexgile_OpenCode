@@ -9,7 +9,7 @@
  *
  * What could not be taken goes back to the model once, each with its reason.
  */
-import { isOfColumn, isSameName } from '@nexgile/agent-spec/asked'
+import { isNoUnit, isOfColumn, isSameName } from '@nexgile/agent-spec/asked'
 import { startOf } from '@nexgile/agent-spec/cut'
 import { closest, parseExpression, type Expr } from '@nexgile/agent-spec/expr'
 import { checkAcross, checkNumber, fieldOfThing, idOfName, isObjectPlace, isWay, namesInText, nameOfId, objectPlace, placeId, Reach, type MapForNumbers, type NameAt } from '@nexgile/agent-spec/meanings'
@@ -23,6 +23,7 @@ import { countsFirstDay, evidenceOf, type Evidence, saidOfRate, saysCurrency, sa
 import { happenedIn, saysItsDay } from './happened.ts'
 import { signedBy, termsIn, type Term } from './money.ts'
 import { leavesOutIn, speaksOf } from './left-out.ts'
+import { singular, wordsOf } from '../../from-sql/names.ts'
 import { calledIn, isQuantity, namesMoney, saysNothingAddedUp } from './names.ts'
 import { isOfLast, longAgoIn, saidBeside, speaksOfNone } from './nothing.ts'
 import { countedBy, onlyKey, onlyKeyOfHistory, thingsFrom } from './homes.ts'
@@ -91,6 +92,9 @@ export interface ReadingWith {
 }
 
 const MOST_NUMBERS = 80
+/** Its words, in whatever order they stand. */
+const inAnyOrder = (title: string): string => wordsOf(title).map(singular).filter((word) => word !== 'of' && word !== 'the').toSorted().join(' ')
+const isOneName = (a: string, b: string): boolean => calledIn(a, null).name === calledIn(b, null).name || inAnyOrder(a) === inAnyOrder(b)
 const MOST_PROBLEMS = 2
 /** Things to which a table leads and that are tried for a number. */
 const MOST_HOMES = 5
@@ -150,8 +154,8 @@ export function readNumbers(json: Record<string, unknown>, { given, data, found,
         // counted the same way is the same number, whatever it is called
         const twin = [...taken.values()].find((one) => one.limit === null && number.limit === null && isSame(one.measure, number.measure))
         if (twin) { if (!twin.also.includes(number.title) && twin.title !== number.title) twin.also.push(number.title); continue }
-        // the first one stands: a model that says one name twice has no second number
-        if ([...taken.values()].some((one) => calledIn(one.title, null).name === calledIn(number.title, null).name)) continue
+        // the first one stands: a model that says one name twice has no second number, also as "Overdue amount" and "Amount overdue"
+        if ([...taken.values()].some((one) => isOneName(one.title, number.title))) continue
         taken.set(id, number)
         result.numbers.push(number)
         // the next one over the same table goes over that thing too
@@ -621,7 +625,7 @@ class Reader {
    * the same, so what is counted is called there as the company calls it.
    */
   private unitOfRows(unit: string | null, { expr, text, names }: { expr: Expr; text: string; names: ReadonlyArray<{ isNumber: boolean }> }, { title, home }: { title: string; home: Home }): string | null {
-    if (unit === null) return null
+    if (unit === null || isNoUnit(unit)) return null
     const rows = home.thing?.title ?? home.object.title
     const isAddedUp = isOfColumn(expr) && !names.some(({ isNumber }) => isNumber)
     if (isAddedUp && [rows, home.object.title].some((name) => name !== undefined && isSameName(unit, name))) return null

@@ -6,6 +6,9 @@
  * After a change in a window it waits for the button that opened it, for one that looks the same, as that of the next row, and for the items of a menu. After a change in the page
  * itself it waits for the button that was pressed before "Save", such as the "Change" that opened the fields. Everything else goes on at once, and whoever has gone on to another
  * place in the meantime gets no window.
+ *
+ * What stands in something with `data-at-once` never waits: it opens an empty field, or words that the page itself keeps, and whoever pressed it writes on at once. Letters that come
+ * before the field is there are lost, or are taken for the keys of the page.
  */
 import { answerListeners } from './shell/refused-request'
 import { isCatchingUp, noteChange, whatHolds } from './shell/catching-up'
@@ -13,7 +16,7 @@ import { isCatchingUp, noteChange, whatHolds } from './shell/catching-up'
 const WINDOW = 'dialog:modal, [role="dialog"], [role="alertdialog"]'
 const OPENS = 'button, a[href], [role="button"], [role="menuitem"]'
 /** These work with what is there, or send what was written. */
-const NEVER = '[type="submit"], [role="tab"], [aria-expanded], [aria-haspopup="menu"], [aria-haspopup="listbox"]'
+const NEVER = '[type="submit"], [role="tab"], [aria-expanded], [aria-haspopup="menu"], [aria-haspopup="listbox"], [data-at-once] *'
 
 /** A button that the page takes away and brings back, as that of fields that open in its place, is another element and the same button. */
 interface Pressed {

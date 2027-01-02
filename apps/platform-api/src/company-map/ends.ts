@@ -18,9 +18,11 @@ function endOf(end: unknown): CompanyMapKey | null {
 
 /** To spread into an entry of a list. Empty: it is no link, or one of its ends is not there for this person. */
 export type Ends = { ends?: CompanyMapEnds }
+/** A link that a program found is called by its two ends, and not by a word: "Contract → Customer", and not "Contract Contract → Customer Customer". */
+const isOfEnds = (title: string): boolean => title.includes(' → ')
 /** `titles`: what the entries are called that this person sees, by `object/order`. */
 export function endsIn(kind: string, content: EntryContent, titles: ReadonlyMap<string, string>): Ends {
-  if (kind !== 'link') return {}
+  if (kind !== 'link' || isOfEnds(titleOf(content))) return {}
   const [from, to] = [content.from, content.to].map((end) => { const key = endOf(end); return (key && titles.get(nameOf(key))) || null })
   return from && to ? { ends: { from, to } } : {}
 }

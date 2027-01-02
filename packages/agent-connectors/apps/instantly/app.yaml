@@ -672,7 +672,7 @@ actions:
     code: mail
 
   answer-mail:
-    version: "1"
+    version: "2"
     part: mails
     added: 2026-12-30
     title: { en: Answer a mail, de: Eine Mail beantworten }
@@ -696,6 +696,7 @@ actions:
       properties:
         mail: *which_mail
         text: { type: string, title: Text, minLength: 1, maxLength: 50000 }
+        marked: &marked_text { type: boolean, title: "The text is Markdown: headings, bold, lists, tables, links. Without it, every sign stays as it is" }
         subject: { type: string, title: "Subject. Without it, that of the mail with Re: before it", minLength: 1, maxLength: 500 }
         cc: { type: array, title: Also to these in copy, maxItems: 20, items: { type: string, format: email, maxLength: 320 } }
       required: [mail, text]
@@ -804,3 +805,37 @@ starts:
     personal: *personal_mail
     circle: { of: [{ talk: talk }] }
     ask: { every: 5m, id: "{mail}", time: cameAt, code: new-answers, answer: { list: found } }
+
+older:
+  # they knew no text with a form, and every sign stayed as it was typed
+  answer-mail:
+    - version: "1"
+      part: mails
+      added: 2026-12-30
+      title: { en: Answer a mail, de: Eine Mail beantworten }
+      about:
+        en: "It goes to whoever wrote, from the mailbox to which they wrote, and stands in the same talk."
+        de: "Sie geht an die Person, die schrieb, aus dem Postfach, an das sie schrieb, und steht im selben Gespräch."
+      words:
+        en: [reply to a lead, write back, answer a question of a prospect, follow up on an answer]
+        de: [einem Lead antworten, zurückschreiben, Frage eines Interessenten beantworten, auf eine Antwort eingehen]
+      docs: https://developer.instantly.ai/api-reference/email/reply-to-an-email
+      changes: true
+      undo: null
+      no_way_back: sent
+      # Instantly takes no key. The function writes down what stood in the talk before, and looks there for its mail after a lost answer
+      repeat: key
+      asks_first: [{ because: many, when: { field: cc, more_than: 0 } }]
+      shows: answer-to-come
+      right: ["emails:create", *reads_mails]
+      input:
+        type: object
+        properties:
+          mail: *which_mail
+          text: { type: string, title: Text, minLength: 1, maxLength: 50000 }
+          subject: { type: string, title: "Subject. Without it, that of the mail with Re: before it", minLength: 1, maxLength: 500 }
+          cc: { type: array, title: Also to these in copy, maxItems: 20, items: { type: string, format: email, maxLength: 320 } }
+        required: [mail, text]
+      output: { type: object, properties: { mail: *mail, talk: { type: string, title: Number of the talk that it belongs to, nullable: true }, to: { type: array, title: To, items: { type: string } } }, required: [mail, to] }
+      personal: { to: email }
+      code: answer-mail

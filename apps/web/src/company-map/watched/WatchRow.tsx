@@ -1,6 +1,7 @@
 /** One watch of this person (USE-6): what it waits for, how it is now, what it did at each look, and what can be done with it. */
 import { Fragment, useEffect, useId, useRef, useState } from 'react'
 import type { NumberWatch, NumberWatchLook } from '@nexgile/platform-client'
+import { WholeAmounts } from '@nexgile/ui/whole-amounts'
 import { Ask } from '../../cloud/data/kept-parts'
 import { NotRead, Pill } from '../../cloud/data/parts'
 import { LINK } from '../../cloud/looks'
@@ -70,12 +71,12 @@ export function WatchRow({ place, watch, isNamed, turn = 0, onChanged, onGone, o
         </h3>
       )}
       <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <p ref={head} tabIndex={-1} id={`${id}-rule`} className="min-w-0 rounded-sm text-label font-medium outline-none wrap-anywhere focus-visible:ring-2 focus-visible:ring-accent" data-watch-rule="">{ruleWords(t, watch.rule, number.unit)}</p>
+        <p ref={head} tabIndex={-1} id={`${id}-rule`} className="min-w-0 rounded-sm text-label font-medium outline-none wrap-anywhere focus-visible:ring-2 focus-visible:ring-accent" data-watch-rule=""><WholeAmounts>{ruleWords(t, watch.rule, number.unit)}</WholeAmounts></p>
         <Pill said={stateOf(watch)} />
       </div>
       {value !== null && (
         <p className="text-label wrap-anywhere" data-watch-last="">
-          <span dir="auto" className="text-title font-semibold tabular-nums">{value}</span>{' '}
+          <span dir="auto" className="text-title font-semibold tabular-nums"><WholeAmounts>{value}</WholeAmounts></span>{' '}
           <span className="text-label-sm text-secondary">{[over, t('companyMap.watched.lookedAt', { time: formatDateTime(last!.endedAt ?? last!.dueAt) })].filter(Boolean).join(' · ')}</span>
         </p>
       )}

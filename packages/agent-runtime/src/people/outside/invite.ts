@@ -121,6 +121,7 @@ export async function whyNotAsked(deps: Pick<PeopleDeps, 'outside'>, tx: AreaTx,
   if (allowed === null || (allowed.packages !== null && !allowed.packages.includes(pkg))) return 'domain'
   // who has a role here answers with it, and whoever wanted something cannot approve it from outside either
   if (await isOfArea(tx, to.address, 'notBy' in row ? row.notBy : [])) return 'account'
+  if (await deps.outside!.refusesLetters?.(tx, to.address)) return 'said_no'
   return deps.outside!.sends ? null : 'no_mail'
 }
 
@@ -130,6 +131,7 @@ const SAYS: Record<NotAsked, (domain: string) => string> = {
   domain: (domain) => `This area does not let it ask people at "${domain}". An administrator allows that on the page "People outside".`,
   account: () => 'This person has an account here, so they are asked with a role and not from outside.',
   no_mail: () => 'The settings of the Runtime name no mail server, so nobody gets an email.',
+  said_no: () => 'They have said that no agent writes to them.',
   content: () => 'The rules of the area for what leaves do not let the words of the email go out.',
 }
 /** The operators hear once for each package and each reason that somebody outside was not asked. People of the area are asked in their place. */
@@ -175,10 +177,12 @@ export interface AskedNow {
   insteadOf?: string | null
 }
 export async function noteAsked({ record }: Pick<PeopleDeps, 'record'>, tx: AreaTx, row: Waiting, { id, person, until, link, by, refused, group, insteadOf }: AskedNow): Promise<void> {
-  const said = { type: 'outside.asked', outsideId: id, about: kindOf(row), askedId: row.id, address: person.email, name: person.name, language: person.language, until: until.toISOString(), link, by, refused } as const
+  const said = { type: 'outside.asked', outsideId: id, about: kindOf(row), askedId: row.id, address: person.email, name: person.name, language: person.language, until: until.toISOString(), link, by } as const
+  const ofSeveral = { group: group ?? null, insteadOf: insteadOf ?? null }
   await record.appendIn(tx, {
     scope: scopeOf(tx, row), eventKey: `outside.asked:${id}:${link}`, actor: by === null ? { kind: 'system' } : { kind: 'person', id: by },
-    event: group === undefined && insteadOf === undefined ? { ...said, v: 1 } : { ...said, v: 2, group: group ?? null, insteadOf: insteadOf ?? null },
+    // the newest version only where it says what the ones before cannot
+    event: refused === 'said_no' ? { ...said, v: 3, refused, ...ofSeveral } : group === undefined && insteadOf === undefined ? { ...said, v: 1, refused } : { ...said, v: 2, refused, ...ofSeveral },
   })
 }
 

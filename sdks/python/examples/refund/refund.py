@@ -135,7 +135,7 @@ book_refund = action(
     input={"invoiceId": data.text(min=1, max=40), "amount": data.decimal("EUR", minimum="0.01")},
     output={"refundId": data.text()},
     effect="final",
-    key=lambda c: [c.run.case_id, c.input.invoiceId],
+    key=lambda c: [c.input.invoiceId],
     key_sent_as=sent_in_header("Idempotency-Key"),
     check=check(get_refund, lambda c: c.output.status == "booked"),
     limit=limit.sum("amount", money("5000.00", "EUR"), per="day", for_="agent"),

@@ -507,7 +507,8 @@ describe('the program', () => {
       expect((await ask(`${url}/healthz`)).body).toMatchObject({ name: 'fake-apps', pid })
     } finally {
       child.kill('SIGTERM')
-      expect(await child.exited).toBe(0)
+      // on Windows a signal ends a program at once, without a word
+      expect(await child.exited).toBe(process.platform === 'win32' ? 143 : 0)
     }
   })
 })

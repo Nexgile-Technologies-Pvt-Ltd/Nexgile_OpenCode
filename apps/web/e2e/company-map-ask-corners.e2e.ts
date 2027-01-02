@@ -16,6 +16,7 @@ import { after, answersWith, ask, askable, asked, before, byCountry, call, count
 import { bodyOf, change, closeShop, companyIn, connect, fillAsked, setDatabases, type Shop } from './support/databases.ts'
 import { inBothThemes, shot, WIDE } from './support/databases-page.ts'
 import { expect, signInAs, signInEnds, test, type TestOrg } from './support/fixtures.ts'
+import { tabRound } from './support/keys.ts'
 import { madeUpMicrophone, say } from './support/microphone.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { budgetCounts, percentile } from './support/perf.ts'
@@ -385,10 +386,10 @@ test('the whole way with the keyboard alone, with less movement: ask, go on, kee
     expect([what, shown]).toEqual([what, true])
   }
   /** Tab until the thing has the focus; each stop on the way is in sight. */
-  const tabTo = async (selector: string, back = false) => {
+  const tabTo = async (selector: string) => {
     for (let n = 0; n < 80; n += 1) {
       if (await focused.count() > 0 && await focused.evaluate((one, wanted) => one.matches(wanted), selector)) return isSeen(selector)
-      await page.keyboard.press(back ? 'Shift+Tab' : 'Tab')
+      await tabRound(page)
     }
     throw new Error(`The focus never came to ${selector}`)
   }
@@ -446,7 +447,7 @@ test('the whole way with the keyboard alone, with less movement: ask, go on, kee
   // the button went with its line, and the focus is not lost
   await isSeen('after one is deleted')
   await expect(focused).toHaveText(words('before.title'))
-  await tabTo('[data-forget-all]', true)
+  await tabTo('[data-forget-all]')
   await page.keyboard.press('Enter')
   await expect(page.getByRole('dialog')).toContainText(words('before.forgetAllTitle'))
   await page.keyboard.press('Escape')

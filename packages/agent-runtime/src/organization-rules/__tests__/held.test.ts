@@ -72,6 +72,12 @@ describe('for a text of an area', () => {
     expect(joined({ places: {} }, {}).sources).toBeNull()
   })
 
+  test('what an answer says was done: with every two choices, and an area alone or the organisation alone', () => {
+    const below = ['say_so', 'try_again', 'person'] as const
+    for (const [a, ofAll] of below.entries()) for (const [b, own] of below.entries()) expect(joined({ whatWasDone: { below: ofAll } }, { whatWasDone: { below: own } }).whatWasDone).toEqual({ below: below[Math.max(a, b)]! })
+    expect([joined({ whatWasDone: {} }, {}), joined({}, { whatWasDone: { below: 'say_so' } }), joined({ sources: {} }, {})].map((one) => one.whatWasDone)).toEqual([{ below: 'person' }, { below: 'say_so' }, null])
+  })
+
   test('what a version does not say is left to the area, also the kinds that an area hides when it says nothing', () => {
     expect(withRules(held({}), DEFAULT_CONTENT_POLICY)).toBe(DEFAULT_CONTENT_POLICY)
     expect(withRules(null, DEFAULT_CONTENT_POLICY)).toBe(DEFAULT_CONTENT_POLICY)
@@ -117,6 +123,7 @@ describe('for a text of an area', () => {
       ...(next(2) === 0 && { onlyTopics: { topics: ['the law', 'health', 'cars'].slice(next(3)).map((about, at) => ({ name: `about ${at}`, about })), sure: pick(['loose', 'usual', 'strict'] as const), then: pick(['note', 'say', 'ask_again', 'refuse'] as const) } }),
       ...(next(2) === 0 && { sense: { least: pick(['0.5', '0.8', '0.95']), then: pick(['note', 'say', 'ask_again', 'refuse'] as const) } }),
       ...(next(2) === 0 && { sources: { least: pick(['0.5', '0.8', '1']), below: pick(['person', 'say_so', 'try_again'] as const) } }),
+      ...(next(2) === 0 && { whatWasDone: { below: pick(['person', 'say_so', 'try_again'] as const) } }),
       ...(next(2) === 0 && { harm: { places: { [pick(CONTENT_PLACES)]: { [pick(CONTENT_HARMS)]: { [pick(HARM_LEVELS)]: pick(HARM_RULES) } } }, away: pick(['wait', 'go_on'] as const) } }),
     })
     for (let round = 0; round < 1_500; round++) {

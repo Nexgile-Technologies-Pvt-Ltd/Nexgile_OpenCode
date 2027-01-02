@@ -7,7 +7,7 @@
  * What counts is in `company_map_texts`, and only `countFrom` puts a text there. Whoever gives an answer, or something to an agent, reads it with `counting.ts`.
  */
 import type { OrgTx, SqlFragment } from '@nexgile/db'
-import { aloneBecause, canonicalText, keepsOf, meaningText, reviewRank, riskOf, textDigest, type Approved, type EntryContent, type MapEntry, type RemovedEntry } from '@nexgile/agent-ontology/entry'
+import { aloneBecause, canonicalText, contentTextOrNull, keepsOf, meaningText, proposedContent, reviewRank, riskOf, textDigest, type Approved, type EntryContent, type MapEntry, type RemovedEntry } from '@nexgile/agent-ontology/entry'
 import {
   COMPANY_MAP_OWNER_GONE as GONE, COMPANY_MAP_STATES, type CompanyMapDecision, type CompanyMapDecisionKind, type CompanyMapItem, type CompanyMapKey, type CompanyMapKind, type CompanyMapState, type CompanyMapVersionMark, type StudioMapAlone, type StudioMapRisk,
 } from '@nexgile/platform-client'
@@ -365,6 +365,15 @@ export async function countProposals(tx: OrgTx, viewer: Viewer, open: OpenSource
 export type NewRow = Omit<MapRow, 'revision' | 'digest' | 'updatedAt' | 'countsFrom' | 'needs' | 'sources' | 'proposed'> & { restart?: true }
 
 const PART = 200
+/** What waits beside an entry and says what the entry says now is nothing that somebody has to decide: somebody wrote it by hand meanwhile, or went back to it. */
+function withoutAgreed(row: NewRow): NewRow {
+  const { proposals, ...entry } = row.entry
+  if (!proposals) return row
+  const now = contentTextOrNull(entry.content)
+  const left = proposals.filter((one) => now === null || contentTextOrNull(proposedContent(one, entry.content)) !== now)
+  return left.length === proposals.length ? row : { ...row, entry: { ...entry, ...(left.length > 0 && { proposals: left }) } }
+}
+
 const inParts = <T>(rows: readonly T[]): T[][] => Array.from({ length: Math.ceil(rows.length / PART) }, (_, part) => rows.slice(part * PART, (part + 1) * PART))
 
 function aboutText({ entry, removed, documents, writers, approvers, putBy, from, given, leaving, inCode }: NewRow): string {
@@ -540,8 +549,9 @@ async function moveThings(tx: OrgTx, table: MapTable, changed: readonly CompanyM
 }
 
 /** Writes entries, new ones and those that are there. */
-export async function writeEntries(tx: OrgTx, write: Write, rows: readonly NewRow[]): Promise<void> {
-  if (rows.length === 0) return
+export async function writeEntries(tx: OrgTx, write: Write, sent: readonly NewRow[]): Promise<void> {
+  if (sent.length === 0) return
+  const rows = sent.map(withoutAgreed)
   // what is written comes last: whoever names one of them names that
   const objects = await objectsOf(tx, 'entries', rows.flatMap(({ entry }) => [...(entry.inUse ? [{ kind: entry.kind, content: entry.inUse.content }] : []), entry]))
   const spread: string[] = []

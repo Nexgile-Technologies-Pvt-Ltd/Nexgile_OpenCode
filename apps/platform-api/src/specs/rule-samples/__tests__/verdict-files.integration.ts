@@ -14,6 +14,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { FeatureRuleList, OldSystemView, OpenPointList, RuleSample, RuleSampleNext, RuleSampleRules, RuleSampleView, VerdictFile, VerdictFileHeads, VerdictFileView, type GradeRuleBody, type RuleGrade, type VerdictFileRow } from '@nexgile/platform-client'
 import { oneAfterTheOther, whileHeld } from '../../../../test/helpers/at-once.ts'
 import { authHeaders } from '../../../../test/helpers/sign-in.ts'
+import { switchOff } from '../../../../test/helpers/switched-off.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import type { Principal } from '../../../http/context.ts'
@@ -801,6 +802,11 @@ describe('who may what', () => {
       for (const [name, ask] of asks) expect([name, await ask(who)]).toEqual([name, status])
     }
     expect((await look(s, id, file.id)).file).toMatchObject({ expert: 'Kim', state: 'read' })
+    // #2544: once the system is switched off, who brought files back reads them still
+    const open = await switchOff(w.t.admin, A, s.id)
+    for (const [name, ask] of asks) expect([name, await ask(P.editor)]).toEqual([name, name === 'list' || name === 'look' ? 200 : 403])
+    for (const [name, ask] of asks) expect([name, await ask(P.anna)]).toEqual([name, 403])
+    await open()
     // a file of another sample, and of another project, is not found by its id alone
     const other = await aSystem(3)
     const there = await drawn(other)

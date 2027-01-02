@@ -9,7 +9,7 @@ A department is joined with another one, or a trial is over. This page says how 
 - [What lies in other systems](#what-lies-in-other-systems)
 - [The end of a whole Runtime](#the-end-of-a-whole-runtime)
 
-To switch off one agent, [take its package out of use](releases.md). To halt an area for a while, [stop it](stops.md). Neither needs this page.
+When the department goes to another company and takes its agents along, read [A part of the company goes to somebody else](part-of-a-company.md) first. To switch off one agent, [take its package out of use](releases.md). To halt an area for a while, [stop it](stops.md). Neither needs this page.
 
 ## Close an area
 
@@ -64,7 +64,7 @@ nexgile-agent-runtime areas delete sales                       # says what would
 nexgile-agent-runtime areas delete sales --sure --by "Olga"    # deletes it for good
 ```
 
-It deletes every row of the area in every table, its files in the object store, the steps of its runs, and the people whom no other area knows. Somebody [who was turned off](runtime.md#when-somebody-leaves) stays noted, so that they do not come in again. **Nobody can bring any of it back**, except out of a [backup](restore.md). It says each table with the number of rows. 20,000 runs with 220,000 entries of their record took 15 seconds on a small machine. The other areas go on working meanwhile.
+It deletes every row of the area in every table, its files in the object store, the steps of its runs, and the people whom no other area knows: who has a role in none, and has done nothing there. Whoever once started a run in another area stays, so that it can still say who that was. So does somebody of whom an administrator of another area said that [they have left](runtime.md#when-somebody-leaves), so that they do not come in again there. **Nobody can bring any of it back**, except out of a [backup](restore.md). It says each table with the number of rows. 20,000 runs with 220,000 entries of their record took 15 seconds on a small machine. The other areas go on working meanwhile.
 
 It needs **the login of the owner of the tables**, as `migrate` does, because the Runtime itself may not delete a record before its time. In a cluster, that login is in a Secret of its own, and the program never has it. Hand it over on the standard input, where it stands in no list of programs and in no history:
 

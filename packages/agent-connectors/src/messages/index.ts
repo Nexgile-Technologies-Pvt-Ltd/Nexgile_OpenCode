@@ -11,6 +11,25 @@ export function numberIn(value: Json | undefined, form: RegExp, words: string): 
 /** Slack reads three signs. With them written like this, no value makes a link or calls anybody. https://docs.slack.dev/messaging/formatting-message-text#escaping */
 export const forSlack = (text: string): string => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 
+/** `<!channel>` and `<@U123>` call people. Nothing says that they do not in a Markdown block, so a sign without a width stands in them. */
+const CALLS = /<(?=!(?:channel|here|everyone|subteam\^|date\^)|@[UW][A-Z0-9]|#[CG][A-Z0-9])/g
+/**
+ * Slack names the signs before which a stroke means nothing, and says nothing of HTML (https://docs.slack.dev/reference/block-kit/blocks/markdown-block, read on
+ * 2 January 2027). Whatever it does not name is written so that it is right in both cases. Code stays as it is.
+ */
+const WRITTEN = /(`{3,}|~{3,})[^]*?(?:\n[ >]*\1|(?![^]))|(`+)(?!`)[^]*?(?<!`)\2(?!`)|(?<!\\~)\\([<>$^:=\n]|~(?!\\~))|\\[^]|<u>([^<]*)<\/u>|[ \t]*<br\s*\/?>[ \t]*|^((?:> ?|[ \t])*)___$/gim
+export const markdownForSlack = (text: string): string => rewritten(text).replace(CALLS, '<\u2060')
+const rewritten = (text: string): string => text.replace(WRITTEN, (all, fence, code, sign: string | undefined, underlined: string | undefined, before: string | undefined, at: number) => {
+  if (fence !== undefined || code !== undefined) return all
+  if (sign !== undefined) return sign
+  if (underlined !== undefined) return underlined
+  if (before !== undefined) return `${before}---`
+  if (all.startsWith('\\')) return all
+  // a cell has one line
+  const line = text.slice(text.lastIndexOf('\n', at) + 1, at)
+  return /^[ >]*\|/.test(line) ? (/^\s*•/.test(text.slice(at + all.length)) ? ' ' : ' · ') : '\n'
+})
+
 const SIGN = /<([@#!]?)([^<>|]*)(?:\|([^<>]*))?>/g
 /**
  * What a person has written in Slack, as it stands before them: https://docs.slack.dev/messaging/formatting-message-text#parsing, read on 28 December

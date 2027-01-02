@@ -25,6 +25,8 @@ export const VARIED = [
   spread('recheck_runs', 'recheck_id, place', `outcome = ${pickIn(['fine', 'repaired', 'stays'])}, decided_at = now(), decided_by = case when n % 2 = 0 then 'somebody-else' else (select made_by from rechecks r where r.id = t.recheck_id) end`) + ' and n % 4 > 0',
   spread('quality_rounds', 'id', `state = ${pickIn(['done', 'working', 'stopped'])}, ended_at = case when n % 3 <> 1 then now() end, stopped_at = case when n % 3 = 2 then now() end, made_by = case when n % 2 = 0 then 'somebody-else' else made_by end, name = ${pickIn(['March', 'Straße', 'Réclamations', 'O’Brien'])} || ' ' || n`),
   spread('troubles', 'id', `severity = ${pickIn(['low', 'medium', 'high', 'critical'])}, noted_by = case when n % 3 = 0 then 'mia' end, noted_at = case when n % 3 = 0 then now() end`) + ' and n % 5 > 0',
+  spread('said_no', 'number', `what = ${pickIn(['decide', 'write', 'use'])}, request = 1 + n::int % 3`, 'ended_at is null'),
+  spread('said_no', 'number', `ended_by = 'otto', ended_at = now() - n * interval '1 day'`, 'ended_at is null') + ' and n % 3 = 0',
   spread('person_requests', 'number', `what = ${pickIn(['know', 'copy', 'correct', 'delete', 'limit', 'no_sale', 'no_automation', 'explain'])}`, "state = 'open'"),
   spread('person_requests', 'number', `state = 'over', answered_on = current_date, done_on = current_date - n::int, answer = 'done'`, "state = 'open'") + ' and n % 3 = 0',
   spread('kept_values', 'id', `value = (array['4', '{"says": "He said \\"no\\" to Zoë"}', '"C:\\\\Reports\\\\2026"']::jsonb[])[1 + n % 3], package = ${pickIn(['letters', 'orders', 'helpdesk'])}, workflow = ${pickIn(['one-letter', 'letters'])}, changed_at = date_trunc('second', now()) - n * interval '1 minute'`),
@@ -135,6 +137,10 @@ export const ASKED: Record<string, AskedList> = {
     whole: { withNoted: 'true' },
     fits: { severity: { values: () => ['low', 'medium', 'high', 'critical', 'low,critical'], fits: ({ severity }, asked) => asked.split(',').includes(severity) }, withNoted: ({ notedAt }, all) => all === 'true' || notedAt === null },
     not: { order: 'says how they stand there: `troubles.integration.ts`' },
+  },
+  'said_no.list': {
+    whole: { each: 'state', is: (row, state) => (row.endedAt === null) === (state === 'open') }, fits: { what: (row, what) => row.what === what, request: (row, request) => row.request === Number(request) },
+    not: { search: 'the rows do not say who it is: `said-no.integration.ts`' },
   },
   'person_requests.list': {
     whole: { each: 'state', is: (row, state) => row.state === state }, fits: { what: (row, what) => row.what === what },

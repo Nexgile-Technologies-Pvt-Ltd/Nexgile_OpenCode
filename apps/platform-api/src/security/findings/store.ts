@@ -6,6 +6,7 @@ import {
 } from '@nexgile/platform-client'
 import { isQualityArea } from '@nexgile/shared/security-scan/quality-kinds'
 import { ApiError } from '../../http/errors.ts'
+import { isMoment } from '../../http/moments.ts'
 import { filePage } from '../../specs/repo-sync/host-pages.ts'
 import { holdsWords } from '../../text-search/looked-for.ts'
 import type { OpenRepositories } from './access.ts'
@@ -62,7 +63,7 @@ const cursorOf = (row: ListedRow): string => Buffer.from(JSON.stringify({ s: row
 function readCursor(cursor: string): Cursor {
   try {
     const c = JSON.parse(Buffer.from(cursor, 'base64url').toString()) as Cursor
-    if (Number.isInteger(c.s) && !Number.isNaN(Date.parse(c.o)) && /^[0-9a-f-]{36}$/.test(c.i)) return c
+    if (Number.isInteger(c.s) && Math.abs(c.s) < 100 && isMoment(c.o) && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(c.i)) return c
   } catch {
     // answered below
   }

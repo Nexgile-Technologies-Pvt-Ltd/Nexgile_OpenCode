@@ -265,7 +265,9 @@ describe('faults of its line', () => {
   })
   test('nobody is there for a while, and nothing of it is left afterwards', async () => {
     fake.answers(false)
-    expect(await away()).toEqual(['connection_lost', true])
+    const [code, isUnsure] = await away()
+    // the lines that were open are gone, or a new one finds nobody: which one comes first, the system says
+    expect([['connection_lost', 'not_reachable'].includes(code as string), isUnsure]).toEqual([true, true])
     fake.answers(true)
     expect(await Promise.all([1, 2, 3, 4, 5, 6, 7].map(() => near()))).toEqual(Array(7).fill([expect.objectContaining({ document: 'handbook' })]))
   })

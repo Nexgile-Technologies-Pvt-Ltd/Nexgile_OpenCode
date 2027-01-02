@@ -39,6 +39,14 @@ export function projectAllows(project: Pick<SpecProjectDetail, 'allowed'>, actio
   return project.allowed.includes(action)
 }
 
+/**
+ * RPL-9: the person reads what only those read who write in a project, such as what people answered, and reads it still once its system was
+ * switched off. What a page offers to change follows from `projectAllows(project, 'document.edit')` as everywhere.
+ */
+export function readsRecords(project: Pick<SpecProjectDetail, 'allowed' | 'readsRecords'>): boolean {
+  return projectAllows(project, 'document.edit') || project.readsRecords === true
+}
+
 /** SGN-7: the person has a role on parts of the project only (`areas` names them). */
 export function onPartsOnly(project: Pick<SpecProjectDetail, 'areas'>): boolean {
   return project.areas !== undefined

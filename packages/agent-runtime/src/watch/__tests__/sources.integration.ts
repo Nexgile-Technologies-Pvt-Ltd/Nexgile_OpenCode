@@ -124,7 +124,7 @@ Not used any more:
 
 https://agents.example.com/areas/finance/sources
 
-Everything that waits for you: https://agents.example.com/areas/finance/inbox
+Everything that waits for you in Finance: https://agents.example.com/areas/finance/inbox
 
 This email was sent by a program. Nobody reads a reply to it: what you decide, you decide on the page.
 `)

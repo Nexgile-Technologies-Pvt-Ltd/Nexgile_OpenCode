@@ -10,6 +10,7 @@ import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
+import { isMoment } from '../../http/moments.ts'
 import { requireRecentAuth } from '../../modules/identity/recent-auth.ts'
 import { mayOpenRepository } from '../findings/index.ts'
 import { openOf } from '../findings/access.ts'
@@ -40,11 +41,11 @@ interface Cursor {
   at: string
   id: string
 }
-const cursorOf = (row: { createdAt: Date; id: string }): string => Buffer.from(JSON.stringify({ at: row.createdAt.toISOString(), id: row.id } satisfies Cursor)).toString('base64url')
-function readCursor(cursor: string): { at: Date; id: string } {
+const cursorOf = (row: { moment: string; id: string }): string => Buffer.from(JSON.stringify({ at: row.moment, id: row.id } satisfies Cursor)).toString('base64url')
+function readCursor(cursor: string): Cursor {
   try {
     const c = JSON.parse(Buffer.from(cursor, 'base64url').toString()) as Cursor
-    if (!Number.isNaN(Date.parse(c.at)) && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(c.id)) return { at: new Date(c.at), id: c.id }
+    if (isMoment(c.at) && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(c.id)) return { at: c.at, id: c.id }
   } catch {
     // answered below
   }

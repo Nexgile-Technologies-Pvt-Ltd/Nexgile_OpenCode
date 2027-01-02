@@ -48,7 +48,7 @@ export function LinesCard({ orgId, by, choices, filters, version, search, onSear
   const [snapshot, list] = usePagedList<BenefitLine>(
     `benefit-lines:${orgId}:${by}:${JSON.stringify(filters)}:${q}:${version}`,
     (cursor) => platform.call('benefit.lines', { params: { orgId }, query: { by, ...filters, ...(q ? { q } : {}), ...(cursor ? { cursor } : {}) } }),
-    { keyOf: (line) => line.key, quiet: true },
+    { keyOf: (line) => line.key, counts: true, quiet: true },
   )
   const { items } = snapshot
   return (

@@ -91,6 +91,7 @@ const OF_REFUSAL: Partial<Record<Refusal, string>> = {
   not_for_class: FOR_GOOD,
   not_approved: FOR_GOOD,
   outdated: FOR_GOOD,
+  said_no: 'Do not get the same done in another way, and do not write to them in another way. Say in your answer that only a person may do it.',
   not_allowed: 'Do not get the same done in another way. Say in your answer that it is not allowed.',
   content: 'Leave that out if the rest is still of use. Never write it in another form to get it through.',
   over_limit: 'Do a part of it only when your task says so. If not, say in your answer that a person has to look at it.',

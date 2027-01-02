@@ -209,9 +209,9 @@ test('a program that people wrote and one of an agent are told in words, with wh
   const program = 'print(1 + 2)\n'
   const asked = (writtenBy: string, language: string) => ({ type: 'code.asked', step: 'analyst', language, writtenBy, program, files: [] })
   const ended = (result: string, more: object) => ({ type: 'code.ended', step: 'analyst', result, limit: null, refusal: null, output: '', errors: '', files: [], ...more })
-  const looked = (says: object, are: string[]) => ({
+  const looked = (says: object, are: string[], deeds: Array<string | undefined> = []) => ({
     type: 'sentences.checked', step: 'reply', answer: 1, least: '0.8', below: 'person', person: null, without: null, ...says,
-    output: { texts: [{ field: '', text: 'A-17 is paid. You get a voucher.' }], passages: [], sources: [], sentences: are.map((is, at) => ({ field: '', start: [0, 14][at], end: [13, 32][at], is, missing: [], by: [] })) },
+    output: { texts: [{ field: '', text: 'A-17 is paid. You get a voucher.' }], passages: [], sources: [], sentences: are.map((is, at) => ({ field: '', start: [0, 14][at], end: [13, 32][at], is, missing: [], by: [], ...(deeds[at] && { deed: deeds[at] }) })) },
   })
   const events = [
     began({}),
@@ -233,6 +233,12 @@ test('a program that people wrote and one of an agent are told in words, with wh
     looked({ claims: 0, held: 0, percent: 100, became: 'enough' }, []),
     looked({ claims: 2, held: 1, percent: 50, became: 'asks' }, ['held', 'none']),
     looked({ claims: 2, held: 0, percent: 0, became: 'said', without: 'unavailable' }, ['unknown', 'none']),
+    looked({ claims: 2, held: 1, percent: 50, became: 'again', deeds: { said: 2, held: 1 } }, ['held', 'none'], ['did', 'will']),
+    looked({ claims: 2, held: 0, percent: 0, became: 'asks', deeds: { said: 1, held: 0 } }, ['none', 'none'], [undefined, 'will']),
+    looked({ claims: 2, held: 1, percent: 50, became: 'said', deeds: { said: 0, held: 0 } }, ['held', 'none']),
+    looked({ claims: 2, held: 0, percent: 0, became: 'asks', deeds: null, without: 'unavailable' }, ['unknown', 'unknown']),
+    ...['again', 'said', 'taken_out'].map((became) => looked({ claims: 1, held: 0, percent: 0, became, deeds: { said: 1, held: 0 }, action: { id: 'write-letter', requestKey: 'k' } }, ['nothing', 'none'], [undefined, 'did'])),
+    looked({ claims: 0, held: 0, percent: 100, became: 'taken_out', deeds: { said: 0, held: 0 }, action: { id: 'write-letter', requestKey: 'k' } }, []),
     { type: 'run.finished', result: 'done', output: null, costUsd: '0', problem: null },
   ]
   const lines: string[] = []
@@ -262,6 +268,14 @@ test('a program that people wrote and one of an agent are told in words, with wh
     'INV-1 reply: says nothing that needs a source',
     'INV-1 reply: 1 of 2 sentences have a source (50 %): a person is asked. No source says "You get a voucher."',
     'INV-1 reply: 0 of 2 sentences have a source (0 %): the answer goes on and says so. The model that compares the meaning was not there (unavailable). No source says "A-17 is paid.", "You get a voucher."',
+    'INV-1 reply: 1 of 2 that say what was done or will be done are true: it has to answer once more. Nothing that was done shows "You get a voucher."',
+    'INV-1 reply: 0 of 2 sentences have a source (0 %), and 0 of 1 that say what was done or will be done are true: a person is asked. No source says "A-17 is paid.". Nothing that was done shows "You get a voucher."',
+    'INV-1 reply: 1 of 2 sentences have a source (50 %): the answer goes on and says so. No source says "You get a voucher."',
+    'INV-1 reply: 0 of 2 sentences have a source (0 %): a person is asked. The model that compares the meaning was not there (unavailable). No source says "A-17 is paid.", "You get a voucher."',
+    'INV-1 reply: in the text for write-letter, 0 of 1 that say what was done or will be done are true: nothing is done, and it has to write it once more. Nothing that was done shows "You get a voucher."',
+    'INV-1 reply: in the text for write-letter, 0 of 1 that say what was done or will be done are true: the action is done all the same. Nothing that was done shows "You get a voucher."',
+    'INV-1 reply: in the text for write-letter, 0 of 1 that say what was done or will be done are true: a person has taken sentences out. Nothing that was done shows "You get a voucher."',
+    'INV-1 reply: a person has taken every sentence that nothing shows out of the text for write-letter',
     'INV-1: done',
   ])
 })

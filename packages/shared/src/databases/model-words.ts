@@ -149,7 +149,7 @@ const A_SHARE = new RegExp([
 /** Whether a question asks for a part of a hundred: "what share of", "by how many percent". An amount is no answer to it. */
 export const asksForShare = (question: string): boolean => A_SHARE.test(question.normalize('NFC'))
 
-const HOW_MANY = /^[^\p{L}\p{N}]*(?:(?:and|so|und|et|y|e)\s+)?(?:(?:for|with|of|in|von|mit|de|di)\s+)?(?:how (?:many|much)|what (?:is|was|were|are) \p{L}+ worth|wie ?viele?n?|combien|cu[aá]nt[oa]s?|quant[oiae]s?)(?!\p{L})/iu
+const HOW_MANY = /^[^\p{L}\p{N}]*(?:(?:and|so|und|et|y|e)\s+)?(?:(?:for|with|of|in|by|von|mit|um|de|en|di|em)\s+)?(?:how (?:many|much)|what (?:is|was|were|are) \p{L}+ worth|wie ?viele?n?|combien|cu[aá]nt[oa]s?|quant[oiae]s?)(?!\p{L})/iu
 /** In these languages the word for it stands wherever its noun does. */
 const HOW_MANY_ANYWHERE = /何[件個社人枚本台回点箱]|いくつ|いくら|どれ(?:くらい|ぐらい|だけ|ほど)|多少|[几幾][个個件家笔筆张張]|몇(?!\s?(?:시(?!간)|월|년|일))|얼마|(?<![\p{L}\p{M}])कितन[ेाी](?![\p{L}\p{M}])|(?<!\p{L})[وفب]?كم(?!\p{L})/u
 /** Whether a question asks for a count or an amount, and for no part of a hundred: "how many of them came over the web?". */
@@ -294,18 +294,25 @@ export const daysIn = (statement: string): string => (withPlainNames(withoutComm
 /** Whether a statement counts some days alone: it names a day or a year, or goes by the date of today. The days of a label (`date_trunc('month', day)`) choose none. */
 export const choosesDays = (statement: string): boolean => daysIn(statement) !== '' || MOVES.test(withoutComments(statement))
 
+/** `NETTO_CT`, `amount_cents`, `priceCents`. */
+const NAMES_CENTS = /(?<![\p{L}])(?:cents?|ct|pfennig|rappen|centimes?|c[eé]ntimos?|centavos?|centesimi)(?!\p{L})|(?<=\p{Ll})Cents?(?!\p{Ll})/iu
+/** `amount > 5000`, `5000 < amount`, `amount between 5000 and 9000`. */
+const A_LIMIT_BEFORE = /(?:[<>=]|\bbetween|\band)\s*-?\s*$/i
+const A_LIMIT_BEHIND = /^\s*(?:[<>=]|!=)/
+const A_CONDITION_BEFORE = /(?:\(|\b(?:where|having|when|and|or|not))\s*-?\s*$/i
 /** What a statement may turn one unit into another with. */
 const USUAL = new Set(['100', '1000', '1024', '10000', '100000', '1000000', '1000000000', '360', '365', '366', '3600', '1440', '86400', '86400000', '3600000', '60000', '180', '120'])
 /**
  * A number that a statement brings along instead of counting it, such as `select 318 from orders`. Null: there is none. What stands in the question, in a note or in rows that
- * the model has seen (`known`) may be in it, and so may days.
+ * the model has seen (`known`) may be in it, and so may days. `isInCents`: an amount there is kept in cents, so `net_ct > 250000` is how "more than 2,500 euros" is written.
  */
-export function inventedIn(statement: string, known: Known): string | null {
-  const bare = withoutComments(statement).replace(/(?<=\d)_(?=\d)/g, '').replace(/'(?:[^']|'')*'/g, ' ').replace(/"(?:[^"]|"")*"|`[^`]*`|\[[^\]]*\]/g, ' ').replace(/[\p{L}_$][\p{L}\p{N}_$]*/gu, (word) => (/^(?:select|from)$/i.test(word) ? word : 'x'))
-  for (const [literal] of bare.matchAll(/(?<![\w.])\d+(?:\.\d+)?/g)) {
+export function inventedIn(statement: string, known: Known, isInCents = NAMES_CENTS.test(statement)): string | null {
+  const bare = withoutComments(statement).replace(/(?<=\d)_(?=\d)/g, '').replace(/'(?:[^']|'')*'/g, ' ').replace(/"(?:[^"]|"")*"|`[^`]*`|\[[^\]]*\]/g, ' ').replace(/[\p{L}_$][\p{L}\p{N}_$]*/gu, (word) => (/^(?:select|from|where|having|when|between|and|or|not)$/i.test(word) ? word : 'x'))
+  for (const { 0: literal, index } of bare.matchAll(/(?<![\w.])\d+(?:\.\d+)?/g)) {
     const [whole = ''] = literal.split('.')
     const run = whole.replace(/^0+(?=\d)/, '')
     if (run.length < 3 || USUAL.has(run) || known.hasDigits(run) || /^(?:19|20)\d\d$/.test(run) || known.hasNumber(Number(literal))) continue
+    if (isInCents && known.hasNumber(Number(literal) / 100) && (A_LIMIT_BEFORE.test(bare.slice(0, index)) || (A_LIMIT_BEHIND.test(bare.slice(index + literal.length)) && A_CONDITION_BEFORE.test(bare.slice(0, index))))) continue
     return literal
   }
   return null

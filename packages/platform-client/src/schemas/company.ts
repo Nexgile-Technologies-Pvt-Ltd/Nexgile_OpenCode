@@ -156,6 +156,7 @@ export const COMPANY_ROUTES = {
     response: JoinCompanyResponse,
     auth: 'session',
     scope: 'user',
+    idempotency: 'supported',
   }),
   /**
    * Asks to be let in; asking again while nobody has decided changes nothing. 404 `not_found` when nobody is here to ask or
@@ -169,6 +170,7 @@ export const COMPANY_ROUTES = {
     response: CompanyAsk,
     auth: 'session',
     scope: 'user',
+    idempotency: 'supported',
   }),
   /** The open requests, the oldest first. */
   'orgs.joinRequests.list': defineRoute({
@@ -195,6 +197,7 @@ export const COMPANY_ROUTES = {
     status: 204,
     auth: 'session',
     scope: 'org',
+    idempotency: 'supported',
   }),
   /** The person sees that they were declined on their first page, and can ask again after 7 days. */
   'orgs.joinRequests.decline': defineRoute({
@@ -206,6 +209,7 @@ export const COMPANY_ROUTES = {
     status: 204,
     auth: 'session',
     scope: 'org',
+    idempotency: 'supported',
   }),
   'orgs.domainJoin.get': defineRoute({
     id: 'orgs.domainJoin.get',

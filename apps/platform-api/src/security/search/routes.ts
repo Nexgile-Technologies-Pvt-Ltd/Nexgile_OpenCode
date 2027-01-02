@@ -13,6 +13,7 @@ import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
+import { isMoment } from '../../http/moments.ts'
 import { mayOpenRepository, openOf } from '../findings/access.ts'
 import type { FindingActor } from '../findings/types.ts'
 import { searchEnv } from './env.ts'
@@ -47,7 +48,7 @@ const cursorOf = (row: SearchRow): string => Buffer.from(JSON.stringify({ at: ro
 function readCursor(cursor: string): { at: Date; id: string } {
   try {
     const c = JSON.parse(Buffer.from(cursor, 'base64url').toString()) as Cursor
-    if (!Number.isNaN(Date.parse(c.at)) && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(c.id)) return { at: new Date(c.at), id: c.id }
+    if (isMoment(c.at) && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(c.id)) return { at: new Date(c.at), id: c.id }
   } catch {
     // answered below
   }

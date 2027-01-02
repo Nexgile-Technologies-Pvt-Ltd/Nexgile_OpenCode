@@ -20,7 +20,8 @@ import { isBlocked, useSend } from '../use-send.ts'
 import { toolName } from '../tool-name.ts'
 import type { Unknown } from '../words.ts'
 import { Sentences, useNeeded } from './SayNo.tsx'
-import { CaseLine, Section, SendingNotice, type InboxPlace } from './parts.tsx'
+import { CaseLine, Section, type InboxPlace } from './parts.tsx'
+import { SendingNotice } from './SendingNotice.tsx'
 import { LongText, OutsideBox, Quote, Values } from './Values.tsx'
 
 const EVERY_MS = 10_000

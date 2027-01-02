@@ -8,7 +8,7 @@ import { sourceName, sourcesOf } from '../source-name.ts'
 import { minutes, NAMES, started, views, wordsFor } from './made-up.ts'
 
 const [en, de] = [makeTexts('en', LOCALES.en), makeTexts('de', LOCALES.de)]
-const source = (more: object) => ({ kind: 'read', title: 'Refund rules', tool: null, receipt: null, place: '', quote: null, document: null, ...more })
+const source = (more: object) => ({ kind: 'read', title: 'Refund rules', tool: null, receipt: null, place: '', quote: null, document: null, state: null, ...more })
 
 test('a source has its own name, with the page or the chapter', () => {
   expect(sourceName(en, source({ place: 'Page 3' }))).toBe('Refund rules, page 3')

@@ -12,11 +12,12 @@ import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { expertInterviewPath } from '../paths'
+import { projectAllows } from '../permissions'
 import { useAreas } from '../rule-checks/useAreas'
 import { interviewProblem, STATE_WORDS } from './model'
 import { StartInterviewDialog } from './StartInterviewDialog'
 
-export function InterviewRow({ interview, href }: { interview: ExpertInterviewSummary; href: string }) {
+export function InterviewRow({ interview, href, readOnly = false }: { interview: ExpertInterviewSummary; href: string; readOnly?: boolean }) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const { counts, expert, state } = interview
@@ -29,8 +30,8 @@ export function InterviewRow({ interview, href }: { interview: ExpertInterviewSu
         <span className="text-foreground/70">{formatDate(interview.sentAt ?? interview.createdAt, { locale })}</span>
       </p>
       {interview.sentAt && <p className="text-foreground/70">{t('specs.expertInterviews.list.answered', { count: counts.questions, answered: n(counts.questions - counts.waiting), all: n(counts.questions) })}</p>}
-      {state === 'sent' && !interview.expertActive && <p className="min-w-0 wrap-anywhere" data-interview-gone="">{t('specs.expertInterviews.list.gone')}</p>}
-      {counts.attention > 0 && <p className="font-medium" data-interview-attention={counts.attention}>{t('specs.expertInterviews.list.attention', { count: counts.attention })}</p>}
+      {!readOnly && state === 'sent' && !interview.expertActive && <p className="min-w-0 wrap-anywhere" data-interview-gone="">{t('specs.expertInterviews.list.gone')}</p>}
+      {!readOnly && counts.attention > 0 && <p className="font-medium" data-interview-attention={counts.attention}>{t('specs.expertInterviews.list.attention', { count: counts.attention })}</p>}
     </li>
   )
 }
@@ -39,6 +40,8 @@ export function InterviewsSection({ client, org, project }: { client: SpecsClien
   const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const [starting, setStarting] = useState(false)
+  /** Not once the project's system was switched off: then the questions and answers are read. */
+  const mayWrite = projectAllows(project, 'document.edit')
   const params = { orgId: org.orgId, projectId: project.id }
   const { state, reload, refresh } = useLoaded(`expert-interviews:${project.id}`, () => client.call('specs.expertInterviews.list', { params }))
   useProjectEventsOf(org.orgId, project.id, (event) => event.type === 'expert_interview.changed' || event.type === 'agent_job.changed', refresh)
@@ -47,14 +50,14 @@ export function InterviewsSection({ client, org, project }: { client: SpecsClien
     <section aria-labelledby="expert-interviews" className="flex min-w-0 flex-col gap-3" data-interviews={state.status === 'ready' ? state.data.items.length : state.status}>
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
         <h2 id="expert-interviews" className="text-label-lg font-semibold">{t('specs.expertInterviews.list.title')}</h2>
-        <SecondaryButton className="min-h-11" onClick={() => setStarting(true)} data-ask-expert="">{t('specs.expertInterviews.list.ask')}</SecondaryButton>
+        {mayWrite && <SecondaryButton className="min-h-11" onClick={() => setStarting(true)} data-ask-expert="">{t('specs.expertInterviews.list.ask')}</SecondaryButton>}
       </div>
       {state.status === 'loading' && <SkeletonRows rows={2} label={t('specs.expertInterviews.loading')} />}
       {state.status === 'error' && <SpecsProblemNotice problem={interviewProblem(state.error)} onRetry={reload} />}
-      {state.status === 'ready' && state.data.items.length === 0 && <p className="max-w-2xl text-label-sm text-foreground/70" data-interviews-none="">{t('specs.expertInterviews.list.none')}</p>}
+      {state.status === 'ready' && state.data.items.length === 0 && <p className="max-w-2xl text-label-sm text-foreground/70" data-interviews-none="">{t(mayWrite ? 'specs.expertInterviews.list.none' : 'specs.questionSets.empty.title')}</p>}
       {state.status === 'ready' && state.data.items.length > 0 && (
         <ul role="list" className={`${SPECS_PANEL} divide-y divide-border`} aria-labelledby="expert-interviews">
-          {state.data.items.map((i) => <InterviewRow key={i.id} interview={i} href={expertInterviewPath(org.slug, project.key, i.id)} />)}
+          {state.data.items.map((i) => <InterviewRow key={i.id} interview={i} href={expertInterviewPath(org.slug, project.key, i.id)} readOnly={!mayWrite} />)}
         </ul>
       )}
       {state.status === 'ready' && state.data.more && <p className="text-label-sm text-foreground/70">{t('specs.expertInterviews.list.more', { count: state.data.items.length })}</p>}

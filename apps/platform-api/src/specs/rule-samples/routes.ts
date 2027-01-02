@@ -12,7 +12,7 @@ import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
-import { actorOf, OWN_AUDIT, projectResource, READS, WRITES } from '../http.ts'
+import { actorOf, OWN_AUDIT, projectRecordResource, projectResource, READS, WRITES } from '../http.ts'
 import { readSystem } from '../old-system/store.ts'
 import { askBeforeSending, askEnv } from '../restricted/ways-out.ts'
 import { ruleChecksEnv, ruleChecksOn } from '../rule-checks/service.ts'
@@ -57,6 +57,7 @@ export function ruleSampleHandlers(deps: AppDeps): Handlers<R> {
   }
   const read = { action: 'specs.document.read', orgFrom: 'params.orgId', resource: projectResource } as const
   const edit = { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: projectResource } as const
+  const record = { ...edit, resource: projectRecordResource } as const
   const suggest = { action: 'specs.document.suggest', orgFrom: 'params.orgId', resource: projectResource } as const
   return {
     'specs.ruleSamples.get': {
@@ -113,7 +114,7 @@ export function ruleSampleHandlers(deps: AppDeps): Handlers<R> {
         const { userId } = actorIn(ctx, params.orgId)
         const { tx } = orgScope(ctx)
         const { viewer } = await placeOf(tx, params.projectId, userId)
-        if (query.show !== 'mine' && !viewer.mayDraw) throw new ApiError('forbidden')
+        if (query.show !== 'mine' && !viewer.seesAll) throw new ApiError('forbidden')
         return listRules(tx, params.projectId, await sampleNow(tx, await sampleOf(tx, params.projectId, params.sampleId)), viewer, query, new Date(deps.now()))
       },
     },
@@ -141,7 +142,7 @@ export function ruleSampleHandlers(deps: AppDeps): Handlers<R> {
       },
     },
     'specs.ruleSamples.files': {
-      authz: edit,
+      authz: record,
       rateLimit: READS,
       audit: null,
       handle: async (ctx, { params }) => {
@@ -163,7 +164,7 @@ export function ruleSampleHandlers(deps: AppDeps): Handlers<R> {
       },
     },
     'specs.ruleSamples.file': {
-      authz: edit,
+      authz: record,
       rateLimit: READS,
       audit: null,
       handle: async (ctx, { params, query }) => {

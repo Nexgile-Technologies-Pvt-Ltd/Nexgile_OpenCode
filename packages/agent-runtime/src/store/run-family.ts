@@ -1,6 +1,7 @@
 import { all, type AreaTx, partOf, sqlOf } from './internal.ts'
 import type { Decimal } from '../contracts/index.ts'
 import type { StarterKind } from './runs.ts'
+import { fromColumns, type Kept } from './values.ts'
 
 /**
  * For a query that begins with `with recursive`: `family` has the ids of the runs that belong together with this one, and its own. A run belongs
@@ -135,4 +136,15 @@ export async function repeatsOfRuns(tx: AreaTx, runIds: readonly string[]): Prom
       union all select up.of, r.id, r.parent_run_id from runs r join up on r.id = up.parent_run_id where r.area_id = ${tx.area}
     ) select distinct on (up.of) up.of, r.id from up join runs r on r.area_id = ${tx.area} and r.repeats_run_id = up.id order by up.of, r.created_at desc, r.id desc`
   return new Map(all(rows).map(({ of, id }) => [of, id]))
+}
+
+/** With what this run and each one above it began, with the case whose signs stand in it. */
+export async function inputsAbove(tx: AreaTx, runId: string): Promise<Array<{ runId: string; caseId: string; input: Kept }>> {
+  const rows = all(await sqlOf(tx)<{ id: string; caseId: string; input: string | null; digest: string | null; size: string | null }>`
+    with recursive ${runFamily(tx, runId)}
+    select r.id, r.case_id as "caseId", r.input::text as input, r.input_digest as digest, r.input_size as size from up join runs r on r.area_id = ${tx.area} and r.id = up.id`)
+  return rows.flatMap(({ id, caseId, input, digest, size }) => {
+    const stored = fromColumns(`runs/${id}`, input, digest, size)
+    return stored === undefined ? [] : [{ runId: id, caseId, input: stored }]
+  })
 }

@@ -96,13 +96,16 @@ export class Opened {
     return true
   }
 
-  /** Opens all of a page, one after the other, and calls `look` each time. Returns how often something opened. */
-  async all(address: string, look: (page: Page, pressed: readonly string[]) => Promise<void>): Promise<number> {
+  /**
+   * Opens all of a page, one after the other, and calls `look` each time. Returns how often something opened. On several pages of one `group`, each name is
+   * pressed once. What opened shows much of the same on all of them: a name inside of it is pressed once, wherever it is.
+   */
+  async all(address: string, look: (page: Page, pressed: readonly string[]) => Promise<void>, group = address): Promise<number> {
     await this.enter(address)
     const { pathname } = new URL(this.page.url())
     const buttons = await buttonsOf(this.page)
     const isNew = (name: string) => !this.pressed.has(name) && this.pressed.add(name) !== null
-    const left = buttons.filter(isNew).map((name) => [name])
+    const left = buttons.filter((name) => isNew(`${group} ${name}`)).map((name) => [name])
     let times = 0
     for (let names = left.shift(); names; names = left.shift()) {
       await this.enter(address)

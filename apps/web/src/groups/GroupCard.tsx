@@ -53,7 +53,7 @@ export function GroupCard({ orgId, orgSlug, group, readAgain, onRead, onGone, on
       onRead(answer.group)
       return { items: answer.people, nextCursor: nextOf(offset, answer.people.length, answer.total) }
     },
-    { keyOf: person => person.id, quiet: true },
+    { keyOf: person => person.id, quiet: true, counts: true },
   )
   const refresh = () => void list.refresh()
   usePeriodicRefresh(refresh, REFRESH_MS)

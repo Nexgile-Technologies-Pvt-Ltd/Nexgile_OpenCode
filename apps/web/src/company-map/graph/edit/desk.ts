@@ -145,7 +145,9 @@ export class Desk {
     if (asked.length === 0) return
     const found = (await Promise.all(inParts(asked).map((some) => this.calls.texts(some, signal)))).flat()
     signal?.throwIfAborted()
-    this.take(found, asked)
+    const { approved } = this.take(found, asked)
+    // the page can hear of it before the person presses Save, and the map then takes what they send: so it is said here too
+    if (approved.length > 0 && this.snapshot.meanwhile === null && this.snapshot.saving === null) this.set({ meanwhile: { is: 'approved', keys: approved } })
   }
   /** Looks whether somebody else has changed what this person has changed too. */
   async look(signal?: AbortSignal): Promise<void> {

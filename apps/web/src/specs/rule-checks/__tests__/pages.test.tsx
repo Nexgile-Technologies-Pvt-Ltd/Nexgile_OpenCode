@@ -258,6 +258,18 @@ describe('the sender sees', () => {
     expect(html).toMatch(/aria-pressed="true"[^>]*data-progress-attention="nobody"/)
     expect(html).toMatch(/aria-pressed="false"[^>]*data-progress-attention="wrong"/)
   })
+  test('#2544: in a project that can only be read nothing waits for anybody: no one is passed on, and nobody is said to be gone', () => {
+    const left = { id: id(3), name: 'Leo Left', active: false, counts: counts({ waiting: 2 }) }
+    const p = progress({ attention: { nobody: 3, wrong: 1, disagree: 0 }, people: [left, { id: id(1), name: 'Anna Adams', active: false, counts: counts({ waiting: 4 }) }] })
+    const html = render(<ProgressView progress={p} place={PLACE} filters={NO_PROGRESS_FILTERS} onFilters={nothing} onPassOn={null} />)
+    const text = textOf(html)
+    for (const gone of ['data-progress-pass-on', 'data-progress-gone', 'data-progress-attention="nobody"', 'data-progress-own']) expect(html).not.toContain(gone)
+    for (const gone of ['can no longer answer', 'Needs you']) expect(text).not.toContain(gone)
+    expect(text).toContain('What stayed open 1 rule that is not right')
+    for (const who of ['Leo Left', 'Anna Adams']) expect(text).toContain(who)
+    const waits = { id: id(80), person: { id: id(1), name: 'Anna Adams' }, active: false, state: 'waiting', sentAt: T0, earlierWording: false, passedBy: null, suggestionId: null, answers: [] } as unknown as CheckedRule['checks'][number]
+    expect(textOf(render(<ul><CheckedRuleRow readOnly place={PLACE} item={{ rule: { id: id(1), ref: 'REQ-1', text: 'It holds.' }, feature: BILLING, confirmed: false, needed: 1, openPoint: null, checks: [waits] } as unknown as CheckedRule} /></ul>))).toContain(`waits · asked on ${ON}`)
+  })
   test('EAS-6: an expert without an account stands with their name, and nobody can be shown by it or passed on to', () => {
     const outside = { id: null, name: 'Kim <b>', active: true, isOutside: true, counts: counts({ confirmed: 5, corrected: 1 }) }
     const html = view(progress({ people: [outside, { id: id(1), name: 'Anna Adams', active: true, counts: counts({ waiting: 2 }) }] }))

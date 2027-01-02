@@ -2,7 +2,7 @@
  * What the texts of all systems share. A text that a system wrote is read into the tree of `@nexgile/agent-spec/text-tree`. What Markdown cannot say,
  * such as a macro or a file between two paragraphs, stands there by its name and its number, and goes back to where it was when the text is written.
  */
-import { type Block, type Box, type Has, type Inline, type ListItem, markdownOf, meantMarkdown, meantTree, partOf, partText, type Tone, treeOf } from '@nexgile/agent-spec/text-tree'
+import { type Block, type Box, elsewhere, type Has, type Inline, type ListItem, markdownOf, meantMarkdown, meantTree, partOf, partText, type Tone, treeOf } from '@nexgile/agent-spec/text-tree'
 import { BadInput } from '../../calls/fill.ts'
 
 export type { Block, Box, Has, Inline, ListItem, Tone }
@@ -62,6 +62,30 @@ function partsIn(blocks: readonly Block[]): string[] {
       default: return []
     }
   })
+}
+
+/** A link that shows another address than the one it opens says where it leads: strangers read the text, and they know the writer. */
+function saysWhere(blocks: readonly Block[]): Block[] {
+  const inside = (pieces: readonly Inline[]): Inline[] => pieces.flatMap((piece) => {
+    const host = piece.kind === 'text' && piece.link !== undefined ? elsewhere(piece.text, piece.link) : null
+    return host === null ? [piece] : [piece, { kind: 'text', text: ` (${host})` }]
+  })
+  return blocks.map((block): Block => {
+    switch (block.kind) {
+      case 'paragraph':
+      case 'heading': return { ...block, inside: inside(block.inside) }
+      case 'quote': return { ...block, blocks: saysWhere(block.blocks) }
+      case 'list': return { ...block, items: block.items.map((item) => ({ ...item, blocks: saysWhere(item.blocks) })) }
+      case 'table': return { ...block, head: block.head?.map(inside) ?? null, rows: block.rows.map((row) => row.map(inside)) }
+      default: return block
+    }
+  })
+}
+/** Markdown for a system that reads it itself and shows it to strangers. What nothing is wrong with stays letter for letter. */
+export function markdownForStrangers(text: string): string {
+  const tree = meantTree(text, LETTERS_ONLY)
+  const said = saysWhere(tree)
+  return JSON.stringify(said) === JSON.stringify(tree) ? meantMarkdown(text, LETTERS_ONLY) : markdownOf(said)
 }
 
 /** Entries that are things to do stand in a list of their own in most systems. */

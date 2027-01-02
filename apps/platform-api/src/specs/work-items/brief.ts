@@ -8,7 +8,8 @@
  *
  * The brief of a run that does a whole story (`BriefInput.story`) is about the story: its criteria, then its tasks.
  *
- * While the company map is on, the brief says right behind its own sections what the words in it mean (`BriefOptions.words`).
+ * While the company map is on, the brief says right behind its own sections what the words in it mean (`BriefOptions.words`). Before that it names
+ * the days and amounts in it that can be read in two ways (`BriefOptions.twoWays`), so that whoever builds from it asks.
  *
  * Later issues add sections with `registerBriefSection(id, build)` (SAG-02's "Reference files"). They follow the
  * built-in ones in registration order; one that answers null is left out; one that throws or takes longer than 2 s is
@@ -22,6 +23,7 @@ import { contractPath } from '@nexgile/spec-model/contracts/files'
 import type { Logger } from '../../observability/logger.ts'
 import { wordsOfBrief } from '../map-words/for-builders.ts'
 import type { TermsEnv } from '../terms.ts'
+import { twoWaysOfBrief } from '../two-ways.ts'
 import type { LinesOf } from './lines.ts'
 import { criterionName, type DependencyView, type SpecInfo, type SubItemView } from './records.ts'
 
@@ -250,6 +252,8 @@ export interface BriefOptions {
   logger: Pick<Logger, 'warn'>
   /** With it the brief says what its words mean (`map-words/for-builders.ts`). Left out where whoever reads the brief has no right to read the company map: another program without that scope. */
   words?: TermsEnv | undefined
+  /** Whether it names the days and amounts that can be two (`specs/two-ways.ts`). */
+  twoWays?: boolean
   /** Per section (2 s by default). */
   timeoutMs?: number
   /** The whole brief, in UTF-8 bytes (64 KB by default). */
@@ -304,6 +308,8 @@ export async function buildBrief(tx: OrgTx, input: BriefInput, viewerId: string,
   const tests = input.tests ?? (await testsOf(tx, input, viewerId, opts))
   const core = briefCore(tests ? { ...input, tests } : input)
   const parts = [core]
+  const values = opts.twoWays ? twoWaysOfBrief(core, input.spec?.documents ?? []) : null
+  if (values !== null) parts.push(values)
   // right behind the criteria, where a long brief loses nothing of it
   const { words: env } = opts
   const words = env ? await runSection('words', (t, item, viewer) => wordsOfBrief(t, env, { projectId: item.projectId, viewerId: viewer, texts: [core, ...(input.spec?.documents ?? []).map(({ markdown }) => markdown)] }), tx, input.item, viewerId, opts) : null

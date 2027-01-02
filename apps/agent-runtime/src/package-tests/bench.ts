@@ -466,8 +466,9 @@ export class ProgramBench implements Bench {
     const needed = [STARTER, ...(own ? [own.id] : []), ...roles.flatMap(peopleWith)]
     const unknown = needed.filter((id) => !people.has(id))
     const known = store.asAdministrator(async (tx) => {
-      // the account of the person is what a database knows them by, also when it is no address
-      for (const id of unknown) await putPerson(tx, { email: id.includes('@') ? id : `${id}@tests.test`, name: id, ...(own?.id === id && own), id, issuer: ISSUER, subject: id, at })
+      // the account of the person is what a database knows them by, also when it is no address. Two tests can give one account two names: then nobody takes the address from the other
+      // (`address_taken_at`), so each is from a sign-in service of their own
+      for (const id of unknown) await putPerson(tx, { email: id.includes('@') ? id : `${id}@tests.test`, name: id, issuer: ISSUER, ...(own?.id === id && { ...own, issuer: `${ISSUER}:${id}` }), id, subject: id, at })
     }, 'tests.people')
     for (const id of unknown) people.set(id, known)
     await Promise.all([known, ...needed.map((id) => people.get(id))])

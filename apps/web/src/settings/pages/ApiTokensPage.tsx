@@ -200,7 +200,7 @@ export default function ApiTokensPage() {
         icon={tab === 'service' ? KeyRound : UserRound}
         title={<>{t('web.settings.apiTokens.directory')}{activeList.status === 'ready' && <ListCount count={activeList.items.length} more={activeList.hasMore} />}</>}
         toolbar={
-          <div role="tablist" aria-label={t('web.settings.apiTokens.tabs')} className="flex w-fit max-w-full gap-1 rounded-lg bg-sunken p-1 max-sm:w-full">
+          <div role="tablist" aria-label={t('web.settings.apiTokens.tabs')} className="flex w-fit max-w-full flex-wrap gap-1 rounded-lg bg-sunken p-1 max-sm:w-full">
             {TABS.map((kind, index) => (
               <button
                 key={kind}
@@ -275,6 +275,7 @@ export default function ApiTokensPage() {
           scopeNotAllowed={t('web.settings.apiTokens.scopeAboveRole')}
           title={t('web.settings.apiTokens.createTitle')}
           create={create}
+          onMaybeCreated={() => readAgain('service')}
           describe={serviceTokenProblem}
           usage={{
             href: usage,

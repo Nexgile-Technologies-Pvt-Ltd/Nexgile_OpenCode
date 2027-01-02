@@ -48,14 +48,16 @@ export function approvalPart(row: TurnApproval, { votes, names, reader }: AskedO
   }
 }
 
+const ABOUT_AN_ANSWER: ReadonlySet<string | null> = new Set(['sentences', 'deeds', 'deed_text'])
+
 export function questionPart(row: TurnQuestion, { names, reader }: AskedOfTurns): Omit<QuestionPart, 'from'> {
   const { id, call, title, toPeople, about, askedBy, answeredBy, state, at, until, endedAt } = row
   const may = reader && mayAnswerNow(row, reader)
   const sees = may && sightOfQuestion(may, reader, { askedBy, answeredBy: answeredBy?.id ?? null })
   const why = state !== 'open' ? 'closed' : may?.may === false ? may.why : null
   return {
-    // whoever waits for their answer reads why. The title has only the agent and two numbers in it
-    id, call, title: sees === 'shown' || kindOfTitle(title) === 'sentences' ? title : null, ...whom(row, toPeople ?? [], names), isUnreached: row.isUnreached, state, about, answeredBy: answeredBy?.name ?? null, at, until, endedAt,
+    // whoever waits for their answer reads why. The title has only names of the package and numbers in it
+    id, call, title: sees === 'shown' || ABOUT_AN_ANSWER.has(kindOfTitle(title)) ? title : null, ...whom(row, toPeople ?? [], names), isUnreached: row.isUnreached, state, about, answeredBy: answeredBy?.name ?? null, at, until, endedAt,
     you: may && { may: why === null, why, sees },
   }
 }

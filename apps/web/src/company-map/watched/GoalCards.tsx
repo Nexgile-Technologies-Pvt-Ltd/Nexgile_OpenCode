@@ -4,6 +4,7 @@
  */
 import { useId } from 'react'
 import type { NumberGoal } from '@nexgile/platform-client'
+import { WholeAmounts } from '@nexgile/ui/whole-amounts'
 import { NotRead } from '../../cloud/data/parts'
 import { LINK } from '../../cloud/looks'
 import { useAnswer } from '../../cloud/use-answer'
@@ -38,11 +39,11 @@ export function GoalCard({ goal, title, slug }: { goal: NumberGoal; title: strin
       <p className="text-label wrap-anywhere">{t('companyMap.watched.goal.by', { number: title, days: daysWords(t, goal.days, false) })}</p>
       <div className="flex min-w-0 flex-col gap-1.5">
         <p className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-          <span dir="auto" className={value === null ? 'text-label text-secondary' : 'text-title font-semibold tabular-nums'} data-goal-value="">{value ?? t('companyMap.watched.goal.noValue')}</span>
-          <span className="text-label-sm text-secondary wrap-anywhere" data-goal-target="">{target}</span>
+          <span dir="auto" className={value === null ? 'text-label text-secondary' : 'text-title font-semibold tabular-nums'} data-goal-value=""><WholeAmounts>{value ?? t('companyMap.watched.goal.noValue')}</WholeAmounts></span>
+          <span className="text-label-sm text-secondary wrap-anywhere" data-goal-target=""><WholeAmounts>{target}</WholeAmounts></span>
         </p>
         {share !== null && <div aria-hidden="true" className="h-1.5 w-full overflow-hidden rounded-full bg-fill-hover" data-goal-share={Math.round(share * 100)}><div className={`h-full rounded-full ${isReached ? 'bg-success' : 'bg-info'}`} style={{ inlineSize: `${share * 100}%` }} /></div>}
-        {began !== null && goal.measuredAt !== null && <p className="text-label-sm text-secondary wrap-anywhere">{t(over === null ? 'companyMap.watched.goal.measured' : 'companyMap.watched.goal.measuredOver', { began, time: formatDateTime(goal.measuredAt), over: over ?? '' })}</p>}
+        {began !== null && goal.measuredAt !== null && <p className="text-label-sm text-secondary wrap-anywhere"><WholeAmounts>{t(over === null ? 'companyMap.watched.goal.measured' : 'companyMap.watched.goal.measuredOver', { began, time: formatDateTime(goal.measuredAt), over: over ?? '' })}</WholeAmounts></p>}
       </div>
       {goal.isOther && <Notice><p className="wrap-anywhere" data-goal-other="">{t('companyMap.watched.goal.other')}</p></Notice>}
       {goal.message !== null && <p className="text-label-sm wrap-anywhere" data-goal-message="">{t('companyMap.watched.goal.message', { message: goal.message })}</p>}

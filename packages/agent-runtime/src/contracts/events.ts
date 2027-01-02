@@ -10,7 +10,7 @@ import type { ComputerReason } from './computers.ts'
 import type { Decimal, Json, JsonObject, Time } from './json.ts'
 import type { ModelMeasured, ModelName, ModelUsage, RequestLevel } from './model.ts'
 import type { Problem, ToolRef } from './scope.ts'
-import type { BelowLeast, CheckedSentences, SentenceShare } from './sentences.ts'
+import type { BelowLeast, CheckedSentences, DeedShare, SentenceShare } from './sentences.ts'
 import type { ExchangeMark, LeavesRecord, ReadUse } from './tools.ts'
 
 /**
@@ -69,7 +69,9 @@ export type RunEvent =
   | KeptFound
   | KnowledgeKept
   | SourcesCompared
-  | SentencesChecked
+  | SentencesCheckedAlone
+  | SentencesCheckedWithDeeds
+  | SentencesCheckedOfAction
   | FitChecked
   | CodeAsked
   | CodeEnded
@@ -892,7 +894,7 @@ interface MemoryProposed {
  * The sentences of an answer were held against what its agent has read (SAF-5). It is written for each answer that was looked at, and once more when
  * a person has decided: the last one of a step says what holds.
  */
-interface SentencesChecked extends SentenceShare {
+interface SentencesCheckedAlone extends Omit<SentenceShare, 'deeds'> {
   type: 'sentences.checked'
   v: 1
   step: string
@@ -909,6 +911,22 @@ interface SentencesChecked extends SentenceShare {
   /** Why no model has said what the sentences mean, such as `unavailable`. Null: one has, or a program was enough. */
   without: string | null
   output: CheckedSentences
+}
+
+/** The sentences about what was done or will be done were held against that. In `sentences`, those have a `deed`. */
+interface SentencesCheckedWithDeeds extends Omit<SentencesCheckedAlone, 'v'> {
+  v: 2
+  deeds: DeedShare
+}
+
+/**
+ * An agent was about to do something with a text that says what was done, such as a mail: "We have refunded you". `output` is this text. `said`: nothing shows it,
+ * and it goes out all the same. `again`: nothing was done, and the agent hears why. `stopped`: the action was not done.
+ */
+interface SentencesCheckedOfAction extends Omit<SentencesCheckedWithDeeds, 'v'> {
+  v: 3
+  /** The name of its tool, and the key of the call. */
+  action: { id: string; requestKey: string }
 }
 
 /**
@@ -1576,9 +1594,11 @@ interface QuestionAnswered2 extends Omit<QuestionAnswered1, 'v'> {
 
 type QuestionAnswered = QuestionAnswered1 | QuestionAnswered2
 
-/** Why somebody outside was not asked, although the package names them. `twice`: the address stands there twice. */
-export const NOT_ASKED = ['address', 'twice', 'domain', 'account', 'no_mail', 'content'] as const
+/** Why somebody outside was not asked, although the package names them. `twice`: the address stands there twice. `said_no`: they want no email of an agent. */
+export const NOT_ASKED = ['address', 'twice', 'domain', 'account', 'no_mail', 'content', 'said_no'] as const
 export type NotAsked = (typeof NOT_ASKED)[number]
+/** The ones that the first two versions of `outside.asked` have: a version of the Runtime from before reads no other one. */
+export const NOT_ASKED_BEFORE = ['address', 'twice', 'domain', 'account', 'no_mail', 'content'] as const satisfies readonly NotAsked[]
 
 /** Somebody outside the company is asked (FLW-9), or gets a new link. `question.answered` and `approval.said` name them as `outside:<outsideId>`. */
 interface OutsideAsked1 {
@@ -1597,7 +1617,7 @@ interface OutsideAsked1 {
   /** Who made the new link. Null: the package asks. */
   by: string | null
   /** Null: they are asked. */
-  refused: NotAsked | null
+  refused: (typeof NOT_ASKED_BEFORE)[number] | null
 }
 
 /** Of several, of whom so many have to say yes, or of somebody whom a person of the area has added (STP-3): `by` with the first link says who it was. */
@@ -1608,7 +1628,13 @@ interface OutsideAsked2 extends Omit<OutsideAsked1, 'v'> {
   insteadOf: string | null
 }
 
-type OutsideAsked = OutsideAsked1 | OutsideAsked2
+/** Written when they have said no to what agents do with them. */
+interface OutsideAsked3 extends Omit<OutsideAsked2, 'v' | 'refused'> {
+  v: 3
+  refused: NotAsked | null
+}
+
+type OutsideAsked = OutsideAsked1 | OutsideAsked2 | OutsideAsked3
 
 /**
  * An email to them went out. The text is word for word what they got, without the link. `unsure`: a program ended while it sent it, and then
@@ -2115,7 +2141,7 @@ export const RUN_EVENTS = {
   'kept.found': [1],
   'knowledge.kept': [1],
   'sources.compared': [1],
-  'sentences.checked': [1],
+  'sentences.checked': [1, 2, 3],
   'fit.checked': [1],
   'code.asked': [1],
   'code.ended': [1, 2],
@@ -2147,7 +2173,7 @@ export const RUN_EVENTS = {
   'approval.decided': [1, 2],
   'question.asked': [1],
   'question.answered': [1, 2],
-  'outside.asked': [1, 2],
+  'outside.asked': [1, 2, 3],
   'outside.sent': [1, 2],
   'outside.opened': [1],
   'outside.answered': [1, 2],

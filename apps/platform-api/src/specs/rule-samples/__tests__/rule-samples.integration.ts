@@ -15,6 +15,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { FeatureRuleList, GradedRule, MyRuleChecks, OldSystemView, OpenPointList, ProjectWaitList, RuleCheckProgress, RuleSample, RuleSampleNext, RuleSamplePlan, RuleSampleRules, RuleSampleView, type GradeRuleBody, type RuleToGrade } from '@nexgile/platform-client'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
+import { switchOff } from '../../../../test/helpers/switched-off.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { WebSocketRouteRegistry } from '../../../server.ts'
 import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
@@ -890,6 +891,33 @@ describe('who may what', () => {
       for (const res of await Promise.all(all)) expect([404, 403]).toContain(res.status)
       for (const res of await Promise.all(all)) expect(JSON.stringify(res.body)).not.toContain(SECRET)
     }
+  })
+
+  test('#2544: once the system is switched off, who saw everybody\u2019s answers sees them still; nobody draws or grades', async () => {
+    const s = await invoices(4, 0)
+    const { id } = await drawn(s, [P.anna, P.ben])
+    for (const [who, answer] of [[P.anna, 'wrong'], [P.ben, 'right']] as const) await grade(s, id, who, (await next(s, id, who)).next!.id, { answer })
+    const seenBy = async (who: Person) => {
+      const { sample } = await view(s, who)
+      return { ...sample!, mine: null, people: sample!.people.map((x) => ({ ...x, mayGrade: null })) }
+    }
+    const all = (who: Person) => w.call(who, 'GET', `${base(s)}/${id}/rules?show=all`)
+    const before = { sample: await seenBy(P.editor), all: (await rules(s, id, 'all')).items.map((r) => [r.text, r.answers.map((g) => [g.by?.name, g.answer])]) }
+    expect(before.all).toHaveLength(2)
+    const open = await switchOff(w.t.admin, A, s.id)
+    for (const who of [P.editor, P.owner]) {
+      expect((await view(s, who)).allowed).toEqual([])
+      expect(await seenBy(who)).toEqual(before.sample)
+      expect((await rules(s, id, 'all', who)).items.map((r) => [r.text, r.answers.map((g) => [g.by?.name, g.answer])])).toEqual(before.all)
+    }
+    for (const who of [P.anna, P.viewer]) {
+      expect((await view(s, who)).sample!.people).toEqual([])
+      expect(answered(await all(who))).toEqual([403, 'forbidden', null])
+    }
+    expect((await rules(s, id, 'mine', P.anna)).items).toHaveLength(1)
+    for (const res of [await draw(s, [P.anna]), await change(s, id, { end: true }), await askNext(s, id, P.anna)]) expect(answered(res).slice(0, 2)).toEqual([403, 'forbidden'])
+    await open()
+    expect((await view(s)).allowed).toEqual(['draw', 'grade'])
   })
 
   test('another project has none of it', async () => {

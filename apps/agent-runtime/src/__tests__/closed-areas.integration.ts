@@ -8,7 +8,7 @@ import { readAreasCommand } from '../areas-command.ts'
 import { AREA_FEATURES } from '../features.ts'
 import { main } from '../main.ts'
 import { objectsForCommand } from '../objects-part.ts'
-import { addPerson } from './callers.ts'
+import { addPerson, call } from './callers.ts'
 import { recordedRun } from './recorded-run.ts'
 import { SOUND } from './sound-settings.ts'
 import { createInstallation, settingsError, type TestInstallation } from './test-program.ts'
@@ -18,12 +18,12 @@ const HAS_AN_END = [
   'a2a_refusals', 'absences', 'agent_memory_calls', 'agent_memory_deletions', 'agent_memory_proposals', 'agent_memory_sent', 'alert_secrets', 'budget_days', 'budget_extras', 'budget_marks', 'budget_rests', 'budget_turns',
   'channel_offers', 'event_arrivals', 'event_messages', 'event_secrets', 'guard_calls', 'guard_day_finds', 'guard_days', 'guard_maps', 'kept_entries', 'kept_values', 'model_calls', 'model_levels', 'model_tests', 'model_versions', 'notices',
   'outside_computer_acts', 'outside_computers', 'outside_sessions', 'person_access', 'person_requests', 'proof_days', 'public_counts', 'public_visitors', 'rule_finds', 'rule_measures', 'run_files', 'run_question_costs',
-  'run_questions', 'run_series', 'schedule_calls', 'schedule_starts', 'start_rounds', 'studio_agent_days', 'studio_days', 'things_done', 'translation_costs', 'trigger_events', 'troubles', 'usage_days', 'usage_runs', 'use_report_sends', 'webhook_calls', 'webhook_secrets', 'worker_calls',
+  'run_questions', 'run_series', 'said_no', 'schedule_calls', 'schedule_starts', 'start_rounds', 'studio_agent_days', 'studio_days', 'things_done', 'translation_costs', 'trigger_events', 'troubles', 'usage_days', 'usage_runs', 'use_report_sends', 'webhook_calls', 'webhook_secrets', 'worker_calls',
 ]
 const AREAS = ['finance', 'sales', 'gone']
 /** Without this it has no end. */
 const BY_TABLE: Record<string, (isFull: boolean) => Record<string, unknown>> = {
-  triggers: () => ({ id: 'orders', kind: 'event' }), event_messages: () => ({ trigger_id: 'orders' }), person_requests: (isFull) => ({ state: 'over', number: isFull ? 1 : 2, changed_at: LONG_AGO }),
+  triggers: () => ({ id: 'orders', kind: 'event' }), event_messages: () => ({ trigger_id: 'orders' }), person_requests: (isFull) => ({ state: 'over', number: isFull ? 1 : 2, changed_at: LONG_AGO }), said_no: (isFull) => ({ number: isFull ? 1 : 2 }),
 }
 const LONG_AGO = new Date('2016-01-01T10:00:00Z')
 /** `finance` has every part, `sales` has none any more, and `gone` is there until somebody takes it out. */
@@ -135,8 +135,19 @@ describe('the command "areas"', () => {
     }
     await addPerson(program, 'Otto', { sales: ['operator'] })
     await addPerson(program, 'Mona', { sales: ['approver'], finance: ['approver'] })
+    // who had a role once: only in sales, and with a run in finance, which says who has started it. And somebody who has signed in and never had one
+    for (const name of ['Lara', 'Rita', 'Nils']) await addPerson(program, name, {})
+    await t.owner`update runs set started_by = (select id from people where name = 'Lara') where area_id = 'sales'`
+    await t.owner`update runs set started_by = (select id from people where name = 'Rita') where area_id = 'finance'`
+    // whose account the sign-in service has closed, and who has left the area that stays: only its record knows that
+    await addPerson(program, 'Petra', { sales: ['operator'] })
+    await t.owner`update people set deactivated_at = now(), closed_by_service = true where name = 'Petra'`
+    await addPerson(program, 'Gerd', { finance: ['operator'] })
+    const administrator = await addPerson(program, 'Anna', { finance: ['administrator'] })
+    expect((await call(program, administrator, 'DELETE', `/api/v1/areas/finance/people/${await idOf('Gerd')}`, { reason: 'They work elsewhere now' })).status).toBe(204)
     await program.stop()
   }
+  const idOf = async (name: string): Promise<string> => (await t.owner`select id from people where name = ${name}`)[0]!.id as string
   const runsIn = async (area: string): Promise<number> => (await t.owner`select count(*)::int as n from runs where area_id = ${area}`)[0]!.n as number
 
   test('says what would go and deletes it only then, and only where the area is closed', async () => {
@@ -145,17 +156,17 @@ describe('the command "areas"', () => {
     expect(await command(closed, 'delete', 'sales', '--sure')).toMatchObject({ code: 1, err: expect.stringContaining('is not closed yet') })
     expect(await command(closed, 'delete', 'sale', '--sure')).toMatchObject({ code: 1, err: 'There is no area "sale". Nothing was changed.' })
     await (await t.start({}, t.settings(closed))).stop()
-    expect(await command(closed, 'list')).toMatchObject({ code: 0, out: expect.stringMatching(/^finance: open\.\nsales: closed since \d{4}-\d\d-\d\d\. It holds 1 run, 2 people with a role\.\nWhat has an end/) })
+    expect(await command(closed, 'list')).toMatchObject({ code: 0, out: expect.stringMatching(/^finance: open\.\nsales: closed since \d{4}-\d\d-\d\d\. It holds 1 run, 3 people with a role\.\nWhat has an end/) })
     expect(await command(closed, 'delete', 'sales')).toMatchObject({ code: 0, out: expect.stringContaining('Nothing was changed. To delete all of it for good') })
     expect(await runsIn('sales')).toBe(1)
 
     const done = await command(closed, 'delete', 'sales', '--sure', '--by', 'Olga')
     expect(done).toMatchObject({ code: 0, err: '' })
-    expect(done.out).toContain('and every file of "sales", and 1 person whom no other area knows. Its name is not given again.')
+    expect(done.out).toContain('and every file of "sales", and 4 people whom no other area knows. Its name is not given again.')
     expect([await runsIn('sales'), await runsIn('finance')]).toEqual([0, 1])
     expect(existsSync(join(t.folder, 'objects/sales'))).toBe(false)
     expect(existsSync(join(t.folder, 'objects/finance/files/one/0'))).toBe(true)
-    expect((await t.owner`select name from people where name in ('Otto', 'Mona')`).map(({ name }: { name: string }) => name)).toEqual(['Mona'])
+    expect((await t.owner`select name from people where name in ('Otto', 'Mona', 'Lara', 'Rita', 'Nils', 'Petra', 'Gerd') order by name`).map(({ name }: { name: string }) => name)).toEqual(['Gerd', 'Mona', 'Rita'])
     expect(await command(closed, 'list')).toMatchObject({ out: expect.stringMatching(/^finance: open\.\nsales: deleted on \d{4}-\d\d-\d\d by Olga\.$/) })
     expect(await command(closed, 'delete', 'sales', '--sure')).toMatchObject({ code: 0, out: expect.stringContaining('Nothing is left to do.') })
 

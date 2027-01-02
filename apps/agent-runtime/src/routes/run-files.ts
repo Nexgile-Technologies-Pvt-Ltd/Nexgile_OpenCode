@@ -86,10 +86,10 @@ async function drawnRows(runtime: Runtime, area: string, { found, asked: { rows 
 /** What somebody may see can be less since they asked for the file. */
 const maySee = (now: RowReader, then: RowReader): boolean => now.person === then.person && (now.seesAll || !then.seesAll) && (now.seesValues || !then.seesValues)
 
-/** `runs-2026-12-30-1405.csv`, by the clock of the area. */
-function nameOf(by: AskedFile['rows']['by'], format: string, at: Date, timeZone: string): string {
+/** `runs-finance-2026-12-30-1405.csv`, by the clock of the area. */
+function nameOf(area: string, by: AskedFile['rows']['by'], format: string, at: Date, timeZone: string): string {
   const time = new Intl.DateTimeFormat('sv-SE', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(at)
-  return `${{ run: 'runs', conversation: 'conversations', case: 'cases' }[by]}-${time.replace(' ', '-').replace(':', '')}.${format}`
+  return `${{ run: 'runs', conversation: 'conversations', case: 'cases' }[by]}-${area}-${time.replace(' ', '-').replace(':', '')}.${format}`
 }
 
 export const runFileRoutes = [
@@ -138,7 +138,7 @@ export const runFileRoutes = [
       const { finder, timeZone, now } = await runtime.store.inArea(area, (tx) => asking(tx, { runtime, caller, area, query }), 'run_files.asking')
       const asked: AskedFile = {
         rows: { by, sort, isRising: order === 'asc', finder, until: now }, reader: rowReaderOf(caller, area),
-        form: { columns: columns as Column[], format, language: format === 'csv' ? language : null, separator: format === 'csv' ? separator : null, timeZone }, name: `${wanted ? 'drawn-' : ''}${nameOf(by, format, now, timeZone)}`, filter, namesPeople: isCountedByPerson(runtime, area),
+        form: { columns: columns as Column[], format, language: format === 'csv' ? language : null, separator: format === 'csv' ? separator : null, timeZone }, name: `${wanted ? 'drawn-' : ''}${nameOf(area, by, format, now, timeZone)}`, filter, namesPeople: isCountedByPerson(runtime, area),
       }
       const lot = wanted ? { count: wanted.count, word: wanted.word ?? wordForLot() } : undefined
       // what somebody has typed into the search can be the name of a person, and nothing goes out of the record again

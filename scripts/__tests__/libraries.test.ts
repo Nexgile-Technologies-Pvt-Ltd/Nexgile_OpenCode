@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import * as yaml from 'js-yaml'
 import { INSTALL_LINES, PROGRAM_LIBRARIES } from '../../packages/agent-spec/src/program-libraries/index.ts'
-import { buildLibrary, readmeFor, unixPath } from '../libraries/build.ts'
+import { buildLibrary, readmeFor, scriptLine, unixPath } from '../libraries/build.ts'
 import { checkLibrary, type Packed, readmeProblems, readPacked } from '../libraries/check.ts'
 import { ENVIRONMENT, whyNot, WORKFLOW } from '../libraries/gate.ts'
 import { goodRun, MadeUpGitHub, type RunOnGitHub } from '../libraries/made-up/github.ts'
@@ -74,6 +74,11 @@ describe('the README of a package', () => {
     expect(readmeProblems(`${good}![a](https://example.com/a.png)`, 'nuget')).toEqual(['NuGet shows no picture from example.com'])
     expect(readmeProblems(`${good}![a](https://example.com/a.png)`, 'npm')).toEqual([])
   })
+})
+
+test('a script of Windows in a folder with a space gets its words as they are, and none that cmd.exe would take apart', () => {
+  expect(scriptLine(['C:\\Program Files\\nodejs\\npm.cmd', 'pack', 'C:\\a folder'])).toBe('""C:\\Program Files\\nodejs\\npm.cmd" "pack" "C:\\a folder""')
+  for (const word of ['a "b"', '%PATH%', 'a\nb']) expect(() => scriptLine(['npm.cmd', word])).toThrow('take this apart')
 })
 
 describe('the packages of npm, built', () => {

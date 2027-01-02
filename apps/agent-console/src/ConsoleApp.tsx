@@ -1,9 +1,10 @@
 /** Which page stands at which address, for whom. */
-import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import type { Answer } from './api/client.ts'
 import { withLateTexts } from './i18n/index.ts'
 import { areaToStartIn, beginsAtWork, hasWork, isHere, mayOpen, PAGES, type AreaOfMe } from './pages/index.ts'
-import { homeOf, withArea } from './shell/areas.ts'
+import { CHOOSE_AREA } from './shell/choose-area.ts'
+import { homeOf, withArea, withOwnNames } from './shell/areas.ts'
 import { NoSuchPage } from './shell/NoSuchPage.tsx'
 import { Frame, LanguageChoice } from './shell/Frame.tsx'
 import { Notices } from './shell/Notices.tsx'
@@ -16,14 +17,14 @@ import { ButtonLink } from './ui/Button.tsx'
 import { ErrorNotice } from './ui/ErrorNotice.tsx'
 import { PagesForTests } from './ui/ForTests.tsx'
 import { Link } from './ui/Link.tsx'
-import { Page, Waiting } from './ui/Page.tsx'
+import { Page, Waiting, WhosePages } from './ui/Page.tsx'
 import { MAKER, PRODUCT } from './ui/product.ts'
 import { VoiceBox } from './ui/Voice.tsx'
 
 type Me = Answer<'me.get'>
 
 /** The page behind the link in an email to somebody outside. */
-const ANSWER = { path: 'answer', load: async () => (await withLateTexts(import('./outside/pages/AnswerPage.tsx'), 'answer', 'content.kind', 'files', 'inbox.done', 'inbox.field', 'inbox.files', 'inbox.limit', 'inbox.no', 'inbox.problem', 'inbox.question', 'inbox.values', 'runs.head', 'unsure')).AnswerPage }
+const ANSWER = { path: 'answer', load: async () => (await withLateTexts(import('./outside/pages/AnswerPage.tsx'), 'answer', 'content.kind', 'files', 'inbox.done', 'inbox.field', 'inbox.files', 'inbox.limit', 'inbox.lost', 'inbox.no', 'inbox.problem', 'inbox.question', 'inbox.values', 'runs.head', 'unsure')).AnswerPage }
 
 /** The pages for employees: they have a frame of their own, with nothing in it for whoever looks after an area. */
 const WORK = { path: 'work', load: async () => (await withLateTexts(import('./work/WorkApp.tsx'), 'work')).WorkApp }
@@ -33,7 +34,6 @@ const MINE = { path: 'memory/me', load: async () => (await withLateTexts(import(
 const OTHER_ROLE = { path: 'other-role', load: async () => (await withLateTexts(import('./shell/OtherRole.tsx'), 'otherRole')).OtherRole }
 const SIGNED_IN_AGAIN = { path: 'signed-in-again', load: async () => (await withLateTexts(import('./shell/SignedInAgain.tsx'), 'shell.signedInAgain')).SignedInAgain }
 const NO_ROLE = { path: 'no-role', load: async () => (await withLateTexts(import('./memory/pages/NoRole.tsx'), 'memories')).NoRole }
-const CHOOSE_AREA = { path: 'choose-area', load: async () => (await withLateTexts(import('./shell/ChooseArea.tsx'), 'shell.areas')).ChooseArea }
 
 export function ConsoleApp() {
   return (
@@ -56,13 +56,15 @@ function AtItsAddress() {
 
 function ForWhomever() {
   // A role that is given or taken shows within a minute; the Runtime itself knows it at once
-  const me = useAnswer('me.get', undefined, { every: 60_000 })
+  const known = useAnswer('me.get', undefined, { every: 60_000 })
+  const me = useMemo(() => ({ error: known.error, data: known.data && { ...known.data, areas: [...withOwnNames(known.data.areas)] } }), [known.data, known.error])
   const { signedOut } = useConnection()
   const { address } = useConsole()
   const place = usePlace()
   const first = useRef<string>()
   /** The areas whose pages for employees this window has shown. */
   const shown = useRef(new Set<string>()).current
+  const names = useRef(new Map<string, string>()).current
   if (first.current === undefined && me.data) {
     first.current = me.data.id
     onlyFor(me.data.id)
@@ -77,12 +79,15 @@ function ForWhomever() {
   useEffect(() => (isIn ? leaveWithOthers(address.base) : undefined), [isIn])
   if (isOther) return null
   if (me.data) {
-    const at = place.kind === 'work' ? me.data.areas.find(({ id }) => id === place.area) : undefined
+    for (const { id, name } of me.data.areas) names.set(id, name)
+    const now = 'area' in place ? me.data.areas.find(({ id }) => id === place.area) : undefined
+    const at = place.kind === 'work' ? now : undefined
+    const lost = 'area' in place && !now ? names.get(place.area) : undefined
     if (at && hasWork(at)) shown.add(at.id)
     const isOff = at !== undefined && !hasWork(at) && shown.has(at.id)
     return (
       <>
-        {place.kind === 'work' && (isOff || me.data.areas.some(hasWork)) ? <OpenPage page={WORK} me={me.data} place={place} isOff={isOff} /> : <ForPerson me={me.data} />}
+        {place.kind === 'work' && (isOff || me.data.areas.some(hasWork)) ? <OpenPage page={WORK} me={me.data} place={place} isOff={isOff} lost={lost} /> : <ForPerson me={me.data} lost={lost} />}
         <WhenSignedOut />
       </>
     )
@@ -147,11 +152,13 @@ function SignIn() {
   )
 }
 
-function ForPerson({ me }: { me: Me }) {
+function ForPerson({ me, lost }: { me: Me; lost: string | undefined }) {
   const { address, memory, texts: { t } } = useConsole()
   const place = usePlace()
   const areas: readonly AreaOfMe[] = me.areas
   const area = place.kind === 'area' ? (areas.find((one) => one.id === place.area) ?? null) : null
+  const ofArea = areas.length > 1 ? area?.name : undefined
+  const whose = useMemo(() => ({ of: PRODUCT, area: ofArea }), [ofArea])
   const pages = area ? PAGES.filter((page) => mayOpen(page, area)) : []
   const wanted = place.kind === 'area' ? place.page : ''
   const page = pages.find((one) => one.path === wanted)
@@ -183,16 +190,19 @@ function ForPerson({ me }: { me: Me }) {
   let content: ReactNode = null
   if (mine !== null) content = <OpenPage key={`${mine} mine`} page={MINE} area={{ id: mine, roles: [] }} me={me} path={areaPath(mine, 'memory', 'me')} />
   else if (areas.length === 0) content = <OpenPage page={NO_ROLE} me={me} />
+  else if (lost !== undefined) content = <OpenPage page={CHOOSE_AREA} areas={areas} lost={lost} />
   else if (goTo !== null) content = null
   else if (area && page && place.kind === 'area') content = <OpenPage key={`${area.id} ${page.path}`} page={page} area={area} me={me} rest={place.rest} />
-  else if (place.kind === 'start') content = <OpenPage page={CHOOSE_AREA} areas={areas} isUnknown={false} />
+  else if (place.kind === 'start') content = <OpenPage page={CHOOSE_AREA} areas={areas} />
   else if (place.kind === 'area' && area === null) content = <OpenPage page={CHOOSE_AREA} areas={areas} isUnknown />
   else if (isOff) content = <OpenPage page={PART_OFF} />
   // a page of somebody with another role. Whoever works on the pages for employees knows neither these pages nor their roles
   else content = other && area ? <OpenPage key={`${area.id} ${other.path} other`} page={OTHER_ROLE} area={area} me={me} wanted={other} /> : <NoSuchPage />
   return (
     <Frame me={me} area={area} page={page?.path ?? ''}>
-      <PagesForTests value={area?.isForTests === true}><PageGuard>{content}</PageGuard></PagesForTests>
+      <WhosePages value={whose}>
+        <PagesForTests value={area?.isForTests === true}><PageGuard>{content}</PageGuard></PagesForTests>
+      </WhosePages>
     </Frame>
   )
 }

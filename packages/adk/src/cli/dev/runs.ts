@@ -51,6 +51,10 @@ interface CheckedAnswer {
   percent: number
   became: string
   without: string | null
+  /** Of a newer Runtime, when it looks at what the answer says of its own work. */
+  deeds?: { said: number; held: number } | null
+  /** It was no answer, but the text of this action, such as a mail. */
+  action?: { id: string }
   output: CheckedTexts
 }
 
@@ -348,11 +352,18 @@ export class Runs {
         return `answer ${number} has a score of ${score}${most === null ? '' : ` of ${most}`}${reason === '' ? '' : `: ${reason}`}`
       }
       case 'sentences.checked': {
-        const { claims, held, percent, became, without, output } = event as unknown as CheckedAnswer
-        if (claims === 0) return 'says nothing that needs a source'
+        const { claims, held, percent, became, without, deeds, output, action } = event as unknown as CheckedAnswer
+        if (claims === 0) return became === 'taken_out' ? `a person has taken every sentence that nothing shows out of ${action ? `the text for ${action.id}` : 'the answer'}` : 'says nothing that needs a source'
         const next = { enough: 'that is enough', said: 'the answer goes on and says so', again: 'it has to answer once more', asks: 'a person is asked', let_go: 'a person lets it go', taken_out: 'a person has taken sentences out', stopped: 'nobody lets it go' }[became] ?? became
-        const missing = linesOf(output).filter(({ is }) => is === 'none' || is === 'unknown').map(({ text }) => JSON.stringify(text))
-        return `${held} of ${claims} sentences have a source (${percent} %): ${next}${without === null ? '' : `. The model that compares the meaning was not there (${without})`}${missing.length === 0 ? '' : `. No source says ${missing.join(', ')}`}`
+        const then = action && (became === 'again' || became === 'said') ? { again: 'nothing is done, and it has to write it once more', said: 'the action is done all the same' }[became] : next
+        const open = linesOf(output).filter(({ is }) => is === 'none' || is === 'unknown')
+        const quoted = (words: string, isDeed: boolean): string => {
+          const all = open.filter(({ deed }) => (deed !== null) === isDeed).map(({ text }) => JSON.stringify(text))
+          return all.length === 0 ? '' : `. ${words} ${all.join(', ')}`
+        }
+        const sourced = deeds && deeds.said === claims ? [] : [`${held} of ${claims} sentences have a source (${percent} %)`]
+        const ofWork = deeds && deeds.said > 0 ? [`${deeds.held} of ${deeds.said} that say what was done or will be done are true`] : []
+        return `${action ? `in the text for ${action.id}, ` : ''}${[...sourced, ...ofWork].join(', and ')}: ${then}${without === null ? '' : `. The model that compares the meaning was not there (${without})`}${quoted('No source says', false)}${quoted('Nothing that was done shows', true)}`
       }
       case 'fit.checked': {
         const { sense, topics, became } = event as unknown as CheckedFit

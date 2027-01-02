@@ -4,7 +4,7 @@ import type { Expr } from '../../expr/tree.ts'
 import { link, number, object, thing } from '../../meanings/across/__tests__/company.ts'
 import { type AskedTable, checkAcross, checkNumber, isSameUnit, type MapForNumbers, mixedUnit, type UnitOf, type UnitSide } from '../../meanings/index.ts'
 import type { PackageNumber } from '../../schema/index.ts'
-import { type Askable, askableOf, asItStandsIn, checkQuestion, tellTables } from '../index.ts'
+import { type Askable, askableOf, checkQuestion, tellTables, unitsTogether } from '../index.ts'
 
 const text = (more: object = {}) => ({ type: 'string', agents_may: ['show', 'group', 'join'], ...more })
 const amount = (more: object = {}) => ({ type: 'string', format: 'decimal', agents_may: ['show', 'add_up'], ...more })
@@ -156,6 +156,7 @@ describe('a question', () => {
     expect(asked('SELECT line_no, quantity, uom FROM order_line LIMIT 5')).toEqual(['line_no: -, Quantity: by t0.uom, Unit: -'])
     expect(asked('SELECT line_no, quantity, uom FROM order_line ORDER BY quantity DESC LIMIT 5').slice(1)).toEqual(['The lines are in the order of "Quantity", whatever unit each of them has. So the first one need not be the most.'])
     expect(asked("SELECT line_no, quantity FROM order_line WHERE uom = 'kg' ORDER BY quantity DESC LIMIT 5")).toEqual(['line_no: -, Quantity: kg'])
+    expect(asked('SELECT line_no, uom FROM order_line ORDER BY quantity DESC LIMIT 5').slice(1)).toEqual(['The lines are in the order of "Quantity", whatever unit each of them has. So the first one need not be the most.'])
   })
   test('over several systems puts only what is counted in one unit together, however each of them writes it', () => {
     expect(asked('SELECT region, kilos_sold, sent_weight, kilos_sold - sent_weight AS open FROM customer GROUP BY region')).toEqual(['region: -, Kilos sold: kg, Weight sent: KGM, open: kg'])
@@ -182,7 +183,7 @@ describe('a map that says nothing of units', () => {
   })
   test('names the column, so that somebody can look how many units there are', () => {
     const found = check('SELECT sum(quantity) FROM order_line', silent)
-    expect(found.ok && asItStandsIn('SELECT sum(quantity) FROM order_line', found.question, silent)).toEqual([{ note: AS_IT_STANDS, says: 'unit', saidIn: { table: 'order_line', column: 'uom' } }])
+    expect(found.ok && unitsTogether('SELECT sum(quantity) FROM order_line', found.question, silent)).toMatchObject([{ note: AS_IT_STANDS, unit: { table: 'order_line', column: 'uom' } }])
   })
 })
 

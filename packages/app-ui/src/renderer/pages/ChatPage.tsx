@@ -620,14 +620,22 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
   const pendingCredential = usePendingCredential(sessionId)
 
   // Track draft value for this session
-  const [inputValue, setInputValue] = React.useState(() => coerceInputText(getDraft(sessionId)))
+  // The page stays when another chat is opened: its draft is there with the first drawing, never the one of the chat
+  // before, and what the box still hands over for that chat then does not come into this one
+  const [draft, setDraft] = React.useState(() => ({ sessionId, text: coerceInputText(getDraft(sessionId)) }))
+  const isOwnDraft = draft.sessionId === sessionId
+  const inputValue = isOwnDraft ? draft.text : coerceInputText(getDraft(sessionId))
+  if (!isOwnDraft) setDraft({ sessionId, text: inputValue })
   const inputValueRef = React.useRef(inputValue)
   inputValueRef.current = inputValue
+  const setInputValue = React.useCallback((text: string) => {
+    setDraft(shown => shown.sessionId === sessionId && shown.text !== text ? { sessionId, text } : shown)
+  }, [sessionId])
 
   // Re-sync from parent when session changes
   React.useEffect(() => {
     setInputValue(coerceInputText(getDraft(sessionId)))
-  }, [getDraft, sessionId])
+  }, [getDraft, sessionId, setInputValue])
 
   // Sync when draft is set externally (e.g., from notifications or shortcuts)
   // PERFORMANCE NOTE: This bounded polling (max 10 attempts × 50ms = 500ms)
@@ -669,9 +677,8 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
   const handleInputChange = React.useCallback((value: string) => {
     const nextText = coerceInputText(value)
     setInputValue(nextText)
-    inputValueRef.current = nextText
     onInputChange(sessionId, nextText)
-  }, [sessionId, onInputChange])
+  }, [sessionId, onInputChange, setInputValue])
 
   // Attachments draft state — hydrated async from persisted refs on session switch.
   // `[]` is the safe default while hydration is in flight; FreeFormInput seeds its

@@ -217,5 +217,6 @@ export const ME_ROUTES = {
     response: PersonalSpaceResponse,
     auth: 'session',
     scope: 'user',
+    idempotency: 'supported',
   }),
 } as const

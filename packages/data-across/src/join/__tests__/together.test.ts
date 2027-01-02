@@ -166,6 +166,12 @@ describe('numbers', () => {
     for (const [over, under, wanted] of cases) expect([over, under, await sum(`quotient(${over}, ${under})`)]).toEqual([over, under, wanted])
     // each of them starts a closed process of its own
   }, 60_000)
+  test('two amounts above a hundred million are divided too', async () => {
+    const cases = [['123456789012.34', '98765432109.87', '1.249999988609400'], ['5000000000', '9000000000000', '0.000555555555556'], ['-999999999999999.99', '7777777777777.77', '-128.571428571428699']]
+    const rows = cases.map(([over, under]) => [over!, under!])
+    const answer = await one.ask({ tables: [{ name: 't', columns: [{ name: 'x', type: 'number' }, { name: 'y', type: 'number' }], rows: [rows] }], statements: [{ sql: 'select quotient(x, y)::varchar from t', limit: 9 }] })
+    expect(answer.ok && answer.answers[0]!.rows.flat()).toEqual(cases.map(([, , wanted]) => wanted!))
+  })
   test('against fractions, for 400 divisions by chance', async () => {
     const pairs = Array.from({ length: 400 }, (_, at): [bigint, bigint] => [BigInt((at * 7_919_317) % 1_000_003) * (at % 2 === 0 ? 1n : -1n) * 10n ** BigInt(at % 9), BigInt((at * 104_729) % 99_991) + 1n])
     const answer = await one.ask({ tables: [{ name: 't', columns: [{ name: 'x', type: 'number' }, { name: 'y', type: 'number' }], rows: [pairs.map(([x, y]) => [String(x), String(y)])] }], statements: [{ sql: 'select quotient(x, y)::varchar from t', limit: 400 }] })

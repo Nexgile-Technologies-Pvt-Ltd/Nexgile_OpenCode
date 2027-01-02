@@ -20,12 +20,16 @@ test('what an agent answers, and what it was given, is read in a time that grows
   expect(slowOn({ aboutTokens, asPlainMarkdown, blocksOf, claimsOf, factsIn, givenSources, inlineOf, nameOf, readOut, saidInWords, sentencesOf, titleLine, wordsOf })).toEqual([])
 })
 
+const MORE = ['• ', '•', '[^1]', '[^1]: a\n', '$a ', '<b>', '<li>', '<table><tr><td>', '---\n', ['---\n', 'a: b\n'], ['```markdown\n', '```\n'], ['<table>', '<tr>'], ['<a href="', 'x']] as const
+const IN_ANSWERS = ['[a][b]', ['[a]: https://a.test\n', '[x][a]'], '[a [b](c) ', '[![a](b)', '(a', '\\(', '$$', '$\\a ', 'a^{', 'a~b', 'a*b*', '*a **b ', '***a ', '<a href=x>', '<b>a</b>', '<!-- ', '> > ', '> [!NOTE]\n', '- [ ] ', '&amp;', '&#', '| a | b |\n', '<https://', 'a__b'] as const
 test('a text that somebody wrote freely is made ready in such a time too', () => {
-  const more = ['• ', '•', '[^1]', '[^1]: a\n', '$a ', '<b>', '<li>', '<table><tr><td>', '---\n', ['---\n', 'a: b\n'], ['```markdown\n', '```\n'], ['<table>', '<tr>'], ['<a href="', 'x']] as const
-  expect(slowOn({ asMeant, markdownOfHtml, notes: (text) => new Footnotes(text).all }, more)).toEqual([])
-  const inAnswers = ['[a][b]', ['[a]: https://a.test\n', '[x][a]'], '[a [b](c) ', '[![a](b)', '(a', '\\(', '$$', '$\\a ', 'a^{', 'a~b', 'a*b*', '*a **b ', '***a ', '<a href=x>', '<b>a</b>', '<!-- ', '> > ', '> [!NOTE]\n', '- [ ] ', '&amp;', '&#', '| a | b |\n', '<https://', 'a__b'] as const
-  expect(slowOn({ blocksOf, inlineOf, soFar, wordsOf }, [...more, ...inAnswers])).toEqual([])
-  expect(slowOn({ meantTree: (text) => meantTree(text), meantMarkdown: (text) => meantMarkdown(text, {}, { joinsLines: true }) }, [...more, ...inAnswers])).toEqual([])
+  expect(slowOn({ asMeant, markdownOfHtml, notes: (text) => new Footnotes(text).all }, MORE)).toEqual([])
+})
+test('and so is an answer while it is written', () => {
+  expect(slowOn({ blocksOf, inlineOf, soFar, wordsOf }, [...MORE, ...IN_ANSWERS])).toEqual([])
+})
+test('and a text on its way into another system', () => {
+  expect(slowOn({ meantTree: (text) => meantTree(text), meantMarkdown: (text) => meantMarkdown(text, {}, { joinsLines: true }) }, [...MORE, ...IN_ANSWERS])).toEqual([])
 })
 
 test.each(['> ', '>', '- ', '* ', '<ul><li>', '<blockquote>', '- > '])('a model that hangs and writes only %p gets an answer out all the same', (sign) => {

@@ -265,6 +265,9 @@
       "name": "runs"
     },
     {
+      "name": "said_no"
+    },
+    {
       "name": "schedules"
     },
     {
@@ -2727,6 +2730,25 @@
                           },
                           "required": [
                             "least",
+                            "below"
+                          ]
+                        },
+                        "whatWasDone": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "below": {
+                              "type": "string",
+                              "enum": [
+                                "person",
+                                "say_so",
+                                "try_again"
+                              ]
+                            }
+                          },
+                          "required": [
                             "below"
                           ]
                         },
@@ -5408,6 +5430,7 @@
                         "notKept",
                         "hiddenAs",
                         "sources",
+                        "whatWasDone",
                         "onlyTopics",
                         "sense",
                         "severity",
@@ -28502,8 +28525,11 @@
           "200": {
             "description": "The bytes of the file.",
             "content": {
-              "application/a2a+json": {
-                "schema": {}
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
               }
             }
           },
@@ -36737,12 +36763,45 @@
                                       },
                                       "people": {
                                         "type": "number"
+                                      },
+                                      "inParts": {
+                                        "type": [
+                                          "object",
+                                          "null"
+                                        ],
+                                        "properties": {
+                                          "over": {
+                                            "type": "string"
+                                          },
+                                          "currency": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "withinMs": {
+                                            "type": "number"
+                                          },
+                                          "same": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        "required": [
+                                          "over",
+                                          "currency",
+                                          "withinMs",
+                                          "same"
+                                        ]
                                       }
                                     },
                                     "required": [
                                       "when",
                                       "by",
-                                      "people"
+                                      "people",
+                                      "inParts"
                                     ]
                                   },
                                   "limits": {
@@ -89796,6 +89855,627 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "operator"
+        ],
+        "x-feature": "organization_rules"
+      }
+    },
+    "/api/v1/areas/{area}/said-no": {
+      "get": {
+        "tags": [
+          "said_no"
+        ],
+        "operationId": "said_no.list",
+        "summary": "Who has said no to what agents do with them, without a name, the newest in front, 50 at a time. With `search`, only what holds for whoever this is.",
+        "description": "Needs the role operator or auditor in the area. Only where the area has the part \"organization_rules\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "open",
+              "type": "string",
+              "enum": [
+                "open",
+                "over"
+              ]
+            }
+          },
+          {
+            "name": "what",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "decide",
+                "write",
+                "use"
+              ]
+            }
+          },
+          {
+            "name": "request",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000000000
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000000000
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "list": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "number": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "what": {
+                            "type": "string",
+                            "enum": [
+                              "decide",
+                              "write",
+                              "use"
+                            ]
+                          },
+                          "marks": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "email",
+                                "phone",
+                                "number"
+                              ]
+                            }
+                          },
+                          "request": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "format": "int64"
+                          },
+                          "notedBy": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name"
+                            ]
+                          },
+                          "notedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "endedBy": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name"
+                            ]
+                          },
+                          "endedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          }
+                        },
+                        "required": [
+                          "number",
+                          "what",
+                          "marks",
+                          "request",
+                          "notedBy",
+                          "notedAt",
+                          "endedBy",
+                          "endedAt"
+                        ]
+                      }
+                    },
+                    "next": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "format": "int64"
+                    },
+                    "counts": {
+                      "type": "object",
+                      "properties": {
+                        "open": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "over": {
+                          "type": "integer",
+                          "format": "int64"
+                        }
+                      },
+                      "required": [
+                        "open",
+                        "over"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "list",
+                    "next",
+                    "counts"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "operator",
+          "auditor"
+        ],
+        "x-feature": "organization_rules"
+      },
+      "post": {
+        "tags": [
+          "said_no"
+        ],
+        "operationId": "said_no.add",
+        "summary": "Somebody has said no. From now on, what an agent wants to do with them waits for a person or is refused. When the same holds for them already, the answer names it, so a program can tell all it knows every night.",
+        "description": "Needs the role operator in the area. Only where the area has the part \"organization_rules\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "what": {
+                    "type": "string",
+                    "enum": [
+                      "decide",
+                      "write",
+                      "use"
+                    ]
+                  },
+                  "marks": {
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "email",
+                            "phone",
+                            "number"
+                          ]
+                        },
+                        "is": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 320
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "is"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "request": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 1000000000,
+                    "description": "Without it: null."
+                  }
+                },
+                "required": [
+                  "what",
+                  "marks"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "number": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "isNew": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "number",
+                    "isNew"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "operator"
+        ],
+        "x-feature": "organization_rules"
+      }
+    },
+    "/api/v1/areas/{area}/said-no/{number}/end": {
+      "post": {
+        "tags": [
+          "said_no"
+        ],
+        "operationId": "said_no.end",
+        "summary": "They have taken it back. By what they were known is deleted, and that there was a no stays for three years.",
+        "description": "Needs the role operator in the area. Not with an access key. Only where the area has the part \"organization_rules\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000000000
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
           },
           "400": {
             "description": "bad_request",
@@ -183903,7 +184583,7 @@
         },
         "responses": {
           "200": {
-            "description": "202, or 200 where the documents of the other system ask for exactly that: the run is written down, and its work begins. The same event again gives the same run. A question of the other system, whether somebody is there, is answered as text.",
+            "description": "202, or 200 where the documents of the other system ask for exactly that: the run is written down, and its work begins. The same event again gives the same run. A question of the other system, whether somebody is there, is answered as text, and an outbound message of Salesforce with the XML that it wants to read.",
             "content": {
               "application/json": {
                 "schema": {
@@ -184064,11 +184744,17 @@
                   "type": "string",
                   "format": "binary"
                 }
+              },
+              "text/xml": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
               }
             }
           },
           "202": {
-            "description": "202, or 200 where the documents of the other system ask for exactly that: the run is written down, and its work begins. The same event again gives the same run. A question of the other system, whether somebody is there, is answered as text.",
+            "description": "202, or 200 where the documents of the other system ask for exactly that: the run is written down, and its work begins. The same event again gives the same run. A question of the other system, whether somebody is there, is answered as text, and an outbound message of Salesforce with the XML that it wants to read.",
             "content": {
               "application/json": {
                 "schema": {
@@ -211516,6 +212202,26 @@
                                         "least": {
                                           "type": "string"
                                         },
+                                        "deeds": {
+                                          "type": [
+                                            "object",
+                                            "null"
+                                          ],
+                                          "properties": {
+                                            "said": {
+                                              "type": "integer",
+                                              "format": "int64"
+                                            },
+                                            "held": {
+                                              "type": "integer",
+                                              "format": "int64"
+                                            }
+                                          },
+                                          "required": [
+                                            "said",
+                                            "held"
+                                          ]
+                                        },
                                         "became": {
                                           "type": "string",
                                           "enum": [
@@ -211571,6 +212277,13 @@
                                               },
                                               "says": {
                                                 "type": "string"
+                                              },
+                                              "deed": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "did",
+                                                  "will"
+                                                ]
                                               }
                                             },
                                             "required": [
@@ -211666,6 +212379,22 @@
                                                   "page",
                                                   "version",
                                                   "address"
+                                                ]
+                                              },
+                                              "state": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "done",
+                                                  "failed",
+                                                  "unknown",
+                                                  "approved",
+                                                  "refused",
+                                                  "over",
+                                                  "withdrawn",
+                                                  "open",
+                                                  "comes",
+                                                  "may_come",
+                                                  "with_it"
                                                 ]
                                               },
                                               "number": {
@@ -212383,6 +213112,26 @@
                                         "least": {
                                           "type": "string"
                                         },
+                                        "deeds": {
+                                          "type": [
+                                            "object",
+                                            "null"
+                                          ],
+                                          "properties": {
+                                            "said": {
+                                              "type": "integer",
+                                              "format": "int64"
+                                            },
+                                            "held": {
+                                              "type": "integer",
+                                              "format": "int64"
+                                            }
+                                          },
+                                          "required": [
+                                            "said",
+                                            "held"
+                                          ]
+                                        },
                                         "became": {
                                           "type": "string",
                                           "enum": [
@@ -212438,6 +213187,13 @@
                                               },
                                               "says": {
                                                 "type": "string"
+                                              },
+                                              "deed": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "did",
+                                                  "will"
+                                                ]
                                               }
                                             },
                                             "required": [
@@ -212533,6 +213289,22 @@
                                                   "page",
                                                   "version",
                                                   "address"
+                                                ]
+                                              },
+                                              "state": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "done",
+                                                  "failed",
+                                                  "unknown",
+                                                  "approved",
+                                                  "refused",
+                                                  "over",
+                                                  "withdrawn",
+                                                  "open",
+                                                  "comes",
+                                                  "may_come",
+                                                  "with_it"
                                                 ]
                                               },
                                               "number": {
@@ -215868,6 +216640,26 @@
                                         "least": {
                                           "type": "string"
                                         },
+                                        "deeds": {
+                                          "type": [
+                                            "object",
+                                            "null"
+                                          ],
+                                          "properties": {
+                                            "said": {
+                                              "type": "integer",
+                                              "format": "int64"
+                                            },
+                                            "held": {
+                                              "type": "integer",
+                                              "format": "int64"
+                                            }
+                                          },
+                                          "required": [
+                                            "said",
+                                            "held"
+                                          ]
+                                        },
                                         "became": {
                                           "type": "string",
                                           "enum": [
@@ -215923,6 +216715,13 @@
                                               },
                                               "says": {
                                                 "type": "string"
+                                              },
+                                              "deed": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "did",
+                                                  "will"
+                                                ]
                                               }
                                             },
                                             "required": [
@@ -216018,6 +216817,22 @@
                                                   "page",
                                                   "version",
                                                   "address"
+                                                ]
+                                              },
+                                              "state": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "done",
+                                                  "failed",
+                                                  "unknown",
+                                                  "approved",
+                                                  "refused",
+                                                  "over",
+                                                  "withdrawn",
+                                                  "open",
+                                                  "comes",
+                                                  "may_come",
+                                                  "with_it"
                                                 ]
                                               },
                                               "number": {
@@ -216735,6 +217550,26 @@
                                         "least": {
                                           "type": "string"
                                         },
+                                        "deeds": {
+                                          "type": [
+                                            "object",
+                                            "null"
+                                          ],
+                                          "properties": {
+                                            "said": {
+                                              "type": "integer",
+                                              "format": "int64"
+                                            },
+                                            "held": {
+                                              "type": "integer",
+                                              "format": "int64"
+                                            }
+                                          },
+                                          "required": [
+                                            "said",
+                                            "held"
+                                          ]
+                                        },
                                         "became": {
                                           "type": "string",
                                           "enum": [
@@ -216790,6 +217625,13 @@
                                               },
                                               "says": {
                                                 "type": "string"
+                                              },
+                                              "deed": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "did",
+                                                  "will"
+                                                ]
                                               }
                                             },
                                             "required": [
@@ -216885,6 +217727,22 @@
                                                   "page",
                                                   "version",
                                                   "address"
+                                                ]
+                                              },
+                                              "state": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "done",
+                                                  "failed",
+                                                  "unknown",
+                                                  "approved",
+                                                  "refused",
+                                                  "over",
+                                                  "withdrawn",
+                                                  "open",
+                                                  "comes",
+                                                  "may_come",
+                                                  "with_it"
                                                 ]
                                               },
                                               "number": {
@@ -219237,6 +220095,26 @@
                                         "least": {
                                           "type": "string"
                                         },
+                                        "deeds": {
+                                          "type": [
+                                            "object",
+                                            "null"
+                                          ],
+                                          "properties": {
+                                            "said": {
+                                              "type": "integer",
+                                              "format": "int64"
+                                            },
+                                            "held": {
+                                              "type": "integer",
+                                              "format": "int64"
+                                            }
+                                          },
+                                          "required": [
+                                            "said",
+                                            "held"
+                                          ]
+                                        },
                                         "became": {
                                           "type": "string",
                                           "enum": [
@@ -219292,6 +220170,13 @@
                                               },
                                               "says": {
                                                 "type": "string"
+                                              },
+                                              "deed": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "did",
+                                                  "will"
+                                                ]
                                               }
                                             },
                                             "required": [
@@ -219387,6 +220272,22 @@
                                                   "page",
                                                   "version",
                                                   "address"
+                                                ]
+                                              },
+                                              "state": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "done",
+                                                  "failed",
+                                                  "unknown",
+                                                  "approved",
+                                                  "refused",
+                                                  "over",
+                                                  "withdrawn",
+                                                  "open",
+                                                  "comes",
+                                                  "may_come",
+                                                  "with_it"
                                                 ]
                                               },
                                               "number": {
@@ -220104,6 +221005,26 @@
                                         "least": {
                                           "type": "string"
                                         },
+                                        "deeds": {
+                                          "type": [
+                                            "object",
+                                            "null"
+                                          ],
+                                          "properties": {
+                                            "said": {
+                                              "type": "integer",
+                                              "format": "int64"
+                                            },
+                                            "held": {
+                                              "type": "integer",
+                                              "format": "int64"
+                                            }
+                                          },
+                                          "required": [
+                                            "said",
+                                            "held"
+                                          ]
+                                        },
                                         "became": {
                                           "type": "string",
                                           "enum": [
@@ -220159,6 +221080,13 @@
                                               },
                                               "says": {
                                                 "type": "string"
+                                              },
+                                              "deed": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "did",
+                                                  "will"
+                                                ]
                                               }
                                             },
                                             "required": [
@@ -220254,6 +221182,22 @@
                                                   "page",
                                                   "version",
                                                   "address"
+                                                ]
+                                              },
+                                              "state": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "done",
+                                                  "failed",
+                                                  "unknown",
+                                                  "approved",
+                                                  "refused",
+                                                  "over",
+                                                  "withdrawn",
+                                                  "open",
+                                                  "comes",
+                                                  "may_come",
+                                                  "with_it"
                                                 ]
                                               },
                                               "number": {
@@ -246989,6 +247933,99 @@
         ]
       }
     },
+    "/api/v1/me/waiting": {
+      "get": {
+        "tags": [
+          "me"
+        ],
+        "operationId": "me.waiting",
+        "summary": "In which of your areas something waits for you, and how much (100 at most of each): approvals and questions that are yours to answer, and for an operator the results that nobody knows. An area where nothing waits is not named.",
+        "description": "For everybody who is signed in, and for every access key.",
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "areas": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "waiting": {
+                            "type": "integer",
+                            "format": "int64"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "waiting"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "areas"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/v1/areas/{area}/approvals/{approval}": {
       "get": {
         "tags": [
@@ -247738,6 +248775,17 @@
                           "step": {
                             "type": "string"
                           },
+                          "action": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id"
+                            ]
+                          },
                           "claims": {
                             "type": "integer",
                             "format": "int64"
@@ -247752,6 +248800,26 @@
                           },
                           "least": {
                             "type": "string"
+                          },
+                          "deeds": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "said": {
+                                "type": "integer",
+                                "format": "int64"
+                              },
+                              "held": {
+                                "type": "integer",
+                                "format": "int64"
+                              }
+                            },
+                            "required": [
+                              "said",
+                              "held"
+                            ]
                           },
                           "below": {
                             "type": "string",
@@ -247837,6 +248905,13 @@
                                 },
                                 "says": {
                                   "type": "string"
+                                },
+                                "deed": {
+                                  "type": "string",
+                                  "enum": [
+                                    "did",
+                                    "will"
+                                  ]
                                 }
                               },
                               "required": [
@@ -247932,6 +249007,22 @@
                                     "page",
                                     "version",
                                     "address"
+                                  ]
+                                },
+                                "state": {
+                                  "type": "string",
+                                  "enum": [
+                                    "done",
+                                    "failed",
+                                    "unknown",
+                                    "approved",
+                                    "refused",
+                                    "over",
+                                    "withdrawn",
+                                    "open",
+                                    "comes",
+                                    "may_come",
+                                    "with_it"
                                   ]
                                 },
                                 "number": {
@@ -248544,6 +249635,62 @@
                         "at"
                       ]
                     },
+                    "inParts": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "before": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "sum": {
+                              "type": "string"
+                            },
+                            "count": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "since": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date-time"
+                            }
+                          },
+                          "required": [
+                            "sum",
+                            "count",
+                            "since"
+                          ]
+                        },
+                        "over": {
+                          "type": "string"
+                        },
+                        "currency": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "same": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "before",
+                        "over",
+                        "currency",
+                        "same"
+                      ]
+                    },
                     "because": {
                       "type": [
                         "string",
@@ -248645,6 +249792,60 @@
                         "failed",
                         null
                       ]
+                    },
+                    "twoWays": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "day",
+                              "number"
+                            ]
+                          },
+                          "written": {
+                            "type": "string"
+                          },
+                          "took": {
+                            "type": "string"
+                          },
+                          "other": {
+                            "type": "string"
+                          },
+                          "tells": {
+                            "type": "string",
+                            "enum": [
+                              "text",
+                              "area",
+                              "language",
+                              "nothing"
+                            ]
+                          },
+                          "by": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "kind",
+                          "written",
+                          "took",
+                          "other",
+                          "tells",
+                          "by"
+                        ]
+                      }
                     },
                     "notReached": {
                       "type": "array",
@@ -249104,6 +250305,7 @@
                               "account",
                               "no_mail",
                               "content",
+                              "said_no",
                               null
                             ]
                           },
@@ -249832,6 +251034,7 @@
                     "workbench",
                     "push",
                     "takenBack",
+                    "inParts",
                     "because",
                     "ownAllowed",
                     "together",
@@ -249844,6 +251047,7 @@
                     "handedOverBy",
                     "farAbove",
                     "mailSender",
+                    "twoWays",
                     "notReached",
                     "askedAt",
                     "until",
@@ -251778,6 +252982,17 @@
                               "step": {
                                 "type": "string"
                               },
+                              "action": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id"
+                                ]
+                              },
                               "claims": {
                                 "type": "integer",
                                 "format": "int64"
@@ -251792,6 +253007,26 @@
                               },
                               "least": {
                                 "type": "string"
+                              },
+                              "deeds": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "said": {
+                                    "type": "integer",
+                                    "format": "int64"
+                                  },
+                                  "held": {
+                                    "type": "integer",
+                                    "format": "int64"
+                                  }
+                                },
+                                "required": [
+                                  "said",
+                                  "held"
+                                ]
                               },
                               "below": {
                                 "type": "string",
@@ -251877,6 +253112,13 @@
                                     },
                                     "says": {
                                       "type": "string"
+                                    },
+                                    "deed": {
+                                      "type": "string",
+                                      "enum": [
+                                        "did",
+                                        "will"
+                                      ]
                                     }
                                   },
                                   "required": [
@@ -251972,6 +253214,22 @@
                                         "page",
                                         "version",
                                         "address"
+                                      ]
+                                    },
+                                    "state": {
+                                      "type": "string",
+                                      "enum": [
+                                        "done",
+                                        "failed",
+                                        "unknown",
+                                        "approved",
+                                        "refused",
+                                        "over",
+                                        "withdrawn",
+                                        "open",
+                                        "comes",
+                                        "may_come",
+                                        "with_it"
                                       ]
                                     },
                                     "number": {
@@ -252584,6 +253842,62 @@
                             "at"
                           ]
                         },
+                        "inParts": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "before": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "sum": {
+                                  "type": "string"
+                                },
+                                "count": {
+                                  "type": "integer",
+                                  "format": "int64"
+                                },
+                                "since": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "format": "date-time"
+                                }
+                              },
+                              "required": [
+                                "sum",
+                                "count",
+                                "since"
+                              ]
+                            },
+                            "over": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "same": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "before",
+                            "over",
+                            "currency",
+                            "same"
+                          ]
+                        },
                         "because": {
                           "type": [
                             "string",
@@ -252685,6 +253999,60 @@
                             "failed",
                             null
                           ]
+                        },
+                        "twoWays": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "day",
+                                  "number"
+                                ]
+                              },
+                              "written": {
+                                "type": "string"
+                              },
+                              "took": {
+                                "type": "string"
+                              },
+                              "other": {
+                                "type": "string"
+                              },
+                              "tells": {
+                                "type": "string",
+                                "enum": [
+                                  "text",
+                                  "area",
+                                  "language",
+                                  "nothing"
+                                ]
+                              },
+                              "by": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "kind",
+                              "written",
+                              "took",
+                              "other",
+                              "tells",
+                              "by"
+                            ]
+                          }
                         },
                         "notReached": {
                           "type": "array",
@@ -253144,6 +254512,7 @@
                                   "account",
                                   "no_mail",
                                   "content",
+                                  "said_no",
                                   null
                                 ]
                               },
@@ -253872,6 +255241,7 @@
                         "workbench",
                         "push",
                         "takenBack",
+                        "inParts",
                         "because",
                         "ownAllowed",
                         "together",
@@ -253884,6 +255254,7 @@
                         "handedOverBy",
                         "farAbove",
                         "mailSender",
+                        "twoWays",
                         "notReached",
                         "askedAt",
                         "until",
@@ -254866,6 +256237,17 @@
                               "step": {
                                 "type": "string"
                               },
+                              "action": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id"
+                                ]
+                              },
                               "claims": {
                                 "type": "integer",
                                 "format": "int64"
@@ -254880,6 +256262,26 @@
                               },
                               "least": {
                                 "type": "string"
+                              },
+                              "deeds": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "said": {
+                                    "type": "integer",
+                                    "format": "int64"
+                                  },
+                                  "held": {
+                                    "type": "integer",
+                                    "format": "int64"
+                                  }
+                                },
+                                "required": [
+                                  "said",
+                                  "held"
+                                ]
                               },
                               "below": {
                                 "type": "string",
@@ -254965,6 +256367,13 @@
                                     },
                                     "says": {
                                       "type": "string"
+                                    },
+                                    "deed": {
+                                      "type": "string",
+                                      "enum": [
+                                        "did",
+                                        "will"
+                                      ]
                                     }
                                   },
                                   "required": [
@@ -255060,6 +256469,22 @@
                                         "page",
                                         "version",
                                         "address"
+                                      ]
+                                    },
+                                    "state": {
+                                      "type": "string",
+                                      "enum": [
+                                        "done",
+                                        "failed",
+                                        "unknown",
+                                        "approved",
+                                        "refused",
+                                        "over",
+                                        "withdrawn",
+                                        "open",
+                                        "comes",
+                                        "may_come",
+                                        "with_it"
                                       ]
                                     },
                                     "number": {
@@ -255672,6 +257097,62 @@
                             "at"
                           ]
                         },
+                        "inParts": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "before": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "sum": {
+                                  "type": "string"
+                                },
+                                "count": {
+                                  "type": "integer",
+                                  "format": "int64"
+                                },
+                                "since": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "format": "date-time"
+                                }
+                              },
+                              "required": [
+                                "sum",
+                                "count",
+                                "since"
+                              ]
+                            },
+                            "over": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "same": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "before",
+                            "over",
+                            "currency",
+                            "same"
+                          ]
+                        },
                         "because": {
                           "type": [
                             "string",
@@ -255773,6 +257254,60 @@
                             "failed",
                             null
                           ]
+                        },
+                        "twoWays": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "day",
+                                  "number"
+                                ]
+                              },
+                              "written": {
+                                "type": "string"
+                              },
+                              "took": {
+                                "type": "string"
+                              },
+                              "other": {
+                                "type": "string"
+                              },
+                              "tells": {
+                                "type": "string",
+                                "enum": [
+                                  "text",
+                                  "area",
+                                  "language",
+                                  "nothing"
+                                ]
+                              },
+                              "by": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "kind",
+                              "written",
+                              "took",
+                              "other",
+                              "tells",
+                              "by"
+                            ]
+                          }
                         },
                         "notReached": {
                           "type": "array",
@@ -256232,6 +257767,7 @@
                                   "account",
                                   "no_mail",
                                   "content",
+                                  "said_no",
                                   null
                                 ]
                               },
@@ -256960,6 +258496,7 @@
                         "workbench",
                         "push",
                         "takenBack",
+                        "inParts",
                         "because",
                         "ownAllowed",
                         "together",
@@ -256972,6 +258509,7 @@
                         "handedOverBy",
                         "farAbove",
                         "mailSender",
+                        "twoWays",
                         "notReached",
                         "askedAt",
                         "until",
@@ -257935,6 +259473,17 @@
                               "step": {
                                 "type": "string"
                               },
+                              "action": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id"
+                                ]
+                              },
                               "claims": {
                                 "type": "integer",
                                 "format": "int64"
@@ -257949,6 +259498,26 @@
                               },
                               "least": {
                                 "type": "string"
+                              },
+                              "deeds": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "said": {
+                                    "type": "integer",
+                                    "format": "int64"
+                                  },
+                                  "held": {
+                                    "type": "integer",
+                                    "format": "int64"
+                                  }
+                                },
+                                "required": [
+                                  "said",
+                                  "held"
+                                ]
                               },
                               "below": {
                                 "type": "string",
@@ -258034,6 +259603,13 @@
                                     },
                                     "says": {
                                       "type": "string"
+                                    },
+                                    "deed": {
+                                      "type": "string",
+                                      "enum": [
+                                        "did",
+                                        "will"
+                                      ]
                                     }
                                   },
                                   "required": [
@@ -258129,6 +259705,22 @@
                                         "page",
                                         "version",
                                         "address"
+                                      ]
+                                    },
+                                    "state": {
+                                      "type": "string",
+                                      "enum": [
+                                        "done",
+                                        "failed",
+                                        "unknown",
+                                        "approved",
+                                        "refused",
+                                        "over",
+                                        "withdrawn",
+                                        "open",
+                                        "comes",
+                                        "may_come",
+                                        "with_it"
                                       ]
                                     },
                                     "number": {
@@ -258741,6 +260333,62 @@
                             "at"
                           ]
                         },
+                        "inParts": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "before": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "sum": {
+                                  "type": "string"
+                                },
+                                "count": {
+                                  "type": "integer",
+                                  "format": "int64"
+                                },
+                                "since": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "format": "date-time"
+                                }
+                              },
+                              "required": [
+                                "sum",
+                                "count",
+                                "since"
+                              ]
+                            },
+                            "over": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "same": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "before",
+                            "over",
+                            "currency",
+                            "same"
+                          ]
+                        },
                         "because": {
                           "type": [
                             "string",
@@ -258842,6 +260490,60 @@
                             "failed",
                             null
                           ]
+                        },
+                        "twoWays": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "day",
+                                  "number"
+                                ]
+                              },
+                              "written": {
+                                "type": "string"
+                              },
+                              "took": {
+                                "type": "string"
+                              },
+                              "other": {
+                                "type": "string"
+                              },
+                              "tells": {
+                                "type": "string",
+                                "enum": [
+                                  "text",
+                                  "area",
+                                  "language",
+                                  "nothing"
+                                ]
+                              },
+                              "by": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "kind",
+                              "written",
+                              "took",
+                              "other",
+                              "tells",
+                              "by"
+                            ]
+                          }
                         },
                         "notReached": {
                           "type": "array",
@@ -259301,6 +261003,7 @@
                                   "account",
                                   "no_mail",
                                   "content",
+                                  "said_no",
                                   null
                                 ]
                               },
@@ -260029,6 +261732,7 @@
                         "workbench",
                         "push",
                         "takenBack",
+                        "inParts",
                         "because",
                         "ownAllowed",
                         "together",
@@ -260041,6 +261745,7 @@
                         "handedOverBy",
                         "farAbove",
                         "mailSender",
+                        "twoWays",
                         "notReached",
                         "askedAt",
                         "until",
@@ -261436,6 +263141,7 @@
                               "account",
                               "no_mail",
                               "content",
+                              "said_no",
                               null
                             ]
                           },
@@ -261841,6 +263547,17 @@
                         "step": {
                           "type": "string"
                         },
+                        "action": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id"
+                          ]
+                        },
                         "claims": {
                           "type": "integer",
                           "format": "int64"
@@ -261855,6 +263572,26 @@
                         },
                         "least": {
                           "type": "string"
+                        },
+                        "deeds": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "said": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "held": {
+                              "type": "integer",
+                              "format": "int64"
+                            }
+                          },
+                          "required": [
+                            "said",
+                            "held"
+                          ]
                         },
                         "below": {
                           "type": "string",
@@ -261940,6 +263677,13 @@
                               },
                               "says": {
                                 "type": "string"
+                              },
+                              "deed": {
+                                "type": "string",
+                                "enum": [
+                                  "did",
+                                  "will"
+                                ]
                               }
                             },
                             "required": [
@@ -262035,6 +263779,22 @@
                                   "page",
                                   "version",
                                   "address"
+                                ]
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "done",
+                                  "failed",
+                                  "unknown",
+                                  "approved",
+                                  "refused",
+                                  "over",
+                                  "withdrawn",
+                                  "open",
+                                  "comes",
+                                  "may_come",
+                                  "with_it"
                                 ]
                               },
                               "number": {
@@ -262997,6 +264757,7 @@
                                   "account",
                                   "no_mail",
                                   "content",
+                                  "said_no",
                                   null
                                 ]
                               },
@@ -263402,6 +265163,17 @@
                             "step": {
                               "type": "string"
                             },
+                            "action": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id"
+                              ]
+                            },
                             "claims": {
                               "type": "integer",
                               "format": "int64"
@@ -263416,6 +265188,26 @@
                             },
                             "least": {
                               "type": "string"
+                            },
+                            "deeds": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "said": {
+                                  "type": "integer",
+                                  "format": "int64"
+                                },
+                                "held": {
+                                  "type": "integer",
+                                  "format": "int64"
+                                }
+                              },
+                              "required": [
+                                "said",
+                                "held"
+                              ]
                             },
                             "below": {
                               "type": "string",
@@ -263501,6 +265293,13 @@
                                   },
                                   "says": {
                                     "type": "string"
+                                  },
+                                  "deed": {
+                                    "type": "string",
+                                    "enum": [
+                                      "did",
+                                      "will"
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -263596,6 +265395,22 @@
                                       "page",
                                       "version",
                                       "address"
+                                    ]
+                                  },
+                                  "state": {
+                                    "type": "string",
+                                    "enum": [
+                                      "done",
+                                      "failed",
+                                      "unknown",
+                                      "approved",
+                                      "refused",
+                                      "over",
+                                      "withdrawn",
+                                      "open",
+                                      "comes",
+                                      "may_come",
+                                      "with_it"
                                     ]
                                   },
                                   "number": {
@@ -269800,6 +271615,7 @@
                         "account",
                         "no_mail",
                         "content",
+                        "said_no",
                         null
                       ]
                     }
@@ -270191,6 +272007,7 @@
                         "account",
                         "no_mail",
                         "content",
+                        "said_no",
                         null
                       ]
                     },

@@ -497,7 +497,7 @@ export const recheckRoutes = [
       await runtime.store.inArea(area, (tx) => addAreaEvent(tx, runtime.clock, { type: 'recheck.saved', v: 1, actor: actorOf(caller), details: { recheck: id, runs: all.length } }), 'rechecks.saved')
       // without this mark, Excel takes the letters of a file for those of its own country
       const text = `${language ? '\ufeff' : ''}${csvRow(language ? HEADS[language] : COLUMNS, separator)}${lines.join('')}`
-      return new Response(text, { headers: { 'content-type': 'text/csv; charset=utf-8; header=present', 'content-disposition': `attachment; filename="recheck-${dayOf(row.madeAt, timeZone)}-${id.slice(-6)}.csv"` } })
+      return new Response(text, { headers: { 'content-type': 'text/csv; charset=utf-8; header=present', 'content-disposition': `attachment; filename="recheck-${area}-${dayOf(row.madeAt, timeZone)}-${id.slice(-6)}.csv"` } })
     },
   }),
 ]

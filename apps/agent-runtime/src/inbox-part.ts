@@ -5,6 +5,7 @@ import type { Clock, ContentChecks, DurableEngine } from '@nexgile/agent-runtime
 import { fileMailer, InboxClockwork, MailDelayed, MailRefused, OutsideDesk, OutsideRules, PostgresApprovals, PostgresQuestions, smtpMailer, type Mailer, type OutsideParts, type PeopleDeps, type RecordInTx } from '@nexgile/agent-runtime/people'
 import type { MailDesigns } from '@nexgile/agent-runtime/mail-designs'
 import { PlanDesk } from '@nexgile/agent-runtime/plans'
+import { lettersRefused } from '@nexgile/agent-runtime/said-no'
 import { type AzureParts, azureLogin, localSecrets } from '@nexgile/agent-runtime/secrets'
 import { hasSignedInSince, readWhereabouts, type Store } from '@nexgile/agent-runtime/store'
 import { NOTHING_SAID, workTimes } from '@nexgile/agent-runtime/work-time'
@@ -75,7 +76,7 @@ function onlyToTesters(mailer: Mailer, store: Store): Mailer {
 export function createInbox(base: { settings: Settings; areaSettings: Pick<AreaSettingsNow, 'of'>; store: Store; record: RecordInTx; engine: Pick<DurableEngine, 'signal'>; content: ContentChecks; classes: ClassDesk; harm?: HarmDesk; files: FileDesk; designs: MailDesigns; isInTests: boolean; signsInWith: Omit<SignsInWith, 'folder'>; log: Log; clock: Clock }): Inbox {
   const { settings, areaSettings, store, record, engine, content, classes, harm, files, designs, isInTests, signsInWith, log, clock } = base
   const looksIntoFiles: PeopleDeps['looksIntoFiles'] = (areaId) => (files.isOn(areaId) || classes.isOn(areaId) ? ({ person, ...file }) => files.lookAt(areaId, { ...file, by: { kind: 'person', id: person } }) : null)
-  const parts: OutsideParts = { isOn: (areaId) => isInTests || hasFeature(settings, areaId, 'flows'), sends: settings.mail !== null, keys: settings.encryptionKeys, designs, ...(isInTests && { isInTests }) }
+  const parts: OutsideParts = { isOn: (areaId) => isInTests || hasFeature(settings, areaId, 'flows'), sends: settings.mail !== null, keys: settings.encryptionKeys, designs, refusesLetters: lettersRefused(settings.encryptionKeys), ...(isInTests && { isInTests }) }
   const zones = new Map(settings.areas.map(({ id, timeZone }) => [id, timeZone]))
   const deps = {
     store, record, engine, content, classes, ...(harm && { harm }), clock, log, looksIntoFiles, outside: parts,

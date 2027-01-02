@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { parseJson } from '@nexgile/agent-spec/json-text'
 import { schemaAt } from '@nexgile/agent-spec/make-tests'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
+import { numberKeys } from '@nexgile/ui/number-keys'
 import { formatBytes } from '../../format'
 import { Notice, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { FOCUS } from '../changes/parts'
@@ -96,7 +97,7 @@ export function InputForm({ schema, fields, draft, onChange, read, disabled, her
         )
         return (
           <InputField
-            key={field.id} id={`${id}-${field.id}`} field={field} canStayEmpty={canStayEmpty} value={textInField(draft, field.id)} disabled={disabled} wrong={wrong} mayTakeFiles={here === 'texts'}
+            key={field.id} id={`${id}-${field.id}`} field={field} canStayEmpty={canStayEmpty} value={textInField(draft, field.id)} least={leastOf(schema, field)} disabled={disabled} wrong={wrong} mayTakeFiles={here === 'texts'}
             onChange={(value) => onChange(withTyped(draft, field.id, value))}
           />
         )
@@ -150,6 +151,11 @@ function choicesIn(schema: ObjectData, field: Field, text: string): readonly str
   if (values.length === 0 || values.length > MOST_CHOICES) return null
   return text.trim() === '' || chosenIn(field, text).every((one) => (values as readonly unknown[]).includes(one)) ? values : null
 }
+/** The smallest number that a field takes, where its shape says one. */
+function leastOf(schema: ObjectData, field: Field): string | number | undefined {
+  const shape = schemaAt(schema, field.id.split('.'))
+  return shape?.type === 'integer' || (shape?.type === 'string' && shape.format === 'decimal') ? shape.minimum : undefined
+}
 const chosenIn = (field: Field, text: string): readonly unknown[] => {
   const value = typedValue(field, text)
   return Array.isArray(value) ? value : text.trim() === '' ? [] : [undefined]
@@ -186,7 +192,7 @@ function Choices({ id, field, canStayEmpty, choices, value, wrong, disabled, onC
 
 const KINDS: Readonly<Record<string, string>> = { date: 'date', time: 'time', email: 'email', uri: 'url' }
 
-function InputField({ id, field, canStayEmpty, value, wrong, disabled, mayTakeFiles, onChange }: { id: string; field: Field; canStayEmpty: boolean; value: string; wrong: Wrong | null; disabled: boolean; /** Another area may take files. */ mayTakeFiles: boolean; onChange(value: string): void }) {
+function InputField({ id, field, canStayEmpty, value, least, wrong, disabled, mayTakeFiles, onChange }: { id: string; field: Field; canStayEmpty: boolean; value: string; least: string | number | undefined; wrong: Wrong | null; disabled: boolean; /** Another area may take files. */ mayTakeFiles: boolean; onChange(value: string): void }) {
   const { t } = useTranslation()
   const { type, values, title } = field
   const choices = type === 'boolean' ? [['true', t('studio.tests.value.yes')], ['false', t('studio.tests.value.no')]] : values.map((one) => [one, one])
@@ -209,7 +215,7 @@ function InputField({ id, field, canStayEmpty, value, wrong, disabled, mayTakeFi
       ) : isText || isList ? (
         <textarea {...common} dir={isList ? 'ltr' : 'auto'} rows={linesOf(value)} value={value} onChange={change} className={`${FIELD} w-full resize-y py-1.5`} />
       ) : (
-        <input {...common} type={KINDS[type] ?? 'text'} inputMode={type === 'integer' ? 'numeric' : type === 'decimal' ? 'decimal' : undefined} dir="auto" autoComplete="off" value={value} onBlur={() => { if (understood(field, value) !== value) onChange(understood(field, value)) }} onChange={change} className={`${FIELD} h-9 w-full`} />
+        <input {...common} type={KINDS[type] ?? 'text'} {...((type === 'integer' || type === 'decimal') && numberKeys({ isWhole: type === 'integer', least }))} dir="auto" autoComplete="off" value={value} onBlur={() => { if (understood(field, value) !== value) onChange(understood(field, value)) }} onChange={change} className={`${FIELD} h-9 w-full`} />
       )}
       {wrong && <p id={`${id}-wrong`} className="text-label-sm text-destructive wrap-anywhere">{wrongWords(t, wrong, type)}</p>}
     </div>

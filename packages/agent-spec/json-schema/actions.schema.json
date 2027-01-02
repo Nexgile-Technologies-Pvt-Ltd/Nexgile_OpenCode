@@ -1695,6 +1695,81 @@
         }
       ]
     },
+    "InParts": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "over": {
+              "type": "string",
+              "const": "none",
+              "description": "Nothing is added up: several small ones are fine."
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000,
+              "description": "Why this was decided. A person reads it at the release."
+            }
+          },
+          "required": [
+            "over",
+            "reason"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "sum_of": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What is added up of each one: \"${input.amount}\"."
+            },
+            "currency": {
+              "type": "string",
+              "pattern": "^[A-Z]{3}$",
+              "description": "The currency of this amount: EUR, USD. Leave it out for a number that is no money, such as pieces."
+            },
+            "over": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]{0,17})(\\.[0-9]{1,6})?$",
+              "description": "A person is asked when it is more than this together, in quotes: \"500.00\"."
+            },
+            "within": {
+              "type": "string",
+              "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+              "description": "What went out without a yes in this time is added up, such as \"30d\"."
+            },
+            "same": {
+              "minItems": 1,
+              "maxItems": 5,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 10000
+              },
+              "description": "What belongs together: [\"${input.customerId}\"]. All actions with the same values here are added up, over all cases. When one of them is missing, a person is asked."
+            },
+            "name": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "Actions of this package that have the same name here are added up with each other, such as a refund and a voucher. Without it, each action by itself."
+            }
+          },
+          "required": [
+            "sum_of",
+            "over",
+            "within",
+            "same"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
     "Approval": {
       "anyOf": [
         {
@@ -1766,6 +1841,10 @@
                 "working_hours"
               ],
               "description": "Which part of the time counts for the times here: \"working_days\" leaves out the days on which nobody works in the area, and \"working_hours\" the nights too, so \"16h\" are two days of eight hours. Without it all of the time counts, also nights and weekends."
+            },
+            "in_parts": {
+              "description": "A person is also asked when several small ones are a large one together. With \"when\", each action is looked at alone.",
+              "$ref": "#/$defs/InParts"
             },
             "own": {
               "type": "object",

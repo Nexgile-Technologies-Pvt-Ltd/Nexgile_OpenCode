@@ -107,7 +107,8 @@ describe('trouble', () => {
     expect(await finder.find(['Frau Klein'])).toEqual([KLEIN])
   })
 
-  test('a process that takes too much memory is ended', async () => {
+  // how much a process takes is read where the Runtime works: on Linux and on macOS
+  test.skipIf(process.platform === 'win32')('a process that takes too much memory is ended', async () => {
     const { finder, said } = setUp({ maxBytes: 200 * 1024 * 1024, watchMs: 50 })
     expect(await whyOf(finder.find(['GROW']))).toContain('ended twice')
     expect(said.some((line) => line.startsWith('name_finder_too_large'))).toBe(true)

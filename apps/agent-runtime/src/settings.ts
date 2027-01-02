@@ -17,6 +17,7 @@ import { LINK_PLACE_KEY, type LinkPlaces, linkPlaceSchema, MOST_LINK_PLACES } fr
 import { chosenIn, parseContentPolicy, type ContentPolicy } from '@nexgile/agent-runtime/content-checks'
 import { type AreaCheck, type AreaChecks, AWAY_RULES, type CheckServer, FOUND_RULES, isCloudKind, NO_CHECKS, USUAL_PLACES } from '@nexgile/agent-runtime/company-checks'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_LEVELS, HARM_RULES, ORDER_MARKS } from '@nexgile/agent-runtime/contracts'
+import { NOT_SAID_HOW, type WrittenInArea, writtenSchema } from '@nexgile/agent-runtime/gateway'
 import { networkSettings, type NetworkSettings, plainHost } from '@nexgile/agent-runtime/http'
 import { connectionsIn, EMBEDDING_ROLE, FACTS_ID, type FactsOfArea, labelProblems, labelsOfModels, modelFacts, modelSettings, type ModelSettings, MOST_FACTS, partOfRole, twiceInFacts } from '@nexgile/agent-runtime/models'
 import { DEFAULT_OBSERVATION_DAYS } from '@nexgile/agent-runtime/observations'
@@ -164,6 +165,8 @@ export interface AreaSettings {
   work: WorkLook
   /** When people of the area work: days, hours and public holidays. Nothing in it: nobody has said anything about it. */
   workingTime: WorkingTime
+  /** How those write who write to this area: which of both 03/04/2027 is, and 1.234. Nothing in it: nobody has said it. */
+  writing: WrittenInArea
   /** Which fields of an input name a person who signs in here, and by what, and which memory services of other companies the area may use. It counts where the feature `memory` is on. */
   memory: MemoryOfArea
   /** The places outside of this network in which its code and browsers may run (`outsidePlaces`). Null: each that an administrator connects. Empty: none, only the own boxes. */
@@ -567,6 +570,7 @@ export const AREA_VALUES = {
   pageReading: pageReadingSchema,
   work: workSchema,
   workingTime: workingTimeSchema,
+  writing: writtenSchema,
   checks: z
     .record(
       z.string().regex(CHECK_ID, NO_CHECK_ID),
@@ -775,6 +779,7 @@ export function schemas({ folder, env }: SettingsSource) {
     improvesIn: AREA_VALUES.improvesIn.nullish().transform((v): string | false => v ?? false),
     work: AREA_VALUES.work.nullish().transform((v) => v ?? {}),
     workingTime: AREA_VALUES.workingTime.nullish().transform((v): WorkingTime => v ?? NOTHING_SAID),
+    writing: AREA_VALUES.writing.nullish().transform((v): WrittenInArea => v ?? NOT_SAID_HOW),
     memory: memorySchema,
     outside: z.strictObject({ places: z.array(z.enum(PLACE_NAMES, { error: `is one of ${PLACE_NAMES.join(', ')}` })).max(PLACE_NAMES.length).refine((names) => new Set(names).size === names.length, 'names a place twice').nullish().transform((v) => v ?? null) }).nullish().transform((v) => v ?? { places: null }),
     usage: AREA_VALUES.usage.nullish().transform((v): UsageRules => v ?? USUAL_USAGE),
@@ -1152,6 +1157,8 @@ function checkModels({ models, areas = [] }: Partial<Settings>, problem: (path: 
   }
 }
 
+/** Of the rule about what an answer says of its own work. */
+export const WORK_NEEDS_ANSWER_SOURCES = 'needs "answer_sources" under "features" of the area: this part holds what an answer says was done against what was really done'
 export const NEEDS_ANSWER_SOURCES = 'needs "answer_sources" under "features" of the area: this part holds the sentences of an answer against what was read'
 export const NEEDS_ORGANIZATION_RULES = 'needs "organization_rules" under "features" of the area: this part looks at what a text says before an agent is asked'
 export const CLASSES_NEED_ORGANIZATION_RULES = 'needs "organization_rules" under "features" of the area: this part keeps a text with a class from models, systems and people'
@@ -1175,6 +1182,7 @@ export const waitingRules = (content: ContentPolicy): Array<{ path: string[]; me
 function checkParts({ areas = [] }: Partial<Settings>, problem: (path: string[], message: string) => void): void {
   for (const { id, features, content } of areas) {
     if (content.sources && !features.includes('answer_sources')) problem(['areas', id, 'content', 'sources'], NEEDS_ANSWER_SOURCES)
+    if (content.whatWasDone && !features.includes('answer_sources')) problem(['areas', id, 'content', 'whatWasDone'], WORK_NEEDS_ANSWER_SOURCES)
     if (!features.includes('organization_rules')) for (const { path, message } of waitingRules(content)) problem(['areas', id, 'content', ...path], message)
   }
 }

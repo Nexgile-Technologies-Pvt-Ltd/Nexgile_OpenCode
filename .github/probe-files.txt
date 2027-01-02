@@ -44,3 +44,5 @@ apps/platform-api/src/specs/__tests__/token-routes.test.ts
 apps/platform-api/test/fake-graph-people.test.ts
 apps/web/src/studio/programs/__tests__/use-it.test.tsx
 apps/web/src/studio/changes/__tests__/sentences.test.ts
+packages/server-core/src/chat-moves/__tests__/in-place.test.ts
+packages/server-core/src/chat-moves/__tests__/joining.test.ts

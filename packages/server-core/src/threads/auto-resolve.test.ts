@@ -252,6 +252,29 @@ describe('a thread that finishes with nothing left', () => {
     expect(record(project.slug, quiet!).resolvedAt).toBeUndefined()
   })
 
+  it('is asked back once in a turn when it says "finished" about a line that is not met, and its second word counts', async () => {
+    const project = createAutoStartProject()
+    const [id] = await startThreads(project.id, [{ title: 'Repair the order', task: 'Repair the order.' }])
+    await until(() => !!record(project.slug, id!).sessionId)
+    const thread = record(project.slug, id!)
+    const sessionId = thread.sessionId!
+    await until(() => sessions.sentTo(sessionId).length > 0)
+    const report = (outcome: 'finished' | 'blocked') => getThreadReportCallbacks(sessionId)!.report({
+      outcome, summary: 'Sends a content type.', did: 'Added it.', done_when: [{ line: 'The order is sent', met: false, how: 'SUPPLIER_KEY is not set' }],
+    })
+    // without a change it hears that first, and is asked about the line when there is one
+    expect((await report('finished')).message).not.toContain('is not met')
+    writeFileSync(join(thread.workDir ?? thread.worktree!, 'supplier.mjs'), 'export {}\n')
+    const asked = (await report('finished')).message
+    expect(asked).toContain('Report recorded (finished). It shows under your thread\'s card when your turn ends. But the line "The order is sent" is not met.')
+    expect(asked).toContain('call report_to_project once more with the outcome "blocked"')
+    expect((await report('finished')).message).toBe('Report recorded (finished). It shows under your thread\'s card when your turn ends. End your turn now.')
+    expect((await report('blocked')).message).toContain('Report recorded (blocked).')
+    sessions.end(sessionId, 'complete', 'Reported.')
+    await until(() => !!record(project.slug, id!).lastReport)
+    expect(record(project.slug, id!).lastReport!.report.outcome).toBe('blocked')
+  })
+
   it('is not said to have changed no file when its work is in a folder the person let it change', async () => {
     const project = createAutoStartProject()
     const [notes] = await startThreads(project.id, [{ title: 'Write the notes', task: 'Write the notes.' }])

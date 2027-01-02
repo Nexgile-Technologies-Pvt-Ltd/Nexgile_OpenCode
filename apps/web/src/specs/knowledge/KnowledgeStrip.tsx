@@ -101,7 +101,7 @@ export function KnowledgeStrip({ orgSlug, uploads, listHref, isListOpen, problem
           <button type="button" className="frame-button shrink-0" aria-label={t('specs.knowledge.strip.close')} title={t('specs.knowledge.strip.close')} onClick={onSeen} data-knowledge-added-close=""><X aria-hidden="true" /></button>
         </section>
       )}
-      {working !== null && <LoadingStatus data-knowledge-working="">{working}</LoadingStatus>}
+      {working !== null && <LoadingStatus data-knowledge-working="" data-answer-waits={undefined}>{working}</LoadingStatus>}
       {news && (
         <div className="flex min-w-0 items-center gap-2 rounded-md border border-border bg-foreground/[0.03] py-1.5 ps-3 pe-1.5 text-label-sm" data-knowledge-news="">
           <p className="min-w-0 flex-1 wrap-anywhere">{news.words}</p>

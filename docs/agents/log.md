@@ -285,6 +285,7 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `people.signal_failed` | warn | An answer of a person is written down, and the run could not be told yet | Nothing. It is told when the database is back |
 | `mail_design_not_used` | warn | The design for emails of your organization cannot be used: `why`. Emails go out in the plain one | [mail-designs.md](mail-designs.md) |
 | `person_requests_failed`, `person_request_failed`, `person_request_place_failed`, `person_request_find_failed` | warn | The search for the data of a person, or their deletion, did not go on at one place | Nothing. The page of the request says what is still open ([requests-of-people.md](requests-of-people.md)) |
+| `translation_not_recorded` | warn | Somebody asked for the texts of an approval or a question in their language, and the record could not note what they were shown. So they see no translation | Nothing. They press again. If it happens often, look at the [database](#the-database) |
 
 ## Chat programs and conversations
 

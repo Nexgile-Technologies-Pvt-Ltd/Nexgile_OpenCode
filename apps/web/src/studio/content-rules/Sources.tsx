@@ -1,9 +1,12 @@
-/** Every sentence of an answer rests on a source, for all agents (SAF-5): how many of them need one, and what follows with fewer. */
+/**
+ * Every sentence of an answer rests on a source, for all agents (SAF-5): how many of them need one, and what follows with fewer. And what follows when an answer
+ * says that something was done, and nothing shows it (docs/agents/sources-of-answers.md#what-was-done).
+ */
 import { useTranslation } from 'react-i18next'
 import { BELOW, type Below, USUAL_LEAST } from '@nexgile/agent-spec/schema'
 import { Card, type CardProps, Choice, Fact } from './parts'
-import { sourcesOf, withSources } from './rules'
-import { belowWord, leastWord } from './words'
+import { sourcesOf, withSources, withWork, workOf } from './rules'
+import { belowWord, leastWord, workWord } from './words'
 
 /** Another share comes from a version that somebody has written elsewhere, and stays until it is changed. */
 const SHARES = ['0.5', '0.6', '0.7', USUAL_LEAST, '0.9', '0.95', '1']
@@ -25,6 +28,23 @@ export function Sources({ rules, edit }: CardProps) {
       {asks && (edit ? (
         <Choice name="sources-least" label={t('studio.contentRules.sources.least')} value={shares.find((share) => Number(share) === Number(asks.least))!} options={shares.map((share) => [share, leastWord(t, share)] as const)} onChange={(least) => edit.choose(withSources({ least }))} />
       ) : <Fact name="sources-least" label={t('studio.contentRules.sources.least')}>{leastWord(t, asks.least)}</Fact>)}
+    </Card>
+  )
+}
+
+export function WorkInAnswers({ rules, edit }: CardProps) {
+  const { t } = useTranslation()
+  const asks = workOf(rules)
+  const agents = t('studio.contentRules.sources.agents')
+  return (
+    <Card title={t('studio.contentRules.work.title')} name="what-was-done">
+      <p className="text-label-sm text-secondary">{t('studio.contentRules.work.about')}</p>
+      {edit ? (
+        <Choice<Below | 'agents'>
+          name="what-was-done" label={t('studio.contentRules.work.below')} value={asks?.below ?? 'agents'} isLong options={[['agents', agents] as const, ...BELOW.map((below) => [below, workWord(t, below)] as const)]}
+          onChange={(below) => edit.choose(withWork(below === 'agents' ? null : { below }))}
+        />
+      ) : <Fact name="what-was-done" label={t('studio.contentRules.work.below')}>{asks ? workWord(t, asks.below) : agents}</Fact>}
     </Card>
   )
 }

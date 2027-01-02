@@ -48,7 +48,8 @@
  *
  * - RPL-9: the project of a system that was switched off (`parity_closings`) is read only: everybody has at most the role
  *   Viewer there, in every module, since all of them ask `effectiveRole`. Its Admins still manage its members, and whoever
- *   could archive it still can (`heldWhileReadOnly`), so that somebody can read it in ten years.
+ *   could archive it still can (`heldWhileReadOnly`), so that somebody can read it in ten years. What a Viewer never reads, such as
+ *   what people answered, is read there by the role that somebody holds (`spec_project_record`, for routes that read).
  *
  * - SGN-7: a role for areas (`spec_project_area_members`) is a role on parts of a private project: features with all that is
  *   under them, and what belongs to those. It counts only for somebody without a role on the whole project, and only on a
@@ -60,7 +61,7 @@
  * Later issues register their own object types with `registerSpecsResolver` (`spec_suggestion` SPC-04,
  * `spec_comment_thread` and `spec_comment` SPC-05, `spec_document_version` SPC-06, `work_item` SPC-10, …).
  */
-import { forNobody, type OrgTx, type SpecProjectKind, type Tx } from '@nexgile/db'
+import { forNobody, type OrgTx, type SpecProjectKind, type SqlFragment, type Tx } from '@nexgile/db'
 import { SPEC_PROJECT_KEY_PATTERN, SPECS_ACTIONS, SPECS_ROLES, SPECS_SHARE_ROLES, standingOf, type GuestRole, type SpecsAction, type SpecsRole, type SpecsShareRole } from '@nexgile/platform-client'
 import type { Action } from '../authz/actions.ts'
 import { callerOf, decide, decideGuest, defaultResourceGrants, deniedError, ResourceGrantRegistry, type Caller, scopesOf, type Authorizer, type ResourceGrantResolver, type ResourceRef } from '../authz/authorize.ts'
@@ -328,6 +329,10 @@ const READ_ONLY = (tx: OrgTx, projectId: string) =>
 export const readOnlyRow = (tx: Pick<Tx, 'fragment'>, p = tx.fragment`p`) =>
   tx.fragment`exists (select 1 from parity_closings off where off.org_id = ${p}.org_id and off.read_only_project_id = ${p}.id and off.closed_at is not null)`
 
+/** The SQL condition that the project of a row (`project`, null for what is the organisation's) was archived or is read only: nobody asks another system for news of it. */
+export const ofClosedProject = (tx: Pick<Tx, 'fragment'>, org: SqlFragment, project: SqlFragment) =>
+  tx.fragment`exists (select 1 from spec_projects its where its.org_id = ${org} and its.id = ${project} and (its.archived_at is not null or ${readOnlyRow(tx, tx.fragment`its`)}))`
+
 export async function isReadOnly(tx: OrgTx, projectId: string): Promise<boolean> {
   const [row] = await tx.named('specs.authz.read_only')<{ readOnly: boolean }>`select ${READ_ONLY(tx, projectId)}`
   return row?.readOnly ?? false
@@ -501,6 +506,8 @@ export interface SpecsTargetInfo {
   sharedDocumentId?: string
   /** SGN-7: the document this is, or is of. A role for areas counts only when it is in one of them. */
   documentId?: string
+  /** RPL-9: something to read only: while the project is read only, the role that somebody holds counts. */
+  record?: true
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -589,6 +596,7 @@ async function specsActionsOn(tx: OrgTx, caller: Caller, info: SpecsTargetInfo, 
   if (access.areas && documentId && !(await inAreasOf(tx, userId, documentId))) access.role = null
   if (!access.role && !shareRole) return caller.serviceRole ? null : guestActionsOn(tx, userId, info)
   const actions = new Set<SpecsAction>(actionsOfAccess(access))
+  if (info.record && access.heldRole) for (const a of specsActionsOf(access.heldRole, access.who)) actions.add(a)
   if (access.areas) for (const a of [...actions]) if (!AREA_ACTIONS.has(a)) actions.delete(a)
   if (access.guest) for (const a of [...actions]) if (!GUEST_PROJECT_ACTIONS.has(a)) actions.delete(a)
   if (shareRole) for (const a of actionsOfShareRole(shareRole)) actions.add(a)
@@ -681,6 +689,8 @@ export function specsCoreResolvers(): ResourceGrantResolver[] {
     // KB-3: a project of people only (the organisation's knowledge project answers 404)
     specsResolver('spec_project', async (_tx, id) => ({ projectId: id }), UUID, findLiveProject),
     specsResolver('spec_project_any', async (_tx, id) => ({ projectId: id }), UUID, findAnyProject),
+    // RPL-9: what whoever writes in a project reads of it, and reads still when its system was switched off; only routes that read name it
+    specsResolver('spec_project_record', async (_tx, id) => ({ projectId: id, record: true }), UUID, findLiveProject),
     // KB-3: the project event stream's project, which may be the organisation's knowledge project: everyone who reads
     // its notes (`document.read`) hears their comments, versions and changes at once, like a project's documents
     specsResolver('spec_project_events', async (_tx, id) => ({ projectId: id }), UUID, findLiveDocumentProject),

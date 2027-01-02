@@ -10,7 +10,7 @@ import { ROUTES, type AnyRouteDef } from '@nexgile/platform-client'
 import { requestFor } from '../../../test/helpers/isolation.ts'
 import type { Person } from '../../../test/helpers/two-orgs.ts'
 import { type FixtureRequest, ISOLATION_FIXTURES, type IsolationFixture } from '../../../test/isolation-fixtures.ts'
-import { fieldsOf, type FilledSpecs, fillSpecs, type Json, routeOf } from './filled-lists.ts'
+import { fieldsOf, type FilledSpecs, fillSpecs, type Json, madeOf, routeOf } from './filled-lists.ts'
 
 setDefaultTimeout(120_000)
 
@@ -231,17 +231,6 @@ describe('the next page begins with the row after the last one that was read, al
 })
 
 describe('a cursor that nobody made is refused or begins a page, and is never an error of the service', () => {
-  /** What somebody can make of a cursor, and of what stands in one. */
-  const madeOf = (cursor: string): string[] => {
-    const text = Buffer.from(cursor, 'base64url').toString('utf8')
-    const isText = Buffer.from(text, 'utf8').toString('base64url') === cursor
-    const other = [
-      (was: string) => `${was}\u0000`, (was: string) => was.slice(0, -2), (was: string) => was.replace(/\d/g, '9'), (was: string) => was.replace(/\d/g, '0'), (was: string) => was.replace(/\d+/, '99999999999999999999'), (was: string) => was.replace(/\d+/, '-1'),
-      (was: string) => was.replace(/\d{4}-\d\d-\d\dT/, '2027-02-30T'), (was: string) => was.replace(/T\d\d:/, 'T24:'), (was: string) => was.replace(/[0-9a-f]{8}-/g, "' or 1=1 --"), (was: string) => was.replace(/\d{4}-\d\d-\d\dT/, '0000-00-00T'), (was: string) => was.replace(/\d{4}-\d\d-\d\dT/, '+275760-09-13T'), (was: string) => was.replace(/[.,_|~]/g, ''), (was: string) => `${was}${was}`,
-      (was: string) => was.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/, '-'.repeat(36)), (was: string) => was.replace(/"[^"]*"/, '"\\u0000"'), (was: string) => was.replace(/"[^"]*"/g, 'null'), (was: string) => was.replace(/.$/, '\u0000$&'), (was: string) => was.replace(/\d+/, '5000000000'), (was: string) => was.replace(/\d+/, '1.5'),
-    ]
-    return [...new Set([...other.map((of) => of(cursor)), ...(isText ? other.map((of) => Buffer.from(of(text), 'utf8').toString('base64url')) : []), 'x', '!', '0', '-1', '[]', Buffer.from('[]').toString('base64url'), Buffer.from('null').toString('base64url'), Buffer.from('{}').toString('base64url'), '\u0000', 'x'.repeat(3_000)])].filter((one) => one !== cursor && one !== '')
-  }
   // the places of a system of the customer come in the pages of that system, and its cursor is passed on
   test.each(LISTS.filter((id) => id !== 'specs.knowledgeConnections.places'))('%s', async (id) => {
     const limit = hasLimit(id) ? 1 : undefined

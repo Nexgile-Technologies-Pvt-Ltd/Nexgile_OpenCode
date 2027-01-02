@@ -36,6 +36,9 @@ export const leftOf = (max: string, used: readonly string[]): string => {
   return textOf(left < 0n ? 0n : left)
 }
 
+/** Whether all of them are more than `most` together. A sum can have more digits than an amount. */
+export const isMoreThan = (all: readonly string[], most: string): boolean => all.reduce((sum, amount) => sum + unitsOf(amount), 0n) > units(most)
+
 /** `amount`, `times` times. */
 export const timesAmount = (amount: string, times: number): string => {
   if (!Number.isInteger(times) || times < 0) throw new TypeError('ledger: not a number of times')

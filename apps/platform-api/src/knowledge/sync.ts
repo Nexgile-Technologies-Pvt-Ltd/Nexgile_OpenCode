@@ -67,6 +67,7 @@ import type { JobContext, JobPlaces, JobRegistry } from '../jobs/registry.ts'
 import { packEncrypted, unpackEncrypted, type DecryptForOrg, type EncryptForOrg } from '../notifications/email-data.ts'
 import type { Notifier } from '../notifications/notify.ts'
 import type { Counter } from '../observability/metrics.ts'
+import { ofClosedProject } from '../specs/authz.ts'
 import { hasAttached } from './attached-files.ts'
 import { reportOf } from './attachments.ts'
 import type { KnowledgeConfig } from './config.ts'
@@ -145,7 +146,7 @@ const MARKER_LABEL = 'knowledge-sync-marker'
 const SYNC: SourceActor = { userId: null }
 
 /** The places of a worker that listing and copying share: half of them, so the rest is free for everyone else's jobs. */
-export const SYNC_PLACES: JobPlaces = { most: (concurrency) => Math.min(SYNC_COPIES_PER_INSTANCE, Math.max(1, Math.floor(concurrency / 2))) }
+export const SYNC_PLACES: JobPlaces = { most: (concurrency) => Math.min(SYNC_COPIES_PER_INSTANCE, Math.max(1, Math.floor(concurrency / 2))), isWaiting: true }
 
 export type SyncRunKind = 'full' | 'changes'
 type OpenState = 'listing' | 'copying'
@@ -252,7 +253,7 @@ interface Step {
   progressedAt: Date
   /** The originals it has listed so far, without the ones left out that have their place. */
   toCopy: number
-  source: { id: string; projectId: string | null; kind: string; state: string; waitUntil: Date | null; waitCount: number; topFolder: string | null; filters: SourceFilters | null; /** SRC-11: whether the originals are copied, or stay there. */ originals: string; /** SRC-6.3: its files are read by who may open them there. */ asksReaders: boolean; /** The organisation was suspended or deleted since the run began. */ isOrgClosed: boolean }
+  source: { id: string; projectId: string | null; kind: string; state: string; waitUntil: Date | null; waitCount: number; topFolder: string | null; filters: SourceFilters | null; /** SRC-11: whether the originals are copied, or stay there. */ originals: string; /** SRC-6.3: its files are read by who may open them there. */ asksReaders: boolean; /** The organisation was suspended or deleted since the run began. */ isClosed: boolean }
 }
 
 // ---- starting a run ----
@@ -438,7 +439,7 @@ export async function startDueSyncs(deps: Pick<SyncDeps, 'connectors' | 'enabled
           ? []
           : await tx.named('knowledge.sync.due')<{ orgId: string; id: string }>`
               select s.org_id as "orgId", s.id from knowledge_sources s join organizations o on o.id = s.org_id
-              where s.next_sync_at <= ${now} and s.state = 'active' and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null
+              where s.next_sync_at <= ${now} and s.state = 'active' and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null and not ${ofClosedProject(tx, tx.fragment`s.org_id`, tx.fragment`s.project_id`)}
                 and s.kind in (select jsonb_array_elements_text(${JSON.stringify(kinds)}::text::jsonb))
               order by s.next_sync_at limit ${SYNC_DUE_BATCH}`
       const old = await tx.named('knowledge.sync.old_previews')<{ orgId: string; id: string }>`
@@ -523,7 +524,7 @@ async function takeStep(tx: OrgTx, runId: string, step: number, holder: string, 
   if (!run) return null
   const [source] = await tx.named('knowledge.sync.step_source')<Step['source']>`
     select id, project_id as "projectId", kind, state, wait_until as "waitUntil", wait_count as "waitCount", top_folder as "topFolder", filters, originals, ${asksSource(tx)} as "asksReaders",
-      exists (select 1 from organizations o where o.id = s.org_id and (o.deleted_at is not null or o.suspended_at is not null or o.key_locked_at is not null)) as "isOrgClosed"
+      exists (select 1 from organizations o where o.id = s.org_id and (o.deleted_at is not null or o.suspended_at is not null or o.key_locked_at is not null)) or ${ofClosedProject(tx, tx.fragment`s.org_id`, tx.fragment`s.project_id`)} as "isClosed"
     from knowledge_sources s where id = ${run.sourceId} and org_id = ${tx.orgId}`
   if (!source) return null
   const { kind, state, placing, counting, confirmed, marker, progressedAt } = run
@@ -686,7 +687,7 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
           ctx.log.info('Knowledge sync waits for the kill switch', { event: 'knowledge.sync_waiting', source_id: step.source.id, run_id: runId })
           return 'waiting'
         }
-        if (step.source.isOrgClosed || (step.source.state !== 'active' && !(step.counting && step.source.state === SOURCE_PREVIEW))) return await end('stopped', 'source_paused')
+        if (step.source.isClosed || (step.source.state !== 'active' && !(step.counting && step.source.state === SOURCE_PREVIEW))) return await end('stopped', 'source_paused')
         // Another run of the source was told to wait, or this job came early
         const early = step.source.waitUntil ? step.source.waitUntil.getTime() - ctx.now().getTime() : 0
         if (early > 0) {

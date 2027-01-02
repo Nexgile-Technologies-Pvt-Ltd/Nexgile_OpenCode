@@ -242,13 +242,17 @@ describe('the text of HTML', () => {
     ['<i>&amp;lt;</i>', '&lt;'],
     ['<style>p{}</style><p>seen</p><!-- <p>not seen</p> --><script>alert(1)</script>', 'seen'],
     ['<script>never closed', ''],
+    // what a mail says to programs, and what only Word reads
+    ['<?xml version="1.0"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0" "http://www.w3.org/TR/xhtml1/DTD/xhtml1.dtd"><html><body><p>Hello</p></body></html>', 'Hello'],
+    ['<p><![if !supportLists]><span>1.</span><![endif]> first</p>', '1. first'],
+    ['&lt;!DOCTYPE html&gt; is the first line, 3 <! 4 and <? 5', '<!DOCTYPE html> is the first line, 3 <! 4 and <? 5'],
     ['<b>&#0;&#xD800;&#1114112;&constructor;</b>', '&#0;&#xD800;&#1114112;&constructor;'],
   ])('%j', (html, text) => {
     expect(asText(html)).toBe(text)
   })
   test('is made in time, whatever somebody sends', () => {
     const [begin, many] = [performance.now(), 200_000]
-    for (const one of ['<', '<!--', '<script', '<a', '</t', '&', ' ', '\n', '<br', '\u0001 ', '<p>']) asText(`<p>${one.repeat(many / one.length)}`)
+    for (const one of ['<', '<!--', '<script', '<a', '</t', '&', ' ', '\n', '<br', '\u0001 ', '<p>', '<!doctype ', '<![', '<?x', '<!', '<?']) asText(`<p>${one.repeat(many / one.length)}`)
     expect(performance.now() - begin).toBeLessThan(2_000)
   })
 })

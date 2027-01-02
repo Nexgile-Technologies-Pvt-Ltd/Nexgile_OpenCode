@@ -45,12 +45,15 @@ export function cutThing(content: EntryContent, open: OpenSources, objects: Read
   const named = (part: Part) => [...keysOfPart(part, objects), part.object, part.name]
   const stays = new Set(parts.filter(isSeen).flatMap(named))
   const names = new Set([...closed.flatMap(named), ...closedSources.flatMap((one) => keysIn({ source: one }))].filter((name) => !stays.has(name)))
-  const { id, title, description, in: all, leads, source, ...rest } = content
+  // a part has the name of its source, and the table of another part can rest on that source, which they may ask. The part is not there for them all the same
+  const away = new Set([...names, ...closed.map(({ name }) => name)])
+  const { id, title, description, in: all, leading, leads, source, ...rest } = content
   const shown = new Set(parts.filter(isSeen).map(({ name }) => name))
   const elsewhere = isGroup(leads) ? Object.keys(leads).filter((field) => closed.some(({ name }) => name === leads[field])) : []
   return {
     content: {
-      id, title, ...(description !== undefined && { description }), in: Object.fromEntries(Object.entries(all as Record<string, unknown>).filter(([name]) => shown.has(name))), ...withoutIn(rest, names), ...(isGroup(leads) && { leads: withoutIn(leads, names) }),
+      id, title, ...(description !== undefined && { description }), in: Object.fromEntries(Object.entries(all as Record<string, unknown>).filter(([name]) => shown.has(name))), ...withoutIn(rest, names),
+      ...(leading !== undefined && !away.has(String(leading)) && { leading }), ...(isGroup(leads) && { leads: withoutIn(leads, away) }),
       ...(source !== undefined && { source: Array.isArray(source) ? source.filter((one) => !closedSources.includes(one)) : source }),
     },
     more: true, ...(elsewhere.length > 0 && { elsewhere }),

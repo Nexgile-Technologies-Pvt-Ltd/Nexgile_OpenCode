@@ -12,6 +12,8 @@ import type { Runtime } from '../runtime.ts'
 export const SentencesView = z.object({
   /** The step whose agent has answered. */
   step: z.string(),
+  /** The texts are no answer. They belong to this action, such as a mail, and were looked at before it was done. */
+  action: z.object({ id: z.string() }).optional(),
   ...Checked.shape,
 })
 export type SentencesView = z.input<typeof SentencesView>
@@ -36,10 +38,12 @@ async function read(runtime: Runtime, { area, runId, person }: Of, numbers: read
   return kept.flatMap(({ event, number, personalDataDeleted, leftOutBytes }) => (event.type !== 'sentences.checked' || personalDataDeleted || leftOutBytes !== undefined || others.isIn(event, number) ? [] : [event]))
 }
 
-function viewOf({ step, output: { texts, sentences, passages, sources }, answer: _answer, type: _type, v: _v, person: _person, ...share }: Event, isTalk: boolean): SentencesView {
+function viewOf(event: Event, isTalk: boolean): SentencesView {
+  const { step, output: { texts, sentences, passages, sources }, answer: _answer, type: _type, v: _v, person: _person, ...rest } = event
+  const { action, ...share } = rest as typeof rest & { action?: { id: string } }
   // what somebody else has said in their conversation is for them alone. Whoever is asked reads the answer, and that this sentence rests on their words
   const isSaid = (source: number): boolean => ['person', 'earlier'].includes(sources[source]?.kind ?? '')
-  return { step, ...share, texts, sentences, sources, passages: passages.map((one) => (isTalk && isSaid(one.source) ? { ...one, quote: null } : one)) }
+  return { step, ...(action && { action: { id: action.id } }), ...share, texts, sentences, sources, passages: passages.map((one) => (isTalk && isSaid(one.source) ? { ...one, quote: null } : one)) }
 }
 
 /** The places of its sentences in the texts with the true values. `before`: as it was with the signs, and `shown`: with the values already. */
@@ -70,9 +74,11 @@ export async function sentencesOfApproval(runtime: Runtime, of: Of, approval: st
   const events = await read(runtime, of, numbers)
   if (events.length === 0) return []
   const texts = textsOf(input)
-  const own = events.filter(({ output }) => output.texts.some(({ text }) => texts.some((one) => one.includes(text.trim()))))
+  // the text of an action is that of this one alone. What its agent had to write anew went nowhere
+  const answers = events.filter(({ v }) => v !== 3)
+  const own = events.filter(({ v, became, output }) => (v !== 3 || (became !== 'again' && became !== 'stopped')) && output.texts.some(({ text }) => texts.some((one) => one.includes(text.trim()))))
   const isTalk = await isTalkOfOther(runtime, of.area, of.runId, of.person.id)
-  return (own.length > 0 ? own : events).slice(-MOST_ANSWERS).map((event) => viewOf(event, isTalk))
+  return (own.length > 0 ? own : answers).slice(-MOST_ANSWERS).map((event) => viewOf(event, isTalk))
 }
 
 const textsOf = (value: unknown): string[] => (typeof value === 'string' ? [value] : typeof value === 'object' && value !== null ? Object.values(value).flatMap(textsOf) : [])

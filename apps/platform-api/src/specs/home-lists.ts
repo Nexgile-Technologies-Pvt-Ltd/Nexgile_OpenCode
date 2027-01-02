@@ -10,7 +10,7 @@ import type { Logger } from '../observability/logger.ts'
 import { roleMayUseRiskySettings } from '../automations/authz.ts'
 import { policyOf } from './approval-policy.ts'
 import { approvedTextChanged, deputyMayApprovePhase, roleMayApprovePhase } from './approvals.ts'
-import { effectiveRole, type SpecsProjectRef, type SpecsRole } from './authz.ts'
+import { effectiveRole, readOnlyRow, type SpecsProjectRef, type SpecsRole } from './authz.ts'
 import { deliveriesOf, NOT_STARTED } from './demands/delivery.ts'
 import { standsInFor, type DeputiesAt } from './deputies/store.ts'
 import { mineJson } from './expert-interviews/read.ts'
@@ -298,12 +298,13 @@ export async function contractClausesFor(tx: OrgTx, projectId: string, userId: s
   return { count: open.length, items: open.slice(0, ITEMS) }
 }
 
-/** SCP-6: open sets of questions of the project that wait for answers of `userId`. */
+/** SCP-6: open sets of questions of the project that wait for answers of `userId`; none while it can only be read (RPL-9), for nobody answers then. */
 export async function questionSetsFor(tx: OrgTx, projectId: string, userId: string): Promise<ProjectHome['needsAttention']['questionSets']> {
   const rows = await tx.named('specs.home.question_sets')<ProjectHomeQuestionSet & Counted>`
     select s.id as "setId", s.title, count(*)::int as waiting, s.due_on::text as "dueOn", count(*) over ()::int as total
     from question_set_people p
     join question_sets s on s.org_id = p.org_id and s.id = p.set_id and s.state = 'open'
+    join spec_projects pr on pr.org_id = s.org_id and pr.id = s.project_id and not ${readOnlyRow(tx, tx.fragment`pr`)}
     join question_asks a on a.org_id = p.org_id and a.person_id = p.id and a.state = 'waiting'
     where p.org_id = ${tx.orgId} and p.user_id = ${userId}::uuid and p.ended_at is null and s.project_id = ${projectId}
     group by s.id, s.title, s.due_on

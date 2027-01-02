@@ -91,10 +91,10 @@ export function createOwnTables({ tables }: Pick<AgentPackage, 'tables'>, { now 
         asked = asQuery(operation)
         const [at, from] = [now(), performance.now()]
         isAsked = true
-        const { lines, more, from: files } = await answered(call.areaId, operation, signal)
+        const { lines, more, next, from: files } = await answered(call.areaId, operation, signal)
         if (part && more && !part.isFirstRows) throw new CallFailure('refused', 'too_many_rows', `One question gives up to ${asks.limit.toLocaleString('en-US')} rows, and there are more.`)
         if (part) for (let at = 0; at < lines.length; at += PIECE_ROWS) await call.rowsInto!.take(lines.slice(at, at + PIECE_ROWS))
-        const answer = part ? null : questionAnswer(asks, lines, more)
+        const answer = part ? null : questionAnswer(asks, lines, more, next)
         return said({
           kind: 'done', at: at.toISOString(), version: null, output: answer && fitted(schema, answer.output, 'these tables'), more: answer?.more ?? more, notes: [...asks.notes, ...files],
           used: { statedBytes: null, readBytes: null, ms: Math.round(performance.now() - from) },

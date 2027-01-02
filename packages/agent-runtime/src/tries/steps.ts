@@ -337,14 +337,17 @@ export class TrySteps {
         return
       }
       case 'sentences.checked': {
+        // the text of an action: the action stands there as refused, and its text in it
+        if (event.v === 3) return
         const { answer, claims, held, percent, least, became, without } = event
+        const deeds = 'deeds' in event ? event.deeds : undefined
         const lines = linesOf(event.output)
         const short = (text: string): string => startOf(text, 300)
         about(event.step).sentences = {
-          answer, claims, held, percent, least, became, without, more: Math.max(0, lines.length - L.perStep),
-          lines: lines.slice(0, L.perStep).map(({ field, text, is, missing, says, by }) => ({
-            field: short(field), text: startOf(text, L.text), is, missing: missing.slice(0, 20).map(short), says: startOf(says, L.text),
-            by: by.slice(0, 8).map(({ kind, title, tool, place, quote }) => ({ kind, title: short(title), tool: tool && short(tool), place: short(place), quote: startOf(quote ?? '', L.text) })),
+          answer, claims, held, percent, least, became, without, ...(deeds !== undefined && { deeds }), more: Math.max(0, lines.length - L.perStep),
+          lines: lines.slice(0, L.perStep).map(({ field, text, is, missing, says, deed, by }) => ({
+            field: short(field), text: startOf(text, L.text), is, ...(deed && { deed }), missing: missing.slice(0, 20).map(short), says: startOf(says, L.text),
+            by: by.slice(0, 8).map(({ kind, title, tool, place, quote, state }) => ({ kind, title: short(title), tool: tool && short(tool), place: short(place), quote: startOf(quote ?? '', L.text), ...(state && { state }) })),
           })),
         }
         return

@@ -88,6 +88,31 @@ export const EXAMPLES: readonly RunEvent[] = [
       ],
     },
   },
+  {
+    type: 'sentences.checked', v: 2, step: 'answer', answer: 1, claims: 2, held: 1, percent: 50, least: '1', below: 'person', became: 'asks', person: null, without: null, deeds: { said: 2, held: 1 },
+    output: {
+      texts: [{ field: '', text: 'I have cancelled the order of Ada Example. A colleague will call Ada Example tomorrow.' }],
+      sentences: [
+        { field: '', start: 0, end: 42, is: 'held', missing: [], by: [0], deed: 'did' },
+        { field: '', start: 43, end: 86, is: 'none', missing: [], by: [], says: 'nobody was asked to call Ada Example', deed: 'will' },
+      ],
+      passages: [{ source: 0, place: '', quote: 'order: 4711; customer: Ada Example', mark: '2k8d1' }],
+      sources: [{ kind: 'action', title: 'Cancel an order', tool: 'action:cancel-order', receipt: 'attempt-3', state: 'done' }],
+    },
+  },
+  {
+    type: 'sentences.checked', v: 3, step: 'answer', answer: 1, claims: 2, held: 1, percent: 50, least: '1', below: 'try_again', became: 'again', person: null, without: null, deeds: { said: 2, held: 1 },
+    action: { id: 'send-mail', requestKey: 'answer/tool-2' },
+    output: {
+      texts: [{ field: 'body', text: 'I am writing to Ada Example as you asked. I have cancelled the order of Ada Example.' }],
+      sentences: [
+        { field: 'body', start: 0, end: 41, is: 'held', missing: [], by: [0], deed: 'did' },
+        { field: 'body', start: 42, end: 84, is: 'none', missing: [], by: [], says: 'the order of Ada Example was not cancelled', deed: 'did' },
+      ],
+      passages: [{ source: 0, place: '', quote: 'to: Ada Example', mark: '4t8d2' }],
+      sources: [{ kind: 'action', title: 'Send a mail', tool: 'action:send-mail', receipt: null, state: 'with_it' }],
+    },
+  },
   { type: 'code.asked', v: 1, step: 'add-up', requestKey: 'add-up', language: 'python', writtenBy: 'agent', program: "print('Ada Example')", files: [{ name: 'Ada Example.csv', bytes: 11, digest: 'c'.repeat(64) }], sites: ['prices.acme.test'] },
   { type: 'code.ended', v: 1, step: 'add-up', requestKey: 'add-up', result: 'broke_off', limit: 'time', refusal: null, way: 'gvisor', limits: { seconds: 60, memory: 536_870_912, processes: 64, disk: 104_857_600, output: 1_048_576, files: 100 }, times: { waitedMs: 0, startMs: 240, tookMs: 60_000 }, exit: null, output: 'Ada Example', errors: 'Ada Example is missing', files: [{ name: 'Ada Example.csv', bytes: 11, digest: 'c'.repeat(64) }] },
   { type: 'code.ended', v: 2, step: 'add-up', requestKey: 'add-up/2', result: 'done', limit: null, refusal: null, way: 'e2b', limits: null, times: { waitedMs: 0, startMs: 900, tookMs: 1200 }, exit: 0, output: 'Ada Example', errors: '', files: [] },
@@ -254,6 +279,7 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'question.answered', v: 2, questionId: 'question-1', result: 'answered', answer: { address: '1 Example Street' }, person: 'person-3', channel: 'slack' },
   { type: 'outside.asked', v: 1, outsideId: 'outside-1', about: 'question', askedId: 'question-1', address: 'ada@example.test', name: 'Ada Example', language: 'en', until: at, link: 1, by: null, refused: null },
   { type: 'outside.asked', v: 2, outsideId: 'outside-3', about: 'approval', askedId: 'approval-1', address: 'ada@example.test', name: 'Ada Example', language: 'en', until: at, link: 1, by: 'person-3', refused: null, group: 'Ada Example', insteadOf: 'outside-1' },
+  { type: 'outside.asked', v: 3, outsideId: 'outside-4', about: 'question', askedId: 'question-1', address: 'ada@example.test', name: 'Ada Example', language: 'en', until: at, link: 1, by: null, refused: 'said_no', group: null, insteadOf: null },
   { type: 'outside.sent', v: 1, outsideId: 'outside-1', kind: 'asked', link: 1, address: 'ada@example.test', subject: 'A question to Ada Example', text: 'Dear Ada Example,\n\nwhich address is right?' },
   { type: 'outside.sent', v: 2, outsideId: 'outside-3', kind: 'settled', link: 1, address: 'ada@example.test', subject: 'Settled: A question to Ada Example', text: 'Dear Ada Example,\n\nthis is settled.', design: { name: 'customers', number: 3 } },
   { type: 'outside.opened', v: 1, outsideId: 'outside-1', codeSentAt: at },

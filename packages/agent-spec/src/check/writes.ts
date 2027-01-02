@@ -321,12 +321,17 @@ export class Writes {
     return new Set(action ? personFieldsOf(action.input).map(([name]) => name) : [])
   }
 
+  /** Different cases have the same key: the second one is taken for a repeat of the first, and nothing happens. */
+  isSameForCases(action: string): boolean {
+    const key = this.keys.get(filePath('actions', action))
+    return key !== undefined && key.isKnown && !key.inRun && !key.inInput
+  }
+
   /** Runs after every place was seen. */
   checkKeys(): void {
     for (const action of Object.values(this.known.pkg.actions)) {
       const file = filePath('actions', action.id)
-      const key = this.keys.get(file)
-      if (!key?.isKnown || key.inRun || key.inInput) continue
+      if (!this.isSameForCases(action.id)) continue
       this.add({
         code: 'KEY_NOT_UNIQUE', file, path: ['key'],
         message: `This key (${listed(action.key)}) is the same for different cases. The second one would be taken for a repeat of the first, and nothing would happen.`,

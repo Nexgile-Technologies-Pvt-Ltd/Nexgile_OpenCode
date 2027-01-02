@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ownProcess } from '../index.ts'
+import { given } from './of-windows.ts'
 import { type Talk, type TalkingProcess, talkingProcess, type TalkOptions } from '../talk.ts'
 
 const MB = 1024 * 1024
@@ -11,7 +12,8 @@ const folder = mkdtempSync(join(tmpdir(), 'talk-'))
 const begun: TalkingProcess[] = []
 afterAll(() => {
   for (const one of begun) one.rest()
-  rmSync(folder, { recursive: true, force: true })
+  // Windows keeps the folder of a process that is just ending
+  rmSync(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
 })
 
 /** It says its number when it is ready. Then it does what each line tells it, and says how that went. */
@@ -106,7 +108,7 @@ describe('a process that somebody talks with', () => {
       const { talk } = talking({ env: { MOST: '3' } })
       const answer = await talk(async (one) => [JSON.parse(await ask(one, 'env')), JSON.parse(await ask(one, 'args'))])
       const [env, args] = answer.ok ? answer.value : []
-      expect(Object.keys(env).sort().filter((name) => name !== 'SystemRoot')).toEqual(['BUN_RUNTIME_TRANSPILER_CACHE_PATH', 'MOST'])
+      expect(given(Object.keys(env)).sort()).toEqual(['BUN_RUNTIME_TRANSPILER_CACHE_PATH', 'MOST'])
       expect(args).toEqual([])
     } finally {
       delete process.env.A_SECRET_OF_THE_SERVICE

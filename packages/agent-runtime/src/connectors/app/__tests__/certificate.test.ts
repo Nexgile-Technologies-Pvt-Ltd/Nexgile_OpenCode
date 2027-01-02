@@ -13,7 +13,7 @@ import { appSettingsProblem, createAppConnector, openApp } from '../index.ts'
 /** A key and its certificate, made with the command that the page for administrators shows. */
 function madeUpCertificate(): { certificate: string; privateKey: string } {
   const pem = execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-sha256', '-nodes', '-days', '30', '-subj', '/CN=agents', '-keyout', '-', '-out', '-'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
-  const [privateKey, certificate] = ['PRIVATE KEY', 'CERTIFICATE'].map((name) => new RegExp(`-----BEGIN ${name}-----[^]*?-----END ${name}-----\\n`).exec(pem)![0])
+  const [privateKey, certificate] = ['PRIVATE KEY', 'CERTIFICATE'].map((name) => new RegExp(`-----BEGIN ${name}-----[^]*?-----END ${name}-----\\n`).exec(pem.replaceAll('\r\n', '\n'))![0])
   return { certificate: certificate!, privateKey: privateKey! }
 }
 

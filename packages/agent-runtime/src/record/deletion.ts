@@ -8,6 +8,7 @@
  * Before that time, the personal data of one case can be deleted. Its events stay, and the chain holds.
  */
 
+import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import type { Clock } from '../contracts/index.ts'
 import { forgetGoneFiles } from '../files/gone.ts'
 import { forgottenKeys } from '../ledger/forgotten.ts'
@@ -15,6 +16,7 @@ import {
   type AreaActor,
   type AreaEventRow,
   type AreaTx,
+  deleteOldAmountsInParts,
   deleteOldCaseKeys,
   deleteRunRecords,
   type DocumentOfCase,
@@ -41,6 +43,9 @@ import { addAreaEvent } from './area-record.ts'
 import type { RuntimeKeys } from './case-keys.ts'
 import { type RecordProblem } from './chain.ts'
 import { jsonDigest } from './digest.ts'
+
+/** An attempt stays for good, and what it counts for only as long as a package can add it up (`PACKAGE_LIMITS.addedUpDays`), and a month more. */
+const AMOUNTS_KEPT_MS = (PACKAGE_LIMITS.addedUpDays + 31) * 86_400_000
 
 const RECORDS_DELETED = 'records.deleted'
 /** The database reads this event too: `record_days` in 0032_record_guard.sql. */
@@ -201,7 +206,11 @@ export async function deleteValuesOfRuns(tx: AreaTx, keys: RuntimeKeys, caseId: 
  * that the engine has not left yet waits for the next call. Returns how many runs are clean now.
  */
 export async function cleanUp({ store, clock, engine }: Pick<DeletionOptions, 'store' | 'clock'> & { engine: ForgettingEngine }, areaId: string): Promise<number> {
-  await store.inArea(areaId, (tx) => deleteOldCaseKeys(tx, clock.now()), 'record.clean-up')
+  const now = clock.now()
+  await store.inArea(areaId, async (tx) => {
+    await deleteOldCaseKeys(tx, now)
+    await deleteOldAmountsInParts(tx, new Date(now.getTime() - AMOUNTS_KEPT_MS))
+  }, 'record.clean-up')
   let count = 0
   for (let after = ''; ; ) {
     const due = await store.inArea(areaId, (tx) => listCleanUps(tx, { after }), 'record.clean-up')

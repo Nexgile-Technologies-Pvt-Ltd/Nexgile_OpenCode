@@ -227,7 +227,7 @@ const token = { auth: 'session_or_token', scope: 'org', scopes: ['rules:write'] 
 export const RULE_SET_ROUTES = {
   'ruleSets.list': defineRoute({ id: 'ruleSets.list', method: 'GET', path: '/api/v1/orgs/:orgId/rule-sets', params: Org, response: RuleSetList, ...token }),
   'ruleSets.create': defineRoute({ id: 'ruleSets.create', method: 'POST', path: '/api/v1/orgs/:orgId/rule-sets', params: Org, body: CreateRuleSetBody, response: RuleSet, status: 201, idempotency: 'supported', ...token }),
-  'ruleSets.update': defineRoute({ id: 'ruleSets.update', method: 'PATCH', path: '/api/v1/orgs/:orgId/rule-sets/:setId', params: One, body: UpdateRuleSetBody, response: RuleSet, ...token }),
+  'ruleSets.update': defineRoute({ id: 'ruleSets.update', method: 'PATCH', path: '/api/v1/orgs/:orgId/rule-sets/:setId', params: One, body: UpdateRuleSetBody, response: RuleSet, ...token, idempotency: 'supported' }),
   'ruleSets.delete': defineRoute({ id: 'ruleSets.delete', method: 'DELETE', path: '/api/v1/orgs/:orgId/rule-sets/:setId', params: One, query: DeleteRuleSetQuery, response: z.undefined(), status: 204, ...token }),
   'ruleSets.places': defineRoute({
     id: 'ruleSets.places',

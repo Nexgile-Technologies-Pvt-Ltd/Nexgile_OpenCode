@@ -184,7 +184,7 @@ describe('the documents that it reads (DRF-3)', () => {
 describe('the form with which one begins', () => {
   const source = (key: string, more: object = {}) => ({ key, name: key.toUpperCase(), tables: 10, inMap: 0, isReady: true, isTaken: false, ...more })
   const form = (choices: Partial<StartFormProps['choices']> = {}, modelHref: string | null = '/settings/ai') =>
-    html(<StartForm client={{ call: () => { throw new Error('nothing is sent while it is drawn') } } as never} orgId={ORG.orgId} runs={[]} choices={{ sources: [source('crm'), source('erp')], areas: ['Sales'], models: [{ id: 'deepseek-flash', isPriced: true }], ...choices }} sourcesHref="/sources" modelHref={modelHref} onStarted={() => {}} onRefused={() => {}} />)
+    html(<StartForm client={{ call: () => { throw new Error('nothing is sent while it is drawn') } } as never} orgId={ORG.orgId} runs={[]} choices={{ sources: [source('crm'), source('erp')], areas: ['Sales'], models: [{ id: 'deepseek-flash', isPriced: true }], ...choices }} sourcesHref="/sources" modelHref={modelHref} papersHref={null} onStarted={() => {}} onRefused={() => {}} />)
   test('offers every source that can be asked, the model, the most that it may cost, and the areas of the map', () => {
     const text = textOf(form())
     for (const said of ['CRM 10 tables', 'ERP 10 tables', 'deepseek-flash', 'Without a model', 'At most, in US dollars', 'Sales', 'You are responsible for what it finds, from today on. A day begins by the clock of ', 'Let the agent draft']) expect(text).toContain(said)

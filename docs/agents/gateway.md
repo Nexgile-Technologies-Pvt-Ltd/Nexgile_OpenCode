@@ -21,17 +21,20 @@ The code is `packages/agent-runtime/src/gateway`, and the ledger is `packages/ag
 | 6. [Policy](policies.md) | No policy allows it, or one of them has an error. For an agent that works for a person both are asked, so it can never do more than that person | `not_allowed` |
 | 6. Your company | The [Open Policy Agent](company-checks.md#an-open-policy-agent) of the area says no. It is asked about the same as the policies, after them | `not_allowed` |
 | 6. Your company | It does not answer, and the area wants that nothing goes on without it | `unavailable` |
+| 6. Person | Somebody whom it is about has [said no to what agents do with them](said-no.md): that no agent writes to them, or does anything about them. Somebody who only wants that no program decides alone is a reason to ask a person (8) | `said_no` |
 | 6. Person | For a connection with the [account of the person](person-access.md): they have taken back their access. When they have not connected it, the result is `needs_access`, and nothing is refused | `no_access` |
 | 6. Writer | In this case, another agent changes this object, or the agent that asked a helper has not handed the right over to it ([teams](teams.md#one-writer)) | `not_the_writer` |
 | 6. Questions of the system | A person did not want to answer what the system [asked back](mcp.md#a-server-that-asks-back), or nobody did in time. While the question is open, the result is `needs_access` | `not_answered` |
 | 6. Proof | The result of the read says something about a person, and the [visitor](public-agents.md#something-about-a-person-needs-a-proof) for whom the agent works has not yet proven that it is them. The system was asked, but nobody gets the result, it stands in no record, and whether there is such an entry is said to nobody | `needs_proof` |
 | 7. Key | It was done before: the first result comes back, and nothing else happens. The same key with another input is refused. [After a restore](restore.md) the business system is asked too, and what it does not show waits for an operator with the result `needs_access` | `key_reused` |
-| 8. Approval | The package wants one, or a check of the content does, or [the system itself](approvals.md#what-a-system-asks-for-by-itself), such as for a post that everybody can see, or the action rests on [documents](knowledge.md#before-something-is-done) that nobody has held to approved ones: the result is `waiting`. With the approval, the request begins at check 1 again | `approval_refused` |
+| 8. Approval | The package wants one, also because [several small ones are a large one together](approvals.md#a-large-amount-in-small-parts), or a check of the content does, or [the system itself](approvals.md#what-a-system-asks-for-by-itself), such as for a post that everybody can see, or somebody whom it is about has [said no to agents](said-no.md), or the action rests on [documents](knowledge.md#before-something-is-done) that nobody has held to approved ones: the result is `waiting`. With the approval, the request begins at check 1 again | `approval_refused` |
 | 9. Data | [What the decision rests on](observations.md) is read again and has changed, or cannot be read any more. Of documents, the version and the [approval](knowledge.md#before-something-is-done) are asked for | `data_changed` |
 | 9. Data | The read, or the connection it goes through, is stopped, so nobody can look | `stopped` |
 | 10. Limit | The amount is not left. The key and the amounts are taken in one transaction | `over_limit` |
 | 11. Do it | The business system refuses. Between 10 and 11 the stops are asked once more | the system's code |
 | 12. Look | The `check` of the action does not show it | |
+
+Before all of this, the step of an agent can refuse its own action with `not_true`: a text in it says that something was done, and [nothing shows it](sources-of-answers.md#in-the-text-of-an-action). The gateway is not asked then.
 
 When an agent works as the [helper](teams.md) of another one, the checks 1, 3, 4 and 6 are asked about both, and one no is enough. A limit for each agent counts for both.
 
@@ -157,7 +160,7 @@ A limit counts a sum in one currency, or the number of actions, for each hour, d
 - The amount is taken before the call. Only a proven failure gives it back; an `unknown` attempt keeps it.
 - Another currency than that of the limit is refused. Nothing is converted.
 - An amount below zero is refused, so nobody makes room with it. This is found before a person is asked for an approval, and so is another currency.
-- Each action has counters of its own. Two actions that call the same thing do not share one.
+- Each action has counters of its own. Two actions that call the same thing do not share one. What goes out [without a yes](approvals.md#a-large-amount-in-small-parts) can be added up over several actions, and then a person is asked.
 - An action that is taken back does not give its amount back.
 - `for: person` needs a person, and is refused without one.
 

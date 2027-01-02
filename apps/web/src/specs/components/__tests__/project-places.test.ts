@@ -173,6 +173,15 @@ describe('the places of a project', () => {
     expect([...FEATURE_TOOLS, 'parity' as const].filter((id) => !tools.includes(id))).toEqual([])
   })
 
+  test('#2544: once the system is switched off, what people answered stays in the menu for whoever wrote in the project, and for nobody else', () => {
+    const has = (readsRecords?: true) => {
+      const project = { key: 'NEX', kind: 'project', myRole: 'viewer', allowed: ALLOWED.viewer, ...(readsRecords && { readsRecords }) } as unknown as Project
+      const ids = placesFor({ project, isOn: () => true, agentOff: false }).map(({ id }) => id)
+      return (['questionSets', 'ruleCheckProgress', 'ruleChecks'] as const).filter((id) => ids.includes(id))
+    }
+    expect([has(true), has()]).toEqual([['questionSets', 'ruleCheckProgress'], []])
+  })
+
   test('have one entry each, and stand in one group at most', () => {
     const ids = PLACES.map(place => place.id)
     expect(new Set(ids).size).toBe(ids.length)

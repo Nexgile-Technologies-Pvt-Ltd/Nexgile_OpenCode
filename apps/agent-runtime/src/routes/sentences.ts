@@ -9,6 +9,8 @@ const COUNTS = {
   percent: z.int(),
   /** The least share that the package wants: "0.8". */
   least: z.string(),
+  /** So many sentences say that something was done, or that somebody will do it, and so many of these are true. Null: nobody could look. Left out: nobody had to. */
+  deeds: z.object({ said: z.int(), held: z.int() }).nullable().optional(),
 }
 /** Of a text of the answer. */
 const Sentence = z.object({
@@ -30,6 +32,8 @@ const Sentence = z.object({
   by: z.array(z.int()),
   /** What the sources say instead, in the words of the model that compared them. */
   says: z.string().optional(),
+  /** It says that something was done (`did`), or that somebody is going to do it (`will`), and was held against what was really done. */
+  deed: z.enum(['did', 'will']).optional(),
 })
 const PASSAGE = {
   /** The place in `sources`, from 0 on. */
@@ -51,6 +55,12 @@ const HeldSource = z.object({
   /** Its number in the record. */
   receipt: z.string().nullable(),
   document: z.object({ page: z.string(), version: z.string(), address: z.string() }).optional(),
+  /**
+   * How an action or a step of the workflow stood when the answer was written, for a sentence with `deed`. `unknown`: nobody knows whether it was done. `over`:
+   * nobody has approved it in time. `comes`: it comes after the answer. `may_come`: so it does when the work goes this way.
+   * `with_it`: the action that the text itself belongs to.
+   */
+  state: z.enum(['done', 'failed', 'unknown', 'approved', 'refused', 'over', 'withdrawn', 'open', 'comes', 'may_come', 'with_it']).optional(),
   /** Of its sign in the text, such as `[source 2]`. */
   number: z.int().optional(),
 })

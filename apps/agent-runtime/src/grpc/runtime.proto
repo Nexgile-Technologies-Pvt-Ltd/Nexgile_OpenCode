@@ -930,7 +930,7 @@ message OutsidePerson {
   string language = 4;
   // One of: asked, answered, not_needed, taken_back, over, closed, not_delivered, not_allowed.
   string state = 5;
-  // One of: address, twice, domain, account, no_mail, content.
+  // One of: address, twice, domain, account, no_mail, content, said_no.
   optional string why = 6;
   string asked_at = 7;
   string until = 8;
@@ -1012,6 +1012,17 @@ message SentenceCheck {
   repeated Sentence sentences = 10;
   repeated Passage passages = 11;
   repeated Source sources = 12;
+  Deeds deeds = 13;
+  Action action = 14;
+
+  message Action {
+    string id = 1;
+  }
+
+  message Deeds {
+    int64 said = 1;
+    int64 held = 2;
+  }
 
   message Text {
     string field = 1;
@@ -1027,6 +1038,8 @@ message SentenceCheck {
     repeated string missing = 5;
     repeated int64 by = 6;
     optional string says = 7;
+    // One of: did, will.
+    optional string deed = 8;
   }
 
   message Passage {
@@ -1044,6 +1057,8 @@ message SentenceCheck {
     optional string receipt = 4;
     Document document = 5;
     optional int64 number = 6;
+    // One of: done, failed, unknown, approved, refused, over, withdrawn, open, comes, may_come, with_it.
+    optional string state = 7;
 
     message Document {
       string page = 1;
@@ -1194,6 +1209,8 @@ message Approval {
   repeated FarAbove far_above = 63;
   // One of: not_proven, failed.
   optional string mail_sender = 64;
+  repeated TwoWay two_ways = 65;
+  InParts in_parts = 66;
 
   message Limit {
     string name = 1;
@@ -1394,6 +1411,19 @@ message Approval {
     string at = 2;
   }
 
+  message InParts {
+    Before before = 1;
+    string over = 2;
+    optional string currency = 3;
+    repeated string same = 4;
+
+    message Before {
+      string sum = 1;
+      int64 count = 2;
+      optional string since = 3;
+    }
+  }
+
   message FarAbove {
     // One of: amount, currency, people, records.
     string what = 1;
@@ -1401,6 +1431,18 @@ message Approval {
     string highest = 3;
     optional string half = 4;
     string since = 5;
+  }
+
+  message TwoWay {
+    repeated string path = 1;
+    // One of: day, number.
+    string kind = 2;
+    string written = 3;
+    string took = 4;
+    string other = 5;
+    // One of: text, area, language, nothing.
+    string tells = 6;
+    optional string by = 7;
   }
 
   message Earlier {

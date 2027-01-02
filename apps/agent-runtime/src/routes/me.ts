@@ -122,6 +122,8 @@ const Content = z.object({
   hiddenAs: HidesAs,
   /** Every sentence of an answer needs a source, whatever its agent says of itself: so many of them, and what follows under it. Null: each agent says it, or the area does not have the part `answer_sources`, and then nobody holds the rule. */
   sources: z.object({ least: z.string(), below: z.enum(BELOW) }).nullable(),
+  /** Each sentence that says that something was done, or that somebody will do it, has to be true. Null: no rule asks for that, and a package can. */
+  whatWasDone: z.object({ below: z.enum(BELOW) }).nullable(),
   /** The topics about which the agents of this area speak alone: a text has to fit each of these lists. Empty: about everything, or the area does not have the part `organization_rules`, and then nobody holds the rule. */
   onlyTopics: z.array(TopicList),
   /** What becomes of texts without sense. Null: nobody looks for them. */
@@ -348,9 +350,9 @@ export const meRoutes = [
       const holdsRules = hasFeature(runtime.settings, area, 'organization_rules')
       const ofArea = runtime.areaSettings.of(area, 'content')
       const content = holdsRules ? ofArea : withoutChosen(ofArea)
-      const { places, marks, own, topics, readable, shownToPeople, notKept, hiddenAs, harm, sources } = content
+      const { places, marks, own, topics, readable, shownToPeople, notKept, hiddenAs, harm, sources, whatWasDone } = content
       const why = asksForMeanings(content) || asksForHarm(content) ? await runtime.meanings.whyNot() : null
-      return { id: found.id, name: found.name, timeZone: found.timeZone, ...testsOf(runtime, area), content: { fromStudio: (runtime.studioRules?.contentOf(area).length ?? 0) > 0, places, marks, own: own.map(({ name, places }) => ({ name, places })), topics: topics.map((topic) => ({ ...topic, places: [...topic.places] })), readable: [...readable], shownToPeople: [...shownToPeople], notKept: [...notKept], hiddenAs: { ...hiddenAs }, sources: sources && hasFeature(runtime.settings, area, 'answer_sources') ? { ...sources } : null, ...fitOf(holdsRules ? content : { onlyTopics: [], sense: null }), severity: severityOf(content), judged: judgedHere(runtime, area, content), classes: classesOf(content), topicsBy: whoSortsTopics(runtime.areaSettings.of(area, 'models')), namesNotPossible: asksForMeanings(content) ? why : null, harm: harm && { places: harm.places, away: harm.away, says: textsOf(harm), tell: [...harm.tell], notPossible: asksForHarm(content) ? why : null }, harmWords: textsOf(DEFAULT_HARM_POLICY), checks: checksOf(runtime, area), organization: organizationIn(runtime, area), packages: await packagesIn(runtime, area), limits: limitsOf(content) }, ...featuresOf(runtime, area), ...(await firstStepsOf(runtime, area, steps)) }
+      return { id: found.id, name: found.name, timeZone: found.timeZone, ...testsOf(runtime, area), content: { fromStudio: (runtime.studioRules?.contentOf(area).length ?? 0) > 0, places, marks, own: own.map(({ name, places }) => ({ name, places })), topics: topics.map((topic) => ({ ...topic, places: [...topic.places] })), readable: [...readable], shownToPeople: [...shownToPeople], notKept: [...notKept], hiddenAs: { ...hiddenAs }, sources: sources && hasFeature(runtime.settings, area, 'answer_sources') ? { ...sources } : null, whatWasDone: hasFeature(runtime.settings, area, 'answer_sources') ? whatWasDone : null, ...fitOf(holdsRules ? content : { onlyTopics: [], sense: null }), severity: severityOf(content), judged: judgedHere(runtime, area, content), classes: classesOf(content), topicsBy: whoSortsTopics(runtime.areaSettings.of(area, 'models')), namesNotPossible: asksForMeanings(content) ? why : null, harm: harm && { places: harm.places, away: harm.away, says: textsOf(harm), tell: [...harm.tell], notPossible: asksForHarm(content) ? why : null }, harmWords: textsOf(DEFAULT_HARM_POLICY), checks: checksOf(runtime, area), organization: organizationIn(runtime, area), packages: await packagesIn(runtime, area), limits: limitsOf(content) }, ...featuresOf(runtime, area), ...(await firstStepsOf(runtime, area, steps)) }
     },
   }),
 ]

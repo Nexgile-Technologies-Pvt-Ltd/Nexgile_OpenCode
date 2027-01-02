@@ -393,6 +393,7 @@ export const REVIEW_ROUTES = {
     response: ReviewSettings,
     auth: 'session',
     scope: 'org',
+    idempotency: 'supported',
   }),
   'reviews.overview': defineRoute({
     id: 'reviews.overview',

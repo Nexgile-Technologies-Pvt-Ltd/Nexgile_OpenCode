@@ -377,6 +377,7 @@ timeout: 5m
 | `lists.answer` |  | `json`, `table`, `itself` | Only for its own answer. "table" asks the model for the short form, "itself" lets it choose, and "json" takes nothing but JSON. Either is read back and checked against "output". Without it, "as" holds, and the model may choose. |
 | `sources` |  | fields | Whether every sentence of its answer has to rest on what it has read, and what becomes of an answer with too few of them. It holds for the texts of an answer, and in a conversation for each message of the agent. |
 | `sources.every_sentence` | yes | `true`, `false` | Whether every sentence of the answer is held against what the agent has read: its input, documents, answers of systems and rules. A program compares numbers, days and names, a model the rest. "false" in a step switches it off for this step. |
+| `sources.what_was_done` |  | `true`, `false` | Whether the sentences that say that something was done, or that somebody will do it, are held against what was really done: "I have refunded you EUR 200", "A colleague will call you tomorrow". The actions of this answer count, those before it in the case or the conversation, and the steps of the workflow after it. Each of these sentences has to be true, whatever "least" says, or "below" says what becomes of the answer. The text of an action, such as a mail, is held against the same before it goes out. It works with "every_sentence" and without it. |
 | `sources.least` |  | text | The share of the sentences that need a source, in quotes: "0.8" for 80 %. Sentences that claim nothing, such as "Kind regards", do not count. "0.8" when nothing is written. |
 | `sources.below` |  | `person`, `say_so`, `try_again` | What becomes of an answer under this share. "person", also without this field: a person decides, and can take sentences out. "say_so": it goes on, and says which sentences no source says. "try_again": the agent hears these once and answers again; then a person decides. |
 | `sources.model` |  | text | The role of the model that says whether a source says a sentence, such as "small". It names passages and writes nothing itself, so a small and fast one is enough. Without it, the model of the agent does. |
@@ -855,6 +856,7 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | `agent` | yes | text | A file in agents/. |
 | `sources` |  | fields | Whether every sentence of the answer has to rest on what the agent has read. It holds for this step in place of what the file of the agent says, and has the same fields as there. |
 | `sources.every_sentence` | yes | `true`, `false` | Whether every sentence of the answer is held against what the agent has read: its input, documents, answers of systems and rules. A program compares numbers, days and names, a model the rest. "false" in a step switches it off for this step. |
+| `sources.what_was_done` |  | `true`, `false` | Whether the sentences that say that something was done, or that somebody will do it, are held against what was really done: "I have refunded you EUR 200", "A colleague will call you tomorrow". The actions of this answer count, those before it in the case or the conversation, and the steps of the workflow after it. Each of these sentences has to be true, whatever "least" says, or "below" says what becomes of the answer. The text of an action, such as a mail, is held against the same before it goes out. It works with "every_sentence" and without it. |
 | `sources.least` |  | text | The share of the sentences that need a source, in quotes: "0.8" for 80 %. Sentences that claim nothing, such as "Kind regards", do not count. "0.8" when nothing is written. |
 | `sources.below` |  | `person`, `say_so`, `try_again` | What becomes of an answer under this share. "person", also without this field: a person decides, and can take sentences out. "say_so": it goes on, and says which sentences no source says. "try_again": the agent hears these once and answers again; then a person decides. |
 | `sources.model` |  | text | The role of the model that says whether a source says a sentence, such as "small". It names passages and writes nothing itself, so a small and fast one is enough. Without it, the model of the agent does. |
@@ -1967,7 +1969,7 @@ output:
   required: [refundId]
 effect: final            # money that is gone does not come back by itself
 undo: null
-key: ["${run.caseId}", "${input.invoiceId}"]
+key: ["${input.invoiceId}"]
 key_sent_as: { header: Idempotency-Key }
 check: { read: get-refund, expect: "${output.status} == 'booked'" }
 limit: { sum_of: "${input.amount}", currency: EUR, max: "5000.00", per: day, for: agent }
@@ -2096,6 +2098,8 @@ when: never
 reason: The rule decides, and the amount is below 500 euros.
 ```
 
+"Above 500" says nothing about a credit note of -4,000: write [what holds below zero](approvals.md#an-amount-below-zero) too.
+
 <!-- fields: approval -->
 
 | Field | Needed | What stands there | Meaning |
@@ -2107,6 +2111,15 @@ reason: The rule decides, and the amount is below 500 euros.
 | `stand_in` | yes | text | Who is asked when nobody decided before the deadline. |
 | `give_up` |  | text | After this time the step fails. Twice the deadline when nothing is written. No answer is never a yes. |
 | `clock` |  | `working_days`, `working_hours` | Which part of the time counts for the times here: "working_days" leaves out the days on which nobody works in the area, and "working_hours" the nights too, so "16h" are two days of eight hours. Without it all of the time counts, also nights and weekends. |
+| `in_parts` |  | fields | A person is also asked when several small ones are a large one together. With "when", each action is looked at alone. |
+| `in_parts.over` | yes | `none` | Nothing is added up: several small ones are fine. |
+| `in_parts.reason` | yes | text | Why this was decided. A person reads it at the release. |
+| `in_parts.sum_of` | yes | text | What is added up of each one: "${input.amount}". |
+| `in_parts.currency` |  | text | The currency of this amount: EUR, USD. Leave it out for a number that is no money, such as pieces. |
+| `in_parts.over` | yes | text | A person is asked when it is more than this together, in quotes: "500.00". |
+| `in_parts.within` | yes | text | What went out without a yes in this time is added up, such as "30d". |
+| `in_parts.same` | yes | list: text | What belongs together: ["${input.customerId}"]. All actions with the same values here are added up, over all cases. When one of them is missing, a person is asked. |
+| `in_parts.name` |  | text | Actions of this package that have the same name here are added up with each other, such as a refund and a voucher. Without it, each action by itself. |
 | `own` |  | fields | A person may approve what they started themselves, for this reason. Not possible without this field. |
 | `own.reason` | yes | text | Why this was decided. A person reads it at the release. |
 | `own.only` |  | `true` | Nobody else is asked: only the person for whom the run works, when they have the role in "by". Nobody else sees what they want before the deadline. A run without such a person asks everybody in "by". |

@@ -154,6 +154,7 @@ export const LONG_FILES: Readonly<Record<string, number>> = {
   'apps/agent-runtime/src/__tests__/quality.integration.ts': 135,
   'apps/agent-runtime/src/__tests__/run-questions-killed.integration.ts': 133,
   'apps/platform-api/src/studio/assistant/__tests__/ready-systems.integration.ts': 133,
+  'apps/platform-api/test/lists-to-their-end.integration.ts': 132,
   'apps/agent-runtime/src/__tests__/quality-rounds.integration.ts': 131,
   'apps/agent-runtime/src/__tests__/chats-killed.integration.ts': 130,
   'apps/agent-runtime/src/__tests__/other-agents-killed.integration.ts': 126,

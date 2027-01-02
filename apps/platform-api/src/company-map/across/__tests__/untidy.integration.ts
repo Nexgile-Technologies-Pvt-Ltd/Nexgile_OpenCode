@@ -37,6 +37,7 @@ beforeAll(async () => {
   await take('crm', 'Kunden. Liste (neu)', 'kunde')
   await take('crm', 'v_orders', 'paid-order', (content) => { content.key = [] })
   await take('crm', 'accounts', 'old-account')
+  await take('crm', 'from_file', 'bill')
   await take('erp', 'shipments', 'shipment')
   await take('erp', 'orders', 'erp-order')
   for (const [key, content] of Object.entries({
@@ -66,7 +67,7 @@ describe('the list of the tables', () => {
   test('has what somebody can ask, each once: a view that is kept and a table in parts too, and no part by itself', async () => {
     const { items } = await a.x.call(a.x.P.admin, 'GET', `/api/v1/orgs/${a.x.A}/data-connections/${a.crm.id}/tables?limit=100`, undefined, 200)
     const grown = (items as Row[]).filter(({ schema }) => schema === 'grown').map(({ name }) => name)
-    expect(grown.filter((name) => !/^moves_\d+$/.test(name)).sort()).toEqual(['Kunden. Liste (neu)', 'accounts', 'moves', 'nothing_known', 'order', 'per_kind', 'positions', 'v_orders', 'wide'])
+    expect(grown.filter((name) => !/^moves_\d+$/.test(name)).sort()).toEqual(['Kunden. Liste (neu)', 'accounts', 'from_file', 'moves', 'nothing_known', 'order', 'per_kind', 'positions', 'v_orders', 'wide'])
   })
 
   test('a type that the company made is what the type below it holds, and its name stays where it holds words of its own', async () => {
@@ -118,6 +119,29 @@ describe('one source', () => {
   test('a name with a quote in it is refused in a sentence that says why', async () => {
     const { question } = await a.ask('select max(Groesse_XL) from kunde')
     expect([question.state, question.message]).toEqual(['refused', expect.stringContaining('A name in this statement has a quote, a bracket or a backslash in it.')])
+  })
+})
+
+describe('numbers that came out of a file as texts', () => {
+  test.each(['points', 'total'])('nobody is told that the first lines by "%s" are the largest', async (column) => {
+    expect((await shopSays(`select bill_no from grown.from_file order by ${column} desc limit 1`))[0]).not.toEqual(['R120'])
+    for (const query of [`select bill_no, ${column} from bill order by ${column} desc limit 3`, `select bill_no from bill where week = '12' order by ${column} limit 2`]) {
+      const { question, answer } = await a.ask(query)
+      expect([question.state, question.reason, answer]).toEqual(['refused', 'not_possible', null])
+      expect(question.message).toContain('holds numbers, and the source keeps them as texts.')
+    }
+  })
+  test('all lines stand in the order of the numbers', async () => {
+    const largestFirst = (await shopSays('select bill_no, total from grown.from_file order by line_no desc')).slice(0, 120)
+    expect((await answerTo('select bill_no, total from bill order by total desc')).rows).toEqual(largestFirst)
+    expect((await answerTo('select week, count(*) as bills from bill group by week order by week')).rows).toEqual(await shopSays('select week, count(*) from grown.from_file group by week order by week::int'))
+  })
+  test('codes of one length, words and real numbers are asked for as before', async () => {
+    for (const [query, sql] of [
+      ['select bill_no, city_code from bill order by city_code desc, line_no limit 3', 'select bill_no, city_code from grown.from_file order by city_code desc, line_no limit 3'],
+      ['select bill_no, points from bill order by line_no desc limit 3', 'select bill_no, points from grown.from_file order by line_no desc limit 3'],
+      ['select bill_no from bill order by bill_no limit 3', 'select bill_no from grown.from_file order by bill_no collate "C" limit 3'],
+    ] as const) expect([query, (await answerTo(query)).rows]).toEqual([query, await shopSays(sql)])
   })
 })
 

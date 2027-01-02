@@ -52,6 +52,16 @@ describe('the list', () => {
     }
   })
 
+  test('#2544: in a project that can only be read each set opens, with its answers, and nothing can be done with it', () => {
+    const items = [summary(1, { gaps: ['no_people', 'no_date'], people: 0 }), summary(2), summary(3, { ...SENT, people: 8, done: 3 }), summary(4, { ...SENT, state: 'closed', closed: { at: AT, early: false } })]
+    const html = render(<SetRows items={items} at={PLACE} readOnly chosen={new Set([ID(1)])} onChosen={noop} onSend={noop} onAction={noop} />)
+    expect([...html.matchAll(/data-set-part="(\w+)"/g)].map((m) => m[1])).toEqual(['unsent', 'open', 'closed'])
+    for (const n of [1, 2, 3, 4]) expect(html).toContain(`href="/o/acme/specs/WINE/question-sets/${ID(n)}"`)
+    for (const gone of ['type="checkbox"', 'data-sets-send', 'data-set-choose-all']) expect(html).not.toContain(gone)
+    const text = textOf(html)
+    for (const gone of ['Nobody is chosen to answer.', en('specs.questionSets.list.open')]) expect(text).not.toContain(gone)
+  })
+
   test('three parts; only sets that are not sent can be chosen, and what they lack is said', () => {
     const html = lists([summary(1, { gaps: ['no_people', 'no_date'], people: 0 }), summary(2, { state: 'proposed', forRole: 'Dispatch' }), summary(3, { ...SENT, people: 8, done: 3 }), summary(4, { ...SENT, state: 'closed', closed: { at: AT, early: false } })])
     expect([...html.matchAll(/data-set-part="(\w+)"/g)].map((m) => m[1])).toEqual(['unsent', 'open', 'closed'])
@@ -156,6 +166,30 @@ describe('a set that was sent', () => {
   })
 })
 
+describe('#2544: a set in a project that can only be read', () => {
+  const read = (over: Partial<QuestionSet> = {}) => render(<SentSet readOnly set={set({ ...SENT, asked: 8, answers: 3, ...over })} me={ID(102)} around={around} at={PLACE} orgId={ID(80)} projectId={ID(81)} client={client} onSet={noop} onSaid={noop} onStale={noop} />)
+
+  test('says who answered how much and what was asked, and offers nothing that changes it', () => {
+    for (const state of ['open', 'closed'] as const) {
+      const html = read({ state, closed: state === 'closed' ? { at: AT, early: false } : null, asks: [person(1), person(2)], passed: [{ questionId: ID(12), personId: ID(1), who: 'Omar', note: null }] })
+      expect(html).not.toContain('<button')
+      expect(html).not.toContain('?copy=')
+      expect(html).not.toContain('data-set-mine')
+      expect(html).toContain(`href="/o/acme/specs/WINE/question-sets/answers?set=${ID(1)}"`)
+      for (const words of ['3 of 8 answers are in', 'Person 1', 'Omar', 'After how many days?']) expect(textOf(html)).toContain(words)
+    }
+  })
+
+  test('one that was never sent is read too: whom it was for and what it asks, without answers', () => {
+    const html = read({ state: 'draft', sentAt: null, sentByName: null, asked: 0, answers: 0, asks: [person(1, { state: 'not_asked' })] })
+    expect(html).not.toContain('<button')
+    expect(html).not.toContain('question-sets/answers')
+    expect(html).not.toContain('role="progressbar"')
+    for (const words of ['Draft', 'Person 1', 'Not asked yet', 'After how many days?']) expect(textOf(html)).toContain(words)
+    expect(textOf(read({ state: 'draft', sentAt: null, asks: [], items: [] }))).toMatch(/Nobody is chosen to answer\..*There are no questions in it\./)
+  })
+})
+
 describe('the answers side by side', () => {
   const a = (n: number, over: Partial<PersonsAnswer> = {}): PersonsAnswer => ({ askId: ID(n), setId: ID(1), personName: `Person ${n}`, email: null, outside: false, role: null, state: 'answered', given: { chosen: [0], other: null, number: null, words: null }, group: 1, note: null, who: null, at: AT, ...over })
   const question = (over: Partial<MergedQuestion> = {}): MergedQuestion =>
@@ -178,6 +212,13 @@ describe('the answers side by side', () => {
     const text = textOf(html)
     expect(text).toMatch(/Everybody agrees.*Until it is sent.*Person 1.*Person 2.*Earlier answers of people who answered again \(1\).*For 24 hours.*Person 1.*Not on Mondays/)
     expect(actions(html)).toEqual(['requirement', 'settled'])
+  })
+
+  test('#2544: in a project that can only be read they stand there, and nobody decides what becomes of them', () => {
+    const over: Partial<MergedQuestion> = { verdict: 'differ', answers: [a(1), a(2, { given: { chosen: [1], other: null, number: null, words: null }, group: 2 })] }
+    const html = view(over, { readOnly: true })
+    expect(actions(html)).toEqual([])
+    expect(html.match(/data-answer-group=/g)).toHaveLength(2)
   })
 
   test('who gave no answer is named with the reason', () => {

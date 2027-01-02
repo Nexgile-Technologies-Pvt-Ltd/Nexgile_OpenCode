@@ -113,6 +113,15 @@ const SENDER_WORDS: Record<SenderDoubt, string> = {
   failed: 'An email behind this comes from somebody else than it says: the check of its sender has failed.',
 }
 
+/** Why somebody is asked for a small one: what went out before for the same customer, without anybody's yes. */
+function partsLine({ before, over, currency, same }: NonNullable<ApprovalRequest['inParts']>): string {
+  const size = (value: string): string => (currency === null ? value : `${value} ${currency}`)
+  if (before === null) return `Small ones are added up, and nobody can tell what this one belongs to. Nothing above ${size(over)} together goes out without a yes.`
+  if (before.count === 0) return `Nothing above ${size(over)} goes out without a yes.`
+  const whom = same.length === 0 ? '' : ` for ${same.map(line).join(', ')}`
+  return `Small ones are added up: ${size(before.sum)}${whom} went out without a yes since ${before.since}, in ${before.count} ${before.count === 1 ? 'action' : 'actions'}. With this one it is more than ${size(over)}.`
+}
+
 export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<AskedBack> = [], limits: ReadonlyArray<LimitLeft> = [], files: ReadonlyArray<BegunWith> = [], farAbove: ReadonlyArray<FarAbove> = [], mailSender: SenderDoubt | null = null): string {
   const lines = [line(request.title)]
   if (request.amount !== null) lines.push(`Amount: ${request.amount.value} ${request.amount.currency}`)
@@ -122,8 +131,12 @@ export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<Ask
   if (mailSender !== null) lines.push(SENDER_WORDS[mailSender])
   lines.push(...limits.map(limitLine), EFFECT_WORDS[request.effect])
   lines.push(`Asked for by: ${line(request.askedBy)}${request.because ? `, because ${line(request.because)}` : ''}`)
+  if (request.inParts) lines.push(partsLine(request.inParts))
   for (const reason of request.asksFirst ?? []) lines.push(`Needs a yes: ${FIRST_WORDS[reason]}`)
   if (request.takenBack) lines.push(`Done before, and taken back${request.takenBack.person === null ? '' : ` by ${line(request.takenBack.person)}`} at ${request.takenBack.at}. A yes does it once more.`)
+  for (const { path, written: there, took, other, tells, by } of request.twoWays ?? []) {
+    lines.push(`Read in two ways: ${line(path.slice(1))}. “${line(there)}” in a text can be ${took} or ${other}, and this has ${took}. ${tells === 'text' ? `“${line(by ?? '')}” in the same text speaks for the other one.` : tells === 'area' ? 'By the settings of the area it is the other one.' : tells === 'language' ? `The text is written in the language ${line(by ?? '')}, where the day comes first.` : 'Nothing says which one is meant.'}`)
+  }
   lines.push(`Case: ${line(request.scope.caseId)}`)
   lines.push(`Action: ${request.actionId}`)
   for (const [name, value] of Object.entries(request.input)) {

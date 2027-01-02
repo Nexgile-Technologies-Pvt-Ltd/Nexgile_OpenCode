@@ -24,7 +24,7 @@ function run(id: ReadySkillId, { input = '', files = {}, args = [] }: { input?: 
   for (const [name, text] of Object.entries(files)) writeFileSync(join(place, id, name), text)
   const [program] = READY_SKILLS.find((skill) => skill.id === id)!.programs
   const done = Bun.spawnSync([python!, program!, ...args], { cwd: join(place, id), stdin: new TextEncoder().encode(typeof input === 'string' ? input : JSON.stringify(input)), env: { PYTHONIOENCODING: 'utf-8' } })
-  return { code: done.exitCode, lines: done.stdout.toString().trimEnd().split('\n'), trouble: done.stderr.toString().trim() }
+  return { code: done.exitCode, lines: done.stdout.toString().trimEnd().split(/\r?\n/), trouble: done.stderr.toString().trim() }
 }
 
 test('ten skills have a program, and each has one test here', () => {

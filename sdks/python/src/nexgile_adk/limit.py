@@ -12,8 +12,7 @@ from dataclasses import dataclass
 from typing import Literal, TypeAlias
 
 from nexgile_adk._yaml import Json
-from nexgile_adk.expr import Reference
-from nexgile_adk.part import Condition, Given, Money, expression_text, money_fields, written
+from nexgile_adk.part import Condition, Given, Money, money_fields, sum_text, written
 
 __all__ = ["Limit", "NoLimit", "Scope", "Window", "count", "none", "sum"]
 
@@ -36,9 +35,8 @@ class NoLimit:
 
 def sum(of: Condition[Given], max: Money, *, per: Window, for_: Scope) -> Limit:
     """All amounts together. ``of`` is the name of a field of the input, or an expression: ``lambda c: c.input.net + c.input.tax``."""
-    amount = str(Reference("input")[of]) if isinstance(of, str) and of.isidentifier() else expression_text(of, Given())
     most = money_fields(max)
-    return Limit(written(sum_of=amount, currency=most["currency"], max=most["amount"], per=per, for_=for_))
+    return Limit(written(sum_of=sum_text(of), currency=most["currency"], max=most["amount"], per=per, for_=for_))
 
 
 def count(max: int, *, per: Window, for_: Scope) -> Limit:

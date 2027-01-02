@@ -136,10 +136,10 @@ export function madeFor(asked: AskedOperation, described: ReadonlyMap<string, Ta
   try {
     if (isOfDocuments(settings)) {
       const made = writePipeline({ ...asks, limit }, byAlias, asking, { isPlain })
-      const { collection, stages, first, others, names, read, nothing, early } = made
+      const { collection, stages, first, others, names, counted, read, nothing, early } = made
       const { stages: shown, values, brief, way } = among ? writePipeline({ ...asks, limit }, byAlias, usually, { isPlain }) : made
       return {
-        pipeline: { collection, stages, first, others, names },
+        pipeline: { collection, stages, first, others, names, counted },
         asked: { system: settings.system, sql: `${pipelineText(collection, shown)}${among ? `\n${keysInWords(among)}` : ''}`, values, mostBytes, brief, way },
         allowed: { mostBytes: mostBytes! },
         lines: (rows) => (rows.length === 0 ? [nothing()] : rows.map((cells) => read(cells))).filter((line) => line !== null),
@@ -169,9 +169,9 @@ export function madeFor(asked: AskedOperation, described: ReadonlyMap<string, Ta
 export const mostBytesOf = (settings: SqlSettings): number | null => (SAYS_BEFORE.has(settings.system) ? bytesOf((settings as { most_megabytes?: number }).most_megabytes ?? MOST_MEGABYTES) : null)
 const SAYS_BEFORE: ReadonlySet<SqlSettings['system']> = new Set(['postgresql', 'mysql', 'mariadb', 'snowflake', 'bigquery', 'mongodb'])
 
-export function answerOf({ asks }: AskedOperation, { lines }: MadeQuestion, { rows, more }: Pick<RawAnswer, 'rows' | 'more'>): ReturnType<typeof questionAnswer> {
+export function answerOf({ asks }: AskedOperation, { lines }: MadeQuestion, { rows, more, next }: Pick<RawAnswer, 'rows' | 'more' | 'next'>): ReturnType<typeof questionAnswer> {
   try {
-    return questionAnswer(asks, lines(rows), more)
+    return questionAnswer(asks, lines(rows), more, next && lines([next])[0])
   } catch (error) {
     throw error instanceof TooManyLines ? new SqlFailure('refused', 'too_many_rows', error.message) : error
   }

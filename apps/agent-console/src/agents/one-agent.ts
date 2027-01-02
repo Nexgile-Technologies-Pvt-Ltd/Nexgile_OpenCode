@@ -1,6 +1,7 @@
 /** What the page of one agent and its line in the list say: its limits, its tools and its open door. The pages about cases get along without it. */
 import { moneyIn } from '@nexgile/agent-spec/values'
 import type { TextKey, Texts } from '../i18n/index.ts'
+import { lengthIn, tagOf } from '../runs/lengths.ts'
 import { roleName } from '../ui/role-name.ts'
 import { inQuotes } from '../ui/in-quotes.ts'
 import { visible } from '../ui/outside.ts'
@@ -39,9 +40,15 @@ export function toolSentences(texts: Texts, { kind, title, connection, also, cha
   else {
     const who = t('agents.tool.approval.who', { count: approval.people, role: roleName(texts, approval.by) })
     said.push(approval.when === 'always' ? t('agents.tool.approval.always', { who }) : t('agents.tool.approval.when', { who }))
+    if (approval.inParts) said.push(partsSentence(texts, approval.inParts))
   }
   if (change.noLimit !== null) said.push(t('agents.tool.noLimit', { reason: visible(change.noLimit) }))
   return said
+}
+
+function partsSentence({ t, language }: Texts, { over, currency, withinMs, same }: NonNullable<NonNullable<NonNullable<Tool['change']>['approval']>['inParts']>): string {
+  const size = currency === null ? new Intl.NumberFormat(tagOf(language), { maximumFractionDigits: 6 }).format(over as `${number}`) : moneyIn(language, { value: over, currency })
+  return t('agents.tool.approval.parts', { over: size, time: lengthIn(language, withinMs), same: listOf(language, same.map((one) => /^\$\{input\.([^}]+)\}$/.exec(one)?.[1] ?? one)) })
 }
 
 /** The action is held back for a person only then: the condition as the package has it. */

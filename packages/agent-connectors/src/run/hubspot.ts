@@ -12,7 +12,7 @@
  */
 import { BadInput } from '../calls/fill.ts'
 import type { Json, JsonObject } from '../json.ts'
-import { asHtml, attemptAt, CLOCKS_MS, inAnswer, isSameText, isText, squeezed } from './common.ts'
+import { attemptAt, CLOCKS_MS, inAnswer, isSameText, isText } from './common.ts'
 import type { AppFunction, Prepare, PrepareParts } from './index.ts'
 import type { Show } from './shown.ts'
 import * as around from './hubspot/around.ts'
@@ -26,6 +26,7 @@ import * as setup from './hubspot/setup.ts'
 import * as starts from './hubspot/starts.ts'
 import { KINDS } from './hubspot/kinds.ts'
 import { askedFor, CRM, HUBSPOT_MARK, is, type Kind, link, namesOf, numberOf, since, time, usualOf, withOwn, written } from './hubspot/shared.ts'
+import { htmlIn, isOurs, wordsIn } from './texts/letter.ts'
 
 export { HUBSPOT_MARK } from './hubspot/shared.ts'
 export { FIELDS } from './hubspot/kinds.ts'
@@ -91,7 +92,7 @@ const changed = (kind: Kind): AppFunction => async (parts) => {
 
 const bare = (html: string): string => html.replace(/<[^>]*>/g, '').replace(/&(amp|lt|gt|quot|nbsp|#39);/g, (_, name: string) => ({ amp: '&', lt: '<', gt: '>', quot: '"', nbsp: ' ', '#39': "'" })[name]!).replace(/\s+/g, '')
 
-const note = (kind: Kind): Prepare => ({ input, run }) => ({ at: attemptAt(run), html: asHtml(String(input.text)), associations: [link(numberOf(input[kind.one], kind.one), NOTE_ON[kind.one]!)] })
+const note = (kind: Kind): Prepare => ({ input, run }) => ({ at: attemptAt(run), html: htmlIn(input), associations: [link(numberOf(input[kind.one], kind.one), NOTE_ON[kind.one]!)] })
 
 const noted = (kind: Kind): AppFunction => async ({ input, run, ask }) => {
   const { value } = await ask({ method: 'GET', path: `${CRM}/${kind.many}/{${kind.one}}`, query: { associations: 'notes', properties: 'hs_object_id' } })
@@ -105,7 +106,7 @@ const noted = (kind: Kind): AppFunction => async ({ input, run, ask }) => {
     found.push(...(notes as { results: Array<JsonObject & { properties: { hs_timestamp: string } }> }).results.filter(({ properties: { hs_timestamp: when } }) => Date.parse(when) === at))
   }
   // two of the same thousandth of a second: the text says which one is ours
-  return { found: found.length > 1 ? found.filter((one) => bare(String((one.properties as JsonObject).hs_note_body ?? '')) === bare(asHtml(String(input.text)))) : found }
+  return { found: found.length > 1 ? found.filter((one) => bare(String((one.properties as JsonObject).hs_note_body ?? '')) === bare(htmlIn(input))) : found }
 }
 
 // ── The conversation of a ticket ──────────────────────────────────────────────────────────────
@@ -158,11 +159,11 @@ const answerCustomer: AppFunction = async (parts) => {
   const { value } = await ask({
     method: 'POST', path: `${TALKS}/{thread}/messages`,
     body: {
-      type: 'MESSAGE', text: '${input.text}', senderActorId: '${input.sender}', channelId: '${input.channel}', channelAccountId: '${input.account}', subject: '${input.subject}',
+      type: 'MESSAGE', text: '${input.text}', ...(input.marked === true && { richText: '${input.html}' }), senderActorId: '${input.sender}', channelId: '${input.channel}', channelAccountId: '${input.account}', subject: '${input.subject}',
       recipients: [{ actorId: '${input.to}', name: '${input.name}', ...(isMail && { recipientField: 'TO' }), deliveryIdentifiers: [{ type: '${input.kind}', value: '${input.address}' }] }],
     },
   }, {
-    thread: thread.id, text: input.text!, sender, channel: last.channelId ?? null, account: last.channelAccountId ?? null, subject: isMail ? (last.subject ?? null) : null,
+    thread: thread.id, text: wordsIn(input), html: htmlIn(input), sender, channel: last.channelId ?? null, account: last.channelAccountId ?? null, subject: isMail ? (last.subject ?? null) : null,
     to: to.actorId, name: to.name ?? null, kind: to.deliveryIdentifier.type, address: to.deliveryIdentifier.value,
   })
   return value!
@@ -170,10 +171,9 @@ const answerCustomer: AppFunction = async (parts) => {
 
 const answered: AppFunction = async (parts) => {
   const from = Date.parse(attemptAt(parts.run)) - CLOCKS_MS
-  const text = squeezed(String(parts.input.text))
   const [thread] = await threadsOf(parts)
   const messages = thread ? await messagesOf(parts, inAnswer(thread.id, 'the number of the conversation'), 1) : []
-  const [ours] = messages.filter(({ type, direction, createdAt, text: said = '' }) => type === 'MESSAGE' && direction === 'OUTGOING' && Date.parse(createdAt) >= from && squeezed(said) === text)
+  const [ours] = messages.filter(({ type, direction, createdAt, text: said = '' }) => type === 'MESSAGE' && direction === 'OUTGOING' && Date.parse(createdAt) >= from && isOurs(parts.input, said))
   return { found: ours ? [{ id: ours.id }] : [] }
 }
 

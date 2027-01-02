@@ -7,7 +7,7 @@ import { type ClassRules, classRulesIn } from '@nexgile/agent-spec/classes'
 import {
   AllowedTopicSchema, BY_SEVERITY, FIT_AWAY, FIT_RULES, type FitWords, FOLLOWS, HIDDEN_DATES, HIDDEN_LINKS, type HiddenAs, isTableInOrder, joinJudged, JUDGED_AWAY, JudgedMostSchema, type JudgedRules, judgedRulesOf, LanguageKey, MARK_RULES, type MarkRule, ModelRole, type OnlyTopics,
   onlyTopicsOf, OUTSIDE_FAILS, type OutsideFails, OwnJudgedSchema, QUESTION_SETS, questionOf, isQuestionId, SenseLeastSchema, type SenseRule, senseRuleOf, SEVERAL_TOPICS, SEVERITIES, type Severity, type SeverityRules, severityRulesOf, type KindForPeople, KINDS_FOR_PEOPLE,
-  type SourcesRule, sourcesRuleOf, SURENESS, TOPIC_RULES, type TopicRule, USUAL_TOPIC_PLACES, WHOLLY_HIDDEN,
+  type SourcesRule, sourcesRuleOf, SURENESS, TOPIC_RULES, type TopicRule, USUAL_TOPIC_PLACES, WHOLLY_HIDDEN, type WorkRule, workRuleOf,
 } from '@nexgile/agent-spec/content-rules'
 import { BELOW, LeastSchema } from '@nexgile/agent-spec/schema'
 import { CONTENT_MEANINGS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, ORDER_MARKS, PLACE_MEANINGS, SHAPES_BY_CHOICE, type ContentPlace, type ContentRule, type ContentShape, type HarmRule, type OrderMark } from '../contracts/index.ts'
@@ -50,6 +50,8 @@ export interface ContentPolicy {
   outsideCheckFails: OutsideFails
   /** Every sentence of an answer needs a source, whatever the agent says of itself (SAF-5). Null: that is for each agent to say. */
   sources: SourcesRule | null
+  /** What becomes of an answer that says that something was done, when nothing shows it. Null: nobody looks, unless an agent wants it. */
+  whatWasDone: WorkRule | null
   /** What the agents speak about (GRD-5): a text of a person has to belong to a topic of each list. Empty: about everything. */
   onlyTopics: readonly OnlyTopics[]
   /** What becomes of a text by which nobody means anything (GRD-5). Null: nobody looks. */
@@ -87,6 +89,7 @@ export const DEFAULT_CONTENT_POLICY: ContentPolicy = {
   hiddenAs: WHOLLY_HIDDEN,
   outsideCheckFails: 'approval',
   sources: null,
+  whatWasDone: null,
   onlyTopics: [],
   sense: null,
   severity: null,
@@ -210,6 +213,7 @@ export function parseContentPolicy(stored: unknown, otherwise: Pick<ContentPolic
     hiddenAs: { date: pick(own(own(stored, 'hiddenAs'), 'date'), HIDDEN_DATES, WHOLLY_HIDDEN.date), link: pick(own(own(stored, 'hiddenAs'), 'link'), HIDDEN_LINKS, WHOLLY_HIDDEN.link) },
     outsideCheckFails: pick(own(stored, 'outsideCheckFails'), OUTSIDE_FAILS, otherwise.outsideCheckFails),
     sources: sourcesIn(own(stored, 'sources')),
+    whatWasDone: workIn(own(stored, 'whatWasDone')),
     onlyTopics: (Array.isArray(own(stored, 'onlyTopics')) ? list(own(stored, 'onlyTopics')) : [own(stored, 'onlyTopics')]).flatMap(onlyTopicsIn),
     sense: senseIn(own(stored, 'sense')),
     severity: severityIn(own(stored, 'severity')),
@@ -267,6 +271,11 @@ function sourcesIn(value: unknown): SourcesRule | null {
   if (value === undefined || value === null) return null
   const [least, below] = [LeastSchema.safeParse(own(value, 'least')), BELOW.find((one) => one === own(value, 'below'))]
   return sourcesRuleOf({ ...(least.success && { least: least.data }), ...(below && { below }) })
+}
+function workIn(value: unknown): WorkRule | null {
+  if (value === undefined || value === null) return null
+  const below = BELOW.find((one) => one === own(value, 'below'))
+  return workRuleOf({ ...(below && { below }) })
 }
 
 /**

@@ -84,8 +84,10 @@ for (const [name, places] of GROUPS) {
         }
         // one button for each part of the page that is missing
         for (let left = await again.count(); left > buttons; left--) {
-          await again.first().click()
-          if (!await settled(async () => (await again.count()) < left)) found.push(`${place}: ${one} can be read again, and the button for it brings nothing`)
+          // a part may ask again by itself just now, and its button goes before it is pressed
+          const isGone = async () => (await again.count()) < left
+          await again.first().click({ timeout: 10_000 }).catch(async (error: unknown) => { if (!await isGone()) throw error })
+          if (!await settled(isGone)) found.push(`${place}: ${one} can be read again, and the button for it brings nothing`)
         }
         if (isExtra || await settled(async () => (await textOf(page)) === before)) continue
         const back = await textOf(page)
@@ -109,7 +111,7 @@ function questionOf(request: Request, orgId: string): string | null {
 async function textOf(page: Page): Promise<string> {
   const read = () => page.evaluate(() => {
     const waits = [...document.querySelectorAll('main [data-answer-waits], main [aria-busy="true"]')].some((one) => one.checkVisibility())
-    return waits ? `${Math.random()}` : document.querySelector('main')!.innerText.replace(/\s+/g, ' ').replace(/\b\d+ (?:seconds?|minutes?) ago\b/g, 'just now').trim()
+    return waits ? `${Math.random()}` : document.querySelector('main')!.innerText.replace(/\s+/g, ' ').replace(/\b(?:\d+ (?:seconds?|minutes?) ago|just now|now)\b/g, 'just now').trim()
   })
   return steady(read, 600, { timeout: 30_000, what: 'the page' })
 }

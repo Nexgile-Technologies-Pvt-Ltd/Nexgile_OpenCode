@@ -12,7 +12,7 @@ import { mergeDrafts, withStanding, type Find, type MergeReport } from '../entry
 import { textDigest } from '../entry/canonical.ts'
 import { isMasked, placeOf, tableIndex, tableKey, type ColumnDescription, type DatabaseReader, type KeyAnswer, type Matches, type NotRead, type SearchAnswer, type TableDescription, type TableName } from './describe.ts'
 import { isShortCode, looksPersonal, mayGiveExamples, saysWho } from './personal.ts'
-import { decideLinks, keyLinks, keyPartGuesses, keyQuestions, countedGuess, isDifferentInEach, secondNumberQuestions, sameNumberGuesses, textTableGuesses, guessesFromSearch, togetherGuesses, linkName, linkQuestions, rootGuesses, valueQuestions, type Answered, type DecidedLinks, type LinkGuess, type OpenQuestion, type TableLink } from './links.ts'
+import { decideLinks, keyLinks, keyPartGuesses, keyQuestions, countedGuess, versionGuesses, isDifferentInEach, secondNumberQuestions, sameNumberGuesses, textTableGuesses, guessesFromSearch, togetherGuesses, linkName, linkQuestions, rootGuesses, valueQuestions, type Answered, type DecidedLinks, type LinkGuess, type OpenQuestion, type TableLink } from './links.ts'
 import { NOTHING_THROWN, PROMPT_VERSION, QUESTIONS_PROMPT_VERSION, checkAnswer, jsonIn, modelParts, type DraftModel, type ModelPart, type NumberGuess, type ThrownAway } from './model.ts'
 import { numberFind } from './numbers.ts'
 import { Names } from './names.ts'
@@ -202,7 +202,7 @@ export async function draftFromDatabase(options: DraftOptions): Promise<Database
     decided = { links: [...decided.links, ...byLinks.links], questions: [...decided.questions, ...byLinks.questions, ...doubts], dropped: [...decided.dropped, ...byLinks.dropped] }
   }
   await countAndCompare(togetherGuesses(tables, known()), keyPartGuesses(tables, known()))
-  await countAndCompare(textTableGuesses(tables, known()), sameNumberGuesses(tables, known()))
+  await countAndCompare([...textTableGuesses(tables, known()), ...versionGuesses(tables, known())], sameNumberGuesses(tables, known()))
 
   // Whoever is written into "counted_by" is found in the table of the people, so that column is about them as well
   for (const { from, to } of [...declared.links, ...decided.links]) {

@@ -106,8 +106,8 @@ const named = (path: string) => ({
   params: z.object(Object.fromEntries([...path.matchAll(/\/:(\w+)/g)].map(([, name]) => [name!, z.string()]))),
   anyText: 'a name that cannot be saved is one that nobody has, and is answered in the form of the protocol',
 })
-const http = (line: { id: string; method: 'GET' | 'POST' | 'DELETE'; path: string; summary: string; gives: string; /** It can answer with a line that stays open. */ isLine?: true; handle(ctx: SpokenTo): Promise<Response> }) =>
-  route({ id: line.id, method: line.method, path: `/a2a/:place/:offer${line.path}`, who: { kind: 'anyone', why: WHY }, summary: line.summary, answer: { own: line.gives, type: line.isLine ? ANSWER_TYPES.line : ANSWER_TYPES.one, or: OR }, ...named(`/a2a/:place/:offer${line.path}`), handle: (ctx) => line.handle(ctx) })
+const http = (line: { id: string; method: 'GET' | 'POST' | 'DELETE'; path: string; summary: string; gives: string; /** It can answer with a line that stays open. */ isLine?: true; /** With a file, which has a type of its own. */ isFile?: true; handle(ctx: SpokenTo): Promise<Response> }) =>
+  route({ id: line.id, method: line.method, path: `/a2a/:place/:offer${line.path}`, who: { kind: 'anyone', why: WHY }, summary: line.summary, answer: { own: line.gives, type: line.isFile ? '*/*' : line.isLine ? ANSWER_TYPES.line : ANSWER_TYPES.one, or: OR }, ...named(`/a2a/:place/:offer${line.path}`), handle: (ctx) => line.handle(ctx) })
 
 export const a2aRoutes = [
   route({
@@ -203,7 +203,7 @@ export const a2aRoutes = [
   http({ id: 'a2a.delete_call_back', method: 'DELETE', path: '/tasks/:task/pushNotificationConfigs/:config', summary: 'Takes one away. It hears nothing any more.', gives: '`{}`', handle: (ctx) => overHttp(ctx, 'DeleteTaskPushNotificationConfig', { taskId: ctx.params.task, id: ctx.params.config }) }),
   http({ id: 'a2a.long_card', method: 'GET', path: '/extendedAgentCard', summary: 'The longer card, for whoever may ask the agent: with the fields of its input and of its result as JSON Schema.', gives: 'The card (A2A 1.0), signed.', handle: (ctx) => overHttp(ctx, 'GetExtendedAgentCard', {}) }),
   http({
-    id: 'a2a.file', method: 'GET', path: '/files/:file', summary: 'A file that a task of this caller has brought out. The task names its address.', gives: 'The bytes of the file.',
+    id: 'a2a.file', method: 'GET', path: '/files/:file', summary: 'A file that a task of this caller has brought out. The task names its address.', gives: 'The bytes of the file.', isFile: true,
     handle: async (ctx) => {
       const known: Partial<Known> = {}
       try {

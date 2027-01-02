@@ -192,13 +192,13 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
         </nav>
       </aside>
       {/* Below 768 px the navigation is this list of the pages at the top (WEB-12: still a navigation landmark) */}
-      <nav aria-label={navLabel} className="flex items-center gap-3 border-b border-border bg-navigator px-4 py-3 md:hidden">
+      <nav aria-label={navLabel} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border bg-navigator px-4 py-3 md:hidden">
         <label htmlFor="settings-page-picker" className="text-label-sm font-medium">{t('web.settings.pickerLabel')}</label>
         <select
           id="settings-page-picker"
           value={pages.some(page => page.id === navId) ? navId : ''}
           onChange={event => go(event.target.value)}
-          className="h-10 min-w-0 flex-1 rounded-md border border-[color:var(--border-control)] bg-raised px-2 text-label-sm"
+          className="h-10 min-w-0 flex-1 basis-40 rounded-md border border-[color:var(--border-control)] bg-raised px-2 text-label-sm"
         >
           {!pages.some(page => page.id === navId) && <option value="" disabled>{t('web.settings.pickerChoose')}</option>}
           {groups.map(group => (

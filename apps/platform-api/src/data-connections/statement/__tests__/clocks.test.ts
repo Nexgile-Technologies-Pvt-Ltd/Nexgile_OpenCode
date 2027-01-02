@@ -1,5 +1,5 @@
 /**
- * What the product writes itself passes its own check, also where the source and the company have different clocks. Such a question brings every time since 1995 at which one of the clocks was put
+ * What the product writes itself passes its own check, also where the source and the company have different clocks. Such a question brings every time since 1916 at which one of the clocks was put
  * forward or back, and it was refused as a row of things that hang on each other (found with #2479): a list with a date and a time, and a number for each month.
  */
 import { describe, expect, test } from 'bun:test'
@@ -25,8 +25,11 @@ const ASKED = [
   "select date_trunc('month', opened) as month, date_trunc('month', closed) as until, count(*) as n from ticket group by 1, 2 order by 1, 2",
   'select state, avg(minutes_between(opened, closed)) as minutes, max(changed) as last from ticket group by state',
 ]
-/** Both are put forward and back, and not on the same days: no two clocks differ in more ways. */
-const CLOCKS = [{ from: 'UTC', to: 'Europe/Berlin' }, { from: 'America/New_York', to: 'Europe/Berlin' }, { from: 'Europe/Berlin', to: 'Australia/Sydney' }]
+/** Both are put forward and back, and not on the same days. The clocks of London and Lisbon have the longest histories: a statement has to hold more of them than of any others. */
+const CLOCKS = [
+  { from: 'UTC', to: 'Europe/Berlin' }, { from: 'America/New_York', to: 'Europe/Berlin' }, { from: 'Europe/Berlin', to: 'Australia/Sydney' }, { from: 'America/New_York', to: 'Europe/London' },
+  { from: 'Europe/London', to: 'Europe/Lisbon' },
+]
 
 describe.each([...DATA_SYSTEMS])('%s', (system) => {
   const path = [...(FRONT[system] ? [FRONT[system]] : []), 'sales', 'tickets']

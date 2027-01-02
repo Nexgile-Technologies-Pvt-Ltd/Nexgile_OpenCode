@@ -8,13 +8,15 @@ import { InBrackets } from '@nexgile/ui/in-brackets'
 import { onWeb, pageOfDocument } from '../../chat/source-place.ts'
 import { Translated } from '../../inbox/in-language.tsx'
 import type { Approval } from '../../inbox/words.ts'
-import type { Texts } from '../../i18n/index.ts'
+import type { TextKey, Texts } from '../../i18n/index.ts'
 import { sourceName } from '../../runs/source-name.ts'
 import { useTexts } from '../../state/console.tsx'
 import { useOpened } from '../../state/use-opened.ts'
 import { Icon } from '../../ui/Icon.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
+import { isAboutWork, isWorkWrong } from '../share.ts'
+import { noSourceKey } from '../words.ts'
 import { Pill } from '../../ui/Pill.tsx'
 
 export type Checked = Approval['sentences'][number]
@@ -37,13 +39,31 @@ const SAID = {
   enough: 'sentences.became.enough', said: 'sentences.became.said', again: 'sentences.became.again', asks: 'sentences.became.asks', let_go: 'sentences.became.letGo', taken_out: 'sentences.became.takenOut', stopped: 'sentences.became.stopped',
 } as const satisfies Record<Checked['became'], string>
 
+/** The same, when it is about what the answer says of its own work. */
+const OF_WORK = {
+  enough: null, said: 'sentences.work.said', again: 'sentences.work.again', asks: 'sentences.work.asks', let_go: 'sentences.state.letGo', taken_out: 'sentences.work.takenOut', stopped: 'sentences.work.stopped',
+} as const satisfies Record<Checked['became'], TextKey | null>
+
+/** And when it is the text of an action, such as a mail. */
+const OF_TEXT = {
+  enough: null, said: 'sentences.text.said', again: 'sentences.text.again', asks: 'sentences.text.asks', let_go: 'sentences.text.letGo', taken_out: 'sentences.work.takenOut', stopped: 'sentences.text.stopped',
+} as const satisfies Record<Checked['became'], TextKey | null>
+
 /** Without the signs of its sources that an agent writes, such as `[source 2]`: behind each sentence stands which ones they are. */
 const wordsOf = (text: string): string => visible(text.replace(/ ?\[source \d{1,6}\]/g, ''))
 
 /** What became of the answer, with the share and its limit. */
 function whatBecame({ t, language }: Texts, view: Checked, isOver: boolean): string {
-  if (view.claims === 0) return t('sentences.state.nothing')
+  if (view.claims === 0) return t(view.became === 'taken_out' ? 'sentences.work.takenOut' : 'sentences.state.nothing')
   const percent = (part: number): string => new Intl.NumberFormat(language === 'en' ? 'en-GB' : 'de-DE', { style: 'percent', maximumFractionDigits: 0 }).format(part)
+  if (isAboutWork(view) || isWorkWrong(view)) {
+    const of = view.deeds ?? view
+    const came = (view.action ? OF_TEXT : OF_WORK)[isOver && view.became === 'asks' ? 'enough' : view.became]
+    return [
+      !isAboutWork(view) && t('sentences.work.sourced', { percent: percent(view.percent / 100) }), t('sentences.work.share', { held: of.held, claims: 'said' in of ? of.said : of.claims }), came && t(came),
+      view.without !== null && view.held < view.claims && t('sentences.state.without'),
+    ].filter(Boolean).join(' ')
+  }
   const said = t(isOver && view.became === 'asks' ? 'sentences.became.asked' : SAID[view.became], { percent: percent(view.percent / 100), least: percent(Number(view.least)) })
   return view.without !== null && view.held < view.claims ? `${said} ${t('sentences.state.without')}` : said
 }
@@ -62,11 +82,11 @@ export function SentenceList({ view, isOver = false, nth = 0 }: SentenceListProp
   const id = useId()
   const [open, setOpen] = useOpened<number | null>(`sentence of ${nth}`, null)
   const lines = linesOf(view)
-  const isEnough = view.claims === 0 || view.held / view.claims >= Number(view.least) - 1e-9
+  const isEnough = view.claims === 0 || (view.held / view.claims >= Number(view.least) - 1e-9 && !isWorkWrong(view))
   return (
     <section aria-labelledby={id} className="rounded-lg border bg-paper px-4 py-4">
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h2 id={id} className="text-label-lg font-semibold">{t('sentences.title')}</h2>
+        <h2 id={id} className="text-label-lg font-semibold">{t(view.action ? 'sentences.text.title' : isAboutWork(view) ? 'sentences.work.title' : 'sentences.title')}</h2>
         {view.claims > 0 && <Pill tone={isEnough ? 'good' : 'info'}>{t('sentences.of', { held: view.held, claims: view.claims })}</Pill>}
       </div>
       <div className="space-y-4">
@@ -77,7 +97,7 @@ export function SentenceList({ view, isOver = false, nth = 0 }: SentenceListProp
             <div key={field}>
               {view.texts.length > 1 && field !== '' && <p className="mb-0.5 text-label font-medium break-words">{t('sentences.field', { field: visible(field) })}</p>}
               <div dir="auto" className="leading-7 break-words whitespace-pre-wrap">
-                {own.map(({ number, start, end, is }) => {
+                {own.map(({ number, start, end, is, deed }) => {
                   const before = text.slice(at, start)
                   at = end
                   const isOpen = open === number
@@ -87,7 +107,7 @@ export function SentenceList({ view, isOver = false, nth = 0 }: SentenceListProp
                       <span className={`rounded-sm box-decoration-clone ${LOOK[is]}`}>{wordsOf(text.slice(start, end))}</span>
                       {is !== 'nothing' && (
                         <button type="button" data-sentence={is} aria-expanded={isOpen} aria-controls={isOpen ? `${id}-${number}` : undefined} onClick={() => setOpen(isOpen ? null : number)} className={`${MARK} ${LOOK[is]}`}>
-                          <span className="min-w-0 break-words"><InBrackets>{is === 'held' ? bySource(texts, lines[number]!.by).map(({ name }) => name).join(' · ') : t(is === 'none' ? 'sentences.none' : 'sentences.unknown')}</InBrackets></span>
+                          <span className="min-w-0 break-words"><InBrackets>{is === 'held' ? bySource(texts, lines[number]!.by).map(({ name }) => name).join(' · ') : t(noSourceKey({ is, deed }))}</InBrackets></span>
                           <Icon name="down" className={isOpen ? 'rotate-180' : ''} />
                         </button>
                       )}
@@ -108,15 +128,15 @@ export function SentenceList({ view, isOver = false, nth = 0 }: SentenceListProp
 }
 
 /** What stands in the sources of one sentence, and what they say instead when it has none. */
-function Behind({ id, line: { is, missing, says, by } }: { id: string; line: SentenceLine }) {
+function Behind({ id, line: { is, deed, missing, says, by } }: { id: string; line: SentenceLine }) {
   const texts = useTexts()
   const { t, language } = texts
   const sources = bySource(texts, by)
   return (
-    <div id={id} role="group" aria-label={t(is === 'held' ? 'sentences.passages' : 'sentences.about')} className="mt-2 space-y-3 rounded-lg border border-subtle bg-sunken px-3 py-2 text-label">
-      {missing.length > 0 && <p className="break-words">{t('sentences.missing', { missing: new Intl.ListFormat(language, { type: 'conjunction' }).format(missing.map(visible)) })}</p>}
-      {is !== 'held' && says !== '' && <p className="break-words">{t('sentences.says', { says: visible(says) })}</p>}
-      {sources.length === 0 && missing.length === 0 && says === '' && <p className="text-secondary">{t('sentences.nothingAbout')}</p>}
+    <div id={id} role="group" aria-label={t(deed ? 'sentences.work.about' : is === 'held' ? 'sentences.passages' : 'sentences.about')} className="mt-2 space-y-3 rounded-lg border border-subtle bg-sunken px-3 py-2 text-label">
+      {missing.length > 0 && <p className="break-words">{t(deed ? 'sentences.work.missing' : 'sentences.missing', { missing: new Intl.ListFormat(language, { type: 'conjunction' }).format(missing.map(visible)) })}</p>}
+      {is !== 'held' && says !== '' && <p className="break-words">{t(deed ? 'sentences.work.says' : 'sentences.says', { says: visible(says) })}</p>}
+      {sources.length === 0 && missing.length === 0 && says === '' && <p className="text-secondary">{t(deed ? 'sentences.work.nothingAbout' : 'sentences.nothingAbout')}</p>}
       {sources.map(({ name, passages }, at) => (
         <div key={name}>
           <p id={`${id}-${at}`} className="font-medium break-words">{name}</p>

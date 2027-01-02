@@ -112,7 +112,13 @@ const Tool = Named.extend({
       effect: z.enum(['reversible', 'compensated', 'final']),
       undo: Named.nullable(),
       /** Null: nobody has to say yes. `when`: `always`, or the condition as the package has it. */
-      approval: z.object({ when: z.string(), by: z.string(), people: z.number() }).nullable(),
+      approval: z
+        .object({
+          when: z.string(), by: z.string(), people: z.number(),
+          /** Small ones are added up, and somebody is asked when they are more than `over` together. `same`: what belongs together, as the package has it. */
+          inParts: z.object({ over: z.string(), currency: z.string().nullable(), withinMs: z.number(), same: z.array(z.string()) }).nullable(),
+        })
+        .nullable(),
       limits: z.array(Limit),
       /** Why it has no limit. */
       noLimit: z.string().nullable(),
