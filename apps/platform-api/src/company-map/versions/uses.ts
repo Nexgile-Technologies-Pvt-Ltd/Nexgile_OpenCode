@@ -10,6 +10,7 @@ import { COMPANY_MAP_VERSION_LIMITS as L, type CompanyMapKey, type CompanyMapUse
 import { mayWrite, openSources, type OpenSources, type Viewer } from '../access.ts'
 import { seenEntries } from '../counting.ts'
 import { keyOfName, nameOf } from '../needs.ts'
+import { endsOf, withEnds } from '../ends.ts'
 import { entriesNaming } from '../store.ts'
 import { PLACES, type Place, type UsingPart } from './places.ts'
 import { changedAfter, deleteUses, lastOfCopies, marksAt, restsOn, usesOf, writeCopies, writeUse, type UseRow } from './store.ts'
@@ -112,8 +113,10 @@ export const pathOfEntry = (key: CompanyMapKey): string => `/map/entries?entry=$
 /** The other entries of the map that name one of these, as somebody sees them. */
 async function inTheMap(tx: OrgTx, viewer: Viewer, open: OpenSources, names: readonly string[]): Promise<{ uses: CompanyMapUse[]; hidden: number }> {
   const all = await entriesNaming(tx, viewer, open, names)
-  const uses = all.filter(({ isVisible }) => isVisible).map(({ kind, id, title, names: named }): CompanyMapUse => ({
-    part: 'map', id: nameOf({ kind, id }), title, about: null, path: pathOfEntry({ kind, id }), entries: named.map(keyOfName), version: null, isBehind: false, lastUsedAt: null,
+  const shown = all.filter(({ isVisible }) => isVisible)
+  const ends = await endsOf(tx, viewer, open, shown)
+  const uses = shown.map(({ kind, id, title, names: named }): CompanyMapUse => ({
+    part: 'map', id: nameOf({ kind, id }), title: withEnds(title, ends.get(nameOf({ kind, id }))), about: null, path: pathOfEntry({ kind, id }), entries: named.map(keyOfName), version: null, isBehind: false, lastUsedAt: null,
   }))
   return { uses, hidden: all.length - uses.length }
 }

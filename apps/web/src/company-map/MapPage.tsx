@@ -19,6 +19,7 @@ import { navigateShell } from '../shell/router'
 import { useFillsFromAbove } from '../shell/use-fills-from-above'
 import type { ShellPageProps } from '../shell/routes'
 import { ShellLink } from '../shell/ShellLink'
+import { TitleOfView, titleOfView, useViewTitle } from '../studio/project/title'
 import { type MapFacts, MapFactsOf } from './facts'
 import { HeadPlace } from './in-head'
 import { EXAMPLE, mapPath } from './paths'
@@ -59,6 +60,9 @@ export function MapFrame({ tab, rest, tabs = MAP_TABS, hrefOf, name, mayAsk = fa
   const [facts, setFacts] = useState<MapFacts | null>(null)
   const [head, setHead] = useState<HTMLElement | null>(null)
   const Page = tab.page
+  // the seven of them and every entry had one title, and neither the tabs of the browser nor its history could be told apart
+  const title = [titleOfView(t(tab.label), t('companyMap.title')), ...(name === undefined ? [] : [name])].join(' · ')
+  useViewTitle(title)
   const hasEntries = tabs.some(({ id }) => id === 'entries')
   const nav = useRef<HTMLElement>(null)
   /** Each part of a tab has an answer of its own, and the page fills from the top down. */
@@ -99,7 +103,7 @@ export function MapFrame({ tab, rest, tabs = MAP_TABS, hrefOf, name, mayAsk = fa
         </nav>
       </header>
       <div ref={area} className="min-h-0 min-w-0 flex-1 overflow-auto [@media(max-height:32rem)]:flex-none [@media(max-height:32rem)]:overflow-visible" data-keeps-place="map" data-tour-room="">
-        <Suspense fallback={<div className="p-4 sm:p-6"><LoadingRows label={t('companyMap.loading')} /></div>}><MapFactsOf.Provider value={setFacts}><HeadPlace.Provider value={head}><Page rest={rest} /></HeadPlace.Provider></MapFactsOf.Provider></Suspense>
+        <Suspense fallback={<div className="p-4 sm:p-6"><LoadingRows label={t('companyMap.loading')} /></div>}><MapFactsOf.Provider value={setFacts}><HeadPlace.Provider value={head}><TitleOfView value={title}><Page rest={rest} /></TitleOfView></HeadPlace.Provider></MapFactsOf.Provider></Suspense>
       </div>
     </div>
   )

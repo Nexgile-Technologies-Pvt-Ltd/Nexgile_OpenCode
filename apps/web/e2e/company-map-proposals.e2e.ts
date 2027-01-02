@@ -114,7 +114,7 @@ test('somebody goes through the proposals, and sees what each of them rests on',
     await press(page, en('studio.map.decide.reject'))
     await card.getByRole('textbox').fill('The number of a parcel is no buyer.')
     await card.locator('[data-decide="reject"]').click()
-    await expect(said(page)).toContainText(en('studio.map.done.reject', { title: 'was given to' }))
+    await expect(said(page)).toContainText(en('studio.map.done.reject', { title: 'Parcel was given to Buyer' }))
     await expect(line(page, 'link/given')).toHaveCount(0)
   })
   await test.step('put off, it comes last; approved from its line, the next line is under the hand', async () => {
@@ -125,7 +125,7 @@ test('somebody goes through the proposals, and sees what each of them rests on',
     await expect(proposal(page).locator('[data-evidence-papers]')).toContainText('We count every ticket that came in')
     await line(page, 'link/sent').locator('[data-line-approve]').click()
     await expect(line(page, 'link/sent')).toHaveCount(0)
-    await expect(said(page)).toContainText(en('studio.map.done.approve', { title: 'belongs to' }))
+    await expect(said(page)).toContainText(en('studio.map.done.approve', { title: 'Parcel belongs to Shop order' }))
     // what was open stays open
     await expect(proposal(page, 'number/tickets')).toBeVisible()
     await expect(page.locator('[data-proposal-line] :is([data-line-approve], [data-proposal-open]):focus')).toHaveCount(1)
@@ -433,7 +433,7 @@ test('the proposals hold on a phone, at 200 %, in the dark, and with the keyboar
       await proposal(phone).locator('[data-open="reject"]').tap()
       await proposal(phone).getByRole('textbox').fill('No.')
       await proposal(phone).locator('[data-decide="reject"]').tap()
-      await expect(said(phone)).toContainText(en('studio.map.done.reject', { title: 'was given to' }))
+      await expect(said(phone)).toContainText(en('studio.map.done.reject', { title: 'Parcel was given to Buyer' }))
       await expect(proposal(phone, 'word/guest')).toBeVisible()
     } finally { await touch.close() }
   })

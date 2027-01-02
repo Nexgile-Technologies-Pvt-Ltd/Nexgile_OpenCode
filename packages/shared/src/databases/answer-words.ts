@@ -83,6 +83,11 @@ export function otherOf({ check: { state, value, sources = [] }, unit }: Pick<An
   const values = { value: numberInWords(value, unit, language) }
   return sources.length === 0 ? { key: 'dataAnswer.other', values } : { key: 'dataAnswer.otherIn', values: { ...values, sources: listed(sources, language) } }
 }
+/** The company has approved numbers for this question, and the agent took none of them. */
+export function notTakenInWords({ numbers, why }: NonNullable<AnswerCard['notTaken']>, language: string, t: (key: string, values: Record<string, unknown>) => string): string {
+  const said = t('dataAnswer.notTaken', { count: numbers.length, titles: listed(numbers.map(({ title }) => title), language) })
+  return why === null ? said : `${said} ${t('dataAnswer.notTakenWhy', { why })}`
+}
 /** `W 52` and what stands behind it, or how many points between two percentages. */
 export function changeOf({ change, unit, value }: Pick<AnswerCard, 'change' | 'unit' | 'value'>, language: string): { key: string; values: Record<string, string> } | null {
   if (change === null || value === null) return null

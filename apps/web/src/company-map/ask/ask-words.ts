@@ -4,11 +4,11 @@ import { MAP_ASK_LIMITS, type MapAnswer } from '@nexgile/platform-client'
 import type { AnswerCard } from '@nexgile/shared/databases/answer'
 import { checkOf, lineName, numberInWords } from '@nexgile/shared/databases/answer-words'
 import { restsInWords, sourceInWords, sourcesIn } from '@nexgile/shared/databases/missing'
-import { numberWords as inWords } from '@/components/company-map/asked-words'
+import { numberWords as inWords, warningsOf } from '@/components/company-map/asked-words'
 import { activeLanguage, formatDateTime } from '../../format'
 import { mapPath } from '../paths'
 
-export { cannotWords, exampleLabel, exampleQuestion, reasonWords, stepWords } from '@/components/company-map/asked-words'
+export { cannotWords, exampleLabel, exampleQuestion, reasonWords, saidOf, stepWords } from '@/components/company-map/asked-words'
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 /** Of a question only its id stands in the address: the browser's history and a proxy's log keep addresses. */
@@ -41,7 +41,7 @@ export function answerText({ card, connection }: Pick<MapAnswer, 'card' | 'conne
   if (!card) return ''
   const number = numberWords(card)
   const checked = checkOf(card.check, activeLanguage())
-  const { beside, below } = restsInWords(card, activeLanguage(), (key, values) => t(key, values))
+  const { below } = restsInWords(card, activeLanguage(), (key, values) => t(key, values))
   const said = (all: readonly string[]) => (all.length === 0 ? [] : [all.map(plain).join('\n\n')])
   const rows = card.points === null ? [] : card.points.labels.slice(0, 20).map((label, at) => `- ${plain(lineName(label, (key) => t(key)))}: ${card.points!.series.map(({ name, values }) => [name && `${plain(name)} `, numberInWords(values[at] ?? '', card.unit, activeLanguage())].join('')).join(', ')}`)
   // whoever goes on in the chat reads there too that a source is a copy, and how old it is
@@ -53,7 +53,7 @@ export function answerText({ card, connection }: Pick<MapAnswer, 'card' | 'conne
   ].filter(Boolean)
   return [
     `**${number === null ? plain(card.kind === 'nothing' ? t('dataAnswer.doesNotSay') : card.question) : plain(number)}**${card.period === null ? '' : ` (${plain(card.period)})`}`,
-    ...said(beside),
+    ...said(warningsOf(card, t, activeLanguage())),
     ...(rows.length > 0 ? [rows.join('\n')] : []),
     ...(card.why === null ? [] : [plain(card.why)]),
     facts.join(' · '),

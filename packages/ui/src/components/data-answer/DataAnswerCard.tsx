@@ -19,7 +19,7 @@ import { tableToCsv, tableXlsxBytes, type ExportColumn } from '../markdown/table
 import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDropdownMenuItem } from '../ui/StyledDropdown'
 import { DataAnswerEntryContext } from './actions'
 import { AnswerChart, type AnswerMark } from './AnswerChart'
-import { changeOf, checkOf, countedOnce, isSafe, numberInWords, olderInWords, otherOf, priceInWords, sizeInWords, unitBeside } from './answer-format'
+import { changeOf, checkOf, countedOnce, isSafe, notTakenInWords, numberInWords, olderInWords, otherOf, priceInWords, sizeInWords, unitBeside } from './answer-format'
 import { Missing, WhereFrom } from './WhereFrom'
 
 /** The look of the buttons of the card. The first thing to do is `strong`. */
@@ -123,11 +123,11 @@ export function DataAnswerCard({ card, actions, said, marks, beside: below, hasT
 const inWords = (titles: readonly string[], language: string): string => new Intl.ListFormat(language, { type: 'conjunction' }).format(titles)
 
 /** The company has approved numbers for this question, and the agent took none of them. */
-function NotTaken({ notTaken: { numbers, why } }: { notTaken: NonNullable<AnswerCard['notTaken']> }) {
+function NotTaken({ notTaken }: { notTaken: NonNullable<AnswerCard['notTaken']> }) {
   const { t, i18n } = useTranslation()
   return (
-    <div className="rounded-md bg-info-tint px-3 py-2 text-label wrap-anywhere" data-answer-not-taken={numbers.map(({ id }) => id).join(' ')}>
-      {t('dataAnswer.notTaken', { count: numbers.length, titles: inWords(numbers.map(({ title }) => title), i18n.resolvedLanguage ?? i18n.language) })}{why !== null && ` ${t('dataAnswer.notTakenWhy', { why })}`}
+    <div className="rounded-md bg-info-tint px-3 py-2 text-label wrap-anywhere" data-answer-not-taken={notTaken.numbers.map(({ id }) => id).join(' ')}>
+      {notTakenInWords(notTaken, i18n.resolvedLanguage ?? i18n.language, (key, values) => t(key, values))}
     </div>
   )
 }

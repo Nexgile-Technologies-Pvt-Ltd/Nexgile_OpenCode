@@ -2,13 +2,17 @@
 import { describe, expect, test } from 'bun:test'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { MAP_ASK_LIMITS, type MapAnswer } from '@nexgile/platform-client'
-import { answerText, askedIn, askPath, exampleLabel, exampleQuestion, numberWords, reasonWords, stepWords, wordsIn } from '../ask-words'
+import type { AnswerCard } from '@nexgile/shared/databases/answer'
+import { restsInWords } from '@nexgile/shared/databases/missing'
+import { answerText, askedIn, askPath, exampleLabel, exampleQuestion, numberWords, reasonWords, saidOf, stepWords, wordsIn } from '../ask-words'
 
 setupI18n()
 const { t } = i18n
 const ID = '01a2cee3-7af4-7119-8072-f3c5b44c81db'
 type Card = NonNullable<MapAnswer['card']>
-const card = (over: Partial<Card> = {}): Card => ({
+/** What only a card says that stands in the text of a chat. */
+type OfText = Pick<AnswerCard, 'notOurs'>
+const card = (over: Partial<Card> & OfText = {}): Card => ({
   kind: 'number', question: 'How many?', value: '1110', unit: 'customers', period: null, dataUntil: null, points: null, why: null, statement: 'select 1', tables: ['shop.customers'], askedAt: '2027-01-01T10:00:00.000Z', bytes: 1, usd: null, notes: [],
   check: { state: 'same', value: '1110', statement: 'select 2', how: null, because: null }, look: null, ...over,
 }) as unknown as Card
@@ -47,7 +51,43 @@ describe('the words', () => {
   })
 })
 
+describe('an answer as somebody hears it who does not see it come', () => {
+  const answer = (over: Partial<MapAnswer>): MapAnswer => ({ card: null, no: null, reasons: [], which: null, ...over }) as MapAnswer
+  const heard = (over: Partial<MapAnswer>, language = 'en') => saidOf(answer(over), t, language)
+  test('the number with everything that has to be known with it, as it stands beside it on the card', () => {
+    expect(heard({ card: card() })).toBe('The answer: 1,110 customers.')
+    expect(heard({ card: card({ notOurs: true }) })).toBe(`The answer: 1,110 customers. ${t('dataAnswer.notOurs')}`)
+    expect(heard({ card: card({ check: { ...card().check, state: 'differs', value: '1100' } }) })).toBe('The answer: 1,110 customers. The second way gives 1,100.')
+    expect(heard({ card: card({ check: { ...card().check, state: 'differs', value: null, because: 'The second way has other rows.' } }) })).toBe('The answer: 1,110 customers. The second way has other rows.')
+    expect(heard({ card: card({ notTaken: { numbers: [{ id: 'customers', title: 'Customers' }], why: 'Of this year alone.' } }) })).toBe(`The answer: 1,110 customers. ${t('dataAnswer.notTaken', { count: 1, titles: 'Customers' })} The agent says why: Of this year alone.`)
+    const missing: NonNullable<Card['missing']> = [{ kind: 'lost', of: 'orders', in: 'Shop', partner: 'customers', partnerIn: 'CRM', rows: 10, without: 9, keys: 9, level: 'beside' }]
+    const { beside } = restsInWords({ missing }, 'en', (key, values) => t(key, values))
+    expect(beside.join(' ')).toContain('9')
+    expect(heard({ card: card({ missing }) })).toBe(`The answer: 1,110 customers. ${beside.join(' ')}`)
+  })
+  test('what is less than that waits on the card', () => {
+    const few: NonNullable<Card['missing']> = [{ kind: 'lost', of: 'orders', in: 'Shop', partner: 'customers', partnerIn: 'CRM', rows: 1000, without: 1, keys: 1, level: 'below' }]
+    expect(heard({ card: card({ missing: few, outsideMap: true, ownRows: true }) })).toBe('The answer: 1,110 customers.')
+  })
+  test('rows, and data that does not say it', () => {
+    expect(heard({ card: card({ kind: 'rows', value: null }) })).toBe('The answer is here, with several rows.')
+    expect(heard({ card: card({ kind: 'nothing', value: null, why: 'Nobody writes down why.' }) })).toBe('The data does not say: Nobody writes down why.')
+  })
+  test('a question back is one, with what can be chosen, and no answer that is missing', () => {
+    expect(heard({ which: { question: 'Which turnover do you mean?', options: ['Net turnover', 'Gross turnover'] } })).toBe('Which turnover do you mean? You can choose: Net turnover or Gross turnover.')
+    expect(heard({ which: { question: null, options: ['a', 'b'] } })).toBe('This can mean several things. Which one do you mean? You can choose: a or b.')
+  })
+  test('why there is no answer, in whole sentences; the refusal of a source is an alert of its own', () => {
+    expect(heard({ reasons: [{ why: 'future', of: null }] })).toBe(`${t('companyMap.ask.cannot')} ${reasonWords({ why: 'future', of: null }, t)}`)
+    expect(heard({ no: { why: 'away' } as MapAnswer['no'] })).toBe('')
+  })
+})
+
 describe('an answer as the text of a chat', () => {
+  test('a number that the app cannot answer for, or that passes by an approved one, says so at once', () => {
+    const text = answerText({ card: card({ notOurs: true, notTaken: { numbers: [{ id: 'customers', title: 'Customers' }], why: null } }), connection }, t)
+    expect(text.split('\n\n').slice(1, 3)).toEqual([t('dataAnswer.notOurs'), t('dataAnswer.notTaken', { count: 1, titles: 'Customers' })])
+  })
   test('the number first, then where it is from, whether two ways agreed, and the statement', () => {
     const text = answerText({ card: card({ period: 'in France' }), connection }, t)
     expect(text.split('\n\n')).toEqual(['**1,110 customers** (in France)', expect.stringMatching(/^company, shop\.customers · asked .* · Counted in two ways$/), '```sql\nselect 1\n```'])

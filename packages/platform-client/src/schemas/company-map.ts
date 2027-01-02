@@ -101,8 +101,14 @@ const FromProject = z.strictObject({ project: z.strictObject({ id: Id, title: z.
 export const COMPANY_MAP_KEEPS = ['action', 'money', 'risk', 'against', 'asks', 'unsure', 'more', 'yours'] as const
 export type CompanyMapKeeps = (typeof COMPANY_MAP_KEEPS)[number]
 
+/** What the two ends of a link are called. It is called by its word, such as "belongs to", and only its ends say what it is about: "Order belongs to Customer". */
+export const CompanyMapEnds = z.strictObject({ from: z.string(), to: z.string() })
+export type CompanyMapEnds = z.infer<typeof CompanyMapEnds>
+
 export const CompanyMapItem = CompanyMapKey.extend({
   title: z.string(),
+  /** Of a link, where the caller sees both of its ends. */
+  ends: CompanyMapEnds.optional(),
   /** Of somebody who may neither write nor approve it is always `approved` or `outdated`. */
   state: z.enum(COMPANY_MAP_STATES),
   risk: z.enum(STUDIO_MAP_RISKS),

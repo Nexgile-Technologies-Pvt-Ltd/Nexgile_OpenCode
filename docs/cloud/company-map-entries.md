@@ -14,6 +14,8 @@ Below the field are the filters that most people need, with how many each of the
 
 When somebody has left the organisation or has no account any more, their entries go on as they are. Under **Who is responsible** all of these people are one line, *Somebody who is no longer here*: choose it, and give what it finds to somebody else. Until then whoever approved an entry last hears when its source changes, or else everybody who may approve.
 
+A link stands in every list with what it joins, such as *Contacts belongs to Customers*. When you may not see one of the two ends, the link keeps its own name alone.
+
 What can do the most harm comes first: numbers of money and guesses before the names of tables. Press **To decide** to see only what waits for a decision.
 
 You only find what you may see: what was approved, over the sources that you may ask. Whoever may write or approve sees the drafts too.
