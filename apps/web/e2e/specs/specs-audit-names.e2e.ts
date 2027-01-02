@@ -5,7 +5,7 @@
  *
  * Every kind of thing, and every route that changes something: apps/platform-api/src/specs/__tests__/every-change.integration.ts.
  */
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { expectNoSidewaysScroll } from '../studio/support/studio.ts'
@@ -113,21 +113,22 @@ test('on a telephone each line has the name and the place, in both themes', asyn
   await shot(page, 'desk-dark', LIST)
 })
 
-test('on a small desk a name is read in words, and the day stays on one line', async ({ browser, specsTeam }) => {
+test('on a small desk a name is read in words, the day stays on one line, and "Details" is in view', async ({ browser, specsTeam }) => {
   const s = await specsTeam(browser, [...team.members])
   await work(s)
   const { page } = s.owner
   await page.goto(`/o/${s.orgSlug}/settings/audit`)
+  const line = row(page, 'specs.test_case.deleted')
+  const box = async (what: Locator) => (await what.boundingBox())!
   for (const width of [1024, 1280, 1440]) {
     await page.setViewportSize({ width, height: 800 })
-    const thing = row(page, 'specs.test_case.deleted').locator('td [data-audit-named]').last()
-    await expect(thing).toContainText('TC-1 A card is refused')
-    const cell = (await thing.locator('xpath=ancestor::td[1]').boundingBox())!
-    expect(cell.width, `the column with the names at ${width} px`).toBeGreaterThanOrEqual(170)
-    const when = (await row(page, 'specs.test_case.deleted').locator('time').boundingBox())!
-    expect(when.height, `the day and the time at ${width} px`).toBeLessThan(45)
+    const name = line.locator('[data-audit-named]').locator('visible=true')
+    await expect(name).toHaveText('TC-1 A card is refused')
+    expect((await box(name.locator('xpath=ancestor::td[1]'))).width, `the column with the names at ${width} px`).toBeGreaterThanOrEqual(155)
+    expect((await box(line.locator('time'))).height, `the day and the time at ${width} px`).toBeLessThan(45)
+    const [button, list] = [await box(line.locator('[data-audit-details]')), await box(page.locator(LIST))]
+    expect(button.x + button.width, `"Details" at ${width} px`).toBeLessThanOrEqual(list.x + list.width)
     await expectNoSidewaysScroll(page, `the audit log at ${width} px`)
+    await shot(page, `desk-${width}`, LIST)
   }
-  await page.setViewportSize({ width: 1024, height: 800 })
-  await shot(page, 'desk-small', LIST)
 })

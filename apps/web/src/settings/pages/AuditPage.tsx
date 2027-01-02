@@ -236,7 +236,7 @@ export default function AuditPage() {
         <div className="flex min-w-0 flex-col">
           <span className="[overflow-wrap:anywhere] font-medium" data-audit-actor="">{actorOf(e)}</span>
           <code className="[overflow-wrap:anywhere] font-mono text-caption text-secondary lg:hidden" data-audit-action-narrow="">{e.action}</code>
-          {e.target && (e.names?.[e.target.id] || placeOf(e)) && <span className="mt-1 text-label-sm lg:hidden" data-audit-target-narrow=""><AuditTarget event={e} /></span>}
+          {e.target && (e.names?.[e.target.id] || placeOf(e)) && <span className="mt-1 text-label-sm xl:hidden" data-audit-target-narrow=""><AuditTarget event={e} /></span>}
         </div>
       ),
     },
@@ -249,9 +249,9 @@ export default function AuditPage() {
     {
       key: 'target',
       header: t('web.settings.audit.column.target'),
-      // what it is about is what people look for: of a name they read words, never single letters
-      className: 'text-caption lg:w-[18%] lg:min-w-44',
-      wideOnly: 'lg',
+      // what it is about is what people look for: of a name they read words, never single letters. On a small desk it stands under who did it
+      className: 'text-caption xl:w-[18%] xl:min-w-44',
+      wideOnly: 'xl',
       cell: e => <AuditTarget event={e} />,
     },
     { key: 'outcome', header: t('web.settings.audit.column.outcome'), className: 'max-lg:col-start-2 max-lg:row-start-1 max-lg:justify-self-end', cell: e => <OutcomeBadge hasOverview={isOverviewOn} outcome={e.outcome} /> },
@@ -260,7 +260,7 @@ export default function AuditPage() {
       header: t('web.settings.audit.column.details'),
       // the record as it is stored stands in "Details" too, so it gives way first
       wideOnly: 'xl',
-      className: 'max-w-[18rem] text-caption lg:w-[18%]',
+      className: 'max-w-[18rem] text-caption xl:w-[18%]',
       cell: e => <span className="line-clamp-2 break-all font-mono text-foreground/70" data-audit-summary="">{detailsPreview(e.details)}</span>,
     },
     {
