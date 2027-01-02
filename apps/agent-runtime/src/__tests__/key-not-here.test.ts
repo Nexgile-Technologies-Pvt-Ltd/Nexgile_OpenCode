@@ -39,6 +39,19 @@ describe('the answer names the key and says who can do something', () => {
     }
   })
 
+  test('a database with too much to do is not called away, and neither is one that took too long', () => {
+    for (const objectStore of [undefined, 'the service does not answer']) {
+      const which = objectStore === undefined ? 'database' : 'object store'
+      const said = (['busy', 'too_slow', 'unreachable', 'closed'] as const).map((code) => httpError(new StoreError(code, 'x', { ...(objectStore !== undefined && { objectStore }) })))
+      expect(said.map(({ message }) => message)).toEqual([
+        `The Runtime has too much to do now, or its ${which} does not answer. Try again in a moment.`,
+        `The ${which} of the Runtime took too long for this. Try again in a moment.`,
+        ...Array.from({ length: 2 }, () => `The Runtime cannot reach its ${which} now. Try again in a moment.`),
+      ])
+      expect(said.map(({ code, more }) => [code, more.headers])).toEqual(Array.from({ length: 4 }, () => ['unavailable', { 'retry-after': '5' }]))
+    }
+  })
+
   test('what the object store has lost is no mistake of the program: the answer says what is missing, and that a second try does not help', async () => {
     for (const err of [new StoreError('value_lost', 'The object store has no bytes for the value 12ab of runs/r-1.'), new PrivatePartLost('the object store has no bytes for its personal data')]) {
       const answer = errorResponse(httpError(err), 'r-1')

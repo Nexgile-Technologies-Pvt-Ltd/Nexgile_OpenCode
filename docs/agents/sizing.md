@@ -193,14 +193,29 @@ The memory is what the program has for itself after ten minutes at rest. The sta
 An area is a department, a country or a customer of its own. One Runtime can have hundreds of them. This is what they cost while nobody does anything, each with [every new part](new-parts.md) on and with a signed release of its own, and what people and cases notice of it. The program had one processor, PostgreSQL 16 stood on the same machine:
 
 <!-- areas -->
-| Measured on 2027-01-01 | 1 area | 20 areas | 100 areas | 300 areas |
+| Measured on 1 and 2 January 2027 | 1 area | 20 areas | 100 areas | 300 areas |
 | --- | --- | --- | --- | --- |
-@@
+| A first start, with an empty database | 7.6 s | 7.6 s | 8.7 s | 9.3 s |
+| Each later start | 5.0 s | 5.2 s | 6.6 s | 7.4 s |
+| Questions to the database in an hour in which nobody works | 168,491 | 453,914 | 1,237,342 | 2,149,410 |
+| Of that hour, the database works for | 4 s | 8 s | 19 s | 29 s |
+| Of one processor, the program needs then | 2 % | 4 % | 9 % | 14 % |
+| Connections to the database, at the most | 20 | 21 | 21 | 20 |
+| Memory | 374 MiB | 405 MiB | 432 MiB | 607 MiB |
+| Who somebody with a role in all of them is (`/me`), the middle and 95 of 100 | 2 ms, 4 ms | 5 ms, 8 ms | 10 ms, 28 ms | 11 ms, 89 ms |
+| A page of one area, the middle and 95 of 100 | 3 ms, 5 ms | 3 ms, 4 ms | 4 ms, 12 ms | 5 ms, 11 ms |
+| One case alone, from the request to its end | 3.5 s | 3.4 s | 3.5 s | 3.5 s |
+| One case in each area at the same moment, the middle and the last one | - | 4.8 s, 4.8 s | 9.1 s, 9.6 s | 15.6 s, 28.8 s |
+| Of these, sent away for five seconds because too much came at once | - | 0 | 0 | 149 |
+| Until a second program says a changed setting, the middle and the longest | 0.02 s, 0.08 s | 0.04 s, 0.45 s | 0.09 s, 0.95 s | 0.09 s, 2.76 s |
+| Until it says new rules of the organisation, the middle and the longest | 0.02 s, 0.04 s | 0.05 s, 0.10 s | 0.25 s, 0.35 s | 0.56 s, 0.76 s |
 <!-- end -->
 
 - **What works in the background asks once for all areas** where something waits, and then works there alone (`packages/agent-runtime/src/waiting`). From time to time it looks into each area without that question, with up to 60 areas once a minute and with more of them no more than one in a second, so a mistake in the question leaves nothing undone for ever. Until the end of 2026 each part asked in each area every few seconds: 20 areas made 2.8 million questions in a quiet hour.
 - **What an area asks by itself** is four times a minute where it has an [alert](alerts.md), because each alert is asked of the runs, budgets and approvals of its own area.
 - **A start** takes six areas at a time: it puts what the settings say into the database, and looks at what each area had open.
+- **When a program starts something in every area at the same moment**, all of it asks for the same 20 connections to the database. Nothing is lost: a start that waits for one longer than five seconds is answered with 503 and `Retry-After`, and [our libraries](program-libraries.md) come again by themselves with the same key. With 300 areas on one processor this was every second one. A [larger size](#choose-a-size) makes it shorter.
+- **A changed setting** holds at once on a page of every program, because a page looks it up. What works in the background looks every two seconds.
 - **People** who have a role in more than twelve areas find one [by its name](console.md#what-it-does-by-itself). Studio hears of the first 200 areas of a Runtime ([what it says about it](connect-studio.md)).
 
 ## What takes the time
