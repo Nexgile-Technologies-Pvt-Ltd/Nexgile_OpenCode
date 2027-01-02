@@ -65,6 +65,8 @@ let repositoryId = ''
 export const registry = new JobRegistry()
 export const log = createCapturingLogger({ env: 'test', version: 'test' })
 export const requests: SpecAgentJobRequest[] = []
+/** The names of the statements that the service ran, one after the other. */
+export const statements: string[] = []
 export type Said = string | Partial<SpecAgentJobResult>
 /** What the scripted agent answers. */
 export const scripted: { answer: (request: SpecAgentJobRequest) => Said | Promise<Said> } = { answer: (r) => agent(r) }
@@ -116,7 +118,7 @@ export function useOldSpecsWorld(): void {
     fixtures.repositories = [{ fullName: SHOP, id: 54_000, private: true, defaultBranch: 'main' }]
     fixtures.installations = [{ id: 42, account: 'octo-org', repositorySelection: 'selected', repositories: [SHOP], users: ['octo-owner'] }]
     gh = await startFakeGitHub({ port: 0, fixtures, lazyRepos: true })
-    w = await orgsWorld({ config: { github: githubConfigOf(gh) } })
+    w = await orgsWorld({ config: { github: githubConfigOf(gh) }, observer: { onQuery: (name) => void statements.push(name) } })
     const c = await twoOrgs(w, 'old-specs')
     A = c.orgA.id
     B = c.orgB.id

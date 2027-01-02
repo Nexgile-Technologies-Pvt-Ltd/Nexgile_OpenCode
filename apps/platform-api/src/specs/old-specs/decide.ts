@@ -70,8 +70,11 @@ export async function decideDifferences(tx: OrgTx, env: DecideEnv, ctx: SpecsCon
   const who = { tx, env, ctx, actor, plan }
   if (body.outcome === 'open') {
     const back = seen.filter((d) => d.state !== 'open' || d.decision !== null)
-    await holdAll(tx, plan, back, false)
-    for (const d of back) await takeBack(who, d)
+    let rows = await holdAll(tx, plan, back, false)
+    for (const d of back) {
+      await takeBack(who, d, saidOf(rows, d))
+      rows = rows.filter((r) => !isSameDifference(r, d))
+    }
     if (back.length > 0) await said(tx, ctx, actor, plan, 'taken_back', { differences: back.length })
     await queueWork(tx, plan.id)
     return { decided: ids, others: [] }
@@ -84,15 +87,15 @@ export async function decideDifferences(tx: OrgTx, env: DecideEnv, ctx: SpecsCon
   const changed = left.filter((d) => d.shown.today.changed)
   if (changed.length > 0) throw refusal('rule_changed', 'Some of these rules have other words by now. Continue the comparison, then decide.', changed.map((d) => d.id))
   if (outcome === 'handbook') refuseTwoWords(left)
-  await holdAll(tx, plan, left, outcome === 'expert', 'points' in body ? body.points?.map((p) => p.number) : [])
-  if (outcome === 'expert') await askExpert(who, left, body.personId)
+  const rows = await holdAll(tx, plan, left, outcome === 'expert', 'points' in body ? body.points?.map((p) => p.number) : [])
+  if (outcome === 'expert') await askExpert(who, left, rows, body.personId)
   else {
     const reason = await enforceText(tx, body.reason.trim(), OPEN_POINT_LIMITS.reasonChars)
     const [first] = left
     if (body.points?.length) {
       if (left.length !== 1 || !first) throw new ApiError('conflict', 'Somebody decided this meanwhile; the other points were not decided.', { details: { reason: 'alike_changed', points: body.points.map((p) => p.number) } })
-      await decideWithPoints(who, first, outcome, reason, body.points)
-    } else for (const d of left) await decideOne(who, d, outcome, reason)
+      await decideWithPoints(who, first, rows, outcome, reason, body.points)
+    } else for (const d of left) await decideOne(who, d, rows, outcome, reason)
   }
   if (left.length > 0) {
     await said(tx, ctx, actor, plan, 'decided', { differences: left.length, outcome })
@@ -118,19 +121,19 @@ interface Who {
 }
 
 /** A difference, and with it the open points about the same sentence that the person chose too (open-points/answer-alike.ts). */
-async function decideWithPoints(who: Who, d: Seen, outcome: 'code' | 'handbook', reason: string, points: AnsweredToo): Promise<void> {
+async function decideWithPoints(who: Who, d: Seen, rows: readonly SaidRow[], outcome: 'code' | 'handbook', reason: string, points: AnsweredToo): Promise<void> {
   const { tx, env, actor, plan } = who
   await holdPoints(tx, plan.projectId, [...(d.point ? [d.point.number] : []), ...points.map((p) => p.number)])
   const point = d.point && (await readPoint(tx, plan.projectId, d.point.number))
   const own = point ? await likePoint(tx, { userId: actor.userId }, point) : []
   const like = [...own, ...(await pointsLike(tx, plan.projectId, d.point?.id ?? null, sidesOfDifference(d))).filter((l) => own.every((o) => o.row.id !== l.row.id))]
-  const { text, bugId } = await decideOne(who, d, outcome, reason)
+  const { text, bugId } = await decideOne(who, d, rows, outcome, reason)
   const says = outcome === 'code' ? 'stays' : 'right'
   await answerAlike([tx, env.points, { userId: actor.userId }, actor], plan.projectId, like, points, { says: () => says, text, reason, bugId })
 }
 
-/** Answers what holds from now on, and the bug that says so. */
-async function decideOne(who: Who, d: Seen, outcome: 'code' | 'handbook', reason: string): Promise<{ text: string; bugId: string | null }> {
+/** Answers what holds from now on, and the bug that says so. `rows` are from before the first of them: what is written here asks no expert. */
+async function decideOne(who: Who, d: Seen, rows: readonly SaidRow[], outcome: 'code' | 'handbook', reason: string): Promise<{ text: string; bugId: string | null }> {
   const { tx, env, actor, plan } = who
   const isRight = outcome === 'handbook'
   const old = isRight ? await oldWords(tx, plan, d) : ''
@@ -152,7 +155,7 @@ async function decideOne(who: Who, d: Seen, outcome: 'code' | 'handbook', reason
     }
     if (isRight) bugId = await fileBug(who, d, reason)
   }
-  await endQuestions(who, d, await saidOf(tx, plan, d), 'It was decided meanwhile.')
+  await endQuestions(who, d, saidOf(rows, d), 'It was decided meanwhile.')
   await write(who, d, { outcome, reason, pointId: point?.id ?? null, bugId, expertId: null })
   return { text: isRight ? old : cut(d.shown.today.text ?? '', OPEN_POINT_LIMITS.decisionChars), bugId }
 }
@@ -169,17 +172,18 @@ async function oldWords(tx: OrgTx, plan: PlanRow, d: Seen): Promise<string> {
  * Everything that this can decide, held before the first of it: the pages, of the points, of the questions to experts and of the rules that an
  * expert is asked about, then the points in the order of their numbers, with `others` that are answered too. Whoever writes a page or answers for one of its rules has the page first
  * too (`holdPages`), and whoever decides several points at once takes them in the same order (`holdPoints`). Before all of it comes the lock of
- * those who send rules to people, as in `sendRules`.
+ * those who send rules to people, as in `sendRules`. Gives all that was said before.
  */
-async function holdAll(tx: OrgTx, plan: PlanRow, differences: readonly Seen[], isForExpert: boolean, others: readonly number[] = []): Promise<void> {
+async function holdAll(tx: OrgTx, plan: PlanRow, differences: readonly Seen[], isForExpert: boolean, others: readonly number[] = []): Promise<KeptRow[]> {
   const rows = await decisionsOf(tx, plan)
-  const points = [...others, ...differences.flatMap((d) => [...(d.point ? [d.point.number] : []), ...questionsOf(d, rows.filter((r) => isSameDifference(r, d))).values()])]
+  const points = [...others, ...differences.flatMap((d) => [...(d.point ? [d.point.number] : []), ...questionsOf(d, saidOf(rows, d)).values()])]
   const pages = isForExpert ? differences.flatMap((d) => (d.shown.today.ruleId !== null && d.documentId ? [d.documentId] : [])) : []
   if (pages.length > 0) {
     await lockSending(tx)
     await holdPages(tx, plan.projectId, { points, pages })
   }
   if (points.length > 0) await holdPoints(tx, plan.projectId, points)
+  return rows
 }
 
 /** The open point as it is at this moment, held until this is done. Its page is held already (`holdAll`). */
@@ -246,7 +250,7 @@ async function fileBug({ tx, env, actor, plan }: Who, d: Seen, reason: string): 
   }
 }
 
-async function askExpert(who: Who, differences: readonly Seen[], personId: string): Promise<void> {
+async function askExpert(who: Who, differences: readonly Seen[], before: readonly SaidRow[], personId: string): Promise<void> {
   const { tx, env, actor, plan } = who
   if (differences.length === 0) return
   const project = await projectOf(tx, plan.projectId)
@@ -273,20 +277,26 @@ async function askExpert(who: Who, differences: readonly Seen[], personId: strin
       await write(who, d, { outcome: 'expert', reason: null, pointId: null, bugId: null, expertId: personId, ...(at.getTime() >= from ? { at } : {}) })
     }
   }
-  for (const d of other) await write(who, d, { outcome: 'expert', reason: null, pointId: await questionTo(who, d, personId), bugId: null, expertId: personId })
+  let rows = before
+  for (const d of other) {
+    const point = await questionTo(who, d, saidOf(rows, d), personId)
+    await write(who, d, { outcome: 'expert', reason: null, pointId: point.id, bugId: null, expertId: personId })
+    // a later one of them can be the same difference: one question is enough
+    rows = [{ oldKeys: d.oldKeys, nowKeys: d.nowKeys, nowSide: d.nowSide, outcome: 'expert', expertId: personId, pointId: point.id, pointNumber: point.number }, ...rows]
+  }
 }
 
 /** The open point that waits for the expert: the one of the difference, or a question of its own. */
-async function questionTo({ tx, env, actor, plan }: Who, d: Seen, personId: string): Promise<string> {
+async function questionTo({ tx, env, actor, plan }: Who, d: Seen, rows: readonly SaidRow[], personId: string): Promise<{ id: string; number: number }> {
   const [reader, dueOn] = [{ userId: actor.userId }, dayOf(env.points.now() + EXPERT_DAYS * 86_400_000)]
   // asked of somebody else instead: the same point
-  for (const [id, number] of [...(d.point ? [[d.point.id, d.point.number] as const] : []), ...questionsOf(d, await saidOf(tx, plan, d))]) {
+  for (const [id, number] of [...(d.point ? [[d.point.id, d.point.number] as const] : []), ...questionsOf(d, rows)]) {
     const now = await pointNow(tx, id)
     if (!now || !isWaiting(now.state)) continue
     const to = { ownerId: personId, dueOn, updatedAt: now.updatedAt }
     if (now.state === 'proposed') await decidePoint(tx, env.points, reader, actor, plan.projectId, number, { outcome: 'accepted', ...to })
     else await updatePoint(tx, env.points, reader, actor, plan.projectId, number, to)
-    return id
+    return { id, number }
   }
   const { handbook, today } = d.shown
   const from = handbook?.files[0]
@@ -305,27 +315,30 @@ async function questionTo({ tx, env, actor, plan }: Who, d: Seen, personId: stri
     links: [],
     state: 'open',
   })
-  return point.id
+  return { id: point.id, number: point.number }
 }
 
 interface SaidRow extends Sides {
-  id: string
   outcome: OldSpecOutcome
   expertId: string | null
   pointId: string | null
   pointNumber: number | null
 }
 
-/** All that was said of the plan's project, the newest first. */
-async function decisionsOf(tx: OrgTx, plan: PlanRow): Promise<SaidRow[]> {
-  return tx.named('specs.old_specs.decisions_like')<SaidRow>`
+interface KeptRow extends SaidRow {
+  id: string
+}
+
+/** All that was said of the plan's project, the newest first. Read once for all that a person decides together: a project can have thousands. */
+async function decisionsOf(tx: OrgTx, plan: PlanRow): Promise<KeptRow[]> {
+  return tx.named('specs.old_specs.decisions_like')<KeptRow>`
     select x.id, x.outcome, x.old_keys as "oldKeys", x.now_keys as "nowKeys", x.now_side as "nowSide", x.expert_user_id as "expertId", p.id as "pointId", p.number as "pointNumber"
     from old_spec_decisions x left join open_points p on p.org_id = x.org_id and p.id = x.point_id
     where x.org_id = ${tx.orgId} and x.project_id = ${plan.projectId} order by x.decided_at desc, x.id desc`
 }
 
 /** All that was said of the difference, the newest first: of an expert who was asked before somebody else said something too. */
-const saidOf = async (tx: OrgTx, plan: PlanRow, d: Seen): Promise<SaidRow[]> => (await decisionsOf(tx, plan)).filter((r) => isSameDifference(r, d))
+const saidOf = <R extends SaidRow>(rows: readonly R[], d: Seen): R[] => rows.filter((r) => isSameDifference(r, d))
 
 /** The questions that were made for experts, without the open point of the difference itself. */
 const questionsOf = (d: Seen, rows: readonly SaidRow[]): Map<string, number> =>
@@ -340,7 +353,7 @@ async function endQuestions({ tx, env, actor, plan }: Who, d: Seen, rows: readon
 }
 
 /** The difference waits again: what was said of it goes, an open point that was decided for it is opened, and an expert who did not answer yet is not asked any more. */
-async function takeBack(who: Who, d: Seen): Promise<void> {
+async function takeBack(who: Who, d: Seen, rows: readonly KeptRow[]): Promise<void> {
   const { tx, env, ctx, actor, plan } = who
   const reader = { userId: actor.userId }
   const settled = d.point && isSettledThere(d, d.point) ? d.point : null
@@ -348,7 +361,6 @@ async function takeBack(who: Who, d: Seen): Promise<void> {
   // one that was taken back a moment ago can have opened the point of this one too
   if (settled && now && !isWaiting(now.state)) await decidePoint(tx, env.points, reader, actor, plan.projectId, settled.number, { outcome: 'reopened', reason: 'The decision was taken back.', updatedAt: now.updatedAt })
   // all that were asked, also who was asked before somebody else was, or before a person decided it
-  const rows = await saidOf(tx, plan, d)
   await endQuestions(who, d, rows, 'The question was taken back.')
   // the point of the difference itself waits without the expert, unless somebody else has it by now
   const left = d.point && (await pointNow(tx, d.point.id))

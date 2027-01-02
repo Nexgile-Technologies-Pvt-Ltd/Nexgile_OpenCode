@@ -36,7 +36,7 @@ import { projectResults } from '../../results/service.ts'
 import { forgetOldSpec } from '../store.ts'
 import { OLD_SPECS_WORK_JOB } from '../work.ts'
 import { featureOf, filesSearched, handbook, insurance, isRulesPrompt, pages, reader, refOf, RULES, rulesAsked, rulesReply, SAYS, type RuleName, type SaidName } from './policies.ts'
-import { A, add, answered, app, B, change, deps, evidence, findCopies, folder, off, on, oneRun, org, P, plan, read, requests, run, scene, scripted, settle, start, started, stop, useOldSpecsWorld, w, whole, write, type Scene } from './world.ts'
+import { A, add, answered, app, B, change, deps, evidence, findCopies, folder, off, on, oneRun, org, P, plan, read, requests, run, scene, scripted, settle, start, started, statements, stop, useOldSpecsWorld, w, whole, write, type Scene } from './world.ts'
 
 setDefaultTimeout(180_000)
 useOldSpecsWorld()
@@ -726,6 +726,26 @@ describe('an expert is asked', () => {
     await w.t.admin`update open_points set owner_user_id = ${P.editor.userId} where project_id = ${s.projectId} and kind = 'contradiction'`
     await decided(s, s.id, { outcome: 'open', differences: [letters.id] })
     expect((await passage()).map(([owner]) => owner)).toEqual([P.editor.userId])
+  })
+
+  test('two that are the same difference, asked, decided and taken back together: one question for both', async () => {
+    const s = await compared()
+    const bonus = await about(s, s.id, 'bonus')
+    // an agent quoted one sentence in one file, and the same with the next one in another
+    await w.t.admin`
+      insert into old_spec_findings select (jsonb_populate_record(x, jsonb_build_object('id', ${Bun.randomUUIDv7()}::text, 'same_id', ${Bun.randomUUIDv7()}::text, 'old_keys', x.old_keys || repeat('a', 64)))).*
+      from old_spec_findings x where x.plan_id = ${s.id} and x.same_id = ${bonus.id} order by x.id limit 1`
+    const both = (await differences(s, s.id)).filter((d) => says(d) === SAYS.bonus.text).map((d) => d.id)
+    expect(both).toHaveLength(2)
+    const questions = async () => (await pointRows(s)).filter((r) => r.kind === 'assumption').map((r) => [r.owner, r.state, r.reason])
+    const states = async () => [...(await differences(s, s.id, 'asked')), ...(await differences(s, s.id, 'decided'))].filter((d) => both.includes(d.id)).map((d) => [d.state, d.decision?.outcome])
+    await decided(s, s.id, { outcome: 'expert', differences: both, personId: P.expert.userId })
+    expect([await questions(), await states()]).toEqual([[[P.expert.userId, 'open', null]], [['asked', 'expert'], ['asked', 'expert']]])
+    await decided(s, s.id, { outcome: 'open', differences: both })
+    expect([await questions(), await states(), await decisions(s)]).toEqual([[[P.expert.userId, 'dismissed', 'The question was taken back.']], [], 0])
+    await decided(s, s.id, { outcome: 'expert', differences: both, personId: P.owner.userId })
+    await decided(s, s.id, { outcome: 'code', differences: both, reason: 'Found the letter.' })
+    expect([(await questions()).slice(1), await states()]).toEqual([[[P.owner.userId, 'dismissed', 'It was decided meanwhile.']], [['decided', 'code'], ['decided', 'code']]])
   })
 
   test('only somebody who may answer in this project can be asked', async () => {
@@ -1818,11 +1838,16 @@ describe('many', () => {
     const results = await time(() => inResults(s))
     expect(results).toBeLessThan(2_000)
     const ids = (await differences(s, s.id)).slice(0, 100).map((d) => d.id)
+    // what was said before is read once for all of them
+    const readOnce = () => expect(statements.splice(0).filter((name) => name === 'specs.old_specs.decisions_like')).toHaveLength(1)
+    statements.length = 0
     const from = performance.now()
     await decided(s, s.id, { outcome: 'code', differences: ids, reason: 'All of them.' })
     const said = Math.round(performance.now() - from)
+    readOnce()
     const back = performance.now()
     await decided(s, s.id, { outcome: 'open', differences: ids })
+    readOnce()
     console.log(`2,000 rules: a page of differences ${list} ms, a search ${looked} ms, the plan ${whole} ms, the results ${results} ms, 100 decided ${said} ms, taken back ${Math.round(performance.now() - back)} ms`)
     expect(list).toBeLessThan(1_000)
     expect(looked).toBeLessThan(1_500)
