@@ -1,6 +1,7 @@
 /** The list of what chats did on this computer (CLI-7): what its person sees of it, and what is left of it after the app was ended. */
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { appendFileSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import type { FileHandle } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { CallList, type Noted } from '../calls'
@@ -29,6 +30,27 @@ test('1,000 calls: the state holds the newest, the whole list has all, also afte
   await again.note(read(1_001))
   await again.close()
   expect(readFileSync(join(folder, 'in', 'calls.jsonl'), 'utf8').trim().split('\n')).toHaveLength(1_001)
+})
+
+test('a full disk took half a line: the next one is read at the next start', async () => {
+  const path = join(folder, 'calls.jsonl')
+  const list = new CallList(path, () => now)
+  await list.load()
+  await list.note(read(1))
+  const file = Reflect.get(list, 'file') as FileHandle
+  const write = file.appendFile.bind(file)
+  file.appendFile = async (text) => {
+    await write(String(text).slice(0, 20))
+    file.appendFile = write
+    throw Object.assign(new Error('ENOSPC'), { code: 'ENOSPC' })
+  }
+  await expect(list.note(read(2, { kind: 'write' }))).rejects.toThrow('ENOSPC')
+  for (const n of [3, 4]) await list.note(read(n, { kind: 'write' }))
+  await list.close()
+  const again = new CallList(path, () => now)
+  await again.load()
+  expect(again.shown(Infinity).map(({ id }) => id)).toEqual(['call-4', 'call-3', 'call-1'])
+  await again.close()
 })
 
 test('the oldest go: after 5,000 entries, and after thirty days', async () => {

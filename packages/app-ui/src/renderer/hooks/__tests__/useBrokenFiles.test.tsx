@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test'
 import type { TFunction } from 'i18next'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { BrokenFilesText, watchBrokenFiles, type BrokenFileNotice } from '../useBrokenFiles'
+import { BrokenFilesText, calledInNotice, watchBrokenFiles, type BrokenFileNotice } from '../useBrokenFiles'
 
 const file = (name: string, isReplaced = false): BrokenFileNotice => ({ name, path: `/home/ada/.nexgile-opencode/${name}`, isReplaced })
 const settled = () => new Promise(resolve => setTimeout(resolve, 5))
@@ -52,4 +52,12 @@ test('the notice names three files and says what becomes of them', () => {
   expect(text([file('a.json', true)])).toBe('a.json||toast.brokenFiles.replaced|')
   expect(text([file('a.json', true), file('b.json')])).toBe('a.json|b.json||toast.brokenFiles.still|')
   expect(text(['a', 'b', 'c', 'd', 'e'].map(name => file(name)))).toBe('a|b|c|toast.brokenFiles.more 2||toast.brokenFiles.still|')
+})
+
+test('a chat is called by its name, when this person sees it', () => {
+  const t = ((key: string, { name }: { name?: string } = {}) => `${key} ${name}`) as unknown as TFunction
+  const nameOf = (chat: string) => (chat === '270102-mild-fern' ? 'The offer' : undefined)
+  const called = (name: string) => calledInNotice(name, t, nameOf)
+  expect(called('sessions/270102-mild-fern/session.jsonl')).toBe('toast.brokenFiles.chat The offer')
+  for (const other of ['sessions/270102-other/session.jsonl', 'sessions/270102-mild-fern/look-back.json', 'x/sessions/270102-mild-fern/session.jsonl']) expect(called(other)).toBe(other)
 })

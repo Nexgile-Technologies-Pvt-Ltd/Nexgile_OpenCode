@@ -76465,6 +76465,7 @@
   "toast.attachmentUnreadableDescription": "It may have been moved, renamed or deleted since you chose it, or it is a folder. Choose it again.",
   "toast.attachmentsTooLarge": "Attachments are too large to send together",
   "toast.attachmentsTooLargeDescription": "They add up to {{size}}; one message can carry up to {{limit}}. Remove some, or send them in separate messages.",
+  "toast.brokenFiles.chat": "A part of the chat “{{name}}”",
   "toast.brokenFiles.more_one": "and {{count}} more",
   "toast.brokenFiles.more_other": "and {{count}} more",
   "toast.brokenFiles.replaced": "Something new was saved there. What was in there before is kept beside it, with “broken” and the time in its name.",

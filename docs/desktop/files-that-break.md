@@ -19,6 +19,10 @@ folder. The app goes on without what was in the file:
 | A project, source, page or creation | It is missing in its list; the others are there |
 | `automations.json` | The scheduled tasks do not run, and the Automations screen says why |
 | A chat whose first line broke | Its first line is written again from its messages. Messages that are whole stay |
+| A chat with a message that broke | All its other messages are there. The notice names the chat, and its next message keeps the file as it was |
+| `hooks.json` of the app | No hook of yours runs, also none that stops an agent. The page of the hooks says where the mistake is |
+| The threads or the goal of a workstream, the look back | Its page says that they cannot be read, and nothing is changed in them until they are repaired |
+| A version of a page | It is missing in the list of versions; the page and its other versions are there |
 
 ## Nothing is deleted
 
@@ -33,5 +37,6 @@ message, and works when you try it again.
 - Read a file that the app keeps with `readOwnJson` (`packages/shared/src/utils/files.ts`), and call `noteBrokenFile` when it is JSON but not what you need. Never let
   "cannot be read" and "is not there" be the same: the first save after that replaces what the person had.
 - Write with `saveFileSync` or `atomicWriteFileSync`. They wait until the disk has the new file before it takes the name of the old one, and keep a broken one.
+- Add lines to a file of lines with `appendLinesSync` (`packages/shared/src/utils/append-lines.ts`). A full disk takes half a line, and the next one must not stand behind it.
 - What a rule forbids is asked when the rule cannot be read. It is never open.
 - `packages/shared/src/config/__tests__/broken-own-files.isolated.ts` breaks each file in seven ways. A new file of the app gets a line there.

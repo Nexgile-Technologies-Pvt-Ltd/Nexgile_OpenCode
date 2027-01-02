@@ -22107,6 +22107,7 @@
   "toast.attachmentUnreadableDescription": "Puede que se haya movido, renombrado o eliminado desde que lo elegiste, o que sea una carpeta. Vuelve a elegirlo.",
   "toast.attachmentsTooLarge": "Los adjuntos son demasiado grandes para enviarlos juntos",
   "toast.attachmentsTooLargeDescription": "Suman {{size}}; un mensaje puede llevar hasta {{limit}}. Quita algunos o envíalos en mensajes separados.",
+  "toast.brokenFiles.chat": "Una parte del chat «{{name}}»",
   "toast.brokenFiles.more_many": "y {{count}} más",
   "toast.brokenFiles.more_one": "y {{count}} más",
   "toast.brokenFiles.more_other": "y {{count}} más",

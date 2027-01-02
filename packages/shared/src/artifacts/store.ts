@@ -382,12 +382,15 @@ export async function listArtifactConfigs(workspaceRootPath: string): Promise<Ar
 }
 
 async function readVersionMeta(workspaceRootPath: string, id: string, n: number): Promise<ArtifactVersion | null> {
+  const { meta } = artifactPaths(workspaceRootPath, id).version(n);
   try {
-    const value = (await readJson(artifactPaths(workspaceRootPath, id).version(n).meta)) as ArtifactVersion;
-    return value && value.n === n ? value : null;
-  } catch {
-    return null;
+    const value = (await readJson(meta)) as ArtifactVersion | null;
+    if (value?.n === n) return value;
+    noteBrokenFile(meta);
+  } catch (error) {
+    if (error instanceof SyntaxError) noteBrokenFile(meta);
   }
+  return null;
 }
 
 /** The versions of artifact `id` that are still kept, oldest first. Pruned versions are not listed. */

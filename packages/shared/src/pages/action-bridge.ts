@@ -28,7 +28,7 @@
  * with caller-supplied objects redacted by key name.
  */
 
-import { appendFile, mkdir } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type {
@@ -42,6 +42,7 @@ import type {
   PageRenderLease,
 } from '@nexgile/core';
 import { CONFIG_DIR } from '../config/paths.ts';
+import { appendLinesSync } from '../utils/append-lines.ts';
 import { createLogger } from '../utils/debug.ts';
 import { redactSensitiveValues } from '../utils/redaction.ts';
 import { evaluateApiEndpointPolicy, evaluateMcpToolPolicy, type SourceActionPolicyDecision } from '../agent/source-policy.ts';
@@ -638,11 +639,7 @@ export class PageActionBroker {
   private async appendAudit(payload: Record<string, unknown>): Promise<void> {
     try {
       await mkdir(dirname(this.auditLogPath), { recursive: true });
-      await appendFile(
-        this.auditLogPath,
-        `${JSON.stringify({ timestamp: new Date().toISOString(), ...payload })}\n`,
-        'utf8',
-      );
+      appendLinesSync(this.auditLogPath, `${JSON.stringify({ timestamp: new Date().toISOString(), ...payload })}\n`);
     } catch (error) {
       log.warn(`[PageActionBroker] Failed to write audit log: ${error}`);
     }

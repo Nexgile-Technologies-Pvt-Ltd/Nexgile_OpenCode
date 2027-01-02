@@ -24933,6 +24933,7 @@
   "toast.attachmentUnreadableDescription": "Die Datei wurde möglicherweise verschoben, umbenannt oder gelöscht, seit du sie ausgewählt hast, oder es ist ein Ordner. Wähle sie erneut aus.",
   "toast.attachmentsTooLarge": "Die Anhänge sind zusammen zu groß zum Senden",
   "toast.attachmentsTooLargeDescription": "Sie ergeben zusammen {{size}}; eine Nachricht kann bis zu {{limit}} tragen. Entferne einige oder sende sie in getrennten Nachrichten.",
+  "toast.brokenFiles.chat": "Ein Teil des Chats „{{name}}“",
   "toast.brokenFiles.more_one": "und {{count}} weiterer",
   "toast.brokenFiles.more_other": "und {{count}} weitere",
   "toast.brokenFiles.replaced": "Dort wurde etwas Neues gespeichert. Der bisherige Inhalt liegt daneben, mit „broken“ und der Uhrzeit im Namen.",

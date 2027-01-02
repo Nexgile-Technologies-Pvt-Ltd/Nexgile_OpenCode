@@ -20269,6 +20269,7 @@
   "toast.attachmentUnreadableDescription": "選択後に移動、名前の変更、削除されたか、フォルダーの可能性があります。もう一度選択してください。",
   "toast.attachmentsTooLarge": "添付ファイルが大きすぎるためまとめて送信できません",
   "toast.attachmentsTooLargeDescription": "合計は {{size}} です。1 件のメッセージで送信できるのは {{limit}} までです。一部を削除するか、別々のメッセージで送信してください。",
+  "toast.brokenFiles.chat": "チャット「{{name}}」の一部",
   "toast.brokenFiles.more_other": "ほか {{count}} 件",
   "toast.brokenFiles.replaced": "新しい内容が保存されました。以前の内容は、名前に「broken」と時刻を付けて隣に残しています。",
   "toast.brokenFiles.still": "アプリはその内容なしで動作を続けます。何も削除されません。新しい内容が保存される前に、ファイルは元のまま隣に残されます。",

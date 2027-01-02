@@ -28,6 +28,8 @@ const changes = (kind: Noted['kind']) => kind === 'write' || kind === 'run'
 export class CallList {
   private readonly calls = new Map<string, Noted>()
   private file: FileHandle | null = null
+  /** A full disk took the first part of a line: the next one begins on a line of its own, else both could not be read. */
+  private isTorn = false
   private writing: Promise<void> = Promise.resolve()
 
   constructor(private readonly path: string, private readonly now: () => number = Date.now) {}
@@ -65,7 +67,10 @@ export class CallList {
     const { file } = this
     if (!file) return
     this.writing = this.writing.then(async () => {
-      await file.appendFile(`${JSON.stringify(kept)}\n`)
+      const line = `${this.isTorn ? '\n' : ''}${JSON.stringify(kept)}\n`
+      this.isTorn = true
+      await file.appendFile(line)
+      this.isTorn = false
       if (changes(call.kind)) await file.datasync()
     })
     const mine = this.writing

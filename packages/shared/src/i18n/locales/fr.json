@@ -25877,6 +25877,7 @@
   "toast.attachmentsTooLarge": "Les pièces jointes sont trop volumineuses pour être envoyées ensemble",
   "toast.attachmentsTooLargeDescription": "Elles totalisent {{size}} ; un message peut en contenir jusqu’à {{limit}}. Retirez-en ou envoyez-les dans des messages séparés.",
   "toast.brokenFiles.more_many": "et {{count}} de plus",
+  "toast.brokenFiles.chat": "Une partie du chat « {{name}} »",
   "toast.brokenFiles.more_one": "et {{count}} de plus",
   "toast.brokenFiles.more_other": "et {{count}} de plus",
   "toast.brokenFiles.replaced": "Quelque chose de nouveau y a été enregistré. Ce qui s’y trouvait avant est conservé à côté, avec « broken » et l’heure dans son nom.",

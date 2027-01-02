@@ -43,6 +43,17 @@ export function noteBrokenFile(file: string): void {
   if (look && known?.look !== look) broken.set(file, { file, since: Date.now(), look });
 }
 
+/** `file` was not what it should be, nothing has changed it since, and no copy was kept yet. */
+export function isNotedBroken(file: string): boolean {
+  const known = broken.get(file);
+  return known !== undefined && !known.copy && known.look === lookOf(file);
+}
+
+/** What could be read of `file` was written again in its place, and it stands as it was at `copy`. */
+export function noteReplacedFile(file: string, copy: string): void {
+  broken.set(file, { file, since: Date.now(), look: '', copy });
+}
+
 /** `file` was read, and is as it should be. */
 export function noteWholeFile(file: string): void {
   unread.delete(file);
@@ -94,11 +105,10 @@ function isOwnAndBroken(file: string): boolean {
 export function keepBrokenFile(file: string): void {
   if (unread.has(file)) throw new Error(`${basename(file)} could not be read a moment ago. Nothing was written, so that what it holds stays. Try it again.`);
   if (!broken.has(file) && isOwnAndBroken(file)) noteBrokenFile(file);
-  const known = broken.get(file);
-  if (!known || known.copy || known.look !== lookOf(file)) return;
+  if (!isNotedBroken(file)) return;
   const copy = brokenName(file);
   copyFileSync(file, copy);
-  known.copy = copy;
+  broken.get(file)!.copy = copy;
 }
 
 /**

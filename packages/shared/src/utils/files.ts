@@ -61,6 +61,25 @@ export function readOwnJson<T extends object>(filePath: string, lists: readonly 
   }
 }
 
+/**
+ * The entries of a list in `filePath`, a file that the app keeps, which are objects with a text in each of `texts`, and the same for the lists `below` them. One
+ * entry of another kind took the whole list away, or stopped the page that shows it (#2305). Now it is left out alone, and the file is noted as a broken one.
+ */
+export function wholeEntries<T extends object>(filePath: string, list: readonly unknown[], texts: readonly (keyof T & string)[], below?: keyof T & string): T[] {
+  let isAnyOdd = false;
+  const wholeOf = (entries: readonly unknown[]): T[] => entries.flatMap(entry => {
+    const one = entry as T | null;
+    if (!one || typeof one !== 'object' || !texts.every(text => typeof one[text] === 'string' && one[text] !== '')) { isAnyOdd = true; return []; }
+    const inner: unknown = below && one[below];
+    if (inner === undefined) return [one];
+    if (!Array.isArray(inner)) isAnyOdd = true;
+    return [{ ...one, [below!]: wholeOf(Array.isArray(inner) ? inner : []) }];
+  });
+  const whole = wholeOf(list);
+  if (isAnyOdd) noteBrokenFile(filePath);
+  return whole;
+}
+
 /** Writes a new file and waits until the disk has it, before it takes the place of another one: see `on-disk.ts`. */
 function writeThrough(path: string, data: string | Uint8Array, flag: string, mode?: number): void {
   const fd = openSync(path, flag, mode);

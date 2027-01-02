@@ -12,8 +12,9 @@
  * prevents concurrent file corruption.
  */
 
-import { appendFile, readFile } from 'fs/promises';
+import { readFile } from 'fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
+import { appendLinesSync } from '../utils/append-lines.ts';
 import { saveFileSync } from '../utils/files.ts';
 import { join } from 'path';
 import { workspaceFolderName } from '../utils/workspace-slug.ts';
@@ -67,7 +68,7 @@ export async function appendAutomationHistoryEntry(
   logAutomationHistoryEntry(entry, workspaceFolderName(workspaceRootPath));
 
   await withMutex(workspaceRootPath, async () => {
-    await appendFile(historyPath, JSON.stringify(entry) + '\n', 'utf-8');
+    appendLinesSync(historyPath, JSON.stringify(entry) + '\n');
 
     const count = (appendCounters.get(workspaceRootPath) ?? 0) + 1;
     appendCounters.set(workspaceRootPath, count);

@@ -127,6 +127,44 @@ describe.each(KEPT.map(kept => [kept.file, kept] as const))('%s', (name, { read,
   });
 });
 
+describe('one wrong entry in a list', () => {
+  const lists: [string, string, () => unknown[]][] = [
+    ['workspaces/first/labels/config.json', 'labels', () => listLabels(root)],
+    ['workspaces/first/statuses/config.json', 'statuses', () => listStatuses(root)],
+    ['workspaces/first/views.json', 'views', () => listViews(root)],
+  ];
+  test.each(lists)('%s: the others stay, and the file is kept before the next change', (name, list, read) => {
+    const file = join(home, name);
+    const before = read();
+    const config = JSON.parse(readFileSync(file, 'utf-8')) as Record<string, unknown[]>;
+    for (const odd of [null, 5, 'x', [], {}, { id: 'no-name' }, { ...(config[list]![0] as object), id: 7 }]) {
+      const text = JSON.stringify({ ...config, [list]: [odd, ...config[list]!] });
+      writeFileSync(file, text);
+      expect(read()).toEqual(before);
+      expect(brokenFiles().map(one => one.file)).toEqual([file]);
+      KEPT.find(one => one.file === name)!.save();
+      expect(copiesOf(file)).toEqual([text]);
+      rmSync(home, { recursive: true, force: true });
+      cpSync(seed, home, { recursive: true });
+      forgetBrokenFiles();
+    }
+  });
+
+  test('also among the labels below a label', () => {
+    const file = join(home, 'workspaces/first/labels/config.json');
+    const config = JSON.parse(readFileSync(file, 'utf-8')) as { labels: { id: string; children?: unknown[] }[] };
+    const names = () => listLabels(root).map(({ id, children }) => [id, children?.map(child => child.id)]);
+    const before = names();
+    for (const label of config.labels) if (label.children) label.children = [null, ...label.children, { id: 'x' }];
+    writeFileSync(file, JSON.stringify(config));
+    expect(names()).toEqual(before);
+    expect(brokenFiles()).toHaveLength(1);
+    config.labels[0]!.children = 'x' as never;
+    writeFileSync(file, JSON.stringify(config));
+    expect(names()).toEqual([[before[0]![0], []], ...before.slice(1)]);
+  });
+});
+
 describe('config.json of the app', () => {
   const file = join(home, 'config.json');
 

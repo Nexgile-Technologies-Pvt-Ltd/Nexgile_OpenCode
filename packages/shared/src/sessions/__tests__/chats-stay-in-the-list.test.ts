@@ -1,11 +1,13 @@
 /** A chat that is in no list is lost for its person, although all of it is on the disk (#2305). Each of these left one out, or its last messages. */
 import { afterEach, describe, expect, it } from 'bun:test';
 import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { resolveSessionWorkingDirectory } from '../../../../session-tools-core/src/source-helpers.ts';
 import { listSessions, listSessionsAsync, loadSession, saveSession } from '../storage.ts';
-import { readSessionHeader, readSessionHeaderAsync } from '../jsonl.ts';
+import { readSessionHeader, readSessionHeaderAsync, writeSessionJsonl } from '../jsonl.ts';
+import { sessionPersistenceQueue } from '../persistence-queue.ts';
+import { brokenFiles } from '../../utils/broken-files.ts';
 import type { StoredSession } from '../types.ts';
 
 const folders: string[] = [];
@@ -65,8 +67,11 @@ it('a list that is read while a chat is saved takes nothing away from that chat'
   }
 });
 
+const kept = (root: string) => readdirSync(join(root, 'sessions', 'chat')).filter(name => name.startsWith('session.jsonl.broken-'));
+/** What the person is told of it, with the copy's name. */
+const told = (root: string) => brokenFiles().filter(({ file }) => file === fileOf(root, 'chat')).map(({ copy }) => copy && basename(copy));
+
 describe('a chat whose first line is broken', () => {
-  const kept = (root: string) => readdirSync(join(root, 'sessions', 'chat')).filter(name => name.startsWith('session.jsonl.broken-'));
   const cases: [string, (header: string) => string, { name?: string; mode?: string; messages?: number }][] = [
     ['is cut off in the middle of its name', header => header.slice(0, header.indexOf('for the')), {}],
     ['is cut off after its name', header => header.slice(0, header.indexOf('"labels"') - 1), { name: 'The offer for the school', mode: 'safe' }],
@@ -92,6 +97,7 @@ describe('a chat whose first line is broken', () => {
       expect(loadSession(root, 'chat')?.messages.map(m => m.content).slice(-4)).toEqual(['Text 0', 'Text 1', 'Text 2', 'Text 3']);
       expect(kept(root)).toHaveLength(1);
       expect(readFileSync(join(root, 'sessions', 'chat', kept(root)[0]!), 'utf-8')).toBe(before);
+      expect(told(root)).toEqual(kept(root));
       // It is whole now: the next start changes nothing
       const now = readFileSync(fileOf(root, 'chat'), 'utf-8');
       expect(await way(root)).toHaveLength(2);
@@ -112,8 +118,32 @@ describe('a chat whose first line is broken', () => {
   });
 });
 
-it('a line between the messages that is no message leaves the others to be read', () => {
-  const root = newRoot();
-  write(root, 'chat', [headerOf(root, 'chat'), said(0), 'null', '5', '{}', '[]', '"x"', '{"id":"m', '\0\0\0', said(1)]);
-  expect(loadSession(root, 'chat')?.messages.map(m => m.content)).toEqual(['Text 0', 'Text 1']);
+describe('a line between the messages that is no message', () => {
+  const ways = { 'the chat\'s next message': (chat: StoredSession) => saveSession(chat), 'another program': async (chat: StoredSession) => writeSessionJsonl(fileOf(chat.workspaceRootPath, 'chat'), chat) };
+
+  it.each(Object.entries(ways))('leaves the others to be read, and the file stays as it was when %s is saved', async (_, save) => {
+    const root = newRoot();
+    write(root, 'whole', [headerOf(root, 'whole'), said(0)]);
+    write(root, 'chat', [headerOf(root, 'chat'), said(0), 'null', '5', '{}', '[]', '"x"', '{"id":"m', '\0\0\0', said(1)]);
+    const chat = loadSession(root, 'chat')!;
+    expect(chat.messages.map(m => m.content)).toEqual(['Text 0', 'Text 1']);
+    expect(told(root)).toEqual([undefined]);
+
+    // A new mark writes the first line only: the others go along as they are, so nothing is kept twice, however often that happens
+    for (const isFlagged of [true, false, true]) {
+      await sessionPersistenceQueue.patchHeader(root, 'chat', () => ({ isFlagged }));
+      expect([kept(root), told(root), readSessionHeader(fileOf(root, 'chat'))?.isFlagged]).toEqual([[], [undefined], isFlagged]);
+      loadSession(root, 'chat');
+    }
+    const before = readFileSync(fileOf(root, 'chat'), 'utf-8');
+    expect(before).toContain('\0\0\0');
+
+    await save({ ...loadSession(root, 'chat')!, messages: [...chat.messages, said(2) as never] });
+    await save({ ...loadSession(root, 'chat')!, messages: [...chat.messages, said(2) as never, said(3) as never] });
+    expect(kept(root)).toHaveLength(1);
+    expect(readFileSync(join(root, 'sessions', 'chat', kept(root)[0]!), 'utf-8')).toBe(before);
+    expect(loadSession(root, 'chat')?.messages).toHaveLength(4);
+    expect(told(root)).toEqual(kept(root));
+    expect(brokenFiles().some(({ file }) => file === fileOf(root, 'whole'))).toBe(false);
+  });
 });
