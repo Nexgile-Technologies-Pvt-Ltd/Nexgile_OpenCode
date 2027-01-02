@@ -10,7 +10,7 @@
  */
 
 import type { Lists } from '@nexgile/agent-spec/schema'
-import { type ActionGateway, type ActionRequest, type ActionResult, approvalSignal, busyPauseMs, callersOf, DAY_USED_UP, IN_USE, morningSignal, waitsUntilThen, isBusy, isWaitedFor, longestBusyMs, type DurableContext, type Json, type JsonObject, NOBODY_ANSWERED, NotNow, notNowPauseMs, type PapersLeft, questionSignal, type SourceDocument, type Stop, type StopQuestion, type Stops, workerSignal, type Refusal } from '../contracts/index.ts'
+import { type ActionGateway, type ActionRequest, type ActionResult, againSignal, approvalSignal, busyPauseMs, callersOf, DAY_USED_UP, IN_USE, morningSignal, waitsUntilThen, isBusy, isWaitedFor, longestBusyMs, type DurableContext, type Json, type JsonObject, NOBODY_ANSWERED, NotNow, notNowPauseMs, type PapersLeft, questionSignal, type SourceDocument, type Stop, type StopQuestion, type Stops, workerSignal, type Refusal } from '../contracts/index.ts'
 import { untilContinued } from '../stops/index.ts'
 import type { AnswerFile } from './calculate-step.ts'
 import { markAsData, MAX_TOOL_TEXT, shorten } from './data-text.ts'
@@ -56,8 +56,8 @@ type SavedAct =
   | { kind: 'stopped'; stopId: string; at?: Held; ms: number }
   /** What the gateway needs for its checks is away. The model hears nothing of it: without what it wanted to read, it would decide with less. */
   | { kind: 'away'; ms: number }
-  /** The same for a system that takes no more calls for now, or that does not answer. */
-  | { kind: 'later'; ms: number; code?: string }
+  /** The same for a system that takes no more calls for now, or that does not answer. `isNamed`: its wait has a name, for the page of the run. A run of an older version has slept here, and does so again. */
+  | { kind: 'later'; ms: number; code?: string; isNamed?: true }
   /** It may go out at `until`, and at no time before. */
   | { kind: 'morning'; until: string; ms: number }
 
@@ -125,7 +125,9 @@ export async function callTool(input: ToolStepInput): Promise<ToolOutcome> {
         if (saved.kind === 'later') laterMs += pauseMs
         else awayMs += pauseMs
         const next = new Date(ctx.now().getTime() + pauseMs)
-        await ctx.sleepUntil(until !== null && until < next ? until : next)
+        const then = until !== null && until < next ? until : next
+        if (saved.kind === 'later' && saved.isNamed && saved.code !== undefined) await ctx.waitFor(againSignal(saved.code, key), { until: then })
+        else await ctx.sleepUntil(then)
       }
       if (until !== null && ctx.now() >= until) return { kind: 'told', text: `The time of the run was over while ${isStopped ? 'a person had stopped it' : saved.kind === 'morning' ? 'it waited for an hour at which it may go out' : saved.kind === 'later' ? 'the system could not be asked' : 'a check could not be made'}. Nothing happened.`, isError: true, receipt: null, ms }
       saved = await act(input, asked, `${roundKey}/after-${isStopped ? 'stop' : saved.kind === 'morning' ? 'night' : 'away'}-${wait}`, saved.kind === 'stopped' ? (saved.at ?? {}) : null, laterMs, hasBegun)
@@ -197,7 +199,7 @@ async function act({ ctx, gateway, stops, workflowId, keepsDocuments = false, ke
       if (attempt > 1 && request.tool.kind === 'action' && result.kind === 'refused' && result.code === 'unavailable') throw new (result.isAway ? NotNow : Error)(`[${result.code}] ${result.message}`)
       if (result.kind === 'refused' && result.isAway) return { kind: 'away', ms: 0 }
       if (result.kind === 'refused' && result.until !== undefined && waitsUntilThen(result.until, request.waitsForHour)) return { kind: 'morning', until: result.until, ms }
-      if (waitedMs < (enough && isHeardInTalk(result, request.tool.kind) ? longestInTalkMs(result) : longestWaitMs(result))) return { kind: 'later', ms, ...(result.kind === 'failed' && isBusy(result.code) && { code: result.code }) }
+      if (waitedMs < (enough && isHeardInTalk(result, request.tool.kind) ? longestInTalkMs(result) : longestWaitMs(result))) return { kind: 'later', ms, ...(result.kind === 'failed' && isBusy(result.code) && { code: result.code, isNamed: true as const }) }
       if (result.kind === 'refused' && result.code === 'stopped') {
         const at = result.pause ? pausedAt(result.pause) : null
         const stop = await holding(at ?? {})

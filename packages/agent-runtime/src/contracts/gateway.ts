@@ -243,6 +243,9 @@ export const workerSignal = (callId: string): string => `worker:${callId}`
 export const FOR_MORNING = 'morning:'
 /** The name of the signal by which such a run hears that the rule of the area has changed. */
 export const morningSignal = (requestKey: string): string => `${FOR_MORNING}${requestKey}`
+/** Before the code and the key of the request in the name of the wait of an agent's call that its system takes later, such as `in_use`. No signal ends it: the page of the run reads it. */
+export const TRIES_AGAIN = 'again:'
+export const againSignal = (code: string, requestKey: string): string => `${TRIES_AGAIN}${code}:${requestKey}`
 /** The key of the event which says that somebody did not want this action to wait for the morning. */
 export const letOutKey = (requestKey: string): string => `${requestKey}/let_out`
 /** The name of the signal that a run gets when others have read the pages of its file (`recognition/waits.ts`). */

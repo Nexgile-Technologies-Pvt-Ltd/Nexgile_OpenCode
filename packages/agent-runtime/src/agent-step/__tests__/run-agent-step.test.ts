@@ -1148,11 +1148,11 @@ describe('a system that takes no more calls for now, or does not answer', () => 
     const begun = parts.ctx.now().getTime()
     const result = await runAgentStep({ ...stepRequest(), ...(until !== undefined && { until: new Date(begun + until) }), ...(reader && { reader }) }, parts)
     expect(new Set(gateway.requests.map(({ requestKey }) => requestKey)).size).toBe(1)
-    return { result, asked, sleeps: parts.ctx.sleeps, told: model.requests[1]?.messages.at(-1), took: parts.ctx.now().getTime() - begun }
+    return { result, asked, sleeps: parts.ctx.sleeps, waits: new Set(parts.ctx.waits), told: model.requests[1]?.messages.at(-1), took: parts.ctx.now().getTime() - begun }
   }
 
   test.each(['get-invoice', 'book-refund'] as const)('%s is asked for again after longer and longer pauses, and the model hears nothing of it', async (tool) => {
-    const { sleeps, ...rest } = await heard(tool, 7)
+    const { sleeps, waits, ...rest } = await heard(tool, 7)
     expect(rest).toMatchObject({ result: { kind: 'done', use: { modelCalls: 2, toolCalls: 1 } }, asked: 8, told: { role: 'tool', isError: false, text: expect.stringContaining('booked') } })
     for (const [at, most] of [10_000, 20_000, 40_000, 60_000, 60_000, 60_000, 60_000].entries()) expect(sleeps[at]).toBeWithin(most / 2, most)
   })
@@ -1175,7 +1175,7 @@ describe('a system that takes no more calls for now, or does not answer', () => 
   })
 
   test('what somebody has open over there is waited for until they close it, and after a day the model hears it', async () => {
-    const { took, asked, sleeps, ...rest } = await heard('book-refund', 100, undefined, 'in_use')
+    const { took, asked, sleeps, waits, ...rest } = await heard('book-refund', 100, undefined, 'in_use')
     expect(rest).toMatchObject({ result: { kind: 'done', use: { modelCalls: 2, toolCalls: 1 } }, told: { isError: false } })
     expect(asked).toBe(101)
     // each minute in the first hour, and then a few times an hour: each try is a saved step
@@ -1184,6 +1184,34 @@ describe('a system that takes no more calls for now, or does not answer', () => 
     const { took: all, told } = await heard('book-refund', Infinity, undefined, 'in_use')
     expect(all).toBeWithin(24 * 3_600_000, 24.1 * 3_600_000)
     expect(told).toMatchObject({ isError: true, text: expect.stringMatching(/^Failed \(in_use\)\. Nothing happened\..*Do not change it in another way or in another place\./s) })
+  })
+
+  test('each pause has the name of what it waits for and of the call, always the same one, so that the page of the run can say since when. A system that is away for some minutes has none', async () => {
+    for (const code of ['in_use', 'too_many_calls', 'day_used_up', 'still_at_work']) {
+      const { waits } = await heard('book-refund', 3, undefined, code)
+      expect([...waits]).toEqual([`again:${code}:check/tool-1`])
+    }
+    expect((await heard('get-invoice', 3, undefined, 'system_away')).waits.size).toBe(0)
+  })
+
+  test('a run of an older version has slept here, and does so again when it is read once more. Only the pauses after that have a name', async () => {
+    const kept = nothingKept()
+    const gateway = new PlayedGateway({ 'book-refund': () => ({ kind: 'failed', code: 'in_use', message: 'Somebody has it open.' }) })
+    const model = new PlayedModel([says('', calls(['book-refund', { number: 'R-1', amount: '90.00' }])), says(GOOD)])
+    const life = async (seconds: number) => {
+      const ctx = new TestContext(kept)
+      expect(failure(await runAgentStep({ ...stepRequest(), until: new Date(ctx.now().getTime() + seconds * 1_000) }, services(model, gateway, { ctx })))).toBe('overdue')
+      return ctx
+    }
+    // the process ends in its first pause
+    expect((await life(4)).waits).toHaveLength(1)
+    const [key, saved] = [...kept.steps].find(([, one]) => JSON.stringify(one).includes('"in_use"'))!
+    expect(saved).toMatchObject({ kind: 'later', code: 'in_use', isNamed: true })
+    const { isNamed: _, ...older } = saved as JsonObject
+    kept.steps.set(key, older)
+    const { sleeps, waits } = await life(25)
+    expect(sleeps.length).toBeGreaterThan(1)
+    expect(waits).toHaveLength(sleeps.length - 1)
   })
 
   test.each(['system_away', 'not_reachable', 'connection_lost', 'no_answer'])('%s: a system that is started again is back in a few minutes. After five the model hears it', async (code) => {
