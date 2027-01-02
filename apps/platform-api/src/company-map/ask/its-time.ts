@@ -1,4 +1,5 @@
 import { parseQuery } from '@nexgile/agent-spec/asked'
+import { saidAsToday, timeIn } from '@nexgile/shared/databases/asked-in'
 import { daysIn, timesIn, withPlainNames } from '@nexgile/shared/databases/model-words'
 import type { TableNames } from '../across/told.ts'
 
@@ -8,6 +9,15 @@ const AGO = /(?<![\p{L}\p{M}])(?:ago|vor|il y a|hace|fa|há|atrás|geleden|प�
 const BY_AGE = /\b(?:days|hours|minutes)_between\s*\([^()]*\btoday\s*\(\s*\)\s*\)\s*(?:[<>]=?|=|between\b)|[<>]=?\s*today\s*\(\s*\)/i
 /** "Parcels that left us more than 30 days ago", asked as `days_between(sent_on, today()) > 30`: the query has the time that is meant. `meant`: the words of the question, such as "30 days ago". */
 export const isByAge = (meant: string, query: string): boolean => AGO.test(meant) && BY_AGE.test(query)
+
+/**
+ * "How many claims did we get for every 1,000 pieces that we sold in 2026?" counted over all years, by a model that had heard of it and forgot it again (#2556). Null: the query has a time, or the words
+ * say how old something is, which a number of the company can know by itself. `question`: as the person wrote it.
+ */
+export function timeLeftOut(question: string, query: string, today: string): string | null {
+  const time = timeIn(question)
+  return time === null || AGO.test(time) || isOfSomeTime(query) || query.includes(time) || saidAsToday(question, today) !== null ? null : time
+}
 
 /**
  * Whether the time of a query is the one of this column: `turnover FILTER (WHERE during('2026-12')) AS december, complaints` is of December only in its first one. What stands in WHERE holds for

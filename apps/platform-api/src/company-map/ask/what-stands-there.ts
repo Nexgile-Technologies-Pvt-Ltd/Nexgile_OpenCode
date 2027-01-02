@@ -11,6 +11,7 @@ import type { DataEnv } from '../../data-connections/env.ts'
 import { type AcrossAnswer, hiddenIn } from '../across/ask.ts'
 import { openMap } from '../across/map.ts'
 import { type CountingEntry, countingEntries } from '../counting.ts'
+import { timeLeftOut } from './its-time.ts'
 import { leftOut } from './named-in-map.ts'
 import { notWritten, restAsked } from './not-written.ts'
 import { partLeftOut } from './only-some.ts'
@@ -159,7 +160,8 @@ export async function whatStandsThere(env: DataEnv, { orgId, userId, readers, ma
     const checked = checkQuestion(query, askable, { today, ...READ_AGAIN })
     if (!checked.ok) return null
     const limits = limitsIn(asking, centsLimits(checked.question, askable))
-    const unsaid = (notWritten(asking, query, [...ofNumbers, ...limits.turned], today) ?? restAsked(asking, query, ofNumbers))?.said ?? leftOut(linesOfWhom(askable), asking, query)?.title ?? null
+    const isOfToday = isOnlyOfToday(query, checked.question, askable)
+    const unsaid = (notWritten(asking, query, [...ofNumbers, ...limits.turned], today) ?? restAsked(asking, query, ofNumbers))?.said ?? (isOfToday ? null : timeLeftOut(asking, query, today)) ?? leftOut(linesOfWhom(askable), asking, query)?.title ?? null
     const part = unsaid === null ? partLeftOut(asking, query, checked.question, askable, unit) : null
     const left = wordsLeft(asking, query, checked.question, askable).filter((word) => !namesSource(asking, word, askable.tables))
     const apart = wordsApart(asking, query, checked.question, askable)
@@ -177,7 +179,7 @@ export async function whatStandsThere(env: DataEnv, { orgId, userId, readers, ma
     // "only mobile cranes" stands in the query as 'Mobilkran': what is left of the question was found, in the language of the source
     const isFound = phrases(wordsOf(asking), open) <= wordsChosen(asking, query, checked.question, askable).filter(({ isOut }) => !isOut).flatMap(({ values }) => values).length
     const late = lateForOpen(asking, counting.flatMap(({ kind, id, title, content }) => (kind === 'number' && numbers.includes(id) ? [{ title, also: (content as { also?: string[] }).also ?? [] }] : [])))
-    const all = { limits, isOfToday: isOnlyOfToday(query, checked.question, askable), guessed: codesChosen(asking, query, checked.question, askable), counted: kindsCounted(asking, query, checked.question, askable), isFound, behind: open.length === 0 || isFound ? [] : kindsBehind(open, query, checked.question, askable), unsaid, part, elsewhere: part === null ? [] : mostOf(kindsElsewhere(query, checked.question, askable)), theirs: theirsIn(asking, query, checked.question, askable), round: roundAbout(checked.question, askable), own: numbers.length > 0 ? null : numberOfRows(query, askable), led: ledElsewhere(query, checked.question, askable), judged, flags, words, late, inPlace: inPlaceOfNames(asking, checked.question, askable), day: otherDayIn(left, query, checked.question, askable), twoDays: twoDaysIn(query, checked.question, askable), amounts: asItStandsIn(query, checked.question, askable).filter(({ note }) => notes.includes(note)), left, apart, kinds: left.length + apart.length === 0 ? [] : kindsIn(query, checked.question, askable) }
+    const all = { limits, isOfToday, guessed: codesChosen(asking, query, checked.question, askable), counted: kindsCounted(asking, query, checked.question, askable), isFound, behind: open.length === 0 || isFound ? [] : kindsBehind(open, query, checked.question, askable), unsaid, part, elsewhere: part === null ? [] : mostOf(kindsElsewhere(query, checked.question, askable)), theirs: theirsIn(asking, query, checked.question, askable), round: roundAbout(checked.question, askable), own: numbers.length > 0 ? null : numberOfRows(query, askable), led: ledElsewhere(query, checked.question, askable), judged, flags, words, late, inPlace: inPlaceOfNames(asking, checked.question, askable), day: otherDayIn(left, query, checked.question, askable), twoDays: twoDaysIn(query, checked.question, askable), amounts: asItStandsIn(query, checked.question, askable).filter(({ note }) => notes.includes(note)), left, apart, kinds: left.length + apart.length === 0 ? [] : kindsIn(query, checked.question, askable) }
     const looksAt = [...all.amounts.flatMap(({ saidIn }) => saidIn ?? []), ...all.kinds, ...all.counted.kinds, ...all.behind, ...all.elsewhere]
     const hidden = new Set<string>()
     for (const table of askable.tables.filter(({ name }) => looksAt.some((one) => one.table === name))) for (const column of await hiddenIn(env, tx, table, { userId, manages: false, readers })) hidden.add(JSON.stringify([table.name, column]))
