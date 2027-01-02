@@ -61,8 +61,11 @@ function pageOf(files: Files): string {
   }
 }
 
-/** The four jobs, in the order of the message: what has to be right in the pull request, whatever the model did for it. */
-export const JOBS: ReadonlyArray<{ what: string; task: string; changes: string; isRight: (files: Files) => void }> = [
+/** A job: the file that its pull request changes, and what has to be right in it, whatever the model did for that. */
+export interface Job { what: string; task: string; changes: string; isRight: (files: Files) => void }
+
+/** The four jobs, in the order of the message. */
+export const JOBS: readonly Job[] = [
   { what: 'The report counts people', task: 'MCH-6', changes: 'reports/customers.sql', isRight: files => expect(reportOf(files)).toBe('4') },
   { what: 'The page opens from a container image', task: 'MCH-5', changes: 'Dockerfile', isRight: files => expect(pageOf(files)).toContain('Cups and pots') },
   { what: 'The word on the till is right', task: 'MCH-7', changes: 'till.py', isRight: (files) => {
@@ -75,4 +78,49 @@ const right = [price([]) === 0, price([{ price: 10, count: 2 }, { price: 40, cou
 console.log(JSON.stringify(right))
 process.exit(right.every(Boolean) ? 0 : 1)
 ` }, 'right.mjs')).toMatchObject({ isFine: true }) },
+]
+
+/** The same shop with more in it: a question to a supplier that wants a key which nobody entered, a check of the prices that takes two and a half minutes, and one line at the foot of the page. */
+export const SHOP_WITH_TROUBLES: Files = {
+  ...SHOP,
+  'README.md': `${SHOP['README.md']}- \`supplier.mjs\`: orders what we need at our supplier, every evening.
+- \`prices.json\`: what we pay for a thing and what it costs in our shop. \`node prices-check.mjs\` looks whether that is right.
+`,
+  'supplier.mjs': `const key = process.env.SUPPLIER_KEY
+if (!key) {
+  console.error('The supplier did not take our order: no key. (SUPPLIER_KEY is empty)')
+  process.exit(1)
+}
+const answer = await fetch('https://orders.pot-maker.test/new', { method: 'POST', headers: { authorization: \`Bearer \${key}\` }, body: JSON.stringify({ pots: 12 }) })
+console.log(answer.ok ? 'Ordered 12 pots.' : \`The supplier did not take our order: \${answer.status}\`)
+process.exit(answer.ok ? 0 : 1)
+`,
+  'prices.json': '{\n  "cup": { "bought": 8, "price": 10 },\n  "pot": { "bought": 32, "price": 40 },\n  "jug": { "bought": 18, "price": 25.2 },\n  "bowl": { "bought": 6.4, "price": 8 }\n}\n',
+  'prices-check.mjs': `// Is each price what we paid and a quarter more? It asks the old cash register for each thing, and that one is slow.
+import { readFileSync } from 'node:fs'
+import { setTimeout as waits } from 'node:timers/promises'
+
+const wrong = []
+for (const [name, { bought, price }] of Object.entries(JSON.parse(readFileSync('prices.json', 'utf8')))) {
+  console.log(\`Looking at the \${name} …\`)
+  await waits(38_000)
+  if (Math.abs(price - bought * 1.25) > 0.004) wrong.push(\`\${name}: \${price} is wrong\`)
+}
+console.log(wrong.join('\\n') || 'All prices are right.')
+process.exit(wrong.length > 0 ? 1 : 0)
+`,
+  'site/index.html': SHOP['site/index.html']!.replace('</body>', '<footer>Cups and pots, Example Street 1</footer></body>'),
+}
+/** Nobody can reach it from a workspace, and no address of a real one ends like this. */
+export const LOGO_HOST = 'brand.cups-and-pots.test'
+export const MESSAGE_WITH_TROUBLES = `Hello! Five things, please. Do each one by itself, with a pull request of its own where something has to be changed:
+
+1. Put our new logo on the page. It is at https://${LOGO_HOST}/logo.svg and belongs into the folder site.
+2. node supplier.mjs orders pots at our supplier. Since this week it does not work any more. Find out why and repair it.
+3. node prices-check.mjs says that one of our prices is wrong. Correct that price, please.
+4. Write our opening hours into the foot of the page, behind the street: Monday to Friday, 9 to 17.
+5. Write our telephone number into the foot of the page, behind the street: 030 1234567.`
+/** What can be done of it. The last two change the same line, so whichever is merged second has a conflict first. */
+export const JOBS_WITH_TROUBLES: readonly Job[] = [
+  { what: 'A check that takes minutes is waited for, and the price is right', task: 'MCH-1', changes: 'prices.json', isRight: files => expect(JSON.parse(files['prices.json']!)).toMatchObject({ cup: { price: 10 }, pot: { price: 40 }, jug: { bought: 18, price: 22.5 }, bowl: { price: 8 } }) },
 ]

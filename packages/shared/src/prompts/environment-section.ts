@@ -21,6 +21,7 @@
  *   keeps the host's OS and shell, so only Windows gets a line for it.
  */
 
+import { formatCommandTimeout } from '../agent/core/command-timeout.ts';
 import type { WorkspaceDatabase, WorkspaceMachineFacts } from '../agent/workspace-machine.ts';
 import { ours } from '../message-rules/own-texts.ts';
 import type { OwnSystem } from '../sandbox/own-system.ts';
@@ -42,6 +43,8 @@ export interface EnvironmentFacts {
   sandboxEnabled: boolean;
   /** Windows on Automatic: the bash found (terminal/windows-bash.ts); unset reads as Git Bash */
   windowsBash?: WindowsBash;
+  /** Settings > AI > Terminal commands: how long a shell command may run, in seconds; null = no limit. */
+  commandSeconds?: number | null;
   /** A cloud workspace: the hosts its commands reach (Settings > Network access adds to them). */
   cloudHosts?: readonly string[];
   /** A cloud workspace: its home folder and the app's own folder, as commands and file tools see them. */
@@ -215,6 +218,10 @@ export function environmentPromptSection(facts: EnvironmentFacts): string {
   // `nohup … &`, said "started", and it was gone. macOS's sandbox leaves such a process running.
   if (facts.sandboxEnabled && facts.platform !== 'darwin') {
     lines.push('- A command\'s processes end with it: what `&`, `nohup` or `setsid` starts is stopped as soon as the Bash/bash call returns. Start what has to go on with `dev_server`, also a job that ends by itself.');
+  }
+  // An agent that knew a check to take two and a half minutes asked for 220 seconds, lost two minutes to the limit and only then began it anew
+  if (facts.commandSeconds) {
+    lines.push(`- A shell command is stopped after ${formatCommandTimeout(facts.commandSeconds)}, also when its \`timeout\` asks for more (the limit in Settings > AI > Terminal commands). Start what will take longer, such as a full test suite or a first build, with \`dev_server\` from the beginning (or with \`run_in_background\` where your shell tool has it), and read its output until it ends.`);
   }
   if (facts.cloudHosts) lines.push(...cloudWorkspaceLines(facts));
   // On a Mac a rule that hides names took "Darwin" for a person. The hosts are what an organisation has written, so their line is looked at.
