@@ -281,7 +281,8 @@ export function commandsTempRefusal(toolName: string, input: Record<string, unkn
   if (typeof raw !== 'string') return null;
   const path = resolve(ctx.cwd, raw.trim());
   const isIn = (folder: string | undefined) => !!folder && (path === folder || path.startsWith(`${folder}${sep}`));
-  return isIn('/tmp') && !isIn(ctx.cwd) && !isIn(ctx.sessionPath) && !existsSync(path) ? COMMANDS_TEMP_REFUSAL : null;
+  // The app's own folder is never the commands': where it lies in `/tmp`, as in a test, the checks of its files say what holds
+  return isIn('/tmp') && !isIn(ctx.cwd) && !isIn(ctx.sessionPath) && !isIn(resolveConfigDir()) && !existsSync(path) ? COMMANDS_TEMP_REFUSAL : null;
 }
 
 type Observer = (refusal: CloudPathRefusal & { sessionId?: string }) => void;

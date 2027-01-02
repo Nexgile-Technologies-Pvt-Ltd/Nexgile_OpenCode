@@ -56,7 +56,9 @@ export async function pageOverWay(browser: Browser, storageState: Kept): Promise
   const loading = new Set<Request>()
   let files = 0
   page.on('request', (asked) => void (isFile(asked) && (files++, loading.add(asked))))
-  for (const end of ['requestfinished', 'requestfailed'] as const) page.on(end, (asked) => void loading.delete(asked))
+  const isOver = (asked: Request) => void loading.delete(asked)
+  page.on('requestfinished', isOver)
+  page.on('requestfailed', isOver)
   return {
     page,
     async hasLoadedAhead() {
