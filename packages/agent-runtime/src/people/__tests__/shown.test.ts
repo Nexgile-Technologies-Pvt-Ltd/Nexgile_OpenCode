@@ -1,4 +1,5 @@
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
+import type { MovingWord } from '@nexgile/agent-spec/moved-days'
 import type { ApprovalRequest, Json, ShownBefore } from '../../contracts/index.ts'
 import { filesShown, shownText } from '../shown.ts'
 
@@ -359,4 +360,37 @@ test('a line of the rights that is no single person says so, and so does a close
   const text = shownText({ ...request, shows })
   for (const line of ['  Everybody who may open Sales: may read, afterwards nothing', '  Olivia Owner, the account of this connection: nothing, afterwards may change', '  The group Finance: nothing, afterwards may read']) expect(text).toContain(line)
   expect(text).toMatch(/: Contracts/)
+})
+
+describe('words that hold only for some days', () => {
+  const tomorrow = { path: '/note', written: 'tomorrow', says: 'day', shift: 1, writtenOn: '2027-01-04', meant: '2027-01-05', rightUntil: '2027-01-04' } as const
+  const moving = (words: MovingWord[], askedFor?: string) => ({ ...request, askedBy: 'days-check', moving: { words, timeZone: 'Europe/Berlin', ...(askedFor !== undefined && { askedFor }) } })
+  const read = (words: MovingWord[], goesOut: string, askedFor?: string) =>
+    shownText(moving(words, askedFor), [], [], [], [], null, false, null, new Date(goesOut)).split('\n').filter((line) => /^(Says something else|Over when)/.test(line))
+
+  test('stand there with what they meant and what they mean on the day on which it goes out', () => {
+    expect(read([tomorrow], '2027-01-07T09:00:00Z')).toEqual(['Says something else than when it was written: note. “tomorrow” was written on 2027-01-04 and meant 2027-01-05. On 2027-01-07 it is 2027-01-08.'])
+    expect(read([tomorrow], '2027-01-04T09:00:00Z')).toEqual([])
+    // it is kept for the morning, so the day after counts
+    expect(read([tomorrow], '2027-01-04T22:00:00Z', '2027-01-05')).toEqual(['Says something else than when it was written: note. “tomorrow” was written on 2027-01-04 and meant 2027-01-05. On 2027-01-05 it is 2027-01-06.'])
+  })
+
+  test('a week, a day of the week, a day that is over and a field of its own', () => {
+    expect(read([
+      { ...tomorrow, written: 'next\nweek', says: 'week', meant: '2027-01-11', rightUntil: '2027-01-10' },
+      { ...tomorrow, written: 'on Friday', says: 'weekday', shift: 0, meant: '2027-01-08', rightUntil: '2027-01-08' },
+      { ...tomorrow, written: '8 January', says: 'date', shift: null, meant: '2027-01-08', rightUntil: '2027-01-08' },
+      { ...tomorrow, path: '/visit/on', written: null, says: 'date', shift: null, meant: '2027-01-08', rightUntil: '2027-01-08' },
+    ], '2027-01-12T09:00:00Z')).toEqual([
+      'Says something else than when it was written: note. “next\\nweek” was written on 2027-01-04 and meant the week from 2027-01-11. On 2027-01-12 it is the week from 2027-01-18.',
+      'Says something else than when it was written: note. “on Friday” was written on 2027-01-04 and meant 2027-01-08. On 2027-01-12 it can be taken for another one.',
+      'Over when it goes out on 2027-01-12: note. “8 January” is 2027-01-08.',
+      'Over when it goes out on 2027-01-12: visit/on. 2027-01-08.',
+    ])
+  })
+
+  test('without them, and where nobody says when it goes out, nothing changes', () => {
+    expect(shownText({ ...request, moving: { words: [], timeZone: 'UTC' } }, [], [], [], [], null, false, null, new Date())).toBe(shownText(request))
+    expect(shownText({ ...request, moving: { words: [tomorrow], timeZone: 'UTC' } })).toBe(shownText(request))
+  })
 })

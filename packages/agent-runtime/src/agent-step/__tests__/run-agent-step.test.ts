@@ -89,6 +89,8 @@ describe('a step that works', () => {
         waitsUntil: null,
         waitsForHour: null,
         waitsForPause: null,
+        // "tomorrow" in it is counted from here
+        written: { at: '2027-01-04T09:00:00.000Z' },
       },
     ])
   })

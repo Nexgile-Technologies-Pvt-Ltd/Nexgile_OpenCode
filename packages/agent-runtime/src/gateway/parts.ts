@@ -30,6 +30,7 @@ import type { SeveralRecords } from './several.ts'
 import type { TakenFromTexts } from './taken.ts'
 import type { ValuesOfPapers } from './papers.ts'
 import type { TheirLanguage } from './their-language.ts'
+import type { DaysThatMove } from './days-that-move.ts'
 import type { UnfinishedTexts } from './unfinished.ts'
 import type { HeardCall } from './systems.ts'
 
@@ -408,6 +409,8 @@ export interface GatewayParts {
   papers?: Pick<ValuesOfPapers, 'look'>
   /** Without it, nobody hears that an amount stands only where somebody writes that we have promised it. */
   promised?: Pick<PromisedByUs, 'look'>
+  /** Without it, "tomorrow" goes out on each day on which the action does. */
+  moving?: Pick<DaysThatMove, 'isHeard'>
   clock: Clock
   log: GatewayLog
 }

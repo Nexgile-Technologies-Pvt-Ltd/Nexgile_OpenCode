@@ -17,6 +17,7 @@ export function askerOf({ t }: Texts, askedBy: string, names: Pick<PackageNames,
   if (askedBy === 'letter-check') return t('inbox.why.letter')
   if (askedBy === 'language-check') return t('inbox.why.language')
   if (askedBy === 'danger-check') return t('inbox.why.danger')
+  if (askedBy === 'days-check') return t('inbox.why.days')
   if (askedBy === 'address-check') return t('inbox.why.address')
   if (askedBy === 'one-of-several-check') return t('inbox.why.several')
   if (askedBy === 'papers-check') return t('inbox.why.papers')

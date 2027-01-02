@@ -78,6 +78,11 @@ export class CardWriter {
     return new Intl.DateTimeFormat(LOCALE[this.language], { dateStyle: 'full', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`))
   }
 
+  /** "January 2027" */
+  month(day: string): string {
+    return new Intl.DateTimeFormat(LOCALE[this.language], { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`))
+  }
+
   /** `1`: "Monday" */
   dayOfWeek(number: number): string {
     return new Intl.DateTimeFormat(LOCALE[this.language], { weekday: 'long', timeZone: 'UTC' }).format(Date.UTC(2024, 0, number)) // the first of them was a Monday

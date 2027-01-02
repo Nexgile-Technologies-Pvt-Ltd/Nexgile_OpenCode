@@ -33038,6 +33038,21 @@ export interface ApiRoutes {
         state: "open" | "looked_after" | "done" | "none" | null
         mayOpen: boolean
       }>
+      moving: {
+        on: string
+        timeZone: string
+        words: Array<{
+          path: Array<string>
+          written: string | null
+          says: "day" | "weekday" | "week" | "month" | "date" | "moment"
+          shift: number | null
+          writtenOn: string
+          meant: string
+          rightUntil: string
+          isMoved: boolean
+          reads: string | null
+        }>
+      } | null
       answered: Array<{
         by: string | null
         at: string
@@ -33856,6 +33871,21 @@ export interface ApiRoutes {
           state: "open" | "looked_after" | "done" | "none" | null
           mayOpen: boolean
         }>
+        moving: {
+          on: string
+          timeZone: string
+          words: Array<{
+            path: Array<string>
+            written: string | null
+            says: "day" | "weekday" | "week" | "month" | "date" | "moment"
+            shift: number | null
+            writtenOn: string
+            meant: string
+            rightUntil: string
+            isMoved: boolean
+            reads: string | null
+          }>
+        } | null
         answered: Array<{
           by: string | null
           at: string
@@ -34543,6 +34573,21 @@ export interface ApiRoutes {
           state: "open" | "looked_after" | "done" | "none" | null
           mayOpen: boolean
         }>
+        moving: {
+          on: string
+          timeZone: string
+          words: Array<{
+            path: Array<string>
+            written: string | null
+            says: "day" | "weekday" | "week" | "month" | "date" | "moment"
+            shift: number | null
+            writtenOn: string
+            meant: string
+            rightUntil: string
+            isMoved: boolean
+            reads: string | null
+          }>
+        } | null
         answered: Array<{
           by: string | null
           at: string
@@ -35228,6 +35273,21 @@ export interface ApiRoutes {
           state: "open" | "looked_after" | "done" | "none" | null
           mayOpen: boolean
         }>
+        moving: {
+          on: string
+          timeZone: string
+          words: Array<{
+            path: Array<string>
+            written: string | null
+            says: "day" | "weekday" | "week" | "month" | "date" | "moment"
+            shift: number | null
+            writtenOn: string
+            meant: string
+            rightUntil: string
+            isMoved: boolean
+            reads: string | null
+          }>
+        } | null
         answered: Array<{
           by: string | null
           at: string

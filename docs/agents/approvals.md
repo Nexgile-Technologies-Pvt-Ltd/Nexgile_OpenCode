@@ -113,6 +113,10 @@ The button "No, take 8 January 2027 at 15:00" gives the agent the right time. Wh
 
 "The lamp has burnt my daughter's hand", in the middle of a question about a parcel. In an area with the part `organization_rules`, people of the company have such a letter at once, and what an agent sends, pays or orders because of it waits for a person, also where the package asks nobody. Whoever decides reads the sentence above everything else. What is found, what waits and until when, stands in [a letter that says that somebody was hurt, or can be](danger-in-a-letter.md).
 
+## A day that is another one by now
+
+"We come tomorrow" was written on Monday, and somebody says yes on Wednesday. Whoever decides reads above the buttons what the word meant and what it means on the day on which the letter goes out, and can change the text. A yes counts for the day on which it was said. When the letter goes out on another day after all, and its words say something else by then, an agent writes them anew, and otherwise a person is asked, also where the package asks nobody. Which words count, and what is not seen, stands in [the letter says "tomorrow"](days-that-move.md).
+
 ## One of several
 
 Three customers are called Anna Miller, and the action names one of them. When nothing in the case says that it is this one, the agent hears that first and can look further or ask. When it stays with it, a person decides, sees all of them side by side and can give the agent the right one, also where the package asks nobody. What decides which one is meant, and what is not seen, stands in [one of several](one-of-several.md).
@@ -481,6 +485,7 @@ Where the page shows [what would come of it](#what-would-come-of-it), such as a 
 - **Whoever said yes must be allowed to decide at that time too.** When they have lost the role or their account is closed, somebody is asked anew.
 - **Not at night.** When the area lets [nothing go out at that hour](night-rest.md), it goes out in the morning after it, and the yes holds until then.
 - **An hour late is too late.** When no program ran at its time, or a stop held everything back, it still goes out within one hour. After that somebody is asked anew: a greeting for the morning is wrong in the evening.
+- **What the words say on that day.** The Console says beside the chosen time when a word such as "tomorrow" [means another day by then](days-that-move.md).
 - **The latest time** is the end of the step or of the workflow, the time until which the system takes it (Instagram takes an answer for 24 hours), or 90 days, whichever comes first (`latest`). A yes is for now alone where the action has nothing to show, where something is taken back, in a test, and where another program than a run waits for the answer, such as one that calls over MCP.
 - **Where two people are needed**, each names a time or none, and it goes out at the later one.
 - In the inbox of the Console it leaves the list of what waits, and stands under **Goes out later**, in the order of its times. The overview counts it apart.

@@ -175,7 +175,7 @@ export function Decide({ place, view, at, refresh, times, card }: DecideProps) {
           setWhen(next)
           setWrongTime(null)
         }}
-        latest={view.latest}
+        view={{ ...view, latest: view.latest }}
         times={times}
         wrong={wrongTime}
         isMoved={isMoved}

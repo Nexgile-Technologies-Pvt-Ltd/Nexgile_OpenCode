@@ -851,7 +851,8 @@
       "not_now": [77,".Approval.NotNow"],
       "papers": [78,".Approval.Papers"],
       "promised": [79,".Approval.Promised"],
-      "danger": [80,"list .Approval.Danger"]
+      "danger": [80,"list .Approval.Danger"],
+      "moving": [81,".Approval.Moving"]
     },
     "Approval.Limit": {
       "name": [1,"string"],
@@ -1716,6 +1717,22 @@
       "size": [4,"int64"],
       "is_partly": [5,"bool"],
       "is_open": [6,"bool"]
+    },
+    "Approval.Moving": {
+      "on": [1,"string"],
+      "time_zone": [2,"string"],
+      "words": [3,"list .Approval.Moving.Word"]
+    },
+    "Approval.Moving.Word": {
+      "path": [1,"list string"],
+      "written": [2,"string"],
+      "says": [3,"string"],
+      "shift": [4,"int64"],
+      "written_on": [5,"string"],
+      "meant": [6,"string"],
+      "right_until": [7,"string"],
+      "is_moved": [8,"bool"],
+      "reads": [9,"string"]
     }
   },
   "calls": {

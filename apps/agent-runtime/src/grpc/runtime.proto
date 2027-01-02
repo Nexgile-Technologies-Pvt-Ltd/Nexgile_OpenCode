@@ -1303,6 +1303,7 @@ message Approval {
   Papers papers = 78;
   Promised promised = 79;
   repeated Danger danger = 80;
+  Moving moving = 81;
 
   message InputFields {
     map<string, string> titles = 1;
@@ -1661,6 +1662,25 @@ message Approval {
     // One of: open, looked_after, done, none.
     optional string state = 5;
     bool may_open = 6;
+  }
+
+  message Moving {
+    string on = 1;
+    string time_zone = 2;
+    repeated Word words = 3;
+
+    message Word {
+      repeated string path = 1;
+      optional string written = 2;
+      // One of: day, weekday, week, month, date, moment.
+      string says = 3;
+      optional int64 shift = 4;
+      string written_on = 5;
+      string meant = 6;
+      string right_until = 7;
+      bool is_moved = 8;
+      optional string reads = 9;
+    }
   }
 
   message Answered {

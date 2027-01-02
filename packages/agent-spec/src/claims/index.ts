@@ -13,6 +13,7 @@ export { type Claim, claimsOf, type Elsewhere, type NumberedPassage, ReadIndex, 
 export { type AskIs, type AskLine, askLinesOf, type CheckedTexts, linesOf, type SentenceLine } from './lines.ts'
 export { canHoldOthers, type LetterTo, ofSomebodyElse, type OfSomebodyElse, OTHERS_KINDS, type OthersKind, type ReadForLetter } from './of-others.ts'
 export { canBeOneOf, type ChosenFrom, isNameField, type OneOfSeveral, oneOfSeveral, type OtherRecord, type RecordFound, type SearchedAnswer, standsBesideOthers } from './one-of-several.ts'
+export { type DayInField, type MovingGiven, movingWordsIn, type WrittenAt } from './moving-days.ts'
 export { markOf, type Passage, passagesOf, type ReadText } from './passages.ts'
 export { isAboutMoney, promisesSaid, type SaidPromise } from './promised.ts'
 export { isEnough, percentOf, type Share } from './score.ts'

@@ -3,6 +3,7 @@
  * word with the decision, so that an auditor sees in two years what the person saw.
  */
 import { pagesOfDocument } from '@nexgile/agent-spec/documents'
+import { isMoved, type MovingWord, readAt, readsOn } from '@nexgile/agent-spec/moved-days'
 import { isMay, type May, shownBefore, type StandsFor } from '@nexgile/agent-spec/shown-before'
 import { lookAlikes, nameOfSign, written } from '@nexgile/agent-spec/signs'
 import type { News } from '../came-again/index.ts'
@@ -176,7 +177,21 @@ function elsewhereLine({ kind, before, to, for: whom }: NonNullable<ApprovalRequ
   return `Goes somewhere else than before${whose}${where}. ${before.count} went to another place since ${before.since}, the last one at ${before.last}. Before a yes, ask them in a way that was known before, and not as a new letter says. With a yes this place is known, and the next ones go there.`
 }
 
-export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<AskedBack> = [], limits: ReadonlyArray<LimitLeft> = [], files: ReadonlyArray<BegunWith> = [], farAbove: ReadonlyArray<FarAbove> = [], mailSender: SenderDoubt | null = null, isAboutThem = false, news: News | null = null): string {
+/** What in it says something else on the day on which it goes out than when it was written. A yes counts for that day. */
+function movedLines({ words, timeZone, askedFor }: NonNullable<ApprovalRequest['moving']>, goesOut: Date): string[] {
+  const own = readAt(goesOut, timeZone)
+  const at = askedFor && askedFor > own.day ? { ...own, day: askedFor } : own
+  return words.filter((word) => isMoved(word, at)).map((word) => {
+    const { path, written, says, meant, writtenOn } = word
+    const field = line(path.slice(1))
+    if (written === null || says === 'date') return `Over when it goes out on ${at.day}: ${field}. ${written === null ? meant : `“${line(written)}” is ${meant}`}.`
+    const reads = readsOn(word, at.day)
+    return `Says something else than when it was written: ${field}. “${line(written)}” was written on ${writtenOn} and meant ${WEEK_OR_MONTH[says] ?? ''}${meant}. On ${at.day} ${reads === null ? 'it can be taken for another one' : `it is ${WEEK_OR_MONTH[says] ?? ''}${reads}`}.`
+  })
+}
+const WEEK_OR_MONTH: Partial<Record<MovingWord['says'], string>> = { week: 'the week from ', month: 'the month from ' }
+
+export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<AskedBack> = [], limits: ReadonlyArray<LimitLeft> = [], files: ReadonlyArray<BegunWith> = [], farAbove: ReadonlyArray<FarAbove> = [], mailSender: SenderDoubt | null = null, isAboutThem = false, news: News | null = null, goesOut: Date | null = null): string {
   const lines = [line(request.title)]
   if (request.amount !== null) lines.push(`Amount: ${request.amount.value} ${request.amount.currency}`)
   for (const { what, before, highest, half, since } of farAbove) {
@@ -214,6 +229,7 @@ export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<Ask
     const { file, documents, isMixed, parts } = request.papers
     lines.push(`${isMixed ? 'Out of several documents of one file' : 'Where it stands'}: ${parts.map((part) => `${pagesOfDocument(part)} (${part.paths.map((path) => line(path.slice(1))).join(', ')})`).join('; ')} of the file ${line(file)}, which holds ${documents} documents, one behind the other.`)
   }
+  if (request.moving && goesOut) lines.push(...movedLines(request.moving, goesOut))
   for (const { by, at, text } of request.answered ?? []) lines.push(`Answered already: ${by === null ? 'somebody of the company' : line(by)} has written to the customer at ${at}${text === '' ? '' : `: “${line(text)}”`}`)
   for (const { path, address, near } of request.unread ?? []) lines.push(`Read nowhere: ${line(path.slice(1))}. The agent has read “${line(address)}” in nothing of this case.${near.length === 0 ? '' : ` It has read ${near.map((one) => `“${line(one)}”`).join(' and ')}.`}`)
   for (const { what } of request.danger ?? []) lines.push(`A letter behind it may say: ${what.map((one) => DANGER_WORDS[one]).join(', ')}`)

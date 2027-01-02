@@ -73066,6 +73066,7 @@
   "studio.try.ask.byAnswered": "Somebody else has answered the customer already, so a person decides whether this still goes out.",
   "studio.try.ask.byContent": "The check of what goes in and out asks for it.",
   "studio.try.ask.byDanger": "Somebody may have been hurt, or can be, as a letter behind it says. So a person reads what goes out, and each payment, before it happens.",
+  "studio.try.ask.byDays": "A day in its text, such as “tomorrow”, means another one when it goes out than when it was written.",
   "studio.try.ask.byDocuments": "It rests on documents, and nothing has held it to what approved ones say.",
   "studio.try.ask.byLanguage": "Its text is in another language than the one of whoever gets it, or than the ones that the agent may write in.",
   "studio.try.ask.byLetter": "Something in its text is open, wrong, or belongs to somebody else: a gap such as [Customer Name], an attachment that is not there, a telephone number or a link that the agent has read nowhere, a Mr where the case says Ms, a sum, a day of the week, or something that belongs to another customer.",

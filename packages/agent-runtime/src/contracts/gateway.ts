@@ -24,6 +24,11 @@ export interface ActionRequest extends AskedAsHelper {
    * An agent that asks writes its input itself, and nobody has to say it.
    */
   aiWords?: true
+  /**
+   * For an action: when its texts were written, for words such as "tomorrow" (docs/agents/days-that-move.md). `earlier`: what comes from a step before, such as the
+   * letter that an agent has written days ago: the words, in which text of the input, and since when. Left out: it is written at this moment.
+   */
+  written?: { at: Time; earlier?: ReadonlyArray<{ path: string; words: string; at: Time }> }
   /** For an action: telephone numbers, accounts, addresses and links in its texts that stand in nothing that the agent who wrote them was given, and "Mr" or "Ms" where it has only guessed (docs/agents/unfinished-letters.md). */
   nowhere?: readonly UnfinishedText[]
   /** For an action that a step asks for: the fields of its input in which something stands that a model has given, such as the customer whom an agent has chosen. */
@@ -207,6 +212,7 @@ export const REFUSALS = {
   mixed_papers: 'The values of the action stand in several documents that lie one behind the other in the same file, such as invoices in one scan',
   not_answered: 'The business system asked something before it did the work, and nobody answered',
   data_changed: 'What the decision rests on has changed since it was read',
+  days_moved: 'It goes out on another day than it was written, and a word of its text such as "tomorrow" means another day by then',
   one_of_several: 'Several records fit just as well, and nothing in the case says which one is meant',
   of_somebody_else: 'Something in its text belongs to somebody who does not get it',
   only_promised: 'The amount stands only where somebody writes that we have promised it, and nothing that we have said ourselves names it',

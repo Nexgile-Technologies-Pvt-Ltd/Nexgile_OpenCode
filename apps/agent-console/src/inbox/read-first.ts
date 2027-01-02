@@ -5,10 +5,13 @@
 import { useRef, useState } from 'react'
 import type { Approval } from './words.ts'
 
-type StandsOut = Pick<Approval, 'danger' | 'farAbove' | 'mailSender' | 'notNow' | 'readsAlike' | 'twoWays' | 'oneOf' | 'promised' | 'unfinished' | 'papers' | 'unread' | 'answered' | 'isAnswer' | 'state' | 'cameAgain'>
+/** The words of its texts that mean another day when it goes out than when they were written. */
+export const movedIn = (moving: Approval['moving']): NonNullable<Approval['moving']>['words'] => moving?.words.filter((word) => word.isMoved) ?? []
+
+type StandsOut = Pick<Approval, 'danger' | 'farAbove' | 'mailSender' | 'notNow' | 'readsAlike' | 'twoWays' | 'oneOf' | 'promised' | 'unfinished' | 'papers' | 'moving' | 'unread' | 'answered' | 'isAnswer' | 'state' | 'cameAgain'>
 /** There is a notice at the top of it, or there can be one in a moment. */
-export const standsOut = ({ danger, farAbove, mailSender, notNow, readsAlike, twoWays, oneOf, promised, unfinished, papers, unread, answered, isAnswer, state, cameAgain }: StandsOut): boolean =>
-  danger.length > 0 || farAbove.length > 0 || mailSender !== null || notNow !== null || readsAlike !== null || twoWays.length > 0 || oneOf.length > 0 || promised !== null || unfinished.length > 0 || papers?.isMixed === true || unread.length > 0 || answered.length > 0 || cameAgain !== null || (isAnswer && state === 'open')
+export const standsOut = ({ danger, farAbove, mailSender, notNow, readsAlike, twoWays, oneOf, promised, unfinished, papers, moving, unread, answered, isAnswer, state, cameAgain }: StandsOut): boolean =>
+  danger.length > 0 || farAbove.length > 0 || mailSender !== null || notNow !== null || readsAlike !== null || twoWays.length > 0 || oneOf.length > 0 || promised !== null || unfinished.length > 0 || papers?.isMixed === true || movedIn(moving).length > 0 || unread.length > 0 || answered.length > 0 || cameAgain !== null || (isAnswer && state === 'open')
 
 export function useReadFirst(view: (StandsOut & Pick<Approval, 'shows' | 'push' | 'values'>) | null | undefined) {
   const [read, setRead] = useState({ far: false, text: false, change: false })

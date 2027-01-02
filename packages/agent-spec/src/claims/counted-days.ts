@@ -83,6 +83,11 @@ const AFTER_NEXT_WEEK = new RegExp(`(?<!\\p{L})(?:${NEXT_WEEK}),?\\s(?:on |am |o
 const LATER_STILL = /^\s(?:week(?!\p{L})|in (?:einer|zwei|a|two|\d)|a fortnight)/iu
 const WEEKS: ReadonlyArray<readonly [from: number, pattern: RegExp]> = [[1, new RegExp(whole(NEXT_WEEK), 'iu')], [0, new RegExp(whole('this week|diese[rn]? woche|cette semaine|esta semana|questa settimana|deze week'), 'iu')]]
 const MONTHS: ReadonlyArray<readonly [from: number, pattern: RegExp]> = [[1, new RegExp(whole('next month|nächste[nsr]? monats?|le mois prochain|(?:el )?próximo mes|(?:il )?mese prossimo|volgende maand|próximo mês'), 'iu')]]
+const everywhere = (all: typeof WEEKS, more: Readonly<Record<number, string>> = {}): typeof WEEKS =>
+  all.map(([from, { source }]) => [from, new RegExp(more[from] === undefined ? source : `${source}|${whole(more[from])}`, 'giu')])
+/** The same for whoever looks for each of them, with the weekend, which is another one from Monday on. */
+export const WEEKS_IN_WORDS = everywhere(WEEKS, { 0: 'th(?:is|e) weekend|(?:the )?end of the week|(?:dieses|am|übers) wochenende|ende der woche|ce week-end|este fin de semana|questo (?:weekend|fine settimana)|dit weekend|(?:in|aan) het (?:weekend|einde van de week)|neste fim de semana|w ten weekend' })
+export const MONTHS_IN_WORDS = everywhere(MONTHS)
 const MONTH_END = new RegExp(whole('(?:the )?end of (?:the|this) month|month[- ]end|monatsende|ende (?:des|dieses) monats|(?:la )?fin du mois|(?:a )?fin(?:al)? de(?:l)? mes|fine (?:del )?mese|(?:het )?einde? van de(?:ze)? maand|(?:o )?fim do mês'), 'giu')
 /** One look before all of these: most texts say none of it. */
 const ANY = new RegExp([...SINGLE.map(([, { source }]) => source), FRENCH_YESTERDAY.source, WEEKDAY.source, MONTH_END.source, '(?:day|week|tag|woche|jour|semaine|día|semana|giorn|settiman|dag|dia|dni)'].map((one) => `(?:${one})`).join('|'), 'iu')
@@ -97,23 +102,26 @@ export interface CountedDay {
   days: (writtenOn: string) => string[]
   /** "today" is the day of most bookings, whatever the letter says. */
   isToday?: true
+  /** How it goes along with the day on which it is read: by so many days, as a day of the week (1 for "next Friday", and -1 for "last Friday"), or with its month. */
+  moves: { says: 'day' | 'weekday'; shift: number } | { says: 'month' }
 }
 
 /** "tomorrow", "on Friday", "in three days", in the languages that people write most. */
 export function countedDaysIn(text: string): CountedDay[] {
   if (!ANY.test(text)) return []
   const found: CountedDay[] = []
-  const take = (start: number, length: number, days: CountedDay['days'], more: Pick<CountedDay, 'isToday'> = {}): void => {
+  const take = (start: number, length: number, days: CountedDay['days'], moves: CountedDay['moves'], more: Pick<CountedDay, 'isToday'> = {}): void => {
     const end = start + length
-    if (!found.some((one) => one.start < end && start < one.end)) found.push({ text: text.slice(start, end).replace(/\s+/gu, ' '), start, end, days, ...more })
+    if (!found.some((one) => one.start < end && start < one.end)) found.push({ text: text.slice(start, end).replace(/\s+/gu, ' '), start, end, days, moves, ...more })
   }
+  const counted = (start: number, length: number, shift: number, more: Pick<CountedDay, 'isToday'> = {}): void => take(start, length, (from) => [plus(from, shift)], { says: 'day', shift }, more)
   for (const [days, pattern] of SINGLE)
-    for (const { 0: written, index } of text.matchAll(pattern)) if (!isMorning(text, index, written)) take(index, written.length, (from) => [plus(from, days)], days === 0 ? { isToday: true } : {})
-  if (/hier/iu.test(text) && isFrench(text)) for (const { 0: written, index } of text.matchAll(FRENCH_YESTERDAY)) take(index, written.length, (from) => [plus(from, -1)])
+    for (const { 0: written, index } of text.matchAll(pattern)) if (!isMorning(text, index, written)) counted(index, written.length, days, days === 0 ? { isToday: true } : {})
+  if (/hier/iu.test(text) && isFrench(text)) for (const { 0: written, index } of text.matchAll(FRENCH_YESTERDAY)) counted(index, written.length, -1)
   for (const { 0: written, 1: ahead, 2: back, 3: unit, index } of text.matchAll(ONE_UNIT)) {
     const days = (IS_WEEK.test(unit!) ? 7 : 1) * (ahead === undefined ? -1 : 1)
     const ago = ahead === undefined && back === undefined ? (/^\s\p{L}+/u.exec(text.slice(index + written.length, index + written.length + 12))?.[0].length ?? 0) : 0
-    take(index, written.length + ago, (from) => [plus(from, days)])
+    counted(index, written.length + ago, days)
   }
   const facts = factsIn(text, { hasNames: false })
   for (const { kind, unit, readings, start, end } of facts) {
@@ -124,8 +132,8 @@ export function countedDaysIn(text: string): CountedDay[] {
     const word = /^\s?\p{L}+/u.exec(behind)?.[0].length ?? 0
     const ago = AGO_BEHIND.exec(behind)
     const first = ago ? null : (AHEAD.exec(before) ?? AGO_BEFORE.exec(before))
-    if (ago) take(start, end - start + ago[0].length, (from) => [plus(from, -many)])
-    else if (first) { const sign = AHEAD.test(before) ? 1 : -1; take(start - first[0].length, first[0].length + end - start + word, (from) => [plus(from, sign * many)]) }
+    if (ago) counted(start, end - start + ago[0].length, -many)
+    else if (first) counted(start - first[0].length, first[0].length + end - start + word, AHEAD.test(before) ? many : -many)
   }
   const dated = facts.flatMap((fact) => weekdayAt(text, fact) ?? [])
   for (const { 0: written, 1: name, index } of text.matchAll(WEEKDAY)) {
@@ -136,20 +144,20 @@ export function countedDaysIn(text: string): CountedDay[] {
     const ahead = AFTER_NEXT_WEEK.exec(before) ?? IN_NEXT_WEEK.exec(behind)
     if (ahead) {
       const isBefore = !behind.startsWith(ahead[0])
-      take(isBefore ? index - ahead[0].length : index, written.length + ahead[0].length, (from) => [plus(from, 7 + day - weekdayOf(from))])
+      take(isBefore ? index - ahead[0].length : index, written.length + ahead[0].length, (from) => [plus(from, 7 + day - weekdayOf(from))], { says: 'weekday', shift: 1 })
       continue
     }
     const [next, last] = [NEXT_BEFORE.exec(before) ?? NEXT_BEHIND.exec(behind), LAST_BEFORE.exec(before) ?? LAST_BEHIND.exec(behind)]
     const beside = next ?? last
     const inFront = beside !== null && !behind.startsWith(beside[0])
     const [start, length] = [inFront ? index - beside[0].length : index, written.length + (beside?.[0].length ?? 0)]
-    if (last) take(start, length, (from) => [plus(after(from), day === weekdayOf(from) ? -14 : -7), plus(after(from), day === weekdayOf(from) ? -21 : -14)])
+    if (last) take(start, length, (from) => [plus(after(from), day === weekdayOf(from) ? -14 : -7), plus(after(from), day === weekdayOf(from) ? -21 : -14)], { says: 'weekday', shift: -1 })
     // "next Friday" is the coming one to some, and the one after it to others
-    else if (next) take(start, length, (from) => [after(from), plus(after(from), 7)])
+    else if (next) take(start, length, (from) => [after(from), plus(after(from), 7)], { says: 'weekday', shift: 1 })
     // somebody who writes on a Friday can mean the same day
-    else take(start, length, (from) => (day === weekdayOf(from) ? [after(from), from, plus(from, -7)] : [after(from), plus(after(from), -7)]))
+    else take(start, length, (from) => (day === weekdayOf(from) ? [after(from), from, plus(from, -7)] : [after(from), plus(after(from), -7)]), { says: 'weekday', shift: 0 })
   }
-  for (const { 0: written, index } of text.matchAll(MONTH_END)) take(index, written.length, (from) => [monthEnd(from)])
+  for (const { 0: written, index } of text.matchAll(MONTH_END)) take(index, written.length, (from) => [monthEnd(from)], { says: 'month' })
   return found.sort((a, b) => a.start - b.start)
 }
 const monthEnd = (day: string): string => new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)), 0)).toISOString().slice(0, 10)

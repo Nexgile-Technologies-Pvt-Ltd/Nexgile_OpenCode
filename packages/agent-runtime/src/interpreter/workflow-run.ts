@@ -38,6 +38,7 @@ import { doStep } from './kinds.ts'
 import { nextSteps, type Standing, stopThatCounts } from './next.ts'
 import { notReadable, StepProblem } from './problems.ts'
 import { HELD_LIMIT, heldBy, mustNotBeTooLarge, whyFull } from './size.ts'
+import { WrittenEarlier } from './written-earlier.ts'
 import { type DoneBefore, type InterpreterServices, type RunEnding, runSignal, type RunResult, type RunStart, type StepName, type TakenStep, type Trial } from './services.ts'
 import {
   asFailed, type Back, broughtBy, DATA_CHANGED, type Done, type Failed, forget, type Frame, hasActed, InsideFailed, isLoop, ITEM, layAside, leftOut, type ListEnd, newStretch, OVERDUE, type Overdue, type Read, readBefore, readersOf, type StepEnd,
@@ -98,7 +99,7 @@ export class WorkflowRun {
   async all(): Promise<RunOutcome> {
     const { workflow, deadlineMs } = this.checked
     const deadline = new Date(Date.parse(this.start.begunAt ?? this.start.startedAt) + deadlineMs)
-    const frame: Frame = { loops: [], items: [], steps: {}, rests: new Map(), passed: new Map(), because: this.start.rests?.because ?? [], deadline, stretch: newStretch(workflow.steps, readBefore(together(this.start.rests?.because ?? [], this.start.rests?.input ?? []))) }
+    const frame: Frame = { loops: [], items: [], steps: {}, rests: new Map(), passed: new Map(), from: this.ctx.now().getTime(), endedAt: new Map(), because: this.start.rests?.because ?? [], deadline, stretch: newStretch(workflow.steps, readBefore(together(this.start.rests?.because ?? [], this.start.rests?.input ?? []))) }
     const notBegun = (await this.waitsForWord(deadline)) ?? (await this.findPerson()) ?? (await this.findKept()) ?? (this.start.trial?.from ? await this.takeOver(this.start.trial.from, frame) : await this.repeatBefore())
     if (!notBegun) await this.tellPins()
     let end = notBegun ?? (await this.stretch(frame))
@@ -433,7 +434,10 @@ export class WorkflowRun {
       steps.map(step => async () => {
         if (!(await gates.get(step.id)!.promise)) return
         try {
-          const end = await this.step(step, frame, order.get(step.id)!)
+          const before = order.get(step.id)!
+          const from = Math.max(frame.from, this.ctx.now().getTime(), ...before.map((id) => frame.endedAt.get(id) ?? 0))
+          const end = await this.step(step, { ...frame, from }, before)
+          frame.endedAt.set(step.id, Math.max(from, this.ctx.now().getTime()))
           ends.set(step.id, end)
           standing.set(step.id, end.kind === 'finished' || end.kind === 'skipped' ? end.kind : 'stopped')
           goOn()
@@ -494,6 +498,7 @@ export class WorkflowRun {
       }
       if (done.kind === 'done') {
         around.steps[step.id] = { output: done.output }
+        if (step.kind === 'agent' || step.kind === 'ask') this.written.add(done.output, this.ctx.now())
         around.rests.set(step.id, done.rests)
         // it could have failed with this input, and then the run would have ended
         const cameBy = together(done.passed ?? [], this.checked.canStopOnFailure(step) ? this.restsOfAll(step, work.frame) : [])
@@ -949,6 +954,8 @@ export class WorkflowRun {
     for (const { written, read } of salutations) this.salutations.set(written, read)
     for (const one of unread) this.unread.set(one.address, one)
   }
+  /** When each text was written that a later step can send. */
+  readonly written = new WrittenEarlier()
   /** What of it goes out with this action, in its texts. */
   nowhereIn(id: string, input: JsonObject): Pick<ActionRequest, 'nowhere'> {
     if (this.nowhere.size + this.salutations.size === 0) return {}

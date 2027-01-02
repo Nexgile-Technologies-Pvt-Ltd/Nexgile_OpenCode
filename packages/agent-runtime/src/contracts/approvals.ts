@@ -231,6 +231,20 @@ export interface SaidToBePromised {
   amounts: Array<{ value: Decimal; currency: string | null }>
 }
 
+/**
+ * A word of an input that holds only for some days: "tomorrow", "on Friday", "until 8 January", or a field that is a day. `movingWordsIn` of
+ * `@nexgile/agent-spec/claims` finds them, and `@nexgile/agent-spec/moved-days` says what each of them is on another day.
+ */
+export interface MovingWord {
+  path: string
+  written: string | null
+  says: 'day' | 'weekday' | 'week' | 'month' | 'date' | 'moment'
+  shift: number | null
+  writtenOn: string
+  meant: string
+  rightUntil: string
+}
+
 /** What somebody of the company has written to a customer since the work began that wants to answer them too: by hand, or with another program. */
 export interface AnsweredMeanwhile {
   /** Its number in that system. */
@@ -308,6 +322,12 @@ export interface ApprovalRequest {
   oneOf?: OneOfSeveral[]
   /** What somebody says that we have promised. `askedBy` is `promise-check` when a person is asked because of it alone. */
   promised?: SaidToBePromised
+  /**
+   * Words of its texts such as "tomorrow", and days that will be over at some time (docs/agents/days-that-move.md). What they say on the day on which somebody
+   * decides is worked out then. `askedFor`: there are some that say something else on this day than when they were written, and it goes out on it. `askedBy`
+   * is `days-check` when a person is asked because of that alone.
+   */
+  moving?: { words: MovingWord[]; timeZone: string; askedFor?: string }
   /**
    * Others have answered the customer already, and nobody here has read it: the newest first. `askedBy` is `answered-check` when a person is asked because of it alone.
    */

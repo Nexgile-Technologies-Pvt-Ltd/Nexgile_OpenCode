@@ -55,6 +55,18 @@ describe('a tool that works for the person of the run (FIN-7)', () => {
     expect(toolOf(changed()).description).toBe('Read an invoice. It only reads.')
   })
 
+  test('an action whose text waits for a person is written with dates: until somebody says yes, "tomorrow" is another day', () => {
+    const withAction = (approval: object, input?: object) => changed({ mode: 'act', tools: ['action:book-refund'] }, ({ actions }) => void Object.assign(actions['book-refund']!, { approval, ...(input && { input }) }))
+    const text = { type: 'object', properties: { invoiceId: { type: 'string' }, lines: { type: 'array', items: { type: 'object', properties: { note: { type: 'string' } } } } }, required: ['invoiceId'] }
+    const asks = { when: 'always', by: 'role:finance-lead', deadline: '24h' }
+    const dates = 'A person may have to say yes first, which can take days. In its text, write each day with its date, and not “tomorrow” or “next week”.'
+    expect(toolOf(withAction(asks, text)).description).toEndWith(` It changes something in a business system. ${dates}`)
+    expect(toolOf(withAction({ ...asks, when: "decimal(${input.amount}) > 500" }, text)).description).toEndWith(dates)
+    // nobody is asked, or there is no text in it
+    const figures = { type: 'object', properties: { invoiceId: { type: 'string' }, amount: { type: 'string', format: 'decimal' }, kind: { type: 'string', enum: ['whole', 'part'] } }, required: ['invoiceId'] }
+    for (const pkg of [withAction({ when: 'never', reason: 'A letter is only an answer.' }, text), withAction(asks, figures)]) expect(toolOf(pkg).description).toEndWith('It changes something in a business system.')
+  })
+
   test('a template that a program fills can say who has asked, and its place stays free when nobody is known', () => {
     const pkg = changed({ write_files: { templates: [{ template: 'letter.docx', name: 'Letter', with: { who: '${run.person.name}' } }] } }, (one) => void (one.templates = { 'letter.docx': wordsOf(wordFile({ body: p('Dear {{who}},') })) }))
     const given = (person?: AgentRequestInput['person']) => requestFor(input(pkg, person && { person })).agent.writes!.templates[0]!.given

@@ -257063,6 +257063,94 @@
                         ]
                       }
                     },
+                    "moving": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "on": {
+                          "type": "string",
+                          "format": "date"
+                        },
+                        "timeZone": {
+                          "type": "string"
+                        },
+                        "words": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "written": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "says": {
+                                "type": "string",
+                                "enum": [
+                                  "day",
+                                  "weekday",
+                                  "week",
+                                  "month",
+                                  "date",
+                                  "moment"
+                                ]
+                              },
+                              "shift": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "format": "int64"
+                              },
+                              "writtenOn": {
+                                "type": "string",
+                                "format": "date"
+                              },
+                              "meant": {
+                                "type": "string"
+                              },
+                              "rightUntil": {
+                                "type": "string"
+                              },
+                              "isMoved": {
+                                "type": "boolean"
+                              },
+                              "reads": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "written",
+                              "says",
+                              "shift",
+                              "writtenOn",
+                              "meant",
+                              "rightUntil",
+                              "isMoved",
+                              "reads"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "on",
+                        "timeZone",
+                        "words"
+                      ]
+                    },
                     "answered": {
                       "type": "array",
                       "items": {
@@ -258341,6 +258429,7 @@
                     "unfinished",
                     "papers",
                     "danger",
+                    "moving",
                     "answered",
                     "isAnswer",
                     "unread",
@@ -262260,6 +262349,94 @@
                             ]
                           }
                         },
+                        "moving": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "on": {
+                              "type": "string",
+                              "format": "date"
+                            },
+                            "timeZone": {
+                              "type": "string"
+                            },
+                            "words": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "path": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "written": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "says": {
+                                    "type": "string",
+                                    "enum": [
+                                      "day",
+                                      "weekday",
+                                      "week",
+                                      "month",
+                                      "date",
+                                      "moment"
+                                    ]
+                                  },
+                                  "shift": {
+                                    "type": [
+                                      "integer",
+                                      "null"
+                                    ],
+                                    "format": "int64"
+                                  },
+                                  "writtenOn": {
+                                    "type": "string",
+                                    "format": "date"
+                                  },
+                                  "meant": {
+                                    "type": "string"
+                                  },
+                                  "rightUntil": {
+                                    "type": "string"
+                                  },
+                                  "isMoved": {
+                                    "type": "boolean"
+                                  },
+                                  "reads": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "path",
+                                  "written",
+                                  "says",
+                                  "shift",
+                                  "writtenOn",
+                                  "meant",
+                                  "rightUntil",
+                                  "isMoved",
+                                  "reads"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "on",
+                            "timeZone",
+                            "words"
+                          ]
+                        },
                         "answered": {
                           "type": "array",
                           "items": {
@@ -263538,6 +263715,7 @@
                         "unfinished",
                         "papers",
                         "danger",
+                        "moving",
                         "answered",
                         "isAnswer",
                         "unread",
@@ -266470,6 +266648,94 @@
                             ]
                           }
                         },
+                        "moving": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "on": {
+                              "type": "string",
+                              "format": "date"
+                            },
+                            "timeZone": {
+                              "type": "string"
+                            },
+                            "words": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "path": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "written": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "says": {
+                                    "type": "string",
+                                    "enum": [
+                                      "day",
+                                      "weekday",
+                                      "week",
+                                      "month",
+                                      "date",
+                                      "moment"
+                                    ]
+                                  },
+                                  "shift": {
+                                    "type": [
+                                      "integer",
+                                      "null"
+                                    ],
+                                    "format": "int64"
+                                  },
+                                  "writtenOn": {
+                                    "type": "string",
+                                    "format": "date"
+                                  },
+                                  "meant": {
+                                    "type": "string"
+                                  },
+                                  "rightUntil": {
+                                    "type": "string"
+                                  },
+                                  "isMoved": {
+                                    "type": "boolean"
+                                  },
+                                  "reads": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "path",
+                                  "written",
+                                  "says",
+                                  "shift",
+                                  "writtenOn",
+                                  "meant",
+                                  "rightUntil",
+                                  "isMoved",
+                                  "reads"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "on",
+                            "timeZone",
+                            "words"
+                          ]
+                        },
                         "answered": {
                           "type": "array",
                           "items": {
@@ -267748,6 +268014,7 @@
                         "unfinished",
                         "papers",
                         "danger",
+                        "moving",
                         "answered",
                         "isAnswer",
                         "unread",
@@ -270661,6 +270928,94 @@
                             ]
                           }
                         },
+                        "moving": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "on": {
+                              "type": "string",
+                              "format": "date"
+                            },
+                            "timeZone": {
+                              "type": "string"
+                            },
+                            "words": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "path": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "written": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "says": {
+                                    "type": "string",
+                                    "enum": [
+                                      "day",
+                                      "weekday",
+                                      "week",
+                                      "month",
+                                      "date",
+                                      "moment"
+                                    ]
+                                  },
+                                  "shift": {
+                                    "type": [
+                                      "integer",
+                                      "null"
+                                    ],
+                                    "format": "int64"
+                                  },
+                                  "writtenOn": {
+                                    "type": "string",
+                                    "format": "date"
+                                  },
+                                  "meant": {
+                                    "type": "string"
+                                  },
+                                  "rightUntil": {
+                                    "type": "string"
+                                  },
+                                  "isMoved": {
+                                    "type": "boolean"
+                                  },
+                                  "reads": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "path",
+                                  "written",
+                                  "says",
+                                  "shift",
+                                  "writtenOn",
+                                  "meant",
+                                  "rightUntil",
+                                  "isMoved",
+                                  "reads"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "on",
+                            "timeZone",
+                            "words"
+                          ]
+                        },
                         "answered": {
                           "type": "array",
                           "items": {
@@ -271939,6 +272294,7 @@
                         "unfinished",
                         "papers",
                         "danger",
+                        "moving",
                         "answered",
                         "isAnswer",
                         "unread",

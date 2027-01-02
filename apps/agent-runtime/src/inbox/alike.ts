@@ -9,6 +9,8 @@ import { packageOf } from '../runs/packages.ts'
 import { FileBehind, filesBehind } from './begun-with.ts'
 import { asOpenTo } from './files-of-others.ts'
 import { Fields, fieldsOfRequest, inOrder } from './fields.ts'
+import { hasMoved } from './moving.ts'
+import { notNowFor } from './not-now.ts'
 import { mayDecideNow } from './sight.ts'
 import { withTrueValues } from './true-values.ts'
 
@@ -26,8 +28,8 @@ export const AlikeLine = z.object({
 export type AlikeLine = z.input<typeof AlikeLine>
 
 /**
- * With `approvalId` first. Empty: the package does not allow it, this person cannot decide it now, or it is far above the ones before, which is for somebody
- * who looks at it alone. The others are open, for the same
+ * With `approvalId` first. Empty: the package does not allow it, this person cannot decide it now, or it is far above the ones before or has a day in it that is
+ * another one by now, which is for somebody who looks at it alone. The others are open, for the same
  * action of the same workflow, asked for by the same rule in the same currency, and this person can decide each of them.
  */
 export async function alikeOf(runtime: Runtime, area: string, person: PersonInArea, approvalId: string, most: number): Promise<{ reason: string | null; approvals: AlikeLine[]; more: boolean }> {
@@ -43,7 +45,8 @@ export async function alikeOf(runtime: Runtime, area: string, person: PersonInAr
     const found = await listRuns(tx, { ids: [...new Set(rows.map(({ runId }) => runId))] })
     return { rows, runs: new Map(found.map((run) => [run.id, run])) }
   }, 'inbox.alike')
-  const all = await Promise.all(rows.map(async (row) => ({ row, request: (await store.load(area, row.request)) as unknown as ApprovalRequest })))
+  const loaded = await Promise.all(rows.map(async (row) => ({ row, request: (await store.load(area, row.request)) as unknown as ApprovalRequest })))
+  const all = (await Promise.all(loaded.map(async (one) => ((await isMovedBy(runtime, area, one, now)) ? [] : [one])))).flat()
   const first = all.find(({ row }) => row.id === approvalId)
   if (!first?.request.together) return { reason: null, approvals: [], more: false }
   const alike = all.filter(({ row, request }) => row !== first.row && Boolean(request.together) && request.actionId === first.request.actionId && row.amount?.currency === first.row.amount?.currency)
@@ -68,4 +71,11 @@ export async function alikeOf(runtime: Runtime, area: string, person: PersonInAr
       return { id: row.id, title, amount: row.amount, input: inOrder(schemaOf(request), input) as JsonObject, inputFields: fieldsOfRequest(schemaOf(request), request), files: await asOpenTo(runtime, area, { person: person.id, isAuditor: person.active && person.roles.includes('auditor') }, filesShown(files.get(row.runId) ?? [], request.input), request.input, true), until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, run: row.runId, ...runNames(runs.get(row.runId)) }
     })),
   }
+}
+
+/** Its days are read for the morning when it would wait for that after a yes of now. */
+async function isMovedBy(runtime: Runtime, area: string, { row, request }: { row: ApprovalRow; request: ApprovalRequest }, now: Date): Promise<boolean> {
+  if (!request.moving?.words.length) return false
+  const notNow = await notNowFor(runtime, area, row, request, await packageOf(runtime, area, request.scope.releaseDigest), false)
+  return hasMoved(request, notNow ? new Date(notNow.until) : now)
 }

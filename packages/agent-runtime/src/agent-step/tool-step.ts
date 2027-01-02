@@ -102,7 +102,7 @@ const LOOK_AT_NIGHT_MS = 600_000
 export async function callTool(input: ToolStepInput): Promise<ToolOutcome> {
   const { ctx, until = null, onWait } = input
   const limit = until?.toISOString() ?? null
-  const request: ActionRequest = { ...input.request, ...(input.request.tool.kind === 'action' && { waitsUntil: limit }), ...(!input.enough && { waitsForPause: limit, waitsForHour: limit }) }
+  const request: ActionRequest = { ...input.request, ...(input.request.tool.kind === 'action' && { waitsUntil: limit, written: { at: ctx.now().toISOString() } }), ...(!input.enough && { waitsForPause: limit, waitsForHour: limit }) }
   const key = request.requestKey
   let asked = request
   let ms = 0

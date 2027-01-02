@@ -226,7 +226,7 @@ function Open({ place, asked, view, known, sending: { state, send }, say, tellFa
                 setWhen(next)
                 setWrongTime(null)
               }}
-              latest={view.latest}
+              view={{ ...view, latest: view.latest }}
               times={times}
               wrong={wrongTime}
             />

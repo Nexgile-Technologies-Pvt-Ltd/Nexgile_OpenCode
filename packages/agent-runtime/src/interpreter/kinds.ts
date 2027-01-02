@@ -122,6 +122,8 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
   const tooLong = isAction
     ? { message: 'The action took too long. The ledger holds whether it happened.', again: false }
     : { message: 'The read took too long.', again: true }
+  // the clock of the run goes on while it waits for a person, and the words of the input do not
+  const written = isAction && 'value' in input ? run.written.of(input.value, new Date(frame.from)) : null
   let approval: { waiting: string; retries: number } | null = null
   let question: string | null = null
   for (let round = 0, times = 0, busy = 0, busyMs = 0; times <= MOST_APPROVALS; round++) {
@@ -134,7 +136,7 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
       const request: ActionRequest = {
         scope: run.scope, requestKey: name.key, tool, input: value, agentId: null, forPerson: run.start.forPerson, observationIds: [...rests], ...run.seen(rests), ...(approval && { approvalId: approval.waiting }), ...pinnedReads(run.start),
         ...(run.ctx.retries > 0 && { retries: run.ctx.retries }), ...(nth > 1 && { nth }),
-        ...(isAction && { waitsUntil: frame.deadline?.toISOString() ?? null, waitsForHour: frame.deadline?.toISOString() ?? null, ...(run.holdsAiText(step, frame, 'value', 'with') && { aiWords: true as const }), ...(byAi.length > 0 && { chosenByAi: byAi }), ...run.nowhereIn(tool.id, value), ...run.unreadIn(value) }),
+        ...(isAction && { waitsUntil: frame.deadline?.toISOString() ?? null, waitsForHour: frame.deadline?.toISOString() ?? null, ...(run.holdsAiText(step, frame, 'value', 'with') && { aiWords: true as const }), ...(byAi.length > 0 && { chosenByAi: byAi }), ...run.nowhereIn(tool.id, value), ...run.unreadIn(value), ...(written && { written }) }),
       }
       const result = await run.within(timeoutMs, signal, tooLong, inTime => gateway.act(request, inTime))
       switch (result.kind) {
@@ -988,7 +990,7 @@ async function repeat(run: WorkflowRun, work: Work<RepeatStep>): Promise<Done> {
 function insideLoop({ id, steps }: EachStep | RepeatStep, frame: Frame, place: number, item?: { item: Json; index: number; rests: readonly string[] }): Frame {
   const rests = new Map(frame.rests)
   if (item) rests.set(ITEM, item.rests)
-  return { ...frame, loops: [...frame.loops, place], ...(item && { items: [...frame.items, place], because: together(frame.because, item.rests) }), steps: { ...frame.steps }, rests, passed: new Map(frame.passed), stretch: newStretch(steps, { stretch: frame.stretch, holder: id }), ...(item && { item: item.item, index: item.index }) }
+  return { ...frame, loops: [...frame.loops, place], ...(item && { items: [...frame.items, place], because: together(frame.because, item.rests) }), steps: { ...frame.steps }, rests, passed: new Map(frame.passed), endedAt: new Map(), stretch: newStretch(steps, { stretch: frame.stretch, holder: id }), ...(item && { item: item.item, index: item.index }) }
 }
 
 async function end(run: WorkflowRun, work: Work<EndStep>): Promise<Done> {
