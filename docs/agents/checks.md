@@ -3437,6 +3437,30 @@ be reached, or where it says nothing.
 
 <!-- end -->
 
+## The language in which an agent writes
+
+Everybody is answered in the language in which they write, and a program looks at it. A company that writes in certain languages says so in
+[`languages`](their-language.md#a-company-that-writes-in-certain-languages), and not in the instructions.
+
+<!-- codes: languages -->
+
+### LANGUAGE_IN_INSTRUCTIONS
+
+**A warning.** The instructions of an agent that writes to people name the language of its answers, and its file has no `languages`. A model forgets such a sentence when somebody writes in another language. With `languages`, a program looks at each answer and each letter before it goes out.
+
+`agents/help.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ with read:search-help, an order with read:get-order, a parcel with read:get-parcel, and what sending costs with
+-rule:sending-costs. Always answer in polite German.
++rule:sending-costs. Answer in the language in which the visitor writes.
+```
+
+- **The check says:** The instructions of the agent "help" say that it writes in German, and no program looks whether it does.
+- **Repair:** Write "languages: { only: [de] }" into the file of the agent, and take the sentence out in line 5 of agents/help.yaml. Whoever writes in another language gets German then.
+
+<!-- end -->
+
 ## One record out of several
 
 A search finds several records, and an action works with one of them. Where an agent chooses, the Runtime looks at it ([One of several](one-of-several.md)). Where a step takes the first one, this check says so. It is quiet where the workflow counts them, where they were put in order, and where they were looked for by something that belongs to one of them, such as an email address. What a program of a step (`script`, `code`) takes out of a list it does not see.

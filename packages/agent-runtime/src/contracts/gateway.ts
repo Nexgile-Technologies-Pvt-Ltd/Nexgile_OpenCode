@@ -60,6 +60,8 @@ export interface ActionRequest extends AskedAsHelper {
   unread?: UnreadAddress[]
   /** The agent has heard what is odd about these addresses, and sends them once more as they are. Then a person is asked, and it is not told again. */
   insists?: true
+  /** The same for the language of its text: whoever gets it writes in another one (docs/agents/their-language.md). */
+  keepsLanguage?: true
   /** Only in a try of a draft: what these reads give, by their ids, without the system being asked (FLW-10). */
   pinned?: Readonly<Record<string, Json>>
   /**
@@ -165,6 +167,15 @@ export interface ActionGateway {
    * `canceled` in the record. An action does not hear it.
    */
   act(request: ActionRequest, signal?: AbortSignal, enough?: AbortSignal): Promise<ActionResult>
+  /**
+   * Which texts of an action that a later step asks for are in another language than the one of whoever gets it. Nothing is done and nothing is written down:
+   * the agent that has just written them can write them anew. Left out, or nobody can tell: an empty list.
+   *
+   * - Repeat: asks the same again, and can find something else when people have decided something meanwhile.
+   * - Restart: nothing is kept, so it is asked again.
+   * - Cancel: it reads only, and is short. Nothing has to be taken back.
+   */
+  inOtherLanguage?(request: Pick<ActionRequest, 'scope' | 'tool' | 'input' | 'agentId' | 'observationIds'>): Promise<UnfinishedText[]>
 }
 
 /** The codes with which the gateway refuses, by the step that refuses. A connector or a check may bring others. */
@@ -180,6 +191,7 @@ export const REFUSALS = {
   not_at_this_hour: 'It would make a telephone ring at night, or on a day on which the area lets none ring',
   said_no: 'It is about somebody who has said no to what agents do with them',
   address_not_read: 'It goes to an address that the agent has read nowhere',
+  other_language: 'The text is in another language than the one of whoever gets it',
   strangers: 'People who do not know each other would read the addresses of one another',
   not_approved: 'The entry of the business map is not approved',
   outdated: 'The entry of the business map is outdated, or outside of its valid dates',

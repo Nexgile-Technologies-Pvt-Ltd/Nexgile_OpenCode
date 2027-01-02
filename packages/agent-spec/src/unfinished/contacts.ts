@@ -83,7 +83,7 @@ function inItsCountry(phone: string): string {
 
 /** What the writer was given. It is read when a letter has something to look for, and not before. */
 export class Given {
-  private readonly texts: readonly string[]
+  readonly texts: readonly string[]
   private digits: string | null = null
   private plain: string | null = null
   private links: { places: Set<string>; begins: string[]; hosts: Set<string> } | null = null

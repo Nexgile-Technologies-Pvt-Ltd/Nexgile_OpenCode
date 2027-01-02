@@ -14,7 +14,7 @@ import { type AiWords, aiWordsIn, holdsAiText } from '@nexgile/agent-spec/ai-wor
 import { addressesAt } from '@nexgile/agent-spec/mail-addresses'
 import { evaluate, evaluateCondition, evaluateTemplate, evaluateValue, type ExprCode, type ExprValues, type RunPerson, writeInto } from '@nexgile/agent-spec/expr'
 import { type AskStep, type DataSchema, type RememberStep, type Step, VALUE_LIMIT } from '@nexgile/agent-spec/schema'
-import { contactsOfTexts, textsOfInput } from '@nexgile/agent-spec/unfinished'
+import { contactsOfTexts, strayIn, textsOfInput } from '@nexgile/agent-spec/unfinished'
 import { wordsForHarms } from '../content-checks/harm/held.ts'
 import { withReason } from '../agent-step/content-step.ts'
 import type { AgentStepResult } from '../agent-step/index.ts'
@@ -796,6 +796,15 @@ export class WorkflowRun {
     return { input: this.start.input, steps, run: this.run, kept: this.kept ?? {}, ...(index !== undefined && { item, index }) }
   }
 
+  /** What a later action is done with, once this step has given `output`, and on what that rests. Null: it needs something else that nobody has yet. */
+  inputWith(action: Step, frame: Frame, id: string, output: Json): { value: JsonObject; rests: string[] } | null {
+    const part = this.checked.partOf('value', action, 'with')
+    if (!part) return null
+    const before = this.values(frame)
+    const result = evaluateValue(part.checked, { ...before, steps: { ...before.steps, [id]: { output } } })
+    return result.ok ? { value: result.value as JsonObject, rests: this.restsOf(part, frame) } : null
+  }
+
   private restsOf(part: Pick<Part, 'steps' | 'item' | 'input'>, frame: Frame): string[] {
     return together(frame.because, ...part.steps.map(id => frame.rests.get(id) ?? []), (part.item && frame.rests.get(ITEM)) || [], (part.input && this.start.rests?.input) || [])
   }
@@ -945,7 +954,7 @@ export class WorkflowRun {
     if (this.nowhere.size + this.salutations.size === 0) return {}
     const { title, description, input: schema } = this.checked.pkg.actions[id]!
     const { texts } = textsOfInput({ id, title, description }, schema, input)
-    const nowhere: UnfinishedText[] = contactsOfTexts(texts, (written) => this.nowhere.has(written))
+    const nowhere: UnfinishedText[] = [...contactsOfTexts(texts, (written) => this.nowhere.has(written)), ...strayIn(texts, { texts: [] }).filter(({ written }) => this.nowhere.has(written))]
     for (const { path, text } of texts) for (const [written, read] of this.salutations) if (text.includes(written)) nowhere.push({ kind: 'salutation', path, written, ...(read !== undefined && { read }) })
     return nowhere.length === 0 ? {} : { nowhere }
   }

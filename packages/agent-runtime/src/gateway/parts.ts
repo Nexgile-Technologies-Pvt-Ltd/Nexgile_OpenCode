@@ -28,6 +28,7 @@ import type { PromisedByUs } from './promised.ts'
 import type { SeveralRecords } from './several.ts'
 import type { TakenFromTexts } from './taken.ts'
 import type { ValuesOfPapers } from './papers.ts'
+import type { TheirLanguage } from './their-language.ts'
 import type { UnfinishedTexts } from './unfinished.ts'
 import type { HeardCall } from './systems.ts'
 
@@ -392,6 +393,8 @@ export interface GatewayParts {
   unfinished?: Pick<UnfinishedTexts, 'look'>
   /** Without it, an action goes out at any hour, also one that makes a telephone ring. */
   nightRest?: Pick<NightRests, 'look' | 'isLetOut'>
+  /** Without it, nobody hears that a letter is in another language than the one of whoever gets it. */
+  theirLanguage?: Pick<TheirLanguage, 'look'>
   /** Without it, nobody hears that an agent shows people who do not know each other the addresses of one another. */
   recipients?: Pick<Recipients, 'strangers' | 'isOutside'>
   /** Without it, nobody hears that a record was taken out of several that fit just as well. */

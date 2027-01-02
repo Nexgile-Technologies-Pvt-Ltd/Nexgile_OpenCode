@@ -78,6 +78,25 @@ test('what does not add up stands there with what comes out, and the day of the 
   expect(standsOut(of as never)).toBe(true)
 })
 
+test('a text in another language has a notice of its own, with the languages by their names', () => {
+  const other = { kind: 'language' as const, path: ['text'], written: 'Ihre Lampe ist unterwegs.', language: 'de', theirs: ['pl', 'en'] }
+  const gap = { kind: 'gap' as const, path: ['text'], written: '[Name]' }
+  expect(read('en', open(other))).toBe('The text is in another language The letter is in German: “Ihre Lampe ist unterwegs.” It belongs in Polish or English. That is how whoever gets it writes, or what your company has set. Say yes when whoever gets it can read it. Otherwise say no and write in which language you want it. The agent writes it again and nobody is asked a second time about the language.')
+  expect(read('de', open(other))).toStartWith('Der Text ist in einer anderen Sprache The letter ist auf Deutsch: „Ihre Lampe ist unterwegs.“ Er müsste auf Polnisch oder Englisch sein.')
+  expect(read('en', { ...open(other), agent: null })).toEndWith('Say yes only when whoever gets it can read it.')
+  // a gap is something else, and has its own advice
+  expect(read('en', open(other, gap))).toMatch(/^The text is in another language .* The text is not finished The letter: “\[Name\]” is a gap/)
+  expect(standsOut(open(other) as never)).toBe(true)
+  // a name that the browser does not know stands as it is
+  expect(read('en', open({ ...other, language: 'tlh', theirs: [] }))).not.toContain('undefined')
+})
+
+test('a word in other letters, which the agent has read nowhere', () => {
+  const stray = { kind: 'letters' as const, path: ['text'], written: '订单号', language: 'zh' }
+  expect(read('en', open(stray))).toStartWith('Something in the text may be made up The letter: “订单号” is in the letters of Chinese, and the agent has read that nowhere.')
+  expect(read('de', open(stray))).toContain('The letter: „订单号“ steht in Schriftzeichen einer anderen Sprache (Chinesisch), und der Agent hat das nirgends gelesen.')
+})
+
 test('a word that turns the text around does nothing here', () => {
   expect(read('en', open({ kind: 'gap', path: ['text'], written: '[\u202eemaN]' }))).not.toContain('\u202e')
 })

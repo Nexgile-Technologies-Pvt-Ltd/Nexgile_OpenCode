@@ -71,6 +71,7 @@ export function choiceWord(t: TFunction, part: PartName, path: StepPath, value: 
   const group = SAID_ALREADY[`${parent}_${name}`] ?? SAID_ALREADY[name]
   if (typeof value === 'boolean') return wordOf(t, `studio.form.choice.${name}_${String(value)}`) ?? t(value ? 'studio.form.yes' : 'studio.form.no')
   if (typeof value !== 'string' && typeof value !== 'number') return String(value)
+  if (parent === 'languages' || path.at(-2) === 'only' && path.at(-3) === 'languages') return formatLanguageName(String(value))
   // an entry of a list of words: the list has the name
   if (typeof path.at(-1) === 'number') return wordOf(t, `studio.form.choice.${parent}_${value}`) ?? contentWord(t, path, value) ?? (parent === 'hide' ? wordOf(t, `studio.unit.contentKind.${value}`) : null) ?? String(value)
   if (name === 'level' || (path[0] === 'content_rules' && (name === 'severity' || path[2] === 'of'))) return contentWord(t, path, value) ?? String(value)

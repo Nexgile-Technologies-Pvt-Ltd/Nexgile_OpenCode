@@ -37,7 +37,7 @@ export function ChangeText({ view, isOff, onSend }: { view: Approval; isOff: boo
   }
   return (
     <form ref={form} onSubmit={send} className="space-y-3">
-      <p id={`${id}-more`} className="text-label text-secondary">{t(view.isTheirsAlone ? 'inbox.agent.text.own' : view.askedBy === 'letter-check' ? 'inbox.agent.text.letter' : 'inbox.agent.text.more')}</p>
+      <p id={`${id}-more`} className="text-label text-secondary">{t(view.isTheirsAlone ? 'inbox.agent.text.own' : view.askedBy === 'letter-check' || view.askedBy === 'language-check' ? 'inbox.agent.text.letter' : 'inbox.agent.text.more')}</p>
       {names.map((name) => (
         <label key={name} className="block text-label">
           <span className="mb-1 block font-medium break-words">{visible(nameOf([name], view.inputFields))}</span>

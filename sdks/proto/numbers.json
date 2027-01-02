@@ -1562,7 +1562,9 @@
       "kind": [2,"string"],
       "written": [3,"string"],
       "read": [4,"string"],
-      "is_what": [5,"string"]
+      "is_what": [5,"string"],
+      "language": [6,"string"],
+      "theirs": [7,"list string"]
     },
     "Approval.ReadsAlike": {
       "at": [1,"string"],

@@ -133,6 +133,7 @@ const UNFINISHED_WORDS: Record<IsUnfinished['kind'], (is: IsUnfinished['is']) =>
   sum: (is) => (is == null ? 'The lines above it do not make that' : `That makes ${line(is)}`),
   weekday: (is) => (is == null ? 'That day is another day of the week' : `That day is a ${DAYS_OF_THE_WEEK[Number(is) - 1]}`),
   of_another: () => 'It belongs to somebody who does not get this',
+  language: () => 'In another language than the one of whoever gets it', letters: () => 'In other letters than the rest of the text',
 }
 
 function promisedLines({ sentences, more, isTheirs, amounts }: NonNullable<ApprovalRequest['promised']>): string[] {

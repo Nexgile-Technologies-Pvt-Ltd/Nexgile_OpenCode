@@ -7,6 +7,7 @@ export interface AnalystOptions {
   calculate?: string | null
   tools?: readonly string[]
   mode?: 'read' | 'act'
+  instructions?: string
   /** The fields of its input beside `question`, as YAML. */
   input?: string
   with?: string
@@ -92,14 +93,14 @@ owner: role:finance-head
 valid: { from: 2027-01-01, until: null }
 `
 
-export function analystPackage({ calculate = '{ seconds: 20 }', tools = [], mode = 'read', input = '', with: given = '{ question: "${input.invoiceId}" }', timeout = '5m', calls = 20, steps: around = (figures) => figures, answer = '{ type: string }', more = '', files = [] }: AnalystOptions = {}): AgentPackage {
+export function analystPackage({ calculate = '{ seconds: 20 }', tools = [], mode = 'read', instructions = 'Answer the question.', input = '', with: given = '{ question: "${input.invoiceId}" }', timeout = '5m', calls = 20, steps: around = (figures) => figures, answer = '{ type: string }', more = '', files = [] }: AnalystOptions = {}): AgentPackage {
   const steps = around(`- { id: figures, title: Figures, kind: agent, agent: ${ANALYST}, with: ${given} }`)
   return packageWith(workflowFile('flow', steps, 'output: { answer: "${steps.figures.output.answer}" }'), [
     `agents/${ANALYST}.yaml`,
     `id: ${ANALYST}
 title: Analyst
 role: You answer questions about numbers.
-instructions: Answer the question.
+instructions: ${instructions}
 model: main
 mode: ${mode}
 tools: [${tools.join(', ')}]

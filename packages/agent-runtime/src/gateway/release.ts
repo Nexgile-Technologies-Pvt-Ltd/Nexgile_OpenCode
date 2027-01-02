@@ -9,7 +9,7 @@ import type { CheckedExpression, CheckedTemplate, CheckedValue, RunPersonField }
 import { checkPlace, type Place, placesOfAction } from '@nexgile/agent-spec/places'
 import { isForVisitors, type PublicAgent } from '@nexgile/agent-spec/public-agents'
 import {
-  addedUpIn, type Action, type AgentPackage, type ConnectionKind, connectionsOfRead, type CountLimit, type DataSchema, type DocumentUse, durationMs, knownPlaceIn, limitsOf, mayFindNothing, type NeededApproval, needsApproval, type ObjectData, promptReadsOf, type Read, type SumLimit,
+  addedUpIn, type Action, type AgentLanguages, type AgentPackage, type ConnectionKind, connectionsOfRead, type CountLimit, type DataSchema, type DocumentUse, durationMs, knownPlaceIn, limitsOf, mayFindNothing, type NeededApproval, needsApproval, type ObjectData, promptReadsOf, type Read, type SumLimit,
   isAppCall, personFieldsOf, thingsSearched, personIn, personNeededBy, type ToolKind, toolOf, useOf, walkSteps,
 } from '@nexgile/agent-spec/schema'
 import type { ClassDesk } from '../classes/index.ts'
@@ -132,6 +132,10 @@ export interface Holder {
   mayAct: boolean
   /** The rules that it decides with. */
   rules: Entry[]
+  /** Those in which it writes to people. Undefined: in every one. For a workflow, those of all agents of the package. */
+  languages?: AgentLanguages
+  /** What its file says to it: "Always answer in German" can stand there. For a workflow, that of all agents of the package. */
+  instructions?: string
 }
 
 /** The package says something that nobody can use. Its check (PKG-4) finds this before it is signed. */
@@ -186,7 +190,7 @@ export class PreparedRelease {
     return agent && this.holder(`agent/${id}`, () => {
       const refs = [...agent.tools, ...(agent.knows ?? [])].map(toolOf)
       const prompts = promptReadsOf(agent).filter((ref) => !agent.tools.includes(ref))
-      return { tools: new Set([...agent.tools, ...prompts]), prompts: new Set(prompts), mayAct: agent.mode === 'act', rules: this.rules(refs.filter(({ kind }) => kind === 'rule').map(({ id: rule }) => rule)) }
+      return { tools: new Set([...agent.tools, ...prompts]), prompts: new Set(prompts), mayAct: agent.mode === 'act', rules: this.rules(refs.filter(({ kind }) => kind === 'rule').map(({ id: rule }) => rule)), ...(agent.languages && { languages: agent.languages }), instructions: agent.instructions }
     })
   }
 
@@ -217,7 +221,10 @@ export class PreparedRelease {
         if (step.kind === 'action') tools.add(nameOf('action', step.action))
         if (step.kind === 'rule') rules.push(step.rule)
       })
-      return { tools, mayAct: true, rules: this.rules(rules) }
+      const written = Object.values(this.pkg.agents).flatMap(({ languages }) => (languages ? [languages] : []))
+      // what a step sends one of its agents has written, and nobody says here which one
+      const languages = written.length > 0 && { languages: { only: [...new Set(written.flatMap(({ only }) => only))], others: written[0]!.others ?? written[0]!.only[0]! } }
+      return { tools, mayAct: true, rules: this.rules(rules), ...languages, instructions: Object.values(this.pkg.agents).map(({ instructions }) => instructions).join('\n') }
     })
     return { ...holder, timeZone: workflow.time_zone }
   }

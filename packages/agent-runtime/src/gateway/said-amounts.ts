@@ -188,6 +188,16 @@ export class SaidAmounts {
     return { began, said }
   }
 
+  /** What was said, as it came: for whoever asks who wrote what. The words of a person in a conversation are a text. */
+  async values(scope: RunScope, observationIds: readonly string[]): Promise<Array<{ by: 'system' | 'person' | 'others'; value: Json }>> {
+    const all: Array<{ by: 'system' | 'person' | 'others'; value: Json }> = []
+    for await (const { by, texts, value } of this.said(scope, observationIds)) {
+      if (by === 'person') all.push(...texts.map((text) => ({ by, value: text })))
+      else if ((by === 'system' || by === 'others') && value !== undefined) all.push({ by, value })
+    }
+    return all
+  }
+
   /** What is quickly read comes first. */
   private async *said(scope: RunScope, observationIds: readonly string[]): AsyncGenerator<Said> {
     const { store, keys, observations, files } = this.parts

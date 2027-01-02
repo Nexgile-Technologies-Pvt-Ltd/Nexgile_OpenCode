@@ -1,4 +1,4 @@
-/** What stands in a text that waits for a yes and that nobody would send on purpose: a gap, a number that nobody has read, a wrong sum, something of another customer. */
+/** What stands in a text that waits for a yes and that nobody would send on purpose: a gap, a number that nobody has read, a wrong sum, something of another customer, another language. */
 import { nameOf, wayOf } from '@nexgile/agent-spec/values'
 import { useTexts } from '../../state/console.tsx'
 import { Notice } from '../../ui/Notice.tsx'
@@ -10,22 +10,24 @@ type Open = Approval['unfinished'][number]
 
 export function OpenTexts({ view }: { view: Pick<Approval, 'unfinished' | 'inputFields' | 'agent'> }) {
   const { unfinished } = view
-  const isOfAnother = ({ kind }: Open): boolean => kind === 'of_another'
+  const rest = unfinished.filter(({ kind }) => kind !== 'of_another' && kind !== 'language')
   return (
     <>
-      <Together all={unfinished.filter(isOfAnother)} says="inbox.far.ofAnother" view={view} />
-      <Together all={unfinished.filter((one) => !isOfAnother(one))} says={titleOf(unfinished)} view={view} />
+      <Together all={unfinished.filter(({ kind }) => kind === 'of_another')} says="inbox.far.ofAnother" view={view} />
+      <Together all={unfinished.filter(({ kind }) => kind === 'language')} says="inbox.far.language" view={view} />
+      <Together all={rest} says={titleOf(rest)} view={view} />
     </>
   )
 }
 
-function titleOf(all: readonly Open[]): Exclude<keyof typeof ASKS, 'inbox.far.ofAnother'> {
-  const has = (...kinds: Array<Open['kind']>): boolean => all.every(({ kind }) => kinds.includes(kind) || kind === 'of_another')
-  return has('salutation') ? 'inbox.far.salutation' : has('nowhere', 'salutation') ? 'inbox.far.nowhere' : has('sum', 'weekday') ? 'inbox.far.worked' : 'inbox.far.open'
+function titleOf(all: readonly Open[]): Exclude<keyof typeof ASKS, 'inbox.far.ofAnother' | 'inbox.far.language'> {
+  const has = (...kinds: Array<Open['kind']>): boolean => all.every(({ kind }) => kinds.includes(kind))
+  return has('salutation') ? 'inbox.far.salutation' : has('nowhere', 'letters', 'salutation') ? 'inbox.far.nowhere' : has('sum', 'weekday') ? 'inbox.far.worked' : 'inbox.far.open'
 }
 
 const ASKS = {
   'inbox.far.ofAnother': ['inbox.far.ofAnother.agent', 'inbox.far.ofAnother.step'],
+  'inbox.far.language': ['inbox.far.language.agent', 'inbox.far.language.step'],
   'inbox.far.salutation': ['inbox.far.nowhere.agent', 'inbox.far.nowhere.step'],
   'inbox.far.nowhere': ['inbox.far.nowhere.agent', 'inbox.far.nowhere.step'],
   'inbox.far.worked': ['inbox.far.worked.agent', 'inbox.far.worked.step'],
@@ -43,6 +45,7 @@ function Together({ all, says, view: { inputFields, agent } }: { all: readonly O
   const { t, language } = useTexts()
   if (all.length === 0) return null
   const asks = ASKS[says][agent === null ? 1 : 0]
+  const languageOf = (code: string): string => new Intl.DisplayNames(language, { type: 'language' }).of(code) ?? code
   return (
     <Notice title={t(says)}>
       <ul className="list-disc ps-5">
@@ -51,6 +54,7 @@ function Together({ all, says, view: { inputFields, agent } }: { all: readonly O
             {t(wordsOf(one), {
               field: visible(nameOf(wayOf(one.path), inputFields)), written: visible(one.written), read: visible(one.read ?? ''),
               is: one.is === null ? '' : one.kind === 'weekday' ? weekdayIn(language, `2024-01-0${one.is}`) : visible(one.is),
+              language: languageOf(one.language ?? 'und'), theirs: new Intl.ListFormat(language, { type: 'disjunction' }).format((one.theirs ?? []).map(languageOf)),
             })}
           </li>
         ))}

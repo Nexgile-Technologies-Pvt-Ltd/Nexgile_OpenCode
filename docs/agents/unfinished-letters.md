@@ -15,6 +15,8 @@ So a program looks at each text before an action sends it. No model is asked, so
 | **What does not add up** | "3 × 49.90 EUR, that is 139.70 EUR", a total that its lines do not make, "Tuesday, 8 January 2027", which is a Friday: see [below](#what-does-not-add-up) |
 | **Words of the model** for whoever works with it | "Sure! Here is the email to the customer:" above the letter, "Let me know if you want it shorter" below it, a subject line inside of the text, a fence of three backticks around the whole |
 
+Whether the letter is [in the language of whoever reads it](their-language.md), and whether a word in other letters stands in the middle of it, is looked at in the same way.
+
 It knows the words of a dozen languages: English, German, French, Spanish, Italian, Dutch and Portuguese for all of it, and for attachments Polish, the Nordic languages, Japanese, Chinese and Korean too.
 
 It is narrow on purpose. Whoever is asked about an honest letter three times does not read the fourth. So nothing is said about:

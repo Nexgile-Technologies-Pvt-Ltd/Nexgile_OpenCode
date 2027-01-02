@@ -3,7 +3,7 @@
 import type { Askable } from '@nexgile/agent-spec/asked'
 import type { RunPerson } from '@nexgile/agent-spec/expr'
 import type { OwnDataAsk } from '@nexgile/agent-spec/own-data'
-import type { DataSchema, DocumentUse, GitAction, Lists, ObjectData, Workbench } from '@nexgile/agent-spec/schema'
+import type { DataSchema, AgentLanguages, DocumentUse, GitAction, Lists, ObjectData, Workbench } from '@nexgile/agent-spec/schema'
 import type { SheetKind } from '@nexgile/agent-spec/sheets'
 import type {
   ActionGateway,
@@ -27,7 +27,7 @@ import type {
   SeenBy,
   SentenceShare,
   Stops,
-  ToolRef, UnreadAddress,
+  ToolRef, UnfinishedText, UnreadAddress,
   Time,
 } from '../contracts/index.ts'
 import type { Budgets, SharedBudget } from './budget.ts'
@@ -225,6 +225,8 @@ export interface AgentStepRequest extends AskedAsHelper {
     outputSchema: JsonObject
     /** How lists stand in what its model reads and writes (STP-4). Left out: as JSON. */
     lists?: Lists
+    /** Those in which it writes to people. Left out: in every one. */
+    languages?: AgentLanguages
     /** The same as the package writes it: it also knows amounts, which a JSON Schema cannot compare. */
     output?: ObjectData
     maxOutputTokens: number
@@ -308,6 +310,11 @@ export interface AgentStepRequest extends AskedAsHelper {
   own?: readonly OwnTool[]
   /** Looks at an answer that has its shape: what is wrong with it, in words for the model, which then answers once more. The same answer always gets the same. */
   accepts?(answer: Json): string | null
+  /**
+   * For an answer that a later step sends as it stands: its texts that are in another language than the one of whoever gets them. `observationIds`: what the
+   * agent has read. Left out: no step sends it.
+   */
+  sentLater?(answer: Json, observationIds: readonly string[]): Promise<UnfinishedText[]>
   /** A person can end this work alone while others go on. Left out: only a stop holds it. */
   ends?: StepEnds
   /** What it has read besides its documents, in place of its input. For a helper: what the agent that asks it has read, because that one wrote the input. */

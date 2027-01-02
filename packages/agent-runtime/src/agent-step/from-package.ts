@@ -218,6 +218,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
       output: agent.output,
       outputSchema: jsonSchemaOf(agent.output),
       ...(agent.lists && { lists: agent.lists }),
+      ...(agent.languages && { languages: agent.languages }),
       maxOutputTokens: agent.max_answer_tokens ?? DEFAULTS.answerTokens,
       limits: limitsOf(agent, dollarsFor),
     },

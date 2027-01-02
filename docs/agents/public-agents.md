@@ -64,7 +64,7 @@ The check asks for a proof when the [business map](business-map.md) marks a fiel
 
 ### What a visitor reads
 
-`texts` has the words in English, in German or in both. The window takes the language of the page around it. The agent itself answers in the language in which somebody writes.
+`texts` has the words in English, in German or in both. The window takes the language of the page around it. The agent itself answers in [the language in which somebody writes](their-language.md), or in those that its field `languages` names.
 
 | Field | Where it stands |
 | --- | --- |

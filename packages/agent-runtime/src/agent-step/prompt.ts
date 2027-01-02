@@ -8,9 +8,10 @@ import type { Json } from '../contracts/index.ts'
 import { alwaysReadWords } from '@nexgile/agent-spec/always-read'
 import { momentAt, momentBy } from '@nexgile/agent-spec/claims'
 import type { OwnDataAsk } from '@nexgile/agent-spec/own-data'
-import type { ListForm, Lists } from '@nexgile/agent-spec/schema'
+import type { AgentLanguages, ListForm, Lists } from '@nexgile/agent-spec/schema'
 import type { SheetKind } from '@nexgile/agent-spec/sheets'
 import { PROMISED_THERE } from '../gateway/told-of-promises.ts'
+import { nameOfLanguage } from '@nexgile/agent-spec/written-in'
 import { toldToAgent } from '../person-requests/told.ts'
 import { promisesForAgent, type PromisedInWork } from '../promises/told.ts'
 import type { TalkSheets } from '../sheets/types.ts'
@@ -99,6 +100,8 @@ export interface PromptParts {
   outputSchema: Json
   /** How lists stand in what it reads. Left out: as JSON. */
   lists?: Lists
+  /** Those in which it writes to people. Left out: nobody has said anything about it. */
+  languages?: AgentLanguages
   /** How a list may stand in its answer. Left out: as JSON. */
   answersIn?: ListForm
   input: Json
@@ -190,6 +193,7 @@ const answerRule = (form: ListForm = 'json'): string => {
 export function buildInstructions(parts: PromptParts): { text: string; shared: number } {
   const always = alwaysReadWords(parts.skills.filter(({ isAlwaysRead }) => isAlwaysRead), { read: parts.skillTool, programs: parts.programTool ?? null })
   const sections = [always, parts.role.trim(), parts.instructions.trim(), ...(parts.serverPrompts ?? []).map((one) => serverPrompt(one, parts.isChat ?? false))]
+  if (parts.languages) sections.push(`# Languages\n\n${languageRule(parts.languages)}`)
   const objects = parts.knowledge.filter((entry) => entry.kind === 'object')
   const rules = parts.knowledge.filter((entry) => entry.kind === 'rule')
   if (objects.length > 0) sections.push(entries('Business objects', objects))
@@ -219,6 +223,13 @@ export function buildInstructions(parts: PromptParts): { text: string; shared: n
   return { text, shared: same?.length ?? text.length }
 }
 const joined = (sections: readonly string[]): string => sections.filter((section) => section !== '').join('\n\n')
+
+/** The company writes in these and in no other. What the answer is held against stands in `language.ts`. */
+function languageRule({ only, others = only[0]! }: AgentLanguages): string {
+  const names = only.map((one) => nameOfLanguage(one))
+  if (only.length === 1) return `Write to people in ${names[0]}, whatever language they write in. Values for programs, such as a state or a code, stay as they are.`
+  return `Write to people in the language in which they write, when it is one of these: ${names.join(', ')}. To whoever writes in another language, write in ${nameOfLanguage(others)}. Values for programs, such as a state or a code, stay as they are.`
+}
 
 const publicRules = ({ proof, handsOver }: NonNullable<PromptParts['isPublic']>): string => [PUBLIC_RULE, ...(proof ? [PROOF_RULE] : []), ...(handsOver ? [PERSON_RULE] : [])].map((rule) => `\n- ${rule}`).join('')
 

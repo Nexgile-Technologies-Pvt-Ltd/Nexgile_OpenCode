@@ -42,6 +42,7 @@ from nexgile_adk import (
     memory,
     model,
     money,
+    only_in,
     person,
     planning,
     policy,
@@ -399,6 +400,7 @@ helper = agent(
         disk_mb=256,
         ask=computing.asked(LEAD, "2h", stand_in=HEAD, give_up="3h", clock="working_hours"),
     ),
+    languages=only_in("en", "de", "uk", others="en"),
     sources=every_sentence(what_was_done=True, every_question=True, least="0.85", below="try_again", model=small),
     write_files=write_files(
         kinds=["docx", "csv", "picture"],

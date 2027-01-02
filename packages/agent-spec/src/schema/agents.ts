@@ -1,6 +1,7 @@
 /** `agents/<id>.yaml`: one agent, what it is told, what it may use and how much it may cost. */
 import { z } from 'zod'
 import { LANGUAGE_NAMES } from '../expr/languages.ts'
+import { AgentLanguagesSchema } from './agent-languages.ts'
 import { AnswerSourcesSchema } from './answer-sources.ts'
 import { type DataSchema, DataSchemaSchema, type ObjectData, ObjectDataSchema } from './data.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
@@ -365,6 +366,7 @@ export const AgentSchema = z
     input: ObjectDataSchema.describe('What a step gives to the agent. Without it, the agent gets only its instructions.').optional(),
     output: ObjectDataSchema.describe('The shape of the answer. An answer of another shape is refused.'),
     lists: ListsSchema.describe('How lists stand in what the model reads: as JSON, or in a short form that needs fewer tokens. For all places, or for one of them. Only the text for the model is another one: what is kept and shown stays as it is. Without it, everything is JSON.').optional(),
+    languages: AgentLanguagesSchema.describe('In which languages the agent writes to people, where it is not every one: { only: [en, de], others: en }. Without it, everybody is answered in the language in which they write. A program looks at each answer and at each letter.').optional(),
     sources: AnswerSourcesSchema.describe('Whether every sentence of its answer has to rest on what it has read, and what becomes of an answer with too few of them. It holds for the texts of an answer, and in a conversation for each message of the agent.').optional(),
     chat: ChatSchema.describe('Only for an agent that people talk with: who may do it, how long a conversation is kept, and what it may cost. An action that it can use there needs a limit or an approval.').optional(),
     team: TeamSchema.describe('Only for an agent that asks others: its helpers, and what they may do.').optional(),

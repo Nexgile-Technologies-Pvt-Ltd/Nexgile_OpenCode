@@ -22,8 +22,8 @@ import { fitData, listFormAt, type ListForm, type Workbench } from '@nexgile/age
 import { holdsRows, type ReadList } from '@nexgile/agent-spec/short-table'
 import { ANSWERS_QUESTION, questionIn } from '@nexgile/agent-spec/a2a'
 import { figuresNotIn, promisesSaid, textsIn } from '@nexgile/agent-spec/claims'
-import { type Contact, contactBeginsAt, contactsIn, Given, nowhereIn, salutationBeginsAt, salutationsOfTexts, textsOfInput, type Unfinished, workedOutWrongly } from '@nexgile/agent-spec/unfinished'
-import { type ActionRequest, type Actor, asHelper, callersOf, type ContentAbout, type ContentAllowed, type ContentRequest, type Decimal, type HarmFinding, type HeldSourceKind, type Json, type JsonObject, KINDS_FOR_WORK, type ModelAnswer, type ModelMessage, type ModelPicture, type ModelRequest, recordedProblem, type Refusal, type RequestLevel, type RunEvent, type ToolRef, type UsedTool, type UnreadAddress } from '../contracts/index.ts'
+import { type Contact, contactBeginsAt, contactsIn, Given, nowhereIn, salutationBeginsAt, salutationsOfTexts, strayIn, textsOfInput, type Unfinished, workedOutWrongly } from '@nexgile/agent-spec/unfinished'
+import { type ActionRequest, type Actor, asHelper, callersOf, type ContentAbout, type ContentAllowed, type ContentRequest, type Decimal, type HarmFinding, type HeldSourceKind, type Json, type JsonObject, KINDS_FOR_WORK, type ModelAnswer, type ModelMessage, type ModelPicture, type ModelRequest, recordedProblem, type Refusal, type RequestLevel, type RunEvent, type ToolRef, type UnfinishedText, type UnreadAddress, type UsedTool } from '../contracts/index.ts'
 import { forModelOf } from '../classes/index.ts'
 import { JUDGE_ROLE } from '../evals/model-judge.ts'
 import { CALCULATE, CALCULATED, type FolderFile, ON_WORKBENCH } from '../calculations/index.ts'
@@ -71,6 +71,7 @@ import { PAGES_OVERDUE, stepWithFile } from './long-file.ts'
 import { readOrStep, RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
 import { holdTextOfAction, refusal, told } from './text-of-action.ts'
 import { NOT_FINISHED, openInAnswer, openInWords, UnfinishedTold } from './unfinished-text.ts'
+import { languageInAnswer, TalkLanguage } from './language.ts'
 import { AddressesRead, inTexts, unreadForHelper, unreadInAnswer } from './addresses-read.ts'
 import { callTool, type HearsWaits, type ToolOutcome, type ToolStepInput } from './tool-step.ts'
 import { dataFile, dataTool, filledFile, fillTool, ownFile, type StepTemplate, type StepWrites, type Wanted, withWritten, writeFile, writeTool, type WritingTools, type WroteFile } from './write-step.ts'
@@ -303,6 +304,8 @@ class AgentStep {
   private readonly heardOfPapers = new Map<string, Set<string>>()
   /** Its files in which several papers lie one behind the other. */
   private readonly piles = new Set<string>()
+  /** The actions of which it has heard that their text is in another language than the one of whoever gets it. */
+  private readonly heardLanguage = new Set<string>()
   /** It was told that its own answer is not finished. */
   private hasHeardOpen = false
   /** How many answers of the model have asked for something. */
@@ -1258,9 +1261,10 @@ class AgentStep {
     const heard = this.heardOfPapers.get(tool.id) ?? new Set<string>()
     const asked = JSON.stringify(input)
     const hearsPapers = isAction && heard.size < MOST_OF_PAPERS && !heard.has(asked)
-    const outcome = await callTool({ ctx, gateway, stops, workflowId, until, ...(agent.lists && { lists: agent.lists }), ...(reader && { enough: reader.enough }), ...(ends && { isEnded: () => hasEnded(ends) }), ...more, request: { scope, requestKey, tool, input, agentId: agent.id, ...asHelper(this.request), forPerson, observationIds, ...(seenBy && { seenBy }), ...(about && { about }), ...(answersQuestion && { answersQuestion }), ...(nowhere && { nowhere }), ...(hearsPapers && { hearsPapers }), ...(pinned && { pinned }), ...(unread.length > 0 && { unread }), ...(insists && { insists }) } })
+    const outcome = await callTool({ ctx, gateway, stops, workflowId, until, ...(agent.lists && { lists: agent.lists }), ...(reader && { enough: reader.enough }), ...(ends && { isEnded: () => hasEnded(ends) }), ...more, request: { scope, requestKey, tool, input, agentId: agent.id, ...asHelper(this.request), forPerson, observationIds, ...(seenBy && { seenBy }), ...(about && { about }), ...(answersQuestion && { answersQuestion }), ...(nowhere && { nowhere }), ...(hearsPapers && { hearsPapers }), ...(pinned && { pinned }), ...(unread.length > 0 && { unread }), ...(insists && { insists }), ...(isAction && this.heardLanguage.has(tool.id) && { keepsLanguage: true as const }) } })
     if (isAction && outcome.kind === 'told' && outcome.ofAddresses) this.addresses.hears(tool.id, input)
     if (hearsPapers && outcome.kind === 'told' && outcome.text.startsWith('Refused (mixed_papers)')) this.heardOfPapers.set(tool.id, heard.add(asked))
+    if (outcome.kind === 'told' && outcome.ofLanguage) this.heardLanguage.add(tool.id)
     return outcome
   }
 
@@ -1316,6 +1320,15 @@ class AgentStep {
   private get hasRead(): string[] {
     return [...this.toldFirst.slice(1), ...this.readByTools, ...[...this.tools.values()].map(({ description, input }) => `${description}\n${JSON.stringify(input)}`)]
   }
+  /** In which language it answers the person who talks with it. */
+  private get language(): TalkLanguage {
+    const { agent, chat } = this.request
+    return (this.talkLanguage ??= new TalkLanguage({
+      said: chat ? [...chat.history.flatMap(({ by, text }) => (by === 'person' ? [text] : [])), chat.text] : [], languages: agent.languages, instructions: `${agent.role}\n${agent.instructions}`, given: () => this.wasGiven?.texts ?? null,
+    }))
+  }
+  private talkLanguage: TalkLanguage | null = null
+
   /** The same with its instructions, for what it may not write from memory. Null: it has seen something that no program can compare. */
   private get wasGiven(): Given | null {
     if (this.hasUnseen || this.messages.some((one) => 'pictures' in one && (one.pictures?.length ?? 0) > 0)) return null
@@ -1903,7 +1916,8 @@ class AgentStep {
     // once: whoever gives the same answer again means it, and a letter with a gap is no reason to fail
     const given = reading.ok && !cut ? this.wasGiven : null
     const unread = reading.ok && !cut ? this.addresses.unreadIn(reading.value) : []
-    const open = reading.ok && !cut && this.mayHearOfOpen ? [openInAnswer(agent, agent.output, reading.value, given, this.today), unread.length > 0 ? unreadInAnswer(unread) : null, await this.outOfPapers(reading.value)].filter((one) => one !== null).join('\n\n') : ''
+    const other = reading.ok && !cut && this.mayHearOfOpen ? await this.inOtherLanguage(reading.value) : []
+    const open = reading.ok && !cut && this.mayHearOfOpen ? [openInAnswer(agent, agent.output, reading.value, given, this.today), unread.length > 0 ? unreadInAnswer(unread) : null, await this.outOfPapers(reading.value), other.length > 0 ? languageInAnswer(other) : null].filter((one) => one !== null).join('\n\n') : ''
     if (reading.ok && open !== '') return this.tellOfOpen(open, () => this.takeAnswer(reading.value, given))
     if (reading.ok && !cut) return this.takeAnswer(reading.value, given)
     const message = cut
@@ -1926,6 +1940,15 @@ class AgentStep {
   }
   private lookedInPapers = 0
 
+  /** A letter in its answer that a later step sends. Whoever cannot be asked now is asked there. */
+  private async inOtherLanguage(answer: Json): Promise<UnfinishedText[]> {
+    try {
+      return (await this.request.sentLater?.(answer, [...this.seen])) ?? []
+    } catch {
+      return []
+    }
+  }
+
   private async takeAnswer(value: Json, given: Given | null): Promise<void> {
     const { agent } = this.request
     const settled = (await this.decision?.settle(value)) ?? { kind: 'decided' }
@@ -1933,7 +1956,7 @@ class AgentStep {
       const checked = await this.checkAnswer(value)
       if (checked.why === null) {
         const { texts } = textsOfInput({ id: agent.id, title: '' }, agent.output, checked.output)
-        this.nowhere = given === null ? [] : nowhereIn(texts, given).map(({ written }) => written)
+        this.nowhere = given === null ? [] : [...nowhereIn(texts, given), ...strayIn(texts, given)].map(({ written }) => written)
         this.salutations = given === null ? [] : salutationsOfTexts(texts, given).map(({ written, read }) => ({ written, ...(read !== undefined && { read }) }))
         this.unread = this.addresses.unreadIn(checked.output)
         await this.settle(checked.output)
@@ -1968,10 +1991,11 @@ class AgentStep {
     }
     const takesIt = () => this.takeWords(answer)
     const open = this.mayHearOfOpen ? { fromMemory: this.fromMemory(answer.text).map(({ written }) => written), guessed: this.guessedIn(answer.text), worked: workedOutWrongly(answer.text, this.today) } : null
-    if (open === null || open.fromMemory.length + open.guessed.length + open.worked.length === 0) return takesIt()
+    const wrong = [open !== null && open.fromMemory.length + open.guessed.length + open.worked.length > 0 ? openInWords(open) : null, this.mayHearOfOpen ? this.language.wrongIn(answer.text) : null].filter((one) => one !== null)
+    if (wrong.length === 0) return takesIt()
     // it writes the whole answer again
     this.said = ''
-    this.tellOfOpen(openInWords(open), takesIt)
+    this.tellOfOpen(wrong.join('\n\n'), takesIt)
   }
 
   private async takeWords(answer: ChatAnswer): Promise<void> {
@@ -2001,6 +2025,8 @@ class AgentStep {
 
   /** What of an answer nobody reads yet while it is written: from a number that the agent has read nowhere on, one that is not whole yet, and a sum that is wrong. */
   private waitsFrom(text: string): { at: number; isForGood: boolean } | null {
+    const waits = this.language.waitsWith(text)
+    if (waits !== false) return { at: 0, isForGood: waits === true }
     // "Herr Ki" is no name yet
     const open = salutationBeginsAt(text)
     const guessed = this.guessedIn(text.slice(0, open ?? text.length)).map(({ written }) => text.indexOf(written))

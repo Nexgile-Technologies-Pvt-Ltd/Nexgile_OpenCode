@@ -365,6 +365,24 @@ describe('what stands on a card', () => {
     ])
   })
 
+  test('whoever is asked reads on the card in which language the text is, and in which one it belongs', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const id = await askApproval(program, {
+      run: await openRun(program), role, askedBy: 'language-check', input: { text: 'Ihre Lampe kommt morgen.' },
+      unfinished: [{ kind: 'language', path: '/text', written: 'Ihre Lampe kommt morgen.', language: 'de', theirs: ['pl', 'en'] }, { kind: 'letters', path: '/text', written: '订单号', language: 'zh' }],
+    })
+    const notes = async (language: 'en' | 'de') => open(await look(mia, id, { language })).card.notes.filter((note) => /^text/u.test(note))
+    expect(await notes('en')).toEqual([
+      'text is in German: “Ihre Lampe kommt morgen.” It belongs in Polish or English. That is how whoever gets it writes, or what your company has set.',
+      'text: “订单号” is in the letters of Chinese, and the agent has read that nowhere.',
+    ])
+    expect(await notes('de')).toEqual([
+      'text ist auf Deutsch: „Ihre Lampe kommt morgen.“ Er müsste auf Polnisch oder Englisch sein. So schreibt, wer ihn bekommt, oder so hat es Ihr Unternehmen festgelegt.',
+      'text: „订单号“ steht in Schriftzeichen einer anderen Sprache (Chinesisch), und der Agent hat das nirgends gelesen.',
+    ])
+  })
+
   test('whoever is asked reads on the card what comes out of a sum, and which day of the week it is', async () => {
     const role = newRole()
     const mia = await addPerson(program, 'Mia', { finance: [role] })
