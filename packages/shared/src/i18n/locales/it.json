@@ -9978,6 +9978,7 @@
   "dataAnswer.says.ownNames": "I nomi in «{{field}}» vengono da «{{of}}». «{{other}}» di «{{where}}» ha nomi propri per le stesse voci, per esempio {{names}}.",
   "dataAnswer.says.partOf": "Ciò che «{{part}}» dice su {{of}} qui vale solo per le righe che puoi vedere lì. Per le altre è vuoto.",
   "dataAnswer.says.quartersOf": "Nell’esercizio {{year}}, {{first}} è il 1º trimestre, {{second}} il 2º, {{third}} il 3º e {{fourth}} il 4º.",
+  "dataAnswer.says.rowOfToday": "«{{of}}» ha una riga per ogni periodo, ad esempio da quando a quando un indirizzo è stato valido. Qui conta la riga valida oggi.",
   "dataAnswer.says.rowsWith": "Di «{{of}}» puoi vedere solo le righe con {{rule}}, e questa risposta riguarda solo quelle.",
   "dataAnswer.says.splitByQuarters": "Le righe sono divise per trimestri solari. L’esercizio inizia nel mese di {{month}}, quindi questi non sono i suoi trimestri.",
   "dataAnswer.says.splitByYears": "Le righe sono divise per anni solari. L’esercizio inizia nel mese di {{month}}, quindi questi non sono esercizi.",

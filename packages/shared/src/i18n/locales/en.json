@@ -9545,6 +9545,7 @@
   "dataAnswer.says.ownNames": "The names under “{{field}}” come from “{{of}}”. “{{other}}” of “{{where}}” has its own names for the same ones, such as {{names}}.",
   "dataAnswer.says.partOf": "What “{{part}}” says about {{of}} stands here only for the rows that you may see there. For the others it is empty.",
   "dataAnswer.says.quartersOf": "In the business year {{year}}, {{first}} is the 1st quarter, {{second}} the 2nd, {{third}} the 3rd and {{fourth}} the 4th.",
+  "dataAnswer.says.rowOfToday": "“{{of}}” has one row for each period, such as from when to when an address was valid. The row that is valid today counts here.",
   "dataAnswer.says.rowsWith": "Of “{{of}}” you may see only the rows with {{rule}}, and this answer is about those alone.",
   "dataAnswer.says.splitByQuarters": "The rows are split by quarters of the calendar. The business year begins in {{month}}, so these are not its quarters.",
   "dataAnswer.says.splitByYears": "The rows are split by years of the calendar. The business year begins in {{month}}, so these are not business years.",

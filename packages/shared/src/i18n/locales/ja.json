@@ -9036,6 +9036,7 @@
   "dataAnswer.says.ownNames": "「{{field}}」の名前は「{{of}}」のものです。「{{where}}」の「{{other}}」では、同じものに {{names}} などの別の名前が使われています。",
   "dataAnswer.says.partOf": "「{{part}}」が {{of}} について述べる内容は、ここで見える行だけが対象です。それ以外の行では空になります。",
   "dataAnswer.says.quartersOf": "事業年度{{year}}では、{{first}}が第1四半期、{{second}}が第2四半期、{{third}}が第3四半期、{{fourth}}が第4四半期です。",
+  "dataAnswer.says.rowOfToday": "「{{of}}」には、住所が有効だった期間など、期間ごとに 1 行ずつあります。ここでは、今日有効な行を数えます。",
   "dataAnswer.says.rowsWith": "「{{of}}」は {{rule}} の行だけが見え、この回答はその行だけを対象にしています。",
   "dataAnswer.says.splitByQuarters": "行は暦の四半期で分けられています。事業年度は{{month}}に始まるため、これらは事業年度の四半期ではありません。",
   "dataAnswer.says.splitByYears": "行は暦年で分けられています。事業年度は{{month}}に始まるため、これらは事業年度ではありません。",

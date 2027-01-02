@@ -9978,6 +9978,7 @@
   "dataAnswer.says.ownNames": "Les noms sous « {{field}} » viennent de « {{of}} ». « {{other}} » de « {{where}} » a ses propres noms pour les mêmes éléments, par exemple {{names}}.",
   "dataAnswer.says.partOf": "Ce que « {{part}} » dit de {{of}} ne vaut ici que pour les lignes que vous pouvez y voir. Pour les autres, c’est vide.",
   "dataAnswer.says.quartersOf": "Dans l’exercice {{year}}, {{first}} est le 1er trimestre, {{second}} le 2e, {{third}} le 3e et {{fourth}} le 4e.",
+  "dataAnswer.says.rowOfToday": "« {{of}} » comporte une ligne par période, par exemple de quand à quand une adresse était valable. La ligne valable aujourd’hui compte ici.",
   "dataAnswer.says.rowsWith": "De « {{of}} », vous ne pouvez voir que les lignes avec {{rule}}, et cette réponse ne porte que sur celles-ci.",
   "dataAnswer.says.splitByQuarters": "Les lignes sont réparties par trimestres civils. L’exercice commence en {{month}}, ce ne sont donc pas ses trimestres.",
   "dataAnswer.says.splitByYears": "Les lignes sont réparties par années civiles. L’exercice commence en {{month}}, ce ne sont donc pas des exercices.",

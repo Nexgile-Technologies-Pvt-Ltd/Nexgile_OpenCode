@@ -117,7 +117,7 @@ export function partnersOf({ named, stays, groups, left, divided: { last, parts 
     const add = (group: Group, mode: Part['mode'], from: (part: Part) => Extra['from']): Part => {
       const part = new Part({ ...group, id: `p${known + found.extra.length}`, other: null, isOptional: false, choice: null, isNot: false, only: [] }, mode, NO_TIME)
       extra.push(part.group.id)
-      found.extra.push({ part, from: from(part), once: onceOf(part), isIfNeeded: isOther })
+      found.extra.push({ part, from: from(part), once: onceOf(part, last.today), isIfNeeded: isOther })
       return part
     }
     const [lead, ...others] = many.tables as [UsedTable, ...UsedTable[]]

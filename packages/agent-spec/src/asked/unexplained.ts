@@ -5,7 +5,7 @@
  */
 import type { Expr } from '../expr/tree.ts'
 import { columnsIn, partsOf, rightsOf } from '../meanings/index.ts'
-import { isCurrency, isExchangeRate, namesMoney, nameWords } from '../names/index.ts'
+import { CURRENCIES, isCurrency, isExchangeRate, namesMoney, nameWords } from '../names/index.ts'
 import { isObjectLink } from '../schema/links.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import type { Askable, AskableTable } from './askable.ts'
@@ -97,7 +97,7 @@ const explainsAnother = (description: string | undefined, [value]: readonly stri
 export function areUnexplained(values: readonly string[], name: string, field: ObjectField, table: Pick<AskableTable, 'key'>): boolean {
   if (field.type !== 'string' || field.format !== undefined || explainsCodes(field.description, values) || explainsAnother(field.description, values) || !isSeen(name, field, table) || says(KNOWN, name, field)) return false
   if ((field.enum !== undefined && !areCodes(field.enum)) || (field.value_words?.length ?? 0) > 0) return false
-  return values.length > 0 && areCodes(values) && !(says(MARK, name, field) && values.every((value) => YES_NO.test(value)))
+  return values.length > 0 && areCodes(values) && !values.every((value) => CURRENCIES.has(value.toLowerCase())) && !(says(MARK, name, field) && values.every((value) => YES_NO.test(value)))
 }
 
 export type Rows = Pick<AskableTable, 'id' | 'name' | 'title' | 'key' | 'fields'>

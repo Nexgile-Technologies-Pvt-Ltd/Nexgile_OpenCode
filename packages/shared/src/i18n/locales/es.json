@@ -9978,6 +9978,7 @@
   "dataAnswer.says.ownNames": "Los nombres de «{{field}}» vienen de «{{of}}». «{{other}}» de «{{where}}» tiene nombres propios para lo mismo, por ejemplo {{names}}.",
   "dataAnswer.says.partOf": "Lo que «{{part}}» dice sobre {{of}} aparece aquí solo para las filas que puedes ver ahí. Para las demás está vacío.",
   "dataAnswer.says.quartersOf": "En el ejercicio {{year}}, {{first}} es el 1.er trimestre, {{second}} el 2.º, {{third}} el 3.º y {{fourth}} el 4.º.",
+  "dataAnswer.says.rowOfToday": "«{{of}}» tiene una fila por cada período, como desde cuándo hasta cuándo fue válida una dirección. Aquí cuenta la fila que es válida hoy.",
   "dataAnswer.says.rowsWith": "De «{{of}}» solo puedes ver las filas con {{rule}}, y esta respuesta trata solo de esas.",
   "dataAnswer.says.splitByQuarters": "Las filas están divididas por trimestres del calendario. El ejercicio empieza en {{month}}, así que no son sus trimestres.",
   "dataAnswer.says.splitByYears": "Las filas están divididas por años naturales. El ejercicio empieza en {{month}}, así que no son ejercicios.",

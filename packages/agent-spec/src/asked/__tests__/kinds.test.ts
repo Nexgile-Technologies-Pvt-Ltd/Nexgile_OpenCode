@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { link, number, object, thing } from '../../meanings/across/__tests__/company.ts'
 import type { MapForNumbers } from '../../meanings/index.ts'
-import { type Askable, askableOf, checkQuestion, flagsUnsaid, kindsBehind, kindsIn, valueSaid, wordsApart, wordsLeft } from '../index.ts'
+import { type Askable, askableOf, checkQuestion, flagsUnsaid, kindsBehind, kindsCounted, kindsIn, valueSaid, wordsApart, wordsLeft } from '../index.ts'
 
 type Field = Record<string, unknown>
 const text = (title?: string, more: Field = {}): Field => ({ type: 'string', ...(title && { title }), agents_may: ['show', 'group'], ...more })
@@ -186,5 +186,22 @@ describe('a kind that stands behind the rows of a query, and nobody has explaine
     for (const more of [{ enum: ['E', 'C'] }]) expect([more, behind(['excavators'], undefined, world({ machine: { class: text('Class', more) } }))]).toEqual([more, []])
     expect(behind(['excavators'], 'select count(*) from job j join machine m on j.machine_no = m.machine_no')).toEqual([])
     expect(behind(['recalls'], 'select count(*) from machine')).toEqual([])
+  })
+})
+
+describe('a question that chooses by a word elsewhere, while the rows that are counted say it themselves', () => {
+  const askable = world({ job: { kind: text('Kind', { value_words: [{ values: ['R'], word: 'Repair' }] }), type: text('Type') }, machine: { works_with: text('Works with') } })
+  const counted = (asking: string, query: string): { kinds: string[]; words: string[] } => {
+    const { kinds, words } = kindsCounted(asking, query, checked(query, askable), askable)
+    return { kinds: kinds.map(({ table, column }) => `${table}.${column}`), words }
+  }
+  const byMachine = "select sum(cost) from job j where exists (select 1 from machine m where m.machine_no = j.machine_no and m.works_with = 'Gas')"
+  test('the kinds of the rows that are counted come back, with the word', () => {
+    expect(counted('What did the jobs with gas cost?', byMachine)).toEqual({ kinds: ['job.kind', 'job.type'], words: ['gas'] })
+  })
+  test('nothing comes back when the query looks at the rows themselves, or when the question has no such word', () => {
+    expect(counted('What did the jobs with gas cost?', "select sum(cost) from job where type = 'Gas'").kinds).toEqual(['job.kind'])
+    expect(counted('What did all jobs cost?', byMachine)).toEqual({ kinds: [], words: [] })
+    expect(counted('What did the jobs of 2026 cost?', "select sum(cost) from job where opened_on > '2026-01-01'")).toEqual({ kinds: [], words: [] })
   })
 })

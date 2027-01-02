@@ -9507,6 +9507,7 @@
   "dataAnswer.says.ownNames": "Die Namen unter „{{field}}“ kommen aus „{{of}}“. „{{other}}“ von „{{where}}“ hat eigene Namen dafür, zum Beispiel {{names}}.",
   "dataAnswer.says.partOf": "Was „{{part}}“ über {{of}} sagt, steht hier nur für die Zeilen, die du dort sehen darfst. Für die anderen ist es leer.",
   "dataAnswer.says.quartersOf": "Im Geschäftsjahr {{year}} ist {{first}} das 1. Quartal, {{second}} das 2., {{third}} das 3. und {{fourth}} das 4.",
+  "dataAnswer.says.rowOfToday": "„{{of}}“ hat eine Zeile pro Zeitraum, etwa von wann bis wann eine Adresse gültig war. Hier zählt die Zeile, die heute gilt.",
   "dataAnswer.says.rowsWith": "Von „{{of}}“ darfst du nur die Zeilen mit {{rule}} sehen, und diese Antwort handelt allein von ihnen.",
   "dataAnswer.says.splitByQuarters": "Die Zeilen sind nach Quartalen des Kalenders geteilt. Das Geschäftsjahr beginnt im {{month}}, also sind das nicht seine Quartale.",
   "dataAnswer.says.splitByYears": "Die Zeilen sind nach Kalenderjahren geteilt. Das Geschäftsjahr beginnt im {{month}}, also sind das keine Geschäftsjahre.",
