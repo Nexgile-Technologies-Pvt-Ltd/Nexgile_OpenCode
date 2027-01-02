@@ -643,6 +643,12 @@ export interface AgentBackend {
    */
   hasIdleProcess?(): boolean;
 
+  /**
+   * Ends the process that `hasIdleProcess` speaks of. The agent stays as it is, with what the person allowed for its chat:
+   * the next message starts a process again, which goes on with the conversation.
+   */
+  endIdleProcess?(): Promise<void>;
+
   /** Get current thinking level */
   getThinkingLevel(): ThinkingLevel;
 

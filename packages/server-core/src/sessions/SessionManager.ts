@@ -1191,6 +1191,11 @@ export class SessionManager implements ISessionManager {
     return idleAgents.releaseIdleAgents.call(this, options)
   }
 
+  /** Ends what runs for chats that nobody came back to, on a person's computer (idle-agents.ts). */
+  restIdleAgents(options?: Parameters<typeof idleAgents.restIdleAgents>[0]): Promise<string[]> {
+    return idleAgents.restIdleAgents.call(this, options)
+  }
+
   /** What `releaseIdleAgents` could give back now, in MB. */
   idleAgentsMb(): number {
     return idleAgents.idleAgentsMb.call(this)

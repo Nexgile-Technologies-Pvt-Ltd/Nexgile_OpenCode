@@ -115,7 +115,7 @@ Sentry.setTags(buildCrashReportTags(crashReportPlatform))
 import { join } from 'path'
 import { existsSync } from 'fs'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
-import { SessionManager, setSessionPlatform, setSessionRuntimeHooks } from '@nexgile/server-core/sessions'
+import { SessionManager, setSessionPlatform, setSessionRuntimeHooks, watchRestingAgents } from '@nexgile/server-core/sessions'
 import { PageThumbnailer } from './page-thumbnailer'
 import { ArtifactThumbnailer } from './artifact-thumbnailer'
 import { ThumbnailQueue } from './thumbnail-queue'
@@ -895,6 +895,8 @@ app.whenReady().then(async () => {
         initializeSessionManager: async (sm) => {
           startCodeGraphs()
           await sm.initialize()
+          // The app stays open for days: what runs for chats that nobody came back to ends
+          watchRestingAgents(sm)
         },
         initModelRefreshService: () => initModelRefreshService(async (slug: string) => {
           const { getCredentialManager } = await import('@nexgile/shared/credentials')

@@ -886,6 +886,10 @@ export class ClaudeAgent extends BaseAgent {
     return this.persistentInput !== null && this.activeTurnChannel === null && this.stoppedTurn === null;
   }
 
+  async endIdleProcess(): Promise<void> {
+    if (this.hasIdleProcess()) this.teardownPersistentQuery('idle');
+  }
+
   /**
    * Check if currently processing a query.
    */

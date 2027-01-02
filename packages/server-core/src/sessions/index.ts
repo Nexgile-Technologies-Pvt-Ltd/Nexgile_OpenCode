@@ -1,6 +1,6 @@
 export { SessionManager, setSessionPlatform, setSessionRuntimeHooks, setTurnTimeLimit, sanitizeForTitle, AGENT_FLAGS } from './SessionManager'
 export type { SessionCompletionEvent, TurnUsage } from './SessionManager'
-export { watchIdleAgents } from './session-manager/idle-agents'
+export { watchIdleAgents, watchRestingAgents } from './session-manager/idle-agents'
 export { keepTurnPersonsIn, personsBehind, turnPersonOf } from './session-manager/turn-persons'
 export type { ComputerAnswer, ComputerAsk, ComputersHost } from './session-manager/computers'
 export type { AcrossAsked, AcrossQuestion, CompanyMapLook, DatabaseAsked, DatabaseQuestion, DatabasesHost, DatabasesLook, DatabasesSeen } from './session-manager/databases'

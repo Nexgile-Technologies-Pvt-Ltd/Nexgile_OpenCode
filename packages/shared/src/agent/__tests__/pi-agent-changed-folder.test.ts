@@ -2,6 +2,8 @@
  * A chat whose folder was changed (Work in Folder, a chat moved to a thread's worktree or back): the process holds the
  * tools and the sandbox of the folder it was started in, so bash went on in the former folder, where the sandbox did not
  * even show the new one. The next turn starts a process in the new folder.
+ *
+ * And one that ended because nobody came back to the chat: the next turn starts another, and the chat notices nothing.
  */
 import { afterAll, expect, it } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -9,6 +11,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PiAgent } from '../pi-agent.ts'
 import type { BackendConfig } from '../backend/types.ts'
+import type { PermissionManager } from '../core/permission-manager.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'pi-changed-folder-'))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
@@ -58,6 +61,16 @@ it('the turn after a change of the folder runs in a process of the new folder', 
     // The end of the former process is no error of the turn
     expect(await turn()).toEqual(undisturbed)
     expect(started()).toEqual([first, second])
+
+    const { permissionManager } = agent as unknown as { permissionManager: PermissionManager }
+    permissionManager.remember({ kind: 'command', key: 'make test' })
+    expect(agent.hasIdleProcess()).toBe(true)
+    await agent.endIdleProcess()
+    expect(agent.hasIdleProcess()).toBe(false)
+    await agent.endIdleProcess()
+    expect(await turn()).toEqual(undisturbed)
+    expect(started()).toEqual([first, second, second])
+    expect(permissionManager.covers({ kind: 'command', key: 'make test' })).toBe(true)
     expect(agent.getPromptBuilder().getWorkingDirectoryContext()).not.toContain('The bash shell runs from a different directory')
   } finally {
     agent.destroy()

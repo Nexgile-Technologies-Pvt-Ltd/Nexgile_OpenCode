@@ -33,6 +33,39 @@ class TestPool extends McpClientPool {
 
 const timedOut = () => Bun.sleep(20).then(() => { throw new McpError(ErrorCode.RequestTimeout, 'Request timed out'); });
 
+describe('a chat that nobody came back to', () => {
+  test('ends the programs on this computer, and its next message starts them again', async () => {
+    const pool = new TestPool();
+    const program = { type: 'stdio' as const, command: 'clock' };
+    const servers = { clock: program, desk: server('https://desk.example.test/mcp') };
+    await pool.sync(servers);
+    await pool.addEditorServer('mine', { type: 'stdio', command: 'mine' });
+
+    expect(await pool.restPrograms()).toEqual(['clock']);
+    expect(pool.closed).toEqual(['clock']);
+    // What the editor brought stays: no sync would start it again
+    expect(pool.getConnectedSlugs().sort()).toEqual(['desk', 'mine']);
+    expect(await pool.restPrograms()).toEqual([]);
+
+    expect(await pool.sync(servers)).toEqual([]);
+    expect(pool.getConnectedSlugs().sort()).toEqual(['clock', 'desk', 'mine']);
+    expect(pool.started.filter(slug => slug === 'desk')).toHaveLength(1);
+  });
+
+  test('a program that did not answer yet does not come after all', async () => {
+    const pool = new TestPool();
+    let answerNow = () => {};
+    pool.answers.set('clock', [timedOut(), new Promise<void>(resolve => { answerNow = resolve; })]);
+    const servers = { clock: { type: 'stdio' as const, command: 'clock' } };
+    await pool.sync(servers);
+    await pool.sync(servers);
+    await pool.restPrograms();
+    answerNow();
+    await settle();
+    expect(pool.getConnectedSlugs()).toEqual([]);
+  });
+});
+
 describe('a tool server that does not answer', () => {
   test('is waited for once; later messages go on without it, and get its tools once it answers', async () => {
     const pool = new TestPool();
