@@ -240,3 +240,21 @@ describe('a document', () => {
     await s.give(s.P.sue, 'editor', [s.features.shipping])
   })
 })
+
+test('#2552: another project is wholly theirs: there they read what everybody with their role reads', async () => {
+  const { sue, whole, lead } = s.P
+  const other = ((await ok(call(s.P.owner, 'POST', '/spec-projects', { name: 'Another shop', key: 'OTHER', visibility: 'private' }))).body as { id: string }).id
+  await s.w.t.admin`insert into spec_project_members (org_id, project_id, user_id, role, added_by) select ${s.A}::uuid, ${other}::uuid, p, 'editor', ${lead.userId}::uuid from unnest(array[${sue.userId}, ${whole.userId}]::uuid[]) p`
+  const at = `/spec-projects/${other}`
+  const spec = (await ok(call(whole, 'POST', `${at}/specs`, { name: 'Gift cards', type: 'feature' }))).body as { id: string; documents: Array<{ id: string }> }
+  const gift = (await ok(call(whole, 'POST', `${at}/work-items`, { title: 'Sell one', specId: spec.id }))).body as WorkItemDetail
+  await ok(call(whole, 'POST', `/work-items/${gift.key}/context`, { kind: 'document', targetId: spec.documents[0]!.id }))
+  const linked = async (who: Person) => ((await ok(call(who, 'GET', `${at}/activity`))).body as { items: Array<{ verb: string; data: { targetId?: string } }> }).items.find((a) => a.verb === 'specs.work_item.context_linked')?.data.targetId
+  const connect = async (who: Person) => ((await ok(call(who, 'GET', `/specs/${spec.id}/plan/tickets`))).body as { connect: boolean }).connect
+  for (const who of [whole, sue]) expect([await linked(who), await connect(who)]).toEqual([spec.documents[0]!.id, true])
+  // in the project of which they have a part the plan's tickets are not for them, and a link outside it names nothing
+  expect((await call(sue, 'GET', `/specs/${s.shipping.specId}/plan/tickets`)).status).toBe(404)
+  const ofPart = (await ok(call(sue, 'GET', `/spec-projects/${s.project.id}/activity?limit=100`))).body as { items: Array<{ verb: string; data: object }> }
+  const links = ofPart.items.filter((a) => a.verb === 'specs.work_item.context_linked')
+  expect([links.length > 0, links.some((a) => 'targetId' in a.data)]).toEqual([true, false])
+})

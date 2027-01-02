@@ -4,6 +4,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { PLAN_TICKET_LIMITS, ticketKindOf, type PlanTickets, type PlanTicketTarget } from '@nexgile/platform-client'
+import { seesWhole } from '../../specs/areas/reach.ts'
 import { ticketAddress } from '../client.ts'
 import { cut } from '../jira/fields.ts'
 import { productOf } from '../products.ts'
@@ -78,7 +79,7 @@ async function targetOf(tx: OrgTx, tracker: TrackerRow, here: SpecLevels): Promi
 export async function planTicketsView(tx: OrgTx, spec: { id: string; projectId: string }, o: ViewOptions): Promise<PlanTickets> {
   const trackers = await trackersOf(tx, spec.projectId)
   // who sees a part of the project only sees none of its trackers, and is not told that there is none
-  const [sees] = await tx.named('trackers.levels.sees')<{ all: boolean }>`select public.area_open() as "all"`
+  const [sees] = await tx.named('trackers.levels.sees')<{ all: boolean }>`select ${seesWhole(tx, spec.projectId)} as "all"`
   const out: PlanTickets = { targets: [], connect: o.enabled && trackers.length === 0 && sees?.all === true, tickets: [] }
   const seen = new Set<string>()
   const ticket = (level: PlanTickets['tickets'][number]['level'], of: string, key: string, url: string) => {

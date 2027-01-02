@@ -35,6 +35,7 @@ import type { JobRegistry } from '../jobs/registry.ts'
 import { type ActivityAbout, keptNames, namesOfActivity } from './activity-about.ts'
 import { isInArea } from './activity-areas.ts'
 import { VERBS_FOR_GUESTS } from './activity-for-guests.ts'
+import { seesWhole } from './areas/reach.ts'
 import type { SpecsActor } from './authz.ts'
 import { projectResource, READS } from './http.ts'
 
@@ -260,7 +261,7 @@ export async function listActivity(tx: OrgTx, projectId: string, page: { limit: 
   const rows = await tx.named('specs.activity.list')<Omit<ShownActivity, 'about'> & { objectName: string | null }>`
     select a.id::text as id, a.verb, a.object_type as "objectType", a.object_id as "objectId", a.source, a.source_ref as "sourceRef",
            a.chain_depth as "chainDepth", a.actor_user_id as "actorUserId", a.spec_id as "specId", a.document_id as "documentId",
-           case when a.verb = any(${`{${CONTEXT_VERBS.join(',')}}`}::text[]) and not (select public.area_open()) then a.data - 'targetId' else a.data end as data,
+           case when a.verb = any(${`{${CONTEXT_VERBS.join(',')}}`}::text[]) and not ${seesWhole(tx, projectId)} then a.data - 'targetId' else a.data end as data,
            a.at, nullif(left(u.display_name, 200), '') as "actorName",
            case when a.object_type = 'user' then (select nullif(left(o.display_name, 200), '') from users o where o.id::text = a.object_id) end as "personName",
            (select g.email_domain from org_guests g

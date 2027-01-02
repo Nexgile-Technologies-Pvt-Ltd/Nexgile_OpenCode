@@ -15,6 +15,13 @@ export function useAreasSwitch(ask: (orgId: string, userId: string) => boolean):
 
 export const areasOn = (orgId: string, userId: string): boolean => isOn(orgId, userId)
 
+/**
+ * The SQL condition that the person of the transaction sees all of `projectId`. `area_open()` alone is not that question: it is no for whoever has a role on a
+ * part of any project, also in another one that is wholly theirs (#2552).
+ */
+export const seesWhole = (tx: OrgTx, projectId: string) =>
+  tx.fragment`((select public.area_open()) or ((select public.guest_open()) and ${projectId}::uuid <> all ((select array(select public.area_projects()))::uuid[])))`
+
 /** One thing of a project: a document, a spec, a work item or a test case by its id, or an item by its key. */
 export type PartThing = { documentId: string } | { specId: string } | { itemId: string } | { itemKey: string } | { caseId: string }
 
