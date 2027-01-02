@@ -1,0 +1,133 @@
+/**
+ * "Revenue by month, forklifts only" came as the whole turnover, as a checked number and without a word, in half of the tries (#2481): a number of the company that cannot be split by what stands there is
+ * easy to take as it is. Whoever says "only" or "for" wants a part. When the query takes no part at all, and nothing in it is called like the one that the question names, the model hears it once, and the
+ * card says it when the query stays as it is.
+ */
+import { type Askable, type AskedExpr, type CheckedQuestion, fold, isFormOf, isMark, parseQuery, wordsLeft, wordsOf } from '@nexgile/agent-spec/asked'
+import { monthsIn, timesIn } from '@nexgile/shared/databases/asked-in'
+
+const list = (words: string): Set<string> => new Set(words.split(' ').map(fold))
+/** In front of what is meant, and for Japanese, Korean, Hindi and Arabic behind it. English and the Romance languages have it on both sides. */
+const ONLY = list('only solely exclusively nur ausschließlich lediglich seulement uniquement exclusivement solo sólo solamente únicamente exclusivamente soltanto esclusivamente unicamente só somente apenas केवल सिर्फ सिर्फ़ فقط')
+const FOR = list('for with für mit pour avec para con per com بالنسبة')
+/** They join what stands beside them, and end it when something stood there already. */
+const BESIDE = list('a an the of in on at by to from and or but that which who as is are was were per der die das den dem des ein eine einer eines einem einen von vom zu zum zur aus bei beim im am an auf um und oder aber als ist sind war waren pro je nach '
+  + 'le la les l un une des du de d au aux et ou dans en sur chez par el los las unos unas del al y o e que es son i gli lo uno della dello delle degli dei nel nella su da dal dalla sono os um uma uns umas do dos das no na nos nas em ao às são को का की के में से और हैं है في من على إلى و')
+/** Each and all of them are no part, and "for which reasons" asks for them. */
+const EACH = list('what which whom how welche welcher welches welchen welchem wie wen wem quel quelle quels quelles combien qué cuál cuáles cuántos cuántas quale quali quanti quante qual quais quantos quantas each every all any whole entire jede jeder jedes jeden jedem alle allen aller sämtliche ganze gesamte chaque tous toutes tout toute cada todos todas todo toda ogni tutti tutte tutto tutta हर प्रत्येक सभी कुल كل جميع')
+/** How something is shown or counted, whom it is for, and words in which people ask. They name no part of the rows. */
+const NO_PART = list('me us you them it its this these those that their there here our ours my your one two three four five ten first second third fourth last next early late top best worst most least more less than not no yes now today please just same both others other another question answer '
+  + 'number numbers total totals sum sums count counts amount amounts value values figure figures average percent percentage cent share shares rate rates ratio change changes growth trend trends comparison compared overview table list lists chart graph line lines column columns row rows name names title titles detail details decimals euro euros eur dollars usd cents currency '
+  + 'report reports meeting board boss team management company business year years month months week weeks day days quarter quarters half time period date dates far vat tax taxes gross net once example instance reason reasons sale '
+  + 'mich mir uns euch sie ihnen diese dieser dieses diesen jene unser unsere unserer unserem unseren mein meine ersten erste zweiten zweite dritten vierten letzten letzte letzter besten größten grössten kleinsten meisten mehr weniger nicht bitte heute jetzt selben gleiche anderen andere '
+  + 'zahl zahlen anzahl summe summen gesamt gesamtsumme betrag beträge wert werte durchschnitt prozent anteil anteile quote veränderung wachstum trend vergleich vorjahresvergleich vorjahr übersicht tabelle liste diagramm grafik zeile zeilen spalte spalten name namen bezeichnung einzelheiten nachkommastellen bericht besprechung vorstand chef firma unternehmen '
+  + 'jahr jahre jahres monat monate monats woche wochen tag tage quartal quartale halbjahr zeitraum datum mwst steuer umsatzsteuer brutto netto einmal beispiel verkauf '
+  + 'moi nous vous eux notre nos mon mes premier premiers première second deuxième troisième quatrième derniers dernier dernière meilleurs plus moins nombre total totaux somme montant valeur moyenne pourcentage part évolution croissance tendance comparaison tableau liste graphique nom noms détails rapport réunion direction entreprise société année années mois semaine semaines jour jours trimestre trimestres période tva ttc hors exemple vente '
+  + 'mí nosotros ustedes nuestro nuestra nuestros primeros primer primera segundo segunda tercer tercero cuarto último últimos mejores más menos número suma importe valor promedio media porcentaje participación cambio crecimiento tendencia comparación resumen tabla lista gráfico nombre nombres detalles informe reunión empresa año años mes meses semana semanas día días trimestre período iva ejemplo venta '
+  + 'noi voi loro nostro nostra primi primo secondo terzo quarto prima metà ultimo ultimi migliori più meno numero somma importo valore percentuale quota variazione crescita tendenza confronto tabella elenco grafico nome nomi dettagli rapporto riunione azienda società anno anni mese mesi settimana settimane giorno giorni trimestre periodo esempio vendita '
+  + 'mim nós vocês nosso nossa primeiros primeiro terceiro metade últimos melhores mais número soma montante porcentagem percentagem mudança crescimento tendência comparação tabela gráfico nome nomes detalhes relatório reunião ano anos mês semana semanas dia dias trimestre exemplo venda '
+  + 'हमें मुझे संख्या कुल राशि प्रतिशत साल वर्ष महीने महीना तिमाही दिन सप्ताह आज नाम لنا عدد مجموع إجمالي مبلغ نسبة سنة عام شهر ربع يوم أسبوع اليوم اسم')
+/** Written without spaces. What stands between it and the next small word of the sentence. */
+const JOINED = [
+  /(?:^|[はがをにでとのも、。\s])((?:(?![はがをにでとのもへや、。])[\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}ーA-Za-z]){2,12})(?:だけ|のみ)(?!教|を教|知|表示|見せ|で)/u,
+  /(?:只|仅|僅)(?:看|算|要|统计|統計|包括|限|含)?((?:(?![的和与與在年月日，。？])\p{Script=Han}){2,8})/u,
+  /([\p{Script=Hangul}]{2,10}?)(?:에서|에|으로|로)?만(?![\p{Script=Hangul}])/u,
+]
+const MOST_WORDS = 4
+const isNoPart = (word: string): boolean => NO_PART.has(word) || (word.length > 3 && [...NO_PART].some((one) => one.length > 3 && isFormOf(one, word)))
+
+interface Piece { text: string; word: string; from: number; to: number; /** Something other than a blank stands in front of it. */ isApart: boolean }
+function piecesOf(question: string): Piece[] {
+  let end = 0
+  return [...question.matchAll(/[\p{L}\p{M}\p{N}]+(?:[-'’&][\p{L}\p{M}\p{N}]+)*/gu)].map(({ 0: text, index }) => {
+    const isApart = end > 0 && /[^\s"“”„«»']/u.test(question.slice(end, index))
+    end = index + text.length
+    return { text, word: fold(text), from: index, to: end, isApart }
+  })
+}
+/** The words that stand behind one, or in front of it, as far as they belong together. */
+function beside(pieces: readonly Piece[], at: number, step: 1 | -1): Piece[] {
+  const found: Piece[] = []
+  for (let next = at + step; next >= 0 && next < pieces.length && found.length < MOST_WORDS; next += step) {
+    const one = pieces[next]!
+    if ((step === 1 ? one : pieces[next + 1]!).isApart) break
+    if (/\p{N}/u.test(one.word)) break
+    if (BESIDE.has(one.word) || FOR.has(one.word) || ONLY.has(one.word)) { if (found.length > 0) break; continue }
+    found.push(one)
+  }
+  return step === 1 ? found : found.reverse()
+}
+
+/** What the question wants a part of, as it was said, each with the words that name it. `isSure`: it says "only", or it says it in English, as most maps are written. */
+export function partsAsked(question: string): Array<{ said: string; words: string[]; isSure: boolean }> {
+  const pieces = piecesOf(question)
+  const made = (at: number, found: readonly Piece[]) => {
+    const [first, last] = [Math.min(pieces[at]!.from, found[0]!.from), Math.max(pieces[at]!.to, found.at(-1)!.to)]
+    return { said: question.slice(first, last), words: found.flatMap(({ text }) => wordsOf(text)), isSure: ONLY.has(pieces[at]!.word) || pieces[at]!.word === 'for' || pieces[at]!.word === 'with' }
+  }
+  const named = pieces.flatMap(({ word }, at) => {
+    if (!ONLY.has(word) && !FOR.has(word)) return []
+    const sides = ONLY.has(word) ? [beside(pieces, at, 1), beside(pieces, at, -1)] : [beside(pieces, at, 1)]
+    return sides.filter((found) => found.length > 0 && !found.some((one) => EACH.has(one.word))).map((found) => made(at, found)).slice(0, 1)
+  })
+  return [...named, ...JOINED.flatMap((pattern) => { const found = pattern.exec(question); return found ? [{ said: found[0].replace(/^[はがをにでとのも、。\s]/u, ''), words: wordsOf(found[1]!), isSure: true }] : [] })]
+}
+
+const isDay = (value: string): boolean => /^\d{4}(?:\D|$)/.test(value)
+const IS_TIME = /^(?:during|date_trunc|trunc|today|now|current_date|year|quarter|month|week|day|weekday|extract|date|datetrunc|year_month)$/i
+/** Whether a query takes some rows and leaves others out, by more than their day, by what a number of the company says anyway (`own`), and by whether they were cancelled. */
+function choosesSome(text: string, question: CheckedQuestion, { tables }: Askable, own: readonly string[]): boolean {
+  const parsed = parseQuery(text, { mayChoose: true, mayWorkOn: true })
+  if (!parsed.ok) return true
+  const { query } = parsed
+  if (query.having !== null || query.kept || query.around) return true
+  const used = tables.filter(({ id }) => question.tables.some((one) => one.id === id))
+  const isOwn = (name: string, values: readonly string[]): boolean => own.some((where) => where.includes(name) && values.every((value) => where.includes(`"${value}"`) || where.includes(`'${value}'`)))
+  const isMarked = (name: string): boolean => used.some(({ fields }) => fields[name] !== undefined && isMark(name, fields[name]))
+  const chooses = (expr: AskedExpr): boolean => {
+    switch (expr.kind) {
+      case 'logic': return chooses(expr.left) || chooses(expr.right)
+      case 'not': return chooses(expr.of)
+      case 'compare': case 'between': case 'in': case 'like': case 'missing': {
+        const sides = expr.kind === 'compare' ? [expr.left, expr.right] : expr.kind === 'between' ? [expr.of, expr.low, expr.high] : expr.kind === 'in' ? [expr.of, ...expr.values] : [expr.of]
+        if (sides.some((side) => side.kind === 'day' || (side.kind === 'text' && isDay(side.value)) || (side.kind === 'call' && IS_TIME.test(side.name)))) return false
+        const [names, values] = [sides.flatMap((side) => (side.kind === 'name' ? [side.name] : [])), sides.flatMap((side) => (side.kind === 'text' ? [side.value] : []))]
+        // one column beside another one brings two tables together
+        if (expr.kind === 'compare' && names.length === 2) return false
+        return names.length !== 1 || !(isOwn(names[0]!, values) || isMarked(names[0]!))
+      }
+      case 'call': return !IS_TIME.test(expr.name)
+      case 'name': return !isMarked(expr.name)
+      default: return true
+    }
+  }
+  const inside = (expr: AskedExpr): boolean => {
+    switch (expr.kind) {
+      case 'call': return (expr.only !== null && chooses(expr.only)) || expr.args.some(inside)
+      case 'math': return inside(expr.left) || inside(expr.right)
+      case 'minus': return inside(expr.of)
+      case 'case': return true
+      case 'over': return expr.of !== null && inside(expr.of)
+      default: return false
+    }
+  }
+  return (query.where !== null && chooses(query.where)) || query.joins.some(({ on }) => on !== null && chooses(on)) || query.items.some(({ expr }) => inside(expr))
+}
+
+/**
+ * The part that the question names and the query never takes, as it was said. `unit`: what the answer says that it counts, in the language of the question. Null: there is none, or the query takes some
+ * part. `isSure`: whoever reads the answer hears it too. "Sterne für die Reklamationen" over a map in English is the same as its claims, and no program sees that, so only the model is asked about it.
+ */
+export function partLeftOut(asking: string, text: string, question: CheckedQuestion, askable: Askable, unit: string | null = null): { said: string; isSure: boolean } | null {
+  const parts = partsAsked(asking)
+  if (parts.length === 0) return null
+  const ids = new Set(question.used.numbers)
+  if (choosesSome(text, question, askable, [...askable.numbers, ...(askable.overThings?.numbers ?? [])].filter(({ id }) => ids.has(id)).map(({ written }) => written.where ?? ''))) return null
+  const left = new Set(wordsLeft(asking, text, question, askable))
+  const counted = wordsOf(unit ?? '')
+  const times = new Set([...timesIn(asking), ...monthsIn(asking).map(({ said }) => said)].flatMap(wordsOf))
+  const isOpen = (word: string): boolean => left.has(word) && !isNoPart(word) && !times.has(word) && !counted.some((one) => isFormOf(one, word))
+  // "only forklift revenue": the revenue is counted, and one word that nothing has is enough
+  const part = parts.find(({ words }) => words.some(isOpen))
+  return part === undefined ? null : { said: part.said, isSure: part.isSure }
+}

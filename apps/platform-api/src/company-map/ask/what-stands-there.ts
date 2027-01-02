@@ -12,6 +12,7 @@ import { type AcrossAnswer, hiddenIn } from '../across/ask.ts'
 import { openMap } from '../across/map.ts'
 import { type CountingEntry, countingEntries } from '../counting.ts'
 import { notWritten, restAsked } from './not-written.ts'
+import { partLeftOut } from './only-some.ts'
 import type { AskingMap } from './with-map.ts'
 
 /** So many columns are looked at for one answer, and no more: each is a question to a source. */
@@ -51,6 +52,8 @@ export interface StandsThere {
   guessed: string[]
   /** "L-20" and "14 days" that the question says, and neither the query nor a number of the company in it. Whoever asked heard it once, and the card says it when it stays so. */
   unsaid: string | null
+  /** The same of a part of the rows, such as "forklifts only", where the query takes all of them. */
+  part: { said: string; isSure: boolean } | null
   /** Another day of the same rows than the one by which the query goes, and the question names it: "finished in December", of jobs that were planned for December. Or the query goes by two days at once. */
   day: string | null
   /** A list by something else than what the question names, because the names of that are closed: teams in place of technicians. */
@@ -115,7 +118,7 @@ const namesSource = (asking: string, word: string, tables: readonly { connection
   new RegExp(String.raw`(?<!\p{L})(?:in|from|im|aus|laut|according to|dans|selon|en|según|nel|nella|secondo|no|na|segundo)\s+(?:(?:the|our|der|dem|unserer|unserem|la|le|notre|el|nuestro|nuestra)\s+)?${RegExp.escape(word)}`, 'iu').test(asking)
   && tables.some(({ connection }) => wordsOf(connection).some((name) => isFormOf(name, word)))
 /** `asking`: what the person wrote. `ask` puts one small question. */
-export async function whatStandsThere(env: DataEnv, { orgId, userId, readers, mapAt }: AskingMap, { query, asking, numbers, notes, seen }: { query: string; asking: string; /** The ids of the numbers of the company that it uses. */ numbers: readonly string[]; /** What the answer says already. That some amounts are added up as they stand is in it only when they are in several currencies. */ notes: readonly string[]; seen: SeenThere }, ask: (query: string) => Promise<{ answer: AcrossAnswer | null }>): Promise<StandsThere> {
+export async function whatStandsThere(env: DataEnv, { orgId, userId, readers, mapAt }: AskingMap, { query, asking, unit, numbers, notes, seen }: { query: string; asking: string; /** What the answer says that it counts. */ unit: string | null; /** The ids of the numbers of the company that it uses. */ numbers: readonly string[]; /** What the answer says already. That some amounts are added up as they stand is in it only when they are in several currencies. */ notes: readonly string[]; seen: SeenThere }, ask: (query: string) => Promise<{ answer: AcrossAnswer | null }>): Promise<StandsThere> {
   const found = await env.db.withOrg(orgId, async (tx) => {
     const standing = await memberNow(tx, userId)
     if (!standing) return null
@@ -126,6 +129,7 @@ export async function whatStandsThere(env: DataEnv, { orgId, userId, readers, ma
     if (!checked.ok) return null
     const limits = limitsIn(asking, centsLimits(checked.question, askable))
     const unsaid = (notWritten(asking, query, [...ofNumbers, ...limits.turned], today) ?? restAsked(asking, query, ofNumbers))?.said ?? null
+    const part = unsaid === null ? partLeftOut(asking, query, checked.question, askable, unit) : null
     const left = wordsLeft(asking, query, checked.question, askable).filter((word) => !namesSource(asking, word, askable.tables))
     const apart = wordsApart(asking, query, checked.question, askable)
     const [judges, yes] = [judgedIn(asking), flagsUnsaid(asking, query, checked.question, askable)]
@@ -140,13 +144,13 @@ export async function whatStandsThere(env: DataEnv, { orgId, userId, readers, ma
     const judged = judges === null || told.some((text) => hasWords(text, judges)) || counting.some(({ kind, id, title, content }) => kind === 'number' && numbers.includes(id) && saysByWhat(asking, title, content)) ? null : judges
     const open = left.filter((word) => word.length > 3 && !ASKING.has(word))
     const late = lateForOpen(asking, counting.flatMap(({ kind, id, title, content }) => (kind === 'number' && numbers.includes(id) ? [{ title, also: (content as { also?: string[] }).also ?? [] }] : [])))
-    const all = { limits, isOfToday: isOnlyOfToday(query, checked.question, askable), guessed: codesChosen(asking, query, checked.question, askable), counted: kindsCounted(asking, query, checked.question, askable), behind: open.length === 0 ? [] : kindsBehind(open, query, checked.question, askable), unsaid, own: numbers.length > 0 ? null : numberOfRows(query, askable), led: ledElsewhere(query, checked.question, askable), judged, flags, words, late, inPlace: inPlaceOfNames(asking, checked.question, askable), day: otherDayIn(left, query, checked.question, askable), twoDays: twoDaysIn(query, checked.question, askable), amounts: asItStandsIn(query, checked.question, askable).filter(({ note }) => notes.includes(note)), left, apart, kinds: left.length + apart.length === 0 ? [] : kindsIn(query, checked.question, askable) }
+    const all = { limits, isOfToday: isOnlyOfToday(query, checked.question, askable), guessed: codesChosen(asking, query, checked.question, askable), counted: kindsCounted(asking, query, checked.question, askable), behind: open.length === 0 ? [] : kindsBehind(open, query, checked.question, askable), unsaid, part, own: numbers.length > 0 ? null : numberOfRows(query, askable), led: ledElsewhere(query, checked.question, askable), judged, flags, words, late, inPlace: inPlaceOfNames(asking, checked.question, askable), day: otherDayIn(left, query, checked.question, askable), twoDays: twoDaysIn(query, checked.question, askable), amounts: asItStandsIn(query, checked.question, askable).filter(({ note }) => notes.includes(note)), left, apart, kinds: left.length + apart.length === 0 ? [] : kindsIn(query, checked.question, askable) }
     const looksAt = [...all.amounts.flatMap(({ saidIn }) => saidIn ?? []), ...all.kinds, ...all.counted.kinds, ...all.behind]
     const hidden = new Set<string>()
     for (const table of askable.tables.filter(({ name }) => looksAt.some((one) => one.table === name))) for (const column of await hiddenIn(env, tx, table, { userId, manages: false, readers })) hidden.add(JSON.stringify([table.name, column]))
     return { ...all, hidden }
   }, { name: 'map_ask.what_stands_there' })
-  const all: StandsThere = { isOfToday: found?.isOfToday ?? false, inCents: found?.limits.inCents ?? [], turned: found?.limits.turned ?? [], currencies: [], named: [], open: [], codes: [], guessed: found?.guessed.map(({ title, of, values }) => codeChosen(title, of, values)) ?? [], unsaid: found?.unsaid ?? null, own: found?.own ?? null, led: found?.led ?? null, judged: found?.judged ?? null, flags: found?.flags ?? [], words: found?.words ?? [], late: found?.late ?? null, wordsOut: languageOf(asking) !== 'en' ? [] : (found?.words ?? []).filter(({ isOut }) => isOut).map(({ title, of, values }) => wordLeftOut(title, of, values)), day: found?.day ? tellDay(found.day) : found?.twoDays ? tellTwoDays(found.twoDays) : null, inPlace: found?.inPlace ? { tell: tellInPlace(found.inPlace), says: closedInPlace(found.inPlace.closed, found.inPlace.by) } : null }
+  const all: StandsThere = { isOfToday: found?.isOfToday ?? false, inCents: found?.limits.inCents ?? [], turned: found?.limits.turned ?? [], currencies: [], named: [], open: [], codes: [], guessed: found?.guessed.map(({ title, of, values }) => codeChosen(title, of, values)) ?? [], unsaid: found?.unsaid ?? null, part: found?.part ?? null, own: found?.own ?? null, led: found?.led ?? null, judged: found?.judged ?? null, flags: found?.flags ?? [], words: found?.words ?? [], late: found?.late ?? null, wordsOut: languageOf(asking) !== 'en' ? [] : (found?.words ?? []).filter(({ isOut }) => isOut).map(({ title, of, values }) => wordLeftOut(title, of, values)), day: found?.day ? tellDay(found.day) : found?.twoDays ? tellTwoDays(found.twoDays) : null, inPlace: found?.inPlace ? { tell: tellInPlace(found.inPlace), says: closedInPlace(found.inPlace.closed, found.inPlace.by) } : null }
   if (found === null) return all
 
   const valuesOf = async ({ table, column }: { table: string; column: string }): Promise<readonly string[] | null> => {

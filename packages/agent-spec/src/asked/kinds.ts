@@ -9,6 +9,7 @@ import type { CheckedQuestion } from './check.ts'
 import { isMark, isNamed, isState, lookedAt } from './unexplained.ts'
 import { ledTo } from './usual.ts'
 import { isFormOf, isWordFor, wasDone, wordsOf } from './words.ts'
+import { isDense } from '../writing/index.ts'
 
 const KINDS = new Set((
   'kind type category class classification art typ kategorie klasse gattung sorte gruppe group reason grund genre categorie classe nature motif raison tipo clase categoria motivo razon razao gruppo grupo soort groep reden '
@@ -94,7 +95,7 @@ export function wordsLeft(asking: string, text: string, question: CheckedQuestio
     text, ...tables.filter(({ id }) => used.has(id)).flatMap(names),
     ...[...numbers, ...(overThings?.numbers ?? [])].filter(({ id }) => ofNumbers.has(id)).flatMap((one) => [...names(one), one.description ?? '']),
   ].flatMap(wordsOf)
-  return [...new Set(wordsOf(asking))].filter((word) => word.length > 2 && !said.some((one) => isSame(one, word)))
+  return [...new Set(wordsOf(asking))].filter((word) => (word.length > 2 || isDense(word)) && !said.some((one) => isSame(one, word)))
 }
 
 export type FlagColumn = Omit<KindColumn, 'known'>

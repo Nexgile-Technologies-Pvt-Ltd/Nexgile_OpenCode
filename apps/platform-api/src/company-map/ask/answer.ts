@@ -914,6 +914,10 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
           isToldOfSaid = true
           hints.push(`The question says "${said.said}", and query never uses it: it counts everything, also what is outside of "${said.said}". Write it into WHERE too${said.is === 'country' ? writtenAsCountry(said) : WRITTEN_AS[said.is]}. When query has it in other words, count again as it is.`)
         }
+        if (!isToldOfSaid && stands.part !== null) {
+          isToldOfSaid = true
+          hints.push(`The question says "${stands.part.said}", and query takes every row: nothing in it chooses a part. Look which column of the map says it, such as a kind, a class or a name, also in a table that a link leads to, and with look_with_map how it is written there. Then choose it in WHERE, and say so in title. When query takes only these already, or the words name no part of the rows, count again as it is.`)
+        }
         const rest = isToldOfRest ? null : restAsked(look.question, query, linesOfNumbers)
         if (rest !== null) {
           isToldOfRest = true

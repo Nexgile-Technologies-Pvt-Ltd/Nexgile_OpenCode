@@ -104,6 +104,18 @@ test('a question that says it in another language: the model hears the values on
   const all = await ask('How many complaints came from our repairs?', EACH, EACH)
   expect([all.rounds, all.card.value, all.card.says ?? []]).toEqual([2, ALL, []])
 })
+test('the question wants only a part, and the query takes everything: the model hears it once, and the card says it when it stays so', async () => {
+  await complaints({ kind: field('Kind') })
+  const says = ['The question says "only forklifts", and what was counted never names it.']
+  const right = await ask('How many complaints were there, only forklifts?', EACH, `${EACH} WHERE kind = 'repair'`)
+  expect(right.told[0]).toContain('The question says "only forklifts", and query takes every row: nothing in it chooses a part. Look which column of the map says it')
+  expect([right.rounds, right.card.says ?? []]).toEqual([2, []])
+  const all = await ask('How many complaints do we have, only forklifts?', EACH, EACH)
+  expect([all.rounds, all.card.value, all.card.says]).toEqual([2, ALL, says])
+  // a question in another language over a map in English can name what the map has in its own words, so only the model is asked
+  const other = await ask('Wie viele Reklamationen haben wir für Gabelstapler?', EACH, EACH)
+  expect([other.told[0]!.includes('The question says "für Gabelstapler", and query takes every row'), other.rounds, other.card.says ?? []]).toEqual([true, 2, []])
+})
 test('the query chooses by this word at the customers, and the complaints say it themselves: the model hears where', async () => {
   await complaints({ sort: field('Type of work') })
   await w.change('object/account', { fields: { ...fieldsOf('object/account'), best: field('Best known for') } })
