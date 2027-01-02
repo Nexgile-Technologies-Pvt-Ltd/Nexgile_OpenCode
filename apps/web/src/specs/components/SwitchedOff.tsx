@@ -23,8 +23,10 @@ function OpenNew({ orgSlug, by }: { orgSlug: string; by: NonNullable<Switched['r
   const { t } = useTranslation()
   return <ShellLink href={projectPath(orgSlug, by.key)} className={LINK}>{t('specs.closing.note.open', { name: by.name })}</ShellLink>
 }
+/** Not for a guest of the new project, or somebody with a part of it: its parity plans are no page of theirs. */
 function WhatWasDone({ orgSlug, by, className = '' }: { orgSlug: string; by: NonNullable<Switched['replacedBy']>; className?: string }) {
   const { t } = useTranslation()
+  if (!by.planId) return null
   return <ShellLink href={closingPath(orgSlug, by.key, by.planId)} className={`${LINK} ${className}`}>{t('specs.closing.note.list')}</ShellLink>
 }
 

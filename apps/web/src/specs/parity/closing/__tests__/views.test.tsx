@@ -132,6 +132,11 @@ describe('the project of a system that was switched off', () => {
     expect(html).toContain(`href="/o/acme/specs/SHOP/parity?plan=${ID.plan}&amp;view=closing"`)
     expect(html).not.toContain('<img')
   })
+  test.each([SwitchedOffNote, SwitchedOffLine])('%p leads nobody to a list of what was done that they cannot open (#2550)', (Note) => {
+    const html = render(createElement(Note, { orgSlug: 'acme', switchedOff: { on: '2026-12-20', replacedBy: { key: 'SHOP', name: 'New shop' } } }))
+    expect(html).toContain('href="/o/acme/specs/SHOP"')
+    expect(html).not.toContain('/parity')
+  })
   test.each([SwitchedOffNote, SwitchedOffLine])('%p does not name what replaced it for who may not see it', (Note) => {
     const html = render(createElement(Note, { orgSlug: 'acme', switchedOff: { on: '2026-12-20', replacedBy: null } }))
     expect(html).not.toContain('<a ')
