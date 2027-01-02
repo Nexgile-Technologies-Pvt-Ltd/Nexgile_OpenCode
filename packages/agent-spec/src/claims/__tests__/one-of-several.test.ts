@@ -277,3 +277,21 @@ describe('only the first one was looked at', () => {
     expect(standsBesideOthers({ input: { id: 'K-9999' }, answers: [first(FIRST)] })).toBe(false)
   })
 })
+
+describe('an answer with a long page that was read from a picture', () => {
+  const box = (at: number) => ({ text: `word${at}`, confidence: 0.98, boundingBox: { left: at % 90, top: Math.floor(at / 12), width: 7, height: 2 }, lineNumber: Math.floor(at / 12) })
+  const page = (words: number) => ({ pages: [{ pageNumber: 1, lines: Array.from({ length: words / 12 }, (_, line) => ({ lineNumber: line, words: Array.from({ length: 12 }, (_, at) => box(line * 12 + at)) })) }] })
+  const order = { order: { id: 'PO-77120', supplier: 'S-1001', lines: Array.from({ length: 30 }, (_, at) => ({ lineId: `L-${9000 + at}`, quantity: at })) } }
+
+  // 46 invoices at once: the program stood still for 5 seconds, and nobody got a page
+  test('each value of an action does not read the page again', () => {
+    const input = { supplierId: 'S-1001', orderId: 'PO-77120', lines: order.order.lines.map(({ lineId }) => ({ lineId })) }
+    const answers = [search(page(6_000), { file: 'F-1' }), search(order, { id: 'PO-77120' })]
+    const begun = performance.now()
+    for (let time = 0; time < 5; time++) expect(oneOfSeveral({ input, answers: answers.map((one) => ({ ...one })), texts: ['Please book it.'] })).toEqual([])
+    expect(performance.now() - begun).toBeLessThan(3_000)
+  })
+
+  test('the only customer of a search is found behind it all the same, and that there are more', () =>
+    expect(look([LETTER], [search(page(600), { file: 'F-1' }), search({ data: [HAMBURG], paging: { next: 'p2' } }, { query: 'Anna Miller' })])).toMatchObject([{ isCut: true, from: { answer: 1, list: 'data' } }]))
+})

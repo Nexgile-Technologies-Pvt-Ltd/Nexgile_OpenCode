@@ -22,7 +22,7 @@ for (const pace of ['calm', 'slow'] as const)
   test(`company B: from the database to cases that are decided, without Studio${pace === 'slow' ? ', on a slow network, and two people decide at the same moment' : ''}`, ({ browser, company, step }) => journey({ browser, company, step, isSlow: pace === 'slow' }))
 
 async function journey({ browser, company, step, isSlow }: { browser: Browser; company: Company; step: Step; isSlow: boolean }): Promise<void> {
-  test.setTimeout(6 * 60_000)
+  test.setTimeout((isSlow ? 10 : 6) * 60_000)
   company.isSlow = isSlow
   const { world } = company
   const home = join(world.folder, 'mia')

@@ -97,9 +97,23 @@ const HOW_MUCH = setOf('limit top max size take results records rows hits page o
 /** What a person knows others by. */
 const TELLING = ['email', 'mail', 'phone', 'mobile', 'city', 'town', 'ort', 'stadt', 'address', 'street', 'zip', 'postal', 'postcode', 'plz', 'birthday', 'birth', 'company', 'department', 'country', 'total', 'amount', 'date', 'created', 'status']
 
-export const lastWord = (field: string): string => words(field).at(-1) ?? ''
+/** The names of fields that were cut into words: an answer has few of them, and each one thousands of times, such as `left` for each word on a page that was read from a picture. */
+const CUT = new Map<string, readonly string[]>()
+const MOST_CUT = 5000
+function wordsOf(field: string): readonly string[] {
+  let cut = CUT.get(field)
+  if (cut === undefined) {
+    cut = words(field)
+    // some answers have a number for the name of each field
+    if (CUT.size >= MOST_CUT) CUT.clear()
+    if (field.length <= 200) CUT.set(field, cut)
+  }
+  return cut
+}
+
+export const lastWord = (field: string): string => wordsOf(field).at(-1) ?? ''
 /** `customerName`: what stands there, several can have. */
-export const isNameField = (field: string): boolean => NAMES.has(lastWord(field)) || (PARTS_OF_A_NAME.has(words(field).at(-1) ?? '') && words(field).length === 1)
+export const isNameField = (field: string): boolean => NAMES.has(lastWord(field)) || (PARTS_OF_A_NAME.has(lastWord(field)) && wordsOf(field).length === 1)
 const isKeyField = (field: string, keys: readonly string[]): boolean => KEYS.has(lastWord(field)) || keys.includes(field.slice(field.lastIndexOf('.') + 1))
 
 const MAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u
@@ -172,27 +186,28 @@ interface Single extends Omit<List, 'rows'> {
 /** Every list of an answer with one record in it. */
 function singlesOf(answer: Json): Single[] {
   const singles: Single[] = []
-  const walk = (given: Json, way: readonly string[], hasMore: boolean): void => {
+  // whether it says more is asked where a list has one record: most of a long answer has none
+  const walk = (given: Json, way: readonly string[], hasMore: () => boolean): void => {
     const value = opened(given)
     if (Array.isArray(value)) {
       const [one, ...rest] = value.filter(isObject)
-      if (one && rest.length === 0) singles.push({ place: way.join('.'), row: rowOf(one), hasMore })
-      for (const inside of value) walk(inside, way, false)
+      if (one && rest.length === 0) singles.push({ place: way.join('.'), row: rowOf(one), hasMore: hasMore() })
+      for (const inside of value) walk(inside, way, () => false)
     } else if (isObject(value)) {
-      const isMore = hasMore || saysMore(value)
+      const isMore = (): boolean => hasMore() || saysMore(value)
       for (const [name, one] of Object.entries(value)) walk(one, [...way, name], isMore)
     }
   }
-  walk(answer, [], false)
+  walk(answer, [], () => false)
   return singles
 }
 
 /** `{ total: 3, customers: […] }` and `{ data: […], paging: { next: "…" } }` with one record. */
 function saysMore(beside: Record<string, Json>, isInside = false): boolean {
   return Object.entries(beside).some(([name, value]) => {
-    const field = words(name).join('')
+    const field = wordsOf(name).join('')
     // `@odata.nextLink`
-    const isCalled = (names: ReadonlySet<string>): boolean => words(name).some((_, at, all) => names.has(all.slice(at).join('')))
+    const isCalled = (names: ReadonlySet<string>): boolean => wordsOf(name).some((_, at, all) => names.has(all.slice(at).join('')))
     if (typeof value === 'number' || (typeof value === 'string' && /^\d+$/.test(value))) return isCalled(IN_ALL) && Number(value) > 1
     if (isCalled(HAS_MORE)) return value === true || (typeof value === 'string' && value.trim() !== '') || isObject(value)
     return !isInside && isObject(value) && /^(?:meta|metadata|paging|pagination|page|pages|cursor|links|pageinfo|responsemetadata)$/.test(field) && saysMore(value, true)
@@ -214,26 +229,78 @@ function listsOf(answer: Json): List[] {
   return lists
 }
 
+/** What an answer has is looked up once, and not for each value of an action and each look at it once more. */
+interface Known {
+  lists?: List[]
+  singles?: Single[]
+  says?: Said
+}
+const KNOWN = new WeakMap<SearchedAnswer, Known>()
+function knownOf(answer: SearchedAnswer): Known {
+  const known = KNOWN.get(answer) ?? {}
+  KNOWN.set(answer, known)
+  return known
+}
+const listsIn = (answer: SearchedAnswer): List[] => (knownOf(answer).lists ??= listsOf(answer.output))
+const singlesIn = (answer: SearchedAnswer): Single[] => (knownOf(answer).singles ??= singlesOf(answer.output))
+
 interface Member {
   key: string
   rows: Row[]
 }
 
+/** In which fields of a list each value stands, as it is written there. */
+type Places = Map<string, Map<string, Scalar[]>>
+const PLACES = new WeakMap<readonly Row[], Places>()
+function placesIn(rows: readonly Row[]): Places {
+  const known = PLACES.get(rows)
+  if (known) return known
+  const places: Places = new Map()
+  for (const { fields } of rows) {
+    for (const [field, one] of fields) {
+      const written = asWritten(one)
+      const at = places.get(written) ?? new Map<string, Scalar[]>()
+      const same = at.get(field)
+      if (!same) places.set(written, at.set(field, [one]))
+      else if (!same.includes(one)) same.push(one)
+    }
+  }
+  PLACES.set(rows, places)
+  return places
+}
+
+interface Members {
+  all: Member[]
+  by: Map<string, Member>
+}
+const MEMBERS = new WeakMap<readonly Row[], Map<string, Members>>()
+/** The records of a list by one of its fields. The same ones each time, so that what is found out about them is found out once. */
+function membersBy(rows: readonly Row[], field: string): Members {
+  const ofList = MEMBERS.get(rows) ?? new Map<string, Members>()
+  MEMBERS.set(rows, ofList)
+  const known = ofList.get(field)
+  if (known) return known
+  const by = new Map<string, Member>()
+  for (const row of rows) {
+    const own = row.fields.get(field)
+    if (own === undefined) continue
+    const member = by.get(asWritten(own))
+    if (member) member.rows.push(row)
+    else by.set(asWritten(own), { key: String(own), rows: [row] })
+  }
+  const members = { all: [...by.values()], by }
+  ofList.set(field, members)
+  return members
+}
+
 /** The records of a list by the field in which one of them has this value. Null: no field of the list tells its records apart and has it. */
 function byKey(rows: readonly Row[], value: Scalar, keys: readonly string[]): { field: string; members: Member[]; mine: Member } | null {
   const wanted = asWritten(value)
-  const fields = new Set(rows.flatMap((row) => [...row.fields].flatMap(([field, one]) => (asWritten(one) === wanted && (isKeyField(field, keys) || looksLikeKey(String(one))) ? [field] : []))))
-  for (const field of [...fields].sort((a, b) => Number(isKeyField(b, keys)) - Number(isKeyField(a, keys)))) {
-    const members = new Map<string, Member>()
-    for (const row of rows) {
-      const own = row.fields.get(field)
-      if (own === undefined) continue
-      const known = members.get(asWritten(own))
-      if (known) known.rows.push(row)
-      else members.set(asWritten(own), { key: String(own), rows: [row] })
-    }
-    const mine = members.get(wanted)
-    if (mine && members.size > 1 && members.size <= MOST_RECORDS) return { field, members: [...members.values()], mine }
+  const fields = [...(placesIn(rows).get(wanted) ?? [])].flatMap(([field, all]) => (isKeyField(field, keys) || all.some((one) => looksLikeKey(String(one))) ? [field] : []))
+  for (const field of fields.sort((a, b) => Number(isKeyField(b, keys)) - Number(isKeyField(a, keys)))) {
+    const { all, by } = membersBy(rows, field)
+    const mine = by.get(wanted)
+    if (mine && all.length > 1 && all.length <= MOST_RECORDS) return { field, members: all, mine }
   }
   return null
 }
@@ -247,7 +314,7 @@ export const plain = (text: string): string[] =>
 const OWN_NAMES = setOf('name title filename documentname')
 /** What a record is called. Two files came with one mail, and its subject is the name of the mail: files have names of their own. */
 function calledIn({ fields }: Row): Array<[field: string, name: string]> {
-  const hasOwn = [...fields.keys()].some((field) => OWN_NAMES.has(words(field).join('')))
+  const hasOwn = [...fields.keys()].some((field) => OWN_NAMES.has(wordsOf(field).join('')))
   return [...fields].flatMap(([field, value]) => (typeof value === 'string' && isNameField(field) && !(hasOwn && lastWord(field) === 'subject') ? [[field, value]] : []))
 }
 
@@ -255,7 +322,7 @@ function calledIn({ fields }: Row): Array<[field: string, name: string]> {
 function namesOf({ rows }: Member): string[][] {
   const all = rows.flatMap((row) => {
     const names = calledIn(row)
-    const parts = names.filter(([field]) => PARTS_OF_A_NAME.has(words(field).slice(-2)[0]!) || PARTS_OF_A_NAME.has(lastWord(field)))
+    const parts = names.filter(([field]) => PARTS_OF_A_NAME.has(wordsOf(field).slice(-2)[0]!) || PARTS_OF_A_NAME.has(lastWord(field)))
     return [...names.map(([, value]) => value), ...(parts.length > 1 ? [parts.map(([, value]) => value).join(' ')] : [])]
   })
   return all.map(plain).filter((name) => name.length > 0 && name.length <= 12)
@@ -376,7 +443,7 @@ export const canBeOneOf = (input: Json, fields?: readonly string[]): boolean => 
 /** Whether a record of the input stood beside others in one of these answers. Only then it is worth it to fetch what was said in the case. */
 export function standsBesideOthers(chosen: Omit<ChosenFrom, 'texts'>): boolean {
   const keys = keysIn({ ...chosen, texts: [] })
-  return keys.length > 0 && chosen.answers.some((answer) => listsOf(answer.output).some(({ rows }) => keys.some(({ value }) => byKey(rows, value, answer.keys ?? []) !== null)) || keys.some(({ value }) => firstSeen(answer, value) !== null))
+  return keys.length > 0 && chosen.answers.some((answer) => listsIn(answer).some(({ rows }) => keys.some(({ value }) => byKey(rows, value, answer.keys ?? []) !== null)) || keys.some(({ value }) => firstSeen(answer, value) !== null))
 }
 
 /** A moment by itself is when something came, and no word of a person. */
@@ -406,7 +473,8 @@ export function oneOfSeveral(chosen: ChosenFrom): OneOfSeveral[] {
   // who stands there with their number or their address is meant
   const open = keys.filter(({ value }) => speaksFor(keysAs(String(value), marksIn(String(value)), 1), byPeople).weight < 2)
   if (open.length === 0) return []
-  const lists = answers.map(({ output }) => listsOf(output))
+  const lists = answers.map(listsIn)
+  const elsewhere: Looked['elsewhere'] = new Map()
 
   const found: Taken[] = []
   for (const leaf of open) {
@@ -423,7 +491,7 @@ export function oneOfSeveral(chosen: ChosenFrom): OneOfSeveral[] {
         isSettled = true
         break
       }
-      const look = lookAt({ answers, at, ...here, people, byPeople })
+      const look = lookAt({ answers, at, ...here, people, byPeople, elsewhere })
       if (look === 'clear') {
         taken = null
         isSettled = true
@@ -453,9 +521,10 @@ export function oneOfSeveral(chosen: ChosenFrom): OneOfSeveral[] {
 const asksForOne = (input: Json): boolean => leavesOf(opened(input)).some(({ field, value }) => HOW_MANY.has(lastWord(field)) && asWritten(value) === '1')
 
 /** The only record of an answer that has this value, when it was asked for by a name alone. `isCut`: there can be others that nobody has seen. */
-function firstSeen({ input, output, keys = [] }: SearchedAnswer, value: Scalar): { field: string; place: string; mine: Member; isCut: boolean } | null {
+function firstSeen(answer: SearchedAnswer, value: Scalar): { field: string; place: string; mine: Member; isCut: boolean } | null {
+  const { input, keys = [] } = answer
   const wanted = asWritten(value)
-  for (const { row, place, hasMore } of singlesOf(output)) {
+  for (const { row, place, hasMore } of singlesIn(answer)) {
     const field = [...row.fields].filter(([name, one]) => asWritten(one) === wanted && (isKeyField(name, keys) || looksLikeKey(String(one)))).map(([name]) => name).sort((a, b) => Number(isKeyField(b, keys)) - Number(isKeyField(a, keys)))[0]
     if (field === undefined) continue
     const mine = { key: String(row.fields.get(field)), rows: [row] }
@@ -508,6 +577,8 @@ interface Looked {
   mine: Member
   people: string[][]
   byPeople: Marks
+  /** What the other answers say about these records, once it was looked up. */
+  elsewhere: Map<readonly Member[], Elsewhere & { at: number }>
 }
 
 /** Nothing was asked but the name of this one. */
@@ -517,11 +588,13 @@ function isOnlyByName(input: Json, one: Member): boolean {
 }
 
 /** `clear`: the case says that it is this one. Null: nobody has chosen here. */
-function lookAt({ answers, at, place, field, members, mine, people, byPeople }: Looked): Taken | 'clear' | null {
+function lookAt({ answers, at, place, field, members, mine, people, byPeople, elsewhere }: Looked): Taken | 'clear' | null {
   const answer = answers[at]!
   const names = new Map(members.map((one) => [one, namesOf(one)]))
   const own = names.get(mine)!
-  const { said, saidWords, more } = saidElsewhere(answers, at, members, people, byPeople)
+  // each line of an order is one of the same lines
+  if (elsewhere.get(members)?.at !== at) elsewhere.set(members, { at, ...saidElsewhere(answers, at, members, people, byPeople) })
+  const { said, saidWords, more } = elsewhere.get(members)!
 
   // the names under which they were looked for, or that the record has, as far as somebody in the case has said them
   const asked = leavesOf(opened(answer.input)).flatMap(({ value }) => (typeof value === 'string' ? [value] : []))
@@ -550,32 +623,58 @@ function lookAt({ answers, at, place, field, members, mine, people, byPeople }: 
   }
 }
 
+interface Elsewhere {
+  said: Marks
+  saidWords: string[][]
+  more: Map<Member, Marks>
+}
+
+/** What stands in an answer, as if somebody had said it. */
+interface Said {
+  values: ReadonlySet<string>
+  marks: () => Marks
+  /** What it says about a record, for which a short number counts too. */
+  facts: () => Marks
+  plainWords: () => string[]
+}
+function saidIn(answer: SearchedAnswer): Said {
+  const known = knownOf(answer)
+  if (known.says) return known.says
+  const leaves = leavesOf(opened(answer.output))
+  const text = withoutMoments(leaves.map(({ value }) => String(value)).join('\n'))
+  let [marks, facts, words]: [Marks | null, Marks | null, string[] | null] = [null, null, null]
+  return (known.says = { values: new Set(leaves.map(({ value }) => asWritten(value))), marks: () => (marks ??= marksSaid(text)), facts: () => (facts ??= marksIn(text)), plainWords: () => (words ??= plain(text)) })
+}
+/** What stands there already was said first. */
+function addTo(into: Marks, more: Marks): Marks {
+  for (const [mark, one] of more) if (!into.has(mark)) into.set(mark, one)
+  return into
+}
+
 /**
  * What the other answers say. One that was asked with something of one of these records, which nobody in the case has said, only says more about that
  * record: whoever reads the orders of the Anna Miller in Hamburg hears of Hamburg again. Any other one speaks for itself, such as the ticket with the address
  * of its sender. One that holds several of them says nothing, and neither does a search for the name alone that gave the first of them.
  */
-function saidElsewhere(answers: readonly SearchedAnswer[], at: number, members: readonly Member[], people: readonly string[][], byPeople: Marks): { said: Marks; saidWords: string[][]; more: Map<Member, Marks> } {
+function saidElsewhere(answers: readonly SearchedAnswer[], at: number, members: readonly Member[], people: readonly string[][], byPeople: Marks): Elsewhere {
   const all = ownOf(members.map(marksOf))
   const ownBy = new Map(members.map((one, index) => [one, all[index]!]))
-  const byWritten = new Map(members.map((one) => [asWritten(one.key), one]))
   const said: Marks = new Map(byPeople)
   const saidWords = [...people]
   const more = new Map<Member, Marks>()
   for (const [index, other] of answers.entries()) {
     if (index === at) continue
-    const values = leavesOf(opened(other.output))
-    const inIt = new Set(values.flatMap(({ value }) => byWritten.get(asWritten(value)) ?? []))
-    if (inIt.size > 1 || [...inIt].some((one) => isOnlyByName(other.input, one))) continue
+    const { values, marks, facts, plainWords } = saidIn(other)
+    const inIt = members.filter((one) => values.has(asWritten(one.key)))
+    if (inIt.length > 1 || inIt.some((one) => isOnlyByName(other.input, one))) continue
     const question = new Map<string, Mark>()
     for (const { value } of leavesOf(opened(other.input))) keysAs(String(value), marksIn(String(value), question), 1)
     for (const mark of said.keys()) question.delete(mark)
     const about = members.filter((one) => speaksFor(ownBy.get(one)!, question).weight > 0)
-    const text = withoutMoments(values.map(({ value }) => String(value)).join('\n'))
-    if (about.length === 1) more.set(about[0]!, marksIn(text, more.get(about[0]!)))
+    if (about.length === 1) more.set(about[0]!, addTo(more.get(about[0]!) ?? new Map(), facts()))
     if (about.length > 0) continue
-    marksSaid(text, said)
-    saidWords.push(plain(text))
+    addTo(said, marks())
+    saidWords.push(plainWords())
   }
   return { said, saidWords, more }
 }
