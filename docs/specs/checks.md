@@ -150,9 +150,10 @@ suggest changes sees the finding without the buttons. The rule is [`two-ways.ts`
 **What is found:**
 
 - a day with slashes, its year at the end, and both numbers 12 or less: `03/04/2027`, `3/4/2027`, `03/04/27`. Without its year only where a
-  word says that it is a day and one of its numbers starts with a zero: "from 01/04 on". Days with points or hyphens, and those with the year
+  word says that it is a day and one of its numbers starts with a zero: "from 01/04 on", "between 01/04 and 03/04". Both ends of a range,
+  also with a hyphen: `03/04/2027-05/06/2027`. Days with points or hyphens, and those with the year
   first, are read in one way everywhere;
-- an amount of one to three digits, one sign and three digits, with a unit behind or before it. Where the sign is the one that stands before the
+- an amount of one to three digits, one sign and three digits, with a unit behind or before it, also where only the number is bold. Where the sign is the one that stands before the
   parts in the language of the text, only when the last digit is a zero: nobody writes `1.500 EUR` for one euro fifty, but `1.549 EUR` is the price
   of a litre. Where it is the sign between the thousands, only when most of the text writes its parts with it: `1,500 kg` beside `12,50 EUR`.
 

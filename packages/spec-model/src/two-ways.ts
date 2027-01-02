@@ -21,7 +21,7 @@ import { proseLines, type TextLine } from './terms.ts';
 import { DETECT_MAX_CHARS, detectLanguage, type TextLanguage } from './text-language.ts';
 import { specLanguageOf, writtenLanguage } from './ears-languages.ts';
 import { TWO_WAYS_NAMED, twoWaysRules, type TwoWaysAsk } from './two-ways-rules.ts';
-import { isMoney, valueKey, valuesIn } from './written-values.ts';
+import { isMoney, valueKey, valuesIn, type WrittenValue } from './written-values.ts';
 
 export const SPEC_TWO_WAYS = 'SPEC_TWO_WAYS';
 /** The most that one document lists. */
@@ -47,10 +47,13 @@ type PartSign = '.' | ',';
 const SAYS_NO_ORDER: ReadonlySet<TextLanguage> = new Set(['en', 'ja', 'zh', 'ko', 'th']);
 const PARTS_BEHIND_POINT = SAYS_NO_ORDER;
 
-/** Japanese, Chinese and Thai have no space before a day; a letter of another script makes it a part number. */
-const WITH_YEAR = /(?<![\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{N}./-])(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})(?![\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{N}/]|[.-]\d)/gu;
-/** "from 01/04 on", and neither "from 3/4 of the orders" nor "1/2". */
-const WITHOUT_YEAR = /(?<=(?<!\p{L})(?:on|by|before|after|until|till|from|since|starting)\s)(?=\d?\d\/0|0)(\d{1,2})\/(\d{1,2})(?![\p{L}\p{N}/%]|[.,-]\d)/giu;
+/**
+ * Japanese, Chinese and Thai have no space before a day; a letter of another script makes it a part number, and so does a hyphen, unless another day
+ * stands at its other end: "03/04/2027-05/06/2027".
+ */
+const WITH_YEAR = /(?<![\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{N}./]|(?<!\d\/\d{1,2}\/\d{2,4})-)(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})(?![\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{N}/]|\.\d|-\d(?!\d?\/\d{1,2}\/\d))/gu;
+/** "from 01/04 on" and "between 01/04 and 03/04", and neither "from 3/4 of the orders" nor "1/2". */
+const WITHOUT_YEAR = /(?<=(?<!\p{L})(?:on|by|before|after|until|till|from|since|starting|between)\s(?:\d{1,2}\/\d{1,2}(?:\s?[-–]\s?|\s(?:to|and|or|until|till)\s))?)(?=\d?\d\/0|0)(\d{1,2})\/(\d{1,2})(?![\p{L}\p{N}/%]|[.,]\d|-\d(?!\d?\/\d))/giu;
 const AMOUNT = /(?<![\d.,])[1-9]\d{0,2}[.,]\d{3}(?![.,]?\d)/;
 /** How a product or a document writes its days: "Dates are shown as DD/MM/YYYY". */
 const FORMAT = /(?<![\p{L}\p{N}/])(?:(dd?\/mm?)|(mm?\/dd?))\/yy(?:yy)?(?![\p{L}\p{N}/])/giu;
@@ -163,15 +166,12 @@ export interface Said {
   written: string;
 }
 
-interface SaidPlace {
-  at: number;
-  length: number;
-  keys: readonly string[];
-}
-const PLACES: Record<TwoWays['kind'], (text: string) => SaidPlace[]> = {
-  day: (text) => placedDaysIn(text).flatMap(({ day, isSure, at, length }) => (isSure ? [{ at, length, keys: [day, day.slice(5)] }] : [])),
-  amount: (text) => valuesIn(text).map((value) => ({ at: value.number.from, length: value.number.to - value.number.from, keys: [valueKey(value)] })),
+/** The first place of each value that a text says so that it can be that one only: a day by itself and without its year. */
+const PLACES: Record<TwoWays['kind'], (text: string) => ReadonlyMap<string, Omit<Said, 'reading'>>> = {
+  day: (text) => firstOf(placedDaysIn(text).flatMap(({ day, isSure, at, length }) => (isSure ? [day, day.slice(5)].map((key) => ({ key, at, written: text.slice(at, at + length) })) : []))),
+  amount: (text) => firstOf(amountsIn(text).map((value) => ({ key: valueKey(value), at: value.number.from, written: text.slice(value.number.from, value.number.to) }))),
 };
+const firstOf = (places: ReadonlyArray<Omit<Said, 'reading'> & { key: string }>) => new Map(places.toReversed().map(({ key, ...place }) => [key, place]));
 
 /**
  * Where a text says one of the two in a way that can be that one only; null where it says neither, or both. A text is read once, however many
@@ -180,12 +180,33 @@ const PLACES: Record<TwoWays['kind'], (text: string) => SaidPlace[]> = {
 export function saidReader(): (value: Pick<TwoWays, 'kind' | 'values'>, text: string) => Said | null {
   const places = { day: once(PLACES.day), amount: once(PLACES.amount) };
   return ({ kind, values }, text) => {
-    const said = places[kind](text).flatMap(({ at, length, keys }) => {
-      const reading = values.findIndex((value) => keys.includes(value));
-      return reading === -1 ? [] : [{ reading: reading as 0 | 1, at, written: text.slice(at, at + length) }];
-    });
-    return said.length > 0 && said.every(({ reading }) => reading === said[0]!.reading) ? said[0]! : null;
+    const [first, second] = values.map((value) => places[kind](text).get(value));
+    const said = first ?? second;
+    return said === undefined || (first && second) ? null : { reading: first ? 0 : 1, ...said };
   };
+}
+
+/** What makes words and numbers stand out, at either end of them. Neither a sign of a sum nor a part of a name. */
+const MARKS = /(?<![\p{L}\d*_])[*_]{1,3}(?=[\p{L}\p{Sc}\d])|(?<=[\p{L}\p{Sc}\d])[*_]{1,3}(?![\p{L}\d*_])/gu;
+/** As `valuesIn`, also where a unit stands outside what makes its number stand out: "above **1.500** EUR". The places are those of the text. */
+function amountsIn(text: string): WrittenValue[] {
+  const marks = [...text.matchAll(MARKS)];
+  if (marks.length === 0) return valuesIn(text);
+  let plain = '';
+  /** Where each piece of the plain text begins, there and in the text. */
+  const pieces: Array<readonly [number, number]> = [];
+  let rest = 0;
+  for (const { index, 0: mark } of [...marks, { index: text.length, 0: '' }]) {
+    pieces.push([plain.length, rest]);
+    plain += text.slice(rest, index);
+    rest = index + mark.length;
+  }
+  let piece = 0;
+  return valuesIn(plain).toSorted((a, b) => a.number.from - b.number.from).map((value) => {
+    while (piece + 1 < pieces.length && pieces[piece + 1]![0] <= value.number.from) piece++;
+    const moved = pieces[piece]![1] - pieces[piece]![0];
+    return { ...value, number: { from: value.number.from + moved, to: value.number.to + moved } };
+  });
 }
 
 const GROUPS_AND_PARTS = /(?<![\p{L}\d.,])\d{1,3}(?:([.,])\d{3})(?:\1\d{3})*(?!\1)([.,])\d{1,2}(?![.,]?\d)/gu;
@@ -193,7 +214,7 @@ const SEVERAL_GROUPS = /(?<![\p{L}\d.,])\d{1,3}(?:([.,])\d{3})(?:\1\d{3})+(?![.,
 const SHORT_PARTS = /\d[.,]\d{1,2}(?!\d)/;
 
 /** How often the amounts of these lines show which sign stands before the parts: "1.234,50", "1,234,567", "EUR 12.50". */
-function signsIn(lines: readonly TextLine[], valuesOf: typeof valuesIn = valuesIn): Record<PartSign, number> {
+function signsIn(lines: readonly TextLine[], valuesOf: typeof amountsIn = amountsIn): Record<PartSign, number> {
   const signs = { '.': 0, ',': 0 };
   for (const { text } of lines) {
     for (const m of text.matchAll(GROUPS_AND_PARTS)) signs[m[2] as PartSign]++;
@@ -299,7 +320,7 @@ export function twoWaysReader({ project = 'en', within = '' }: Omit<TwoWaysOptio
 
     if (withAmounts.length > 0) {
       const parts: PartSign = PARTS_BEHIND_POINT.has(language) ? '.' : ',';
-      const valuesOf = once(valuesIn);
+      const valuesOf = once(amountsIn);
       const own = signsIn(lines, valuesOf);
       const signs = { '.': own['.'] + settled.signs['.'], ',': own[','] + settled.signs[','] };
       const thousandsSign = parts === '.' ? ',' : '.';

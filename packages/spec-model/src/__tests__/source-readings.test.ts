@@ -126,3 +126,13 @@ test('a file that settles how it writes settles its passages, read once for all 
   expect(read(DAY)).toEqual([]);
   expect(twoWaysReader({ within: 'Our year ends on the last day of March and the company moves.' })(DAY)).toHaveLength(1);
 });
+
+test('one criterion as large as a document may be is read once, however many of its sources have such values', () => {
+  const large = Array.from({ length: 30_000 }, (_, i) => `${1 + (i % 9)} April 2027 (${i} EUR), `).join('').slice(0, 500_000);
+  const page = PAGE.replace('3 April 2027', `${large} 3 April 2027`);
+  const values = twoWaysIn(Array.from({ length: 200 }, (_, i) => `From 0${1 + (i % 9)}/1${i % 3}/20${27 + (i % 60)} on, and above ${1 + (i % 9)}.${1 + (i % 9)}00 EUR.`).join('\n'));
+  const sources = Array.from({ length: 200 }, (_, i) => ({ sourceId: `s${i}`, anchor: '1.1', name: 'Letter.md', values: values.slice(i % 100, (i % 100) + 20) }));
+  const at = performance.now();
+  expect(valuesTaken(page, 'requirements', sources).length).toBeLessThanOrEqual(20);
+  expect(performance.now() - at).toBeLessThan(6000);
+});
