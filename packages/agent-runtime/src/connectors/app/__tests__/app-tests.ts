@@ -114,6 +114,15 @@ class Stage {
   }
 }
 
+/**
+ * Where two records can be made one and the old number still works, the system is asked before a change whether this record is still the one. That is no
+ * part of what an action does, so no example has it (made-up/merged.test.ts). Here, it always is.
+ */
+const STILL_THE_ONE: Readonly<Record<string, { ask: readonly [name: string, value: string]; says(path: string): Json }>> = {
+  dynamics: { ask: ['$select', '_masterid_value'], says: () => ({ _masterid_value: null }) },
+  hubspot: { ask: ['properties', 'hs_object_id'], says: (path) => ({ id: path.slice(path.lastIndexOf('/') + 1) }) },
+}
+
 /** What a system says beside the way to the next page: whether there is one. */
 function goingOn(body: Json, next: AppAnswer['next'], isMore: boolean): Json {
   const { while: more, until: end } = next && ('cursor' in next || 'link' in next) ? next : {}
@@ -186,8 +195,11 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
     return !guard || (said === TOKEN && headers.cookie === COOKIES.map((one) => one.split(';')[0]).join('; ')) ? null : { status: 403, headers: { [guard.header]: guard.again }, body: { message: 'The token is missing.' } }
   }
 
+  const still = STILL_THE_ONE[app.id]
+  const isStillTheOne = ({ method, path, query }: Seen): Reply | null => (still && method === 'GET' && JSON.stringify(query) === JSON.stringify([still.ask]) ? { body: still.says(path) } : null)
+
   function connected(play: Play, given: Record<string, string> = fields, sign_in: Json = way, hasEvents = true): { connector: AppConnector; seen: Seen[]; url: string; settings: JsonObject } {
-    const { url, seen } = stage.scene((one, count) => (isTokenAsk(one) ? { body: { access_token: SECRET, token_type: 'bearer', expires_in: 3600 } } : play(one, count)), guarded)
+    const { url, seen } = stage.scene((one, count) => (isTokenAsk(one) ? { body: { access_token: SECRET, token_type: 'bearer', expires_in: 3600 } } : play(one, count)), (one) => guarded(one) ?? isStillTheOne(one))
     const settings: JsonObject = { app: app.id, sign_in, per_second: UNHURRIED, ...(Object.keys(given).length > 0 && { fields: given }), only: onlyOf(app, examples), ...(Object.values(app.actions).some((one) => one.when_named) && { actions: Object.keys(app.actions), starts: Object.keys(app.starts ?? {}) }), made_up: url }
     return { connector: createAppConnector({ apps: { [app.id]: app }, ...code, paces: NO_PAUSES, pause: shortly, now: () => NOW, eventsOf: async () => (hasEvents ? EVENTS : null), connectionOf: async () => ({ settings, secret: way === 'none' ? null : certified ? `${certified.key}\n${certified.certificate}` : signed.length > 0 ? JSON.stringify({ key: SECRET, signing_key: SIGNS }) : SECRET, scope: null, ...(app.own_tokens && { tokenFor: async () => SECRET }) }) }), seen, url, settings }
   }
