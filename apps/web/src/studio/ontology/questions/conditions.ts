@@ -57,7 +57,7 @@ export function simpleFormula(formula: string): { how: SimpleFormula; column: st
 }
 export const formulaText = (how: SimpleFormula, column: string | null): string => (how === 'count' ? 'count()' : `${how}(${column ?? ''})`)
 /** Whether a column can stand in it. A price has no sum, and whoever may see each price may have the average price. */
-export const fitsFormula = (how: SimpleFormula, { isAmount, may }: { isAmount: boolean; may: readonly string[] }): boolean =>
+export const fitsFormula = (how: SimpleFormula, { isAmount, may }: { isAmount: boolean; may: readonly unknown[] }): boolean =>
   how === 'sum' ? isAmount && may.includes('add_up') : how === 'average' ? isAmount && (may.includes('add_up') || may.includes('show')) : may.length > 0
 
 // --- Amounts ----------------------------------------------------------------------------------------------------------------------------------
