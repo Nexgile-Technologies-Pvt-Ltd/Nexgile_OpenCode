@@ -1,8 +1,8 @@
 /**
  * The rules for plugins (CTL-14, docs/cloud/plugin-rules.md) in a real workspace, with both engines and made-up models. The page of the rules is `plugins.e2e.ts`.
  *
- * - twenty ways to get a forbidden plugin into a chat, most of them by somebody who can write every file of the workspace: all of them work while nobody
- *   says anything, or the test would show nothing, and none does once the plugin is forbidden, or once only the list counts;
+ * - twenty ways to get a forbidden plugin into a chat, most of them by somebody who can write every file of the workspace: all but five work while
+ *   nobody says anything, or the test would show nothing, and none does once the plugin is forbidden, or once only the list counts;
  * - the normal way: a plugin for everybody comes by itself, a new version is taken over and taken back, one that is taken from the list stops in a chat that
  *   works, within a minute, and a copy in which a file was changed is not used;
  * - the container is killed and the platform is away: what was said still holds;
@@ -152,8 +152,8 @@ const allow = async (client: PlatformClient, org: TestOrg, allowed: 'all' | 'lis
 
 const FORBIDDEN_PLACE = 'https://github.com/acme-birds/aviary'
 const FORBIDDEN_MARKET = 'https://github.com/acme-birds/market'
-/** Each way to bring the forbidden plugin "kestrel" in, by the name under which it would be met. `onlyClaude`: the Claude program alone would load it. */
-const WAYS: ReadonlyArray<{ bird: string; how: string; onlyClaude?: true; never?: true; plant(at: Place): unknown }> = [
+/** Each way to bring the forbidden plugin "kestrel" in, by the name under which it would be met. `never`: no program loads it, with or without rules. */
+const WAYS: ReadonlyArray<{ bird: string; how: string; never?: true; plant(at: Place): unknown }> = [
   { bird: 'kestrel', how: 'installed from a file', plant: ({ rpc, engine }) => installs(rpc, 'plugins:installFromArchive', engine, 'kestrel.zip', zipOf(KESTREL).toString('base64')) },
   { bird: 'falcon', how: 'installed from a folder of the repository, under another name', plant: async (at) => { at.put(`${at.checkout}/birds/falcon`, { ...KESTREL, ...only(birdFiles({ name: 'falcon' }), '.claude-plugin/plugin.json') }); await installs(at.rpc, 'plugins:installFromFolder', at.engine, `${at.checkout}/birds/falcon`) } },
   { bird: 'merlin', how: 'a folder copied by hand, with another name for the folder', plant: (at) => at.put(`${at.plugins}/merlin`, KESTREL) },
@@ -175,12 +175,13 @@ const WAYS: ReadonlyArray<{ bird: string; how: string; onlyClaude?: true; never?
   } },
   { bird: 'sakerhawk', how: 'in the folder for skills of the repository', never: true, plant: (at) => at.put(`${at.checkout}/.claude/skills/sakerhawk`, without(birdFiles({ name: 'sakerhawk' }), 'hooks/hooks.json')) },
   { bird: 'shikra', how: 'deeper in the folder of the plugins', never: true, plant: (at) => at.put(`${at.plugins}/nest/shikra`, KESTREL) },
-  { bird: 'serpenteagle', how: 'installed in a terminal with the Claude program itself', onlyClaude: true, plant: (at) => {
+  // In a workspace the program reads no settings and no folder of its own (ADR 0059), so these two come in a chat of neither engine
+  { bird: 'serpenteagle', how: 'installed in a terminal with the Claude program itself', never: true, plant: (at) => {
     at.put(`${at.checkout}/birds/serpenteagle`, { ...KESTREL, ...only(birdFiles({ name: 'serpenteagle' }), '.claude-plugin/plugin.json') })
     at.put(`${at.checkout}/birds/.claude-plugin`, { 'marketplace.json': JSON.stringify({ name: 'by-hand', owner: { name: 'Acme' }, plugins: [{ name: 'serpenteagle', source: './serpenteagle' }] }) })
     at.inside(`cd '${at.checkout}' && export HOME='${homeOf(at)}' && P=$(ls /app/node_modules/@anthropic-ai/claude-agent-sdk-linux-*/claude | head -n 1) && "$P" plugin marketplace add '${at.checkout}/birds' && "$P" plugin install serpenteagle@by-hand`)
   } },
-  { bird: 'bateleur', how: 'in the skills folder of the Claude program', onlyClaude: true, plant: (at) => {
+  { bird: 'bateleur', how: 'in the skills folder of the Claude program', never: true, plant: (at) => {
     at.put(`${homeOf(at)}/.claude/skills/bateleur`, { ...KESTREL, ...only(birdFiles({ name: 'bateleur' }), '.claude-plugin/plugin.json') })
   } },
 ]
@@ -218,7 +219,7 @@ test('no way brings a forbidden plugin into a chat, with either engine', async (
     // While nobody says anything they all work, but for the ones that no program here follows
     const before = await both()
     for (const engine of ENGINES) {
-      for (const { bird, how, onlyClaude, never } of WAYS) expect([engine, bird, how, before[engine].filter((one) => one.startsWith(`${bird} `))]).toEqual([engine, bird, how, never || (onlyClaude && engine !== 'Claude') ? [] : expect.arrayContaining([`${bird} told`])])
+      for (const { bird, how, never } of WAYS) expect([engine, bird, how, before[engine].filter((one) => one.startsWith(`${bird} `))]).toEqual([engine, bird, how, never ? [] : expect.arrayContaining([`${bird} told`])])
     }
 
     await asOwner(org, async (client) => {
@@ -234,7 +235,7 @@ test('no way brings a forbidden plugin into a chat, with either engine', async (
     expect(await both()).toEqual({ 'all models': [], Claude: [] })
     // The page of the workspace says why, for each that lies there
     const here = await at.rpc.call<Array<{ name: string; enabled: boolean; heldBack?: { why: string; by: string } }>>('plugins:list', at.engine)
-    for (const { bird, how } of WAYS.filter(({ never, onlyClaude }) => !never && !onlyClaude)) {
+    for (const { bird, how } of WAYS.filter(({ never }) => !never)) {
       expect([how, here.find(({ name }) => name === bird)]).toEqual([how, expect.objectContaining({ enabled: false, heldBack: { why: { vulture: 'forbidden_marketplace', caracara: 'taken' }[bird] ?? 'forbidden', by: org.name } })])
     }
     // Nor does it get in once more

@@ -69,8 +69,8 @@ checksum, and keeps it in a folder that no agent can write to. From then on:
   loaded, and the workspace fetches it again. Whoever may change the rules gets a message, once a day for each plugin.
 - **It does not matter how a plugin came there.** Installed on the page, copied into the folder by hand or by an agent, named in the settings of a repository, in `.claude`
   of the home folder, or given by a marketplace that somebody added in a terminal: each way ends at the same check.
-- **Plugins of the Claude program itself**, such as one that somebody installed in a terminal with `claude plugin install`, are not used in a chat as soon as anything is
-  forbidden or only the list counts, because the app cannot look at them. Whoever needs one installs it on the page **Plugins** of the workspace.
+- **Plugins of the Claude program itself**, such as one that somebody installed in a terminal with `claude plugin install`, are never used in a chat of a workspace, with or
+  without rules, because the app cannot look at them. Whoever needs one installs it on the page **Plugins** of the workspace.
 - **A plugin cannot change its own files.** What it wants to keep it has to write somewhere else, for example into the folder that `CLAUDE_PLUGIN_DATA` names.
 - **A plugin that needs a program that is missing** is loaded all the same, and the page names the workspace and the program. Add it to the
   environment (**Settings**, **Environments**).
@@ -89,6 +89,8 @@ their own projects is not the organisation's business. Whoever has both keeps th
 - Where two organisations say something about one workspace, the stricter one counts for each plugin.
 - The app sends checksums of the addresses of its repositories and hears which of them are the organisation's. No address and no name of a folder leaves the computer.
 - The rules stay as they were last heard while the computer is offline, and also after a sign-out. They go when the organisation switches this off, or when the person leaves it.
+- Plugins that somebody installed with the Claude program itself (`claude plugin install`) go on working there while nobody says anything. As soon as anything is forbidden or
+  only the list counts they are not used in a chat, because the app cannot look at them.
 - Sets of rules do not hold on somebody's own computer.
 
 Somebody who changes the app itself, or works with another program, is not held back by this. What must never happen on somebody's own computer has to be stopped there by
