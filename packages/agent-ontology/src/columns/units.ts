@@ -60,8 +60,8 @@ export function unitsIn(fields: Readonly<Record<string, Drafted>>, columnOf: (fi
   if (alike.length === 0) return { units, guess: null }
   const guess = {
     value: Object.fromEntries(alike.map(({ name, unit }) => [name, unit])),
-    text: [...Map.groupBy(alike, ({ unit }) => unit)].map(([unit, those]) => `${those.length === 1 ? 'Is' : 'Are'} ${quoted(those.map(({ name }) => name))} always counted in ${unit}?`).join(' '),
-    reason: `${quoted([...new Set(alike.map(({ holder }) => holder))])} ${new Set(alike.map(({ holder }) => holder)).size === 1 ? 'holds' : 'hold'} nothing else today. If that can change, name the field with the unit of each row instead: then nobody adds up several units.`,
+    text: [...Map.groupBy(alike, ({ unit }) => unit)].map(([unit, those]) => `Is everything in ${quoted(those.map(({ name }) => name))} counted in ${unit}?`).join(' '),
+    reason: `Nothing else is in ${quoted([...new Set(alike.map(({ holder }) => holder))])} today. If that can change, name the field with the unit of each row instead: then nobody adds up several units.`,
   }
   return { units: { ...units, ...Object.fromEntries(alike.map(({ name, unit }) => [name, { unit }])) }, guess }
 }

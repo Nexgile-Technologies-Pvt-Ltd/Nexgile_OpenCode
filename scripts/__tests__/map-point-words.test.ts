@@ -45,7 +45,7 @@ test('each sentence that the list knows is still written somewhere', () => {
 const SORTS = [
   'agents_may', 'chosen_limit', 'clock_unsaid', 'closed_in_one', 'counted_key', 'fields_left_out', 'guessed_link', 'guessed_number', 'guessed_rows', 'known_answer', 'leading_part', 'leads_kept', 'left_condition', 'link_of_model', 'looks_past', 'looks_the_same',
   'masked', 'maybe_copy', 'new_words', 'no_key', 'no_name', 'no_shape', 'no_such_state', 'not_connected', 'not_joined', 'not_tried', 'not_unique', 'number_or_order', 'open_rows', 'orders', 'other_column', 'other_key', 'rows_of_roles', 'same_id', 'same_name',
-  'same_thing', 'seen_in_documents', 'some_rows_only', 'speaks_against', 'tax', 'thing_of_one', 'thing_of_rows', 'time_zone', 'two_meanings', 'two_targets', 'unreadable', 'waits_for_table', 'who_counts', 'written_days',
+  'same_thing', 'seen_in_documents', 'some_rows_only', 'speaks_against', 'tax', 'thing_of_one', 'thing_of_rows', 'time_zone', 'two_meanings', 'two_targets', 'unit', 'unreadable', 'waits_for_table', 'who_counts', 'written_days',
 ]
 test('each sort of point is in the list', () => {
   const found = [...everything.matchAll(/(?:kind: '(?:guess|question|warning)'(?: as const)?|(?:questions\.push\(|question: |OpenQuestion => \()\{)[^{}\n]*?\bcode: '([a-z_]+)'/g)].map(([, one]) => one!)

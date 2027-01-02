@@ -58,6 +58,7 @@ fields:
   have none, and a condition never compares it with a value that is written out: the package is read by more people than the table.
 - A day that its source keeps as digits says so with [`written`](#days-that-are-kept-as-digits). Without it, nobody can ask such a column for a month.
 - An amount says with [`tax`](#with-the-tax-or-without-it) whether the tax is in it.
+- Any other number says with [`unit` or `unit_field`](#several-units) in what it is counted.
 - A table without a key is possible here: `key: []`. Its rows can be counted and added up, and nobody can name a single one.
 - Two tables of the same name in two schemas are two objects with two ids, and need two titles.
 
@@ -124,6 +125,48 @@ fields:
 - A profit before taxes is another matter. That tax is none of an amount that somebody pays.
 
 [The draft](#draft-from-the-database) finds what the comments and the names of the columns say. In Studio and in the company map you say it in the form of the column, under "Other words and examples".
+
+### Several units
+
+200 boxes and 65 kilograms are no 265 of anything. Still the lines of an order, a stock and a delivery keep both in one column, with the unit in the column beside it, and a sum adds them up without a word. So a number says in
+what it is counted:
+
+```yaml
+fields:
+  quantity: { type: string, format: decimal, unit_field: uom, title: Quantity, agents_may: [show, add_up] }
+  uom: { type: string, title: Unit, agents_may: [show, group] }
+  weight: { type: string, format: decimal, unit: kg, title: Weight, agents_may: [show, add_up] }
+```
+
+| Field | It says |
+| --- | --- |
+| `unit` | the unit of every row, as the company writes it: `kg`, `pcs`, `Paletten` |
+| `unit_field` | the field that names the unit of each row. It can stand in another table: `material.unit` for a stock, when a link leads to `material` |
+
+An amount of money has neither: it is counted in its `currency`.
+
+| What is asked | What comes out |
+| --- | --- |
+| `sum(quantity)`, and its average, its smallest and its largest | nothing. It is refused, and the sentence says how to ask: for one unit `WHERE uom = 'kg'`, and for all of them one line for each, `GROUP BY uom` |
+| `sum(quantity) … WHERE uom = 'kg'` | the kilograms. The answer says that it has no other unit in it |
+| `uom, sum(quantity) … GROUP BY uom` | one line for each unit |
+| `sum(quantity * kg_of_one)` | the sum, because the column says how much one of them weighs. Nobody knows here in what the product is counted, so nothing is said about it |
+| `sum(weight) + sum(quantity)`, when the second one is counted in pieces, and `-` or a comparison of the two | nothing. It is refused, and the sentence says which one is in what |
+| `sum(weight) + sum(pallets)`, when nobody has said it of `pallets` | the sum, and the answer says that it can be wrong |
+| the lines themselves, without the column with their unit | the lines. The answer says that each of them has a unit of its own, and where it stands |
+
+- **Nothing is converted.** Grams and kilograms are two units, too. Whoever wants them as one divides: `sum(weight_g) / 1000`, and a number of the company then says with its own `unit` what came out.
+- `kg`, `KG`, `KGM` and `Kilogramm` are one unit, and so are `ST`, `pcs`, `EA` and `C62`: the codes of orders and invoices, those of large systems and what people write. `mW` and `MW` are two. A word that only your company
+  has is one unit only when it is written in one way.
+- The same holds for [a number with one meaning](#a-number-with-one-meaning), over one source and over several. Over a table with several units it takes one of them in `where`: `uom == "kg"`. A file that says another unit than
+  its formula gives is an error ([`wrong_unit`](checks.md#expressions-references-and-decision-tables)).
+- A thing of several sources can have a quantity of one name in two of them. In one unit they are held against each other, also where each source writes it in its own way. In two, nobody compares them, and the answer says so. When
+  one source has kilograms in every row and the other one pieces, the check says it ([`FIELD_TWO_KINDS`](checks.md#things-in-several-sources)).
+- An agent reads the unit beside each column and each number before it writes a query.
+- Without `unit` and `unit_field` everything is as before, and nothing is refused.
+- Over several sources, `GROUP BY` the unit makes a line for each way in which the unit is written: `KG` of one source and `kg` of the other are two lines.
+
+[The draft](#draft-from-the-database) finds the column beside a quantity and what the comments and the names say. In Studio and in the company map you say it in the form of the column, under "Other words and examples".
 
 ### Which rows a person sees
 
@@ -976,6 +1019,8 @@ chooses some, and a draft comes back:
   that. At least 98 of 100 have to be. The ones that are not are named in the draft, so that somebody looks at them;
 - whether the tax is in an amount, when a comment or a name says it in one of nine languages: "net, without VAT", `total_ttc`, `price_excl_vat`. `net` and `gross` alone say nothing,
   because many lists mean a discount by them. Only with the tax itself in a column beside them, and no discount in the table, they are taken for it, and the draft asks whether that is right;
+- in what a quantity is counted: in the unit of each row, when a column with units stands beside it (`uom`, `MEINS`, `Mengeneinheit`), or in the one that its comment or its name says ("weight in kg", `weight_kg`). When values of
+  the columns may be read and all rows have the same unit, that is the unit of the number, and the draft asks whether it stays so;
 - what a column may be used for: a text can be shown and grouped, an amount added up, a key joined. A whole number is added up when its name says that it counts something or is an amount, such as `net_cents`. A column that looks like personal data is
   `never`, whatever a model says. So is one whose example values are email addresses, telephone or account numbers, whatever its name is, and one that
   is linked to such a column. A column that the [database hides from the connection](databases.md#what-the-database-hides-from-the-login) is `never` too, and the draft asks whether an agent needs it;

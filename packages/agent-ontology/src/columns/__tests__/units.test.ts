@@ -38,7 +38,7 @@ describe('the numbers of a table', () => {
   test('where every row has the same unit it is the one of the number, and a person is asked', () => {
     expect(unitsIn({ MENGE: number(), LABST: number(), MEINS: text() }, undefined, (name) => (name === 'MEINS' ? ['ST'] : undefined))).toEqual({
       units: { MENGE: { unit: 'ST' }, LABST: { unit: 'ST' } },
-      guess: { value: { MENGE: 'ST', LABST: 'ST' }, text: 'Are "MENGE" and "LABST" always counted in ST?', reason: '"MEINS" holds nothing else today. If that can change, name the field with the unit of each row instead: then nobody adds up several units.' },
+      guess: { value: { MENGE: 'ST', LABST: 'ST' }, text: 'Is everything in "MENGE" and "LABST" counted in ST?', reason: 'Nothing else is in "MEINS" today. If that can change, name the field with the unit of each row instead: then nobody adds up several units.' },
     })
   })
 })
@@ -70,5 +70,7 @@ describe('a draft', () => {
     }
     expect([qty({}, { unit: 'kg' }), qty({ unit_field: 'MEINS' }, { unit: 'kg' }), qty({ unit_field: 'MEINS' }, {}), qty({}, {}), qty({}, { unit_field: 'material.unit' })]).toEqual(['kg', 'kg', 'MEINS', undefined, 'material.unit'])
     expect(qty({}, { unit_field: 'unit' }, { unit: text({ column: 'MEINS' }) })).toBe('MEINS')
+    // numbers of the company can be made of a column that is added up already: only people change what it is
+    expect(qty({ unit_field: 'MEINS' }, { agents_may: ['show', 'add_up'] })).toBeUndefined()
   })
 })

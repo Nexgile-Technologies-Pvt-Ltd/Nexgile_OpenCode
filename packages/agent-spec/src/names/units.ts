@@ -22,7 +22,7 @@ const BESIDE_UNIT = words('of measure measurement meas code qty quantity quantit
 const kindOf = (all: readonly string[]): Of => (all.some((word) => WEIGHT.has(word)) ? 'weight' : all.some((word) => VOLUME.has(word)) ? 'volume' : all.some((word) => LENGTH.has(word)) ? 'length' : 'quantity')
 /** A net weight is no net price. */
 const WEIGHED_TOO = words('net netto nett neto gross brutto bruto brut lordo')
-export const namesAmount = (all: readonly string[]): boolean => all.some((word) => isMoney(word) && !(WEIGHED_TOO.has(word) && kindOf(all) !== 'quantity'))
+export const namesAmount = (all: readonly string[]): boolean => all.some((word) => CURRENCIES.has(word) || isMoney(word) && !(WEIGHED_TOO.has(word) && kindOf(all) !== 'quantity'))
 /** A column with the unit of each row. */
 export function isUnitColumn(name: string): boolean {
   const all = nameWords(name)
@@ -31,7 +31,7 @@ export function isUnitColumn(name: string): boolean {
 /** What this number measures, or null: it is money, a share, an id, or nobody can tell. */
 export function measuredIn(name: string): Of | null {
   const all = nameWords(name)
-  if (isUnitColumn(name) || namesAmount(all) || all.some((word) => NO_QUANTITY.has(word) || CURRENCIES.has(word))) return null
+  if (isUnitColumn(name) || namesAmount(all) || all.some((word) => NO_QUANTITY.has(word))) return null
   const kind = kindOf(all)
   return kind !== 'quantity' || all.some((word) => QUANTITY.has(word)) ? kind : null
 }

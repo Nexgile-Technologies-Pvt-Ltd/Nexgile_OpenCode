@@ -48,8 +48,10 @@ function withSaid(now: Group, before: Group): Group {
   const found = withSaidDays(now, before)
   if (before.type !== found.type || before.format !== found.format) return now
   const { unit: _unit, unit_field: _holder, ...rest } = found
-  // either the unit of all rows or the field with the one of each, never both
-  const unit = before.unit !== undefined || before.unit_field !== undefined ? { unit: before.unit, unit_field: before.unit_field } : { unit: found.unit, unit_field: found.unit_field }
+  // Either the unit of all rows or the field with the one of each, never both. Numbers of the company can add up a column that is there already, and whoever reads the source again must not make
+  // them wrong: then people say it themselves, and until they do, an answer says that it adds up whatever unit stands there
+  const isSaid = before.unit !== undefined || before.unit_field !== undefined || (Array.isArray(before.agents_may) && before.agents_may.includes('add_up'))
+  const unit = isSaid ? { unit: before.unit, unit_field: before.unit_field } : { unit: found.unit, unit_field: found.unit_field }
   return { ...rest, ...given({ ...unit, agents_may: before.agents_may, tax: before.tax ?? now.tax, also: now.also ?? before.also, value_words: now.value_words ?? before.value_words }) }
 }
 

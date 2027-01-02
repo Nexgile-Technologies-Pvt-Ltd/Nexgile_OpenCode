@@ -132,6 +132,8 @@ export const SAYS: Readonly<Record<string, string>> = {
   taxWithout: 'Is the tax left out of {fields:and}?',
   taxWith: 'Is the tax in {fields:and}?',
   taxBeside: 'The tax stands beside it by itself, in {fields:and}.',
+  unitSame: 'Is everything in {fields:and} counted in {unit}?',
+  unitOnly: 'Nothing else is in {fields:and} today. If that can change, name the field with the unit of each row instead: then nobody adds up several units.',
   fieldsLeftOut: '"{place}" has {columns:number} columns, and an object has at most {most:number} fields. {left:number} were left out, such as {fields:and}. Is one of them needed?',
   noShape: 'One column holds something that an agent cannot read, such as a picture, or a name that no file may hold: {fields:and}.',
   noShapes: '{number:number} columns hold something that an agent cannot read, such as a picture, or a name that no file may hold: {fields:and}.',
