@@ -635,6 +635,7 @@ export const PRELOAD_ONLY_DISPOSITIONS = {
   performOAuth: BROWSER,
   // A file for the box of a chat that is too large for one message (`uploadLargeFileMethod`)
   uploadLargeFile: BROWSER,
+  downloadFolder: BROWSER,
   submitOAuthCode: BROWSER,
   revealSessionPopup: { kind: 'hidden', reason: 'desktop-only', note: 'Session pop-up windows of the desktop app.' },
   showBrowserPanelMenu: { kind: 'hidden', reason: 'replaced-by-cloud', note: 'The Browser panel draws its own menu in the web app (WEB-08): reload, copy link, and open a public address in a new tab.' },

@@ -5,10 +5,9 @@
  * - `openFile(path)`: a file one read carries is read (`readFileBinary`, after the size check)
  *   and downloaded under its own name as `application/octet-stream`, so it is saved and never
  *   drawn in the app's origin. A larger one goes to WEB-14's download when there is one, else a
- *   notice with its size and the limit. A folder gets a notice with **Copy path**. A read that
+ *   notice with its size and the limit. A folder gets a notice with **Copy path** and **Download as .zip**. A read that
  *   fails saves nothing (the download is made only from every byte) and offers **Retry**.
- * - `showInFolder(path)`: a notice with the path, **Copy path** and **Download** (folders: Copy
- *   path only).
+ * - `showInFolder(path)`: a notice with the path, **Copy path** and **Download** (a folder's as above).
  * - The runner's own requests (`client:openPath`, `client:showItemInFolder`: a skill's, spec's or
  *   plugin's "open in editor") come without the person's click, so the tab never downloads for
  *   them by itself: both show the notice, whose **Download** is the person's choice. An agent can
@@ -37,6 +36,8 @@ export interface FileOpenerDeps {
   breadcrumb(crumb: FileBreadcrumb): void
   /** WEB-14 sets it; until then a file over the limit cannot be downloaded */
   largeFileDownload?: () => LargeFileDownload | undefined
+  /** A folder as one .zip file; undefined while `cloud.folder_download` is off */
+  folderDownload?: () => ((path: string) => Promise<void>) | undefined
 }
 
 export interface FileOpener {
@@ -73,7 +74,18 @@ export function createFileOpener(deps: FileOpenerDeps): FileOpener {
   }
 
   const folderNotice = (path: string) => {
-    page.toast({ message: i18n.t('web.files.folderNotice'), description: path, action: copyPath(path) })
+    const downloadFolder = deps.folderDownload?.()
+    if (!downloadFolder) {
+      page.toast({ message: i18n.t('web.files.folderNotice'), description: path, action: copyPath(path) })
+      return
+    }
+    page.toast({
+      message: i18n.t('web.files.folder.here'),
+      description: path,
+      action: copyPath(path),
+      sticky: true,
+      secondaryAction: { label: i18n.t('web.files.folder.download'), onClick: () => { void downloadFolder(path) } },
+    })
   }
 
   const download = async (path: string): Promise<void> => {
@@ -147,8 +159,7 @@ export function createFileOpener(deps: FileOpenerDeps): FileOpener {
   }
 
   const showInFolder = async (path: string): Promise<void> => {
-    // A folder has nothing to download: the path alone. A path the runner refuses still shows
-    // (the person can copy it); Download then says why.
+    // A path the runner refuses still shows (the person can copy it); Download then says why.
     const stat = await deps.reads.stat(path).catch(() => null)
     if (stat && stat.kind !== 'file') {
       folderNotice(path)

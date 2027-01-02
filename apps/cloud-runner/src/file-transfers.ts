@@ -23,6 +23,9 @@
  *   (`principal.sub`, or the person a platform caller acts for), sends parts 1..n with `PUT …/parts/:n` (each with its
  *   own SHA-256), then `POST …/complete` with the whole file's SHA-256; the browser then asks PLT-17 for a signed URL.
  *
+ * - `file:exportFolder(workspaceId, { path }) => { transferId, objectId, sizeBytes, left }` (viewer, `cloud.folder_download`): the same for a folder, as one
+ *   .zip file that is made while it is sent (`folder-zip.ts`).
+ *
  * Why parts and not one streamed request each way: platform-api (Bun 1.3.10) reads a request body off the socket
  * before its handler does, so one 2 GiB request could sit in its memory; `TRANSFER_PART_BYTES` bounds every request.
  *
@@ -51,7 +54,7 @@ import {
 } from '@nexgile/platform-client/internal'
 import type { HandlerDeps } from '@nexgile/server-core/handlers'
 import { getWorkbenchAllowedDirs } from '@nexgile/server-core/handlers/rpc/workbench'
-import { holdFolder, withAllowedFile } from '@nexgile/server-core/handlers/allowed-files'
+import { allowedFolder, holdFolder, withAllowedFile } from '@nexgile/server-core/handlers/allowed-files'
 import { folderFileName, openFolder, placeNew } from '@nexgile/server-core/handlers/rpc/files-place'
 import { uploadFileName, WORKSPACE_UPLOADS_DIR } from '@nexgile/server-core/handlers/rpc/files-upload'
 import { NEW_FILE } from '@nexgile/shared/utils/open-place'
@@ -62,6 +65,7 @@ import type { z } from 'zod'
 import { atomicWriteJson } from './atomic-json.ts'
 import { isInside } from './config.ts'
 import { DISK_FULL_MESSAGE } from './disk-watch.ts'
+import { planZip, readZip } from './folder-zip.ts'
 import { logEvent } from './log.ts'
 import { errorCode, INTERNAL_RUNNER_PREFIX } from './platform-api.ts'
 
@@ -105,6 +109,12 @@ export interface ExportedTransfer {
   transferId: string
   objectId: string
   sizeBytes: number
+}
+
+/** What `file:exportFolder` answers. */
+export interface ExportedFolder extends ExportedTransfer {
+  /** Some names of what is not in the .zip file */
+  left: string[]
 }
 
 /** An open file being written (an import's temporary file). */
@@ -223,6 +233,7 @@ export interface FileTransfers {
   /** Ends what a runner that stopped in the middle left: half files go, and a file that has its name is reported. */
   settle(workspaceId: string): Promise<void>
   exportFile(ctx: RequestContext, deps: Pick<HandlerDeps, 'sessionManager'>, workspaceId: unknown, request: unknown): Promise<ExportedTransfer>
+  exportFolder(ctx: RequestContext, deps: Pick<HandlerDeps, 'sessionManager'>, workspaceId: unknown, request: unknown): Promise<ExportedFolder>
   /** Transfers moving bytes now, and waiting. */
   load(): { running: number; waiting: number }
   /** Stops every transfer (the runner is stopping): each fails, and an import removes its folder. */
@@ -686,16 +697,34 @@ export function createFileTransfers(opts: FileTransferOptions): FileTransfers {
       throw fail('TRANSFER_TOO_LARGE', 'too_large', 'The file is larger than a download may be.', { size: info.size, limit: WORKSPACE_DOWNLOAD_MAX_BYTES })
     }
 
+    return send(requestedBy, exportFileName(path), info.size, () => fs.openRead(readFrom).catch(() => {
+      throw fail('HANDLER_ERROR', 'not_found', 'The file is not there any more.')
+    }))
+  }
+
+  /** A folder as one .zip file (`folder-zip.ts`), and some names of what is not in it. */
+  async function exportFolder(ctx: RequestContext, deps: Pick<HandlerDeps, 'sessionManager'>, workspaceIdArg: unknown, requestArg: unknown): Promise<ExportedFolder> {
+    const workspaceId = checkWorkspace(ctx, workspaceIdArg)
+    const requested = record(requestArg).path
+    if (typeof requested !== 'string' || !requested) throw fail('HANDLER_ERROR', 'bad_request', 'An export needs the folder\'s path.')
+    const requestedBy = requester(ctx)
+    const { folder, open } = await allowedFolder(requested, getWorkbenchAllowedDirs(deps as HandlerDeps, workspaceId))
+    const zip = await planZip(folder, open).catch((error: NodeJS.ErrnoException) => {
+      throw error.code === 'ENOENT' ? fail('HANDLER_ERROR', 'not_found', 'The folder is not there any more.')
+        : error.code === 'ENOTDIR' ? fail('HANDLER_ERROR', 'not_a_folder', 'Only a folder can be downloaded as a .zip file.') : error
+    })
+    return { ...await send(requestedBy, exportFileName(`${basename(folder)}.zip`), zip.sizeBytes, async () => readZip(zip, open)), left: zip.left }
+  }
+
+  /** Sends the bytes of a file to object storage, as a download for this person. */
+  function send(requestedBy: string, fileName: string, size: number, openSource: () => Promise<TransferReadHandle>): Promise<ExportedTransfer> {
     return queue.run(async () => {
       const started = performance.now()
       let transferId = 'none'
       let sent = 0
-      const file = await fs.openRead(readFrom).catch(() => {
-        throw fail('HANDLER_ERROR', 'not_found', 'The file is not there any more.')
-      })
+      const file = await openSource()
       try {
-        const size = info.size
-        const created = await json('POST', 'file-transfers', { direction: 'download', fileName: exportFileName(path), sizeBytes: size, requestedBy }, RunnerTransferCreateResponse, { 'idempotency-key': randomUUID() })
+        const created = await json('POST', 'file-transfers', { direction: 'download', fileName, sizeBytes: size, requestedBy }, RunnerTransferCreateResponse, { 'idempotency-key': randomUUID() })
         transferId = created.id
         const whole = createHash('sha256')
         const buffer = new Uint8Array(Math.min(created.partBytes, Math.max(size, 1)))
@@ -733,6 +762,7 @@ export function createFileTransfers(opts: FileTransferOptions): FileTransfers {
     room,
     settle,
     exportFile,
+    exportFolder,
     load: queue.load,
     stop: () => stopping.abort(),
   }
@@ -760,5 +790,9 @@ export function registerFileTransferHandlers(server: RpcServer, deps: Pick<Handl
   server.handle(RPC_CHANNELS.file.EXPORT_TRANSFER, async (ctx, workspaceId: unknown, request: unknown) => {
     if (!transfers) throw unavailable()
     return transfers.exportFile(ctx, deps, workspaceId, request)
+  })
+  server.handle(RPC_CHANNELS.file.EXPORT_FOLDER, async (ctx, workspaceId: unknown, request: unknown) => {
+    if (!transfers) throw unavailable()
+    return transfers.exportFolder(ctx, deps, workspaceId, request)
   })
 }

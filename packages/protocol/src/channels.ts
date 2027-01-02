@@ -130,6 +130,8 @@ export const RPC_CHANNELS = {
     IMPORT_TRANSFER: 'file:importTransfer',
     /** WEB-14 (cloud runner only): sends a workspace file to object storage for the browser to download; answers the transfer */
     EXPORT_TRANSFER: 'file:exportTransfer',
+    /** LST (cloud runner only): the same for a folder, as one .zip file */
+    EXPORT_FOLDER: 'file:exportFolder',
     /** SHW-8 (cloud runner only): how much the workspace's disk still takes, and the largest file it takes */
     TRANSFER_ROOM: 'file:transferRoom',
   },
@@ -2049,6 +2051,7 @@ export const SLOW_CHANNEL_TIMEOUTS_MS: Readonly<Record<string, number>> = {
   [RPC_CHANNELS.llmConnections.TEST]: SETUP_CONNECTION_TEST_TIMEOUT_MS + 30_000,
   [RPC_CHANNELS.file.IMPORT_TRANSFER]: FILE_TRANSFER_TIMEOUT_MS,
   [RPC_CHANNELS.file.EXPORT_TRANSFER]: FILE_TRANSFER_TIMEOUT_MS,
+  [RPC_CHANNELS.file.EXPORT_FOLDER]: FILE_TRANSFER_TIMEOUT_MS,
   [RPC_CHANNELS.sourceControl.FETCH]: 190_000,
   [RPC_CHANNELS.sourceControl.PULL]: REPOSITORY_CHECKS_TIMEOUT_MS,
   [RPC_CHANNELS.sourceControl.PUSH]: REPOSITORY_CHECKS_TIMEOUT_MS,

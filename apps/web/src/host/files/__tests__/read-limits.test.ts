@@ -135,6 +135,7 @@ describe('with the platform behind the page (WEB-14)', () => {
       uploadLarge: async () => ({ path: '/x', sha256: 'f'.repeat(64) }),
       downloadLarge: async (path: string) => { downloaded.push(path) },
       readLarge: async (path: string) => { read.push(path); return new Uint8Array([37, 80, 68, 70]) },
+      downloadFolder: async () => ({ left: [] }),
     }
     return { large, read, downloaded }
   }

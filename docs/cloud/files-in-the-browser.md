@@ -16,6 +16,11 @@ WEB-09 (#409); what else differs from the desktop app is in [Features in the bro
 | An HTML page a chat wrote | The chat's **Preview** button shows the page, with the files of its folder (below). |
 | Any other file (a zip, a binary), and **Download** in a file link's menu | A download under the file's own name. The browser saves it and never opens it in the app's page. |
 | **Show path** (a file's or a chat's menu) | A notice with the file's path on the runner, **Copy path** and **Download**. |
+| A folder | A notice with its path, **Copy path** and **Download as .zip** ([below](#large-files)). |
+
+**What is a link in an answer.** A path between words, and one that the agent writes as code, in bold or in quotes, with a line or without
+(`src/main.rs:49`, `invoices/`, `reports/March 2027.xlsx`); a link of the agent to a file or a folder, also when its name has spaces or is a single word. Code that is
+more than a path, such as `node src/index.js`, and everything in a block of code stay as they are. The same holds in the desktop app.
 
 Session files, attachments and thread reports show their pictures' thumbnails from the runner.
 
@@ -212,6 +217,17 @@ saves it to disk without the page holding it in memory. A file over 2 GiB is ref
 code file too large for the editor, or a binary one, opens there as "This file is too large to open in the editor" or
 "This file is binary and can't be shown in the editor", with **Download** below; its menu in Session Files, **Show path**, gives the
 notice with **Download** too.
+
+**A folder** comes as one .zip file, while the switch [`cloud.folder_download`](../runbooks/kill-switches.md#cloudfolder_download) is on for the
+organisation: **Download as .zip** in the menu of a folder in the Explorer (a right click, or Shift+F10), and in the notice of a folder, which opens from a
+folder that a chat names, from a folder among the files of a chat and from **Show path** above them. The menu of a file in the Explorer has **Download**.
+
+- It holds at most 10,000 files and 2 GiB. A larger folder says so, and the folders in it can be taken one by one.
+- It holds the files that the person can also download one by one, and no other. `.git`, `node_modules` and links stay out, and a notice names what did.
+- Names that Windows does not take (`10:30.md`, `con.txt`) are changed in the .zip file, and of `Plan.md` and `plan.md` one becomes `plan (2).md`. Names
+  in every script, the time of the last change and a program's right to run are kept.
+- The .zip file is made while it is sent, so a workspace whose disk is full can still give its files. The files in it are not made smaller.
+- A file that changes meanwhile ends the download with **Retry**. A log that only grows is there as it was at the start.
 
 **How long copies stay in storage**: an upload's copy is deleted as soon as the runner has it, or as soon as the upload is
 given up; anything left over (an upload the browser never finished or cancelled, for example because the tab was

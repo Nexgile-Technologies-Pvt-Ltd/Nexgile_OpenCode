@@ -103,6 +103,23 @@ describe('openFile', () => {
     expect(page.toasts[0]!.secondaryAction).toBeUndefined()
   })
 
+  test('a folder while it can be taken as one .zip file: nothing by itself, the notice offers it and stays', async () => {
+    const taken: string[] = []
+    const { api, downloads, page } = setup({ '/work/site': { kind: 'directory' } }, { folderDownload: () => async path => { taken.push(path) } })
+    for (const ask of [api.openFile, api.showInFolder, api.downloadFolder!]) {
+      const before = page.toasts.length
+      await ask('/work/site')
+      const [toast] = page.toasts.slice(before)
+      if (ask !== api.downloadFolder) {
+        expect(toast).toMatchObject({ message: en['web.files.folder.here'], description: '/work/site', sticky: true, action: { label: en['web.files.copyPath'] }, secondaryAction: { label: en['web.files.folder.download'] } })
+        expect(taken).toEqual([])
+        toast!.secondaryAction!.onClick()
+      }
+      expect(taken.splice(0)).toEqual(['/work/site'])
+    }
+    expect(downloads).toEqual([])
+  })
+
   test('a refused or missing path rejects with the runner\'s error (the app shows it) and downloads nothing', async () => {
     const { api, downloads } = setup()
     await expect(api.openFile('/etc/passwd')).rejects.toThrow('ENOENT')

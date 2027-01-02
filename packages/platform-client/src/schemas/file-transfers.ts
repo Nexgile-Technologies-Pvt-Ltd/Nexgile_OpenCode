@@ -33,6 +33,8 @@ export const WORKSPACE_UPLOAD_MAX_BYTES = 1024 * MiB
 export const FILE_UPLOAD_GOES_ON_HOURS = 24
 /** The largest file a person downloads from a workspace. */
 export const WORKSPACE_DOWNLOAD_MAX_BYTES = 2 * 1024 * MiB
+/** The most files of a folder that a person downloads as one .zip file, which may be as large as a file. */
+export const WORKSPACE_FOLDER_MAX_FILES = 10_000
 /** The largest file the web app reads into the page for a preview (a PDF); larger ones offer Download. */
 export const WORKSPACE_PREVIEW_MAX_BYTES = 200 * MiB
 

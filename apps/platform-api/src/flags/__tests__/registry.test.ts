@@ -94,6 +94,7 @@ describe('the registry', () => {
       ['cloud.workstream_goal', false, '2027-06-28'],
       ['cloud.memory_tidy', false, '2027-06-28'],
       ['cloud.look_back', false, '2027-06-28'],
+      ['cloud.folder_download', false, '2027-06-28'],
       ['cloud.stacked_prs', false, '2027-06-28'],
       // CTL-6: off until the plan "Cowork without gaps" (#2293) is done
       ['cloud.rule_sets', false, '2027-06-28'],
@@ -1750,6 +1751,7 @@ describe('the registry', () => {
       'side-services:set': 'cloud.side_services',
       'sessions:create': 'cloud.tasks.start',
       'sessions:sendMessage': 'cloud.tasks.start',
+      'file:exportFolder': 'cloud.folder_download',
       'lookBack:answer': 'cloud.look_back',
       'lookBack:get': 'cloud.look_back',
       'lookBack:getState': 'cloud.look_back',

@@ -367,6 +367,7 @@ const EXPECTED_CHANNELS: string[] = [
   'feedback:getStatus',
   'feedback:submit',
   'file:exists',
+  'file:exportFolder',
   'file:exportTransfer',
   'file:generateThumbnail',
   'file:grantHtmlPreviewFolder',

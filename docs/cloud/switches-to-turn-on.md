@@ -40,6 +40,7 @@ them on for the whole organisation (start with the two test organisations, `acme
 | `cloud.languages` | the app in other languages, with English as the fallback | the languages page (who read the machine translations) before you call a language ready |
 | `cloud.repository_wiki` **(AI)** | a wiki per repository that the agent keeps up to date | model spend (it counts in budgets) |
 | `cloud.code_completion` **(AI)** | inline completions in the code editor, per person | per-person model spend |
+| `cloud.folder_download` | a folder of a workspace downloaded as one .zip file | nothing risky |
 | `cloud.look_back` **(AI)** | a retrospective of a chat, capped at 3% of its cost | model spend |
 | `cloud.memory_tidy` **(AI)** | a review of memory notes; nothing changes without a yes | nothing risky |
 | `cloud.adoption_numbers` **(AI)** | read-only numbers on whether agents help | the once-a-day job that reads pull requests from the Git hosts |

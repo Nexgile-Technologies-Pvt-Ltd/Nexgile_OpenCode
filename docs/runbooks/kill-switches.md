@@ -529,6 +529,18 @@ organisation, the page of a memory has **Tidy the memory**, and a note that look
   heartbeat on (30 seconds). Notes that were changed stay as they are; what could be taken back can be again when it is on, within its 30 days.
 - **How to see that it works**: `memory tidy` in the runner's log for each look, with the number of notes and findings. What people changed stands on the page itself.
 
+### cloud.folder_download
+
+Not a kill switch: the rollout of a folder as one .zip file (LST, [the guide](../cloud/files-in-the-browser.md#large-files)), off by default. While it is on for
+an organisation, **Download as .zip** stands in the menu of a folder in the Explorer and in the notice of a folder.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.folder_download --enabled true --allow-org <slug> …`. Its workspaces need the runner
+  image of this version; an older one answers that it does not know the call.
+- **Turn it off when** the downloads keep workspaces busy, or fill the object storage (each copy goes after a day).
+  `bun run admin flags kill cloud.folder_download …`, or `--remove-allow-org <slug>` for one organisation.
+- **What stops**: the entry is gone within a minute, and its call answers `FEATURE_DISABLED` at once. Files are downloaded one by one, as before.
+- **How to see that it works**: `runner.file_transfer` in the runner's log with `direction: export`, as for a file.
+
 ### cloud.look_back
 
 Not a kill switch: the rollout of the look back at a chat (WIS-6, [the guide](../cloud/look-back.md)), off by default. While it is on for an organisation, a chat

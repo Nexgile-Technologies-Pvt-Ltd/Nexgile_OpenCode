@@ -10,7 +10,7 @@
  * (`fileTransfers.cancel`, best effort): its stored parts go, and it stops counting toward the person's 4 uploads in
  * flight at once instead of after an hour.
  *
- * Downloads go the other way: the runner streams the file to storage (`file:exportTransfer`), the platform signs a URL
+ * Downloads go the other way: the runner streams the file (`file:exportTransfer`) or a folder as one .zip file (`file:exportFolder`) to storage, the platform signs a URL
  * (`objects.downloadUrl`, `attachment` disposition) and a hidden link saves it, so the page never holds the bytes. A
  * preview up to `WORKSPACE_PREVIEW_MAX_BYTES` (a PDF) reads the signed URL into memory instead.
  *
@@ -94,6 +94,8 @@ export interface LargeFiles {
   available(): boolean
   uploadLarge(file: UploadFile & { lastModified?: number }, options?: UploadOptions): Promise<UploadResult>
   downloadLarge(path: string, options?: { signal?: AbortSignal }): Promise<void>
+  /** A folder as one .zip file (`cloud.folder_download`); answers some names of what is not in it */
+  downloadFolder(path: string): Promise<{ left: string[] }>
   /** A file over one message's limit read into memory, up to `WORKSPACE_PREVIEW_MAX_BYTES` (a PDF preview) */
   readLarge(path: string, options?: { signal?: AbortSignal }): Promise<Uint8Array>
 }
@@ -102,6 +104,8 @@ interface ExportAnswer {
   transferId: string
   objectId: string
   sizeBytes: number
+  /** Of a folder: some names of what is not in its .zip file */
+  left?: string[]
 }
 
 /** After these the same file chosen again goes on where it was. */
@@ -172,18 +176,18 @@ export function createLargeFiles(deps: LargeFilesDeps): LargeFiles {
   }
 
   /** The runner streams the file to storage; the platform signs a URL for it. */
-  const exportAndSign = async (path: string, signal: AbortSignal | undefined): Promise<{ url: string; sizeBytes: number }> => {
+  const exportAndSign = async (path: string, signal: AbortSignal | undefined, channel: string = RPC_CHANNELS.file.EXPORT_TRANSFER): Promise<{ url: string; sizeBytes: number; left?: string[] }> => {
     const { target, runnerWorkspaceId } = where()
     let exported: ExportAnswer
     try {
-      exported = (await deps.invoke(RPC_CHANNELS.file.EXPORT_TRANSFER, runnerWorkspaceId, { path })) as ExportAnswer
+      exported = (await deps.invoke(channel, runnerWorkspaceId, { path })) as ExportAnswer
     } catch (error) {
       throw largeFileFailure(error, 'export', signal)
     }
     if (signal?.aborted) throw largeFileFailure(abortError(signal), 'export', signal)
     try {
       const link = await deps.platform.call('objects.downloadUrl', { params: { orgId: target.orgId, objectId: exported.objectId } }, { signal })
-      return { url: link.url, sizeBytes: exported.sizeBytes }
+      return { url: link.url, sizeBytes: exported.sizeBytes, left: exported.left }
     } catch (error) {
       throw largeFileFailure(error, 'link', signal)
     }
@@ -195,6 +199,11 @@ export function createLargeFiles(deps: LargeFilesDeps): LargeFiles {
     downloadLarge: async (path, options = {}) => {
       const { url } = await exportAndSign(path, options.signal)
       deps.downloadUrl(url)
+    },
+    downloadFolder: async (path) => {
+      const { url, left = [] } = await exportAndSign(path, undefined, RPC_CHANNELS.file.EXPORT_FOLDER)
+      deps.downloadUrl(url)
+      return { left }
     },
     readLarge: async (path, options = {}) => {
       const { url, sizeBytes } = await exportAndSign(path, options.signal)

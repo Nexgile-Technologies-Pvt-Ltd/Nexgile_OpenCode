@@ -740,6 +740,18 @@ export const FLAGS = [
     enforcedIn: 'the channel gates above, and the runner (apps/cloud-runner/src/look-back.ts, through `enabledFeatures` of its heartbeat): nothing is kept of a step, and no chat is looked back at by itself; the web app through useFlag',
   },
   {
+    key: 'cloud.folder_download',
+    description:
+      'A folder of a workspace as one .zip file (LST): while on for an organisation, **Download as .zip** stands in the menu of a folder in the Explorer and in the notice of a folder that a chat names or that holds the files of a chat. At most 10,000 files and 2 GiB. Whoever sees the workspace may download each of its files already, and gets no other one this way. Off: 403 FEATURE_DISABLED for its channel; files are downloaded one by one, as before.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2027-01-02',
+    expires: '2027-06-28',
+    gates: { rpcChannels: [RPC_CHANNELS.file.EXPORT_FOLDER] },
+    enforcedIn: 'the channel gate above; the web app through useFlag',
+  },
+  {
     key: 'cloud.stacked_prs',
     description:
       'A large change as a stack of pull requests (PRQ-10): while on for an organisation, the coordinator of a workstream can plan a change in parts, each one the work of an agent whose branch stands on the branch of the part before it and whose pull request goes into that branch, on a card that a person changes and starts. It can take a large branch apart the same way. The app keeps the parts above up to date when one below changes, moves them when one is merged, and **Merge stack from below** merges each pull request when it is ready; only a person with the right to merge presses it. Off: 403 FEATURE_DISABLED for its channel, no stack is offered or moved from the next heartbeat on, and no part is merged by itself before the one below it; its threads and pull requests stay as they are.',

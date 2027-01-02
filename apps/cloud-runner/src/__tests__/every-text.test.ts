@@ -34,6 +34,7 @@ const BY_HAND: readonly Call[] = [
   { method: 'uploadToWorkspace', channel: RPC_CHANNELS.file.UPLOAD_TO_WORKSPACE, args: [text('workspaceId'), object({ name: text('fileName'), base64: { kind: 'fixed', value: 'eA==' }, folder: text('folder') })] },
   { method: 'importTransfer', channel: RPC_CHANNELS.file.IMPORT_TRANSFER, args: [text('workspaceId'), object({ id: text('id'), name: text('fileName'), folder: text('folder') })] },
   { method: 'exportTransfer', channel: RPC_CHANNELS.file.EXPORT_TRANSFER, args: [text('workspaceId'), object({ path: text('path') })] },
+  { method: 'exportFolder', channel: RPC_CHANNELS.file.EXPORT_FOLDER, args: [text('workspaceId'), object({ path: text('path') })] },
   { method: 'untrustRepository', channel: RPC_CHANNELS.cloudWorkspace.UNTRUST_REPOSITORY, args: [text('path')] },
 ]
 

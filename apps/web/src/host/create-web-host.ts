@@ -80,11 +80,12 @@ import { bytesToBase64 } from './client-capabilities'
 import { hashInWorker } from './files/hash'
 import { memoryKeeper, uploadKeeper, type UploadKeeper } from './files/kept-uploads'
 import { createLargeFiles, FILES_AT_ONCE, type LargeFiles, type LargeFilesDeps, type PlatformWorkspace } from './files/large-files'
+import { flagsStore } from '../shell/flags'
 import { createFileOpener, type LargeFileDownload } from './files/open-file'
 import { onBackAgain } from './files/patient'
 import { createLimitedReads, sizeMb, type FileBreadcrumb } from './files/read-limits'
 import { createPlaces } from './files/send-file'
-import { downloadWithNotice } from './files/transfer-notices'
+import { downloadFolderWithNotice, downloadWithNotice } from './files/transfer-notices'
 import { createUploadLine, UPLOADS_CHANNEL, type ChannelLike, type UploadLine } from './files/upload-line'
 import { uploadProblemText } from './files/upload-problem-text'
 import { platform as tabPlatform } from '../shell/platform'
@@ -171,6 +172,8 @@ export interface CreateWebHostDeps {
   download?: (bytes: Uint8Array, fileName: string) => void
   /** WEB-14's download of a file over the read limit (default: through storage when `conn.platform` is set) */
   largeFileDownload?: () => LargeFileDownload | undefined
+  /** A folder as one .zip file (default: through storage, while `cloud.folder_download` is on) */
+  folderDownload?: () => ((path: string) => Promise<void>) | undefined
   /** The platform's client for WEB-14's transfers and Publish to organisation (default: the tab's, `shell/platform.ts`) */
   platform?: Pick<PlatformClient, 'call'>
   /** WEB-14's transfers, made from the connection (a test passes its own) */
@@ -372,6 +375,10 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
   setMethod(api, 'readFileDataUrl', reads.readFileDataUrl)
   setMethod(api, 'readFile', reads.readFile)
   const download = deps.download ?? ((bytes: Uint8Array, fileName: string) => { downloadBytes(bytes, fileName) })
+  const folderDownload = deps.folderDownload ?? (() => {
+    const files = large()
+    return files && flagsStore.isSetOn(conn.platform!.orgId, 'cloud.folder_download') ? (path: string) => downloadFolderWithNotice(path, files, { page, breadcrumb }) : undefined
+  })
   const files = createFileOpener({
     page,
     log,
@@ -383,6 +390,7 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
       const files = large()
       return files ? (path: string, stat: FileStat) => downloadWithNotice(path, stat.size, files, { page, breadcrumb }) : undefined
     }),
+    folderDownload,
   })
   // A creation's export too large for one answer: the runner's refusal in the person's words (WEB-09)
   const runnerExport = getMethod(api, 'exportArtifact') as ElectronAPI['exportArtifact']
@@ -466,7 +474,7 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
     inputSettingsMethods(),
     frameThemeMethods,
     dialogMethods(),
-    () => ({ openFileDialog: openFileDialogMethod(capabilityDeps, refuseViewerPick), uploadLargeFile: uploadLargeFileMethod(capabilityDeps) }),
+    () => ({ openFileDialog: openFileDialogMethod(capabilityDeps, refuseViewerPick), uploadLargeFile: uploadLargeFileMethod(capabilityDeps), downloadFolder: async (path: string) => folderDownload()?.(path) }),
     openUrlMethods,
     notifications.methods,
     badgeMethods(),

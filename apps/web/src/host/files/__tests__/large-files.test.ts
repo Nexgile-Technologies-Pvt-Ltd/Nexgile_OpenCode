@@ -30,7 +30,7 @@ import {
 } from '../large-files'
 import { SignedPutError, xhrGetBytes, xhrPut, type UploadFile, type XhrLike } from '../signed-request'
 import type { FileBreadcrumb } from '../read-limits'
-import { downloadWithNotice, uploadFailureText, uploadWithNotice } from '../transfer-notices'
+import { downloadFolderWithNotice, downloadWithNotice, uploadFailureText, uploadWithNotice } from '../transfer-notices'
 
 setupI18n()
 
@@ -421,6 +421,28 @@ describe('downloadLarge and readLarge', () => {
     expect(invoked).toEqual([[RPC_CHANNELS.file.EXPORT_TRANSFER, [RUNNER_WS, { path: '/work/out/build.tar' }]]])
     expect(store.calls.map(c => [c.id, c.input])).toEqual([['objects.downloadUrl', { params: { orgId: ORG, objectId: 'object-d' } }]])
     expect(followed).toEqual(['https://storage.test/get/object?sig=y'])
+  })
+
+  test('a folder goes the same way, as one .zip file, and what is not in it is told', async () => {
+    const { large, invoked, followed } = setup({ invoke: async () => ({ transferId: 't', objectId: 'object-d', sizeBytes: 9, left: ['.git'] }) })
+    const page = new FakePage()
+    await downloadFolderWithNotice('/work/out/March 2027/', large, { page, breadcrumb: () => {}, newId: () => 'f1' })
+    expect(followed).toEqual(['https://storage.test/get/object?sig=y'])
+    expect(page.toasts.map(({ message, description }) => [message, description])).toEqual([['March 2027.zip', en['web.files.download.preparing']], [en['web.files.folder.without'].replace('{{name}}', 'March 2027.zip'), '.git']])
+    expect(invoked.length === 0 || invoked[0]![0] === RPC_CHANNELS.file.EXPORT_FOLDER).toBe(true)
+  })
+
+  test('a folder with too many files or bytes says so, without Retry; one that changed can be tried again', async () => {
+    const said = async (code: string, reason: string) => {
+      const { large } = setup({ invoke: async () => { throw Object.assign(new Error('no'), { code, data: { reason } }) } })
+      const page = new FakePage()
+      await downloadFolderWithNotice('/work/out', large, { page, breadcrumb: () => {} })
+      const { message, action } = page.toasts.at(-1)!
+      return [message, action?.label]
+    }
+    expect(await said('TRANSFER_TOO_LARGE', 'too_many_files')).toEqual([en['web.files.folder.tooMany'].replace('{{max}}', '10,000'), undefined])
+    expect(await said('TRANSFER_TOO_LARGE', 'folder_too_large')).toEqual([en['web.files.folder.tooLarge'].replace('{{limit}}', '2 GB'), undefined])
+    expect(await said('HANDLER_ERROR', 'file_changed')).toEqual([en['web.files.downloadFailed'].replace('{{name}}', 'out.zip'), en['web.files.retry']])
   })
 
   test('the runner\'s too-large answer says 2 GiB; a refused link fails in the link phase', async () => {

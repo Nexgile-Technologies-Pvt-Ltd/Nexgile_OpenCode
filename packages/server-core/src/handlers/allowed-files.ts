@@ -70,6 +70,13 @@ export async function withAllowedFile<T>(
   }
 }
 
+/** A folder that the caller may open, and how each file in it is opened: one by one, so that a file they may not open is refused also there. */
+export async function allowedFolder(folderPath: string, additionalAllowedDirs?: string[]): Promise<{ folder: string; open: (path: string) => Promise<FileHandle> }> {
+  const folder = await validateFilePath(folderPath, additionalAllowedDirs)
+  const judge = await judgeForPage(additionalAllowedDirs)
+  return { folder, open: path => openJudged(path, judge) }
+}
+
 /** What is in a file that the caller may open, and the path as they named it. */
 export const readAllowedFile = (filePath: string, additionalAllowedDirs?: string[]): Promise<{ path: string; bytes: Buffer }> =>
   withAllowedFile(filePath, additionalAllowedDirs, async (path, readFrom) => ({ path, bytes: await readFile(readFrom) }))

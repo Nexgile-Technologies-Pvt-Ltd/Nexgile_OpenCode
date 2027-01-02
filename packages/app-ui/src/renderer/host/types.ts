@@ -157,10 +157,10 @@ export type WorkspaceAccess = 'owner' | 'editor' | 'viewer'
 /**
  * The switches that the shared screens follow. OPS-16's kill switches (WEB-08): the workspace's terminal and its browser,
  * on until somebody turns them off. `cloud.prompt_hints` (EVR-6), `cloud.page_edits`
- * (SHW-5), `cloud.code_completion` (SHW-7), `cloud.workstream_goal` (AUT-7), `cloud.memory_tidy` (WIS-7), `cloud.look_back` (WIS-6) and `cloud.personal_secrets` (CTL-8) are off
+ * (SHW-5), `cloud.code_completion` (SHW-7), `cloud.workstream_goal` (AUT-7), `cloud.memory_tidy` (WIS-7), `cloud.look_back` (WIS-6), `cloud.personal_secrets` (CTL-8) and `cloud.folder_download` (LST) are off
  * until somebody turns them on.
  */
-export type HostFeatureKey = 'cloud.terminal' | 'cloud.browser_tool' | 'cloud.prompt_hints' | 'cloud.page_edits' | 'cloud.code_completion' | 'cloud.workstream_goal' | 'cloud.memory_tidy' | 'cloud.look_back' | 'cloud.personal_secrets'
+export type HostFeatureKey = 'cloud.terminal' | 'cloud.browser_tool' | 'cloud.prompt_hints' | 'cloud.page_edits' | 'cloud.code_completion' | 'cloud.workstream_goal' | 'cloud.memory_tidy' | 'cloud.look_back' | 'cloud.personal_secrets' | 'cloud.folder_download'
 
 /**
  * Which of OPS-16's switches are on for the person (WEB-08). The platform's refusal (`FEATURE_DISABLED`) and the

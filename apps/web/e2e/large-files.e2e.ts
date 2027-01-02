@@ -18,7 +18,7 @@
  * 5. `@nightly`, with a real model: a CSV of 1.2 million rows added to the Library (over the message limit, so through
  *    storage) is read by the agent in a chat, and the sorted copy it writes downloads from storage (its Session Files
  *    menu, Show path, then Download: a click opens a text file in the editor) with the runner file's SHA-256 and the
- *    expected rows. (The composer's own attachments keep the desktop's limit, WEB-09, and are refused above it.)
+ *    expected rows. (A large file in a message itself: `files-into-a-chat.e2e.ts`.)
  *
  * The runner's files are read with `docker exec` on the workspace's container (label `nexgile.workspace`), so every
  * test needs runner containers (`NEEDS_RUNNER_CONTAINERS`). Large files are made in a temporary folder and deleted.

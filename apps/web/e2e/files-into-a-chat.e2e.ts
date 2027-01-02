@@ -138,6 +138,23 @@ const drop = (page: Page, on: Locator, name: string, bytes: number) => on.evalua
   return sent.at(-1)!
 }, [name, bytes] as const)
 
+const toProject = (page: Page) => page.getByRole('main').getByRole('button', { name: 'hello-world', exact: true }).first().click()
+/** From an open chat. The button opens and closes the list of the chats, and the page brings back the one that was open. */
+async function otherChat(page: Page): Promise<string> {
+  await toProject(page)
+  const start = page.getByTestId('threads-panel-new-chat')
+  await expect(async () => {
+    if (!await start.isVisible()) await page.getByTestId('project-threads-button').click({ timeout: 3_000 })
+    await expect(start).toBeVisible({ timeout: 3_000 })
+  }).toPass({ timeout: 30_000 })
+  return newChat(page)
+}
+/** As the browser's back button does it: the page stays, and shows another address. */
+const goTo = (page: Page, address: string) => page.evaluate((to) => {
+  history.pushState({}, '', to)
+  dispatchEvent(new PopStateEvent('popstate', { state: {} }))
+}, address)
+
 test('a log that is too large for a message goes to the workspace in parts, into the chat it was chosen for, and waits there @slow', async ({ page, org, fakeGithub, scriptedModel, consoleGuard }) => {
   test.setTimeout(300_000)
   allowFakeGithubFavicon(consoleGuard)
@@ -156,6 +173,7 @@ test('a log that is too large for a message goes to the workspace in parts, into
   const log = (name: string, bytes: number) => file(name, 'text/plain', 'order 4711 was paid\n'.repeat(Math.ceil(bytes / 20)))
 
   const first = await newChat(page)
+  const firstAddress = page.url()
   await test.step('while it is on its way a message does not go without it, and another chat can be looked at', async () => {
     const letGo = await heldParts(page)
     await page.locator('input[type=file]').last().setInputFiles([file('notes.txt', 'text/plain', 'The shop is slow since Monday.'), log('shop.log', 14_000_000)])
@@ -164,15 +182,15 @@ test('a log that is too large for a message goes to the workspace in parts, into
     await box(page).press('Enter')
     await expect(page.getByText(en('toast.attachmentOnTheWay'))).toBeVisible()
     await expect(box(page)).toHaveText('Why is the shop slow?')
-    expect(await newChat(page)).not.toBe(first)
+    expect(await otherChat(page)).not.toBe(first)
     await expect(inBox(page, 'notes.txt')).toHaveCount(0)
     await letGo()
-    await expect.poll(() => inRunner('sh', '-c', 'find / -path "*/.nexgile/uploads/*" -name shop.log -size +13000k 2>/dev/null'), { timeout: 60_000 }).not.toBe('')
+    await expect.poll(() => inRunner('sh', '-c', 'find / -path "*/.nexgile/uploads/*" -name shop.log -size +13000k 2>/dev/null || true'), { timeout: 60_000 }).not.toBe('')
     await expect(inBox(page, 'shop.log')).toHaveCount(0)
   })
 
   await test.step('it is in the chat that it was chosen for, beside what was there, also after the page is loaded again', async () => {
-    await page.goBack()
+    await goTo(page, firstAddress)
     for (const again of [false, true]) {
       if (again) await page.reload()
       await expect(inBox(page, 'notes.txt')).toBeVisible({ timeout: 60_000 })
@@ -197,19 +215,20 @@ test('a log that is too large for a message goes to the workspace in parts, into
   })
 
   await test.step('on the project chat a file is dropped, and stays with the words over another page and a reload', async () => {
-    await page.getByTestId('threads-panel-project').first().click()
+    await toProject(page)
+    const projectAddress = page.url()
     const project = page.getByTestId('project-chat-input')
     const files = page.getByTestId('project-chat-files').getByRole('listitem')
     await project.fill('What happened in the night?')
     expect(await drop(page, page.locator('main').first(), 'beside.log', 100)).toBe(false)
     expect(await drop(page, project, 'night.log', 13_000_000)).toBe(false)
     expect(await drop(page, project, 'small.log', 100)).toBe(false)
-    await expect(files).toHaveText(['night.log', 'small.log'], { timeout: 60_000 })
-    await newChat(page)
-    await page.goBack()
-    await expect(files).toHaveText(['night.log', 'small.log'])
+    await expect(files).toHaveText(['small.log', 'night.log'], { timeout: 60_000 })
+    await otherChat(page)
+    await goTo(page, projectAddress)
+    await expect(files).toHaveText(['small.log', 'night.log'])
     await page.reload()
-    await expect(files).toHaveText(['night.log', 'small.log'], { timeout: 60_000 })
+    await expect(files).toHaveText(['small.log', 'night.log'], { timeout: 60_000 })
     await expect(project).toHaveValue('What happened in the night?')
     await project.press('Enter')
     const words = await given('What happened in the night?')
@@ -221,7 +240,11 @@ test('a log that is too large for a message goes to the workspace in parts, into
 test('a first message with a file that cannot be read says which one and why, and goes without it @slow', async ({ page, org, scriptedModel, consoleGuard }) => {
   test.setTimeout(300_000)
   consoleGuard.allow?.(/storeAttachment/)
-  const model = await scriptedModel({ content: 'The terms are fine.' })
+  const got: string[] = []
+  const model = await scriptedModel((body): FakeTurn => {
+    if ((body as { tools?: unknown[] }).tools?.length) got.push(lastMessage(body).words)
+    return { content: 'The terms are fine.' }
+  })
   await shareModel(org, model)
   await page.goto(`/o/${org.slug}/agents/open`)
   const chat = page.locator('[data-direct-chat]')
@@ -233,4 +256,7 @@ test('a first message with a file that cannot be read says which one and why, an
   await chat.getByRole('button', { name: en('cloud.start.files.remove', { name: 'terms.doc' }) }).click()
   await chat.locator('button[type=submit]').click()
   await expect(page.getByText('The terms are fine.').first()).toBeVisible({ timeout: 120_000 })
+  // One chat, one message, with the other file: the first try left nothing behind
+  expect(got).toHaveLength(1)
+  expect(got[0]).toContain('notes.txt')
 })

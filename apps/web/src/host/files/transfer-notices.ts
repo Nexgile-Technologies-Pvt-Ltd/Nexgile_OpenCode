@@ -13,9 +13,10 @@
  * the code and the size rounded to 1 MB, never the file's name.
  */
 import { i18n } from '@nexgile/shared/i18n'
-import { WORKSPACE_DOWNLOAD_MAX_BYTES } from '@nexgile/platform-client'
+import { WORKSPACE_DOWNLOAD_MAX_BYTES, WORKSPACE_FOLDER_MAX_FILES } from '@nexgile/platform-client'
 import { formatAttachmentBytes } from '@nexgile/shared/protocol'
 import { binarySize } from '@/lib/binary-size'
+import { formatList, formatNumber } from '../../format'
 import type { WebPage } from '../methods/types'
 import { largeFileFailure, LargeFileError, type LargeFiles, type UploadProgress, type UploadWait } from './large-files'
 import { fileNameOf } from './open-file'
@@ -177,6 +178,8 @@ export async function uploadWithNotice(file: UploadFile, large: Pick<LargeFiles,
 export function downloadFailureText(failure: LargeFileError, name: string): string {
   switch (failure.reason) {
     case 'too_large':
+      if (failure.detail.code === 'too_many_files') return i18n.t('web.files.folder.tooMany', { max: formatNumber(WORKSPACE_FOLDER_MAX_FILES) })
+      if (failure.detail.code === 'folder_too_large') return i18n.t('web.files.folder.tooLarge', { limit: binarySize(WORKSPACE_DOWNLOAD_MAX_BYTES) })
       return i18n.t('web.files.tooLargeToDownload', { limit: formatAttachmentBytes(failure.detail.limit ?? WORKSPACE_DOWNLOAD_MAX_BYTES) })
     case 'busy':
       return typeof failure.detail.retryAfterSeconds === 'number' && failure.detail.retryAfterSeconds > 0
@@ -202,17 +205,33 @@ export async function downloadWithNotice(path: string, size: number, large: Pick
     page.toast({ kind: 'error', message: i18n.t('web.files.tooLargeToDownload', { limit: formatAttachmentBytes(WORKSPACE_DOWNLOAD_MAX_BYTES) }), description: `${path} (${formatAttachmentBytes(size)})` })
     return
   }
+  await whileItIsMade(name, deps, { sizeMb: sizeMb(size) }, () => large.downloadLarge(path), () => downloadWithNotice(path, size, large, deps))
+}
+
+/**
+ * Downloads a folder as one .zip file, with its notice; never rejects. What is not in the file (`.git`, `node_modules`, links) is said when it is there.
+ */
+export async function downloadFolderWithNotice(path: string, large: Pick<LargeFiles, 'downloadFolder'>, deps: UploadNoticeDeps): Promise<void> {
+  const name = `${fileNameOf(path)}.zip`
+  await whileItIsMade(name, deps, { folder: true }, async () => {
+    const { left } = await large.downloadFolder(path)
+    if (left.length > 0) deps.page.toast({ message: i18n.t('web.files.folder.without', { name }), description: formatList(left), sticky: true })
+  }, () => downloadFolderWithNotice(path, large, deps))
+}
+
+/** The notice of a download from the press until the browser has it, or why it did not come. */
+async function whileItIsMade(name: string, deps: UploadNoticeDeps, about: Record<string, string | number | boolean>, download: () => Promise<void>, again: () => Promise<void>): Promise<void> {
+  const { page } = deps
   const id = (deps.newId ?? nextId)()
   page.toast({ id, message: name, description: i18n.t('web.files.download.preparing'), sticky: true })
   try {
-    await large.downloadLarge(path)
+    await download()
     page.dismissToast(id)
-    return
   } catch (error) {
     const failure = largeFileFailure(error, 'export')
     deps.breadcrumb({
       message: 'file_transfer_failed',
-      data: { area: 'files', direction: 'download', phase: failure.detail.phase ?? 'unknown', code: failure.code, sizeMb: sizeMb(size) },
+      data: { area: 'files', direction: 'download', phase: failure.detail.phase ?? 'unknown', code: failure.code, ...about },
     })
     const retryable = failure.reason !== 'too_large' && failure.reason !== 'disabled'
     page.toast({
@@ -221,7 +240,7 @@ export async function downloadWithNotice(path: string, size: number, large: Pick
       message: downloadFailureText(failure, name),
       description: uploadReference(failure),
       sticky: true,
-      ...(retryable ? { action: { label: i18n.t('web.files.retry'), onClick: () => { void downloadWithNotice(path, size, large, deps) } } } : {}),
+      ...(retryable ? { action: { label: i18n.t('web.files.retry'), onClick: () => { void again() } } } : {}),
     })
   }
 }

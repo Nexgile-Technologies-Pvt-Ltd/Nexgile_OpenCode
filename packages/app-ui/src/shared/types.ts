@@ -548,6 +548,8 @@ export interface ElectronAPI {
   storeAttachment(sessionId: string, attachment: FileAttachment): Promise<import('../../../../packages/core/src/types/index.ts').StoredAttachment>
   /** Only in the browser: a file that is too large for one message goes to the workspace in parts, with a notice of its own. Answers its path there; null when it was not added, and the notice said why; undefined where there is no such way. */
   uploadLargeFile?(file: File): Promise<string | null | undefined>
+  /** Only in the browser, with `cloud.folder_download`: a folder of the workspace as one .zip file, with a notice of its own. */
+  downloadFolder?(path: string): Promise<void>
   generateThumbnail(base64: string, mimeType: string): Promise<string | null>
   /** A .docx, .xlsx or .pptx drawn as one read-only HTML page (no scripts, no network), cached by digest (ART-02 #235). */
   /** ART-05: a grant for a previewed page's folder (`nexgile-preview://<grant>/`), read-only. */

@@ -17,11 +17,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-1125 channels.
+1126 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 878 | 0 |
+| Served by runner | 879 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 182 | |
@@ -192,7 +192,7 @@ Not offered:
 
 ### file
 
-17 channels: 16 work, 1 not offered.
+18 channels: 17 work, 1 not offered.
 
 Works in the cloud:
 
@@ -213,6 +213,7 @@ Works in the cloud:
 | `file:uploadToWorkspace` | Served by runner | editor and up, with `cowork.files.change` or `cowork.threads.start` | Writes a file the tab picked to <workspace root>/.nexgile/uploads/<uuid>/, or to a folder of the workspace that the person chose (SHW-8), which has to be inside the workspace's folders (runner override), and answers its path (WEB-02 step 4); at most 70% of the message limit (larger files: file:importTransfer). |
 | `file:importTransfer` | Served by runner | editor and up, with `cowork.threads.start` or `cowork.files.change` | A file larger than one message: the tab put it in object storage, the runner fetches it over the internal API in 5 MiB pieces, writes it to <workspace root>/.nexgile/uploads/<transfer id>/ or, without overwriting, to a folder of the workspace that the person chose (SHW-8), which has to be inside the workspace's folders (runner override), checks its SHA-256 and claims the transfer (WEB-14). Asked again, it answers the same. Two transfers at a time, eight waiting. |
 | `file:exportTransfer` | Served by runner | viewer and up | A workspace file of up to 2 GiB sent to object storage in 5 MiB parts for the tab to download (WEB-14). Only regular files inside the workspace's folders (runner override). |
+| `file:exportFolder` | Served by runner | viewer and up | Behind `cloud.folder_download`. A folder of the workspace sent to object storage as one .zip file, for the tab to download: at most 10,000 files and 2 GiB. Only files that `file:exportTransfer` would send (runner override); `.git`, `node_modules` and links stay out, and the answer names them. |
 | `file:transferRoom` | Served by runner | viewer and up | How much the workspace's disk still takes, and the largest file, which the page says before it sends one (SHW-8). |
 
 Not offered:

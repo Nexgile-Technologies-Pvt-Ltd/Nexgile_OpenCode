@@ -6,10 +6,11 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { WORKSPACE_DOWNLOAD_MAX_BYTES, WORKSPACE_UPLOAD_MAX_BYTES } from '@nexgile/platform-client'
+import { WORKSPACE_FOLDER_MAX_FILES } from '@nexgile/platform-client/schemas/file-transfers'
 import { RunnerTransferCreateRequest, TRANSFER_PART_BYTES } from '@nexgile/platform-client/internal'
 import type { HandlerFn, Principal, RequestContext, RpcServer } from '@nexgile/server-core/transport'
 import { CodedError, FILE_TRANSFER_TIMEOUT_MS, REQUEST_TIMEOUT_MS, RPC_CHANNELS, SLOW_CHANNEL_TIMEOUTS_MS } from '@nexgile/shared/protocol'
@@ -540,6 +541,112 @@ describe.skipIf(!posix)('file:importTransfer into a folder of the workspace (SHW
 })
 
 // ---- export ----
+
+describe.skipIf(!posix)('file:exportFolder: a folder as one .zip file', () => {
+  let folder: string
+  const put = (name: string, bytes: Uint8Array | string) => {
+    mkdirSync(dirname(join(folder, name)), { recursive: true })
+    writeFileSync(join(folder, name), bytes)
+  }
+  /** What is in the .zip file that the platform got, as another program unpacks it. */
+  const unpacked = async (path = folder, t = transfers()) => {
+    const answer = await t.exportFolder(ctx(), deps, WS, { path })
+    const { bytes, request } = fake.downloads.get(answer.transferId)!
+    const at = join(elsewhere, `${randomUUID()}.zip`)
+    writeFileSync(at, bytes!)
+    const names = JSON.parse(Bun.spawnSync(['python3', '-I', '-c', `import json, sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as z:
+    assert z.testzip() is None
+    print(json.dumps([[i.filename, i.file_size, z.read(i).hex() if i.file_size < 1000 else '', (i.external_attr >> 16) & 0o777] for i in z.infolist()]))`, at]).stdout.toString() || 'null') as [string, number, string, number][]
+    return { answer, names, fileName: request.fileName, sizeBytes: request.sizeBytes, bytes: bytes! }
+  }
+  const textOf = (names: [string, number, string, number][]) => Object.fromEntries(names.map(([name, , hex]) => [name, Buffer.from(hex, 'hex').toString()]))
+
+  beforeEach(() => {
+    folder = join(root, 'repos', `invoices ${randomUUID().slice(0, 8)}`)
+    mkdirSync(folder, { recursive: true })
+  })
+
+  it('holds every file with its folders, an empty folder too, and its size is known before', async () => {
+    const top = basename(folder)
+    put('March/Müller & Söhne.txt', '12 €')
+    put('March/計画 ☕.txt', 'plan')
+    put('total.csv', 'a;b')
+    put('empty.txt', '')
+    put('run.sh', '#!/bin/sh')
+    chmodSync(join(folder, 'run.sh'), 0o755)
+    mkdirSync(join(folder, 'April'))
+    const { answer, names, fileName, sizeBytes, bytes } = await unpacked()
+    expect(textOf(names)).toEqual({ [`${top}/April/`]: '', [`${top}/March/Müller & Söhne.txt`]: '12 €', [`${top}/March/計画 ☕.txt`]: 'plan', [`${top}/empty.txt`]: '', [`${top}/run.sh`]: '#!/bin/sh', [`${top}/total.csv`]: 'a;b' })
+    expect(names.find(([name]) => name.endsWith('run.sh'))![3]).toBe(0o755)
+    expect(names.find(([name]) => name.endsWith('total.csv'))![3]).toBe(0o644)
+    expect([fileName, answer.left]).toEqual([`${top}.zip`, []])
+    expect([sizeBytes, answer.sizeBytes]).toEqual([bytes.length, bytes.length])
+  })
+
+  it('of a folder with nothing in it is a .zip file with that folder', async () => {
+    expect((await unpacked()).names).toEqual([[`${basename(folder)}/`, 0, '', 0o755]])
+  })
+
+  it('files of more than one part, and of more than is kept in memory, arrive byte for byte', async () => {
+    const [large, small] = [randomBytes(9 * 1024 * 1024 + 7), randomBytes(700)]
+    put('large.bin', large)
+    put('small.bin', small)
+    const { names, bytes } = await unpacked()
+    expect(names.map(([name, size]) => [basename(name), size])).toEqual([['large.bin', large.length], ['small.bin', 700]])
+    expect(Buffer.from(bytes).includes(large)).toBe(true)
+  })
+
+  it('a name that Windows does not take is changed, and no file takes the place of another there', async () => {
+    for (const name of ['10:30.md', '10_30.md', 'Plan.md', 'plan.md', 'con.txt', 'end.', 'a\\b.txt', 'line\nbreak.txt']) put(name, name)
+    const { names } = await unpacked()
+    expect(names.map(([name]) => basename(name)).sort()).toEqual(['10_30 (2).md', '10_30.md', 'Plan.md', '_con.txt', 'a_b.txt', 'end_', 'line_break.txt', 'plan (2).md'])
+  })
+
+  it('leaves out what Git and the package manager make again, links, and says so', async () => {
+    put('.git/HEAD', 'ref')
+    put('node_modules/left-pad/index.js', 'x')
+    put('src/index.ts', 'x')
+    writeFileSync(join(elsewhere, 'secret.txt'), 'secret')
+    symlinkSync(join(elsewhere, 'secret.txt'), join(folder, 'link.txt'))
+    symlinkSync(elsewhere, join(folder, 'out'))
+    const { names, answer, bytes } = await unpacked()
+    expect(names.map(([name]) => basename(name))).toEqual(['index.ts'])
+    expect(answer.left).toEqual(['.git', 'link.txt', 'node_modules', 'out'])
+    expect(Buffer.from(bytes).toString('latin1')).not.toContain('secret')
+  })
+
+  it('refuses a folder outside the workspace, a file, a missing one, and too many files', async () => {
+    symlinkSync(elsewhere, join(folder, 'out'))
+    for (const path of [elsewhere, join(folder, 'out'), `${folder}/../../../elsewhere`]) expect((await failure(transfers().exportFolder(ctx(), deps, WS, { path }))).message).toContain('Access denied')
+    put('a.txt', 'a')
+    expect((await failure(transfers().exportFolder(ctx(), deps, WS, { path: join(folder, 'a.txt') }))).data.reason).toBe('not_a_folder')
+    expect((await failure(transfers().exportFolder(ctx(), deps, WS, { path: join(folder, 'missing') }))).data.reason).toBe('not_found')
+    expect((await failure(transfers().exportFolder(ctx(), deps, WS, {}))).data.reason).toBe('bad_request')
+    expect((await failure(transfers().exportFolder(ctx(null), deps, WS, { path: folder }))).data.reason).toBe('no_person')
+    for (let n = 0; n < WORKSPACE_FOLDER_MAX_FILES; n++) put(`many/${n}`, '')
+    const f = await failure(transfers().exportFolder(ctx(), deps, WS, { path: folder }))
+    expect([f.code, f.data.reason, f.data.limit]).toEqual(['TRANSFER_TOO_LARGE', 'too_many_files', WORKSPACE_FOLDER_MAX_FILES])
+    truncateSync(join(folder, 'a.txt'), WORKSPACE_DOWNLOAD_MAX_BYTES)
+    expect((await failure(transfers().exportFolder(ctx(), deps, WS, { path: folder }))).data.reason).toBe('folder_too_large')
+    expect(fake.calls).toEqual([])
+  })
+
+  it('a log that grows while it is sent is there as it was, and a file that is gone ends it', async () => {
+    put('a.bin', randomBytes(2 * PIECE))
+    put('run.log', 'one\n')
+    fake.setIntercept((method, route) => {
+      if (route.endsWith('/parts/1')) appendFileSync(join(folder, 'run.log'), 'two\n')
+      return undefined
+    })
+    expect(textOf((await unpacked()).names)[`${basename(folder)}/run.log`]).toBe('one\n')
+    fake.setIntercept((method, route) => {
+      if (route.endsWith('/parts/1')) rmSync(join(folder, 'run.log'))
+      return undefined
+    })
+    expect((await failure(transfers().exportFolder(ctx(), deps, WS, { path: folder }))).data.reason).toBe('file_changed')
+  })
+})
 
 describe.skipIf(!posix)('file:exportTransfer', () => {
   const exported = join(root, 'out')

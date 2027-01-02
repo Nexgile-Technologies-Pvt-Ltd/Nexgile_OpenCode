@@ -127,6 +127,7 @@ export function largeFileFailure(error: unknown, phase: NonNullable<LargeFileErr
   if (reason === 'bad_name' || reason === 'too_many_names') return new LargeFileError('bad_name', message, { code: reason, phase })
   if (code === 'DISK_FULL' || reason === 'disk_full') return new LargeFileError('out_of_space', message, { code, phase })
   if (code === 'TRANSFER_VERIFICATION_FAILED' || reason === 'checksum_mismatch') return new LargeFileError('rejected', message, { code, phase })
+  if (reason === 'folder_too_large' || reason === 'too_many_files') return new LargeFileError('too_large', message, { code: reason, phase, limit: WORKSPACE_DOWNLOAD_MAX_BYTES })
   if (code === 'TRANSFER_TOO_LARGE') return new LargeFileError('too_large', message, { code, phase, limit: phase === 'export' ? WORKSPACE_DOWNLOAD_MAX_BYTES : WORKSPACE_UPLOAD_MAX_BYTES })
   if (reason === 'busy' || reason === 'rate_limited') return new LargeFileError('busy', message, { code: reason, phase })
   if (reason === 'platform_unavailable') return new LargeFileError('storage_unavailable', message, { code: reason, phase })
