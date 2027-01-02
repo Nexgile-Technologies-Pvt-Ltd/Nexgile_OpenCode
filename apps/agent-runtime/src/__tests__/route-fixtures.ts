@@ -1414,6 +1414,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'knowledge_bases.put_document': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/documents?name=letter&file=letter.txt&wait=0`, body: BYTES }) },
   'knowledge_bases.document': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/document?name=limits&version=1` }) },
   'knowledge_bases.document_file': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/document/file?name=limits&version=1` }) },
+  'knowledge_bases.document_reads': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/document/reads?name=limits` }) },
   'knowledge_bases.scans': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/scans` }) },
   'knowledge_bases.whole': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/whole` }) },
   'knowledge_bases.whole_file': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/whole/file?version=1` }) },

@@ -16,11 +16,12 @@ import { type OutsideIndex, type OutsideOfBases, USUAL_SETTINGS } from '../searc
 import {
   deleteSource, erasePage, leaveRemovedOut, listSources, sourcesOfDocuments,
   addBase, addChange, addRemovalOf, lockBases, type AreaTx, baseOfFile, countReadBefore, countScans, type BaseDocumentRow, type BaseNow, type BaseRow, type BaseSettings, type ChangeRow, compareEditions, countBaseDocuments, countRoles, deleteBase, type Differences, type DocumentFilter, documentOfFile, documentIds, eraseDocument, type FileGiver, type FileRow, getArea, getBase, getBaseDocument,
-  forgetUnreadable, getChange, getFile, getVersion, hasBaseFor, lastOf, letAnswer, listBaseDocuments, listBases, listChanges, listUnreadable, listVersions, listWorse, sizeOfReadable, forgetMarksOf, hiddenThere, type MadeBy, makeVersionLike, type NewBaseSettings, type NewItem, pageOf, readDocumentParts, readersOf, refuseWaiting, setBase, setReaders, type Store, type UnreadableRow, type VersionRow, wantPagesAgain, withdrawApproval, type Worse,
+  forgetUnreadable, getChange, getFile, getVersion, hasBaseFor, lastOf, letAnswer, listBaseDocuments, listBases, listReadsOf, type ReadsOfVersion, listChanges, listUnreadable, listVersions, listWorse, sizeOfReadable, forgetMarksOf, hiddenThere, type MadeBy, makeVersionLike, type NewBaseSettings, type NewItem, pageOf, readDocumentParts, readersOf, refuseWaiting, setBase, setReaders, type Store, type UnreadableRow, type VersionRow, wantPagesAgain, withdrawApproval, type Worse,
 } from '../store/index.ts'
 import { splitHead } from './head.ts'
 import { baseFor, BaseRefused, editionFor, fromOutside, standsOutside, versionFor } from './allowed.ts'
 import { fieldWithoutDays, saidOfDays } from './days.ts'
+import { numberOfDocument } from './number-of-document.ts'
 import { actorOf, madeByOf, ofVersion } from './of-version.ts'
 import { tellBaseOwners } from './owners.ts'
 import { type Asker, type BaseRights, isFromThere, mayMake, mayRead, NO_RIGHTS, readerOf, rightsOf, seesAll } from './rights.ts'
@@ -515,6 +516,14 @@ export class KnowledgeBases {
       if (isFromThere(row.readers) && !mayRead(row.readers, names)) throw notForYou()
       return { ...row, inVersion: edition, texts: may.search && mayRead(row.readers, names) ? await readDocumentParts(tx, row.id) : null }
     }, 'bases.document')
+  }
+
+  /** In which versions runs have read this document, and how many. Whoever changes documents hears the numbers, and not which runs these are. `document`: as the record of a run calls it. */
+  async readsOf(areaId: string, asker: Asker, id: string, name: string): Promise<{ document: string; versions: ReadsOfVersion[] }> {
+    return this.parts.store.inArea(areaId, async (tx) => {
+      const document = numberOfDocument((await baseFor(tx, asker, id, 'change')).base.id, name)
+      return { document, versions: await listReadsOf(tx, document) }
+    }, 'bases.reads_of')
   }
 
   /** Before somebody gets a document of another system, that one says who may read it. Whoever does not read in the base makes nobody ask. */

@@ -297,7 +297,10 @@
       "severity": [39,"string"],
       "rule": [40,"string"],
       "choice": [41,"string"],
-      "without": [42,"string"]
+      "without": [42,"string"],
+      "document": [43,"string"],
+      "document_version": [44,"string"],
+      "document_by": [45,"string"]
     },
     "RunPage": {
       "runs": [1,"list .RunPage.Run"],

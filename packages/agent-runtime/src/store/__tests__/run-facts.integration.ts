@@ -250,8 +250,11 @@ interface Known {
   turn: { channel: string | null; language: string | null } | null
   /** The account of the supplier with which it works. Null: there was nothing to choose. */
   supplier: string | null
+  /** In which version it has read the prices itself. */
+  prices: string | null
 }
 const FINAL: readonly RunState[] = store.FINAL_RUN_STATES
+const PRICES = 'knowledge/refund-rules/prices'
 
 describe('the numbers above a list', () => {
   const known: Known[] = []
@@ -276,7 +279,7 @@ describe('the numbers above a list', () => {
         firstWordMs: random() < 0.4 ? null : Math.floor(random() * 9_000), tokens: random() < 0.15 ? null : { input: Math.floor(random() * 4) * 1_500, output: Math.floor(random() * 4) * 111 },
         personMs: random() < 0.1 ? null : random() < 0.6 ? 0 : Math.floor(random() * 90_000_000), toolCalls: 0, savedUsd: random() < 0.3 ? null : Math.floor(random() * 9 - 2) / 1000,
         scores: random() < 0.3 ? Array.from({ length: 1 + below(2) }, () => 1 + below(5)) : [], otherScore: random() < 0.2 ? 1 : null, thinking: random() < 0.4 ? null : below(4) * 700,
-        supplier: ([null, 'south', 'north'] as const)[i % 3]!, marks: (['good', 'bad'] as const).filter(() => random() < 0.2),
+        supplier: ([null, 'south', 'north'] as const)[i % 3]!, prices: ([null, '1', null, null, '2', null, null] as const)[i % 7]!, marks: (['good', 'bad'] as const).filter(() => random() < 0.2),
         finds: ['value/iban', 'rule/promises-return', 'own/Say a, b'].filter(() => random() < 0.15).map((rule) => ({ rule, severity: pick(['low', 'high', 'critical'] as const) })), file: pick(['ready', 'gone', null, null, null]), turn: null, package: pick(['refunds', 'refunds', 'letters']), agents: ['clerk', ...(random() < 0.3 ? ['helper'] : [])],
       }
       if (one.workflow === 'chat:clerk') one.turn = { channel: pick([null, 'slack', 'teams']), language: pick([null, 'de', 'en', 'fr']) }
@@ -307,7 +310,7 @@ describe('the numbers above a list', () => {
       await sql`set local session_replication_role = replica`
       // what the runs have counted by themselves is there already
       expect((await sql`select run_id as id, tool_calls::int as calls from run_facts where run_id ^@ 'r-' order by 1`).map(({ id, calls }: { id: string; calls: number }) => [id, calls])).toEqual(known.map(({ id, tools }) => [id, tools.length]))
-      for (const { id, workedMs, centre, caseId, firstWordMs, tokens, personMs, toolCalls, savedUsd, scores, otherScore, thinking, marks, finds, file, turn, package: pack, agents } of known) {
+      for (const { id, workedMs, centre, caseId, firstWordMs, tokens, personMs, toolCalls, savedUsd, scores, otherScore, thinking, marks, finds, file, turn, package: pack, agents, prices } of known) {
         await sql`update run_facts set worked_ms = ${workedMs}, working_since = null, cost_centre = ${centre}, case_id = ${caseId}, first_word_ms = ${firstWordMs}, tokens_in = ${tokens?.input ?? null}, tokens_out = ${tokens?.output ?? null}, tokens_thinking = ${thinking}, package = ${pack}, uses = uses || case when ${agents.length > 1} then array['agent:helper'] else '{}'::text[] end,
           person_ms = ${personMs}, tool_calls = ${toolCalls}, saved_usd = ${savedUsd === null ? null : String(savedUsd)}::text::numeric where run_id = ${id}`
         // of a run that a person marked, and of one that nobody could judge, nothing counts
@@ -316,6 +319,9 @@ describe('the numbers above a list', () => {
             values ('finance', ${id}, ${`agent-${index}`}, 'refunds', '2026-10-25', '1.0.0', ${why}, 'x', ${score === null ? 'none' : 'judged'}, ${score}, now(), now())`
         }
         for (const { rule, severity } of finds) await sql`insert into rule_finds (area_id, came_to, what, rule, run_id, package, severity, follows, times, first_at, last_at) values ('finance', ${`run:${id}`}, ${rule.split('/')[0]!}, ${rule.split('/')[1]!}, ${id}, ${pack}, ${severity}, 'note', 1, now(), now())`
+        // and the run stands in the case of its conversation
+        await sql`update runs set case_id = ${caseId} where id = ${id}`
+        if (prices) await sql`insert into documents_read (area_id, document, version, run_id, at) values ('finance', ${new Bun.CryptoHasher('sha256').update(PRICES).digest('hex')}, ${prices}, ${id}, now())`
         for (const mark of marks) await sql`insert into run_marks (area_id, run_id, person_id, is_good, at) values ('finance', ${id}, ${mark === 'good' ? 'ada' : 'ben'}, ${mark === 'good'}, now())`
 if (file) await sql`insert into files (area_id, id, run_id, case_id, state, name, type, size, given_as, given_by, added_at) values ('finance', ${`file-${crypto.randomUUID()}`}, ${id}, ${caseId}, ${file}, 'letter.txt', 'text/plain', 3, 'person', 'ada', now())`
         if (turn) {
@@ -387,7 +393,19 @@ if (file) await sql`insert into files (area_id, id, run_id, case_id, state, name
         return scores.length > 0 && mean >= (ask.from ?? 1) && mean <= (ask.to ?? 5)
       }
       case 'nothing': return false
+      case 'document': {
+        const read = known.filter(({ prices }) => prices !== null && ask.any.includes(PRICES) && (ask.versions?.includes(prices) ?? true))
+        return read.includes(run) || (ask.orTouched === true && restsOn(read).has(run.id))
+      }
     }
+  }
+  /** The runs above these, and the later answers of the conversation of one of them. */
+  function restsOn(runs: readonly Known[]): Set<string> {
+    const found = new Set<Known>(runs)
+    for (const { parent } of found) for (const one of known) if (one.id === parent) found.add(one)
+    const answers = known.filter(({ parent, workflow }) => parent === null && workflow === 'chat:clerk')
+    for (const one of [...found]) if (answers.includes(one)) for (const other of answers) if (other.caseId === one.caseId && other.at > one.at) found.add(other)
+    return new Set([...found].map(({ id }) => id))
   }
   const ofPerson = (who: store.RunOwner): Set<string> => withInner(({ forPerson, startedBy }) => (who.kind === 'person' && forPerson === who.id) || (startedBy.kind === who.kind && startedBy.id === who.id))
   function expected(finder: RunFinder): Known[] {
@@ -466,6 +484,7 @@ if (file) await sql`insert into files (area_id, id, run_id, case_id, state, name
     costUsd: () => { const { more, less } = numbersAsked(300); return { by: 'costUsd', ...(more !== undefined && { more: String(more / 100) }), ...(less !== undefined && { less: String(less / 100) }) } },
     score: () => pick([{ by: 'score', from: 3 }, { by: 'score', to: 2.5 }, { by: 'score', from: 2, to: 4 }]), nothing: () => ({ by: 'nothing' }),
     severity: () => ({ by: 'severity', any: some(['low', 'medium', 'high', 'critical'] as const) }), rule: () => ({ by: 'rule', any: some(['value/iban', 'rule/promises-return', 'own/Say a, b', 'mark/none']) }),
+    document: () => ({ by: 'document', any: some([PRICES, 'knowledge/refund-rules/hotels']), ...(random() < 0.5 && { versions: some(['1', '2', '3']) }), ...(random() < 0.6 && { orTouched: true }) }),
   }
   /** How often each thing was asked, both ways, and found some of the runs and not all of them. */
   const saidSomething = new Set<string>()

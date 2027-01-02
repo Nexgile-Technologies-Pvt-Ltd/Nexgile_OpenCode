@@ -13,10 +13,10 @@ const TIMES = ['last', 'from', 'to'] as const
 const NUMBERS = ['longerThanMs', 'endedWithinHours', 'moreTokensThan', 'fewerTokensThan', 'moreThinkingThan', 'firstWordOverMs', 'scoreFrom', 'scoreTo'] as const
 const TEXTS = [
   'search', 'state', 'release', 'choice', 'who', 'startedBy', 'model', 'longerThanMs', 'dearerThanUsd', 'error', 'proof', 'has', 'costCentre', 'tag', 'moreTokensThan', 'fewerTokensThan', 'moreThinkingThan', 'firstWordOverMs',
-  'scoreFrom', 'scoreTo', 'mark', 'severity', 'rule', 'channel', 'language', 'conversation', 'case',
+  'scoreFrom', 'scoreTo', 'mark', 'severity', 'rule', 'channel', 'language', 'conversation', 'case', 'document', 'documentVersion', 'documentBy',
 ] as const
 /** What can be asked the other way round, by its name in `not`: all runs but these. Each of them can have several values, and `has` has a sign of its own for that. */
-export const NEGATABLE = ['package', 'workflow', 'agent', 'release', 'choice', 'state', 'who', 'startedBy', 'model', 'tool', 'error', 'tag', 'costCentre', 'proof', 'conversation', 'case', 'mark', 'channel', 'language', 'severity', 'rule'] as const
+export const NEGATABLE = ['package', 'workflow', 'agent', 'release', 'choice', 'state', 'who', 'startedBy', 'model', 'tool', 'error', 'tag', 'costCentre', 'proof', 'conversation', 'case', 'mark', 'channel', 'language', 'severity', 'rule', 'document'] as const
 export type Negatable = (typeof NEGATABLE)[number]
 export const FIELDS = [...TIMES, ...IN_PACKAGE, ...TEXTS, 'endedWithinHours', 'not'] as const
 export type Field = (typeof FIELDS)[number]
@@ -69,6 +69,7 @@ const isRead: Partial<Record<Field, (value: string) => boolean>> = {
   language: (value) => /^(?:[a-z]{2}|-)(?:,(?:[a-z]{2}|-))*$/.test(value),
   moreTokensThan: isWhole, fewerTokensThan: isWhole, moreThinkingThan: isWhole, firstWordOverMs: isWhole, scoreFrom: isScore, scoreTo: isScore,
   not: isEach(NEGATABLE),
+  documentBy: (value) => value === 'touched',
 }
 
 /**
@@ -136,6 +137,8 @@ export function withFields(filter: Filter, change: Partial<Record<Field, string 
     if (value) next[field] = value
     else delete next[field]
   }
+  // these two say more about the document, and nothing without it
+  if (next.document === undefined) for (const field of ['documentVersion', 'documentBy'] as const) delete next[field]
   // nothing is left to be asked the other way round
   const not = next.not?.split(',').filter((field) => next[field as Field] !== undefined)
   if (not?.length) next.not = not.join()
@@ -143,8 +146,8 @@ export function withFields(filter: Filter, change: Partial<Record<Field, string 
   return next
 }
 
-/** The name of a tag, a model or a cost centre can have a comma in it, so there each value has a line of its own. */
-const separatorOf = (field: Field): string => (field === 'tag' || field === 'rule' || field === 'model' || field === 'costCentre' ? '\n' : ',')
+/** The name of a tag, a model, a cost centre or a document can have a comma in it, so there each value has a line of its own. */
+const separatorOf = (field: Field): string => (field === 'tag' || field === 'rule' || field === 'model' || field === 'costCentre' || field === 'document' ? '\n' : ',')
 export const valuesOf = (filter: Filter, field: Field): string[] => filter[field]?.split(separatorOf(field)) ?? []
 /** All runs but those with one of these values. */
 export const isNot = (filter: Filter, field: Field): boolean => valuesOf(filter, 'not').includes(field)

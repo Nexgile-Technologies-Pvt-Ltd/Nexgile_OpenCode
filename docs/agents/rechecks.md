@@ -18,6 +18,7 @@ the last case.
 ## Begin one
 
 1. Open **Runs** and say which ones: the days on which the agent was wrong, its workflow or its version, and what narrows it further, such as an action that was done, a result, or the grade of a judge.
+   Was a document wrong, and not the agent? Its page leads to [the runs that it has touched](knowledge-bases.md#something-in-a-document-was-wrong).
    Or tick runs in the list.
 2. Press **Recheck these runs**. The page says how many it will be, which are left out (tests, and runs whose data is deleted), how many still go on, and how many are in another recheck already.
 3. Write what was wrong and what to look at in each run. Whoever helps reads it above every run. It stays when the data of a case is deleted, so write no names of customers there.

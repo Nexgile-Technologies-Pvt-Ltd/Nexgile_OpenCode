@@ -12,15 +12,15 @@ import { visible } from '../../ui/outside.ts'
 import { ANY_MODEL, ENDED, type Filter, FOUND_SEVERITIES, type HAS, isMore, isNot, LAST, MARKS, NEGATABLE, type Negatable, NONE, PROOFS, STATES, valuesOf, withFields, withPart, withTime } from '../filter.ts'
 import { centreWords, type Choices, choiceWords, errorWords, fieldsOf, isAsked, numberIn, type Part, partName, partWords, STATE_CHOICES, timeWords, valueWords } from '../find-words.ts'
 import { amountIn, lengthIn } from '../lengths.ts'
-import { Days, type Group, Ids, Numbers, NUMBERS, type OfNumbers, Several, With } from './FilterForms.tsx'
+import { Days, Documents, type Group, Ids, Numbers, NUMBERS, type OfNumbers, Several, With } from './FilterForms.tsx'
 
 /** These stand there always, in this order; the others when they are asked for, or after a person has added them. */
 const ALWAYS = ['agent', 'state', 'longerThanMs', 'model', 'tool'] as const satisfies readonly Part[]
 const MORE = [
-  'tokens', 'firstWordOverMs', 'dearerThanUsd', 'moreThinkingThan', 'conversation', 'case', 'has', 'channel', 'language', 'mark', 'score', 'severity', 'rule', 'choice', 'workflow', 'package', 'release', 'who', 'startedBy', 'error', 'proof', 'costCentre', 'tag', 'endedWithinHours',
+  'tokens', 'firstWordOverMs', 'dearerThanUsd', 'moreThinkingThan', 'conversation', 'case', 'document', 'has', 'channel', 'language', 'mark', 'score', 'severity', 'rule', 'choice', 'workflow', 'package', 'release', 'who', 'startedBy', 'error', 'proof', 'costCentre', 'tag', 'endedWithinHours',
 ] as const satisfies readonly Part[]
 /** Whoever has only a role of a package sees none of it, so nothing is found by it either. */
-const HIDDEN: ReadonlySet<Part> = new Set(['mark', 'score', 'severity', 'rule', 'costCentre', 'tag'])
+const HIDDEN: ReadonlySet<Part> = new Set(['mark', 'score', 'severity', 'rule', 'costCentre', 'tag', 'document'])
 /** Numbers that people ask for often: everything over one of them, and under it for a score. */
 const USUAL = {
   longerThanMs: ['1000', '5000', '10000', '30000', '60000', '300000', '3600000'], dearerThanUsd: ['0.01', '0.05', '0.1', '0.5', '1', '10'], tokens: ['1000', '4000', '10000', '50000', '200000'], moreThinkingThan: ['500', '2000', '10000'],
@@ -108,6 +108,7 @@ export function RunFilter({ filter, choices, has, seesAll, timeZone, onFilter }:
           {writes === 'time' ? <Days {...form} />
             : isNumbers(writes) ? <Numbers part={writes} {...form} />
             : writes === 'has' ? <With has={has} {...form} />
+            : writes === 'document' ? <Documents {...form} />
             : writes === 'conversation' || writes === 'case' ? <Ids part={writes} {...form} />
             : isNegatable(writes) && <Several part={writes} groups={severalOf(texts, writes, choices, has)} choices={choices} {...form} />}
         </Writing>
@@ -176,7 +177,7 @@ function PartChip({ part, filter, choices, has, onFilter, onWrite }: PartChipPro
     const not = valuesOf(filter, 'not').filter((field) => field !== part).join()
     onFilter(withFields(filter, { ...none, not, [isNumbers(part) ? fieldOf(part) : part]: next }))
   }
-  const other = isNumbers(part) ? t(part === 'longerThanMs' || part === 'dearerThanUsd' ? `runs.find.${part}.other` : 'runs.find.numbers.other') : part === 'conversation' || part === 'case' ? t(`runs.find.${part}.write`) : part === 'has' ? t('runs.find.has.other') : isNegatable(part) ? t('runs.find.several') : null
+  const other = isNumbers(part) ? t(part === 'longerThanMs' || part === 'dearerThanUsd' ? `runs.find.${part}.other` : 'runs.find.numbers.other') : part === 'conversation' || part === 'case' || part === 'document' ? t(`runs.find.${part}.write`) : part === 'has' ? t('runs.find.has.other') : isNegatable(part) ? t('runs.find.several') : null
   return (
     <Chip field={part} label={label} words={words} isSet={isSet} value={isKnown ? one! : OTHER} onChoose={choose}>
       <option value="">{t('runs.find.any')}</option>
@@ -234,7 +235,7 @@ function optionsOf(texts: ReturnType<typeof useTexts>, part: Part, choices: Choi
     case 'channel': return each([...(choices?.channels ?? []), NONE])
     case 'language': return each([...(choices?.languages ?? []), NONE])
     // nobody finds one by its number in a long list
-    case 'conversation': case 'case': return []
+    case 'conversation': case 'case': case 'document': return []
     case 'endedWithinHours': return flat(ENDED.map((hours) => ({ value: hours, words: t(hours === '24' ? 'runs.list.ended.day' : 'runs.list.ended.week') })))
   }
 }

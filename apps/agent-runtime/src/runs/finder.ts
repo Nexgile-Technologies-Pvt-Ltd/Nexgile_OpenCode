@@ -64,7 +64,7 @@ const written = <T extends z.ZodType>(number: T) => z.preprocess((text) => (text
 const Whole = written(z.coerce.number().int().min(0).max(1e12))
 const Score = written(z.coerce.number().min(1).max(5))
 /** What can be asked the other way round. */
-export const NEGATABLE = ['package', 'workflow', 'agent', 'release', 'choice', 'state', 'who', 'startedBy', 'model', 'tool', 'error', 'tag', 'costCentre', 'proof', 'conversation', 'case', 'mark', 'channel', 'language', 'severity', 'rule'] as const
+export const NEGATABLE = ['package', 'workflow', 'agent', 'release', 'choice', 'state', 'who', 'startedBy', 'model', 'tool', 'error', 'tag', 'costCentre', 'proof', 'conversation', 'case', 'mark', 'channel', 'language', 'severity', 'rule', 'document'] as const
 export type Negatable = (typeof NEGATABLE)[number]
 
 /**
@@ -145,6 +145,18 @@ export const FINDER = {
   /** A rule of the area found something this bad in it, or one of these rules did, as `<what>/<rule>`: `value/iban`, `rule/promises-return`. Whoever has only a role that a package names sees no finds, so none of their runs has one. */
   severity: several(z.enum(SEVERITIES)).optional(),
   rule: several(z.string().max(420).regex(/^(?:value|own|mark|topic|harm|rule|server)\/./u, 'is not a rule such as value/iban'), '\n').optional(),
+  /**
+   * It has read one of these documents, by the number that its system gives it: `knowledge/refund-rules/late-orders` for one of a knowledge base, and otherwise as `page` stands beside each document
+   * in the record of a run. With the end of a line between two. Tries and tests are not found by it. Whoever has only a role that a package names hears of no document, so none of their runs has one.
+   */
+  document: several(z.string().min(1).max(2_000), '\n').optional(),
+  /** Only in one of these versions, as the system of the document counts: in a knowledge base the version in which this text came. */
+  documentVersion: several(z.string().min(1).max(200)).optional(),
+  /**
+   * `read`, or left out: the run itself has read it. `touched`: also those that rest on such a run without reading it themselves. These are the runs that have started one, those that repeat one and
+   * took over the step that had read it, and the later answers of the same conversation.
+   */
+  documentBy: z.enum(['read', 'touched']).optional(),
   /** The names of fields of this filter that are asked the other way round: `not=agent,tag` finds the runs of all other agents that have none of these tags. */
   not: several(z.enum(NEGATABLE)).optional(),
 } as const
@@ -177,12 +189,19 @@ export function timesOf({ last, from, to }: Pick<FinderQuery, 'last' | 'from' | 
   return times
 }
 
+/** `documentVersion` and `documentBy` say more about `document`, and nothing without it: a list of all runs would look like the answer. */
+function checkDocument({ document, documentVersion, documentBy }: FinderQuery): void {
+  const alone = document !== undefined ? null : documentVersion !== undefined ? 'documentVersion' : documentBy !== undefined ? 'documentBy' : null
+  if (alone) throw new HttpError('bad_request', 'Say which document it is about.', { fields: [{ field: alone, message: 'stands without "document"' }] })
+}
+
 /** The runs that a filter asks for, of those that the caller may see. */
 export function finderOf(query: FinderQuery, { caller, area, timeZone, now }: { caller: Caller; area: string; timeZone: string; now: Date }): RunFinder {
   const { search, endedWithinHours, last, from, to, longerThanMs, dearerThanUsd, has = [], scoreFrom, scoreTo } = query
+  checkDocument(query)
   const seesAll = seesAllRuns(caller, area)
-  // of a tag or a mark they would learn that somebody has put it on their run, and of a score that a judge looked at it
-  const isHidden = (field: string): boolean => !seesAll && ['tag', 'mark', 'score', 'severity', 'rule'].includes(field)
+  // of a tag or a mark they would learn that somebody has put it on their run, of a score that a judge looked at it, and of a document that there is one with this name
+  const isHidden = (field: string): boolean => !seesAll && ['tag', 'mark', 'score', 'severity', 'rule', 'document'].includes(field)
   const asks: RunAsk[] = []
   const single: Partial<RunFinder> = {}
   /** One value as the store has always taken it, and everything else as what the store calls an ask. */
@@ -216,6 +235,7 @@ export function finderOf(query: FinderQuery, { caller, area, timeZone, now }: { 
   ask<'good' | 'bad'>('mark', () => null, (any) => ({ by: 'mark', any }))
   ask<Severity>('severity', () => null, (any) => ({ by: 'severity', any }))
   ask<string>('rule', () => null, (any) => ({ by: 'rule', any }))
+  ask<string>('document', () => null, (any) => ({ by: 'document', any, ...(query.documentVersion && { versions: query.documentVersion }), ...(query.documentBy === 'touched' && { orTouched: true }) }))
   ask<string>('channel', () => null, (any) => ({ by: 'channel', any: orNone(any) }))
   ask<string>('language', () => null, (any) => ({ by: 'language', any: orNone(any) }))
   for (const { has: one, not } of has) asks.push({ ...(isHidden(one) ? { by: 'nothing' } : { by: 'has', any: [one as RunHas] }), ...(not && { not: true }) } as RunAsk)

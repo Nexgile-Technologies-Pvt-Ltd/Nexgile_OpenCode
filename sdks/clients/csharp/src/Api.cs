@@ -157,6 +157,7 @@ internal static class Api
         knowledge_bases.document GET /api/v1/areas/{area}/knowledge-bases/{base}/document
         knowledge_bases.erase DELETE /api/v1/areas/{area}/knowledge-bases/{base}/document
         knowledge_bases.document_file GET /api/v1/areas/{area}/knowledge-bases/{base}/document/file
+        knowledge_bases.document_reads GET /api/v1/areas/{area}/knowledge-bases/{base}/document/reads
         knowledge_bases.set_readers PUT /api/v1/areas/{area}/knowledge-bases/{base}/document/readers
         knowledge_bases.begin_file POST /api/v1/areas/{area}/knowledge-bases/{base}/files
         knowledge_bases.go_on_with_file PATCH /api/v1/areas/{area}/knowledge-bases/{base}/files/{file}

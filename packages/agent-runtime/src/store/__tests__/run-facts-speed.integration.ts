@@ -16,6 +16,7 @@ const RUNS = Number(process.env.FIND_RUNS ?? 100_000)
 const RECORD = Number(process.env.FIND_RECORD ?? 0)
 const TIMES = Number(process.env.FIND_TIMES ?? 8)
 const DAY = 86_400_000
+const PRICES = 'knowledge/rules/prices'
 const from = new Date('2026-09-20T00:00:00Z')
 const to = new Date(from.getTime() + 90 * DAY)
 
@@ -35,7 +36,7 @@ beforeAll(async () => {
       from generate_series(1, ${RUNS}::int) i`
     await sql`insert into cases (area_id, id, package, workflow, key, run_id, key_until, created_at) select 'finance', id, 'refunds', workflow, 'INV-' || i, id, at, at from made`
     await sql`insert into runs (area_id, id, case_id, release_id, package, workflow, state, started_by_kind, started_by, input, created_at, started_at, ended_at)
-      select 'finance', id, id, ${releaseId}, 'refunds', workflow, state, 'event', 'trigger-1', '{}', at, at, case when state <> 'waiting' then at + ms * interval '1 millisecond' end from made`
+      select 'finance', id, case when i % 3 = 1 then 'talk-' || i / 9 else id end, ${releaseId}, 'refunds', case when i % 3 = 1 then 'chat:clerk' else workflow end, state, 'event', 'trigger-1', '{}', at, at, case when state <> 'waiting' then at + ms * interval '1 millisecond' end from made`
     await sql`insert into run_facts (area_id, run_id, case_id, at, package, workflow, release_id, state, started_by_kind, started_by, error, cost_usd, worked_ms, uses, first_word_ms, tokens_in, tokens_out, tokens_cached, person_ms, tool_calls, saved_usd)
       select 'finance', id, case when i % 3 = 1 then 'talk-' || i / 9 else id end, at, 'refunds', case when i % 3 = 1 then 'chat:clerk' else workflow end, ${releaseId}, state, 'event', 'trigger-1', case when state = 'failed' then (array['unavailable', 'invalid_output'])[1 + i % 2] end, (i % 90)::numeric / 1000, ms,
         array['agent:reader', 'model:claude/large'] || case when i % 4 = 0 then array['tool:list-invoices', 'tool:book-refund'] else array['tool:list-invoices'] end,
@@ -71,6 +72,14 @@ beforeAll(async () => {
     await sql`insert into run_marks (area_id, run_id, person_id, is_good, at) select 'finance', run_id, 'person-1', substring(run_id from 5)::int % 60 = 0, at from run_facts where area_id = 'finance' and substring(run_id from 5)::int % 30 = 0`
     await sql`insert into files (area_id, id, run_id, case_id, state, name, type, size, given_as, given_by, added_at) select 'finance', 'file-' || gen_random_uuid(), run_id, case_id, 'ready', 'letter.txt', 'text/plain', 3, 'person', 'person-1', at from run_facts where area_id = 'finance' and substring(run_id from 5)::int % 10 = 0`
     await sql`update run_facts set cost_centre = '4711', tokens_thinking = tokens_out / 2 where area_id = 'finance' and substring(run_id from 5)::int % 4 = 0`
+  })
+  // each run has read two of 5,000 documents, and one of four the price list too, which has a new version each day
+  await owner.begin(async (sql) => {
+    await sql`set local session_replication_role = replica`
+    await sql`insert into documents_read (area_id, document, version, run_id, at)
+      select 'finance', encode(sha256(convert_to(page, 'UTF8')), 'hex'), version, run_id, at from (select run_id, at, substring(run_id from 5)::bigint as i from run_facts where area_id = 'finance') f
+        cross join lateral (values ('knowledge/rules/' || i * 7919 % 5000, '1'), ('knowledge/rules/' || i * 104729 % 4999, '2'), (case when i % 4 = 0 then ${PRICES}::text end, extract(day from at - ${from}::timestamptz)::text)) d (page, version)
+      where page is not null on conflict do nothing`
   })
   if (RECORD > 0) await owner.begin(async (sql) => {
     await sql`set local session_replication_role = replica`
@@ -118,6 +127,9 @@ const FILTERS: Array<[string, RunFinder]> = [
   ['not one person', { asks: [{ by: 'who', any: [{ kind: 'person', id: 'person-4' }], not: true }] }], ['a cost centre', { costCentre: '4711' }],
   ['tokens, two agents and two states', { asks: [{ by: 'tokens', more: 4_000 }, { by: 'agent', any: [{ package: 'refunds', id: 'reader' }, { id: 'x' }] }, { by: 'state', any: ['failed', 'overdue'] }] }],
   ['two chat programs, the first word and not a tag', { asks: [{ by: 'channel', any: ['slack', 'teams'] }, { by: 'firstWordMs', more: 2_000 }, { by: 'tag', any: ['late'], not: true }] }],
+  // what was read: all three days on which something in the price list was wrong, with the later answers of each conversation
+  ['one version of a document', { asks: [{ by: 'document', any: [PRICES], versions: ['40'] }] }], ['a document', { asks: [{ by: 'document', any: [PRICES] }] }], ['not a document', { asks: [{ by: 'document', any: [PRICES], not: true }] }],
+  ['three versions of a document, and what rests on them', { asks: [{ by: 'document', any: [PRICES], versions: ['40', '41', '42'], orTouched: true }] }], ['every version of a document, and what rests on them', { asks: [{ by: 'document', any: [PRICES], orTouched: true }] }], ['a document that nobody has read', { asks: [{ by: 'document', any: ['x'], orTouched: true }] }],
   ['something found, a language and a score', { events: ['content.checked'], asks: [{ by: 'language', any: ['de'] }, { by: 'score', from: 3 }] }],
 ]
 

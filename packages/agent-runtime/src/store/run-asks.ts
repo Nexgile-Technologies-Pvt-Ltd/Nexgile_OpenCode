@@ -6,6 +6,7 @@ import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
 import type { Severity } from '@nexgile/agent-spec/content-rules'
 import type { Decimal } from '../contracts/json.ts'
 import { hasUnread } from './came-again.ts'
+import { isReadOf, touchedBy } from './documents-read.ts'
 import { partOf, type AreaTx } from './internal.ts'
 import { hasSomethingLeft, isLeftAlone, isPieceOfWork } from './run-left.ts'
 import { FINAL_RUN_STATES, type RunState, type StarterKind } from './runs.ts'
@@ -68,6 +69,8 @@ export type RunAsk = {
   | { by: 'costUsd'; more?: Decimal; less?: Decimal }
   /** What judges gave it, from 1 to 5: the mean when several agents have worked in it. Unlike the numbers above, these two are in it. */
   | { by: 'score'; from?: number; to?: number }
+  /** It has read one of these documents, in one of these versions when there are some. `orTouched`: or it rests on a run that has (`touchedBy`). */
+  | { by: 'document'; any: readonly string[]; versions?: readonly string[]; orTouched?: boolean }
   /** Nothing: whoever asks may not know it. */
   | { by: 'nothing' }
 )
@@ -171,6 +174,10 @@ function meantBy(tx: AreaTx, ask: RunAsk): SqlFragment {
     case 'has': return orOf(tx, ask.any.map((one) => part`(${RUNS_WITH[one](tx)})`))
     case 'severity': return isIn(tx, part`rule_finds x`, oneOf(tx, part`x.severity`, ask.any))
     case 'rule': return isIn(tx, part`rule_finds x`, oneOf(tx, part`(x.what || '/' || x.rule)`, ask.any))
+    case 'document': {
+      const read = { documents: ask.any, ...(ask.versions && { versions: ask.versions }) }
+      return ask.orTouched ? part`exists (select 1 from (${touchedBy(tx, read)}) x where x.id = f.run_id)` : isIn(tx, part`documents_read x`, isReadOf(tx, read))
+    }
     case 'mark': return isIn(tx, part`run_marks x`, part`x.is_good = any(string_to_array(${ask.any.map((mark) => mark === 'good').join(',')}, ',')::boolean[])`)
     case 'channel': case 'language': {
       const column = ask.by === 'channel' ? part`x.channel` : part`x.language`

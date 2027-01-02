@@ -12771,6 +12771,27 @@ export interface ApiRoutes {
     body: undefined
     answer: unknown
   }
+  /** In which versions runs have read this document, how many each, and when: for the day on which something in it was wrong. Which runs these are says `runs.list` with `document`, to whoever may see them. For whoever changes documents of the base. */
+  'knowledge_bases.document_reads': {
+    params: {
+      area: string
+      base: string
+    }
+    query: {
+      name: string
+    }
+    body: undefined
+    answer: {
+      document: string
+      versions: Array<{
+        version: string
+        runs: number
+        open: number
+        first: string
+        last: string
+      }>
+    }
+  }
   /** Says who may read a document from now on, in every version: a search of others does not find it, and says nothing about it. For the owner, the editors and an administrator. */
   'knowledge_bases.set_readers': {
     params: {
@@ -29130,6 +29151,9 @@ export interface ApiRoutes {
       language?: string
       severity?: string
       rule?: string
+      document?: string
+      documentVersion?: string
+      documentBy?: "read" | "touched"
       not?: string
       own?: "cases"
       without?: "tried_again"
@@ -29552,6 +29576,9 @@ export interface ApiRoutes {
       language?: string
       severity?: string
       rule?: string
+      document?: string
+      documentVersion?: string
+      documentBy?: "read" | "touched"
       not?: string
       per?: "hour" | "day" | "week" | "month"
       with?: string
@@ -29712,6 +29739,9 @@ export interface ApiRoutes {
       language?: string
       severity?: string
       rule?: string
+      document?: string
+      documentVersion?: string
+      documentBy?: "read" | "touched"
       not?: string
     }
     body: undefined
@@ -30620,6 +30650,9 @@ export interface ApiRoutes {
       language?: string
       severity?: string
       rule?: string
+      document?: string
+      documentVersion?: string
+      documentBy?: "read" | "touched"
       not?: string
       rows?: "run" | "conversation" | "case"
       sort?: "at" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "tool_calls" | "score" | "severity" | "runs" | "errors"
@@ -38710,6 +38743,7 @@ knowledge_bases.list 1knowledge-bases
 .document 3*
 .erase !4
 .document_file 4file
+.document_reads 4reads
 .set_readers =4readers
 .begin_file +3files * application/octet-stream
 .go_on_with_file %4{file} * application/octet-stream
