@@ -6,6 +6,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { matchesHotkey } from '@/actions/hotkeys'
 import type { RichTextInputHandle } from '@/components/ui/rich-text-input'
+import type { ControlState } from '@/dictation/control'
 import { DictationBar, DictationMic } from '@/dictation/DictationBar'
 import { insertWords, wordsAt } from '@/dictation/insert'
 import { DICTATION_KEYS } from '@/dictation/keys'
@@ -48,6 +49,8 @@ export interface ComposerDictation {
   mic: React.ReactNode
   /** What stands under the text while somebody dictates. */
   bar: React.ReactNode
+  /** Which of its faces the bar has: it asks for a model, listens, or says why it ended. Each is higher or lower than the one before. */
+  phase: ControlState['phase'] | null
   /** Words that may still change, for the box to show after its text. */
   pending: string
   /** What the empty box says. */
@@ -136,6 +139,7 @@ export function useComposerDictation({ host, chatId, folder, box, text, textRef,
 
   return {
     isOn,
+    phase: host && state.phase,
     pending: pendingText,
     placeholder: isWorking ? t('dictation.working') : isOn && isListening ? t('dictation.speakNow') : null,
     mic: host && <DictationMic control={control} state={state} disabled={disabled} onStart={start} keys={DICTATION_KEYS} />,
