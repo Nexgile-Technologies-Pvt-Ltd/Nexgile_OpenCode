@@ -75,6 +75,11 @@ export const hasWords = (text: string, words: string): boolean => {
   const own = wordsOf(words)
   return own.length > 0 && own.every((one) => all.some((other) => other === one || isFormOf(other, one)))
 }
+/** "The three best product groups of each region with their turnover": the question names the amount that the query takes, so it says itself by what. "Our best customers" names no amount. */
+const saysByWhat = (asking: string, title: string, { unit, also }: CountingEntry['content']): boolean => typeof unit === 'string' && [title, ...((also as string[] | undefined) ?? [])].some((name) => {
+  const long = wordsOf(name).filter((word) => word.length > 3)
+  return hasWords(asking, long.length > 0 ? long.join(' ') : name)
+})
 /** What the words of the company say that the question has: "Grands comptes" is no word of the column "Key account", and somebody can have written down that it means it. */
 const meantBy = (asking: string, words: readonly CountingEntry[]): string[] =>
   words.filter(({ title, content }) => [title, ...((content.also as string[] | undefined) ?? [])].some((name) => hasWords(asking, name))).map(({ content }) => JSON.stringify(content))
@@ -107,7 +112,7 @@ export async function whatStandsThere(env: DataEnv, { orgId, userId, mapAt }: As
     const flags = yes.filter(({ column, title }) => !meant.some((text) => hasWords(text, column.replaceAll('_', ' ')) || hasWords(text, title)))
     const ids = new Set([...checked.question.tables, ...(checked.question.chosen ?? []).flatMap(({ tables }) => tables)].map(({ id }) => id))
     const told = judges === null ? [] : [query, ...counting.filter(({ kind, id }) => (kind === 'number' ? numbers.includes(id) : (kind === 'object' || kind === 'thing') && ids.has(id))).map(({ content }) => JSON.stringify(content)), ...meant]
-    const judged = judges === null || told.some((text) => hasWords(text, judges)) ? null : judges
+    const judged = judges === null || told.some((text) => hasWords(text, judges)) || counting.some(({ kind, id, title, content }) => kind === 'number' && numbers.includes(id) && saysByWhat(asking, title, content)) ? null : judges
     const open = left.filter((word) => word.length > 3 && !ASKING.has(word))
     return { limits, guessed: codesChosen(asking, query, checked.question, askable), counted: kindsCounted(asking, query, checked.question, askable), behind: open.length === 0 ? [] : kindsBehind(open, query, checked.question, askable), unsaid, own: numbers.length > 0 ? null : numberOfRows(query, askable), led: ledElsewhere(query, checked.question, askable), judged, flags, inPlace: inPlaceOfNames(asking, checked.question, askable), day: otherDayIn(left, query, checked.question, askable), twoDays: twoDaysIn(query, checked.question, askable), amounts: asItStandsIn(query, checked.question, askable).filter(({ note }) => notes.includes(note)), left, apart, kinds: left.length + apart.length === 0 ? [] : kindsIn(query, checked.question, askable) }
   }, { name: 'map_ask.what_stands_there' })

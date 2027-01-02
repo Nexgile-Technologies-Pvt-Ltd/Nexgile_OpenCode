@@ -35,7 +35,7 @@ describe('a value beside its limit', () => {
 })
 
 test('a line whose value is empty in the source has a name', () => {
-  expect(['East', '', ' '].map((label) => lineName(label, (key) => key))).toEqual(['East', 'dataAnswer.emptyLine', 'dataAnswer.emptyLine'])
+  expect(['East', '', ' ', 'East · 2026-08', ' · 2026-04'].map((label) => lineName(label, (key) => key))).toEqual(['East', 'dataAnswer.emptyLine', 'dataAnswer.emptyLine', 'East · 2026-08', 'dataAnswer.emptyLine · 2026-04'])
 })
 test('days of the week and months are called what people call them, in the language of whoever reads, and the card that is kept has the number', () => {
   const card = (of: 'weekday' | 'month_of_year' | 'quarter_of_year' | undefined, labels: string[], more: object = {}) => ({ period: null, change: null, points: { ...(of && { of }), labels, series: [{ name: '', values: labels.map(() => '1') }], isCut: false }, ...more })

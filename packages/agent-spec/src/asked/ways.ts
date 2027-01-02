@@ -28,7 +28,9 @@ export function withWays(query: AskedQuery, askable: Askable): AskedQuery[] {
   return begin.flatMap((home) => withWaysFrom(home, query, askable, names, first !== undefined || query.groupBy.length > 0) ?? [])
 }
 /** `isOfMany`: it gives sums or groups, so a table that would count a row several times is refused later. */
-function withWaysFrom(home: AskableTable, query: AskedQuery, askable: Askable, names: readonly Name[], isOfMany: boolean): AskedQuery | null {
+function withWaysFrom(home: AskableTable, asked: AskedQuery, askable: Askable, names: readonly Name[], isOfMany: boolean): AskedQuery | null {
+  const isCalled = ({ one, table }: { one: AskedTableName; table: AskableTable | null }, name: string): boolean => wordOf(one.as ?? one.name) === wordOf(name) || (one.as === null && table !== null && wordsOf(table).some((word) => wordOf(word) === wordOf(name)))
+  const query = withoutOwn(asked, (join, name) => isCalled({ one: join, table: askable.tables.find((one) => wordOf(one.name) === wordOf(join.name)) ?? null }, name))
   const { from, joins } = query
   const tableOf = (name: string): AskableTable | null => { const hits = askable.tables.filter((one) => wordOf(one.name) === wordOf(name)); return hits.length === 1 ? hits[0]! : null }
   const written = [...(from ? [from] : []), ...joins].map((one) => ({ one, table: tableOf(one.name) }))
@@ -69,15 +71,27 @@ function withWaysFrom(home: AskableTable, query: AskedQuery, askable: Askable, n
 
   /** What a join says by what it is joined. `ON TRUE` and `ON 1 = 1` say nothing. */
   const conditions = joins.filter(({ on }) => on !== null && within(on).some(({ kind }) => kind === 'name'))
+  /** `JOIN region ON order.sales_office = region.sales_office` in a query without orders. */
+  const absentIn = (all: readonly AskedJoin[], there: typeof written): Name | undefined => all.flatMap(({ on }) => within(on!)).find((one): one is Name => one.kind === 'name' && one.table !== null && !known(one.table) && !there.some((other) => isCalled(other, one.table!)))
   if (isThere) {
-    for (const [at, { one, table }] of written.entries()) if ((at === 0 && from) || conditions.includes(one as AskedJoin)) put(one, table!.id); else if (!bring(table!.id, one, one)) return null
+    for (const [at, { one, table }] of written.entries()) {
+      const absent = at === 0 || !conditions.includes(one as AskedJoin) ? undefined : absentIn([one as AskedJoin], written)
+      if (absent && !bring(tableOf(absent.table!)?.id ?? '', absent)) return null
+      if ((at === 0 && from) || conditions.includes(one as AskedJoin)) put(one, table!.id); else if (!bring(table!.id, one, one)) return null
+    }
   } else {
     put({ name: home.name, as: null, isBeside: true, from: query.items[0]!.from, to: query.items[0]!.to }, home.id)
     let left = written.toSorted((a, b) => (ways.get(a.table!.id)?.length ?? Infinity) - (ways.get(b.table!.id)?.length ?? Infinity))
-    const isCalled = ({ one, table }: (typeof written)[number], name: string): boolean => wordOf(one.as ?? one.name) === wordOf(name) || (one.as === null && wordsOf(table!).some((word) => wordOf(word) === wordOf(name)))
     while (left.length > 0) {
       // first what a join ties to a table that is there: FROM product_group JOIN product ON … is the same join the other way round
       const tied = left.flatMap((next) => conditions.flatMap((join) => (within(join.on!).every((one) => one.kind !== 'name' || (one.table !== null && (isCalled(next, one.table) || known(one.table)))) && within(join.on!).some((one) => one.kind === 'name' && one.table !== null && isCalled(next, one.table)) ? [{ next, join }] : [])))[0]
+      const absent = tied ? undefined : absentIn(conditions, left)
+      if (absent) {
+        const table = tableOf(absent.table!)
+        // what lies on the way there is brought once, and here the query itself brings it
+        if (table === null || (ways.get(table.id) ?? []).some(({ to }) => left.some((one) => one.table!.id === to)) || !bring(table.id, absent)) return null
+        continue
+      }
       const next = tied?.next ?? left.find(({ table }) => ways.has(table!.id))
       if (!next || (tied?.join.isLeft && tied.join !== next.one)) return null
       if (tied) { conditions.splice(conditions.indexOf(tied.join), 1); put({ ...next.one, isLeft: tied.join.isLeft, on: tied.join.on }, next.table!.id) } else if (!bring(next.table!.id, next.one, next.one)) return null
@@ -97,6 +111,12 @@ function withWaysFrom(home: AskableTable, query: AskedQuery, askable: Askable, n
   return { ...query, from: first!, joins: more as AskedJoin[] }
 }
 
+/** `JOIN product_group ON product_group.language = 'E'` says which rows of that table are meant, and not by what it is joined: the same as in WHERE. */
+function withoutOwn(query: AskedQuery, isCalled: (join: AskedJoin, name: string) => boolean): AskedQuery {
+  const own = query.joins.filter((join) => !join.isLeft && join.on !== null && within(join.on).some(({ kind }) => kind === 'name') && within(join.on).every((one) => one.kind !== 'name' || (one.table !== null && isCalled(join, one.table))))
+  const where = own.reduce((left: AskedExpr | null, { on }): AskedExpr => (left === null ? on! : { kind: 'logic', op: 'and', left, right: on!, from: left.from, to: left.to }), query.where)
+  return own.length === 0 ? query : { ...query, where, joins: query.joins.map((join) => (own.includes(join) ? { ...join, on: null } : join)) }
+}
 const wordsOf = ({ name, title, also }: AskableTable): string[] => [name, title, ...also]
 /** Where each row of a table leads to one row, with the shortest way there. A place to which two lead that are equally short is none of them. */
 function waysFrom(home: string, { links, tables }: Askable, isOne: (to: string, fields: readonly string[]) => boolean): ReadonlyMap<string, readonly Step[]> {

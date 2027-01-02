@@ -55,6 +55,18 @@ describe('the tables between', () => {
     expect(no('SELECT product_no, article_name.name FROM product', named)).toContain('"article_name" is no table of this query')
     expect(no("SELECT product_no, article_name.name FROM product WHERE article_name.language = 'E'", named)).toBe('asked')
   })
+  test('a join whose ON names a table that stands nowhere, or nothing but its own', () => {
+    const byRegion = 'SELECT customer.region, sum(order_line.pieces) AS pieces FROM order_line'
+    const whole = `${byRegion} LEFT JOIN order ON order.order_no = order_line.order_no JOIN customer ON order.buyer_no = customer.account_no`
+    expect(asked(`${byRegion} JOIN customer ON order.buyer_no = customer.account_no GROUP BY 1`)).toEqual(asked(`${whole} GROUP BY 1`))
+    // the same as in WHERE, where no row of the first table would stay without it
+    const north = asked(`${byRegion} LEFT JOIN order ON order.order_no = order_line.order_no LEFT JOIN customer ON customer.account_no = order.buyer_no WHERE customer.region = 'North' GROUP BY 1`)
+    for (const query of [`${byRegion} JOIN customer ON customer.region = 'North' GROUP BY 1`, `${byRegion} JOIN customer c ON c.region = 'North' GROUP BY 1`.replaceAll('customer.region', 'c.region')]) expect([query, asked(query)]).toEqual([query, north])
+    // with LEFT JOIN each row stays, and it says another thing than WHERE
+    expect(no(`${byRegion} LEFT JOIN customer ON customer.region = 'North' GROUP BY 1`)).not.toBe('asked')
+    expect(no(`${byRegion} JOIN customer ON claim.client_ref = customer.account_no GROUP BY 1`)).toContain('"claim" is no table of this query')
+    expect(no(`${byRegion} JOIN customer ON nowhere.x = customer.account_no GROUP BY 1`)).toContain('nowhere')
+  })
   test('not where two ways are equally short, where a row leads to several, where a link holds for some rows alone, or where it is too far', () => {
     const query = 'SELECT customer.region, sum(order_line.pieces) FROM order_line GROUP BY 1'
     expect(no(query)).toBe('asked')

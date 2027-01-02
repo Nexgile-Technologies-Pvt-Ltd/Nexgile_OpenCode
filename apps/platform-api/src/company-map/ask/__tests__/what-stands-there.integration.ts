@@ -328,6 +328,7 @@ test('a word by which somebody judges has no meaning until the company has writt
   expect((await ask('Who are our best customers?', list, list)).card.says).toContain(says('best'))
   // the question says it itself
   expect((await ask('Who are our best customers by turnover?', list)).card.says ?? []).not.toContain(says('best'))
+  expect((await ask('Show the five best customers with their turnover', list)).card.says ?? []).not.toContain(says('best'))
   // the company has written down what its people call them
   await w.write('word/grand-compte', { title: 'Grand compte', description: 'Whoever is marked as a key account.', also: ['gros client'] })
   await w.approve('word/grand-compte')

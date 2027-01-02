@@ -11,7 +11,7 @@ import { DATA_LIMITS, DATA_REASONS, type DataAnswerCard, type DataAnswerLook, ty
 import { bytesOf, sourcesOf, usdOf } from '@nexgile/shared/databases'
 import { ANSWER_LIMITS, type AnswerCard, type AnswerSource, makeAnswer } from '@nexgile/shared/databases/answer'
 import { heldInCents, judged, leadsElsewhere, notKnownBefore, notNamed, notOfTime, onlyOne, onlyYes } from '@nexgile/shared/databases/answer-notes'
-import { isInTime } from '@nexgile/shared/databases/answer-words'
+import { BESIDE, isInTime } from '@nexgile/shared/databases/answer-words'
 import { yearOverIn } from '@nexgile/shared/databases/model-words'
 import { NO_NUMBER, notesNow, whyNoAnswer } from '../../data-connections/answers.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
@@ -33,8 +33,6 @@ import { HOW_MANY } from './store.ts'
 
 /** What an answer says it came from, in a follow-up: a name for a model. */
 export const THE_MAP = 'the company map'
-/** Between the name of a row and what else was asked for beside it. */
-export const BESIDE = ' · '
 
 export interface AskingMap extends Asker {
   orgId: string
