@@ -42,3 +42,15 @@ const QUANTITIES = new Set('qty quantity menge anzahl count cnt number pieces st
 export const isQuantity = (column: string): boolean => wordsOf(column).some((word) => QUANTITIES.has(word))
 const MONEY = new Set('amount net gross price value worth revenue turnover sales cost fee charge total betrag nettobetrag umsatz preis wert erlös kosten netwr netto brutto summe'.split(' '))
 export const namesMoney = (column: string): boolean => !isQuantity(column) && wordsOf(column).some((word) => MONEY.has(word))
+
+const SHARES = new Set('ratio percent percentage pct proz prozent prozentsatz steuersatz zinssatz rabattsatz wechselkurs pourcentage porcentaje porcentagem percentuale procent'.split(' '))
+const MEANS = new Set('average avg durchschnitt mittelwert moyenne promedio latitude longitude rank rang'.split(' '))
+/** A "rate" alone can be what a room costs for a night. */
+const RATES = /^(?:tax|vat|discount|exchange|interest|conversion|growth|churn|error|success) rate$/
+const SHARES_IN_CJK = /百分比|比率|割合|비율|퍼센트/
+/** Each row has one of its own, and all of them together say nothing: a percentage, a ratio, an average, a place on the globe. "percent_fee" and "discount_percent_amount" are amounts. */
+export function saysNothingAddedUp(column: string): boolean {
+  const words = wordsOf(column)
+  if (words.some((word) => MEANS.has(word))) return true
+  return (words.some((word, at) => SHARES.has(word) || RATES.test(`${word} ${words[at + 1] ?? ''}`)) || SHARES_IN_CJK.test(column) || column.trim() === '%') && !words.some((word) => MONEY.has(word) && word !== 'net' && word !== 'gross')
+}

@@ -27,7 +27,7 @@ const map: MapForNumbers = {
     object('teacher', 'Teacher', ['id'], { id: key, wage: { ...amount, currency: 'EUR' }, since: day }),
     object('course', 'Exchange rate', ['currency', 'since'], { currency: key, since: day, rate: amount }, { description: 'What one unit of each currency is worth in EUR.' }),
     object('closed', 'Closed', ['id'], { id: key }),
-    object('part', 'Part of a lesson', ['id'], { id: key, lesson: key, price: { ...amount }, pieces: { ...amount, title: 'Pieces' }, cost_eur: amount }),
+    object('part', 'Part of a lesson', ['id'], { id: key, lesson: key, price: { ...amount }, pieces: { ...amount, title: 'Pieces' }, cost_eur: amount, rebate_pct: amount }),
     object('bill', 'Bill', ['no'], { no: key, lesson: key, sent_on: day, paid_on: day, late: mark }),
   ]),
   links: byId(LinkSchema, [link('ustd', 'PUP', 'pupil-record', 'pupil_no'), link('ustd', 'TEA', 'teacher', 'id'), link('part', 'lesson', 'ustd', 'ID'), link('bill', 'lesson', 'ustd', 'ID')]), numbers: {},
@@ -270,6 +270,7 @@ describe('what code takes of the answer', () => {
     ['two statements', { formula: 'count(); drop table ustd' }, '"formula"'],
     ['no title', { title: '' }, '"title" is missing'],
     ['a share of itself', { formula: '100 * count() / count()' }, 'the same in every month'],
+    ['the sum of a percentage', { over: 'part', formula: 'sum(rebate_pct)' }, 'Take average(rebate_pct)'],
     ['hours out of whole days', { formula: 'average(days_between(held_on, planned_on) * 24)' }, 'minutes_between'],
     ['a limit without a question', { formula: 'count(minutes > {limit})' }, '{limit} needs "asks"'],
     ['a limit in quotes', { where: 'state == "{limit}"', asks: { question: 'Which state?', choices: [1, 2] } }, '{limit} stands only in the place of a number'],
@@ -289,6 +290,10 @@ describe('what code takes of the answer', () => {
     expect(problem(busy)).toContain('Nothing says "90"')
     expect(problem({ ...busy, sentences: ['s1'] })).toContain('Nothing says "90"')
     expect(problem({ ...active, where: 'days_between(held_on, today()) < 60', sentences: ['s2'] })).toContain('Nothing says "60"')
+  })
+  test('a percentage of each row is averaged, and may be multiplied with an amount', () => {
+    expect(one({ over: 'part', formula: 'average(rebate_pct)' }).said.formula).toBe('average(rebate_pct)')
+    expect(one({ over: 'part', formula: 'sum(cost_eur * rebate_pct)' }).said.formula).toBe('sum(cost_eur * rebate_pct)')
   })
   test('"in the last 90 days" looks back from the day that somebody asks for, and is the same number as the condition that counts from today', () => {
     const active = { name: 'active_pupils', title: 'Active pupils', formula: 'count_different(pupil.pupil_no)', where: 'not pupil.guest and days_between(held_on, today()) < 90 and state != "C"', unit: 'pupils' }

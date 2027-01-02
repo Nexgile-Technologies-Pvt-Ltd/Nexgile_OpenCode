@@ -71,7 +71,7 @@ A view that rounds the turnover of each month and branch to cents is a few cents
 
 **By which clock a source writes** is another question, and only somebody who knows the source can answer it. When a database writes times without a time zone, and nobody has said whose clock it is, **What it could not find out** begins with it, once for the whole source. [Say it at the database](data-connections.md#times-without-a-zone) before you decide about numbers by month: until then such times count as UTC.
 
-**What it does not propose** is folded below, each with its reason: amounts in several currencies in one sum, one that counts nothing at all, one whose limit nobody knows, a number whose last line is more than a year old, one that the map has already, one that you took out, and what cannot be said in the map, such as a place in a ranking. Two views that count the same in two ways of writing are one number with two places.
+**What it does not propose** is folded below, each with its reason: amounts in several currencies in one sum, a percentage or a ratio of each row added up, one that counts nothing at all, one whose limit nobody knows, a number whose last line is more than a year old, one that the map has already, one that you took out, and what cannot be said in the map, such as a place in a ranking. Two views that count the same in two ways of writing are one number with two places.
 
 **Who sees the values.** The entry in the map has none. They stand on the page of the draft alone, for people who may see every row of its tables, and go with the draft after 90 days. Where you see [only your own rows](data-rows.md), no value is shown or kept, also not for you.
 
