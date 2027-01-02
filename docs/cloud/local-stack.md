@@ -1006,8 +1006,9 @@ The web e2e `apps/web/e2e/gitlab-task.e2e.ts` runs only when the fake answers (`
 ## Do the made-up hosts answer like the real ones?
 
 A test against a made-up host proves nothing when that host says more than the real one. So the made-up GitHub, GitLab, Bitbucket
-(Cloud and Data Center), Azure DevOps and Jira can write down what they are asked and what they answer, and a script holds both against the
-descriptions that the real hosts publish. No account is needed, and nothing is asked of a real one.
+(Cloud and Data Center), Azure DevOps and Jira can write down what they are asked and what they answer, and so can the made-up Slack,
+Microsoft Teams, Microsoft Graph, Google Drive, Notion, Figma and Confluence. A script holds both against the descriptions that the real
+ones publish. No account is needed, and nothing is asked of a real one.
 
 ```sh
 NEXGILE_WRITE_EXCHANGES=/tmp/exchanges bun test ./apps/platform-api/src/pull-requests/__tests__/talk.test.ts   # or any other test, also the stack
@@ -1017,11 +1018,13 @@ bun scripts/real-apis.ts /tmp/exchanges --known    # also what is right as it is
 
 - `asks`: an address, a question or a field that the real host does not know. Our product is wrong there.
 - `reads`: a field that only the made-up host gives, or one of another kind. A feature may lean on something that it never gets.
-- `sends`: the same for what GitHub sends by itself.
+- `sends`: the same for what GitHub, Slack and Teams send by themselves.
 
 The descriptions are fetched once, into `infra/.data/real-apis/`; remove a file there to get a newer one. Each difference is repaired, in
-the product or in the made-up host, or it goes into the list `KNOWN` of `scripts/real-apis.ts` with the reason. Azure DevOps publishes no such
-description: `scripts/real-azure.ts` makes one from the types of its library for the addresses in its list, so a new address is added there.
+the product or in the made-up host, or it goes into the list `KNOWN` of `scripts/real-apis.ts` with the reason. Azure DevOps, Slack, Teams,
+Microsoft Graph and Notion publish no such description but a library: `scripts/real-types.ts` makes one from its types. Except for Slack, the
+addresses stand in a list in `scripts/real-azure.ts` and `scripts/real-services.ts`, so a new address is added there; one that is not in the list
+is not compared.
 GraphQL has its own check, `bun scripts/real-graphql.ts <the host's schema> infra/dev/fake-github/schema.graphql`; GitHub's schema is in the npm
 package `@octokit/graphql-schema`. Whoever takes a new address of a host into use runs this once for the tests of that part.
 

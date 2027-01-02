@@ -79,7 +79,18 @@ import { createHackerNews } from './fake-apps/hacker-news.ts'
 import { createN8n } from './fake-apps/n8n.ts'
 import { createAlgolia } from './fake-apps/algolia.ts'
 import { createContentful } from './fake-apps/contentful.ts'
+import { callsWrittenDown, sendsWrittenDown } from './exchanges.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
+
+const kept = <T>(make: (service: string) => T): ((service: string) => T) => {
+  const made = new Map<string, T>()
+  return (service) => {
+    if (!made.has(service)) made.set(service, make(service))
+    return made.get(service)!
+  }
+}
+/** For `scripts/real-apis.ts`: what each service is asked, answers and sends, when somebody wants it written down. */
+const pens = { calls: kept(callsWrittenDown), sends: kept(sendsWrittenDown) }
 
 export { BadCommand, BadOrder, FAULT_KINDS, FAULTS, madeUpAddress, PEOPLE, SERVICE_NAMES, type Entry, type FaultKind, type FaultOrder, type ServiceName } from './fake-apps/core.ts'
 export { ELSEWHERE_HOST, FREIGHT_HOST, FREIGHT_KEYS, KEY_HEADER as FREIGHT_KEY_HEADER } from './fake-apps/a2a/card.ts'
@@ -316,6 +327,7 @@ function createSet(options: FakeAppsOptions, base: () => string, more: Record<st
       entry.status = answer.status
       return answer
     }
+    pens.sends(message.service)(message.kind, message.body)
     const answer = await once()
     if (fault?.fault === 'sent_twice') await once()
     const wait = message.again?.[number - 1]
@@ -545,7 +557,9 @@ ${sections.join('\n')}
     const entry = note({ way: 'call', service: service.name, what: `${method} ${shown(call.host, call.path, query)}`, signIn: signInOf(headers), fault: null, worked: 0, status: 0 })
     const work = async (with_: Partial<AppCall> = {}): Promise<Answer> => {
       entry.worked!++
-      return service.handle({ ...call, ...with_ })
+      const done = await service.handle({ ...call, ...with_ })
+      pens.calls(service.name)?.({ ...call, ...with_ }, done)
+      return done
     }
     const reply = async (result: Answer): Promise<void> => {
       if (response.destroyed) return

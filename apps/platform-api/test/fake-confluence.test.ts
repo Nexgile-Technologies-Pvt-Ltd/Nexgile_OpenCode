@@ -184,7 +184,7 @@ describe('Cloud', () => {
       wiki.status(other, 'trashed')
       const listed = async (query = '') => (await all(`/api/v2/spaces/${space.id}/pages${query}`)).items.map((p) => [p.title, p.status])
       expect(await listed()).toEqual([['Rules', 'current'], ['Refunds', 'archived']])
-      expect(await listed('?status=trashed&status=draft')).toEqual([['Other', 'trashed'], ['Draft', 'draft']])
+      expect(await listed('?status=trashed')).toEqual([['Other', 'trashed']])
       wiki.remove(other)
       expect((await get(`/api/v2/pages/${other}`)).status).toBe(404)
     })

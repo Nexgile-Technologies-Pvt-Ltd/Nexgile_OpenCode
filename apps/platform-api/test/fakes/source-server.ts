@@ -19,6 +19,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { Readable } from 'node:stream'
+import { makerWrittenDown } from '../../../../infra/dev/exchanges.ts'
 
 export interface SourceRequest {
   method: string
@@ -161,7 +162,10 @@ export async function serveSources(fakes: readonly SourceFake[], options: { port
         headers: { ...usual.headers, ...fault.headers, ...(fault.retryAfter === undefined ? {} : { 'retry-after': String(fault.retryAfter) }) },
         body: fault.body ?? usual.body,
       }
-    } else result = await fake.handle(request)
+    } else {
+      result = await fake.handle(request)
+      makerWrittenDown(request, result)
+    }
 
     if (result.body instanceof ReadableStream) {
       entry.status = result.status

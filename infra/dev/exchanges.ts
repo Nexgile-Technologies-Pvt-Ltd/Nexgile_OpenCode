@@ -11,6 +11,8 @@ export interface Exchange {
   /** Path and query as they were asked. */
   url: string
   asked?: unknown
+  /** The question came as a form: each value is a text, whatever it stands for. */
+  isForm?: true
   status: number
   answered?: unknown
 }
@@ -39,7 +41,8 @@ function penOf(host: string): ((exchange: Omit<Exchange, 'host'>) => void) | nul
   const file = join(folder, `${host}-${process.pid}.jsonl`)
   const seen = new Map<string, number>()
   return (exchange) => {
-    const key = `${exchange.method} ${exchange.url} ${exchange.status} ${exchange.asked === undefined ? '' : Bun.hash(JSON.stringify(exchange.asked))}`
+    const said = exchange.method === 'SENDS' ? exchange.answered : exchange.asked
+    const key = `${exchange.method} ${exchange.url} ${exchange.status} ${said === undefined ? '' : Bun.hash(JSON.stringify(said))}`
     const times = (seen.get(key) ?? 0) + 1
     seen.set(key, times)
     if (times <= TIMES) appendFileSync(file, `${JSON.stringify({ host, ...exchange })}\n`)
@@ -64,6 +67,33 @@ export function writtenDown<S extends unknown[], R extends Response | undefined>
 export function sendsWrittenDown(host: string): (event: string, body: string) => void {
   const write = penOf(host)
   return (event, body) => write?.({ method: 'SENDS', url: event, status: 0, answered: plain(body) })
+}
+
+/** Writes down what one of the services of `fake-apps.ts` is asked and answers; null while nothing is to be written. */
+export function callsWrittenDown(service: string): ((call: { method: string; host: string; path: string; search: string; headers: Record<string, string>; body: Uint8Array }, answer: { status: number; body?: unknown }) => void) | null {
+  const write = penOf(service)
+  if (!write) return null
+  return ({ method, host, path, search, headers, body }, answer) => {
+    const isForm = (headers['content-type'] ?? '').startsWith('application/x-www-form-urlencoded')
+    const asked = body.byteLength === 0 ? undefined : isForm ? Object.fromEntries(new URLSearchParams(new TextDecoder().decode(body))) : plain(body)
+    write({ method, url: `${host}${path}${search ? `?${search.replace(/^\?/, '')}` : ''}`, ...(asked === undefined ? {} : { asked }), ...(isForm ? { isForm } : {}), status: answer.status, answered: plain(answer.body) })
+  }
+}
+
+/** The makers whose services many tests reach through one made-up network (`source-server.ts`); the Git hosts write for themselves. */
+const MAKERS: readonly (readonly [RegExp, string])[] = [
+  [/^slack\.com\/api\//, 'slack'], [/^smba\.trafficmanager\.net\//, 'teams'], [/^graph\.microsoft\.com\//, 'microsoft'], [/^[\w-]+\.googleapis\.com\//, 'google'],
+  [/^api\.notion\.com\//, 'notion'], [/^api\.figma\.com\//, 'figma'], [/\/wiki\/(?:api\/v2|rest\/api)\//, 'confluence'],
+]
+const makerPens = new Map<string, ReturnType<typeof callsWrittenDown>>()
+
+/** Writes down a call of that network, where it is one of these makers. */
+export function makerWrittenDown(request: { host: string; url: URL; method: string; headers: Record<string, string>; body: Uint8Array }, answer: { status: number; body?: unknown }): void {
+  if (!process.env.NEXGILE_WRITE_EXCHANGES) return
+  const maker = MAKERS.find(([is]) => is.test(`${request.host}${request.url.pathname}`))?.[1]
+  if (!maker) return
+  if (!makerPens.has(maker)) makerPens.set(maker, callsWrittenDown(maker))
+  makerPens.get(maker)?.({ method: request.method, host: request.host, path: request.url.pathname, search: request.url.search, headers: request.headers, body: request.body }, answer)
 }
 
 interface InPlace {

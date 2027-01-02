@@ -40,7 +40,8 @@ export function createTalk(base: GraphBase): Area {
       channelIdentity: place.team ? { teamId: place.team.groupId, channelId: place.id } : null, policyViolation: null, eventDetail: m.event ?? null,
       from: m.event ? null : m.by ? { application: null, device: null, user: identity(m.by) } : { user: null, device: null, application: { '@odata.type': '#microsoft.graph.teamworkApplicationIdentity', id: DEV_ENTRA.bot.clientId, displayName: 'Nexgile', applicationIdentityType: 'bot' } },
       body: m.deleted ? { contentType: 'html', content: '' } : m.event ? { contentType: 'html', content: '<systemEventMessage/>' } : { contentType: m.html === undefined ? 'text' : 'html', content: m.html === undefined ? m.text : m.html.replace(/src="picture:(\d+)"/g, (_, at) => `src="${GRAPH}/v1.0${place.team ? `/teams/${place.team.groupId}/channels/${place.id}` : `/chats/${place.id}`}/messages/${m.replyTo === null || !place.team ? '' : `${m.replyTo}/replies/`}${m.id}/hostedContents/${m.pictures?.[Number(at)]?.id ?? ''}/$value"`) },
-      attachments: m.deleted ? [] : m.attachments.filter(a => a.contentType !== 'text/html'), mentions: m.deleted ? [] : (m.mentions ?? []),
+      // the content of a card is a text with JSON in it: https://learn.microsoft.com/en-us/graph/api/resources/chatmessageattachment
+      attachments: m.deleted ? [] : m.attachments.filter(a => a.contentType !== 'text/html').map(a => (isRecord(a.content) ? { ...a, content: JSON.stringify(a.content) } : a)), mentions: m.deleted ? [] : (m.mentions ?? []),
       reactions: (m.reactions ?? []).map(({ type, by, at }) => ({ reactionType: type, displayName: null, reactionContentUrl: null, createdDateTime: time(at), user: { application: null, device: null, user: { ...identity(by), displayName: null } } })),
     }
   }

@@ -612,7 +612,9 @@ const EVENT_SCOPE: Record<string, string | null> = {
         const before = messageShown(message, channel)
         Object.assign(message, { text, blocks: args.blocks === undefined && args.text !== undefined && message.blocks ? message.blocks : blocks, edited: stamp(), changes: message.changes + 1, before: [...message.before, message.blocks ?? []].slice(-5) })
         echo(channel, { type: 'message', subtype: 'message_changed', hidden: true, message: messageShown(message, channel), previous_message: before, ts: stamp() })
-        return { channel: channel.id, ts: message.ts, text: message.text, message: messageShown(message, channel) }
+        // the time and the thread stand beside the message or nowhere, not in it: https://docs.slack.dev/reference/methods/chat.update
+        const inThread = { ts: undefined, thread_ts: undefined, reply_count: undefined, reply_users: undefined, latest_reply: undefined }
+        return { channel: channel.id, ts: message.ts, text: message.text, message: { ...messageShown(message, channel), ...inThread } }
       },
     },
     'chat.delete': {
@@ -701,7 +703,8 @@ const EVENT_SCOPE: Record<string, string | null> = {
         // "Browse conversations by a specific user ID's membership. Non-public channels are restricted to those where the calling user shares membership"
         const all = [...channels.values()].filter(c => asked.includes(c.type) && c.members.has(whose) && (c.type === 'channel' || c.members.has(acting())) && !(String(args.exclude_archived) === 'true' && c.archived))
         const { page, next } = pageOf(all, args, 100, call)
-        return { channels: page.map(channelShown), response_metadata: { next_cursor: next } }
+        // "We omit the `is_member` and `num_members` fields in this method's response"
+        return { channels: page.map(c => ({ ...channelShown(c), is_member: undefined })), response_metadata: { next_cursor: next } }
       },
     },
     'conversations.members': {
@@ -1234,7 +1237,7 @@ const EVENT_SCOPE: Record<string, string | null> = {
     if (has) has.users.push(user)
     else message.reactions.push({ name, users: [user] })
     if (!channel.members.has(BOT.user)) return outcome(null)
-    return outcome(await event('reaction_added', { type: 'reaction_added', user, reaction: name, ...(message.program ? {} : { item_user: message.user }), item: { type: 'message', channel: channel.id, ts: message.ts, channel_type: channel.type }, event_ts: stamp() }, channel.shared))
+    return outcome(await event('reaction_added', { type: 'reaction_added', user, reaction: name, ...(message.program ? {} : { item_user: message.user }), item: { type: 'message', channel: channel.id, ts: message.ts }, event_ts: stamp() }, channel.shared))
   }
   /** What another program writes into a channel, such as one that tells of errors: https://docs.slack.dev/reference/events/message/bot_message */
   async function program(input: Input): Promise<unknown> {

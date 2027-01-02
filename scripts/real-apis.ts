@@ -14,6 +14,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join, resolve } from 'node:path'
 import type { Exchange } from '../infra/dev/exchanges.ts'
 import { describeAzure } from './real-azure.ts'
+import { describeGoogle, describeGraph, describeNotion, describeSlack, describeTeams } from './real-services.ts'
 
 export interface Schema {
   $ref?: string
@@ -42,6 +43,8 @@ interface Operation {
   requestBody?: { $ref?: string; required?: boolean; content?: Media }
   responses?: Record<string, { $ref?: string; content?: Media }>
 }
+const NO_ADDRESS = 'the address is not in the description'
+const NO_METHOD = ' takes no '
 const METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch'] as const
 type Method = (typeof METHODS)[number]
 export interface Description {
@@ -53,9 +56,22 @@ export interface Description {
 
 export interface Host {
   name: string
+  /** Under which name its exchanges were written down, where two descriptions share one service. */
+  from?: string
+  /** An address, or `npm:<package>`. */
   source: string
+  /** Of a library out of npm: what makes the description of it. `modules`: the folder where it stands with what it needs. */
+  describe?(modules: string): Description
+  /** Of an address whose text is not OpenAPI. */
+  read?(text: string): Description
+  /** What the service sent, as its description calls it; null for what is none of it. Without this: the name of a webhook and all that it says. */
+  heard?(event: string, said: unknown): { event: string; said: unknown } | null
   /** The path of an exchange as the description writes it; null for what is no part of its interface (pages, Git, sign-in). */
   pathOf(path: string): string | null
+  /** Whether the service refused a question although its status says nothing of it. */
+  refused?(answered: unknown): boolean
+  /** The description has only the addresses that somebody has written down: another one is none of its differences. */
+  isPart?: true
   /** It says nowhere which values may be empty, or says it of a few only. */
   leavesOutEmpty?: true
   /** Differences that are right as they are, and why: held against a whole line as it is printed. */
@@ -118,12 +134,45 @@ const KNOWN = {
     [/connectiondata {2}answer\.authenticatedUser\.descriptor: string/, 'an object in the program, words on the wire'],
     [/\.treeId: |multilineFieldsFormat: /, 'in the examples of the guide, newer than the types'],
   ],
+  slack: [
+    [/ answer\.(?:messages\[\]|message)\.blocks\[\]/, 'the library knows the blocks of a question, and of an answer only those that its samples had'],
+    [/^reads {2}sends .*\.(?:app_id|team|source_team|user_team|event_ts|view\.(?:hash|id|team_id)|files\[\]\.(?:file_access|timestamp)|latest_reply|reply_count|reply_users): /, 'in the examples of the guide; the library leaves it out'],
+    [/auth\.revoke {2}answer\.revoked: |answer\.channels?(?:\[\])?\.(?:is_frozen|parent_conversation|connected_team_ids): |views\.publish {2}answer\.view\.blocks\[\]/, 'in the examples of the guide; the library had samples without it'],
+  ],
+  teams: [
+    [/ {2}\?/, 'what stands behind the question mark is not in the types that we read'],
+    [/body\.(?:bot|recipient|members\[\])\.name: is asked for/, 'the guide\'s example names a member by the id alone'],
+    [/body\.entities\[\]\./, 'each kind of entity has fields of its own; the library gives only what all have'],
+    [/members.* answer(?:\[\]|\.members\[\])?\.objectId: /, 'in the guide\'s example, beside aadObjectId'],
+  ],
+  microsoft: [
+    [/ {2}\?/, 'what stands behind the question mark is not in the types that we read'],
+    [/@odata|@microsoft\.graph/, 'marks of the protocol, which the library leaves out'],
+    [/\/search\/query {2}the body: /, 'the library has no type for what is asked'],
+    [/\.(?:user|group|siteUser)\.email: |\.(?:owner|grantedTo|grantedToIdentities\[\])\.group: |\.grantedToV2\.agent: /, 'in the examples of the guide; the library knows an identity by its number and name'],
+    [/\/members {2}answer\.value\[\]\.(?:groupTypes|securityEnabled): /, 'a group in a group, which stands among the people'],
+    [/\.fields\.\w+: |\/items\/delta {2}answer\.value\[\]\.deleted: /, 'the columns of a list are its own, and what was taken out is marked'],
+    [/\.webparts\[\]\.(?:data|innerHtml|webPartType): /, 'of the two kinds of parts; the library gives what both have'],
+    [/\/search\/query {2}answer\..*\.resource\.\w+: /, 'what is found; the library says only that it is something'],
+    [/channels\/\{channelId\} {2}answer\.layoutType: |\.attachments\[\]\.teamsAppSourceId: |\.mentioned\.tag: /, 'newer than the library'],
+    [/\.(?:userIdentityType|applicationIdentityType|conversationIdentityType|tenantId): /, 'of the identities of Teams; the library gives what all have'],
+  ],
+  google: [],
+  notion: [
+    [/ {2}\?/, 'what stands behind the question mark is not in the types that we read'],
+    [/body\.data_source_id: is asked for/, 'the library puts what stands in the address among the fields'],
+  ],
+  figma: [],
+  confluence: [
+    [/answer\._links\.(?:webui|editui|tinyui|download): /, 'in the examples of the guide; the description names only the base'],
+  ],
 } satisfies Record<string, readonly (readonly [RegExp, string])[]>
 
 export const HOSTS: readonly Host[] = [
   // github.com has its interface at its own host, and an own server below /api/v3
   {
     name: 'github', source: 'npm:@octokit/openapi', known: KNOWN.github,
+    describe: (modules) => JSON.parse(readFileSync(join(modules, '@octokit/openapi/generated/api.github.com.json'), 'utf8')) as Description,
     pathOf: (path) => (/^\/(?:login|apps\/[^/]+\/installations\/|_|.*\.git(?:\/|$))/.test(path) ? null : path.replace(/^[\w.:-]+(?=\/)/, '').replace(/^\/api(?:\/v3)?(?=\/)/, '')),
   },
   { name: 'gitlab', source: 'https://docs.gitlab.com/api/openapi/openapi_v3.yaml', leavesOutEmpty: true, known: KNOWN.gitlab, pathOf: (path) => /\/api\/v4\/.*$/.exec(path)?.[0] ?? null },
@@ -133,23 +182,46 @@ export const HOSTS: readonly Host[] = [
     pathOf: (path) => /\/rest(\/.*)$/.exec(path)?.[1]?.replace(/^\/([\w-]+)\/1\.0\//, '/$1/latest/') ?? null,
   },
   { name: 'jira', source: 'https://dac-static.atlassian.com/cloud/jira/platform/swagger-v3.v3.json', known: KNOWN.jira, pathOf: (path) => /\/rest\/api\/3\/.*$/.exec(path)?.[0] ?? null },
-  { name: 'azure-devops', source: 'npm:azure-devops-node-api', leavesOutEmpty: true, known: KNOWN.azureDevops, pathOf: (path) => /\/_apis\/.*$/.exec(path)?.[0].toLowerCase() ?? null },
+  {
+    name: 'azure-devops', source: 'npm:azure-devops-node-api', leavesOutEmpty: true, isPart: true, known: KNOWN.azureDevops, describe: (modules) => describeAzure(join(modules, 'azure-devops-node-api')),
+    pathOf: (path) => /\/_apis\/.*$/.exec(path)?.[0].toLowerCase() ?? null,
+  },
+  {
+    name: 'slack', source: 'npm:@slack/web-api', leavesOutEmpty: true, known: KNOWN.slack, describe: describeSlack,
+    pathOf: (path) => /^slack\.com(\/api\/.*)$/.exec(path)?.[1] ?? null,
+    refused: (answered) => isObject(answered) && answered.ok === false,
+    heard: (kind, said) => (kind.startsWith('event_callback/') && isObject(said) && isObject(said.event) ? { event: String(said.event.type), said: said.event } : null),
+  },
+  {
+    name: 'teams', source: 'npm:botframework-connector', leavesOutEmpty: true, isPart: true, known: KNOWN.teams, describe: describeTeams,
+    pathOf: (path) => /^smba\.trafficmanager\.net\/.*?(\/v3\/.*)$/.exec(path)?.[1] ?? null,
+    heard: (_, said) => ({ event: 'activity', said: isObject(said) ? { ...said, action: undefined } : said }),
+  },
+  { name: 'microsoft', source: 'npm:@microsoft/microsoft-graph-types', leavesOutEmpty: true, isPart: true, known: KNOWN.microsoft, describe: describeGraph, pathOf: below(/^graph\.microsoft\.com\/(?:v1\.0|beta)/) },
+  { name: 'google', source: 'https://www.googleapis.com/discovery/v1/apis/drive/v3/rest', leavesOutEmpty: true, known: KNOWN.google, read: describeGoogle, pathOf: (path) => /^www\.googleapis\.com(\/drive\/v3\/.*)$/.exec(path)?.[1] ?? null },
+  { name: 'notion', source: 'npm:@notionhq/client', isPart: true, known: KNOWN.notion, describe: describeNotion, pathOf: below(/^api\.notion\.com(?=\/v1)/) },
+  {
+    name: 'figma', source: 'npm:@figma/rest-api-spec', known: KNOWN.figma, pathOf: below(/^api\.figma\.com/),
+    describe: (modules) => Bun.YAML.parse(readFileSync(join(modules, '@figma/rest-api-spec/openapi/openapi.yaml'), 'utf8')) as Description,
+  },
+  { name: 'confluence', source: 'https://dac-static.atlassian.com/cloud/confluence/openapi-v2.v3.json', leavesOutEmpty: true, known: KNOWN.confluence, pathOf: (path) => /\/wiki\/api\/v2(\/.*)$/.exec(path)?.[1] ?? null },
+  { name: 'confluence-v1', from: 'confluence', source: 'https://dac-static.atlassian.com/cloud/confluence/swagger.v3.json', leavesOutEmpty: true, known: KNOWN.confluence, pathOf: (path) => /\/wiki\/rest\/api\/.*$/.exec(path)?.[0] ?? null },
 ]
 
-export async function descriptionOf({ name, source }: Host, folder: string): Promise<Description> {
+export async function descriptionOf({ name, source, describe, read }: Host, folder: string): Promise<Description> {
   const file = join(folder, `${name}.json`)
   if (!existsSync(file)) {
     mkdirSync(folder, { recursive: true })
-    if (source.startsWith('npm:')) {
+    if (describe) {
       // each in a folder of its own, and nothing of it is run
       const place = join(folder, name)
       mkdirSync(place, { recursive: true })
-      const done = Bun.spawnSync(['sh', '-c', `tar -xzf "$(npm pack --silent --ignore-scripts ${source.slice(4)})"`], { cwd: place })
+      const done = Bun.spawnSync(['npm', 'install', '--prefix', place, '--ignore-scripts', '--no-audit', '--no-fund', '--no-package-lock', source.slice(4)])
       if (!done.success) throw new Error(`npm could not fetch ${source}: ${done.stderr.toString().slice(0, 300)}`)
-      writeFileSync(file, name === 'azure-devops' ? JSON.stringify(describeAzure(join(place, 'package'))) : readFileSync(join(place, 'package/generated/api.github.com.json')))
+      writeFileSync(file, JSON.stringify(describe(join(place, 'node_modules'))))
     } else {
       const text = await json(source)
-      writeFileSync(file, source.endsWith('.yaml') ? JSON.stringify(Bun.YAML.parse(text)) : text)
+      writeFileSync(file, read ? JSON.stringify(read(text)) : source.endsWith('.yaml') ? JSON.stringify(Bun.YAML.parse(text)) : text)
     }
   }
   return JSON.parse(readFileSync(file, 'utf8')) as Description
@@ -163,9 +235,9 @@ export class Real {
 
   constructor(private readonly description: Description) {
     this.routes = Object.keys(description.paths).map((path) => {
-      // A path or a name of a branch at the end goes on over its slashes
+      // A path or a name of a branch at the end goes on over its slashes; where it stands between colons, up to the next one
       const isLong = /\{(?:path|ref|basehead|branch|filename|file_path|filepath|path\+?|commit)\}$/.test(path)
-      const text = path.split(/(\{[^}]+\})/).map((part, i, all) => (part.startsWith('{') ? (isLong && i >= all.length - 2 ? '(.+)' : '([^/]+)') : part.replace(/[.*+?^$()|[\]\\]/g, '\\$&'))).join('')
+      const text = path.split(/(\{[^}]+\})/).map((part, i, all) => (part.startsWith('{') ? (isLong && i >= all.length - 2 ? (path.includes(':/') ? '((?:(?!:/).)+)' : '(.+)') : '([^/]+)') : part.replace(/[.*+?^$()|[\]\\]/g, '\\$&'))).join('')
       return { path, parts: new RegExp(`^${text}/?$`), literal: path.replace(/\{[^}]+\}/g, '').length, isLong }
     }).sort((a, b) => Number(a.isLong) - Number(b.isLong) || b.literal - a.literal)
   }
@@ -182,26 +254,29 @@ export class Real {
   /** The operation that an address is, or why it is none. */
   find(method: string, path: string): { path: string; operation: Operation; parameters: Parameter[] } | string {
     const fits = this.routes.filter(({ parts }) => parts.test(path))
-    if (fits.length === 0) return 'the address is not in the description'
+    if (fits.length === 0) return NO_ADDRESS
     const verb = (method.toLowerCase() === 'head' ? 'get' : method.toLowerCase()) as Method
     for (const { path: known } of fits) {
       const item = this.description.paths[known]!
       const operation = item[verb]
       if (operation) return { path: known, operation, parameters: [...(item.parameters ?? []), ...(operation.parameters ?? [])].map((one) => this.at(one)) }
     }
-    return `${fits[0]!.path} takes no ${method}, only ${METHODS.filter((one) => this.description.paths[fits[0]!.path]![one]).join(', ')}`
+    return `${fits[0]!.path}${NO_METHOD}${method}, only ${METHODS.filter((one) => this.description.paths[fits[0]!.path]![one]).join(', ')}`
   }
 
   /** What does not fit, as `where: what`. `isOurs`: what we send, where a field that is asked for may be missing. */
   compare(schema: Schema, value: unknown, where: string, isOurs: boolean, depth = 0): string[] {
     const one = this.at(schema)
     if (depth > 12 || value === undefined) return []
-    const ways = one.oneOf ?? one.anyOf
+    // what is wrong is said of the way that comes nearest, and "or nothing" is none for something
+    const ways = (one.oneOf ?? one.anyOf)?.filter((way, _, all) => value === null || all.length === 1 || this.at(way).type !== 'null')
     if (ways?.length) {
       const own = one.properties ? { ...one, oneOf: undefined, anyOf: undefined } : null
       const found = ways.map((way) => this.compare(own ? { allOf: [own, way] } : way, value, where, isOurs, depth + 1))
       if (value === null && one.nullable) return []
-      return found.sort((a, b) => a.length - b.length)[0]!
+      // a word that names another kind counts more than a field too many
+      const apart = (list: readonly string[]): number => list.length + 20 * list.filter((line) => /^[^:]*\.(?:sub)?type: ".*" is none of/.test(line)).length
+      return found.sort((a, b) => apart(a) - apart(b))[0]!
     }
     if (one.allOf?.length) return this.compare(this.together([...one.allOf, { ...one, allOf: undefined }]), value, where, isOurs, depth + 1)
     const types = [one.type ?? []].flat()
@@ -238,6 +313,24 @@ export class Real {
     }
   }
 
+  /** The fields of a form, each as what the description says it is, where its words can be that. */
+  private typed(schema: Schema, asked: unknown): unknown {
+    if (!isObject(asked)) return asked
+    const one = this.at(schema)
+    const ways = (one.oneOf ?? one.anyOf ?? [one]).map((way) => this.at(way))
+    return Object.fromEntries(Object.entries(asked).map(([key, value]) => {
+      if (typeof value !== 'string') return [key, value]
+      const field = ways.map((way) => way.properties?.[key]).find(Boolean)
+      const types = field ? [this.at(field), ...(this.at(field).oneOf ?? []).map((way) => this.at(way))].flatMap((way) => way.type ?? (way.properties ? 'object' : [])) : []
+      if (types.includes('string')) return [key, value]
+      if (types.includes('boolean') && /^(?:true|false|1|0)$/.test(value)) return [key, value === 'true' || value === '1']
+      if ((types.includes('number') || types.includes('integer')) && /^-?\d+(?:\.\d+)?$/.test(value)) return [key, Number(value)]
+      if ((types.includes('array') || types.includes('object')) && /^[[{]/.test(value)) { try { return [key, JSON.parse(value)] } catch { return [key, value] } }
+      if (types.includes('array')) return [key, value.split(',')]
+      return [key, value]
+    }))
+  }
+
   /** What a host sends by itself (a webhook of GitHub), held against its description. */
   hears(event: string, said: unknown): { at: string; reads: string[] } {
     const action = isObject(said) && typeof said.action === 'string' ? said.action : null
@@ -250,7 +343,7 @@ export class Real {
     return { at: `sends ${name}`, reads: schema ? [...new Set(this.compare(schema, said, 'body', false))] : [] }
   }
 
-  look(path: string, { method, url, asked, status, answered }: Pick<Exchange, 'method' | 'url' | 'asked' | 'status' | 'answered'>): { at: string; asks: string[]; reads: string[] } {
+  look(path: string, { method, url, asked, isForm, status, answered }: Pick<Exchange, 'method' | 'url' | 'asked' | 'isForm' | 'status' | 'answered'>): { at: string; asks: string[]; reads: string[] } {
     const found = this.find(method, path)
     if (typeof found === 'string') return { at: `${method} ${path}`, asks: [found], reads: [] }
     const { operation, parameters } = found
@@ -271,7 +364,7 @@ export class Real {
       // GitLab describes the fields of a body as parameters in some places
       const unknown = Object.keys(asked).filter((key) => !parameters.some((one) => one.name === key))
       if (unknown.length > 0) asks.push(`the body: the description names none (${unknown.slice(0, 6).join(', ')})`)
-    } else if (wanted && asked !== undefined) asks.push(...this.compare(wanted, asked, 'body', true))
+    } else if (wanted && asked !== undefined) asks.push(...this.compare(wanted, isForm ? this.typed(wanted, asked) : asked, 'body', true))
     const answer = operation.responses?.[String(status)] ?? operation.responses?.[`${String(status)[0]}XX`] ?? (status < 300 ? undefined : operation.responses?.default)
     const given = answer && Object.entries(this.at(answer).content ?? {}).find(([type]) => /json/.test(type))?.[1].schema
     const reads = given && answered !== undefined ? this.compare(given, answered, 'answer', false) : !answer && status < 300 ? [`answers ${status}, the description knows ${Object.keys(operation.responses ?? {}).filter((one) => one < '300').join(', ')}`] : []
@@ -293,12 +386,15 @@ export function differencesOf(host: Host, real: Real, exchanges: readonly Exchan
   const operations = new Set<string>()
   for (const exchange of exchanges) {
     const isSent = exchange.method === 'SENDS'
-    const path = isSent ? exchange.url : host.pathOf(exchange.url.split('?')[0]!)
-    if (path === null) continue
-    const { at, asks, reads } = isSent ? { asks: [], ...real.hears(path, exchange.answered) } : real.look(path, exchange)
+    const sent = !isSent ? null : host.heard ? host.heard(exchange.url, exchange.answered) : { event: exchange.url, said: exchange.answered }
+    const path = isSent ? sent?.event : host.pathOf(exchange.url.split('?')[0]!)
+    if (path === null || path === undefined) continue
+    const { at, asks, reads } = sent ? { asks: [], ...real.hears(sent.event, sent.said) } : real.look(path, exchange)
+    if (host.isPart && asks[0] && (asks[0] === NO_ADDRESS || asks[0].startsWith(NO_METHOD, asks[0].indexOf(' ')))) continue
     operations.add(at)
     // What is refused may be asked wrongly on purpose
-    const lines = [...(exchange.status >= 400 ? [] : asks.map((problem) => `asks  ${at}  ${problem}`)), ...reads.filter((problem) => !host.leavesOutEmpty || !problem.includes(': is empty, ')).map((problem) => `reads  ${at}  ${problem}`)]
+    const isRefused = exchange.status >= 400 || (host.refused?.(exchange.answered) ?? false)
+    const lines = [...(isRefused ? [] : asks.map((problem) => `asks  ${at}  ${problem}`)), ...reads.filter((problem) => !host.leavesOutEmpty || !problem.includes(': is empty, ')).map((problem) => `reads  ${at}  ${problem}`)]
     for (const line of lines) times.set(line, (times.get(line) ?? 0) + 1)
   }
   const found = [...times].map(([line, count]) => {
@@ -316,7 +412,7 @@ if (import.meta.main) {
   const folder = options.find((one) => !one.startsWith('--'))
   if (!folder) throw new Error('Name the folder with the exchanges')
   for (const host of HOSTS.filter(({ name }) => !onlyHost || name === onlyHost)) {
-    const files = readdirSync(folder).filter((name) => new RegExp(`^${host.name}-\\d+\\.jsonl$`).test(name))
+    const files = readdirSync(folder).filter((name) => new RegExp(`^${host.from ?? host.name}-\\d+\\.jsonl$`).test(name))
     const own = files.flatMap((name) => readFileSync(join(folder, name), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line) as Exchange))
     if (own.length === 0) continue
     const { operations, found } = differencesOf(host, new Real(await descriptionOf(host, descriptions)), own)

@@ -1,14 +1,15 @@
 /** The comparison of our made-up Git hosts with the real ones' descriptions (scripts/real-apis.ts), on small made-up descriptions. */
-import { afterEach, describe, expect, it } from 'bun:test'
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { afterAll, afterEach, describe, expect, it } from 'bun:test'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { buildSchema } from 'graphql'
 import { sendsWrittenDown, writtenDown, type Exchange } from '../../infra/dev/exchanges.ts'
 import { removeFolder } from '../../packages/shared/src/utils/remove-folder.ts'
 import { differencesOf, HOSTS, Real, type Description, type Host } from '../real-apis.ts'
-import { schemasOf } from '../real-azure.ts'
 import { differences } from '../real-graphql.ts'
+import { describeGoogle, describeSlack } from '../real-services.ts'
+import { described, LibraryTypes } from '../real-types.ts'
 
 const SHOP: Description = {
   paths: {
@@ -100,16 +101,67 @@ it('the addresses of each host become those of its description', () => {
   expect(pathOf('jira', 'x.atlassian.net/rest/api/3/issue/A-1')).toBe('/rest/api/3/issue/A-1')
 })
 
-it('the types of a library become a description', () => {
-  const schemas = schemasOf('GitInterfaces', `
-    /** A { brace } in a remark. */
-    export interface GitRef { name?: string; statuses?: GitStatus[]; isLocked?: boolean; creator?: { id?: string; }; }
-    export declare enum GitStatus { Open = 0, Closed = 1 }
-  `, new Map([['GitRef', 'GitInterfaces.GitRef'], ['GitStatus', 'GitInterfaces.GitStatus']]))
-  const real = new Real({ paths: { '/refs': { get: { responses: { 200: { content: { 'application/json': { schema: { $ref: '#/components/schemas/GitInterfaces.GitRef' } } } } } } } }, components: { schemas } })
-  const read = (answered: unknown) => real.look('/refs', { method: 'GET', url: '/refs', status: 200, answered }).reads
-  expect(read({ name: 'main', isLocked: false, statuses: ['open'], creator: { id: '1' } })).toEqual([])
-  expect(read({ name: 1, url: 'x', creator: { name: 'Ada' } })).toEqual(['answer.name: integer instead of string', 'answer.url: is not in the description', 'answer.creator.name: is not in the description'])
+describe('a service whose maker publishes only a library', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'library-'))
+  afterAll(() => removeFolder(folder))
+  const write = (path: string, text: string): string => {
+    mkdirSync(dirname(join(folder, path)), { recursive: true })
+    writeFileSync(join(folder, path), text)
+    return join(folder, path)
+  }
+
+  it('its types become a description: what may be empty, lists, words, enumerations, and a thing that holds itself', () => {
+    const file = write('shop.d.ts', `
+      /** A { brace } in a remark. */
+      export declare enum State { Open = 0, Closed = 1 }
+      type Maybe<T> = T | null
+      export interface Base { id?: string; at?: Date }
+      export interface Shop extends Base { name: string; owner?: Maybe<{ id: string }>; kind?: 'small' | 'large'; state?: State; isLocked?: boolean; above?: Shop; tags?: Array<string | number>; close(): void }
+      export type Answer = { ok: boolean; [more: string]: unknown } & { shop?: Shop; counts?: Record<string, number> }
+    `)
+    const types = new LibraryTypes([file])
+    const real = new Real(described(types, [['get', '/shops/{id}', 'Answer'], ['get', '/shops', 'Shop[]'], ['post', '/shops', '', 'Shop']], (name) => types.exported(file, name), (items) => ({ type: 'object', properties: { value: { type: 'array', items } } })))
+    const look = (url: string, answered: unknown, method = 'GET', asked?: unknown) => real.look(url, { method, url, status: 200, answered, asked })
+    expect(look('/shops/1', { ok: true, shop: { id: '1', at: 'today', name: 'Lamps', owner: null, kind: 'small', state: 'open', isLocked: false, above: { name: 'Light' }, tags: ['a', 1] }, counts: { lamps: 3 } }).reads).toEqual([])
+    expect(look('/shops/1', { ok: 'yes', town: 'Ulm', shop: { owner: { id: 1, name: 'Ada' }, kind: 'tiny', state: 'burned', above: { above: { town: 'Ulm' } } }, counts: { lamps: 'three' } }).reads).toEqual([
+      'answer.ok: string instead of boolean', 'answer.town: is not in the description', 'answer.shop.owner.id: integer instead of string', 'answer.shop.owner.name: is not in the description',
+      'answer.shop.kind: "tiny" is none of small, large', 'answer.shop.state: "burned" is none of Open, Closed', 'answer.shop.above.above.town: is not in the description', 'answer.counts.*: string instead of number',
+    ])
+    expect(look('/shops', { value: [{ name: 1 }] }).reads).toEqual(['answer.value[].name: integer instead of string'])
+    expect(look('/shops', undefined, 'POST', { id: '1' }).asks).toEqual(['body.name: is asked for and not sent'])
+    expect(() => types.exported(file, 'Town')).toThrow('exports no type Town')
+  })
+
+  it('each method of Slack with what it takes, also out of a form, and what it sends', () => {
+    write('@slack/web-api/dist/methods.d.ts', `
+      type Takes<A, R> = (options: A) => Promise<R>
+      export declare class Methods { apiCall: (method: string) => Promise<unknown>; chat: { postMessage: Takes<{ channel: string; unfurl?: boolean; limit?: number; blocks?: { type: 'divider' | 'section' }[] }, { ok: boolean; ts?: string }> } }
+    `)
+    write('@slack/types/dist/events/index.d.ts', `
+      interface Said { type: 'message'; subtype: undefined; text?: string }
+      interface Changed { type: 'message'; subtype: 'message_changed'; message: Said }
+      export type SlackEvent = Said | Changed | { type: 'app_home_opened'; user: string }
+    `)
+    const slack = HOSTS.find(({ name }) => name === 'slack')!
+    const exchange = (more: Partial<Exchange>): Exchange => ({ host: 'slack', method: 'POST', url: 'slack.com/api/chat.postMessage', status: 200, ...more })
+    const lines = (...all: Partial<Exchange>[]) => differencesOf(slack, new Real(describeSlack(folder)), all.map(exchange)).found.map(({ line }) => line)
+    expect(lines({ isForm: true, asked: { channel: '7', unfurl: 'false', limit: '20', blocks: '[{"type":"divider"}]' }, answered: { ok: true, ts: '1.2' } }, { url: 'slack.com/api/chat.postMessage?channel=7', method: 'GET' })).toEqual([])
+    expect(lines({ isForm: true, asked: { unfurl: 'maybe', blocks: '[{"type":"lamp"}]' }, answered: { ok: true, when: 1 } })).toEqual([
+      'asks  POST /api/chat.postMessage  body.blocks[].type: "lamp" is none of divider, section', 'asks  POST /api/chat.postMessage  body.channel: is asked for and not sent',
+      'asks  POST /api/chat.postMessage  body.unfurl: string instead of boolean', 'reads  POST /api/chat.postMessage  answer.when: is not in the description',
+    ])
+    expect(lines({ method: 'SENDS', url: 'event_callback/message', answered: { event: { type: 'message', text: 'Hello', lamp: 1 } } }, { method: 'SENDS', url: 'block_actions', answered: {} })).toEqual(['reads  sends message  body.lamp: is not in the description'])
+  })
+
+  it('the form in which Google describes its interfaces', () => {
+    const real = new Real(describeGoogle(JSON.stringify({
+      servicePath: 'drive/v3/', parameters: { fields: { type: 'string', location: 'query' } }, schemas: { File: { id: 'File', type: 'object', properties: { name: { type: 'string' }, above: { $ref: 'File' } } } },
+      resources: { files: { methods: { get: { httpMethod: 'GET', path: 'files/{fileId}', parameters: { fileId: { location: 'path', type: 'string' }, acknowledge: { location: 'query', type: 'boolean' } }, response: { $ref: 'File' } } }, resources: { notes: { methods: { add: { httpMethod: 'POST', path: 'files/{fileId}/notes', request: { $ref: 'File' } } } } } } },
+    })))
+    const url = '/drive/v3/files/1'
+    expect(real.look(url, { method: 'GET', url: `${url}?fields=name&size=1`, status: 200, answered: { name: 'a', above: { town: 'Ulm' } } })).toEqual({ at: 'GET /drive/v3/files/{fileId}', asks: ['?size: is not in the description'], reads: ['answer.above.town: is not in the description'] })
+    expect(real.look(`${url}/notes`, { method: 'POST', url: `${url}/notes`, status: 200, asked: { name: 1 } }).asks).toEqual(['body.name: integer instead of string'])
+  })
 })
 
 it('the part of a GraphQL interface against the whole', () => {
