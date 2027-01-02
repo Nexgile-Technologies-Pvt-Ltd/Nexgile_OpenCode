@@ -48,13 +48,13 @@
     "cross-spawn": "7.1.2",
     "mysql2": "3.27.0",
     "oracledb": "26.2.0",
-    "pg": "8.16.3",
+    "pg": "8.23.1",
     "tedious": "20.6.0",
     "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@types/cross-spawn": "6.0.6",
     "@types/oracledb": "26.1.0",
-    "@types/pg": "8.15.5"
+    "@types/pg": "8.23.1"
   }
 }
