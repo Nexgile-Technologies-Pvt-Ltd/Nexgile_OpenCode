@@ -1,0 +1,37 @@
+# When a file of the app breaks
+
+The app keeps its settings and what you made with it in plain files: in its own folder (`~/.nexgile-opencode`) and in the folder of each workspace. Such a file can
+break: the power goes while the computer writes it, the disk is full, or somebody changes it by hand and makes a mistake. This page says what the app does then
+(#2305). It is the same in the desktop app, in a server of your own, and in a cloud workspace.
+
+## What you see
+
+After the start, and when you come back to the window, a notice names the files that could not be read, for example `labels/config.json`. **Show in …** opens the
+folder. The app goes on without what was in the file:
+
+| File | Until it is repaired |
+| --- | --- |
+| `config.json` of the app | What was last saved counts (`config.json.last-saved`), else the copy of one of the last three days (`config.json.bak-<date>`): your workspaces and AI connections stay |
+| `config.json` of a workspace | What can still be read of it counts; for the rest, the settings of a new workspace |
+| `labels/config.json`, `statuses/config.json`, `views.json`, `preferences.json`, `drafts.json` | The defaults |
+| `trusted-folders.json`, the approvals of hooks and MCP servers | Nothing is trusted or approved: you are asked again |
+| `permissions.json` of a workspace or a source | What a rule could forbid is asked first ([the guide to permissions](../../packages/agent-resources/resources/docs/permissions.md#when-the-file-cannot-be-read)) |
+| A project, source, page or creation | It is missing in its list; the others are there |
+| `automations.json` | The scheduled tasks do not run, and the Automations screen says why |
+| A chat whose first line broke | Its first line is written again from its messages. Messages that are whole stay |
+
+## Nothing is deleted
+
+Before anything is saved in the place of a broken file, the file is kept beside it as it was: `config.json.broken-2027-01-02T08-15-00`. Repair the file by hand, or
+copy from the one that was kept what you miss. A repaired file counts at once, or after a start of the app.
+
+A file that is whole and only cannot be opened at that moment (a virus scanner holds it, too many files are open) is not written over: the change is refused with a
+message, and works when you try it again.
+
+## For those who change the app
+
+- Read a file that the app keeps with `readOwnJson` (`packages/shared/src/utils/files.ts`), and call `noteBrokenFile` when it is JSON but not what you need. Never let
+  "cannot be read" and "is not there" be the same: the first save after that replaces what the person had.
+- Write with `saveFileSync` or `atomicWriteFileSync`. They wait until the disk has the new file before it takes the name of the old one, and keep a broken one.
+- What a rule forbids is asked when the rule cannot be read. It is never open.
+- `packages/shared/src/config/__tests__/broken-own-files.isolated.ts` breaks each file in seven ways. A new file of the app gets a line there.

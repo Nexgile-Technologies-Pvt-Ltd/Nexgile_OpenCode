@@ -170,11 +170,20 @@ describe('a model with a small window (#1258)', () => {
 
   it('leaves the numbers of a larger or unknown window as they are', () => {
     const pi = SettingsManager.inMemory().getCompactionSettings();
-    expect(small(65_536)).toEqual(pi);
     expect(small(128_000)).toEqual(pi);
     expect(createCraftSettingsManager('main').getCompactionSettings()).toEqual(pi);
     // Never more than Pi keeps
     expect(small(65_000).reserveTokens).toBeLessThanOrEqual(pi.reserveTokens);
+  });
+
+  it('keeps an eighth below 128,000 tokens too, or a chat is nearly full again behind its summary (#2305)', () => {
+    const pi = SettingsManager.inMemory().getCompactionSettings();
+    expect(small(65_536)).toEqual({ ...pi, keepRecentTokens: 8_192 });
+    expect(small(100_000)).toEqual({ ...pi, keepRecentTokens: 12_500 });
+    const at = (autoCompactWindow: number) =>
+      createCraftSettingsManager('main', { autoCompactWindow }).getCompactionSettings({ provider: 'custom-endpoint', id: 'large', contextWindow: 1_000_000 });
+    expect(at(100_000)).toEqual({ ...pi, reserveTokens: 900_000, keepRecentTokens: 12_500 });
+    expect(at(200_000).keepRecentTokens).toBe(pi.keepRecentTokens);
   });
 
   it('"Compact context at" still counts below it', () => {

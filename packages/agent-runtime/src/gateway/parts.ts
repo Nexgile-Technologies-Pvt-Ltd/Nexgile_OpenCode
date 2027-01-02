@@ -13,12 +13,15 @@ import type { ApprovedPages } from '../knowledge/index.ts'
 import type { PostgresLedger } from '../ledger/index.ts'
 import type { Eyes } from '../observations/index.ts'
 import type { ReadsGivenTables } from '../own-tables/index.ts'
+import type { LetterAsks } from '../person-requests/asks.ts'
 import type { ReleaseIndex } from '../search/index.ts'
+import type { MessagesToOne } from '../messages-to-one/index.ts'
 import type { SaidNoLook } from '../said-no/index.ts'
 import type { WriteRights } from '../teams/rights.ts'
 import type { ActivePackages } from './later-days.ts'
 import type { SaidAmounts } from './said-amounts.ts'
 import type { Recipients } from './recipients.ts'
+import type { SeveralRecords } from './several.ts'
 import type { TakenFromTexts } from './taken.ts'
 import type { UnfinishedTexts } from './unfinished.ts'
 import type { HeardCall } from './systems.ts'
@@ -300,6 +303,8 @@ export interface GatewayParts {
   policy: PolicyDecider
   content: ContentChecks
   observations: Observations
+  /** Reads the letters in an answer for what somebody asks about their own data (`../person-requests/asks.ts`). Left out: nobody does. */
+  ownData?: Pick<LetterAsks, 'find' | 'keep'>
   approvals: Pick<Approvals, 'ask' | 'get' | 'use' | 'times'> & {
     /**
      * People had said yes, and the gateway refuses for good: they hear that nothing was done, and why. Left out: nobody hears it.
@@ -324,6 +329,8 @@ export interface GatewayParts {
   whyNotTo?: WhyNotTo
   /** Who has said no to what agents do with them. Without it, nobody has. */
   saidNo?: Pick<SaidNoLook, 'holds'>
+  /** Who gets what an action sends, for the rule that counts that over all agents. Without it, nobody counts. */
+  messagesToOne?: Pick<MessagesToOne, 'of'>
   /** What of the documents of a package a work may not find because of their class, and what follows from those that it finds. */
   classes?: Pick<ClassDesk, 'forWork' | 'tookClasses'>
   /** Without it, only the step that made the call says it. */
@@ -370,6 +377,8 @@ export interface GatewayParts {
   unfinished?: Pick<UnfinishedTexts, 'look'>
   /** Without it, nobody hears that an agent shows people who do not know each other the addresses of one another. */
   recipients?: Pick<Recipients, 'strangers'>
+  /** Without it, nobody hears that a record was taken out of several that fit just as well. */
+  several?: Pick<SeveralRecords, 'look'>
   clock: Clock
   log: GatewayLog
 }

@@ -75,11 +75,32 @@ test('whoever is asked reads which number the agent has read nowhere', async ({ 
   await fits(page)
 })
 
+test('whoever is asked reads that the case says "Frau" and the letter "Herr"', async ({ context, bench }) => {
+  const role = `writers-${crypto.randomUUID().slice(0, 8)}`
+  const text = 'Sehr geehrter Herr Weber,\n\nIhre Lampe kommt am Montag.'
+  const unfinished = [{ kind: 'salutation', path: '/text', written: 'Herr Weber', read: 'Frau Kim Weber' }, { kind: 'salutation', path: '/text', written: 'Frau von Hohenstein-Wittgenstein-Berleburg' }]
+  const asked = await bench.tell('ask', { role, caseKey: 'L-4', title: 'Write to the customer L-4', input: { text, invoiceId: 'INV-4' }, amount: null, limits: [], agent: 'writer', askedBy: 'letter-check', because: null, unfinished })
+  await bench.signInAs(context, 'Mia Meyer', { [AREA]: ['approver', role] })
+  const page = await context.newPage()
+  const main = page.getByRole('main')
+  await page.goto(`${bench.address}/areas/${AREA}/inbox/${asked.id}`)
+  await expect(main.getByText('Somebody may be addressed in the wrong way', { exact: true })).toBeVisible()
+  await expect(main.getByText('text says “Herr Weber”, and the agent has read “Frau Kim Weber”.')).toBeVisible()
+  await expect(main.getByText('text says “Frau von Hohenstein-Wittgenstein-Berleburg”, and nothing that the agent has read says whether that is a man or a woman.')).toBeVisible()
+  await expect(main.getByRole('button', { name: 'Change the text' })).toBeVisible()
+  await expectAccessible(page)
+  await page.setViewportSize(PHONE)
+  await fits(page)
+  await page.getByLabel('Language').selectOption('de')
+  await expect(main.getByText('Jemand wird vielleicht falsch angeredet', { exact: true })).toBeVisible()
+  await fits(page)
+})
+
 test('whoever is asked reads what the agent has worked out wrongly, with what comes out', async ({ context, bench }) => {
   const role = `writers-${crypto.randomUUID().slice(0, 8)}`
   const text = 'Dear Ada,\n\nthank you for your order. Three lamps are 3 × 49.90 EUR, that is 139.70 EUR. We bring them on Tuesday, 8 January 2027.\n\nKind regards\nYour lamp shop'
   const unfinished = [{ kind: 'sum', path: '/text', written: '3 × 49.90 EUR, that is 139.70 EUR', is: '149.70' }, { kind: 'weekday', path: '/text', written: 'Tuesday, 8 January 2027', is: '5' }]
-  const asked = await bench.tell('ask', { role, caseKey: 'L-4', title: 'Write to the customer L-4', input: { text, invoiceId: 'INV-3' }, amount: null, limits: [], agent: 'writer', askedBy: 'letter-check', because: null, unfinished })
+  const asked = await bench.tell('ask', { role, caseKey: 'L-5', title: 'Write to the customer L-5', input: { text, invoiceId: 'INV-3' }, amount: null, limits: [], agent: 'writer', askedBy: 'letter-check', because: null, unfinished })
   await bench.signInAs(context, 'Mia Meyer', { [AREA]: ['approver', role] })
   const page = await context.newPage()
   const main = page.getByRole('main')

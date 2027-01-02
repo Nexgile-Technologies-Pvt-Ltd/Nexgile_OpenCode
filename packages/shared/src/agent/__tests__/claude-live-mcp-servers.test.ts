@@ -153,7 +153,7 @@ describe('ClaudeAgent live MCP servers (keep-alive)', () => {
     const message = { type: 'user', message: { role: 'user', content: 'use linear' }, parent_tool_use_id: null }
     await agent.beginPersistentTurn(message, { mcpServers: { session: server('session', ['a']), linear: server('source-proxy-linear', ['x']) } }, THINKING)
     expect(query.calls).toEqual([['session', 'linear']])
-    expect(pushed).toEqual([{ message, statusChecks: 3 }])
+    expect(pushed).toEqual([{ message: { ...message, uuid: expect.any(String) }, statusChecks: 3 }])
   })
 })
 

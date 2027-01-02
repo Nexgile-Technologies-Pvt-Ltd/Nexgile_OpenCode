@@ -8,6 +8,7 @@ import type { RunEvent, RunScope } from '../../contracts/index.ts'
 import { type Body, closeBody } from '../../case-tests/body.ts'
 import { Files, USUAL_FILE_RULES } from '../../files/index.ts'
 import { PostgresLedger } from '../../ledger/index.ts'
+import { LetterAsks } from '../../person-requests/index.ts'
 import {
   addApproval,
   addConversation,
@@ -213,6 +214,9 @@ async function judged({ areaId, runId, caseId }: RunScope, reason: string, why: 
   await w.sql`insert into quality_round_scores (area_id, round_id, run_id, agent, judge, title, result, least, most, good_from, reason, at) values (${areaId}, ${round}, ${runId}, 'reader', 'judge:refunds/polite', 'Polite', 2, 1, 5, 4, ${inRound}, ${at})`
   // it waited at a stop, and somebody said how it goes on (#2215)
   await w.sql`insert into held_runs (area_id, stop_id, run_id, release, passes, by_id, reason, asked_at, done_at) values (${areaId}, ${crypto.randomUUID()}, ${runId}, 'same', true, 'sam', 'Her letter cannot wait.', ${at}, ${at})`
+  // in the middle of the letter they asked something about their own data (#2215)
+  const asks = new LetterAsks({ store, clock: w.clock, keys: w.keys, isOn: () => true, timeZoneOf: () => 'Europe/Berlin' })
+  await asks.keep({ areaId, caseId, runId }, asks.find(areaId, () => [{ text: 'Please delete all my data, for Kay Lamont.', at: null, by: 'email', sender: `${runId}@example.test`, name: 'Kay Lamont', contact: 'kay@example.test' }]))
   // somebody has looked at it again and wrote what they did (#2215)
   const recheck = crypto.randomUUID()
   await w.sql`insert into rechecks (area_id, id, name, why, made_by, made_at, chosen, runs) values (${areaId}, ${recheck}, 'Letters of December', 'The answers named a wrong day.', 'sam', ${at}, '{}', 1)`
@@ -437,6 +441,7 @@ const TABLES: Record<string, string> = {
   quality_round_scores: 'x.run_id = $run',
   run_marks: 'x.run_id = $run',
   held_runs: 'x.run_id = $run',
+  person_asks: 'x.run_id = $run',
   recheck_runs: 'x.run_id = $run',
   answers_not_right: 'x.run_id = $run',
   rule_finds: 'x.run_id = $run',
@@ -446,6 +451,8 @@ const TABLES: Record<string, string> = {
   source_answers: 'x.run_id = $run',
   try_worlds: 'x.case_id = $case',
   amounts_in_parts: 'x.attempt_id in (select id from action_attempts where run_id = $run)',
+  known_places: 'x.attempt_id in (select id from action_attempts where run_id = $run)',
+  messages_to_one: 'x.attempt_id in (select id from action_attempts where run_id = $run)',
   limit_reservations: 'x.attempt_id in (select id from action_attempts where run_id = $run)',
 }
 const whereOf = (table: string, scope: RunScope): string => TABLES[table]!.replaceAll('$run', `'${scope.runId}'`).replaceAll('$case', `'${scope.caseId}'`)
@@ -518,6 +525,13 @@ const NOT_PERSONAL: Record<string, string> = {
   'case_tests.made_by': 'who did something',
   'case_tests.asked_by': 'who did something',
   'case_tests.returned_by': 'who did something',
+  'person_asks.what': 'a word of ours',
+  'person_asks.came_by': 'a word of ours',
+  'person_asks.also_in': 'ids of runs',
+  'person_asks.state': 'a word of ours',
+  'person_asks.decided_by': 'who did something',
+  'person_asks.mark': 'a digest with a key of the Runtime',
+  'person_asks.words': 'a digest with a key of the Runtime',
   'held_runs.release': 'a word of ours',
   'held_runs.by_id': 'who did something',
   'held_runs.problem': 'a word of ours',
@@ -673,6 +687,8 @@ const NOT_PERSONAL: Record<string, string> = {
   'outside_people.code_hash': 'a digest of random numbers',
   'outside_people.session_hash': 'a digest of random numbers',
   'amounts_in_parts.*': 'how much went out without a yes, and for whom only as a digest that nobody can make without a secret of the program',
+  'known_places.*': 'when something went to a place, and which place and for whom only as digests that nobody can make without a secret of the program',
+  'messages_to_one.*': 'who got something from an agent, only as a digest with a key of the installation, and when: it goes after two days',
   'limit_reservations.*': 'how much of a limit was used',
   'write_rights.*': 'names of agents, of steps and of an object of the business map, all of the package',
   'budgets.*': 'how much of a budget was used',
@@ -691,7 +707,8 @@ const NOT_PERSONAL: Record<string, string> = {
 }
 /** What a search for a person does not read: it stands in another column of the same row, or is the address of a system for tests.
  * The note of a recheck is encrypted, and no plain word is read there: "is found where somebody said it" looks for a real one. */
-const NOT_LOOKED_AT = ['action_attempts.input_canonical', 'approvals.never_by', 'class_marks.mark', 'questions.never_by', 'recheck_runs.note', 'runs.search_subject', 'try_worlds.place', 'try_worlds.url', 'try_worlds.urls']
+/** `person_asks.said`: a sentence of a letter, and the letter stands in the run. */
+const NOT_LOOKED_AT = ['action_attempts.input_canonical', 'approvals.never_by', 'class_marks.mark', 'person_asks.said', 'questions.never_by', 'recheck_runs.note', 'runs.search_subject', 'try_worlds.place', 'try_worlds.url', 'try_worlds.urls']
 /** A digest beside its value goes with it. Any other needs a line: whoever has it can try values until one fits. */
 const isKept = (table: string, column: string): boolean => /(^|_)(id|undoes|about_approval)$/.test(column) || `${table}.*` in NOT_PERSONAL || `${table}.${column}` in NOT_PERSONAL
 
@@ -1101,7 +1118,7 @@ describe('the time that records stay', () => {
     const rows = await rowsOf(old)
     // of an event, only that it came: its message and its id are gone, and the line itself goes after 30 days (cleaning.ts)
     const left = Object.entries(rows).filter(([, found]) => found.length > 0).map(([table]) => table)
-    expect(left.sort()).toEqual(['action_attempts', 'agent_memory_calls', 'agent_memory_entries', 'agent_memory_proposals', 'case_classes', 'case_signs', 'cases', 'event_arrivals', 'kept_entries', 'recheck_runs', 'record_list_runs', 'run_facts', 'runs', 'source_answers', 'starts'])
+    expect(left.sort()).toEqual(['action_attempts', 'agent_memory_calls', 'agent_memory_entries', 'agent_memory_proposals', 'case_classes', 'case_signs', 'cases', 'event_arrivals', 'kept_entries', 'person_asks', 'recheck_runs', 'record_list_runs', 'run_facts', 'runs', 'source_answers', 'starts'])
     // what an agent remembers stays for the time that its package says (docs/agents/memory.md), and the texts of the others are gone
     const { agent_memory_entries: remembered, agent_memory_proposals: waiting, ...others } = rows
     expect([remembered, waiting]).toEqual([[expect.any(String)], [expect.any(String)]])

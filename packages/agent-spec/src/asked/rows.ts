@@ -3,8 +3,9 @@
  * of a package, so that one program writes both for every database. A column stands in them as `t0.region`.
  */
 import { startOf } from '../cut/index.ts'
+import { changedBy, rateOfMath, type RateType, sayWrongRate } from '../expr/rates.ts'
 import type { CompareOp, Expr, Spot } from '../expr/tree.ts'
-import { allOf, isOpenUnit, looksLikeRate, openUnit, rightsOf, taxOfField, type TaxOf, unitOfField, type UnitOf, type UnitSide, unitWith } from '../meanings/index.ts'
+import { allOf, isOpenUnit, looksLikeRate, openUnit, rateOf, rightsOf, taxOfField, type TaxOf, unitOfField, type UnitOf, type UnitSide, unitWith } from '../meanings/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import { sameWord } from '../schema/questions.ts'
 import type { Askable, AskableAcross, AskableNumber, AskableTable } from './askable.ts'
@@ -21,7 +22,7 @@ export interface Money {
   currency: string | null
   holder: string | null
 }
-export type RowType = { is: 'text' } | { is: 'day' } | { is: 'flag' } | { is: 'number'; isWhole: boolean; money: Money | null; tax: TaxOf | null; measure: UnitOf | null }
+export type RowType = { is: 'text' } | { is: 'day' } | { is: 'flag' } | { is: 'number'; isWhole: boolean; money: Money | null; tax: TaxOf | null; measure: UnitOf | null; /** It is the exchange rate of its row, or something times it. */ rate?: RateType }
 export interface RowValue {
   type: RowType
   expr: Expr
@@ -102,7 +103,8 @@ export const typeOf = (field: ObjectField, used: UsedTable, scope: HasHolders): 
   if (field.format === 'date' || field.format === 'date-time') return { is: 'day' }
   if (field.format !== 'decimal') return { is: 'text' }
   const money = field.currency !== undefined ? { currency: field.currency, holder: null } : field.currency_field !== undefined ? { currency: null, holder: holderOf(field.currency_field, used, scope) } : null
-  return { is: 'number', isWhole: false, money, tax: taxOfField(field, used.as, called), measure }
+  const rate = rateOf(field, used.table.fields, (name) => `${used.as}.${name}`)
+  return { is: 'number', isWhole: false, money, tax: taxOfField(field, used.as, called), measure, ...(rate !== null && { rate }) }
 }
 
 export interface PeriodUsed extends Days {
@@ -477,15 +479,27 @@ export class Rows {
     const [a, b] = [left.type.money, right.type.money]
     if (op === '*' && a && b) this.fail('wrong_type', 'Two amounts of money are never multiplied.', expr)
     if (op === '/' && b && !a) this.fail('wrong_type', 'A number is never divided by an amount of money.', expr)
-    const money = op === '/' ? (a && b ? (this.sameMoney(a, b, expr), null) : a) : op === '*' ? (a ?? b) : this.sameMoney(a, b, expr)
-    return { type: { is: 'number', isWhole: op !== '/' && left.type.isWhole && right.type.isWhole, money, tax: this.scope.tax(op, left.type.tax, right.type.tax, expr, looksLikeRate(left.type.tax === null ? expr.left : under)), measure: this.scope.unit(op, this.inUnits(left), this.inUnits(right), expr, true) }, expr: this.scope.inFull({ kind: 'math', op, left: left.expr, right: right.expr, from, to }), column: null }
+    const made = op === '/' ? (a && b ? (this.sameMoney(a, b, expr), null) : a) : op === '*' ? (a ?? b) : this.sameMoney(a, b, expr)
+    const [money, rate] = this.changed(op, made, [left, right], [expr.left, under], expr)
+    return { type: { is: 'number', isWhole: op !== '/' && left.type.isWhole && right.type.isWhole, money, ...(rate !== null && { rate }), tax: this.scope.tax(op, left.type.tax, right.type.tax, expr, looksLikeRate(left.type.tax === null ? expr.left : under)), measure: this.scope.unit(op, this.inUnits(left), this.inUnits(right), expr, true) }, expr: this.scope.inFull({ kind: 'math', op, left: left.expr, right: right.expr, from, to }), column: null }
+  }
+  /** With the exchange rate of its row an amount is one in the other currency, and only one way round. */
+  private changed(op: '+' | '-' | '*' | '/', money: Money | null, sides: readonly RowValue[], written: readonly AskedExpr[], spot: Spot): [Money | null, RateType | null] {
+    const rates = sides.map(({ type }) => (type.is === 'number' ? (type.rate ?? null) : null))
+    if (money === null) return [null, rateOfMath(op, rates[0]!, rates[1]!)]
+    const at = rates.findIndex((rate) => rate !== null)
+    if (at < 0 || (op !== '*' && op !== '/')) return [money, null]
+    const of = { ...money, currency: money.currency ?? (money.holder === null ? null : (this.fixed.get(money.holder) ?? null)) }
+    const made = changedBy(op, of, rates[at]!)
+    if ('to' in made) return [made.to, null]
+    return this.fail('wrong_currency', sayWrongRate(made.isWrong, { amount: asWritten(written[1 - at]!), by: asWritten(written[at]!), rate: rates[at]!, of }), spot)
   }
   private isZero(expr: AskedExpr): boolean {
     return expr.kind === 'number' && Number(expr.value) === 0
   }
   /** A day of each row or a fixed one, or null when it is something else. */
-  private dayValue(expr: AskedExpr): Expr | null {
-    const fixed = dayIn(expr, this.today(), false)
+  private dayValue(expr: AskedExpr, /** A text can only be a day here. */ isWanted = false): Expr | null {
+    const fixed = dayIn(expr, this.today(), isWanted)
     if (fixed !== null) return day(fixed, expr)
     if (expr.kind !== 'name' && !(expr.kind === 'call' && expr.name === 'date')) return null
     if (expr.kind === 'call') return refTo(this.dayColumn(expr), expr)
@@ -528,7 +542,7 @@ export class Rows {
       if (args.length < 2 || args.length > 3 || unit !== 'day') return this.fail('wrong_arguments', 'Write days_between(first_day, last_day), and for columns with a time hours_between(first_time, last_time) or minutes_between(first_time, last_time).', expr)
       const two = args.length === 3 ? (unitIn(args[0]) !== null ? args.slice(1) : args.slice(0, 2)) : args
       this.notItself(two[0]!, two[1]!, expr)
-      const days = two.map((arg) => this.dayValue(arg) ?? this.fail('wrong_type', 'A column with a day, or a day, has to stand here.', arg))
+      const days = two.map((arg) => this.dayValue(arg, true) ?? this.fail('wrong_type', 'A column with a day, or a day, has to stand here.', arg))
       // datediff(last, first) of MySQL, and date_diff(last, first, day) of BigQuery
       const isTurned = (name === 'datediff' && args.length === 2) || (name === 'date_diff' && unitIn(args[0]) === null)
       return whole(call('days_between', isTurned ? [days[1]!, days[0]!] : days, expr))
@@ -543,6 +557,16 @@ export class Rows {
   }
 }
 
+/** For a sentence that gives a part of a query back. */
+function asWritten(expr: AskedExpr): string {
+  switch (expr.kind) {
+    case 'name': return expr.table === null ? expr.name : `${expr.table}.${expr.name}`
+    case 'number': return expr.value
+    case 'minus': return `-${asWritten(expr.of)}`
+    case 'math': return `${asWritten(expr.left)} ${expr.op} ${asWritten(expr.right)}`
+    default: return 'this'
+  }
+}
 const nameIn = (path: string): string => path.slice(path.indexOf('.') + 1)
 
 /** The columns that have one and the same value in every row for which this holds, of whatever type. */

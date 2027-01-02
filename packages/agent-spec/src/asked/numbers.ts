@@ -268,6 +268,7 @@ class Numbers {
     const having = asksHaving === null ? null : this.attempt(() => this.having(asksHaving))
     const order = orderBy.map((one) => this.attempt(() => ({ by: this.orderBy(one.expr, columns), isDescending: one.isDescending })))
     const across = where === null || this.problems.length > 0 ? null : this.attempt(() => this.across(where))
+    this.attempt(() => this.scope.allInFull())
     // with a number that was refused nobody knows which tables are there for it
     if (this.problems.length === 0) this.attempt(() => this.tablesThatSayNothing(where?.only ?? null))
     if (this.problems.length > 0 || !across || !where) return { ok: false, problems: this.problems }

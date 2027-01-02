@@ -4,10 +4,9 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { add, closed, connect, drain, server } from '../../../trackers/__tests__/trackers-world.ts'
-import { started, writerTokens } from '../../../trackers/send/__tests__/send-world.ts'
-import { ALL, hookByHand, set } from '../../../trackers/sync/__tests__/sync-world.ts'
-import { A, app, automationEvents, change, close, fresh, item, jiraMention, later, open, ours, P, project, report, repository, results, runs, settle, shop, T, w, type Shop } from './world.ts'
+import { server } from '../../../trackers/__tests__/trackers-world.ts'
+import { ALL, set } from '../../../trackers/sync/__tests__/sync-world.ts'
+import { A, app, automationEvents, close, fresh, item, jiraMention, later, open, ours, P, project, report, results, runs, secondConnection, settle, shop, T, w } from './world.ts'
 
 setDefaultTimeout(110_000)
 beforeAll(async () => {
@@ -15,21 +14,6 @@ beforeAll(async () => {
   await fresh()
 }, 120_000)
 afterAll(close)
-
-/** Another connection of the same organisation follows the same project, in another project of Specs, with a webhook and an agent of its own. */
-async function secondConnection(s: Shop): Promise<string> {
-  const other = closed
-  const twin = await add(await connect('cloud'), s.p.id, other)
-  await drain(twin.id)
-  await set(twin.id, { on: true })
-  await drain(twin.id)
-  await started(twin.id, { credential: { token: writerTokens.cloud } })
-  s.jira.webhook({ ...(await hookByHand(twin.id)), project: 'SHOP' })
-  await repository(T.repos.app.id, other)
-  const turned = await change(twin.id, { assigned: true, mentioned: true })
-  if (turned.status !== 200) throw new Error(`the second one answered ${turned.status} ${turned.text}`)
-  return twin.id
-}
 
 describe('never in a circle', () => {
   test('100 runs with every trigger on and two connections that see the same project: one thread for each ticket, at most four comments for each', async () => {

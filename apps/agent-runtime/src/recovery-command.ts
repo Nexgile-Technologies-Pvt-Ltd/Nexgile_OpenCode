@@ -9,8 +9,8 @@ import { parseArgs } from 'node:util'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import { useKeyOfPrograms } from '@nexgile/agent-runtime/keys'
 import { createRecordVerifier, signersOf } from '@nexgile/agent-runtime/record'
-import { type AreaRecovery, askDatabaseBefore, type AskedBefore, checkRestored, Installation, isSameAddress, isWhole, openArea, recoveryOf, type RestoredArea, setApart, worksHere } from '@nexgile/agent-runtime/recovery'
-import { listAreas, openStore, readInstallation, type RecoveryReason, type Store, type TakenApart } from '@nexgile/agent-runtime/store'
+import { type AreaRecovery, ChangesSince, askDatabaseBefore, type AskedBefore, checkRestored, Installation, isSameAddress, isWhole, openArea, recoveryOf, type RestoredArea, setApart, shownSince, worksHere } from '@nexgile/agent-runtime/recovery'
+import { countChangesSince, listAreas, openStore, readInstallation, type RecoveryReason, type Store, type TakenApart } from '@nexgile/agent-runtime/store'
 import { leaveStudio } from '@nexgile/agent-runtime/studio-link'
 import { csvRow } from '@nexgile/agent-runtime/usage'
 import { type HandOverCommand, handOverCommand } from './hand-over-command.ts'
@@ -104,7 +104,11 @@ export async function recoveryCommand(command: RecoveryCommand, settings: Settin
       case 'since':
         return await since(store, settings, command, output, env)
       case 'status':
-        for (const area of named === undefined ? areas : [named]) output.out(`${area}: ${describe(await recoveryOf({ store, installation }, area))}`)
+        for (const area of named === undefined ? areas : [named]) {
+          const recovery = await recoveryOf({ store, installation }, area)
+          output.out(`${area}: ${describe(recovery)}`)
+          if (recovery.last) await sayChanges(store, area, recovery.last, output)
+        }
         return 0
       case 'restored': {
         const { areas: waiting } = await installation.restoredByHand(command.backTo)
@@ -113,6 +117,7 @@ export async function recoveryCommand(command: RecoveryCommand, settings: Settin
         return 0
       }
       case 'open':
+        await changesSince(store, settings).read()
         return await open(store, installation, command, output)
       case 'moved':
         return await moved(store, settings, output)
@@ -125,6 +130,8 @@ export async function recoveryCommand(command: RecoveryCommand, settings: Settin
     await store.close()
   }
 }
+
+const changesSince = (store: Store, { encryptionKeys: keys }: Settings): ChangesSince => new ChangesSince({ store, keys, clock: systemClock, marksOf: () => Promise.resolve(null) })
 
 /** The same Runtime at another address. Nobody has to stop it for this: it is for the next start. */
 async function moved(store: Store, settings: Settings, { out, err }: Output): Promise<number> {
@@ -249,6 +256,17 @@ function describe({ last, waiting, otherRuns }: AreaRecovery): string {
   return `no action leaves: ${since}. ${waits}${other}`
 }
 
+/** What people had changed since the backup: a program of the Runtime takes away again what they had taken away, and this names the rest. */
+async function sayChanges(store: Store, area: string, recovery: { id: string; beganAt: Date }, { out }: Output): Promise<void> {
+  const { counts, unreadable, isRead, look } = await store.inArea(area, async (tx) => ({ ...(await countChangesSince(tx, recovery)), look: await shownSince(tx, recovery.id, { states: ['look'], limit: 200 }) }), 'recovery.changes')
+  if (!isRead) return out('  What people changed since the backup is not read yet: a program of this Runtime does it when it starts.')
+  if (unreadable > 0) out(`  ${unreadable} of the notes of what people changed since the backup cannot be opened, because their encryption key is not in the settings. Look at everything in docs/agents/restore.md by hand.`)
+  if (counts.to_do + counts.done > 0) out(`  Of what people had taken away since the backup, ${counts.done} ${counts.done === 1 ? 'is' : 'are'} taken away again${counts.to_do > 0 ? `, and ${counts.to_do} ${counts.to_do === 1 ? 'is' : 'are'} not yet` : ''}.`)
+  if (counts.look > 0) out(`  Look at ${counts.look === 1 ? 'this' : 'these'}, which people changed since the backup:`)
+  for (const { at, kind, about, more } of look) out(`    ${at.toISOString()} ${[kind.replaceAll('_', ' '), about, more].filter((one) => one !== null).join(' ')}`)
+  if (counts.look > look.length) out(`    and ${counts.look - look.length} more, in the Console`)
+}
+
 async function open(store: Store, installation: Installation, { area, reason, by }: Extract<RecoveryCommand, { what: 'open' }>, output: Output): Promise<number> {
   const { kind } = await openArea({ store, installation, clock: systemClock }, area, { by: { kind: 'server', name: by }, reason })
   switch (kind) {
@@ -260,6 +278,9 @@ async function open(store: Store, installation: Installation, { area, reason, by
       return 1
     case 'other_runs':
       output.err('The Runtime from which this database was copied still works. Stop it first: two of them would do the same actions.')
+      return 1
+    case 'not_done_yet':
+      output.err('People had taken things away since the backup, and this Runtime has not taken them away again yet. Start it, and try again after half a minute.')
       return 1
     case 'not_known_yet':
       output.err('It is not known yet whether the Runtime from which this database was copied still works. Start this Runtime, and try again after half a minute.')

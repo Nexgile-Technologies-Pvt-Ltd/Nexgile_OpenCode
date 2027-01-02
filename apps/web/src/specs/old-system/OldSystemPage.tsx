@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { Archive, Bot, Coins, Download, Pencil, Plus, Replace, Trash2 } from 'lucide-react'
 import { createIdempotencyKey, type OldSystem, type OldSystemNext, type OldSystemReason, type OldSystemStepName, type OldSystemStepOf, type OldSystemView, type SpecProjectDetail } from '@nexgile/platform-client'
 import { isMac } from '@/lib/platform'
+import { useWhoCan } from '../components/only-read'
 import { unlessGone } from '../specs-errors'
 import { formatList, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
@@ -148,8 +149,9 @@ function WriteStep({ org, project, client, systemId, numbers, seq, starting, acc
 /** The first visit: what the page is for, and one button. `takesUploads`: the code of an old system that is in no Git repository comes as files. */
 export function FirstSystem({ view, project, orgSlug, takesUploads = false, onAdd }: { view: Pick<OldSystemView, 'free' | 'allowed'>; project: SpecProjectDetail; orgSlug: string; takesUploads?: boolean; onAdd(): void }) {
   const { t } = useTranslation()
+  const who = useWhoCan()
   const words = { icon: Archive, heading: t('specs.oldSystem.first.title'), sentence: t('specs.oldSystem.first.text') }
-  if (!view.allowed.includes('create')) return <EmptyWays {...words}><p className="text-center text-label-sm text-foreground/70" data-old-first="reader">{t('specs.oldSystem.first.reader')}</p></EmptyWays>
+  if (!view.allowed.includes('create')) return <EmptyWays {...words}><p className="text-center text-label-sm text-foreground/70" data-old-first="reader">{who('specs.oldSystem.first.reader')}</p></EmptyWays>
   if (view.free.length > 0) return <EmptyWays {...words} main={{ label: t('specs.oldSystem.first.button'), onPress: onAdd }} />
   if (projectAllows(project, 'repositories.manage') || projectAllows(project, 'project.manage')) {
     const href = codeForOldSystemPath(orgSlug, project.key)
@@ -159,7 +161,7 @@ export function FirstSystem({ view, project, orgSlug, takesUploads = false, onAd
     }
     return <EmptyWays {...words} main={{ label: t('specs.oldSystem.first.connect'), href }} {...(takesUploads && { others: [{ label: t('specs.oldSystem.first.upload'), onPress: upload }] })} />
   }
-  return <EmptyWays {...words}><p className="text-center text-label-sm text-foreground/70" data-old-first="no-repository">{t('specs.oldSystem.first.noRepository')}</p></EmptyWays>
+  return <EmptyWays {...words}><p className="text-center text-label-sm text-foreground/70" data-old-first="no-repository">{who('specs.oldSystem.first.noRepository')}</p></EmptyWays>
 }
 
 function OldSystemHome({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {

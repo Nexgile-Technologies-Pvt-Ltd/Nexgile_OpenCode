@@ -1,4 +1,5 @@
 /** The types of an expression. They come from the schemas of the package, before anything runs. */
+import type { RateType } from './rates.ts'
 
 interface Openable {
   /** A step `protect` has opened it, so a sign stands in its place in the run (`hidden.ts`). `readable`: agents get the true value. */
@@ -14,7 +15,7 @@ export type ExprType =
   | (Openable & { kind: 'text'; oneOf?: readonly string[]; most?: number; isFile?: true; readable?: readonly string[] })
   | (Openable & { kind: 'whole' })
   /** An exact number with digits after the point. In JSON it is a text such as `"12.50"`, never a number. */
-  | (Openable & { kind: 'decimal' })
+  | (Openable & { kind: 'decimal'; /** It is the exchange rate of its row, or something times it. */ rate?: RateType })
   /**
    * The same with a currency. `currency: null` when only the run knows it: then `currencyField` is the field beside it that says it. `lost`: a
    * step handed the amount on without its currency, which is this reference there.

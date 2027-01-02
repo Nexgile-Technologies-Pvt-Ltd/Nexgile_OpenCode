@@ -71,12 +71,17 @@ export function joinPackages(base: TextFiles, theirs: TextFiles, mine: TextFiles
 
 /** Two people who answer the same question at the same moment said two things, and neither has to choose. */
 const OF_NOTES: Together = { answers: 'grows', closed: 'once' }
+/**
+ * Both took a later text of the company map into their copy (CMP-5), and each says since when its own one counts. The words of the two are joined like all others, and what comes of it is a copy
+ * of the newer one: between two times of day nobody can choose.
+ */
+const OF_ENTRIES: Together = { company_map: 'later' }
 
 /** Two changes of one file, by its kind. A file of a kind that this package does not know is one piece. With `prefer`, only a file that cannot be read has places. */
 export function joinTexts(file: string, base: string, theirs: string, mine: string, prefer?: Prefer): JoinedText {
   // the bytes of a picture or a Word file have no lines that can be put together
   if ([base, theirs, mine].some(isNoText)) return wholeFile(base, theirs, mine, prefer)
-  if (/\.ya?ml$/i.test(file)) return joinYaml(base, theirs, mine, prefer, isNotePath(file) ? OF_NOTES : undefined)
+  if (/\.ya?ml$/i.test(file)) return joinYaml(base, theirs, mine, prefer, isNotePath(file) ? OF_NOTES : file.startsWith('ontology/') ? OF_ENTRIES : undefined)
   if (/\.cedar$/i.test(file)) return joinPieces(statements, statementName, base, theirs, mine, prefer)
   if (/\.md$/i.test(file)) return joinMarkdown(base, theirs, mine, prefer)
   // Line by line, as every tool for code does it. A second person reads the script before a release

@@ -34,6 +34,11 @@ const DIGITS = "\\d{1,3}(?:[.,'’\\u00a0\\u202f ]\\d{3})+(?!\\d)(?:[.,]\\d{1,4}
 const VALUE = new RegExp(`(?<![\\p{L}\\p{N}]|[\\p{N}][.,:/-]|[#_/])(?:(${ANY_CURRENCY})\\s?)?(${DIGITS})(?!\\d|[.,:/-]\\d|(?!\\s?x[\\s\\d])(?!(?:${ANY_CURRENCY})(?!\\p{L}))\\p{L})(?:\\s?(%|percent(?!\\p{L})|prozent(?!\\p{L})|pour ?cent(?!\\p{L}))|\\s?(${ANY_CURRENCY})(?!\\p{L}))?`, 'giu')
 
 function readingsOf(digits: string): Value['readings'] {
+  // "Chair 2 336,39" can be 336.39 for a chair with the number 2
+  const behind = /^\d{1,3} (\d{3}\D.*)$/u.exec(digits)?.[1]
+  return behind === undefined ? oneReadingOf(digits) : [...oneReadingOf(digits), ...oneReadingOf(behind)]
+}
+function oneReadingOf(digits: string): Value['readings'] {
   const short = digits.replace(/['’\u00a0\u202f ]/gu, '')
   const signs = short.replace(/\d/gu, '')
   const last = signs.at(-1)
@@ -246,6 +251,8 @@ const OF_ANOTHER_PRICE = /(?<!\p{L})(?:free|gratis|kostenlos|gratuit\p{L}*|offer
 /** "Mon 8.00 - 17.00": from when to when, and no amount. */
 const HOURS = /(?<![\d.,])(?:[01]?\d|2[0-4])[.:][0-5]\d\s?(?:[-–—]|to|bis|until|till)\s?(?:[01]?\d|2[0-4])[.:][0-5]\d(?![\d.,])/iu
 const MOST_LINES = 60
+/** A line with more numbers is a sentence, or a row of figures. */
+const MOST_IN_A_LINE = 16
 const MOST_WAYS = 4_096
 
 interface Line extends Stretch {
@@ -318,7 +325,7 @@ function totalsIn(text: string, values: readonly Value[]): WorkedOut[] {
     const end = start + written.length
     const own: Value[] = []
     while (values[next] !== undefined && values[next]!.start < end) own.push(values[next++]!)
-    const amounts = HOURS.test(written) ? [] : own.filter(isAmount)
+    const amounts = own.length > MOST_IN_A_LINE || HOURS.test(written) ? [] : own.filter(isAmount)
     const last = amounts.at(-1)
     const label = last === undefined ? null : TOTAL.exec(written)?.[0]
     const isTotal = label != null && (text.slice(start + label.length, last!.start).match(/\p{L}+/gu) ?? []).every((word) => OF_ALL.test(word))
@@ -389,6 +396,9 @@ function weekdaysIn(text: string, today: string | undefined): WorkedOut[] {
   })
 }
 
+/** So far from it a word about a mistake speaks of it. */
+const NEAR = 150
+
 /** In their order. `today`: the day on which it is written, for a day that says no year. */
 export function wronglyWorkedOut(text: string, today?: string): WorkedOut[] {
   if (!/\d/u.test(text)) return []
@@ -396,7 +406,7 @@ export function wronglyWorkedOut(text: string, today?: string): WorkedOut[] {
   const values = valuesIn(read)
   const sums = values.length > 1 ? [...sumsIn(read, values), ...totalsIn(read, values)] : []
   // "the invoice says 3 × 49.90 = 139.70, and that is wrong"
-  const isMeant = ({ start, end }: WorkedOut): boolean => OF_A_MISTAKE.test(read.slice(read.lastIndexOf('\n', start) + 1, (read.indexOf('\n', end) + read.length + 1) % (read.length + 1)))
+  const isMeant = ({ start, end }: WorkedOut): boolean => OF_A_MISTAKE.test(`${read.slice(Math.max(0, start - NEAR), start).split('\n').at(-1)}${read.slice(start, end)}${read.slice(end, end + NEAR).split('\n')[0]}`)
   return [...sums, ...weekdaysIn(read, today)].filter((one) => !isMeant(one)).sort((a, b) => a.start - b.start)
 }
 

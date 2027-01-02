@@ -11,6 +11,7 @@ import { isUsableGitBashPath, validateGitBashPath } from '@nexgile/server-core/s
 import { validateFilePath, getWorkspaceAllowedDirs } from '@nexgile/server-core/handlers'
 import type { RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
+import { brokenFilesFor } from '../../services/broken-files'
 import { runGit } from '../../services/git'
 import {
   requestClientOpenExternal,
@@ -24,6 +25,7 @@ export const CORE_HANDLED_CHANNELS = [
   RPC_CHANNELS.system.VERSIONS,
   RPC_CHANNELS.system.HOME_DIR,
   RPC_CHANNELS.system.IS_DEBUG_MODE,
+  RPC_CHANNELS.system.GET_BROKEN_FILES,
   RPC_CHANNELS.debug.LOG,
   RPC_CHANNELS.shell.OPEN_URL,
   RPC_CHANNELS.shell.OPEN_FILE,
@@ -84,6 +86,8 @@ export function registerSystemCoreHandlers(server: RpcServer, deps: HandlerDeps)
   server.handle(RPC_CHANNELS.system.IS_DEBUG_MODE, async () => {
     return !deps.platform.isPackaged
   })
+
+  server.handle(RPC_CHANNELS.system.GET_BROKEN_FILES, async (ctx) => brokenFilesFor(ctx.workspaceId))
 
   // Release notes
   server.handle(RPC_CHANNELS.releaseNotes.GET, async () => {

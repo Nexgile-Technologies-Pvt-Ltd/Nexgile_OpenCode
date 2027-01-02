@@ -763,6 +763,7 @@ export async function meOrganisations(store: OrgStore, ctx: RequestContext) {
       ...(m.studioApprover ? { studioApprover: true as const } : {}),
       ...(m.auditor ? { auditor: true as const } : {}),
       ...(m.rights ? { rights: m.rights } : {}),
+      ...(m.formerSlugs ? { formerSlugs: m.formerSlugs } : {}),
     })),
     currentOrgId,
     /** EVR-5: for `myLanguages`; no part of the answer. */

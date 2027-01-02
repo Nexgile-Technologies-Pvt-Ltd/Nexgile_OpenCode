@@ -16,6 +16,7 @@ import { farDaysOfDocumentsTests } from './far-days-documents.ts'
 import { meaningsOfDocuments } from './meanings-documents.ts'
 import { noNumbersOfDocumentsTests } from './no-number-documents.ts'
 import { keptInDocuments } from './kept-in-documents.ts'
+import { rateDocuments } from './rate-documents.ts'
 import { writtenDaysOfDocuments } from './written-days-documents.ts'
 
 const TODAY = '2027-03-31'
@@ -223,3 +224,4 @@ noNumbersOfDocumentsTests(process.env.TEST_MONGODB_IMAGE ?? 'mongodb', place)
 meaningsOfDocuments()
 writtenDaysOfDocuments(async () => { const { admin, stop } = await startMongo(); return { client: admin, stop } })
 keptInDocuments(async () => { const { admin, stop } = await startMongo(); return { client: admin, stop } })
+rateDocuments(async () => { const { admin, stop } = await startMongo(); return { client: admin, stop } })

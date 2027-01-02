@@ -7,6 +7,7 @@ import { checkAcross, checkNumber, fieldOfThing, Reach, type MapForNumbers } fro
 import { leadingPart, type BusinessObject, type MapThing, type ObjectField, type PackageNumber } from '@nexgile/agent-spec/schema'
 import { functionsIn } from '../from-models/formula.ts'
 import { inFullOf, movesOfField, type MovesOf } from '../from-models/kept.ts'
+import { rateOfField, withRateOfRow, type RateOfColumn } from '../from-models/rate-of-row.ts'
 import { changed, column, columnName, columnsOf, write, type ColumnName } from '../from-models/tree.ts'
 import { Untold, type Why } from '../from-models/why.ts'
 import { fieldForColumn } from '../from-sql/objects.ts'
@@ -38,6 +39,8 @@ export interface InMap {
   instead: { from: string; to: string } | null
   /** The one of `ownThing` over which it goes. */
   thing?: MapThing
+  /** Each amount is taken with the rate of its row, and the map knows the currency in which all of them are then. */
+  isRated?: true
 }
 export type Told = InMap | { ok: false; why: Why }
 
@@ -77,7 +80,7 @@ function said(given: FoundNumber, { map, objectOf, into, ownThing }: MapAt): InM
   }
 
   // the company adds this column up already. An average only has to see each value: that of a price says nothing of a sum
-  for (const one of functionsIn(found.formula)) if (one.name === 'sum') for (const name of columnsOf(one.args[0]!)) if (isNumber(fieldAt(name))) change(name, may('add_up'))
+  for (const one of functionsIn(found.formula)) if (one.name === 'sum') for (const name of columnsOf(one.args[0]!)) if (isNumber(fieldAt(name)) && !isRate(fieldAt(name))) change(name, may('add_up'))
   for (const name of columnsOf(found.formula, found.where)) change(name, may('show'))
   if (found.day) change(found.day.column, may('group'))
   if (found.rates) {
@@ -98,7 +101,10 @@ function said(given: FoundNumber, { map, objectOf, into, ownThing }: MapAt): InM
 
   // the query works with what the source keeps, such as cents, and the map has the amounts in full
   const moves: MovesOf = ([table, field]) => { const { object, name } = fieldAt({ table: table!, field: field! }); return movesOfField(object.fields[name]) }
-  const [formula, where] = [inFullOf(found.formula, moves), found.where && inFullOf(found.where, moves)]
+  // and it says itself what an invoice in the currency of the company is worth, which the map knows of its rates
+  const rateOf: RateOfColumn = (name) => { const { object, name: field } = fieldAt(name); return rateOfField(object.fields[field], object.fields, (one) => ({ table: name.table, field: (object.fields[one] as { column?: string }).column ?? one })) }
+  const [formula, where] = [withRateOfRow(inFullOf(found.formula, moves), rateOf), found.where && inFullOf(found.where, moves)]
+  const rated = columnsOf(formula).some((name) => rateOf(name) !== null) ? { isRated: true as const } : {}
   const isOne = new Set(found.tables.map((table) => objectAt(table).id)).size === 1 && !found.rates
   const unit = unitOf({ ...found, formula }, (name) => fieldAt(name), into)
   const rest = { ...(unit === null ? {} : { unit }) }
@@ -106,8 +112,9 @@ function said(given: FoundNumber, { map, objectOf, into, ownThing }: MapAt): InM
     const object = objectAt(found.tables[0]!)
     const nameOf = (name: ColumnName) => fieldAt(name).name
     const number: SaidNumber = { object: object.id, formula: write(formula, nameOf), ...(where ? { where: write(where, nameOf) } : {}), ...rest, ...(found.day ? { day: nameOf(found.day.column) } : {}) }
-    wrongIn(checkNumber(number, objectAt(found.tables[0]!)).problems)
-    return { ok: true, said: number, objects: [...objects.values()], instead }
+    const { problems, currency } = checkNumber(number, objectAt(found.tables[0]!))
+    wrongIn(problems)
+    return { ok: true, said: unit === null && currency !== null ? { ...number, unit: currency } : number, objects: [...objects.values()], instead, ...(currency !== null && rated) }
   }
   // the thing of the table whose day counts comes first
   const withChanges: MapForNumbers = { ...map, objects: { ...map.objects, ...Object.fromEntries(objects) } }
@@ -115,7 +122,7 @@ function said(given: FoundNumber, { map, objectOf, into, ownThing }: MapAt): InM
   const things = Object.values(map.things).flatMap((thing) => { const at = ids.findIndex((id) => thing.in[leadingPart(thing)]!.object === id); return at < 0 ? [] : [{ thing, at }] }).toSorted((left, right) => left.at - right.at).map(({ thing }) => thing)
   const main = countedIn(found.formula)
   let problem: string | null = null
-  const over = (thing: MapThing, now: MapForNumbers, reach: Reach): SaidNumber | null => {
+  const over = (thing: MapThing, now: MapForNumbers, reach: Reach): Pick<InMap, 'said' | 'isRated'> | null => {
     // count() over a thing counts the things, and nothing else
     if (main !== null && objectAt(main).id !== thing.in[leadingPart(thing)]!.object) return null
     const nameOf = (name: ColumnName): string => { const { object, name: field } = fieldAt(name); return nameOver(now, thing, object.id, field) }
@@ -127,12 +134,12 @@ function said(given: FoundNumber, { map, objectOf, into, ownThing }: MapAt): InM
       ...(found.day ? { day: nameOf(found.day.column) } : {}),
     }
     const checked = checkAcross(PROBE, { ...now, numbers: { ...map.numbers, [PROBE]: { id: PROBE, title: 'A number', state: 'draft', ...number } as unknown as PackageNumber } }, reach)
-    if (checked.number !== null) return number
+    if (checked.number !== null) return { said: unit === null && checked.number.currency !== null ? { ...number, unit: checked.number.currency } : number, ...(checked.number.currency !== null && rated) }
     problem ??= checked.problems.find(({ severity }) => severity === 'error')?.message ?? null
     return null
   }
   const reach = new Reach(withChanges)
-  for (const thing of things) { const number = over(thing, withChanges, reach); if (number) return { ok: true, said: number, objects: [...objects.values()], instead } }
+  for (const thing of things) { const number = over(thing, withChanges, reach); if (number) return { ok: true, ...number, objects: [...objects.values()], instead } }
   const problemBefore = problem
   // the table whose amounts are added up or whose rows are counted comes first: what stands beside it says more about it. Only the lines of an invoice come after the invoice
   const added = main === null ? [...columnsOf(found.formula).map(({ table }) => table), ...(found.day ? [found.day.column.table] : []), ...found.tables] : [main]
@@ -142,7 +149,7 @@ function said(given: FoundNumber, { map, objectOf, into, ownThing }: MapAt): InM
     if (!thing) continue
     const now = { ...withChanges, things: { ...map.things, [thing.id]: thing } }
     const number = over(thing, now, new Reach(now))
-    if (number) return { ok: true, said: number, objects: [...objects.values()], instead, thing }
+    if (number) return { ok: true, ...number, objects: [...objects.values()], instead, thing }
   }
   if (problemBefore !== null) throw new Untold('does_not_fit', problemBefore)
   throw new Untold('no_thing', found.tables.join(', '))
@@ -150,6 +157,7 @@ function said(given: FoundNumber, { map, objectOf, into, ownThing }: MapAt): InM
 
 const same = (left: ColumnName, right: ColumnName): boolean => left.table === right.table && left.field === right.field
 const isNumber = ({ object, name }: { object: BusinessObject; name: string }): boolean => { const field = object.fields[name]!; return field.type === 'integer' || (field.type === 'string' && field.format === 'decimal') }
+const isRate = ({ object, name }: { object: BusinessObject; name: string }): boolean => { const field = object.fields[name]!; return field.type === 'string' && field.rate !== undefined }
 function wrongIn(problems: readonly { severity: string; message: string }[]): void {
   const wrong = problems.find(({ severity }) => severity === 'error')
   if (wrong) throw new Untold('does_not_fit', wrong.message)

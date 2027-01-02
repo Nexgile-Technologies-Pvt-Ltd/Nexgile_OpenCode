@@ -62,7 +62,7 @@ test('a form that somebody fills in before they are signed in says it too', () =
     expect(problemOf(refused(503, 'unavailable', 'no_changes', 'req-1'))).toMatchObject({ words: { key: 'web.common.noChanges' } })
   }
   expect(problemWords(CONSENT_PROBLEM_KEYS, consentProblem(refused(0, 'network')))).toEqual({ key: 'cloud.common.offline' })
-  expect(problemWords(DEVICE_PROBLEM_KEYS, deviceProblem(refused(500, 'internal', undefined, 'req-1')))).toEqual({ key: 'web.oauth.consent.unexpected', values: { requestId: 'req-1' } })
+  expect(problemWords(DEVICE_PROBLEM_KEYS, deviceProblem(refused(500, 'internal', undefined, 'req-1')))).toEqual({ key: 'web.common.unexpectedWithId', values: { requestId: 'req-1' } })
   expect(problemWords(CONSENT_PROBLEM_KEYS, { kind: 'rateLimited', seconds: 7 })).toEqual({ key: 'web.oauth.consent.rateLimited', values: { seconds: 7 } })
 })
 

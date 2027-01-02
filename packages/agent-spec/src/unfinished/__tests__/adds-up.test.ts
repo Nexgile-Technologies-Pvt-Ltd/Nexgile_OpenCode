@@ -183,6 +183,19 @@ describe('where it looks', () => {
     expect([on('on Tuesday, 3 March', '2026-12-20'), on('on Wednesday, 3 March', '2026-12-20'), on('on Monday, 3 March', '2026-12-20')]).toEqual([0, 0, 1])
   })
 
+  test.each(['en-US', 'en-GB', 'de-DE', 'fr-FR', 'es-ES', 'it-IT', 'nl-NL', 'pt-PT', 'pl-PL', 'sv-SE', 'da-DK', 'nb-NO', 'cs-CZ'])('each day as %s writes it', (language) => {
+    const written = (at: number, later: number): string => {
+      const day = (time: number): string => new Intl.DateTimeFormat(language, { weekday: 'long', timeZone: 'UTC' }).format(time)
+      const parts = new Intl.DateTimeFormat(language, { dateStyle: 'full', timeZone: 'UTC' }).formatToParts(at)
+      return `Ada, ${parts.map(({ type, value }) => (type === 'weekday' ? day(at + later * 86_400_000) : value)).join('')}, 10:00.`
+    }
+    for (let count = 0; count < 500; count += 7 - (count % 3)) {
+      const at = Date.UTC(2026, 8, 1 + count)
+      expect([written(at, 0), workedOutWrongly(written(at, 0), TODAY)]).toEqual([written(at, 0), []])
+      expect([written(at, 1 + (count % 6)), workedOutWrongly(written(at, 1 + (count % 6)), TODAY).length]).toEqual([written(at, 1 + (count % 6)), 1])
+    }
+  })
+
   test('3 April and 4 March: one of both is enough', () => {
     expect([workedOutWrongly('Saturday, 03/04/2027'), workedOutWrongly('Thursday, 03/04/2027')]).toEqual([[], []])
     expect(workedOutWrongly('Monday, 03/04/2027')).toMatchObject([{ kind: 'weekday', is: null }])
@@ -190,7 +203,7 @@ describe('where it looks', () => {
 
   test.each<[name: string, text: string]>([
     ['one sum behind the other', '3 lamps at 4.00 EUR and '.repeat(1_400)], ['numbers', '12 345 67.8 9:30 '.repeat(2_000)], ['a long list', `${'Lamp 2 3 49.90 59.90 EUR 10 %\n'.repeat(1_100)}Total 3.00 EUR`],
-    ['signs', '3 + '.repeat(8_000)], ['spaces', `3${' '.repeat(32_000)}3`], ['the cells of a table', '<td>3</td>'.repeat(3_200)], ['a tag that does not end', `${'<td '.repeat(8_000)}3 3`], ['one word', `3${'a'.repeat(32_000)} 3`],
+    ['mistakes in one line', '3 × 49.90 EUR, that is 139.70 EUR. '.repeat(900)], ['days in one line', 'on Tuesday, 8 January 2027, and '.repeat(1_000)], ['signs', '3 + '.repeat(8_000)], ['spaces', `3${' '.repeat(32_000)}3`], ['the cells of a table', '<td>3</td>'.repeat(3_200)], ['a tag that does not end', `${'<td '.repeat(8_000)}3 3`], ['one word', `3${'a'.repeat(32_000)} 3`],
   ])('a long text takes no time: %s', (_name, text) => {
     const began = performance.now()
     workedOutWrongly(text, TODAY)

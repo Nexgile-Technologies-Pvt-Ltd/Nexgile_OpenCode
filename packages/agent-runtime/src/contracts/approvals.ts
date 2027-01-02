@@ -3,7 +3,7 @@ import type { CheckFinding, FoundInFile } from './content.ts'
 import type { ComputerPicture } from './events.ts'
 import type { SeenBy } from './gateway.ts'
 import type { Decimal, Json, JsonObject, Time } from './json.ts'
-import type { LimitUse, PartsBefore } from './ledger.ts'
+import type { LimitUse, PartsBefore, PlacesBefore } from './ledger.ts'
 import type { Problem, RunScope } from './scope.ts'
 import type { AskReason, ShownBefore } from './tools.ts'
 
@@ -122,14 +122,17 @@ export interface SaidOutside {
 export interface UnfinishedText {
   /**
    * `gap`: "[Customer Name]". `attachment`: the text speaks of one, and nothing goes along. `to_us`: a model says it to whoever works with it.
-   * `nowhere`: a telephone number, an account, an address or a link that stands in nothing that the agent was given. `sum`: "3 × 49.90 EUR, that is 139.70 EUR".
-   * `weekday`: "Tuesday, 8 January 2027", and that is a Friday.
+   * `nowhere`: a telephone number, an account, an address or a link that stands in nothing that the agent was given. `salutation`: "Herr Kim", where
+   * nothing that the agent was given says so, or something there says the other. `sum`: "3 × 49.90 EUR, that is 139.70 EUR". `weekday`: "Tuesday, 8 January
+   * 2027", and that is a Friday.
    */
-  kind: 'gap' | 'attachment' | 'to_us' | 'nowhere' | 'sum' | 'weekday'
+  kind: 'gap' | 'attachment' | 'to_us' | 'nowhere' | 'salutation' | 'sum' | 'weekday'
   /** `/text`, `/lines/1/note` */
   path: string
   /** As it stands in the text, with the signs for hidden values. A long sentence is cut. */
   written: string
+  /** For `salutation`: what the agent was given and that says the other, such as "gender: female". Left out: nothing says anything, and no person is asked because of it. */
+  read?: string
   /** Of a sum what comes out, as the text writes its numbers. Of a day of the week the number of the right one, from 1 for Monday on. Null: nobody can say. */
   is?: string | null
 }
@@ -158,6 +161,41 @@ export interface TwoWays {
   writtenOn?: string
   /** Of a moment: `written` is a time such as "3 pm", and `took` and `other` are the moment by this clock, which is the one of the workflow. */
   timeZone?: string
+}
+
+/** One of several records that an answer held: what tells it from the others, and what it is called. */
+export interface FoundRecord {
+  key: string
+  name: string | null
+  /** What is another one at each of them. `address.city`: it stands in the address. */
+  values: Array<{ field: string; value: string | number }>
+}
+
+/**
+ * The action names a record that stood beside others that fit just as well, such as three customers with one name, and nothing in the case says that it is
+ * this one. `oneOfSeveral` of `@nexgile/agent-spec/claims` finds them.
+ */
+export interface OneOfSeveral {
+  /** Where it stands in the input: `/customer_id`. */
+  paths: string[]
+  /** `name`: they have the name that the case says. `list`: they stand in one list, such as the orders of a customer. Nobody is asked because of a list alone. */
+  by: 'name' | 'list'
+  name: string | null
+  took: FoundRecord
+  /** The first one is the one for which most speaks. `puts`: what stands in the input with this one, by its place. Null: the answer did not hold it. */
+  others: Array<FoundRecord & { puts: Record<string, Json> | null }>
+  /** So many more that are not in `others`. */
+  more: number
+  /** What the case says: something that only another one has, something of both, or nothing. */
+  tells: 'other' | 'both' | 'nothing'
+  /** The words of the case that speak for the first of `others`. Left out also when they only stand in what was read with the access of a person. */
+  said?: string
+  /** It was read with the access of a person, and what stands in it is for nobody else: `took` and `others` are without values then. */
+  isTheirs: boolean
+  /** Only one with this name was asked for, or the answer says that there are more: nobody knows how many. `others` is empty and `more` is 0 then. */
+  isCut?: true
+  /** The answer that held them, and the fields on the way to their list: `customers`, or nothing when the answer is the list. */
+  from: { observationId: string; list: string }
 }
 
 /** What somebody of the company has written to a customer since the work began that wants to answer them too: by hand, or with another program. */
@@ -220,9 +258,14 @@ export interface ApprovalRequest {
   unread?: UnreadAddress[]
   /**
    * What in its texts nobody has finished (docs/agents/unfinished-letters.md): a gap such as "[Customer Name]", an attachment that is not there, words of the
-   * model for whoever works with it, a telephone number that the agent has read nowhere, a sum or a day of the week that is wrong. `askedBy` is `letter-check` when a person is asked because of it alone.
+   * model for whoever works with it, a telephone number that the agent has read nowhere, a wrong "Mr", a sum or a day of the week that is wrong. `askedBy` is
+   * `letter-check` when a person is asked because of it alone.
    */
   unfinished?: UnfinishedText[]
+  /**
+   * Records of the input that stood beside others that fit just as well. `askedBy` is `one-of-several-check` when a person is asked because of it alone.
+   */
+  oneOf?: OneOfSeveral[]
   /**
    * Others have answered the customer already, and nobody here has read it: the newest first. `askedBy` is `answered-check` when a person is asked because of it alone.
    */
@@ -244,6 +287,7 @@ export interface ApprovalRequest {
    * The servers of the company that want a person to look, or that did not answer (SAF-7). `askedBy` is `company-check` then, unless the package
    * asks too. With `judged` it is no server: a model has judged the text by a rule in words (GRD-4), and `askedBy` is `content-check`. `SAID_NO_CHECK` is
    * none either: somebody whom it is about has said no to it, and `askedBy` is `said-no` when nothing else asks.
+   * So is `MESSAGES_CHECK`: somebody who gets it has had many messages from agents, and `askedBy` is `many-messages`.
    */
   checks?: Array<Pick<CheckFinding, 'check' | 'reason' | 'isAway' | 'judged'>>
   /**
@@ -265,6 +309,11 @@ export interface ApprovalRequest {
    * why somebody is asked.
    */
   inParts?: { before: PartsBefore | null; over: Decimal; currency: string | null; withinMs: number; same: string[] }
+  /**
+   * The same rule asks because it goes somewhere else than before: `another`, and `before` says how many went to other places. Or it is the `first` one for whom it is,
+   * or nobody can tell where it goes or for whom (`unknown`). `to` and `for`: where it goes and for whom, with the signs of hidden values.
+   */
+  elsewhere?: { kind: 'another' | 'first' | 'unknown'; before: PlacesBefore | null; to: string[]; for: string[]; withinMs: number }
   /** The email addresses in its input, as `keyOfAddress` gives them: whoever decides about something with their own address in it reads that, and the decision keeps it. */
   named?: string[]
   /** Who started it or in whose name it happens. They cannot approve it, unless `ownAllowed` says so. */

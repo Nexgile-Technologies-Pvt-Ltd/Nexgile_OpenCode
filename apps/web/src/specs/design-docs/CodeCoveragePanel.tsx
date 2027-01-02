@@ -18,6 +18,7 @@ import { coveredPercent, type CodeCoverage, type ReleaseCoverageError, type Repo
 import { ChartColumn, GitBranch, Info, RefreshCw } from 'lucide-react'
 import { formatNumber, formatPercent } from '../../format'
 import { SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
+import { useWhoCan } from '../components/only-read'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { PartlyIndexed } from '../code/IndexedPart'
@@ -83,6 +84,7 @@ export interface NoteActions {
 /** CIX-5: how much of the repository is not counted any more. */
 function NoLongerCounted({ repo, actions }: { repo: RepositoryCoverage; actions: NoteActions | null }) {
   const { t } = useTranslation()
+  const who = useWhoCan()
   const [state, setState] = useState<{ busy: boolean; problem: SpecsProblem | null }>({ busy: false, problem: null })
   if (!repo.newlyLeftOut) return null
   const { folders, files } = repo.newlyLeftOut
@@ -102,7 +104,7 @@ function NoLongerCounted({ repo, actions }: { repo: RepositoryCoverage; actions:
     <div className="flex min-w-0 flex-col gap-2 rounded-md border border-border bg-sunken p-3 text-label-sm" data-coverage-newly-left-out={`${folders}/${files}`}>
       <p className="flex items-start gap-1.5">
         <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-info" />
-        <span className="min-w-0">{text}{actions ? '' : ` ${t('specs.codeFolders.note.whoCan')}`}</span>
+        <span className="min-w-0">{text}{actions ? '' : ` ${who('specs.codeFolders.note.whoCan')}`}</span>
       </p>
       {actions && (
         <div className="flex flex-wrap items-center gap-3">

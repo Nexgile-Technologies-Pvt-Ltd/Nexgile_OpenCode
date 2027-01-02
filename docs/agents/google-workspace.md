@@ -86,6 +86,8 @@ Google leaves out what comes faster than once a second for a mailbox, and someti
 
 **`text` and `older`.** `text` is what the sender has written now, as a person sees it who opens the mail: [the page comes first](old-mails.md#the-page-comes-first), and what it hides is left out. The old mails below an answer stand in `older`, so a workflow that looks for a word, and an agent that looks for an amount, does not find the one of last month. The sender can have changed them. It is so since version `"4"` of the start, and since version `"3"` of `read-mail` and `read-conversation`. [Below the answer stands the old mail](old-mails.md) has all of it.
 
+**Pictures in the text.** A screenshot that somebody has pasted into a mail stands in `text` with its name, and since version `"4"` of `read-mail` it comes along in `pictures`. [What comes, and what stays away](old-mails.md#a-picture-that-somebody-has-pasted). `onlyFiles` brings only the files and pictures with these names.
+
 ## What the actions do
 
 **Mails.** `only: { send-mail: { to: [example.com], cc: [example.com], bcc: [example.com] } }` holds mails inside the company. An answer names everybody who gets it, so a person who approves it sees that. When an agent puts people of different companies into one mail or one event, and they do not know each other, [it hears it first, and then a person decides](who-gets-it.md). A mail is made as a draft first and sent then, so it leaves once, also when the program falls in between. Files of a mail go through the same [checks](content-checks.md) as every other file. An agent [opens them](files.md) itself when it needs what is in them.

@@ -55,6 +55,12 @@ export async function getSaidNo(tx: AreaTx, number: number, { hold = false }: { 
   return found && rowOf(found)
 }
 
+/** What was written of an open one, in its order: for the note beside the database, which holds it for a restore (`../recovery/changes-since.ts`). */
+export async function listMarksOf(tx: AreaTx, number: number): Promise<Array<Encrypted & { mark: number; kind: MarkKind }>> {
+  return all(await sqlOf(tx)<Encrypted & { mark: number; kind: MarkKind }>`
+    select mark, kind, written as ciphertext, key_id as "keyId" from said_no_marks where area_id = ${tx.area} and number = ${number} order by mark`)
+}
+
 export interface SaidNoAsked {
   state: 'open' | 'over'
   what?: SaidNoTo | null

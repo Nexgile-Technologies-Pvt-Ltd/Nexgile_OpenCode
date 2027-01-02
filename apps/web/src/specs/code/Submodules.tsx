@@ -10,6 +10,7 @@ import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { RepositorySubmodule } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
+import { useWhoCan } from '../components/only-read'
 import { ShellLink } from '../components/parts'
 
 /** Submodules shown before **Show more submodules**. */
@@ -34,6 +35,7 @@ export const repositoryName = (s: Pick<RepositorySubmodule, 'repository' | 'host
 /** `connect`: the address of the project's Repositories setting for whoever may change it, `ask` for everyone else on a project's page; null where there is no project. */
 export function Submodules({ submodules, connect }: { submodules: readonly RepositorySubmodule[]; connect: { href: string } | 'ask' | null }) {
   const { t } = useTranslation()
+  const who = useWhoCan()
   const id = useId()
   const [all, setAll] = useState(false)
   const unread = submodules.filter((s): s is RepositorySubmodule & { state: Unread } => s.state !== 'read')
@@ -65,7 +67,7 @@ export function Submodules({ submodules, connect }: { submodules: readonly Repos
               {all ? t('specs.submodules.less') : t('specs.submodules.more', { count: more, number: formatNumber(more) })}
             </button>
           )}
-          {connect === 'ask' && unread.some(s => s.state === 'not_connected') && <p className="text-foreground/70">{t('specs.submodules.whoCan')}</p>}
+          {connect === 'ask' && unread.some(s => s.state === 'not_connected') && <p className="text-foreground/70">{who('specs.submodules.whoCan')}</p>}
         </>
       )}
       {read > 0 && <p className="text-foreground/70">{t('specs.submodules.read', { count: read, number: formatNumber(read) })}</p>}

@@ -6,9 +6,11 @@ import { rightsOf } from '../meanings/index.ts'
 import { isCurrency, nameWords } from '../names/index.ts'
 import type { Askable, AskableTable } from './askable.ts'
 import type { CheckedQuestion } from './check.ts'
-import { isMark, isNamed, isState, lookedAt } from './unexplained.ts'
-import { ledTo } from './usual.ts'
+import { markOf } from './marked.ts'
+import { isMark, isNamed, isOfToday, isState, lookedAt } from './unexplained.ts'
+import { columnsNamed, ledTo, usualOf } from './usual.ts'
 import { isFormOf, isWordFor, wasDone, wordsOf } from './words.ts'
+import { isDense } from '../writing/index.ts'
 
 const KINDS = new Set((
   'kind type category class classification art typ kategorie klasse gattung sorte gruppe group reason grund genre categorie classe nature motif raison tipo clase categoria motivo razon razao gruppo grupo soort groep reden '
@@ -72,6 +74,16 @@ export function kindsBehind(left: readonly string[], text: string, question: Che
 }
 
 /**
+ * "Turnover with mobile cranes" counted over everything: that a machine is a mobile crane stands in its class, four links away from the bill. Here are the columns of this kind in every table of the same
+ * sources that the query does not use.
+ */
+export function kindsElsewhere(text: string, question: CheckedQuestion, askable: Askable): KindColumn[] {
+  const used = askable.tables.filter(({ id }) => [...question.tables, ...(question.chosen ?? []).flatMap((one) => one.tables)].some((one) => one.id === id)).flatMap((one) => [one, ...(one.thing?.parts.map(({ table }) => table) ?? [])])
+  const far = askable.tables.filter(({ id, thing, connection }) => !thing && used.every((one) => one.id !== id) && used.some((one) => one.connection === connection))
+  return kindsIn(text, { ...question, tables: far.map(({ id }) => ({ as: id, id, isOptional: false, on: null })), chosen: [] }, askable)
+}
+
+/**
  * "How many kWh of gas did we bill?" counted every bill of the customers who have a contract for gas, with their electricity in it (#2481). Each line of a bill says itself whether it is gas, and the query
  * chose by the contracts. Here are the kinds of the rows that are counted or added up, also where a number of the company has them, and the words of the question by which the query chooses elsewhere.
  */
@@ -94,10 +106,11 @@ export function wordsLeft(asking: string, text: string, question: CheckedQuestio
     text, ...tables.filter(({ id }) => used.has(id)).flatMap(names),
     ...[...numbers, ...(overThings?.numbers ?? [])].filter(({ id }) => ofNumbers.has(id)).flatMap((one) => [...names(one), one.description ?? '']),
   ].flatMap(wordsOf)
-  return [...new Set(wordsOf(asking))].filter((word) => word.length > 2 && !said.some((one) => isSame(one, word)))
+  return [...new Set(wordsOf(asking))].filter((word) => (word.length > 2 || isDense(word)) && !said.some((one) => isSame(one, word)))
 }
 
-export type FlagColumn = Omit<KindColumn, 'known'>
+/** `isUsual`: it says that a row still holds, such as `active`. Every good query looks at it, and whoever reads the number has to know it. */
+export type FlagColumn = Omit<KindColumn, 'known'> & { isUsual: boolean }
 /**
  * The columns with yes or no of which a query takes only the rows with yes, and of which the question says no word: "Combien de gros clients avons-nous ?" came as the 292 key accounts. "Large" is not
  * "key account", and "grands comptes" is: which of the two it is only whoever asked knows, and nothing on the card said that there was a choice.
@@ -112,10 +125,12 @@ export function flagsUnsaid(asking: string, text: string, question: CheckedQuest
   const own = (description: string): string => wordsOf(description).filter((word) => word.length > 3 && !names.some((name) => isSame(name, word))).join(' ')
   const plain = text.replace(/'(?:[^']|'')*'/g, "''").replaceAll('"', '')
   return tables.flatMap((table) => Object.entries(table.fields).flatMap(([column, field]): FlagColumn[] => {
-    if (field.type !== 'boolean' || isMark(column, field)) return []
+    const isUsual = isMark(column, field)
+    // what most numbers of the company take too is no choice of this query
+    if (field.type !== 'boolean' || (isUsual && (isOfToday(column, field) || markOf(column, field, table)?.isWith !== false || usualOf(askable, table.id).some((one) => columnsNamed(one).has(column.toLowerCase()))))) return []
     const isChosen = new RegExp(`\\b(?:where|and|or|on|when)\\s+\\(*\\s*(?:\\w+\\.)?${column}\\b(?!\\s*(?:=\\s*false|=\\s*0|<>|!=|is\\s+(?:not\\s+true|null|false|not\\s+null)))`, 'iu').test(plain)
     if (!isChosen || [column.replaceAll('_', ' '), field.title ?? '', ...(field.also ?? []), own(field.description ?? '')].some(isSaid)) return []
-    return [{ table: table.name, column, title: field.title ?? column, of: table.title, description: field.description ?? null }]
+    return [{ table: table.name, column, title: field.title ?? column, of: table.title, description: field.description ?? null, isUsual }]
   }))
 }
 

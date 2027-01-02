@@ -67,7 +67,7 @@ test('a database from a backup is noticed at its first beat: the actions of ever
   await restore()
 
   const after = installation()
-  expect(await after.beat()).toEqual({ began: { why: 'older', areas: ['finance', 'sales'], backTo: backedUpAt }, lastBeatAt: backedUpAt, waits: true, mark: null })
+  expect(await after.beat()).toEqual({ began: { why: 'older', areas: ['finance', 'sales'], backTo: backedUpAt }, lastBeatAt: backedUpAt, waits: true, life: expect.any(String), mark: null })
   expect(await recoveries()).toMatchObject([{ why: 'older', backTo: backedUpAt, openedAt: null }])
   expect((await sql`select count(*)::int as n from sign_ins where ended_at is null`)[0].n).toBe(0)
   expect(await life()).not.toBe(first)

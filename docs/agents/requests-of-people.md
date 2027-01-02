@@ -25,6 +25,26 @@ Who saved it stands in the record.
 
 When nothing is open any more, the request is over. **Then the name, the address and the list of what was found are deleted.** What stays for three years: the number, what was asked, by which laws, the days, the answer and its reason.
 
+## What stands in the middle of a letter
+
+"Where is my parcel? … And please delete everything that you have about me." An agent answers the first question, and the month of the law runs from the day on which the letter came. So a program looks at every letter that reaches an agent: a message in a
+conversation, the mail or the form with which a run began, [a second letter about the same case](came-again.md), and each mail that an agent reads in a mailbox. It asks no model. What it finds stands on this page at once, under **Somebody may have asked this**, with the
+sentence, who wrote it, the day on which it came and the day by which the law wants an answer.
+
+- **Note the request** opens the form, filled in with what stands in the letter. Look at it, choose the laws and note it. Its days count from the day of the letter, and not from today.
+- **It is none** takes it away. Nobody is asked about this letter again, and you can take it back.
+
+**What it looks for:** somebody wants to know which data you have, wants a copy, wants something corrected or deleted, wants no advertising any more, wants their data not to be used or not to be sold, wants no decision by a program alone, or wants one explained. In English, German, French, Spanish,
+Italian, Dutch, Portuguese and Polish. It is narrow on purpose: "please delete item 3 from my order", "change my address" and a line at the end of a mail with which everybody can leave its list are none of these. So it can miss a sentence that says it in another way, or in another language.
+Whoever reads letters themselves still looks.
+
+- **One request is one.** The same letter in another case, the same mail read twice and a reminder behind it are no second one. When an older letter of the same person turns up later, the days count from that one.
+- **The agent hears it too.** Its instructions say that people of the company have this part of the letter now. So it tells the person that it has come and that somebody takes care of it, and not that something was deleted.
+- **Who reads the sentence:** whoever may see the values of the run. What somebody said in their own conversation with an agent, or what was read with their own access, stays theirs. The page then says only that there is something, and whom to ask.
+- **How you hear of it:** it stands on the page **Problems** (`request.may_have_come`), and the [alert](alerts.md) `request_due` tells it at once, and a request that was noted some days before its day.
+- **Not looked at:** runs that are tests, schedules, what a mail program has sent by itself, such as an answer while somebody is away, what a letter quotes of an earlier one, and mails that are older than 92 days. The inside of attached files is not looked at either.
+- **It lies encrypted** with the key of its case, and goes when the data of the case go. That something was asked and on which day stays until somebody has decided, and 100 days longer. The record says what was decided, without the sentence.
+
 ## The days
 
 | Law | See, copy | Correct | Delete | No sale, limit, no decision by a program |
@@ -80,7 +100,7 @@ of what was found.** An administrator who has the word `proofs` in [`studio.keep
 
 ## For programs
 
-The routes begin with `/api/v1/areas/<area>/person-requests`, and stand in the [description of the API](runtime-openapi.json). An access key can read them with the role `auditor` or `operator`. Only a person can note a request, decide and answer: a program that deletes on its own is not meant.
+The routes begin with `/api/v1/areas/<area>/person-requests`, those for what stands in the middle of a letter with `/api/v1/areas/<area>/person-asks`, and stand in the [description of the API](runtime-openapi.json). An access key can read them with the role `auditor` or `operator`. Only a person can note a request, decide and answer: a program that deletes on its own is not meant.
 
 Each change carries the `version` of the request that the person had before them. When somebody else was faster, it is refused with the reason `changed`, and nothing is overwritten.
 
@@ -89,7 +109,8 @@ Each change carries the `version` of the request that the person had before them
 | Part | Where |
 | --- | --- |
 | The days, the steps, the work of the program | `packages/agent-runtime/src/person-requests`: `times.ts`, `desk.ts`, `work.ts`, `copy.ts` |
-| The tables | `person_requests`, `person_request_finds` ([database](database.md)), read and written in `src/store/person-requests.ts` |
+| What stands in the middle of a letter | the words in `packages/agent-spec/src/own-data`, the rest in `packages/agent-runtime/src/person-requests`: `letters.ts`, `asks.ts`, `told.ts` |
+| The tables | `person_requests`, `person_request_finds`, `person_asks` ([database](database.md)), read and written in `src/store/person-requests.ts` and `src/store/person-asks.ts` |
 | The routes | `apps/agent-runtime/src/routes/person-requests.ts` |
 | The page | `apps/agent-console/src/requests` |
 

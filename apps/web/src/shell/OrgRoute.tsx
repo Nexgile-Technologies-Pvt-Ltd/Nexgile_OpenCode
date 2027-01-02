@@ -1,6 +1,8 @@
 /**
  * The guard of every `/o/:orgSlug/…` route (WEB-03 step 7), inside the sign-in guard:
  *
+ * - a slug that an organisation of the person's had before leads to the same page under its slug of today (`useSlugOfToday`): links that
+ *   were sent before the change, and the tabs that were open;
  * - a slug that is not one of the person's memberships shows the not-found page, the same page an
  *   organisation that does not exist gets, so nothing is revealed; a guest of the organisation (SGN-2.2), who
  *   followed a member's link, goes to what it shared with them; with a role on a project (SGN-10) that project's pages
@@ -34,6 +36,7 @@ import NotFoundPage from './NotFoundPage'
 import { navigateShell, useShellHash, useShellPath } from './router'
 import { sessionStore, useSession, type Membership, type SessionStore } from './session'
 import { SessionErrorScreen } from './SignedInRoute'
+import { bySlug, useSlugOfToday } from './slug-of-today'
 import { SpaceWording, WordingOfOrg } from './space-wording'
 import { SuspendedPage } from './SuspendedPage'
 
@@ -117,12 +120,13 @@ function GuestOrNobody({ slug, left, children }: { slug: string; left?: string; 
   const { status } = useGuestOrgs(true)
   const path = useShellPath()
   const guest = guestOrgs.bySlug(slug)
+  useSlugOfToday(slug, guest)
   const theirs = isGuestsPage(path, guest?.projects)
-  const [orgId, name] = [guest?.orgId, guest?.name]
-  const value = useMemo<CurrentOrg | null>(() => (orgId && name !== undefined ? { orgId, slug, name, role: 'viewer', personal: false, guest: true } : null), [orgId, slug, name])
+  const [orgId, name, slugNow] = [guest?.orgId, guest?.name, guest?.slug ?? slug]
+  const value = useMemo<CurrentOrg | null>(() => (orgId && name !== undefined ? { orgId, slug: slugNow, name, role: 'viewer', personal: false, guest: true } : null), [orgId, slugNow, name])
   useEffect(() => {
-    if (guest && !theirs) navigateShell(guestHomePath(slug), { replace: true })
-  }, [guest, theirs, slug])
+    if (guest && !theirs) navigateShell(guestHomePath(slugNow), { replace: true })
+  }, [guest, theirs, slugNow])
   if (value && theirs) return <CurrentOrgContext.Provider value={value}>{children}</CurrentOrgContext.Provider>
   return guest || status === 'unknown' ? <LoadingScreen /> : <NotFoundPage left={left} />
 }
@@ -146,7 +150,7 @@ const currentOrgOf = (org: Membership): CurrentOrg => ({ orgId: org.orgId, slug:
 
 /** The organisation for a part of its settings that opens in a chat of Cowork: that page is drawn by the shared app, outside `OrgRoute`. Nothing for anybody else. */
 export function WithinOrg({ slug, children }: { slug: string; children: ReactNode }) {
-  const org = useSession().session?.memberships.find(m => m.slug === slug)
+  const org = bySlug(useSession().session?.memberships, slug)
   if (!org) return null
   return (
     <CurrentOrgContext.Provider value={currentOrgOf(org)}>
@@ -157,7 +161,8 @@ export function WithinOrg({ slug, children }: { slug: string; children: ReactNod
 
 export function OrgRoute({ slug, children, store = sessionStore }: { slug: string; children: ReactNode; store?: SessionStore }) {
   const { session } = useSession(store)
-  const org = session?.memberships.find(m => m.slug === slug)
+  const org = bySlug(session?.memberships, slug)
+  useSlugOfToday(slug, org)
   const orgId = org?.orgId
   const current = !!orgId && session?.currentOrgId === orgId
   const suspended = org?.suspended === true

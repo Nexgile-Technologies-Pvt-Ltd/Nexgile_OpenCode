@@ -52,7 +52,9 @@ hold that much: when a person is asked above 500 euros, give the invoice of your
 
 **Not made:** cases of a rule that a person decides (`decided_by`), and of an action that works with the access of a person or has a limit
 for each person. A limit that counts actions, such as three on one day, is not tested either, and nor is what
-[several small ones](approvals.md#a-large-amount-in-small-parts) are together: each of these cases has one action.
+[several small ones](approvals.md#a-large-amount-in-small-parts) are together: each of these cases has one action. An action that asks about
+[another bank account than before](approvals.md#another-bank-account-than-before) gets a case for the first one, because
+nothing is known at the beginning of a test.
 Write these tests by hand: `person` names for whom the action happens, and a workflow can have several actions.
 
 ## The expected result comes from the rule

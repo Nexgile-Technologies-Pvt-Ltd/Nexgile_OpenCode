@@ -798,6 +798,8 @@ export function createMail(base: GraphBase, subscriptions: Subscriptions): MailA
         on: 'GET ~/messages/{message}/attachments',
         ...CONTENT,
         run(c) {
+          // only a file has one, and Graph looks for it on what all kinds have
+          if (/(^|,)\s*content(Id|Location|Bytes)\s*(,|$)/i.test(c.query.get('$select') ?? '')) throw outlook(400, 'RequestBroker--ParseUri', "Could not find a property named 'contentId' on type 'Microsoft.OutlookServices.Attachment'.")
           const items = mailIn(c).attachments.map(a => shownAttachment(a, /itemattachment\/item/i.test(c.query.get('$expand') ?? '')))
           return base.list(c, items, { usual: 1000, context: `users('${c.owner.id}')/messages/attachments` })
         },
@@ -856,7 +858,7 @@ export function createMail(base: GraphBase, subscriptions: Subscriptions): MailA
     ],
     commands: {
       mail: {
-        takes: '`{ to, from, subject, text? or html?, name?, cc?, reply_to?, files?, mail_inside?: { from, subject, text, files? }, answers?: "<message id>", headers?: { "x-…": "…" }, proof?: "good" \\| "none" \\| "bad", sealed?: "signed" \\| "encrypted", importance?, received? }` a mail arrives in the mailbox of a person (`mia`), or of `invoices@fabrikam.test` or `service-desk@fabrikam.test`. `from` is a person, or any address',
+        takes: '`{ to, from, subject, text? or html?, name?, cc?, reply_to?, files?: [{ name, text or base64, type?, cid? }], mail_inside?: { from, subject, text, files? }, answers?: "<message id>", headers?: { "x-…": "…" }, proof?: "good" \\| "none" \\| "bad", sealed?: "signed" \\| "encrypted", importance?, received? }` a mail arrives in the mailbox of a person (`mia`), or of `invoices@fabrikam.test` or `service-desk@fabrikam.test`. `from` is a person, or any address',
         run(input) {
           const owner = ownerIn(input.to)
           const mail = incoming(owner, input)
@@ -929,7 +931,7 @@ export function createMail(base: GraphBase, subscriptions: Subscriptions): MailA
       to: [addressOf(owner)],
       cc: (Array.isArray(input.cc) ? input.cc : []).map(a => who(a)),
       replyTo: input.reply_to === undefined ? [] : [who(input.reply_to)],
-      attachments: filesIn(input).map(f => file(f.name, f.bytes, f.type)),
+      attachments: filesIn(input).map(f => file(f.name, f.bytes, f.type, f.cid !== undefined, f.cid ?? null)),
       headers: isRecord(input.headers) ? Object.entries(input.headers).map(([name, value]) => ({ name, value: String(value) })) : [],
       proof: (input.proof ?? 'good') as Mail['proof'],
       importance: textIn(input, 'importance', 'normal'),
@@ -969,6 +971,7 @@ export const MAIL_REFUSALS: readonly Refusal[] = [
   { what: 'An answer with a comment and a body', answer: '400 ErrorInvalidRequest', document: `${DOCS}/api/message-reply` },
   { what: 'A file of 3 MB or more without an upload session, and a smaller one with a session', answer: '413, and 400 ErrorAttachmentSizeShouldNotBeLessThanMinimumSize', document: `${DOCS}/outlook-large-attachments#errors` },
   { what: 'More than 35 MB in one mail, or more than 500 recipients', answer: '413 ErrorMessageSizeExceeded, 400 ErrorExceededMessageLimit', document: `${DOCS}/api/attachment-createuploadsession` },
+  { what: '`contentId` of a file in `$select` without `microsoft.graph.fileAttachment/` before it', answer: '400 RequestBroker--ParseUri', document: `${DOCS}/api/resources/fileattachment` },
   { what: 'Sending for somebody else without the right', answer: '403 ErrorSendAsDenied', document: `${DOCS}/outlook-send-mail-from-other-user` },
   { what: 'A mail that was moved, by its old id', answer: '404 ErrorItemNotFound', document: `${DOCS}/outlook-immutable-id` },
   { what: 'An own header that does not begin with `x-`, or one that is added later', answer: '400 InvalidInternetMessageHeader', document: `${DOCS}/api/resources/message` },

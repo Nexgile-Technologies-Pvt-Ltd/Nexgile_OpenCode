@@ -92,6 +92,10 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "never",
     "by",
   ],
+  "actions approval.as_before": [
+    "anywhere",
+    "for",
+  ],
   "actions approval.in_parts": [
     "none",
     "sum_of",

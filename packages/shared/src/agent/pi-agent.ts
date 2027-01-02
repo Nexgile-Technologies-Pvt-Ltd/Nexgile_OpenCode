@@ -762,6 +762,10 @@ export class PiAgent extends BaseAgent {
     return control.hasIdleProcess.call(this)
   }
 
+  endIdleProcess(): Promise<void> {
+    return control.endIdleProcess.call(this)
+  }
+
   /**
    * Reconnect by killing subprocess -- next chat() will spawn fresh.
    */

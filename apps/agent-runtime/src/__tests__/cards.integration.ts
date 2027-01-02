@@ -1,7 +1,7 @@
 /** Approvals and questions as cards in a chat program (CHN-5), with the real inbox, settings and record behind them: what stands on a card, and what an answer there does. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { AskCard, AskNow, Message } from '@nexgile/agent-runtime/channels'
-import type { ApprovalRequest, JsonObject } from '@nexgile/agent-runtime/contracts'
+import type { ApprovalRequest, JsonObject, OneOfSeveral } from '@nexgile/agent-runtime/contracts'
 import { deletePersonalData } from '@nexgile/agent-runtime/record'
 import { listTroubles, moveRun, takeRole } from '@nexgile/agent-runtime/store'
 import { askedAbout, titleOfPress, wordsOfField } from '@nexgile/agent-spec/own-questions'
@@ -304,21 +304,48 @@ describe('what stands on a card', () => {
     ])
   })
 
+  test('whoever is asked reads on the card that the record is one of several, with what tells them apart', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const one: OneOfSeveral = {
+      paths: ['/customerId'], by: 'name', name: 'Anna Miller', tells: 'nothing', isTheirs: false, more: 0, from: { observationId: 'obs-none', list: 'customers' },
+      took: { key: 'K-1', name: 'Anna Miller', values: [{ field: 'address.city', value: 'Hamburg' }] },
+      others: [{ key: 'K-2', name: 'Anna Miller', values: [{ field: 'address.city', value: 'Berlin' }, { field: 'orders', value: 3 }], puts: { '/customerId': 'K-2' } }],
+    }
+    const theirs: OneOfSeveral = { ...one, by: 'list', name: null, tells: 'other', isTheirs: true, more: 2, took: { key: 'O-1', name: null, values: [] }, others: [] }
+    const id = await askApproval(program, { run: await openRun(program), role, input: { customerId: 'K-1' }, oneOf: [one, { ...one, tells: 'both', said: 'Berlin', more: 1200 }, theirs, { ...one, isCut: true, others: [] }] })
+    const notes = async (language: 'en' | 'de') => open(await look(mia, id, { language })).card.notes.filter((note) => /records fit|in a list|more than one|Datens/u.test(note))
+    expect(await notes('en')).toEqual([
+      '2 records fit “Anna Miller”. This request takes K-1 (address › city: Hamburg). Nothing in the case says which one is meant. The others: K-2 (address › city: Berlin, orders: 3).',
+      '1,202 records fit “Anna Miller”. This request takes K-1 (address › city: Hamburg). The case says “Berlin” too, and that is K-2. The others: K-2 (address › city: Berlin, orders: 3). And 1,200 more.',
+      'It was one of 3 in a list, and nobody has named one. This request takes O-1. What was read with the access of a person speaks for another one. They were read with the access of a person, so what stands in them is only for this person.',
+      'There can be more than one “Anna Miller”. This request takes the first that came, K-1 (address › city: Hamburg). Nobody has looked whether there are others, and nothing in the case says that it is this one.',
+    ])
+    expect(await notes('de')).toEqual([
+      '2 Datensätze passen zu „Anna Miller“. Diese Anfrage nimmt K-1 (address › city: Hamburg). Nichts in dem Fall sagt, welcher gemeint ist. Die anderen: K-2 (address › city: Berlin, orders: 3).',
+      '1.202 Datensätze passen zu „Anna Miller“. Diese Anfrage nimmt K-1 (address › city: Hamburg). In dem Fall steht auch „Berlin“, und das ist K-2. Die anderen: K-2 (address › city: Berlin, orders: 3). Und 1.200 weitere.',
+      'Das war einer von 3 Datensätzen in einer Liste, und niemand hat einen davon genannt. Diese Anfrage nimmt O-1. Nach dem, was mit dem Zugang einer Person gelesen wurde, ist es ein anderer. Sie wurden mit dem Zugang einer Person gelesen. Was darin steht, ist nur für diese Person.',
+      'Es kann mehr als einen Datensatz zu „Anna Miller“ geben. Diese Anfrage nimmt den ersten, der kam: K-1 (address › city: Hamburg). Niemand hat nachgesehen, ob es andere gibt, und nichts in dem Fall sagt, dass es dieser ist.',
+    ])
+  })
+
   test('whoever is asked reads on the card what in the text nobody has finished', async () => {
     const role = newRole()
     const mia = await addPerson(program, 'Mia', { finance: [role] })
     const text = 'Sure! Here is the letter:\nDear [Name], the label is attached.'
     const id = await askApproval(program, {
-      run: await openRun(program), role, input: { text }, unfinished: [{ kind: 'gap', path: '/text', written: '[Name]' }, { kind: 'attachment', path: '/text', written: 'the label is attached.' }, { kind: 'to_us', path: '/text', written: 'Sure! Here is the letter:' }, { kind: 'nowhere', path: '/text', written: '0800 123 4567' }],
+      run: await openRun(program), role, input: { text }, unfinished: [{ kind: 'gap', path: '/text', written: '[Name]' }, { kind: 'attachment', path: '/text', written: 'the label is attached.' }, { kind: 'to_us', path: '/text', written: 'Sure! Here is the letter:' }, { kind: 'nowhere', path: '/text', written: '0800 123 4567' }, { kind: 'salutation', path: '/text', written: 'Mr Kim', read: 'gender: female' }, { kind: 'salutation', path: '/text', written: 'Mr Lee' }],
     })
     const notes = async (language: 'en' | 'de') => open(await look(mia, id, { language })).card.notes.filter((note) => /^text /u.test(note))
     expect(await notes('en')).toEqual([
       'text is not finished: “[Name]” is a gap that nobody has filled in.', 'text speaks of an attachment, and nothing is attached: “the label is attached.”',
       'text says something to whoever works with the agent, and not to whoever gets it: “Sure! Here is the letter:”', 'text names “0800 123 4567”, and the agent has read that nowhere.',
+      'text says “Mr Kim”, and the agent has read “gender: female”.', 'text says “Mr Lee”, and nothing that the agent has read says whether that is a man or a woman.',
     ])
     expect(await notes('de')).toEqual([
       'text ist nicht fertig: „[Name]“ ist eine Lücke, die niemand gefüllt hat.', 'text spricht von einem Anhang, und es hängt nichts an: „the label is attached.“',
       'text sagt etwas zu denen, die mit dem Agenten arbeiten, und nicht zu denen, die den Text bekommen: „Sure! Here is the letter:“', 'text nennt „0800 123 4567“, und der Agent hat das nirgends gelesen.',
+      'text sagt „Mr Kim“, und der Agent hat „gender: female“ gelesen.', 'text sagt „Mr Lee“, und nichts, was der Agent gelesen hat, sagt, ob das ein Mann oder eine Frau ist.',
     ])
   })
 

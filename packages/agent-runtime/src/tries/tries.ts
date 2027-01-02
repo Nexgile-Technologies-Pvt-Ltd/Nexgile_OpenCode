@@ -24,7 +24,7 @@ import type { ClassDesk } from '../classes/index.ts'
 import type { Approvals, Clock, ContentChecks, Decimal, DurableEngine, Json, JsonObject, Problem, Questions, WhyNotTo } from '../contracts/index.ts'
 import { type CancelRequest, checkedWorkflow, eventSignal, goOnSignal, lookAtEvent, type Pins, PROGRAM, type Releases, type RunStart } from '../interpreter/index.ts'
 import { type AnswerProblem, type PlayedPerson, PLAYED_WITH_NAME, playedPerson, type PostgresQuestions, TESTERS, whoOf } from '../people/index.ts'
-import { CaseIsOpen, type DeletionOptions, deletePersonalData } from '../record/index.ts'
+import { CaseIsOpen, type DeletionOptions, deletePersonalData, ITS_TIME_IS_OVER } from '../record/index.ts'
 import { problemsInArchive, sayProblem } from '../releases/index.ts'
 import { openByDigest } from '../releases/releases.ts'
 import { addRun, addTryCase, forgetHiddenValues, forgetPlayedPeople, getRun, getRunFacts, giveFilesToRun, isTryCase, type Kept, keepTries, listLeftTries, listOldTries, listTryWorlds, type RunRow, shareTryWorlds, startOfRun, type Store } from '../store/index.ts'
@@ -487,7 +487,7 @@ export class Tries {
       for (const { caseId, openRun } of await store.inArea(areaId, (tx) => listOldTries(tx, before), 'tries.old')) {
         if (openRun !== null) await this.cancel({ areaId, runId: openRun }, 'A try ends after 30 days at the latest.')
         try {
-          await deletePersonalData({ store, clock, keys }, areaId, caseId, { actor: { kind: 'system' }, reason: 'A try of a draft is kept for 30 days.' })
+          await deletePersonalData({ store, clock, keys }, areaId, caseId, { actor: { kind: 'system' }, reason: ITS_TIME_IS_OVER.try })
           count++
         } catch (error) {
           // its run is ending just now, and the next call finds it

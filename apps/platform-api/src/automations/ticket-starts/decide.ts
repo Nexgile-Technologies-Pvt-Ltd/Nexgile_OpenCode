@@ -30,6 +30,7 @@ import { ConnectionProblem } from '../../knowledge/connections/kinds.ts'
 import { openConnection, openConnectionWith, type ConnectionDeps } from '../../knowledge/connections/service.ts'
 import { isOwnBudget } from '../../modules/usage/budget-gate.ts'
 import { personalDataOn, personalDataPolicy } from '../../knowledge/personal-data/policy.ts'
+import { findOpenProject } from '../../specs/authz.ts'
 import { ticketAddress, type ReadTicket } from '../../trackers/client.ts'
 import { commentRuleOf, readingOf } from '../../trackers/comments.ts'
 import { TrackerError } from '../../trackers/errors.ts'
@@ -119,6 +120,9 @@ const reasonOf = (err: ApiError): string | null => {
   const reason = (err.details as { reason?: unknown } | null | undefined)?.reason
   return typeof reason === 'string' ? reason : null
 }
+/** The project was archived, or its system switched off, since the ticket was looked at: nothing begins, and nothing is said. */
+class ProjectOver extends Error {}
+
 /** Why work did not begin, as the ticket may say it; null: this is no answer but a fault, and is tried again. */
 function refusalOf(err: unknown): Refusal | 'off' | null {
   if (!(err instanceof ApiError) || err.code === 'internal' || err.code === 'unavailable') return null
@@ -383,7 +387,8 @@ export function createTicketHearHandler(deps: TicketAgentDeps, options: HearOpti
           if (await readOrgPause(tx)) return 'paused' as const
           const repository = await repositoryOf(tx, p, t)
           if (typeof repository === 'string') return repository
-          const before = run && (await readThreadRow(tx, run.threadId))
+          // one of a project that is over by now stays there: another project that follows the ticket begins its own
+          const before = run && places.some((x) => x.tracker.id === run!.trackerId) ? await readThreadRow(tx, run.threadId) : null
           const goesOn = before && before.isFollowed && before.actsFor && before.runnerThreadId && !before.workspaceGone && before.repositoryId === repository.id && ctx.now().getTime() - before.updatedAt.getTime() < GOES_ON_MS && (await mayWork(tx, before.workspaceId, userId))
           return { userId, repositoryId: repository.id, before: goesOn ? before : null }
         })
@@ -391,9 +396,14 @@ export function createTicketHearHandler(deps: TicketAgentDeps, options: HearOpti
         const words = said ? wordsOf(said) : null
         const caller: DoorCaller = { orgId, userId: may.userId, door: 'ticket', fromName: t.key, fromUrl: ticketAddress(site, t.key) }
         const key = `ticket:${ticketId}:${how}:${rows.at(-1)!.changeId}`
+        // what ends the work of a project that is over (with-project.ts) sees what was there before it
+        const stillOpen = async (tx: OrgTx) => {
+          if (!(await findOpenProject(tx, p.tracker.projectId))) throw new ProjectOver('the project is over')
+        }
         try {
           if (may.before) {
             await sendMessage(caller, may.before.id, { key, text: messageWords({ words: words ?? againWords(t.key), byName: null, changed: sameText(t) ? null : textOf(t) }) }, async (tx) => {
+              await stillOpen(tx)
               const now = (await readRun(tx, { id: run!.id }, { lock: true }))!
               const givenBack = run!.endedAs === 'taken_away' && how === 'assigned' && ctx.now().getTime() - may.before!.updatedAt.getTime() < GIVEN_BACK_MS
               run = await saveRun(tx, now, {
@@ -410,6 +420,7 @@ export function createTicketHearHandler(deps: TicketAgentDeps, options: HearOpti
               caller,
               { key: `${key}:${address}`.slice(0, 300), title: `${t.key}: ${textOf(t).title}`, task: taskWords({ key: t.key, how, words }), context: along, repository: may.repositoryId, openPullRequest: true },
               async (tx, thread) => {
+                await stillOpen(tx)
                 const item = await itemOfTicket(tx, p.tracker.id, t.externalId)
                 const row = { id: Bun.randomUUIDv7(), trackerId: p.tracker.id, address, ticketId, ticketKey: t.key, itemId: item?.id ?? null, threadId: thread.id, how, askedBy: may.userId, textDigest: textDigest(t) }
                 await insertRun(tx, row, ctx.now())
@@ -420,6 +431,7 @@ export function createTicketHearHandler(deps: TicketAgentDeps, options: HearOpti
             )
           }
         } catch (err) {
+          if (err instanceof ProjectOver) return settle(rows, 'off')
           const why = refusalOf(err)
           if (why === null) throw err
           ctx.log.info('A ticket started no work', { event: 'ticket_agents.not_started', org_id: orgId, tracker_id: p.tracker.id, code: (err as ApiError).code, reason: reasonOf(err as ApiError) })

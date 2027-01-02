@@ -9,7 +9,7 @@ import { CURRENCIES, isCurrency, isExchangeRate, namesMoney, nameWords } from '.
 import { isObjectLink } from '../schema/links.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import type { Askable, AskableTable } from './askable.ts'
-import type { CheckedQuestion } from './check.ts'
+import type { CheckedChoice, CheckedQuestion, CheckedTable } from './check.ts'
 import { placeOf } from './things.ts'
 import { columnsNamed, usualOf } from './usual.ts'
 import { isFormOf } from './words.ts'
@@ -57,7 +57,9 @@ const ADDRESS = word('zip', 'zip_?code', 'postcode', 'postal(?:_?code)?', 'plz',
 export const apart = (name: string): string => name.replace(/(\p{Ll}|\d)(\p{Lu})/gu, '$1 $2')
 export const isState = (name: string, field: ObjectField): boolean => says(STATE, name, field)
 /** That a row is over, a mistake or the one that counts today: whoever asks says nothing of it, and every good query looks at it. */
-export const isMark = (name: string, field: ObjectField): boolean => says(MARK, name, field) || says(TODAY, name, field)
+export const isMark = (name: string, field: ObjectField): boolean => says(MARK, name, field) || isOfToday(name, field)
+/** That it is the newest of several. */
+export const isOfToday = (name: string, field: ObjectField): boolean => says(TODAY, name, field)
 const says = (of: RegExp, name: string, { title }: ObjectField): boolean => of.test(apart(name)) || (title !== undefined && of.test(apart(title)))
 /** "AN", "ST" and "X" stand for something, and "open" and "cancelled" say it. */
 const areCodes = (values: readonly unknown[]): boolean => values.every((value) => String(value).length <= CODE)
@@ -67,7 +69,7 @@ export const isSeen = (name: string, field: ObjectField, { key }: Pick<AskableTa
 /** The day on which something left. Many systems keep a day as a whole number. */
 const isEnd = (name: string, field: ObjectField): boolean => (isDay(field) || field.type === 'integer') && (says(LEFT, name, field) || says(LEFT_ON, name, field))
 /** Whether this column can say that a row does not count, and nobody has written down what stands there. */
-function isUnexplained(name: string, field: ObjectField, table: Pick<AskableTable, 'key' | 'fields'>): boolean {
+export function isUnexplained(name: string, field: ObjectField, table: Pick<AskableTable, 'key' | 'fields'>): boolean {
   const values = (field as { enum?: readonly unknown[] }).enum
   // `value_words`: "web" for 10, and somebody has said it
   if (field.description !== undefined || (values !== undefined && !areCodes(values)) || ('value_words' in field && (field.value_words?.length ?? 0) > 0)) return false
@@ -107,12 +109,11 @@ const pathsIn = (expr: Expr): Array<readonly string[]> => [...partsOf(expr)].fla
 /** An amount of a table that a question adds up. `with`: every column that stands in the same sum. */
 interface Added { of: string; name: string; with: Array<readonly [of: string, name: string]> }
 const ADDS = new Set(['sum', 'average'])
+/** Whether several of its rows belong to one of what it is joined to. */
+export const isManyOf = ({ as, id, on }: CheckedTable, { links }: Askable): boolean => links.some(({ from, to, many }) => (from.table === id && (many === 'from' || many === 'both') && from.fields.some((name) => on?.pairs.some(([own]) => own === `${as}.${name}`)))
+  || (to.table === id && (many === 'to' || many === 'both') && to.fields.some((name) => on?.pairs.some(([own]) => own === `${as}.${name}`))))
 /** The table whose rows are the lines of several ones: machines with their rentals are as many lines as there are rentals. */
-function lineOf([first, ...joined]: CheckedQuestion['tables'], { links }: Askable): string[] {
-  const ofMany = joined.findLast(({ as, id, on }) => links.some(({ from, to, many }) => (from.table === id && (many === 'from' || many === 'both') && from.fields.some((name) => on?.pairs.some(([own]) => own === `${as}.${name}`)))
-    || (to.table === id && (many === 'to' || many === 'both') && to.fields.some((name) => on?.pairs.some(([own]) => own === `${as}.${name}`)))))
-  return [ofMany ?? first].flatMap((one) => one?.id ?? [])
-}
+const lineOf = ([first, ...joined]: CheckedQuestion['tables'], askable: Askable): string[] => [joined.findLast((one) => isManyOf(one, askable)) ?? first].flatMap((one) => one?.id ?? [])
 /** The tables whose rows a question counts or adds up, and not those of which it only takes a name or a region. `looked`: the columns at which its numbers look. */
 function countedIn({ tables: used, columns, where: only, having, across }: CheckedQuestion, askable: Askable): { rows: Rows[]; looked: string[]; added: Added[] } {
   const ids = new Map(used.map(({ as, id }) => [as, id]))
@@ -135,7 +136,7 @@ function countedIn({ tables: used, columns, where: only, having, across }: Check
   return { rows, looked, added }
 }
 /** A table, or one of those that a thing is made of: nobody can ask for that by itself, and a number counts its rows. */
-function tableAt(id: string, { tables, overThings }: Askable): Rows | null {
+export function tableAt(id: string, { tables, overThings }: Askable): Rows | null {
   const object = overThings?.map.objects[id]
   return tables.find((one) => one.id === id) ?? (object ? { id, name: id, title: object.title, key: object.key, fields: object.fields } : null)
 }
@@ -168,7 +169,7 @@ function isOpenAmount(name: string, field: ObjectField | undefined): boolean {
   if (field === undefined || (field.type !== 'integer' && !(field.type === 'string' && field.format === 'decimal'))) return false
   return !hasCurrency(field) && isNamed(namesMoney, name, field)
 }
-const isRate = (field: ObjectField | undefined, name: string, amount: string): boolean => field !== undefined && name !== amount && isNamed((text) => isExchangeRate(text, [amount]), name, field)
+const isRate = (field: ObjectField | undefined, name: string, amount: string): boolean => field !== undefined && name !== amount && (('rate' in field && field.rate !== undefined) || isNamed((text) => isExchangeRate(text, [amount]), name, field))
 const LINE = word('lines?', 'items?', 'positions?', 'pos', 'posten', 'details?', 'zeilen?', 'lignes?', 'l(?:i|í)neas?', 'righe', 'riga', 'linhas?', 'regels?')
 /** The invoices, when these are their lines: what stands on an invoice counts for each line of it, such as its currency and that it is a credit note. */
 export function wholesOf({ id, name, title, key }: Rows, askable: Askable): Rows[] {
@@ -188,18 +189,42 @@ export function wholesOf({ id, name, title, key }: Rows, askable: Askable): Rows
 /**
  * The tables whose rows decide what a question counts: those that it counts or adds up, the invoices of the lines whose amounts it adds up, because the lines of a credit note are added up like those of an
  * invoice, and those in which it looks for a row, because whoever has an open job is on the list for a cancelled one too. `open`: the columns of them at which it does not look, and that join nothing.
+ * `andListed`: also the table whose rows it only lists, as they are.
  */
-export function notLookedAt(text: string, question: CheckedQuestion, askable: Askable): Array<{ table: Rows; open: Array<[string, ObjectField]> }> {
-  const { named, tables } = countedTables(text, question, askable)
+export function notLookedAt(text: string, question: CheckedQuestion, askable: Askable, andListed = false): Array<{ table: Rows; open: Array<[string, ObjectField]> }> {
+  const { named, tables: counted } = countedTables(text, question, askable)
+  const listed = !andListed || question.isGrouped ? [] : lineOf(question.tables, askable).filter((id) => counted.every((one) => one.id !== id)).flatMap((id) => tableAt(id, askable) ?? [])
+  const tables = [...counted, ...listed]
   const joined = new Set(askable.links.flatMap(({ from, to, when }) => [from, to].flatMap(({ table, fields }) => [...fields, ...(when ? [when.field] : [])].map((field) => `${table}.${field}`))))
   return tables.map((table) => ({ table, open: Object.entries(table.fields).filter(([name]) => !named.has(name.toLowerCase()) && !joined.has(`${table.id}.${name}`)) }))
+}
+/**
+ * The tables in which it looks for a row. Not those to which a line of what is counted leads: for a turnover of the invoices with a line for a crane, the contract of this line says which crane it was. That the
+ * contract is over by now says nothing about the invoice, and a small model that was told to look at it took 481,609 in place of 3,142,073 (#2481).
+ */
+function lookedFor([first, ...joined]: readonly CheckedTable[], counted: readonly Rows[], askable: Askable): Rows[] {
+  if (first === undefined) return []
+  const own = tableAt(first.id, askable)
+  const isLine = own !== null && wholesOf(own, askable).some(({ id }) => counted.some((one) => one.id === id))
+  return [first, ...joined.filter((one) => !isLine || isManyOf(one, askable))].flatMap(({ id }) => tableAt(id, askable) ?? [])
+}
+/**
+ * The tables in which rows are looked for. "Tickets that name no customer, or one that we do not have" looks for the one customer by the number of it, and a customer that left us is one that we have:
+ * nothing is said of these. `counted`: what the question counts. Where one of its own lines leads to, such as the contract of an invoice, is not looked for (`lookedFor`).
+ */
+export function lookedIn(askable: Askable, chosen: readonly CheckedChoice[], counted: readonly Rows[]): string[] {
+  const isByKey = ({ isNot, tables: [own, ...more], where }: CheckedChoice): boolean => {
+    const key = askable.tables.find(({ id }) => id === own!.id)?.key ?? []
+    return isNot && where === null && more.length === 0 && own!.on?.only === null && key.length > 0 && key.every((field) => own!.on!.pairs.some(([mine]) => mine === `${own!.as}.${field}`))
+  }
+  return [...new Set(chosen.filter((one) => !isByKey(one)).flatMap(({ tables }) => lookedFor(tables, counted, askable).map(({ id }) => id)))]
 }
 /** Those tables. `adds`: amounts of theirs are added up, or of their lines. */
 export function countedTables(text: string, question: CheckedQuestion, askable: Askable): { named: ReadonlySet<string>; tables: Rows[]; adds: ReadonlySet<string> } {
   const { named, rows, added } = lookedAt(text, question, askable)
   const ofMoney = new Set(added.filter(({ of, name }) => { const field = tableAt(of, askable)?.fields[name]; return field !== undefined && (hasCurrency(field) || isNamed(namesMoney, name, field)) }).map(({ of }) => of))
   const wholes = rows.filter(({ id }) => ofMoney.has(id)).flatMap((table) => wholesOf(table, askable))
-  const looksFor = (question.chosen ?? []).flatMap(({ tables }) => tables.flatMap(({ id }) => tableAt(id, askable) ?? []))
+  const looksFor = (question.chosen ?? []).flatMap(({ tables }) => lookedFor(tables, rows, askable))
   return { named, tables: [...new Map([...rows, ...wholes, ...looksFor].map((table) => [table.id, table])).values()], adds: new Set([...ofMoney, ...wholes.map(({ id }) => id)]) }
 }
 

@@ -138,17 +138,28 @@ export function compactionReserveFor(
 /** Below this window Pi's own compaction numbers (16,384 kept free, the newest 20,000 kept word for word) leave no chat. */
 export const SMALL_CONTEXT_WINDOW = 65_536;
 
+/** From this window on, the newest 20,000 tokens that Pi keeps leave enough room behind a summary. */
+export const PI_KEEPS_FROM_WINDOW = 128_000;
+
 /**
  * Pi's reserve and "keep recent" tokens for a model with a small window (#1258). With 32,000 tokens Pi would summarize
  * once 15,600 are used, which the instructions and tools take by themselves, and would keep more than fits: a quarter of
- * the window stays free and an eighth is kept. Larger windows keep Pi's numbers.
+ * the window stays free and an eighth is kept. Below 128,000 tokens, also where the person wants chats shortened that
+ * early, an eighth is kept too: with 20,000 a chat was nearly full again right behind its summary, so each long file that
+ * it read brought the next one on (#2305). Larger windows keep Pi's numbers.
  */
-export function smallWindowCompaction<T extends { reserveTokens: number; keepRecentTokens: number }>(contextWindow: unknown, settings: T): T {
-  if (!isPositiveInt(contextWindow) || contextWindow >= SMALL_CONTEXT_WINDOW) return settings;
+export function smallWindowCompaction<T extends { reserveTokens: number; keepRecentTokens: number }>(
+  contextWindow: unknown,
+  settings: T,
+  autoCompactWindow?: number,
+): T {
+  if (!isPositiveInt(contextWindow)) return settings;
+  const room = Math.min(contextWindow, isPositiveInt(autoCompactWindow) ? autoCompactWindow : Infinity);
+  if (room >= PI_KEEPS_FROM_WINDOW) return settings;
   return {
     ...settings,
-    reserveTokens: Math.min(settings.reserveTokens, Math.floor(contextWindow / 4)),
-    keepRecentTokens: Math.min(settings.keepRecentTokens, Math.floor(contextWindow / 8)),
+    ...(contextWindow < SMALL_CONTEXT_WINDOW ? { reserveTokens: Math.min(settings.reserveTokens, Math.floor(contextWindow / 4)) } : {}),
+    keepRecentTokens: Math.min(settings.keepRecentTokens, Math.floor(room / 8)),
   };
 }
 
@@ -174,7 +185,7 @@ export function createCraftSettingsManager(
   const getCompactionSettings = manager.getCompactionSettings.bind(manager);
   manager.getCompactionSettings = (model) => {
     const contextWindow = (model as { contextWindow?: unknown } | undefined)?.contextWindow;
-    const settings = smallWindowCompaction(contextWindow, getCompactionSettings(model));
+    const settings = smallWindowCompaction(contextWindow, getCompactionSettings(model), autoCompactWindow);
     return {
       ...settings,
       reserveTokens: compactionReserveFor(contextWindow, settings.reserveTokens, autoCompactWindow),

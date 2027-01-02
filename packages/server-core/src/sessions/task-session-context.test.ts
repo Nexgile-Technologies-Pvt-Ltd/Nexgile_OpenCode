@@ -74,6 +74,15 @@ describe('task session context', () => {
     expect(calls[1]!.options).toBeUndefined()
   })
 
+  it('sends it again with the message after the chat was shortened', async () => {
+    saveSpec('Add a .gitignore that covers build output.')
+    const { managed, calls } = await sessionWithAgent('orchestrator', { taskSlug: 'gitignore-it' })
+    await sm.sendMessage(managed.id, 'do the task')
+    await (sm as unknown as { processEvent(m: unknown, e: unknown): Promise<void> }).processEvent(managed, { type: 'info', message: 'Compacted context to fit within limits', compactionTrigger: 'auto' })
+    await sm.sendMessage(managed.id, 'go on')
+    expect(calls[1]!.options?.sessionContext).toBe(calls[0]!.options!.sessionContext!)
+  })
+
   it('sends it again after the spec changes', async () => {
     saveSpec('Add a .gitignore that covers build output.')
     const { managed, calls } = await sessionWithAgent('edited', { taskSlug: 'gitignore-it' })

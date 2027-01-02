@@ -71,6 +71,19 @@ describe('ClaudeAgent keep-alive Stop', () => {
     expect(agent.hasIdleProcess()).toBe(false)
   })
 
+  it('ends its idle process when nobody comes back to the chat, and never the one of a turn', async () => {
+    const agent = await agentInPersistentTurn()
+    agent.config = {}
+    agent.stoppedTurn = null
+    await agent.endIdleProcess()
+    expect(agent.persistentInput).not.toBeNull()
+
+    agent.activeTurnChannel = null
+    await agent.endIdleProcess()
+    expect(agent.hasIdleProcess()).toBe(false)
+    expect(agent.isProcessing()).toBe(false)
+  })
+
   it('never lets an aborted query\'s consumer tear down the next query', async () => {
     const agent = Object.create(ClaudeAgent.prototype) as any
     agent.debug = () => {}

@@ -1,7 +1,7 @@
 /** Makes the plan of a question (`types.ts` says what a plan is, and docs/agents/questions-across.md how it is made). */
 import { type AskableTable, type CheckedQuestion, everyTableOf, objectsOf } from '@nexgile/agent-spec/asked'
 import type { Expr } from '@nexgile/agent-spec/expr'
-import { columnsIn } from '@nexgile/agent-spec/meanings'
+import { columnsIn, RATE_IN_ROW } from '@nexgile/agent-spec/meanings'
 import { expand, type Expanded, isAlone, isChosen, listed, sourceTable } from './expand.ts'
 import { type Group, type Grouped, groupsOf } from './groups.ts'
 import { type Extra, partnersOf } from './partners.ts'
@@ -166,7 +166,7 @@ function divided(question: CheckedQuestion, grouped: Grouped): Divided {
 }
 const divides = (one: ReturnType<typeof functionsIn>[number]): boolean => {
   const value = takes(one).value
-  const inside = (expr: NonNullable<typeof value>): boolean => (expr.kind === 'math' ? expr.op === '/' || inside(expr.left) || inside(expr.right) : expr.kind === 'minus' && inside(expr.of))
+  const inside = (expr: NonNullable<typeof value>): boolean => (expr.kind === 'math' ? expr.op === '/' || inside(expr.left) || inside(expr.right) : expr.kind === 'minus' ? inside(expr.of) : expr.kind === 'call' && expr.name === RATE_IN_ROW)
   return value !== null && inside(value)
 }
 function hasOwnKey({ group, keyPaths }: Part): boolean {

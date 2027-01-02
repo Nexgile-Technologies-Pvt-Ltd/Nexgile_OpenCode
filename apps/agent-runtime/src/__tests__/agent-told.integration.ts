@@ -68,7 +68,7 @@ const NOT_SEEN = 'Do not say that there is nothing, and do not guess it: say in 
 test('an order that the shop does not have: the agent may say so', async () => {
   const { read } = await asks('A-404', () => Response.json({ message: 'Unknown order' }, { status: 404 }))
   expect(read).toMatch(/^(?:Failed|Refused) \(not_found\)\. Nothing happened\./)
-  expect(read).toEndWith('If you did, you may say that it was not found there.')
+  expect(read).toContain('If you did, you may say that it was not found there.\nThat nothing was found does not prove that it is not there. "A-404": this system can have the same number in another way')
   expect(read).not.toContain(NOT_SEEN)
 })
 

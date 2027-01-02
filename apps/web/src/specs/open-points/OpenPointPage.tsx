@@ -36,7 +36,7 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { isBusyElsewhere } from '../../shell/page-heading'
 import { useSession } from '../../shell/session'
-import { useOnlyReadWords } from '../components/only-read'
+import { useOnlyReadWords, useWhoCan } from '../components/only-read'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { sendWithKeys } from '../components/send-with-keys'
 import { PeopleNotRead } from '../components/lists-not-read'
@@ -160,6 +160,7 @@ export interface PointViewProps {
 
 export function PointView({ at, detail, me, isGuest = false, rights, members, peopleNotRead, now, busy, problem, commentProblem, said, agentOn, askHref = null, resting = null, fixing = null, holding = null, following = null, rulesOn = true, comparisonHref = null, odditiesOn = true, bugsOn = true, onSame = null, onAccept, onLog, onAskAgent, onOpen, onChange, onUnlink, onComment }: PointViewProps) {
   const { t } = useTranslation()
+  const who = useWhoCan()
   const onlyRead = useOnlyReadWords()
   const id = useId()
   const words = useLinkWords()
@@ -215,7 +216,7 @@ export function PointView({ at, detail, me, isGuest = false, rights, members, pe
               {t('specs.openPoints.oldDifference.text')} <ShellLink href={comparisonHref} className={`${SPECS_LINK_WRAP} text-foreground`} data-point-comparison="">{t('specs.openPoints.oldDifference.all')}</ShellLink>
             </p>
           )}
-          {point.state === 'proposed' && !ofHandbook && <p className="text-label-sm text-foreground/70">{t(assumption ? (rights.edit ? 'specs.openPoints.assumption.proposedEditor' : 'specs.openPoints.assumption.proposed') : behaviour ? (rights.edit ? 'specs.openPoints.rule.proposedEditor' : 'specs.openPoints.page.proposed') : oddity ? (rights.edit ? 'specs.oddities.proposedEditor' : 'specs.oddities.proposed') : rights.edit ? 'specs.openPoints.page.proposedEditor' : 'specs.openPoints.page.proposed')}</p>}
+          {point.state === 'proposed' && !ofHandbook && <p className="text-label-sm text-foreground/70">{who(assumption ? (rights.edit ? 'specs.openPoints.assumption.proposedEditor' : 'specs.openPoints.assumption.proposed') : behaviour ? (rights.edit ? 'specs.openPoints.rule.proposedEditor' : 'specs.openPoints.page.proposed') : oddity ? (rights.edit ? 'specs.oddities.proposedEditor' : 'specs.oddities.proposed') : rights.edit ? 'specs.openPoints.page.proposedEditor' : 'specs.openPoints.page.proposed')}</p>}
           {undecided && known && (
             <p className="min-w-0 text-label-sm wrap-anywhere" data-point-alike-known={known.key}>
               {t('specs.openPoints.alike.known')} <ShellLink href={openPointPath(at.orgSlug, at.projectKey, known.number)} className={SPECS_LINK_WRAP}><span className="font-mono">{known.key}</span> <span dir="auto">{known.title}</span></ShellLink>

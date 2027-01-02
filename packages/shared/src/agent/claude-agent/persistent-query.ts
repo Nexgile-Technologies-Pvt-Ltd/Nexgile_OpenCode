@@ -6,8 +6,9 @@
  */
 
 import { query, AbortError, type SDKMessage, type SDKUserMessage, type Options } from '@anthropic-ai/claude-agent-sdk'
+import { randomUUID } from 'node:crypto'
 import { debug } from '../../utils/debug.ts'
-import { createPushableInputStream } from '../backend/claude/persistent-input.ts'
+import { createPushableInputStream, type PushableInputStream } from '../backend/claude/persistent-input.ts'
 import {
   liveMcpServers,
   mcpServerChanges,
@@ -25,6 +26,11 @@ import { claudeThinkingKey } from './thinking-options.ts'
 import type { ClaudeAgent } from '../claude-agent.ts'
 import { DISABLE_1M_CONTEXT_ENV } from '../../config/context-1m.ts'
 import { agentViewKey } from '../../sandbox/agent-view.ts'
+
+/** The message that a turn of the app sent, and whether the program began with it. */
+export interface TurnPrompt { uuid: NonNullable<SDKUserMessage['uuid']>; isHeard: boolean }
+/** A turn that the program began by itself: what it wrote until now, and its end once there is one. */
+export interface OwnTurn { messages: SDKMessage[]; result: SDKMessage | null }
 
 /**
  * Tear down the persistent query. Idempotent, and the single funnel for ALL
@@ -55,6 +61,9 @@ export function teardownPersistentQuery(this: ClaudeAgent, reason: string = 'tea
   this.persistentRulesKey = null;
   this.activeTurnChannel = null;
   this.activeTurnState = null;
+  this.turnPrompt = null;
+  this.ownTurn = null;
+  this.tellsWhoseTurn = false;
   if (this.stoppedTurn) clearTimeout(this.stoppedTurn.fallback);
   this.stoppedTurn = null;
   // A dead query can't stop tasks: stopBackgroundTask must report "not running", not reject
@@ -91,8 +100,11 @@ export function persistentContextKey(options: Pick<Options, 'env'>): string {
  * model (picked mid-session), thinking (the session level, or a per-turn
  * override) and MCP servers (a source turned on or off since) are applied
  * to the live query before its message is pushed.
+ *
+ * `goesOn`: this turn shows one that the program began by itself (`OwnTurn`), and its message says no more than that there is one.
+ * It is sent only where the program begins none.
  */
-export async function beginPersistentTurn(this: ClaudeAgent, prompt: SDKUserMessage, options: Options, thinking: Partial<Options>): Promise<AsyncIterable<SDKMessage>> {
+export async function beginPersistentTurn(this: ClaudeAgent, prompt: SDKUserMessage, options: Options, thinking: Partial<Options>, goesOn = false): Promise<AsyncIterable<SDKMessage>> {
   // The session's folders (multi-root, E2-10) and the sandbox built from them are fixed when the
   // query starts: after a change, start a new one (the turn's options resume the same conversation).
   const foldersKey = persistentFoldersKey(options);
@@ -121,6 +133,8 @@ export async function beginPersistentTurn(this: ClaudeAgent, prompt: SDKUserMess
   }
   if (!this.persistentInput || !this.currentQuery) {
     // First turn: create the persistent query + consumer.
+    this.ownTurn = null;
+    this.tellsWhoseTurn = false;
     this.persistentInput = createPushableInputStream<SDKUserMessage>();
     this.persistentAbortController = this.currentQueryAbortController;
     this.currentQuery = query({ prompt: this.persistentInput.stream, options });
@@ -147,13 +161,63 @@ export async function beginPersistentTurn(this: ClaudeAgent, prompt: SDKUserMess
     ]);
     // Stopped meanwhile (forceAbort drops currentQuery at once; the SDK rejects the pending
     // settings call before the query itself finishes): do not start the turn on a dying query.
+    if (goesOn) await ownTurnBegins.call(this);
     if (!this.persistentInput || !this.currentQuery) throw new AbortError('Persistent query closed while preparing the turn');
   }
   const channel = createPushableInputStream<SDKMessage>();
   this.activeTurnChannel = channel;
   this.activeTurnState = { aborted: false };
-  this.persistentInput.push(prompt);
+  const own = this.ownTurn;
+  this.ownTurn = null;
+  for (const message of own?.messages ?? []) channel.push(message);
+  if (own && goesOn) {
+    this.turnPrompt = null;
+    this.unsaidNotes = this.notesOfTurn;
+    if (own.result) endTurn.call(this, channel, own.result);
+  } else {
+    this.turnPrompt = { uuid: randomUUID(), isHeard: false };
+    this.persistentInput.push({ ...prompt, uuid: this.turnPrompt.uuid });
+  }
   return channel.stream;
+}
+
+/** The program takes a moment from the notice that a background command ended to the turn that it begins with it. */
+const OWN_TURN_WAIT_MS = 1_000;
+async function ownTurnBegins(this: ClaudeAgent): Promise<void> {
+  for (const until = Date.now() + OWN_TURN_WAIT_MS; !this.ownTurn && this.persistentInput && Date.now() < until;) await new Promise(resolve => setTimeout(resolve, 20));
+}
+
+/** Turn boundary: detach and end the channel so chatImpl's for-await completes. The real iterator stays: the query lives on. */
+function endTurn(this: ClaudeAgent, channel: PushableInputStream<SDKMessage>, result?: SDKMessage): void {
+  if (result) channel.push(result);
+  this.activeTurnChannel = null;
+  this.activeTurnState = null;
+  this.turnPrompt = null;
+  channel.end();
+}
+
+/** News of what runs in the background, which the chat hears of at once (`routeBackgroundMessage`). */
+const isOfATask = (message: SDKMessage): boolean => !!classifyClaudeTaskProgress(message) || classifyClaudeTaskNotification(message).kind !== 'not-task-notification';
+
+/** What only a turn that works writes. */
+function isOfATurn(message: SDKMessage): boolean {
+  return message.type === 'assistant' || message.type === 'stream_event' || (message.type === 'system' && message.subtype === 'status' && (message as { status?: unknown }).status === 'requesting');
+}
+
+/**
+ * The program says of each message when it is read, and when it begins with it. So a `result` is the end of the app's turn only once
+ * the program began with the message of that turn: one that was sent while the program was in a turn of its own waits behind it.
+ */
+function noteCommand(this: ClaudeAgent, { command_uuid: uuid, state }: { command_uuid?: string; state?: string }): void {
+  this.tellsWhoseTurn = true;
+  const isStopped = this.stoppedTurn?.prompt?.uuid === uuid;
+  const prompt = isStopped ? this.stoppedTurn!.prompt! : this.turnPrompt?.uuid === uuid ? this.turnPrompt : null;
+  if (!prompt || state === 'queued') return;
+  const isNew = !prompt.isHeard;
+  prompt.isHeard = true;
+  if (isStopped && isNew && state === 'started') void this.currentQuery?.interrupt().catch(() => {});
+  // It is through with a message for which there was no turn: nothing else would end this one
+  else if (!isStopped && state !== 'started' && this.activeTurnChannel) endTurn.call(this, this.activeTurnChannel);
 }
 
 /**
@@ -289,6 +353,10 @@ export async function syncPersistentMcpServers(this: ClaudeAgent, servers: Optio
  * (completing chatImpl's for-await without closing the query). Between turns it
  * forwards background task-completion events via `onBackgroundEvent`, and keeps
  * draining so the subprocess never stalls on pipe backpressure.
+ *
+ * The program also begins turns by itself: when a background command ended, or a Monitor saw something. Nobody was told of them. What they
+ * wrote was dropped, and a message that was sent meanwhile got their `result` for its own: each answer from then on was the one to the message
+ * before. Such a turn is kept (`ownTurn`) until the app shows it, which it is asked to at once (`onOwnTurn`).
  */
 export function startPersistentConsumer(this: ClaudeAgent): void {
   const iterator = this.persistentIterator;
@@ -303,9 +371,16 @@ export function startPersistentConsumer(this: ClaudeAgent): void {
         if (done) break;
         // A newer query took over: this one's leftover messages belong to no turn.
         if (this.persistentIterator !== iterator) continue;
+        const type = (value as { type?: string } | undefined)?.type;
+        if (type === 'command_lifecycle') {
+          noteCommand.call(this, value as { command_uuid?: string; state?: string });
+          continue;
+        }
         if (this.stoppedTurn) {
           // The stopped turn's remains: background notifications still count, the rest is dropped.
-          if ((value as { type?: string } | undefined)?.type === 'result') {
+          if (type === 'result') {
+            // That was a turn of the program's own: the message that was stopped comes after it, and is stopped then
+            if (this.tellsWhoseTurn && this.stoppedTurn.prompt && !this.stoppedTurn.prompt.isHeard) continue;
             clearTimeout(this.stoppedTurn.fallback);
             this.stoppedTurn = null;
           } else {
@@ -315,17 +390,19 @@ export function startPersistentConsumer(this: ClaudeAgent): void {
         }
         const channel = this.activeTurnChannel;
         if (channel) {
-          channel.push(value);
-          const type = (value as { type?: string } | undefined)?.type;
-          if (type === 'result') {
-            // Turn boundary: detach + end the channel so chatImpl's for-await
-            // completes. Do NOT touch the real iterator — the query lives on.
-            this.activeTurnChannel = null;
-            this.activeTurnState = null;
-            channel.end();
-          }
+          if (type !== 'result') channel.push(value);
+          // The end of a turn of the program's own is not the end of this one: its message waits behind it
+          else if (!this.tellsWhoseTurn || !this.turnPrompt || this.turnPrompt.isHeard) endTurn.call(this, channel, value);
         } else {
-          this.routeBackgroundMessage(value);
+          if (isOfATurn(value) && (!this.ownTurn || this.ownTurn.result)) {
+            // One that nobody showed comes before it
+            this.ownTurn = { messages: this.ownTurn?.messages ?? [], result: null };
+            this.onOwnTurn?.();
+          }
+          if (this.ownTurn && !this.ownTurn.result && !isOfATask(value)) {
+            if (type === 'result') this.ownTurn.result = value;
+            else this.ownTurn.messages.push(value);
+          } else this.routeBackgroundMessage(value);
         }
       }
     } catch (err) {

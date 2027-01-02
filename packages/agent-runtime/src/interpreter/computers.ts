@@ -41,7 +41,7 @@ export async function computer(run: WorkflowRun, work: Work<ComputerStep>): Prom
     const why = computers ? await computers.whyNot(scope, step.browser) : 'This Runtime has no computers for agents.'
     if (why !== null) throw new StepProblem('no_computer', why)
     await computers!.begin(scope, name.key, { title: step.title, mostMs: lengthOf(step.timeout), mostUsd: ofStep.costUsd, work: about, forPerson: start.forPerson })
-    return { retries: ctx.retries, waitsForRepair: [...TO_REPAIR], ...(await askedByRules(run)) }
+    return { retries: ctx.retries, waitsForRepair: [...TO_REPAIR], ...(await askedByRules(run, (input as Extract<typeof input, { value: unknown }>).value)) }
   }
   const begun = await run.first(work, input, async () => {
     await mustFit(run, input, takes, `the agent "${step.agent}"`)

@@ -32,7 +32,9 @@ beforeAll(async () => {
   }, undefined, { at: NOW, entries: {
     ...ENTRIES,
     'object/nightly': { ...SALES, title: 'Sales', table: 'sales.nightly' }, 'object/fresh': { ...SALES, title: 'Calls', table: 'sales.fresh' },
+    // both belong to a customer: a list that belongs to nothing is asked for a line "Total" as well (totals.integration.ts)
     'link/nightly-debtor': { title: 'is for', from: { object: 'nightly', fields: ['customer_no'] }, to: { object: 'debtor', fields: ['customer_no'] }, many: 'from' },
+    'link/fresh-debtor': { title: 'is for', from: { object: 'fresh', fields: ['customer_no'] }, to: { object: 'debtor', fields: ['customer_no'] }, many: 'from' },
     'number/sold': { title: 'Sold', object: 'nightly', formula: 'sum(total)', unit: 'EUR', day: 'sold_on' },
   } })
 }, 120_000)

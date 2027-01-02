@@ -9,6 +9,7 @@ import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatLanguageName } from '../../../format'
 import { SecondaryButton } from '../../../pages/page-parts'
 import { rememberStandard } from '../../checks/id-style'
+import { useWhoCan } from '../../components/only-read'
 import { SpecsProblemNotice } from '../../components/parts'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { projectAllows } from '../../permissions'
@@ -28,6 +29,7 @@ export interface WritesInProps {
 
 export function WritesIn({ client, orgId, project, language, onChanged }: WritesInProps) {
   const { t } = useTranslation()
+  const who = useWhoCan()
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   /** What this person chose here: the server has nothing to say of it any more. */
@@ -65,7 +67,7 @@ export function WritesIn({ client, orgId, project, language, onChanged }: Writes
         <>
           <p className="wrap-anywhere">
             {t('specs.agent.getStarted.language.differs', { sources: formatLanguageName(language.sources), documents: formatLanguageName(language.documents) })}
-            {!projectAllows(project, 'project.manage') && <> {t('specs.agent.getStarted.language.whoMay')}</>}
+            {!projectAllows(project, 'project.manage') && <> {who('specs.agent.getStarted.language.whoMay')}</>}
           </p>
           {projectAllows(project, 'project.manage') && (
             <SecondaryButton disabled={busy} aria-busy={busy || undefined} onClick={() => void writeIn(language.sources)} data-writes-in-change="">

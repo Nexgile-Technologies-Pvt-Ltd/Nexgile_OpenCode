@@ -199,7 +199,9 @@ export async function effectOf(tx: OrgTx, viewer: Viewer, projectId: string, bod
   const project = await openProject(tx, projectId)
   const { taken, refused, sources, beside, withoutPaper, task } = await readyTo(tx, viewer, project, body, now)
   const people = await db.readersOf(tx, projectId)
-  const open = people.length === 0 || sources.length === 0 ? null : new Set((await facesOfKeys(tx, { userId: null, manages: false, readers: people }, sources.map(({ key }) => key))).map(({ key }) => key))
+  // also what they rest on and do not name themselves: the word for a number that the project has already is about the source of this number
+  const about = await sourceNames(tx, viewer, [...new Set([...taken.values()].flatMap(({ entry }) => entry.sources))].sort())
+  const open = people.length === 0 || about.size === 0 ? null : new Set((await facesOfKeys(tx, { userId: null, manages: false, readers: people }, [...about.keys()])).map(({ key }) => key))
   const files = (await readFiles(tx, projectId, project.version)).map(({ path, content }): [string, string] => [path, content])
   const effect = await packageReading().mapEffect({ ...task, files, today: new Date(now).toISOString().slice(0, 10), named: L.named, changes: L.changes })
   if (!effect) throw tooLong()
@@ -216,7 +218,7 @@ export async function effectOf(tx: OrgTx, viewer: Viewer, projectId: string, bod
     refused: [...refused, ...[...taken.values()].flatMap(({ entry: { kind, id, title } }) => (broken.has(pathOfShared({ kind, id })) ? [{ kind, id, title, why: 'broken' as const }] : []))],
     sources: sources.map((one) => (effect.added.includes(one.connection) || one.is === 'there' ? one : { ...one, is: 'there' as const })),
     rows: { tables: opened.length, roles: effect.roles, own: sources.flatMap(({ key, name }) => (ownRows.has(key) ? [name] : [])) },
-    readers: { people: people.length, closed: open === null ? [] : sources.flatMap(({ key, name }) => (open.has(key) ? [] : [name])) },
+    readers: { people: people.length, closed: open === null ? [] : [...new Set([...about].flatMap(([key, { name }]) => (open.has(key) ? [] : [name])))] },
     withoutPaper, tests: effect.tests, findings: effect.findings, moreFindings: effect.moreFindings,
   }
 }

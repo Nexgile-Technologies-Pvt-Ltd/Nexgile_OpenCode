@@ -9,7 +9,8 @@ import { importsOf } from './fetched-first.ts'
 const OF_VITE = '\0vite/preload-helper.js'
 const ITS_ID = /^\0vite\/preload-helper\.js$/
 const ITS_BEGINNING = 'export const __vitePreload = '
-const OURS = fileURLToPath(new URL('fetched-first.ts', import.meta.url))
+/** Also for a program that puts the name of a file together by itself, which Vite leaves as it is. */
+export const FETCHED_FIRST = fileURLToPath(new URL('fetched-first.ts', import.meta.url))
 
 interface Built {
   type: 'chunk' | 'asset'
@@ -49,7 +50,7 @@ export function lateFiles() {
         isUsed = true
         const way = hasLists ? 'byLink' : 'byReading'
         return {
-          code: `import { ${way}, fetchedFirst } from ${JSON.stringify(OURS)}\n${code.replace(ITS_BEGINNING, 'const ofVite = ')}\nexport const __vitePreload = fetchedFirst(${way}, ${JSON.stringify(base)}, import.meta.url)\n`,
+          code: `import { ${way}, fetchedFirst } from ${JSON.stringify(FETCHED_FIRST)}\n${code.replace(ITS_BEGINNING, 'const ofVite = ')}\nexport const __vitePreload = fetchedFirst(${way}, ${JSON.stringify(base)}, import.meta.url)\n`,
           map: null,
         }
       },

@@ -34,7 +34,21 @@ from nexgile_adk.part import (
     written,
 )
 
-__all__ = ["Alone", "Approval", "InParts", "Together", "added_up", "alone", "each_alone", "needed", "never", "together"]
+__all__ = [
+    "Alone",
+    "Approval",
+    "AsBefore",
+    "InParts",
+    "Together",
+    "added_up",
+    "alone",
+    "anywhere",
+    "each_alone",
+    "known_place",
+    "needed",
+    "never",
+    "together",
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,6 +58,11 @@ class Approval:
 
 @dataclass(frozen=True, slots=True)
 class InParts:
+    value: Mapping[str, Json]
+
+
+@dataclass(frozen=True, slots=True)
+class AsBefore:
     value: Mapping[str, Json]
 
 
@@ -67,6 +86,7 @@ def needed(
     give_up: Duration | None = None,
     clock: AnswerClock | None = None,
     in_parts: InParts | None = None,
+    as_before: AsBefore | None = None,
     own: str | Alone | None = None,
     never_by: Callable[[Given], Sequence[Value]] | Sequence[str] | None = None,
     together: Together | None = None,
@@ -82,8 +102,12 @@ def needed(
     ``clock`` says which part of the time counts for these times: all of it, or only ``"working_days"`` or ``"working_hours"`` of the area.
 
     ``in_parts`` asks also when several small ones are a large one together: ``in_parts=approval.added_up("amount", money("500.00", "EUR"),
-    within="30d", same=["customerId"])``. With ``when``, each action is looked at alone: five refunds of 499 euros go out where one of 501
+    within="30d", same=lambda c: [c.input.customerId])``. With ``when``, each action is looked at alone: five refunds of 499 euros go out where one of 501
     waits. When that is fine, say why: ``in_parts=approval.each_alone("...")``.
+
+    ``as_before`` asks also when it goes somewhere else than before, however small it is: ``as_before=approval.known_place(to=lambda c:
+    [c.input.iban], whose=lambda c: [c.input.supplierId], within="366d")``. Together with ``when="always"``, whoever is asked reads that it is
+    another one. When it may go anywhere, say why: ``as_before=approval.anywhere("...")``.
 
     ``never_by`` are those who must not decide, because it is about them: ``never_by=lambda c: [c.input.employee]``. They are known by their
     email address, or a list of addresses. They are not asked, cannot say yes, and read nothing of it. When nobody can tell who it is, nobody
@@ -98,7 +122,8 @@ def needed(
     return Approval(
         written(
             when=expression_text(when, Given()), by=by, people=people, deadline=duration_text(deadline, clock), stand_in=stand_in,
-            give_up=maybe_duration(give_up, clock), clock=clock, never_by=None if never_by is None else list_of_values(never_by, NEVER_BY), in_parts=None if in_parts is None else in_parts.value, own=theirs, together=None if together is None else together.value,
+            give_up=maybe_duration(give_up, clock), clock=clock, never_by=None if never_by is None else list_of_values(never_by, NEVER_BY), in_parts=None if in_parts is None else in_parts.value,
+            as_before=None if as_before is None else as_before.value, own=theirs, together=None if together is None else together.value,
             mail=None if words is None else words.value, outside=None if others is None else others.value,
         )
     )  # fmt: skip
@@ -130,6 +155,35 @@ def added_up(
 def each_alone(reason: str) -> InParts:
     """Several small ones are never added up, and why. A person reads the reason at the release."""
     return InParts(written(over="none", reason=reason))
+
+
+def known_place(
+    *,
+    to: Callable[[Given], Sequence[Value]] | Sequence[str],
+    whose: Callable[[Given], Sequence[Value]] | Sequence[str],
+    within: Duration,
+    first: Literal["ask", "fine"] | None = None,
+    name: str | None = None,
+) -> AsBefore:
+    """A person is asked when it goes somewhere else than before: to another bank account of the same supplier, or another address of the same
+    customer.
+
+    ``to`` says where it goes, and ``whose`` for whom. A place is known for these values alone, over all cases, when something went there
+    ``within`` this time. ``first="fine"`` asks nobody about the first one. Actions of the package with the same ``name`` know the places of each
+    other, such as a payment and a change of the bank account.
+    """
+    return AsBefore(
+        written(
+            to=list_of_values(to, "What says where it goes is a list: to=lambda c: [c.input.iban]."),
+            **{"for": list_of_values(whose, "What says for whom it goes there is a list: whose=lambda c: [c.input.supplierId].")},
+            within=duration_text(within), first=first, name=name,
+        )
+    )  # fmt: skip
+
+
+def anywhere(reason: str) -> AsBefore:
+    """Nobody looks whether it goes where it went before, and why. A person reads the reason at the release."""
+    return AsBefore(written(to="anywhere", reason=reason))
 
 
 def together(max_amount: Money, reason: str) -> Together:

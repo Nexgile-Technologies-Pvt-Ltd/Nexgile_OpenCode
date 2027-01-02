@@ -914,6 +914,7 @@ const EXPECTED_CHANNELS: string[] = [
   'steering:list',
   'steering:save',
   'steeringDocs:generate',
+  'system:getBrokenFiles',
   'system:homeDir',
   'system:isDebugMode',
   'system:versions',

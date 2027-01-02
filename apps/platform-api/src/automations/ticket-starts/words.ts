@@ -95,6 +95,8 @@ const STOPPED: Readonly<Record<NonNullable<AgentRun['endedAs']>, string>> = {
   closed: 'I stopped, because the ticket was closed.',
   gone: 'I stopped, because the ticket is not in this project any more.',
   told_to: 'I stopped, because somebody stopped me here.',
+  system_off: 'I stopped, because the system of this project was switched off in Nexgile.',
+  archived: 'I stopped, because this project was archived in Nexgile.',
 }
 const whyStopped = (s: Shown): string => {
   if (s.run.endedAs !== null) return STOPPED[s.run.endedAs]

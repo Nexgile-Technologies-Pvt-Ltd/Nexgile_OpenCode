@@ -42,6 +42,63 @@ export function undelivered(failed: readonly FailedSend[], before: readonly Mess
   })
 }
 
+/**
+ * Whether a chat on the screen holds nothing but what the server never got: a first message whose sending failed, and the line that says so. Then an
+ * empty answer of the server is the truth about the chat, and no sign that its messages are not read yet.
+ */
+export const isAllUnsent = (shown: readonly Message[], failed: readonly FailedSend[]): boolean =>
+  failed.length > 0 && shown.every(m => m.role === 'error' || m.role === 'warning' || failed.some(send => send.messageId === m.id))
+
+/** How long to wait before each further question; the last one repeats. */
+export const ASK_AGAIN_WAITS_MS = [2_000, 5_000, 15_000, 30_000]
+
+export interface SendsToSettle {
+  /** Asks for this chat, after `waitMs`, and again until `isOpen` says that it is settled. A question that waits already is asked sooner. */
+  settle(sessionId: string, waitMs?: number): void
+  stop(): void
+}
+
+/**
+ * Asks the server for a chat until it has told whether the messages that failed there have arrived. One question is not enough: under load its own answer
+ * can fail to come, or come before the server has read the chat, and then the words were neither in the chat nor in the box.
+ */
+export function sendsToSettle({ isOpen, ask, later = setTimeout, cancel = clearTimeout }: {
+  isOpen: (sessionId: string) => boolean
+  ask: (sessionId: string) => Promise<unknown>
+  later?: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>
+  cancel?: (timer: ReturnType<typeof setTimeout>) => void
+}): SendsToSettle {
+  const waiting = new Map<string, ReturnType<typeof setTimeout>>()
+  const asking = new Set<string>()
+  /** Counts on with `stop`: a question from before it asks nothing more. */
+  let run = 0
+  const plan = (sessionId: string, ms: number, tries: number) => {
+    const before = waiting.get(sessionId)
+    if (before !== undefined) cancel(before)
+    waiting.set(sessionId, later(() => {
+      waiting.delete(sessionId)
+      void question(sessionId, tries)
+    }, ms))
+  }
+  const question = async (sessionId: string, tries: number): Promise<void> => {
+    if (asking.has(sessionId) || !isOpen(sessionId)) return
+    const mine = run
+    asking.add(sessionId)
+    await ask(sessionId).catch(() => undefined)
+    asking.delete(sessionId)
+    // Somebody may have asked for an earlier one meanwhile
+    if (mine === run && isOpen(sessionId) && !waiting.has(sessionId)) plan(sessionId, ASK_AGAIN_WAITS_MS[Math.min(tries, ASK_AGAIN_WAITS_MS.length - 1)]!, tries + 1)
+  }
+  return {
+    settle: (sessionId, waitMs = 0) => { if (isOpen(sessionId)) plan(sessionId, waitMs, 0) },
+    stop() {
+      run++
+      waiting.forEach(timer => cancel(timer))
+      waiting.clear()
+    },
+  }
+}
+
 export const SENDS_OVER_RELOAD_KEY = 'nexgile:sends-over-reload'
 
 export interface SendsOverReload {

@@ -21,6 +21,7 @@ import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useMoreAgain } from '../../shell/kept-place'
 import { JobTrouble } from '../agent/JobTrouble'
+import { useWhoCan } from '../components/only-read'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import { useAnswerOrder } from '../hooks/answer-order'
@@ -177,6 +178,7 @@ function CheckRow({ projectId, check, canManage, busy, retried, linked, now, loc
 
 export function DriftSettingsView({ projectId, settings, checks, hasMore, canManage, now, busy = false, linked = null, retried = null, problem = null, reviewHref, onChange, onRetry, onMore, children }: DriftSettingsViewProps) {
   const { t, i18n } = useTranslation()
+  const who = useWhoCan()
   const uid = useId()
   const locale = i18n.language || 'en'
   const disabled = !canManage || busy
@@ -246,10 +248,10 @@ export function DriftSettingsView({ projectId, settings, checks, hasMore, canMan
         </div>
         {(!responsible || !responsible.canSuggest) && (
           <div className="col-span-full"><Notice tone="info">
-            <span data-drift-responsible-missing="">{t('specs.drift.responsibleMissing')}</span>
+            <span data-drift-responsible-missing="">{who('specs.drift.responsibleMissing')}</span>
           </Notice></div>
         )}
-        {!canManage && <p className="col-span-full text-label-sm text-muted-foreground" data-drift-read-only="">{t('specs.drift.settings.readOnly')}</p>}
+        {!canManage && <p className="col-span-full text-label-sm text-muted-foreground" data-drift-read-only="">{who('specs.drift.settings.readOnly')}</p>}
       </section>
       {children}
       <section aria-labelledby={`${uid}-list`} className={`${PROJECT_SETTINGS_SECTION} flex flex-col gap-3`}>

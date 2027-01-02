@@ -124,6 +124,7 @@ export const LONG_FILES: Readonly<Record<string, number>> = {
   'apps/agent-runtime/src/__tests__/alerts-killed.integration.ts': 192,
   'apps/platform-api/src/studio/company-map/__tests__/map-killed.integration.ts': 192,
   'apps/agent-runtime/src/__tests__/event-addresses-killed.integration.ts': 192,
+  'apps/platform-api/src/company-map/across/__tests__/kept-and-matched-by-chance-apps.integration.ts': 190,
   'apps/agent-runtime/src/__tests__/data-troubles.integration.ts': 189,
   'apps/agent-runtime/src/__tests__/work-systems-killed.integration.ts': 187,
   'apps/agent-runtime/src/__tests__/studio-improving-bounds.integration.ts': 185,

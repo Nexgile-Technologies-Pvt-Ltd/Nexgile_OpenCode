@@ -2,6 +2,7 @@
 
 import type { Askable } from '@nexgile/agent-spec/asked'
 import type { RunPerson } from '@nexgile/agent-spec/expr'
+import type { OwnDataAsk } from '@nexgile/agent-spec/own-data'
 import type { DocumentUse, GitAction, Lists, ObjectData, Workbench } from '@nexgile/agent-spec/schema'
 import type { SheetKind } from '@nexgile/agent-spec/sheets'
 import type {
@@ -279,6 +280,8 @@ export interface AgentStepRequest extends AskedAsHelper {
   allowed?: readonly ContentAllowed[]
   /** What the text of the person has to be before the agent works on it (GRD-5). Left out: anything. A helper has none, because an agent has written to it. */
   fit?: FitRules
+  /** What somebody asks about their own data in what the agent works on, and people of the company have it before them (`../person-requests/asks.ts`). Left out: nothing. */
+  ownData?: readonly OwnDataAsk[]
   /** It was looked at before, and only this part of it is for the agent. */
   onlyPart?: { topics: readonly string[]; says: string }
   /** A person waits for the answer at this moment: they hear early that a model does not answer. */
@@ -467,6 +470,8 @@ export type AgentStepResult = {
   helpersDid: readonly string[]
   /** Telephone numbers, accounts, addresses and links in its answer that stand in nothing that it was given (docs/agents/unfinished-letters.md). */
   nowhere: readonly string[]
+  /** "Herr Kim" in its answer, when nothing that it was given says so. `read`: what there says the other. Left out: there is none. */
+  salutations?: readonly { written: string; read?: string }[]
   /** The addresses of its answer that it has read nowhere, when it stayed with them after it had heard of it. Left out: there is none. */
   unread?: readonly UnreadAddress[]
 } & (

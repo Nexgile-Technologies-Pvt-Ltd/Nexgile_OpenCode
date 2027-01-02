@@ -10,6 +10,7 @@ import { Blocks, FileText, Layers3, ListTodo, Palette } from 'lucide-react'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
+import { useWhoCan } from '../components/only-read'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { pasteMarkdown } from '../markdown-paste'
 import type { OpenTemplate } from './use-template'
@@ -58,6 +59,7 @@ export const TEMPLATE_TYPE_KEYS: Record<TemplateTypeName, string> = {
 
 export function TemplateList({ template, selected, onSelect, shows }: { template: OpenTemplate; selected: TemplateTypeName; onSelect(type: TemplateTypeName): void; /** The groups it holds; every group without it. */ shows?: readonly TemplateGroupName[] }) {
   const { t, i18n } = useTranslation()
+  const who = useWhoCan()
   const id = useId()
   const { scope, draftKey, editable, list, detail, loadDetail, current, text, tooLong, dirty, bytes, limit, drafts, edit, discard, save, reset, busy, problem, saved, confirmReset, setConfirmReset } = template
   const groups: Array<{ group: TemplateGroupName; items: TemplateSummary[] }> = []
@@ -130,7 +132,7 @@ export function TemplateList({ template, selected, onSelect, shows }: { template
                 {current.customised ? (updated ? t('specs.project.templates.editedWhen', { when: updated }) : t('specs.project.templates.editedState')) : t('specs.project.templates.builtInState')}
               </p>
             </header>
-            {!editable && <div className="px-4 pt-3 @3xl:px-5"><Notice tone="info">{t(scope === 'org' ? 'specs.project.templates.readOnlyOrg' : 'specs.project.templates.readOnly')}</Notice></div>}
+            {!editable && <div className="px-4 pt-3 @3xl:px-5"><Notice tone="info">{who(scope === 'org' ? 'specs.project.templates.readOnlyOrg' : 'specs.project.templates.readOnly')}</Notice></div>}
             <textarea
               key={draftKey}
               id={`${id}-text`}

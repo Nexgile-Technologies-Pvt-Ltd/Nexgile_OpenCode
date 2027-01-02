@@ -6,7 +6,7 @@
  */
 
 import type { AgentEvent } from '@nexgile/core/types'
-import type { PiLargeResultGateRequest, PiLargeResultGateResponse } from '../backend/pi/protocol.ts'
+import type { PiAfterSummaryRequest, PiAfterSummaryResponse, PiLargeResultGateRequest, PiLargeResultGateResponse } from '../backend/pi/protocol.ts'
 import { noteRefusedWork } from '../../rule-sets/refused-work.ts'
 import { askLargeResultFilter } from '../../utils/large-response.ts'
 import { keyProxyError, parseError } from '../errors.ts'
@@ -27,6 +27,12 @@ export async function handleLargeResultGateRequest(this: PiAgent, msg: PiLargeRe
     sessionId: this.config.session?.id,
   });
   const response: PiLargeResultGateResponse = { type: 'large_result_gate_response', requestId: msg.requestId, excerpt };
+  this.send({ ...response });
+}
+
+/** The chat is shortened in the middle of a run: what the agent was told once goes behind the summary. */
+async function handleAfterSummaryRequest(this: PiAgent, { requestId, maxChars }: PiAfterSummaryRequest): Promise<void> {
+  const response: PiAfterSummaryResponse = { type: 'after_summary_response', requestId, text: await this.contextAfterSummary(maxChars) };
   this.send({ ...response });
 }
 
@@ -131,6 +137,10 @@ export function handleLine(this: PiAgent, line: string): void {
       void this.handleLargeResultGateRequest(msg as unknown as PiLargeResultGateRequest);
       break;
 
+    case 'after_summary_request':
+      void handleAfterSummaryRequest.call(this, msg as unknown as PiAfterSummaryRequest);
+      break;
+
     case 'tool_execute_request':
       // Subprocess wants main process to execute a proxy tool (MCP/API/session)
       this.handleToolExecuteRequest(msg as {
@@ -158,8 +168,14 @@ export function handleLine(this: PiAgent, line: string): void {
     }
 
     case 'side_usage':
-      // What a side request used, whoever waits for its answer
-      reportSideUsage(this.config, typeof msg.model === 'string' ? msg.model : undefined, msg.tokens as SideTokens, Number(msg.costUsd) || 0);
+      // What a side request used, whoever waits for its answer. A summary of this chat belongs to the turn that goes on with it, and to its limits
+      if (msg.isOfTurn === true && this._isProcessing) {
+        const update = this.adapter.addToTurn(msg.tokens as SideTokens, Number(msg.costUsd) || 0);
+        // The turn of a /compact does not read the queue: its end has the sums
+        if (!this.isCompactionInFlight()) this.eventQueue.enqueue(update);
+      } else {
+        reportSideUsage(this.config, typeof msg.model === 'string' ? msg.model : undefined, msg.tokens as SideTokens, Number(msg.costUsd) || 0);
+      }
       break;
 
     case 'address_refused':

@@ -112,7 +112,7 @@ function bodyText(mail: Part): string {
 
 export interface Gmail extends Api {
   /** A mail arrives, as from the calendar or from a shared file. */
-  arrive(to: string, mail: { from: { name: string; mail: string }; subject: string; text?: string; html?: string; files?: readonly { name: string; type: string; bytes: Uint8Array }[]; headers?: readonly Header[] }): void
+  arrive(to: string, mail: { from: { name: string; mail: string }; subject: string; text?: string; html?: string; files?: readonly { name: string; type: string; bytes: Uint8Array; cid?: string }[]; headers?: readonly Header[] }): void
 }
 
 export function createGmail(base: Base, pubsub: PubSub): Gmail {
@@ -687,7 +687,7 @@ export function createGmail(base: Base, pubsub: PubSub): Gmail {
     },
     commands: {
       mail: {
-        takes: '{ "to": "mia", "from"?: "otto", "subject"?, "text"?, "html"?, "cc"?, "files"?: [{ "name", "text" | "base64", "type"? }], "answers"?: "<id of a message in this mailbox>", "spam"?: true, "headers"?: { "Auto-Submitted": "auto-replied" }, "proof"?: "good" | "none" | "bad", "sealed"?: "signed" | "encrypted" }: a mail arrives',
+        takes: '{ "to": "mia", "from"?: "otto", "subject"?, "text"?, "html"?, "cc"?, "files"?: [{ "name", "text" | "base64", "type"?, "cid"? }], "answers"?: "<id of a message in this mailbox>", "spam"?: true, "headers"?: { "Auto-Submitted": "auto-replied" }, "proof"?: "good" | "none" | "bad", "sealed"?: "signed" | "encrypted" }: a mail arrives',
         run(input) {
           onlyFields(input, 'to', 'from', 'subject', 'text', 'html', 'cc', 'files', 'answers', 'spam', 'headers', 'proof', 'sealed')
           if (input.proof !== undefined && !['good', 'none', 'bad'].includes(String(input.proof))) throw new BadCommand('proof is good, none or bad')

@@ -17,6 +17,7 @@ import { classOf } from '../../ui/Button.tsx'
 import { type Asked, askedOf, pathToRequest, pathToRequests } from '../asked.ts'
 import { pathToNoes } from '../said-no.ts'
 import { type Kind, KINDS, lawNames, type ListedRequest, whoIn } from '../words.ts'
+import { MayHaveAsked } from './MayHaveAsked.tsx'
 
 export const mayNote = ({ roles }: Pick<AreaOfMe, 'roles'>): boolean => roles.includes('operator')
 
@@ -41,6 +42,7 @@ export function RequestList({ area }: { area: AreaOfMe }) {
           </div>
         )}
       </KnownPart>
+      {state === 'open' && !search && !what && !after && <MayHaveAsked area={area} />}
       <div className="mb-4">
         <Segments<Asked['state']>
           label={t('requests.which')} field="state" chosen={state} onChoose={(to) => go({ state: to })}

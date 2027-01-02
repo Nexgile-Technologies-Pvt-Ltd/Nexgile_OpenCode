@@ -4,6 +4,7 @@
  */
 
 import { lengthInWords, numberInWords } from './answer-words.ts';
+import { marked, markedList, markedWithin, unbroken } from './name-marks.ts';
 
 type Values = Record<string, string | number>;
 type Translate = (key: string, values: Values) => string;
@@ -11,10 +12,14 @@ type Read = (found: readonly string[], language: string, t: Translate) => Values
 const number = (text: string, language: string): string => new Intl.NumberFormat(language).format(Number(text.replaceAll(',', '')));
 /** `USD, GBP and CHF` as the language writes it. */
 const listed = (text: string, language: string): string => new Intl.ListFormat(language).format(text.split(/, | and /));
+const namesIn = (text: string): string[] => text.slice(1, -1).split(/", "|" and "/);
 /** `"ERP" and "CRM"`, without the quotation marks. */
-const quotedList = (text: string, language: string): string => new Intl.ListFormat(language).format(text.slice(1, -1).split(/", "|" and "/));
-/** `"Left us on" or "Became part of"`, without the quotation marks. */
-const anyOf = (text: string, language: string): string => new Intl.ListFormat(language, { type: 'disjunction' }).format(text.slice(1, -1).split('" or "'));
+const quotedList = (text: string, language: string): string => new Intl.ListFormat(language).format(namesIn(text));
+/** The same in the marks of the language: a name can hold a comma or an "or" itself. `withinMarks` is for a sentence that has the marks already, for one name. */
+const markedNames = (text: string, language: string): string => markedList(namesIn(text), language);
+const withinMarks = (text: string, language: string): string => markedWithin(namesIn(text), language);
+/** `"Left us on" or "Became part of"`, in the marks of the language. */
+const anyOf = (text: string, language: string): string => markedList(text.slice(1, -1).split('" or "'), language, 'disjunction');
 const dayOf = (day: string, language: string): string => new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`));
 /** `October`, as a program writes it. */
 const monthOf = (month: string, language: string): string => new Intl.DateTimeFormat(language, { month: 'long', timeZone: 'UTC' }).format(new Date(`1 ${month} 2026 00:00 UTC`));
@@ -49,29 +54,29 @@ const NOT_COUNTED: ReadonlyArray<readonly [RegExp, string]> = [[/may see only so
 export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => string); is: RegExp; read: Read; /** It stands beside the number, and not below it: without it the number is taken for another one. */ isBeside?: true }> = [
   {
     key: 'dataAnswer.says.notTheSame', isBeside: true, is: /^(".+") counts? all rows, and (".+") only those that the person who asks may see\. So they are not about the same, and what is worked out of both can be wrong\.$/,
-    read: ([, every, some], language) => ({ every: quotedList(every!, language), some: quotedList(some!, language) }),
+    read: ([, every, some], language) => ({ every: markedNames(every!, language), some: markedNames(some!, language) }),
   },
   {
     key: 'dataAnswer.says.halfSeen', isBeside: true, is: /^"(.+)" counts all rows of "(.+)", and the person who asks may see only some rows of (".+")\. What they may not see counts here as if it were not there, so this number can be wrong\.$/,
-    read: ([, number, of, partner], language) => ({ number: number!, of: of!, partner: quotedList(partner!, language) }),
+    read: ([, number, of, partner], language) => ({ number: marked(number!, language), of: of!, partner: markedNames(partner!, language) }),
   },
   {
     key: 'dataAnswer.says.countedAlways', isBeside: true, is: /^Counted over all days: the time in this query chooses only among the rows of (.+?), and (".+") ha(?:s|ve) none here\.$/,
-    read: ([, of, numbers], language) => ({ of: listed(of!, language), numbers: quotedList(numbers!, language) }),
+    read: ([, of, numbers], language) => ({ of: listed(of!, language), numbers: markedNames(numbers!, language) }),
   },
   {
     key: ([, what]) => (what === 'the order of the lines' ? 'dataAnswer.says.orderedOnly' : 'dataAnswer.says.linesOnly'), isBeside: true,
     is: /^Counted over all days: the time in this query chooses only (the order of the lines|which lines there are|the order of the lines and which lines there are), and (".+") ha(?:s|ve) none here\.$/,
-    read: ([, , numbers], language) => ({ numbers: quotedList(numbers!, language) }),
+    read: ([, , numbers], language) => ({ numbers: markedNames(numbers!, language) }),
   },
   {
     key: ([, , what]) => (what === 'the order of the lines' ? 'dataAnswer.says.orderedByAllDays' : 'dataAnswer.says.linesByAllDays'), isBeside: true,
     is: /^Counted over all days: (".+") decides? (the order of the lines|which lines there are|the order of the lines and which lines there are) by all days, and what is shown has a time\.$/,
-    read: ([, numbers], language) => ({ numbers: quotedList(numbers!, language) }),
+    read: ([, numbers], language) => ({ numbers: markedNames(numbers!, language) }),
   },
   {
     key: 'dataAnswer.says.shareOfAllDays', isBeside: true, is: /^Counted over all days: "(.+)" of one time is held here against "\1" of all days together\.$/,
-    read: ([, number], language) => ({ numbers: quotedList(`"${number}"`, language) }),
+    read: ([, number], language) => ({ numbers: markedNames(`"${number}"`, language) }),
   },
   { key: 'dataAnswer.says.chosenBy', is: /^What is found here is decided by "(.+?)", which counts only the rows with /, read: ([, number]) => ({ number: number! }) },
   { key: 'dataAnswer.says.moreRows', isBeside: true, is: /^There are more rows than the (\d+) of this answer\.$/, read: ([, rows], language) => ({ number: number(rows!, language) }) },
@@ -104,8 +109,13 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     read: ([, currency, of, , number, into]) => ({ currency: currency!, of: of!, ...(number !== undefined && { number, into: into! }) }),
   },
   {
+    key: ([, , , day]) => (day === undefined ? 'dataAnswer.says.asOfToday' : 'dataAnswer.says.asOfDay'), isBeside: true, is: /^"(.+?)" goes by (".+") as it (?:is today|was on (\d{4}-\d\d-\d\d))\. The time here goes by "(.+)"\.$/,
+    read: ([, of, by, day, time], language) => ({ of: of!, by: withinMarks(by!, language), time: time!, ...(day !== undefined && { day: dayOf(day, language) }) }),
+  },
+  { key: 'dataAnswer.says.markOfToday', isBeside: true, is: /^"(.+)" is as it is today here, and no day says since when\.$/, read: ([, of]) => ({ of: of! }) },
+  {
     key: 'dataAnswer.says.goneSince', isBeside: true, is: /^"(.+?)" counts only what has no (".+") until today\. What has one by now is left out, also of the time that this question names\.$/,
-    read: ([, of, ends], language) => ({ of: of!, ends: quotedList(ends!.replaceAll(' and no ', ' and '), language) }),
+    read: ([, of, ends], language) => ({ of: of!, ends: withinMarks(ends!.replaceAll(' and no ', ' and '), language) }),
   },
   {
     key: 'dataAnswer.says.everyReading', isBeside: true, is: /^Every reading of "(.+?)" counts here, and "(.+?)" is added up over all of them\. That is right when .+$/,
@@ -127,17 +137,21 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
   },
   {
     key: 'dataAnswer.says.ownNames', isBeside: true, is: /^"(.+?)" comes from "(.+?)"\. "(.+?)" of "(.+?)" has names of its own for the same ones, such as (".+")\.$/,
-    read: ([, field, of, other, where, names], language) => ({ field: field!, of: of!, other: other!, where: where!, names: quotedList(names!, language) }),
+    read: ([, field, of, other, where, names], language) => ({ field: field!, of: of!, other: other!, where: where!, names: markedNames(names!, language) }),
   },
   {
     key: 'dataAnswer.says.unexplained', isBeside: true, is: /^Nobody has explained (".+") of "(.+?)", and every row counts here, whatever stands there\.$/,
-    read: ([, columns, of], language) => ({ columns: quotedList(columns!, language), of: of! }),
+    read: ([, columns, of], language) => ({ columns: markedNames(columns!, language), of: of! }),
   },
   {
     key: 'dataAnswer.says.sameName.lines', isBeside: true, is: /^"(.+)" of "(.+)" is the same for several of them, (".+" \d+), and each name stands here in one line\.$/,
     read: ([, field, of, values], language) => ({ field: field!, of: of!, values: countsIn(values!, language) }),
   },
   { key: 'dataAnswer.says.sameName.counted', isBeside: true, is: /^"(.+)" of "(.+)" is the same for several of them, and each name counts here once\.$/, read: ([, field, of]) => ({ field: field!, of: of! }) },
+  {
+    key: 'dataAnswer.says.totals', isBeside: true, is: /^"(.+)" of "(.+)" has lines that hold a total of the others, (".+" \d+), and they count here like any other line\.$/,
+    read: ([, field, of, values], language) => ({ field: field!, of: of!, values: countsIn(values!, language) }),
+  },
   {
     key: ([, , , , as]) => `dataAnswer.says.nothing.${as!.startsWith('these rows count') ? 'there' : as!.startsWith('these rows do not') ? 'missing' : as!.startsWith('each') ? 'different' : as!.startsWith('some') ? 'perhaps' : 'value'}`, isBeside: true,
     is: /^"(.+)" of "(.+)" has values that often only fill an empty field, (".+" \d+), and (these rows count here as filled in|these rows do not count here as empty|each of them counts here as a value of its own|they count here like any other value|some of these rows may count here)\.$/,
@@ -168,6 +182,23 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     is: /^The map says of "(.+?)" of "(.+?)": "(.+)" Such rows are left out here, and nothing is taken off for them(?:: (".*" \d+))?\.$/,
     read: ([, field, of, text, values], language) => ({ field: field!, of: of!, text: text!, ...(values !== undefined && { values: countsIn(values, language) }) }),
   },
+  {
+    key: ([, , , is]) => (is === 'yes' ? 'dataAnswer.says.markedYes' : 'dataAnswer.says.markedNo'), isBeside: true,
+    is: /^"(.+?)" of "(.+)" is (yes|no) for (\d+) of these rows, and they count here (?:too|like the others)\.$/, read: ([, field, of, , count], language) => ({ field: field!, of: of!, number: number(count!, language) }),
+  },
+  {
+    key: ([, , , is]) => (is === 'yes' ? 'dataAnswer.says.thereYes' : 'dataAnswer.says.thereNo'), isBeside: true,
+    is: /^"(.+?)" of "(.+)" is (yes|no) for (\d+) of all its rows, and nothing here (?:leaves them out|looks at that)\.$/, read: ([, field, of, , count], language) => ({ field: field!, of: of!, number: number(count!, language) }),
+  },
+  {
+    key: ([, , , is]) => (is === 'yes' ? 'dataAnswer.says.maybeYes' : 'dataAnswer.says.maybeNo'), isBeside: true,
+    is: /^Nothing here looks at whether "(.+?)" of "(.+)" is (yes|no), and (?:every row counts|all of them count)\.$/, read: ([, field, of]) => ({ field: field!, of: of! }),
+  },
+  {
+    key: ([, , , , perhaps]) => (perhaps === undefined ? 'dataAnswer.says.noRate.left' : 'dataAnswer.says.noRate.perhaps'), isBeside: true,
+    is: /^(\d+) rows? of "(.+)" in another currency (?:has|have) no exchange rate in "(.+?)", (?:so|and where (it counts|they count) here,) (?:its amount is|their amounts are) left out(?: here)?\.$/,
+    read: ([, count, of, field], language) => ({ count: number(count!, language), of: of!, field: field! }),
+  },
   { key: 'dataAnswer.says.overToo', isBeside: true, is: /^"(.+?)" of "(.+)" says which ones are gone or over, and they count here too\.$/, read: ([, field, of]) => ({ field: field!, of: of! }) },
   {
     key: 'dataAnswer.says.asItStands', isBeside: true, is: /^"(.+?)" of "(.+?)" is added up as it stands, whatever currency "(.+?)" of "(.+)" names\.$/,
@@ -188,10 +219,11 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     is: /^"(.+?)" of "(.+?)" is taken off here, although it is below zero already\.$/,
     read: ([, amount, of]) => ({ amount: amount!, of: of! }),
   },
+  { key: 'dataAnswer.says.allOfTheirs', isBeside: true, is: /^Every row of "(.+?)" counts here whose "(.+?)" has one of "(.+)", also those that have nothing to do with it\.$/, read: ([, counted, of, looked]) => ({ counted: counted!, of: of!, looked: looked! }) },
   { key: 'dataAnswer.says.ofItsKind', isBeside: true, is: /^"(.+?)" of "(.+?)" can be "(.+)", and all the others count here too\.$/, read: ([, field, of, text]) => ({ field: field!, of: of!, text: text! }) },
   {
     key: 'dataAnswer.says.codeChosen', isBeside: true, is: /^Only the rows of "(.+?)" count here in which "(.+?)" is (".+"), and nobody has explained what that means\.$/,
-    read: ([, of, field, values], language) => ({ of: of!, field: field!, values: quotedList(values!, language) }),
+    read: ([, of, field, values], language) => ({ of: of!, field: field!, values: markedNames(values!, language) }),
   },
   { key: 'dataAnswer.says.onlyLate', isBeside: true, is: /^"(.+)" counts only what is late already, and the question asks for all that is not paid\.$/, read: ([, number]) => ({ number: number! }) },
   {
@@ -200,9 +232,9 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
   },
   {
     key: 'dataAnswer.says.closedInPlace', isBeside: true, is: /^(".+") (?:is|are) closed for every question, and so the lines here are by "(.+)"\.$/,
-    read: ([, closed, by], language) => ({ closed: quotedList(closed!, language), by: by! }),
+    read: ([, closed, by], language) => ({ closed: markedNames(closed!, language), by: by! }),
   },
-  { key: 'dataAnswer.says.notOfTime', isBeside: true, is: /^The question names (.+), and nothing here is of that time: it counts what is there now\.$/, read: ([, time], language) => ({ time: listed(time!, language) }) },
+  { key: 'dataAnswer.says.notOfTime', isBeside: true, is: /^The question names (.+), and nothing here is of that time: it counts what is there now\.$/, read: ([, time], language) => ({ time: time!.startsWith('"') ? time! : listed(time!, language) }) },
   {
     key: ([, , , seen]) => (seen === undefined ? 'dataAnswer.says.endsAt' : 'dataAnswer.says.endsAtSeen'), isBeside: true,
     is: /^The newest "(.+?)" of the rows of "(.+?)"( that this person may see)? is (\d{4}-\d\d-\d\d(?:[T ]\d\d:\d\d)?)\S*, so (?:there is none of|the \d+ (?:days|hours) after it are not in this answer\.).*$/,
@@ -217,16 +249,16 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
   { key: 'dataAnswer.says.onlyYes', isBeside: true, is: /^Only rows with yes at "(.+?)" of "(.+?)" are counted, and the question does not name it\.$/, read: ([, field, of]) => ({ field: field!, of: of! }) },
   { key: 'dataAnswer.says.notNamed', isBeside: true, is: /^The question says "(.+)", and what was counted never names it\.$/, read: ([, said]) => ({ said: said! }) },
   { key: ([, , seen]) => (seen === undefined ? 'dataAnswer.says.neverThere' : 'dataAnswer.says.neverThereSeen'), isBeside: true, is: /^No row of "(.+)"( that this person may see)? has "(.+)" as "(.+)", and so this counts to 0\.$/, read: ([, of, , text, field]) => ({ of: of!, text: text!, field: field! }) },
-  { key: ([, , seen]) => (seen === undefined ? 'dataAnswer.says.neverThereAny' : 'dataAnswer.says.neverThereAnySeen'), isBeside: true, is: /^No row of "(.+)"( that this person may see)? has one of (".+") as "(.+)", and so this counts to 0\.$/, read: ([, of, , texts, field], language) => ({ of: of!, texts: quotedList(texts!, language), field: field! }) },
+  { key: ([, , seen]) => (seen === undefined ? 'dataAnswer.says.neverThereAny' : 'dataAnswer.says.neverThereAnySeen'), isBeside: true, is: /^No row of "(.+)"( that this person may see)? has one of (".+") as "(.+)", and so this counts to 0\.$/, read: ([, of, , texts, field], language) => ({ of: of!, texts: markedNames(texts!, language), field: field! }) },
   { key: ([, , seen]) => (seen === undefined ? 'dataAnswer.says.neverLeftOut' : 'dataAnswer.says.neverLeftOutSeen'), isBeside: true, is: /^No row of "(.+)"( that this person may see)? has "(.+)" as "(.+)", so leaving it out changes nothing\.$/, read: ([, of, , text, field]) => ({ of: of!, text: text!, field: field! }) },
-  { key: 'dataAnswer.says.noLineFor', isBeside: true, is: /^Nothing was found for (".+")\.$/, read: ([, names], language) => ({ names: quotedList(names!, language) }) },
+  { key: 'dataAnswer.says.noLineFor', isBeside: true, is: /^Nothing was found for (".+")\.$/, read: ([, names], language) => ({ names: markedNames(names!, language) }) },
   {
     key: 'dataAnswer.says.noLineMany', is: /^Nothing was found for (\d+) of (\d+) from "(.+)" to "(.+)", so they have no line\.$/,
     read: ([, count, all, from, to], language) => ({ number: number(count!, language), all: number(all!, language), from: from!, to: to! }),
   },
   {
     key: 'dataAnswer.says.noZone', is: /^(?:(.{1,200}?): )?Times without a zone: (".+") of "(.+)"\. The connection does not say which one is meant, so they are taken as UTC\.$/,
-    read: ([, source, fields, of], language) => ({ field: quotedList(fields!, language), of: whereOf(source, of!) }),
+    read: ([, source, fields, of], language) => ({ field: withinMarks(fields!, language), of: whereOf(source, of!) }),
   },
   { key: 'dataAnswer.says.notSeen', is: /^Where a row of "(.+)" has no "(.+)" here, there can be one that the person who asks may not see: they see only some rows of ".+"\.$/, read: ([, of, partner]) => ({ of: of!, partner: partner! }) },
   { key: 'dataAnswer.says.limitInCents', isBeside: true, is: /^"(.+)" is held against ([\d,.]+) cents here, and that is ([\d,.]+) in the currency itself\.$/, read: ([, of, cents, money], language) => ({ of: of!, cents: number(cents!, language), money: number(money!, language) }) },
@@ -250,8 +282,8 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     key: ([, , unit]) => (unit === undefined ? 'dataAnswer.says.unitUnsaidEach' : 'dataAnswer.says.unitUnsaid'), isBeside: true,
     is: /^"(.+)" is counted in (?:the unit that "(?:.+)" names in each row|(.+)), and nobody has said in what "(.+)" is counted\. So what is worked out of both can be wrong\.$/, read: ([all, known, unit, other]) => ({ known: known!, other: other!, ...(unit === undefined ? { column: /in the unit that "(.+?)" names in each row/.exec(all!)![1]! } : { unit }) }),
   },
-  { key: 'dataAnswer.says.taxWithout', is: /^Without the tax: (".+")\.$/, read: ([, names], language) => ({ names: quotedList(names!, language) }) },
-  { key: 'dataAnswer.says.taxWith', is: /^With the tax in it: (".+")\.$/, read: ([, names], language) => ({ names: quotedList(names!, language) }) },
+  { key: 'dataAnswer.says.taxWithout', is: /^Without the tax: (".+")\.$/, read: ([, names], language) => ({ names: markedNames(names!, language) }) },
+  { key: 'dataAnswer.says.taxWith', is: /^With the tax in it: (".+")\.$/, read: ([, names], language) => ({ names: markedNames(names!, language) }) },
   {
     key: ([, , has]) => (has === 'has the tax in it' ? 'dataAnswer.says.taxUnsaidWith' : 'dataAnswer.says.taxUnsaidWithout'), isBeside: true,
     is: /^"(.+)" (has the tax in it|is without the tax), and nobody has said whether the tax is in "(.+)"\. So what is worked out of both can be wrong by the tax\.$/, read: ([, known, , other]) => ({ known: known!, other: other! }),
@@ -267,8 +299,8 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     key: ([, , some, , , why]) => WHY[why!]![some === undefined ? 'one' : 'some'], is: new RegExp(`^"(.+)" has no number( in ([\\d,]+) of these ([\\d,]+) lines)?, because (${Object.keys(WHY).join('|')})\\. Say so, and do not write 0\\.$`),
     read: ([, of, , count, lines], language) => ({ of: of!, ...(count !== undefined && { count: number(count, language), lines: number(lines!, language) }) }),
   },
-  { key: 'dataAnswer.says.onlyOne', isBeside: true, is: /^Only "(.+)" stands here\. Ask for this by itself: (".+")\.$/, read: ([, shown, others], language) => ({ shown: shown!, others: quotedList(others!, language) }) },
-  { key: 'dataAnswer.says.nobodys', is: /^What belongs to no (.+) is in none of these lines: (.+)\.$/, read: ([, of, values], language) => ({ of: quotedList(of!, language), values: numbersIn(values!, language) }) },
+  { key: 'dataAnswer.says.onlyOne', isBeside: true, is: /^Only "(.+)" stands here\. Ask for this by itself: (".+")\.$/, read: ([, shown, others], language) => ({ shown: shown!, others: markedNames(others!, language) }) },
+  { key: 'dataAnswer.says.nobodys', is: /^What belongs to no (.+) is in none of these lines: (.+)\.$/, read: ([, of, values], language) => ({ of: markedNames(of!, language), values: numbersIn(values!, language) }) },
   { key: 'dataAnswer.says.onlyRowsOf', is: /^"(.+)" stands here only for the rows of "(.+)" that the person who asks may see\.$/, read: ([, table, of]) => ({ table: table!, of: of! }) },
   { key: 'dataAnswer.says.partOf', is: /^What "(.+)" says about (.+) stands here only for the rows that the person who asks may see there\. For the others it is empty\.$/, read: ([, part, of]) => ({ part: part!, of: of! }) },
   { key: 'dataAnswer.says.hidden', is: /^(?:(.{1,200}?): )?Hidden in (.+?): (.+)\.$/, read: ([, source, table, columns]) => ({ table: whereOf(source, table!), columns: columns! }) },
@@ -288,7 +320,7 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
   { key: 'dataAnswer.says.matched', is: /^For ([\d,]+) records? without a number in common, or with a wrong one, the match "(.+)" says which one of the other source it is\.$/, read: ([, count, match], language) => ({ count: number(count!, language), match: match! }) },
   {
     key: ([, , keys]) => (keys === undefined ? 'dataAnswer.says.outOfLines' : 'dataAnswer.says.outOfLinesEach'), is: /^Worked out of (\d+) lines?(?:, one for each (".+"))?\.$/,
-    read: ([, count, keys], language) => ({ number: number(count!, language), ...(keys !== undefined && { keys: quotedList(keys, language) }) }),
+    read: ([, count, keys], language) => ({ number: number(count!, language), ...(keys !== undefined && { keys: markedNames(keys, language) }) }),
   },
   { key: 'dataAnswer.says.withoutNone', is: /^Those that have none at all are not in this answer, though they have the least\.$/, read: () => ({}) },
   { key: 'dataAnswer.says.sharedPlace', is: /^Others have the same value as the last one here and are not in this answer\. So which of them stands here is by chance\.$/, read: () => ({}) },
@@ -299,7 +331,7 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     key: ([, , , where]) => (where === undefined ? 'dataAnswer.says.hasNumber' : 'dataAnswer.says.hasNumberWhere'), is: /^The company has a number of its own for this: (\S{1,200}) \((.+?)\)\.(?: It counts only rows with (.+), and this query counts all\.(?: In the words of the company: (.+)\.)?)?$/,
     read: ([, , title, where, own]) => ({ title: title!, ...(where !== undefined && { where: own ?? where }) }),
   },
-  { key: 'dataAnswer.says.otherWay', is: /^"(.+)" finds its "(.+)" over (".+"), as the map says, and not over (".+"), as the query is written\.$/, read: ([, number, of, taken], language) => ({ number: number!, of: of!, links: quotedList(taken!, language) }) },
+  { key: 'dataAnswer.says.otherWay', is: /^"(.+)" finds its "(.+)" over (".+"), as the map says, and not over (".+"), as the query is written\.$/, read: ([, number, of, taken], language) => ({ number: number!, of: of!, links: markedNames(taken!, language) }) },
   { key: 'dataAnswer.says.open', is: /^"(.+)" of (.+) stands in (".+"), and nobody has decided which of them counts\. This answer has the value of "(.+)"\.$/, read: ([, field, of, sources, taken], language) => ({ field: field!, of: of!, sources: quotedList(sources!, language), taken: taken! }) },
   { key: 'dataAnswer.says.elsewhere', is: /^"(.+)" of (.+) is the one of "(.+)" here\.$/, read: ([, field, of, source]) => ({ field: field!, of: of!, source: source! }) },
   { key: 'dataAnswer.says.ledElsewhere', is: /^Here "(.+)" says which ones of "(.+)" there are\. Whoever may ask more sources can get other ones\.$/, read: ([, source, of]) => ({ source: source!, of: of! }) },
@@ -362,6 +394,8 @@ export const heldInCents = (title: string, cents: number): string => `"${title}"
 export const ASKS_MORE = 'The question asks for more than this one number, and the rest is not here.'
 /** "740 credit notes, over 114,142": the amount is of the credit notes, and 740 are all invoices. */
 export const ofOtherRows = (all: string, some: string): string => `"${all}" also counts rows that "${some}" leaves out.`
+/** "Turnover of the customers with a lift", where the question only speaks of lifts: each of them buys other things too. */
+export const allOfTheirRows = (counted: string, of: string, looked: string): string => `Every row of "${counted}" counts here whose "${of}" has one of "${looked}", also those that have nothing to do with it.`
 /** "How many repairs?", counted over all jobs, where the column "Kind" says which of them is a repair. */
 export const ofItsKind = (field: string, table: string, text: string): string => `"${field}" of "${table}" can be "${text.slice(0, 100)}", and all the others count here too.`;
 /** "Turnover with companies" asked as the customers of the kind "P", and nobody has written down what "P" is. */
@@ -410,7 +444,7 @@ export const moreRowsThan = (rows: number): string => `There are more rows than 
 export function noteInWords(note: string, language: string, t: (key: string, values: Values) => string): string {
   for (const { key, is, read } of SAID) {
     const found = is.exec(note);
-    if (found) return t(typeof key === 'string' ? key : key(found), read(found, language, t));
+    if (found) return unbroken(t(typeof key === 'string' ? key : key(found), read(found, language, t)), language);
   }
   return note;
 }

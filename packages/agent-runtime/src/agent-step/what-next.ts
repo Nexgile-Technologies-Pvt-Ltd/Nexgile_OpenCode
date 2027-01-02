@@ -94,6 +94,7 @@ const OF_REFUSAL: Partial<Record<Refusal, string>> = {
   said_no: 'Do not get the same done in another way, and do not write to them in another way. Say in your answer that only a person may do it.',
   not_allowed: 'Do not get the same done in another way. Say in your answer that it is not allowed.',
   content: 'Leave that out if the rest is still of use. Never write it in another form to get it through.',
+  many_messages: 'Do not send it to them in another way, and do not ask for it once more in this step. Say in your answer that it did not go out.',
   over_limit: 'Do a part of it only when your task says so. If not, say in your answer that a person has to look at it.',
   stopped: 'Go on without it, and say in your answer what you could not look up or do because of that.',
   unavailable: 'You may call it once more later in this step. If it is refused again, say in your answer that it could not be done now.',

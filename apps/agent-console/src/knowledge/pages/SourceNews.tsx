@@ -9,7 +9,7 @@ import { KnownPart } from '../../ui/Page.tsx'
 import { Pill } from '../../ui/Pill.tsx'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { agoIn, dayOf, nearDayIn } from '../../ui/time.ts'
-import { sourcePath } from '../address.ts'
+import { basePath, sourcePath } from '../address.ts'
 import { lastLook, type News, newsPill, untilFound, whatCameIn, whenIn, whyNoNews } from '../news.ts'
 import { LOOK_MINUTES, senderOf } from '../notices.ts'
 import { repeatText, type SystemSource } from '../sources.ts'
@@ -228,6 +228,12 @@ function CameInList({ area, base, source, limit, level: Heading }: OfNews & { li
                         {line}
                       </span>
                     ))}
+                    {/* the report below speaks of the last reading only, and the next one can come a moment later and find nothing */}
+                    {one.change !== null && one.change > 1 && (
+                      <Link to={basePath(area.id, base.id, 'versions', { from: one.change - 1, to: one.change })} className="block underline underline-offset-2 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">
+                        {t('bases.sources.news.different', { version: one.change })}
+                      </Link>
+                    )}
                   </Cell>
                   <Cell of="until" className="font-medium">
                     {untilFound(language, one) ?? <span className="font-normal text-secondary">{t('bases.sources.news.found.unknown')}</span>}

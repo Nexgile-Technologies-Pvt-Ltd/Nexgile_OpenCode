@@ -16,6 +16,7 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { useWhoCan } from '../components/only-read'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { useInAddress } from '../hooks/useInAddress'
@@ -60,6 +61,7 @@ export interface RequestsViewProps {
 
 export function RequestsView({ orgSlug, projectKey, view, list, head, onView, onMore, onRetry }: RequestsViewProps) {
   const { t, i18n } = useTranslation()
+  const who = useWhoCan()
   const id = useId()
   const problem = list.error ? requestProblem(list.error) : null
   const day = (value: string) => <time dateTime={value}>{dayWords(value, i18n.language)}</time>
@@ -71,7 +73,7 @@ export function RequestsView({ orgSlug, projectKey, view, list, head, onView, on
     <div className="flex min-w-0 flex-col gap-4">
       <SideSwitch side={view.side} counts={head?.counts ?? null} onSide={side => onView({ ...view, side })} />
       {view.side === 'received' && !head && list.status === 'loading' && <div className="absolute size-0" data-answer-waits="" />}
-      {view.side === 'received' && head && !head.settings.allowed && <p className="text-label-sm text-foreground/70" data-request-closed="">{t('specs.projectRequests.list.closed')}</p>}
+      {view.side === 'received' && head && !head.settings.allowed && <p className="text-label-sm text-foreground/70" data-request-closed="">{who('specs.projectRequests.list.closed')}</p>}
       <div className="flex max-w-60 min-w-0 flex-col gap-1">
         <label htmlFor={`${id}-show`} className="text-label-sm font-medium">{t('specs.projectRequests.list.show')}</label>
         <select id={`${id}-show`} className={FIELD} value={view.show} onChange={event => onView({ ...view, show: event.target.value as ListFilter })} data-request-filter="">

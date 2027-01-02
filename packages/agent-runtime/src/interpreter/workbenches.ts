@@ -35,7 +35,7 @@ export async function workbench(run: WorkflowRun, work: Work<WorkbenchStep>): Pr
   const begins = async (): Promise<{ retries: number; waitsForRepair: ToRepair[] } & AskedByRules> => {
     const why = workbenches ? await workbenches.whyNot(scope, step.workbench) : 'This Runtime has no workbenches for agents.'
     if (why !== null) throw new StepProblem('no_workbench', why)
-    return { retries: ctx.retries, waitsForRepair: [...TO_REPAIR], ...(await askedByRules(run)) }
+    return { retries: ctx.retries, waitsForRepair: [...TO_REPAIR], ...(await askedByRules(run, (input as Extract<typeof input, { value: unknown }>).value)) }
   }
   const named = repositoriesOf(run, work)
   const begun = await run.first(work, input, async () => {

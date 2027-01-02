@@ -129,7 +129,7 @@ export const a2aRoutes = [
     path: '/a2a/:place/agents',
     who: { kind: 'anyone', why: WHY },
     summary: 'The agents of an area that this caller may ask, each with its card and the address of the card.',
-    answer: { own: '`{ "agents": [{ "url", "card" }] }`, in the order of their addresses.', type: ANSWER_TYPES.one, or: OR },
+    answer: { own: '`{ "agents": [{ "url", "card" }] }`, in the order of their addresses.', type: 'application/json', or: OR },
     handle: async (ctx) => {
       const { runtime, request, params: { place = '' } } = ctx
       try {

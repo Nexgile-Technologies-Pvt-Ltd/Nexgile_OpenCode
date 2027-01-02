@@ -5,7 +5,7 @@ import type { ClassRule } from '@nexgile/agent-spec/classes'
 import { changesOfRules, KNOWN_CLOUD_CHECKS, KNOWN_MEMORY_SERVICES, type OrganizationRules, OrganizationRulesSchema } from '@nexgile/agent-spec/content-rules'
 import {
   type Change, checkAtFirst, checkOf, CLOUDS, differenceOf, harmOf, harmToChange, KIND_CHOICES, KINDS, type KindChoice, kindChoiceOf, kindLines, linesOf, ownChecks, type Rules, rulesOf, rulesOfKind, withCheck, withContent, withEntry, withHarmSetting,
-  askedOf, classesLeft, classRulesOf, listedChoiceOf, listedOf, sourcesOf, withAsked, withClassRule, withKinds, withListed, withOneListed, withModels, withSources, withUnmarked, withWords, withWork, workOf,
+  askedOf, classesLeft, classRulesOf, listedChoiceOf, listedOf, messagesOf, sourcesOf, withAsked, withClassRule, withKinds, withListed, withMessages, withOneListed, withoutCounting, withModels, withSources, withUnmarked, withWords, withWork, workOf,
 } from '../rules'
 
 const all = (...changes: Change[]): Rules => changes.reduce<Rules>((rules, change) => change(rules), {})
@@ -28,6 +28,19 @@ test('what an answer says was done: an empty rule is one, no rule leaves it to t
   expect(different(both, three).map(({ part }) => part)).toEqual(['every_question'])
   expect(withContent({ content: { everyQuestion: {} } }, { outsideCheckFails: 'refuse' })).toEqual({ content: { everyQuestion: {}, outsideCheckFails: 'refuse' } })
   expect([withAsked(null)(three), withAsked(null)({ content: { everyQuestion: {} } })]).toEqual([both, {}])
+})
+
+test('messages to one person: the first choice writes the usual number with it, and each choice changes its own part alone', () => {
+  expect([messagesOf({}), messagesOf({ content: { messagesToOne: {} } })]).toEqual([null, { most: 3, over: 'ask', except: [] }])
+  expect(withContent({ content: { messagesToOne: {} } }, { outsideCheckFails: 'refuse' })).toEqual({ content: { messagesToOne: {}, outsideCheckFails: 'refuse' } })
+  const first = all(withMessages({ over: 'refuse' }))
+  expect(first).toEqual({ content: { messagesToOne: { most: 3, over: 'refuse' } } })
+  const five = all(() => first, withMessages({ most: 5 }), withoutCounting({ added: ['acme.test', '+49 30 1234567'], gone: [] }))
+  expect(five).toEqual({ content: { messagesToOne: { most: 5, over: 'refuse', except: ['acme.test', '+49 30 1234567'] } } })
+  for (const rules of [first, five]) isRight(rules)
+  // what somebody else has added meanwhile stays, and what is gone from the list is gone from the version
+  expect(withoutCounting({ added: [], gone: ['acme.test'] })({ content: { messagesToOne: { except: ['acme.test', 'globex.test'] } } })).toEqual({ content: { messagesToOne: { most: 3, over: 'ask', except: ['globex.test'] } } })
+  expect([withMessages(null)(five), withoutCounting({ added: ['acme.test'], gone: [] })({})]).toEqual([{}, {}])
 })
 
 describe('sources of answers', () => {

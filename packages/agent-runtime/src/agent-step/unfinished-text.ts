@@ -3,14 +3,14 @@
  * with nothing attached, "Let me know if you want it shorter", a telephone number that it has read nowhere, "3 × 49.90 EUR, that is 139.70 EUR". Nothing has
  * gone out yet, and it can finish its letter itself. That costs nobody anything, so it hears that first. What it sends again all the same, a person reads (`gateway/unfinished.ts`).
  */
-import { type Given, MOST_UNFINISHED, nowhereIn, textsOfInput, unfinishedIn, type Unfinished, type UnfinishedKind, type WorkedOut } from '@nexgile/agent-spec/unfinished'
+import { asksPerson, type Given, MOST_UNFINISHED, nowhereIn, salutationsOfTexts, textsOfInput, unfinishedIn, type Unfinished, type UnfinishedKind, type WorkedOut } from '@nexgile/agent-spec/unfinished'
 import type { Json, JsonObject, Refusal } from '../contracts/index.ts'
 
 /** So often it hears of it for one tool in one step. Whoever has not found the name after that does not find it at the next time either. */
 const MOST_ROUNDS = 3
 
 export const NOT_FINISHED: { code: Refusal; message: string } = {
-  code: 'not_finished', message: 'The text of the action is not finished: it has a gap, speaks of an attachment that is not there, says something to whoever works with the agent, names a telephone number, an account, an address or a link that the agent has read nowhere, or has worked out a sum or a day of the week wrongly.',
+  code: 'not_finished', message: 'The text of the action is not finished: it has a gap, speaks of an attachment that is not there, says something to whoever works with the agent, names a telephone number, an account, an address or a link that the agent has read nowhere, addresses somebody as Mr or Ms without having read it, or has worked out a sum or a day of the week wrongly.',
 }
 
 interface Heard {
@@ -25,14 +25,17 @@ export class UnfinishedTold {
 
   /**
    * `text`: what the agent hears in the place of its action. Null: nothing is open there, or it sends again what it was told of already. `nowhere` is for the
-   * gateway then, which cannot know what the agent was given. `given` null: nobody can tell. `today`: the day on which it writes.
+   * gateway then, which cannot know what the agent was given. `given` null: nobody can tell. `hasRoom`: it can answer twice more, once with a better text and
+   * once to end. Without that, a "Mr" that is only guessed is no reason to use its last answer up. `today`: the day on which it writes.
    */
-  look(tool: { id: string; name: string; title: string; description: string; input: unknown }, input: JsonObject, round: number, given: Given | null, today: string): { text: string | null; nowhere: Unfinished[] } {
+  look(
+    tool: { id: string; name: string; title: string; description: string; input: unknown }, input: JsonObject, round: number, given: Given | null, { hasRoom, today }: { hasRoom: boolean; today: string },
+  ): { text: string | null; nowhere: Unfinished[] } {
     const { texts, hasPlace, ...around } = textsOfInput(tool, tool.input, input)
-    const nowhere = given === null ? [] : nowhereIn(texts, given)
+    const nowhere = given === null ? [] : [...nowhereIn(texts, given), ...salutationsOfTexts(texts, given)]
     const found = [...unfinishedIn(texts, { ...around, today }), ...nowhere].slice(0, MOST_UNFINISHED)
     const passes = { text: null, nowhere }
-    if (found.length === 0) return passes
+    if (found.length === 0 || (!hasRoom && !found.some(asksPerson))) return passes
     const before = this.heard.get(tool.name) ?? { rounds: new Set<number>(), written: new Map<string, number>() }
     const isNew = found.some(({ kind, written }) => (before.written.get(`${kind} ${written}`) ?? round) === round)
     if (!isNew || (!before.rounds.has(round) && before.rounds.size >= MOST_ROUNDS)) return passes
@@ -49,7 +52,7 @@ export class UnfinishedTold {
  */
 export function openInAnswer(agent: { id: string; title?: string; description?: string }, schema: unknown, answer: Json, given: Given | null, today: string): string | null {
   const { texts, hasSubject } = textsOfInput({ id: agent.id, title: agent.title ?? '', description: agent.description }, schema, answer)
-  const found = [...unfinishedIn(texts, { attachments: 'unknown', hasSubject, today }), ...(given === null ? [] : nowhereIn(texts, given))].slice(0, MOST_UNFINISHED)
+  const found = [...unfinishedIn(texts, { attachments: 'unknown', hasSubject, today }), ...(given === null ? [] : [...nowhereIn(texts, given), ...salutationsOfTexts(texts, given)])].slice(0, MOST_UNFINISHED)
   if (found.length === 0) return null
   const lines = found.map((one) => `- ${one.path === '' ? WHAT[one.kind]('answer', one).replace('"answer"', 'It') : WHAT[one.kind](one.path.slice(1), one)}`)
   return `Your answer is used as it stands, and ${found.every(isWorkedOut) ? 'something in it is worked out wrongly' : 'it is not finished'}:\n${lines.join('\n')}\n${adviceFor(found).join(' ')} When everything stands there on purpose, give the same answer again.`
@@ -58,24 +61,30 @@ export function openInAnswer(agent: { id: string; title?: string; description?: 
 const FILL = 'Fill each gap with what you know from this case. What you do not know, look up with your tools. Never make it up: where you cannot find it, write the text so that it does not need it.'
 
 const LOOK_UP = 'Take each telephone number, account, address and link from what you have read, or look it up with your tools. Never write one from memory: where you cannot find it, write the text without it.'
+const ADDRESS = 'A first name does not say it. Take the form of address from what you have read, or look it up with your tools. Where nothing says it, write the whole name without it, such as “Dear Kim Weber” or “Guten Tag Kim Weber”.'
 /** The mistake can be in the number before it, and the day can be the wrong one. So it is not told to put in what comes out. */
 const WORK_OUT = 'Look at each of these numbers and days again in what you have read, and work them out anew. Correct the one that is wrong: that can be what comes out, or what stands before it.'
 const isWorkedOut = ({ kind }: Pick<Unfinished, 'kind'>): boolean => kind === 'sum' || kind === 'weekday'
-const adviceFor = (found: readonly Unfinished[]): string[] => [
-  ...(found.some((one) => one.kind !== 'nowhere' && !isWorkedOut(one)) ? [FILL] : []), ...(found.some(({ kind }) => kind === 'nowhere') ? [LOOK_UP] : []), ...(found.some(isWorkedOut) ? [WORK_OUT] : []),
-]
+const adviceFor = (found: readonly Unfinished[]): string[] => {
+  const has = (...kinds: UnfinishedKind[]): boolean => found.some(({ kind }) => kinds.includes(kind))
+  return [...(has('gap', 'attachment', 'to_us') ? [FILL] : []), ...(has('nowhere') ? [LOOK_UP] : []), ...(has('salutation') ? [ADDRESS] : []), ...(has('sum', 'weekday') ? [WORK_OUT] : [])]
+}
 
-/** What an agent hears of its answer to a person: what it has written from memory, and what it has worked out wrongly. */
-export const openInWords = (fromMemory: readonly string[], worked: readonly WorkedOut[]): string => [
-  ...(fromMemory.length > 0 ? [`Nothing that you have read says ${fromMemory.map((one) => `“${one}”`).join(' or ')}. ${LOOK_UP}`] : []),
-  ...(worked.length > 0 ? [`Your answer ${worked.slice(0, MOST_UNFINISHED).map((one) => `says “${one.written}”, ${butIs(one)}`).join('. It ')}. ${WORK_OUT}`] : []),
-  'Write the whole answer again. When you are sure of it, give the same answer again.',
-].join(' ')
+/** What an agent hears of its answer to a person: what it has written from memory, whom it has addressed without knowing how, and what it has worked out wrongly. */
+export const openInWords = ({ fromMemory, guessed, worked }: { fromMemory: readonly string[]; guessed: readonly Unfinished[]; worked: readonly WorkedOut[] }): string =>
+  [
+    ...(fromMemory.length > 0 ? [`Nothing that you have read says ${fromMemory.map((one) => `“${one}”`).join(' or ')}. ${LOOK_UP}`] : []),
+    ...(guessed.length > 0 ? [...guessed.map((one) => `Your answer ${SAYS.salutation(one)}.`), ADDRESS] : []),
+    ...(worked.length > 0 ? [`Your answer ${worked.slice(0, MOST_UNFINISHED).map((one) => SAYS[one.kind](one)).join('. It ')}. ${WORK_OUT}`] : []),
+    'Write the whole answer again. When you are sure of it, give the same answer again.',
+  ].join(' ')
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
-function butIs({ kind, is }: Pick<Unfinished, 'kind' | 'is'>): string {
-  if (kind === 'weekday') return is == null ? 'and that day is another day of the week' : `and that day is a ${DAYS[Number(is) - 1]}`
-  return is == null ? 'and what stands above it does not make that' : `and that makes ${is}`
+/** The same of a field and of a whole answer. */
+const SAYS = {
+  salutation: ({ written, read }: Pick<Unfinished, 'written' | 'read'>) => `says “${written}”, and ${read === undefined ? 'nothing that you have read says whether that is a man or a woman' : `you have read “${read}”`}`,
+  sum: ({ written, is }: Pick<Unfinished, 'written' | 'is'>) => `says “${written}”, and ${is == null ? 'what stands above it does not make that' : `that makes ${is}`}`,
+  weekday: ({ written, is }: Pick<Unfinished, 'written' | 'is'>) => `says “${written}”, and that day is ${is == null ? 'another day of the week' : `a ${DAYS[Number(is) - 1]}`}`,
 }
 
 const WHAT: Record<UnfinishedKind, (field: string, found: Unfinished) => string> = {
@@ -83,8 +92,9 @@ const WHAT: Record<UnfinishedKind, (field: string, found: Unfinished) => string>
   attachment: (field, { written }) => `"${field}" speaks of an attachment, and nothing is attached to this action: “${written}”`,
   to_us: (field, { written }) => `"${field}" says something to whoever works with you, and not to whoever gets the text: “${written}”`,
   nowhere: (field, { written }) => `"${field}" names “${written}”, and nothing that you have read says so`,
-  sum: (field, found) => `"${field}" says “${found.written}”, ${butIs(found)}`,
-  weekday: (field, found) => `"${field}" says “${found.written}”, ${butIs(found)}`,
+  salutation: (field, found) => `"${field}" ${SAYS.salutation(found)}`,
+  sum: (field, found) => `"${field}" ${SAYS.sum(found)}`,
+  weekday: (field, found) => `"${field}" ${SAYS.weekday(found)}`,
 }
 
 function tellIt(found: readonly Unfinished[], hasPlace: boolean): string {
@@ -95,8 +105,9 @@ function tellIt(found: readonly Unfinished[], hasPlace: boolean): string {
     ...(kinds.has('gap') ? [FILL] : []),
     ...(kinds.has('attachment') ? [hasPlace ? 'Attach what the text speaks of, or take the sentence out.' : 'This action takes no files. Take the sentence out, or say where the reader finds it.'] : []),
     ...(kinds.has('nowhere') ? [LOOK_UP] : []),
+    ...(kinds.has('salutation') ? [ADDRESS] : []),
     ...(found.some(isWorkedOut) ? [WORK_OUT] : []),
     ...(kinds.has('to_us') ? ['Take out what is not for the reader.'] : []),
-    'Then ask for the action again with the whole text. When everything stands there on purpose, ask for it again with the same text: a person reads it before it goes out.',
+    `Then ask for the action again with the whole text. When everything stands there on purpose, ask for it again with the same text${found.some(asksPerson) ? ': a person reads it before it goes out' : ''}.`,
   ].join(' ')
 }

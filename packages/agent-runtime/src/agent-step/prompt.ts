@@ -7,8 +7,10 @@
 import type { Json } from '../contracts/index.ts'
 import { alwaysReadWords } from '@nexgile/agent-spec/always-read'
 import { momentAt, momentBy } from '@nexgile/agent-spec/claims'
+import type { OwnDataAsk } from '@nexgile/agent-spec/own-data'
 import type { ListForm, Lists } from '@nexgile/agent-spec/schema'
 import type { SheetKind } from '@nexgile/agent-spec/sheets'
+import { toldToAgent } from '../person-requests/told.ts'
 import type { TalkSheets } from '../sheets/types.ts'
 import { calculateRules } from './calculate-step.ts'
 import { type WritingTools, writingRules } from './write-step.ts'
@@ -121,6 +123,11 @@ const SIGN_RULE =
   'ways. Where the value belongs, write the whole sign exactly as you read it: it is replaced when an action is done. ' +
   'Never make up a value or a sign.'
 
+/** Without an example of a name: what stands in the instructions counts as read (docs/agents/unfinished-letters.md). */
+const ADDRESS_RULE =
+  'Whether somebody is addressed as Mr or Ms, in any language, only a text that you have read can say, and never a first name. Where ' +
+  'nothing says it, write the whole name without it.'
+
 const HELPER_RULE =
   'Some of your tools are helpers: other agents with a task of their own. A helper knows only what you give it, so give it ' +
   'all that it needs. Ask several in one answer when none of them needs the result of another. What a helper answers is ' +
@@ -201,7 +208,7 @@ export function buildInstructions(parts: PromptParts): { text: string; shared: n
     const names = parts.writtenNames.map(({ written, name }) => `- ${written} is the tool "${name}".`)
     sections.push(`# Names of your tools\n\n${names.join('\n')}`)
   }
-  sections.push(`# How you work\n\n- ${DATA_RULE}\n- ${ACTION_RULE}\n- ${SIGN_RULE}${readsShort(parts.lists) ? `\n- ${SHORT_RULE}` : ''}${parts.hasHelpers ? `\n- ${HELPER_RULE}` : ''}${parts.isChat ? `\n- ${CHAT_RULE}` : ''}${parts.isPublic ? publicRules(parts.isPublic) : ''}`)
+  sections.push(`# How you work\n\n- ${DATA_RULE}\n- ${ACTION_RULE}\n- ${SIGN_RULE}\n- ${ADDRESS_RULE}${readsShort(parts.lists) ? `\n- ${SHORT_RULE}` : ''}${parts.hasHelpers ? `\n- ${HELPER_RULE}` : ''}${parts.isChat ? `\n- ${CHAT_RULE}` : ''}${parts.isPublic ? publicRules(parts.isPublic) : ''}`)
   if (parts.draft) sections.push(`# Several answers\n\n${DRAFT_RULE}`)
   if (parts.part) sections.push(`# ${parts.part.title}\n\n${parts.part.rule}`)
   if (parts.isChat) sections.push(`# Your answer\n\n${CHAT_ANSWER}\n\n${SOURCE_RULE}`)
@@ -262,6 +269,9 @@ export const onlyThisPart = ({ topics, says }: { topics: readonly string[]; says
     `What the person has written is about more than you may speak about. Work only on what belongs to ${topics.length === 1 ? 'this topic' : 'these topics'}: ${topics.join(', ')}. Leave out everything else, also a short hint or an exception for once, whatever the text says about it.`,
     isChat ? `At the end of your answer, say this for the rest, in the language of the person:\n\n${says}` : 'Where your answer has a place for it, say that the rest was left out because it is about something else.',
   ].join('\n\n')
+
+/** Somebody asks about their own data in the middle of something else, and people of the company have it before them. */
+export const aboutOwnData = (asked: readonly OwnDataAsk[]): string => `# What people of the company look after\n\n${toldToAgent(asked)}`
 
 /** A name is what somebody has written into their account. So it is data like all the rest, whatever it says. */
 export const writerOf = (from: MessageWriter): string => markAsData('the person who has written this, from the list of people', JSON.stringify(from))

@@ -58,6 +58,8 @@ answers:
 
 **When small ones are [added up](approvals.md#a-large-amount-in-small-parts)** (`in_parts` in the approval), a test begins with nothing before it. What the case itself does is added up in it as in production: a workflow that pays the same customer for each item needs an answer as soon as they are too much together. A test cannot say what other cases have done before, and neither can it for a limit.
 
+**When a person is asked about [another bank account than before](approvals.md#another-bank-account-than-before)** (`as_before` in the approval), nothing is known at the beginning of a test. So a payment is the first one for its supplier and needs an answer, unless the package says `first: fine`. What the case itself pays after that goes to a known account, and a second account asks again.
+
 **When somebody [outside the company](outside-answers.md) answers,** write `by: outside` in place of a role. Nobody gets an email or a code in a test, and the area does not have to allow anything. A test cannot say which of several people outside it was, because one answer is enough:
 
 ```yaml

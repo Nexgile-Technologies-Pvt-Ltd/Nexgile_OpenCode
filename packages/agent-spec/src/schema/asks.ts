@@ -87,7 +87,7 @@ const outsideFields = {
     .describe('Who is asked. Without "enough", the answer of one of them is enough.'),
   enough: z
     .union([z.enum(ENOUGH_WORDS), z.int().min(1).max(PACKAGE_LIMITS.outsidePeople)], { error: `Write "one", "all", "each_group", or how many of them have to say yes, up to ${PACKAGE_LIMITS.outsidePeople}.` })
-    .describe('How many of them have to say yes: "one", a number such as 3, "all", or "each_group" for one of each group. It ends with the last yes that it needs, or as soon as too many have said no, and the others hear that it is settled. Without it, the first answer counts, a no too.')
+    .describe('How many of them have to say yes: "one", "all", a number, or "each_group" for one of each group. It ends with the last yes that it needs, or with one no too many, and the others hear that it is settled. Without it, the first answer counts, a no too.')
     .optional(),
   remind: AnswerTimeSchema.describe('So long after the email, whoever has not answered is reminded once. Without it: after half of the time.').optional(),
   end: AnswerTimeSchema.describe('So long after the email, their link ends, and people of the area are asked. Not longer than the deadline, which holds without it.').optional(),
@@ -105,7 +105,7 @@ export const NeverBySchema = z
   .array(TemplateSchema.refine((value) => value.includes('${') || isAddressOfPerson(value), { error: 'Say where the email address of this person stands: "${input.employeeEmail}".' }))
   .min(1)
   .max(PACKAGE_LIMITS.neverBy)
-  .describe('Who must not decide, by their email address: ["${input.employeeEmail}"]. For what somebody gets themselves, such as an expense report, a leave or a pay rise. They are not asked, and nothing lifts it: not "own", and not that they stand in. A list of addresses is fine too. Without an address it is refused, because nobody can tell who it is.')
+  .describe('Who must not decide, by their email address: ["${input.employeeEmail}"]. For what somebody gets themselves, such as a leave or a pay rise. They are not asked, and nothing lifts it, neither "own" nor that they stand in. A list is fine too. Without an address it is refused.')
 
 const ABOUT_OUTSIDE = 'People outside the company who may answer, without an account. They need "mail".'
 /** Beside the approval of an action, where yes and no are the only answers. */

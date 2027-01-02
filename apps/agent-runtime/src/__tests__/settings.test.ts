@@ -422,6 +422,17 @@ describe('what happens with personal data in texts', () => {
     expect(read(content('{ places: { to_model: { email: hide } } }')).areas[0]!.content.places.to_model).toMatchObject({ email: 'hide', date: 'let_through', link: 'let_through', time: 'let_through', age: 'let_through', device_number: 'let_through' })
   })
 
+  test('how many messages one person gets needs the part that counts them, and whoever is left out is a domain, an address or a telephone number', () => {
+    const rules = content('{ messagesToOne: { most: 5, except: [Acme.com, "+49 30 1234567"] } }')
+    expect(problems(rules)).toMatchObject([{ field: 'areas.finance.content.messagesToOne', message: expect.stringContaining('"organization_rules" under "features"') }])
+    const withPart = (text: string) => content(text).replace('    content:', '    features: [organization_rules]\n    content:')
+    expect(read(withPart('{ messagesToOne: { most: 5, except: [Acme.com, "+49 30 1234567"] } }')).areas[0]!.content.messagesToOne).toEqual({ most: 5, over: 'ask', except: ['acme.com', '+49 30 1234567'] })
+    expect([read(withPart('{ messagesToOne: {} }')), read(withPart('{}'))].map(({ areas }) => areas[0]!.content.messagesToOne)).toEqual([{ most: 3, over: 'ask', except: [] }, null])
+    for (const [text, field] of [['{ most: 0 }', 'most'], ['{ most: 101 }', 'most'], ['{ over: hide }', 'over'], ['{ except: [our people] }', 'except.0'], ['{ except: ["0170 1234567"] }', 'except.0'], ['{ except: [acme.com, ACME.com] }', 'except']] as const) {
+      expect(problems(withPart(`{ messagesToOne: ${text} }`)), text).toMatchObject([{ field: `areas.finance.content.messagesToOne.${field}` }])
+    }
+  })
+
   test('topics of the agents, and texts without sense, need the part that looks at a text first, and the topics a model that knows what it is about', () => {
     const rules = content('{ onlyTopics: { topics: [{ name: Parcels, about: Where a parcel is. }] }, sense: {} }')
     const sorted = expect.stringContaining('"models.judge", or "models.embedding"')

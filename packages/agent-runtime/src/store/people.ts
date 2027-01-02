@@ -153,6 +153,22 @@ export async function takeRole(tx: AreaTx, input: { personId: string; role: stri
   return one(rows) ?? 'not_there'
 }
 
+/** After a restore: takes a role wherever it comes from, as somebody has taken it since the copy was made. `last`: nobody else is an administrator of the area who stays. */
+export async function takeRoleOf(tx: AreaTx, input: { personId: string; role: string; source: string }): Promise<EndedRole | 'not_there' | 'last'> {
+  const sql = sqlOf(tx)
+  await sql`select id from areas where id = ${tx.area} for no key update`
+  if (input.role === 'administrator') {
+    const others = await sql`
+      select 1 from area_roles r join people p on p.id = r.person_id
+      where r.area_id = ${tx.area} and r.role = 'administrator' and p.deactivated_at is null and not (r.person_id = ${input.personId} and r.source = ${input.source}) and r.until_day is null limit 1`
+    if (others.length === 0) return 'last'
+  }
+  const rows = await sql<EndedRole>`
+    delete from area_roles where area_id = ${tx.area} and person_id = ${input.personId} and role = ${input.role} and source = ${input.source}
+    returning role, source, given_by as "givenBy", given_at as since, reason, through`
+  return one(rows) ?? 'not_there'
+}
+
 /**
  * Somebody has left: takes every role of the area away, also those of the settings, which come back when the person signs in again and is
  * still in the group. `last`: nobody else is an administrator of the area, or only for some days, and nothing changed.

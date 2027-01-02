@@ -8,12 +8,12 @@ import { CONTENT_HARMS, CONTENT_PLACES } from '@nexgile/agent-spec/content'
 import type { Json } from '@nexgile/agent-spec/expr'
 import { USUAL_FLOOR } from '@nexgile/agent-spec/documents'
 import { PROTECT_DOES } from '@nexgile/agent-spec/protect'
-import { isScriptLanguage, PACKAGES_FROM, USUAL_BELOW, USUAL_LEAST, USUAL_SCRIPT_LIMITS, type Action, type InParts, type Limit } from '@nexgile/agent-spec/schema'
+import { isScriptLanguage, PACKAGES_FROM, USUAL_BELOW, USUAL_LEAST, USUAL_SCRIPT_LIMITS, type Action, type AsBefore, type InParts, type Limit } from '@nexgile/agent-spec/schema'
 import { describeSchedule } from '@nexgile/shared/automations/schedule-describe'
 import { activeLanguage, dateTimeFormat, formatBytes, formatDateTime, formatLanguageName, formatList, formatPercent, numberFormat } from '../../format'
 import { apart } from '../../shell/display'
 import { questionName, severityWord } from '../content-rules/severity-words'
-import { amountWords, approvalWords, COLUMNS, conditionWords, dayWords, expressionWords, durationWords, fixedCondition, inPartsWords, limitWords, numberWords, templateWords, type StepTitles } from '../words'
+import { amountWords, approvalWords, asBeforeWords, COLUMNS, conditionWords, dayWords, expressionWords, durationWords, fixedCondition, inPartsWords, limitWords, numberWords, templateWords, type StepTitles } from '../words'
 import { fieldsOf, has, itemsOf, MISSING, type Phrase, raw, type Speaker, who, wordOf } from './phrase'
 
 export { sources, who } from './phrase'
@@ -298,6 +298,7 @@ function sentences(value: Json | undefined, words: (value: Json) => string[]): s
     return raw(value)
   }
 }
+export const asBefore: Phrase = (value, say) => sentences(value, (whole) => asBeforeWords(say.t, whole as AsBefore))
 export const inParts: Phrase = (value, say) => sentences(value, (whole) => inPartsWords(say.t, whole as InParts))
 export const together: Phrase = (value, say) => money(fieldsOf(value).max_amount, say)
 /** How the business system gets the key of an order. */
@@ -477,6 +478,11 @@ export const known: Phrase = (value, say) => {
 export const ratesOfNumber: Phrase = (value, say) => {
   const { object, day: by } = fieldsOf(value)
   return has(by) ? say.t('studio.changes.value.ratesOfNumberByDay', { object: raw(object), day: raw(by) }) : say.t('studio.changes.value.ratesOfNumber', { object: raw(object) })
+}
+/** The exchange rate that stands in each row: its currencies, or the fields that hold them. */
+export const rateOfRow: Phrase = (value, say) => {
+  const { from, to } = fieldsOf(value)
+  return say.t('studio.changes.value.rateOfRow', { from: raw(from), to: raw(to) })
 }
 export const ratesOfObject: Phrase = (value, say) => {
   const { currency, since, rate, into, where: only } = fieldsOf(value)

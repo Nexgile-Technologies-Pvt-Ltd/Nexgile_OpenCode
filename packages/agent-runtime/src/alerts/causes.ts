@@ -15,7 +15,7 @@ import { type DayOfAgent, finishedDays, isUnder } from '../quality/numbers.ts'
 import { CALL_PACKAGE, USUAL_FAILED } from '../schedules/index.ts'
 import { RENEW_TROUBLE } from '../secrets/index.ts'
 import {
-  type AreaTx, countFailedRuns, countQueuedRuns, type FoundByJudge, getUnknownActions, type KeptTest, type KindDayRow, lastDayTold, listCallsWrong, listConnections, listConnectionTests, listEndingThings, listFoundByJudges, listFoundByRules, listKindDays, listLateSchedules, listModelTroubles, listModelVersions, listQualityDays, listSlowRuns, listTriesToTell, listWaitingApprovals, sumCostSince,
+  type AreaTx, countFailedRuns, countOpenAsks, countQueuedRuns, type FoundByJudge, getUnknownActions, type KeptTest, type KindDayRow, lastDayTold, listCallsWrong, listConnections, listConnectionTests, listEndingThings, listFoundByJudges, listFoundByRules, listKindDays, listLateSchedules, listModelTroubles, listModelVersions, listQualityDays, listRequestsDue, listSlowRuns, listTriesToTell, listWaitingApprovals, sumCostSince,
   type TriesToTell,
 } from '../store/index.ts'
 import type { AlertWhen } from './rule.ts'
@@ -194,6 +194,15 @@ export async function causesOf(tx: AreaTx, when: AlertWhen, now: Date, { alert, 
       return known((await listEndingThings(tx, new Date(now.getTime() + when.days * DAY))).flatMap(({ code, about, until }) => (
         // of what has a day that somebody wrote down people hear 30, 7 and 1 days before, whatever the alert says of the others (TOL-1)
         code !== RENEW_TROUBLE && about.days === undefined && until !== null && until.getTime() - now.getTime() >= when.days * DAY ? [] : [{ about: { what: WHAT_ENDS[code] ?? code, ...about }, found: { until: until?.toISOString() ?? null }, since: null }])))
+    case 'request_due': {
+      // the month runs from the day on which it came, so what nobody has looked at yet is told at once, whatever `days` says
+      const { open, oldest, oldestOn, since } = await countOpenAsks(tx)
+      const until = dayAfter(dayOf(now, timeZone), when.days)
+      return known([
+        ...(open === 0 ? [] : [{ about: { what: 'may_have_come' }, found: { asks: open, came: oldestOn ?? dayOf(oldest!, timeZone) }, since }]),
+        ...(await listRequestsDue(tx, until)).map(({ number, what, dueOn }): Cause => ({ about: { what: 'noted', request: String(number) }, found: { asked: what, due: dueOn }, since: null })),
+      ])
+    }
     case 'action_unknown': {
       const unknown = await getUnknownActions(tx)
       return known(unknown ? [{ about: {}, found: { actions: unknown.open, oldest: unknown.since.toISOString() }, since: unknown.since }] : [])

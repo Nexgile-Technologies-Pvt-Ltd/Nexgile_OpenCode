@@ -141,6 +141,7 @@ export class OrganizationRules {
     if (content?.sources && !holdsSentences(areaId)) lacks.push(['content.sources', 'no_part'])
     if (content?.whatWasDone && !holdsSentences(areaId)) lacks.push(['content.whatWasDone', 'no_part'])
     if (content?.everyQuestion && !holdsSentences(areaId)) lacks.push(['content.everyQuestion', 'no_part'])
+    if (content?.messagesToOne && !holdsTopics(areaId)) lacks.push(['content.messagesToOne', 'no_part'])
     if (content?.onlyTopics.length && !(holdsTopics(areaId) && sortsTopics(areaId))) lacks.push(['content.onlyTopics', holdsTopics(areaId) ? 'no_judge' : 'no_part'])
     if (content?.sense && !holdsTopics(areaId)) lacks.push(['content.sense', 'no_part'])
     if (content && !holdsTopics(areaId)) for (const line of chosenLines(content)) lacks.push([line, 'no_part'])

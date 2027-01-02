@@ -94,6 +94,16 @@ curl -X POST "$NEXGILE_RUNTIME/api/v1/areas/finance/workflows/refund/runs" \
 
 This key has the role **Builder**: it starts cases and does not see the values of others. The package says which input is the key of the case, so the same letter twice is one case. Events with a signature and the clock start cases too: [Starts](../starts.md).
 
+## Another bank account than before
+
+A letter says that the supplier has a new bank. A small payment to it goes out without a question, unless the action says what has to stay as it was:
+
+```yaml
+as_before: { to: ["${input.iban}"], for: ["${input.supplierId}"], within: 366d }
+```
+
+This line stands in `approval`, beside `when`. Then a person [is asked about each other account](../approvals.md#another-bank-account-than-before), however small the amount is.
+
 ## The same invoice under another number
 
 An invoice comes by email, and a week later on paper. When the number on both is the same, it is paid once. When an agent reads it with another sign in it, a person [is asked](../gateway.md#a-number-that-reads-like-one-that-was-done). You write nothing for both.

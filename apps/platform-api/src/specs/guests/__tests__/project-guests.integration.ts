@@ -217,6 +217,14 @@ describe('a role on the whole project', () => {
     expect(errorOf(await sender()).status).toBe(404)
     const [org] = GuestOrgs.parse((await call(who, 'GET', '/api/v1/me/guest-orgs')).body).items
     expect(org).toMatchObject({ orgId: s.A, projects: [{ key: 'SHOP', name: 'Shop', role: 'editor', endsOn: dayFrom(60) }] })
+    // the organisation had another URL name before, and the links with it are in their emails
+    expect(org).not.toHaveProperty('formerSlugs')
+    const before = `before-${Date.now().toString(36)}`
+    await s.w.t.admin`insert into org_slugs (slug, org_id, released_at) values (${before}, ${s.A}, now())`
+    const told = async (by: Person) => GuestOrgs.parse((await call(by, 'GET', '/api/v1/me/guest-orgs')).body).items.map((o) => o.formerSlugs)
+    expect(await told(who)).toEqual([[before]])
+    expect(await told(s.P.outsider)).toEqual([])
+    await s.w.t.admin`delete from org_slugs where slug = ${before}`
     // somebody who is a guest already gets the next role at once
     const again = await invite(who.email, { role: 'viewer' })
     expect([again.status, again.body.result]).toEqual([201, 'added'])

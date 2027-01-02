@@ -5,7 +5,7 @@
 import { type Expr, parseExpression, type Reference } from '../expr/index.ts'
 import type { Place, PlaceCheck } from '../places/index.ts'
 import { compareDecimals } from '../schema/data.ts'
-import { type Action, type AddedUp, addedUpIn, type Agent, agentOfStep, type DataSchema, DECIMAL_PATTERN, filePath, limitsOf, needsApproval, type ProblemPath, type Workflow } from '../schema/index.ts'
+import { type Action, type AddedUp, addedUpIn, type Agent, agentOfStep, type DataSchema, DECIMAL_PATTERN, filePath, type KnownPlace, knownPlaceIn, limitsOf, needsApproval, type ProblemPath, type Workflow } from '../schema/index.ts'
 import { type Add, HERE, listed } from './finding.ts'
 import type { Known, PlacedStep } from './known.ts'
 import type { Writes } from './writes.ts'
@@ -89,6 +89,60 @@ export function checkOwnMatters({ pkg }: Known, add: Add): void {
       code: 'APPROVAL_OF_OWN', file: filePath('actions', id), path: ['approval'],
       message: `"${id}" is for somebody of the company ("${field}"), and a person with ${approval.by} says yes to it. When these two are one person, they say yes to what they get themselves.`,
       fix: `Write beside "by" ${HERE} who must not decide: never_by: ["\${input.${field}}"]. It has to be the email address of the person, or a list of them${input.required?.includes(field) ? '' : `, and "${field}" has to stand under "required" of the input`}. When the action has only a number, hand the address on to it too. When they may decide about it themselves, write own: { reason: "..." }.`,
+    })
+  }
+}
+
+/** A bank account in the name of a field. "accountNumber" alone is often the number of a customer, so it counts only beside something of a bank. */
+const ACCOUNTS: ReadonlySet<string> = new Set(['iban', 'bankaccount', 'bankkonto', 'bankverbindung', 'kontoverbindung', 'kontonummer', 'clabe', 'cuentabancaria', 'rekeningnummer'])
+const OF_A_BANK: ReadonlySet<string> = new Set(['bank', 'bic', 'swift', 'routing', 'blz', 'bankleitzahl', 'bsb', 'ifsc', 'sortcode'])
+const isText = (schema: DataSchema): boolean => schema.type === 'string' && schema.enum === undefined && !('from_person' in schema && schema.from_person !== undefined)
+
+/** The field that says to which bank account it goes, also within an object. Of a list, nobody could say that it went there before. */
+function accountIn(fields: Readonly<Record<string, DataSchema>>, within: readonly string[] = []): string[] | undefined {
+  const all = Object.entries(fields)
+  // "bankAccount" is two words, and one of the list
+  const wordsIn = (name: string) => wordsOfName(name).flatMap((word, index, own) => [word, word + (own[index + 1] ?? '')])
+  const words = new Set(all.flatMap(([name]) => wordsIn(name)))
+  const isOfBank = (name: string) => wordsIn(name).some((word) => ACCOUNTS.has(word)) || (/^account(?:no|nr|number)$/.test(wordsOfName(name).join('')) && [...OF_A_BANK].some((word) => words.has(word)))
+  const own = all.find(([name, schema]) => isOfBank(name) && isText(schema))
+  if (own) return [...within, own[0]]
+  for (const [name, schema] of all) {
+    const inner = schema.type === 'object' && schema.properties ? accountIn(schema.properties, [...within, name]) : undefined
+    if (inner) return inner
+  }
+  return undefined
+}
+
+/** The field that says whose account it is, as a suggestion. */
+const PARTNERS: ReadonlySet<string> = new Set([...COLLEAGUES, 'supplier', 'vendor', 'creditor', 'customer', 'client', 'partner', 'payee', 'beneficiary', 'lieferant', 'kreditor', 'kunde', 'empfaenger', 'fournisseur', 'proveedor', 'fornitore', 'leverancier'])
+const whoseIn = (fields: Readonly<Record<string, DataSchema>>): string => Object.entries(fields).find(([name, schema]) => wordsOfName(name).some((word) => PARTNERS.has(word)) && ['string', 'integer'].includes(schema.type))?.[0] ?? 'supplierId'
+
+/** An account of a bank that somebody wrote into the input, and money that goes to it. And actions that share what they know of the places, and cannot. */
+export function checkPlaces({ pkg }: Known, add: Add): void {
+  const first = new Map<string, { id: string; place: KnownPlace }>()
+  for (const { id, approval, input } of Object.values(pkg.actions)) {
+    const place = knownPlaceIn(approval)
+    if (place?.name !== undefined) {
+      const other = first.get(place.name)
+      const field = (['to', 'for'] as const).find((name) => other && other.place[name].length !== place[name].length)
+      if (!other) first.set(place.name, { id, place })
+      else if (field) {
+        const said = (one: KnownPlace) => `${one[field].length} ${one[field].length === 1 ? 'value' : 'values'} in "${field}"`
+        add({
+          code: 'PLACES_DO_NOT_MEET', file: filePath('actions', id), path: ['approval', 'as_before', field],
+          message: `"${id}" and "${other.id}" know the places of each other as "${place.name}", and one has ${said(place)}, the other ${said(other.place)}. So what one of them did is never known to the other.`,
+          fix: `Write the same values into "${field}" of both, in the same order${field === 'to' ? ', such as the account alone' : ', such as the number of the supplier alone'}.`,
+        })
+      }
+    }
+    if (!needsApproval(approval) || approval.when === 'always' || approval.as_before) continue
+    const account = accountIn(input.properties)?.join('.')
+    if (account === undefined) continue
+    add({
+      code: 'APPROVAL_ANY_ACCOUNT', file: filePath('actions', id), path: ['approval'],
+      message: `"${id}" goes to the bank account in "${account}", and whoever writes the input writes the account. Nobody is asked when it is another one than before, as long as "when" is not true.`,
+      fix: `Write beside "when" ${HERE} what has to stay as it was: as_before: { to: ["\${input.${account}}"], for: ["\${input.${whoseIn(input.properties)}}"], within: 366d }. "for" names the field that says whose account it is. Then a person is asked about each other account, however small the amount is. When it may go to any account, write as_before: { to: anywhere, reason: "..." }.`,
     })
   }
 }

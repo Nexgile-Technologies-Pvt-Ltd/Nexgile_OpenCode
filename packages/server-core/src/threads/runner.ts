@@ -76,6 +76,7 @@ import type { LoadedProject } from '@nexgile/shared/projects/types'
 import {
   appendProjectChatEntry,
   buildThreadFirstMessage,
+  THREAD_TASK_FILE,
   THREAD_TASK_FILE_MIN,
   personMessageText,
   cutText,
@@ -3212,7 +3213,7 @@ export class ThreadRunner {
    * message is sent without it.
    */
   private keptAsFile(sessionFolder: string, firstMessage: (taskFile?: string, task?: string) => string, kept: string): string {
-    const file = join(sessionFolder, LONG_RESPONSES_DIR, 'task.md')
+    const file = join(sessionFolder, LONG_RESPONSES_DIR, THREAD_TASK_FILE)
     const message = firstMessage(file)
     try {
       mkdirSync(dirname(file), { recursive: true })
@@ -3295,6 +3296,7 @@ export class ThreadRunner {
     const saidInApp = thread.personSaid?.filter(said => !said.outside)
     return {
       task: thread.task,
+      doneWhen: () => this.threadOf(project, thread.id).doneWhen,
       ...(person ? { person } : {}),
       ...(started ? { started } : {}),
       ...(saidInApp?.length ? { personSaid: saidInApp.map(said => said.text) } : {}),

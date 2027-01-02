@@ -224,6 +224,18 @@ const MONTH: Record<AlertKind, Month> = {
     ],
     told: [[{ connection: 'main', model: 'large', version: 'large-2' }, '8 14:00', '9 14:00'], [{ connection: 'main', model: 'large', version: 'large-3' }, '20 09:00', '21 09:00'], [{ connection: 'main', model: 'large', version: 'large-4' }, '20 11:00', '21 11:00']],
   },
+  request_due: {
+    when: { days: 7 },
+    does: [
+      // the month runs from the day on which the letter came, so nobody waits with this until the day comes near
+      ['4 10:00', (at) => w.mayHaveAsked(ASKS[0], '2026-12-01', at)], ['4 12:00', (at) => w.mayHaveAsked(ASKS[1], '2026-12-03', at)], ['4 15:00', (at) => w.askedNothing(ASKS[0], at)], ['4 16:00', (at) => w.askedNothing(ASKS[1], at)],
+      // seven days before it in the time of the area, and it stays when the day is over
+      ['1 00:01', async (at) => void (requests.slow = await w.requested('2026-12-18', at))], ['21 09:00', (at) => w.answered(requests.slow!, at)],
+      ['2 00:01', async (at) => void (requests.soon = await w.requested('2026-12-29', at))], ['20 09:00', (at) => w.answered(requests.soon!, at)],
+      ['3 00:01', async (at) => void (await w.requested('2027-01-20', at))],
+    ],
+    told: [[{ what: 'may_have_come' }, '4 10:00', '4 16:00'], [{ what: 'noted', request: '1' }, '10 23:00', '21 09:00']],
+  },
   tries_over: {
     when: {},
     does: [
@@ -252,6 +264,10 @@ const MONTH: Record<AlertKind, Month> = {
   },
 }
 let late = ''
+
+/** The requests of `request_due`, by their numbers. */
+const requests: { slow?: number; soon?: number } = {}
+const ASKS = ['5f0e8a52-1c1c-4b0e-9a51-0c4d5b0a0001', '5f0e8a52-1c1c-4b0e-9a51-0c4d5b0a0002'] as const
 
 test('each kind comes when it should, and not when it should not', async () => {
   for (const kind of ALERT_KINDS) {

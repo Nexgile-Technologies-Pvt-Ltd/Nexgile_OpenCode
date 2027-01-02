@@ -4,11 +4,12 @@ import { onlyTopicsOf, senseRuleOf, type WrittenOnlyTopics } from './fit.ts'
 import { judgedRulesOf, QUESTION_SETS, USUAL_JUDGED_PLACES } from './judged/format.ts'
 import type { OrganizationRules } from './rules.ts'
 import { SEVERITIES } from './severity.ts'
+import { messagesRuleOf } from './messages-to-one.ts'
 import { sourcesRuleOf, workRuleOf } from './sources.ts'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_SHAPES, type ContentHarm, type ContentPlace, HARM_LEVELS, harmLevels, type HarmLevel, type HarmRule, KINDS_FOR_PEOPLE, ORDER_MARKS, USUAL_CHECK_PLACES, USUAL_TOPIC_PLACES } from './words.ts'
 
 /** Which part of the rules a change is in. The words are stored nowhere, and the page has a sentence for each. */
-export const RULES_PARTS = ['kind', 'mark', 'harm', 'harm_away', 'harm_says', 'harm_tell', 'own', 'topic', 'readable', 'shown', 'not_kept', 'hidden_as', 'outside', 'sources', 'sources_below', 'what_was_done', 'every_question', 'only_topic', 'only_topics', 'only_topics_sure', 'only_topics_several', 'only_topics_away', 'only_topics_says', 'sense', 'sense_least', 'sense_says', 'severity_then', 'severity_asks', 'severity_of', 'judged_question', 'judged_own', 'judged_places', 'judged_model', 'judged_away', 'judged_usd', 'judged_seconds', 'class_unmarked', 'class_connection', 'class_label', 'class_system', 'class_nowhere', 'class_role', 'check', 'model', 'label', 'maker_not', 'place_not', 'memory', 'memory_service', 'outside_places', 'outside_place', 'clouds', 'cloud_service', 'set', 'set_edition', 'set_answer', 'set_value', 'set_day', 'set_lawyer'] as const
+export const RULES_PARTS = ['kind', 'mark', 'harm', 'harm_away', 'harm_says', 'harm_tell', 'own', 'topic', 'readable', 'shown', 'not_kept', 'hidden_as', 'outside', 'sources', 'sources_below', 'what_was_done', 'every_question', 'messages', 'messages_over', 'messages_except', 'only_topic', 'only_topics', 'only_topics_sure', 'only_topics_several', 'only_topics_away', 'only_topics_says', 'sense', 'sense_least', 'sense_says', 'severity_then', 'severity_asks', 'severity_of', 'judged_question', 'judged_own', 'judged_places', 'judged_model', 'judged_away', 'judged_usd', 'judged_seconds', 'class_unmarked', 'class_connection', 'class_label', 'class_system', 'class_nowhere', 'class_role', 'check', 'model', 'label', 'maker_not', 'place_not', 'memory', 'memory_service', 'outside_places', 'outside_place', 'clouds', 'cloud_service', 'set', 'set_edition', 'set_answer', 'set_value', 'set_day', 'set_lawyer'] as const
 export type RulesPart = (typeof RULES_PARTS)[number]
 
 export interface RulesChange {
@@ -86,6 +87,10 @@ export function changesOfRules(before: OrganizationRules, after: OrganizationRul
   line({ part: 'sources_below' }, asked?.below, asks?.below)
   line({ part: 'what_was_done' }, a.whatWasDone && workRuleOf(a.whatWasDone).below, b.whatWasDone && workRuleOf(b.whatWasDone).below)
   line({ part: 'every_question' }, a.everyQuestion && workRuleOf(a.everyQuestion).below, b.everyQuestion && workRuleOf(b.everyQuestion).below)
+  const [counted, counts] = [a.messagesToOne && messagesRuleOf(a.messagesToOne), b.messagesToOne && messagesRuleOf(b.messagesToOne)]
+  line({ part: 'messages' }, counted && String(counted.most), counts && String(counts.most))
+  line({ part: 'messages_over' }, counted?.over, counts?.over)
+  list('messages_except', counted?.except, counts?.except)
   changesOfFit(a, b, line, changes)
   changesOfSeverity(a.severity, b.severity, line)
   changesOfJudged(a.judged, b.judged, line, changes)

@@ -83,6 +83,3 @@ const REFUSED: Record<string, TextKey> = {
   of_others: 'documents.refused.ofOthers',
 }
 export const refusalOf = (reason: string | null): TextKey | null => (reason !== null && Object.hasOwn(REFUSED, reason) ? REFUSED[reason]! : null)
-
-/** What needs its owner: a page with a new version, and one whose last day is near or over. */
-export const needsOwner = ({ state, mayApprove }: Pick<ApprovedDocument, 'state' | 'mayApprove'>): boolean => mayApprove && (state === 'newer' || state === 'ends' || state === 'over')

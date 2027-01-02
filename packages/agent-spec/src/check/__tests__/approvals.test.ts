@@ -180,3 +180,43 @@ describe('what is for somebody of the company, and waits for somebody of the com
   test('what stands in it is checked as every expression', () =>
     expect(codes('refund', says('never_by: ["${input.nobody}"]'))).toEqual([expect.stringContaining('approval.never_by[0]')]))
 })
+
+describe('money goes to a bank account that somebody wrote into the input', () => {
+  const REFUND = 'ontology/actions/book-refund.yaml'
+  const WARNING = `APPROVAL_ANY_ACCOUNT ${REFUND} approval`
+  const END = 'stand_in: role:finance-head }'
+  const field = (...texts: string[]) => swap(REFUND, '    invoiceId: {', `${texts.map((text) => `    ${text}\n`).join('')}    invoiceId: {`)
+  const needed = (names: string) => [
+    swap(REFUND, 'required: [invoiceId, ', `required: [${names}, invoiceId, `),
+    swap('workflows/refund.yaml', '            with:\n              invoiceId: ${input.invoiceId}\n              amount:', `            with:\n${names.split(', ').map((name) => `              ${name}: \${input.invoiceId}\n`).join('')}              invoiceId: \${input.invoiceId}\n              amount:`),
+  ]
+  const says = (text: string, when?: string) => [swap(REFUND, END, END.replace(' }', `, ${text} }`)), ...(when === undefined ? [] : [swap(REFUND, 'when: "decimal(${input.amount}) > 500"', `when: ${when}`)])]
+  const IBAN = 'iban: { type: string }'
+
+  for (const text of [
+    IBAN, 'supplierIban: { type: string }', 'bankAccount: { type: string }', 'bank_account_number: { type: string }', 'kontonummer: { type: string }', 'neue_bankverbindung: { type: string }', 'payee: { type: object, properties: { name: { type: string }, iban: { type: string } } }',
+  ]) test(`warns: ${text}`, () => expect(codes('refund', field(text))).toEqual([WARNING]))
+  for (const bank of ['routing_number', 'sortCode', 'bic']) test(`warns: the number of an account beside ${bank}`, () => expect(codes('refund', field(`${bank}: { type: string }`, 'account_number: { type: string }'))).toEqual([WARNING]))
+  for (const text of [
+    'accountNumber: { type: string }', 'accountId: { type: string }', 'bank: { type: string }', 'ibanIsNew: { type: boolean }', 'iban: { type: string, enum: [DE1, DE2] }', 'ibans: { type: array, items: { type: string } }',
+  ]) test(`is quiet: ${text}`, () => expect(codes('refund', field(text))).toEqual([]))
+
+  test('is quiet when the package says what has to stay as it was, or why it may go anywhere, or when a person looks at each one', () => {
+    const fields = [field(IBAN, 'supplierId: { type: string }'), ...needed('iban, supplierId')]
+    for (const text of ['as_before: { to: ["${input.iban}"], for: ["${input.supplierId}"], within: 366d }', 'as_before: { to: anywhere, reason: The bank asks the owner of the account. }']) expect(codes('refund', ...fields, ...says(text))).toEqual([])
+    expect(codes('refund', ...fields, ...says('people: 2', 'always'))).toEqual([])
+  })
+  test('somebody may be asked about another place alone, and about nothing else', () =>
+    expect(codes('refund', field(IBAN, 'supplierId: { type: string }'), ...needed('iban, supplierId'), ...says('as_before: { to: ["${input.iban}"], for: ["${input.supplierId}"], within: 366d }', '"false"'))).toEqual([]))
+  test('the message and the repair name the account and whose it is', () => {
+    const fix = (...texts: string[]) => found('refund', field(...texts))[0]!.fix
+    expect(found('refund', field('payee: { type: object, properties: { iban: { type: string } } }', 'vendorNo: { type: integer }'))[0]).toMatchObject({
+      severity: 'warning', message: expect.stringContaining('goes to the bank account in "payee.iban"'), fix: expect.stringContaining('as_before: { to: ["${input.payee.iban}"], for: ["${input.vendorNo}"], within: 366d }'),
+    })
+    expect(fix(IBAN)).toContain('for: ["${input.supplierId}"]')
+  })
+  test('what stands in it is checked as every expression, and a list is no place', () => {
+    expect(codes('refund', ...says('as_before: { to: ["${input.nobody}"], for: ["${input.invoiceId}"], within: 30d }'))).toEqual([expect.stringContaining('approval.as_before.to[0]')])
+    expect(codes('refund', field('places: { type: array, items: { type: string } }'), ...needed('places').slice(0, 1), ...says('as_before: { to: ["${input.places}"], for: ["${input.invoiceId}"], within: 30d }'))).toContainEqual(expect.stringContaining('approval.as_before.to[0]'))
+  })
+})

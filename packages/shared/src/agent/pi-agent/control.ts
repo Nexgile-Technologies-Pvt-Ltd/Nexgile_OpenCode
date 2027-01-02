@@ -226,6 +226,11 @@ export function hasIdleProcess(this: PiAgent): boolean {
   ].every(waiting => waiting.size === 0);
 }
 
+/** Called while no turn runs, so its exit is nobody's error. The next turn starts a process that goes on with the conversation. */
+export async function endIdleProcess(this: PiAgent): Promise<void> {
+  if (this.hasIdleProcess()) await this.killSubprocessGracefully();
+}
+
 /**
  * Gracefully stop the subprocess and wait briefly for the child to exit.
  * Used before an idle runtime restart so we don't leave transient children behind.

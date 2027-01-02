@@ -17,6 +17,7 @@ import { platform } from '../../shell/platform'
 import { useShellSearch, useWayFromHere } from '../../shell/router'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { useWhoCan } from '../components/only-read'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
@@ -33,10 +34,11 @@ import { TransitionView } from './transition/TransitionView'
 /** Before the first plan: what a plan is for, and the way to start one. */
 export function NoPlans({ enabled, mayCreate, onStart }: { enabled: boolean; mayCreate: boolean; onStart(): void }) {
   const { t } = useTranslation()
+  const who = useWhoCan()
   return (
     <ProjectEmpty icon={ArrowRight} data-parity-none="">
       <p className="max-w-xl text-label-sm text-muted-foreground">{t('specs.parity.empty')}</p>
-      {!enabled ? <p className="text-label-sm">{t('specs.parity.note.off')}</p> : mayCreate ? <PrimaryButton className="gap-2" onClick={onStart} data-parity-start=""><Plus aria-hidden="true" className="size-4 shrink-0" />{t('specs.parity.start')}</PrimaryButton> : <p className="text-label-sm text-muted-foreground">{t('specs.parity.emptyReader')}</p>}
+      {!enabled ? <p className="text-label-sm">{t('specs.parity.note.off')}</p> : mayCreate ? <PrimaryButton className="gap-2" onClick={onStart} data-parity-start=""><Plus aria-hidden="true" className="size-4 shrink-0" />{t('specs.parity.start')}</PrimaryButton> : <p className="text-label-sm text-muted-foreground">{who('specs.parity.emptyReader')}</p>}
     </ProjectEmpty>
   )
 }

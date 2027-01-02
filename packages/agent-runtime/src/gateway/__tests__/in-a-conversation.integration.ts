@@ -21,6 +21,7 @@ const FILES: Record<string, () => Promise<unknown>> = {
   'knowledge-bases': () => import('./knowledge-bases.integration.ts'),
   'knowledge-facts': () => import('./knowledge-facts.integration.ts'),
   'knowledge-groups': () => import('./knowledge-groups.integration.ts'),
+  'known-places': () => import('./known-places.integration.ts'),
   'large-answer': () => import('./large-answer.integration.ts'),
   'look-again': () => import('./look-again.integration.ts'),
   'made-tests': () => import('./made-tests.integration.ts'),
@@ -50,8 +51,8 @@ const FILES: Record<string, () => Promise<unknown>> = {
   'words-of-models': () => import('./words-of-models.integration.ts'),
   workers: () => import('./workers.integration.ts'),
 }
-/** Those that have no run of an agent, those whose runs are all talks (`asked-world.ts`), one that makes both itself, one that only measures, one whose runs wait for a repair, which no conversation does, and two whose conversations are in `apps/agent-runtime` (`two-ways.integration.ts`, `who-gets-it-talking.integration.ts`). */
-const NOT_HERE = ['across', 'any-order', 'any-order-workers', 'asked', 'document-records', 'document-records-later', 'in-a-conversation', 'of-person', 'over-lines', 'recipients', 'records-around', 'repairs', 'speed', 'taken']
+/** Those that have no run of an agent, those whose runs are all talks (`asked-world.ts`), one that makes both itself, one that only measures, one whose runs wait for a repair, which no conversation does, and two whose conversations are in `apps/agent-runtime` (`two-ways.integration.ts`, `who-gets-it-talking.integration.ts`, `one-of-several.integration.ts`). */
+const NOT_HERE = ['across', 'any-order', 'any-order-workers', 'asked', 'document-records', 'document-records-later', 'in-a-conversation', 'of-person', 'over-lines', 'recipients', 'records-around', 'repairs', 'several', 'speed', 'taken']
 
 test('every test of the gateway is here', () => {
   const files = readdirSync(import.meta.dir).flatMap((name) => /^(.+)\.integration\.ts$/.exec(name)?.[1] ?? [])

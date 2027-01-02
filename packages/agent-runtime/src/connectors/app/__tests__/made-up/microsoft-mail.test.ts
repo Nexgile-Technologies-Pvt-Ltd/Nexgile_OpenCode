@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { bytesOfCame } from '../../../../testing/came-along.ts'
 import type { JsonObject } from '../../../../contracts/index.ts'
 import { ADAM, DESK, EDDIE, INVOICES, MIA, microsoftWorld, OTTO } from './microsoft-world.ts'
+import { cameOf, pasted, pngOf } from './pasted.ts'
 
 const w = microsoftWorld()
 const mailTo = async (fields: JsonObject = {}): Promise<{ id: string; immutable_id: string; conversation: string }> => w.tell('mail', { to: 'mia', from: 'otto', subject: 'Order', text: 'Hello', ...fields })
@@ -216,6 +217,74 @@ describe('the old mail below an answer', () => {
     const found = async (version: string) => ((await w.connector.happened({ areaId: 'office', connection: 'desk', app: 'microsoft-365', start: 'mail-came', version, since: new Date(w.now().getTime() - 600_000), until: new Date(w.now().getTime() + 1_000), chosen: {} })) as any).entries.map(({ output }: any) => [output.text.split('\n')[0], output.older, output.passesOn])
     expect(await found('4')).toEqual([['Now 7, please.', [{ head: HEAD, text: 'You ordered 5 chairs.' }], false]])
     expect(await found('3')).toEqual([['Now 7, please.', undefined, undefined]])
+  })
+})
+
+describe('a picture that somebody has pasted into the text', () => {
+  const as = (action: string, version: string) => ({ operation: { app: 'microsoft-365', action, version, limit: 100 } })
+  const shot = (cid: string, size = 'width=562 height=330') => `<p class=MsoNormal><img ${size} id="Picture_x0020_1" src="cid:${cid}"></p>`
+  const logo = { name: 'image002.png', cid: 'image002.png@01DB.6C05', base64: pngOf(240, 80), type: 'image/png' }
+  const html = `<p class=MsoNormal>This comes up:</p>${shot('image001.png@01DB.6C05')}<p>What now?</p>${shot(logo.cid, 'width=120 height=40')}`
+  /** The addresses that Graph was asked for. */
+  function asked(): string[] {
+    const all: string[] = []
+    w.onTheWay(async ([, url], send) => { all.push(decodeURIComponent(`${url.pathname}${url.search}`)); return send() })
+    return all
+  }
+  test('stands in the text with its name, and comes along; the logo below does not', async () => {
+    const { id, conversation } = await mailTo({ html, files: [pasted('image001.png@01DB.6C05', 'image001.png'), logo] })
+    const { output, files, notes } = (await w.done('read-mail', { mail: id }, as('read-mail', '4'))) as any
+    expect([output.text, output.hasFiles, output.files, output.pictures, notes]).toEqual(['This comes up:\n[image: image001.png]\nWhat now?', false, [], [{ name: 'image001.png', type: 'image/png', size: 64, file: 'came-along:0' }], []])
+    expect(Buffer.from(bytesOfCame(files[0])).toString('base64')).toBe(pngOf(600, 400))
+    // the older ones say where it stands, and have no list for it
+    const before = (await w.done('read-mail', { mail: id }, as('read-mail', '3'))) as any
+    expect([before.output.text, before.output.files, 'pictures' in before.output, before.files]).toEqual([output.text, [], false, undefined])
+    expect((await w.out('read-conversation', { conversation }, as('read-conversation', '3')))[0]).toMatchObject({ text: output.text, files: [] })
+    const { entries } = (await w.connector.happened({ areaId: 'office', connection: 'desk', app: 'microsoft-365', start: 'mail-came', version: '4', since: new Date(w.now().getTime() - 600_000), until: new Date(w.now().getTime() + 1_000), chosen: {} })) as any
+    expect(entries.map((one: any) => [one.output.text, one.output.files])).toEqual([[output.text, []]])
+  })
+  test('beside files, each in its list, and only what is named comes', async () => {
+    const { id } = await mailTo({ html, files: [pasted('image001.png@01DB.6C05', 'image001.png'), logo, { name: 'order.pdf', text: '%PDF-1.4' }] })
+    const read = async (input: JsonObject) => { const { files, pictures } = await w.out('read-mail', { mail: id, ...input }, as('read-mail', '4')); return [cameOf(files), cameOf(pictures)] }
+    expect(await read({})).toEqual([['order.pdf'], ['image001.png']])
+    expect(await read({ onlyFiles: ['Image001.png'] })).toEqual([['order.pdf, only named'], ['image001.png']])
+    expect(await read({ withFiles: false })).toEqual([['order.pdf, only named'], ['image001.png, only named']])
+    expect(await w.ask('read-mail', { mail: id, onlyFiles: ['x.png'] }, as('read-mail', '4'))).toMatchObject({ kind: 'refused', code: 'bad_input', message: expect.stringContaining('It has "order.pdf", "image001.png".') })
+  })
+  test('by its number and not by its name, and by its name when Graph does not tell the number', async () => {
+    const { id } = await mailTo({ html: shot('ii_2') + shot('ii_1'), files: [pasted('ii_1', 'image.png', pngOf(500, 400)), pasted('ii_2', 'image.png', pngOf(700, 400))] })
+    const { output, files } = (await w.done('read-mail', { mail: id }, as('read-mail', '4'))) as any
+    expect([output.text, files.map((one: any) => Buffer.from(bytesOfCame(one)).readUInt32BE(16))]).toEqual(['[image: image.png]\n[image: image (2).png]', [700, 500]])
+    const other = await mailTo({ html: shot('image001.png@01DB.6C05'), files: [pasted('image001.png@01DB.6C05', 'image001.png')] })
+    w.onTheWay(async ([, url], send) => (/fileAttachment/.test(url.search) ? refused(400, 'RequestBroker--ParseUri')() : send()))
+    expect((await w.out('read-mail', { mail: other.id }, as('read-mail', '4'))).pictures).toMatchObject([{ name: 'image001.png', file: 'came-along:0' }])
+  })
+  test('a logo costs no question in a conversation or for a start, and a picture costs one', async () => {
+    const { conversation, id } = await mailTo({ html: `<p>Thanks</p>${shot(logo.cid, 'width=120 height=40')}`, files: [logo] })
+    w.later(1_000)
+    await mailTo({ subject: 'Re: Order', html, files: [pasted('image001.png@01DB.6C05', 'image001.png'), logo], answers: id })
+    const all = asked()
+    expect((await w.out('read-conversation', { conversation }, as('read-conversation', '3'))).map((one: any) => one.text)).toEqual(['Thanks', 'This comes up:\n[image: image001.png]\nWhat now?'])
+    expect(all.filter((one) => one.includes('/attachments?'))).toEqual([expect.stringMatching(/\/attachments\?\$select=id,name,contentType,size,isInline,microsoft\.graph\.fileAttachment\/contentId$/)])
+  })
+  test('in a signed mail too', async () => {
+    const { id } = await mailTo({ html, files: [pasted('image001.png@01DB.6C05', 'image001.png'), logo, { name: 'order.pdf', text: '%PDF-1.4' }], sealed: 'signed' })
+    const { output } = (await w.done('read-mail', { mail: id }, as('read-mail', '4'))) as any
+    expect([output.text, cameOf(output.files), cameOf(output.pictures)]).toEqual(['This comes up:\n[image: image001.png]\nWhat now?', ['order.pdf'], ['image001.png']])
+  })
+  test('what belongs to the text and stands nowhere in it is a file', async () => {
+    const { id } = await mailTo({ html: '<p>Here it is</p>', files: [{ name: 'scan.pdf', cid: 'x1', text: '%PDF-1.4' }, pasted('x2', 'photo.png')] })
+    expect(cameOf((await w.out('read-mail', { mail: id }, as('read-mail', '4'))).files)).toEqual(['scan.pdf', 'photo.png'])
+  })
+  test('one in the old mail below is only named', async () => {
+    const old = `<div><div style='border:none;border-top:solid #E1E1E1 1.0pt'><p><b>From:</b> Mia &lt;member@acme.test&gt;<br><b>Sent:</b> Monday, March 15, 2027 9:12 AM<br><b>To:</b> Otto<br><b>Subject:</b> Order</p></div></div><p>Like this one:</p>${shot('b')}`
+    const { id } = await mailTo({ subject: 'RE: Order', html: `<p>No, this one:</p>${shot('a')}${old}`, files: [pasted('a', 'new.png'), pasted('b', 'old.png')] })
+    const { output } = (await w.done('read-mail', { mail: id }, as('read-mail', '4'))) as any
+    expect([output.text, output.older[0].text, cameOf(output.pictures)]).toEqual(['No, this one:\n[image: new.png]', 'Like this one:\n[image: old.png]', ['new.png', 'old.png, only named']])
+  })
+  test('the files of several mails are those that are attached', async () => {
+    const { id } = await mailTo({ html, files: [pasted('image001.png@01DB.6C05', 'image001.png'), logo, { name: 'order.pdf', text: '%PDF-1.4' }] })
+    expect((await w.out('save-attachments', { mails: [id] })).map((one: any) => one.name)).toEqual(['order.pdf'])
   })
 })
 

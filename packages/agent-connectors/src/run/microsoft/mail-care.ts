@@ -9,6 +9,7 @@ import type { Json, JsonObject } from '../../json.ts'
 import { addressesIn, type Asks, each, got, instant, jsonIn, sent, textsIn, timeIn } from '../asking.ts'
 import { asAsked, inAnswer, isText } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
+import { filesAt } from '../mail-files.ts'
 import type { Show } from '../shown.ts'
 import { wholeText } from '../texts/mail.ts'
 import { boxOf, listed, quoted, timeOf } from './common.ts'
@@ -24,10 +25,10 @@ const shownGoingOn: Show = async (parts) => {
   const { input } = parts
   const box = boxOf(input)
   const mail = jsonIn(await parts.ask({ method: 'GET', path: `${box.path}/messages/{mail}`, query: { $select: `${SHOWN},body` } }, { ...box.values, mail: input.mail! }, { asFile: MOST_PAGE })) as unknown as Mail
-  const { written, files } = await contentOf(parts, box, mail, await attachedTo(parts, box, mail))
+  const { written, all } = await contentOf(parts, box, mail, await attachedTo(parts, box, mail))
   const to = [...addressesIn(input.to), ...addressesIn(input.cc), ...addressesIn(input.bcc)]
   const from = mail.from?.emailAddress?.address ?? ''
-  const names = files.map(({ about }) => about.name)
+  const names = filesAt(all).map(({ name }) => name)
   return {
     parts: [{ to: to.join(', '), title: mail.subject ?? '', text: String(input.text ?? ''), ...(textsIn(input.files).length > 0 && { files: textsIn(input.files) }) }, { title: `${from}, ${timeOf(mail.receivedDateTime)}`, text: wholeText(written).text.slice(0, MOST_TEXT).toWellFormed() }],
     people: to.length, ...(names.length > 0 && { facts: [{ kind: 'with_files' as const, value: names.join(', ') }] }),
@@ -215,8 +216,8 @@ const saveFiles: AppFunction = async (parts) => {
   let size = 0
   for (const id of new Set(textsIn(input.mails))) {
     const mail = jsonIn(await parts.ask({ method: 'GET', path: `${box.path}/messages/{mail}`, query: { $select: `${SHOWN},body` } }, { ...box.values, mail: id }, { asFile: MOST_PAGE })) as unknown as Mail
-    const { files: its } = await contentOf(parts, box, mail, await attachedTo(parts, box, mail))
-    for (const { about, bytes } of its) {
+    const { all } = await contentOf(parts, box, mail, await attachedTo(parts, box, mail))
+    for (const { bytes, ...about } of filesAt(all)) {
       if (endings.length > 0 && !endings.some((ending) => about.name.toLowerCase().endsWith(`.${ending}`))) continue
       if (about.isLink) {
         parts.note(`"${about.name}" is a link to a file and no file, so it was not kept.`)

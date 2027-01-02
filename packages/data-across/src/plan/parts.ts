@@ -10,7 +10,7 @@
  */
 import type { CheckedChoice, CheckedColumn, CheckedKey, CheckedQuestion, CheckedTable, CommonKey, DayPart, PairedBy } from '@nexgile/agent-spec/asked'
 import type { Expr } from '@nexgile/agent-spec/expr'
-import { columnOf, columnsIn, type Columns, rightsOf } from '@nexgile/agent-spec/meanings'
+import { columnOf, columnsIn, type Columns, RATE_IN_ROW, rightsOf } from '@nexgile/agent-spec/meanings'
 import type { KeyReading } from '@nexgile/agent-spec/schema'
 import { isAlone, isChosen, type UsedTable } from './expand.ts'
 import type { Group, Grouped } from './groups.ts'
@@ -310,9 +310,9 @@ function ofSums(one: OverRows, part: Part, inLast: (expr: Expr) => Expr): Expr {
   return math('/', sum, over('sum', [n, together([...(last.when ? [last.when] : []), ...isThere.map(inLast)])]))
 }
 
-/** Conditions that say that a value is there. Null: it can be missing although all of its columns are there, because something is divided in it. */
+/** Conditions that say that a value is there. Null: it can be missing although all of its columns are there, because something is divided in it, or nobody knows the rate of its row. */
 function present(value: Expr): Expr[] | null {
-  const divides = (expr: Expr): boolean => expr.kind === 'math' ? expr.op === '/' || divides(expr.left) || divides(expr.right) : expr.kind === 'minus' ? divides(expr.of) : false
+  const divides = (expr: Expr): boolean => expr.kind === 'math' ? expr.op === '/' || divides(expr.left) || divides(expr.right) : expr.kind === 'minus' ? divides(expr.of) : expr.kind === 'call' && expr.name === RATE_IN_ROW
   return divides(value) ? null : columnsIn(value).map((path) => ({ kind: 'not', of: call('is_missing', [ref(path)]), from: 0, to: 0 }))
 }
 

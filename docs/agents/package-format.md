@@ -511,6 +511,8 @@ Each of them may have `title`, `description` and `nullable`.
   table, `currency_field: order.currency` for the lines of an order ([Amounts in several currencies](questions.md#amounts-in-several-currencies)).
 - A number of an object that its source keeps in cents, in thousands or in millions says so with `kept_in: hundredths`, `kept_in: thousands` and so on. It is `type: string` with `format: decimal`, also where the source has whole numbers, and every
   question and every number of the company has it in full ([Cents and thousands](questions.md#cents-and-thousands)). A Runtime from before refuses a package with this field, and names it.
+- A field that holds the exchange rate of its row says so with `rate: { from: currency, to: EUR }`: one unit of the currency that the field `currency` names is worth so many euros. Each side is a field of the same object or a currency, and an amount
+  with this rate is then an amount in the other currency ([The rate of each row](questions.md#the-rate-of-each-row)). A Runtime from before refuses a package with this field, and names it.
 - An amount of an object says with `tax: included`, `tax: excluded` or `tax: alone` whether the tax is in it. Amounts with the tax and without it are then
   never added up or compared as if they were the same ([With the tax, or without it](questions.md#with-the-tax-or-without-it)). A Runtime from before refuses a package with this field, and names it.
 - A number of an object that is no money says with `unit: kg` in what it is counted, or with `unit_field: uom` which field names the unit of each row. Two units are then never added up or compared
@@ -904,7 +906,7 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | `stand_in` |  | text | Who is asked when nobody answered before the deadline. |
 | `give_up` |  | text | After this time the step fails. Twice the deadline when nothing is written. |
 | `clock` |  | `working_days`, `working_hours` | Which part of the time counts for the times here: "working_days" leaves out the days on which nobody works in the area, and "working_hours" the nights too, so "16h" are two days of eight hours. Without it all of the time counts, also nights and weekends. |
-| `never_by` |  | list: text | Who must not decide, by their email address: ["${input.employeeEmail}"]. For what somebody gets themselves, such as an expense report, a leave or a pay rise. They are not asked, and nothing lifts it: not "own", and not that they stand in. A list of addresses is fine too. Without an address it is refused, because nobody can tell who it is. |
+| `never_by` |  | list: text | Who must not decide, by their email address: ["${input.employeeEmail}"]. For what somebody gets themselves, such as a leave or a pay rise. They are not asked, and nothing lifts it, neither "own" nor that they stand in. A list is fine too. Without an address it is refused. |
 | `mail` |  | fields | The email that says it waits, in your own words. Without it, the email says only that something waits, and where. |
 | `mail.texts` | yes | fields | The subject and the text in each language. People of the area get the first one. |
 | `mail.texts.en` |  | fields | In English. |
@@ -941,7 +943,7 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | `outside.people[].name` |  | text | For the greeting: "${steps.offer.output.contact_name}". |
 | `outside.people[].language` |  | text | "en" or "de", fixed or from the case. Without it, or when there is no text in it: the first language of the email. |
 | `outside.people[].group` |  | text | To which group this person belongs, such as "Purchasing". For "enough: each_group". |
-| `outside.enough` |  | `one`, `all`, `each_group` or whole number | How many of them have to say yes: "one", a number such as 3, "all", or "each_group" for one of each group. It ends with the last yes that it needs, or as soon as too many have said no, and the others hear that it is settled. Without it, the first answer counts, a no too. |
+| `outside.enough` |  | `one`, `all`, `each_group` or whole number | How many of them have to say yes: "one", "all", a number, or "each_group" for one of each group. It ends with the last yes that it needs, or with one no too many, and the others hear that it is settled. Without it, the first answer counts, a no too. |
 | `outside.yes` |  | fields | Which answer is a yes, for "enough": { field: answer, is: "yes" }. Without it, every answer is one. |
 | `outside.yes.field` | yes | text | A field of the form with choices. |
 | `outside.yes.is` | yes | text | The "value" of the choice that is a yes. |
@@ -2124,7 +2126,7 @@ reason: The rule decides, and the amount is below 500 euros.
 | `stand_in` | yes | text | Who is asked when nobody decided before the deadline. |
 | `give_up` |  | text | After this time the step fails. Twice the deadline when nothing is written. No answer is never a yes. |
 | `clock` |  | `working_days`, `working_hours` | Which part of the time counts for the times here: "working_days" leaves out the days on which nobody works in the area, and "working_hours" the nights too, so "16h" are two days of eight hours. Without it all of the time counts, also nights and weekends. |
-| `never_by` |  | list: text | Who must not decide, by their email address: ["${input.employeeEmail}"]. For what somebody gets themselves, such as an expense report, a leave or a pay rise. They are not asked, and nothing lifts it: not "own", and not that they stand in. A list of addresses is fine too. Without an address it is refused, because nobody can tell who it is. |
+| `never_by` |  | list: text | Who must not decide, by their email address: ["${input.employeeEmail}"]. For what somebody gets themselves, such as a leave or a pay rise. They are not asked, and nothing lifts it, neither "own" nor that they stand in. A list is fine too. Without an address it is refused. |
 | `in_parts` |  | fields | A person is also asked when several small ones are a large one together. With "when", each action is looked at alone. |
 | `in_parts.over` | yes | `none` | Nothing is added up: several small ones are fine. |
 | `in_parts.reason` | yes | text | Why this was decided. A person reads it at the release. |
@@ -2134,6 +2136,14 @@ reason: The rule decides, and the amount is below 500 euros.
 | `in_parts.within` | yes | text | What went out without a yes in this time is added up, such as "30d". |
 | `in_parts.same` | yes | list: text | What belongs together: ["${input.customerId}"]. All actions with the same values here are added up, over all cases. When one of them is missing, a person is asked. |
 | `in_parts.name` |  | text | Actions of this package that have the same name here are added up with each other, such as a refund and a voucher. Without it, each action by itself. |
+| `as_before` |  | fields | A person is also asked when it goes somewhere else than before, such as to another bank account of the same supplier, however small it is. Together with "when: always", whoever is asked reads that it is another one. |
+| `as_before.to` | yes | `anywhere` | Nobody looks whether it goes where it went before. |
+| `as_before.reason` | yes | text | Why this was decided. A person reads it at the release. |
+| `as_before.to` | yes | list: text | Where it goes: ["${input.iban}"]. When it is empty, a person is asked. |
+| `as_before.for` | yes | list: text | For whom it goes there: ["${input.supplierId}"]. A place is known for these values alone, over all cases. When one of them is missing, a person is asked. |
+| `as_before.within` | yes | text | A place is known when something went there in this time, such as "366d". |
+| `as_before.first` |  | `ask`, `fine` | What happens when nothing went out for these values before: "ask" asks a person, and "fine" does not. "ask" when nothing is written. |
+| `as_before.name` |  | text | Actions of this package that have the same name here know the places of each other, such as a payment and a change of the bank account. Without it, each action by itself. |
 | `own` |  | fields | A person may approve what they started themselves, for this reason. Not possible without this field. |
 | `own.reason` | yes | text | Why this was decided. A person reads it at the release. |
 | `own.only` |  | `true` | Nobody else is asked: only the person for whom the run works, when they have the role in "by". Nobody else sees what they want before the deadline. A run without such a person asks everybody in "by". |
@@ -2170,7 +2180,7 @@ reason: The rule decides, and the amount is below 500 euros.
 | `outside.people[].name` |  | text | For the greeting: "${steps.offer.output.contact_name}". |
 | `outside.people[].language` |  | text | "en" or "de", fixed or from the case. Without it, or when there is no text in it: the first language of the email. |
 | `outside.people[].group` |  | text | To which group this person belongs, such as "Purchasing". For "enough: each_group". |
-| `outside.enough` |  | `one`, `all`, `each_group` or whole number | How many of them have to say yes: "one", a number such as 3, "all", or "each_group" for one of each group. It ends with the last yes that it needs, or as soon as too many have said no, and the others hear that it is settled. Without it, the first answer counts, a no too. |
+| `outside.enough` |  | `one`, `all`, `each_group` or whole number | How many of them have to say yes: "one", "all", a number, or "each_group" for one of each group. It ends with the last yes that it needs, or with one no too many, and the others hear that it is settled. Without it, the first answer counts, a no too. |
 | `outside.remind` |  | text | So long after the email, whoever has not answered is reminded once. Without it: after half of the time. |
 | `outside.end` |  | text | So long after the email, their link ends, and people of the area are asked. Not longer than the deadline, which holds without it. |
 | `outside.files` |  | list: text | Files of the case that they may open on the page: ["${input.offer}"]. They see no others. |

@@ -54,6 +54,11 @@ export async function* chatImpl(
   const compactMatch = message.trim().match(/^\/compact(?:\s+([\s\S]+))?$/i);
   if (this.inFormerFolder()) await this.leaveFormerFolder();
   const compactEpoch = this.compactionEpoch;
+  // A summary costs, also one that failed
+  const compactEnd = (): AgentEvent => {
+    const usage = this.adapter.usageOfCompact();
+    return { type: 'complete', ...(usage ? { usage } : {}) };
+  };
   // Reset state for new turn
   this._isProcessing = true;
   this.agentRunActive = false;
@@ -136,7 +141,7 @@ export async function* chatImpl(
         // PostCompact hooks read the summary (hooks finding 14)
         ...(compactResult.summary ? { compactSummary: compactResult.summary } : {}),
       };
-      yield { type: 'complete' };
+      yield compactEnd();
       return;
     }
 
@@ -329,7 +334,7 @@ export async function* chatImpl(
   } catch (error) {
     if (compactMatch) yield { type: 'compaction_failed' };
     if (error instanceof Error && error.message.includes('abort')) {
-      if (compactMatch) yield { type: 'complete' };
+      if (compactMatch) yield compactEnd();
       if (this.abortReason === AbortReason.PlanSubmitted) {
         return;
       }
@@ -344,7 +349,7 @@ export async function* chatImpl(
     const note = compactMatch ? nothingToCompactNote(errorObj.message) : null;
     if (note) {
       yield { type: 'info', message: note };
-      yield { type: 'complete' };
+      yield compactEnd();
       return;
     }
     const typedError = this.parsePiError(errorObj);
@@ -355,7 +360,7 @@ export async function* chatImpl(
       yield { type: 'error', message: errorObj.message };
     }
 
-    yield { type: 'complete' };
+    yield compactMatch ? compactEnd() : { type: 'complete' };
   } finally {
     this._isProcessing = false;
     this.agentRunActive = false;

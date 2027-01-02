@@ -247,6 +247,7 @@ describe('conditions', () => {
       ["region = 'DE'", '(t0.region == "DE")'], ["region != 'DE'", '(t0.region != "DE")'], ["region in ('DE', 'AT')", '((t0.region == "DE") or (t0.region == "AT"))'], ["region not in ('DE')", 'not (t0.region == "DE")'], ["'DE' = region", '(t0.region == "DE")'], ['100 < net_amount', '(t0.net_amount > 100)'],
       ['net_amount between 1 and 2.5', '((t0.net_amount >= 1) and (t0.net_amount <= 2.5))'], ['net_amount * 1.19 > 100', '((t0.net_amount * 1.19) > 100)'], ["net_amount > '100.50'", '(t0.net_amount > 100.50)'], ['shipped_day is null', 'is_missing(t0.shipped_day)'], ["region = ''", 'is_missing(t0.region)'],
       ['shipped_day <= promised_day', '(t0.shipped_day <= t0.promised_day)'], ['shipped_day - order_day > 3', '(days_between(t0.order_day, t0.shipped_day) > 3)'], ["datediff(day, order_day, shipped_day) > 3", '(days_between(t0.order_day, t0.shipped_day) > 3)'], ["datediff(shipped_day, order_day) > 3", '(days_between(t0.order_day, t0.shipped_day) > 3)'],
+      ["days_between(order_day, '2026-12-31') > 30", '(days_between(t0.order_day, 2026-12-31) > 30)'], ["days_between('2026-12-01', shipped_day) > 3", '(days_between(2026-12-01, t0.shipped_day) > 3)'],
       ['net_amount / nullif(net_amount, 0) = 1', '((t0.net_amount / t0.net_amount) == 1)'], ['1 = 1', 'true'], ["'a' = 'b'", 'false'], ['not (true and false)', 'not (true and false)'],
     ] as const) expect([text, where(text)]).toEqual([text, wanted])
   })

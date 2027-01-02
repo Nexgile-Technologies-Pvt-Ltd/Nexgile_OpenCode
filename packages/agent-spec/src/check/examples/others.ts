@@ -163,6 +163,18 @@ const HTTP_LETTERS = 'connection: ledgerly\ncall: { method: GET, path: "/custome
 const SEARCHED_LETTERS = 'connection: handbook\ncall: { search: "${input.customerId}", limit: 5 }\n'
 const BOOK_REFUND = 'ontology/actions/book-refund.yaml'
 const VOUCHER = 'ontology/actions/give-voucher.yaml'
+/** The refund goes to an account that stands in the input, and the input says whose it is. */
+const ACCOUNT = '    customerId: { type: string, title: The customer, maxLength: 40 }\n    iban: { type: string, title: The account, maxLength: 34 }\n'
+const TO_AN_ACCOUNT: Example['changes'] = [
+  swap(BOOK_REFUND, '    invoiceId: {', `${ACCOUNT}    invoiceId: {`),
+  swap(BOOK_REFUND, 'required: [invoiceId, ', 'required: [customerId, iban, invoiceId, '),
+  swap(REFUND, '    invoiceId: {', `${ACCOUNT}    invoiceId: {`),
+  swap(REFUND, 'required: [invoiceId, ', 'required: [customerId, iban, invoiceId, '),
+  swap(REFUND, '            with:\n              invoiceId: ${input.invoiceId}\n              amount:', '            with:\n              customerId: ${input.customerId}\n              iban: ${input.iban}\n              invoiceId: ${input.invoiceId}\n              amount:'),
+  swap('tests/small-refund.yaml', '  invoiceId: INV-1\n', '  customerId: K-4711\n  iban: DE89370400440532013000\n  invoiceId: INV-1\n'),
+  swap('tests/large-refund-refused.yaml', '  invoiceId: INV-2\n', '  customerId: K-4711\n  iban: DE89370400440532013000\n  invoiceId: INV-2\n'),
+]
+const AS_BEFORE = 'as_before: { to: ["${input.iban}"], for: ["${input.customerId}"], within: 366d }'
 /** What stands in the refund of `refund`. */
 const HEAD_OF_FINANCE = 'stand_in: role:finance-head'
 const IN_PARTS = 'in_parts: { sum_of: "${input.amount}", currency: EUR, over: "500.00", within: 90d, same: ["${input.invoiceId}"] }'
@@ -1023,12 +1035,36 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
     repair: [swap(BOOK_REFUND, HEAD_OF_FINANCE, `${HEAD_OF_FINANCE}, ${IN_PARTS}`)],
   },
   {
+    code: 'FIRST_OF_FOUND', name: 'the-first-invoice-of-a-customer', base: 'complaints', at: { file: COMPLAINT, path: 'steps[2].items' },
+    changes: [
+      swap(COMPLAINT, '    kind: each\n    items: ${steps.read-it.output.invoiceIds}\n    at_once: 1\n    max: 20\n    steps:\n      - id: mark\n', '    kind: each\n    items: first(${steps.invoices.output}, 1)\n    at_once: 1\n    max: 20\n    steps:\n      - id: mark\n'),
+      swap(COMPLAINT, 'action: mark-invoice\n        with: { invoiceId: "${item}" }', 'action: mark-invoice\n        with: { invoiceId: "${item.invoiceId}" }'),
+      swap(COMPLAINT, '  - id: mark-all\n', '  - id: invoices\n    title: Which invoices does the customer have?\n    kind: read\n    read: find-invoices\n    with: { customerId: "${input.customerId}" }\n\n  - id: mark-all\n'),
+      swap('policies/service.cedar', 'action in [Action::"mark-invoice", Action::"unmark-invoice"]', 'action in [Action::"find-invoices", Action::"mark-invoice", Action::"unmark-invoice"]'),
+    ],
+    repair: [swap(COMPLAINT, '    kind: each\n    items: first(${steps.invoices.output}, 1)\n', '    kind: each\n    when: len(${steps.invoices.output}) == 1\n    items: first(${steps.invoices.output}, 1)\n')],
+  },
+  {
     code: 'PARTS_DO_NOT_MEET', name: 'a-voucher-for-each-order', base: 'refund', at: { file: VOUCHER, path: 'approval.in_parts.same' },
     changes: [
       swap(BOOK_REFUND, HEAD_OF_FINANCE, `${HEAD_OF_FINANCE}, ${IN_PARTS.replace(' }', ', name: money-back }')}`),
       copy(BOOK_REFUND, VOUCHER, ['id: book-refund', 'id: give-voucher'], ['title: Book a refund', 'title: Give a voucher'], ['same: ["${input.invoiceId}"]', 'same: ["${input.invoiceId}", "${run.caseId}"]']),
     ],
     repair: [swap(VOUCHER, ', "${run.caseId}"], name', '], name')],
+  },
+  {
+    code: 'APPROVAL_ANY_ACCOUNT', name: 'the-customer-has-a-new-bank', base: 'refund', at: { file: BOOK_REFUND, path: 'approval' },
+    changes: TO_AN_ACCOUNT,
+    repair: [swap(BOOK_REFUND, HEAD_OF_FINANCE, `${HEAD_OF_FINANCE}, ${AS_BEFORE}`)],
+  },
+  {
+    code: 'PLACES_DO_NOT_MEET', name: 'a-voucher-goes-to-the-same-account', base: 'refund', at: { file: VOUCHER, path: 'approval.as_before.for' },
+    changes: [
+      ...TO_AN_ACCOUNT,
+      swap(BOOK_REFUND, HEAD_OF_FINANCE, `${HEAD_OF_FINANCE}, ${AS_BEFORE.replace(' }', ', name: accounts }')}`),
+      copy(BOOK_REFUND, VOUCHER, ['id: book-refund', 'id: give-voucher'], ['title: Book a refund', 'title: Give a voucher'], ['for: ["${input.customerId}"]', 'for: ["${input.customerId}", "${input.invoiceId}"]']),
+    ],
+    repair: [swap(VOUCHER, ', "${input.invoiceId}"], within', '], within')],
   },
   {
     code: 'APPROVAL_OF_OWN', name: 'an-advance-for-the-head-of-finance', base: 'refund', at: { file: BOOK_REFUND, path: 'approval' },

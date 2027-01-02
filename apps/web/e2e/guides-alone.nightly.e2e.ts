@@ -9,6 +9,7 @@ import { setFlag } from './support/admin.ts'
 import { seedPast, shopPast } from './support/benefit.ts'
 import { expect, signInAs, test, type RealModel } from './support/fixtures.ts'
 import { withTheGuides } from './support/guide-reader.ts'
+import { freshOwner } from './support/notifications.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { TASK_STARTS_FLAG } from './support/task-starts.ts'
 import { asOwner, createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
@@ -386,6 +387,9 @@ async function tryAll(context: BrowserContext, path: string, realModel: RealMode
   expect(notThere).toEqual([])
 }
 const chosenOf = <T,>(wishes: Record<string, T>): Array<[string, T]> => Object.entries(wishes).filter(([name]) => !process.env.WISH || process.env.WISH.split(',').includes(name))
+
+// one of the wishes gives them another language, and that stays with the person
+test.use({ orgOwner: freshOwner('guides-alone') })
 
 test('@nightly somebody who knows only the guides does on the pages what they wish for', async ({ context, page, org, addMember, fakeGithub, realModel, consoleGuard }) => {
   test.setTimeout(3_600_000)

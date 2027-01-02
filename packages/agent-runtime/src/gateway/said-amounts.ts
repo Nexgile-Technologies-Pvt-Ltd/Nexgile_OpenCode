@@ -143,11 +143,16 @@ export class SaidAmounts {
     return groups
   }
 
+  /** The same without what systems have answered. */
+  async besidesSystems(scope: RunScope): Promise<string[]> {
+    return (await this.inCase(scope, [])).texts
+  }
+
   /** What is quickly read comes first. */
   private async *said(scope: RunScope, observationIds: readonly string[]): AsyncGenerator<Said> {
     const { store, keys, observations, files } = this.parts
     const { areaId, runId, caseId } = scope
-    for (const answer of await observations.answers(scope, observationIds)) if (answer && answer.tool.kind !== 'code') yield { by: 'system', texts: textsOf(answer.output), ...(answer.output !== undefined && { value: answer.output }) }
+    for (const answer of observationIds.length === 0 ? [] : await observations.answers(scope, observationIds)) if (answer && answer.tool.kind !== 'code') yield { by: 'system', texts: textsOf(answer.output), ...(answer.output !== undefined && { value: answer.output }) }
 
     const { key, events, first, turns, given } = await store.inArea(areaId, async (tx) => {
       const { events, firstRunIds } = await listEventsOfFamily(tx, runId, ['rule.decided', 'question.answered'])

@@ -685,7 +685,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
     return kinds.length === 0 ? value : ((await check({ ...of, place: 'to_system', value, hides: kinds }, signal)).value as unknown as T)
   }
 
-  async function daysInSigns<T extends { text: string; inputs: Json[] }>({ value, ...of }: ContentOf & { value: T }): Promise<T> {
+  async function daysInSigns<T extends { text: string; inputs: Json[] }>({ value, before = [], ...of }: ContentOf & { value: T; before?: readonly string[] }): Promise<T> {
     if (!movesDays(await policyOf(of.areaId, of))) return value
     const { text, inputs } = value
     let holds = holdsDays(text)
@@ -699,7 +699,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
     const inTool = (one: string): string => daysAsSigns(one, days, { isForTool: true })
     const withSigns: Json[] = []
     for (const input of inputs) withSigns.push(await inTurns(mapTexts(input, '', inTool), turns))
-    return { ...value, text: daysAsSigns(text, days, { isForTool: false }), inputs: withSigns }
+    return { ...value, text: daysAsSigns(text, days, { isForTool: false, before }), inputs: withSigns }
   }
 
   async function looksAtAnswers(of: ContentOf): Promise<boolean> {

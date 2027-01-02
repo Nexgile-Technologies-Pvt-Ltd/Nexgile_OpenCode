@@ -33,9 +33,9 @@ const cents = { type: 'integer', agents_may: ['show'] }
 const decimal = { type: 'string', format: 'decimal', agents_may: ['show'] }
 const byId = <Of extends { id: string }>(schema: z.ZodType<Of>, all: readonly object[]): Record<string, Of> => Object.fromEntries(all.map((one) => { const read = schema.parse({ ...ENTRY, ...one }); return [read.id, read] }))
 const object = (id: string, title: string, fields: object) => ({ id, title, table: `dbo.${id}`, key: ['no'], fields: { no: key, ...fields }, questions: { connection: 'erp', rows: [] } })
-const mapWith = (net: object): MapForNumbers => ({
+const mapWith = (net: object, rate?: object): MapForNumbers => ({
   objects: byId(ObjectSchema, [
-    object('rech-k', 'Invoice', { REDAT: { type: 'string', format: 'date', agents_may: ['show'] }, ART: { ...text, title: 'Kind' }, NETTO: { ...net, title: 'Net amount' }, WAEHR: { ...text, title: 'Currency' }, KURS: { ...decimal, title: 'Exchange rate' }, PLAN_KURS: { ...decimal, title: 'Planned rate' }, MWST: { ...net, title: 'Tax amount' }, PAGES: cents, STORNO: text }),
+    object('rech-k', 'Invoice', { REDAT: { type: 'string', format: 'date', agents_may: ['show'] }, ART: { ...text, title: 'Kind' }, NETTO: { ...net, title: 'Net amount' }, WAEHR: { ...text, title: 'Currency' }, KURS: { ...decimal, title: 'Exchange rate', ...(rate && { rate }) }, PLAN_KURS: { ...decimal, title: 'Planned rate' }, MWST: { ...net, title: 'Tax amount' }, PAGES: cents, STORNO: text }),
     object('offer', 'Offer', { SUMME: { ...net, title: 'Total' }, WAEHR: text }), object('kurse', 'Rates', { cur: key, since: { type: 'string', format: 'date', agents_may: ['show'] }, rate: { ...decimal, description: 'What one unit is worth in EUR' } }),
     object('rech-p', 'Invoice item', { rechnung: key, BETRAG: { ...net, title: 'Amount' }, MENGE: { ...cents, title: 'Quantity' }, ARTIKEL: text }),
   ]),
@@ -43,12 +43,12 @@ const mapWith = (net: object): MapForNumbers => ({
 })
 const TURNOVER = { object: 'rech-k', formula: '(sum(NETTO * KURS, ART != "G") - sum(NETTO * KURS, ART == "G")) / 100', where: 'STORNO == "N"', day: 'REDAT' }
 const PLAIN = { object: 'rech-k', formula: 'sum(NETTO * KURS) / 100', day: 'REDAT' }
-const answer = (one: Record<string, unknown>, { net = cents, today = TURNOVER, rates = null, currencies = new Map([['rech-k', 'WAEHR'], ['offer', 'WAEHR']]) }: { net?: object; today?: object | object[] | null; rates?: object | null; currencies?: Map<string, string> } = {}): string => {
-  const map = mapWith(net)
+const answer = (one: Record<string, unknown>, { net = cents, rate, today = TURNOVER, rates = null, currencies = new Map([['rech-k', 'WAEHR'], ['offer', 'WAEHR']]) }: { net?: object; rate?: object; today?: object | object[] | null; rates?: object | null; currencies?: Map<string, string> } = {}): string => {
+  const map = mapWith(net, rate)
   const given: NumbersGiven = { map, found: [], sentences: [], currencies, sourceOf: () => 'ERP', isOpen: () => true, language: 'en', ownThing: (one) => (rates === null ? null : thingOfRows(one, map)) }
   const found = new Map([today ?? []].flat().map((one, at) => [`n${at + 1}`, { said: one as never, measure: measureIn(one as never, map)! }]))
   const { numbers, problems } = readNumbers({ rates, numbers: [{ name: 'a_number', is: '', title: 'A number', meaning: '', also: [], over: 'invoice', where: '', day: '', unit: '', rate_day: '', sentences: [], asks: null, ...one }] }, { given, data: 'net_amount amount pages quantity rates are in EUR', found })
-  return numbers[0] ? `taken: ${numbers[0].said.formula}` : problems[0]!.problem
+  return numbers[0] ? `taken: ${numbers[0].said.formula}${rate === undefined ? '' : ` in ${numbers[0].said.unit}`}` : problems[0]!.problem
 }
 
 describe('an amount with a rate beside it', () => {
@@ -68,6 +68,15 @@ describe('an amount with a rate beside it', () => {
     expect(answer({ over: 'offer', formula: 'sum(total)' }, { today: PLAIN })).toContain('No table of rates can change whole numbers.')
     // an amount with digits behind the point is changed by a table of rates
     expect(answer({ formula: 'sum(net_amount)', day: 'REDAT' }, { net: decimal, today: null })).toContain('Name the table of rates in "rates"')
+  })
+  test('and where the map says what the rate does, it is taken so, without any place of today', () => {
+    const known = { net: { ...decimal, currency_field: 'WAEHR' }, rate: { from: 'WAEHR', to: 'EUR' }, today: null }
+    expect(answer({ formula: 'sum(net_amount * exchange_rate)' }, known)).toBe('taken: sum(NETTO * KURS) in EUR')
+    expect(answer({ formula: 'sum(net_amount)' }, known)).toBe('"net_amount" is in several currencies, as "currency" says, and they cannot be added up as they stand. "exchange_rate" has the exchange rate of each row: take net_amount * exchange_rate, which is in EUR.')
+    expect(answer({ formula: 'sum(net_amount / exchange_rate)' }, known)).toContain('so an amount in that currency is taken times it, and not divided by it. Write')
+    // the other way round
+    expect(answer({ formula: 'sum(net_amount / exchange_rate)' }, { ...known, rate: { from: 'EUR', to: 'WAEHR' } })).toBe('taken: sum(NETTO / KURS) in EUR')
+    expect(answer({ formula: 'sum(net_amount)' }, { ...known, rate: { from: 'EUR', to: 'WAEHR' } })).toContain('take net_amount / exchange_rate, which is in EUR.')
   })
   test('or changed by a table of rates, where there is one', () => {
     const rates = { table: 'rates', currency: 'cur', since: 'since', rate: 'rate', into: 'EUR', day: '', is_worth: true }

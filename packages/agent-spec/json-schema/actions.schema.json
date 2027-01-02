@@ -1780,6 +1780,83 @@
         }
       ]
     },
+    "AsBefore": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "to": {
+              "type": "string",
+              "const": "anywhere",
+              "description": "Nobody looks whether it goes where it went before."
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000,
+              "description": "Why this was decided. A person reads it at the release."
+            }
+          },
+          "required": [
+            "to",
+            "reason"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "to": {
+              "minItems": 1,
+              "maxItems": 3,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 10000
+              },
+              "description": "Where it goes: [\"${input.iban}\"]. When it is empty, a person is asked."
+            },
+            "for": {
+              "minItems": 1,
+              "maxItems": 5,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 10000
+              },
+              "description": "For whom it goes there: [\"${input.supplierId}\"]. A place is known for these values alone, over all cases. When one of them is missing, a person is asked."
+            },
+            "within": {
+              "type": "string",
+              "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+              "description": "A place is known when something went there in this time, such as \"366d\"."
+            },
+            "first": {
+              "type": "string",
+              "enum": [
+                "ask",
+                "fine"
+              ],
+              "description": "What happens when nothing went out for these values before: \"ask\" asks a person, and \"fine\" does not. \"ask\" when nothing is written."
+            },
+            "name": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "Actions of this package that have the same name here know the places of each other, such as a payment and a change of the bank account. Without it, each action by itself."
+            }
+          },
+          "required": [
+            "to",
+            "for",
+            "within"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
     "Approval": {
       "anyOf": [
         {
@@ -1861,11 +1938,15 @@
                 "minLength": 1,
                 "maxLength": 10000
               },
-              "description": "Who must not decide, by their email address: [\"${input.employeeEmail}\"]. For what somebody gets themselves, such as an expense report, a leave or a pay rise. They are not asked, and nothing lifts it: not \"own\", and not that they stand in. A list of addresses is fine too. Without an address it is refused, because nobody can tell who it is."
+              "description": "Who must not decide, by their email address: [\"${input.employeeEmail}\"]. For what somebody gets themselves, such as a leave or a pay rise. They are not asked, and nothing lifts it, neither \"own\" nor that they stand in. A list is fine too. Without an address it is refused."
             },
             "in_parts": {
               "description": "A person is also asked when several small ones are a large one together. With \"when\", each action is looked at alone.",
               "$ref": "#/$defs/InParts"
+            },
+            "as_before": {
+              "description": "A person is also asked when it goes somewhere else than before, such as to another bank account of the same supplier, however small it is. Together with \"when: always\", whoever is asked reads that it is another one.",
+              "$ref": "#/$defs/AsBefore"
             },
             "own": {
               "type": "object",
@@ -2158,7 +2239,7 @@
                       "maximum": 20
                     }
                   ],
-                  "description": "How many of them have to say yes: \"one\", a number such as 3, \"all\", or \"each_group\" for one of each group. It ends with the last yes that it needs, or as soon as too many have said no, and the others hear that it is settled. Without it, the first answer counts, a no too."
+                  "description": "How many of them have to say yes: \"one\", \"all\", a number, or \"each_group\" for one of each group. It ends with the last yes that it needs, or with one no too many, and the others hear that it is settled. Without it, the first answer counts, a no too."
                 },
                 "remind": {
                   "type": "string",

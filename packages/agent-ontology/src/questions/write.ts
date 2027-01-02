@@ -9,7 +9,7 @@
 import { FIRST_MONDAY, type CheckedKey, type DayPart, ON_LAST_DAY, ON_LAST_PERIOD } from '@nexgile/agent-spec/asked'
 import { parseDay, type Expr } from '@nexgile/agent-spec/expr'
 import type { KeyReading, WrittenDay } from '@nexgile/agent-spec/schema'
-import { COINS, columnOf, type Columns, columnsIn, factorOf, type Kept, keptOf, moved } from '@nexgile/agent-spec/meanings'
+import { COINS, columnOf, type Columns, columnsIn, factorOf, type Kept, keptOf, moved, RATE_IN_ROW } from '@nexgile/agent-spec/meanings'
 import { columnOf as columnIn, type TableDescription } from '../from-sql/describe.ts'
 import { UNKNOWN_SORT, type ColumnSort } from '../from-sql/plain.ts'
 import { beginOf, dayAfter, FAR, rulesOf, shiftAt, shiftsApart, shiftsOf, shiftsWithin, type Clocks, type Shift, type Summers, summersOf } from './clock.ts'
@@ -801,7 +801,9 @@ export class RowsWriter {
       }
       case 'math': {
         const [left, right] = [this.worked(expr.left), this.worked(expr.right)]
-        const sql = expr.op === '/' ? this.sql.divided(`(${left.sql})`, `(${right.sql})`) : expr.op === '*' && this.sql.times ? this.sql.times(left.sql, right.sql) : `${left.sql} ${expr.op} ${right.sql}`
+        // a rate that is turned round keeps its digits: some databases leave six of a quotient
+        const turned = expr.op === '/' && left.sql === '1' && expr.right.kind === 'call' && expr.right.name === RATE_IN_ROW ? this.sql.reciprocal?.(right.sql) : undefined
+        const sql = turned !== undefined ? turned : expr.op === '/' ? this.sql.divided(`(${left.sql})`, `(${right.sql})`) : expr.op === '*' && this.sql.times ? this.sql.times(left.sql, right.sql) : `${left.sql} ${expr.op} ${right.sql}`
         return { is: 'number', sql: `(${sql})`, isFixed: left.isFixed && right.isFixed && expr.op !== '/' }
       }
       case 'reference': {
@@ -814,6 +816,7 @@ export class RowsWriter {
         // of a question over several sources: how many rows stand behind a line in which this source has none
         if (expr.name === 'value_or') return { is: 'number', sql: `coalesce(${this.worked(expr.args[0]!).sql}, ${this.worked(expr.args[1]!).sql})`, isFixed: false }
         if (Object.hasOwn(PARTS, expr.name)) return { is: 'number', sql: this.part(this.nameOf(expr.args[0]!), PARTS[expr.name]!), isFixed: false }
+        if (expr.name === RATE_IN_ROW) return { is: 'number', sql: this.rateInRow(expr.args), isFixed: false }
         if (expr.name === 'minute_of') return { is: 'number', sql: this.minuteOf(this.nameOf(expr.args[0]!)), isFixed: false }
         if (expr.name === 'minutes_between') return { is: 'number', sql: this.minutesBetween(this.nameOf(expr.args[0]!), this.nameOf(expr.args[1]!)), isFixed: false }
         if (expr.name !== 'days_between') throw new NotWritten(`"${expr.name}" gives no number in a database.`)
@@ -840,6 +843,24 @@ export class RowsWriter {
     const code = this.sql.text(currency.name, currency.sort)
     const isOneOf = (codes: readonly string[]): string => `${code} in (${codes.flatMap((one) => [`'${one}'`, `'${one.toLowerCase()}'`]).join(', ')})`
     return `(case when ${isOneOf(COINS[0])} then ${sql} when ${isOneOf(COINS[3])} then ${times(-3)} when ${isOneOf(COINS[4])} then ${times(-4)} else ${times(-2)} end)`
+  }
+
+  /**
+   * The exchange rate that counts for an amount of this row. Between two currencies that are the same it is 1, also where the source leaves 0 or nothing, and so it is where neither a currency nor a rate
+   * stands. One below 0 is written the other way round, as SAP keeps it: -1.08 is what one unit of the other currency is worth.
+   */
+  private rateInRow([rate, ...sides]: readonly Expr[]): string {
+    const { sql } = this.worked(rate!)
+    const known = sides.flatMap((side) => (side.kind === 'literal' ? [String(side.value)] : []))
+    const columns = sides.flatMap((side) => (side.kind === 'literal' ? [] : [this.column(this.nameOf(side))]))
+    const code = ({ name, sort }: Column): string => this.sql.text(name, sort)
+    const isThere = columns.map(({ name, sort }) => this.sql.hasValue(name, sort)).join(' and ')
+    const turned = this.sql.reciprocal?.(`(-(${sql}))`) ?? this.sql.divided('1', `(-(${sql}))`)
+    const own = `case when ${sql} < 0 then ${turned} else nullif(${sql}, 0) end`
+    const inDigits = this.sql.rate ?? ((number: string): string => `(${number})`)
+    if (columns.length === 0) return inDigits(own)
+    const isSame = columns.length > 1 ? `${isThere} and ${this.sql.sameColumns(code(columns[0]!), code(columns[1]!))}` : `${code(columns[0]!)} in (${[known[0]!, known[0]!.toLowerCase()].map((one) => `'${one}'`).join(', ')})`
+    return inDigits(`case when ${isSame} then 1 when (${isThere}) or ${sql} <> 0 then ${own} else 1 end`)
   }
 
   /** A column whose different values are counted. */

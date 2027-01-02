@@ -147,6 +147,17 @@ test('what an answer says was done: what lets more go on is named, and it is ask
   expect([policy({ whatWasDone: { below: 'ask_twice' } }).whatWasDone, policy({ whatWasDone: null }).whatWasDone]).toEqual([{ below: 'person' }, null])
 })
 
+test('how many messages one person gets: fewer count, a looser word is told, and what cannot be read is the usual', () => {
+  const [none, usual, more, strict] = [undefined, {}, { most: 5, over: 'ask', except: ['acme.com'] }, { most: 2, over: 'refuse' }].map((messagesToOne) => policy({ messagesToOne }))
+  expect([none, usual, more, strict].map((one) => one!.messagesToOne)).toEqual([null, { most: 3, over: 'ask', except: [] }, { most: 5, over: 'ask', except: ['acme.com'] }, { most: 2, over: 'refuse', except: [] }])
+  expect([DEFAULT_CONTENT_POLICY.messagesToOne, NOTHING_ASKED.messagesToOne]).toEqual([null, null])
+  expect(wordsOf(usual!, none!)).toEqual(['messagesToOne is missing, so nobody would count any more what one person gets from agents'])
+  expect(wordsOf(strict!, more!)).toEqual(['messagesToOne.most is 5, and 2 lets less through', 'messagesToOne.over is "ask", and "refuse" lets less through', 'messagesToOne.except names somebody whose messages were counted before'])
+  expect([wordsOf(more!, strict!), wordsOf(none!, usual!)]).toEqual([[], []])
+  expect([joinPolicies(more!, strict!), joinPolicies(none!, more!)].map((one) => one.messagesToOne)).toEqual([{ most: 2, over: 'refuse', except: [] }, { most: 5, over: 'ask', except: ['acme.com'] }])
+  expect(policy({ messagesToOne: { most: 0, over: 'wait_a_day', except: ['acme', 7, 'acme.com'] } }).messagesToOne).toEqual({ most: 3, over: 'ask', except: ['acme.com'] })
+})
+
 test('the topics that agents speak about and texts without sense: what lets more through is named, and what cannot be read keeps the careful word', () => {
   const [computers, rooms] = [{ name: 'Computers', about: 'Laptops, screens and printers' }, { name: 'Rooms', about: 'Meeting rooms and keys', examples: ['Where is room 4?'] }]
   const [none, one, two, strict] = [undefined, { topics: [computers] }, { topics: [computers, rooms], says: 'I can help with computers and rooms.' }, { topics: [computers], sure: 'strict', several: 'refuse', then: 'refuse', away: 'wait' }].map((onlyTopics) => policy({ onlyTopics }))
@@ -206,7 +217,7 @@ test('written as the settings file has it, and read again: the same', () => {
     { places: { to_model: { email: 'ask', iban: 'refuse' }, to_system: { phone: 'note' } }, marks: { [ORDER_MARKS[0]!]: 'note' }, outsideCheckFails: 'refuse' },
     { own: [{ name: 'One alone', words: ['Bluebird'] }] }, { topics: [{ name: 'Law', about: 'A question about the law' }] }, { readable: ['Acme'] },
     { places: { to_model: { date: 'hide', link: 'hide' } }, hiddenAs: { date: 'moved', link: 'person' } }, { places: { input: { date: 'hide' } }, hiddenAs: { date: 'year' } },
-    { sources: {} }, { sources: { least: '0.95', below: 'try_again' } }, { whatWasDone: {} }, { sources: {}, whatWasDone: { below: 'say_so' } }, { everyQuestion: {} }, { whatWasDone: {}, everyQuestion: { below: 'try_again' } }, { sense: {} }, { sense: { least: '0.95', then: 'note', says: { de: 'Wie bitte?', any: 'Pardon?' } } },
+    { sources: {} }, { sources: { least: '0.95', below: 'try_again' } }, { whatWasDone: {} }, { sources: {}, whatWasDone: { below: 'say_so' } }, { everyQuestion: {} }, { whatWasDone: {}, everyQuestion: { below: 'try_again' } }, { messagesToOne: {} }, { messagesToOne: { most: 7, over: 'refuse', except: ['acme.com', '+49 30 1234567'] } }, { sense: {} }, { sense: { least: '0.95', then: 'note', says: { de: 'Wie bitte?', any: 'Pardon?' } } },
     { onlyTopics: { topics: [{ name: 'Law', about: 'A question about the law', examples: ['May I …?'] }] } }, { onlyTopics: [{ topics: [{ name: 'Law', about: 'The law' }], says: 'Only the law.', then: 'ask_again' }, { topics: [{ name: 'Health', about: 'Health' }], sure: 'loose', several: 'refuse', away: 'wait' }] }, { readable: ['Acme', '@acme.test'], shownToPeople: [] }, { shownToPeople: ['iban', 'name'] },
     { own: [{ name: 'Project "x"', words: ['Bluebird'], pattern: 'P-[0-9]{4}', places: { to_person: 'note' } }, { name: 'Only words', words: ['ab'], then: 'ask' }], topics: [{ name: 'Law', about: 'A question about the law', places: ['to_person'], then: 'approval' }] },
   ] as Array<Parameters<typeof parseContentPolicy>[0]>) {

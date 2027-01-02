@@ -9,7 +9,7 @@ import type { CheckedExpression, CheckedTemplate, CheckedValue, RunPersonField }
 import { checkPlace, type Place, placesOfAction } from '@nexgile/agent-spec/places'
 import { isForVisitors, type PublicAgent } from '@nexgile/agent-spec/public-agents'
 import {
-  addedUpIn, type Action, type AgentPackage, type ConnectionKind, connectionsOfRead, type CountLimit, type DataSchema, type DocumentUse, durationMs, limitsOf, mayFindNothing, type NeededApproval, needsApproval, type ObjectData, promptReadsOf, type Read, type SumLimit,
+  addedUpIn, type Action, type AgentPackage, type ConnectionKind, connectionsOfRead, type CountLimit, type DataSchema, type DocumentUse, durationMs, knownPlaceIn, limitsOf, mayFindNothing, type NeededApproval, needsApproval, type ObjectData, promptReadsOf, type Read, type SumLimit,
   isAppCall, personFieldsOf, thingsSearched, personIn, personNeededBy, type ToolKind, toolOf, useOf, walkSteps,
 } from '@nexgile/agent-spec/schema'
 import type { ClassDesk } from '../classes/index.ts'
@@ -19,7 +19,7 @@ import { createOwnTables, OWN_TABLES } from '../connectors/own-tables/index.ts'
 import type { ReadsGivenTables } from '../own-tables/index.ts'
 import { weightOf } from '../kept-releases/index.ts'
 import { basesIn, groupsIn } from '../knowledge-bases/users.ts'
-import type { Counts, JsonObject, ToolConnector, ToolRef } from '../contracts/index.ts'
+import type { Counts, JsonObject, SeenThrough, ToolConnector, ToolRef } from '../contracts/index.ts'
 import { CALL_PACKAGE } from '../schedules/call.ts'
 import { type AroundRecord, type RecordSource, sourceAt, sourcesOf } from '../document-records/index.ts'
 import { type Asks, asksOf } from './asked.ts'
@@ -98,6 +98,16 @@ export interface PreparedParts {
   name: string
 }
 
+/** A person is asked when it goes somewhere else than before (`approval.as_before`). */
+export interface PreparedPlace {
+  to: CheckedTemplate[]
+  for: CheckedTemplate[]
+  withinMs: number
+  asksFirst: boolean
+  /** Of the list of places: actions with the same one know the places of each other. */
+  name: string
+}
+
 export interface PreparedAction extends Tool {
   kind: 'action'
   id: string
@@ -108,7 +118,7 @@ export interface PreparedAction extends Tool {
   takesKey: boolean
   limits: PreparedLimit[]
   /** Null: the package needs none. */
-  approval: { asks: NeededApproval; when: CheckedExpression | 'always'; parts: PreparedParts | null; /** Who must not decide (`approval.never_by`). */ never: CheckedTemplate[]; words: ReadonlyMap<string, CheckedTemplate> } | null
+  approval: { asks: NeededApproval; when: CheckedExpression | 'always'; parts: PreparedParts | null; place: PreparedPlace | null; /** Who must not decide (`approval.never_by`). */ never: CheckedTemplate[]; words: ReadonlyMap<string, CheckedTemplate> } | null
   check: { read: PreparedRead; with: CheckedValue | null; expect: CheckedExpression; times: CheckedExpression | null; lateMs: number | null }
 }
 
@@ -261,6 +271,12 @@ export class PreparedRelease {
     })
   }
 
+  /** The fields that tell one record of this read from the others, as far as the package says it. */
+  keyOf(read: SeenThrough): readonly string[] {
+    const tool = read.kind === 'code' ? null : this.tool(read)
+    return tool?.kind === 'read' && tool.object !== null ? (own(this.pkg.objects, tool.object)?.key ?? []) : []
+  }
+
   private holder(key: string, make: () => Holder): Holder {
     let holder = this.holders.get(key)
     if (!holder) this.holders.set(key, (holder = make()))
@@ -350,6 +366,7 @@ export class PreparedRelease {
     const names = limitNames(this.name, id, limitsOf(action))
     const limits = limitsOf(action).map((limit, index): PreparedLimit => ({ limit, name: names[index]!, amount: 'sum_of' in limit ? at(isList ? `limit.${index}.sum_of` : 'limit.sum_of', 'expression') : null }))
     const added = addedUpIn(action.approval)
+    const before = knownPlaceIn(action.approval)
     const late = action.check.late ?? factsOfCall(action.call, this.connection(action.connection))?.late
     return {
       kind: 'action',
@@ -373,6 +390,10 @@ export class PreparedRelease {
             parts: added && {
               amount: at('approval.in_parts.sum_of', 'expression'), same: added.same.map((_, index) => at(`approval.in_parts.same.${index}`, 'template')),
               currency: added.currency ?? null, over: added.over, withinMs: durationMs(added.within)!, name: `${this.name}/${added.name === undefined ? `action:${id}` : `name:${added.name}`}`,
+            },
+            place: before && {
+              to: before.to.map((_, index) => at(`approval.as_before.to.${index}`, 'template')), for: before.for.map((_, index) => at(`approval.as_before.for.${index}`, 'template')),
+              withinMs: durationMs(before.within)!, asksFirst: before.first !== 'fine', name: `${this.name}/${before.name === undefined ? `action:${id}` : `name:${before.name}`}`,
             },
             never: (action.approval.never_by ?? []).map((_, index) => at(`approval.never_by.${index}`, 'template')),
             words: new Map([...places.keys()].flatMap((path) => (/^approval\.(?:mail|outside)\./.test(path) ? [[path.slice('approval.'.length), at(path, 'template')] as const] : []))),

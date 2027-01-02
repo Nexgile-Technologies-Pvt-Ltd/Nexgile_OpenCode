@@ -5,7 +5,7 @@
  */
 import { typeOfData } from '../expr/index.ts'
 import type { Expr, LiteralType } from '../expr/tree.ts'
-import { columnsIn, keptOf, moved, partsOf } from '../meanings/index.ts'
+import { columnsIn, keptOf, moved, partsOf, RATE_IN_ROW } from '../meanings/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import type { Askable } from './askable.ts'
 import { type AskedBeside, both, fieldOf, needsItsTable, ofItsTable, pathOf, sideOf } from './asked-beside.ts'
@@ -93,6 +93,11 @@ function usesIn(conditions: readonly Expr[], beside: Expr | null): Use[] {
   for (const [path, { from, to }] of sides) if (from !== to) uses.push({ path, for: 'value', rows, values: to ? [...EARLY, ...NUMBERS] : NUMBERS })
   return uses
 }
+/** An exchange rate of 0 stands for the currency of the company, and it counts as 1 (`without-rate.ts`). */
+const besideRates = (expr: Expr): string[] => {
+  const ofRates = new Set([...partsOf(expr)].flatMap((part) => (part.kind === 'call' && part.name === RATE_IN_ROW ? columnsIn(part) : [])))
+  return columnsIn(expr).filter((path) => !ofRates.has(path))
+}
 /** What is worked out of a column over many rows, and how many arguments say of what. One more is the condition of the rows that it takes. */
 const WORKED: Readonly<Record<string, number>> = { average: 1, min: 1, max: 1, sum: 1, count_different: 1, count: 0 }
 function usesOf({ where, columns, order, keys, isGrouped }: CheckedQuestion): Use[] {
@@ -104,7 +109,7 @@ function usesOf({ where, columns, order, keys, isGrouped }: CheckedQuestion): Us
       const only = args[WORKED[name]!] ?? null
       const rows = both([where, only])
       const of = WORKED[name] === 0 ? undefined : args[0]
-      const worked = of === undefined ? [] : name === 'count_different' ? [pathOf(of)].flatMap((path): Use[] => (path === null ? [] : [{ path, for: 'different', rows }])) : columnsIn(of).map((path): Use => ({ path, for: 'value', rows }))
+      const worked = of === undefined ? [] : name === 'count_different' ? [pathOf(of)].flatMap((path): Use[] => (path === null ? [] : [{ path, for: 'different', rows }])) : besideRates(of).map((path): Use => ({ path, for: 'value', rows }))
       // one wrong number of many changes an average, and a sum is as wrong as its rows: nobody is asked for each turnover. How long something took is another matter
       const added = name === 'sum' ? pathOf(of) : null
       // a number over several sources asks for its average as a sum and as how many there are

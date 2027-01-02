@@ -46,7 +46,7 @@ import { uuidArray } from '../specs/work-items/rules.ts'
 import { addComment, addLink, updateWorkItem } from '../specs/work-items/service.ts'
 import { configuredHandoffEnv, finishRun, IN_TX, observeFinished, RESYNC_EVERY_MS, RESYNC_JOB, roomFreed, runText, type FinishInput, type HandoffEnv } from './service.ts'
 import { noPullRequestCame, pullRequestCame, type RunStepsInput } from './steps.ts'
-import { activeRunOfItem, isFinal, isUuid, itemIdsOf, itemKeyOf, readRun, roundStartedAt, runActor, type RunRow } from './store.ts'
+import { activeRunOfItem, closedToRuns, isFinal, isUuid, itemIdsOf, itemKeyOf, readRun, roundStartedAt, runActor, type RunRow } from './store.ts'
 import { applyRunTry, applyStepsReport, roundReported, type RunTryInput } from './tries.ts'
 
 /** A thread's change as the event (or a re-read) gives it. */
@@ -187,8 +187,10 @@ async function withoutPullRequest(tx: OrgTx, itemIds: readonly string[], url: st
  * tasks of a story's run get its pull request and go to In progress and In review with it; that it asks something or is
  * blocked, and its comments, are said once, on the first task. A further task whose link to the run's pull request was
  * taken away no longer follows the run: the pull request does not do it, and it is neither linked nor moved again.
+ * In a project that is archived, or whose system was switched off, no item changes any more: the run itself says why it ended.
  */
 async function applyToItems(env: HandoffEnv, tx: OrgTx, run: RunRow, sync: WorkItemSync): Promise<void> {
+  if (!(sync.status || sync.comment || sync.linkPr) || (await closedToRuns(tx, run.projectId))) return
   await applyToItem(env, tx, run, sync)
   const actor = runActor(run)
   if (!actor) return
@@ -291,6 +293,8 @@ export async function applyThreadChange(env: HandoffEnv, tx: OrgTx, workspaceId:
     ...(readOnly ? { readOnly: true } : {}),
   })
   const final = isFinal(run.status)
+  // It ended with its project, and the runner says it only now that the project is open again: no person stopped it
+  if (change.state === 'stopped' && (run.errorCode === 'project_archived' || run.errorCode === 'project_read_only')) delete sync.comment
   const next = final ? run.status : runStatusFor(change.state)
   const end = final ? null : runEndFor(change)
   // "Finished without a pull request" waits for the pull request's report (`handoff.resync` with `noPr` says it). A run
@@ -364,7 +368,7 @@ export async function commentFinishedWithoutPr(env: HandoffEnv, tx: OrgTx, runId
   }
   await noPullRequestCame(tx, run, at)
   const actor = runActor(run)
-  if (!actor || !run.workItemId) return false
+  if (!actor || !run.workItemId || (await closedToRuns(tx, run.projectId))) return false
   try {
     await addComment(tx, env.work, actor, run.workItemId, { body: workItemNoPrComment(run.errorMessage) })
   } catch (err) {

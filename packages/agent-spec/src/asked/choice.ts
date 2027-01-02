@@ -3,6 +3,7 @@
  * question, which is the same inside of it and outside.
  */
 import type { Expr, Spot } from '../expr/tree.ts'
+import { withRates } from '../meanings/index.ts'
 import type { Askable } from './askable.ts'
 import type { CheckedChoice, CheckedTable } from './check.ts'
 import { partsOfAnd, textsIn } from './outside.ts'
@@ -97,6 +98,7 @@ export class Choices {
       if (outside) fail('not_allowed', `Inside of EXISTS and IN the two are brought together by "=" along a link of the map, and every other condition is about the tables inside. Put the one with "${outside.table === null ? '' : `${outside.table}.`}${outside.name}" outside.${alike(part)}`, outside)
       conditions.push(rows.condition(part))
     }
+    inner.allInFull()
     if (of !== null) {
       const [item, ...more] = query.items
       if (more.length > 0 || item!.expr.kind !== 'name') return fail('wrong_arguments', 'Behind IN stands SELECT with one column: customer IN (SELECT customer FROM ticket WHERE …).', item!)
@@ -110,7 +112,7 @@ export class Choices {
     for (const word of rows.words) this.words.add(word)
     const on = onOf(this.outside.askable, own, by, [], spot)
     const tables = rooted([{ as: inner.used[0]!.as, id: inner.used[0]!.table.id, isOptional: false, on: null }, ...others], own.as, conditions)
-    return { isNot, tables: [{ ...tables[0]!, on }, ...tables.slice(1)], where: both(conditions) }
+    return { isNot, tables: [{ ...tables[0]!, on }, ...tables.slice(1)], where: both(conditions.map((one) => withRates(one, inner.ratesAt))) }
   }
 }
 

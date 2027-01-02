@@ -51,9 +51,10 @@ const IN_PARTS = new Set(['table'])
 
 /**
  * How two people change one field of a file at once and are both right. `grows`: each puts something behind the items of a list, and the list
- * gets both. `once`: each says that the same thing is done, and the one who was first has done it.
+ * gets both. `once`: each says that the same thing is done, and the one who was first has done it. `later`: each says a moment, and the later one
+ * counts.
  */
-export type Together = Readonly<Record<string, 'grows' | 'once'>>
+export type Together = Readonly<Record<string, 'grows' | 'once' | 'later'>>
 
 export type JoinedText = { text: string } | { places: Place[] }
 
@@ -227,6 +228,10 @@ function join(path: string[], b: Block | undefined, t: Block | undefined, m: Blo
 /** Undefined where one of them did something else too, such as another text for an item that was there. */
 function joinTogether(how: Together[string] | undefined, b: Block | undefined, t: Block, m: Block): Block | undefined {
   if (how === 'once') return b ? undefined : t
+  if (how === 'later') {
+    const [theirs, mine] = [t, m].map(({ value }) => (typeof value === 'string' ? Date.parse(value) : Number.NaN)) as [number, number]
+    return Number.isNaN(theirs) || Number.isNaN(mine) ? undefined : mine > theirs ? m : t
+  }
   if (how !== 'grows' || !Array.isArray(t.value) || !Array.isArray(m.value) || (b && !Array.isArray(b.value))) return undefined
   const was = b ? (b.value as Json[]) : []
   // Without a list before, both begin with the line of its name

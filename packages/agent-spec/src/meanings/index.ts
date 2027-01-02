@@ -9,6 +9,8 @@ export { differByTax, HAS, looksLikeRate, mixedTax, taxOf, taxOfField, taxOfTree
 export type { TaxMixed, TaxOf, TaxSaid } from './tax.ts'
 export { COINS, factorOf, keptOf, madeTwice, moved, movesOf, placesOfCoin, sayMadeTwice } from './kept.ts'
 export type { Kept, MadeTwice } from './kept.ts'
+export { changedInRow, fixedRate, RATE_IN_ROW, rateOf, ratesFor, ratesOfTable, sayRate, withRates } from './rate.ts'
+export type { ChangedInRow, RateAt } from './rate.ts'
 export { differByUnit, isMoneyField, isOpenUnit, isSameUnit, mixedUnit, openUnit, unitOfField, unitOfNumber, unitOfTree, unitWith, unsaidUnit } from './units.ts'
 export type { UnitMixed, UnitOf, UnitSide } from './units.ts'
 export type { CheckedFormula, CheckedNumber, NumberFunction, NumberProblem } from './number.ts'

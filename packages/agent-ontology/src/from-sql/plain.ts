@@ -7,6 +7,7 @@ import { asNumber, orNull, SqlFailed, withoutBroken, type SqlConnection, type Wh
 import { columnOf, isAppEngine, tableKey, type AccountReport, type ColumnDescription, type AskedEngine, type DatabaseReader, type Found, type KeyAnswer, type KeyQuestion, type LinkQuestion, type Matches, type NotRead, type RowCount, type SearchAnswer, type SearchQuestion, type TableDescription, type TableListing, type TableName } from './describe.ts'
 import { LARGE, ROWS, SEARCHED, VALUES } from './limits.ts'
 import { MASK_ROWS, withMasks } from './masks.ts'
+import { countRates, type RateQuestion } from './rates.ts'
 import { countDays, type DayQuestion } from './written-days.ts'
 
 /** What a query has to know about a column. */
@@ -223,6 +224,7 @@ export function plainReader(connection: SqlConnection, name: string, engine: Ask
     // the other apps have a type for a day, and what is asked there costs calls
     ...((!isAppEngine(engine) || engine === 'sap') && {
       writtenDays: (table: TableDescription, asked: readonly DayQuestion[]) => orNull(() => countDays(connection, engine, asked, (columns) => sql.part({ columns, table, where: null, rows: ROWS, large: largeOf(table) })), sql.whyOf),
+      exchangeRates: (table: TableDescription, asked: RateQuestion) => orNull(() => countRates(connection, engine, asked, (columns) => sql.part({ columns, table, where: null, rows: ROWS, large: largeOf(table) }), sql.limited), sql.whyOf),
     }),
   }
 }

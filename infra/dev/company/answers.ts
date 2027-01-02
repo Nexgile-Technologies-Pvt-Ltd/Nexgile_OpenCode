@@ -171,7 +171,10 @@ class Sums {
   get(name: string): number { return this.#all.get(name) ?? 0 }
   rows(made: (value: number, name: string) => number = (value) => value): Row[] { return [...this.#all].map(([name, value]) => [name, made(value, name)]) }
   largest(many: number): Row[] { return this.rows().sort(([a, x], [b, y]) => y - x || (a! < b! ? -1 : 1)).slice(0, many) }
+  /** And those that share the last place with one of them. */
+  largestWithShared(many: number): Row[] { const last = this.largest(many).at(-1)?.[1] ?? 0; return this.largest(this.#all.size).filter(([, value]) => value >= last) }
 }
+const claimsByProduct = (look: Look): Sums => { const sums = new Sums(); look.claims(({ product }) => { if (product !== null) sums.add(look.company.products[product]!.name) }, '2026-01-01', LAST); return sums }
 const parcelsOfDecember = (look: Look, nameOf: (customer: Customer) => string): Row[] => { const sums = new Sums(); look.parcels((_, customer, sent) => { if (isIn(sent, '2026-12-01', LAST)) sums.add(nameOf(customer)) }); return sums.rows() }
 const isIn = (day: number | null, from: string, until: string): boolean => day !== null && day >= dayOf(from) && day <= dayOf(until)
 const isOpen = ({ stage }: Opportunity): boolean => !stage.startsWith('Closed')
@@ -276,7 +279,7 @@ export const ANSWERS: Readonly<Record<string, (look: Look) => Row[]>> = {
 
   'claims-2026-by-country': (look) => look.claimsBy('2026-01-01', LAST, (_, customer) => customer?.country ?? null),
   'claims-2026-by-product-group': (look) => look.claimsBy('2026-01-01', LAST, ({ product }) => (product === null ? null : look.company.products[product]!.group)),
-  'three-products-with-most-claims': (look) => { const sums = new Sums(); look.claims(({ product }) => { if (product !== null) sums.add(look.company.products[product]!.name) }, '2026-01-01', LAST); return sums.largest(3) },
+  'three-products-with-most-claims': (look) => claimsByProduct(look).largest(3),
   'claims-with-unpaid-invoice': (look) => { const unpaid = new Set<number>(); look.invoices(({ order, paid }) => { if (paid < 0) unpaid.add(order) }); return one(look.claimsIn('2026-01-01', LAST, ({ order }) => order !== null && unpaid.has(order))) },
   'claims-without-order': (look) => one(look.claimsIn('2024-01-01', LAST, ({ order }) => order === null)),
   'claims-really-too-late': (look) => { const { shipped, promised } = look.company.orders; return one(look.claimsIn('2026-01-01', LAST, (claim) => { const order = look.orderOf(claim); return claim.reason === 'too late' && order !== null && shipped[order]! > promised[order]! })) },
@@ -371,6 +374,8 @@ const andNobody = (rows: Row[], name: string | null, value: number): Row[] =>
 export const ALSO_RIGHT: Readonly<Record<string, (look: Look) => Row[]>> = {
   // "the last 90 days", said on the last day of the year: with that day, or the 90 whole days before it
   'open-opportunity-without-call': (look) => { const called = look.called('2026-10-02', '2026-12-30'); return one(new Set(look.opportunities((each, { no }) => isOpen(each) && !called.has(no)).map(({ customer }) => customer.no)).size) },
+  // whoever shares the third place with one of the three is as right there
+  'three-products-with-most-claims': (look) => claimsByProduct(look).largestWithShared(3),
   // companies are asked for, and not customers: who has left is one too
   'accounts-that-never-ordered': (look) => { const bought = look.buyers('2024-01-01', LAST); return one(look.customers().filter(({ known, no }) => known !== 'erp' && !bought.has(no)).length) },
   'customers-who-ordered-in-2025': (look) => one(inCrm(look, look.buyers('2025-01-01', '2025-12-31')).length),

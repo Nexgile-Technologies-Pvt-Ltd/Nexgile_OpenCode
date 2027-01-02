@@ -83,6 +83,13 @@ const addedUp = (text: string): string =>
     .replace('    reason: { type: string,', '    customerId: { type: string, minLength: 1, maxLength: 80 }\n    reason: { type: string,')
     .replace('required: [invoiceId, amount, reason]', 'required: [invoiceId, amount, reason, customerId]')
 
+/** What the package says when the refunds of a customer go to the bank account of before. */
+const asBefore = (text: string): string =>
+  text
+    .replace('stand_in: role:finance-head', 'stand_in: role:finance-head, as_before: { to: ["${input.iban}"], for: ["${input.customerId}"], within: 366d }')
+    .replace('    reason: { type: string,', '    customerId: { type: string, minLength: 1, maxLength: 80 }\n    iban: { type: string, title: Bank account, minLength: 1, maxLength: 40 }\n    reason: { type: string,')
+    .replace('required: [invoiceId, amount, reason]', 'required: [invoiceId, amount, reason, customerId, iban]')
+
 /** What the package says when a refund goes to somebody of the company: this person is not asked about it. */
 const keptOut = (text: string): string =>
   text
@@ -92,9 +99,9 @@ const keptOut = (text: string): string =>
 
 /**
  * It needs the settings of `withLedgerly`. `isFinal`: as the example is, without a way back. `customer`: small refunds of this one are added up. `employee`: the
- * email address of whom the money goes to, and who is not asked.
+ * email address of whom the money goes to, and who is not asked. `to`: the customer and the bank account, which has to be the one of before.
  */
-export async function refundsIn(program: Program, { isFinal = false, customer, employee }: { isFinal?: boolean; customer?: string; employee?: string } = {}): Promise<Refunds> {
+export async function refundsIn(program: Program, { isFinal = false, customer, employee, to }: { isFinal?: boolean; customer?: string; employee?: string; to?: { customerId: string; iban: string } } = {}): Promise<Refunds> {
   const { runtime } = program
   const files = new Map([...new Bun.Glob('**/*').scanSync(EXAMPLE)].map((file) => [file.replaceAll('\\', '/'), new Uint8Array(readFileSync(join(EXAMPLE, file)))]))
   const BOOK = 'ontology/actions/book-refund.yaml'
@@ -107,6 +114,10 @@ export async function refundsIn(program: Program, { isFinal = false, customer, e
     rewrite(BOOK, keptOut)
     rewrite('workflows/refund.yaml', (text) => text.replace('              reason: ${steps.read-letter.output.reason}', (line) => `${line}\n              employee: \${input.customerId}`))
   }
+  if (to !== undefined) {
+    rewrite(BOOK, asBefore)
+    rewrite('workflows/refund.yaml', (text) => text.replace('              reason: ${steps.read-letter.output.reason}', (line) => `${line}\n              customerId: \${input.customerId}\n              iban: \${input.customerId}`))
+  }
   const releaseId = await installedRelease(program, {
     files,
     ...(isFinal ? {} : { add: { 'ontology/actions/cancel-refund.yaml': CANCEL, 'policies/operators.cedar': 'permit (principal in Role::"operator", action == Action::"cancel-refund", resource);\n' }, change: { 'ontology/actions/book-refund.yaml': [FINAL, 'effect: reversible\nundo: cancel-refund'] } }),
@@ -115,7 +126,7 @@ export async function refundsIn(program: Program, { isFinal = false, customer, e
   await openConnections(runtime.store, 'finance', (await runtime.releases.load('finance', scope.releaseDigest))!)
   const ask: Refunds['ask'] = (invoiceId, amount, approvalId) =>
     runtime.gateway.act({
-      scope, requestKey: `book-${invoiceId}`, tool: { kind: 'action', id: 'book-refund' }, input: { invoiceId, amount, reason: 'late', ...(customer !== undefined && { customerId: customer }), ...(employee !== undefined && { employee }) }, agentId: null, forPerson: null, observationIds: [],
+      scope, requestKey: `book-${invoiceId}`, tool: { kind: 'action', id: 'book-refund' }, input: { invoiceId, amount, reason: 'late', ...(customer !== undefined && { customerId: customer }), ...to, ...(employee !== undefined && { employee }) }, agentId: null, forPerson: null, observationIds: [],
       ...(approvalId !== undefined && { approvalId }),
     })
   return {

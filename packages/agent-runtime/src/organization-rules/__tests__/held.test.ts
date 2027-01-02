@@ -129,6 +129,7 @@ describe('for a text of an area', () => {
       ...(next(2) === 0 && { onlyTopics: { topics: ['the law', 'health', 'cars'].slice(next(3)).map((about, at) => ({ name: `about ${at}`, about })), sure: pick(['loose', 'usual', 'strict'] as const), then: pick(['note', 'say', 'ask_again', 'refuse'] as const) } }),
       ...(next(2) === 0 && { sense: { least: pick(['0.5', '0.8', '0.95']), then: pick(['note', 'say', 'ask_again', 'refuse'] as const) } }),
       ...(next(2) === 0 && { sources: { least: pick(['0.5', '0.8', '1']), below: pick(['person', 'say_so', 'try_again'] as const) } }),
+      ...(next(2) === 0 && { messagesToOne: { most: 1 + next(5), over: pick(['ask', 'refuse'] as const), ...(next(2) === 0 && { except: ['acme.com', 'eva@weber.example'].slice(next(2)) }) } }),
       ...(next(2) === 0 && { whatWasDone: { below: pick(['person', 'say_so', 'try_again'] as const) } }),
       ...(next(2) === 0 && { everyQuestion: { below: pick(['person', 'say_so', 'try_again'] as const) } }),
       ...(next(2) === 0 && { harm: { places: { [pick(CONTENT_PLACES)]: { [pick(CONTENT_HARMS)]: { [pick(HARM_LEVELS)]: pick(HARM_RULES) } } }, away: pick(['wait', 'go_on'] as const) } }),

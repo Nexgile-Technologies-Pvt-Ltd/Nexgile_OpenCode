@@ -7,6 +7,7 @@ import { Suspense, useEffect, useId, useRef, useState, type ReactNode } from 're
 import { useTranslation } from 'react-i18next'
 import type { MeetingPoint, MeetingPoints, MeetingReading } from '@nexgile/platform-client'
 import { focusSoon } from '@nexgile/ui/focus-soon'
+import { useWhoCan } from '../../components/only-read'
 import { questionSetPath } from '../../paths'
 import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { useJobInLine } from '../../../cloud/line/JobInLine'
@@ -131,6 +132,7 @@ function NoConnection({ client, at, address, children }: Pick<MeetingPanelProps,
 /** Nobody had it read yet. */
 function NotRead({ open, meeting, isMeeting, onDescribe, client, at, address }: MeetingPanelProps & { meeting: MeetingPoints }) {
   const { t } = useTranslation()
+  const who = useWhoCan()
   const { store, state, isAsked } = open
   const why = meeting.notReadable
   // nobody asked, and it is no meeting for sure: one quiet button
@@ -144,7 +146,7 @@ function NotRead({ open, meeting, isMeeting, onDescribe, client, at, address }: 
   }
   return (
     <Frame busy={state.busy === 'read'}>
-      <p data-meeting-none={why ?? 'ready'}>{t(why === null ? 'specs.knowledge.meeting.intro' : NOT_READABLE[why])}</p>
+      <p data-meeting-none={why ?? 'ready'}>{who(why === null ? 'specs.knowledge.meeting.intro' : NOT_READABLE[why])}</p>
       {why === 'no_text' && onDescribe && <SecondaryButton onClick={onDescribe} className="self-start">{t('specs.knowledge.page.describe')}</SecondaryButton>}
       {why === null && (
         <>
@@ -163,6 +165,7 @@ type FoundProps = MeetingPanelProps & { meeting: MeetingPoints; reading: Meeting
 
 function Found(props: FoundProps) {
   const { t } = useTranslation()
+  const who = useWhoCan()
   const { open, meeting, reading, at, address, client, fileName, hasRecording } = props
   const { store, state } = open
   const { points, mayTake } = meeting
@@ -255,7 +258,7 @@ function Found(props: FoundProps) {
           <div className="flex min-w-0 flex-col gap-3">
             <ul aria-label={t('specs.knowledge.meeting.decisions')} className="flex min-w-0 flex-col gap-2.5">{decisions.map(card$)}</ul>
             {meeting.isRestricted && canPress && <p className={QUIET} data-meeting-restricted="">{t('specs.knowledge.meeting.restricted')}</p>}
-            {!mayTake && <p className={QUIET} data-meeting-read-only="">{t('specs.knowledge.meeting.readOnly')}</p>}
+            {!mayTake && <p className={QUIET} data-meeting-read-only="">{who('specs.knowledge.meeting.readOnly')}</p>}
             {isDeep && meeting.mayAsk && <AskPeople {...props} />}
             {counts.length > 0 && <WhereItGoes counts={counts} isNumber={mayTake && changesNumber(points)} />}
             {canPress && others > 0 && others < chosen.length && <p className={QUIET} data-meeting-others={others}>{t('specs.knowledge.meeting.others', { count: others })}</p>}

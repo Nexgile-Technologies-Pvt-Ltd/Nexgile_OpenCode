@@ -244,7 +244,10 @@ export function chanceTests(title: string, open: OpenShops, questions: number, {
         const checked = checkQuestion(text, askable, { today: TODAY, limit: LINES })
         if (checked.ok) found.push({ text, question: checked.question })
       }
-      const pairs = known ? pairsSeen(known.pairs, known.matches, askable.tables, rows, 'boss') : {}
+      // a system may give each of its records a number of its own. Of two partners of one record the one with the lower number counts
+      const keyOf_ = (object: string, key: string): string => company.rows[object]![known!.rows[object]!.findIndex((row) => row[0] === key)]![0]!
+      const paired = known && Object.fromEntries(known.matches.map(({ id, from, to }) => [id, known.pairs[id]!.map((pair) => ({ from: keyOf_(from.object, pair.from), to: keyOf_(to.object, pair.to) })).sort((one, other) => (one.from < other.from ? -1 : 1))]))
+      const pairs = known ? pairsSeen(paired!, known.matches, askable.tables, rows, 'boss') : {}
       const inOne = (questions: readonly CheckedQuestion[]) => answersOfOne(questions, kept ? tablesInFull(askable.tables) : askable.tables, kept ? rowsInFull(own, rows) : rows, 'boss', anyCapitals, pairs)
       const right = await inOne(found.map(({ question }) => question))
       // "West" and "west" are one line in an answer, which says so. The one database counts them together too, and the answer has to have its lines and to say the same

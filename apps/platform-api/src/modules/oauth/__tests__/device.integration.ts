@@ -121,6 +121,8 @@ describe('the whole way', () => {
     const codes = await begun()
     const id = await opened(olivia, codes.user_code)
     const allowed = { redirectTo: '/oauth/device?done=allowed' }
+    // a grant of before has everything already, and then allowing it once more is no entry in the audit log
+    for (const { id: old } of (await w.call(olivia, 'GET', '/api/v1/me/oauth-grants')).body.grants) await w.call(olivia, 'DELETE', `/api/v1/me/oauth-grants/${old}`)
     const granted = async () => (await w.t.admin`select 1 from audit_events where action in ('oauth.grant_created', 'oauth.grant_extended') and actor_id = ${olivia.userId}`).length
     const before = await granted()
     expect((await decide(olivia, id, { allow: true })).body).toEqual(allowed)

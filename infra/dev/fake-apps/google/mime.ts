@@ -122,7 +122,7 @@ export interface Written {
   headers: Header[]
   text?: string
   html?: string
-  files?: readonly { name: string; type: string; bytes: Uint8Array }[]
+  files?: readonly { name: string; type: string; bytes: Uint8Array; cid?: string }[]
   /** The body as it is, with a content type of its own, such as a signed one. */
   body?: { type: string; bytes: Uint8Array }
 }
@@ -137,11 +137,14 @@ export function writeMail(mail: Written): Buffer {
   const head = [...mail.headers, { name: 'MIME-Version', value: '1.0' }].map(h => `${h.name}: ${encodedAddress(h)}\r\n`).join('')
   if (mail.body) return Buffer.concat([Buffer.from(`${head}Content-Type: ${mail.body.type}\r\n\r\n`), mail.body.bytes])
   const texts = [...(mail.text === undefined && mail.html !== undefined ? [] : [textPart('text/plain', mail.text ?? '')]), ...(mail.html === undefined ? [] : [textPart('text/html', mail.html)])]
-  const content = texts.length > 1 ? together('alternative', texts) : texts[0]!
-  const files = (mail.files ?? []).map(f => {
+  const fileParts = (isInline: boolean) => (mail.files ?? []).filter(f => (f.cid !== undefined) === isInline).map(f => {
     const name = /^[\x20-\x7e]*$/.test(f.name) ? `filename="${f.name.replace(/["\\]/g, '\\$&')}"` : `filename*=UTF-8''${encodeURIComponent(f.name)}`
-    return `Content-Type: ${f.type}\r\nContent-Disposition: attachment; ${name}\r\nContent-Transfer-Encoding: base64\r\n\r\n${folded(f.bytes)}`
+    return `Content-Type: ${f.type}\r\nContent-Disposition: ${isInline ? 'inline' : 'attachment'}; ${name}\r\n${isInline ? `Content-ID: <${f.cid}>\r\n` : ''}Content-Transfer-Encoding: base64\r\n\r\n${folded(f.bytes)}`
   })
+  // as Gmail writes it: the page and its pictures together, and the files beside them
+  const [inText, files] = [fileParts(true), fileParts(false)]
+  const words = texts.length > 1 ? together('alternative', texts) : texts[0]!
+  const content = inText.length > 0 ? together('related', [words, ...inText]) : words
   return Buffer.from(head + (files.length > 0 ? together('mixed', [content, ...files]) : content))
 }
 /** In a list of addresses only the names are encoded. */

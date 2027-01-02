@@ -4,7 +4,7 @@
  * comes out of approved entries of the package: no value of a row, and nothing that whoever asks has written.
  */
 import { startOf } from '../cut/index.ts'
-import { factorOf, isMoneyField, keptOf, rightsOf, splitsOf, type TaxSaid } from '../meanings/index.ts'
+import { factorOf, isMoneyField, keptOf, rightsOf, sayRate, splitsOf, type TaxSaid } from '../meanings/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import { openColumns, type Askable, type AskableAcross, type AskableLink, type AskableNumber, type AskableTable } from './askable.ts'
 import { sayHistory } from './histories.ts'
@@ -15,6 +15,7 @@ import { examplesText, fittingExamples, namedIn, type FittingExample } from './p
 import { speaksOfYear, tellYear } from './business-year.ts'
 import { PERIOD_HELP } from './periods.ts'
 import { whomItCounts } from './whom.ts'
+import { sayOfToday } from './on-another-day.ts'
 import { placeOf } from './things.ts'
 import { usualOf } from './usual.ts'
 import { fold, Question, wordsOf, type Term } from './words.ts'
@@ -161,7 +162,7 @@ const quoted = (value: string): string => `'${value.replaceAll("'", "''")}'`
 
 function tellTable(askable: Askable, table: AskableTable, question: Question | null, named: ReadonlySet<string>): string {
   const names = openColumns(table)
-  const lines = names.map((name) => `${columnLine(name, table.fields[name]!)}${whereNames(askable, table, name)}`)
+  const lines = names.map((name) => `${columnLine(name, table.fields[name]!, table.fields)}${whereNames(askable, table, name)}`)
   const isLong = lines.reduce((sum, line) => sum + line.length, 0) > MOST_OF_TABLE
   // the key and what the numbers and links rest on is always there
   const needed = new Set([...table.key, ...askable.numbers.filter((one) => one.table === table.id).flatMap(({ day }) => day ?? []), ...askable.links.flatMap(({ from, to }) => [from, to].flatMap((side) => (side.table === table.id ? side.fields : [])))])
@@ -174,7 +175,7 @@ function tellTable(askable: Askable, table: AskableTable, question: Question | n
     `${sentence(table.description).trim()}${also(table.also)}${table.key.length > 0 ? ` One row for each ${table.key.join(', ')}.` : ' Its rows have no key.'}${sayHistory(table)}${sayStanding(table)}${hasTime(table) ? ` A day begins by the clock of ${table.zone ?? 'UTC'}.` : ''}${table.thing && table.thing.parts.length > 1 ? ` It brings together what ${andOf(table.thing.parts.map(({ name }) => name))} say about it.` : ''}`.trim(),
     ...lines.filter((_, index) => full.includes(names[index]!)),
     ...(short.length > 0 ? [`More columns: ${short.slice(0, MOST_NAMES).join(', ')}${short.length > MOST_NAMES ? `, and ${short.length - MOST_NAMES} others` : ''}.`] : []),
-    ...(numbers.length > 0 ? ['Numbers of the company:', ...numbers.map(numberLine)] : []),
+    ...(numbers.length > 0 ? ['Numbers of the company:', ...numbers.map((one) => `${numberLine(one)}${sayOfToday(askable, one)}`)] : []),
     ...acrossLines(askable, acrossOf(askable, table.id)),
     ...(usual.length > 0 ? [`What counts here: most numbers of the company take only the rows with ${usual.join(' and ')}. When you count or add up these rows yourself, also inside of EXISTS, write the same conditions.`] : []),
   ].join('\n')
@@ -193,7 +194,9 @@ const inFull = (field: ObjectField): string => {
 }
 const unitIn = ({ unit, unit_field: holder }: { unit?: string | undefined; unit_field?: string | undefined }): string => (unit !== undefined ? ` in ${unit}` : holder !== undefined ? ` in the unit that ${holder} names` : '')
 
-function kindOf(field: ObjectField): string {
+function kindOf(name: string, field: ObjectField, fields: AskableTable['fields']): string {
+  const rate = sayRate(name, fields)
+  if (rate !== null) return `exchange rate of its row: ${rate}`
   if (field.type === 'string') {
     if (field.format === 'date') return 'day'
     if (field.format === 'date-time') return 'time, counted by its day'
@@ -206,12 +209,12 @@ function kindOf(field: ObjectField): string {
 }
 const RIGHTS: Readonly<Record<string, string>> = { show: 'show', group: 'group', add_up: 'add up', join: 'join' }
 
-function columnLine(name: string, field: ObjectField): string {
+function columnLine(name: string, field: ObjectField, fields: AskableTable['fields']): string {
   const rights = rightsOf(field).flatMap((right) => RIGHTS[right] ?? [])
   const values = field.type === 'string' ? (field.enum ? ` One of ${field.enum.map((one) => quoted(String(one))).join(', ')}.` : field.examples && field.examples.length > 0 ? ` Values such as ${field.examples.map((one) => quoted(String(one))).join(', ')}.` : '') : ''
   const words = (field.value_words ?? []).map(({ word, values: of }) => `${quoted(word)} stands for ${of.map((one) => quoted(String(one))).join(', ')}`)
   const title = field.title && fold(field.title) !== fold(name.replaceAll('_', ' ')) ? `${field.title}.` : ''
-  return `- ${name} (${kindOf(field)}; ${rights.join(', ')}): ${title}${sentence(field.description)}${also(field.also ?? [])}${values}${words.length > 0 ? ` ${words.join('. ')}.` : ''}`.replace(/: +/, ': ').replace(/: $/, '')
+  return `- ${name} (${kindOf(name, field, fields)}; ${rights.join(', ')}): ${title}${sentence(field.description)}${also(field.also ?? [])}${values}${words.length > 0 ? ` ${words.join('. ')}.` : ''}`.replace(/: +/, ': ').replace(/: $/, '')
 }
 
 /** Where the names of a code or a number stand, when they do not stand beside it. */
@@ -260,7 +263,7 @@ const backLine = (askable: Askable, one: AskableAcross): string => {
 }
 function acrossLine(askable: Askable, one: AskableAcross): string {
   const { name, title, description, unit, also: words, written: { formula, where } } = one
-  return `- ${name}${unit === null ? '' : ` (in ${unit}${taxIn(one.number?.tax)})`}: ${title}.${sentence(description)}${also(words)} It is ${formula}${where === null ? '' : ` of the rows with ${where}`}.${backLine(askable, one)}`
+  return `- ${name}${unit === null ? '' : ` (in ${unit}${taxIn(one.number?.tax)})`}: ${title}.${sentence(description)}${also(words)} It is ${formula}${where === null ? '' : ` of the rows with ${where}`}.${backLine(askable, one)}${sayOfToday(askable, one)}`
 }
 
 /** By what it can be split. A number can mostly take every column of a table, so the name of the table says it. What a thing brings together is told of the thing alone. */

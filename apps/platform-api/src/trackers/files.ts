@@ -25,6 +25,7 @@ import { enqueueIngest } from '../knowledge/queue.ts'
 import { freeName } from '../knowledge/sources.ts'
 import { cleanName } from '../knowledge/sync-rules.ts'
 import type { ObjectsService } from '../modules/storage/objects-service.ts'
+import { refuseReadOnly } from '../specs/authz.ts'
 import { ticketAddress, type TrackerClient } from './client.ts'
 import { asideOfTicket, type CopiedFile } from './comments.ts'
 import { clientOf } from './products.ts'
@@ -97,6 +98,8 @@ export async function bringFile(deps: TicketFileDeps, orgId: string, at: { track
         // somebody else asked for it at the same moment, or the ticket is not shown any more
         const now = await fileOf(tx, at)
         if (now.before) throw new BroughtBefore(now.before)
+        // RPL-9: the tracker may have taken half a minute to give it, and the system was switched off in the meantime
+        await refuseReadOnly(tx, tracker.projectId)
         checkLimits(deps.knowledge, await usageOf(tx, tracker.projectId), { newFiles: 1, addBytes: sizeBytes })
         const name = await freeName(tx, tracker.projectId, wanted, null)
         // the way back to the ticket, for people

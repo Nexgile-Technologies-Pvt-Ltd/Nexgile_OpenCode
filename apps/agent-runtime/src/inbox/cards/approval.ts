@@ -56,10 +56,10 @@ export async function answerApproval(runtime: Runtime, { areaId, channel, person
 export const reasonIn = (fields: Readonly<Record<string, string>>): string => (Object.hasOwn(fields, WHY) ? fields[WHY]! : '')
 
 /** With another one of these, nobody may say yes with what they have seen before. What is left of a limit and the time are not in it: the gateway holds both. */
-function aboutOf({ title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike, run, changes, hasMoreChanges, questions, decisions, checks, hasOpenDocuments, isMarked, twoWays, unfinished, unread, answered, inFiles, files, peopleNeeded, ownAllowed, cameAgain }: ApprovalView, now: Now | null): string {
+function aboutOf({ title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike, elsewhere, run, changes, hasMoreChanges, questions, decisions, checks, hasOpenDocuments, isMarked, twoWays, oneOf, unfinished, unread, answered, inFiles, files, peopleNeeded, ownAllowed, cameAgain }: ApprovalView, now: Now | null): string {
   return JSON.stringify([
-    title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike && [readsAlike.key, readsAlike.at], run.caseKey, run.subject, run.isTest, changes, hasMoreChanges, questions.map(({ id, text, answer }) => [id, text, answer]), decisions.map(({ person, answer }) => [person, answer]),
-    checks, hasOpenDocuments, isMarked, twoWays, unfinished, unread, answered, now?.answered ?? [], inFiles, files.map(({ id }) => id), peopleNeeded, ownAllowed, now && now.kind !== 'same' ? [now.kind, now.why, now.changes, now.isCut] : null, ...aboutNews(cameAgain),
+    title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike && [readsAlike.key, readsAlike.at], elsewhere && [elsewhere.kind, elsewhere.to, elsewhere.for, elsewhere.count], run.caseKey, run.subject, run.isTest, changes, hasMoreChanges, questions.map(({ id, text, answer }) => [id, text, answer]), decisions.map(({ person, answer }) => [person, answer]),
+    checks, hasOpenDocuments, isMarked, twoWays, oneOf, unfinished, unread, answered, now?.answered ?? [], inFiles, files.map(({ id }) => id), peopleNeeded, ownAllowed, now && now.kind !== 'same' ? [now.kind, now.why, now.changes, now.isCut] : null, ...aboutNews(cameAgain),
   ])
 }
 
@@ -171,10 +171,11 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
         const which = kind === 'day' ? say('two_day', { ...words, took: writer.longDay(took), other: writer.longDay(other) }) : say(took.includes('.') ? 'two_part' : 'two_whole', { ...words, whole: took.includes('.') ? other : took, part: writer.decimal(took.includes('.') ? took : other) })
         return `${which} ${say(`two_by_${tells}`, { by: tells === 'language' ? writer.languageName(by ?? '') : written(by ?? '') })}`
       }),
-      ...view.unfinished.map(({ path, kind, written: there, is }) => {
+      ...view.oneOf.map((one) => severalOnCard(one, writer)),
+      ...view.unfinished.map(({ path, kind, written: there, read, is }) => {
         const words = { field: written(nameOf(wayOf(path), view.inputFields)), written: written(there) }
-        if (kind !== 'sum' && kind !== 'weekday') return say(`open_${kind}`, words)
-        return is === null ? say(`open_${kind}_unknown`, words) : say(`open_${kind}`, { ...words, is: kind === 'sum' ? written(is) : writer.dayOfWeek(Number(is)) })
+        if (kind === 'sum' || kind === 'weekday') return is === null ? say(`open_${kind}_unknown`, words) : say(`open_${kind}`, { ...words, is: kind === 'sum' ? written(is) : writer.dayOfWeek(Number(is)) })
+        return say(read === null ? `open_${kind}` : 'open_salutation_read', { ...words, read: written(read ?? '') })
       }),
       ...view.unread.map(({ path, address, near }) => {
         const words = { field: written(nameOf(wayOf(path), view.inputFields)), address: written(address) }
@@ -185,6 +186,7 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
       ...(view.takesBack ? [say('takes_back')] : []),
       ...(view.takenBack ? [say('taken_back', { who: written(view.takenBack.person ?? say('somebody')), at: writer.moment(view.takenBack.at) })] : []),
       ...(view.inParts ? [partsOnCard(view.inParts, writer)] : []),
+      ...(view.elsewhere ? elsewhereOnCard(view.elsewhere, writer) : []),
       ...neverOnCard(view.neverBy, writer),
       ...(view.isAboutYou ? [say('about_you')] : []),
       ...(view.hasMoreChanges ? [say('more_changed')] : []),
@@ -207,6 +209,22 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
   }
 }
 
+/** It names one of several that fit just as well. */
+function severalOnCard({ by, name, took, others, more, tells, said, isTheirs, isCut, fields }: ApprovalView['oneOf'][number], writer: CardWriter): string {
+  const say = writer.say.bind(writer)
+  const of = ({ key, values }: typeof took): string => (Object.keys(values).length === 0 ? writer.text(key) : `${writer.text(key)} (${writer.line(values, fields)})`)
+  if (isCut) return [say('several_first', { name: written(name ?? ''), took: of(took) }), ...(isTheirs ? [say('several_theirs')] : [])].join(' ')
+  const count = writer.number(String(others.length + more + 1))
+  const other = others[0] ? writer.text(others[0].key) : say('several_another')
+  return [
+    say(`several_${by}`, { count, name: written(name ?? ''), took: of(took) }),
+    tells === 'nothing' ? say('several_nothing') : say(said === null ? 'several_hidden' : `several_${tells}`, { said: written(said ?? ''), other }),
+    ...(others.length > 0 ? [say('several_others', { others: others.map(of).join('; ') })] : []),
+    ...(more > 0 && others.length > 0 ? [say('several_more', { count: writer.number(String(more)) })] : []),
+    ...(isTheirs ? [say('several_theirs')] : []),
+  ].join(' ')
+}
+
 /** This one is small, and what went out before without a yes for the same customer makes it a large one. */
 function partsOnCard({ before, over, currency, same }: NonNullable<ApprovalView['inParts']>, writer: CardWriter): string {
   const size = (value: string): string => (currency === null ? writer.number(value) : writer.money({ value, currency }))
@@ -214,6 +232,16 @@ function partsOnCard({ before, over, currency, same }: NonNullable<ApprovalView[
   if (before.count === 0 || before.since === null) return writer.say('parts_alone', { over: size(over) })
   const say = { sum: size(before.sum), count: writer.number(String(before.count)), since: writer.dayOf(before.since), over: size(over), whom: writer.list(same.map((one) => writer.text(one))) }
   return writer.say(before.count === 1 ? 'parts_one' : 'parts_other', say)
+}
+
+/** It goes to another account, address or mailbox than before. What the letter says about that proves nothing, so the card says how to ask. */
+function elsewhereOnCard({ kind, to, for: whose, count, since, last, was }: NonNullable<ApprovalView['elsewhere']>, writer: CardWriter): string[] {
+  const list = (all: readonly string[]): string => writer.list(all.map((one) => writer.text(one)))
+  if (kind === 'unknown') return [writer.say('elsewhere_unknown')]
+  const say = { whom: list(whose), to: list(to) }
+  if (kind === 'first' || since === null || last === null) return [writer.say('elsewhere_first', say), writer.say('elsewhere_ask')]
+  const before = { ...say, count: writer.number(String(count)), since: writer.dayOf(since), last: writer.dayOf(last) }
+  return [writer.say(count === 1 ? 'elsewhere_one' : 'elsewhere_other', before), ...(was === null ? [] : [writer.say('elsewhere_was', { was: list(was) })]), writer.say('elsewhere_ask')]
 }
 
 /** The sentence that is against a rule in words, and why a model thinks so: the one who decides has to read the sentence, not only the name of the rule. */

@@ -9,6 +9,7 @@ import type { SpecProjectDetail } from '@nexgile/platform-client'
 import { formatList } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { useWhoCan } from '../components/only-read'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION } from '../components/ProjectSettingsParts'
 import { SPECS_LINK } from '../components/specs-styles'
@@ -35,6 +36,7 @@ export function AfterMerges(props: AfterMergesProps) {
 
 export function AfterMergesView({ client, org, project, now }: AfterMergesProps & { now: ChecksNow }) {
   const { t } = useTranslation()
+  const who = useWhoCan()
   const id = useId()
   const { checks, problem: unread, reload, put } = now
   const isOff = checks !== null && checks.hasCode && !checks.merges
@@ -90,7 +92,7 @@ export function AfterMergesView({ client, org, project, now }: AfterMergesProps 
         </>
       )}
       {isOff && checks.offer !== null && !checks.mayAnswer && (
-        <p className="text-label-sm text-foreground/70 wrap-anywhere" data-drift-merges-who="">{checks.people.length > 0 ? t('specs.differences.offer.whoCan', { names: formatList(checks.people, { type: 'disjunction' }) }) : t('specs.differences.offer.adminsCan')}</p>
+        <p className="text-label-sm text-foreground/70 wrap-anywhere" data-drift-merges-who="">{checks.people.length > 0 ? who('specs.differences.offer.whoCan', { names: formatList(checks.people, { type: 'disjunction' }) }) : who('specs.differences.offer.adminsCan')}</p>
       )}
     </section>
   )

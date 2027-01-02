@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { UNUSED_CODE_LIMITS, type SpecProjectDetail, type UnusedCode, type UnusedCodeItem, type UnusedCodeView, type UsageList } from '@nexgile/platform-client'
+import { useWhoCan } from '../components/only-read'
 import { unlessGone } from '../specs-errors'
 import { formatDateTime, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -183,6 +184,7 @@ export interface SummaryProps {
 /** What the last look found, what a run leaves out for it, and the look itself. */
 export function Summary({ code: { look, leftOut, short, counts }, snapshot, mayLook, graphOn, onLook, onStart }: SummaryProps) {
   const { t } = useTranslation()
+  const who = useWhoCan()
   const { answer, asking, starting } = snapshot
   const problem = snapshot.problem && { ...snapshot.problem, key: MACHINE_WORDS[snapshot.problem.key] ?? snapshot.problem.key }
   const waits = answer !== null && answer.state !== 'answered' && answer.state !== 'looking'
@@ -214,7 +216,7 @@ export function Summary({ code: { look, leftOut, short, counts }, snapshot, mayL
             </p>
           </>
         ) : (
-          <p data-unused-never="">{t(mayLook ? 'specs.unusedCode.look.none' : 'specs.unusedCode.look.noneReader')}</p>
+          <p data-unused-never="">{who(mayLook ? 'specs.unusedCode.look.none' : 'specs.unusedCode.look.noneReader')}</p>
         )}
       </div>
       {look?.cut && <Notice tone="info">{t('specs.unusedCode.look.cut')}</Notice>}

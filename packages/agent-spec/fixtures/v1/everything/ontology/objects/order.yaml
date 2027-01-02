@@ -10,6 +10,7 @@ fields:
   vat: { type: string, format: decimal, currency: EUR, tax: alone }
   freight: { type: string, format: decimal, currency: EUR, column: FRACHT_CT, kept_in: hundredths }
   paid: { type: string, format: decimal, currency_field: currency, kept_in: minor_units }
+  rate: { type: string, format: decimal, column: KURS, rate: { from: currency, to: EUR } }
   currency: { type: string }
   weight: { type: string, format: decimal, unit: kg }
   quantity: { type: integer, unit_field: uom }

@@ -5,9 +5,8 @@
  * The same holds once the system of the project was switched off (RPL-9): it can be seen still, and nothing can be changed there.
  */
 import { onSpecsActivity } from '../specs/activity.ts'
-import { findLiveProject, isReadOnly } from '../specs/authz.ts'
 import { configuredHandoffEnv, endRun, stopRunnerThread } from './service.ts'
-import { activeRunsOfProject } from './store.ts'
+import { activeRunsOfProject, closedToRuns } from './store.ts'
 
 /** main.ts, once per process. */
 export function endRunsWithProject(): () => void {
@@ -18,7 +17,7 @@ export function endRunsWithProject(): () => void {
     const { errorCode, runs } = await env.db.withOrg(
       entry.orgId,
       async (tx) => {
-        const errorCode = !(await findLiveProject(tx, entry.projectId)) ? ('project_archived' as const) : (await isReadOnly(tx, entry.projectId)) ? ('project_read_only' as const) : null
+        const errorCode = await closedToRuns(tx, entry.projectId)
         return { errorCode, runs: errorCode ? await activeRunsOfProject(tx, entry.projectId) : [] }
       },
       { name: 'handoff.archived_runs' },

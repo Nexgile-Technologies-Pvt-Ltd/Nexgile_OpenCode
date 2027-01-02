@@ -2,6 +2,7 @@
  * What the check of the rules in words says when a text was not judged (GRD-4). The record and programs have the English words; whoever decides about such a text
  * reads them on their page in their language. What a server of a company says stays as it is.
  */
+import { MESSAGES_CHECK, MESSAGES_NAME, messagesIn } from '../messages-words.ts'
 import { SAID_NO_CHECK, SAID_NO_NAME, saidNoIn } from '../said-no.ts'
 
 export const JUDGED_CHECK = 'rules in words'
@@ -41,6 +42,6 @@ function reasonIn(language: Language, reason: string): string {
 }
 /** The name of a check and what it says, for a page in this language. Only our own checks have words in both. */
 export function checkIn<R extends string | null>(language: Language, name: string, reason: R): { name: string; reason: R; isOurs: boolean } {
-  const ours = name === JUDGED_CHECK ? { name: NAME, words: reasonIn } : name === SAID_NO_CHECK ? { name: SAID_NO_NAME, words: saidNoIn } : null
+  const ours = name === JUDGED_CHECK ? { name: NAME, words: reasonIn } : name === SAID_NO_CHECK ? { name: SAID_NO_NAME, words: saidNoIn } : name === MESSAGES_CHECK ? { name: MESSAGES_NAME, words: messagesIn } : null
   return ours === null ? { name, reason, isOurs: false } : { name: ours.name[language], reason: (reason === null ? null : ours.words(language, reason)) as R, isOurs: true }
 }

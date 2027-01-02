@@ -6,6 +6,7 @@
 import { useCallback, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { URGENT_FIX_LIMITS, type SpecProjectDetail, type UrgentFixSettings as Settings } from '@nexgile/platform-client'
+import { useWhoCan } from '../components/only-read'
 import { numberField, wholeWithin } from '../typed-numbers'
 import { Notice, PrimaryButton, TextField } from '../../pages/page-parts'
 import { saveSettings } from '../../settings/merge-settings'
@@ -47,6 +48,7 @@ export function settingsOf(v: Values): { settings: Settings } | { fault: 'label'
 
 export function SettingsForm({ settings, mayChange, onSave }: { settings: Settings; mayChange: boolean; onSave(settings: Settings, before: Settings): Promise<Settings> }) {
   const { t } = useTranslation()
+  const who = useWhoCan()
   const id = useId()
   // what somebody else saves comes into the fields that this person left as they were
   const { values, setValues, set: put, theirs } = useLiveForm(settings, valuesOf)
@@ -107,7 +109,7 @@ export function SettingsForm({ settings, mayChange, onSave }: { settings: Settin
           theirs.blockAt !== undefined && [t('specs.urgentFixes.settings.blockAt'), theirs.blockAt],
         ]}
       />
-      {mayChange ? <div><PrimaryButton type="submit" disabled={busy || !dirty || fault !== null} aria-disabled={busy || !dirty || fault !== null} data-urgent-settings-save="">{busy ? t('specs.urgentFixes.edit.saving') : t('specs.urgentFixes.edit.save')}</PrimaryButton></div> : <p className="text-label-sm text-foreground/70" data-urgent-settings-read-only="">{t('specs.urgentFixes.settings.readOnly')}</p>}
+      {mayChange ? <div><PrimaryButton type="submit" disabled={busy || !dirty || fault !== null} aria-disabled={busy || !dirty || fault !== null} data-urgent-settings-save="">{busy ? t('specs.urgentFixes.edit.saving') : t('specs.urgentFixes.edit.save')}</PrimaryButton></div> : <p className="text-label-sm text-foreground/70" data-urgent-settings-read-only="">{who('specs.urgentFixes.settings.readOnly')}</p>}
       <SpecsProblemNotice problem={problem} />
       <div aria-live="polite">{saved && !dirty && <Notice tone="info">{t('specs.urgentFixes.settings.saved')}</Notice>}</div>
     </form>

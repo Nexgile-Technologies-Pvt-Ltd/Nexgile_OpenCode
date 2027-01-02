@@ -11,10 +11,11 @@ So a program looks at each text before an action sends it. No model is asked, so
 | **A gap** that nobody has filled in | `[Customer Name]`, `{{first_name}}`, `<Your Name>`, `{order_number}`, "on XX.XX.2027", "call 0800 XXX XXXX", "Dear null,", "EUR NaN", "lorem ipsum" |
 | **An attachment** that is not there | "Please find the label attached", "Anbei finden Sie die Rechnung", and the action has no file with it |
 | **A way to somebody that stands nowhere** | A telephone number, a bank account, an email address or a link that stands in nothing that the agent was given: see [below](#what-the-agent-has-read-nowhere) |
+| **Mr or Ms** where nothing says it | "Sehr geehrter Herr Kim", "Dear Mr Weber", "Chère Andrea": see [below](#how-somebody-is-addressed) |
 | **What does not add up** | "3 × 49.90 EUR, that is 139.70 EUR", a total that its lines do not make, "Tuesday, 8 January 2027", which is a Friday: see [below](#what-does-not-add-up) |
 | **Words of the model** for whoever works with it | "Sure! Here is the email to the customer:" above the letter, "Let me know if you want it shorter" below it, a subject line inside of the text, a fence of three backticks around the whole |
 
-It knows the words of a dozen languages: English, German, French, Spanish, Italian, Dutch and Portuguese for all three, and for attachments Polish, the Nordic languages, Japanese, Chinese and Korean too.
+It knows the words of a dozen languages: English, German, French, Spanish, Italian, Dutch and Portuguese for all of it, and for attachments Polish, the Nordic languages, Japanese, Chinese and Korean too.
 
 It is narrow on purpose. Whoever is asked about an honest letter three times does not read the fourth. So nothing is said about:
 
@@ -40,6 +41,33 @@ What a helper has made up is no better because the helper has said it. A field t
 
 **In the answer to a person in a conversation** it is looked at too. The agent is told once, and writes the answer anew. Nobody reads the made-up number while it is written: the text waits in front of it. What the agent says again all the same, the person reads, and no other person is asked. A link to a site that stands nowhere is left alone here, because it can be one that everybody knows.
 
+## How somebody is addressed
+
+"Sehr geehrter Herr Kim", and Kim is a woman. Nobody has told the agent. A model writes what a first name sounds like to it, or simply "Mr". Andrea is a man in Italy and a woman in Germany, and "K. Weber" says nothing at all. Whoever gets the letter reads in its first line that nobody has looked.
+
+So the program looks at each "Mr", "Ms", "Herr", "Frau", "Madame", "Señor" and the like with a name, at "Dear Sir," and "Madame,", and at greetings whose ending says it: "Lieber Andrea", "Chère Andrea", "Estimado Kim". It holds them against what the agent was given:
+
+- **a field of a system** beside the name, such as `salutation`, `gender`, `Anrede`, `civilité` or `title`, with `Ms`, `female`, `w` and the like. In a list, the one in the record of somebody else does not count;
+- **how somebody else addresses the person** in an email, a note or an older letter: "We spoke with Mrs Weber". In which language does not matter;
+- **what stands beside the name**: "Kim Weber (she/her)", "Kim Weber rang. She wants her lamp.", "my wife Anna Weber".
+
+| What stands there | What happens |
+| --- | --- |
+| It says the same | The letter goes out |
+| **Nothing says anything** | The agent hears it once, with the way to write it without: "Dear Kim Weber", "Guten Tag Kim Weber". When it writes the same again, the letter goes out. No person is asked because of a guess alone, and whoever is asked for another reason reads that it is one |
+| **Something says the other**, such as `gender: female` | The agent hears that, with these words. When it insists, a person is asked |
+
+**A first name alone is never enough**, whoever has it. A list of names would greet people with the usual names of one country with "Mr" and "Ms", and everybody else without. So all are treated in the same way.
+
+Each guess costs one more answer of the model. Two things save it:
+
+- Give the agent the field of your system in which the form of address stands, where there is one.
+- Where there is none, write into the instructions how you greet: `Greet with the whole name, without Mr or Ms: "Dear Kim Weber".`
+
+Nothing is said about "Dear Sir or Madam", "Sehr geehrte Damen und Herren", "Mr/Ms Weber", "Mx Weber", and greetings such as "Liebe Kundin" and "Liebes Team". Whether "Mrs" or "Ms" is right, and whether somebody has a title such as "Dr.", nobody looks at.
+
+**In an answer to a person in a conversation** it is the same, and the person reads nothing of the greeting until it is clear.
+
 ## What does not add up
 
 "Three lamps are 3 × 49.90 EUR, that is 139.70 EUR. We come on Tuesday, 8 January 2027." A model works such things out in its head, and nobody who reads the letter quickly sees that it is 149.70 EUR, and that this day is a Friday. The customer pays the wrong amount, or waits on the wrong day.
@@ -54,7 +82,7 @@ So a program works it out again:
 | One line of a table | `Lamp, 3, 49.90, 149.70` where most of the other lines are such a product |
 | A day of the week | "Friday, 8 January 2027", "8 January (Friday)", "Fri, 8 Jan", "Fr., 08.01.2027". A day without a year is the one that was or the one that comes |
 
-It reads numbers as they are written in English and on the continent: `1,234.50`, `1.234,50`, `1 234,50`, `1'234.50`. The words around them it knows in English, German, French, Spanish, Italian, Dutch, Portuguese and Polish.
+It reads numbers as they are written in English and on the continent: `1,234.50`, `1.234,50`, `1 234,50`, `1'234.50`. The words around them it knows in English, German, French, Spanish, Italian, Dutch, Portuguese and Polish, and the days of the week in the Nordic languages and Czech too.
 
 **It says nothing where the text can be read so that it is right.** Cents that were rounded are right, and so is 33 % for a third. Shipping, a tax, a discount or a payment between the lines of a list can be in the total or not. A total can be what is in the middle of some marks, or one line of several, such as a new price below an old one. 03/04/2027 can be a day in March or in April. What is quoted, and a line that speaks of a mistake ("you wrote 139.70 EUR instead of 149.70 EUR"), is left alone.
 
@@ -73,7 +101,7 @@ Let a [rule](decision-tables.md) or [code](calculate.md) do the sums that matter
 ## What happens then
 
 1. **The agent hears it first.** Nothing is done, and it reads which place is open and what it can do: fill it in with what the case says, look it up, or write the text so that it does not need it. Of a sum it reads what comes out, and that the mistake can be in the numbers before it just as well. It is told never to make it up. That costs nobody anything. In the record it is the refusal `not_finished`. All letters of one answer are told at once, and for one action in one step that happens three times at most.
-2. **What it sends again all the same, a person reads.** The request says at the top what is open, and for a sum both numbers. The role is the one that the action names for its approval, or the owner of the action where it asks nobody.
+2. **What it sends again all the same, a person reads**, except a [form of address that it has only guessed](#how-somebody-is-addressed). The request says at the top what is open, and for a sum both numbers. The role is the one that the action names for its approval, or the owner of the action where it asks nobody.
 3. **The person changes the text, says no, or says yes.** With "Change the text" they write what belongs there, and the agent sends that. A letter that is right as it stands goes out with the yes.
 
 **A step of the workflow** writes no text anew. So when an agent writes a letter and a step behind it sends it, the agent hears of a gap in its answer once, and may write the answer again. When the gap is still there, or the number that stands nowhere, or the sum that is wrong, a person is asked before the step sends it. Where the limits of the step or a budget leave no room for another answer, the first one counts, and the step does not fail because of it. Of an attachment nothing is said to the agent here, because nobody knows yet what goes along with the letter.
@@ -97,6 +125,7 @@ Fields for queries, code, addresses and choices are not looked at, and neither i
 
 ## For developers
 
+- `salutationsIn(text)` finds how somebody is addressed, and `new Given(texts).people.holds(form, names)` says whether something says so, or the other. Its words stand in `salutations.ts`.
 - `contactsIn(text)` finds the telephone numbers, accounts, addresses and links. `new Given(texts).holds(contact)` says whether one stands in what the agent was given. What it insists on goes to the gateway as `nowhere` of the request, because only the step of the agent knows what it has read.
 - `textsOfInput(action, schema, input)` of `@nexgile/agent-spec/unfinished` says which fields are texts, whether a file goes along, and whether the gaps are meant. `unfinishedIn(texts, around)` finds what is open. `workedOutWrongly(text, today)` finds the sums and the days of the week, each with `is`, what comes out.
 - The agent hears it in `packages/agent-runtime/src/agent-step/unfinished-text.ts`. The gateway asks a person with `UnfinishedTexts` in `packages/agent-runtime/src/gateway/unfinished.ts`, and keeps what it found as `unfinished` of the request. `askedBy` is `letter-check` when this is the only reason.

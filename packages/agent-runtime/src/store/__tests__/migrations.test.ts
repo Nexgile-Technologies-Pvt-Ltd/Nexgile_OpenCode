@@ -16,6 +16,7 @@ const FIRST_IN_TWO = 271
 /** Migrations that are in databases already without their line "-- few rows: …", and what it would say. A new one gets the line itself. */
 const FEW_ROWS: Record<string, string> = {
   '0280_keys_that_are_needed.sql': 'whoever comes from a release has no row yet: `class_prints` is from 0257, which is in none',
+  '0328_changes_since.sql': '`areas` has one row for each area of an installation',
 }
 
 /**

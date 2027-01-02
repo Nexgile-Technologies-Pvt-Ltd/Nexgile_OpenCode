@@ -17,6 +17,7 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { codeOf, retryAfterOf } from '../../shell/errors'
 import { useFlag } from '../../shell/flags'
 import { SettingSwitch } from '../components/SettingSwitch'
+import { useWhoCan } from '../components/only-read'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import { useAnswerOrder } from '../hooks/answer-order'
@@ -57,6 +58,7 @@ export interface PullRequestSettingsViewProps {
 
 export function PullRequestSettingsView({ settings, canManage, canRescan, now, busy = false, rescanned = null, problem = null, videos = null, onToggle, onRescan }: PullRequestSettingsViewProps) {
   const { t, i18n } = useTranslation()
+  const who = useWhoCan()
   const uid = useId()
   const locale = i18n.language || 'en'
   const { prSync, pullRequests } = settings
@@ -97,7 +99,7 @@ export function PullRequestSettingsView({ settings, canManage, canRescan, now, b
             <span className="wrap-anywhere" data-pr-no-comment-token="">{t('specs.prs.settings.noCommentToken', { repositories: noTokenPermission.map(r => r.fullName).join(', ') })}</span>
           </Notice></div>
         )}
-        {!canManage && <p className="col-span-full text-label-sm text-muted-foreground" data-pr-read-only="">{t('specs.prs.settings.readOnly')}</p>}
+        {!canManage && <p className="col-span-full text-label-sm text-muted-foreground" data-pr-read-only="">{who('specs.prs.settings.readOnly')}</p>}
       </section>
       {videos}
       <section aria-labelledby={`${uid}-repos`} className={`${PROJECT_SETTINGS_SECTION} flex flex-col gap-3`}>

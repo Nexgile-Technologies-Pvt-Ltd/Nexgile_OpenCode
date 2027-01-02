@@ -47,6 +47,7 @@ import { requestIdOf, statusOf } from './errors'
 import { noteKeyRefusal } from './key-refusals'
 import { platform, setAddressRefusedHandler, setLegalNotAcceptedHandler, setOrgSuspendedHandler, setOwnKeyRefusedHandler, setSamePersonHandler, setSsoRequiredHandler, setUnauthorizedHandler } from './platform'
 import { switcherOrg } from './org-switch'
+import { bySlug } from './slug-of-today'
 import { rememberReauth } from './reauth-back'
 import { keepHash } from './kept-hash'
 import { owedSignOut, type OwedSignOut } from './owed-sign-out'
@@ -531,7 +532,7 @@ export class SessionStore {
 
   /** The person's membership of the organisation with this slug, if any. */
   orgBySlug(slug: string): Membership | undefined {
-    return this.snap.session?.memberships.find(m => m.slug === slug)
+    return bySlug(this.snap.session?.memberships, slug)
   }
 }
 

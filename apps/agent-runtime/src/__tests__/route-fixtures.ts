@@ -14,7 +14,7 @@ import { activateRelease, addMemoryProposal, addObservation, addRound, addRunVie
 import { AREA_FEATURES, hasFeature } from '../features.ts'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, type TestCaller } from './callers.ts'
-import { PERSON_REQUESTS, askedForm, lookedRequest, newRequest } from './person-request-things.ts'
+import { newAsk, PERSON_ASKS, PERSON_REQUESTS, askedForm, lookedRequest, newRequest } from './person-request-things.ts'
 import { newSaidNo, SAID_NO, saidNoForm } from './said-no-things.ts'
 import { approvalOf, approvedPage, document, nameIn, sourceAnswer } from './approved-page.ts'
 import { inviteOutside, openedBy } from './asked-outside.ts'
@@ -809,6 +809,9 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'said_no.list': { who: ['operator', 'auditor'], status: 200, request: at(SAID_NO) },
   'said_no.add': { who: ['operator'], status: 201, request: async () => ({ path: SAID_NO, body: saidNoForm() }) },
   'said_no.end': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `${await newSaidNo(program)}/end`, body: {} }) },
+  'person_asks.list': { who: ['operator', 'auditor'], status: 200, request: at(PERSON_ASKS) },
+  'person_asks.get': { who: ['operator', 'auditor'], status: 200, request: async (program) => ({ path: await newAsk(program) }) },
+  'person_asks.decide': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `${await newAsk(program)}/state`, body: { state: 'none' } }) },
   'person_requests.list': { who: ['operator', 'auditor'], status: 200, request: at(PERSON_REQUESTS) },
   'person_requests.days': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/person-request-days?what=delete&laws=ccpa,gdpr&came=2026-12-01') },
   'person_requests.get': { who: ['operator', 'auditor'], status: 200, request: async (program) => ({ path: await newRequest(program) }) },

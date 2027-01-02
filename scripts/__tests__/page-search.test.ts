@@ -27,6 +27,7 @@ const READ_WHEN_OPENED = [
   'apps/agent-console/src/files/WrittenLook.tsx',
   'apps/agent-console/src/help/pages/Looks.tsx',
   'apps/agent-console/src/inbox/pages/OnWorkbench.tsx',
+  'apps/agent-console/src/knowledge/pages/WhoHasRead.tsx',
   'apps/web/src/budgets/GroupsCard.tsx',
   'apps/web/src/company-map/AsFile.tsx',
   'apps/web/src/company-map/versions/ChangedEntry.tsx',

@@ -108,3 +108,17 @@ test('a number that it makes up in a conversation, the person never gets', async
   expect(parts).toEqual([{ kind: 'text', text: 'Your lamp comes on Monday.' }])
   expect(asked[1]).toContain('Nothing that you have read says “0800 765 4321”.')
 })
+
+test('"Mr" where nothing says it: the agent writes the whole name, and where the case says "Frau" a person is asked', async () => {
+  // the model gets a sign in the place of each name
+  const sign = ({ asked }: Heard): string => /\[person 1 \w{5}\]/u.exec(asked.join('\n'))![0]
+  writes = [(heard) => `Dear Mr ${sign(heard)}, the lamp comes on Friday.`, (heard) => `Dear ${sign(heard)}, the lamp comes on Friday.`]
+  await emma.answer(await emma.begin('Please tell Magdalena Hollerbach of INV-3 that the lamp comes on Friday.'))
+  expect(world.letters).toEqual(['Dear Magdalena Hollerbach, the lamp comes on Friday.'])
+
+  const wrong = (heard: Heard): string => `Guten Tag Herr ${sign(heard)}, die Lampe kommt am Montag.`
+  writes = [wrong, wrong]
+  const id = await openOf(await emma.begin('Please tell the customer of INV-3, Frau Magdalena Hollerbach, that the lamp comes on Monday.'))
+  const { body } = await hana.ask('GET', `/approvals/${id}`)
+  expect(body).toMatchObject({ askedBy: 'letter-check', unfinished: [{ kind: 'salutation', path: ['text'], written: 'Herr Magdalena Hollerbach', read: 'Frau Magdalena Hollerbach' }] })
+})

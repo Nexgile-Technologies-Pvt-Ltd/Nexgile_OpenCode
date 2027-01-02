@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { bytesOfWords, unreadableBecause, valueOfFile } from '../../files/index.ts'
 import { LinkSchema, MapThingSchema, MapWordSchema, MatchSchema, NumberSchema, ObjectSchema } from '../../schema/index.ts'
 import {
-  databasesIn, forCompanyMap, isSameEntry, namesBetween, namesInCopies, pathOfShared, SHARED_KINDS, sourcesIn, takeEntries, type EntryToTake, type SharedEntry, type SharedKind,
+  databasesIn, forCompanyMap, isSameEntry, isSameForProjects, namesBetween, namesInCopies, pathOfShared, SHARED_KINDS, sourcesIn, takeEntries, type EntryToTake, type SharedEntry, type SharedKind,
 } from '../index.ts'
 
 const [FIRST, SECOND] = ['2027-01-01T08:00:00.000Z', '2027-01-02T09:30:00.000Z']
@@ -56,6 +56,14 @@ describe('a text of the company map in a project', () => {
     const { entry, value } = take('number', text, null, null)
     expect(entry.content).not.toContain('board members')
     expect(value!.source).toEqual([{ kind: 'document', ref: 'prices.pdf', place: 'page 4' }, { kind: 'person', ref: 'Mia', quote: 'I said so.' }])
+  })
+
+  test('a later text in which only somebody else is responsible, or others see the rows, has nothing new for a project', () => {
+    const PERSON = (n: number) => ({ kind: 'person', ref: `person:00000000-0000-4000-8000-00000000000${n}` })
+    for (const kind of SHARED_KINDS) expect([kind, isSameForProjects(kind, TEXTS[kind], { ...TEXTS[kind], owner: 'role:sales' })]).toEqual([kind, true])
+    expect(isSameForProjects('object', TEXTS.object, changed(TEXTS.object, (next) => { next.questions.rows = [{ who: 'role:finance', all: true }] }))).toBe(true)
+    expect(isSameForProjects('number', { ...TEXTS.number, source: PERSON(1) }, { ...TEXTS.number, source: PERSON(2) })).toBe(true)
+    for (const other of [{ title: 'Another one' }, { description: 'Something else.' }, { valid: { from: '2027-02-01', until: null } }, { source: { kind: 'database', ref: 'crm' } }]) expect([other, isSameForProjects('number', TEXTS.number, { ...TEXTS.number, ...other })]).toEqual([other, false])
   })
 
   test('it says the same whoever answers for it, from when it holds and what the project calls its database, and another thing when a word of it is another', () => {

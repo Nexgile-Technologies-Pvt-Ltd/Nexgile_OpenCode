@@ -35,6 +35,9 @@ describe('a line comes from the organisation', () => {
     const from = (whatWasDone?: unknown) => lines({ content: { whatWasDone: { below: 'try_again' } } }, { whatWasDone }).from
     expect([undefined, { below: 'say_so' }, { below: 'try_again' }, {}].map(from)).toEqual([['whatWasDone'], ['whatWasDone'], ['whatWasDone'], []])
     expect(lines({ content: { sources: {} } }, { whatWasDone: {} }).from).toEqual(['sources'])
+    // as many messages to one person as the organisation says, unless the area is stricter in something
+    const messages = (messagesToOne?: unknown) => lines({ content: { messagesToOne: { most: 3, except: ['acme.com'] } } }, { messagesToOne }).from
+    expect([undefined, { most: 9, except: ['acme.com', 'x.example'] }, { most: 2, except: ['acme.com'] }, { over: 'refuse', except: ['acme.com'] }, {}].map(messages)).toEqual([['messagesToOne'], ['messagesToOne'], [], [], []])
   })
 
   test('what was asked and is not in an answer, unless the area asks for more', () => {

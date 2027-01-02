@@ -4,6 +4,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { AutomationStartedBy, CoworkThreadQuestion, TrackerConnectionKind } from '@nexgile/platform-client'
+import { ofClosedProject } from '../../specs/authz.ts'
 import { productOf } from '../../trackers/products.ts'
 import type { TalkAccount, TicketNews } from '../../trackers/talk.ts'
 import { textArray } from '../../testing/store.ts'
@@ -55,11 +56,11 @@ export interface AgentProject {
 const PROJECT = (tx: OrgTx) => tx.fragment`
   tracker_id as "trackerId", assigned, mentioned, started_by as "startedBy", repository_id as "repositoryId", accounts, accounts_at as "accountsAt", problem, version, updated_at as "updatedAt"`
 
-/** The projects of Specs that follow this project of a tracker, the oldest first: one, or two when two connections see it. */
+/** The projects of Specs that follow this project of a tracker, the oldest first: one, or two when two connections see it. None that is archived, or that can only be read (RPL-9): nothing that is said in a ticket reaches it. */
 export async function followersOf(tx: OrgTx, trackerIds: readonly string[]): Promise<string[]> {
   const rows = await tx.named('ticket_agents.followers')<{ id: string }>`
     select distinct p.id, p.created_at from tracker_projects p join tracker_projects q on q.org_id = p.org_id and q.address = p.address and q.external_id = p.external_id
-    where p.org_id = ${tx.orgId} and q.id = any(${uuidArray(trackerIds)}::uuid[]) and p.state = 'active' order by p.created_at, p.id limit 20`
+    where p.org_id = ${tx.orgId} and q.id = any(${uuidArray(trackerIds)}::uuid[]) and p.state = 'active' and not ${ofClosedProject(tx, tx.fragment`p.org_id`, tx.fragment`p.project_id`)} order by p.created_at, p.id limit 20`
   return rows.map((r) => r.id)
 }
 
@@ -200,7 +201,8 @@ export interface AgentRun {
   askedByName: string | null
   round: number
   state: 'working' | 'ended'
-  endedAs: 'taken_away' | 'closed' | 'gone' | 'told_to' | null
+  /** `system_off`, `archived`: what became of the project that follows the ticket (with-project.ts). */
+  endedAs: 'taken_away' | 'closed' | 'gone' | 'told_to' | 'system_off' | 'archived' | null
   endedBy: string | null
   textDigest: string
   textToldAt: Date | null
@@ -269,6 +271,12 @@ export async function ticketsAtWork(tx: OrgTx, trackerId: string, limit: number)
     select ticket_id as id from ticket_agent_runs where org_id = ${tx.orgId} and tracker_id = ${trackerId} and state = 'working' order by created_at, id limit ${limit}`
   return rows.map((r) => r.id)
 }
+
+/** The runs at work on the tickets that a project of Specs follows, the ones that began first. */
+export const runsOfProject = (tx: OrgTx, projectId: string): Promise<Array<Pick<AgentRun, 'id' | 'threadId'>>> =>
+  tx.named('ticket_agents.at_work_in_project')<Pick<AgentRun, 'id' | 'threadId'>>`
+    select r.id, r.thread_id as "threadId" from ticket_agent_runs r join tracker_projects p on p.org_id = r.org_id and p.id = r.tracker_id
+    where r.org_id = ${tx.orgId} and p.project_id = ${projectId} and r.state = 'working' order by r.created_at, r.id`
 
 /** Whether another run is at work on the ticket. */
 export async function otherAtWork(tx: OrgTx, run: Pick<AgentRun, 'id' | 'address' | 'ticketId'>): Promise<boolean> {

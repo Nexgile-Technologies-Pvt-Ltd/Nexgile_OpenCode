@@ -222,7 +222,8 @@ for (const { zoom, width, height } of [{ zoom: 200, width: 640, height: 360 }, {
     await type(page, words(page), 'fix login')
     await expect.poll(() => asks(page)).toBe('repository')
     expect(await sideways(page)).toEqual([])
-    const last = page.locator('[data-composer-actions] button').first()
+    // the way to the settings is left out where there is no room for it
+    const last = page.locator('[data-composer-actions] button:visible').first()
     await last.scrollIntoViewIfNeeded()
     await expect(last).toBeInViewport({ ratio: 1 })
     await words(page).scrollIntoViewIfNeeded()

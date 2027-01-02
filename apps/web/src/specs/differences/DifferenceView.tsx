@@ -29,6 +29,7 @@ import { navigateShell } from '../../shell/router'
 import { useUnsentText } from '../../studio/unsent'
 import { documentPath } from '../agent/chat/answer-changes'
 import { useMayAsk } from '../agent/may-ask'
+import { useWhoCan } from '../components/only-read'
 import { ShellLink } from '../components/parts'
 import { SPECS_AREA, SPECS_LABEL, SPECS_LINK, SPECS_LINK_ACTION } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -251,6 +252,7 @@ type AnswersProps = DifferenceViewProps & {
 }
 
 function Answers({ client, org, project, difference: d, isInside, t, me, doing, decide, sendToCowork }: AnswersProps) {
+  const who = useWhoCan()
   const id = useId()
   const box = useRef<HTMLElement>(null)
   const answers = answersOf(d)
@@ -305,7 +307,7 @@ function Answers({ client, org, project, difference: d, isInside, t, me, doing, 
                   </SecondaryButton>
                 )}
               </div>
-              {!answer.isAllowed && <p className="text-label-sm text-foreground/80" data-difference-not-allowed="">{t(answer.answer === 'code_wrong' ? 'specs.differences.answers.mayNotCode' : 'specs.differences.answers.mayNotText')}</p>}
+              {!answer.isAllowed && <p className="text-label-sm text-foreground/80" data-difference-not-allowed="">{who(answer.answer === 'code_wrong' ? 'specs.differences.answers.mayNotCode' : 'specs.differences.answers.mayNotText')}</p>}
             </li>
           )
         })}
@@ -599,6 +601,7 @@ function Asked({ d, t, me, boxRef, doing, onTakeBack }: { d: Difference; t: T; m
 
 /** For who only reads: who answers it. */
 function WhoCan({ client, org, project, t }: Pick<DifferenceViewProps, 'client' | 'org' | 'project'> & { t: T }) {
+  const who = useWhoCan()
   const { assignees } = useProjectPeople(client, org.orgId, { id: project.id, guest: project.guest as never })
   const people = assignees.flatMap((p) => p.displayName ?? [])
   const shown = people.slice(0, 3)
@@ -606,7 +609,7 @@ function WhoCan({ client, org, project, t }: Pick<DifferenceViewProps, 'client' 
   return (
     <div className="flex min-w-0 flex-col gap-1 rounded-xl border border-border bg-sunken px-4 py-3 text-label-sm" data-difference-who-can="">
       <p className="font-medium">{t('specs.differences.whoCan.read')}</p>
-      <p className="wrap-anywhere text-foreground/80">{list.length > 0 ? t('specs.differences.whoCan.people', { names: formatList(list) }) : t('specs.differences.whoCan.roles')}</p>
+      <p className="wrap-anywhere text-foreground/80">{list.length > 0 ? who('specs.differences.whoCan.people', { names: formatList(list) }) : who('specs.differences.whoCan.roles')}</p>
     </div>
   )
 }

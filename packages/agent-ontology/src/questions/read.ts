@@ -5,7 +5,7 @@
  */
 import { exprChangedFrom, FIRST_MONDAY, type CheckedColumn, type CheckedKey, type DayPart } from '@nexgile/agent-spec/asked'
 import { parseDay, writeDay, type Expr } from '@nexgile/agent-spec/expr'
-import { columnsIn, partsOf } from '@nexgile/agent-spec/meanings'
+import { columnsIn, partsOf, RATE_IN_ROW } from '@nexgile/agent-spec/meanings'
 import type { DayRead } from './clock.ts'
 import { by, exactOf, minus, plus, times, written, writtenWith, type Exact } from './exact.ts'
 import { NotWritten } from './write.ts'
@@ -140,11 +140,11 @@ export function keyRead(key: CheckedKey, column: CheckedColumn, cell: string | n
 }
 
 /**
- * Cents times the exchange rate of their row have more digits than somebody reads as well. Whoever wrote that over cents divided by 100, which said so. Where the map has the amount in full there is no
+ * An amount times the exchange rate of its row, and cents times any number, have more digits than somebody reads as well. Whoever wrote that over cents divided by 100, which said so. Where the map has the amount in full there is no
  * division any more. `isKept`: whether a column is one that its source does not keep in full.
  */
 export const isChangedAmount = (expr: Expr, isKept: (id: string) => boolean): boolean =>
-  [...partsOf(expr)].some((part) => part.kind === 'math' && part.op === '*' && [[part.left, part.right], [part.right, part.left]].some(([one, by]) => columnsIn(one!).some(isKept) && columnsIn(by!).length > 0))
+  [...partsOf(expr)].some((part) => part.kind === 'math' && ([part.left, part.right].some((one) => [...partsOf(one)].some((inside) => inside.kind === 'call' && inside.name === RATE_IN_ROW)) || part.op === '*' && [[part.left, part.right], [part.right, part.left]].some(([one, by]) => columnsIn(one!).some(isKept) && columnsIn(by!).length > 0)))
 
 /** More digits than somebody reads come from a division alone. */
 export function numberRead({ digits, kind, unit }: CheckedColumn, value: Exact | null, isDivided: boolean, isPart = false, dayRead = asCounted): string | null {

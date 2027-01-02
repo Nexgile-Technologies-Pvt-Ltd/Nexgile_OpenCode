@@ -41,7 +41,7 @@ export async function plan(run: WorkflowRun, work: Work<PlanStep>): Promise<Done
     await mustFit(run, input, takes, `the agent "${step.agent}"`)
     const problem = memoryProblem(pkg, step.agent, (input as Extract<typeof input, { value: unknown }>).value)
     if (problem) throw new StepProblem('input', problem)
-    return { retries: ctx.retries, waitsForRepair: [...TO_REPAIR], ...(await askedByRules(run)) }
+    return { retries: ctx.retries, waitsForRepair: [...TO_REPAIR], ...(await askedByRules(run, (input as Extract<typeof input, { value: unknown }>).value)) }
   })
   if (begun === null) return OVERDUE
   return new PlannedWork(run, work, input as { value: JsonObject; rests: readonly string[] }, begun.value).done()
@@ -483,7 +483,7 @@ class PlannedWork {
     const { run, work: { step, frame }, begun } = this
     const waitsForModel = run.start.waitsForModels === true && !run.checked.answersFailureOf(step)
     // the text was looked at once, before the first plan
-    return { ...agentRequest(run, step, key, this.input.value, rests, { sourcesRule: begun.sourcesRule, fitRules }), ...(this.onlyPart && { onlyPart: this.onlyPart }), until: frame.deadline, allowed: [...run.allowed], waitsForModel, waitsForRepair: waitsForModel ? begun.waitsForRepair : [] }
+    return { ...agentRequest(run, step, key, this.input.value, rests, { ...begun, fitRules }), ...(this.onlyPart && { onlyPart: this.onlyPart }), until: frame.deadline, allowed: [...run.allowed], waitsForModel, waitsForRepair: waitsForModel ? begun.waitsForRepair : [] }
   }
 
   private limits({ agent }: AgentStepRequest, own: Parameters<typeof limitsWithin>[1], leftMs: number): StepLimits {

@@ -2,6 +2,7 @@
  * What the two readers of a query have in common: the one over rows (`check.ts`), and the one over numbers that lie in several sources (`numbers.ts`). A formula, a part of a day and a note mean
  * the same in both of them.
  */
+import { changedBy, rateOfMath, type RateType, sayWrongRate } from '../expr/rates.ts'
 import type { Expr, Spot } from '../expr/tree.ts'
 import { looksLikeRate, type TaxOf, type UnitOf, type UnitSide } from '../meanings/index.ts'
 import type { AskableTable } from './askable.ts'
@@ -27,6 +28,8 @@ export interface Outside {
   tax: TaxOf | null
   /** In what it is counted, as the map says. Null: nobody has said it, or it is money or how many there are. */
   measure: UnitOf | null
+  /** The rate of two currencies, such as the average one of a month. */
+  rate?: RateType
 }
 /** In place of a column: the day by which each number counts for itself. Only in a question about numbers over several sources. */
 export const OWN_DAY = '*.day'
@@ -61,11 +64,17 @@ export function workedOut(expr: Extract<AskedExpr, { kind: 'math' }>, left: Outs
   if (isOfItself(expr)) fail('not_allowed', 'The same is divided by itself here, which gives one number whatever the rows say. For a share, only a part of the rows stands before the "/": 100 * count(*) FILTER (WHERE …) / count(*).', expr)
   const isPlain = (one: Outside) => one.expr.kind === 'literal'
   const tax = scope.tax(op, left.tax, right.tax, expr, looksLikeRate(left.tax === null ? left.expr : right.expr))
-  const money = op === '/' ? (a && b ? null : a) : (a ?? b)
+  const before = op === '/' ? (a && b ? null : a) : (a ?? b)
+  const rates = [left.rate ?? null, right.rate ?? null] as const
+  const at = rates[0] === null ? 1 : 0
+  const changed = before !== null && rates[at] !== null && (op === '*' || op === '/') ? changedBy(op, before, rates[at]) : null
+  if (changed !== null && 'isWrong' in changed) fail('wrong_currency', sayWrongRate(changed.isWrong, { amount: [right, left][at]!.title ?? 'this amount', by: [left, right][at]!.title ?? 'this rate', rate: rates[at]!, of: before! }), expr)
+  const money = changed !== null && 'to' in changed ? changed.to : before
+  const rate = before === null ? rateOfMath(op, ...rates) : null
   // a sum of things with one unit keeps it. 100 * a / b has none that somebody would know
   const measure = scope.unit(op, inUnits(left), inUnits(right), expr, false)
   const unit = money?.currency ?? (op === '+' || op === '-' ? (left.unit === right.unit ? left.unit : isPlain(left) ? right.unit : isPlain(right) ? left.unit : null) : null) ?? measure?.unit ?? null
-  return { expr: scope.inFull({ kind: 'math', op, left: left.expr, right: right.expr, from, to }), money, isWhole: op !== '/' && left.isWhole && right.isWhole, isDay: false, unit, title: null, number: null, digits: null, tax, measure }
+  return { expr: scope.inFull({ kind: 'math', op, left: left.expr, right: right.expr, from, to }), money, isWhole: op !== '/' && left.isWhole && right.isWhole, isDay: false, unit, title: null, number: null, digits: null, tax, measure, ...(rate !== null && { rate }) }
 }
 
 /** `round(x)` and `round(x, 2)`: so many digits. */

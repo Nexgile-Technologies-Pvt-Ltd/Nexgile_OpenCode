@@ -76,6 +76,7 @@ the document takes it. Everything else that is new you take as always, and the w
 **An entry was taken out of the map.** The project goes on with its copy and says so. Nothing is taken out of the project.
 
 **A branch** has its own copies, and can be older than its project. It says what it has, and brings a newer text in like every other change.
+When both have taken a newer text, the later one counts once they are joined.
 
 ## Give to the company map
 
@@ -108,7 +109,8 @@ The right of one side opens nothing on the other. Whoever approves in the compan
 
 Nobody takes an entry about a source that they may not ask, and it is not named to them. When a copy of the project is about such a source, they see
 what the file of the project says, as everybody who may open the project, and not whether the map has a newer text. Before you take something about a
-source that others of the project may not ask, Studio says how many of them would read its description then.
+source that others of the project may not ask, Studio says how many of them would read its description then. A word for a number is about the source of
+this number too, also when the project has the number already.
 
 A thing such as "Customer" can lie in several sources. Somebody who may ask only some of them sees only this part of it in the map, and the project gets
 only this part. Then another system can say which customers there are, and the agents of the project give other numbers than the map. Studio says so before

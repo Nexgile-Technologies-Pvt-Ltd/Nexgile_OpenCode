@@ -235,6 +235,11 @@ export interface ApiRoutes {
         everyQuestion: {
           below: "person" | "say_so" | "try_again"
         } | null
+        messagesToOne: {
+          most: number
+          over: "ask" | "refuse"
+          except: Array<string>
+        } | null
         onlyTopics: Array<{
           topics: Array<{
             name: string
@@ -4291,6 +4296,12 @@ export interface ApiRoutes {
                 withinMs: number
                 same: Array<string>
               } | null
+              asBefore: {
+                to: Array<string>
+                for: Array<string>
+                withinMs: number
+                asksFirst: boolean
+              } | null
               neverBy: Array<string>
             } | null
             limits: Array<{
@@ -4648,7 +4659,7 @@ export interface ApiRoutes {
         role: string
         people: number
       }>
-      kinds: Array<"runs_failed" | "run_slow" | "cost" | "budget" | "score" | "finding" | "rule_found" | "connection_away" | "model_away" | "model_changed" | "approval_waits" | "schedule_late" | "queue_long" | "ends_soon" | "action_unknown" | "tries_over" | "calls_wrong">
+      kinds: Array<"runs_failed" | "run_slow" | "cost" | "budget" | "score" | "finding" | "rule_found" | "connection_away" | "model_away" | "model_changed" | "approval_waits" | "schedule_late" | "queue_long" | "ends_soon" | "request_due" | "action_unknown" | "tries_over" | "calls_wrong">
       alerts: Array<{
         alert: string
         rule: Record<string, unknown>
@@ -10494,6 +10505,40 @@ export interface ApiRoutes {
           isSure: boolean
         }>
       } | null
+      changes: {
+        isRead: boolean
+        unreadable: number
+        again: {
+          count: number
+          list: Array<{
+            at: string
+            kind: "setting" | "settings_file" | "rules" | "rules_ended" | "role_given" | "role_taken" | "person_back" | "person_away" | "person_here_again" | "key_made" | "key_ended" | "secret_given" | "secret_removed" | "old_secret_ended" | "encryption_key" | "release" | "help_opened" | "help_refused" | "help_ended" | "help_looked" | "chat_unlinked" | "public_agent_closed" | "public_agent_opened" | "asked_changed" | "asked_off" | "asked_on" | "identity_ended" | "identity_changed" | "account_taken_back" | "account_connected" | "access_taken_back" | "domain_forbidden" | "domain_allowed" | "stop_set" | "stop_lifted" | "stop_planned" | "stop_plan_deleted" | "release_retired" | "webhook_removed" | "webhook_off" | "webhook_on" | "webhook_changed" | "page_withdrawn" | "page_approved" | "base_withdrawn" | "base_approved" | "base_deleted" | "base_texts_erased" | "hold_put" | "hold_ended" | "no_said" | "no_ended" | "case_deleted" | "conversation_deleted" | "memory_deleted" | "memory_objected" | "kinds_outside" | "front_forbidden" | "front_allowed" | "traces_off" | "traces_on" | "request_received" | "request_done" | "kept_corrected" | "kept_deleted" | "base_records_removed" | "named_secret_given" | "named_secret_old_ended" | "named_secret_deleted"
+            about: string | null
+            more: string | null
+            by: {
+              kind: "person" | "access_key" | "server" | "program"
+              name: string | null
+            }
+            state: "to_do" | "done" | "look"
+            why: string | null
+          }>
+        }
+        look: {
+          count: number
+          list: Array<{
+            at: string
+            kind: "setting" | "settings_file" | "rules" | "rules_ended" | "role_given" | "role_taken" | "person_back" | "person_away" | "person_here_again" | "key_made" | "key_ended" | "secret_given" | "secret_removed" | "old_secret_ended" | "encryption_key" | "release" | "help_opened" | "help_refused" | "help_ended" | "help_looked" | "chat_unlinked" | "public_agent_closed" | "public_agent_opened" | "asked_changed" | "asked_off" | "asked_on" | "identity_ended" | "identity_changed" | "account_taken_back" | "account_connected" | "access_taken_back" | "domain_forbidden" | "domain_allowed" | "stop_set" | "stop_lifted" | "stop_planned" | "stop_plan_deleted" | "release_retired" | "webhook_removed" | "webhook_off" | "webhook_on" | "webhook_changed" | "page_withdrawn" | "page_approved" | "base_withdrawn" | "base_approved" | "base_deleted" | "base_texts_erased" | "hold_put" | "hold_ended" | "no_said" | "no_ended" | "case_deleted" | "conversation_deleted" | "memory_deleted" | "memory_objected" | "kinds_outside" | "front_forbidden" | "front_allowed" | "traces_off" | "traces_on" | "request_received" | "request_done" | "kept_corrected" | "kept_deleted" | "base_records_removed" | "named_secret_given" | "named_secret_old_ended" | "named_secret_deleted"
+            about: string | null
+            more: string | null
+            by: {
+              kind: "person" | "access_key" | "server" | "program"
+              name: string | null
+            }
+            state: "to_do" | "done" | "look"
+            why: string | null
+          }>
+        }
+      } | null
       timeZone: string
       isLook: boolean
       copy: {
@@ -10895,6 +10940,7 @@ export interface ApiRoutes {
     query: undefined
     body: {
       key: string
+      ask?: string
       what: "know" | "copy" | "correct" | "delete" | "limit" | "no_sale" | "no_automation" | "explain"
       laws: Array<"gdpr" | "ccpa" | "pdpa-sg" | "privacy-au" | "hipaa">
       came: string
@@ -11151,6 +11197,103 @@ export interface ApiRoutes {
     query: undefined
     body: undefined
     answer: unknown
+  }
+  /** Sentences in letters, messages and forms with which somebody may have asked about their own data. A program has found them, and a person says whether it is a request. The oldest letter in front, 50 at a time. */
+  'person_asks.list': {
+    params: {
+      area: string
+    }
+    query: {
+      state?: "open" | "noted" | "none"
+      after?: string
+    }
+    body: undefined
+    answer: {
+      asks: Array<{
+        id: string
+        asks: "delete" | "copy" | "know" | "correct" | "limit" | "no_sale" | "no_automation" | "explain" | "no_ads"
+        what: "know" | "copy" | "correct" | "delete" | "limit" | "no_sale" | "no_automation" | "explain"
+        sentence: string | null
+        name: string | null
+        contact: string | null
+        words: "shown" | "hidden" | "others_data"
+        person: {
+          id: string
+          name: string | null
+        } | null
+        came: string
+        cameAt: string
+        by: "letter" | "email" | "phone" | "page" | "in_person" | "agent"
+        due: string | null
+        isLate: boolean
+        run: {
+          id: string
+          package: string
+          workflow: string
+        }
+        state: "open" | "noted" | "none"
+        request: number | null
+        decidedBy: {
+          id: string
+          name: string | null
+        } | null
+        decidedAt: string | null
+      }>
+      next: string | null
+      open: number
+      today: string
+    }
+  }
+  /** One of these sentences. */
+  'person_asks.get': {
+    params: {
+      area: string
+      ask: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      id: string
+      asks: "delete" | "copy" | "know" | "correct" | "limit" | "no_sale" | "no_automation" | "explain" | "no_ads"
+      what: "know" | "copy" | "correct" | "delete" | "limit" | "no_sale" | "no_automation" | "explain"
+      sentence: string | null
+      name: string | null
+      contact: string | null
+      words: "shown" | "hidden" | "others_data"
+      person: {
+        id: string
+        name: string | null
+      } | null
+      came: string
+      cameAt: string
+      by: "letter" | "email" | "phone" | "page" | "in_person" | "agent"
+      due: string | null
+      isLate: boolean
+      run: {
+        id: string
+        package: string
+        workflow: string
+      }
+      state: "open" | "noted" | "none"
+      request: number | null
+      decidedBy: {
+        id: string
+        name: string | null
+      } | null
+      decidedAt: string | null
+    }
+  }
+  /** Says that nobody has asked anything there (`none`), or takes that back (`open`). The record gets the kind and the day, and not the sentence. What is a request is noted with `person_requests.add`. */
+  'person_asks.decide': {
+    params: {
+      area: string
+      ask: string
+    }
+    query: undefined
+    body: {
+      state: "none" | "open"
+    }
+    answer: null
   }
   /** Who has said no to what agents do with them, without a name, the newest in front, 50 at a time. With `search`, only what holds for whoever this is. */
   'said_no.list': {
@@ -32329,6 +32472,16 @@ export interface ApiRoutes {
         isDone: boolean
         runId: string | null
       } | null
+      elsewhere: {
+        kind: "another" | "first" | "unknown"
+        to: Array<string>
+        for: Array<string>
+        count: number
+        since: string | null
+        last: string | null
+        was: Array<string> | null
+        isHidden: boolean
+      } | null
       because: string | null
       neverBy: Array<string>
       isAboutYou: boolean
@@ -32391,10 +32544,44 @@ export interface ApiRoutes {
           people?: Record<string, string>
         }
       } | null
+      oneOf: Array<{
+        paths: Array<Array<string>>
+        by: "name" | "list"
+        name: string | null
+        took: {
+          key: string
+          name: string | null
+          values: Record<string, unknown>
+        }
+        others: Array<{
+          key: string
+          name: string | null
+          values: Record<string, unknown>
+          puts: Array<{
+            path: Array<string>
+            value: unknown
+          }> | null
+        }>
+        more: number
+        tells: "other" | "both" | "nothing"
+        said: string | null
+        isTheirs: boolean
+        isCut: boolean
+        fields: {
+          titles: Record<string, string>
+          forms: Record<string, {
+            format: "decimal" | "date-time"
+            currency: string | null
+            currencyField: string | null
+          }>
+          people?: Record<string, string>
+        }
+      }>
       unfinished: Array<{
         path: Array<string>
-        kind: "gap" | "attachment" | "to_us" | "nowhere" | "sum" | "weekday"
+        kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday"
         written: string
+        read: string | null
         is: string | null
       }>
       answered: Array<{
@@ -33061,6 +33248,16 @@ export interface ApiRoutes {
           isDone: boolean
           runId: string | null
         } | null
+        elsewhere: {
+          kind: "another" | "first" | "unknown"
+          to: Array<string>
+          for: Array<string>
+          count: number
+          since: string | null
+          last: string | null
+          was: Array<string> | null
+          isHidden: boolean
+        } | null
         because: string | null
         neverBy: Array<string>
         isAboutYou: boolean
@@ -33123,10 +33320,44 @@ export interface ApiRoutes {
             people?: Record<string, string>
           }
         } | null
+        oneOf: Array<{
+          paths: Array<Array<string>>
+          by: "name" | "list"
+          name: string | null
+          took: {
+            key: string
+            name: string | null
+            values: Record<string, unknown>
+          }
+          others: Array<{
+            key: string
+            name: string | null
+            values: Record<string, unknown>
+            puts: Array<{
+              path: Array<string>
+              value: unknown
+            }> | null
+          }>
+          more: number
+          tells: "other" | "both" | "nothing"
+          said: string | null
+          isTheirs: boolean
+          isCut: boolean
+          fields: {
+            titles: Record<string, string>
+            forms: Record<string, {
+              format: "decimal" | "date-time"
+              currency: string | null
+              currencyField: string | null
+            }>
+            people?: Record<string, string>
+          }
+        }>
         unfinished: Array<{
           path: Array<string>
-          kind: "gap" | "attachment" | "to_us" | "nowhere" | "sum" | "weekday"
+          kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday"
           written: string
+          read: string | null
           is: string | null
         }>
         answered: Array<{
@@ -33662,6 +33893,16 @@ export interface ApiRoutes {
           isDone: boolean
           runId: string | null
         } | null
+        elsewhere: {
+          kind: "another" | "first" | "unknown"
+          to: Array<string>
+          for: Array<string>
+          count: number
+          since: string | null
+          last: string | null
+          was: Array<string> | null
+          isHidden: boolean
+        } | null
         because: string | null
         neverBy: Array<string>
         isAboutYou: boolean
@@ -33724,10 +33965,44 @@ export interface ApiRoutes {
             people?: Record<string, string>
           }
         } | null
+        oneOf: Array<{
+          paths: Array<Array<string>>
+          by: "name" | "list"
+          name: string | null
+          took: {
+            key: string
+            name: string | null
+            values: Record<string, unknown>
+          }
+          others: Array<{
+            key: string
+            name: string | null
+            values: Record<string, unknown>
+            puts: Array<{
+              path: Array<string>
+              value: unknown
+            }> | null
+          }>
+          more: number
+          tells: "other" | "both" | "nothing"
+          said: string | null
+          isTheirs: boolean
+          isCut: boolean
+          fields: {
+            titles: Record<string, string>
+            forms: Record<string, {
+              format: "decimal" | "date-time"
+              currency: string | null
+              currencyField: string | null
+            }>
+            people?: Record<string, string>
+          }
+        }>
         unfinished: Array<{
           path: Array<string>
-          kind: "gap" | "attachment" | "to_us" | "nowhere" | "sum" | "weekday"
+          kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday"
           written: string
+          read: string | null
           is: string | null
         }>
         answered: Array<{
@@ -34261,6 +34536,16 @@ export interface ApiRoutes {
           isDone: boolean
           runId: string | null
         } | null
+        elsewhere: {
+          kind: "another" | "first" | "unknown"
+          to: Array<string>
+          for: Array<string>
+          count: number
+          since: string | null
+          last: string | null
+          was: Array<string> | null
+          isHidden: boolean
+        } | null
         because: string | null
         neverBy: Array<string>
         isAboutYou: boolean
@@ -34323,10 +34608,44 @@ export interface ApiRoutes {
             people?: Record<string, string>
           }
         } | null
+        oneOf: Array<{
+          paths: Array<Array<string>>
+          by: "name" | "list"
+          name: string | null
+          took: {
+            key: string
+            name: string | null
+            values: Record<string, unknown>
+          }
+          others: Array<{
+            key: string
+            name: string | null
+            values: Record<string, unknown>
+            puts: Array<{
+              path: Array<string>
+              value: unknown
+            }> | null
+          }>
+          more: number
+          tells: "other" | "both" | "nothing"
+          said: string | null
+          isTheirs: boolean
+          isCut: boolean
+          fields: {
+            titles: Record<string, string>
+            forms: Record<string, {
+              format: "decimal" | "date-time"
+              currency: string | null
+              currencyField: string | null
+            }>
+            people?: Record<string, string>
+          }
+        }>
         unfinished: Array<{
           path: Array<string>
-          kind: "gap" | "attachment" | "to_us" | "nowhere" | "sum" | "weekday"
+          kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday"
           written: string
+          read: string | null
           is: string | null
         }>
         answered: Array<{
@@ -38841,6 +39160,9 @@ person_requests.list 1person-requests ou
 .longer +3* o
 .answer +3* o
 .copy 3* o
+person_asks.list 1person-asks ou
+.get 2{ask} ou
+.decide =3state o
 said_no.list 1said-no ou
 .add +2 o
 .end +2{number}/* o

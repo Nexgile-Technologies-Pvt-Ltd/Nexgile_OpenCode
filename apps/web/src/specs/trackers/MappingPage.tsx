@@ -18,6 +18,7 @@ import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from 
 import { serverNow } from '../../server-clock'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { codeOf } from '../../shell/errors'
+import { useWhoCan } from '../components/only-read'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION } from '../components/ProjectSettingsParts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
@@ -36,6 +37,7 @@ const todayHere = (now = new Date(serverNow())): string => `${now.getFullYear()}
 
 export function MappingPage({ orgId, orgSlug, project, trackerId, tracker, client, onNotAllowed }: { orgId: string; orgSlug: string; project: SpecProjectDetail; trackerId: string; tracker: Tracker | null; client: SpecsClient; onNotAllowed(): void }) {
   const { t, i18n } = useTranslation()
+  const who = useWhoCan()
   const locale = i18n.language || 'en'
   const id = useId()
   const [view, setView] = useState<TrackerMappingView | null>(null)
@@ -157,7 +159,7 @@ export function MappingPage({ orgId, orgSlug, project, trackerId, tracker, clien
         <>
           {view.savedAt === null && <Notice tone="info">{t('specs.trackers.mapping.proposal')}</Notice>}
           {view.ready && <p className="text-label-sm wrap-anywhere" data-mapping-ready={view.ready.version}>{t('specs.trackers.mapping.ready', { name: view.ready.name, version: view.ready.version })}</p>}
-          {!view.canManage && !project.switchedOff && <Notice tone="info">{t('specs.trackers.mapping.readOnly')}</Notice>}
+          {!view.canManage && <Notice tone="info">{who('specs.trackers.mapping.readOnly')}</Notice>}
           {view.canManage && view.sets.length > 0 && (
             <section aria-labelledby={`${id}-sets`} className={`${PROJECT_SETTINGS_SECTION} flex flex-col gap-3`} data-mapping-section="sets">
               <h3 id={`${id}-sets`} className="text-label font-semibold">{t('specs.trackers.mapping.sets.title')}</h3>

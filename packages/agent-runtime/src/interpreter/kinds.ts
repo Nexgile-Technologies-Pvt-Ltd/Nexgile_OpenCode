@@ -128,10 +128,11 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
       const { value, rests } = input as Extract<typeof input, { value: unknown }>
       // somebody has answered: a system can take a minute, and nobody waits for a person meanwhile
       if (round > 0) await journal.stepWorks(run.scope, name)
+      const byAi = isAction ? run.fieldsByAi(step) : []
       const request: ActionRequest = {
         scope: run.scope, requestKey: name.key, tool, input: value, agentId: null, forPerson: run.start.forPerson, observationIds: [...rests], ...run.seen(rests), ...(approval && { approvalId: approval.waiting }), ...pinnedReads(run.start),
         ...(run.ctx.retries > 0 && { retries: run.ctx.retries }), ...(nth > 1 && { nth }),
-        ...(isAction && { waitsUntil: frame.deadline?.toISOString() ?? null, ...(run.holdsAiText(step, frame, 'value', 'with') && { aiWords: true as const }), ...run.nowhereIn(tool.id, value), ...run.unreadIn(value) }),
+        ...(isAction && { waitsUntil: frame.deadline?.toISOString() ?? null, ...(run.holdsAiText(step, frame, 'value', 'with') && { aiWords: true as const }), ...(byAi.length > 0 && { chosenByAi: byAi }), ...run.nowhereIn(tool.id, value), ...run.unreadIn(value) }),
       }
       const result = await run.within(timeoutMs, signal, tooLong, inTime => gateway.act(request, inTime))
       switch (result.kind) {
@@ -420,7 +421,7 @@ async function agentUntilDone(run: WorkflowRun, work: Work<AgentStep>, turn: Cha
     await mustFit(run, input, takes, `the agent "${step.agent}"`)
     const problem = memoryProblem(run.checked.pkg, step.agent, (input as Extract<typeof input, { value: unknown }>).value)
     if (problem) throw new StepProblem('input', problem)
-    return { retries: ctx.retries, waitsForRepair: [...TO_REPAIR], before: null, ...(await askedByRules(run)) }
+    return { retries: ctx.retries, waitsForRepair: [...TO_REPAIR], before: null, ...(await askedByRules(run, (input as Extract<typeof input, { value: unknown }>).value)) }
   })
   if (begun === null) return OVERDUE
   const { before } = begun.value
@@ -470,7 +471,7 @@ async function agentUntilDone(run: WorkflowRun, work: Work<AgentStep>, turn: Cha
       if (result.kind === 'done') return run.writeDone(work, turn ? said! : result.output, result.observationIds)
       const isWorthIt = failures < (step.retry?.attempts ?? 1) && mayGoAgain(step.retry, result)
       // A person let this step go again: the agent begins anew, because its last answer would only fail again
-      if (isWorthIt || ctx.retries > seen) return { again: true, retries: ctx.retries, by: isWorthIt ? 'package' : 'person', ...(await askedByRules(run)) }
+      if (isWorthIt || ctx.retries > seen) return { again: true, retries: ctx.retries, by: isWorthIt ? 'package' : 'person', ...(await askedByRules(run, turn ? undefined : value)) }
       throw new StepProblem(result.code, result.attemptId === null ? result.message : `${result.message} (attempt ${result.attemptId})`)
     })
     if ('output' in kept) {

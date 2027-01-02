@@ -15,6 +15,7 @@ import { checkFormulaTree, checkNumber, unitLike, wrongTax, type NumberProblem }
 import { checkRowsTree, columnOf, columnsIn, fixedIn, isNever, partsOf } from '../rows.ts'
 import { taxOf, taxOfField, taxOfTree, type TaxOf, type TaxSaid } from '../tax.ts'
 import { madeTwice, sayMadeTwice } from '../kept.ts'
+import { type RateAt, rateOf, ratesFor, withRates } from '../rate.ts'
 import { isMoneyField, unitOfField, unitOfNumber, type UnitOf } from '../units.ts'
 import { whyNoDays } from './days.ts'
 import { fieldOfThing, isObjectPlace, isWay, placeId, Reach, thingPlace, whyIn, type MapForReach, type Place, type Step } from './reach.ts'
@@ -270,7 +271,8 @@ class Across {
     // the same names, so that the sentences of the check have the words of whoever wrote the formula
     const table = { fields: {} as Record<string, ObjectField> }
     const added = { fields: {} as Record<string, ObjectField> }
-    for (const [name, { object, schema }] of fields) {
+    for (const [name, { object, schema: written }] of fields) {
+      const schema = this.withSides(written, object, fields, table.fields)
       const holder = schema.type === 'string' ? schema.currency_field : undefined
       const at = holder === undefined ? undefined : this.holderOf(object, holder)
       if (at === null) { this.say(['formula'], 'unknown_field', `The amounts in "${name}" are in the currency that "${holder}" names, and the map has no such field. So nobody can add them up.`); return end() }
@@ -278,6 +280,11 @@ class Across {
       const shown = beside === undefined ? schema : ({ ...schema, currency_field: beside } as ObjectField)
       table.fields[name] = shown
       if (at && beside !== undefined && !Object.hasOwn(table.fields, beside)) table.fields[beside] = own(this.map.objects, at.object)!.fields[at.field]!
+      // whoever adds up several currencies hears which field has the rate
+      for (const { rate } of at?.object === object ? ratesFor(at.field, own(this.map.objects, object)!.fields) : []) {
+        const as = name.includes('.') ? `${name.slice(0, name.lastIndexOf('.'))}.${rate}` : rate
+        if (!fields.has(as) && !Object.hasOwn(table.fields, as) && this.find(thing, as)?.object === object) table.fields[as] = this.withSides(own(this.map.objects, object)!.fields[rate]!, object, fields, table.fields)
+      }
       const isAmount = schema.type === 'string' && (schema.currency !== undefined || holder !== undefined)
       added.fields[name] = changing && isAmount ? (({ currency_field: _, ...rest }) => ({ ...rest, currency: changing.rates.into }) as ObjectField)(schema as ObjectField & { currency_field?: string }) : shown
     }
@@ -291,7 +298,7 @@ class Across {
     }
     if (rows) problemsOf(['where'], checkRowsTree(rows, number.where!, table, { fixed }))
 
-    const inner = [...around, ...(rows ? [{ text: number.where!, expr: mapColumns(rows, ([name]) => [fields.get(name!)!.object, fields.get(name!)!.field]), number: id, over: overOf(fields.values()) }] : [])]
+    const inner = [...around, ...(rows ? [{ text: number.where!, expr: withRates(mapColumns(rows, ([name]) => [fields.get(name!)!.object, fields.get(name!)!.field]), this.ratesAt), number: id, over: overOf(fields.values()) }] : [])]
     const others = new Map<string, Made>()
     const checked = checkFormulaTree(whole, number.formula, table, {
       fixed, added,
@@ -356,6 +363,26 @@ class Across {
     const made = this.place(id, thing, whole, rows, fields, day, around, changing, number)
     if (made === null) return end()
     return { type: checked.type, formula: mapColumns(made, (path) => (path.length > 1 ? path : ['number', others.get(path[0]!)!.name])), tax: tax?.tax ?? null, measure: inUnits.unit }
+  }
+
+  /** The rates in a tree whose columns are `[object, field]`. */
+  private readonly ratesAt: RateAt = ([object, name]) => {
+    const fields = object === undefined ? undefined : own(this.map.objects, object)?.fields
+    const rate = fields === undefined || name === undefined || !Object.hasOwn(fields, name) ? null : rateOf(fields[name]!, fields)
+    return rate && { rate, beside: (holder) => [object!, holder] }
+  }
+
+  /** A rate with its sides as they are called here: `invoice.waers`. They are fields beside it, and stand in `columns` from then on. */
+  private withSides(schema: ObjectField, object: string, fields: ReadonlyMap<string, Named>, columns: Record<string, ObjectField>): ObjectField {
+    if (schema.type !== 'string' || schema.rate === undefined) return schema
+    const mine = own(this.map.objects, object)!.fields
+    const side = (one: string): string => {
+      if (!Object.hasOwn(mine, one)) return one
+      const as = [...fields.values()].find((other) => other.object === object && other.field === one)?.written ?? `${inNames(object)}.${one}`
+      if (!Object.hasOwn(columns, as)) columns[as] = mine[one]!
+      return as
+    }
+    return { ...schema, rate: { from: side(schema.rate.from), to: side(schema.rate.to) } }
   }
 
   // names
@@ -555,12 +582,13 @@ class Across {
     }
     const isTop = number === this.top
     const placed = (expr: Expr): Expr => mapColumns(expr, (path) => { const found = path.length === 1 ? fields.get(path[0]!) : undefined; return found ? [found.object, found.field] : path })
-    const conditions = [...where.map(placed), ...around.map(({ expr }) => expr)]
+    // an amount with the rate of its row needs its currencies too
+    const conditions = [...where.map(placed), ...around.map(({ expr }) => expr)].map((expr) => withRates(expr, this.ratesAt))
     const name = `p${this.parts.length}`
     const inside: Extract<Expr, { kind: 'call' }>[] = []
     // the functions of a number over one object stand in its formula still
     const formulas = calls.map((one) => {
-      const own = placed(one)
+      const own = withRates(placed(one), this.ratesAt)
       const places = new Map<Expr, Expr>()
       for (const call of callsIn(own)) places.set(call, { kind: 'reference', reference: { root: 'row', path: [name, String(inside.push(call) - 1)] }, from: call.from, to: call.to })
       return replaced(own, places)
@@ -636,7 +664,7 @@ class Across {
         if (!isWay(way)) { this.say(path, 'not_allowed', `The known answer names a field that "${part.number}" cannot be asked for. ${this.whyNot(part.object, object, over)}`); return }
         if (object !== part.object) part.ways.set(object, way)
       }
-      this.known.set(part.name, mapColumns(flat, ([name]) => [fields.get(name!)!.object, fields.get(name!)!.field]))
+      this.known.set(part.name, withRates(mapColumns(flat, ([name]) => [fields.get(name!)!.object, fields.get(name!)!.field]), this.ratesAt))
     }
   }
 

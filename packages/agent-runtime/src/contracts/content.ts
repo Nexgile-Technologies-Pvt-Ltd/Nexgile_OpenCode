@@ -382,12 +382,14 @@ export interface ContentChecks {
   /**
    * What a model wrote, with a sign in the place of each day that it has worked out from days that were moved (`ContentAnswer.daysAreMoved`): the true
    * day takes its place wherever a value does. Everything else stays as it is. Without this method, or where nothing was moved: the value itself.
+   * `before`: what the same model wrote before. A day that stayed in its text there is one that it knows itself, such as one of history, and stays again:
+   * it has read its own answer since then, so that day is near the days of the case now.
    *
    * - Repeat: the same answer, as long as the case has its values.
    * - Restart: the signs of a case stay, and by how much its days are moved does too.
    * - Cancel: there is nothing to end.
    */
-  daysInSigns?<T extends { text: string; inputs: Json[] }>(of: ContentOf & { value: T }): Promise<T>
+  daysInSigns?<T extends { text: string; inputs: Json[] }>(of: ContentOf & { value: T; before?: readonly string[] }): Promise<T>
 
   /**
    * What the rules of the area and of the organisation ask of the sentences of each answer: the least share that needs a source, and what becomes of an

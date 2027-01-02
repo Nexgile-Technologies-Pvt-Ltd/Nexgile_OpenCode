@@ -50,7 +50,7 @@ const UNIT_WORDS: ReadonlyArray<readonly [string, string]> = [
 const UNITS = new Map(UNIT_WORDS.flatMap(([unit, words]) => words.split(' ').map((word) => [word, unit] as const)))
 /** What a word behind a number, or before it, measures. */
 export const unitOf = (word: string): string | null => UNITS.get(word.toLowerCase().replace(/\.$/u, '')) ?? null
-const isCurrency = (unit: string | null): boolean => unit !== null && /^[A-Z]{3}$/u.test(unit)
+export const isCurrency = (unit: string | null): boolean => unit !== null && /^[A-Z]{3}$/u.test(unit)
 /** So many of the next one are one of it: "24 hours" is a day. Months and years have no number of days that holds for each. */
 const SAME: Readonly<Record<string, readonly [string, number]>> = { hour: ['day', 24], day: ['week', 7], month: ['year', 12], cent: ['EUR', 100], minute: ['hour', 60], g: ['kg', 1000], m: ['km', 1000], ml: ['l', 1000], mm: ['cm', 10], cm: ['m', 100], MB: ['GB', 1000], GB: ['TB', 1000], kg: ['t', 1000], mg: ['g', 1000], cl: ['l', 100], second: ['minute', 60] }
 

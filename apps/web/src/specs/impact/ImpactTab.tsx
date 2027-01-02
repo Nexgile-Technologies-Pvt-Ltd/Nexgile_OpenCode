@@ -12,6 +12,7 @@
  * change for their callers (IMP-4, `SpecApis`), which is there without a report too.
  */
 import { useKeptMost } from '../../shell/kept-place'
+import { useWhoCan } from '../components/only-read'
 import { SPECS_LIST } from '../components/specs-styles'
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -124,6 +125,7 @@ export interface ImpactViewProps {
 /** What the tab shows of an answer (unit tests render it with `react-dom/server`). */
 export function ImpactView({ impact, place, mayEdit, asking, problem, onLook, onMark, onHold, byHandOn, apis = null }: ImpactViewProps) {
   const { t } = useTranslation()
+  const who = useWhoCan()
   const documentName = useDocumentNames()
   const { report, looking, failedAt, approval } = impact
   const busy = asking || looking !== null
@@ -159,7 +161,7 @@ export function ImpactView({ impact, place, mayEdit, asking, problem, onLook, on
       {report === null && !looking && !failedAt && (
         <div className="flex min-w-0 flex-col gap-3" data-impact-none="">
           <h2 className="text-label font-semibold">{t('specs.impact.none.title')}</h2>
-          <p className="max-w-3xl text-label-sm">{t(mayEdit ? 'specs.impact.none.text' : 'specs.impact.none.textReader')}</p>
+          <p className="max-w-3xl text-label-sm">{who(mayEdit ? 'specs.impact.none.text' : 'specs.impact.none.textReader')}</p>
           {mayEdit && <PrimaryButton className="self-start" onClick={() => void onLook({})} disabled={busy} aria-disabled={busy} data-impact-look="first">{t('specs.impact.none.action')}</PrimaryButton>}
           <HowToStart mayEdit={mayEdit} isLooked={false} />
           {onNames && <AddName names={names} busy={busy} onNames={onNames} />}

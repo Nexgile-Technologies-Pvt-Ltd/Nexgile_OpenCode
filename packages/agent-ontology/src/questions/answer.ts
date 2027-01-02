@@ -5,7 +5,7 @@
 import { type CheckedColumn, type CheckedKey, type CheckedQuestion, type CheckedTable, everyTableOf, FIRST_MONDAY, ON_LAST_DAY, ON_LAST_PERIOD } from '@nexgile/agent-spec/asked'
 import { clockAt, minuteOf, parseDay, parseMoment, writeDay, type Expr } from '@nexgile/agent-spec/expr'
 import { commonKeyMaker } from '@nexgile/agent-spec/key-rules'
-import { columnOf as pathOf, type Columns, columnsIn, factorOf, keptOf, placesOfCoin } from '@nexgile/agent-spec/meanings'
+import { columnOf as pathOf, type Columns, columnsIn, factorOf, keptOf, placesOfCoin, RATE_IN_ROW } from '@nexgile/agent-spec/meanings'
 import type { KeyReading, ObjectField } from '@nexgile/agent-spec/schema'
 import { by, exactOf, minus, plus, times, written, writtenWith, type Exact } from './exact.ts'
 
@@ -28,6 +28,7 @@ export interface AnswerAmong { columns: readonly string[]; rule: KeyReading | nu
 type Line = Readonly<Record<string, Readonly<Record<string, AnswerValue>> | null>>
 type Side = { is: 'text' | 'day' | 'flag'; value: string | null } | { is: 'number'; value: Exact | null }
 const ZERO: Exact = { over: 0n, under: 1n }
+const ONE: Exact = { over: 1n, under: 1n }
 const isBlank = (value: string | null): boolean => value === null || value.trim() === ''
 const small = (value: string): string => value.toUpperCase().toLowerCase()
 const order = (a: Exact, b: Exact): number => { const { over } = minus(a, b); return over === 0n ? 0 : over < 0n ? -1 : 1 }
@@ -76,6 +77,7 @@ export function answerOf(question: CheckedQuestion, tables: (id: string) => Answ
       }
       case 'call': {
         if (expr.name === 'today') return { is: 'day', value: asker.today }
+        if (expr.name === RATE_IN_ROW) return { is: 'number', value: rateInRow(expr.args, line) }
         if (expr.name === 'days_between') {
           const [from, to] = expr.args.map((arg) => side(arg, line).value as string | null)
           return { is: 'number', value: from && to ? exactOf(String(parseDay(to)! - parseDay(from)!)) : null }
@@ -95,6 +97,14 @@ export function answerOf(question: CheckedQuestion, tables: (id: string) => Answ
     }
   }
   const numberOf = (expr: Expr, line: Line): Exact | null => side(expr, line).value as Exact | null
+  /** The exchange rate that counts for an amount of this row, as `write.ts` has it. */
+  const rateInRow = ([rate, ...sides]: readonly Expr[], line: Line): Exact | null => {
+    const [value, [from, to]] = [numberOf(rate!, line), sides.map((one) => String(side(one, line).value ?? '').trim().toUpperCase())]
+    const isNone = value === null || value.over === 0n
+    if (from !== '' && from === to) return ONE
+    if (isNone) return from === '' || to === '' ? ONE : null
+    return value.over < 0n ? by(ONE, { ...value, over: -value.over }) : value
+  }
 
   const compared = (op: string, a: Side, b: Side, isAddress: boolean): boolean => {
     if (op === '!=') return !compared('==', a, b, isAddress)

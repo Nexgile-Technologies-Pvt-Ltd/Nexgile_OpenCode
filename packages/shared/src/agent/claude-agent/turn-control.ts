@@ -371,12 +371,15 @@ export function stopTurn(this: ClaudeAgent, reason: AbortReason = AbortReason.Us
   this.activeTurnChannel.end();
   this.activeTurnChannel = null;
   this.activeTurnState = null;
+  const prompt = this.turnPrompt;
+  this.turnPrompt = null;
   this.pendingSteers.pause(); // Retain accepted messages for host recovery.
   if (this.toolHandoff?.timer) clearTimeout(this.toolHandoff.timer);
   this.toolHandoff = null;
 
   if (this.stoppedTurn) clearTimeout(this.stoppedTurn.fallback);
   const stopped = {
+    prompt,
     fallback: setTimeout(() => {
       if (this.stoppedTurn !== stopped) return;
       this.debug('[bg-lifecycle] stopped turn did not end; hard-stopping the query');

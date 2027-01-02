@@ -13,7 +13,7 @@ import { keyOfName, nameOf } from '../needs.ts'
 import { endsOf, withEnds } from '../ends.ts'
 import { entriesNaming } from '../store.ts'
 import { PLACES, type Place, type UsingPart } from './places.ts'
-import { changedAfter, deleteUses, lastOfCopies, marksAt, restsOn, usesOf, writeCopies, writeUse, type UseRow } from './store.ts'
+import { changedAfter, deleteUses, lastOfCopies, marksAt, restsOn, sameForProjects, usesOf, writeCopies, writeUse, type UseRow } from './store.ts'
 
 export type { UsingPart } from './places.ts'
 
@@ -81,25 +81,31 @@ export function fixedOf(use: UseRow, rests: ReadonlyMap<string, readonly string[
   return all
 }
 
-/** Which of these uses work with a text that is another one by now: of an entry that they use, or of one that this rests on. Counted once for all of them. */
-async function behind(tx: OrgTx, uses: readonly UseRow[]): Promise<Set<UseRow>> {
+/** Of the entries with which each place works (`all`, with the moments of their versions) those that have another text by now. A project hears nothing of what it says itself, such as who is responsible. Counted once for all of them. */
+export async function changedFor(tx: OrgTx, places: ReadonlyArray<{ use: UseRow; all: Iterable<[name: string, moment: string]> }>): Promise<Map<UseRow, Map<string, string>>> {
+  const fixed = places.map(({ use, all }) => ({ use, all: [...all].map(([name, moment]) => ({ name, moment, pair: `${name} ${moment}` })) }))
+  const changed = await changedAfter(tx, [...new Map(fixed.flatMap(({ all }) => all.map((one) => [one.pair, one]))).values()])
+  const copies = new Map(fixed.flatMap(({ use, all }) => (use.part === 'studio' ? all.flatMap((one) => (changed.has(one.pair) ? [[one.pair, one] as const] : [])) : [])))
+  const same = await sameForProjects(tx, [...copies.values()])
+  return new Map(fixed.map(({ use, all }) => [use, new Map(all.flatMap(({ name, moment, pair }) => (changed.has(pair) && !(use.part === 'studio' && same.has(pair)) ? [[name, moment] as const] : [])))]))
+}
+
+/** The entries of these uses that have another text by now: those that they use, and those that these rest on. */
+async function changedIn(tx: OrgTx, uses: readonly UseRow[]): Promise<Map<UseRow, Map<string, string>>> {
   const rests = await restsOn(tx, [...new Set(uses.flatMap(({ part, moments }) => (part === 'studio' ? [] : [...moments.keys()])))])
-  const fixed = uses.map((use) => ({ use, all: [...fixedOf(use, rests)] }))
-  const pairs = new Map(fixed.flatMap(({ all }) => all.map(([name, moment]) => [`${name} ${moment}`, { name, moment }])))
-  const changed = await changedAfter(tx, [...pairs.values()])
-  return new Set(fixed.filter(({ all }) => all.some(([name, moment]) => changed.has(`${name} ${moment}`))).map(({ use }) => use))
+  return changedFor(tx, uses.map((use) => ({ use, all: fixedOf(use, rests) })))
 }
 
 /** A moment after every version. */
 const NEWEST = 'infinity'
-/** With which version each of these places works, as this person may hear it. A project works with the last one in which all of these copies counted, whenever they began to. */
-async function versionsOf(tx: OrgTx, open: OpenSources, uses: readonly UseRow[]): Promise<Map<UseRow, CompanyMapVersionMark | null>> {
+/** With which version each of these places works, as this person may hear it. A project works with the last one in which all of these copies counted, whenever they began to: the one that counts now, unless one of them `changed`. */
+async function versionsOf(tx: OrgTx, open: OpenSources, uses: readonly UseRow[], changed: ReadonlyMap<UseRow, ReadonlyMap<string, string>>): Promise<Map<UseRow, CompanyMapVersionMark | null>> {
   const projects = uses.filter(({ part }) => part === 'studio')
   const last = new Map<UseRow, string>()
-  const copies = new Map(projects.flatMap(({ moments }) => [...moments].map(([name, at]) => [`${name} ${at}`, { ...keyOfName(name), at }])))
+  const copies = new Map(projects.flatMap((use) => [...changed.get(use)!].map(([name, at]) => [`${name} ${at}`, { ...keyOfName(name), at }])))
   const ends = await lastOfCopies(tx, [...copies.values()])
   for (const use of projects) {
-    const over = [...use.moments].flatMap(([name, at]) => ends.get(`${name} ${at}`) ?? [])
+    const over = [...changed.get(use)!].flatMap(([name, at]) => ends.get(`${name} ${at}`) ?? [])
     if (over.length > 0) last.set(use, over.reduce((first, one) => (one < first ? one : first)))
   }
   const momentOf = (use: UseRow): string | null => (use.part === 'studio' && use.moments.size > 0 ? (last.get(use) ?? NEWEST) : use.version)
@@ -136,12 +142,12 @@ export async function mapUses(db: Db, tx: OrgTx, viewer: Viewer, keys: readonly 
   // for nobody: it only counts those that are there
   const hidden = map.hidden + (unseen.length === 0 ? 0 : (await asPlatform(() => db.withOrg(tx.orgId, (system) => thereAre(system, unseen), { name: 'company_map.uses.there' }))).size)
   const shown = [...seen.keys()].slice(0, Math.max(0, L.uses - map.uses.length))
-  const versions = await versionsOf(tx, open, shown)
-  const isBehind = await behind(tx, shown)
+  const changed = await changedIn(tx, shown)
+  const versions = await versionsOf(tx, open, shown, changed)
   return {
     uses: [...map.uses.slice(0, L.uses), ...shown.map((use): CompanyMapUse => {
       const { title, about, path } = seen.get(use)!
-      return { part: use.part, id: use.id, title, about, path, entries: use.entries, version: versions.get(use) ?? null, isBehind: isBehind.has(use), lastUsedAt: use.usedAt.toISOString() }
+      return { part: use.part, id: use.id, title, about, path, entries: use.entries, version: versions.get(use) ?? null, isBehind: changed.get(use)!.size > 0, lastUsedAt: use.usedAt.toISOString() }
     })],
     more: map.uses.length + seen.size - Math.min(L.uses, map.uses.length) - shown.length, hasOthers: hidden > 0, others: viewer.isPerson && mayWrite(viewer) ? hidden : null,
   }

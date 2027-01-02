@@ -4,7 +4,7 @@
  *
  * The model proposes and code decides (`said.ts`): it gets names and words and never a row, and it has no tool. What people wrote is data, and stands in `text` and never in the instructions.
  */
-import { isObjectPlace, isWay, nameOfId, objectPlace, placeId, Reach, thingPlace, type MapForNumbers } from '@nexgile/agent-spec/meanings'
+import { isObjectPlace, isWay, nameOfId, objectPlace, placeId, Reach, sayRate, thingPlace, type MapForNumbers } from '@nexgile/agent-spec/meanings'
 import { keyFields, leadingPart, type BusinessObject, type MapThing, type ObjectField } from '@nexgile/agent-spec/schema'
 import { commentForModel, type DraftModelRequest } from '../../from-sql/model.ts'
 import { isClosed, shownNames } from './shown.ts'
@@ -113,10 +113,10 @@ const isShown = (field: ObjectField): boolean => !isClosed(field) && field.perso
 const quoted = (words: string): string => JSON.stringify(words)
 const shorter = (words: string | undefined, most: number): string => { const short = commentForModel(words)?.replace(/\s+/g, ' ').trim() ?? ''; return [...short].length > most ? `${[...short].slice(0, most).join('')}…` : short }
 
-function columnLine(name: string, shown: string, field: ObjectField, isCurrency: boolean): string {
+function columnLine(name: string, shown: string, field: ObjectField, isCurrency: boolean, rate: string | null): string {
   const kind = KINDS[`${field.type}${'format' in field && field.format ? ` ${field.format}` : ''}`] ?? field.type
   const values = 'enum' in field && field.enum ? field.enum.slice(0, 20).map((one) => JSON.stringify(one)).join(', ') : ''
-  const words = [shown === name ? (field.title !== undefined && field.title !== name ? quoted(shorter(field.title, 80)) : '') : `${name} in the source`, shorter(field.description, 200), values && `one of ${values}`, isCurrency ? 'the currency of the amounts of this row, and there are several' : '', countedIn(field)]
+  const words = [shown === name ? (field.title !== undefined && field.title !== name ? quoted(shorter(field.title, 80)) : '') : `${name} in the source`, shorter(field.description, 200), values && `one of ${values}`, isCurrency ? 'the currency of the amounts of this row, and there are several' : '', rate === null ? '' : `the exchange rate of this row: ${rate}`, countedIn(field)]
   return `  ${shown}: ${[kind, ...words.filter(Boolean)].join('. ')}`
 }
 
@@ -147,7 +147,7 @@ function tableLines({ map, currencies, sourceOf, isOpen = () => true }: NumbersG
       if (isObjectPlace(place)) return inThings.has(id) || !isWay(reach.to(object.id, id)) ? [] : [names.table(id)]
       return isWay(reach.to(object.id, map.things[id]!.in[leadingPart(map.things[id]!)]!.object, id)) ? [names.table(id)] : []
     })
-    const lines = Object.entries(object.fields).filter(([, field]) => isShown(field)).map(([name, field]) => columnLine(name, names.column(object.id, name), field, currencies.get(object.id) === name))
+    const lines = Object.entries(object.fields).filter(([, field]) => isShown(field)).map(([name, field]) => columnLine(name, names.column(object.id, name), field, currencies.get(object.id) === name, sayRate(name, object.fields, (one) => names.column(object.id, one))))
     return {
       id: object.id,
       text: [

@@ -65,6 +65,10 @@ The codes a run ends with (`error_code`, shown on the run and in `handoff_cloud_
 | `stopped_by_person`, `budget_reached`, `thread_stopped` | stopped | Stop was pressed, the thread reached the run's budget ("Stopped at its budget."), or it stopped for another reason. |
 | `project_archived` | stopped | Its project was archived while it worked or waited, where nobody could stop it any more. |
 
+A run that ended with its project (`project_archived`, `project_read_only`) changes nothing in the project's items any more, whatever
+its thread still reports: no status, no comment, no link. The run itself says why it ended. Of a pull request that is merged meanwhile,
+the item hears when the project is open again.
+
 `startCloudTask` refuses before any run exists with `run_as_no_access` (403: the person the automation runs as is not
 the owner or an editor of the workspace it named, or has no workspace that holds a repository of the project; the
 automation's owner adds that person to a workspace or picks another person), `feature_disabled`, `budget_invalid`,

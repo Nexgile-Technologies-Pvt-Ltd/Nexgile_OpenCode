@@ -6,6 +6,9 @@ import { engineType } from '../engine.ts'
 import { asked, fill } from './duck.ts'
 
 export interface MadeUpTable extends AppTable { rows: readonly Cell[][] }
+/** What a match compares of a company (`matchedCompany`), and what these fields are called in a system that writes something before or behind the name of each field of its customer. */
+const COMPARED = ['name', 'street', 'zip', 'town', 'phone'].flatMap((name) => [`${name}_1`, `${name}_2`])
+export const comparedAs = (named: (name: string) => string): Readonly<Record<string, string>> => Object.fromEntries(COMPARED.map((name) => [name, named(name)]))
 export interface Ways {
   ignoresCase: boolean
   /** It finds too many for a part of the conditions, and has no words for others. */

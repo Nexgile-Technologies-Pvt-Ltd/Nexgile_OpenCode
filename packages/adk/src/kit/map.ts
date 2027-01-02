@@ -1,6 +1,6 @@
 /** The business map in code: objects, links, numbers, examples, reads, rules and actions (`ontology/` of a package). */
 import { FIELDS_OF_FILE, type FileField } from '@nexgile/agent-spec/expr'
-import type { GitAction, GitRead, KeptIn, Tax, WrittenDay } from '@nexgile/agent-spec/schema'
+import type { GitAction, GitRead, KeptIn, Rate, Tax, WrittenDay } from '@nexgile/agent-spec/schema'
 import { dataOf, list, objectOf, optional, text, type AnswerClock, type Day, type DecimalText, type Described, type Duration, type Fields, type FieldSpec, type HoldsOf, type Shape } from './data.ts'
 import { approvedOf, CIRCLE, DescriptionError, fieldsOf, headOf, inWords, isGroup, makeEntry, needs, only, said, sourceOf, titleOf, type Compiler, type CopyFields, type Entry, type EntryFields, type Money, type Person, type Ref, type Role, type Sha256, type SourceSpec } from './entry.ts'
 import { missingOf, readingOf, shapeOfThing, THING_FIELDS, type KeyReading, type MissingPartners, type ThingEntry } from './things.ts'
@@ -13,7 +13,7 @@ const COPY_FIELDS = ['companyMap', ...ENTRY_FIELDS] as const
 
 /** The names that the kit takes for each thing of the format. A test compares them with the schema, field by field. */
 export const MAP_FIELDS = {
-  object: ['table', 'key', 'fields', 'columns', 'personal', 'ignoreChanges', 'written', 'tax', 'keptIn', 'unit', 'unitField', 'rates', 'questions', ...COPY_FIELDS],
+  object: ['table', 'key', 'fields', 'columns', 'personal', 'ignoreChanges', 'written', 'tax', 'keptIn', 'rate', 'unit', 'unitField', 'rates', 'questions', ...COPY_FIELDS],
   ratesOfObject: ['currency', 'since', 'rate', 'into', 'where'],
   questions: ['connection', 'also', 'columns', 'rows', 'timeZone'],
   asked: ['agentsMay', 'also', 'examples', 'valueWords'],
@@ -44,9 +44,11 @@ export const MAP_FIELDS = {
   sumLimit: ['sumOf', 'max', 'per', 'for'],
   countLimit: ['countOf', 'max', 'per', 'for'],
   noLimit: ['max', 'reason'],
-  approval: ['when', 'by', 'people', 'deadline', 'standIn', 'giveUp', 'clock', 'inParts', 'own', 'neverBy', 'together', 'mail', 'outside'],
+  approval: ['when', 'by', 'people', 'deadline', 'standIn', 'giveUp', 'clock', 'inParts', 'asBefore', 'own', 'neverBy', 'together', 'mail', 'outside'],
   inParts: ['sumOf', 'over', 'within', 'same', 'name'],
   notInParts: ['over', 'reason'],
+  asBefore: ['to', 'for', 'within', 'first', 'name'],
+  anywhere: ['to', 'reason'],
   noApproval: ['when', 'reason'],
   together: ['maxAmount', 'reason'],
   httpCall: ['method', 'path', 'query', 'headers', 'as', 'body', 'xml', 'soap', 'answer', 'isError'],
@@ -161,6 +163,8 @@ export interface ObjectSpec<F extends Shape> extends EntryFields, CopyFields {
   tax?: { readonly [Name in keyof F]?: Tax }
   /** In what the source keeps a number that it does not keep in full: "hundredths" for whole cents, so that 4711 is 47.11, "thousands" for 12 that means 12,000, "minor_units" for the smallest coin of the currency of each row. Every question then has the number in full. */
   keptIn?: { readonly [Name in keyof F]?: KeptIn }
+  /** For the exchange rate that stands in each row: { rate: { from: 'currency', to: 'EUR' } } says that one unit of the currency in the field "currency" is worth so many euros, so an amount times it is one in euros. Is it the other way round, { from: 'EUR', to: 'currency' }, an amount is divided by it. Invoices in several currencies can then be added up. */
+  rate?: { readonly [Name in keyof F]?: Rate }
   /** In what a number is counted, when it is the same in every row: { weight: 'kg' }. Numbers in two units are then never added up or compared. */
   unit?: { readonly [Name in keyof F]?: string }
   /** The field with the unit of each row, when they have several: { quantity: 'uom' }, or one of another table with its name in front, 'material.unit'. A sum then takes one unit, or has one line for each. */
@@ -216,6 +220,7 @@ export function object<const F extends Shape>(id: string, spec: ObjectSpec<F>): 
     for (const [name, way] of Object.entries(spec.written ?? {})) if (way !== undefined) known(name, 'written').written = way
     for (const [name, tax] of Object.entries(spec.tax ?? {})) if (tax !== undefined) known(name, 'tax').tax = tax
     for (const [name, way] of Object.entries(spec.keptIn ?? {})) if (way !== undefined) known(name, 'keptIn').kept_in = way
+    for (const [name, rate] of Object.entries(spec.rate ?? {})) if (rate !== undefined) known(name, 'rate').rate = { from: rate.from, to: rate.to }
     for (const [name, unit] of Object.entries(spec.unit ?? {})) if (unit !== undefined) known(name, 'unit').unit = unit
     for (const [name, holder] of Object.entries(spec.unitField ?? {})) if (holder !== undefined) known(name, 'unitField').unit_field = holder
     const { rates } = spec
@@ -1355,6 +1360,11 @@ export interface NeededApproval<I extends Shape> {
    * one of 500 waits. When that is fine, say why: `{ over: 'none', reason: '…' }`.
    */
   inParts?: AddedUp<I> | { over: 'none'; reason: string }
+  /**
+   * A person is also asked when it goes somewhere else than before, however small it is: to another bank account of the same supplier, or another address of the
+   * same customer. Together with `when: 'always'`, whoever is asked reads that it is another one. When it may go anywhere, say why: `{ to: 'anywhere', reason: '…' }`.
+   */
+  asBefore?: KnownPlace<I> | { to: 'anywhere'; reason: string }
   /** A person may approve what they started themselves, for this reason. With `only`, nobody else is asked about it, or reads it, before the deadline. It does not go together with two people. */
   own?: { reason: string; only?: true }
   /**
@@ -1380,6 +1390,19 @@ export interface AddedUp<I extends Shape> {
   /** What belongs together, such as the number of the customer. All actions with the same values are added up, over all cases. */
   same: readonly string[] | ((values: { input: ObjectExpr<I>; run: RunExpr }) => readonly KeyPart[])
   /** Actions of this package with the same name here are added up with each other, such as a refund and a voucher. Without it, each action by itself. */
+  name?: string
+}
+/** What has to stay as it was, and for whom: `{ to: ({ input }) => [input.iban], for: ({ input }) => [input.supplierId], within: '366d' }`. */
+export interface KnownPlace<I extends Shape> {
+  /** Where it goes, such as the number of the bank account. When it is empty, a person is asked. */
+  to: readonly string[] | ((values: { input: ObjectExpr<I>; run: RunExpr }) => readonly KeyPart[])
+  /** For whom it goes there, such as the number of the supplier. A place is known for these values alone, over all cases. */
+  for: readonly string[] | ((values: { input: ObjectExpr<I>; run: RunExpr }) => readonly KeyPart[])
+  /** A place is known when something went there in this time. A day to 366 days. */
+  within: Duration
+  /** What happens when nothing went out for these values before: `ask` asks a person, and that is so when nothing is written. */
+  first?: 'ask' | 'fine'
+  /** Actions of this package with the same name here know the places of each other, such as a payment and a change of the bank account. Without it, each action by itself. */
   name?: string
 }
 export interface NoApproval {
@@ -1546,6 +1569,18 @@ function inPartsOf(parts: unknown, input: Fields, known: () => object): unknown 
   })
 }
 
+function asBeforeOf(place: unknown, known: () => object): unknown {
+  const at = 'approval.asBefore'
+  if (!isGroup(place)) throw new DescriptionError(`"${at}" says what has to stay as it was: { to: ({ input }) => [input.iban], for: ({ input }) => [input.supplierId], within: '366d' }. When it may go anywhere, write { to: 'anywhere', reason: '…' }.`)
+  if (place.to === 'anywhere') return only(place, `"${at}" that lets it go anywhere`, MAP_FIELDS.anywhere) ?? said({ to: 'anywhere', reason: place.reason })
+  only(place, `"${at}"`, MAP_FIELDS.asBefore)
+  needs(place, 'to', 'for', 'within')
+  return said({
+    to: sameOf(place.to, `${at}.to`, known, `"${at}.to" is a list of what says where it goes: ({ input }) => [input.iban].`),
+    for: sameOf(place.for, `${at}.for`, known, `"${at}.for" is a list of what says for whom it goes there: ({ input }) => [input.supplierId].`), within: place.within, first: place.first, name: place.name,
+  })
+}
+
 function approvalOf(approval: unknown, input: Fields, known: () => object): unknown {
   if (!isGroup(approval)) throw new DescriptionError(`"approval" says who approves: { when: 'always', by: role('finance-lead'), deadline: '48h', standIn: role('finance-head') }. Without an approval write { when: 'never', reason: '…' }.`)
   if (approval.when === 'never') return only(approval, 'An approval that is never needed', MAP_FIELDS.noApproval) ?? said({ when: 'never', reason: approval.reason })
@@ -1563,6 +1598,7 @@ function approvalOf(approval: unknown, input: Fields, known: () => object): unkn
     give_up: approval.giveUp,
     clock: approval.clock,
     in_parts: approval.inParts === undefined ? undefined : inPartsOf(approval.inParts, input, known),
+    as_before: approval.asBefore === undefined ? undefined : asBeforeOf(approval.asBefore, known),
     own: approval.own,
     together: together && said({ max_amount: together.maxAmount && { ...together.maxAmount }, reason: together.reason }),
     ...askingOf(approval, false, known),

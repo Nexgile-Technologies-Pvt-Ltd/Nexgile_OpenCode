@@ -28,6 +28,7 @@ Design)", with a link to it and one of these:
 
 A spec is open until its last phase is approved and its work items are done. A spec that is finished, canceled or deleted
 leaves the line of the others at once, and is back when somebody opens it again.
+The specs of a project whose [system was switched off](close-old-system.md) are left out too, and nobody is told of them, until that system is opened again.
 
 ## Who is told
 

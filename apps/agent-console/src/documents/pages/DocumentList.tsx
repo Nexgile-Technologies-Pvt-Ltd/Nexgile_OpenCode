@@ -11,7 +11,8 @@ import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
 import { dayIn } from '../../ui/time.ts'
 import { Said } from '../../ui/Voice.tsx'
-import { type ApprovedDocument, needsOwner } from '../form.ts'
+import type { ApprovedDocument } from '../form.ts'
+import { needsOwner } from '../owner.ts'
 import { About, Refused, StateLine } from './parts.tsx'
 
 /** A document system takes its time. */

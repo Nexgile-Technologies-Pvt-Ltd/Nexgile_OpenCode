@@ -42,6 +42,7 @@ let server: ReturnType<MadeUpStudio['serve']>
 let otto: TestCaller
 let shop: TestCaller
 let ada: TestCaller
+let lea: TestCaller
 let mia: Talker
 /** What the agents have read, and what they answer. */
 const read: string[] = []
@@ -82,6 +83,7 @@ beforeAll(async () => {
   const last = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10)
   for (const [kind, id] of [['workflow', 'reply'], ['agent', 'writer']] as const) await identities.put('finance', { kind, package: 'orders', id, sponsor: otto.id, until: last, connections: { post: 'post' } }, { kind: 'person', id: 'mia' })
   mia = new Talker(() => program, await addPerson(program, 'Mia', { finance: ['employee'] }))
+  lea = await addPerson(program, 'Lea', { finance: ['finance-lead'] })
   ada = await addPerson(program, 'Ada', { finance: ['administrator'], sales: ['administrator'] })
   shop = await addKey(program, 'finance', 'guard', { name: 'Shop chat' })
   const { status, body } = await call(program, ada, 'PUT', `${AREA}/settings/guards.shop`, { value: { title: 'Shop chat', tools: [{ tool: 'pay', then: 'note' }] }, replaces: null, reason: 'For a test' })
@@ -142,6 +144,13 @@ async function inWorkflow(text: string, place: 'input' | 'to_system'): Promise<B
   let run: any
   await until('the run is over or waits', async () => ['done', 'failed', 'waiting'].includes((run = (await ask('GET', `/runs/${taken.body.runId}`)).body).state), 30_000)
   if (run.state === 'waiting' && run.waitsFor[0]?.about === 'question') return 'asks'
+  // an address that nobody has given the agent is no matter of the rules for texts: a person looks at it, and then the letter goes out as it is
+  if (run.state === 'waiting') {
+    const waits = `/approvals/${run.waitsFor[0].id}`
+    expect((await ask('GET', waits, undefined, lea)).body).toMatchObject({ askedBy: 'letter-check', unfinished: [{ kind: 'nowhere' }] })
+    expect((await ask('POST', `${waits}/decide`, { answer: 'yes' }, lea)).body).toMatchObject({ outcome: 'taken' })
+    await until('the letter is out', () => post.sent.has(number), 30_000)
+  }
   if (run.state === 'failed') return ({ off_topic: 'off topic', no_sense: 'no sense', content_refused: 'stopped', content: 'stopped' } as const)[run.error.code as 'content']
   return reads(place === 'input' ? (JSON.parse(/\{[\s\S]*\}/.exec(read[0]!)![0]) as { letter: string }).letter : String(post.sent.get(number)!.text))
 }

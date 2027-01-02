@@ -1,6 +1,7 @@
 /** What the interpreter needs from the other parts of the Runtime, and how a run is started. */
 import type { KeptValues } from '../kept-values/index.ts'
 import type { RunPerson, StepResult } from '@nexgile/agent-spec/expr'
+import type { OwnDataAsk } from '@nexgile/agent-spec/own-data'
 import type { Agent, AgentPackage, DataSchema } from '@nexgile/agent-spec/schema'
 import type { AgentRequestInput, AgentStepRequest, AgentStepServices, BudgetLimits, Budgets, CallRoom, CallsAtWork, CaseFiles, CasePictures, RulesInUse, SharedBudget, TopicsByMeaning } from '../agent-step/index.ts'
 import type { AgentMemory } from '../agent-memory/index.ts'
@@ -432,6 +433,8 @@ export interface InterpreterServices {
   chats?: ChatTurns
   /** What was done in a case or a conversation, for an answer that says so. Left out: only what the step itself and the workflow around it have done is known. */
   deeds?: DeedsDone
+  /** Knows what somebody asks about their own data in what a run works on (`../person-requests/asks.ts`). Left out: nobody looks for it. */
+  ownData?: { inWork(scope: Pick<RunScope, 'areaId' | 'runId'>, input?: Json): Promise<OwnDataAsk[]> }
   /** Who the person is for whom a run works, now. Left out: nobody is known here. */
   people?: { of(start: Pick<RunStart, 'scope' | 'forPerson'>): Promise<RunPerson | null> }
   engine: Pick<DurableEngine, 'signal'>

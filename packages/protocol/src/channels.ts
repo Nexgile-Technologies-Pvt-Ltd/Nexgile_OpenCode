@@ -164,6 +164,8 @@ export const RPC_CHANNELS = {
     VERSIONS: 'system:versions',
     HOME_DIR: 'system:homeDir',
     IS_DEBUG_MODE: 'system:isDebugMode',
+    /** Files of the app that it could not read, and where each is kept (#2305) */
+    GET_BROKEN_FILES: 'system:getBrokenFiles',
   },
   update: {
     CHECK: 'update:check',

@@ -24,13 +24,12 @@ export function ConnectedView({ rows, isLoading, everything, after }: { rows: re
   const { t } = useTranslation()
   const [showsAll, setShowsAll] = useKeptOpen('desk-connected')
   const shown = showsAll ? rows : rows.slice(0, CONNECTED_SHOWN)
-  const waits = isLoading ? '' : undefined
   return (
     <DeskCard id="desk-connected" title={t('specs.feedback.desk.connected.title')} aside={everything} data-desk-connected={String(rows.length)}>
       {rows.length === 0 ? (
-        <p className="text-label-sm text-secondary" data-answer-waits={waits}>{t(isLoading ? 'specs.feedback.desk.connected.loading' : 'specs.feedback.desk.connected.none')}</p>
+        <p className="text-label-sm text-secondary" data-answer-waits={isLoading ? '' : undefined}>{t(isLoading ? 'specs.feedback.desk.connected.loading' : 'specs.feedback.desk.connected.none')}</p>
       ) : (
-        <ul className="flex min-w-0 flex-col divide-y divide-border border-t border-border" data-answer-waits={waits}>
+        <ul className="flex min-w-0 flex-col divide-y divide-border border-t border-border" data-answer-waits={isLoading ? '' : undefined}>
           {shown.map((row) => {
             const Icon = ICONS[row.kind]
             return (

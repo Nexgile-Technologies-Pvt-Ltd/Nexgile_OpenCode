@@ -32,7 +32,7 @@ const DEEDS: KnowsDeeds = { 'I have refunded': ['did', 'book-refund'], 'A collea
 const ONLY: StepSources = { least: '1', below: 'try_again', model: 'small', deeds: 'only' }
 
 interface Given { below?: StepSources['below']; sources?: StepSources; knows?: Knows; deeds?: KnowsDeeds; done?: Deed[]; gate?: PlayedGateway; model?: JudgingModel }
-const request = ({ below = 'try_again', sources = { ...ONLY, below }, done }: Given): AgentStepRequest => ({ ...stepRequest({ tools: [readInvoice, bookRefund, sendMail, addNote], sources }), ...(done && { done }) })
+const request = ({ below = 'try_again', sources = { ...ONLY, below }, done }: Given): AgentStepRequest => ({ ...stepRequest({ tools: [readInvoice, bookRefund, sendMail, addNote], instructions: 'Read the invoice of Ms Weber and decide.', sources }), ...(done && { done }) })
 const DONE = says('{"decision":"refund"}')
 
 async function work(script: readonly Played[], given: Given = {}) {

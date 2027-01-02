@@ -53,7 +53,7 @@ const AFTER: OrganizationRules = {
   content: {
     places: { input: { birth_date: 'hide' }, to_model: { birth_date: 'hide' } }, harm: { places: { input: { hate: { low: 'ask', high: 'refuse' } } }, away: 'go_on', says: { refused: { any: 'We cannot take this text in at all.' } }, tell: ['approver'] },
     own: [{ name: 'Projects', words: ['Bluebird', 'Heron', 'Stork'], pattern: 'P-[0-9]{4}', then: 'refuse' }], topics: [{ name: 'Prices', about: 'Prices and discounts.', then: 'note' }, { name: 'Plans', about: 'Plans that are not public.' }],
-    readable: ['Example Corp', 'Example GmbH'], shownToPeople: ['email'], notKept: ['card'], hiddenAs: { date: 'moved', link: 'person' }, outsideCheckFails: 'refuse', sources: { least: '0.95', below: 'try_again' }, whatWasDone: { below: 'try_again' }, everyQuestion: { below: 'say_so' },
+    readable: ['Example Corp', 'Example GmbH'], shownToPeople: ['email'], notKept: ['card'], hiddenAs: { date: 'moved', link: 'person' }, outsideCheckFails: 'refuse', sources: { least: '0.95', below: 'try_again' }, whatWasDone: { below: 'try_again' }, everyQuestion: { below: 'say_so' }, messagesToOne: { most: 5, over: 'refuse', except: ['example.com'] },
     onlyTopics: { topics: [{ name: 'Computers', about: 'Laptops and screens.' }, { name: 'Network', about: 'WLAN and VPN.', examples: ['VPN asks again'] }], sure: 'strict', several: 'refuse', then: 'refuse', away: 'wait', says: { any: 'I help with computers.' } },
     sense: { least: '0.9', then: 'say', says: { any: 'What did you mean?' } },
     severity: { then: { medium: 'ask', critical: 'refuse' }, asks: 'auditor', of: { iban: 'critical', speaks_to_model: 'critical', 'claims-human': 'critical' } },
@@ -187,6 +187,14 @@ describe('what is different', () => {
     expect(lines({}, iban('hide'))).toEqual([['Account numbers (IBAN), all texts', 'Each area decides', 'Hidden']])
     expect(lines({}, iban('refuse'))).toEqual([['Account numbers (IBAN), what comes in', 'Each area decides', 'Refused'], ['Account numbers (IBAN), documents and systems, what models read, and what goes out', 'Each area decides', 'Hidden']])
   })
+  test('messages to one person: how many, what follows with the next one, and who is left out', () => {
+    const [most, over, except] = ['How many messages of agents one person gets within 24 hours', 'When somebody has had that many messages of agents', 'Whose messages are not counted']
+    expect(lines({}, { content: { messagesToOne: {} } })).toEqual([[most, 'Each area decides', '3'], [over, 'Each area decides', 'A person decides about the next one']])
+    expect(lines({ content: { messagesToOne: { most: 5, except: ['acme.test'] } } }, { content: { messagesToOne: { most: 5, over: 'refuse', except: ['acme.test', '+49 30 1234567'] } } })).toEqual([
+      [over, 'A person decides about the next one', 'The next one does not go out'], [except, '', '1 added'],
+    ])
+    expect(lines({ content: { messagesToOne: { most: 1 } } }, {})).toEqual([[most, '1', 'Each area decides'], [over, 'A person decides about the next one', 'Each area decides']])
+  })
   test('what an answer says was done: what follows when nothing shows it', () => {
     const below = 'When an answer says that something was done, and nothing shows it'
     expect(lines({}, { content: { whatWasDone: {} } })).toEqual([[below, 'Each agent decides', 'A person decides']])
@@ -244,6 +252,7 @@ describe('what somebody changed, in one sentence', () => {
     expect(summary({}, { content: { sources: {} } })).toBe('sources of answers changed')
     expect(summary({}, { content: { whatWasDone: {} } })).toBe('what an answer says was done changed')
     expect(summary({}, { content: { everyQuestion: {} } })).toBe('what was asked changed')
+    expect([summary({}, { content: { messagesToOne: {} } }), summary({ content: { messagesToOne: {} } }, { content: { messagesToOne: { except: ['acme.test'] } } })]).toEqual(['messages to one person changed', 'messages to one person changed'])
     expect(summary({}, { content: { readable: ['Example Corp'] } }, 7)).toBe('what stays readable changed and more')
   })
 })

@@ -1,6 +1,6 @@
 /** Names and values as they stand in a sentence. */
 import type { ApprovalDecision, Json, Problem, ToolRef } from '@nexgile/agent-runtime/contracts'
-import { checkIn, saidNoIn } from '@nexgile/agent-spec/content'
+import { checkIn, messagesIn, saidNoIn } from '@nexgile/agent-spec/content'
 import { startOf } from '@nexgile/agent-spec/cut'
 import { channelName } from '../channels/kinds.ts'
 import { keyNamed, type TextKey, type Texts, type TextValues } from '../i18n/index.ts'
@@ -66,7 +66,7 @@ export function placeOf(key: string): StepPlace {
 }
 
 /** Who asks for a person when it is no rule and no action of the package. */
-const OWN_CHECKS = ['address-check', 'answered-check', 'calculation-check', 'company-check', 'content-check', 'documents-check', 'letter-check', 'reading-check', 'reads-alike-check', 'said-no', 'system-check', 'taken-back-check'] as const
+const OWN_CHECKS = ['address-check', 'answered-check', 'calculation-check', 'company-check', 'content-check', 'documents-check', 'letter-check', 'one-of-several-check', 'many-messages', 'reading-check', 'reads-alike-check', 'said-no', 'system-check', 'taken-back-check'] as const
 const isOwnCheck = (id: string): id is (typeof OWN_CHECKS)[number] => (OWN_CHECKS as readonly string[]).includes(id)
 
 export class Words {
@@ -170,7 +170,7 @@ export class Words {
   }
 
   /** The words of the program beside the reason. Those of our own list of people who have said no are there in each language. */
-  saidOf = ({ code, message }: Pick<Problem, 'code' | 'message'>): string => (code === 'said_no' ? saidNoIn(this.texts.language, message) : message)
+  saidOf = ({ code, message }: Pick<Problem, 'code' | 'message'>): string => (code === 'said_no' ? saidNoIn(this.texts.language, message) : code === 'many_messages' ? messagesIn(this.texts.language, message) : message)
 
   /** What the program said beside the reason, and its numbers. Of a check that has a name, its own words are enough. */
   problemFacts(problem: Problem | null): Fact[] {

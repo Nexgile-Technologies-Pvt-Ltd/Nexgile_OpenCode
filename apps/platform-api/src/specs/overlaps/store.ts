@@ -12,6 +12,7 @@ import { ruleKey, specRuleState, type RuleChangeAction } from '@nexgile/spec-mod
 import { currentPhase, isGatedFlow, type SpecWorkflowState } from '@nexgile/spec-model/flows'
 import type { FinishItemStatus } from '@nexgile/spec-model/spec-finish'
 import { compareRuleChanges, RULE_CHANGE_VERDICTS, worstVerdict, type RuleChangeVerdict } from '@nexgile/spec-model/spec-overlaps'
+import { readOnlyRow } from '../authz.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { ofToday } from '../past-work/today.ts'
 import { compareNames, nameOrder } from '../../text-search/name-order.ts'
@@ -32,7 +33,7 @@ export interface OpenSpec {
   workflow: SpecWorkflowState
 }
 
-/** The specs among `ids` that are open: not deleted, finished or canceled, in a project that is not archived. */
+/** The specs among `ids` that are open: not deleted, finished or canceled, in a project that is not archived and can be changed (RPL-9): nobody builds them where the system was switched off. */
 export async function openSpecs(tx: OrgTx, ids: readonly string[]): Promise<Map<string, OpenSpec>> {
   if (ids.length === 0) return new Map()
   const rows = await tx.named('specs.overlaps.specs')<OpenSpec & { finishCount: number; statuses: FinishItemStatus[] }>`
@@ -40,7 +41,7 @@ export async function openSpecs(tx: OrgTx, ids: readonly string[]): Promise<Map<
            s.workflow, s.finish_count as "finishCount",
            coalesce((select array_agg(distinct i.status) from work_items i where i.org_id = s.org_id and i.spec_id = s.id and ${ofToday(tx, 'i')}), '{}') as statuses
     from specs s
-    join spec_projects p on p.org_id = s.org_id and p.id = s.project_id and p.archived_at is null
+    join spec_projects p on p.org_id = s.org_id and p.id = s.project_id and p.archived_at is null and not ${readOnlyRow(tx)}
     left join users u on u.id = s.created_by
     where s.org_id = ${tx.orgId} and s.id = any(${uuidArray([...new Set(ids)])}::uuid[]) and s.deleted_at is null`
   const open = rows.filter((r) => {

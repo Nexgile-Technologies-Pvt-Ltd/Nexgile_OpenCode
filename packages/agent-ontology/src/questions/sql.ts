@@ -73,6 +73,10 @@ export interface QuestionSql {
   times?(left: string, right: string): string
   /** Divided by nothing or by zero it is no value. */
   divided(left: string, right: string): string
+  /** What 1 divided by this is, where `divided` is dear or has room for six digits only: an exchange rate that is written the other way round. 15 digits are more than a rate has. */
+  reciprocal?(number: string): string
+  /** An exchange rate with 15 digits behind the point, where a database takes digits away from a number that it finds in several forms, or from one that is divided by it. */
+  rate?(number: string): string
   /** Whether a column says yes. */
   yes(name: string, sort: ColumnSort): string
   timeSort(sort: ColumnSort): TimeSort
@@ -247,8 +251,9 @@ const mysql: QuestionSql = {
   // one or two digits beside a YEAR are a year of our time for the database, and a year for which the type has no room is none
   beside: (name, sort, number) => ((/^year/i.test(sort.type) && number !== null && !(fixedIn(number) > 1900 && fixedIn(number) < 2156 && /^\d+$/.test(number))) || (/^float/i.test(sort.type) && !isHeldExactly(number)) ? mysql.number(name, sort) : null),
   count: (what) => `count(${what})`,
-  // it has only four digits more than the first number
-  divided: (left, right) => `cast(${left} as decimal(65, 20)) / nullif(${right}, 0)`,
+  // it has only four digits more than the first number, and MariaDB takes the digits of the next factor away for the ones of a long quotient: times 1.19 is then times 1
+  divided: (left, right) => `cast(cast(${left} as decimal(65, 20)) / nullif(${right}, 0) as decimal(65, 20))`,
+  rate: (number) => `cast(${number} as decimal(28, 15))`,
   yes: (name) => `${name} <> 0`,
   timeSort: ({ kind, type }) => (kind === 'date' ? 'day' : /^timestamp/i.test(type) ? 'instant' : 'local'),
   writtenDay: mysqlDay,
@@ -298,6 +303,8 @@ const sqlserver: QuestionSql = {
   beside: (name, sort, number) => (/^real/i.test(sort.type) && !isHeldExactly(number) ? sqlserver.number(name, sort) : null),
   count: (what) => `count_big(${what})`,
   divided: (left, right) => `cast(${left} as decimal(38, 12)) / nullif(${right}, 0)`,
+  reciprocal: (number) => `cast(cast(1 as float) / ${number} as decimal(28, 15))`,
+  rate: (number) => `cast(${number} as decimal(28, 15))`,
   yes: (name) => `${name} = 1`,
   timeSort: ({ kind, type }) => (kind === 'date' ? 'day' : /^datetimeoffset/i.test(type) ? 'instant' : 'local'),
   writtenDay: (name, sort, written) => sqlserverDay(sqlserver.text)(name, sort, written),
@@ -338,6 +345,7 @@ const oracle: QuestionSql = {
   number: (name, { type }) => (/^BINARY_FLOAT/i.test(type) ? `round(cast(${name} as number), case when abs(${name}) >= 100000 or ${name} = 0 then 1 else 6 - floor(log(10, abs(cast(${name} as number)))) end)` : /^(?:BINARY_|FLOAT)/i.test(type) ? `cast(${name} as number)` : /^BOOLEAN/i.test(type) ? `to_number(${name})` : name),
   count: (what) => `count(${what})`,
   divided: (left, right) => `${left} / nullif(${right}, 0)`,
+  rate: (number) => `cast(${number} as number(28, 15))`,
   yes: (name, { type }) => (/^BOOLEAN/i.test(type) ? name : `${name} <> 0`),
   // `DATE` has a time there
   timeSort: ({ type }) => (/ZONE/i.test(type) ? 'instant' : 'local'),
@@ -374,6 +382,7 @@ const snowflake: QuestionSql = {
   number: (name, { kind, type }) => (/^float/i.test(type) ? `cast(${name} as number(38, 10))` : kind === 'boolean' ? `cast(${name} as number(1, 0))` : name),
   count: (what) => `count(${what})`,
   divided: (left, right) => `cast(${left} as number(38, 12)) / nullif(${right}, 0)`,
+  rate: (number) => `cast(${number} as decimal(28, 15))`,
   yes: (name, { kind }) => (kind === 'boolean' ? name : `${name} <> 0`),
   timeSort: ({ kind, type }) => (kind === 'date' ? 'day' : /^timestamp_l?tz/i.test(type) ? 'instant' : 'local'),
   writtenDay: snowflakeDay,
@@ -408,6 +417,8 @@ const databricks: QuestionSql = {
   number: (name, { kind, type }) => (/^float/i.test(type) ? `cast(cast(${name} as string) as decimal(38, 10))` : /^double/i.test(type) ? `cast(${name} as decimal(38, 10))` : kind === 'boolean' || /int$/i.test(type) ? `cast(${name} as decimal(20, 0))` : name),
   count: (what) => `count(${what})`,
   divided: (left, right) => `cast(${left} as decimal(38, 12)) / nullif(${right}, 0)`,
+  reciprocal: (number) => `cast(cast(1 as double) / ${number} as decimal(28, 15))`,
+  rate: (number) => `cast(${number} as decimal(28, 15))`,
   yes: (name, { kind }) => (kind === 'boolean' ? name : `${name} <> 0`),
   timeSort: ({ kind, type }) => (kind === 'date' ? 'day' : /^timestamp(?!_ntz)/i.test(type) ? 'instant' : 'local'),
   writtenDay: (name, sort, written) => databricksDay(databricks.text)(name, sort, written),
@@ -479,6 +490,8 @@ const redshift: QuestionSql = {
   number: (name, { kind, type }) => (/^(?:real|double)/i.test(type) ? `cast(${name} as decimal(38, 10))` : kind === 'boolean' ? `case when ${name} then 1 when not ${name} then 0 end` : /int/i.test(type) ? `cast(${name} as decimal(19, 0))` : name),
   count: (what) => `count(${what})`,
   divided: (left, right) => `cast(${left} as decimal(38, 12)) / nullif(${right}, 0)`,
+  reciprocal: (number) => `cast(cast(1 as float) / ${number} as decimal(28, 15))`,
+  rate: (number) => `cast(${number} as decimal(28, 15))`,
   yes: (name, { kind }) => (kind === 'boolean' ? name : `${name} <> 0`),
   timeSort: ({ kind, type }) => (kind === 'date' ? 'day' : /with time zone|^timestamptz/i.test(type) ? 'instant' : 'local'),
   writtenDay: (name, sort, written) => redshiftDay(redshift.text)(name, sort, written),

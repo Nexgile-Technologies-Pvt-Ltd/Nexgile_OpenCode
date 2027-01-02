@@ -6,6 +6,7 @@
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { pressIn, toastsHere } from '../support/toasts.ts'
 import { deleteWorkspaces, shareModel } from '../support/workspace.ts'
 import { pressStep } from './support/document-actions.ts'
 import { openPanel } from './support/side-panel.ts'
@@ -16,7 +17,7 @@ const DOCUMENT = '# Requirements Document\n\n## Introduction\n\nBuyers keep thei
 const TASKS = '# Implementation Plan\n\n- [ ] 1. Save the basket with the customer\n  - _Requirements: 1.1_\n'
 
 const toKnowledge = (page: Page) => page.getByRole('link', { name: en('specs.project.tabs.knowledge') }).first().click()
-const said = (page: Page) => page.locator('[data-sonner-toast]')
+const said = (page: Page) => toastsHere(page)
 
 const byTheBrowser = (page: Page) => async () => void (await page.goForward())
 
@@ -60,7 +61,7 @@ test('an answer to a suggestion, a reply and an approval that fail after the per
   await expect(said(page)).toContainText(en('specs.suggestions.errors.notApplied'))
   await expectNoSeriousViolations(page, { include: '[data-sonner-toast]' })
   // from here too
-  await said(page).getByRole('button', { name: en('specs.views.tryAgain') }).click()
+  await pressIn(said(page), en('specs.views.tryAgain'))
   await untilStored(team, documentId, (markdown) => markdown.includes('seven days'), 'the change that was accepted from another page')
 
   await client.call('specs.comments.createThread', { params: { orgId: team.orgId, documentId }, body: { anchor: { type: 'document' }, body: 'Who decides this?' } })
@@ -72,7 +73,7 @@ test('an answer to a suggestion, a reply and an approval that fail after the per
   await expect(said(page)).toContainText(lost)
   await expect(said(page)).toContainText(en('specs.comments.errors.notSent'))
   // as it says, the words are kept
-  await said(page).getByRole('button', { name: en('specs.workItems.sheet.backTo', { key: `${target.spec.title}: Requirements` }) }).click()
+  await pressIn(said(page), en('specs.workItems.sheet.backTo', { key: `${target.spec.title}: Requirements` }))
   await openPanel(page, 'comments')
   await page.locator('[data-comment-thread-item] button').first().click()
   await expect(page.locator('[data-comment-input]').last()).toHaveValue('Olivia does, on Monday.')
@@ -91,7 +92,7 @@ test('an answer to a suggestion, a reply and an approval that fail after the per
   await words.locator('[data-kept-close]').click()
   await expect(said(page)).toContainText(en('specs.workItems.sheet.notSent', { action: en('specs.approvals.approve.title', { file: 'Requirements' }) }))
   await expect(said(page)).toContainText(en('specs.project.errors.unavailable'))
-  await said(page).getByRole('button', { name: en('specs.workItems.sheet.backTo', { key: 'Requirements' }) }).click()
+  await pressIn(said(page), en('specs.workItems.sheet.backTo', { key: 'Requirements' }))
   await expect(page).toHaveURL(/\/requirements/)
   await expect(said(page)).toHaveCount(0)
 
@@ -109,7 +110,7 @@ test('an answer to a suggestion, a reply and an approval that fail after the per
   await expect(words).toContainText('The law asks for ten days from March on.')
   // one that got through says nothing, and leaves no words behind
   await words.locator('[data-kept-close]').click()
-  await said(page).getByRole('button', { name: en('specs.workItems.sheet.backTo', { key: 'Requirements' }) }).click()
+  await pressIn(said(page), en('specs.workItems.sheet.backTo', { key: 'Requirements' }))
   await pressStep(page, 'requirements', 'reopen')
   await page.locator('[data-reopen-reason]').fill('The law asks for ten days from March on.')
   await page.locator('[data-reopen-confirm]').click()
@@ -134,7 +135,7 @@ test('a build that does not start after the person went on is said on the next p
   await expect(go).toHaveText(en('specs.plan.build.go.cloud'))
   await leaveMeanwhile(page, /\/orgs\/[^/]+\/workspaces$/, () => go.click())
   await expect(said(page)).toContainText(en('specs.workItems.sheet.notSent', { action: en('specs.plan.build.go.cloud') }))
-  await said(page).getByRole('button', { name: en('specs.workItems.sheet.backTo', { key: target.spec.title }) }).click()
+  await pressIn(said(page), en('specs.workItems.sheet.backTo', { key: target.spec.title }))
   await expect(go).toBeVisible()
   await expect(said(page)).toHaveCount(0)
 

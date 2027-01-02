@@ -399,6 +399,11 @@ describe('a thread started for another thread', () => {
     ])
     expect(get(project.slug, th.id).personSaid).toEqual([{ text: words, at: expect.any(String), passedOn: true }])
 
+    // What its chat is told again when it is shortened: the lines as they are then, whoever changed them
+    expect(getThreadReviewRequest(sessionId)!.doneWhen!()).toEqual([])
+    updateThreads(root, project.slug, threads => { threads.find(t => t.id === th.id)!.doneWhen = ['The notes are in the Library.'] })
+    expect(getThreadReviewRequest(sessionId)!.doneWhen!()).toEqual(['The notes are in the Library.'])
+
     // They were not written in the thread's pane, and the coordinator is not told so
     const wake = buildCoordinatorWake({ project: { name: 'Shop', folder: repo, startPolicy: 'start', maxAtOnce: 3 }, instructions: '', memory: '', threads: [get(project.slug, th.id)], chat: [], events: [] } as never)
     expect(wake).not.toContain('the person last wrote to it in its pane')

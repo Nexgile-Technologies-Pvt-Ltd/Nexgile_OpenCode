@@ -83,6 +83,8 @@ export interface InterpreterBase {
   caseFiles: StoredCaseFiles
   /** The same files with their bytes, for a knowledge base. */
   filesToSend: NonNullable<InterpreterServices['filesToSend']>
+  /** Knows what somebody asks about their own data in what an agent works on. */
+  ownData: NonNullable<InterpreterServices['ownData']>
   /** What steps put into knowledge bases. */
   bases: NonNullable<InterpreterServices['bases']>
   /** Finds what agents remember by its meaning, and hears of new entries. */

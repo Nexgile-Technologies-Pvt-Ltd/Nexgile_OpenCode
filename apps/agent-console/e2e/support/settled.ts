@@ -8,3 +8,6 @@ export async function settled(page: Page): Promise<void> {
   await expect(page.getByRole('main').getByRole('button').first()).toBeVisible()
   await page.waitForTimeout(800)
 }
+
+/** A second after a change the page asks once more for all that it shows. After this it has, so what somebody else does now it does not know yet. */
+export const askedOnceMore = (page: Page): Promise<void> => page.waitForTimeout(1_500)

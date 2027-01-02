@@ -1,7 +1,7 @@
 /**
  * The texts that a start does not load. A start needs less than 200 KB (`scripts/size-budget.ts`), and the texts are a third of that, so those that only some
  * pages show come with these pages: each beginning of the keys here is a file of its own in each language, and a page names the ones that it shows. The files of the
- * languages stay whole: `scripts/late-texts.ts` cuts them when the Console is built, and says in the texts of a start where the others are. `__tests__/late.test.ts` follows the imports and says which page names too
+ * languages stay whole: `scripts/late-texts.ts` cuts them when the Console is built, and says in the texts of a start how the others are called. `__tests__/late.test.ts` follows the imports and says which page names too
  * few or too many, or which beginning can stand here too.
  */
 // each on a line of its own, so that two people can add one at the same time, and in order: of `bases` and `bases.test` the later one is asked first

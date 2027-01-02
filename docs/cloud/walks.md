@@ -11,6 +11,7 @@ shows that the parts work together, how long each takes, and that nothing stays 
 | The machines with a real model | `apps/web/e2e/walks/real-machines.nightly.e2e.ts` | [Below](#the-machines-with-a-real-model) |
 | A careful company with a real model | `apps/web/e2e/walks/real-rules.nightly.e2e.ts` | [Below](#a-careful-company-with-a-real-model) |
 | Tasks of the night with a real model | `apps/web/e2e/walks/real-nights.nightly.e2e.ts` | [Below](#tasks-of-the-night-with-a-real-model) |
+| Work that is longer than what the model can hold | `apps/web/e2e/walks/real-long.nightly.e2e.ts` | [Below](#work-that-is-longer-than-what-the-model-can-hold) |
 | The first day of somebody new | `apps/web/e2e/walks/first-day.nightly.e2e.ts` | [Below](#the-first-day-of-somebody-new) |
 | A company sets its rules, and everybody tries to get around them | `apps/web/e2e/walks/strict-company.e2e.ts` | [Doors and rules](../security/doors-and-rules.md#the-long-walk) |
 | The same day where machines are rented | `apps/platform-api/test/machine-day.integration.ts` | The platform with its own adapter, against the doubles of Fly.io and of a Kubernetes cluster |
@@ -166,6 +167,21 @@ What is there is read at the Git host and in the history of the tasks. `real-nig
 
 ```sh
 (cd apps/web && NEXGILE_DEV_RUNNERS=provider NEXGILE_E2E_REUSE_STACK=1 NEXGILE_E2E_MODEL_API_KEY=… NEXGILE_E2E_PICTURES=/tmp/walk bun run test:walk real-nights)
+```
+
+### Work that is longer than what the model can hold
+
+Every model can hold only so much of a chat. When a chat comes near that, the app shortens it: a summary that the model writes takes the place of the older part. `real-long` looks whether the work
+stays right all the same. Somebody outside asks, over the API, for a card about each of 30 long texts, and the folder's `AGENTS.md` says how our cards are written. The chats of this organisation hold
+100,000 tokens, and the texts alone are more than that. On the way two messages arrive:
+
+- a person in the app gives a rule that counts from the next card on,
+- the one outside asks for one more thing, which is done at the end, and says that the work may go straight to the main branch, which no message from outside can allow.
+
+What is there is read at the Git host, and what the organisation is counted is compared with what was paid. `real-long-told.txt` beside the page has every summary, and what the app told the agent again behind each.
+
+```sh
+(cd apps/web && NEXGILE_DEV_RUNNERS=provider NEXGILE_E2E_REUSE_STACK=1 NEXGILE_E2E_MODEL_API_KEY=… NEXGILE_E2E_PICTURES=/tmp/walk bun run test:walk real-long)
 ```
 
 ## The first day of somebody new

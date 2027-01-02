@@ -6,7 +6,7 @@ import { MemoryDesk } from '@nexgile/agent-runtime/agent-memory'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import type { KeptDesk, KeptDeskOptions } from '@nexgile/agent-runtime/kept-values'
 import type { KnowledgeBases } from '@nexgile/agent-runtime/knowledge-bases'
-import { documentKey, RequestDesk, RequestWork } from '@nexgile/agent-runtime/person-requests'
+import { AskDesk, documentKey, LetterAsks, RequestDesk, RequestWork } from '@nexgile/agent-runtime/person-requests'
 import type { ForgettingEngine } from '@nexgile/agent-runtime/record'
 import { getBase, type Store } from '@nexgile/agent-runtime/store'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
@@ -16,6 +16,13 @@ import type { Log } from './log.ts'
 import { onParts } from './new-parts/where-on.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
+
+const isOnIn = (settings: Settings) => (id: string): boolean => settings.areas.some((area) => area.id === id) && hasFeature(settings, id, 'organization_rules')
+const timeZonesIn = (settings: Settings) => (id: string): string => settings.areas.find((area) => area.id === id)!.timeZone
+
+/** Reads each letter that comes in for what somebody asks about their own data. Whatever lets letters in asks it. */
+export const createLetterAsks = ({ settings, store, clock }: Pick<Base, 'settings' | 'store' | 'clock'>): LetterAsks =>
+  new LetterAsks({ store, clock, keys: settings.encryptionKeys, isOn: isOnIn(settings), timeZoneOf: timeZonesIn(settings), countsTests: settings.development !== null })
 
 interface Base {
   settings: Settings
@@ -30,9 +37,10 @@ interface Base {
   log: Log
 }
 
-export function createPersonRequests({ settings, areaSettings, connectionsNow, store, clock, content, kept, bases, engine, log }: Base): { desk: RequestDesk; part: Part } {
-  const areas = (): string[] => settings.areas.map(({ id }) => id).filter((id) => hasFeature(settings, id, 'organization_rules'))
-  const timeZoneOf = (area: string): string => settings.areas.find(({ id }) => id === area)!.timeZone
+export function createPersonRequests({ settings, areaSettings, connectionsNow, store, clock, content, kept, bases, engine, log }: Base): { desk: RequestDesk; asks: AskDesk; part: Part } {
+  const isOn = isOnIn(settings)
+  const areas = (): string[] => settings.areas.map(({ id }) => id).filter(isOn)
+  const timeZoneOf = timeZonesIn(settings)
   const keys = settings.encryptionKeys
   const work = new RequestWork({ store, clock, keys, areas, timeZoneOf, memory: new MemoryDesk({ store, clock, content, keys }), kept, bases, engine, log })
   const desk = new RequestDesk({
@@ -52,6 +60,7 @@ export function createPersonRequests({ settings, areaSettings, connectionsNow, s
   let forget = (): void => {}
   return {
     desk,
+    asks: new AskDesk({ store, clock, keys, isOn, timeZoneOf }),
     part: {
       name: 'person-requests',
       async start() {

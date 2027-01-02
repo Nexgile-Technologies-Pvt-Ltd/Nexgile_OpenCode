@@ -31,6 +31,7 @@ import { openForQuestion } from '../agent/setup-wanted'
 import { compareNames } from '../by-name'
 import { loadStandard, standardOf } from '../checks/id-style'
 import { useChoices } from '../components/choices'
+import { useWhoCan } from '../components/only-read'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
@@ -72,6 +73,7 @@ export function canEditTerms(scope: TermsScope, org: MemberStanding, project: Pi
 
 export function TermsSettings({ org, project, client, onNotAllowed }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; onNotAllowed(): void }) {
   const { t } = useTranslation()
+  const who = useWhoCan()
   const id = useId()
   const orgId = org.orgId
   const projectId = project.id
@@ -325,7 +327,7 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
       ) : (
         <>
           {!enabled && <Notice tone="info">{t('specs.terms.off')}</Notice>}
-          {enabled && !editable && <Notice tone="info">{t(scope === 'project' ? 'specs.terms.readOnly' : 'specs.terms.readOnlyOrganisation')}</Notice>}
+          {enabled && !editable && <Notice tone="info">{who(scope === 'project' ? 'specs.terms.readOnly' : 'specs.terms.readOnlyOrganisation')}</Notice>}
 
           <div className="flex min-w-0 flex-wrap items-end gap-3">
             <div className="flex min-w-0 flex-1 basis-56 flex-col gap-1">

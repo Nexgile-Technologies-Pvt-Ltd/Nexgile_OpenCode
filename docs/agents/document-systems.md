@@ -235,7 +235,7 @@ Below the table on the tab **Sources** stands a card for each place, and on the 
 | **Every 5 minutes** | The system sends none |
 | **Only when it is read** | The switch is off, or the source is read only when somebody asks for it |
 
-**What came in** lists every reading that brought something after the first one: the document, how many others with it, how many documents have other readers now, and the time from the change there until the answers had it. A title stands there only for whoever may open the document.
+**What came in** lists every reading that brought something after the first one: the document, how many others with it, how many documents have other readers now, and the time from the change there until the answers had it. A title stands there only for whoever may open the document. **What is different in version 4** leads to the documents that this reading changed, each beside the text before: also when a later reading found nothing new, which is what the report of the last reading says then.
 
 When notices end over there, or when a reading by the schedule finds something of which no notice came, the page says so within an hour, and the source is asked every five minutes until they are there again.
 

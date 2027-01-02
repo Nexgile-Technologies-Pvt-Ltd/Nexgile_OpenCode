@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { averageOfOther, firstOfAll, oneForEach } from '../one-for-each.ts'
+import { averageOfOther, endOfPlace, firstOfAll, linesOf, oneForEach } from '../one-for-each.ts'
 
 test('columns that are one number for one value each, by their names', () => {
   for (const [query, ...names] of [
@@ -58,5 +58,24 @@ describe('an average for each of something else', () => {
     for (const [query, used] of [
       ['SELECT turnover / buyers FROM order', ['turnover', 'buyers']], ['SELECT turnover FROM order', ['turnover']], ['SELECT avg(average_order) FROM (SELECT customer, average_order FROM order GROUP BY customer)', ['average_order']], ['SELECT average_order * orders / 5 FROM order', ['average_order']], ['SELECT count(*) FROM order', []],
     ] as const) expect([query, of(ASKED, query, [...used])]).toEqual([query, null])
+  })
+})
+
+describe('"Which three products got the most claims?", and two share the third place', () => {
+  test('where the place ends that the last line shares', () => {
+    expect(endOfPlace(3, ['12', '5', '4', '4', '3', '3'])).toBe(4)
+    expect(endOfPlace(1, ['4', '4', '4', '3'])).toBe(3)
+    // the larger LIMIT shows that nobody shares it after all
+    expect(endOfPlace(3, ['12', '5', '4', '3'])).toBe(3)
+  })
+  test('when more share it than anybody names, only those that were asked for', () => {
+    expect(endOfPlace(3, ['9', '8', ...Array(12).fill('1'), '0'])).toBe(3)
+    expect(endOfPlace(3, ['9', '8', ...Array(18).fill('1')])).toBe(3)
+  })
+  test('nothing where no line stands behind the place, or its last line has no number', () => {
+    for (const values of [['12', '5', '4', '4'], ['12', '5', '4'], ['12'], [], ['12', '5', null, '3']]) expect(endOfPlace(3, values)).toBeNull()
+  })
+  test('how many lines a query is to give', () => {
+    expect(['SELECT a FROM b LIMIT 3', 'select a from b limit 20;', 'SELECT a FROM (SELECT a FROM b LIMIT 3) t', 'SELECT a FROM b'].map(linesOf)).toEqual([3, 20, null, null])
   })
 })

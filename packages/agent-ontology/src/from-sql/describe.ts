@@ -6,6 +6,7 @@
  */
 
 import type { WrittenDay } from '@nexgile/agent-spec/schema'
+import type { FoundRate, RateAnswer, RateQuestion } from './rates.ts'
 import type { DayAnswer, DayQuestion } from './written-days.ts'
 
 /** Those that are asked in SQL. Only they answer a query that a person wrote, or a question in plain language. */
@@ -80,6 +81,8 @@ export interface ColumnDescription {
    * stands.
    */
   written?: { as: WrittenDay; filled: number; odd: number }
+  /** It is the exchange rate of its row, and its rows say which way round it is (rates.ts). Null: it looks like one, and only a person can say it. */
+  rate?: FoundRate | null
   /** Its values say who somebody is, or it points at a column that does, whatever its name is. */
   aboutPerson?: boolean
   /**
@@ -243,6 +246,8 @@ export interface DatabaseReader {
   examples(table: TableName, column: string, limit: number): Promise<string[] | null>
   /** In which of these columns days stand, out of a part of the rows. Numbers only. Not there: the system has a type for a day, and everybody uses it. */
   writtenDays?(table: TableDescription, asked: readonly DayQuestion[]): Promise<DayAnswer[] | null>
+  /** What the rows say about an exchange rate that stands in each of them: counts and averages, each of one currency. */
+  exchangeRates?(table: TableDescription, asked: RateQuestion): Promise<RateAnswer | null>
 }
 
 export class ConnectionLost extends Error {

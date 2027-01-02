@@ -64,6 +64,47 @@ export interface PartsBefore {
   since: Time | null
 }
 
+/** Where an action goes, and for whom (`approval.as_before` of the package). */
+export interface PlaceUse {
+  /** Whose place it is: the name of the list, and the values that say for whom it is. Only a digest of it is kept. */
+  belongs: readonly string[]
+  /** Where it goes, such as the number of a bank account. Only a digest of it is kept. */
+  place: readonly string[]
+  /** It is known there when something arrived in this time. */
+  withinMs: number
+  /** A person is asked about the first one too. */
+  asksFirst: boolean
+}
+/** What went to other places before, for the same one. */
+export interface PlacesBefore {
+  count: number
+  since: Time
+  last: Time
+  /** The last one of them: its input says where it went. */
+  lastAttempt: string
+}
+
+/** Somebody who gets what an action sends, counted with what went out to them before (`content.messagesToOne`, docs/agents/messages-to-one.md). Only digests: nobody is named. */
+export interface MessageTo {
+  /** What is written down: one digest for each spelling of the address, with the current key. */
+  kept: readonly string[]
+  /** What is looked for: those of the older keys too. */
+  known: readonly string[]
+  /** The run that began with what they have written. Its first answer to them is not counted. */
+  answers: string | null
+}
+export interface MessagesUse {
+  to: readonly MessageTo[]
+  /** So many go out to one of them within the time. Null: this one goes out in any case, and is counted for the next. */
+  most: number | null
+  withinMs: number
+}
+/** What the one of them has got who has got the most: how many, and how many of them from which package. */
+export interface MessagesSent {
+  count: number
+  from: Array<{ package: string; count: number }>
+}
+
 export interface Claim {
   scope: RunScope
   requestKey: string
@@ -81,6 +122,10 @@ export interface Claim {
    * `key`: what stands in the package, without what the gateway has added to do something once more. `agreed`: the attempt that a person has seen, and said yes all the same.
    */
   readsAlike?: { key: string[]; agreed: string | null }
+  /** What the package wants to have as before. `isAgreed`: a person has said yes to this one, so it may go there, and after that the place is known. */
+  place?: PlaceUse & { isAgreed?: boolean }
+  /** To whom it goes, where a rule counts that over all agents. */
+  messages?: MessagesUse
 }
 
 export type ClaimResult =
@@ -96,6 +141,10 @@ export type ClaimResult =
   | { kind: 'over_limit'; counter: string; left: Decimal }
   /** Nothing was claimed: together with what went out before it is too much without a yes of a person. */
   | { kind: 'adds_up'; before: PartsBefore }
+  /** Nothing was claimed: it goes somewhere else than before, or it is the first one, and a person has to say yes. */
+  | { kind: 'elsewhere'; found: { kind: 'another'; before: PlacesBefore } | { kind: 'first'; before: null } }
+  /** Nothing was claimed: somebody who gets it has had as many messages as the rule lets go out. */
+  | { kind: 'many_messages'; before: MessagesSent }
   /** Nothing was claimed: an amount is not one, or has another currency than its counter. */
   | { kind: 'refused'; code: 'bad_amount' | 'other_currency'; message: string }
 

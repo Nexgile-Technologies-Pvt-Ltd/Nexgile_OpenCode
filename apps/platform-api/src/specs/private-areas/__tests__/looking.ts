@@ -35,10 +35,19 @@ export interface Question {
 /** The organisation's record of who did what, by ids alone (docs/specs/private-area.md#what-the-numbers-say). */
 const IS_THE_RECORD: ReadonlySet<string> = new Set<RouteId>(['audit.list', 'audit.follow', 'audit.export', 'audit.overview', 'audit.overview.file', 'audit.look', 'audit.seal'])
 
-/** The space in use is a sum over the whole organisation, which counts what is private too, and says nothing else of it (the same page). */
+/**
+ * The space in use is a sum over the whole organisation, which counts what is private too, and says nothing else of it (the same page). What the record is about,
+ * by name, says when something happened to each last: this very look is such a thing.
+ */
 const withoutTheSum: Partial<Record<RouteId, (text: string) => string>> = {
   'storage.usage': (text) => text.replace(/"(bytes|objects)":\d+/g, '"$1":0'),
   'usage.summary': (text) => text.replace(/("meter":"storage\.bytes","unit":"bytes","used":)\d+/, (_, used: string) => `${used}0`),
+  'audit.things': (text) => {
+    // who may not read the record is refused, which is the same each time
+    if (!text.startsWith('{"items":')) return text
+    const { items } = JSON.parse(text) as { items: Array<{ id: string; lastAt: string }> }
+    return JSON.stringify(items.map((item) => ({ ...item, lastAt: '' })).sort((a, b) => (a.id < b.id ? -1 : 1)))
+  },
 }
 
 /** A download leaves a line in the project's activity, which would then be what changed. private-area-routes.integration.ts asks for them. */
@@ -85,6 +94,7 @@ export function lookingAt(world: () => PrivateWorld, open: Open) {
       'specs.testCaseRules.find': [{ q: SECRET }, { q: SHARED_WORD }],
       'specs.testCases.criteria': [{ specId: open.spec.id }],
       'usage.daily': [{ meter: 'specs.agent_chat_turns' }, { meter: 'members' }],
+      'audit.things': [{ q: SECRET }, { q: 'offer' }, { q: 'Talk' }],
       'specs.knowledge.quotes': [{ q: 'The parcels arrive on Monday.' }],
     }
     return (Object.entries(ROUTES) as Array<[RouteId, AnyRouteDef]>).flatMap(([id, route]) => {

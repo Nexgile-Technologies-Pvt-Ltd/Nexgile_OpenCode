@@ -1,6 +1,7 @@
 /**
  * A red notice (`notifications/notices.css`): each button in it shows that the keyboard stands on it, in light and in dark. On the red, the colour that the line of
- * the focus has on a page cannot be seen. And a notice that waits behind three others is passed over by the keyboard.
+ * the focus has on a page cannot be seen. A button with a long name leaves the words room to be read. And a notice that waits behind three others is passed
+ * over by the keyboard.
  *
  * Needs Chromium (`npx playwright install chromium`); without it the test is skipped with that reason.
  */
@@ -56,6 +57,38 @@ describe.skipIf(typeof browser === 'string')('a red notice', () => {
       const ground = await page.locator('[data-sonner-toast]').evaluate((one) => getComputedStyle(one).backgroundColor)
       expect(ground, 'the rules of the web app are there').toBe('rgba(225, 8, 34, 0.92)')
       expect(await palePartsOf(page, { stops: 4 })).toEqual([])
+    } finally {
+      await page.close()
+    }
+  }, 60_000)
+})
+
+/** The same words and button in a notice of this width. */
+const withButton = (button: string, width: number, type: string) => notice('light')
+  .replace('--width: 356px', `--width: ${width}px; width: ${width}px`)
+  .replace('data-type="error"', type)
+  .replace('Not done: Delete test case', 'The last change in Dark mode toggle: Requirements was not saved.')
+  .replace('The server did not answer.', 'This did not go through. Your text is kept, so you can try again.')
+  .replace('>Open</button>', `>${button}</button>`)
+const LONG = `Open ${'A basket is kept for thirty days on every phone and computer '.repeat(3).trim()}: Requirements`
+
+describe.skipIf(typeof browser === 'string')('the words of a notice', () => {
+  test.each(['Try again', 'Open Dark mode toggle: Requirements', LONG])('have room to be read beside or above "%s"', async (button) => {
+    const page = await (browser as Browser).newPage()
+    try {
+      for (const width of [356, 288]) for (const type of ['data-type="error"', 'data-type="default"']) {
+        await page.setContent(withButton(button, width, type))
+        const at = await page.evaluate(() => {
+          const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect().toJSON() as DOMRect
+          return { all: box('[data-sonner-toast]'), words: box('[data-content]'), button: box('[data-action]') }
+        })
+        expect(at.words.width, `${type} ${width}`).toBeGreaterThanOrEqual(160)
+        expect(at.all.height, `${type} ${width}`).toBeLessThan(260)
+        expect(at.button.left).toBeGreaterThanOrEqual(at.all.left)
+        expect(at.button.right).toBeLessThanOrEqual(at.all.right)
+        // on a computer a short one stays beside them
+        if (width === 356) expect(at.button.top >= at.words.bottom, type).toBe(button !== 'Try again')
+      }
     } finally {
       await page.close()
     }

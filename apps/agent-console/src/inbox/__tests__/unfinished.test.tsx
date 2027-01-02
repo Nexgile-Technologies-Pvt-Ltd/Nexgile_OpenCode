@@ -15,8 +15,8 @@ import { standsOut } from '../read-first.ts'
 import type { Approval } from '../words.ts'
 
 const AT = '2027-01-05T10:00:00.000Z'
-const view = { farAbove: [], cameAgain: null, amount: null, inputFields: { titles: { text: 'The letter' }, forms: {} }, mailSender: null, readsAlike: null, twoWays: [], unfinished: [], unread: [], answered: [], isAnswer: false, state: 'open', agent: 'writer' } as unknown as Parameters<typeof FarAbove>[0]['view']
-const open = (...unfinished: Approval['unfinished']) => ({ ...view, unfinished })
+const view = { farAbove: [], cameAgain: null, amount: null, inputFields: { titles: { text: 'The letter' }, forms: {} }, mailSender: null, readsAlike: null, twoWays: [], unfinished: [], unread: [], oneOf: [], answered: [], isAnswer: false, state: 'open', agent: 'writer' } as unknown as Parameters<typeof FarAbove>[0]['view']
+const open = (...unfinished: Array<Omit<Approval['unfinished'][number], 'read' | 'is'> & { read?: string; is?: string | null }>) => ({ ...view, unfinished: unfinished.map((one) => ({ read: null, is: null, ...one })) })
 
 function read(language: Language, of: typeof view): string {
   const memory = createMemory()
@@ -30,7 +30,7 @@ function read(language: Language, of: typeof view): string {
 }
 
 test('each open place stands there with its words, and what the person can do', () => {
-  const of = open({ kind: 'gap', path: ['text'], written: '[Customer Name]', is: null }, { kind: 'attachment', path: ['lines', '0', 'note'], written: 'the label is attached.', is: null }, { kind: 'to_us', path: ['text'], written: 'Here is the letter:', is: null })
+  const of = open({ kind: 'gap', path: ['text'], written: '[Customer Name]' }, { kind: 'attachment', path: ['lines', '0', 'note'], written: 'the label is attached.' }, { kind: 'to_us', path: ['text'], written: 'Here is the letter:' })
   expect(read('en', of)).toBe('The text is not finished The letter: “[Customer Name]” is a gap that nobody has filled in. lines › 1 › note speaks of an attachment, and nothing is attached: “the label is attached.” The letter says something to whoever works with the agent, and not to whoever gets the text: “Here is the letter:” Change the text, or say no and write what belongs there. Then the agent can send it anew.')
   expect(read('de', of)).toStartWith('Der Text ist nicht fertig The letter: „[Customer Name]“ ist eine Lücke, die niemand gefüllt hat.')
   // no agent is there to write it anew
@@ -39,11 +39,18 @@ test('each open place stands there with its words, and what the person can do', 
 })
 
 test('a number that the agent has read nowhere is no gap: whoever knows it can say yes', () => {
-  const number = { kind: 'nowhere' as const, path: ['text'], written: '0800 123 4567', is: null }
+  const number = { kind: 'nowhere' as const, path: ['text'], written: '0800 123 4567' }
   expect(read('en', open(number))).toBe('Something in the text may be made up The letter names “0800 123 4567”, and the agent has read that nowhere. Say yes only when you know that it is right. Otherwise change the text, or say no and write what belongs there.')
   expect(read('de', open(number))).toStartWith('Etwas im Text ist vielleicht erfunden The letter nennt „0800 123 4567“, und der Agent hat das nirgends gelesen.')
-  expect(read('en', open({ kind: 'gap', path: ['text'], written: '[Name]', is: null }, number))).toStartWith('The text is not finished')
+  expect(read('en', open({ kind: 'gap', path: ['text'], written: '[Name]' }, number))).toStartWith('The text is not finished')
   expect(read('en', { ...open(number), agent: null })).toEndWith('nowhere. Say yes only when you know that it is right.')
+})
+
+test('somebody who may be addressed in the wrong way', () => {
+  const wrong = { kind: 'salutation' as const, path: ['text'], written: 'Herr Kim', read: 'gender: female' }
+  expect(read('en', open(wrong))).toBe('Somebody may be addressed in the wrong way The letter says “Herr Kim”, and the agent has read “gender: female”. Say yes only when you know that it is right. Otherwise change the text, or say no and write what belongs there.')
+  expect(read('de', open({ kind: 'salutation', path: ['text'], written: 'Herr Kim' }))).toStartWith('Jemand wird vielleicht falsch angeredet The letter sagt „Herr Kim“, und nichts, was der Agent gelesen hat, sagt, ob das ein Mann oder eine Frau ist.')
+  expect(read('en', open(wrong, { kind: 'nowhere', path: ['text'], written: '0800 123 4567' }))).toStartWith('Something in the text may be made up')
 })
 
 test('what does not add up stands there with what comes out, and the day of the week in the language of the reader', () => {
@@ -58,12 +65,12 @@ test('what does not add up stands there with what comes out, and the day of the 
   expect([1, 2, 3, 4, 5, 6, 7].map((is) => /is an? (?<day>\w+)\./u.exec(read('en', open({ ...day, is: String(is) })))?.groups?.['day'])).toEqual(['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'])
   expect(read('en', { ...of, agent: null })).toEndWith('That day is a Friday. Say yes only when it is right as it stands.')
   // with a gap beside it, the letter is not finished
-  expect(read('en', open(sum, { kind: 'gap', path: ['text'], written: '[Name]', is: null }))).toStartWith('The text is not finished')
+  expect(read('en', open(sum, { kind: 'gap', path: ['text'], written: '[Name]' }))).toStartWith('The text is not finished')
   expect(standsOut(of as never)).toBe(true)
 })
 
 test('a word that turns the text around does nothing here', () => {
-  expect(read('en', open({ kind: 'gap', path: ['text'], written: '[\u202eemaN]', is: null }))).not.toContain('\u202e')
+  expect(read('en', open({ kind: 'gap', path: ['text'], written: '[\u202eemaN]' }))).not.toContain('\u202e')
 })
 
 test('an address that the agent has read nowhere stands there, with the one that it has read', () => {
@@ -77,7 +84,7 @@ test('an address that the agent has read nowhere stands there, with the one that
 
 test('the text with the open place can be changed there, also where its system shows nothing of it', () => {
   const input = { text: 'Dear [Name]', invoiceId: 'INV-3', lines: [{ note: 'For [Name]' }] }
-  const of = { agent: 'writer', takesBack: false, input, shows: null, unfinished: [{ kind: 'gap', path: ['text'], written: '[Name]', is: null }, { kind: 'gap', path: ['lines', '0', 'note'], written: '[Name]', is: null }] } as Parameters<typeof textsOf>[0]
+  const of = { agent: 'writer', takesBack: false, input, shows: null, unfinished: [{ kind: 'gap', path: ['text'], written: '[Name]', read: null, is: null }, { kind: 'gap', path: ['lines', '0', 'note'], written: '[Name]', read: null, is: null }] } as Parameters<typeof textsOf>[0]
   expect(textsOf(of)).toEqual(['text'])
   expect([textsOf({ ...of, unfinished: [] }), textsOf({ ...of, agent: null }), textsOf({ ...of, takesBack: true })]).toEqual([[], [], []])
 })

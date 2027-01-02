@@ -1,7 +1,7 @@
 /**
  * What of a request somebody does not see by themselves: what else came for its case since the run began, that the same was done for a number that reads like
  * this one, that a colleague has answered the customer already, that nothing proves who has sent the email behind it, which day or number of it can be read in
- * two ways in the text that it comes from, which time goes by another clock there, what in its text nobody has finished, which address of it the agent has
+ * two ways in the text that it comes from, which time goes by another clock there, which record of it is one of several that fit, what in its text nobody has finished, which address of it the agent has
  * read nowhere, and what of it is far above the ones before it that got their yes.
  */
 import { decimalIn, moneyIn, nameOf, wayOf } from '@nexgile/agent-spec/values'
@@ -14,16 +14,17 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { asWrittenIn, fullDayIn, longDayIn, weekdayIn } from '../../ui/time.ts'
 import type { Approval } from '../words.ts'
+import { OneOfSeveral } from './OneOfSeveral.tsx'
 import { AnsweredAlready, type AnsweredAlreadyProps } from './AnsweredAlready.tsx'
 
 export interface FarAboveProps {
   area: string
-  view: Pick<Approval, 'farAbove' | 'amount' | 'inputFields' | 'mailSender' | 'readsAlike' | 'twoWays' | 'unfinished' | 'agent' | 'cameAgain' | 'run' | 'unread'> & AnsweredAlreadyProps['view']
+  view: Pick<Approval, 'farAbove' | 'amount' | 'inputFields' | 'mailSender' | 'readsAlike' | 'twoWays' | 'oneOf' | 'unfinished' | 'agent' | 'cameAgain' | 'run' | 'unread'> & AnsweredAlreadyProps['view']
   times: Times
 }
 
 export function FarAbove({ area, view, times }: FarAboveProps) {
-  const { farAbove, amount, inputFields, mailSender, readsAlike, twoWays, unfinished, agent, cameAgain, run, unread } = view
+  const { farAbove, amount, inputFields, mailSender, readsAlike, twoWays, oneOf, unfinished, agent, cameAgain, run, unread } = view
   const { t, language } = useTexts()
   const list = (words: readonly string[]): string => new Intl.ListFormat(language).format(words)
   const currency = amount?.currency ?? ''
@@ -35,7 +36,8 @@ export function FarAbove({ area, view, times }: FarAboveProps) {
       </Notice>
     )
   })
-  const isMadeUp = unfinished.every(({ kind }) => kind === 'nowhere')
+  const isMadeUp = unfinished.every(({ kind }) => kind === 'nowhere' || kind === 'salutation')
+  const isAddressed = unfinished.every(({ kind }) => kind === 'salutation')
   const isWorkedOut = unfinished.every(({ kind }) => kind === 'sum' || kind === 'weekday')
   return (
     <>
@@ -55,13 +57,14 @@ export function FarAbove({ area, view, times }: FarAboveProps) {
           </p>
         </Notice>
       ))}
+      {oneOf.map((one) => <OneOfSeveral key={one.paths.join(' ')} one={one} times={times} />)}
       {unfinished.length > 0 && (
-        <Notice title={t(isMadeUp ? 'inbox.far.nowhere' : isWorkedOut ? 'inbox.far.worked' : 'inbox.far.open')}>
+        <Notice title={t(isAddressed ? 'inbox.far.salutation' : isMadeUp ? 'inbox.far.nowhere' : isWorkedOut ? 'inbox.far.worked' : 'inbox.far.open')}>
           <ul className="list-disc ps-5">
-            {unfinished.map(({ path, kind, written, is }) => (
+            {unfinished.map(({ path, kind, written, read, is }) => (
               <li key={`${kind} ${path.join('/')} ${written}`} className="break-words">
-                {t(is === null && (kind === 'sum' || kind === 'weekday') ? `inbox.far.open.${kind}.unknown` : `inbox.far.open.${kind}`, {
-                  field: visible(nameOf(wayOf(path), inputFields)), written: visible(written), is: is === null ? '' : kind === 'weekday' ? weekdayIn(language, `2024-01-0${is}`) : visible(is),
+                {t(read !== null ? 'inbox.far.open.salutation.read' : is === null && (kind === 'sum' || kind === 'weekday') ? `inbox.far.open.${kind}.unknown` : `inbox.far.open.${kind}`, {
+                  field: visible(nameOf(wayOf(path), inputFields)), written: visible(written), read: visible(read ?? ''), is: is === null ? '' : kind === 'weekday' ? weekdayIn(language, `2024-01-0${is}`) : visible(is),
                 })}
               </li>
             ))}

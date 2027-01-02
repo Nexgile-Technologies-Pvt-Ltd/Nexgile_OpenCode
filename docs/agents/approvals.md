@@ -107,7 +107,11 @@ The button "No, take 8 January 2027 at 15:00" gives the agent the right time. Wh
 
 ## A text that nobody has finished
 
-"Dear [Customer Name], please find the label attached", and there is no label. Or "call us at 0800 123 4567", and the agent has read that number nowhere. Or "3 × 49.90 EUR, that is 139.70 EUR", and that makes 149.70. An agent hears that before its letter goes out and can finish it. What it sends again all the same, and what a step of the workflow sends, a person reads first, also where the package asks nobody. What is found, and what to write where a system fills the gaps in itself, stands in [a letter that nobody has finished](unfinished-letters.md).
+"Dear [Customer Name], please find the label attached", and there is no label. Or "call us at 0800 123 4567", and the agent has read that number nowhere. Or "Dear Mr Kim", and the case says "Mrs Kim". Or "3 × 49.90 EUR, that is 139.70 EUR", and that makes 149.70. An agent hears that before its letter goes out and can finish it. What it sends again all the same, and what a step of the workflow sends, a person reads first, also where the package asks nobody. What is found, and what to write where a system fills the gaps in itself, stands in [a letter that nobody has finished](unfinished-letters.md).
+
+## One of several
+
+Three customers are called Anna Miller, and the action names one of them. When nothing in the case says that it is this one, the agent hears that first and can look further or ask. When it stays with it, a person decides, sees all of them side by side and can give the agent the right one, also where the package asks nobody. What decides which one is meant, and what is not seen, stands in [one of several](one-of-several.md).
 
 ## What a system asks for by itself
 
@@ -116,6 +120,8 @@ Some changes wait for a person, also where the package asks for no approval: a p
 ## Somebody has said no
 
 Whoever does not want that a program decides about them stands in the [list of the area](said-no.md). Each action about them then waits for a yes, also one that the agent otherwise does by itself. The page says so, with the number of the entry.
+
+Whoever has had [many messages from agents](messages-to-one.md) within 24 hours gets the next one only with a yes, where the rules of the area or of the organization say so. The page says how many they were, and from which packages.
 
 ## What would come of it
 
@@ -167,13 +173,58 @@ The first 499 go out. With the second ones it would be 998, so a person is asked
 
 The [check of Studio](checks.md) warns when an amount leads to a person, nothing is added up, and the same thing can be done several times: when the key of the action holds the case, for example, each letter of a customer pays the same invoice once more. It is quiet where the key is what the thing is found by, such as the number of the invoice alone, because each invoice is then paid back once at most. Several invoices of one customer are still several refunds there, and the check does not know whether that is right: say it with `in_parts` where the input has the customer. Where small ones are fine, write `in_parts: { over: none, reason: "…" }`, and whoever approves the release reads the reason.
 
-In the kit for TypeScript it is `inParts: { sumOf: 'amount', over: money('500.00', 'EUR'), within: '30d', same: ({ input }) => [input.customerId] }`, and in the one for Python `in_parts=approval.added_up("amount", money("500.00", "EUR"), within="30d", same=["customerId"])`.
+In the kit for TypeScript it is `inParts: { sumOf: 'amount', over: money('500.00', 'EUR'), within: '30d', same: ({ input }) => [input.customerId] }`, and in the one for Python `in_parts=approval.added_up("amount", money("500.00", "EUR"), within="30d", same=lambda c: [c.input.customerId])`.
 
 It needs a Runtime that knows the field. An older one refuses the release and says so.
 
 ## Something else came for the case
 
 A customer wrote a second letter while the run waits for a yes, and it says another amount. Above the buttons stands what came, when and from whom, and each field that says something else. The list and the cards say it too. Whoever says yes says that they have read it, and a yes that was faster than the letter does not count. [A second letter about the same case](came-again.md) says what a package can do with it.
+
+## Another bank account than before
+
+A letter that looks like one of the supplier says: "We have a new bank. From now on, please pay to this account." Somebody writes it into the order of the agent, the next invoice is a small one, and nobody is asked about small ones. Or somebody is asked, and the page shows an account number like every other. The money is gone weeks before the supplier sends a reminder. So a package says with `as_before` what has to stay as it was, and for whom:
+
+```yaml
+approval:
+  when: "decimal(${input.amount}) > 1000"
+  by: role:finance-lead
+  deadline: 48h
+  as_before: { to: ["${input.iban}"], for: ["${input.supplierId}"], within: 366d }
+```
+
+When money for this supplier goes to another account than in the last 366 days, a person is asked, however small the amount is. The page says above the buttons where the last one went, where this one goes, and how to find out: "Before you say yes, ask them in a way that you knew before, and not by a telephone number or a link in a new letter." When a person is asked anyway, because of the amount, they read the same. So do the cards in a conversation and in a [chat program](#in-a-chat-program), and the record keeps the sentence with the decision.
+
+| Field | What it says |
+| --- | --- |
+| `to` | Where it goes, one to three values: the number of the bank account, the address for the goods, the email address |
+| `for` | For whom it goes there, one to five values: the number of the supplier, of the customer or of the person. It holds over all cases, agents and workflows of the area. A fixed word alone is refused, because all suppliers would be one |
+| `within` | For how long a place stays known after something went there, from one day to 366 days. Each payment begins it anew |
+| `first` | What happens when nothing went out for these values before. `ask` asks a person, and that is so when nothing is written. `fine` asks nobody |
+| `name` | Actions of the package with the same name know the places of each other, such as a payment and a refund. Without it, each action by itself |
+
+- **A place is known when something went there.** What failed for certain and what somebody [took back](gateway.md#taking-an-action-back) makes no place known. What nobody knows yet does not either, until somebody has looked.
+- **A yes makes the place known,** as soon as the action is done. The next ones go there without a question. The old account stays known too until `within` is over, because a supplier can have two.
+- **Two at the same moment** for the same supplier wait for each other for this one question, so the second one knows of the first. While one to a new account waits for a yes, the next ones to it wait for their own.
+- **When nobody can tell, a person is asked:** when the account or the number of the supplier is missing or empty.
+- **One spelling.** `DE02 1203 0000 0000 2020 51` and `de02120300000000202051` are one account.
+- **Each request waits by itself,** also where the package lets people decide [equal small ones together](#what-a-person-can-say).
+- **After an upgrade nothing is known.** With `first: ask`, a person is asked once about each supplier. With `when: "false"`, only about those.
+- **Tests and tries** are kept for their own case, and never with the real ones.
+
+**Hand the account in the input.** When the agent looks it up and writes it into the action itself, this question sees what it wrote. When your own system takes the account from its list of suppliers, the action never holds it, and somebody who changes the list has changed it for everybody. Then put `as_before` on the action that changes the list.
+
+**Write `first: fine` only where the number cannot come from a letter,** because whoever makes up a new supplier number beside the new account is the first one for it. Where the number comes from your own system, a new supplier was looked at there.
+
+**Those who decide may not see the account.** An account number is [personal data](personal-data.md), and without a setting, the page shows a sign in its place. It then says that the two cannot be compared. An administrator of the area can let those who decide read it, with `iban` in [`shownToPeople`](content-checks.md).
+
+The database holds no account number for this, only a digest with a key of the Runtime. It is deleted a month after the longest time. The last account on the page is read from the record of the action that went there, and when the data of that case is deleted, the page shows only when it was.
+
+The [check of Studio](checks.md) warns when an action has a bank account in its input, asks a person only sometimes, and says nothing of this. Where it may go to any account, write `as_before: { to: anywhere, reason: "…" }`, and whoever approves the release reads the reason.
+
+In the kit for TypeScript it is `asBefore: { to: ({ input }) => [input.iban], for: ({ input }) => [input.supplierId], within: '366d' }`, and in the one for Python `as_before=approval.known_place(to=lambda c: [c.input.iban], whose=lambda c: [c.input.supplierId], within="366d")`.
+
+It needs a Runtime that knows the field. An older one refuses the release and says so. And it is no proof: a person who says yes without asking the supplier has made the wrong account a known one.
 
 ## A colleague has answered already
 

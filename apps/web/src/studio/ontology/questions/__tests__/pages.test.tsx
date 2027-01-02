@@ -184,6 +184,23 @@ describe('the form', () => {
     expect(choices(coins).at(-1)).toContain('<option value="minor_units" selected="">4,711 means 47.11 euros, or 4,711 yen</option>')
     expect(textOf(view({ ...order, content: { ...order.content, fields: { ...fields, paid: { type: 'string', format: 'decimal', kept_in: 'thousands', currency: 'EUR' } } } } as StudioMapEntry))).toContain('In the source, 12 means 12,000.')
   })
+  test('asks of an amount without a currency whether it is the exchange rate of its row, and shows which way round it is', () => {
+    const order = shown('object', 'order')
+    const fields = order.content.fields as Record<string, object>
+    const withFields = (more: Record<string, object>) => ({ ...order, content: { ...order.content, fields: { ...fields, waers: { type: 'string', title: 'Currency of the order' }, ...more } } } as StudioMapEntry)
+    const part = (page: string) => /<div[^>]*data-rate-of="kurs".*?(?=<div[^>]*data-rate-of=|<\/details>)/.exec(page)?.[0] ?? ''
+    const kurs = { type: 'string', format: 'decimal', title: 'Rate' }
+    expect(textOf(part(form(withFields({ kurs }))))).toContain('Not an exchange rate An amount times it is in the other currency An amount divided by it is in the other currency')
+    expect(part(form(withFields({ kurs })))).not.toContain('data-rate-amount')
+    const factor = withFields({ kurs: { ...kurs, rate: { from: 'EUR', to: 'waers' } } })
+    const page = part(form(factor))
+    expect(page).toContain('<option value="divided" selected="">')
+    expect(page).toContain('<option value="waers" selected="">Currency of the order</option>')
+    expect(page).toMatch(/<input[^>]*data-rate-code=""[^>]*value="EUR"/)
+    // a rate has no tax and no unit
+    expect(page).not.toMatch(/data-column-(?:tax|unit)/)
+    expect(textOf(view(factor))).toContain('Exchange rate of its row: what one unit of EUR is worth in Currency of the order.')
+  })
   test('the card of a table says in what each of its numbers is counted', () => {
     const order = shown('object', 'order')
     const text = textOf(view({ ...order, content: { ...order.content, fields: { ...(order.content.fields as object), uom: { type: 'string', title: 'Unit of the line' }, boxes: { type: 'integer', unit_field: 'uom' }, weight: { type: 'string', format: 'decimal', unit: 'kg' } } } } as StudioMapEntry))

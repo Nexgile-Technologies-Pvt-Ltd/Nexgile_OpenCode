@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { loadApp } from '@nexgile/agent-connectors/catalogue'
 import type { Talks } from '@nexgile/agent-runtime/channels'
-import type { BoxLimit, Clock, JsonObject, RunEvent } from '@nexgile/agent-runtime/contracts'
+import type { BoxLimit, Clock, Json, JsonObject, RunEvent } from '@nexgile/agent-runtime/contracts'
 import { COMPARED_TEXTS, HARMFUL } from '@nexgile/agent-runtime/company-checks'
 import { designFile, GREEN, RED } from '@nexgile/agent-runtime/mail-designs/testing'
 import { newRulesKey, rulesFile } from '@nexgile/agent-runtime/organization-rules/testing'
@@ -38,7 +38,7 @@ import { type NewerRunEvent, newerVersion } from '@nexgile/agent-runtime/record/
 import { goodAtTheTest, handbookFiles, type MadeUpMakers, madeUpModelsOf, startAzure, startEmbeddingVendors, startPictureVendors, startVendors, type VendorPlan } from '@nexgile/agent-runtime/testing'
 import { dayAfter, dayOf } from '@nexgile/agent-runtime/ledger'
 import { CostsBesideRuns } from '@nexgile/agent-runtime/models'
-import { activateRelease, addApproval, addCostsByAccount, addMemoryProposal, addSetting, addSettingProposal, addTrouble, answeredAs, type BesideRun, type CostOfAccount, deleteConnection, endSettingProposal, getArea, getNewestSetting, getOutside, getRun, giveRole, holdMemory, holdSettings, type KeyMemory, linkChannelPerson, listQuestionFiles, listStepsInBases, moveRun, moveStep, noteCalls, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, sha256, startStep } from '@nexgile/agent-runtime/store'
+import { activateRelease, addApproval, addChangesSince, addCostsByAccount, addMemoryProposal, addSetting, addSettingProposal, addTrouble, answeredAs, type BesideRun, type CostOfAccount, deleteConnection, endSettingProposal, getArea, getNewestSetting, getOutside, getRun, giveRole, holdMemory, holdSettings, type KeyMemory, linkChannelPerson, listQuestionFiles, listStepsInBases, moveRun, moveStep, noteCalls, noteSeenVersions, putChangeSince, putConnection, putEventWait, revokeAccessKey, sha256, startStep } from '@nexgile/agent-runtime/store'
 import { talksIn } from '../conversations-part.ts'
 import { company as certificatesOfPrograms, freePorts, grpcPart } from '../grpc/__tests__/grpc-world.ts'
 import { asanaToken, calendlyToken, CLICKUP_WORKSPACE, clickupToken, confluenceToken, DEV_ASANA, DEV_CONFLUENCE, DEV_DISCORD_BOT, DEV_DOCUSIGN, DEV_ENTRA, DEV_GITHUB, DEV_GOOGLE, DEV_INSTAGRAM, DEV_JIRA, DEV_LINKEDIN, DISCORD_CHANNELS, DEV_SIGN_IN, DEV_SLACK_APP, DEV_TELEGRAM_BOT, DEV_TODOIST, DEV_TRELLO, DEV_X, docusignUser, FREIGHT_HOST, FREIGHT_KEY_HEADER, FREIGHT_KEYS, githubToken, jiraToken, linearKey, notionToken, PEOPLE, slackUser, startFakeApps, trelloToken, type World } from '../../../../infra/dev/fake-apps.ts'
@@ -92,6 +92,7 @@ import { madeUpBoxes } from './made-up-boxes.ts'
 import { PLACE_AREAS, PLACE_PARTS, PlacesBench, SEARCH_AREAS } from './places-bench.ts'
 import { activate } from './orders.ts'
 import { SOCIAL_FILES, SOCIAL_KEYS, socialLines, SYSTEM_OF } from './social-office.ts'
+import { letterCame } from './person-request-things.ts'
 import { refundsToCompare, runWithRounds } from './pictured-runs.ts'
 import { Nights } from './nights.ts'
 import { activeSecondLetters, type SecondFlow } from './came-again-flows.ts'
@@ -323,8 +324,8 @@ SETTING_AREAS.parish = ''
 // and those of what the record shows for the rules of a standard (#2179): two where nothing has happened yet, one for a long list, and two with two people of the same name, one of them also with the same address (#2215)
 const PROOF_AREAS = ['chronicle', 'testimony', 'affidavit', 'namesake', 'handedon']
 for (const area of PROOF_AREAS) SETTING_AREAS[area] = ''
-// and those with requests of people about their data (#2180): for the whole way, for a phone, for a long list, for the buttons, and one where nobody has asked anything. The last two are for those who have said no to agents
-const REQUEST_AREAS = ['petition', 'entreaty', 'plea', 'appeal', 'solicitude', 'invocation', 'abstention', 'demurral']
+// and those with requests of people about their data (#2180): for the whole way, for a phone, for a long list, for the buttons, and one where nobody has asked anything. The next two are for those who have said no to agents, and the last ones for what stands in the middle of a letter
+const REQUEST_AREAS = ['petition', 'entreaty', 'plea', 'appeal', 'solicitude', 'invocation', 'abstention', 'demurral', 'postscript', 'footnote', 'marginalia', 'addendum']
 for (const area of REQUEST_AREAS) if (area !== 'petition') SETTING_AREAS[area] = ''
 // and those with the overview above the list of the changes (#2199): one with a history, one for a phone, one where nothing has happened yet
 const OVERVIEW_AREAS = ['lookout', 'watchtower', 'crowsnest']
@@ -1094,7 +1095,9 @@ function nextConsole(): string {
   cpSync(CONSOLE_FOLDER, folder, { recursive: true })
   const assets = join(folder, 'assets')
   const names = readdirSync(assets).filter((name) => name.endsWith('.js'))
-  const renamed = (text: string): string => names.reduce((all, name) => all.replaceAll(name, name.replace(/\.js$/, 'x.js')), text)
+  // `-3kXb9_aQ.js`: the files of the late texts of a language have the same one, and a start puts their names together from it
+  const endings = [...new Set(names.map((name) => name.slice(-'-3kXb9_aQ.js'.length)))]
+  const renamed = (text: string): string => endings.reduce((all, ending) => all.replaceAll(ending, ending.replace(/\.js$/, 'x.js')), text)
   for (const name of names) {
     writeFileSync(join(assets, name), renamed(readFileSync(join(assets, name), 'utf8')))
     renameSync(join(assets, name), join(assets, renamed(name)))
@@ -1217,7 +1220,7 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
    * `{ area, otherRuns, notThere, unclear, since }`: the database came back from a backup, and so many actions of the area wait for an operator.
    * `since`: what was done outside after the moment, as a hosted Runtime knows it. Once more for an area that waits already, only this changes.
    */
-  async restored({ area, otherRuns = false, notThere = 0, unclear = 0, since }) {
+  async restored({ area, otherRuns = false, notThere = 0, unclear = 0, since, changes = [] }) {
     if (since) {
       const others = program!.runtime.doneSince
       Object.assign(program!.runtime, { doneSince: async (...asked: Parameters<typeof others>) => (asked[0] === area ? since : await others(...asked)) })
@@ -1229,6 +1232,16 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     if (otherRuns) await installation.owner`update installation set waits = true, is_marked = false, other_life = 'another', other_beat = 7, other_since = now() - interval '1 hour', other_moved_at = now(), other_looked_at = now()`
     // and as the first who opens an area leaves it: the next test on this Runtime does not wait half a minute for the one of the test before to be silent
     else await installation.owner`update installation set waits = false, is_marked = false, other_life = null, other_beat = null, other_since = null, other_moved_at = null, other_looked_at = null where waits`
+    // what people changed after the moment, the newest first: `{ type, details, by, state, why }`, with the name of a person who is there
+    // the area may wait since an earlier test
+    const [{ waits }] = await installation.owner`select id as waits from recoveries where area_id = ${area} and opened_at is null`
+    await program!.runtime.store.inArea(area, async (tx) => {
+      const rows = (changes as Array<{ type: string; details: Record<string, Json>; by: string; state: 'done' | 'to_do' | 'look'; why?: string }>).map(({ by, why, ...change }, n) => ({
+        ...change, life: recoveryId, event: n + 1, at: new Date(Date.parse('2026-12-24T09:00:00Z') - n * 60_000), actor: { kind: 'person' as const, id: by }, why: why ?? null,
+      }))
+      await addChangesSince(tx, waits, rows)
+      for (const row of rows) await putChangeSince(tx, row, row)
+    })
     for (let n = 0; n < notThere + unclear; n++) {
       const scope = await scopeOf(program!, await openRun(program!, { area }), area)
       await recoveries.ask({ scope, requestKey: 'book/1', recoveryId, action: 'book-refund', key: [`INV-${n}`], saw: n < notThere ? 'not_there' : 'unclear', why: 'The read "get-refund" does not show it.' })
@@ -2829,6 +2842,11 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   /** With which status, and with which words, the finance system answers everything from now on, without doing anything. Without `status` it works again. */
   async financeSays({ status = null, words = 'made up' }) {
     Object.assign(bookings, { says: status, words })
+  },
+  /** In the middle of a letter stands that somebody wants to know something about their own data: `{ area, text, name, contact, daysAgo, by }`, in a run of its own. */
+  async letterCame({ area, ...letter }) {
+    const run = await recordedRun(program!, { area })
+    return { run, id: await letterCame(program!, area, run, letter) }
   },
   /** An entry for the operators, as the Runtime writes them: `{ area, code, about, message }`. */
   async trouble({ area, ...trouble }) {

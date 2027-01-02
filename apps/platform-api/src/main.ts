@@ -215,6 +215,7 @@ import { startWaitingGauge } from './cowork/waiting.ts'
 import { registerTaskTriggerJobs, startTaskTriggers } from './cowork/task-triggers/index.ts'
 import { registerTicketAgentJobs, ticketAgentsEnvOf } from './automations/ticket-starts/jobs.ts'
 import { chatEnvOf, holdChatLines, registerCoworkChatJobs, watchChatThreads, watchWorkstreams } from './cowork/chat/jobs.ts'
+import { endTicketRunsWithProject } from './automations/ticket-starts/with-project.ts'
 import { watchTicketRuns } from './automations/ticket-starts/writing.ts'
 import { registerTaskLimitSinks } from './cowork/task-starts/limit-notices.ts'
 import { registerLookBackSink } from './cowork/look-back.ts'
@@ -787,6 +788,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // DOR-7: the comments in a ticket, and its work item, follow the thread that works on it
   const stopWatchingTickets = watchTicketRuns({ now: deps.now, logger, workItems: workItemsEnv(deps).work })
   deps.lifecycle.onShutdown('ticket_agents.runs', async () => stopWatchingTickets())
+  // and the agents stop with the project that follows their tickets
+  const stopEndingTickets = endTicketRunsWithProject({ db: deps.db, now: deps.now, logger })
+  deps.lifecycle.onShutdown('ticket_agents.project', async () => stopEndingTickets())
   // DOR-4: the messages in a chat follow the thread of their conversation
   const stopWatchingChats = watchChatThreads(deps)
   deps.lifecycle.onShutdown('cowork_chat.threads', async () => stopWatchingChats())

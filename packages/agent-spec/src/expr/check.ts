@@ -10,6 +10,7 @@ import { parseExpression } from './parse.ts'
 import { nameOfSign, written } from '../signs/index.ts'
 import { closest, shown } from './problem.ts'
 import type { ExprCode, ExprProblem } from './problem.ts'
+import { changedBy, rateOfMath, type RateSide, type RateType, sayWrongRate } from './rates.ts'
 import { amountsLikeThousands } from './thousands.ts'
 import { isOfRunPerson, writeReference } from './tree.ts'
 import type { Expr, Reference, Spot } from './tree.ts'
@@ -93,8 +94,11 @@ class Checker {
 
   private readonly types: ExprTypes
   private readonly canAsk: boolean
+  /** The whole text, for a sentence that gives a part of it back. */
+  private readonly whole: string
 
-  constructor(types: ExprTypes, canAsk: boolean) {
+  constructor(types: ExprTypes, canAsk: boolean, whole: string) {
+    this.whole = whole
     this.types = types
     this.canAsk = canAsk
   }
@@ -219,9 +223,21 @@ class Checker {
       return null
     }
     if (op === '/' && expr.right.kind === 'literal' && /^-?[0.]+$/.test(String(expr.right.value))) this.complain('division_by_zero', 'This divides by zero.', expr.right)
-    if (isMoney[0]) return left
-    if (isMoney[1]) return right
-    return op === '*' && left.kind === 'whole' && right.kind === 'whole' ? WHOLE : DECIMAL
+    const rates = [rateIn(left), rateIn(right)] as const
+    if (left.kind === 'money') return rates[1] ? this.changed(op, left, expr.left, rates[1], expr.right, expr) : left
+    if (right.kind === 'money') return rates[0] ? this.changed(op, right, expr.right, rates[0], expr.left, expr) : right
+    const rate = rateOfMath(op, ...rates)
+    return rate ? { kind: 'decimal', rate } : op === '*' && left.kind === 'whole' && right.kind === 'whole' ? WHOLE : DECIMAL
+  }
+
+  /** An amount and the exchange rate of its row. */
+  private changed(op: '*' | '/', { currency, currencyField }: Extract<ExprType, { kind: 'money' }>, amount: Expr, rate: RateType, by: Expr, at: Expr): ExprType | null {
+    const of: RateSide = { currency, holder: currencyField ?? null }
+    const made = changedBy(op, of, rate)
+    if ('to' in made) return { kind: 'money', currency: made.to.currency, ...(made.to.currency === null && made.to.holder !== null && { currencyField: made.to.holder }) }
+    const written = (one: Expr): string => this.whole.slice(one.from, one.to)
+    this.complain('wrong_currency', sayWrongRate(made.isWrong, { amount: written(amount), by: written(by), rate, of }), at)
+    return null
   }
 
   private call(expr: Extract<Expr, { kind: 'call' }>, there: ReadonlySet<string>): Part {
@@ -405,6 +421,7 @@ class Checker {
   }
 }
 
+const rateIn = (type: ExprType): RateType | null => (type.kind === 'decimal' ? (type.rate ?? null) : null)
 const fieldIn = (type: ExprType, name: string): ExprField | null => (type.kind === 'object' && Object.hasOwn(type.fields, name) ? type.fields[name]! : null)
 
 /** The list from which this one is made and which is empty exactly when this one is: the order, one field, or the first ones change nothing about that. */
@@ -459,7 +476,7 @@ export function checkExpression(text: string, types: ExprTypes, options: ExprChe
 /** The same for a tree that was not written as a text, such as a cell of a decision table. `text` is what a person sees of it. */
 export function checkTree(expr: Expr, text: string, types: ExprTypes, options: ExprCheckOptions = {}): ExprCheck {
   const wanted = options.result === undefined ? null : [options.result].flat()
-  const checker = new Checker(types, !options.isInText && (wanted === null || wanted.includes('boolean')))
+  const checker = new Checker(types, !options.isInText && (wanted === null || wanted.includes('boolean')), text)
   const { type, known } = checker.check(expr, types.there ?? NOTHING)
   if (type && wanted && !wanted.includes(type.kind) && !(type.kind === 'whole' && wanted.includes('decimal'))) {
     const names = wanted.map((kind) => sayType(kind === 'money' ? { kind, currency: null } : kind === 'list' ? { kind, of: TEXT } : kind === 'object' ? { kind, fields: {} } : { kind }))

@@ -516,6 +516,8 @@ describe("prefix registry", () => {
       "studio.contentRules.marks.*": "apps/web/src/studio/content-rules/words.ts",
       "studio.contentRules.marks.then.*": "apps/web/src/studio/content-rules/words.ts",
       "studio.contentRules.memory.*": "apps/web/src/studio/content-rules/words.ts",
+      "studio.contentRules.messages.ask": "apps/web/src/studio/content-rules/words.ts",
+      "studio.contentRules.messages.refuse": "apps/web/src/studio/content-rules/words.ts",
       "studio.contentRules.papers.csv.*": "apps/platform-api/src/studio/content-rules/papers-archive.ts",
       "studio.contentRules.papers.evidence.*": "apps/platform-api/src/studio/content-rules/papers-archive.ts",
       "studio.contentRules.papers.filter.*": "apps/web/src/studio/content-rules/papers/PapersPage.tsx",

@@ -212,7 +212,7 @@ function LastTest({ of, line, index, timeZone, writes, connection }: { of: strin
   const said = isTesting
     ? t('models.test.isTesting')
     : test === null
-      ? t(wasTested ? 'models.test.before' : isNext ? 'models.test.never.next' : 'models.test.never')
+      ? t(wasTested ? (isNext ? 'models.test.before.next' : 'models.test.before') : isNext ? 'models.test.never.next' : 'models.test.never')
       : test.problem
         ? `${problemText(texts, test.problem, connection)}${isNext ? ` ${t('models.staysOut')}` : ''}`
         : t(writes ? 'models.test.good' : 'models.test.good.search', { time: secondsIn(language, test.ms) })

@@ -327,6 +327,12 @@ export interface CoreBackendConfig {
   /** CLI-5: what the agent of a chat that came from another computer has to know, once (`<chat_moved>`). */
   getMoveNote?: () => string | null;
 
+  /**
+   * What the host told the agent in this chat and does not say with each message (its task in a project, whose secrets
+   * the commands have, where the message came from), as it stands now. A summary may have dropped it.
+   */
+  getStandingContext?: (maxChars: number) => string | null | Promise<string | null>;
+
   /** Callback invoked after the note was put in front of a message. */
   markMoveNoteTold?: () => void;
 
@@ -393,6 +399,8 @@ export interface ChatOptions {
    * that was sent into the turn. A backend that cannot say it does not call it: the first thing that the model writes shows it too.
    */
   onPromptHeard?: () => void;
+  /** The turn shows the one that the program began by itself. The message is sent only where there is none. */
+  goesOnWithOwnTurn?: boolean;
 }
 
 /**
@@ -495,6 +503,11 @@ export interface AgentBackend {
    * without a persistent cross-turn query may leave this unimplemented.
    */
   setBackgroundEventSink?(sink: ((event: AgentEvent) => void) | null): void;
+
+  /** Told between two turns when the backend's program began one by itself, such as when a background command ended. */
+  setOwnTurnSink?(sink: (() => void) | null): void;
+  /** Whether there is such a turn that no chat shows yet. */
+  hasOwnTurn?(): boolean;
 
   /**
    * Stop one background task (shell, agent or workflow) by its task id. Resolves false when there is
@@ -636,6 +649,12 @@ export interface AgentBackend {
    * Claude chat's program stays open for the next turn and counts as processing all along.
    */
   hasIdleProcess?(): boolean;
+
+  /**
+   * Ends the process that `hasIdleProcess` speaks of. The agent stays as it is, with what the person allowed for its chat:
+   * the next message starts a process again, which goes on with the conversation.
+   */
+  endIdleProcess?(): Promise<void>;
 
   /** Get current thinking level */
   getThinkingLevel(): ThinkingLevel;

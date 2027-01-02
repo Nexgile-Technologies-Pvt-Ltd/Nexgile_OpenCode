@@ -951,6 +951,8 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.contentRules.fit.then.*': 'apps/web/src/studio/content-rules/words.ts',
   'studio.contentRules.fit.why.*': 'apps/web/src/studio/content-rules/fit-words.ts',
   'studio.contentRules.example.agent.*': 'apps/web/src/studio/content-rules/Examples.tsx',
+  'studio.contentRules.messages.ask': 'apps/web/src/studio/content-rules/words.ts',
+  'studio.contentRules.messages.refuse': 'apps/web/src/studio/content-rules/words.ts',
   'studio.contentRules.talk.by.*': 'apps/web/src/studio/content-rules/Fit.tsx',
   'studio.contentRules.difference.column.*': 'apps/web/src/studio/content-rules/Draft.tsx',
   'studio.contentRules.difference.field.*': 'apps/web/src/studio/content-rules/words.ts',

@@ -3,6 +3,7 @@ import { countIn, guardPath, msIn } from '../guard/numbers.ts'
 import { JudgedRules } from '../rules/pages/JudgedRules.tsx'
 import { useAnswer, useTexts } from '../state/console.tsx'
 import { Link } from '../ui/Link.tsx'
+import { visible } from '../ui/outside.ts'
 import { MayCome } from '../ui/Page.tsx'
 import { CloudChecks } from './CloudChecks.tsx'
 import { ClassRules } from '../classes/ClassRules.tsx'
@@ -26,7 +27,7 @@ interface Props extends Pick<ConsolePageProps, 'area' | 'me'> {
 }
 
 export function ContentRules({ area, me, content, refresh }: Props) {
-  const { places, marks, own, topics, limits, readable, sources, whatWasDone, everyQuestion } = content
+  const { places, marks, own, topics, limits, readable, sources, whatWasDone, everyQuestion, messagesToOne } = content
   const { t, language } = useTexts()
   const all = keysOf<Place>(places)
   const from = fromOf(content)
@@ -139,6 +140,17 @@ export function ContentRules({ area, me, content, refresh }: Props) {
           </h3>
           <p className="max-w-3xl text-secondary">
             {t('content.asked.held')} {t(`content.asked.${everyQuestion.below}`)}
+          </p>
+        </>
+      )}
+      {messagesToOne && (
+        <>
+          <h3 className="mt-4 mb-2 font-medium">
+            {t('content.messages')} {from.has('messagesToOne') && <OfOrganization />}
+          </h3>
+          <p className="max-w-3xl text-secondary">
+            {t('content.messages.held', { count: messagesToOne.most })} {t(`content.messages.${messagesToOne.over}`)}{' '}
+            {messagesToOne.except.length > 0 && <span className="wrap-anywhere">{t('content.messages.except', { list: messagesToOne.except.map(visible).join(', ') })}</span>}
           </p>
         </>
       )}

@@ -17,11 +17,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-1122 channels.
+1123 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 875 | 0 |
+| Served by runner | 876 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 182 | |
@@ -261,7 +261,7 @@ Works in the cloud:
 
 ### system
 
-3 channels: 3 work.
+4 channels: 4 work.
 
 Works in the cloud:
 
@@ -270,6 +270,7 @@ Works in the cloud:
 | `system:versions` | Served by runner | viewer and up | The runner's own values. |
 | `system:homeDir` | Served by runner | viewer and up | The runner's own values. |
 | `system:isDebugMode` | Served by runner | viewer and up | The runner's own values. |
+| `system:getBrokenFiles` | Served by runner | viewer and up | Names of the workspace's own files that could not be read, never what is in them. |
 
 ### update
 

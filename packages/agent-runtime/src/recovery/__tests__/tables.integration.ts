@@ -10,7 +10,7 @@ import { createTestStore, type TestStore } from '../../store/testing/index.ts'
 const words = (text: string): string[] => text.trim().split(/\s+/)
 const AFTER_A_RESTORE = {
   /** An action in a business system. Each one waits until an operator has opened the area, and is looked for in its system first: on a website, and for what a command has sent, an operator looks. */
-  'is looked for': words('action_attempts amounts_in_parts limit_counters limit_reservations recovery_questions asked_back computers workbenches'),
+  'is looked for': words('action_attempts amounts_in_parts known_places limit_counters limit_reservations recovery_questions asked_back computers workbenches'),
   /** It goes to somebody outside this program, and nothing of it does before the area is open. */
   'waits until the area is open': words('webhook_calls alert_messages outside_mails connection_checks connection_proofs use_report_sends'),
   /** It was answered or taken back since, and nobody can say how. */
@@ -20,7 +20,7 @@ const AFTER_A_RESTORE = {
   /** Another store or service holds the same and was not brought back: it is asked for it, or gets it once more. */
   'is compared with another place': words('memory_outside memory_services talks_outside conversation_heard outside_indexes outside_documents fact_graphs fact_graph_items fact_graph_changes fact_graph_differences a2a_talks a2a_waits a2a_texts'),
   /** The numbers would come again for something else, so there is a new series, and whoever has one of before hears it. */
-  'begins anew': words('installation recoveries run_news_areas run_news_unnumbered run_news'),
+  'begins anew': words('installation recoveries change_notes changes_to_read changes_since run_news_areas run_news_unnumbered run_news'),
   /** Work of the Runtime itself: it goes on from where the copy has it. It reads, asks models and writes here. What it sends or does goes through a line above.
    *  An entry of `outside_sessions` is ended over there within a minute, because nobody holds it any more: one that has ended since stays ended.
    *  The time of its holder in `outside_computers` is over as well, so the step begins a new browser and what was asked of the old one goes with it. */
@@ -35,7 +35,7 @@ const AFTER_A_RESTORE = {
     public_visitors public_talks public_proofs`),
   /** Somebody has set, allowed, taken away or deleted it, perhaps since the copy: then it is as before. docs/agents/restore.md names what people look at. */
   'is older': words(`
-    case_classes class_marks class_changes class_prints areas people person_tours person_requests person_request_finds said_no said_no_marks said_no_prints area_roles absences access_keys area_settings area_setting_proposals releases active_releases connections secrets named_secrets identities identity_connections person_access
+    case_classes class_marks class_changes class_prints areas people person_tours person_asks person_requests person_request_finds said_no said_no_marks said_no_prints area_roles absences access_keys area_settings area_setting_proposals releases active_releases connections secrets named_secrets identities identity_connections person_access
     area_access event_secrets webhooks run_webhooks webhook_secrets alert_secrets alert_times stops planned_pauses legal_holds organization_rules studio_link studio_trust encryption_keys receivers budget_extras
     outside_domains outside_rules mail_designs mail_design_choices mail_fronts channels channel_people channel_secrets a2a_served a2a_offers a2a_offer_callers code_switches file_links kept_values kept_entries agent_memories
     agent_memory_entries agent_memory_findings agent_memory_proposals agent_memory_sent memory_objections knowledge_record_kinds knowledge_bases knowledge_choosing knowledge_versions knowledge_questions knowledge_marks knowledge_fact_maps knowledge_things knowledge_thing_pairs
@@ -43,7 +43,7 @@ const AFTER_A_RESTORE = {
     run_marks rechecks recheck_runs held_runs answers_not_right wrong_groups wrong_group_joins wrong_cases cases public_agents`),
   /** It says what was. What was since is not in it, and the signed lists name the gap. */
   'says what was': words(`
-    connection_days connection_day_uses agent_memory_calls schedule_calls action_numbers run_events area_events record_lists record_list_runs decisions observations documents_read files_met case_signs hidden_values run_facts run_uses model_calls kept_changes troubles tool_versions answers_seen connection_uses
+    connection_days connection_day_uses agent_memory_calls schedule_calls action_numbers messages_to_one run_events area_events record_lists record_list_runs decisions observations documents_read files_met case_signs hidden_values run_facts run_uses model_calls kept_changes troubles tool_versions answers_seen connection_uses
     event_messages event_arrivals event_counts usage_areas usage_lines usage_days usage_runs usage_gone budget_areas budget_days budget_times budget_marks model_levels quality_scores quality_days
     quality_day_scores quality_costs quality_piece_scores quality_round_scores quality_round_costs quality_kind_days quality_kind_day_scores quality_kind_costs run_question_costs translation_costs costs_beside_runs costs_by_account knowledge_measured knowledge_group_measured knowledge_choosing_costs knowledge_draft_costs page_reading_costs guard_calls guard_days guard_day_finds rule_finds rule_measures schema_migrations program_versions refused_requests
     public_questions public_counts`),

@@ -60,6 +60,7 @@ Of both kinds, **I have seen it** takes an entry out of the list. When it happen
 | `release.revoked` | A release was revoked | Its key is trusted again |
 | `release.tests` | The tests of an active release are not good | They ran again, the settings name the tested model again, or another release is active |
 | `report.not_sent` | A report of the use did not reach everybody | The next one arrives |
+| `request.may_have_come` | [Somebody may have asked about their own data](requests-of-people.md#what-stands-in-the-middle-of-a-letter), in the middle of a letter | Nothing of that kind waits for a person any more |
 | `rules.not_held`, `rules.not_taken` | The rules of the organization do not hold here, or their new version did not come in | They do |
 | `schedule.no_connection` | The connection of a schedule is gone | It is here again |
 | `secret.line_break` | A secret ends with a line break | Somebody has taken it out |

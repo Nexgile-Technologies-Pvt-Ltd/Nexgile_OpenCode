@@ -5,6 +5,7 @@ import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
 import { seen } from './support/opens-in.ts'
+import { askedOnceMore } from './support/settled.ts'
 
 const main = (page: Page) => page.getByRole('main')
 const unique = (name: string): string => `${name}-${crypto.randomUUID().slice(0, 8)}`
@@ -113,6 +114,7 @@ test('one that speaks against an entry takes its place, stands beside it, or goe
   expect(await entries()).toEqual([`1.2 ${first}`, '2.1 Is there until noon.', '3.1 Has one cat.', `4.1 ${second}`])
 
   // somebody corrects the entry while the page still shows the old one
+  await askedOnceMore(page)
   const others = await browser.newContext()
   try {
     const eve = await open(bench, others, { path: `memory/${memory}`, name: 'Eve' })

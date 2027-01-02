@@ -100,6 +100,17 @@ describe('more is riskier, less is safer', () => {
     says(ACTION, [['deadline: 48h', 'deadline: 72h']], ['riskier approval.deadline changed'])
     says(ACTION, [['deadline: 48h', 'deadline: 48h, people: 2']], ['safer approval.people changed'])
     says(ACTION, [['deadline: 48h', 'deadline: 48h, own: { reason: Few people. }']], ['riskier approval.own added'])
+    const place = (more = '', within = '366d', to = '${input.invoiceId}') => `deadline: 48h, as_before: { to: ["${to}"], for: ["\${run.caseId}"], within: ${within}${more} }`
+    const from = (text: string) => edited(ACTION, [['deadline: 48h', text]])
+    says(ACTION, [['deadline: 48h', place()]], ['safer approval.as_before added'])
+    says(ACTION, [['deadline: 48h', 'deadline: 48h, as_before: { to: anywhere, reason: Why not. }']], ['neutral approval.as_before added'])
+    says(ACTION, [[place(), 'deadline: 48h']], ['riskier approval.as_before removed'], from(place()))
+    says(ACTION, [[place(), place(', first: fine')]], ['riskier approval.as_before changed'], from(place()))
+    says(ACTION, [[place(), place(', first: ask')]], ['neutral approval.as_before changed'], from(place()))
+    says(ACTION, [[place(), place('', '30d')]], ['safer approval.as_before changed'], from(place()))
+    says(ACTION, [[place('', '30d'), place()]], ['riskier approval.as_before changed'], from(place('', '30d')))
+    says(ACTION, [[place(), place(', first: fine', '30d')]], ['unclear approval.as_before changed'], from(place()))
+    says(ACTION, [[place(), place('', '366d', '${input.amount}')]], ['unclear approval.as_before changed'], from(place()))
     const keepsOut = 'deadline: 48h, never_by: ["${input.invoiceId}"]'
     says(ACTION, [['deadline: 48h', keepsOut]], ['safer approval.never_by added'])
     says(ACTION, [[keepsOut, 'deadline: 48h']], ['riskier approval.never_by removed'], edited(ACTION, [['deadline: 48h', keepsOut]]))

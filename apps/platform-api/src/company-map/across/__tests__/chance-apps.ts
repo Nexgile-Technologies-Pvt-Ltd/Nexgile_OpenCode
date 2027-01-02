@@ -19,7 +19,7 @@ afterAll(async () => { await apps?.stop(); await business?.stop() })
 const TABLES: Readonly<Record<string, { name: 'Account' | 'Opportunity'; fields: Readonly<Record<string, string>> }>> = {
   account: { name: 'Account', fields: { id: 'Id', number: 'City', name: 'Name', region: 'Region__c', rating: 'Seats', goal: 'Revenue', is_active: 'IsActive', since: 'CloseDate', changed: 'CreatedDate', merged_into: 'Moved', entered: 'Entered' } },
   contact: { name: 'Opportunity', fields: { id: 'Id', account_id: 'AccountId', surname: 'Name', age: 'Seats' } },
-  client: { name: 'Account', fields: { id: 'Seats', language: 'Name', score: 'Revenue' } },
+  client: { name: 'Account', fields: { id: 'Seats', language: 'Name', score: 'Revenue', now_id: 'Moved' } },
   ticket: { name: 'Opportunity', fields: { id: 'Seats', client_no: 'City', opened: 'CreatedDate', state: 'StageName', severity: 'Level', minutes: 'Amount', company: 'Notes', invoice_no: 'Invoice', surname: 'Name' } },
 }
 const isOwnId = (id: string, field: string): boolean => TABLES[id]!.fields[field] === 'Id'
@@ -28,7 +28,7 @@ const IDS: Readonly<Record<DataApp, (table: 'Account' | 'Opportunity', at: numbe
 export function appShop(system: DataApp, zone = 'Europe/Berlin'): ChanceShop {
   // the fields of its own that the company has added to an account of Salesforce
   const ADDED: Readonly<Record<string, string>> = system === 'salesforce' ? { since: 'Since__c', merged_into: 'Moved__c', entered: 'Entered__c' } : {}
-  const nameOf = (id: string, field: string): string => ADDED[field] ?? TABLES[id]!.fields[field]!
+  const nameOf = (id: string, field: string): string => ADDED[field] ?? TABLES[id]!.fields[field] ?? field
   const tables: MadeUpTable[] = []
   const way = CONNECTIONS[system]
   let made: Awaited<ReturnType<typeof way>> | null = null

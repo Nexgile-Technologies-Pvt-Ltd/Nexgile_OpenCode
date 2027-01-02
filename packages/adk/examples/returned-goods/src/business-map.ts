@@ -25,6 +25,7 @@ export interface Product {
   description: string | null
   category_id: number
   unit: string
+  /** Counted in kg. */
   weight_kg: Decimal | null
   list_price: Decimal
   currency: string

@@ -15,7 +15,7 @@ import { initModelRefreshService, setFetcherPlatform } from '@nexgile/server-cor
 import { createHeadlessPlatform } from '@nexgile/server-core/runtime'
 import { setImageProcessor, setSearchPlatform } from '@nexgile/server-core/services'
 import { startLocalCodeGraphs } from '@nexgile/server-core/services/code-graph'
-import { SessionManager, setSessionPlatform, setSessionRuntimeHooks } from '@nexgile/server-core/sessions'
+import { SessionManager, setSessionPlatform, setSessionRuntimeHooks, watchRestingAgents } from '@nexgile/server-core/sessions'
 import { setSchedulerPaused } from '@nexgile/shared/automations'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { getCredentialManager } from '@nexgile/shared/credentials'
@@ -106,6 +106,7 @@ async function main(): Promise<void> {
       platform.logger.info(`[keys] ${store ? `Protected by the key store of the system: ${store}` : 'In a file that only this person can read'}`)
       ensureWorkspace()
       await sm.initialize()
+      watchRestingAgents(sm)
     },
     cleanupSessionManager: async (sm) => {
       try {

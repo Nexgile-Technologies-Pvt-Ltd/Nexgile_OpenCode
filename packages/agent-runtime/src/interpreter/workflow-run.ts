@@ -20,7 +20,7 @@ import { withReason } from '../agent-step/content-step.ts'
 import type { AgentStepResult } from '../agent-step/index.ts'
 import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
 import {
-  type ActionRequest, type Actor, type CameAlong, type ContentAllowed, type DurableContext, type Json, type JsonObject, KINDS_FOR_WORK, NothingHappened, NotNow, type Problem, type SeenBy, StepFailed, type StepOptions, type StopQuestion, type UnreadAddress,
+  type ActionRequest, type Actor, type CameAlong, type ContentAllowed, type DurableContext, type Json, type JsonObject, KINDS_FOR_WORK, NothingHappened, NotNow, type Problem, type SeenBy, StepFailed, type StepOptions, type StopQuestion, type UnfinishedText, type UnreadAddress,
 } from '../contracts/index.ts'
 import { timeLimit } from '../engine/time-limit.ts'
 import { keptInAnswer } from '../files/in-answer.ts'
@@ -914,9 +914,17 @@ export class WorkflowRun {
   holdsAiText(step: Step, frame: Frame, form: 'value' | 'expression', field: string, name?: string): boolean {
     const part = this.checked.partOf(form, step, field)
     if (!part) return false
-    this.aiWords ??= aiWordsIn(this.checked.workflow, this.checked.pkg.workflows, (input) => (input === undefined ? this.wordsAbove.length > 0 : this.wordsAbove.includes(input)))
+    const words = this.wordsOfAi()
     const checked = name === undefined || !('kind' in part.checked) || part.checked.kind !== 'object' ? part.checked : part.checked.fields.find(([one]) => one === name)?.[1]
-    return checked !== undefined && holdsAiText(checked, this.values(frame), (text) => this.aiWords!.expression(step, text))
+    return checked !== undefined && holdsAiText(checked, this.values(frame), (text) => words.expression(step, text))
+  }
+  /** The fields of a `with` in which something stands that a model has given: a whole letter, or only the number of the customer whom an agent has chosen. */
+  fieldsByAi(step: Extract<Step, { with?: unknown }>): string[] {
+    const words = this.wordsOfAi()
+    return Object.entries((step.with ?? {}) as JsonObject).flatMap(([name, value]) => (words.value(step, value) ? [name] : []))
+  }
+  private wordsOfAi(): AiWords {
+    return (this.aiWords ??= aiWordsIn(this.checked.workflow, this.checked.pkg.workflows, (input) => (input === undefined ? this.wordsAbove.length > 0 : this.wordsAbove.includes(input))))
   }
   private aiWords: AiWords | null = null
   private get wordsAbove(): readonly string[] {
@@ -926,15 +934,19 @@ export class WorkflowRun {
   /** What its agents have written in their answers, and were given nowhere. An agent comes to the same again after a restart, so nothing of it is kept. */
   private readonly nowhere = new Set<string>()
   private readonly unread = new Map<string, UnreadAddress>()
-  hasWritten({ nowhere, unread = [] }: Pick<AgentStepResult, 'nowhere' | 'unread'>): void {
+  private readonly salutations = new Map<string, string | undefined>()
+  hasWritten({ nowhere, unread = [], salutations = [] }: Pick<AgentStepResult, 'nowhere' | 'unread' | 'salutations'>): void {
     for (const one of nowhere) this.nowhere.add(one)
+    for (const { written, read } of salutations) this.salutations.set(written, read)
     for (const one of unread) this.unread.set(one.address, one)
   }
   /** What of it goes out with this action, in its texts. */
   nowhereIn(id: string, input: JsonObject): Pick<ActionRequest, 'nowhere'> {
-    if (this.nowhere.size === 0) return {}
+    if (this.nowhere.size + this.salutations.size === 0) return {}
     const { title, description, input: schema } = this.checked.pkg.actions[id]!
-    const nowhere = contactsOfTexts(textsOfInput({ id, title, description }, schema, input).texts, (written) => this.nowhere.has(written))
+    const { texts } = textsOfInput({ id, title, description }, schema, input)
+    const nowhere: UnfinishedText[] = contactsOfTexts(texts, (written) => this.nowhere.has(written))
+    for (const { path, text } of texts) for (const [written, read] of this.salutations) if (text.includes(written)) nowhere.push({ kind: 'salutation', path, written, ...(read !== undefined && { read }) })
     return nowhere.length === 0 ? {} : { nowhere }
   }
 

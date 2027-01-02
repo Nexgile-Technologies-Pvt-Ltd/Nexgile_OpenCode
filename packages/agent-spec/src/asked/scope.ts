@@ -1,7 +1,7 @@
 /** The names of a query: which table, column or number each of them is. A name that is two things is a question back, and never a guess. */
 import { closest } from '../expr/problem.ts'
 import type { Expr, MathOp, Spot } from '../expr/tree.ts'
-import { isNever, isOpenUnit, madeTwice, mixedTax, mixedUnit, rightsOf, sayMadeTwice, type TaxOf, type TaxSaid, type UnitOf, type UnitSide, unsaidTax, unsaidUnit } from '../meanings/index.ts'
+import { isNever, isOpenUnit, type MadeTwice, madeTwice, mixedTax, mixedUnit, type RateAt, rateOf, rightsOf, sayMadeTwice, type TaxOf, type TaxSaid, type UnitOf, type UnitSide, unsaidTax, unsaidUnit } from '../meanings/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import type { ColumnRight } from '../schema/questions.ts'
 import { sameWord } from '../schema/questions.ts'
@@ -92,15 +92,30 @@ export class Scope {
     if (unsaid) this.unsaid.add(unsaidTax(unsaid))
     return tax
   }
+  /** The exchange rates among the columns of the tables that stand here. */
+  readonly ratesAt: RateAt = ([path = '']) => {
+    const dot = path.indexOf('.')
+    const [used, name] = [this.used.find(({ as }) => as === path.slice(0, dot)), path.slice(dot + 1)]
+    const rate = used && Object.hasOwn(used.table.fields, name) ? rateOf(used.table.fields[name]!, used.table.fields) : null
+    return rate && { rate, beside: (holder) => [`${used!.as}.${holder}`] }
+  }
+
+  /** `budget * 100`, of which only what stands around it says whether that is a percentage. */
+  private doubtful: MadeTwice[] = []
   /** What comes in full is not made out of cents once more. */
   inFull<Of extends Expr>(expr: Of): Of {
-    const [twice] = madeTwice(expr, ([path]) => {
+    const all = madeTwice(expr, ([path]) => {
       const dot = path!.indexOf('.')
       const [used, name] = [this.used.find(({ as }) => as === path!.slice(0, dot)), path!.slice(dot + 1)]
       return used && Object.hasOwn(used.table.fields, name) ? { field: used.table.fields[name]!, name } : null
     })
+    // what is found in the whole of it goes before what was found in its parts
+    this.doubtful = [...this.doubtful.filter(({ from, to }) => from < expr.from || to > expr.to), ...all.filter(({ canBeShare }) => canBeShare)]
+    const twice = all.find(({ canBeShare }) => !canBeShare)
     return twice ? fail('made_twice', sayMadeTwice(twice), twice) : expr
   }
+  /** Behind everything that was written: what was no percentage. */
+  allInFull(): void { for (const twice of this.doubtful) fail('made_twice', sayMadeTwice(twice), twice) }
   /** In what the result of two numbers is counted, or a sentence about kilograms and pieces. `isOneRow`: both stand in one row. */
   unit(op: MathOp | 'compare', left: UnitSide, right: UnitSide, spot: Spot, isOneRow: boolean): UnitOf | null {
     const { unit, wrong, unsaid } = mixedUnit(op, left, right)

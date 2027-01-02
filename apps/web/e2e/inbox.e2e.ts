@@ -682,7 +682,7 @@ test('stream event to visible count: under 3 s at p95 over 50 events @slow', asy
   await toasts(page).first().hover()
   await shot(page, 'very-many-at-once')
   await all.getByRole('button', { name: en('web.notifications.toast.view') }).click()
-  await expect(page).toHaveURL(/\/inbox$/)
+  await expect(page).toHaveURL(/\/inbox\?all$/)
   await expect(inboxItems(page).first()).toContainText('Timing 50')
 })
 

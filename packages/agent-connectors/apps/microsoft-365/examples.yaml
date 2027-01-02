@@ -536,7 +536,67 @@ actions:
         older: []
         passesOn: false
         files: [{name: 4711.pdf, type: application/pdf, size: 16, file: 4711.pdf}]
+        pictures: []
       kept: {4711.pdf: {type: application/pdf, text: "%PDF-1.4 invoice"}}
+    - input: {mail: AAkALgd2QbX7m0Kc4rTnVsEyWfJhPzUoGi5L8aRt1NvCxYq3DeSw6HuBk9MjIpOlZa=}
+      request:
+        method: GET
+        path: /me/messages/AAkALgd2QbX7m0Kc4rTnVsEyWfJhPzUoGi5L8aRt1NvCxYq3DeSw6HuBk9MjIpOlZa%3D
+        query: {$select: "id,conversationId,subject,bodyPreview,from,toRecipients,ccRecipients,receivedDateTime,isRead,isDraft,hasAttachments,parentFolderId,body,replyTo,internetMessageHeaders"}
+      answer:
+        id: AAkALgd2QbX7m0Kc4rTnVsEyWfJhPzUoGi5L8aRt1NvCxYq3DeSw6HuBk9MjIpOlZa=
+        receivedDateTime: 2027-03-22T10:00:00Z
+        hasAttachments: false
+        subject: I cannot pay
+        bodyPreview: "This comes up when I pay: What now?"
+        parentFolderId: AAMkFOVDiF5ir5EPFtDMfS-uuD8j6OWRb9GP99IvDyAi2TiQw=
+        conversationId: AAQkADr7Kp2Xw9Qm4ZtVb6Nc1LsGh8JfYe3UaDo5Ri=
+        isRead: false
+        isDraft: false
+        body:
+          contentType: html
+          content: |-
+            <html><body><p class=MsoNormal>This comes up when I pay:</p><p class=MsoNormal><img width=562 height=309 src="cid:image001.png@01DB9B12.6C05F070" alt="A window with a red bar"></p><p class=MsoNormal>What now?</p><p class=MsoNormal><img width=120 height=40 src="cid:image002.png@01DB9B12.6C05F070"></p></body></html>
+        from: {emailAddress: {name: Otto Outside, address: otto@northwind.test}}
+        toRecipients: [{emailAddress: {name: Mia Member, address: member@acme.test}}]
+        ccRecipients: []
+        replyTo: []
+        internetMessageHeaders: [{name: Authentication-Results, value: "spf=pass (sender IP is 192.0.2.25) smtp.mailfrom=northwind.test; dkim=pass (signature was verified) header.d=northwind.test;dmarc=pass action=none header.from=northwind.test;compauth=pass reason=100"}]
+      then:
+        - request:
+            method: GET
+            path: /me/messages/AAkALgd2QbX7m0Kc4rTnVsEyWfJhPzUoGi5L8aRt1NvCxYq3DeSw6HuBk9MjIpOlZa%3D/attachments
+            query: {$select: "id,name,contentType,size,isInline,microsoft.graph.fileAttachment/contentId"}
+          answer:
+            value:
+              - {"@odata.type": "#microsoft.graph.fileAttachment", id: AAMkAD8w1n5RzLqXt3VbKcYpUe7HgMoJs2Fi9DaCxTrBEgAQA=, name: image001.png, contentType: image/png, size: 168, isInline: true, contentId: image001.png@01DB9B12.6C05F070}
+              - {"@odata.type": "#microsoft.graph.fileAttachment", id: AAMkAD5q9Zs4WvHxGn6RkPbTm1JcLf8YuEo3Ia7DeVyBEgAQA=, name: image002.png, contentType: image/png, size: 1803, isInline: true, contentId: image002.png@01DB9B12.6C05F070}
+        - request: {method: GET, path: /me/messages/AAkALgd2QbX7m0Kc4rTnVsEyWfJhPzUoGi5L8aRt1NvCxYq3DeSw6HuBk9MjIpOlZa%3D/attachments/AAMkAD8w1n5RzLqXt3VbKcYpUe7HgMoJs2Fi9DaCxTrBEgAQA%3D/$value}
+          answer: base64:iVBORw0KGgoAAAANSUhEUgAAAlgAAAFKAQAAAADp6xx8AAAAb0lEQVR42u3MMQEAAAwCIPuX1hL7BgFI78TlcrlcLpfL5XK5XC6Xy+VyuVwul8vlcrlcLpfL5XK5XC6Xy+VyuVwul8vlcrlcLpfL5XK5XC6Xy+VyuVwul8vlcrlcLpfL5XK5XC6Xy+VyuVwul+vRNVZQUvPNqi6MAAAAAElFTkSuQmCC
+      output:
+        mail: AAkALgd2QbX7m0Kc4rTnVsEyWfJhPzUoGi5L8aRt1NvCxYq3DeSw6HuBk9MjIpOlZa=
+        conversation: AAQkADr7Kp2Xw9Qm4ZtVb6Nc1LsGh8JfYe3UaDo5Ri=
+        from: otto@northwind.test
+        fromName: Otto Outside
+        sender: proven
+        answersTo: []
+        to: [member@acme.test]
+        cc: []
+        subject: I cannot pay
+        at: 2027-03-22T10:00:00Z
+        about: "This comes up when I pay: What now?"
+        isUnread: true
+        isDraft: false
+        hasFiles: false
+        text: |-
+          This comes up when I pay:
+          [image: image001.png, A window with a red bar]
+          What now?
+        older: []
+        passesOn: false
+        files: []
+        pictures: [{name: image001.png, type: image/png, size: 168, file: image001.png}]
+      kept: {image001.png: {type: image/png, text: "base64:iVBORw0KGgoAAAANSUhEUgAAAlgAAAFKAQAAAADp6xx8AAAAb0lEQVR42u3MMQEAAAwCIPuX1hL7BgFI78TlcrlcLpfL5XK5XC6Xy+VyuVwul8vlcrlcLpfL5XK5XC6Xy+VyuVwul8vlcrlcLpfL5XK5XC6Xy+VyuVwul8vlcrlcLpfL5XK5XC6Xy+VyuVwul+vRNVZQUvPNqi6MAAAAAElFTkSuQmCC"}}
   find-folders:
     - input: {}
       request: {method: GET, path: /me/mailFolders, query: {$select: "id,displayName,childFolderCount,totalItemCount,unreadItemCount", $top: "100"}}

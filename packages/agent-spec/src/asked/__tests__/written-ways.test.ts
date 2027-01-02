@@ -21,10 +21,16 @@ describe('what is the same', () => {
     for (const [first, ...others] of [
       ['Stuttgart', 'STUTTGART', 'stuttgart ', ' Stuttgart', 'Stuttgart\u00a0'], ['Köln', 'KOELN', 'Koeln', 'köln', 'KÖLN', 'Ko\u0308ln'], ['Baden-Baden', 'Baden Baden', 'BADEN - BADEN'],
       ['St. Gallen', 'St.Gallen', 'St Gallen', 'ST. GALLEN'], ['Orléans', 'ORLEANS'], ['Hauptstraße', 'HAUPTSTRASSE', 'Hauptstrasse'], ['İstanbul', 'ISTANBUL'], ['Ulm', 'ULM'], ['東京', ' 東京'], ['Ｍünchen', 'München'],
+      ['Kranbau24 GmbH', 'KRANBAU24 GMBH', 'kranbau24 gmbh'], ['Ada2@Acme.test', 'ada2@acme.TEST'], ['3F2504E0-4F89', '3f2504e0-4f89'], ['Straße12b', 'STRASSE12B', 'strasse12b'],
     ] as const) for (const other of others) expect([first, other, alike(other)]).toEqual([first, other, alike(first)])
   })
   test('two sizes, two units, two grades, two numbers and two other signs of a language stay two', () => {
     for (const [one, other] of [['M', 'm'], ['Mg', 'mg'], ['B', 'B-'], ['A+', 'A'], ['L-20', 'L-21'], ['L-20', 'L20'], ['が', 'か'], ['Koln', 'Köln'], ['New York', 'Newark'], ['कि', 'का']] as const) expect([one, other, alike(one) === alike(other)]).toEqual([one, other, false])
+  })
+  test('keys in which capitals count stay two: of a customer in a CRM, of a short link', () => {
+    for (const [one, other] of [['0015g00000ABCde', '0015g00000ABCDe'], ['0015g00000abcde', '0015g00000abcDe'], ['dQw4w9WgXcQ', 'dQw4w9WgXCQ'], ['x-7bQ2k', 'x-7bq2k']] as const) expect([one, other, alike(one) === alike(other)]).toEqual([one, other, false])
+    expect(otherWays('0015g00000ABCde')).toEqual(['0015g00000ABCde ', ' 0015g00000ABCde'])
+    expect(alikeOf({ object: 'invoice', field: 'account_id', of: '"Account" of "Invoice"' }, ['0015g00000ABCde', '0015g00000ABCDe', '0015g00000ABCdE'])).toBeNull()
   })
   test('what a source is asked for is the same as what the question says, and never the same text', () => {
     for (const text of ['Stuttgart', 'Frankfurt am Main', 'Müller GmbH & Co. KG', 'PL', '東京', 'Baden-Baden', "L'Aquila"]) {
@@ -90,6 +96,17 @@ describe('the lines of an answer and the different values', () => {
     const question = checked('SELECT name, count(*) AS n FROM customer GROUP BY name')
     expect([columnsOfLines(question, askable, [['Otte GmbH', '3'], ['OTTE GMBH', '1']], false), writtenWays(checked('SELECT count(DISTINCT name) AS n FROM customer'), askable)]).toEqual([[], []])
     expect(writtenWays(checked(`${COUNT} name = 'Otte GmbH'`), askable)).toHaveLength(1)
+  })
+  test('a column by which a link of the map goes is a key, whatever stands in it', () => {
+    const account = { ...object('account', 'crm', ['id'], { id: field('Id'), name: field('Name') }), title: 'Accounts' }
+    const invoice = { ...object('invoice', 'crm', ['no'], { no: field('Number'), account_id: field('Account'), sent_to: field('Sent to') }), title: 'Invoices' }
+    const link = { from: { object: 'invoice', fields: ['account_id'] }, to: { object: 'account', fields: ['id'] }, many: true }
+    const linked = askableOf({ objects: { account, invoice }, links: { link }, numbers: {}, things: {}, matches: {}, examples: {} } as never, ['account', 'invoice'], () => true, ['sales'])
+    const on = (query: string) => { const found = checkQuestion(query, linked, { today: '2026-12-31', limit: 500 }); if (!found.ok) throw new Error(JSON.stringify(found.problems)); return found.question }
+    const lines = (column: string) => columnsOfLines(on(`SELECT ${column}, count(*) AS n FROM invoice GROUP BY ${column}`), linked, [['aBcDeF', '3'], ['AbCdEf', '1']], false)
+    const beside = (column: string) => [`count(DISTINCT ${column}) AS n FROM invoice`, `count(*) AS n FROM invoice WHERE ${column} = 'aBcDeF'`].map((rest) => writtenWays(on(`SELECT ${rest}`), linked).length)
+    expect([lines('account_id'), beside('account_id')]).toEqual([[], [0, 0]])
+    expect([lines('sent_to').length, beside('sent_to')]).toEqual([1, [1, 1]])
   })
   test('with too many towns to name them all, or none that is written twice, nothing is put together', () => {
     const column = { object: 'customer', field: 'town', of: '"Town" of "Customers"' }

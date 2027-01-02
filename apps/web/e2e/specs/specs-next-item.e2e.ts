@@ -6,7 +6,7 @@
  * - The normal way three times: press, read why, start, done, the next one; without a press nothing begins.
  * - What a Viewer sees; nothing can start, with the way out; no phase; two phases of today; everything done.
  * - Somebody takes the item meanwhile; slow answers and two presses; an answer that fails; a start that is refused.
- * - The page of a run, before and after its merge, and from there to the next run.
+ * - The page of a run, before and after its merge, and from there to the next run; the system of the project is switched off meanwhile.
  * - A person's coding agent takes the next one: the button, the route and the tool name the same item, and the open list goes on.
  * - "Start the next one" said to the agent panel, with runner containers and a scripted model: which one, why, and an address that asks.
  * - The keyboard alone; 1440 to 320 pixels and the zoom of 200 %, light and dark, a thumb; axe finds nothing serious.
@@ -324,6 +324,39 @@ test('the page of a run: while it goes nothing, then the one that would be next,
   await expect(page).toHaveURL(/\/items\/SHOP-3\/runs\//)
   await expect(page.locator('[data-run-item]')).toHaveText('SHOP-3')
   expect(runs.started).toEqual(['SHOP-3'])
+})
+
+test('the system of the project is switched off while the list and the page of a run are open: nothing is next any more, until it is opened again', async ({ browser, page, specsTeam }) => {
+  test.setTimeout(150_000)
+  const all = await twoPhases(await specsTeam(browser, []))
+  const { client, team } = all
+  const me = team.owner.userId
+  const of = { orgId: team.orgId }
+  await all.change('SHOP-1', { status: 'done' })
+  const successor = await createProject(team, { name: 'New shop', key: 'NEWS' })
+  const plan = await client.call('specs.parity.create', { params: { ...of, projectId: successor.id }, body: { name: 'Old to new', old: { projectId: all.project.id } } })
+  const params = { ...of, projectId: successor.id, planId: plan.id }
+  await client.call('specs.closing.start', { params })
+  const version = async () => (await client.call('specs.closing.get', { params })).list!.version
+
+  await answerCloudRuns(page, [])
+  await openShown(page, team, all.path, build(page, all.baskets.id))
+  const run = readyRun({ orgSlug: team.orgSlug, projectId: all.project.id, itemKey: 'SHOP-1', userId: me })
+  const second = await page.context().newPage()
+  await answerCloudRuns(second, [run])
+  await openShown(second, team, `${specsPaths.item(team.orgSlug, 'SHOP', 'SHOP-1')}/runs/${run.id}`, runNext(second))
+  await expect(runNext(second)).toContainText('Next would be SHOP-2')
+
+  await client.call('specs.closing.close', { params, body: { version: await version(), on: '2026-12-01', reason: 'The new shop runs.' } })
+  for (const one of [page, second]) await expect(one.locator('[data-next-item], [data-next-way], .run-next')).toHaveCount(0, { timeout: 30_000 })
+  await expect(heading(page, all.baskets.id)).toBeVisible()
+  await expect(second.locator('[data-run-item]')).toHaveText('SHOP-1')
+  expect(await all.next()).toBeNull()
+
+  await client.call('specs.closing.reopen', { params, body: { version: await version() } })
+  await expect(build(page, all.baskets.id)).toBeVisible({ timeout: 30_000 })
+  await expect(runNext(second)).toContainText('Next would be SHOP-2', { timeout: 30_000 })
+  await second.close()
 })
 
 test('a coding agent and the list name the same item; the agent takes it, and the open list goes on to the one after it', async ({ browser, page, specsTeam }) => {

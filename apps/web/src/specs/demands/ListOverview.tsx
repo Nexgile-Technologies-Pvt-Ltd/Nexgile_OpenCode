@@ -6,6 +6,7 @@ import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import { datesApart } from '../by-name'
 import { ProjectEmpty } from '../components/ProjectEmpty'
+import { useWhoCan } from '../components/only-read'
 import { ShellLink } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { LimitedBadge, PeopleNames } from './ListPeople'
@@ -33,7 +34,8 @@ function countsText(list: DemandList, isControls: boolean, t: (key: string) => s
 /** `hasOthers`: the project has lists for named people that the person is not on. */
 export function AllLists({ lists, hasOthers, orgSlug, projectKey, titleId, mayEdit, controlsOn }: { lists: readonly DemandList[]; hasOthers: boolean; orgSlug: string; projectKey: string; titleId: string; mayEdit: boolean; controlsOn: boolean }) {
   const { t } = useTranslation()
-  if (lists.length === 0) return <ProjectEmpty icon={ClipboardList} data-demands-empty=""><p className="text-label-sm text-muted-foreground">{t(hasOthers ? 'specs.demands.emptyLimited' : mayEdit ? 'specs.demands.emptyWriter' : 'specs.demands.empty')}</p></ProjectEmpty>
+  const who = useWhoCan()
+  if (lists.length === 0) return <ProjectEmpty icon={ClipboardList} data-demands-empty=""><p className="text-label-sm text-muted-foreground">{who(hasOthers ? 'specs.demands.emptyLimited' : mayEdit ? 'specs.demands.emptyWriter' : 'specs.demands.empty')}</p></ProjectEmpty>
   const names = datesApart(lists, (l) => l.name, 'since', (l) => l.editionStartedAt)
   return (
     <ul className={`${SPECS_PANEL} divide-y divide-border`} aria-labelledby={titleId} data-demand-lists={lists.length}>

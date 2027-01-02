@@ -59,20 +59,39 @@ function bare(expr: Expr): readonly string[] | null {
   if (expr.kind === 'reference') return expr.reference.root === 'row' ? expr.reference.path : null
   return expr.kind === 'call' && MADE.has(expr.name) && expr.args[0] !== undefined ? bare(expr.args[0]) : null
 }
+/** Every field that stands in it. */
+const fieldsIn = (expr: Expr): Array<readonly string[]> => {
+  switch (expr.kind) {
+    case 'reference': return expr.reference.root === 'row' ? [expr.reference.path] : []
+    case 'call': return expr.args.flatMap(fieldsIn)
+    case 'not':
+    case 'minus': return fieldsIn(expr.of)
+    case 'compare':
+    case 'logic':
+    case 'math': return [...fieldsIn(expr.left), ...fieldsIn(expr.right)]
+    default: return []
+  }
+}
+/** Both are amounts of money, or both are counted in the same: the one divided by the other is a share. */
+const isOneKind = (one: ObjectField, other: ObjectField): boolean => {
+  const [a, b] = [one, other].map((field) => (field.type === 'string' ? { isNumber: field.format === 'decimal', isMoney: field.currency !== undefined || field.currency_field !== undefined, unit: field.unit } : field.type === 'integer' ? { isNumber: true, isMoney: false, unit: field.unit } : { isNumber: false, isMoney: false, unit: undefined }))
+  return a!.isNumber && b!.isNumber && a!.isMoney === b!.isMoney && a!.unit === b!.unit
+}
 const valueOf = (expr: Expr): number | null => (expr.kind === 'literal' && (expr.type === 'whole' || expr.type === 'decimal') ? Number(expr.value) : null)
 
-export interface MadeTwice { title: string; currency: string | null; by: string; from: number; to: number }
+export interface MadeTwice { title: string; currency: string | null; by: string; from: number; to: number; /** It is no mistake where it is divided by something of its kind: that is a percentage. */ canBeShare: boolean }
 /**
  * `sum(net) / 100`, and `net` comes in full already: whoever writes so means the cents, and would read a hundredth of the turnover. With thousands it is `sum(net) * 1000`. A hundredth that is really
- * meant is written `* 0.01`, and a share of it `* 19 / 100`.
+ * meant is written `* 0.01`, and a share of it `* 19 / 100`. Of an amount that is kept in hundreds `100 * sum(plan) / sum(turnover)` is no mistake either, but how everybody writes a percentage.
  */
 export function madeTwice(expr: Expr, at: (path: readonly string[]) => { field: ObjectField; name: string } | null): MadeTwice[] {
   const found: MadeTwice[] = []
-  const walk = (one: Expr): void => {
+  /** `than`: what it is divided by. */
+  const walk = (one: Expr, than?: Expr): void => {
     switch (one.kind) {
       case 'not':
-      case 'minus': walk(one.of); return
-      case 'call': one.args.forEach(walk); return
+      case 'minus': walk(one.of, than); return
+      case 'call': one.args.forEach((arg) => walk(arg)); return
       case 'compare':
       case 'logic':
       case 'math': break
@@ -85,10 +104,11 @@ export function madeTwice(expr: Expr, at: (path: readonly string[]) => { field: 
         const kept = where === null ? null : keptOf(where.field)
         if (where === null || kept === null) continue
         const moves = 'moves' in kept ? kept.moves : -2
-        if (valueOf(by) === Number(factorOf(Math.abs(moves))) && (one.op === '/') === moves < 0) found.push({ title: where.field.title ?? where.name, currency: 'currency' in where.field ? where.field.currency ?? null : null, by: `${one.op} ${valueOf(by)}`, from: one.from, to: one.to })
+        if (moves === 2 && than && fieldsIn(than).some((beside) => { const field = at(beside)?.field; return field !== undefined && isOneKind(where.field, field) })) continue
+        if (valueOf(by) === Number(factorOf(Math.abs(moves))) && (one.op === '/') === moves < 0) found.push({ title: where.field.title ?? where.name, currency: 'currency' in where.field ? where.field.currency ?? null : null, by: `${one.op} ${valueOf(by)}`, from: one.from, to: one.to, canBeShare: moves === 2 })
       }
     }
-    walk(one.left)
+    walk(one.left, one.kind === 'math' && one.op === '/' ? one.right : undefined)
     walk(one.right)
   }
   walk(expr)
