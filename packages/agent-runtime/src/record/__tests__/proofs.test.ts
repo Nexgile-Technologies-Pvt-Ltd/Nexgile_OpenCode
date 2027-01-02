@@ -9,6 +9,7 @@ const ROOT = join(import.meta.dir, '../../../../..')
 const WRITTEN_IN = {
   'stop.set': 'packages/agent-runtime/src/stops/switches.ts', 'release.activated': 'packages/agent-runtime/src/releases/releases.ts', 'case.forgotten': 'packages/agent-runtime/src/record/deletion.ts',
   'request.received': 'packages/agent-runtime/src/person-requests/desk.ts', 'request.answered': 'packages/agent-runtime/src/person-requests/desk.ts',
+  'no.said': 'packages/agent-runtime/src/said-no/desk.ts', 'no.ended': 'packages/agent-runtime/src/said-no/desk.ts',
   'role.given': 'apps/agent-runtime/src/routes/people.ts', 'role.taken': 'apps/agent-runtime/src/routes/people.ts',
   'setting.changed': 'packages/agent-runtime/src/area-settings/desk.ts', 'settings_file.changed': 'apps/agent-runtime/src/area-proofs.ts',
   'key.created': 'apps/agent-runtime/src/routes/access-keys.ts', 'key.revoked': 'apps/agent-runtime/src/routes/access-keys.ts', 'encryption_key.changed': 'apps/agent-runtime/src/keys-part.ts',

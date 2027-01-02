@@ -3,6 +3,7 @@ import type { ClassChanges, ClassDesk } from '@nexgile/agent-runtime/classes'
 import type { KindDesk, MemoryCalls, MemoryDesk, MemoryRepairs, OwnMemory, ProgramMemories, ProposalDesk, StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
 import type { KeptDesk } from '@nexgile/agent-runtime/kept-values'
 import type { RequestDesk } from '@nexgile/agent-runtime/person-requests'
+import type { SaidNoDesk } from '@nexgile/agent-runtime/said-no'
 import type { RemoteBoxes } from '@nexgile/agent-runtime/box'
 import type { AlertDesk } from '@nexgile/agent-runtime/alerts'
 import type { SettingsDesk } from '@nexgile/agent-runtime/area-settings'
@@ -191,6 +192,8 @@ export interface Runtime {
   readonly kept: KeptDesk
   /** What people ask about their own data, from the day it came to the day it was done (GRD-2). */
   readonly personRequests: RequestDesk
+  /** Who has said no to what agents do with them. */
+  readonly saidNo: SaidNoDesk
   /** Whether code may run in an area, and the only way for it to run: in a sealed box. */
   readonly code: CodeDesk
   /** What is kept of the programs that agents have written. */

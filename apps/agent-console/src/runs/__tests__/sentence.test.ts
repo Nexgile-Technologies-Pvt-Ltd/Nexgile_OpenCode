@@ -1,4 +1,5 @@
 /** Every event has its sentence in every language, and the sentence never holds a value of the case. */
+import { saidNoRefuses } from '@nexgile/agent-spec/content-rules'
 import { describe, expect, test } from 'bun:test'
 import { howToAnswer } from '@nexgile/agent-spec/a2a'
 import type { Actor, BoxLimit, JsonObject, CodeRefusal, ComputerDoes, ComputerEnd, ContentGapKind, ContentHarm, ContentKind, ContentMarkKind, ContentPlace, HarmLevel, LeftOut, NotAsked, PassedOver, PassedOverReason, Refusal, RunEvent, RunEventType, WorkbenchDoes, WorkbenchEnd } from '@nexgile/agent-runtime/contracts'
@@ -19,7 +20,7 @@ const EVENT_NAMES = all<EventName>({
   'action.failed v1': true, 'action.failed v2': true, 'action.unknown v1': true, 'action.unknown v2': true, 'action.looked_for v1': true, 'approval.asked v1': true, 'approval.asked v2': true, 'approval.asked v3': true, 'approval.asked v4': true, 'approval.said v1': true, 'approval.said v2': true, 'approval.said v3': true, 'approval.decided v1': true, 'approval.decided v2': true, 'question.asked v1': true, 'question.answered v1': true, 'question.answered v2': true, 'outside.asked v1': true, 'outside.asked v2': true, 'outside.sent v1': true, 'outside.sent v2': true, 'outside.opened v1': true, 'outside.answered v1': true, 'outside.answered v2': true, 'outside.ended v1': true, 'content.checked v1': true, 'content.checked v2': true, 'run.stopped v1': true, 'run.stopped v2': true, 'run.continued v1': true, 'run.finished v1': true, 'run.finished v2': true,
 })
 const PASSED_OVER = all<PassedOverReason>({ away: true, slow: true, limit: true, stopped: true, not_allowed: true, not_set_up: true, model_gone: true, bad_request: true, too_long: true, not_tested: true, not_for_agent: true, price_unknown: true })
-const REFUSALS = all<Refusal>({ needs_proof: true, stopped: true, cannot_undo: true, not_valid: true, no_person: true, person_unknown: true, not_named: true, no_access: true, not_for_class: true, not_approved: true, outdated: true, bad_input: true, content: true, not_allowed: true, not_the_writer: true, key_reused: true, approval_refused: true, not_answered: true, data_changed: true, over_limit: true, unavailable: true })
+const REFUSALS = all<Refusal>({ needs_proof: true, stopped: true, cannot_undo: true, not_valid: true, no_person: true, person_unknown: true, not_named: true, no_access: true, not_for_class: true, said_no: true, not_approved: true, outdated: true, bad_input: true, content: true, not_allowed: true, not_the_writer: true, key_reused: true, approval_refused: true, not_answered: true, data_changed: true, over_limit: true, unavailable: true })
 const LEFT_OUT = all<LeftOut>({ not_approved: true, other_version: true, other_case: true, not_now: true, draft: true, not_read: true, no_room: true })
 const CONTENT_KINDS = all<ContentKind>({
   card: true, iban: true, us_ssn: true, email: true, phone: true, secret: true, name: true, address: true, birth_date: true, user_name: true, tax_id: true, national_id: true, health_id: true, passport: true,
@@ -28,7 +29,7 @@ const CONTENT_KINDS = all<ContentKind>({
 })
 const CONTENT_MARKS = all<ContentMarkKind>({ speaks_to_model: true, invisible_characters: true, unseen_text: true, coded_part: true, foreign_sign: true, topic: true })
 const CONTENT_GAPS = all<ContentGapKind>({ picture: true, file: true, outside_check_failed: true, own_check_failed: true, too_deep: true, harm_not_checked: true })
-const NOT_ASKED = all<NotAsked>({ address: true, twice: true, domain: true, account: true, no_mail: true, content: true })
+const NOT_ASKED = all<NotAsked>({ address: true, twice: true, domain: true, account: true, no_mail: true, content: true, said_no: true })
 const OUTSIDE_MAILS = all<Extract<RunEvent, { type: 'outside.sent' }>['kind']>({ asked: true, remind: true, again: true, taken_back: true, settled: true })
 const OUTSIDE_ENDS = all<Extract<RunEvent, { type: 'outside.ended' }>['result']>({ not_needed: true, taken_back: true, over: true, closed: true, not_delivered: true, not_allowed: true })
 const HARMS = all<ContentHarm>({ hate: true, threats: true, sexual: true, self_harm: true })
@@ -455,6 +456,7 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   { type: 'action.refused', v: 2, requestKey: 'pay', problem: { code: 'content', message: 'The check "Export control" refuses this input.', details: { found: [{ kind: 'iban', count: 2 }], by: 'Export control' }, by: 'gateway' }, allowedBy: [] },
   { type: 'action.refused', v: 2, requestKey: 'pay', problem: { code: 'not_allowed', message: 'The company does not allow this.', details: { principal: 'agent:payer', decidedBy: ['pay'], errors: [], checks: [{ check: 'Who may see prices', reason: 'Only for the board' }, { check: 'Second', reason: null }] }, by: 'gateway' }, allowedBy: [] },
   { type: 'action.refused', v: 2, requestKey: 'pay', problem: { code: 'content', message: 'The input holds something that must not leave.', details: { found: [{ kind: 'iban', count: 2 }], by: null }, by: 'gateway' }, allowedBy: [] },
+  { type: 'action.refused', v: 2, requestKey: 'pay', problem: { code: 'said_no', message: saidNoRefuses('write', [4, 12]), by: 'gateway' }, allowedBy: [] },
   { type: 'action.failed', v: 2, requestKey: 'pay', attemptId: null, problem: { code: 'no_answer', message: 'Ada Example cannot be reached.', by: null }, saw: null, allowedBy: [] },
   { type: 'action.unknown', v: 2, requestKey: 'pay', attemptId: 'attempt-1', problem: { code: 'timeout', message: 'No answer for 60 seconds.', by: null }, allowedBy: [] },
   { type: 'action.failed', v: 2, requestKey: 'read', attemptId: null, problem: { code: 'still_at_work', message: 'Run 7 of Ada Example is not over yet.', by: null }, saw: null, allowedBy: [] },

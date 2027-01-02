@@ -28,7 +28,7 @@ export const LISTS = ROUTES.filter(({ method, query }) => method === 'GET' && ['
 const ROWS: Record<string, string> = {
   'secrets.list': 'secrets', 'releases.list': 'releases', 'knowledge_bases.documents': 'documents', 'knowledge_bases.compare': 'documents', 'memory.list': 'memories', 'memory.entries': 'entries', 'my_memory.list': 'entries',
   'memory.proposals': 'proposals', 'kept.list': 'values', 'schedules.history': 'starts', 'inbox.list': 'entries', 'conversations.messages': 'messages', 'visitors.messages': 'messages', 'runs.events': 'events', 'conversations.events': 'events', 'events.follow': 'events',
-  'person_requests.list': 'requests', 'knowledge_facts.whole_facts': 'facts', 'stops.cases': 'cases',
+  'said_no.list': 'list', 'person_requests.list': 'requests', 'knowledge_facts.whole_facts': 'facts', 'stops.cases': 'cases',
 }
 /** Those without a field `next`: whoever reads goes on behind the last one that they have, as long as a page is full. */
 const byNumber = (rows: Json[], _: Json, limit: number): unknown => (rows.length === limit ? rows.at(-1)!.number : null)
@@ -51,7 +51,7 @@ const NEEDED: Record<string, readonly string[]> = {
 /** Lists of which a page has fifty, whoever asks. */
 const LONG = new Set(['kept_values', 'agent_memories', 'agent_memory_state', 'agent_memory_entries', 'agent_memory_proposals', 'case_tests', 'case_sets', 'case_set_runs', 'rechecks', 'recheck_runs'])
 /** What lies in these is encrypted for the one row alone, and nobody can read the one beside it. */
-const WITH_KEYS = new Set(['conversations', 'person_requests'])
+const WITH_KEYS = new Set(['conversations', 'person_requests', 'said_no', 'said_no_marks', 'said_no_prints'])
 /** What no request brings about without a model or days of time: rows of these tables, each from one that is there. */
 const like = (table: string, rows: string, changed: string): string => `insert into ${table} overriding system value select (jsonb_populate_record(null::${table}, to_jsonb(t) || ${changed})).* from ${rows}`
 const MORE_ROWS = [
@@ -137,8 +137,10 @@ export async function fillLists(lists: readonly Route[], more: readonly string[]
       .then((response) => response.body?.cancel(), () => undefined)
   }
   for (let n = 0; n < 55; n++) {
-    const { path, body } = (await ROUTE_FIXTURES['person_requests.add']!.request(first, ['approver'], people.person!)) as { path: string; body: unknown }
-    expect((await call(first, people.person!, 'POST', path, body)).status).toBe(201)
+    for (const id of ['person_requests.add', 'said_no.add']) {
+      const { path, body } = (await ROUTE_FIXTURES[id]!.request(first, ['approver'], people.person!)) as { path: string; body: unknown }
+      expect((await call(first, people.person!, 'POST', path, body)).status).toBe(201)
+    }
   }
   await first.stop()
   await repeatRows(t.owner, (table, rows) => (WITH_KEYS.has(table) ? 0 : LONG.has(table) ? 60 : rows > 200 ? 1 : 4), {

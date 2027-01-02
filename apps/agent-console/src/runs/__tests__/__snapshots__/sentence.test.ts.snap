@@ -3499,6 +3499,11 @@ exports[`every event has a sentence in every language en 1`] = `
     Reason: A rule for the content of this area refused the words, so people here are asked."
 ,
   
+"outside.asked: Somebody outside the company was not asked, although the package wanted it.
+    (bad)
+    Reason: They have said that no agent writes to them, so people here are asked."
+,
+  
 "outside.sent: Somebody outside the company: the email was sent.
     (plain)
     Address: jonas@weber.test
@@ -3869,6 +3874,12 @@ exports[`every event has a sentence in every language en 1`] = `
     With: customer Ada Example · amount 300.00
     Details: The input holds something that must not leave.
     Details: found 1.kind iban · found 1.count 2 · by nothing"
+,
+  
+"action.refused: “Refund to the customer” was refused, and nothing happened. Somebody whom it is about has said no to it.
+    (bad)
+    With: customer Ada Example · amount 300.00
+    Details: This would go out to somebody who has said that no agent writes to them. It stands in the list of the area under no. 4, 12. Only a person may do it."
 ,
   
 "action.failed: “Refund to the customer” failed, and nothing happened. No answer came in time.
@@ -7563,6 +7574,11 @@ exports[`every event has a sentence in every language de 1`] = `
     Begründung: Eine Regel dieses Bereichs für Inhalte hat die Worte abgelehnt. Darum werden Personen hier gefragt."
 ,
   
+"outside.asked: Jemand außerhalb der Firma wurde nicht gefragt, obwohl das Paket es wollte.
+    (bad)
+    Begründung: Die Person hat gesagt, dass kein Agent ihr schreibt. Darum werden Menschen hier gefragt."
+,
+  
 "outside.sent: Jemand außerhalb der Firma: Die E-Mail wurde gesendet.
     (plain)
     Adresse: jonas@weber.test
@@ -7933,6 +7949,12 @@ exports[`every event has a sentence in every language de 1`] = `
     Mit: customer Ada Example · amount 300.00
     Einzelheiten: The input holds something that must not leave.
     Einzelheiten: found 1.kind iban · found 1.count 2 · by nichts"
+,
+  
+"action.refused: „Refund to the customer“ wurde abgelehnt, und es ist nichts passiert. Jemand, um den es geht, hat Nein dazu gesagt.
+    (bad)
+    Mit: customer Ada Example · amount 300.00
+    Einzelheiten: Das ginge an eine Person, die gesagt hat, dass ihr kein Agent schreibt. Es steht in der Liste des Bereichs unter Nr. 4, 12. Nur ein Mensch darf es tun."
 ,
   
 "action.failed: „Refund to the customer“ ist fehlgeschlagen, und es ist nichts passiert. Es kam nicht rechtzeitig eine Antwort.

@@ -6272,6 +6272,35 @@ export const BUTTONS: Record<string, PressedButton> = {
       }
     },
   },
+  'somebody who has said no to agents': {
+    route: 'said_no.add',
+    isToldBySecond: true,
+    hears: /^(It holds now|This held already), as no\. \d+\.$/,
+    async open(bench, context) {
+      const { page, get } = await at(bench, context, 'appeal', 'requests/said-no/new', ['operator'])
+      const who = `${unique('rosa')}@beispiel.test`
+      const written = (): Locator => main(page).getByLabel('Entry 1', { exact: true })
+      await written().fill(who)
+      await main(page).getByRole('radio', { name: /^No agent writes to them/ }).check()
+      await settled(page)
+      return {
+        page, written, words: who, button: () => main(page).getByRole('button', { name: 'Add to the list' }), shows: () => expect(page.getByRole('heading', { level: 1 })).toHaveText('Who has said no to agents'),
+        count: async () => (await get(`said-no?search=${encodeURIComponent(who)}`)).list.length,
+      }
+    },
+  },
+  'somebody who takes back their no to agents': {
+    route: 'said_no.end',
+    hears: /^It does not hold any more\.$/,
+    async open(bench, context) {
+      const who = `${unique('rosa')}@beispiel.test`
+      const { page, get } = await at(bench, context, 'appeal', `requests/said-no?search=${encodeURIComponent(who)}`, ['operator'], {
+        first: async (send) => send('POST', 'said-no', { what: 'use', request: null, marks: [{ kind: 'email', is: who }] }),
+      })
+      await main(page).getByRole('button', { name: /^They took it back/ }).click()
+      return { page, button: () => dialog(page).getByRole('button', { name: 'Yes, they did' }), shows: () => expect(main(page)).toContainText('Nobody with this stands in the list.'), count: async () => 1 - (await get(`said-no?search=${encodeURIComponent(who)}`)).list.length }
+    },
+  },
   'who it is that asks about their data': {
     route: 'person_requests.prove',
     hears: /^Noted\. The program begins to look\.$/,

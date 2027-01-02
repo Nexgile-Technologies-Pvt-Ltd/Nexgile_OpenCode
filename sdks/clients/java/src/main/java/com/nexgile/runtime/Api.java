@@ -141,6 +141,8 @@ public final class Api {
         person_requests.days GET /api/v1/areas/{area}/person-request-days
         person_requests.get GET /api/v1/areas/{area}/person-requests/{request}
         person_requests.finds GET /api/v1/areas/{area}/person-requests/{request}/finds
+        said_no.list GET /api/v1/areas/{area}/said-no
+        said_no.add POST /api/v1/areas/{area}/said-no
         studio.page GET /api/v1/areas/{area}/studio
         studio.releases GET /api/v1/areas/{area}/studio/releases
         studio.install POST /api/v1/areas/{area}/studio/releases/{digest}/install

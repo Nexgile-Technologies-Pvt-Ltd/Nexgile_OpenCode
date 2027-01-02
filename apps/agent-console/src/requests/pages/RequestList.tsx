@@ -15,6 +15,7 @@ import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { dayIn } from '../../ui/time.ts'
 import { classOf } from '../../ui/Button.tsx'
 import { type Asked, askedOf, pathToRequest, pathToRequests } from '../asked.ts'
+import { pathToNoes } from '../said-no.ts'
 import { type Kind, KINDS, lawNames, type ListedRequest, whoIn } from '../words.ts'
 
 export const mayNote = ({ roles }: Pick<AreaOfMe, 'roles'>): boolean => roles.includes('operator')
@@ -32,7 +33,7 @@ export function RequestList({ area }: { area: AreaOfMe }) {
   const nothing = nothingOn(t, after, t(search || what ? 'requests.nothing' : state === 'over' ? 'requests.empty.over' : 'requests.empty'))
   return (
     <Page title={t('requests.title')} actions={mayNote(area) ? <Link to={areaPath(area.id, 'requests', 'new')} className={classOf('main')}>{t('requests.new')}</Link> : undefined}>
-      <p className="-mt-2 mb-6 max-w-4xl text-secondary sm:-mt-5">{t('requests.explained')}</p>
+      <p className="-mt-2 mb-6 max-w-4xl text-secondary sm:-mt-5">{t('requests.explained')} <Link to={pathToNoes(area.id)} className="underline underline-offset-2">{t('requests.agents.title')}</Link></p>
       <KnownPart known={known}>
         {data && data.counts.late > 0 && (
           <div className="mb-4 max-w-4xl">
