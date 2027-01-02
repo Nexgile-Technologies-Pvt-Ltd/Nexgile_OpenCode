@@ -165,7 +165,9 @@ test(`watches by chance, ${STEPS} steps (seed ${SEED})`, async () => {
     Object.assign(look, { value: value === null ? null : String(Math.round(value * 1e4) / 1e4), before: watch.last, rows: watch.leastRows === null ? null : sum.all, ended: now })
     if (look.rows !== null && look.rows < watch.leastRows!) {
       look.state = 'few'
-      const isEnded = look.rows === 0 && look.to !== null && (world.isOwnRows || ![...days].some(([day, { all }]) => all > 0 && day > look.to!))
+      // in the first three hours after its newest day a table has nothing missing yet
+      const newest = [...days].flatMap(([day, { all }]) => (all > 0 ? [day] : [])).sort().at(-1)
+      const isEnded = look.rows === 0 && look.to !== null && (world.isOwnRows || newest === undefined || (newest < look.to && now - Date.parse(`${moved(newest, 1)}T00:00:00Z`) > 3 * HOUR))
       if (isEnded) return blind(watch, 7 * DAY)
       Object.assign(watch, { blindSince: now, blindTold: false })
       return
