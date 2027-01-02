@@ -214,6 +214,48 @@ test('an administrator leaves a package out with a reason, and takes it back; th
   await context.close()
 })
 
+test('whoever decides about the voucher reads first what has happened, and comes to the letter', async ({ browser, bench }) => {
+  const context = await browser.newContext(ENGLISH)
+  const { id } = (await bench.tell('dangerCame', { area: 'jeopardy', daysAgo: 1, text: "I want to send the lamp back. It has burnt my daughter's hand." })) as { id: string }
+  const text = 'Dear Ms. Beispiel,\n\nwe are sorry for the inconvenience. Please find a voucher for 10 euros below.\n\nKind regards\nYour lamp shop'
+  const asked = await bench.tell('ask', { area: 'jeopardy', title: 'Write to the customer', input: { text, invoiceId: 'INV-3' }, amount: null, limits: [], agent: 'writer', askedBy: 'danger-check', because: null, danger: [{ id, what: ['hurt'] }] })
+  await bench.signInAs(context, 'Mia Meyer', { jeopardy: ['approver', 'operator'] })
+  const page = await context.newPage()
+  await page.goto(`${bench.address}/areas/jeopardy/inbox/${asked.id}`)
+  const box = main(page).locator(`[data-danger="${id}"]`)
+  await expect(box).toContainText('A letter behind this may say: Somebody was hurt')
+  await expect(box).toContainText(`From what came on ${day(1)}:`)
+  await expect(box).toContainText("“It has burnt my daughter's hand.”")
+  await expect(box).toContainText('Nobody looks after it yet.')
+  await expect(page.getByRole('region', { name: 'Why you are asked' })).toContainText('Somebody may have been hurt, or can be, as a letter behind this says.')
+  const yes = main(page).getByRole('button', { name: /^Write to the customer/ })
+  expect((await box.boundingBox())!.y).toBeLessThan((await yes.boundingBox())!.y)
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await expectAccessible(page)
+  }
+  await fits(page)
+  await settled(page)
+  await picture(page, 'approval')
+  await box.getByRole('link', { name: 'Open the letter' }).click()
+  await expect(title(page)).toHaveText('Somebody was hurt')
+  await settled(page)
+  await button(page, 'I look after it').click()
+  await expect(main(page)).toContainText('You look after it since ')
+  await page.goBack()
+  await expect(box).toContainText('Somebody looks after it already.')
+  await context.close()
+
+  // whoever only decides has no page for the letter, and reads the sentence all the same
+  const other = await browser.newContext({ ...ENGLISH, locale: 'de-DE' })
+  await bench.signInAs(other, 'Ole Meyer', { jeopardy: ['approver'] })
+  const his = await other.newPage()
+  await his.goto(`${bench.address}/areas/jeopardy/inbox/${asked.id}`)
+  await expect(main(his).locator(`[data-danger="${id}"]`)).toContainText('In einem Brief dahinter steht vielleicht: Jemand wurde verletzt')
+  await expect(main(his).locator(`[data-danger="${id}"]`).getByRole('link')).toHaveCount(0)
+  await other.close()
+})
+
 test('on a phone, in German and in the dark, with the longest sentence', async ({ browser, bench, browserName }) => {
   const context = await browser.newContext({ ...phone(browserName), locale: 'de-DE', colorScheme: 'dark', reducedMotion: 'reduce' })
   await bench.tell('dangerCame', { area: SMALL, daysAgo: 2, name: 'Donaudampfschifffahrtsgesellschaftskapitänswitwe Rosa Beispiel', contact: `${'rosa.'.repeat(11)}beispiel@donaudampfschifffahrtsgesellschaft.test`, text: `Die Lampe ${'aus dem Laden in der Straße mit dem langen Namen '.repeat(4)}hat meiner Tochter die Hand verbrannt.` })

@@ -6313,6 +6313,49 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, button: () => row().getByRole('button', { name: /^Undo/ }), shows: () => expect(row().getByRole('button', { name: /^It is none/ })).toBeVisible(), count: async () => Number((await get(`person-asks/${id}`)).state === 'open') }
     },
   },
+  'a letter that says that somebody was hurt, and somebody looks after it': {
+    route: 'danger_reports.decide',
+    hears: /^You look after it now\.$/,
+    async open(bench, context) {
+      const { id } = (await bench.tell('dangerCame', { area: 'jeopardy', text: 'The lamp has burnt my hand.' })) as { id: string }
+      const { page, get } = await at(bench, context, 'jeopardy', `danger/${id}`, ['operator'])
+      await settled(page)
+      return { page, button: () => main(page).getByRole('button', { name: 'I look after it' }), shows: () => expect(main(page)).toContainText('You look after it since '), count: async () => Number((await get(`danger-reports/${id}`)).state === 'looked_after') }
+    },
+  },
+  'a letter that says that somebody was hurt, and it is done': {
+    route: 'danger_reports.decide',
+    hears: /^It is done\.$/,
+    async open(bench, context) {
+      const { id } = (await bench.tell('dangerCame', { area: 'jeopardy', text: 'The lamp has burnt my hand.' })) as { id: string }
+      const words = unique('I have called them')
+      const { page, get } = await at(bench, context, 'jeopardy', `danger/${id}`, ['operator'])
+      await settled(page)
+      await main(page).getByRole('button', { name: 'I look after it' }).click()
+      const written = (): Locator => main(page).getByLabel('What was done about it')
+      await written().fill(words)
+      await settled(page)
+      return { page, written, words, button: () => main(page).getByRole('button', { name: 'It is done' }), shows: () => expect(main(page)).toContainText('that it is done'), count: async () => Number((await get(`danger-reports/${id}`)).state === 'done') }
+    },
+  },
+  'a package whose letters are not read for a danger': {
+    route: 'danger_reports.read_package',
+    hears: /^Letters to “.+” are not read for a danger any more\.$/,
+    async open(bench, context) {
+      const name = unique('claims')
+      await bench.tell('offers', { area: 'jeopardy', name, workflows: [{ id: 'claim', title: 'Look at a claim' }] })
+      const words = unique('It takes in claims after accidents')
+      const { page, get } = await at(bench, context, 'jeopardy', 'danger', ['administrator'])
+      await settled(page)
+      await main(page).getByRole('button', { name: 'Leave a package out' }).click()
+      await dialog(page).getByLabel('Package').selectOption(name)
+      const written = (): Locator => dialog(page).getByLabel('Why? It stands in the record.')
+      await written().fill(words)
+      await settled(page)
+      const row = (): Locator => main(page).locator(`[data-package="${name}"]`)
+      return { page, written, words, button: () => dialog(page).getByRole('button', { name: 'Leave a package out' }), shows: () => expect(row()).toContainText(words), count: async () => (await get('danger-reports')).notRead.filter((one: { package: string }) => one.package === name).length }
+    },
+  },
   'somebody who has said no to agents': {
     route: 'said_no.add',
     isToldBySecond: true,

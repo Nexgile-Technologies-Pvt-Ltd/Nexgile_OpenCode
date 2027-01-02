@@ -81,7 +81,7 @@ function LeaveOut({ area, packages, notRead, known }: { area: string } & Omit<Le
       onOpen={() => { setChosen(''); setMissing(false) }}
       send={(reason) => client('danger_reports.read_package', { params: { area, package: chosen }, body: { isRead: false, reason } })}
       failed={(failure) => <NotDone {...failure} />} refresh={() => void known.refresh()} at={known.at} hasArrived={() => notRead.some((other) => other.package === chosen)}
-      said={() => t('danger.leaveOut.said', { name: name ?? chosen })} onDone={() => void known.refresh()}
+      said={() => t('danger.leaveOut.said', { name: name ?? chosen })} onDone={() => void known.refresh()} goesAway={() => document.getElementById('left-out')}
     >
       <p className="text-label">{t('danger.leaveOut.more')}</p>
       <div>

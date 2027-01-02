@@ -7,7 +7,6 @@ import { type Act, type ActWords, useActWith } from '../../ui/act.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorWords } from '../../ui/ErrorNotice.tsx'
 import { FIELD } from '../../ui/field.ts'
-import { GuideLink } from '../../ui/GuideLink.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -83,7 +82,7 @@ function Stands({ report: { state, decidedBy, decidedAt }, isOwn }: { report: Re
   return (
     <Notice kind={state === 'open' ? 'bad' : state === 'done' ? 'good' : 'info'} title={title}>
       <p>{t(`danger.stands.${state}.more`)}</p>
-      {(state === 'open' || state === 'looked_after') && <p className="mt-1">{t('danger.duty')} <GuideLink guide="danger-in-a-letter">{t('danger.guide')}</GuideLink></p>}
+      {(state === 'open' || state === 'looked_after') && <p className="mt-1">{t('danger.duty')}</p>}
     </Notice>
   )
 }
