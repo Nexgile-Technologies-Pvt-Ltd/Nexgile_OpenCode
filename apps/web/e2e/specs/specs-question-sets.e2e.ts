@@ -319,6 +319,8 @@ test('two sets go out in one step; what people differ on is an open point, what 
     await eddie.setViewportSize({ width: 320, height: 640 })
     await expectNoOverflow(eddie)
     await eddie.setViewportSize({ width: 1280, height: 800 })
+    // an old link to a new set: nobody opens it, and nobody is told to ask themselves
+    await openShown(eddie, team, setsPath(team, target, '/new'), eddie.locator('[data-closed-to-role="nobody"]'))
     await openList(vic, team, target, vic.locator('[data-closed-to-role="editors"]'))
     await open()
     await openList(eddie, team, target, eddie.locator('[data-set-rows]'))

@@ -60,6 +60,11 @@ describe('project roles', () => {
     expect(closedTo('admin')).toEqual({})
     expect(closedTo('editor')).toEqual(MANAGED)
     expect(closedTo('viewer')).toEqual({ ...MANAGED, 'feedback-form': 'editors' })
+    // once its system was switched off its Owner has the rights of a Viewer there, and still says who sees it: the rest is nobody's
+    const resting = { switchedOff: { on: '2027-01-02', replacedBy: null } }
+    const NOBODYS = { general: 'nobody', 'pull-requests': 'nobody', 'design-categories': 'nobody', 'test-accounts': 'nobody', programmes: 'nobody', 'feedback-form': 'nobody' }
+    expect(closedTo('viewer', { ...resting, allowed: [...rights('viewer').allowed, 'members.manage', 'project.delete'] })).toEqual(NOBODYS)
+    expect(closedTo('viewer', resting)).toEqual({ ...NOBODYS, parts: 'managers', guests: 'managers' })
     // a programme has no parts and is in no other programme
     const { parts: _parts, programmes: _programmes, ...ofProgramme } = MANAGED
     expect(closedTo('editor', { kind: 'programme' })).toEqual(ofProgramme)

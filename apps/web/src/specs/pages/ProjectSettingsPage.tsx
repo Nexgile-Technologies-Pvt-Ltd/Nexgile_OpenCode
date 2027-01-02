@@ -544,7 +544,9 @@ function SettingsBar({ org, project, client, controls }: { org: CurrentOrg; proj
         title={t('specs.project.settings.label')}
         headingRef={heading}
         state={org.personal ? undefined : { label: t(isPrivate ? 'specs.project.form.visibilityPrivate' : 'specs.project.form.visibilityOrganisation'), icon: isPrivate ? Lock : Building2, tone: isPrivate ? 'neutral' : 'accent' }}
-        fact={t('specs.pageBar.settings.fact', { name: apart(project.name), projectKey: project.key, role: t(ROLE_KEYS[project.myRole]) })}
+        fact={project.switchedOff
+          ? t('specs.pageBar.settings.factOnlyRead', { name: apart(project.name), projectKey: project.key })
+          : t('specs.pageBar.settings.fact', { name: apart(project.name), projectKey: project.key, role: t(ROLE_KEYS[project.myRole]) })}
         people={people.map(person => ({ id: person.userId, name: person.displayName ?? t('specs.versions.someone') }))}
         peopleLabel={t('specs.pageBar.settings.people')}
         actions={actions}
