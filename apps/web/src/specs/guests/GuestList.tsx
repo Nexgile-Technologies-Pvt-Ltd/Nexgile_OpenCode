@@ -63,6 +63,7 @@ export function GuestIdentity({ entry, allowedDomains = [] }: { entry: GuestEntr
         {entry.state === 'invited' && entry.invitationExpiresAt && ` · ${t('specs.guests.linkUntil', { date: formatDate(entry.invitationExpiresAt, { locale }) })}`}
         {entry.state === 'active' && ` · ${entry.lastSeenAt ? t('specs.guests.lastSeen', { date: formatDate(entry.lastSeenAt, { locale }) }) : t('specs.guests.neverSeen')}`}
       </p>
+      {entry.notArrived && entry.state === 'invited' && <p className="break-words text-label-sm text-destructive" data-guest-not-arrived="">{t('specs.guests.notArrived')}</p>}
       {entry.accountDeleted && <p className="break-words text-label-sm text-foreground/70" data-guest-account-deleted="">{t('web.settings.members.accountDeleted', { days: DELETION_GRACE_DAYS })}</p>}
       {domainShutOut(entry, allowedDomains) && <p className="break-words text-label-sm text-destructive" data-guest-shut-out="">{t('specs.guests.domainShutOut', { domain: entry.domain })}</p>}
     </div>

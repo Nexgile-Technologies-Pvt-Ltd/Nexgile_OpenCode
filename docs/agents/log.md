@@ -269,7 +269,7 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `mail_server_does_not_take_emails` | warn | The mail server does not answer or refuses the login. `why`: what to repair, where the Runtime knows it | Go by the `code` ([approvals.md](approvals.md#when-an-email-does-not-go-out)) |
 | `people.mail_failed`, `people.outside_mail_failed` | warn | An email did not go out. `ends`: nobody tries it again | The same |
 | `people.outside_code_failed`, `public_code_failed` | warn | The email with a code for somebody outside did not go out | The person asks for another one. Look at the mail server |
-| `people.no_address` | warn | A person has no email address, so nobody can write to them | Enter it in your sign-in service |
+| `people.no_address` | warn | A person has no email address, so nobody can write to them. The page Problems names them (`mail.not_reached`) | Enter it in your sign-in service |
 | `people.mails_failed`, `people.round_failed`, `people.area_failed`, `people.step_failed` | warn | The round over approvals, questions, reminders and emails did not work | Nothing |
 | `people.signal_failed` | warn | An answer of a person is written down, and the run could not be told yet | Nothing. It is told when the database is back |
 | `mail_design_not_used` | warn | The design for emails of your organization cannot be used: `why`. Emails go out in the plain one | [mail-designs.md](mail-designs.md) |

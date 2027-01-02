@@ -11,18 +11,19 @@ import type { ApprovalRequest, Json } from '../../contracts/index.ts'
 import { type Random, randomFrom } from '../../testing/random.ts'
 import { countInbox, listInbox } from '../../store/index.ts'
 import { InboxClockwork, type Mail, MailDelayed, type Mailer, MailRefused, MOST_TRIES, namesOf } from '../index.ts'
-import { later, PlainInbox, type PlainPerson, type Shape, type Thing, type Word } from './plain-inbox.ts'
+import { later, PlainInbox, type PlainNotice, type PlainPerson, type Shape, type Thing, type Word } from './plain-inbox.ts'
 import { digestOfText, HOUR, MINUTE, peopleWorld, type PeopleWorld, reasonQuestion, refundRequest } from './world.ts'
 
 const [FIRST = 1, LAST = process.env.ANY_ORDER ? FIRST : 40] = (process.env.ANY_ORDER ?? '').split('-').filter(Boolean).map(Number)
 const STEPS = 60
 const LINK = 'https://agents.example.com/areas/finance/inbox/'
-const WORDS: ReadonlyArray<[Word, RegExp]> = [
+const WORDS: ReadonlyArray<[Word | 'unreached', RegExp]> = [
   ['answered', /^Your question was answered\. The approval still waits for you\.$/],
   ['not_done', /^What you approved was not done\. Its page says why\.$/],
   ['stand_in', /^An? \w+ waits for you as a stand-in\.$/],
   ['remind', /^An? \w+ still waits for you\./],
   ['nobody', /^An? \w+ waits, and too few people can answer it\./],
+  ['unreached', /^An? \w+ waits, and no email reaches enough of the people who can answer it\./],
   ['nobody_else', /^An? \w+ was not answered in time, and no other person stands in\./],
   ['asked', /^An? \w+ waits for you\.$/],
 ]
@@ -38,9 +39,12 @@ const START: PlainPerson[] = [
 
 let w: PeopleWorld
 const sent: Mail[] = []
+/** To whom an email would go, one after the other, in this round. */
+const tried: string[] = []
 let mailAnswers = true
 const mailer: Mailer = {
   async send(mail) {
+    tried.push(mail.to.split('@')[0]!)
     if (!mailAnswers) throw new MailDelayed('451: later', '451')
     if (mail.to === 'nils@acme.test') throw new MailRefused('550: nobody here', '550')
     sent.push(mail)
@@ -293,7 +297,10 @@ class Story {
   }
 
   private clockwork(mail: boolean): InboxClockwork {
-    return new InboxClockwork({ ...w.deps, clock: { now: w.clock.now, waitUntil: async () => {} } }, { mail: mail ? { mailer, address: 'https://agents.example.com' } : null })
+    const warn = (what: string, about?: Record<string, unknown>) => {
+      if (what === 'people.no_address') tried.push(String(about!.person))
+    }
+    return new InboxClockwork({ ...w.deps, log: { ...w.deps.log, warn }, clock: { now: w.clock.now, waitUntil: async () => {} } }, { mail: mail ? { mailer, address: 'https://agents.example.com' } : null })
   }
 
   // ---- one step
@@ -394,7 +401,7 @@ class Story {
   private async mails(step: string, answers: boolean): Promise<void> {
     mailAnswers = answers
     this.told.push(`${step}the clockwork looks and sends emails${mailAnswers ? '' : ', and the mail server does not answer'}`)
-    sent.length = 0
+    sent.length = tried.length = 0
     await this.clockwork(true).round()
     this.plain.round()
     if (mailAnswers) {
@@ -419,15 +426,20 @@ class Story {
 
   /** The emails that should go out now, as a person reads them. */
   private shouldSay(): ReturnType<typeof read>[] {
-    return this.plain.mails().map(({ to, lines }) => ({ to, lines: lines.map(({ until, ...line }) => ({ ...line, until: until === null ? null : LONG.format(until) })).sort(byId) })).sort(byPerson)
+    return this.plain.mails(tried).map(({ to, lines }) => ({ to, lines: lines.map(({ until, ...line }) => ({ ...line, until: until === null ? null : LONG.format(until) })).sort(byId) })).sort(byPerson)
   }
 
   /** Whose email was tried before the round gave up is in the tables. That each of them is due, and is tried again at the right time, is not. */
   private async takeTries(): Promise<void> {
     const rows = new Map((await noticesNow()).map((row) => [`${row.about} ${row.word} ${row.person}`, row]))
     const tried = new Set<string>()
-    const due = new Map(this.plain.people.map(({ id }) => [id, this.plain.dueOf(id)]))
-    for (const [person, notices] of due) {
+    const due = new Map<string, PlainNotice[]>()
+    // whoever has no address does not get theirs either way, and the operators may hear of it in the same round
+    const noAddress = this.plain.people.filter(({ mail }) => mail === 'none').map(({ id }) => id)
+    for (const person of [...noAddress, ...noAddress, ...this.plain.people.map(({ id }) => id).filter((id) => !noAddress.includes(id))]) {
+      const notices = this.plain.dueOf(person)
+      due.set(person, [...(due.get(person) ?? []), ...notices])
+      const lost: PlainNotice[] = []
       for (const one of notices) {
         const row = rows.get(`${one.about} ${one.word} ${person}`)!
         if (row.tries === one.tries) continue
@@ -437,7 +449,9 @@ class Story {
         one.state = !this.plain.isNeeded(one) ? 'not_needed' : !hasAddress ? 'no_address' : one.tries >= MOST_TRIES ? 'given_up' : 'waits'
         if (one.state === 'waits') one.nextAt = this.now + 5 * MINUTE * 2 ** (one.tries - 1)
         else one.endedAt = this.now
+        if (one.state === 'no_address') lost.push(one)
       }
+      this.plain.didNotArrive(lost)
     }
     const failed = [...tried].filter((person) => due.get(person)!.some(({ state }) => state === 'waits' || state === 'given_up')).length
     // after three in a row that fail, the others are not tried in this round
@@ -454,7 +468,7 @@ class Story {
       w.clock.forward(hours * HOUR)
       this.plain.now = this.now
       mailAnswers = true
-      sent.length = 0
+      sent.length = tried.length = 0
       this.told.push(`end. ${hours} hours go by, and the clockwork looks and sends emails`)
       await this.clockwork(true).round()
       this.plain.round()
@@ -554,7 +568,7 @@ async function eventsNow(runs: string[]): Promise<Array<[string, string[]]>> {
 const LONG = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Berlin', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' })
 
 /** What a person reads in it. */
-function read({ to, text }: Mail): { to: string; lines: Array<{ id: string; word: Word; until: string | null }> } {
+function read({ to, text }: Mail): { to: string; lines: Array<{ id: string; word: Word | 'unreached'; until: string | null }> } {
   const blocks = text.split('\n\n').filter((block) => block.includes(LINK))
   return {
     to: to.split('@')[0]!,

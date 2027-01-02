@@ -37,8 +37,9 @@ function actorOf(ctx: RequestContext): HandoverActor {
   return { userId: ctx.principal.userId, requestId: ctx.requestId, ip: ctx.clientIp, userAgent: ctx.headers.get('user-agent') }
 }
 
-export function handoverJson(row: HandoverRow) {
-  return { id: row.id, step: row.step, email: row.email, createdAt: row.createdAt.toISOString(), expiresAt: row.expiresAt.toISOString(), acceptedAt: row.acceptedAt?.toISOString() ?? null, finishedAt: row.finishedAt?.toISOString() ?? null, note: row.note }
+/** `notArrived`: those whose email did not, of a list. */
+export function handoverJson(row: HandoverRow, notArrived?: ReadonlySet<string>) {
+  return { id: row.id, step: row.step, email: row.email, createdAt: row.createdAt.toISOString(), expiresAt: row.expiresAt.toISOString(), acceptedAt: row.acceptedAt?.toISOString() ?? null, finishedAt: row.finishedAt?.toISOString() ?? null, note: row.note, ...(row.acceptedAt === null && notArrived?.has(row.id) && { notArrived: true as const }) }
 }
 
 export function setupHandoverHandlers(deps: AppDeps): {

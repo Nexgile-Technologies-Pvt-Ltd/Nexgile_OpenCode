@@ -14,6 +14,7 @@ import { roleName } from '../../ui/role-name.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { Sentences } from '../../sentences/pages/Sentences.tsx'
 import { isAskedOfSentences, wordsOfQuestion } from '../own-question.ts'
+import { NOT_REACHED } from '../not-reached.ts'
 import { oftenFor } from '../often.ts'
 import type { Question } from '../words.ts'
 import { AnswerForm } from './AnswerForm.tsx'
@@ -22,6 +23,7 @@ import { AskedText } from './AskedText.tsx'
 import { ASKED_OUTSIDE } from '../asked-outside.ts'
 import type { AskedOutsideProps } from './AskedOutside.tsx'
 import type { HereOnComputerProps } from './HereOnComputer.tsx'
+import type { NotReachedProps } from './NotReached.tsx'
 import { CaseLine, TrueValues, Until, Ways, type InboxPlace } from './parts.tsx'
 
 /** With the texts that only the computer of an agent needs. */
@@ -62,6 +64,7 @@ export function QuestionPage({ place, id }: { place: InboxPlace; id: string }) {
               </p>
             )}
           </div>
+          {view.notReached.length > 0 && <OpenPage<NotReachedProps> page={NOT_REACHED} isQuiet area={place.area} people={view.notReached} />}
           {view.run.isTest && <Notice>{t('runs.head.test')}</Notice>}
           {view.state === 'answered' && view.values === 'shown' && <Answered view={view} fields={words!.fields} times={times} />}
           {view.state === 'open' && view.you.why !== null && view.you.why !== 'closed' && <Notice>{t(`inbox.problem.${view.you.why}`)}</Notice>}

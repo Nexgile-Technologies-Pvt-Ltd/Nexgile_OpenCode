@@ -490,7 +490,8 @@ describe('emails', () => {
     } finally {
       await w.sql`update people set email = 'ada@acme.test' where id = 'ada'`
     }
-    expect(mails).toEqual([])
+    // nobody else can decide it, so an operator hears that nobody was reached: not-reached.integration.ts
+    expect(mails.map(({ to }) => to)).toEqual(['otto@acme.test'])
     expect(w.warnings).toEqual([{ event: 'people.no_address', details: { person: 'ada' } }])
   })
 

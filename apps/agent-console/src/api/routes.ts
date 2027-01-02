@@ -9782,6 +9782,7 @@ export interface ApiRoutes {
         id: string
         code: string
         about: Record<string, string>
+        person: string | null
         message: string
         severity: "low" | "medium" | "high" | "critical" | null
         firstAt: string
@@ -26812,6 +26813,7 @@ export interface ApiRoutes {
           role: string | null
           to: Array<string>
           standIn: string | null
+          isUnreached: boolean
           at: string
           until: string
           endedAt: string | null
@@ -26844,6 +26846,7 @@ export interface ApiRoutes {
           role: string | null
           to: Array<string>
           standIn: string | null
+          isUnreached: boolean
           at: string
           until: string
           endedAt: string | null
@@ -26955,6 +26958,7 @@ export interface ApiRoutes {
           role: string | null
           to: Array<string>
           standIn: string | null
+          isUnreached: boolean
           at: string
           until: string
           endedAt: string | null
@@ -26987,6 +26991,7 @@ export interface ApiRoutes {
           role: string | null
           to: Array<string>
           standIn: string | null
+          isUnreached: boolean
           at: string
           until: string
           endedAt: string | null
@@ -27277,6 +27282,7 @@ export interface ApiRoutes {
           role: string | null
           said: number
           isStandInAsked: boolean
+          isUnreached: boolean
         }>
       } | {
         type: "again"
@@ -27449,6 +27455,7 @@ export interface ApiRoutes {
           role: string | null
           to: Array<string>
           standIn: string | null
+          isUnreached: boolean
           at: string
           until: string
           endedAt: string | null
@@ -27481,6 +27488,7 @@ export interface ApiRoutes {
           role: string | null
           to: Array<string>
           standIn: string | null
+          isUnreached: boolean
           at: string
           until: string
           endedAt: string | null
@@ -27592,6 +27600,7 @@ export interface ApiRoutes {
           role: string | null
           to: Array<string>
           standIn: string | null
+          isUnreached: boolean
           at: string
           until: string
           endedAt: string | null
@@ -27624,6 +27633,7 @@ export interface ApiRoutes {
           role: string | null
           to: Array<string>
           standIn: string | null
+          isUnreached: boolean
           at: string
           until: string
           endedAt: string | null
@@ -27930,6 +27940,7 @@ export interface ApiRoutes {
           role: string | null
           to: Array<string>
           standIn: string | null
+          isUnreached: boolean
           at: string
           until: string
           endedAt: string | null
@@ -27962,6 +27973,7 @@ export interface ApiRoutes {
           role: string | null
           to: Array<string>
           standIn: string | null
+          isUnreached: boolean
           at: string
           until: string
           endedAt: string | null
@@ -28073,6 +28085,7 @@ export interface ApiRoutes {
           role: string | null
           to: Array<string>
           standIn: string | null
+          isUnreached: boolean
           at: string
           until: string
           endedAt: string | null
@@ -28105,6 +28118,7 @@ export interface ApiRoutes {
           role: string | null
           to: Array<string>
           standIn: string | null
+          isUnreached: boolean
           at: string
           until: string
           endedAt: string | null
@@ -31125,6 +31139,11 @@ export interface ApiRoutes {
       standIn: string | null
       standInAskedAt: string | null
       handedOverBy: string | null
+      notReached: Array<{
+        name: string
+        isYou: boolean
+        because: "refused" | "no_address" | "given_up"
+      }>
       askedAt: string
       until: string
       endsAt: string
@@ -31702,6 +31721,11 @@ export interface ApiRoutes {
         standIn: string | null
         standInAskedAt: string | null
         handedOverBy: string | null
+        notReached: Array<{
+          name: string
+          isYou: boolean
+          because: "refused" | "no_address" | "given_up"
+        }>
         askedAt: string
         until: string
         endsAt: string
@@ -32187,6 +32211,11 @@ export interface ApiRoutes {
         standIn: string | null
         standInAskedAt: string | null
         handedOverBy: string | null
+        notReached: Array<{
+          name: string
+          isYou: boolean
+          because: "refused" | "no_address" | "given_up"
+        }>
         askedAt: string
         until: string
         endsAt: string
@@ -32670,6 +32699,11 @@ export interface ApiRoutes {
         standIn: string | null
         standInAskedAt: string | null
         handedOverBy: string | null
+        notReached: Array<{
+          name: string
+          isYou: boolean
+          because: "refused" | "no_address" | "given_up"
+        }>
         askedAt: string
         until: string
         endsAt: string
@@ -33037,6 +33071,11 @@ export interface ApiRoutes {
       }>
       role: string | null
       standIn: string | null
+      notReached: Array<{
+        name: string
+        isYou: boolean
+        because: "refused" | "no_address" | "given_up"
+      }>
       standInAskedAt: string | null
       to: Array<string>
       outside: Array<{
@@ -33223,6 +33262,11 @@ export interface ApiRoutes {
         }>
         role: string | null
         standIn: string | null
+        notReached: Array<{
+          name: string
+          isYou: boolean
+          because: "refused" | "no_address" | "given_up"
+        }>
         standInAskedAt: string | null
         to: Array<string>
         outside: Array<{

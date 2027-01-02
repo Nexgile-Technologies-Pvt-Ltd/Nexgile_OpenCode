@@ -66,6 +66,7 @@ const TROUBLES: Readonly<Record<string, string>> = {
   'identity.shared_account': 'studio.runtimes.trouble.identity.shared_account',
   'identity.sponsor_gone': 'studio.runtimes.trouble.identity.sponsor_gone',
   'key.ends_soon': 'studio.runtimes.trouble.key.ends_soon',
+  'mail.not_reached': 'studio.runtimes.trouble.mail.not_reached',
   'mail.not_sent': 'studio.runtimes.trouble.mail.not_sent',
   'map.ends_soon': 'studio.runtimes.trouble.map.ends_soon',
   'map.no_look': 'studio.runtimes.trouble.map.no_look',

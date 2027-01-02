@@ -265,7 +265,7 @@ function ColleagueRow({ handover, stepName, isDone, onAsk }: { handover: SetupHa
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-sunken px-3 py-2" data-handover={state}>
       <Icon aria-hidden="true" className={`size-4 shrink-0 ${state === 'finished' ? 'text-accent' : 'text-secondary'}`} strokeWidth={1.75} />
       <div className="min-w-0 flex-1 basis-56 text-label-sm [overflow-wrap:anywhere]">
-        <p>{t(words.key, words.values)}</p>
+        <p className={words.key === 'web.setup.handed.notArrived' ? 'text-destructive' : undefined}>{t(words.key, words.values)}</p>
         {handover.note && <blockquote className="mt-1 whitespace-pre-line border-s-2 border-border ps-3 text-secondary">{handover.note}</blockquote>}
       </div>
       <div className="ms-4 flex flex-wrap items-center gap-1">

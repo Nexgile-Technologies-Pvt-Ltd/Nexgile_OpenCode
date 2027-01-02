@@ -21,6 +21,8 @@ export const Invitation = z.strictObject({
   expiresAt: Timestamp,
   /** Past `expiresAt`: it can no longer be accepted (resend makes a new link). */
   expired: z.boolean(),
+  /** In a list: its newest email did not go out, or came back. The link has to reach the person another way, or the address is wrong. */
+  notArrived: z.literal(true).optional(),
 })
 
 export const InvitationParams = z.strictObject({ orgId: Id, invitationId: Id })

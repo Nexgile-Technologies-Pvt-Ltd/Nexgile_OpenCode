@@ -10,6 +10,7 @@ import type { RequestContext } from '../../../http/context.ts'
 import type { AppDeps } from '../../../http/deps.ts'
 import { ApiError } from '../../../http/errors.ts'
 import { useCsv } from '../../../studio/all-runtimes/use-file.ts'
+import { notArrived } from '../../../notifications/email/not-arrived.ts'
 import { setShowsPeople } from '../../../studio/builders/store.ts'
 import { runExportFileName } from '../../../testing/run-csv.ts'
 import { rolesOfPeople } from '../../own-roles/store.ts'
@@ -76,11 +77,12 @@ export function orgPeopleHandlers(deps: AppDeps): Handlers<typeof ORG_PEOPLE_ROU
       ctx.log.warn('The numbers of the people could not be read', { event: 'orgs.people_numbers_failed', err })
     }
     const own = await rolesOfPeople(tx, members)
+    const lost = await notArrived(tx, 'invitation.received', rows.flatMap(({ invitation }) => invitation ?? []))
     const [caller, me] = [ctx.org!.standing, actorOf(ctx).userId]
     return {
       withoutNumbers: numbers === null,
       items: rows.map(({ id, member, invitation, invitedBy, signedIn, activeOn }): PersonLine => ({
-        id, member: member && memberJson(member, caller, me, own.get(id)), invitation: invitation && invitationJson(invitation, deps.now()), invitedBy,
+        id, member: member && memberJson(member, caller, me, own.get(id)), invitation: invitation && invitationJson(invitation, deps.now(), lost), invitedBy,
         signedIn: about.shown ? signedIn : null, activeOn: about.shown ? activeOn : null, numbers: member && numbers ? numbersOf(wanted, numbers.get(id)) : {},
       })),
     }

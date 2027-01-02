@@ -78266,6 +78266,12 @@
                               "type": "string"
                             }
                           },
+                          "person": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "message": {
                             "type": "string"
                           },
@@ -78311,6 +78317,7 @@
                           "id",
                           "code",
                           "about",
+                          "person",
                           "message",
                           "severity",
                           "firstAt",
@@ -208737,6 +208744,9 @@
                                             "null"
                                           ]
                                         },
+                                        "isUnreached": {
+                                          "type": "boolean"
+                                        },
                                         "at": {
                                           "type": "string",
                                           "format": "date-time"
@@ -208896,6 +208906,7 @@
                                         "role",
                                         "to",
                                         "standIn",
+                                        "isUnreached",
                                         "at",
                                         "until",
                                         "endedAt",
@@ -208946,6 +208957,9 @@
                                             "string",
                                             "null"
                                           ]
+                                        },
+                                        "isUnreached": {
+                                          "type": "boolean"
                                         },
                                         "at": {
                                           "type": "string",
@@ -209039,6 +209053,7 @@
                                         "role",
                                         "to",
                                         "standIn",
+                                        "isUnreached",
                                         "at",
                                         "until",
                                         "endedAt",
@@ -209596,6 +209611,9 @@
                                             "null"
                                           ]
                                         },
+                                        "isUnreached": {
+                                          "type": "boolean"
+                                        },
                                         "at": {
                                           "type": "string",
                                           "format": "date-time"
@@ -209755,6 +209773,7 @@
                                         "role",
                                         "to",
                                         "standIn",
+                                        "isUnreached",
                                         "at",
                                         "until",
                                         "endedAt",
@@ -209805,6 +209824,9 @@
                                             "string",
                                             "null"
                                           ]
+                                        },
+                                        "isUnreached": {
+                                          "type": "boolean"
                                         },
                                         "at": {
                                           "type": "string",
@@ -209898,6 +209920,7 @@
                                         "role",
                                         "to",
                                         "standIn",
+                                        "isUnreached",
                                         "at",
                                         "until",
                                         "endedAt",
@@ -211862,6 +211885,9 @@
                                     },
                                     "isStandInAsked": {
                                       "type": "boolean"
+                                    },
+                                    "isUnreached": {
+                                      "type": "boolean"
                                     }
                                   },
                                   "required": [
@@ -211869,7 +211895,8 @@
                                     "id",
                                     "role",
                                     "said",
-                                    "isStandInAsked"
+                                    "isStandInAsked",
+                                    "isUnreached"
                                   ]
                                 }
                               }
@@ -213069,6 +213096,9 @@
                                             "null"
                                           ]
                                         },
+                                        "isUnreached": {
+                                          "type": "boolean"
+                                        },
                                         "at": {
                                           "type": "string",
                                           "format": "date-time"
@@ -213228,6 +213258,7 @@
                                         "role",
                                         "to",
                                         "standIn",
+                                        "isUnreached",
                                         "at",
                                         "until",
                                         "endedAt",
@@ -213278,6 +213309,9 @@
                                             "string",
                                             "null"
                                           ]
+                                        },
+                                        "isUnreached": {
+                                          "type": "boolean"
                                         },
                                         "at": {
                                           "type": "string",
@@ -213371,6 +213405,7 @@
                                         "role",
                                         "to",
                                         "standIn",
+                                        "isUnreached",
                                         "at",
                                         "until",
                                         "endedAt",
@@ -213928,6 +213963,9 @@
                                             "null"
                                           ]
                                         },
+                                        "isUnreached": {
+                                          "type": "boolean"
+                                        },
                                         "at": {
                                           "type": "string",
                                           "format": "date-time"
@@ -214087,6 +214125,7 @@
                                         "role",
                                         "to",
                                         "standIn",
+                                        "isUnreached",
                                         "at",
                                         "until",
                                         "endedAt",
@@ -214137,6 +214176,9 @@
                                             "string",
                                             "null"
                                           ]
+                                        },
+                                        "isUnreached": {
+                                          "type": "boolean"
                                         },
                                         "at": {
                                           "type": "string",
@@ -214230,6 +214272,7 @@
                                         "role",
                                         "to",
                                         "standIn",
+                                        "isUnreached",
                                         "at",
                                         "until",
                                         "endedAt",
@@ -216422,6 +216465,9 @@
                                             "null"
                                           ]
                                         },
+                                        "isUnreached": {
+                                          "type": "boolean"
+                                        },
                                         "at": {
                                           "type": "string",
                                           "format": "date-time"
@@ -216581,6 +216627,7 @@
                                         "role",
                                         "to",
                                         "standIn",
+                                        "isUnreached",
                                         "at",
                                         "until",
                                         "endedAt",
@@ -216631,6 +216678,9 @@
                                             "string",
                                             "null"
                                           ]
+                                        },
+                                        "isUnreached": {
+                                          "type": "boolean"
                                         },
                                         "at": {
                                           "type": "string",
@@ -216724,6 +216774,7 @@
                                         "role",
                                         "to",
                                         "standIn",
+                                        "isUnreached",
                                         "at",
                                         "until",
                                         "endedAt",
@@ -217281,6 +217332,9 @@
                                             "null"
                                           ]
                                         },
+                                        "isUnreached": {
+                                          "type": "boolean"
+                                        },
                                         "at": {
                                           "type": "string",
                                           "format": "date-time"
@@ -217440,6 +217494,7 @@
                                         "role",
                                         "to",
                                         "standIn",
+                                        "isUnreached",
                                         "at",
                                         "until",
                                         "endedAt",
@@ -217490,6 +217545,9 @@
                                             "string",
                                             "null"
                                           ]
+                                        },
+                                        "isUnreached": {
+                                          "type": "boolean"
                                         },
                                         "at": {
                                           "type": "string",
@@ -217583,6 +217641,7 @@
                                         "role",
                                         "to",
                                         "standIn",
+                                        "isUnreached",
                                         "at",
                                         "until",
                                         "endedAt",
@@ -242902,6 +242961,33 @@
                         "null"
                       ]
                     },
+                    "notReached": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "isYou": {
+                            "type": "boolean"
+                          },
+                          "because": {
+                            "type": "string",
+                            "enum": [
+                              "refused",
+                              "no_address",
+                              "given_up"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "isYou",
+                          "because"
+                        ]
+                      }
+                    },
                     "askedAt": {
                       "type": "string",
                       "format": "date-time"
@@ -244070,6 +244156,7 @@
                     "standIn",
                     "standInAskedAt",
                     "handedOverBy",
+                    "notReached",
                     "askedAt",
                     "until",
                     "endsAt",
@@ -246583,6 +246670,33 @@
                             "null"
                           ]
                         },
+                        "notReached": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "isYou": {
+                                "type": "boolean"
+                              },
+                              "because": {
+                                "type": "string",
+                                "enum": [
+                                  "refused",
+                                  "no_address",
+                                  "given_up"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "isYou",
+                              "because"
+                            ]
+                          }
+                        },
                         "askedAt": {
                           "type": "string",
                           "format": "date-time"
@@ -247751,6 +247865,7 @@
                         "standIn",
                         "standInAskedAt",
                         "handedOverBy",
+                        "notReached",
                         "askedAt",
                         "until",
                         "endsAt",
@@ -249585,6 +249700,33 @@
                             "null"
                           ]
                         },
+                        "notReached": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "isYou": {
+                                "type": "boolean"
+                              },
+                              "because": {
+                                "type": "string",
+                                "enum": [
+                                  "refused",
+                                  "no_address",
+                                  "given_up"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "isYou",
+                              "because"
+                            ]
+                          }
+                        },
                         "askedAt": {
                           "type": "string",
                           "format": "date-time"
@@ -250753,6 +250895,7 @@
                         "standIn",
                         "standInAskedAt",
                         "handedOverBy",
+                        "notReached",
                         "askedAt",
                         "until",
                         "endsAt",
@@ -252568,6 +252711,33 @@
                             "null"
                           ]
                         },
+                        "notReached": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "isYou": {
+                                "type": "boolean"
+                              },
+                              "because": {
+                                "type": "string",
+                                "enum": [
+                                  "refused",
+                                  "no_address",
+                                  "given_up"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "isYou",
+                              "because"
+                            ]
+                          }
+                        },
                         "askedAt": {
                           "type": "string",
                           "format": "date-time"
@@ -253736,6 +253906,7 @@
                         "standIn",
                         "standInAskedAt",
                         "handedOverBy",
+                        "notReached",
                         "askedAt",
                         "until",
                         "endsAt",
@@ -255036,6 +255207,33 @@
                         "null"
                       ]
                     },
+                    "notReached": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "isYou": {
+                            "type": "boolean"
+                          },
+                          "because": {
+                            "type": "string",
+                            "enum": [
+                              "refused",
+                              "no_address",
+                              "given_up"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "isYou",
+                          "because"
+                        ]
+                      }
+                    },
                     "standInAskedAt": {
                       "type": [
                         "string",
@@ -255880,6 +256078,7 @@
                     "files",
                     "role",
                     "standIn",
+                    "notReached",
                     "standInAskedAt",
                     "to",
                     "outside",
@@ -256291,6 +256490,33 @@
                             "string",
                             "null"
                           ]
+                        },
+                        "notReached": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "isYou": {
+                                "type": "boolean"
+                              },
+                              "because": {
+                                "type": "string",
+                                "enum": [
+                                  "refused",
+                                  "no_address",
+                                  "given_up"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "isYou",
+                              "because"
+                            ]
+                          }
                         },
                         "standInAskedAt": {
                           "type": [
@@ -257136,6 +257362,7 @@
                         "files",
                         "role",
                         "standIn",
+                        "notReached",
                         "standInAskedAt",
                         "to",
                         "outside",

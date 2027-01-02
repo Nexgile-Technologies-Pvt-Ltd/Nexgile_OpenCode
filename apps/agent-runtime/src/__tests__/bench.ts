@@ -1757,6 +1757,14 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     const all = await everybodyInvitedTo(program!, about, id, area)
     return { links: all.map(({ id: invitation, link }) => ({ invitation, page: `${address}/answer/${area}#${invitation}.${link.number}.${link.secret}` })) }
   },
+  /** The mail server has taken none of the emails about this approval or question. */
+  async reachedNobody({ area, id }) {
+    await installation.owner`update notices set result = 'refused', ended_at = now(), next_at = null where area_id = ${area} and about_id = ${id}`
+  },
+  /** This person signs in again, and the sign-in service gives another address for them. */
+  async newAddress({ person, email }) {
+    await installation.owner`update people set email = ${email}, email_since = now() where id = ${person}`
+  },
   /** The mail server of this person has said that it takes no email for them. */
   async mailRefused({ area, invitation }) {
     await installation.owner`update outside_people set state = 'not_delivered', ended_at = now(), next_at = null where area_id = ${area} and id = ${invitation}`

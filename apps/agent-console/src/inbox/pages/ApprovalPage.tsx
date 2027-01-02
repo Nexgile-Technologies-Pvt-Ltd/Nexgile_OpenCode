@@ -17,6 +17,7 @@ import { visible } from '../../ui/outside.ts'
 import { roleName } from '../../ui/role-name.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { COMES_OF_IT } from '../comes-of-it.ts'
+import { NOT_REACHED } from '../not-reached.ts'
 import { oftenFor } from '../often.ts'
 import { deedOf } from '../own-title.ts'
 import { titleOfFiles } from '../file-words.ts'
@@ -29,6 +30,7 @@ import { Changes } from './Changes.tsx'
 import { Decide } from './Decide.tsx'
 import { FilesBehind } from './FilesBehind.tsx'
 import type { ComesOfItProps } from './ComesOfIt.tsx'
+import type { NotReachedProps } from './NotReached.tsx'
 import type { OnChangeProps } from './OnChange.tsx'
 import type { OnComputerProps } from './OnComputer.tsx'
 import type { OnWorkbenchProps } from './OnWorkbench.tsx'
@@ -71,6 +73,7 @@ export function ApprovalPage({ place, id, onNone }: { place: InboxPlace; id: str
         <div className="max-w-3xl space-y-6">
           <Standing place={place} view={view} times={times} />
           <Head place={place} view={view} times={times} />
+          {view.notReached.length > 0 && <OpenPage<NotReachedProps> page={NOT_REACHED} isQuiet area={place.area} people={view.notReached} />}
           <TrueValues kinds={view.trueValues} />
           {view.values === 'shown' && <Basis place={place} view={view} times={times} refresh={known.refresh} first={first} />}
           <OpenPage<BeforeProps> page={BEFORE} place={place} view={view} times={times} />

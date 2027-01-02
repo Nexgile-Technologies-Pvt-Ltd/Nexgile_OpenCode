@@ -43,6 +43,8 @@ export interface InboxSnapshot {
   unread: number | null
   hasMore: boolean
   loadingMore: boolean
+  /** No email reaches the person any more, so what stands here comes nowhere else. */
+  emailIsHeldBack?: boolean | undefined
   error?: unknown
 }
 
@@ -96,6 +98,7 @@ export class InboxStore {
   private countSeq = 0
   private countInFlight = false
   private countAgain = false
+  private emailIsHeldBack = false
   /** What came while the list was being read: its answer may have been written before. */
   private readonly arrived = new Map<string, InboxItem>()
   /** The platform told a count while the list was being read. */
@@ -180,7 +183,7 @@ export class InboxStore {
           items = withItem(items, now, hasMore)
         }
         this.arrived.clear()
-        this.set({ status: 'ready', items, hasMore, error: undefined })
+        this.set({ status: 'ready', items, hasMore, emailIsHeldBack: this.emailIsHeldBack, error: undefined })
         this.loading = null
         const { isTold } = this
         this.isTold = false
@@ -208,7 +211,8 @@ export class InboxStore {
     do {
       const limit = Math.min(LIST_LIMIT_MAX, want - asked)
       asked += limit
-      const page: { items: InboxItem[]; nextCursor: string | null } = await this.deps.client.call('me.notifications.list', { query: this.listQuery(cursor ?? undefined, limit) })
+      const page: { items: InboxItem[]; nextCursor: string | null; emailIsHeldBack?: true | undefined } = await this.deps.client.call('me.notifications.list', { query: this.listQuery(cursor ?? undefined, limit) })
+      if (cursor === null) this.emailIsHeldBack = page.emailIsHeldBack === true
       items.push(...page.items)
       cursor = page.nextCursor
     } while (cursor !== null && asked < want)
@@ -415,6 +419,11 @@ export class InboxStores {
       this.stores.set(key, store)
     }
     return store
+  }
+
+  /** What is on the page is read again, for example since emails go out to the person again. */
+  reload(): void {
+    for (const store of this.stores.values()) if (store.snapshot().status !== 'idle') void store.reload()
   }
 
   /** Drops every store (sign-out). */

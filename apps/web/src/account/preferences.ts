@@ -81,6 +81,10 @@ export interface PreferencesSnapshot {
   fixed: readonly FixedRow[]
   /** No email goes out of this installation at all. */
   emailIsOff: boolean
+  /** The person's address, when nothing goes there any more because an email came back. */
+  heldBackAddress: string | null
+  /** The address to which emails go again, since the person has pressed for it here. */
+  sendsAgain: string | null
   /** Changes sent or waiting. */
   saving: number
   /** Increases each time a change is saved (the tab shows "Saved" for 2 s). */
@@ -91,7 +95,7 @@ export interface PreferencesSnapshot {
 export interface PreferencesStoreDeps {
   client: Pick<PlatformClient, 'call'>
   /** A change or a reset failed (already taken back). */
-  failed(kind: 'save' | 'reset' | 'load', error: unknown): void
+  failed(kind: 'save' | 'reset' | 'load' | 'emailAgain', error: unknown): void
   /** Every row of the person, as the platform has them now. */
   confirmed?(rows: readonly PreferenceRow[]): void
 }
@@ -100,9 +104,10 @@ export class PreferencesStore {
   private confirmed: PreferenceRow[] = []
   private fixed: readonly FixedRow[] = []
   private emailIsOff = false
+  private heldBackAddress: string | null = null
   private queue: Array<readonly PreferenceRow[]> = []
   private running = false
-  private snap: PreferencesSnapshot = { status: 'loading', rows: [], fixed: [], emailIsOff: false, saving: 0, savedRound: 0, resetting: false }
+  private snap: PreferencesSnapshot = { status: 'loading', rows: [], fixed: [], emailIsOff: false, heldBackAddress: null, sendsAgain: null, saving: 0, savedRound: 0, resetting: false }
   private readonly listeners = new Set<() => void>()
 
   constructor(private readonly deps: PreferencesStoreDeps) {}
@@ -118,7 +123,7 @@ export class PreferencesStore {
 
   private publish(patch: Partial<PreferencesSnapshot> = {}): void {
     const rows = this.queue.flat().reduce<PreferenceRow[]>((acc, change) => withRow(acc, change), this.confirmed)
-    this.snap = { ...this.snap, ...patch, rows, fixed: this.fixed, emailIsOff: this.emailIsOff, saving: this.queue.length }
+    this.snap = { ...this.snap, ...patch, rows, fixed: this.fixed, emailIsOff: this.emailIsOff, heldBackAddress: this.heldBackAddress, saving: this.queue.length }
     for (const listener of this.listeners) listener()
   }
 
@@ -149,10 +154,11 @@ export class PreferencesStore {
     void this.drain()
   }
 
-  private confirm({ items, fixed = [], emailIsOff }: NotificationPreferences): void {
+  private confirm({ items, fixed = [], emailIsOff, heldBackAddress }: NotificationPreferences): void {
     this.confirmed = items
     this.fixed = fixed
     this.emailIsOff = emailIsOff === true
+    this.heldBackAddress = heldBackAddress ?? null
     this.deps.confirmed?.(items)
   }
 
@@ -173,6 +179,20 @@ export class PreferencesStore {
       }
     }
     this.running = false
+  }
+
+  /** Emails go to the person's address again. */
+  async emailAgain(): Promise<void> {
+    if (this.snap.resetting) return
+    const sendsAgain = this.heldBackAddress
+    this.publish({ resetting: true })
+    try {
+      this.confirm(await this.deps.client.call('me.notificationPreferences.emailAgain', {}))
+      this.publish({ resetting: false, sendsAgain })
+    } catch (error) {
+      this.publish({ resetting: false })
+      this.deps.failed('emailAgain', error)
+    }
   }
 
   /** "Reset to my default" for one organisation. */
