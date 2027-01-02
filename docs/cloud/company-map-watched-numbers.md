@@ -30,7 +30,7 @@ there is no value, and the message says why ([What stands with each answer](ques
 
 Where nobody filled the table last night, a number of yesterday falls to 0 too. The message says then up to which day its table goes ([Up to when a table goes](../agents/questions.md#up-to-when-a-table-goes)), so look there first.
 
-**A source that is away is never a fall either.** It is asked again after 5, 10, 20, 40 and then every 60 minutes, for at most 12 hours and never into the next look. Then this look is left out, and you hear once that there was no answer. The next look comes at its usual time.
+**A source that is away is never a fall either.** It is asked again after 5, 10, 20, 40 and then every 60 minutes, for at most 12 hours and never into the next look. Then this look is left out, and you hear once that there was no answer. The next look comes at its usual time. A number that is looked at each hour says so only after a day without an answer. While a watch is paused nobody asks, so after a break this day begins anew, and so does the week of a table that nobody fills any more.
 
 ## The other choices
 

@@ -215,8 +215,9 @@ async function end(env: WatchEnv, tx: OrgTx, { watch: before, look, days, holder
   }
   /** There is no value this time, and the next look comes at its time. */
   const blind = async (state: 'left_out' | 'failed' | 'few', message: string, seen: Partial<store.LookEnds> = {}, after = watch.hourly ? BLIND_MS : 0): Promise<LookedState> => {
-    const since = watch.answeredAt ?? watch.createdAt
-    if (watch.blindAt === null && at.getTime() - since.getTime() >= after) {
+    // from the last answer on, and not over a break: nobody was asked then, and one look without an answer after three weeks is no three weeks without one
+    const since = Math.max((watch.answeredAt ?? watch.createdAt).getTime(), watch.updatedAt.getTime())
+    if (watch.blindAt === null && at.getTime() - since >= after) {
       await tellMaker(env, tx, watch, 'no_answer', message, look.id)
       await store.toldBlind(tx, watch.id, at)
     }
