@@ -159,7 +159,7 @@ test('an agent sums up the last 24 hours of a channel with a link to each messag
     summed ||= world.apps.log.at(-1)!.seq
     if (last.includes('source="read talks"')) return use('answer', { channel: INVOICES, message: messages.find(({ text }) => text === 'Answer 1 to 17').link, text: 'Number 17 is **paid**, [@Victor](mention:viewer@acme.test).' })
     return did(summary = messages.filter(({ answerTo, text }) => answerTo === null && text.includes('invoice')).sort((a, b) => a.writtenAt.localeCompare(b.writtenAt)).slice(0, 3).map(({ text, link }) => `- ${text} (${link})`).join('\n'))
-  })
+  }, 'Sum up the day, and tell viewer@acme.test.')
   const run = await done(id)
   expect([run.state, run.error]).toEqual(['done', null])
   const { answers } = heard.get('sum up')!
@@ -243,7 +243,7 @@ test('a team is made only after a yes. With a no there is none, and the person w
   expect(heard.get('no team')!.answers[0]).toStartWith('Refused (')
   expect(state().teams.map(({ name }) => name)).not.toContain('Move of the office')
 
-  const yes = await start('a team', inTurn(use('new-team', { name: 'Move of the office', about: 'Until May' }), ([made]) => use('let-in', { team: made.team, person: 'editor@acme.test' })))
+  const yes = await start('a team', inTurn(use('new-team', { name: 'Move of the office', about: 'Until May' }), ([made]) => use('let-in', { team: made.team, person: 'editor@acme.test' })), 'Make the team, and let editor@acme.test in.')
   await decide((await waits()).id, 'yes')
   await decide((await waits()).id, 'yes')
   expect((await done(yes)).state).toBe('done')
