@@ -115,6 +115,27 @@ describe('who uses an entry', () => {
     expect(await m.w.t.admin`select 1 from company_map_uses where org_id = ${m.c.orgA.id} and part = 'studio'`).toHaveLength(0)
   })
 
+  test('a branch and its project that took two later texts of the map are joined: nobody is asked about the moment of a copy, only about words', async () => {
+    const id = await t.project()
+    await t.take(id, ['number/turnover'])
+    const { id: branch } = await t.ok(m.editor, 'POST', base(`${id}/branches`), { name: 'map' }, 201)
+    const join = async () => t.call(m.editor, 'POST', base(`${branch}/promotions`), { into: id, way: 'direct', version: await t.version(branch), target: await t.version(id), message: 'The newest text' })
+    await t.change('number/turnover', { title: 'Our turnover' })
+    await t.take(id, [])
+    await t.change('number/turnover', { also: ['sales', 'income'] })
+    await t.take(branch, [])
+    expect((await join()).status).toBe(201)
+    expect([await t.states(id), await t.file(id, 'number/turnover')]).toMatchObject([['number/turnover same', 'object/invoice same'], { title: 'Our turnover', also: ['sales', 'income'] }])
+
+    // the same place of both is for a person
+    await t.change('number/turnover', { description: 'Without tax.' })
+    await t.take(id, [])
+    await t.change('number/turnover', { description: 'With tax.' })
+    await t.take(branch, [])
+    const { status, body } = await join()
+    expect([status, body.error.details.conflicts.map(({ path }: { path: string[] }) => path)]).toEqual([409, [['description']]])
+  })
+
   test('whoever made the project hears when a copy of it is behind, and not when it is as new as the map', async () => {
     const env = tellEnv(m.w.deps)
     const told = async () => {

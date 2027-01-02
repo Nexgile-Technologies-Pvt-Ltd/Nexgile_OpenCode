@@ -76,6 +76,7 @@ the document takes it. Everything else that is new you take as always, and the w
 **An entry was taken out of the map.** The project goes on with its copy and says so. Nothing is taken out of the project.
 
 **A branch** has its own copies, and can be older than its project. It says what it has, and brings a newer text in like every other change.
+When both have taken a newer text, the later one counts once they are joined.
 
 ## Give to the company map
 
