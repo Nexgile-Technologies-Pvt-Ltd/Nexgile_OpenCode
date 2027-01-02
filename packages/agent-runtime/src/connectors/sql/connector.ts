@@ -283,7 +283,11 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
         try {
           made = asks && (await madeOf(asks, call.connection, found, isPlain, over.signal))
           const question = made ? made.question : written!.question
-          const into = asks?.part && { mostBytes: call.rowsInto!.mostBytes, take: (rows: RawAnswer['rows']) => { hasGiven = true; return call.rowsInto!.take(made!.lines(rows)) } }
+          const isWholeTo = made?.early?.isWholeTo ?? null
+          const give = (rows: RawAnswer['rows']) => { hasGiven = true; return call.rowsInto!.take(made!.lines(rows)) }
+          // the faster way can leave rows out, and then the question is asked once more. So its rows, which are no more than an answer may have, wait here until it is known that they are all
+          const held: Array<RawAnswer['rows']> = []
+          const into = asks?.part && { mostBytes: call.rowsInto!.mostBytes, take: isWholeTo === null ? give : (rows: RawAnswer['rows']) => void held.push(rows) }
           const most = made ? { limit: made.limit, ...(made.question && made.allowed && { allowed: made.allowed }) } : { limit }
           let began = 0
           const answer = await found.pool.use(over.signal, (session) => {
@@ -298,7 +302,6 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
             return session.read({ question: question!, person, ...most, timeoutMs, withinMs: leftMs, label, ...(into && { into }) }, over.signal)
             // as in "Deadline": who comes to its turn late has no time left for the answer
           }, Math.max(0, end - performance.now() - withinMs / 2), call.from?.runId)
-          const isWholeTo = made?.early?.isWholeTo ?? null
           if (isWholeTo !== null && !answer.more && (answer.used?.documents ?? Infinity) > isWholeTo) {
             isPlain = true
             continue
@@ -308,6 +311,7 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
           if (sizeOf(answer.rows) >= LARGE_BYTES) roomForLarge()
           if (made && asks!.part) {
             if (answer.more && !(asks!.part.isFirstRows && made.limit === asks!.asks.limit)) throw new SqlFailure('refused', 'too_many_rows', `One question of this connection gives up to ${made.limit.toLocaleString('en-US')} rows, and there are more.`)
+            for (const rows of held) await give(rows)
             // a question to documents about no document at all can have a line too
             const last = hasGiven ? [] : made.lines([])
             if (last.length > 0) await call.rowsInto!.take(last)
