@@ -7,6 +7,7 @@ import { isCurrency, nameWords } from '../names/index.ts'
 import type { Askable, AskableTable } from './askable.ts'
 import type { CheckedQuestion } from './check.ts'
 import { isMark, isNamed, isState, lookedAt } from './unexplained.ts'
+import { ledTo } from './usual.ts'
 import { isFormOf, isWordFor, wasDone, wordsOf } from './words.ts'
 
 const KINDS = new Set((
@@ -31,6 +32,8 @@ export interface KindColumn {
   of: string
   /** What stands there, when the map says it: each value, with what people call it. Null: only the source knows. */
   known: Array<{ value: string; word: string }> | null
+  /** What somebody has written about the column. "Which kind of customer this is" says nothing of "B" (`explainsCodes`). */
+  description: string | null
 }
 
 /** The columns of this kind of the tables that a query goes through, also inside of EXISTS, at which it does not look. `text`: the query as it was written. */
@@ -46,8 +49,26 @@ export function kindsIn(text: string, question: CheckedQuestion, askable: Askabl
     const words = (field.value_words ?? []).flatMap(({ word, values }) => values.map((value) => ({ value: String(value), word })))
     const known = [...words, ...(field.enum ?? []).map((value) => ({ value: String(value), word: String(value) }))]
     if (known.length === 0 && ![column, field.title ?? ''].some((name) => nameWords(name).some((word) => KINDS.has(word)))) return []
-    return [{ table: table.name, column, title: field.title ?? column, of: table.title, known: known.length === 0 ? null : known }]
+    return [{ table: table.name, column, title: field.title ?? column, of: table.title, known: known.length === 0 ? null : known, description: field.description ?? null }]
   }))
+}
+
+/**
+ * "Turnover with companies" counted over the bills of everybody: that a customer is a company stands in the "Kind" of the customer, as "B", and the query never comes near the customers. Here are the
+ * columns of this kind that nobody has explained, of the tables of which each row of the query has one. Empty when each word of the question is called so somewhere in the map: then a model knows where to
+ * look. `left`: `wordsLeft`, without the words in which people ask.
+ */
+export function kindsBehind(left: readonly string[], text: string, question: CheckedQuestion, askable: Askable): KindColumn[] {
+  const { tables, numbers, overThings } = askable
+  const names = [...tables.flatMap(({ name, title, also, fields }) => [name, title, ...also, ...Object.entries(fields).flatMap(([column, field]) => [column, field.title ?? ''])]), ...[...numbers, ...(overThings?.numbers ?? [])].flatMap(({ name, title, also }) => [name, title, ...also])]
+  const known = [...new Set(names.flatMap(nameWords).flatMap(wordsOf))]
+  if (left.every((word) => known.some((one) => isMeant(word, one)))) return []
+  const here = new Set([...question.tables, ...(question.chosen ?? []).flatMap((one) => one.tables)].map(({ id }) => id))
+  const behind = [...ledTo(askable, question.tables.map(({ id }) => id))].filter((id) => !here.has(id))
+  // a customer stands there as the thing and as the table of each system that has them, and is asked about once
+  const inThings = new Set(tables.flatMap(({ id, thing }) => (thing && behind.includes(id) ? thing.parts.map(({ table }) => table.id) : [])))
+  const far = { ...question, tables: behind.filter((id) => !inThings.has(id)).map((id) => ({ as: id, id, isOptional: false, on: null })), chosen: [] }
+  return kindsIn(text, far, askable).filter((one) => one.known === null)
 }
 
 /** The words of a question of which neither the query nor the names of what it uses say anything. */
@@ -62,9 +83,7 @@ export function wordsLeft(asking: string, text: string, question: CheckedQuestio
   return [...new Set(wordsOf(asking))].filter((word) => word.length > 2 && !said.some((one) => isSame(one, word)))
 }
 
-export interface FlagColumn extends Omit<KindColumn, 'known'> {
-  description: string | null
-}
+export type FlagColumn = Omit<KindColumn, 'known'>
 /**
  * The columns with yes or no of which a query takes only the rows with yes, and of which the question says no word: "Combien de gros clients avons-nous ?" came as the 292 key accounts. "Large" is not
  * "key account", and "grands comptes" is: which of the two it is only whoever asked knows, and nothing on the card said that there was a choice.

@@ -9896,6 +9896,8 @@
   "dataAnswer.says.calendarQuarter": "O trimestre aqui é o do calendário. O exercício começa em {{month}}, e por isso seria de {{from}} a {{to}}.",
   "dataAnswer.says.changed": "Valores em {{from}} foram convertidos para {{into}} com as taxas de “{{rates}}”.",
   "dataAnswer.says.chosenBy": "O que conta aqui é decidido pelo número “{{number}}” da empresa.",
+  "dataAnswer.says.closedInPlace": "Ninguém tem permissão para ver {{closed}} em uma resposta, então esta resposta é agrupada por “{{by}}”.",
+  "dataAnswer.says.codeChosen": "Só contam aqui as linhas em que “{{field}}” de “{{of}}” é {{values}}. Ninguém explicou o que isso quer dizer.",
   "dataAnswer.says.countedAlways": "Contado em todos os dias: {{numbers}}. O período da pergunta só escolhe entre as linhas de {{of}}.",
   "dataAnswer.says.countedMore": "Todas as linhas de {{of}} contam aqui. A maioria dos números da empresa considera só as que têm {{where}}.",
   "dataAnswer.says.countedNumbers": "Cada “{{field}}” diferente de {{of}} conta aqui. Uma entrada de “{{thing}}” pode ter dois deles e, nesse caso, conta duas vezes.",

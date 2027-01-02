@@ -124,6 +124,14 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     read: ([, amount, of, currency, where]) => ({ amount: amount!, of: of!, currency: currency!, where: where! }),
   },
   { key: 'dataAnswer.says.ofItsKind', isBeside: true, is: /^"(.+?)" of "(.+?)" can be "(.+)", and all the others count here too\.$/, read: ([, field, of, text]) => ({ field: field!, of: of!, text: text! }) },
+  {
+    key: 'dataAnswer.says.codeChosen', isBeside: true, is: /^Only the rows of "(.+?)" count here in which "(.+?)" is (".+"), and nobody has explained what that means\.$/,
+    read: ([, of, field, values], language) => ({ of: of!, field: field!, values: quotedList(values!, language) }),
+  },
+  {
+    key: 'dataAnswer.says.closedInPlace', isBeside: true, is: /^(".+") (?:is|are) closed for every question, and so the lines here are by "(.+)"\.$/,
+    read: ([, closed, by], language) => ({ closed: quotedList(closed!, language), by: by! }),
+  },
   { key: 'dataAnswer.says.notOfTime', isBeside: true, is: /^The question names (.+), and nothing here is of that time: it counts what is there now\.$/, read: ([, time], language) => ({ time: listed(time!, language) }) },
   {
     key: ([, , , seen]) => (seen === undefined ? 'dataAnswer.says.endsAt' : 'dataAnswer.says.endsAtSeen'), isBeside: true,
@@ -233,6 +241,10 @@ export const onlyYes = (field: string, table: string): string => `Only rows with
 export const notNamed = (said: string): string => `The question says "${said}", and what was counted never names it.`;
 /** "How many repairs?", counted over all jobs, where the column "Kind" says which of them is a repair. */
 export const ofItsKind = (field: string, table: string, text: string): string => `"${field}" of "${table}" can be "${text.slice(0, 100)}", and all the others count here too.`;
+/** "Turnover with companies" asked as the customers of the kind "P", and nobody has written down what "P" is. */
+export const codeChosen = (field: string, table: string, values: readonly string[]): string => `Only the rows of "${table}" count here in which "${field}" is ${values.slice(0, 20).map((value) => `"${value.slice(0, 100)}"`).join(', ')}, and nobody has explained what that means.`;
+/** "In which city were the most jobs?", answered with the kinds of the customers, because nobody may see where they live. */
+export const closedInPlace = (closed: readonly string[], by: string): string => `${closed.slice(0, 5).map((one) => `"${one}"`).join(', ')} ${closed.length === 1 ? 'is' : 'are'} closed for every question, and so the lines here are by "${by}".`;
 /** "Without the cancelled ones", where the source writes another word for it. */
 export const neverLeftOut = (table: string, text: string, field: string): string => `No row of "${table}" has "${text.slice(0, 100)}" as "${field}", so leaving it out changes nothing.`;
 /** Of five customers that were named, one has nothing, and so no line. */

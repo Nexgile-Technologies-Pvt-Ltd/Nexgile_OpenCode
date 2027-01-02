@@ -1,6 +1,7 @@
 /**
  * "Which technician finished the most jobs?" gave "South, 76": the names of the technicians are closed for every question, so a small model took their team, and a team is no answer to it (#2481). Nothing
- * looked wrong. So here is whether a list stands for something else than what the question names, because nobody may see the name of that.
+ * looked wrong. "In which city were the most jobs?" gave "P, 145": the city of a customer is closed, so the kind of the customers took its place. So here is whether a list stands for something else than
+ * what the question names, because nobody may see that.
  */
 import { isNever, rightsOf } from '../meanings/index.ts'
 import { nameWords } from '../names/index.ts'
@@ -15,8 +16,10 @@ export interface InPlaceOf {
   /** The column by which the query groups, and the table whose rows it does not tell apart, as people call both. */
   by: string
   of: string
-  /** The columns with the names that nobody may see. */
+  /** The columns that nobody may see. */
   closed: string[]
+  /** They hold the names of `of`. Otherwise the question names them themselves, such as the city of a customer. */
+  isNames: boolean
 }
 const wordsOfField = (name: string, { title }: ObjectField): string[] => [name, ...(title === undefined ? [] : [title])].flatMap(nameWords).flatMap(wordsOf)
 const isName = ([name, field]: readonly [string, ObjectField]): boolean => field.type === 'string' && field.format === undefined && wordsOfField(name, field).some((word) => NAMES.has(word))
@@ -40,7 +43,16 @@ export function inPlaceOfNames(asking: string, { isGrouped, keys, tables: used }
     if (shown.some((one) => one.table === table && (table.key.includes(one.column) || rightsOf(table.fields[one.column]).includes('join')))) continue
     const field = table.fields[column]
     if (!field || isSaid(wordsOfField(column, field)) || !isSaid([table.name, table.title, ...table.also].flatMap(nameWords).flatMap(wordsOf))) continue
-    return { by: field.title ?? column, of: table.title, closed: closed.map(([name, one]) => one.title ?? name) }
+    return { by: field.title ?? column, of: table.title, closed: closed.map(([name, one]) => one.title ?? name), isNames: true }
   }
-  return null
+  const isSaidWhole = (name: string, field: ObjectField): boolean => [name, field.title ?? name].some((one) => {
+    const words = nameWords(one).flatMap(wordsOf).filter((word) => word.length > 2)
+    return words.length > 0 && words.every((word) => said.some((other) => isFormOf(other, word)))
+  })
+  // a column that the question names as well, and that is open, can be what it means
+  const seen = tables.filter(({ id }) => used.some((one) => one.id === id))
+  const named = seen.flatMap(({ fields }) => Object.entries(fields)).filter(([name, field]) => isSaidWhole(name, field))
+  const other = shown.find(({ table, column }) => table.fields[column] && !isSaid(wordsOfField(column, table.fields[column]!)))
+  if (named.length === 0 || other === undefined || named.some(([, field]) => !isNever(field)) || other.table.key.includes(other.column)) return null
+  return { by: other.table.fields[other.column]!.title ?? other.column, of: other.table.title, closed: [...new Set(named.map(([name, field]) => field.title ?? name))], isNames: false }
 }

@@ -8954,6 +8954,8 @@
   "dataAnswer.says.calendarQuarter": "ここでの四半期は暦の四半期です。事業年度は{{month}}に始まるため、それに従うと{{from}}から{{to}}までになります。",
   "dataAnswer.says.changed": "{{from}} の金額は「{{rates}}」のレートで {{into}} に換算されました。",
   "dataAnswer.says.chosenBy": "ここで何を数えるかは、会社の数値「{{number}}」で決まります。",
+  "dataAnswer.says.closedInPlace": "回答では「{{closed}}」を表示できないため、この回答は「{{by}}」でグループ化しています。",
+  "dataAnswer.says.codeChosen": "ここでは「{{of}}」の「{{field}}」が {{values}} である行だけを数えています。その意味は誰も説明していません。",
   "dataAnswer.says.countedAlways": "全期間の集計: {{numbers}}。質問の期間は {{of}} の行の選択にのみ使われます。",
   "dataAnswer.says.countedMore": "ここでは {{of}} のすべての行を集計しています。社内のほとんどの数値は {{where}} の行だけを対象にします。",
   "dataAnswer.says.countedNumbers": "ここでは {{of}} の異なる「{{field}}」をそれぞれ数えます。「{{thing}}」の1件に2つ含まれる場合は、2回と数えます。",

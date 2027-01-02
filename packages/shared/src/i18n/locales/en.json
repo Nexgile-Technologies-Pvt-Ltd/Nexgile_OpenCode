@@ -9463,6 +9463,8 @@
   "dataAnswer.says.calendarQuarter": "The quarter here is one of the calendar. The business year begins in {{month}}, and by that it would be {{from}} to {{to}}.",
   "dataAnswer.says.changed": "Amounts in {{from}} were changed into {{into}} with the rates of “{{rates}}”.",
   "dataAnswer.says.chosenBy": "What counts here is decided by the company’s number “{{number}}”.",
+  "dataAnswer.says.closedInPlace": "Nobody is allowed to see {{closed}} in an answer, so this answer is grouped by “{{by}}” instead.",
+  "dataAnswer.says.codeChosen": "Only rows count here where “{{field}}” of “{{of}}” is {{values}}. Nobody has explained what that means.",
   "dataAnswer.says.countedAlways": "Counted over all days: {{numbers}}. The period in the question only chooses among the rows of {{of}}.",
   "dataAnswer.says.countedMore": "All rows of {{of}} count here. Most numbers of the company take only those with {{where}}.",
   "dataAnswer.says.countedNumbers": "Each different “{{field}}” of {{of}} counts here. One entry of “{{thing}}” can have two of them, and then it counts twice.",

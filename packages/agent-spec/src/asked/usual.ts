@@ -63,8 +63,13 @@ export function usualOf(askable: Askable, table: string): string[] {
   return [...new Set([...usual, ...besideOf(all, table, own)])].flatMap((one) => asWritten(one) ?? (isOpen(one, askable) ? [own ? withoutTable(one, own.name) : one] : [])).map(inAQuestion)
 }
 /** The names of a table, and of those of which each of its rows has one: a line has an order, and the order has a customer. A row of the CRM's list of customers is one customer of the company too. */
-function ledFrom({ tables, links }: Askable, table: string): Set<string> {
-  const found = new Set([table])
+function ledFrom(askable: Askable, table: string): Set<string> {
+  const found = ledTo(askable, [table])
+  return new Set(askable.tables.flatMap(({ id, name }) => (found.has(id) ? [name] : [])))
+}
+/** The ids of these tables, and of those of which each of their rows has one. */
+export function ledTo({ tables, links }: Askable, ids: Iterable<string>): Set<string> {
+  const found = new Set(ids)
   // a set goes on with what is added to it meanwhile
   for (const id of found) {
     for (const { from, to, many } of links) {
@@ -73,7 +78,7 @@ function ledFrom({ tables, links }: Askable, table: string): Set<string> {
     }
     for (const { id: whole, thing } of tables) if (thing?.parts.some((part) => part.table.id === id)) found.add(whole)
   }
-  return new Set(tables.flatMap(({ id, name }) => (found.has(id) ? [name] : [])))
+  return found
 }
 /**
  * A contract stands in the map twice: as the table of the CRM, and as the thing of the company that this table leads. Its rows are the same, so what the numbers of the one say holds for the other, and

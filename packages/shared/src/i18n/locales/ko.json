@@ -8954,6 +8954,8 @@
   "dataAnswer.says.calendarQuarter": "여기서 분기는 달력상의 분기입니다. 회계연도는 {{month}}에 시작하므로, 그 기준으로는 {{from}}부터 {{to}}까지입니다.",
   "dataAnswer.says.changed": "{{from}}의 금액을 “{{rates}}”의 환율로 {{into}}로 바꿨습니다.",
   "dataAnswer.says.chosenBy": "여기에서 무엇을 집계할지는 회사의 숫자 “{{number}}”에 따라 정해집니다.",
+  "dataAnswer.says.closedInPlace": "답변에서 “{{closed}}”는 아무도 볼 수 없으므로, 이 답변은 대신 “{{by}}” 기준으로 묶었습니다.",
+  "dataAnswer.says.codeChosen": "여기서는 “{{of}}”의 “{{field}}”가 {{values}}인 행만 셉니다. 그게 무슨 뜻인지는 아무도 설명하지 않았습니다.",
   "dataAnswer.says.countedAlways": "모든 날짜를 기준으로 집계했습니다: {{numbers}}. 질문의 기간은 {{of}}의 행 중에서 선택할 뿐입니다.",
   "dataAnswer.says.countedMore": "여기서는 {{of}}의 모든 행을 집계합니다. 회사의 대부분 숫자는 {{where}}인 행만 집계합니다.",
   "dataAnswer.says.countedNumbers": "여기서는 {{of}}의 서로 다른 “{{field}}”마다 하나씩 셉니다. “{{thing}}” 항목 하나에 두 개가 있을 수 있으며, 이 경우 두 번 셉니다.",

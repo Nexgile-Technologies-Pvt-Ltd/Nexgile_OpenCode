@@ -9896,6 +9896,8 @@
   "dataAnswer.says.calendarQuarter": "Il trimestre qui è quello del calendario. L’esercizio inizia nel mese di {{month}}, e in base a questo andrebbe dal {{from}} al {{to}}.",
   "dataAnswer.says.changed": "Gli importi in {{from}} sono stati convertiti in {{into}} con i tassi di «{{rates}}».",
   "dataAnswer.says.chosenBy": "Che cosa conta qui lo decide il numero «{{number}}» dell’azienda.",
+  "dataAnswer.says.closedInPlace": "Nessuno può vedere {{closed}} in una risposta, quindi questa è raggruppata per «{{by}}».",
+  "dataAnswer.says.codeChosen": "Qui contano solo le righe in cui «{{field}}» di «{{of}}» è {{values}}. Nessuno ha spiegato cosa vuol dire.",
   "dataAnswer.says.countedAlways": "Conteggio su tutti i giorni: {{numbers}}. Il periodo nella domanda sceglie solo tra le righe di {{of}}.",
   "dataAnswer.says.countedMore": "Qui contano tutte le righe di {{of}}. La maggior parte dei numeri dell’azienda considera solo quelle con {{where}}.",
   "dataAnswer.says.countedNumbers": "Qui conta ogni «{{field}}» diverso di {{of}}. Una voce di «{{thing}}» può averne due, e in quel caso conta due volte.",

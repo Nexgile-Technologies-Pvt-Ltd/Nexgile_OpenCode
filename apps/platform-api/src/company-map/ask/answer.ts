@@ -417,6 +417,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfPast = false
     let isToldOfKinds = false
     let isToldOfDay = false
+    let isToldOfGuess = false
     let isToldOfInPlace = false
     let isToldOfFlags = false
     let isToldOfCurrency = false
@@ -902,13 +903,21 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
           hints.push(stands.named.length > 0 ? `The question says so: ${stands.named.map(({ tell }) => tell).join(' ')} When only these are meant, choose them in WHERE, also in check_query. When all rows are meant, count again as it is.`
             : `${stands.open.join(' ')} query does not look there. When the question means only some of them, in its own words or language, choose them in WHERE, also in check_query, and say so in the title. When it names none of them, count again as it is.`)
         }
+        else if (!isToldOfKinds && !isToldOfCodes && stands.codes.length > 0) {
+          isToldOfKinds = true
+          hints.push(`${stands.codes.join(' ')} query does not look there, and nobody has explained these values. When a word of the question can mean some of these rows only, such as "companies" among the customers, choose them in WHERE, also in check_query, and say so in the title. Do not guess what a value stands for: when neither the question nor a note nor the map says which one is meant, ask with ask_back, and name the values. When the question means all of them, count again as it is.`)
+        }
+        if (!isToldOfGuess && stands.guessed.length > 0) {
+          isToldOfGuess = true
+          hints.push(`${stands.guessed.join(' ')} When the question, a note or the map does not say which value is meant, ask with ask_back, and name the values of that column. When it is certain, count again as it is.`)
+        }
         if (!isToldOfDay && stands.day !== null) {
           isToldOfDay = true
           hints.push(`${stands.day} When the question asks by that day, choose the time with it in WHERE, such as during(that_day, '2026-12'), also in check_query. When not, count again as it is.`)
         }
         if (!isToldOfInPlace && stands.inPlace !== null) {
           isToldOfInPlace = true
-          hints.push(`${stands.inPlace} When the question wants one of them, or a line for each, nobody can give a name: call cannot_answer with why "hidden", and not with something else in its place. When it asks for what query groups by, in its own words or language, count again as it is.`)
+          hints.push(`${stands.inPlace.tell} When the question wants one of them, or a line for each, nobody can give a name: call cannot_answer with why "hidden", and not with something else in its place. When it asks for what query groups by, in its own words or language, count again as it is.`)
         }
         const judged = stands.judged !== null && !map!.notes.items.some(({ term, note }) => hasWords(`${term} ${note}`, stands.judged!)) ? stands.judged : null
         if (!isToldOfFlags && (judged !== null || stands.flags.length > 0)) {

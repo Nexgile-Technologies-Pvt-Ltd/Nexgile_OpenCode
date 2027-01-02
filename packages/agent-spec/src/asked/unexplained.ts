@@ -81,6 +81,25 @@ export function saysWhichCount(name: string, field: ObjectField, table: Pick<Ask
   return says(MARK, name, field) || (values !== undefined && values.length > 1 && areCodes(values)) || (field.maxLength !== undefined && field.maxLength <= CODE)
 }
 
+/** "Y", "X" and "0" in a column that says by its name what it marks. */
+const YES_NO = /^(?:[YNJXTFSO01]|YES|NO|JA|OUI|NON|SI|SIM)$/iu
+/** Whether a description says what these codes stand for. "Which kind of customer this is" does not name "B", and a model that drafts a map writes such a line below each column. Who explains "B" need not explain "P" too. */
+export function explainsCodes(description: string | null | undefined, values: readonly string[]): boolean {
+  const named = tokensOf(description)
+  return values.length > 0 && values.filter((value) => named.has(value)).length * 2 >= values.length
+}
+const tokensOf = (description: string | null | undefined): Set<string> =>
+  new Set([...(description ?? '').matchAll(/[\p{L}\p{N}]+(?:[_-][\p{L}\p{N}]+)*/gu)].flatMap(([whole]) => [whole, ...whole.split(/[_-]/)]))
+/** "P is a person" says what "B" is not, and there are often only two. "A" and "I" are words as well. */
+const explainsAnother = (description: string | undefined, [value]: readonly string[]): boolean =>
+  [...tokensOf(description)].some((one) => one.length === value?.length && /^[\p{Lu}\p{N}]+$/u.test(one) && !/^[AI]$/.test(one))
+/** A column with texts that stand for something, and nobody has written down for what. `values`: some of them, as a query names them. A value that says what it is, is none. */
+export function areUnexplained(values: readonly string[], name: string, field: ObjectField, table: Pick<AskableTable, 'key'>): boolean {
+  if (field.type !== 'string' || field.format !== undefined || explainsCodes(field.description, values) || explainsAnother(field.description, values) || !isSeen(name, field, table) || says(KNOWN, name, field)) return false
+  if ((field.enum !== undefined && !areCodes(field.enum)) || (field.value_words?.length ?? 0) > 0) return false
+  return values.length > 0 && areCodes(values) && !(says(MARK, name, field) && values.every((value) => YES_NO.test(value)))
+}
+
 export type Rows = Pick<AskableTable, 'id' | 'name' | 'title' | 'key' | 'fields'>
 const lastOf = (path: string): string => path.slice(path.lastIndexOf('.') + 1).toLowerCase()
 /** `t0.state` of a question to one source, and `order`, `state` of one over several. */

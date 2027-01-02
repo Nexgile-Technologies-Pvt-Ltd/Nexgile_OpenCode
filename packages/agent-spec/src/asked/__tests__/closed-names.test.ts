@@ -24,7 +24,7 @@ const other = (asking: string, query: string, askable = world()) => {
 }
 
 test('a list by something else than what the question names, whose names nobody may see', () => {
-  const team = { by: 'Team', of: 'Technician', closed: ['Full name'] }
+  const team = { by: 'Team', of: 'Technician', closed: ['Full name'], isNames: true }
   for (const query of [`SELECT t.team, jobs ${OF} GROUP BY t.team ORDER BY jobs DESC LIMIT 1`, `SELECT t.team, count(*) AS n ${OF} GROUP BY t.team`, `SELECT job.city, t.team, count(*) AS n ${OF} GROUP BY 1, 2`]) {
     expect([query, other('Which technician did the most jobs?', query)]).toEqual([query, team])
   }
@@ -39,4 +39,17 @@ test('and not when the question asks for it, when there is one line for each, or
   ] as const) expect([asking, query, other(asking, query)]).toEqual([asking, query, null])
   expect(other('Which technician did the most jobs?', byTeam, world({ display_name: text('Name') }))).toBe(null)
   expect(other('Which technician did the most jobs?', byTeam, world({ full_name: text('Full name', { personal: true, agents_may: ['show'] }) }))).toBe(null)
+})
+
+test('a list by something else than the column that the question names, and that nobody may see', () => {
+  const home = { city: text('Home town', CLOSED), team: text('Team'), full_name: text('Full name') }
+  const by = (asking: string, query: string, askable = world(home)) => other(asking, `SELECT ${query}, count(*) AS n ${OF} GROUP BY 1 ORDER BY 2 DESC LIMIT 5`, askable)
+  const team = { by: 'Team', of: 'Technician', closed: ['Home town'], isNames: false }
+  for (const asking of ['In which home town were the most jobs?', 'Jobs by the town that is home to them']) expect([asking, by(asking, 't.team')]).toEqual([asking, team])
+  // the question asks for it, a job has a city of its own, each person has a line, or the town is open
+  expect(by('Jobs by team and home town', 't.team')).toBe(null)
+  expect(by('In which city were the most jobs?', 't.team')).toBe(null)
+  expect(by('In which home town were the most jobs?', 't.id')).toBe(null)
+  expect(by('In which home town were the most jobs?', 't.team', world({ city: text('Home town') }))).toBe(null)
+  expect(by('How many jobs are there?', 't.team')).toBe(null)
 })

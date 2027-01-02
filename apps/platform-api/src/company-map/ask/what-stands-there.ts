@@ -2,8 +2,8 @@
  * "How many repairs did the workshop open?" counted every job, because nobody had written down that a job can be an inspection too, and "What did we charge for transport?" added francs to euros
  * (#2519). Which columns a query did not look at, the map says. What stands there, only the sources say. They are asked like by any other question, with the rights of whoever asks.
  */
-import { asItStandsIn, checkQuestion, type FlagColumn, flagsUnsaid, inPlaceOfNames, type InPlaceOf, isFormOf, type KindColumn, kindsIn, type OtherDay, otherDayIn, valueSaid, wordsApart, wordsLeft, wordsOf } from '@nexgile/agent-spec/asked'
-import { ofItsKind } from '@nexgile/shared/databases/answer-notes'
+import { asItStandsIn, checkQuestion, codesChosen, explainsCodes, type FlagColumn, flagsUnsaid, inPlaceOfNames, type InPlaceOf, isFormOf, type KindColumn, kindsBehind, kindsIn, type OtherDay, otherDayIn, valueSaid, wordsApart, wordsLeft, wordsOf } from '@nexgile/agent-spec/asked'
+import { closedInPlace, codeChosen, ofItsKind } from '@nexgile/shared/databases/answer-notes'
 import { judgedIn } from '@nexgile/shared/databases/asked-in'
 import { memberNow } from '../../authz/own-roles.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
@@ -35,12 +35,16 @@ export interface StandsThere {
   named: Array<{ says: string; tell: string }>
   /** Kinds of which none is a word of the question: it may mean one of them in another language. */
   open: string[]
+  /** Kinds that are codes, and nobody has explained them: "companies" can be the customers of the kind "B". */
+  codes: string[]
+  /** The codes by which the query chooses, and nobody has explained them. Each is for whoever reads the answer, and the model hears the same. */
+  guessed: string[]
   /** "L-20" and "14 days" that the question says, and neither the query nor a number of the company in it. Whoever asked heard it once, and the card says it when it stays so. */
   unsaid: string | null
   /** Another day of the same rows than the one by which the query goes, and the question names it: "finished in December", of jobs that were planned for December. */
   day: string | null
   /** A list by something else than what the question names, because the names of that are closed: teams in place of technicians. */
-  inPlace: string | null
+  inPlace: { tell: string; /** For whoever reads the answer. */ says: string } | null
   /** "Best" and "large" in the question, of which neither the query, nor what the map says of its tables and numbers, nor a word of the company says what it means. */
   judged: string | null
   /** Columns with yes or no by which the query chooses, and of which the question says no word. */
@@ -53,6 +57,8 @@ const quoted = (name: string): string => `"${name.replaceAll('"', '""')}"`
 const text = (value: string): string => `'${value.replaceAll("'", "''")}'`
 /** "AN" and "10" stand for something, and "repair" says it. */
 const areWords = (values: readonly string[]): boolean => values.length > 1 && values.every((value) => /\p{L}{3}/u.test(value))
+/** "B" and "P". A number, a day or a name of somebody is none. */
+const areCodes = (values: readonly string[]): boolean => values.length > 1 && values.every((value) => /^[\p{Lu}\p{N}_-]{1,4}$/u.test(value)) && values.some((value) => /\p{L}/u.test(value))
 
 /** Whether a text has these words, also in another form. */
 export const hasWords = (text: string, words: string): boolean => {
@@ -82,9 +88,10 @@ export async function whatStandsThere(env: DataEnv, { orgId, userId, mapAt }: As
     const ids = new Set([...checked.question.tables, ...(checked.question.chosen ?? []).flatMap(({ tables }) => tables)].map(({ id }) => id))
     const told = judges === null ? [] : [query, ...counting.filter(({ kind, id }) => (kind === 'number' ? numbers.includes(id) : (kind === 'object' || kind === 'thing') && ids.has(id))).map(({ content }) => JSON.stringify(content)), ...meant]
     const judged = judges === null || told.some((text) => hasWords(text, judges)) ? null : judges
-    return { unsaid, judged, flags, inPlace: inPlaceOfNames(asking, checked.question, askable), day: otherDayIn(left, query, checked.question, askable), amounts: asItStandsIn(query, checked.question, askable).filter(({ note }) => notes.includes(note)), left, apart, kinds: left.length + apart.length === 0 ? [] : kindsIn(query, checked.question, askable) }
+    const open = left.filter((word) => word.length > 3 && !ASKING.has(word))
+    return { guessed: codesChosen(asking, query, checked.question, askable), behind: open.length === 0 ? [] : kindsBehind(open, query, checked.question, askable), unsaid, judged, flags, inPlace: inPlaceOfNames(asking, checked.question, askable), day: otherDayIn(left, query, checked.question, askable), amounts: asItStandsIn(query, checked.question, askable).filter(({ note }) => notes.includes(note)), left, apart, kinds: left.length + apart.length === 0 ? [] : kindsIn(query, checked.question, askable) }
   }, { name: 'map_ask.what_stands_there' })
-  const all: StandsThere = { currencies: [], named: [], open: [], unsaid: found?.unsaid ?? null, judged: found?.judged ?? null, flags: found?.flags ?? [], day: found?.day ? tellDay(found.day) : null, inPlace: found?.inPlace ? tellInPlace(found.inPlace) : null }
+  const all: StandsThere = { currencies: [], named: [], open: [], codes: [], guessed: found?.guessed.map(({ title, of, values }) => codeChosen(title, of, values)) ?? [], unsaid: found?.unsaid ?? null, judged: found?.judged ?? null, flags: found?.flags ?? [], day: found?.day ? tellDay(found.day) : null, inPlace: found?.inPlace ? { tell: tellInPlace(found.inPlace), says: closedInPlace(found.inPlace.closed, found.inPlace.by) } : null }
   if (found === null) return all
 
   const valuesOf = async ({ table, column }: { table: string; column: string }): Promise<readonly string[] | null> => {
@@ -95,7 +102,7 @@ export async function whatStandsThere(env: DataEnv, { orgId, userId, mapAt }: As
     }
     return seen.get(key)!
   }
-  const toAsk = found.kinds.filter(({ known }) => known === null).slice(0, MOST_COLUMNS)
+  const toAsk = [...found.kinds.filter(({ known }) => known === null), ...found.behind].slice(0, MOST_COLUMNS)
   const [ofAmounts, ofKinds] = await Promise.all([
     Promise.all(found.amounts.map(async (one) => ({ ...one, values: one.currency && await valuesOf(one.currency) }))),
     Promise.all([...found.kinds.filter(({ known }) => known !== null), ...toAsk].map(async (kind) => ({ kind, values: kind.known ?? (await valuesOf(kind))?.map((value) => ({ value, word: value })) ?? [] }))),
@@ -107,13 +114,19 @@ export async function whatStandsThere(env: DataEnv, { orgId, userId, mapAt }: As
     const said = valueSaid(asking, [...found.left, ...found.apart], values)
     if (said !== null) all.named.push({ says: ofItsKind(kind.title, kind.of, said.word), tell: tellOf(kind, values.filter(({ word }) => word === said.word).map(({ value }) => value)) })
     // what the map says of the values, a model has read there
-    else if (kind.known === null && values.length <= MOST_TOLD && areWords(values.map(({ value }) => value)) && found.left.some((word) => word.length > 3 && !ASKING.has(word))) {
-      all.open.push(`${kind.column} of ${kind.table} has the values ${values.map(({ value }) => text(value)).join(', ')}.`)
+    else if (kind.known === null && values.length <= MOST_TOLD && found.left.some((word) => word.length > 3 && !ASKING.has(word))) {
+      const each = values.map(({ value }) => value)
+      const has = `${kind.column} of ${kind.table} has the values ${each.map(text).join(', ')}.`
+      if (areWords(each)) all.open.push(has)
+      else if (areCodes(each) && !explainsCodes(kind.description, each)) all.codes.push(has)
     }
   }
   return all
 }
 const tellOf = ({ table, column }: KindColumn, values: readonly string[]): string => `${column} of ${table} has the value ${[...new Set(values)].map(text).join(' and ')}, and query does not look there: it takes all the others too.`
 const tellDay = ({ by, table, column, word }: OtherDay): string => `The question says "${word}", and query goes by "${by}". ${column} of ${table} is another day of the same rows.`
-const tellInPlace = ({ by, of, closed }: InPlaceOf): string => `The question names "${of}", and query groups by "${by}", which several of them have in common. ${inWords(closed.map((one) => `"${one}"`))} ${closed.length === 1 ? 'is' : 'are'} closed for every question.`
+const tellInPlace = ({ by, of, closed, isNames }: InPlaceOf): string => {
+  const why = `${inWords(closed.map((one) => `"${one}"`))} ${closed.length === 1 ? 'is' : 'are'} closed for every question.`
+  return isNames ? `The question names "${of}", and query groups by "${by}", which several of them have in common. ${why}` : `The question asks by ${inWords(closed.map((one) => `"${one}"`))}, and query groups by "${by}" of "${of}" in place of it. ${why}`
+}
 const inWords = (names: readonly string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}`)

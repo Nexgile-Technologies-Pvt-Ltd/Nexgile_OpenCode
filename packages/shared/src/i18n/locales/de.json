@@ -9425,6 +9425,8 @@
   "dataAnswer.says.calendarQuarter": "Das Quartal ist hier eines des Kalenders. Das Geschäftsjahr beginnt im {{month}}, und danach wäre es {{from}} bis {{to}}.",
   "dataAnswer.says.changed": "Beträge in {{from}} wurden mit den Kursen von „{{rates}}“ in {{into}} umgerechnet.",
   "dataAnswer.says.chosenBy": "Was hier zählt, entscheidet die Zahl „{{number}}“ des Unternehmens.",
+  "dataAnswer.says.closedInPlace": "Niemand darf {{closed}} in einer Antwort sehen, deshalb ist diese Antwort stattdessen nach „{{by}}“ gruppiert.",
+  "dataAnswer.says.codeChosen": "Hier zählen nur Zeilen, bei denen „{{field}}“ von „{{of}}“ {{values}} ist. Niemand hat erklärt, was das bedeutet.",
   "dataAnswer.says.countedAlways": "Über alle Tage gezählt: {{numbers}}. Der Zeitraum in der Frage wählt nur aus den Zeilen von {{of}} aus.",
   "dataAnswer.says.countedMore": "Hier zählen alle Zeilen von {{of}}. Die meisten Zahlen des Unternehmens berücksichtigen nur die mit {{where}}.",
   "dataAnswer.says.countedNumbers": "Jedes unterschiedliche „{{field}}“ von {{of}} zählt hier. Ein Eintrag von „{{thing}}“ kann zwei davon haben und zählt dann zweimal.",

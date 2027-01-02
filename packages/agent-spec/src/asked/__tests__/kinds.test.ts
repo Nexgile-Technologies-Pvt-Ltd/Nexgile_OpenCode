@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { link, number, object, thing } from '../../meanings/across/__tests__/company.ts'
 import type { MapForNumbers } from '../../meanings/index.ts'
-import { type Askable, askableOf, checkQuestion, flagsUnsaid, kindsIn, valueSaid, wordsApart, wordsLeft } from '../index.ts'
+import { type Askable, askableOf, checkQuestion, flagsUnsaid, kindsBehind, kindsIn, valueSaid, wordsApart, wordsLeft } from '../index.ts'
 
 type Field = Record<string, unknown>
 const text = (title?: string, more: Field = {}): Field => ({ type: 'string', ...(title && { title }), agents_may: ['show', 'group'], ...more })
@@ -29,7 +29,7 @@ describe('a column that says of which kind a row is', () => {
   test('is found when the query never looks at it, in every table of the query', () => {
     for (const query of ['select count(*) from job', 'select sum(cost) from job', 'select id from job', "select count(*) from job where opened_on > '2026-01-01'", 'select count(*) from machine m where exists (select 1 from job j where j.machine_no = m.machine_no)',
       'select m.maker, count(*) from job j join machine m on j.machine_no = m.machine_no group by m.maker']) expect([query, kinds(query)]).toEqual([query, ['job.kind']])
-    expect(kindsIn('select count(*) from job', checked('select count(*) from job', world()), world())).toEqual([{ table: 'job', column: 'kind', title: 'Kind', of: 'Workshop job', known: null }])
+    expect(kindsIn('select count(*) from job', checked('select count(*) from job', world()), world())).toEqual([{ table: 'job', column: 'kind', title: 'Kind', of: 'Workshop job', known: null, description: null }])
     expect(kinds('select count(*) from machine', world({ machine: { class: text('Class') } }))).toEqual(['machine.class'])
   })
   test('is not when the query looks at it', () => {
@@ -170,5 +170,21 @@ describe('a column with yes or no that the question does not name', () => {
   test('is not when the query takes those with no, shows it or groups by it, or when the column says which rows count at all', () => {
     for (const where of ['not covered', 'covered = false', 'covered is null', 'covered is not true', 'not (covered)', "maker = 'covered'", 'is_active', 'newest = true', "maker = 'X'"]) expect([where, flags('How many good machines?', where)]).toEqual([where, []])
     for (const query of ['select covered, count(*) from machine group by covered', 'select count(*) from machine order by 1']) expect([query, flagsUnsaid('How many good machines?', query, checked(query, askable), askable)]).toEqual([query, []])
+  })
+})
+
+describe('a kind that stands behind the rows of a query, and nobody has explained it', () => {
+  const behind = (words: string[], query = 'select count(*) from job', askable = world({ machine: { class: text('Class') } })): string[] => kindsBehind(words, query, checked(query, askable), askable).map(({ table, column }) => `${table}.${column}`)
+  test('is found when a word of the question stands nowhere in the map', () => {
+    expect(behind(['excavators'])).toEqual(['machine.class'])
+    // a crane is a thing of the company, and it is looked at once
+    const things = { crane: thing('crane', { erp: { object: 'machine', key: 'machine_no' } }) }
+    expect(behind(['excavators'], undefined, world({ machine: { class: text('Class') }, things }))).toEqual(['crane.class'])
+  })
+  test('and not when the map has the word, the column is explained, the query is there already, or a row has several of them', () => {
+    expect(behind(['excavators', 'makers']).concat(behind(['makers']))).toEqual(['machine.class'])
+    for (const more of [{ enum: ['E', 'C'] }]) expect([more, behind(['excavators'], undefined, world({ machine: { class: text('Class', more) } }))]).toEqual([more, []])
+    expect(behind(['excavators'], 'select count(*) from job j join machine m on j.machine_no = m.machine_no')).toEqual([])
+    expect(behind(['recalls'], 'select count(*) from machine')).toEqual([])
   })
 })
