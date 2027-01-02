@@ -74,11 +74,11 @@ async function shopPolicy({ runtime: { settingsDesk, areaSettings } }: Program):
 }
 
 /** A list of runs that the caller has saved. */
-const savedRuns = (path = '') => async ({ runtime: { runFiles, clock } }: Program, _: unknown, caller?: TestCaller) => {
+const savedRuns = (path = '', lot?: { count: number; word: string }) => async ({ runtime: { runFiles, clock } }: Program, _: unknown, caller?: TestCaller) => {
   const owner = { kind: caller?.headers.cookie ? 'person' : 'access_key', id: caller?.id || 'somebody' } as const
   const person = owner.kind === 'person' ? owner.id : null
   const asked = { rows: { by: 'run', sort: 'at', finder: {}, until: clock.now().toISOString() }, reader: { person, seesAll: false, seesValues: false }, form: { columns: ['name'], format: 'csv', language: null, separator: null, timeZone: 'UTC' }, name: 'runs.csv' }
-  const file = await runFiles.ask('finance', { owner, asked, told: {} })
+  const file = await runFiles.ask('finance', { owner, asked, told: {}, lot })
   if (file === 'too_many') throw new Error('too many files on their way')
   while ((await runFiles.get('finance', owner, file.id))?.state !== 'done') if ((await runFiles.work('finance', new AbortController().signal)) === 'none') await Bun.sleep(5)
   return { path: `/api/v1/areas/finance/run-files/${file.id}${path}` }
@@ -1192,6 +1192,8 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'run_files.make': { who: 'any_role', status: 201, request: async () => ({ path: '/api/v1/areas/finance/run-files', body: { filter: { last: '7d' }, columns: ['name', 'tokens'] } }) },
   'run_files.get': { who: 'any_role', status: 200, request: savedRuns() },
   'run_files.content': { who: 'any_role', status: 200, request: savedRuns('/content') },
+  'run_files.drawn': { who: 'any_role', status: 200, request: savedRuns('/drawn', { count: 1, word: 'AUDIT-2026' }) },
+  'run_files.records': { who: 'any_role', status: 200, request: savedRuns('/records', { count: 1, word: 'AUDIT-2026' }) },
   'run_files.delete': { who: 'any_role', status: 204, request: savedRuns() },
   'runs.rows': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/runs/rows?rows=conversation&sort=tokens&last=30d') },
   'runs.uses': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/runs/uses?last=30d') },
