@@ -189,13 +189,13 @@ export function WorkItemsPage({ selected }: { selected: { organisation: string; 
               data-testid="work-items-back"
             />
           ) : leadingAction)}
-          <h1 className="min-w-0 truncate text-label-lg font-semibold">{t('specs.workItems.list.title')}</h1>
+          <h1 className="min-w-0 truncate text-label-lg font-semibold" title={t('specs.workItems.list.title')}>{t('specs.workItems.list.title')}</h1>
           {!signIn && loadedOnce && <span className="text-label-sm tabular-nums text-tertiary" data-testid="work-items-count">{items.length}{nextCursor !== null && '+'}</span>}
           {loading && <Spinner className="size-3" />}
         </div>
         {!signIn && (
           <Button type="button" variant="ghost" size="sm" onClick={reload} aria-label={t('specs.workItems.desktop.refresh')}>
-            <RefreshCw /> {t('specs.workItems.desktop.refresh')}
+            <RefreshCw /> <span className="max-[16rem]:hidden">{t('specs.workItems.desktop.refresh')}</span>
           </Button>
         )}
       </PanelHeaderRow>

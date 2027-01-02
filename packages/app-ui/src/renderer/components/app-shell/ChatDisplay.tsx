@@ -2,6 +2,7 @@ import { useInputSettings } from '@/hooks/useInputSettings'
 import * as React from "react"
 import { useTranslation } from "react-i18next"
 import { useEffect, useRef, useState, useMemo, useCallback } from "react"
+import { flushSync } from "react-dom"
 import { Bot, FolderDown, Info } from "lucide-react"
 import { useCustomAgents } from '@/hooks/useCustomAgents'
 import { toast } from "sonner"
@@ -1212,6 +1213,19 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
       clearTimeout(next)
     }
   }, [session?.id])
+
+  // Paper has no top that one could scroll to: the whole chat is drawn before it is printed. The browser takes the page as it is when the
+  // listener returns. What the person reads stays where it is.
+  React.useEffect(() => {
+    const drawAll = () => {
+      const viewport = scrollViewportRef.current
+      const toEnd = viewport ? viewport.scrollHeight - viewport.scrollTop : 0
+      flushSync(() => setVisibleTurnCount(count => Math.max(count, totalTurnCountRef.current)))
+      if (viewport) viewport.scrollTop = viewport.scrollHeight - toEnd
+    }
+    window.addEventListener('beforeprint', drawAll)
+    return () => window.removeEventListener('beforeprint', drawAll)
+  }, [])
 
   // Set up scroll event listener
   React.useEffect(() => {

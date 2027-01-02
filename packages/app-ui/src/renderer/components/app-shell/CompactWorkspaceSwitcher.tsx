@@ -72,7 +72,7 @@ function HostMenuCompactSwitcher({ menu, open }: { menu: HostWorkspaceMenu; open
             <WorkspaceAvatar workspaceId={current?.id} workspaceName={current?.name} src={icon} className="size-6 rounded-sm shadow-elev-0 max-[16rem]:hidden" fallbackClassName="rounded-full text-[0.6875rem]" />
           </span>
           <span className="sr-only">{t('workspace.selectWorkspace')}: </span>
-          <span className="truncate min-w-0 flex-1 text-left">{current?.name ?? t('cloud.agents.switcher.all')}</span>
+          <span className="truncate min-w-0 flex-1 text-left" title={current?.name}>{current?.name ?? t('cloud.agents.switcher.all')}</span>
           <ChevronDown data-slot="chevron" className="h-3 w-3 text-tertiary shrink-0" />
         </button>
       </DrawerTrigger>
@@ -200,7 +200,7 @@ function LocalCompactWorkspaceSwitcher({
               className="size-6 rounded-sm shadow-elev-0 max-[16rem]:hidden"
               fallbackClassName="rounded-full text-[0.6875rem]"
             />
-            <span className="truncate min-w-0 flex-1 text-left">{selectedWorkspace?.name || t('workspaceSwitcher.workspace')}</span>
+            <span className="truncate min-w-0 flex-1 text-left" title={selectedWorkspace?.name}>{selectedWorkspace?.name || t('workspaceSwitcher.workspace')}</span>
             {selectedWorkspace?.cloud && <CloudWorkspaceBadge />}
             <ChevronDown data-slot="chevron" className="h-3 w-3 text-tertiary shrink-0" />
             {hasUnreadInOtherWorkspaces && <span className="size-1.5 rounded-full bg-accent-solid shrink-0" />}

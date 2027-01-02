@@ -59,6 +59,7 @@ import { SquarePenRounded } from "../icons/SquarePenRounded"
 import { McpIcon } from "../icons/McpIcon"
 import { cn } from "@/lib/utils"
 import { controlHasFocus, shiftTabCyclesPermissionMode } from "@/lib/tab-focus"
+import { textScale } from "@/lib/text-scale"
 import { confirmDelete } from "@/lib/confirm-delete"
 import { isMac } from "@/lib/platform"
 import { isMarkdownReviewPath } from "@/lib/markdown-review"
@@ -352,7 +353,7 @@ function AppShellContent({
   const newChatHotkey = useActionLabel('app.newChat').hotkey
 
   const [sidebarWidthSetting, setSidebarWidth] = React.useState(() => {
-    // The sidebar holds the session history: 288px by default (resizable 180–400)
+    // The sidebar holds the session history: 288px by default (resizable 180–400), kept as at letters of the usual size
     return storage.get(storage.KEYS.sidebarWidth, 288)
   })
   // Movable shell (View → Move Sidebar Right / Move Editor Left): persisted layout preferences
@@ -362,17 +363,18 @@ function AppShellContent({
   const toggleEditorPosition = useSetAtom(toggleEditorPositionAtom)
   const sidebarOnRight = sidebarPosition === "right"
   // On the right the sidebar's first row also holds the window actions: it never gets narrower than that row
-  const minSidebarWidth = sidebarOnRight ? Math.max(180, TITLE_BAR_RIGHT_SIDEBAR_MIN_WIDTH) : 180
+  const letters = textScale()
+  const minSidebarWidth = sidebarOnRight ? Math.max(180, TITLE_BAR_RIGHT_SIDEBAR_MIN_WIDTH) * letters : 180 * letters
   // (on Windows that row, with the caption buttons, can need more than the usual 400px: the sidebar
   // then still widens by 120px, or its minimum would be its maximum and it could not be resized)
-  const maxSidebarWidth = Math.max(400, minSidebarWidth + 120)
-  const sidebarWidth = Math.min(Math.max(sidebarWidthSetting, minSidebarWidth), maxSidebarWidth)
+  const maxSidebarWidth = Math.max(400 * letters, minSidebarWidth + 120)
+  const sidebarWidth = Math.min(Math.max(sidebarWidthSetting * letters, minSidebarWidth), maxSidebarWidth)
   // Auto-compact mode: shell width below mobile threshold hides sidebar/navigator
   // and switches to single-panel mode. Works in both webui (narrow viewport) and
-  // desktop (narrow window or small screen).
+  // desktop (narrow window or small screen). Large letters need the room of a wide window for the same page.
   const shellRef = useRef<HTMLDivElement>(null)
   const shellWidth = useContainerWidth(shellRef, '[data-file-preview]')
-  const MOBILE_THRESHOLD = 768
+  const MOBILE_THRESHOLD = 768 * letters
   const isAutoCompact = shellWidth > 0 && shellWidth < MOBILE_THRESHOLD
   const workbenchOpen = useAtomValue(workbenchOpenAtom)
   // SHW-6: with the host's editor beside the app, the sidebar becomes its rail before the chat gets narrower than it can be
@@ -405,10 +407,11 @@ function AppShellContent({
   const [searchPaletteOpen, setSearchPaletteOpen] = React.useState(false)
   // Rename dialog for a sidebar history row
   const [historyRename, setHistoryRename] = React.useState<{ sessionId: string; name: string } | null>(null)
-  // Session list width in pixels (min 240, max 480)
-  const [sessionListWidth, setSessionListWidth] = React.useState(() => {
+  // Session list width in pixels (min 240, max 480), kept as at letters of the usual size
+  const [sessionListWidthSetting, setSessionListWidth] = React.useState(() => {
     return storage.get(storage.KEYS.sessionListWidth, 304)
   })
+  const sessionListWidth = sessionListWidthSetting * letters
 
   // Hides both sidebar and navigator (CMD+. toggle)
   // Seed from either focused window param or persisted preference, then keep it toggleable.
@@ -1521,15 +1524,15 @@ function AppShellContent({
         // measured to the grab's middle, so taking hold of it does not move the edge
         const grabInset = sidebarOnRight ? 0 : PANEL_GAP + PANEL_SASH_HALF_HIT_WIDTH
         const newWidth = Math.min(Math.max(fromEdge(e.clientX) - grabInset, minSidebarWidth), maxSidebarWidth)
-        setSidebarWidth(newWidth)
+        setSidebarWidth(newWidth / letters)
         if (resizeHandleRef.current) {
           const rect = resizeHandleRef.current.getBoundingClientRect()
           setSidebarHandleY(e.clientY - rect.top)
         }
       } else if (isResizing === 'session-list') {
         const offset = displayedSidebarWidth
-        const newWidth = Math.min(Math.max(fromEdge(e.clientX) - offset, 240), 480)
-        setSessionListWidth(newWidth)
+        const newWidth = Math.min(Math.max(fromEdge(e.clientX) - offset, 240 * letters), 480 * letters)
+        setSessionListWidth(newWidth / letters)
         if (sessionListHandleRef.current) {
           const rect = sessionListHandleRef.current.getBoundingClientRect()
           setSessionListHandleY(e.clientY - rect.top)
@@ -1539,10 +1542,10 @@ function AppShellContent({
 
     const handleMouseUp = () => {
       if (isResizing === 'sidebar') {
-        storage.set(storage.KEYS.sidebarWidth, sidebarWidth)
+        storage.set(storage.KEYS.sidebarWidth, sidebarWidth / letters)
         setSidebarHandleY(null)
       } else if (isResizing === 'session-list') {
-        storage.set(storage.KEYS.sessionListWidth, sessionListWidth)
+        storage.set(storage.KEYS.sessionListWidth, sessionListWidthSetting)
         setSessionListHandleY(null)
       }
       setIsResizing(null)
@@ -1557,9 +1560,10 @@ function AppShellContent({
     }
   }, [
     isResizing,
+    letters,
     sidebarWidth,
     displayedSidebarWidth,
-    sessionListWidth,
+    sessionListWidthSetting,
     isSidebarVisible,
     sidebarOnRight,
     minSidebarWidth,
@@ -2855,7 +2859,7 @@ function AppShellContent({
         data-sidebar-position={sidebarPosition}
         className="flex items-stretch relative"
         style={{
-          height: showStatusBar ? `calc(100% - ${STATUS_BAR_HEIGHT}px)` : '100%',
+          height: showStatusBar ? `calc(100% - ${STATUS_BAR_HEIGHT})` : '100%',
           paddingRight: 0,
           paddingBottom: 0,
           paddingLeft: 0,
@@ -2870,7 +2874,7 @@ function AppShellContent({
             '--titlebar-right-inset': `${titleBarTrailingInset}px`,
             // Leading inset of the leftmost header: the floating sidebar toggle (sidebar hidden on the
             // left), otherwise just the macOS traffic lights
-            '--titlebar-left-inset': `${sidebarOnRight ? TITLE_BAR_STOPLIGHT_HEADER_INSET : TITLE_BAR_FLOATING_TOGGLE_INSET}px`,
+            '--titlebar-left-inset': `${sidebarOnRight ? TITLE_BAR_STOPLIGHT_HEADER_INSET : TITLE_BAR_FLOATING_TOGGLE_INSET * letters}px`,
           }),
         } as React.CSSProperties}
       >

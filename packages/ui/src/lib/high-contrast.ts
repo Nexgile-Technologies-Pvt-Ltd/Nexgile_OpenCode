@@ -78,6 +78,8 @@ export async function lostInHighContrast(page: Page, { stops = 25 } = {}): Promi
       if (one.closest('svg, [aria-busy="true"]') || !isSeen(one)) continue
       const box = one.getBoundingClientRect()
       if (box.width < 3 || box.height < 3) continue
+      // what dims the whole window behind a dialog is a ground, and the dialog has a line of its own there
+      if (box.width >= innerWidth && box.height >= innerHeight) continue
       const isEmpty = !one.textContent!.trim() && !one.querySelector('svg, img, input, canvas, video') && !one.matches('input, img, canvas, video, textarea, select, iframe')
       if (isEmpty && parts(getComputedStyle(one).backgroundColor)[3]! > 0 && contrast(area(one), area(one.parentElement)) >= 1.3) marks.push({ one })
       for (const pseudo of ['::before', '::after']) {

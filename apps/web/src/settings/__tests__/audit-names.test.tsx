@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { AuditEventSummary } from '@nexgile/platform-client'
 import { render, textOf } from '../../specs/__tests__/fixtures'
-import { AuditDetailNames, AuditMeans, AuditTarget, AuditTargetInFull, AuditThingOption, isAboutOneThing, namesInDetails } from '../pages/audit-names'
+import { auditEntryInWords, AuditDetailNames, AuditMeans, AuditTarget, AuditTargetInFull, AuditThingOption, isAboutOneThing, namesInDetails } from '../pages/audit-names'
 
 const ID = '01a2d2cb-0582-707b-884d-b1b623d57db4'
 const MIA = '01a2d2cb-04eb-74a1-8cb3-30014bc5e6b2'
@@ -42,6 +42,11 @@ describe('what an event is about', () => {
   test('the details keep the number beside the name, and "everything that happened to it" is there for one thing only', () => {
     expect(textOf(render(<AuditTargetInFull event={event({ names: { [ID]: { name: 'Refund letters' } } })} />))).toContain(`studio_text:${ID}`)
     expect([isAboutOneThing(event()), isAboutOneThing(event({ target: { type: 'organization', id: ID } })), isAboutOneThing(event({ target: null }))]).toEqual([true, false, false])
+  })
+  test('two of the same kind that came in one second are still told apart by ear', () => {
+    const [one, other] = ['2027-01-01T10:00:13.107Z', '2027-01-01T10:00:13.149Z'].map(occurredAt => auditEntryInWords(event({ occurredAt, names: { [ID]: { name: 'acme' } } }), 'Mia Member', 'en'))
+    expect(one).toMatch(/^Jan 1, 2027, .*00:13\.107.* · Mia Member · acme$/)
+    expect(other).not.toBe(one)
   })
   test('one that the filter proposes says what it is, what became of it, and when something happened to it last', () => {
     const said = (named: { name: string; was?: string; isGone?: true }) => textOf(render(<AuditThingOption thing={{ id: ID, type: 'studio_text', named, lastAt: '2027-01-01T10:00:00.000Z' }} />)).replaceAll(/\s+/g, ' ').trim()

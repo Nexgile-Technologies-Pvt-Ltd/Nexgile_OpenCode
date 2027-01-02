@@ -270,6 +270,7 @@ export function InputContainer({
       <motion.div
         // A decision takes the message box's place: a toast keeps clear of its buttons too (toast-place.ts)
         data-message-box={mode === 'freeform' ? undefined : ''}
+        data-print-hide={mode === 'freeform' ? '' : undefined}
         className={cn(
           "input-container relative overflow-hidden",
           // Desktop freeform: FreeFormInput draws its own card (draft row) above the controls row

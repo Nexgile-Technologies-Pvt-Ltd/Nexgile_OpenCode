@@ -147,6 +147,7 @@ export function TopBar({
     // under it
     <div
       data-compact-topbar={isCompact ? '' : undefined}
+      data-print-hide=""
       className="fixed left-0 z-panel titlebar-drag-region"
       style={{ top: HOST_TOP, right: hostRight(0), height: 'var(--topbar-height)' }}
     >

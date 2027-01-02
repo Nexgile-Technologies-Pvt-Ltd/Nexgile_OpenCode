@@ -174,6 +174,7 @@ function getColumns(t: TFunction): ColumnDef<AutoRuleRow>[] {
           </span>
         </div>
       ),
+      minSize: 120,
       meta: { fillWidth: true, truncate: true },
     },
   ]

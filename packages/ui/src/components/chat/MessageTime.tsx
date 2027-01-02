@@ -21,9 +21,10 @@ export interface MessageTimeProps {
   className?: string
 }
 
-/** A message's time as a `<time>` element; nothing for a date that does not parse. */
+/** A message's time as a `<time>` element, with its whole date for a pointer on it and for paper; nothing for a date that does not parse. */
 export function MessageTime({ at, className }: MessageTimeProps) {
   const text = formatMessageTime(at)
   if (!text) return null
-  return <time dateTime={new Date(at).toISOString()} className={className}>{text}</time>
+  const date = new Date(at)
+  return <time dateTime={date.toISOString()} title={date.toLocaleString(shownLocale(), { dateStyle: 'full', timeStyle: 'short' })} className={className}>{text}</time>
 }

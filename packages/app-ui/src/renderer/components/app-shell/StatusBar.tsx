@@ -34,7 +34,7 @@ import { useExtensionWorkspaceFolder } from '@/lib/extensions'
 import { useOptionalActionRegistry } from '@/actions'
 import { agentStateOf, displayPath, languageName } from './status-bar-state'
 
-export const STATUS_BAR_HEIGHT = 24
+export const STATUS_BAR_HEIGHT = '1.5rem'
 
 /** How often the branch refreshes while the window is focused */
 const GIT_POLL_MS = 10_000
@@ -158,6 +158,7 @@ export function StatusBar({ sessionId, onToggleSourceControl }: StatusBarProps) 
       role="contentinfo"
       aria-label={t('statusBar.label')}
       data-testid="status-bar"
+      data-print-hide=""
       className="relative z-panel shrink-0 flex items-center justify-between gap-2 px-2 text-[0.6875rem] leading-none text-secondary border-t border-separator bg-background select-none"
       style={{ height: STATUS_BAR_HEIGHT }}
     >

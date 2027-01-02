@@ -295,7 +295,7 @@ export function ComposerModelMenu({
               ) : (
                 <>
                   {effectiveConnectionDetails && llmConnections.length > 1 && storage.get(storage.KEYS.showConnectionIcons, true) && <ConnectionIcon connection={effectiveConnectionDetails} size={14} showTooltip />}
-                  <span className="min-w-0 truncate">{currentModelDisplayName}</span>
+                  <span className="min-w-0 truncate" data-cut-ok="">{currentModelDisplayName}</span>
                   {/* The thinking level next to the model ('Opus 5.5 · High'), when the model thinks */}
                   {!thinkingDisabled && thinkingLevel && (
                     <span className="shrink-0 text-tertiary">{t(getThinkingLevelNameKey(thinkingLevel))}</span>

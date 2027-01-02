@@ -668,7 +668,7 @@ export function UserMessageBubble({
       {/* Actions under the bubble, right-aligned: Copy, Edit, then the host's own (Restore, Delete).
           -mt-1.5 sits the row 2px under the bubble, as the Restore row did. */}
       {!compactMode && (
-        <div className="-mt-1.5 flex items-center justify-end gap-0.5">
+        <div className="-mt-1.5 flex items-center justify-end gap-0.5" data-print-hide="">
           <div
             data-touch-reveal="true"
             className={cn(HOVER_REVEAL, "flex items-center gap-0.5 group-hover/user-message:opacity-100 group-hover/user-message:duration-instant")}

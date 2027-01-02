@@ -38,6 +38,8 @@ import { createUnboundWebHost } from '../host/unbound'
 import { installWebFrames } from '../host/frames'
 import { bindAppDocument, currentPath, whenWorkspaceActive, workspaceVisibility } from '../shell/router'
 import { sharedAppHost } from '../host/shared-app-host'
+import '../cloud/agents/low-window.css'
+import '../cloud/agents/workspace-print.css'
 import { TopBarNotificationBell } from '../notifications/shell-parts'
 import { webCrashReporter, webLogger } from '../host/shell-host'
 import { ErrorScreen } from '../shell/ErrorScreen'
@@ -291,7 +293,7 @@ export default function WorkspaceAppPage({ connection, host: givenHost, retryCon
   if (crash) throw crash
 
   return (
-    <div ref={container} className="relative isolate h-full w-full">
+    <div ref={container} className="relative isolate h-full w-full" data-cowork-home={cowork ? '' : undefined}>
       <div ref={appElement} className="h-full w-full" data-workspace-app="" hidden={state.phase !== 'mounted'} />
       {state.phase === 'connecting' && (connectingFallback === undefined
         ? <LoadingScreen label={t(cowork ? 'cloud.cowork.opening' : 'web.shell.connecting')} />

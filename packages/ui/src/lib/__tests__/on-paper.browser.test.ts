@@ -42,6 +42,12 @@ describe.skipIf(typeof browser === 'string')('a page on paper', () => {
     expect(await lostOf(`<style>@media print { div { height: auto !important; overflow: visible !important } }</style><div style="height: 50px; overflow: auto">${LONG}</div>`)).toEqual([])
   })
 
+  test('a page whose frames lie over each other has no height of its own on paper: the sheet is empty', async () => {
+    const page = (place: string) => `<main><div style="position: relative; overflow: hidden" aria-label="Chat"><p style="position: ${place}">${LONG}</p></div></main>`
+    expect(await lostOf(page('absolute'))).toEqual(['not on the sheet at all: div "Chat"'])
+    expect(await lostOf(page('static'))).toEqual([])
+  })
+
   test('a bar of a chart is lost where a browser leaves backgrounds out', async () => {
     const bar = (more = '') => `<div style="height: 40px; background: red; ${more}" aria-label="Monday: 3"></div>`
     expect(await lostOf(bar())).toEqual(['only a colour: div "Monday: 3"'])

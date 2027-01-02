@@ -2,15 +2,15 @@
 import { Fragment, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type AuditEventSummary, type AuditNamed, type AuditThing, auditTargetName } from '@nexgile/platform-client'
-import { formatShortDateTime } from '../format'
+import { formatExactTime, formatShortDateTime } from '../format'
 import { auditTextIfAny } from './audit-overview/words'
 
 const nameFor = (event: AuditEventSummary, id: string): AuditNamed | undefined => event.names?.[id.toLowerCase()]
 
-/** What tells this entry apart from others of the same action, for somebody who hears only the names of the buttons: when it was, whose it is, and what it is about. */
+/** What tells this entry apart from others of the same action, for somebody who hears only the names of the buttons: when it was (a workspace that opens makes several within a second), whose it is, and what it is about. */
 export function auditEntryInWords(event: AuditEventSummary, actor: string, locale: string): string {
   const named = event.target && nameFor(event, event.target.id)
-  return [formatShortDateTime(event.occurredAt, locale), actor, named?.name ?? event.target?.id].filter(Boolean).join(' · ')
+  return [formatExactTime(event.occurredAt, locale), actor, named?.name ?? event.target?.id].filter(Boolean).join(' · ')
 }
 
 /** Whatever there is once in an organisation has its number, and there is no second one that it could be taken for. */
