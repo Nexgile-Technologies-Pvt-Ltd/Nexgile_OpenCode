@@ -165,6 +165,7 @@ export async function namesOfIds(tx: AreaTx, ids: { people?: readonly string[]; 
   const sql = sqlOf(tx)
   const people = ids.people?.length ? await sql<{ id: string; name: string }>`select p.id, shown_name(p) as name from people p where p.id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids.people)}::text::jsonb)))` : []
   const keys = ids.keys?.length ? await sql<{ id: string; name: string }>`select id, name from access_keys where area_id = ${tx.area} and id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids.keys)}::text::jsonb)))` : []
-  const named = (rows: ReadonlyArray<{ id: string; name: string }>) => Object.fromEntries(rows.map(({ id, name }) => [id, name]))
+  // an id comes from a request, too, and nobody is called "constructor"
+  const named = (rows: ReadonlyArray<{ id: string; name: string }>): Record<string, string> => Object.assign(Object.create(null) as Record<string, string>, Object.fromEntries(rows.map(({ id, name }) => [id, name])))
   return { people: named(people), keys: named(keys) }
 }
