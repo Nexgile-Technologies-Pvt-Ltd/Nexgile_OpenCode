@@ -7,13 +7,17 @@ import { isCurrency, nameWords } from '../names/index.ts'
 import type { Askable, AskableTable } from './askable.ts'
 import type { CheckedQuestion } from './check.ts'
 import { isNamed, isState, lookedAt } from './unexplained.ts'
-import { isFormOf, wordsOf } from './words.ts'
+import { isFormOf, isWordFor, wordsOf } from './words.ts'
 
 const KINDS = new Set((
-  'kind type category class classification art typ kategorie klasse gattung sorte gruppe group reason grund genre categorie classe nature motif raison tipo clase categoria motivo razon razao gruppo grupo soort groep reden'
+  'kind type category class classification art typ kategorie klasse gattung sorte gruppe group reason grund genre categorie classe nature motif raison tipo clase categoria motivo razon razao gruppo grupo soort groep reden '
+  // what stands on the lines of an invoice: the rent, the transport, the insurance
+  + 'article artikel item product produkt service leistung articulo articolo artigo produit producto prodotto produto prestation'
 ).split(' '))
 /** "deliveries" and "delivery" too. */
 const isSame = (one: string, other: string): boolean => isFormOf(one, other) || isFormOf(one.replace(/ies$/, 'y'), other.replace(/ies$/, 'y'))
+/** "Mieterlöse" and "Transportkosten" name "Miete" and "Transport": German writes such words together. */
+const isIn = (said: string, value: string): boolean => isSame(said, value) || (said.length > value.length && isWordFor(said, value))
 /** A column by which the rows of a table are of several kinds. */
 export interface KindColumn {
   /** By the names that a query has for both. */
@@ -78,6 +82,6 @@ export function valueSaid(asking: string, left: readonly string[], values: Reado
   const said = wordsOf(asking)
   return values.find(({ word }) => {
     const own = wordsOf(word)
-    return own.length > 0 && own.every((one) => one.length > 2 && said.some((other) => isSame(other, one))) && own.some((one) => left.some((other) => isSame(other, one)))
+    return own.length > 0 && own.every((one) => one.length > 2 && said.some((other) => isIn(other, one))) && own.some((one) => left.some((other) => isIn(other, one)))
   }) ?? null
 }

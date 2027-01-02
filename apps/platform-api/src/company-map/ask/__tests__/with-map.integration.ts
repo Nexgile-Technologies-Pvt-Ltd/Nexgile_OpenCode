@@ -1586,6 +1586,19 @@ test('a code that nobody explained: the model hears once which column has it and
   const explained = (await ask('How many accounts do we have in all?')).answer!.card!
   expect([model.asked.length, explained.value, explained.says ?? []]).toEqual([1, String(CUSTOMERS), []])
 })
+
+test('the map says on which day somebody left, and the query counts them too: the model hears it once, and whoever stays with everybody says it on the card', async () => {
+  const { fields } = ENTRIES['object/account'] as { fields: object }
+  await w.change('object/account', { fields: { ...fields, left_on: { type: 'string', format: 'date', title: 'Left us on', description: 'The day on which the customer left.', agents_may: ['show', 'group'] } } })
+  const [all, real] = [withMap({ query: 'SELECT count(*) AS customers FROM account', no_check: 'no other table has it' }), withMap({ query: 'SELECT count(*) AS customers FROM account WHERE left_on IS NULL', no_check: 'no other table has it' })]
+  const says = '"Left us on" of "Account" says which ones are gone or over, and they count here too.'
+  model.reset(first([all], [real]))
+  const still = (await ask('How many customers have we got?')).answer!.card!
+  expect([told().includes(`${says} Such a column can say that a row was deleted`), model.asked.length, still.says ?? []]).toEqual([true, 2, ['Not counted here: rows of "Account" that have "Left us on".']])
+  model.reset(first([all], [all]))
+  const everybody = (await ask('How many customers have we had, in all?')).answer!.card!
+  expect([model.asked.length, everybody.value, everybody.says]).toEqual([2, String(CUSTOMERS), [says]])
+})
 test('the names of the ERP, where the CRM has others for the same regions: the model hears once which column has them, and the card says whose names stand there', async () => {
   const { fields } = ENTRIES['object/account'] as { fields: { region: object } }
   await w.change('object/account', { fields: { ...fields, region: { type: 'string', title: 'Region', enum: ['North', "South's"], agents_may: ['show', 'group', 'join'] } } })
