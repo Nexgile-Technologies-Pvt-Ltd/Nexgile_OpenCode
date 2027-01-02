@@ -33,6 +33,7 @@ import { newestFirst, SnapshotError, type SnapshotRef, type VolumeSnapshots } fr
 import { runnerTunnelRoute } from '../../../relay/systems/sockets.ts'
 import { startServers, WebSocketRouteRegistry, type RunningServers } from '../../../server.ts'
 import type { DoorsDeps } from '../doors.ts'
+import type { Patience } from '../runners.ts'
 import { OWN_MACHINES_FLAG, OwnMachineServices } from '../index.ts'
 import { CallAnswer, HealthAnswer, MachineCall, MachineReport, readAs, type MachineSpec, type Welcome } from '../wire/messages.ts'
 import type { MuxStream } from '../wire/mux.ts'
@@ -156,6 +157,8 @@ export interface WorldOptions {
   runners?: Partial<PlatformConfig['runners']>
   /** The limits are those of the organisation's plan (`org_plans`), as in the product, and not the settings of the installation. */
   hasPlans?: boolean
+  /** How long a machine that says nothing is waited for. */
+  patience?: Partial<Patience>
   /** The page of a person reaches its workspace (`pageOf` in ./page-of-a-person.ts). */
   hasPages?: boolean
 }
@@ -189,6 +192,7 @@ export async function machinesWorld(tag: string, world_: WorldOptions = {}): Pro
       now: () => w.clock.now,
       enabled: (orgId) => flags.isEnabled(OWN_MACHINES_FLAG, { orgId }),
       timing: options.timing ?? FAST,
+      ...(world_.patience && { patience: world_.patience }),
     })
     const quotas = () => createQuotaService({ defaults: deploymentDefaults({ ...w.config, ...config }), classes: OBJECT_CLASSES, auditSink: w.deps.auditSink, rateLimitStore, log: log.logger, metrics: createUsageMetrics(metrics.registry), now: () => new Date(w.clock.now) })
     const runners = createRunnerServices({

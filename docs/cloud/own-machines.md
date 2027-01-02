@@ -258,6 +258,10 @@ organisation's machines, these too.
 - **The machine is away.** A running workspace goes on there and is reached again when the machine is back. One that starts waits
   for the machine, up to the time that every start has, and then says why it did not start. Stopping and deleting do not wait: what
   is left on the machine goes as soon as it is back.
+- **The machine is connected and says nothing,** for example because its Docker hangs. We ask it again at each look and wait three seconds
+  at most; until it answers it counts as away. Nobody else waits for it: each organisation has four places for work on its machines, a
+  machine that left us waiting in the last ten minutes has one of them, and the workspaces in our cloud and of other organisations go on
+  beside it. The log of the service says `machines.silent` once, with the machine.
 - **The machine was removed.** Its workspaces cannot start any more and can only be deleted. We ask nothing of a removed machine: what is
   on its disk is its owner's.
 - **The organisation is deleted.** Its workspaces and their disks are deleted on its machines too. The end of the organisation waits up to a

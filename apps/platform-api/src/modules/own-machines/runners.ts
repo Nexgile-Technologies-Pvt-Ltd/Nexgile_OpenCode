@@ -12,6 +12,7 @@ import { runnerProviderNotConfigured } from '../runners/errors.ts'
 import { RunnersAwayError } from '../runners/provider.ts'
 import { OWN_MACHINES_PROVIDER, OwnMachineRunnerProvider, type OwnMachineProviderDeps } from '../runners/providers/own-machines.ts'
 import type { WorkspaceRow } from '../runners/store.ts'
+import type { MachineHub } from './hub.ts'
 import { bestOf, nearestProblem, noneOf, onlyOnMachines, reserve, type Placement, type Seen } from './placement.ts'
 import { placedWorkspaces, rulesOf } from './pools.ts'
 import { mayStayAt, placesFor } from './rules.ts'
@@ -33,7 +34,9 @@ const WORDS: Record<RunProblem, string> = {
 
 export interface OwnRunnersDeps extends Omit<OwnMachineProviderDeps, 'hub'> {
   db: Db
-  hub: OwnMachineProviderDeps['hub']
+  hub: Pick<MachineHub, 'call' | 'silence'>
+  /** How long a machine is waited for (tests). */
+  patience?: Partial<Patience>
   placement: Placement
   /** Whether the installation has a cloud of its own for workspaces. */
   hasCloud(): boolean
@@ -43,6 +46,16 @@ export interface OwnRunnersDeps extends Omit<OwnMachineProviderDeps, 'hub'> {
   /** Throws while the switch is off. */
   requireOn(orgId: string): void
 }
+
+export interface Patience {
+  /** A machine that answered so lately is not asked first. */
+  heardMs: number
+  /** So long it is waited for, to know whether it answers at all: `docker ps` takes a part of a second. */
+  answerMs: number
+  /** One that kept somebody waiting is given less for so long. */
+  doubtMs: number
+}
+const PATIENCE: Patience = { heardMs: 30_000, answerMs: 3_000, doubtMs: 10 * 60_000 }
 
 /** Of a workspace that is about to start: whose it is, which size, and whether its owner may use machines for trusted people. */
 interface Starting {
@@ -55,7 +68,13 @@ interface Starting {
 }
 
 export class OwnMachineRunners implements MachineRunners {
-  constructor(private readonly o: OwnRunnersDeps) {}
+  private readonly patience: Patience
+  /** What a machine was asked to know whether it answers, and since when. */
+  private readonly questions = new Map<string, { since: number; answer: Promise<boolean> }>()
+
+  constructor(private readonly o: OwnRunnersDeps) {
+    this.patience = { ...PATIENCE, ...o.patience }
+  }
 
   providerFor(of: MachineOf): OwnMachineRunnerProvider {
     return new OwnMachineRunnerProvider(of, this.o)
@@ -65,6 +84,34 @@ export class OwnMachineRunners implements MachineRunners {
     const m = await machineOf(tx, machineId, { removed: true })
     if (!m || m.removedAt) return { presence: 'removed', image: null }
     return { presence: isConnected(m, this.o.now()) ? 'works' : 'away', image: m.image }
+  }
+
+  async answers(of: MachineOf): Promise<boolean> {
+    const { silence } = this.o.hub
+    if (silence.isHeard(of.machineId, this.patience.heardMs)) return true
+    let question = this.questions.get(of.machineId)
+    if (!question) {
+      const answer = this.providerFor(of)
+        .listManaged()
+        .then(() => true, (err: unknown) => !(err instanceof RunnersAwayError))
+        .finally(() => this.questions.delete(of.machineId))
+      question = { since: performance.now(), answer }
+      this.questions.set(of.machineId, question)
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const late = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), Math.max(0, question.since + this.patience.answerMs - performance.now()))
+    })
+    const said = await Promise.race([question.answer, late]).finally(() => clearTimeout(timer))
+    if (said === null && !silence.isSilent(of.machineId)) {
+      silence.saidNothing(of.machineId)
+      this.o.logger.warn('A machine whose connection stands says nothing to what it is asked: its workspaces wait until it does', { event: 'machines.silent', org_id: of.orgId, machine_id: of.machineId })
+    }
+    return said ?? false
+  }
+
+  isDoubtful(machineId: string): boolean {
+    return this.o.hub.silence.keptWaiting(machineId, this.patience.doubtMs)
   }
 
   async mayRun(tx: OrgTx, ws: StartingWorkspace, opts: { canWait?: boolean } = {}): Promise<boolean> {
@@ -273,7 +320,7 @@ export class OwnMachineRunners implements MachineRunners {
   async removeThere(inOrg: InOrg, of: MachineOf, what: LeftThere, ref: string): Promise<'removed' | 'later' | 'gone'> {
     const { presence } = await inOrg((tx) => this.presenceOf(tx, of.machineId))
     if (presence === 'removed') return 'gone'
-    if (presence === 'works') {
+    if (presence === 'works' && !this.o.hub.silence.isSilent(of.machineId)) {
       try {
         await this.removeNow(of, what, ref)
         return 'removed'
