@@ -341,6 +341,44 @@ test('Delete: the button waits for the exact URL name, confirm_mismatch keeps th
   }
 })
 
+test('an answer that gets lost: who handed the organisation over, or deleted it, hears that it is done, not that they may not', async ({ page, addMember, signInAs, consoleGuard }, testInfo) => {
+  consoleGuard.allow(/ERR_CONNECTION_RESET|status of 40[34]/)
+  await signInAs(page, 'owner@acme.test', '/', { fresh: true })
+  const org = await ownOrg(page, testInfo)
+  try {
+    await addMember(org, 'admin@acme.test', 'admin')
+    /** What is sent once is done, and nobody hears so. */
+    const loseOne = (method: string, path: string) => page.route(`**/api/v1/orgs/${org.id}${path}`, async (route) => {
+      if (route.request().method() !== method) return route.fallback()
+      await route.fetch()
+      await route.abort('connectionreset')
+      await page.unroute(`**/api/v1/orgs/${org.id}${path}`)
+    })
+    await page.goto(settings(org.slug, 'general'))
+    await loseOne('POST', '/transfer')
+    await page.getByLabel(en('web.settings.general.transferTo')).selectOption({ label: 'Adam Admin' })
+    await page.getByRole('button', { name: en('web.settings.general.transferAction') }).click()
+    await page.locator('[data-settings-dialog="transfer"]').getByRole('button', { name: en('web.settings.general.transferAction') }).click()
+    await expect(page.getByRole('status').filter({ hasText: en('web.settings.general.transferred', { name: 'Adam Admin' }) })).toBeVisible()
+    await expect(page.getByRole('button', { name: `Organisation: ${org.name}, Admin` })).toBeVisible()
+
+    const { request } = await signedInRequestContext('admin@acme.test')
+    await platformClient(request).call('orgs.transfer', { params: { orgId: org.id }, body: { toUserId: org.owner.userId } })
+    await request.dispose()
+    await page.reload()
+    await loseOne('DELETE', '')
+    await page.getByRole('button', { name: en('web.settings.general.deleteAction') }).click()
+    const dialog = page.locator('[data-settings-dialog="delete-org"]')
+    await dialog.getByRole('textbox').fill(org.slug)
+    await dialog.getByRole('button', { name: en('web.settings.general.deleteAction') }).click()
+    await expect(page).toHaveURL(`${stack.web}/welcome`)
+    await expect(page.getByRole('status').filter({ hasText: en('web.settings.general.deleted', { name: org.name }) })).toBeVisible()
+  } finally {
+    await page.close()
+    await dropOrg(org)
+  }
+})
+
 test('/welcome after a delete answered with OPS-07\'s hardDeleteAfter says until when it can be restored, once', async ({ page, signInAs }) => {
   await signInAs(page, 'owner@acme.test', '/unsubscribe')
   // PLT-04's answer is `{ deletedAt }` (a strict schema the client checks) until OPS-07 adds `hardDeleteAfter`; the

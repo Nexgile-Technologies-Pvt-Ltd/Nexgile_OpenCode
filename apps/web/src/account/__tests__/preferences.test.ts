@@ -155,6 +155,47 @@ describe('PreferencesStore', () => {
     expect(switchValue(store.snapshot().rows, ORG, notificationTypeInfo('thread.needs_you')!, 'in_app')).toMatchObject({ enabled: false, source: 'own' })
   })
 
+  test('nobody answered: what the platform has is read again, and a change that arrived is saved (#2305)', async () => {
+    const lost = () => Object.assign(new Error('network'), { code: 'network' })
+    const platform = { items: [] as PreferenceRow[], heldBackAddress: 'kim@acme.test' as string | null, arrives: true, reads: true }
+    const failures: string[] = []
+    const client = {
+      async call(id: string, input: any) {
+        if (id === 'me.notificationPreferences.get') {
+          if (!platform.reads) throw lost()
+          return { items: platform.items, heldBackAddress: platform.heldBackAddress }
+        }
+        if (platform.arrives) {
+          if (id === 'me.notificationPreferences.put') platform.items = [...platform.items, ...input.body.items]
+          if (id === 'me.notificationPreferences.reset') platform.items = []
+          if (id === 'me.notificationPreferences.emailAgain') platform.heldBackAddress = null
+        }
+        throw lost()
+      },
+    }
+    const store = new PreferencesStore({ client: client as never, failed: kind => failures.push(kind) })
+    const isOn = () => switchValue(store.snapshot().rows, ORG, failed, 'email').enabled
+    await store.load()
+    store.set(row(ORG, 'thread.failed', 'email', false), failed)
+    await Bun.sleep(1)
+    expect([isOn(), store.snapshot().savedRound, store.snapshot().saving]).toEqual([false, 1, 0])
+    await store.emailAgain()
+    expect(store.snapshot()).toMatchObject({ heldBackAddress: null, sendsAgain: 'kim@acme.test', resetting: false })
+    await store.reset(ORG)
+    expect([isOn(), store.snapshot().savedRound, store.snapshot().resetting]).toEqual([true, 2, false])
+    expect(failures).toEqual([])
+
+    // it did not arrive, or nobody says whether it did: taken back and said
+    platform.arrives = false
+    store.set(row(ORG, 'thread.failed', 'email', false), failed)
+    await Bun.sleep(1)
+    platform.reads = false
+    store.set(row(ORG, 'thread.failed', 'email', false), failed)
+    await Bun.sleep(1)
+    expect([isOn(), store.snapshot().savedRound, store.snapshot().saving]).toEqual([true, 2, 0])
+    expect(failures).toEqual(['save', 'save'])
+  })
+
   test('a locked switch, the missing in-app switch, or a store not loaded sends nothing', async () => {
     const { store, calls } = scripted(async items => ({ items }))
     store.set(row(null, 'thread.failed', 'email', false), failed)

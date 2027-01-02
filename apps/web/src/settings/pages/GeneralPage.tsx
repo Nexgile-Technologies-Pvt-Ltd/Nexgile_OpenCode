@@ -16,6 +16,7 @@ import { ORG_NAME_MAX } from '../../pages/create-org'
 import { useErrorSummary } from '../../pages/error-summary'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { TakeFreeSlug } from '../../pages/TakeFreeSlug'
+import { orDoneAllTheSame } from '../../shell/done-all-the-same'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { useRoleLabel } from '../../shell/OrgSwitcher'
 import { platform } from '../../shell/platform'
@@ -139,7 +140,7 @@ export default function GeneralPage() {
           onClose={() => setDialog(null)}
           onConfirm={async (typed) => {
             // OPS-07 adds `hardDeleteAfter` to PLT-04's `{ deletedAt }`; read it when the answer has it
-            const answer: object = await platform.call('orgs.delete', { params: { orgId: org.orgId }, body: { confirmSlug: typed } })
+            const answer: object = await orDoneAllTheSame(platform.call('orgs.delete', { params: { orgId: org.orgId }, body: { confirmSlug: typed } }), (mine) => mine.every(({ orgId }) => orgId !== org.orgId)) ?? {}
             await sessionStore.refresh().catch(() => {})
             navigateShell(deletedWelcomePath(org.name, answer), { replace: true })
           }}
@@ -371,7 +372,7 @@ function TransferOwnership({ userId, onTransferred }: { userId: string; onTransf
           describe={generalProblem}
           onClose={() => setConfirming(false)}
           onConfirm={async () => {
-            await platform.call('orgs.transfer', { params: { orgId: org.orgId }, body: { toUserId: target.userId } })
+            await orDoneAllTheSame(platform.call('orgs.transfer', { params: { orgId: org.orgId }, body: { toUserId: target.userId } }), (mine) => mine.some(({ orgId, role }) => orgId === org.orgId && role !== 'owner'))
             setConfirming(false)
             onTransferred(memberName(target))
             // The person is an admin now: the session gives the new role, and the page drops this section

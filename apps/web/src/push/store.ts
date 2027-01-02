@@ -13,6 +13,7 @@ import { PlatformApiError, type NotificationPreference, type PlatformClient, typ
 import type { DeviceIs } from './device'
 import { isWithKey, keyBytes, subscriptionOf, type PushManagerLike, type SubscriptionLike } from './subscription'
 import { serverNow } from '../server-clock'
+import { wasMaybeDone } from '../shell/errors'
 
 /** What can be done in this browser. `install_first`: Safari on an iPhone has messages only for an app on the Home Screen. */
 export type Here = 'unsupported' | 'install_first' | 'blocked' | 'off' | 'on'
@@ -76,7 +77,7 @@ export interface PushStoreDeps {
   client: Pick<PlatformClient, 'call'>
   browser: PushBrowser
   /** A change was taken back. */
-  failed(kind: 'save' | 'end'): void
+  failed(kind: 'save' | 'end', error: unknown): void
 }
 
 const TRY_ASKS = 20
@@ -123,17 +124,19 @@ export class PushStore {
     return browser.permission() === 'granted' && state?.devices.some((d) => d.isThis && !d.ended) ? 'on' : 'off'
   }
 
-  /** Reads the list. `quietly`: what is shown stays meanwhile. */
-  async load(quietly = false): Promise<void> {
+  /** Reads the list, and says whether that worked. `quietly`: what is shown stays meanwhile. */
+  async load(quietly = false): Promise<boolean> {
     const { round, changes } = this
     if (!quietly) this.set({ status: 'loading' })
     try {
       const read = await this.deps.client.call('me.push.get', {})
-      if (round !== this.round) return
+      if (round !== this.round) return false
       const state = changes === this.changes || !this.snap.state ? read : { ...read, settings: this.snap.state.settings }
       this.set({ status: 'ready', state, here: this.hereNow(state) })
+      return true
     } catch {
       if (round === this.round && !(quietly && this.snap.state)) this.set({ status: 'error' })
+      return false
     }
   }
 
@@ -265,17 +268,20 @@ export class PushStore {
     if (this.snap.ending.includes(id)) return
     const isThis = this.snap.state?.devices.find((d) => d.id === id)?.isThis === true
     this.set({ ending: [...this.snap.ending, id] })
+    let wrong: unknown
     try {
       await this.deps.client.call('me.push.devices.end', { params: { deviceId: id } })
-      if (isThis) {
-        this.deps.browser.writeKept(null)
-        await giveUp(await this.deps.browser.workers?.current())
-      }
     } catch (error) {
-      // it is off the list already
-      if (!isCode(error, 'not_found')) this.deps.failed('end')
+      wrong = error
     }
-    await this.load(true)
+    const isRead = await this.load(true)
+    // it was off the list already, or came off it although nobody answered
+    const isOff = !wrong || isCode(wrong, 'not_found') || (wasMaybeDone(wrong) && isRead && !this.snap.state?.devices.some((d) => d.id === id && !d.ended))
+    if (!isOff) this.deps.failed('end', wrong)
+    else if (isThis) {
+      this.deps.browser.writeKept(null)
+      await giveUp(await this.deps.browser.workers?.current())
+    }
     this.set({ ending: this.snap.ending.filter((one) => one !== id) })
   }
 
@@ -318,11 +324,20 @@ export class PushStore {
       try {
         await this.deps.client.call('me.push.settings.set', { body: next })
         if (round === this.round) this.set({ savedRound: this.snap.savedRound + 1 })
-      } catch {
+      } catch (error) {
         if (round !== this.round) return
-        this.changes++
-        this.deps.failed('save')
-        await this.load(true)
+        const changes = ++this.changes
+        const isRead = await this.load(true)
+        if (round !== this.round) return
+        const now = this.snap.state
+        const isThere = (Object.keys(next) as Array<keyof PushSettings>).every((one) => now?.settings?.[one] === next[one])
+        if (wasMaybeDone(error) && isRead && changes === this.changes && isThere) {
+          this.set({ savedRound: this.snap.savedRound + 1 })
+          return
+        }
+        // nobody says what holds: what held before is shown, as the words say
+        if (!isRead && changes === this.changes && now) this.set({ state: { ...now, settings: state.settings } })
+        this.deps.failed('save', error)
       }
     })
     return this.saving

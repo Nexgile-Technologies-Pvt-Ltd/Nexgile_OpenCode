@@ -33,6 +33,7 @@ import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ROLES_FLAG } from '../../roles/model'
 import { PersonRightsDialog } from '../../roles/PersonRights'
 import { nameProps } from '../../shell/display'
+import { wasMaybeDone } from '../../shell/errors'
 import { useFlag, useFlagOffByDefault, useProductFlags, useSetFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { useRoleLabel } from '../../shell/OrgSwitcher'
@@ -226,8 +227,10 @@ export default function MembersPage() {
   function refused(error: unknown) {
     const found = membersProblem(error)
     setProblem(found)
-    if (found.notAllowed) void sessionStore.refresh().catch(() => {})
-    if (found.gone) {
+    // without an answer nobody knows whether it was done: the list says it, and the session where it was the person's own role
+    const isOpen = wasMaybeDone(error)
+    if (found.notAllowed || isOpen) void sessionStore.refresh().catch(() => {})
+    if (found.gone || isOpen) {
       void memberList.refresh()
       tellPeople()
     }
