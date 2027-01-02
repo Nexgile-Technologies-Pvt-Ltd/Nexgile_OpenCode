@@ -36816,6 +36816,38 @@
                                           "same"
                                         ]
                                       },
+                                      "asBefore": {
+                                        "type": [
+                                          "object",
+                                          "null"
+                                        ],
+                                        "properties": {
+                                          "to": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string"
+                                            }
+                                          },
+                                          "for": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string"
+                                            }
+                                          },
+                                          "withinMs": {
+                                            "type": "number"
+                                          },
+                                          "asksFirst": {
+                                            "type": "boolean"
+                                          }
+                                        },
+                                        "required": [
+                                          "to",
+                                          "for",
+                                          "withinMs",
+                                          "asksFirst"
+                                        ]
+                                      },
                                       "neverBy": {
                                         "type": "array",
                                         "items": {
@@ -36828,6 +36860,7 @@
                                       "by",
                                       "people",
                                       "inParts",
+                                      "asBefore",
                                       "neverBy"
                                     ]
                                   },
@@ -251613,6 +251646,74 @@
                         "runId"
                       ]
                     },
+                    "elsewhere": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "another",
+                            "first",
+                            "unknown"
+                          ]
+                        },
+                        "to": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "for": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "count": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "since": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        },
+                        "last": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        },
+                        "was": {
+                          "type": [
+                            "array",
+                            "null"
+                          ],
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "isHidden": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "to",
+                        "for",
+                        "count",
+                        "since",
+                        "last",
+                        "was",
+                        "isHidden"
+                      ]
+                    },
                     "because": {
                       "type": [
                         "string",
@@ -253240,6 +253341,7 @@
                     "takenBack",
                     "inParts",
                     "readsAlike",
+                    "elsewhere",
                     "because",
                     "neverBy",
                     "isAboutYou",
@@ -256260,6 +256362,74 @@
                             "runId"
                           ]
                         },
+                        "elsewhere": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "another",
+                                "first",
+                                "unknown"
+                              ]
+                            },
+                            "to": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "for": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "count": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "since": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date-time"
+                            },
+                            "last": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date-time"
+                            },
+                            "was": {
+                              "type": [
+                                "array",
+                                "null"
+                              ],
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "isHidden": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "to",
+                            "for",
+                            "count",
+                            "since",
+                            "last",
+                            "was",
+                            "isHidden"
+                          ]
+                        },
                         "because": {
                           "type": [
                             "string",
@@ -257887,6 +258057,7 @@
                         "takenBack",
                         "inParts",
                         "readsAlike",
+                        "elsewhere",
                         "because",
                         "neverBy",
                         "isAboutYou",
@@ -259920,6 +260091,74 @@
                             "runId"
                           ]
                         },
+                        "elsewhere": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "another",
+                                "first",
+                                "unknown"
+                              ]
+                            },
+                            "to": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "for": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "count": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "since": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date-time"
+                            },
+                            "last": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date-time"
+                            },
+                            "was": {
+                              "type": [
+                                "array",
+                                "null"
+                              ],
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "isHidden": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "to",
+                            "for",
+                            "count",
+                            "since",
+                            "last",
+                            "was",
+                            "isHidden"
+                          ]
+                        },
                         "because": {
                           "type": [
                             "string",
@@ -261547,6 +261786,7 @@
                         "takenBack",
                         "inParts",
                         "readsAlike",
+                        "elsewhere",
                         "because",
                         "neverBy",
                         "isAboutYou",
@@ -263561,6 +263801,74 @@
                             "runId"
                           ]
                         },
+                        "elsewhere": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "another",
+                                "first",
+                                "unknown"
+                              ]
+                            },
+                            "to": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "for": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "count": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "since": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date-time"
+                            },
+                            "last": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date-time"
+                            },
+                            "was": {
+                              "type": [
+                                "array",
+                                "null"
+                              ],
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "isHidden": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "to",
+                            "for",
+                            "count",
+                            "since",
+                            "last",
+                            "was",
+                            "isHidden"
+                          ]
+                        },
                         "because": {
                           "type": [
                             "string",
@@ -265188,6 +265496,7 @@
                         "takenBack",
                         "inParts",
                         "readsAlike",
+                        "elsewhere",
                         "because",
                         "neverBy",
                         "isAboutYou",

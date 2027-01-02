@@ -1429,3 +1429,13 @@ def test_the_age_of_a_document_has_words_or_numbers_and_a_share_is_a_number() ->
         assert says(lambda wrong=wrong: call.age(half_after_days=90, never_below=wrong)) == (  # type: ignore[misc]
             f"{wrong!r} is no share. Write a number, such as never_below=0.3."
         )
+
+
+def test_an_approval_that_asks_about_another_place_than_before() -> None:
+    known = approval.known_place(to=lambda c: [c.input.iban], whose=["${input.supplierId}"], within="366d", first="ask")
+    assert known.value == {"to": ["${input.iban}"], "for": ["${input.supplierId}"], "within": "366d", "first": "ask"}
+    assert approval.anywhere("It is a fair.").value == {"to": "anywhere", "reason": "It is a fair."}
+    wrong = says(lambda: approval.known_place(to="iban", whose=["x"], within="366d"))
+    assert wrong == "What says where it goes is a list: to=lambda c: [c.input.iban]."
+    wrong = says(lambda: approval.known_place(to=["x"], whose=lambda c: c.input.supplierId, within="366d"))
+    assert wrong.startswith("What says for whom it goes there is a list: whose=lambda c: [c.input.supplierId].")

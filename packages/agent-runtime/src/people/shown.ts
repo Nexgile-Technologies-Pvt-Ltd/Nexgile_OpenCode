@@ -137,6 +137,15 @@ function newsLines({ came, last, differs }: News): string[] {
   return [first, ...differs.slice(0, MOST_OF_NEWS).map(({ field, before, now }) => `  ${line(field)}: ${valueLine(now)} (the run has: ${valueLine(before)})`), ...(differs.length > MOST_OF_NEWS ? [`  And ${differs.length - MOST_OF_NEWS} more`] : [])]
 }
 
+/** Why somebody is asked although it is small: it goes to another bank account, address or mailbox than before. */
+function elsewhereLine({ kind, before, to, for: whom }: NonNullable<ApprovalRequest['elsewhere']>): string {
+  const whose = whom.length === 0 ? '' : ` for ${whom.map(line).join(', ')}`
+  const where = to.length === 0 ? '' : `: ${to.map(line).join(', ')}`
+  if (kind === 'unknown') return `Nobody can tell${to.length === 0 ? ' where this goes' : ` for whom this is${where}`}, so nobody can say that it went there before.`
+  if (kind === 'first' || before === null) return `The first one${whose}${where}. No earlier one is known here. With a yes this place is known, and the next ones go there.`
+  return `Goes somewhere else than before${whose}${where}. ${before.count} went to another place since ${before.since}, the last one at ${before.last}. Before a yes, ask them in a way that was known before, and not as a new letter says. With a yes this place is known, and the next ones go there.`
+}
+
 export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<AskedBack> = [], limits: ReadonlyArray<LimitLeft> = [], files: ReadonlyArray<BegunWith> = [], farAbove: ReadonlyArray<FarAbove> = [], mailSender: SenderDoubt | null = null, isAboutThem = false, news: News | null = null): string {
   const lines = [line(request.title)]
   if (request.amount !== null) lines.push(`Amount: ${request.amount.value} ${request.amount.currency}`)
@@ -148,6 +157,7 @@ export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<Ask
   lines.push(...limits.map(limitLine), EFFECT_WORDS[request.effect])
   lines.push(`Asked for by: ${line(request.askedBy)}${request.because ? `, because ${line(request.because)}` : ''}`)
   if (request.inParts) lines.push(partsLine(request.inParts))
+  if (request.elsewhere) lines.push(elsewhereLine(request.elsewhere))
   for (const reason of request.asksFirst ?? []) lines.push(`Needs a yes: ${FIRST_WORDS[reason]}`)
   if (request.takenBack) lines.push(`Done before, and taken back${request.takenBack.person === null ? '' : ` by ${line(request.takenBack.person)}`} at ${request.takenBack.at}. A yes does it once more.`)
   if (request.readsAlike) {

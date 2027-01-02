@@ -3339,6 +3339,38 @@ Two actions say that they are added up with each other, and they never can be. T
 - **The check says:** "book-refund" is for somebody of the company ("employee"), and a person with role:finance-lead says yes to it. When these two are one person, they say yes to what they get themselves.
 - **Repair:** Write beside "by" in line 24 of ontology/actions/book-refund.yaml who must not decide: never_by: ["${input.employee}"]. It has to be the email address of the person, or a list of them. When the action has only a number, hand the address on to it too. When they may decide about it themselves, write own: { reason: "..." }.
 
+### APPROVAL_ANY_ACCOUNT
+
+**A warning.** Money goes to a bank account that stands in the input, and nobody is asked when it is another one than before. A letter that looks like one of the supplier says "we have a new bank". The next invoice is small, so nobody is asked, and the money is gone before the supplier sends a reminder.
+
+`ontology/actions/book-refund.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ limit: { sum_of: "${input.amount}", currency: EUR, max: "5000.00", per: day, for: agent }
+-approval: { when: "decimal(${input.amount}) > 500", by: role:finance-lead, deadline: 48h, stand_in: role:finance-head }
++approval: { when: "decimal(${input.amount}) > 500", by: role:finance-lead, deadline: 48h, stand_in: role:finance-head, as_before: { to: ["${input.iban}"], for: ["${input.customerId}"], within: 366d } }
+ state: approved
+```
+
+- **The check says:** "book-refund" goes to the bank account in "iban", and whoever writes the input writes the account. Nobody is asked when it is another one than before, as long as "when" is not true.
+- **Repair:** Write beside "when" in line 25 of ontology/actions/book-refund.yaml what has to stay as it was: as_before: { to: ["${input.iban}"], for: ["${input.customerId}"], within: 366d }. "for" names the field that says whose account it is. Then a person is asked about each other account, however small the amount is. When it may go to any account, write as_before: { to: anywhere, reason: "..." }.
+
+### PLACES_DO_NOT_MEET
+
+Two actions say that they know the places of each other, and they never can. They have the same name there, and one says the supplier and the other also the invoice. Each then knows only what it did itself, and nobody notices.
+
+`ontology/actions/give-voucher.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ limit: { sum_of: "${input.amount}", currency: EUR, max: "5000.00", per: day, for: agent }
+-approval: { when: "decimal(${input.amount}) > 500", by: role:finance-lead, deadline: 48h, stand_in: role:finance-head, as_before: { to: ["${input.iban}"], for: ["${input.customerId}", "${input.invoiceId}"], within: 366d, name: accounts } }
++approval: { when: "decimal(${input.amount}) > 500", by: role:finance-lead, deadline: 48h, stand_in: role:finance-head, as_before: { to: ["${input.iban}"], for: ["${input.customerId}"], within: 366d, name: accounts } }
+ state: approved
+```
+
+- **The check says:** "give-voucher" and "book-refund" know the places of each other as "accounts", and one has 2 values in "for", the other 1 value in "for". So what one of them did is never known to the other.
+- **Repair:** Write the same values into "for" of both, in the same order, such as the number of the supplier alone.
+
 ### BRANCH_BY_A_WORD
 
 **A warning.** A branch or a step is taken only when an agent has written a certain word, and its answer can hold any text there. The agent writes "Urgent" or "very urgent" one day, and the case goes another way without a mistake that somebody could see.

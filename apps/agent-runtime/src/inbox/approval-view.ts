@@ -3,6 +3,7 @@
  * different from the request before, what people asked and said, and what this person may do now.
  */
 import type { RunConnections } from '@nexgile/agent-runtime/connection-choices'
+import { signsIn } from '@nexgile/agent-runtime/content-checks'
 import { ASK_REASONS, isUndoKey, type ApprovalRequest, type Json, type JsonObject } from '@nexgile/agent-runtime/contracts'
 import { limitsLeft, type LimitLeft } from '@nexgile/agent-runtime/ledger'
 import { asPutOff, filesShown, isNamedIn, latestOf, stepDue, type MayDecide } from '@nexgile/agent-runtime/people'
@@ -156,6 +157,14 @@ export const ApprovalView = z.object({
    * hidden or gone. `isDone`: false as long as nobody knows whether it happened. `runId`: null when this person may not open that run.
    */
   readsAlike: z.object({ at: Time, key: z.string().nullable(), amount: Money.nullable(), isDone: z.boolean(), runId: Id.nullable() }).nullable(),
+    /**
+   * It goes somewhere else than before, and the package wants a person to look at that: `another`, and `count` went to other places since `since`, the last one on `last` to `was`. Or it is the `first` one
+   * for whom it is, or nobody can tell where it goes or for whom (`unknown`). `was`: null when nobody can read it here, because it is hidden or not there any more. `isHidden`: where it goes, or went, stands
+   * here only as a sign, so whoever reads it cannot compare the two. Null: that is not why somebody is asked.
+   */
+  elsewhere: z.object({
+    kind: z.enum(['another', 'first', 'unknown']), to: z.array(z.string()), for: z.array(z.string()), count: z.int(), since: Time.nullable(), last: Time.nullable(), was: z.array(z.string()).nullable(), isHidden: z.boolean(),
+  }).nullable(),
   because: z.string().nullable(),
   /** Who must not decide, because it is about them: the email addresses that the package takes out of the data. They are not asked and find nothing of it. */
   neverBy: z.array(z.string()),
@@ -330,7 +339,7 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
       judged: judged ? { question: judged.question, severity: judged.severity, sets: judged.sets, sentence: shows ? judged.sentence : null, words: shows ? judged.words : null } : null,
     })), asksFirst: request?.asksFirst ?? [], hasOpenDocuments: request?.hasOpenDocuments ?? false, isMarked: request?.isMarked ?? false, isCalculated: request?.isCalculated ?? false,
     inFiles: (request?.inFiles ?? []).map(({ file, found: kinds, isUnread }) => ({ id: file, name: found.files.find(({ id: one }) => one === file)?.name ?? null, found: kinds.map(({ kind, by, count }) => ({ kind, by: by ?? null, count })), isUnread: isUnread === true })),
-    computer: request?.computer ?? null, workbench: shows ? (request?.workbench ?? null) : null, push: request ? pushOf(row.requestKey, action, request.input) : null, takenBack: await takenBackOf(runtime, area, request), inParts: request?.inParts ? partsOf(request.inParts) : null, readsAlike: await readsAlikeOf(runtime, area, person, request), because: request?.because ?? null, neverBy: request?.people.never ?? [], isAboutYou: may.may && request !== null && isNamedIn(request, person), ownAllowed: row.ownAllowed, together: request?.together ?? null,
+    computer: request?.computer ?? null, workbench: shows ? (request?.workbench ?? null) : null, push: request ? pushOf(row.requestKey, action, request.input) : null, takenBack: await takenBackOf(runtime, area, request), inParts: request?.inParts ? partsOf(request.inParts) : null, readsAlike: await readsAlikeOf(runtime, area, person, request), elsewhere: request?.elsewhere ? await elsewhereOf(runtime, area, request.elsewhere, isTheirs && !keepsSigns) : null, because: request?.because ?? null, neverBy: request?.people.never ?? [], isAboutYou: may.may && request !== null && isNamedIn(request, person), ownAllowed: row.ownAllowed, together: request?.together ?? null,
     peopleNeeded: row.peopleNeeded, role: row.role, isTheirsAlone: request?.people.ofRole !== undefined, standIn: row.standIn, standInAskedAt: row.standInAskedAt, passedOn: row.passedOn, handedOverBy: row.handedOverBy && (names[row.handedOverBy] ?? row.handedOverBy),
     farAbove: shows ? farAboveView(row) : [], mailSender: row.mailSender ?? null, cameAgain: row.state === 'open' ? await cameAgainFor(runtime, area, row.runId, { shows }) : null, twoWays: shows && request ? twoWaysView(request) : [], unfinished: shows && request ? unfinishedView(request) : [], unread: shows && request ? unreadView(request) : [], answered: answeredView(request?.answered), isAnswer: pack !== null && action !== undefined && !isUndoKey(row.requestKey) && answersCustomer(pack, action), notReached: found.notReached,
     askedAt: row.askedAt, until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, endsAt: row.endsAt, clock: row.clock ?? null, goesAt: row.goesAt, latest: request && row.state === 'open' ? latestOf(request, row, runtime.clock.now()) : null, endedAt: row.endedAt, endedReason: shows ? row.endedReason : null,
@@ -350,8 +359,10 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
   if (!shows || keepsSigns || !isTheirs) return { ...view, trueValues: [] }
   // the names in the package and those of the people who decide here hold no sign
   const { names: ofPackage, run: itsRun, account: itsAccount, realSystem: itsSystem, inputFields, limits: left, ...texts } = view
+  // where the last one went stood in another case, which has signs of its own
+  const { was = null, isHidden = false } = view.elsewhere ?? {}
   const { view: shown, trueValues, change } = await withTrueValues(runtime, { area, caseId: row.caseId }, texts)
-  return { ...shown, sentences: texts.sentences.map((one, number) => atTheirPlaces(one, shown.sentences[number]!, change)), names: ofPackage, run: itsRun, ...(itsAccount && { account: itsAccount }), ...(itsSystem !== undefined && { realSystem: itsSystem }), inputFields, limits: left, trueValues }
+  return { ...shown, sentences: texts.sentences.map((one, number) => atTheirPlaces(one, shown.sentences[number]!, change)), names: ofPackage, run: itsRun, ...(itsAccount && { account: itsAccount }), ...(itsSystem !== undefined && { realSystem: itsSystem }), inputFields, limits: left, elsewhere: shown.elsewhere && { ...shown.elsewhere, was, isHidden: isHidden || shown.elsewhere.to.some(holdsSign) }, trueValues }
 }
 
 /** Whoever reads that an area is for tests presses lightly. Nothing keeps an administrator from giving it the account of the real bank. */
@@ -370,6 +381,15 @@ export function pushOf(requestKey: string, action: AgentPackage['actions'][strin
 
 const partsOf = ({ before, over, currency, same }: NonNullable<ApprovalRequest['inParts']>): z.input<typeof ApprovalView>['inParts'] =>
   ({ before: before && { ...before, since: before.since === null ? null : new Date(before.since) }, over, currency, same })
+
+/** `isTheirs`: whoever decides here reads the true values, and so that of the other case too. Where a sign would stand, nobody could compare the two. */
+async function elsewhereOf(runtime: Runtime, area: string, { kind, before, to, for: whom }: NonNullable<ApprovalRequest['elsewhere']>, isTheirs: boolean): Promise<z.input<typeof ApprovalView>['elsewhere']> {
+  const went = before && (await runtime.gateway.wentTo({ areaId: area, attemptId: before.lastAttempt }))
+  const was = went && isTheirs ? (await withTrueValues(runtime, { area, caseId: went.caseId }, went.to)).view : (went?.to ?? null)
+  const isHidden = was?.some(holdsSign) === true
+  return { kind, to, for: whom, count: before?.count ?? 0, since: before && new Date(before.since), last: before && new Date(before.last), was: isHidden ? null : was, isHidden: isHidden || (!isTheirs && to.some(holdsSign)) }
+}
+const holdsSign = (text: string): boolean => signsIn(text).length > 0
 
 async function takenBackOf(runtime: Runtime, area: string, request: ApprovalRequest | null): Promise<z.input<typeof ApprovalView>['takenBack']> {
   if (!request?.takenBack) return null

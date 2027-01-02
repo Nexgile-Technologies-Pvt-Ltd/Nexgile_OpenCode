@@ -12,7 +12,7 @@ import { behindResult, MOST_FILE_ROWS, MOST_RESULT_ITEMS, orderOfResults } from 
 import { checkExpression, checkTemplate, checkValue, dataOfType, fieldOfData, hiddenType, hidesSomething, INSIDE_CALL, madeOfHidden, parseExpression, sayType, typeOfData, whyNotInto, whyNotOpened, whyTooLong, writeReference } from '../expr/index.ts'
 import type { CheckedExpression, Expr, CheckedTemplate, CheckedValue, ExprField, ExprProblem, ExprReference, ExprType, ExprTypes, Json, RunPersonField } from '../expr/index.ts'
 import type { Action } from '../schema/actions.ts'
-import { addedUpIn, limitsOf, needsApproval } from '../schema/actions.ts'
+import { addedUpIn, knownPlaceIn, limitsOf, needsApproval } from '../schema/actions.ts'
 import { PACKAGE_LIMITS } from '../schema/limits.ts'
 import type { Agent } from '../schema/agents.ts'
 import type { AskMail, Outside } from '../schema/asks.ts'
@@ -715,6 +715,12 @@ export function placesOfAction(action: Action, known: Known): Place[] {
   if (added) {
     places.push({ form: 'expression', path: ['approval', 'in_parts', 'sum_of'], text: added.sum_of, types, result: AMOUNT, ...(added.currency && { currency: added.currency }) })
     places.push(...added.same.map((text, index): Place => ({ form: 'template', path: ['approval', 'in_parts', 'same', index], text, types: needed, result: KEY_OF_ACTION })))
+  }
+  const before = knownPlaceIn(approval)
+  if (before) {
+    // one place: of a list nobody could say that it went there before
+    places.push(...before.to.map((text, index): Place => ({ form: 'template', path: ['approval', 'as_before', 'to', index], text, types: needed, result: ONE_VALUE })))
+    places.push(...before.for.map((text, index): Place => ({ form: 'template', path: ['approval', 'as_before', 'for', index], text, types: needed, result: KEY_OF_ACTION })))
   }
   if (needsApproval(approval)) places.push(...placesOfNever(approval, ['approval'], needed), ...placesOfMail(approval, ['approval'], types))
   if (check.with) places.push({ form: 'value', path: ['check', 'with'], value: check.with, types, ...(read && { into: read.input }) })

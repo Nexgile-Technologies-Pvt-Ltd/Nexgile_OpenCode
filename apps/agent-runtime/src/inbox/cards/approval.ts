@@ -56,9 +56,9 @@ export async function answerApproval(runtime: Runtime, { areaId, channel, person
 export const reasonIn = (fields: Readonly<Record<string, string>>): string => (Object.hasOwn(fields, WHY) ? fields[WHY]! : '')
 
 /** With another one of these, nobody may say yes with what they have seen before. What is left of a limit and the time are not in it: the gateway holds both. */
-function aboutOf({ title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike, run, changes, hasMoreChanges, questions, decisions, checks, hasOpenDocuments, isMarked, twoWays, unfinished, unread, answered, inFiles, files, peopleNeeded, ownAllowed, cameAgain }: ApprovalView, now: Now | null): string {
+function aboutOf({ title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike, elsewhere, run, changes, hasMoreChanges, questions, decisions, checks, hasOpenDocuments, isMarked, twoWays, unfinished, unread, answered, inFiles, files, peopleNeeded, ownAllowed, cameAgain }: ApprovalView, now: Now | null): string {
   return JSON.stringify([
-    title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike && [readsAlike.key, readsAlike.at], run.caseKey, run.subject, run.isTest, changes, hasMoreChanges, questions.map(({ id, text, answer }) => [id, text, answer]), decisions.map(({ person, answer }) => [person, answer]),
+    title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike && [readsAlike.key, readsAlike.at], elsewhere && [elsewhere.kind, elsewhere.to, elsewhere.for, elsewhere.count], run.caseKey, run.subject, run.isTest, changes, hasMoreChanges, questions.map(({ id, text, answer }) => [id, text, answer]), decisions.map(({ person, answer }) => [person, answer]),
     checks, hasOpenDocuments, isMarked, twoWays, unfinished, unread, answered, now?.answered ?? [], inFiles, files.map(({ id }) => id), peopleNeeded, ownAllowed, now && now.kind !== 'same' ? [now.kind, now.why, now.changes, now.isCut] : null, ...aboutNews(cameAgain),
   ])
 }
@@ -181,6 +181,7 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
       ...(view.takesBack ? [say('takes_back')] : []),
       ...(view.takenBack ? [say('taken_back', { who: written(view.takenBack.person ?? say('somebody')), at: writer.moment(view.takenBack.at) })] : []),
       ...(view.inParts ? [partsOnCard(view.inParts, writer)] : []),
+      ...(view.elsewhere ? elsewhereOnCard(view.elsewhere, writer) : []),
       ...neverOnCard(view.neverBy, writer),
       ...(view.isAboutYou ? [say('about_you')] : []),
       ...(view.hasMoreChanges ? [say('more_changed')] : []),
@@ -210,6 +211,16 @@ function partsOnCard({ before, over, currency, same }: NonNullable<ApprovalView[
   if (before.count === 0 || before.since === null) return writer.say('parts_alone', { over: size(over) })
   const say = { sum: size(before.sum), count: writer.number(String(before.count)), since: writer.dayOf(before.since), over: size(over), whom: writer.list(same.map((one) => writer.text(one))) }
   return writer.say(before.count === 1 ? 'parts_one' : 'parts_other', say)
+}
+
+/** It goes to another account, address or mailbox than before. What the letter says about that proves nothing, so the card says how to ask. */
+function elsewhereOnCard({ kind, to, for: whose, count, since, last, was }: NonNullable<ApprovalView['elsewhere']>, writer: CardWriter): string[] {
+  const list = (all: readonly string[]): string => writer.list(all.map((one) => writer.text(one)))
+  if (kind === 'unknown') return [writer.say('elsewhere_unknown')]
+  const say = { whom: list(whose), to: list(to) }
+  if (kind === 'first' || since === null || last === null) return [writer.say('elsewhere_first', say), writer.say('elsewhere_ask')]
+  const before = { ...say, count: writer.number(String(count)), since: writer.dayOf(since), last: writer.dayOf(last) }
+  return [writer.say(count === 1 ? 'elsewhere_one' : 'elsewhere_other', before), ...(was === null ? [] : [writer.say('elsewhere_was', { was: list(was) })]), writer.say('elsewhere_ask')]
 }
 
 /** The sentence that is against a rule in words, and why a model thinks so: the one who decides has to read the sentence, not only the name of the rule. */

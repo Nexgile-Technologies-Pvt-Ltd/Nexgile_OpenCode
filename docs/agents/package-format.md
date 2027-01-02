@@ -2134,6 +2134,14 @@ reason: The rule decides, and the amount is below 500 euros.
 | `in_parts.within` | yes | text | What went out without a yes in this time is added up, such as "30d". |
 | `in_parts.same` | yes | list: text | What belongs together: ["${input.customerId}"]. All actions with the same values here are added up, over all cases. When one of them is missing, a person is asked. |
 | `in_parts.name` |  | text | Actions of this package that have the same name here are added up with each other, such as a refund and a voucher. Without it, each action by itself. |
+| `as_before` |  | fields | A person is also asked when it goes somewhere else than before, such as to another bank account of the same supplier, however small it is. Together with "when: always", whoever is asked reads that it is another one. |
+| `as_before.to` | yes | `anywhere` | Nobody looks whether it goes where it went before. |
+| `as_before.reason` | yes | text | Why this was decided. A person reads it at the release. |
+| `as_before.to` | yes | list: text | Where it goes: ["${input.iban}"]. When it is empty, a person is asked. |
+| `as_before.for` | yes | list: text | For whom it goes there: ["${input.supplierId}"]. A place is known for these values alone, over all cases. When one of them is missing, a person is asked. |
+| `as_before.within` | yes | text | A place is known when something went there in this time, such as "366d". |
+| `as_before.first` |  | `ask`, `fine` | What happens when nothing went out for these values before: "ask" asks a person, and "fine" does not. "ask" when nothing is written. |
+| `as_before.name` |  | text | Actions of this package that have the same name here know the places of each other, such as a payment and a change of the bank account. Without it, each action by itself. |
 | `own` |  | fields | A person may approve what they started themselves, for this reason. Not possible without this field. |
 | `own.reason` | yes | text | Why this was decided. A person reads it at the release. |
 | `own.only` |  | `true` | Nobody else is asked: only the person for whom the run works, when they have the role in "by". Nobody else sees what they want before the deadline. A run without such a person asks everybody in "by". |

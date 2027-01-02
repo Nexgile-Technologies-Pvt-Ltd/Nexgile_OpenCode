@@ -65,6 +65,9 @@ const SHARES: Readonly<Record<string, string>> = { sure: '0.95', look: '0.5' }
 const SOMEBODY = 'mia@acme.test'
 function filled({ input, value, name, path }: FormField): Json | undefined {
   if (path.at(-2) === 'never_by') return SOMEBODY
+  // a place is known for a day or longer, and a fixed text is none
+  if (path.at(-2) === 'as_before' && name === 'within') return '3d'
+  if (path.at(-3) === 'as_before') return path.at(-2) === 'to' ? '${input.iban}' : '${input.supplierId}'
   if (input.kind === 'text' && input.form === 'lines' && typeof name === 'string' && name in OF_THE_WEB) return OF_THE_WEB[name]
   if (input.kind === 'text' && typeof name === 'string' && name in SHARES) return SHARES[name]
   switch (input.kind) {

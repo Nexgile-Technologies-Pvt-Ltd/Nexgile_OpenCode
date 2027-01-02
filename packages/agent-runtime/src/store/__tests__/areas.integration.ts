@@ -2766,6 +2766,11 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   deleteOldAmountsInParts: { call: (tx) => store.deleteOldAmountsInParts(tx, new Date('2100-01-01')), answer: undefined },
   // documents-read.ts
   listReadsOf: { call: (tx) => store.listReadsOf(tx, DOCUMENT_READ), answer: [] },
+  // known-places.ts
+  lockPlaces: { call: (tx) => store.lockPlaces(tx, 'whose'), answer: undefined },
+  addPlace: { call: (tx, ids) => store.addPlace(tx, { attemptId: ids.attemptId, belongs: 'whose', place: 'where', at }), answer: 'refused' },
+  placesSeen: { call: (tx) => store.placesSeen(tx, { belongs: ['whose'], place: ['where'], since: new Date(0), own: null }), answer: { here: 0, elsewhere: 0, since: null, last: null, lastAttempt: null } },
+  deleteOldPlaces: { call: (tx) => store.deleteOldPlaces(tx, new Date('2100-01-01')), answer: undefined },
   // files-met.ts
   addFilesMet: { call: (tx, ids) => store.addFilesMet(tx, ids.runId, [{ file: FILE_MET, mark: '2', size: 3, digest: null }], { observationId: null, at }), answer: 'refused' },
   getFileMet: { call: (tx, ids) => store.getFileMet(tx, ids.runId, FILE_MET), answer: null },
@@ -3251,6 +3256,7 @@ beforeAll(async () => {
     await store.addAttempt(tx, attemptIn(runId, 'attempt'))
     await store.reserveAmount(tx, { attemptId: 'attempt', counterId: 'counter of sales', limit: 'l', window: 'day:2026-12-04', windowEndsAt: null, currency: 'EUR', amount: '5', max: '10', at })
     await store.addAmountInParts(tx, { attemptId: 'attempt', belongs: 'whose', currency: 'EUR', amount: '5', at })
+    await store.addPlace(tx, { attemptId: 'attempt', belongs: 'whose', place: 'where', at })
     await store.markAttemptSent(tx, 'attempt', { at, answerBy: at, lateMs: 1 })
     await store.contradictAttempt(tx, 'attempt', { kind: 'more_than_once' })
     await store.appendRunEvent(tx, runId, 'start', () => NEW_EVENT)

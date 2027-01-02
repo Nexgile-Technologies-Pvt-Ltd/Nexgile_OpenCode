@@ -1277,6 +1277,7 @@ message Approval {
   ReadsAlike reads_alike = 72;
   CameAgain came_again = 73;
   repeated Unread unread = 74;
+  Elsewhere elsewhere = 75;
 
   message InputFields {
     map<string, string> titles = 1;
@@ -1496,6 +1497,18 @@ message Approval {
     Inbox.Entry.Amount amount = 3;
     bool is_done = 4;
     optional string run_id = 5;
+  }
+
+  message Elsewhere {
+    // One of: another, first, unknown.
+    string kind = 1;
+    repeated string to = 2;
+    repeated string for_what = 3 [json_name = "for"];
+    int64 count = 4;
+    optional string since = 5;
+    optional string last = 6;
+    Strings was = 7;
+    bool is_hidden = 8;
   }
 
   message FarAbove {

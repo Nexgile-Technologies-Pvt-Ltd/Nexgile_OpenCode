@@ -26,7 +26,7 @@
  */
 import type { DoorsOf } from '@nexgile/agent-connectors/proof'
 import { SAID_NO_CHECK, saidNoRefuses, saidNoWords } from '@nexgile/agent-spec/content-rules'
-import { evaluate, evaluateCondition, evaluateTemplate, type ExprValues, type RunPerson } from '@nexgile/agent-spec/expr'
+import { type CheckedTemplate, evaluate, evaluateCondition, evaluateTemplate, type ExprValues, type RunPerson } from '@nexgile/agent-spec/expr'
 import { howToTurnOn } from '@nexgile/agent-spec/parts'
 import { durationMs, holdsOn, plainData, sentData } from '@nexgile/agent-spec/schema'
 import { answeredBy, ANSWERS_QUESTION, howToAnswer } from '@nexgile/agent-spec/a2a'
@@ -37,7 +37,7 @@ import { addressesAt } from '@nexgile/agent-spec/mail-addresses'
 import { isAcross } from '@nexgile/data-across/numbers'
 import {
   isWaitedFor, KINDS_FOR_WORK,
-  ASKS_BACK, type AskedAsHelper, type ActionGateway, type ActionRequest, type ActionResult, type Actor, type AnsweredBack, type AnsweredMeanwhile, type AskedObservation, type SeenThrough, type Approval, type ApprovalRequest, type AskReason, callersOf, type Change, type Claim, type Comparison, type AskedBack, type AskedDatabase, CannotLookYet, type ContentAnswer, type Exchange, type FoundDocument, IN_USE, isBusy, isUndoKey, type Json, type JsonObject, type LimitUse, MOST_OBSERVATIONS, NOBODY_ANSWERED, notJson, NotNow, type PartUse, type Principal, recordedProblem, type Refusal, type RunEvent, type RunScope, type SentFile, type ShownBefore, type SourceDocument, type Stop, undoKey,
+  ASKS_BACK, type AskedAsHelper, type ActionGateway, type ActionRequest, type ActionResult, type Actor, type AnsweredBack, type AnsweredMeanwhile, type AskedObservation, type SeenThrough, type Approval, type ApprovalRequest, type AskReason, callersOf, type Change, type Claim, type Comparison, type AskedBack, type AskedDatabase, CannotLookYet, type ContentAnswer, type Exchange, type FoundDocument, IN_USE, isBusy, isUndoKey, type Json, type JsonObject, type LimitUse, MOST_OBSERVATIONS, NOBODY_ANSWERED, notJson, NotNow, type PartUse, type PlaceUse, type Principal, recordedProblem, type Refusal, type RunEvent, type RunScope, type SentFile, type ShownBefore, type SourceDocument, type Stop, undoKey,
   type ContentAbout,
   type CheckFinding,
   type FoundInFile,
@@ -309,6 +309,21 @@ export class Gateway implements ActionGateway {
       if (err instanceof Refused) return no(err)
       throw err
     }
+  }
+
+  /**
+   * Where an action went of which the package wants to have that as before (`approval.as_before`), with the signs of hidden values, and in which case: whoever is asked about
+   * another place compares both. Null: nobody can read it any more, such as after the values of its case were deleted.
+   */
+  async wentTo({ areaId, attemptId }: { areaId: string; attemptId: string }): Promise<{ caseId: string; to: string[] } | null> {
+    const attempt = await this.parts.ledger.get(areaId, attemptId).catch((err: unknown) => void this.parts.log.warn('place_not_read', { attempt: attemptId, problem: errorName(err) }))
+    if (!attempt || typeof attempt.input !== 'object' || attempt.input === null) return null
+    const { areaId: area, runId, releaseDigest, caseId } = attempt.scope
+    const [release, run] = await Promise.all([this.release(area, releaseDigest), this.parts.facts.run(area, runId)])
+    const tool = release?.tool({ kind: 'action', id: attempt.actionId })
+    if (tool?.kind !== 'action' || !tool.approval?.place || !run) return null
+    const to = partsSaid(tool.approval.place.to, { input: attempt.input, run: runOf(attempt, run, run.timeZone) })
+    return to.length === 0 ? null : { caseId, to }
   }
 
   private async undoNow({ areaId, attemptId, person }: UndoRequest, signal?: AbortSignal): Promise<UndoResult> {
@@ -683,6 +698,7 @@ export class Gateway implements ActionGateway {
     let claim = own
     const isLarge = this.needsApproval(p, tool, input, who.timeZone)
     let inParts = isLarge ? null : await this.inParts(p, tool, input, own, who.timeZone)
+    let elsewhere = await this.elsewhere(p, tool, input, own, who.timeZone)
     const documents = await this.documentReads(p)
     // what an agent does itself is not held to any document, also when it was told what a step before has decided
     const hasOpenDocuments = documents.reads.length > 0 && (request.agentId !== null || documents.reads.some(({ isDecided }) => !isDecided))
@@ -696,7 +712,7 @@ export class Gateway implements ActionGateway {
     // whoever takes something back decides about that themselves
     const asksFirst = p.undoes === null ? await this.whoGets(p, input, await this.systems.asksFirst(this.asking(p), tool, input.value)) : []
     const unread = p.undoes === null ? (request.unread ?? []) : []
-    let isHeld = isLarge || inParts !== null || input.raisesApproval || asking.length > 0 || asksFirst.length > 0 || hasOpenDocuments || isCalculated || asksChosen || unfinished.length > 0 || unread.length > 0
+    let isHeld = isLarge || inParts !== null || elsewhere !== null || input.raisesApproval || asking.length > 0 || asksFirst.length > 0 || hasOpenDocuments || isCalculated || asksChosen || unfinished.length > 0 || unread.length > 0
     let takenBack: LedgerAttempt | null = null
     let doneBefore: LedgerAttempt | null = null
     let alike: LedgerAttempt | null = null
@@ -763,18 +779,25 @@ export class Gateway implements ActionGateway {
       // whoever says yes sees what would come of it, and whoever takes something back has seen what it did
       const shows = isHeld && p.undoes === null ? await this.shows(p, tool, input.value) : null
       if (shows && 'kind' in shows) return shows
-      const approval = isHeld ? await this.approval(p, tool, input, claim, { isLarge, inParts, asksFirst, hasOpenDocuments, isCalculated, chosen, unfinished, unread, takenBack, alike, answered, shows: shows?.shown ?? null, timeZone: who.timeZone }) : null // 8
+      const approval = isHeld ? await this.approval(p, tool, input, claim, { isLarge, inParts, elsewhere, asksFirst, hasOpenDocuments, isCalculated, chosen, unfinished, unread, takenBack, alike, answered, shows: shows?.shown ?? null, timeZone: who.timeZone }) : null // 8
       if (approval?.isWaiting) return { kind: 'waiting', approvalId: approval.approvalId }
       if (shows) p.agreed = shows.output
       const seen = await this.data(p, tool, input.value, documents) // 9
       p.signal?.throwIfAborted()
 
       const makesUpFor = this.madeUpFor(p, tool, own.key, earlier, who.timeZone)
-      const { part: _, readsAlike, ...rest } = claim // what somebody has said yes to is not added up
-      const agreed: Claim = { ...rest, ...(readsAlike && { readsAlike: { ...readsAlike, agreed: alike?.attemptId ?? null } }) }
+      // what somebody has said yes to is not added up, and may go where nothing went before
+      const { part: _, readsAlike, place, ...rest } = claim
+      const agreed: Claim = { ...rest, ...(readsAlike && { readsAlike: { ...readsAlike, agreed: alike?.attemptId ?? null } }), ...(place && { place: { ...place, isAgreed: true } }) }
       const taken = await this.parts.ledger.claim(approval ? agreed : claim, this.beside(p, tool, input, who.timeZone, { allowedBy: approval ? [...policies, approval.approvalId] : policies, ...(approval && shows && { agreedIn: approval.approvalId }), ...seen }, makesUpFor)) // 10
       if (taken.kind === 'adds_up') { // somebody else was faster, and with theirs it is too much
         inParts = { before: taken.before, ...this.aboutParts(p, tool, input, who.timeZone)! }
+        isHeld = true
+        await this.noteAsked(p)
+        continue
+      }
+      if (taken.kind === 'elsewhere') { // somebody else was faster, and went to another place
+        elsewhere = { ...taken.found, ...this.aboutPlace(p, tool, input, who.timeZone)! }
         isHeld = true
         await this.noteAsked(p)
         continue
@@ -1258,12 +1281,12 @@ export class Gateway implements ActionGateway {
   }
 
   /**
-   * A person has to say yes. `isLarge` or `inParts`: because of the package, and not only of a check of the content, of the system (`asksFirst`), of the documents behind it, of an amount that a program has worked out, of a text that nobody has finished, or because
+   * A person has to say yes. `isLarge`, `inParts` or `elsewhere`: because of the package, and not only of a check of the content, of the system (`asksFirst`), of the documents behind it, of an amount that a program has worked out, of a text that nobody has finished, or because
    * somebody has taken the same back before.
    */
-  private async approval(p: Passage, tool: PreparedAction, input: CheckedInput, claim: Claim, { isLarge, inParts, asksFirst, hasOpenDocuments, isCalculated, chosen, unfinished, unread, takenBack, alike, answered, shows, timeZone }: { isLarge: boolean; inParts: ApprovalRequest['inParts'] | null; asksFirst: AskReason[]; hasOpenDocuments: boolean; isCalculated: boolean; chosen: Taken | null; unfinished: UnfinishedText[]; unread: UnreadAddress[]; takenBack: LedgerAttempt | null; alike: LedgerAttempt | null; answered: AnsweredMeanwhile[]; shows: ShownBefore | null; timeZone: string }): Promise<{ approvalId: string; digest: string; isWaiting: boolean }> {
+  private async approval(p: Passage, tool: PreparedAction, input: CheckedInput, claim: Claim, { isLarge, inParts, elsewhere, asksFirst, hasOpenDocuments, isCalculated, chosen, unfinished, unread, takenBack, alike, answered, shows, timeZone }: { isLarge: boolean; inParts: ApprovalRequest['inParts'] | null; elsewhere: ApprovalRequest['elsewhere'] | null; asksFirst: AskReason[]; hasOpenDocuments: boolean; isCalculated: boolean; chosen: Taken | null; unfinished: UnfinishedText[]; unread: UnreadAddress[]; takenBack: LedgerAttempt | null; alike: LedgerAttempt | null; answered: AnsweredMeanwhile[]; shows: ShownBefore | null; timeZone: string }): Promise<{ approvalId: string; digest: string; isWaiting: boolean }> {
     const { request } = p
-    const isAsked = isLarge || inParts != null
+    const isAsked = isLarge || inParts != null || elsewhere != null
     const money = claim.limits.find((limit) => limit.currency !== null)
     const amount = money ? { value: money.amount, currency: money.currency! } : null
     const seen = await this.parts.facts.digestsOf(request.scope, request.observationIds)
@@ -1309,8 +1332,8 @@ export class Gateway implements ActionGateway {
       scope: request.scope, requestKey: request.requestKey, digest, actionId: tool.id, input: input.shown, title: tool.title, amount, effect: tool.action.effect, observationIds: request.observationIds, ...shownPerson(tool, input.shown, p.worksFor ?? null),
       ...(request.agentId !== null && { agent: request.agentId }), ...(request.seenBy && { seenBy: request.seenBy }), ...(request.retries && { retries: request.retries }), ...(request.waitsUntil !== undefined && { waitsUntil: request.waitsUntil }),
       limits: claim.limits, askedBy: isAsked ? `action:${tool.id}` : input.checks.some(({ check, judged }) => !judged && check !== SAID_NO_CHECK) ? 'company-check' : input.checks.some(({ check }) => check === SAID_NO_CHECK) ? 'said-no' : input.checks.length > 0 || input.raisesApproval ? 'content-check' : asksFirst.length > 0 ? 'system-check' : hasOpenDocuments ? 'documents-check' : isCalculated ? 'calculation-check' : chosen?.asks ? 'reading-check' : unfinished.length > 0 ? 'letter-check' : unread.length > 0 ? 'address-check' : takenBack ? 'taken-back-check' : readsAlike ? 'reads-alike-check' : 'answered-check', ...(p.run.isMarked && p.undoes === null && { isMarked: true }), ...(asksFirst.length > 0 && { asksFirst }), ...(shows && { shows }), ...(hasOpenDocuments && { hasOpenDocuments }), ...(isCalculated && { isCalculated }), ...(chosen && chosen.all.length > 0 && { twoWays: chosen.all }), ...(unfinished.length > 0 && { unfinished }), ...(unread.length > 0 && { unread }), ...(answered.length > 0 && { answered }), ...(input.inFiles.length > 0 && { inFiles: input.inFiles }), ...(input.checks.length > 0 && { checks: input.checks.map(({ check, reason, isAway, judged }) => ({ check, reason, ...(isAway && { isAway }), ...(judged && { judged }) })) }),
-      ...(takenBack && { takenBack: { attemptId: takenBack.attemptId, person: personBehind(takenBack), at: takenBack.changedAt } }), because: isLarge && asks && asks.when !== 'always' ? asks.when : null, ...(inParts && { inParts }), ...(readsAlike && { readsAlike }),
-      together: isLarge && !input.raisesApproval && input.checks.length === 0 && asksFirst.length === 0 && !hasOpenDocuments && !isCalculated && !chosen?.all.length && unfinished.length === 0 && unread.length === 0 && answered.length === 0 && !takenBack && !readsAlike && asks?.together && amount?.currency === asks.together.max_amount.currency && compareAmounts(amount.value, String(asks.together.max_amount.amount)) <= 0 ? asks.together.reason : null,
+      ...(takenBack && { takenBack: { attemptId: takenBack.attemptId, person: personBehind(takenBack), at: takenBack.changedAt } }), because: isLarge && asks && asks.when !== 'always' ? asks.when : null, ...(inParts && { inParts }), ...(elsewhere && { elsewhere }), ...(readsAlike && { readsAlike }),
+      together: isLarge && !elsewhere && !input.raisesApproval && input.checks.length === 0 && asksFirst.length === 0 && !hasOpenDocuments && !isCalculated && !chosen?.all.length && unfinished.length === 0 && unread.length === 0 && answered.length === 0 && !takenBack && !readsAlike && asks?.together && amount?.currency === asks.together.max_amount.currency && compareAmounts(amount.value, String(asks.together.max_amount.amount)) <= 0 ? asks.together.reason : null,
       ...namedIn(input.value), excluded: [...new Set([...(p.undoes === null ? p.run.startedBy : []), ...(request.forPerson === null ? [] : [request.forPerson])])],
       ownAllowed: (isForGood ? null : asks?.own?.reason) ?? null, twoPeople: asks?.people === 2,
       people: { role, ...(alone !== null && alone !== 'stand-in' && { ofRole: asks!.by }), standInRole: asks ? (alone === 'stand-in' ? null : (asks.stand_in ?? null)) : role === OPERATOR_ROLE ? null : OPERATOR_ROLE, ...answerUntil(this.parts.approvals, request.scope.areaId, now, { deadlineMs, endMs: asks ? (asks.give_up === undefined ? 2 * deadlineMs : durationMs(asks.give_up)!) : CONTENT_APPROVAL.endMs, ...(asks?.clock !== undefined && { clock: asks.clock }) }), ...(!asks && { ours: true }), ...(never.shown.length > 0 && { never: never.shown }) },
@@ -1463,15 +1486,39 @@ export class Gateway implements ActionGateway {
     return approvalId === undefined ? null : ((await this.parts.approvals.get(areaId, approvalId))?.request.inParts ?? null)
   }
 
+  /** Why a person is asked where this one goes: nothing of it went there before, or nobody can tell where that is or for whom. */
+  private async elsewhere(p: Passage, tool: PreparedAction, input: CheckedInput, { place, scope: { areaId, runId }, requestKey }: Claim, timeZone: string): Promise<ApprovalRequest['elsewhere'] | null> {
+    const about = this.aboutPlace(p, tool, input, timeZone)
+    const { approvalId } = p.request
+    if (!about) return null
+    if (!place) return { kind: 'unknown', before: null, ...about }
+    const found = await this.parts.ledger.goesElsewhere(areaId, place, { runId, requestKey })
+    if (found) return { ...found, ...about }
+    // whoever was asked has the last word, also when another one went there meanwhile
+    return approvalId === undefined ? null : ((await this.parts.approvals.get(areaId, approvalId))?.request.elsewhere ?? null)
+  }
+
+  /** Where it goes and for whom, for whoever is asked: with signs in place of hidden values. */
+  private aboutPlace(p: Passage, { approval }: PreparedAction, { shown }: CheckedInput, timeZone: string): Omit<NonNullable<ApprovalRequest['elsewhere']>, 'kind' | 'before'> | null {
+    const place = p.undoes === null ? approval?.place : null
+    if (!place) return null
+    const values = { input: shown, run: runOf(p.request, p.run, timeZone, p.worksFor) }
+    return { to: partsSaid(place.to, values), for: partsSaid(place.for, values), withinMs: place.withinMs }
+  }
+
+  /** Where this one goes and for whom. Null: the package does not want it as before, or nobody can tell. */
+  private placeOf(p: Passage, { approval }: PreparedAction, values: ExprValues): PlaceUse | null {
+    const place = p.undoes === null ? approval?.place : null
+    if (!place) return null
+    const [to, whose] = [partsOf(place.to, values), partsOf(place.for, values)]
+    return to && whose && { belongs: [...(p.run.isTry ? [`try:${p.request.scope.caseId}`] : []), place.name, ...whose], place: to, withinMs: place.withinMs, asksFirst: place.asksFirst }
+  }
+
   /** What the package says about the sum, for whoever is asked: with signs in place of hidden values. */
   private aboutParts(p: Passage, { approval }: PreparedAction, { shown }: CheckedInput, timeZone: string): Omit<NonNullable<ApprovalRequest['inParts']>, 'before'> | null {
     const parts = p.undoes === null ? approval?.parts : null
     if (!parts) return null
-    const same = parts.same.flatMap((template) => {
-      const one = evaluateTemplate(template, { input: shown, run: runOf(p.request, p.run, timeZone, p.worksFor) })
-      return one.ok && String(one.value).trim() !== '' ? [keyPart(one.value)] : []
-    })
-    return { over: parts.over, currency: parts.currency, withinMs: parts.withinMs, same }
+    return { over: parts.over, currency: parts.currency, withinMs: parts.withinMs, same: partsSaid(parts.same, { input: shown, run: runOf(p.request, p.run, timeZone, p.worksFor) }) }
   }
 
   /** What of this one is added up. Null: the package adds nothing up, or nobody can tell how much it is or what it belongs to. */
@@ -1480,13 +1527,8 @@ export class Gateway implements ActionGateway {
     if (!parts) return null
     const amount = evaluate(parts.amount, values)
     if (!amount.ok || !isAmount(String(amount.value)) || (amount.currency !== undefined && amount.currency !== (parts.currency ?? undefined))) return null
-    const same: string[] = []
-    for (const template of parts.same) {
-      const one = evaluateTemplate(template, values)
-      if (!one.ok) return null
-      same.push(keyPart(one.value))
-    }
-    if (!isUsableKey(same)) return null
+    const same = partsOf(parts.same, values)
+    if (same === null) return null
     return { belongs: [...(p.run.isTry ? [`try:${p.request.scope.caseId}`] : []), parts.name, ...same], amount: String(amount.value), currency: parts.currency, over: parts.over, withinMs: parts.withinMs }
   }
 
@@ -1674,9 +1716,9 @@ export class Gateway implements ActionGateway {
   /** Writes down what was done without this ledger. `end` says so for the attempt. */
   private async wasDone({ request: { scope } }: Passage, claim: Claim, beside: ReturnType<Gateway['beside']>, end: (attempt: LedgerAttempt) => Promise<LedgerAttempt>): Promise<LedgerAttempt> {
     const { ledger } = this.parts
-    const taken = await ledger.claim({ ...claim, limits: claim.limits.map((limit) => ({ ...limit, max: NO_MAXIMUM })), ...(claim.part && { part: { ...claim.part, over: NO_MAXIMUM } }) }, beside)
+    const taken = await ledger.claim({ ...claim, limits: claim.limits.map((limit) => ({ ...limit, max: NO_MAXIMUM })), ...(claim.part && { part: { ...claim.part, over: NO_MAXIMUM } }), ...(claim.place && { place: { ...claim.place, isAgreed: true } }) }, beside)
     if (taken.kind === 'key_reused') throw new Refused('key_reused', 'This was done before with another input. If it is other work, it needs another key.', { attemptId: taken.attempt.attemptId })
-    if (taken.kind === 'over_limit' || taken.kind === 'adds_up' || taken.kind === 'refused') throw new Refused('bad_input', taken.kind === 'refused' ? taken.message : 'The amount of this action cannot be counted.')
+    if (taken.kind === 'over_limit' || taken.kind === 'adds_up' || taken.kind === 'elsewhere' || taken.kind === 'refused') throw new Refused('bad_input', taken.kind === 'refused' ? taken.message : 'The amount of this action cannot be counted.')
     const attempt = taken.attempt as LedgerAttempt
     if (attempt.state === 'claimed') await ledger.send(scope.areaId, attempt.attemptId, { answerWithinMs: 0, seen: 0 })
     else if (attempt.state !== 'sent') return attempt
@@ -1700,7 +1742,8 @@ export class Gateway implements ActionGateway {
     const part = this.partOf(p, tool, values)
     // whoever takes something back has seen what it did
     const isMoney = p.undoes === null && (limits.some(({ currency }) => currency !== null) || moneyIn(tool.input, value).length > 0)
-    return { scope: request.scope, requestKey: request.requestKey, actionId: tool.id, key, input: value, keyIsSent: tool.takesKey, limits, ...(part && { part }), ...(isMoney && { readsAlike: { key, agreed: null } }) }
+    const place = this.placeOf(p, tool, values)
+    return { scope: request.scope, requestKey: request.requestKey, actionId: tool.id, key, input: value, keyIsSent: tool.takesKey, limits, ...(part && { part }), ...(place && { place }), ...(isMoney && { readsAlike: { key, agreed: null } }) }
   }
 
   /**
@@ -2267,6 +2310,21 @@ function ownKeyOf({ request, run }: Pick<Passage, 'request' | 'run'>, tool: Prep
   const key = keyOf(tool, values)
   return run.isTry && typeof key !== 'string' ? [`try ${request.scope.caseId}`, ...key] : key
 }
+
+/** What these say of a request, such as whose it is. Null: one of them is empty, or it cannot be told. */
+function partsOf(templates: readonly CheckedTemplate[], values: ExprValues): string[] | null {
+  const parts: string[] = []
+  for (const template of templates) {
+    const one = evaluateTemplate(template, values)
+    if (!one.ok) return null
+    parts.push(keyPart(one.value))
+  }
+  return isUsableKey(parts) ? parts : null
+}
+
+/** The same for people, with the input as they see it: what is empty is left out. */
+const partsSaid = (templates: readonly CheckedTemplate[], values: ExprValues): string[] =>
+  templates.flatMap((template) => partsOf([template], values) ?? [])
 
 /** The fields that say which work it is, or why they cannot be told. */
 function keyOf(tool: PreparedAction, values: ExprValues): string[] | string {

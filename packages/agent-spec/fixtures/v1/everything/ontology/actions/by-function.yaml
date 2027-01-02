@@ -27,7 +27,7 @@ key: ["${run.caseId}"]
 key_sent_as: none
 check: { read: one-order, expect: "true" }
 limit: { sum_of: "${input.amount}", currency: USD, max: "1.00", per: month, for: agent }
-approval: { when: "${input.amount} > 0.50", by: role:shop-lead, deadline: 1m, stand_in: role:shop-head, in_parts: { over: none, reason: Each one stands by itself. } }
+approval: { when: "${input.amount} > 0.50", by: role:shop-lead, deadline: 1m, stand_in: role:shop-head, in_parts: { over: none, reason: Each one stands by itself. }, as_before: { to: anywhere, reason: It may go anywhere. } }
 state: tested
 source: { kind: code, ref: shop }
 owner: role:shop-lead

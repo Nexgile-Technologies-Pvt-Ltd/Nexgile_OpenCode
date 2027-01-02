@@ -17,6 +17,7 @@ import {
   type AreaEventRow,
   type AreaTx,
   deleteOldAmountsInParts,
+  deleteOldPlaces,
   deleteOldCaseKeys,
   deleteRunRecords,
   type DocumentOfCase,
@@ -46,6 +47,8 @@ import { jsonDigest } from './digest.ts'
 
 /** An attempt stays for good, and what it counts for only as long as a package can add it up (`PACKAGE_LIMITS.addedUpDays`), and a month more. */
 const AMOUNTS_KEPT_MS = (PACKAGE_LIMITS.addedUpDays + 31) * 86_400_000
+/** The same for where it went (`PACKAGE_LIMITS.knownPlaceDays`). */
+const PLACES_KEPT_MS = (PACKAGE_LIMITS.knownPlaceDays + 31) * 86_400_000
 
 const RECORDS_DELETED = 'records.deleted'
 /** The database reads this event too: `record_days` in 0032_record_guard.sql. */
@@ -210,6 +213,7 @@ export async function cleanUp({ store, clock, engine }: Pick<DeletionOptions, 's
   await store.inArea(areaId, async (tx) => {
     await deleteOldCaseKeys(tx, now)
     await deleteOldAmountsInParts(tx, new Date(now.getTime() - AMOUNTS_KEPT_MS))
+    await deleteOldPlaces(tx, new Date(now.getTime() - PLACES_KEPT_MS))
   }, 'record.clean-up')
   let count = 0
   for (let after = ''; ; ) {

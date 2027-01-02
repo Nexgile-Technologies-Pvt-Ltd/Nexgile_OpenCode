@@ -416,6 +416,15 @@ const addedUp: RiskRule = (before, after, around) => {
   return risks.has('riskier') && risks.has('safer') ? 'unclear' : risks.has('riskier') ? 'riskier' : risks.has('safer') ? 'safer' : 'neutral'
 }
 
+/** A place that is known for a longer time, or a first one that nobody is asked about: fewer are asked about. Of where it goes, and for whom, nobody can say that. */
+const asBefore: RiskRule = (before, after, around) => {
+  const [from, to] = [before, after].map((one) => (own(one, 'to') === 'anywhere' ? undefined : one))
+  if (from === undefined || to === undefined) return guards('neutral')(from, to, around)
+  if (['to', 'for', 'name'].some((name) => canonical(own(from, name)) !== canonical(own(to, name)))) return 'unclear'
+  const risks = new Set([more(duration)(own(from, 'within'), own(to, 'within'), around), more(level((value) => (value === 'fine' ? 1 : 0)))(own(from, 'first') ?? 'ask', own(to, 'first') ?? 'ask', around)])
+  return risks.has('riskier') && risks.has('safer') ? 'unclear' : risks.has('riskier') ? 'riskier' : risks.has('safer') ? 'safer' : 'neutral'
+}
+
 const APPROVAL: Shape = {
   name: 'approval',
   fields: {},
@@ -436,6 +445,7 @@ const APPROVAL: Shape = {
           clock: answerClock,
           never_by: neverBy,
           in_parts: value(addedUp, { ...optional, covers: ['sum_of', 'currency', 'over', 'within', 'same', 'name', 'reason'] }),
+          as_before: value(asBefore, { ...optional, covers: ['to', 'for', 'within', 'first', 'name', 'reason'] }),
           own: value(ownRequests, { ...optional, covers: ['reason', 'only'] }),
           together: value(
             more((a, b) => {

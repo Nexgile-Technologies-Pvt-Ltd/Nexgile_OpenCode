@@ -59,6 +59,16 @@ describe('the cases of the refund example', () => {
     expect(ofAction.filter(({ at }) => at !== '2027-01-15T12:00:00Z').map(({ at, expect: { state } }) => [at, state])).toEqual([['2026-12-31T12:00:00Z', 'failed'], ['2027-01-01T12:00:00Z', 'waiting']])
   })
 
+  test('where a place has to be known, nothing went anywhere before in such a test: a person is asked about the first one, unless the package says that it is fine', async () => {
+    const action = pkg.actions['book-refund']!
+    const states = async (first?: string) => {
+      const as_before = { to: ['${input.invoiceId}'], for: ['${run.caseId}'], within: '30d', ...(first && { first }) }
+      const [found] = await makeTests({ ...pkg, actions: { 'book-refund': { ...action, approval: { ...action.approval, as_before } as Action['approval'] } } }, { only: ['action:book-refund'] })
+      return found!.tests.filter((one) => amount('500.00')(one) && one.input.invoiceId === 'INV-1' && one.at === '2027-01-15T12:00:00Z').map(({ expect: { state }, answers }) => [state, answers?.[0]?.answer ?? null])
+    }
+    expect(await states()).toEqual([['waiting', null]])
+    expect(await states('fine')).toEqual([['done', null]])
+  })
   test('where small ones are added up, the edge is the sum from which a person is asked: nothing went out before in such a test', async () => {
     const action = pkg.actions['book-refund']!
     const in_parts = { sum_of: '${input.amount}', currency: 'EUR', over: '300.00', within: '30d', same: ['${input.invoiceId}'] }

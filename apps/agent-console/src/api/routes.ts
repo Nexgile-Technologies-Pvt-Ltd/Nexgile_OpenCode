@@ -4291,6 +4291,12 @@ export interface ApiRoutes {
                 withinMs: number
                 same: Array<string>
               } | null
+              asBefore: {
+                to: Array<string>
+                for: Array<string>
+                withinMs: number
+                asksFirst: boolean
+              } | null
               neverBy: Array<string>
             } | null
             limits: Array<{
@@ -32329,6 +32335,16 @@ export interface ApiRoutes {
         isDone: boolean
         runId: string | null
       } | null
+      elsewhere: {
+        kind: "another" | "first" | "unknown"
+        to: Array<string>
+        for: Array<string>
+        count: number
+        since: string | null
+        last: string | null
+        was: Array<string> | null
+        isHidden: boolean
+      } | null
       because: string | null
       neverBy: Array<string>
       isAboutYou: boolean
@@ -33060,6 +33076,16 @@ export interface ApiRoutes {
           isDone: boolean
           runId: string | null
         } | null
+        elsewhere: {
+          kind: "another" | "first" | "unknown"
+          to: Array<string>
+          for: Array<string>
+          count: number
+          since: string | null
+          last: string | null
+          was: Array<string> | null
+          isHidden: boolean
+        } | null
         because: string | null
         neverBy: Array<string>
         isAboutYou: boolean
@@ -33660,6 +33686,16 @@ export interface ApiRoutes {
           isDone: boolean
           runId: string | null
         } | null
+        elsewhere: {
+          kind: "another" | "first" | "unknown"
+          to: Array<string>
+          for: Array<string>
+          count: number
+          since: string | null
+          last: string | null
+          was: Array<string> | null
+          isHidden: boolean
+        } | null
         because: string | null
         neverBy: Array<string>
         isAboutYou: boolean
@@ -34257,6 +34293,16 @@ export interface ApiRoutes {
           } | null
           isDone: boolean
           runId: string | null
+        } | null
+        elsewhere: {
+          kind: "another" | "first" | "unknown"
+          to: Array<string>
+          for: Array<string>
+          count: number
+          since: string | null
+          last: string | null
+          was: Array<string> | null
+          isHidden: boolean
         } | null
         because: string | null
         neverBy: Array<string>

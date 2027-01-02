@@ -318,6 +318,7 @@ by_tool = action(
     approval=approval.needed(
         when=lambda c: c.input.amount == Decimal("1.00"), by=LEAD, deadline="1m", stand_in=HEAD,
         in_parts=approval.added_up("amount", money("10.00", "USD"), within="7d", same=lambda c: [c.run.case_id, c.input.amount], name="sums"),
+        as_before=approval.known_place(to=lambda c: [c.input.amount], whose=lambda c: [c.run.case_id], within="30d", first="fine", name="places"),
         never_by=lambda c: ["mia@shop.test", f"{c.run.case_id}@shop.test"],
     ),
     state="tested", source=SHOP, owner=LEAD, valid_from=FROM, valid_until=UNTIL,
@@ -348,7 +349,7 @@ by_function = action(
     key=lambda c: [c.run.case_id], key_sent_as="none", check=check("one-order", "true"),
     limit=limit.sum(lambda c: c.input.amount, money("1.00", "USD"), per="month", for_="agent"),
     approval=approval.needed(
-        when=lambda c: c.input.amount > Decimal("0.50"), by=LEAD, deadline="1m", stand_in=HEAD, in_parts=approval.each_alone("Each one stands by itself.")
+        when=lambda c: c.input.amount > Decimal("0.50"), by=LEAD, deadline="1m", stand_in=HEAD, in_parts=approval.each_alone("Each one stands by itself."), as_before=approval.anywhere("It may go anywhere.")
     ),
     state="tested", source=SHOP, owner=LEAD, valid_from=FROM, valid_until=UNTIL,
 )  # fmt: skip

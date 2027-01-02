@@ -3,7 +3,7 @@ import type { CheckFinding, FoundInFile } from './content.ts'
 import type { ComputerPicture } from './events.ts'
 import type { SeenBy } from './gateway.ts'
 import type { Decimal, Json, JsonObject, Time } from './json.ts'
-import type { LimitUse, PartsBefore } from './ledger.ts'
+import type { LimitUse, PartsBefore, PlacesBefore } from './ledger.ts'
 import type { Problem, RunScope } from './scope.ts'
 import type { AskReason, ShownBefore } from './tools.ts'
 
@@ -262,6 +262,11 @@ export interface ApprovalRequest {
    * why somebody is asked.
    */
   inParts?: { before: PartsBefore | null; over: Decimal; currency: string | null; withinMs: number; same: string[] }
+  /**
+   * The same rule asks because it goes somewhere else than before: `another`, and `before` says how many went to other places. Or it is the `first` one for whom it is,
+   * or nobody can tell where it goes or for whom (`unknown`). `to` and `for`: where it goes and for whom, with the signs of hidden values.
+   */
+  elsewhere?: { kind: 'another' | 'first' | 'unknown'; before: PlacesBefore | null; to: string[]; for: string[]; withinMs: number }
   /** The email addresses in its input, as `keyOfAddress` gives them: whoever decides about something with their own address in it reads that, and the decision keeps it. */
   named?: string[]
   /** Who started it or in whose name it happens. They cannot approve it, unless `ownAllowed` says so. */

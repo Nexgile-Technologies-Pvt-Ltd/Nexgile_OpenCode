@@ -117,6 +117,8 @@ const Tool = Named.extend({
           when: z.string(), by: z.string(), people: z.number(),
           /** Small ones are added up, and somebody is asked when they are more than `over` together. `same`: what belongs together, as the package has it. */
           inParts: z.object({ over: z.string(), currency: z.string().nullable(), withinMs: z.number(), same: z.array(z.string()) }).nullable(),
+          /** Somebody is asked when it goes somewhere else than before. `to` and `for`: where it goes and for whom, as the package has it. `asksFirst`: about the first one too. */
+          asBefore: z.object({ to: z.array(z.string()), for: z.array(z.string()), withinMs: z.number(), asksFirst: z.boolean() }).nullable(),
           /** Who must not decide, because it is about them: where their email address stands, as the package has it. */
           neverBy: z.array(z.string()),
         })

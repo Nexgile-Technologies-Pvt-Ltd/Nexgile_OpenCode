@@ -216,6 +216,10 @@ export const PACKAGE_LIMITS = {
   fieldsOfSame: 5,
   /** The longest time over which small ones are added up. */
   addedUpDays: 366,
+  /** What says together where something goes, for an approval that asks about another place than before. */
+  fieldsOfPlace: 3,
+  /** The longest time in which a place where something went is a known one. */
+  knownPlaceDays: 366,
   /** Sources of one entry. */
   sources: 20,
   /** Rows of one decision table. */

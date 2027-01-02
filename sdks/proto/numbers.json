@@ -843,7 +843,8 @@
       "unfinished": [71,"list .Approval.Unfinished"],
       "reads_alike": [72,".Approval.ReadsAlike"],
       "came_again": [73,".CameAgain"],
-      "unread": [74,"list .Approval.Unread"]
+      "unread": [74,"list .Approval.Unread"],
+      "elsewhere": [75,".Approval.Elsewhere"]
     },
     "Approval.Limit": {
       "name": [1,"string"],
@@ -1606,6 +1607,16 @@
       "says": [2,"string"],
       "is_what": [3,"string"],
       "by": [4,"list int64"]
+    },
+    "Approval.Elsewhere": {
+      "kind": [1,"string"],
+      "to": [2,"list string"],
+      "for_what": [3,"list string"],
+      "count": [4,"int64"],
+      "since": [5,"string"],
+      "last": [6,"string"],
+      "was": [7,".Strings"],
+      "is_hidden": [8,"bool"]
     }
   },
   "calls": {
