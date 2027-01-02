@@ -87,6 +87,11 @@ function pressEachAgain({ how, mark, asks, where }: { how: PressAgain; mark: str
   let isOurs = false
   const begins = (on: EventTarget | null, isKey: boolean, saves: KeyboardEventInit | null = null): void => {
     if (isOurs || !(on instanceof HTMLElement)) return
+    // the test presses it again by itself: this is the second press already, unless the first one has no answer yet
+    if (how === 'refused' && last !== null && last.first !== null && !last.isAgain && last.on === on) {
+      last.isAgain = last.first.status !== null
+      return
+    }
     // at a click a box to tick and a choice show the new state already, and a switch that the page draws still the old one
     const shows = shown(on)
     const isDrawn = !isOnOff(on) && !(on instanceof HTMLSelectElement) && (shows === 'true' || shows === 'false')
@@ -119,14 +124,15 @@ function pressEachAgain({ how, mark, asks, where }: { how: PressAgain; mark: str
     const on = buttonOf(press)
     // some pages ask what is true now before they say that nobody answered
     for (const end = now() + 4_000; how !== 'twice' && now() < end && standsNow(on) === 'locked';) await wait(50)
+    // a toast is drawn a moment later
+    for (const end = now() + 800; how === 'refused' && now() < end && newWords(press.said).length === 0;) await wait(50)
     const before = how === 'twice' ? [] : how === 'lost' ? says() : newWords(press.said)
     const isKept = how === 'refused' && press.shows !== null && on.isConnected && shown(on) === press.shows
     const lost = how === 'refused' ? [...press.fields].filter(([one, value]) => one !== on && (!one.isConnected || (shown(one) ?? (one as Field).value) !== value)).map(([one, value]) => `${(one.getAttribute('aria-label') ?? (one as Field).labels?.[0]?.textContent ?? (one as Field).name).trim().slice(0, 60)}: ${(one as Field).type === 'password' ? 'a secret' : value.slice(0, 60)}`) : []
     const words = press.saves ? 'Ctrl+S' : (on.getAttribute('aria-label') ?? on.innerText ?? '').replace(/\s+/g, ' ').trim().slice(0, 80)
     // the canvas: what a person does there stands on the page already, and the page sends it again. A switch that is pressed once more is as it was before
     const isByItself = how === 'lost' && ((press.first!.route.endsWith('/versions') && document.querySelector('[data-save-state]') !== null) || on.matches('[role=switch], [aria-pressed], input[type=checkbox], label:has(input[type=checkbox])'))
-    const isTests = how === 'refused' && last !== press && last !== null && buttonOf(last) === on
-    const stands = isTests ? 'test' : isByItself || isKept ? 'itself' : standsNow(on)
+    const stands = press.isAgain ? 'test' : isByItself || isKept ? 'itself' : standsNow(on)
     press.isAgain = true
     if (stands === 'pressed') {
       // what it sends belongs to this press, also when the test has pressed something else meanwhile
@@ -175,6 +181,7 @@ function pressEachAgain({ how, mark, asks, where }: { how: PressAgain; mark: str
         press.fields = fieldsAround(press.on)
         await wait(50)
         later(() => void pressOnceMore(press), MOMENT_MS)
+        sent.status = 500
         return refused()
       }
       later(() => {
