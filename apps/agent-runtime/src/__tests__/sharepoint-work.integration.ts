@@ -116,6 +116,8 @@ const did = (words: string): ScriptAnswer => ({ says: { did: words } })
 const use = (tool: string, input: JsonObject): ScriptAnswer => ({ tool, input })
 const answerOf = (text: string): any => { try { return dataIn(text) } catch { return text } }
 const inTurn = (...steps: Step[]): Script => ({ answers }) => { const next = steps[answers.length]; return next === undefined ? did('It is done.') : typeof next === 'function' ? next(answers.map(answerOf)) : next }
+/** An operator has taken the same back before. With every part on an agent hears that once, and does it only when it asks for the same again (docs/agents/changed-by-hand.md). */
+const onceMore = (script: Script): Script => (asked) => script({ ...asked, answers: asked.answers.filter((text) => !text.startsWith('Refused (changed_since)')) })
 async function work(name: string, ...steps: Step[]): Promise<{ id: string; said: string[] }> {
   const id = await start(name, inTurn(...steps))
   const run = await done(id)
@@ -269,7 +271,7 @@ test('who may open a file: the person sees by name who gets a right, exactly tha
 }, 90_000)
 
 test('when somebody changes the rights between the question and the yes, nothing is done with the old yes, and the person is asked again with what is there now', async () => {
-  const id = await start('changed meanwhile', inTurn(use('own-rights', at), use('let-in', { ...at, who: ADAM, may: 'read' })), `${ADAM} has to read it.`)
+  const id = await start('changed meanwhile', onceMore(inTurn(use('own-rights', at), use('let-in', { ...at, who: ADAM, may: 'read' }))), `${ADAM} has to read it.`)
   await answer((await waits()).id, 'yes')
   const asked = await waits()
   const token = await (await graph.accountOf('olivia', 'User.Read', 'SharePoint:AllSites.FullControl')).tokenFor('https://fabrikam.sharepoint.com/.default')

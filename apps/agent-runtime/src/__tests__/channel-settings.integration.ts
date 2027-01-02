@@ -140,6 +140,8 @@ describe('on the page', () => {
     await teams.do('teams', 'say', { person: 'mia', text: 'Is INV-1 paid, and can the lamp go back?' })
     const answer = await hears('A lamp can go back')
     expect(answer).toContain('INV-1 is paid [1]')
+    // it is shown while it is written
+    await until('the answer is whole', () => !JSON.stringify(inPlace('mia').at(-1)).includes(' …'), 10_000)
     const card = inPlace('mia').at(-1)!.attachments![0]!.content
     expect(cardProblem(card)).toBeNull()
     expect(wordsOf(card).join('\n')).toMatch(/1[^]*Read an invoice[^]*2/)
@@ -357,7 +359,7 @@ describe('an agent in Teams', () => {
     await hears('The lamp was broken when it came.')
 
     let goOn = (): void => {}
-    desk.script = () => ({ pieces: ['This is a long story about invoices. ', () => new Promise<void>((resolve) => (goOn = resolve)), 'And this is its end.'] })
+    desk.script = () => ({ pieces: ['This is a long story about invoices. It begins ', () => new Promise<void>((resolve) => (goOn = resolve)), 'here. And this is its end.'] })
     await teams.do('teams', 'say', { person: 'mia', text: 'Tell me a story' })
     await hears('This is a long story')
     await teams.do('teams', 'say', { person: 'mia', text: '/stop' })

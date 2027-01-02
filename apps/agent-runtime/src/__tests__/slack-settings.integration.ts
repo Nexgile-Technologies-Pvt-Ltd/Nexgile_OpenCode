@@ -88,9 +88,9 @@ const inPlace = (place: string): Shown[] => {
 }
 const ofBot = (place: string): Shown[] => inPlace(place).filter(({ bot, deleted, only }) => bot && !deleted && only === null)
 const wordsOf = ({ text, blocks, files }: Shown): string => `${text}\n${JSON.stringify(blocks)}\n${files.join('\n')}`
-const hears = async (what: string, place = 'dm/mia'): Promise<Shown> => {
+const hears = async (what: string, place = 'dm/mia', withinMs = 10_000): Promise<Shown> => {
   let found: Shown | undefined
-  await until(`the bot says ${what}`, () => (found = ofBot(place).find((one) => wordsOf(one).includes(what))) !== undefined, 10_000).catch((err: Error) => {
+  await until(`the bot says ${what}`, () => (found = ofBot(place).find((one) => wordsOf(one).includes(what))) !== undefined, withinMs).catch((err: Error) => {
     throw new Error(`${err.message}. It says ${JSON.stringify(ofBot(place).map(({ text }) => text))}`)
   })
   return found!
@@ -288,7 +288,7 @@ describe('an agent in Slack', () => {
     await hears('The lamp was broken when it came.')
 
     let goOn = (): void => {}
-    desk.script = () => ({ pieces: ['This is a long story about invoices. ', () => new Promise<void>((resolve) => (goOn = resolve)), 'And this is its end.'] })
+    desk.script = () => ({ pieces: ['This is a long story about invoices. It begins ', () => new Promise<void>((resolve) => (goOn = resolve)), 'here. And this is its end.'] })
     await say('Tell me a story')
     await hears('This is a long story')
     await say('stop')
@@ -314,13 +314,14 @@ describe('an agent in Slack', () => {
     await until('Mia has a card in Slack', () => (card = shownIn(slack, 'slack', 'mia').find(({ words, buttons }) => words.includes('INV-7') && buttons.includes(YES))) !== undefined, 10_000)
     expect(await waits(tom)).toBe(0)
     expect(await pressIn(slack, 'slack', 'mia', card!, YES)).toMatchObject({ sent: true })
-    await hears('INV-7 is booked.')
+    // with every part on, she can take her yes back for a moment before it counts
+    await hears('INV-7 is booked.', 'dm/mia', 40_000)
     expect(desk.refunds.map(({ invoiceId, amount }) => [invoiceId, amount])).toEqual([['INV-7', '30.00']])
 
     asksToBook('INV-8')
     await asksFor(mia, await mia.begin('Please pay 30 back for INV-8.'))
     expect([await waits(mia.who), await waits(tom)]).toEqual([10, 10])
-  })
+  }, 90_000)
 
   test('shows within 1.5 seconds that it works, and Slack hears of each event within three', async () => {
     desk.script = async ({ asked, isSummary }) => {
