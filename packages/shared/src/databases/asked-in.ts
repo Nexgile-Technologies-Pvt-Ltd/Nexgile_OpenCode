@@ -157,12 +157,18 @@ function endsSpan(before: string): boolean {
   const found = new RegExp(String.raw`(?<![\p{L}\p{M}\p{N}])([\p{L}\p{M}\p{N}]+)\.?\s*(?:${UNTIL.source.slice(1)})$`, 'iu').exec(before);
   return found !== null && (/^\d+(?:st|nd|rd|th|er)?$/iu.test(found[1]!) || MONTH_OF.has(found[1]!.toLowerCase()));
 }
+/** "31.12.2026" and "12/31/2026", when it is this day: with digits alone nobody knows which one is the month of any other. */
+function inDigits(text: string, today: string): { day: Day; rest: string } | null {
+  const [y, m, d] = today.split('-').map(Number) as [number, number, number];
+  const found = new RegExp(String.raw`^(?:0?${d}([./-])0?${m}\1|0?${m}/0?${d}/)${y}(?!\d)`, 'u').exec(text);
+  return found && { day: { y, m: m - 1, d, languages: null }, rest: text.slice(found[0].length) };
+}
 /** "How much is overdue on 31 December 2026?", asked on this day, is about now: the day as it was said. Null: the question names another time too, or none that is the day of today (`2026-12-31`). */
 export function saidAsToday(question: string, today: string): string | null {
   const plain = plainDigits(question).replace(/\s+/g, ' ');
   for (const { index } of plain.matchAll(/(?<![\p{L}\p{M}\p{N}.-])[\p{L}\p{N}]/gu)) {
     const text = plain.slice(index);
-    const found = dayAt(text);
+    const found = dayAt(text) ?? inDigits(text, today);
     if (found === null || found.day.d === null || new Date(Date.UTC(found.day.y, found.day.m, found.day.d)).toISOString().slice(0, 10) !== today) continue;
     const before = plain.slice(0, index);
     return endsSpan(before) || timesIn(`${before} ${found.rest}`).length > 0 ? null : text.slice(0, text.length - found.rest.length);

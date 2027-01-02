@@ -57,6 +57,14 @@ export function numberInMap(told: string, tables: readonly TableNames[], questio
   return found && { title: found.title, line: found.line, name: found.name }
 }
 
+/** Whether a question calls a number of the map by one of its names, also by one of a single word, such as "overdue". */
+export function callsNumber(told: string, number: string, question: string): boolean {
+  const said = wordsOf(question)
+  const line = told.split('\n').find((one) => one.startsWith(`- ${number} (`) || one.startsWith(`- ${number}:`)) ?? ''
+  const [, title = '', also = ''] = /^- [\p{L}\p{N}_]+(?: \([^)]*\))?: ([^.]{1,200})\.(?:.*? Also called ([^.]{1,400})\.)?/u.exec(line) ?? []
+  return [number.replaceAll('_', ' '), title, ...also.split(', ')].map(wordsOf).some((own) => own.length > 0 && own.every((one) => said.some((word) => isSame(one, word))))
+}
+
 /** The table of the map that a question names: a small model said of "How many open claims do we have from customers in Germany?" that it is about nothing that stands in the sources. Null: it names none. */
 export function askedAbout(tables: readonly TableNames[], question: string): string | null {
   const said = wordsOf(question)

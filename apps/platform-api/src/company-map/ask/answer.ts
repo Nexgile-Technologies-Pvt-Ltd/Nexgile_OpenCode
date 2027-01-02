@@ -42,7 +42,7 @@ import { exampleOf, inNamesOfMap, isReady, isWithout, notesMark, type Offer, off
 import { isOfSomeTime, looksInAllDays, twoAtOnce } from './its-time.ts'
 import { dayIn as dayOf, daysOfRows, notKnownBefore } from './since.ts'
 import { moneyNotCounted } from './money-asked.ts'
-import { askedAbout, beginsElsewhere, belongsToOne, countsOthers, explainedInMap, leftOut, namedInMap, notChosen, notLookedAt, numberInMap, onlyThrough, otherLanguage } from './named-in-map.ts'
+import { askedAbout, beginsElsewhere, belongsToOne, callsNumber, countsOthers, explainedInMap, leftOut, namedInMap, notChosen, notLookedAt, numberInMap, onlyThrough, otherLanguage } from './named-in-map.ts'
 import { notWritten } from './not-written.ts'
 import * as asked from './store.ts'
 import type { SeenThere } from './what-stands-there.ts'
@@ -416,6 +416,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfChosen = false
     let isToldOfMissing = false
     let isToldOfSaid = false
+    let isToldOfChosenBy = false
     let isToldOfOthers = false
     let isToldOfMoney = false
     let isToldOfThrough = false
@@ -713,7 +714,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         wrongChecks += 1
         return { tell: `query was understood, and nothing has to be changed in it. What is wrong stands in check_query: ${told ?? 'it could not be counted.'} When there is no second way, send query alone, and say in no_check why.` }
       }
-      const { card, numbers, days, isTimed, isMore, isAlways, isEach, isTwice, isOne, isGone, isElsewhere, isUnclear, ownNumber, never, leftIn, hasNoCheck, reads, stands } = counted
+      const { card, numbers, days, isTimed, isMore, isAlways, isChosenBy, isEach, isTwice, isOne, isGone, isElsewhere, isUnclear, ownNumber, never, leftIn, hasNoCheck, reads, stands } = counted
       // what can be wrong with it is said all at once: a round for each of them leaves none for the answer
       const hints: string[] = []
       if (!isLast) {
@@ -776,6 +777,10 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         if (said !== null) {
           isToldOfSaid = true
           hints.push(`The question says "${said.said}", and query never uses it: it counts everything, also what is outside of "${said.said}". Write it into WHERE too${WRITTEN_AS[said.is]}. When query has it in other words, count again as it is.`)
+        }
+        if (isChosenBy !== null && !isToldOfChosenBy && !numbers.some((number) => callsNumber(map!.text, number, look.question))) {
+          isToldOfChosenBy = true
+          hints.push(`${isChosenBy} The question does not call it so. When it means just these rows, count again as it is.`)
         }
         const others = isToldOfOthers ? null : countsOthers(map!.names, look.unit, card.unit)
         if (others !== null) {
@@ -863,6 +868,8 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       const ofToday = !isToldOfZero && card.kind === 'number' && Number(card.value) === 0 && isTimed ? numbers.find((number) => isOfToday(map!.text, number)) : undefined
       if (ofToday !== undefined) {
         isToldOfZero = true
+        // it is told to leave the time out, and must not hear next that one is missing
+        hadTime = false
         return { tell: `It counts to 0. ${ofToday} says how things are today already, and with a time in WHERE only what has its day in this time is left of it. When the question is about now or about today, leave the time out. When 0 is right, count again as it is.` }
       }
       // the program knows which days "last month" are, and the time on the card may name them

@@ -329,7 +329,12 @@ describe('the largest and the smallest value of a field beside a number', () => 
     expect(wanted(query)).toEqual([{ id: 'turnover', by: ['account.account_no'] }, { id: 'max(customer.credit)', by: ['account.account_no'] }])
     expect(columns).toMatchObject([{ title: 'account_no' }, { title: 'Turnover', number: 'turnover' }, { title: 'max(credit)', kind: 'number', unit: 'EUR', how: 'max', number: null }])
     // nobody has written it down as a number of the company, so the answer names it nowhere as one
-    expect([used.numbers, notes, tables.map(({ id }) => id)]).toEqual([['turnover'], [], ['customer']])
+    expect([used.numbers, tables.map(({ id }) => id)]).toEqual([['turnover'], ['customer']])
+    // whoever reads the lines sees nothing of the conditions that the number has of its own
+    expect(notes).toEqual(['What is found here is decided by "Turnover", which counts only the rows with state != "cancelled". When the question means others too, work it out yourself: sum(net_amount) of the rows that are meant, with GROUP BY, and max(credit) in HAVING, in one query without turnover.'])
+    expect(asked('SELECT account_no, turnover AS much FROM customer GROUP BY account_no HAVING 2 * much > max(credit) AND claims > 3').notes).toEqual(notes)
+    // without conditions it counts what its name says, and beside each other they decide nothing
+    for (const one of ['SELECT account_no FROM customer GROUP BY account_no HAVING claims > max(credit)', 'SELECT account_no, turnover, max(credit) FROM customer GROUP BY account_no', 'SELECT account_no FROM customer GROUP BY account_no HAVING turnover > 1000']) expect([one, asked(one).notes]).toEqual([one, []])
   })
   test('also with a name, rows of their own, and as a part of a sum', () => {
     expect(asked('SELECT channel, max(weight) - min(weight) AS between, orders FROM order GROUP BY channel').columns).toMatchObject([{ title: 'channel' }, { title: 'between', isOwnTitle: true, number: null }, { number: 'orders' }])

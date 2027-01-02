@@ -7,7 +7,8 @@ import { columnsIn, partsOf, rightsOf } from '../meanings/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import type { Askable, AskableNumber, AskableTable } from './askable.ts'
 import type { CheckedQuestion } from './check.ts'
-import type { AskedQuery } from './parse.ts'
+import { calledIn, insideAll } from './numbers.ts'
+import type { AskedExpr, AskedQuery } from './parse.ts'
 import type { QueryProblem } from './problem.ts'
 import { placeOf, saysWhichRow } from './things.ts'
 import { asItStandsIn, unexplainedIn } from './unexplained.ts'
@@ -22,6 +23,29 @@ export function chosenByNothing({ having, groupBy }: AskedQuery): QueryProblem |
     code: 'not_allowed', from: having.from, to: having.to,
     message: 'HAVING chooses among groups, and without GROUP BY there is only one, of everything: it gives the total of all rows or nothing. To count only some rows, choose them in WHERE: a condition, or EXISTS (SELECT 1 FROM … WHERE …) for those with a row in another table. To choose groups, name them in GROUP BY.',
   }
+}
+
+/** With this begins the note of lines that stand there because of a number that has conditions of its own. */
+export const CHOSEN_BY = 'What is found here is decided by'
+/**
+ * "Who owes more than their limit?" with a number that only counts what is overdue: `HAVING overdue > max(credit_limit)`. Whoever reads "2 customers" sees nothing of that, and a small model takes the
+ * number whose name comes near. One that is held against a number that somebody writes, `HAVING turnover > 1000`, is the number that the question is about.
+ */
+export function chosenBy({ having, items }: AskedQuery, { used }: CheckedQuestion, { numbers, overThings }: Askable): string[] {
+  if (having === null) return []
+  const ofMap = [...numbers, ...(overThings?.numbers ?? [])].filter(({ id, written }) => used.numbers.includes(id) && written.where !== null)
+  // also by the name that it has behind AS, which may stand for another one
+  const inFull = (expr: AskedExpr, depth = 0): AskedExpr[] => insideAll(expr).flatMap((part) => {
+    const item = part.kind === 'name' && part.table === null && depth < 5 ? items.find(({ as }) => as !== null && as.toLowerCase() === part.name.toLowerCase()) : undefined
+    return item ? inFull(item.expr, depth + 1) : [part]
+  })
+  return [...new Set(insideAll(having).filter(({ kind }) => kind === 'compare' || kind === 'between').flatMap((held) => {
+    const parts = inFull(held)
+    const field = parts.flatMap((part) => (part.kind === 'call' && (part.name === 'max' || part.name === 'min') && part.args[0]?.kind === 'name' ? [`${part.name}(${part.args[0].name})`] : []))[0]
+    const names = new Set(parts.flatMap((part) => calledIn(part) ?? (part.kind === 'name' && part.table === null ? part.name : [])).map((name) => name.toLowerCase()))
+    return field === undefined ? [] : ofMap.filter(({ id, name, title }) => [id, name, title].some((one) => names.has(one.toLowerCase()))).map(({ name, title, written: { formula, where } }) =>
+      `${CHOSEN_BY} "${title}", which counts only the rows with ${where}. When the question means others too, work it out yourself: ${formula} of the rows that are meant, with GROUP BY, and ${field} in HAVING, in one query without ${name}.`)
+  }))]
 }
 
 /** With this begins the note of a number that was counted over all days, although the query names a time. */

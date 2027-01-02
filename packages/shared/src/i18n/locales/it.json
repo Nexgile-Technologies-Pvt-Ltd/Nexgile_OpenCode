@@ -9863,6 +9863,7 @@
   "dataAnswer.says.asItStands": "«{{amount}}» di «{{of}}» è sommato così com’è, qualunque valuta indichi «{{currency}}» di «{{where}}».",
   "dataAnswer.says.begins": "«{{of}}» inizia il {{day}}. Prima di quel giorno non se ne sa nulla, quindi in questo numero manca una parte del tempo.",
   "dataAnswer.says.changed": "Gli importi in {{from}} sono stati convertiti in {{into}} con i tassi di «{{rates}}».",
+  "dataAnswer.says.chosenBy": "Che cosa conta qui lo decide il numero «{{number}}» dell’azienda.",
   "dataAnswer.says.countedAlways": "Conteggio su tutti i giorni: {{numbers}}. Il periodo nella domanda sceglie solo tra le righe di {{of}}.",
   "dataAnswer.says.countedMore": "Qui contano tutte le righe di {{of}}. La maggior parte dei numeri dell’azienda considera solo quelle con {{where}}.",
   "dataAnswer.says.countedNumbers": "Qui conta ogni «{{field}}» diverso di {{of}}. Una voce di «{{thing}}» può averne due, e in quel caso conta due volte.",

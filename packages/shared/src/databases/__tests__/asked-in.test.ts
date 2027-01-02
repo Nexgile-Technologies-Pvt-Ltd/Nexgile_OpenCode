@@ -80,6 +80,11 @@ describe('the day of today in a question', () => {
     ['Wie viel Miete ist am 31. Dezember 2026 offen?', '31. Dezember 2026'], ['Combien de loyers sont impayés le 31 décembre 2026 ?', '31 décembre 2026'], ['Loyers impayés au 31 décembre 2026', '31 décembre 2026'], ['¿Cuánto alquiler está sin pagar el 31 de diciembre de 2026?', '31 de diciembre de 2026'],
     ['2026年12月31日の未払い賃料は？', '2026年12月31日'],
   ])('%s', (question, said) => { expect(saidAsToday(question, '2026-12-31')).toBe(said) })
+  test('also with digits alone, as people write the day of today', () => {
+    for (const [question, said] of [['Überfällig am 31.12.2026?', '31.12.2026'], ['Overdue on 12/31/2026', '12/31/2026'], ['Overdue on 31/12/2026, in euros', '31/12/2026'], ['Achterstallig op 31-12-2026', '31-12-2026'], ['المتأخر في ٣١/١٢/٢٠٢٦', '31/12/2026']]) expect([question, saidAsToday(question!, '2026-12-31')]).toEqual([question, said])
+    expect(saidAsToday('Overdue on 1.2.2027', '2027-02-01')).toBe('1.2.2027')
+    for (const question of ['Überfällig am 30.12.2026', 'Vom 01.10.2026 bis 31.12.2026', '01.10.2026 - 31.12.2026', '31.12.20267', '131.12.2026', 'Overdue on 31.12/2026', 'Am 31.12.2026 und 2025']) expect([question, saidAsToday(question, '2026-12-31')]).toEqual([question, null])
+  })
   test('none where another day is meant, a month, or one more time beside it', () => {
     for (const question of ['How much rent is unpaid on 30 December 2026?', 'How much rent is unpaid on 31 December 2025?', 'Rent of December 2026', 'Rent from 1 October to 31 December 2026', 'Rent from October until 31 December 2026', 'Miete vom 1. bis 31. Dezember 2026', 'Loyers du 1er octobre au 31 décembre 2026', 'Rent from 1 October 2026 to 31 December 2026', 'Rent unpaid on 31 December 2026 and on 31 December 2025',
       'Rent of last year, unpaid on 31 December 2026', 'Rent of 2026', 'How much rent is unpaid?', 'Contract A-2026-12-31', '2026-12-311', '31 February 2026']) expect([question, saidAsToday(question, '2026-12-31')]).toEqual([question, null])

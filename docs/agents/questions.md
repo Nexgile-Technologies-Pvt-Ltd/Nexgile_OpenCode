@@ -233,7 +233,8 @@ FROM customer GROUP BY region
 - **A line without a name** holds what belongs to none of the others, such as the orders of a customer whom the CRM does not know. It stays in the answer, so the lines add up to the whole.
 - **The largest or the smallest value of a field can stand beside it:** `SELECT name, overdue FROM customer GROUP BY name HAVING overdue > max(credit_limit)` finds who owes more than their limit. A line stands for one
   customer there, so the largest limit is their own. Where a line stands for many, as in `GROUP BY region`, it is the largest of all of them. The field holds a number, and not amounts in several currencies. It needs the same rights as
-  in a question of its own, has no day, and is no number of the company: nothing in the answer calls it one.
+  in a question of its own, has no day, and is no number of the company: nothing in the answer calls it one. When the number has conditions of its own, they decide which lines there are, and nobody sees that in "2 customers". So the answer says so:
+  `What is found here is decided by "Overdue", which counts only the rows with …`, and how to count others too.
 - **What is refused, with the reason:** a sum of one's own beside it (`sum(x)` goes through the rows of one table), `SELECT DISTINCT`, groups by `CASE`, a split that would count something twice, and a question with more than 24 sums in all its numbers.
 - **`EXISTS` chooses which rows count:** "turnover of the customers with an open complaint". Each of the sums needs a way to the customer.
 - **Whoever a number counts, as a condition.** "Active customers with an open complaint" are counted with the condition of the number, because a number cannot stand in `WHERE`. The model reads this condition in the line of the number, and the

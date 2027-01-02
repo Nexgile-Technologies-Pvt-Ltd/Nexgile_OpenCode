@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { WHOM } from '@nexgile/agent-spec/asked'
-import { askedAbout, beginsElsewhere, belongsToOne, countsOthers, explainedInMap, leftOut, namedInMap, notChosen, notLookedAt, numberInMap, onlyThrough, otherLanguage } from '../named-in-map.ts'
+import { askedAbout, beginsElsewhere, belongsToOne, callsNumber, countsOthers, explainedInMap, leftOut, namedInMap, notChosen, notLookedAt, numberInMap, onlyThrough, otherLanguage } from '../named-in-map.ts'
 
 const TOLD = `## claim: Claim
 One row for each claim_no.
@@ -53,6 +53,13 @@ What counts here: most numbers of the company take only the rows with is_open.`
   // one word alone stands in nearly every question, a column is no number, and not every word is there
   for (const question of ['How many contracts do we have?', 'What is the monthly fee of contract 7?', 'What is the fee?', 'claims', '']) expect([question, name(question)]).toEqual([question, null])
   expect(numberInMap('', TABLES, 'fee per contract', null)).toBeNull()
+})
+test('a question calls a number by any of its names, also by one of a single word', () => {
+  const told = '- overdue (in EUR): Overdue. What is not paid although its day is over. Also called overdue amount, late money. It is sum(amount) of the rows with due_on < today().\n- claims: Claims. All of them. It is count().'
+  const called = (question: string, number = 'overdue') => callsNumber(told, number, question)
+  for (const question of ['Who has more overdue than their limit allows?', 'How much late money do we have?', 'Overdue?']) expect([question, called(question)]).toEqual([question, true])
+  for (const question of ['How many customers owe us more than their credit limit?', 'money', '']) expect([question, called(question)]).toEqual([question, false])
+  expect([called('How many claims?', 'claims'), called('What do they owe?', 'nothing')]).toEqual([true, false])
 })
 const OF_ORDERS = 'SELECT turnover FROM order o WHERE EXISTS (SELECT 1 FROM claim c WHERE c.order_ref = o.order_no AND c.closed_at IS NULL)'
 const OF_CUSTOMERS = 'SELECT turnover FROM customer c WHERE EXISTS (SELECT 1 FROM claim t WHERE t.client_id = c.id AND is_missing(t.closed_at))'

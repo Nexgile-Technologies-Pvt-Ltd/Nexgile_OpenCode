@@ -9392,6 +9392,7 @@
   "dataAnswer.says.asItStands": "„{{amount}}“ von „{{of}}“ ist so zusammengezählt, wie es dort steht, egal welche Währung „{{currency}}“ von „{{where}}“ nennt.",
   "dataAnswer.says.begins": "„{{of}}“ beginnt am {{day}}. Davor ist nichts darüber bekannt, deshalb fehlt in dieser Zahl ein Teil der Zeit.",
   "dataAnswer.says.changed": "Beträge in {{from}} wurden mit den Kursen von „{{rates}}“ in {{into}} umgerechnet.",
+  "dataAnswer.says.chosenBy": "Was hier zählt, entscheidet die Zahl „{{number}}“ des Unternehmens.",
   "dataAnswer.says.countedAlways": "Über alle Tage gezählt: {{numbers}}. Der Zeitraum in der Frage wählt nur aus den Zeilen von {{of}} aus.",
   "dataAnswer.says.countedMore": "Hier zählen alle Zeilen von {{of}}. Die meisten Zahlen des Unternehmens berücksichtigen nur die mit {{where}}.",
   "dataAnswer.says.countedNumbers": "Jedes unterschiedliche „{{field}}“ von {{of}} zählt hier. Ein Eintrag von „{{thing}}“ kann zwei davon haben und zählt dann zweimal.",

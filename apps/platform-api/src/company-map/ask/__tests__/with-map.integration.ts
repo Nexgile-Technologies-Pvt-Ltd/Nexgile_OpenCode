@@ -790,6 +790,33 @@ describe('a model that gives up before it has tried', () => {
     expect((await ask('How many customers got one invoice in January 2026 and in February 2026?')).answer!.card).toMatchObject({ value: '0' })
     expect(model.asked).toHaveLength(2)
   })
+  test('who was told to leave the time out does not hear next that one is missing', async () => {
+    const [plain, in2030] = ['', " WHERE during('2030')"].map((where) => withMap({ query: `SELECT running FROM invoice${where}`, row: 'last' }))
+    model.reset(first([plain!], [in2030!], [plain!]))
+    expect(Number((await ask(`How many are running in ${new Date(w.x.w.clock.now).getUTCFullYear()}, all in all?`)).answer!.card!.value)).toBeGreaterThan(0)
+    expect(model.asked).toHaveLength(3)
+  })
+  test('a number with conditions of its own decides which lines there are, and the question does not call it so: the model is told once, and the card says it', async () => {
+    await w.write('number/large-bills', { title: 'Large bills', object: 'invoice', formula: 'sum(amount)', where: 'amount > 12', unit: 'EUR', day: 'sent_on' })
+    await w.approve('number/large-bills')
+    const held = withMap({ query: 'SELECT region FROM customer JOIN invoice ON invoice.customer_no = customer.customer_no GROUP BY region HAVING large_bills > max(invoice.amount)', row: 'how_many', unit: 'regions' })
+    const regions = Map.groupBy(INVOICES, ({ customer }) => regionOf(customer))
+    const byHand = [...regions.values()].filter((all) => all.reduce((sum, { cents }) => sum + (cents > 1_200 ? cents : 0), 0) > Math.max(...all.map(({ cents }) => cents))).length
+    const decides = 'What is found here is decided by "Large bills", which counts only the rows with amount > 12.'
+    model.reset(first([held], [held]))
+    const { card } = (await ask('In how many regions do people buy more than what their dearest invoice says?')).answer!
+    expect(card).toMatchObject({ value: String(byHand) })
+    expect(card!.says).toEqual([expect.stringContaining(decides)])
+    expect(byHand).toBeGreaterThan(0)
+    expect(told()).toContain(decides)
+    expect(told()).toContain('The question does not call it so. When it means just these rows, count again as it is.')
+    // who asks for it by its name is understood at once
+    model.reset(first([held]))
+    expect((await ask('In how many regions are the large bills together more than the dearest invoice?')).answer!.card).toMatchObject({ value: String(byHand) })
+    expect(model.asked).toHaveLength(1)
+    // over, so that the tests behind this one have the map that they know
+    await w.change('number/large-bills', { valid: { from: '2026-01-01', until: new Date(w.x.w.clock.now).toISOString().slice(0, 10) } })
+  })
   test('a single day for a number that counts over many days: the model is told once', async () => {
     await w.write('number/lately', { title: 'Sent lately', description: 'Bills of the 90 days that end with the day on which we count.', object: 'invoice', formula: 'count()', day: 'sent_on' })
     await w.approve('number/lately')
