@@ -235,7 +235,7 @@ export const keeper = agent('keeper', {
 /** Each class of information, of a document and of every case of a workflow. */
 const papersOf = INFORMATION_CLASSES.map((one) => document(`paper-${one}`, { title: `A paper that is ${one}`, class: one, body: 'Parts are on the shelf.' }))
 const casesOf = INFORMATION_CLASSES.map((one) =>
-  workflow(`look-${one}`, { timeZone: 'UTC', case: { key: ({ input }) => input.partId, class: one }, triggers: [{ id: 'by-hand', kind: 'manual' }], input: PART_ID, deadline: '1d' }, (w) => {
+  workflow(`look-${one}`, { timeZone: 'UTC', case: { key: ({ input }) => input.partId, class: one, again: { open: 'nothing', over: 'nothing' } }, triggers: [{ id: 'by-hand', kind: 'manual' }], input: PART_ID, deadline: '1d' }, (w) => {
     w.read('find', findParts, { partId: w.input.partId })
   }))
 
@@ -245,7 +245,7 @@ export const store = workflow(
   'store',
   {
     timeZone: 'UTC',
-    case: { key: ({ input }) => input.partId },
+    case: { key: ({ input }) => input.partId, again: { open: 'tell', over: 'tell' } },
     triggers: [
       { id: 'by-event', kind: 'event', proof: 'signature' },
       { id: 'at-night', kind: 'schedule', cron: '0 3 * * *', whenMissed: 'never', input: { partId: 'all' }, tryAgain: { times: 1, errors: ['any'], longer: false } },
