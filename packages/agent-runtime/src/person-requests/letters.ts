@@ -70,11 +70,27 @@ export const isOurs = ({ isOurs: ours, isFromCustomer, isIncoming, isAutomatic, 
 const isSent = (fields: Fields): boolean => Object.hasOwn(fields, 'sender') || textOf(fields.from) !== null || fields.isFromCustomer === true || fields.isIncoming === true || fields.isOurs === false
 export const isLetter = (fields: Fields): boolean => wordsOf(fields) !== null && !isOurs(fields) && isSent(fields)
 
+/** What stands beside a letter in the same list: who has written there, and what we have sent. Read once for the whole list and only when somebody asks: a list can have thousands. */
+type Among = () => { senders: ReadonlySet<string | null>; ours: ReadonlyArray<{ at: Date | null; to: string }> }
+const NOTHING: Among = () => ({ senders: new Set(), ours: [] })
+function amongOf(list: readonly Json[]): Among {
+  let read: ReturnType<Among> | null = null
+  return () => {
+    if (read !== null) return read
+    const all = list.filter(isFields).map((one) => asWritten(one, 1))
+    return read = {
+      senders: new Set(all.filter(isLetter).map(senderOf)),
+      ours: all.filter((one) => isOurs(one) && one.isAutomatic !== true && wordsOf(one) !== null).map((one) => ({ at: timeIn(one), to: JSON.stringify([one.to, one.cc]).toLowerCase() })),
+    }
+  }
+}
+
 /** Every group of fields with the same one of `raw`, in which nothing is hidden, with those around it, and with the whole list in which it stands. */
-function* groupsIn(shown: Json, raw: Json | undefined, depth = DEEPEST, around: readonly Fields[] = [], among: readonly Json[] = []): Generator<{ shown: Fields; raw: Fields; around: readonly Fields[]; among: readonly Json[] }> {
+function* groupsIn(shown: Json, raw: Json | undefined, depth = DEEPEST, around: readonly Fields[] = [], among: Among = NOTHING): Generator<{ shown: Fields; raw: Fields; around: readonly Fields[]; among: Among }> {
   if (shown === null || typeof shown !== 'object' || depth === 0) return
   if (Array.isArray(shown)) {
-    for (const [index, one] of shown.entries()) yield* groupsIn(one, Array.isArray(raw) ? raw[index] : undefined, depth - 1, around, shown)
+    const all = amongOf(shown)
+    for (const [index, one] of shown.entries()) yield* groupsIn(one, Array.isArray(raw) ? raw[index] : undefined, depth - 1, around, all)
     return
   }
   const inside = isFields(raw) ? raw : {}
@@ -90,12 +106,11 @@ function theirOwn(shown: Fields, raw: Fields): { shown: Fields; raw: Fields } {
 
 const senderOf = ({ from, person }: Fields): string | null => (addressIn(from) ?? textOf(person) ?? textOf(from))?.toLowerCase() ?? null
 /** Whether we have answered since. In a list of letters of many people only a letter to this one counts. */
-function isAnsweredIn(among: readonly Json[], fields: Fields): boolean {
+function isAnsweredIn(among: Among, fields: Fields): boolean {
   const at = timeIn(fields)
   if (at === null) return false
-  const all = among.filter(isFields).map((one) => asWritten(one, 1))
-  const [sender, senders] = [senderOf(fields), new Set(all.flatMap((one) => (isLetter(one) ? [senderOf(one)] : [])))]
-  return all.some((one) => isOurs(one) && one.isAutomatic !== true && wordsOf(one) !== null && (timeIn(one) ?? at) > at && (senders.size === 1 || (sender !== null && JSON.stringify([one.to, one.cc]).toLowerCase().includes(sender))))
+  const [sender, { senders, ours }] = [senderOf(fields), among()]
+  return ours.some((one) => (one.at ?? at) > at && (senders.size === 1 || (sender !== null && one.to.includes(sender))))
 }
 
 function* upTo<One extends Pick<Letter, 'text'>>(letters: Iterable<One>): Generator<One> {
