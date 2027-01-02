@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { type AskedWorld, askedWorld, callerKey, serve, tokenOf } from './asked-world.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
-import { until } from './test-runs.ts'
+import { didOutside, until } from './test-runs.ts'
 
 setDefaultTimeout(60_000)
 
@@ -95,6 +95,18 @@ describe('a task', () => {
     expect((await rpc('waits', 'CancelTask', { id: task.id })).result.status.state).toBe('TASK_STATE_CANCELED')
     expect((await call(w.program, lead, 'GET', `/api/v1/areas/finance/runs/${task.id}`)).body.state).toBe('canceled')
     expect((await rpc('waits', 'CancelTask', { id: task.id })).error).toMatchObject({ code: -32002 })
+    expect((await rpc('waits', 'GetTask', { id: task.id })).result.status.message).toBeUndefined()
+  })
+
+  test('that had done something before it was broken off says that this stays there, and not what it was', async () => {
+    const { result: { task } } = await send('waits', message({ order: 'A-7' }), { returnImmediately: true })
+    await didOutside(w.t.owner, task.id)
+    const left = { message: { role: 'ROLE_AGENT', taskId: task.id, parts: [{ text: 'Something that it had done by then in the systems here stays as it is. The people who look after it here can see it.' }] } }
+    expect((await rpc('waits', 'GetTask', { id: task.id })).result.status.message?.parts).not.toEqual(left.message.parts)
+    const over = (await rpc('waits', 'CancelTask', { id: task.id })).result
+    expect(over.status).toMatchObject({ state: 'TASK_STATE_CANCELED', ...left })
+    expect((await rpc('waits', 'GetTask', { id: task.id })).result.status).toEqual(over.status)
+    expect((await rpc('waits', 'ListTasks', {})).result.tasks.find(({ id }: { id: string }) => id === task.id).status).toEqual(over.status)
   })
 })
 

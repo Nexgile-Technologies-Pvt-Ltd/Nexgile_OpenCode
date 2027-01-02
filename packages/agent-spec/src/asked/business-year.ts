@@ -45,12 +45,12 @@ export function whyNoYear(words: string, today: string, said: readonly SaidYear[
 
 const IN_OTHER_WORDS = new RegExp([
   '(?<![\\p{L}\\d])(?:', [
-    'fy[ -]?\\d{2,4}', 'gj[ -]?\\d{2,4}', '(?:business|fiscal|financial|accounting)[ -]years?', "(?:business|fiscal) (?:year'?s )?quarters?", 'gesch(?:ä|ae)fts(?:halb)?jahr(?:e[sn]?|s)?', '(?:wirtschafts|fiskal|bilanz)jahr(?:e[sn]?|s)?', 'gesch(?:ä|ae)ftsquartal(?:e[sn]?|s)?',
-    'ann(?:é|e)es? (?:fiscale|comptable|budg(?:é|e)taire)s?', 'exercices? (?:comptable|fiscal|social|en cours|clos|\\d{4})', 'a(?:ñ|n)os? (?:fiscal|contable|econ(?:ó|o)mico)(?:es|s)?', 'ejercicios? (?:fiscal|contable|econ(?:ó|o)mico|social|\\d{4})(?:es|s)?',
-    'ann[oi] (?:fiscal[ei]|contabil[ei])', 'esercizi[oi]? (?:fiscal[ei]|contabil[ei]|social[ei]|\\d{4})', 'anos? (?:fiscal|fiscais|cont(?:á|a)bil)', 'exerc(?:í|i)cios? (?:fiscal|fiscais|social|cont(?:á|a)bil|\\d{4})', 'boekja(?:ar|ren)', 'fiscale? ja(?:ar|ren)',
+    'fy(?:[ -]?\\d{2,4})?', 'gj[ -]?\\d{2,4}', '(?:business|fiscal|financial|accounting|tax)[ -]years?', "(?:business|fiscal) (?:year'?s )?quarters?", 'gesch(?:ä|ae)fts(?:halb)?jahr(?:e[sn]?|s)?', '(?:wirtschafts|fiskal|bilanz)jahr(?:e[sn]?|s)?', 'gesch(?:ä|ae)ftsquartal(?:e[sn]?|s)?',
+    'ann(?:é|e)es? (?:fiscale|comptable|budg(?:é|e)taire)s?', 'exercices? (?:comptable|fiscal|social|en cours|clos|précédent|\\d{4})', '(?:dernier|cet|prochain) exercice', 'a(?:ñ|n)os? (?:fiscal|contable|econ(?:ó|o)mico)(?:es|s)?', 'ejercicios? (?:fiscal|contable|econ(?:ó|o)mico|social|en curso|actual|anterior|pasado|\\d{4})(?:es|s)?', '(?:este|último|próximo) ejercicio',
+    'ann[oi] (?:fiscal[ei]|contabil[ei])', 'esercizi[oi]? (?:fiscal[ei]|contabil[ei]|social[ei]|in corso|corrente|precedente|\\d{4})', "(?:quest['’]|scorso |ultimo |prossimo )esercizio", 'anos? (?:fiscal|fiscais|cont(?:á|a)bil)', 'exerc(?:í|i)cios? (?:fiscal|fiscais|social|cont(?:á|a)bil|atual|corrente|anterior|passado|\\d{4})', '(?:[dn]?este|último|próximo) exerc(?:í|i)cio', 'boekja(?:ar|ren)', 'fiscale? ja(?:ar|ren)',
     'rok(?:u|iem)? (?:obrotow|fiskaln|finansow)\\p{L}+', '(?:ü|u)zleti (?:é|e)v\\p{L}*', 'p(?:é|e)nz(?:ü|u)gyi (?:é|e)v\\p{L}*', '(?:hospod(?:á|a)(?:ř|r)sk|fisk(?:á|a)ln)\\p{L}+ ro[kc]\\p{L}*', 'regnskabs(?:å|a)r\\p{L}*', 'r(?:ä|a)kenskaps(?:å|a)r\\p{L}*',
     '(?:финансов|хозяйственн)\\p{L}+ год\\p{L}*',
-  ].join('|'), ')(?!\\p{L})|(?:会計|事業|営業)?年度|회계 ?연도|사업 ?연도|财年|財年|(?:财政|財政|会计|會計|财务|財務|营业|營業)年度',
+  ].join('|'), ')(?!\\p{L})|(?:会計|事業|営業)?年度|회계 ?연도|사업 ?연도|회기|[今来當当]期(?!待)|通期|(?<!\\d)\\d{1,2}月期(?!間)|(?:前|[上下])期(?=[のにはと])|财年|財年|(?:财政|財政|会计|會計|财务|財務|营业|營業)年度|वित्त(?:ीय)? ?(?:वर्ष|साल|तिमाही)|कारोबारी (?:साल|वर्ष)|(?:سنة|السنة|للسنة|سنوات|عام|العام|للعام|ربع|الربع) (?:ال)?مالي(?:ة)?(?!\\p{L})',
 ].join(''), 'iu')
 /** Whether somebody asks for the year of a company, in the languages of the product and some more. It only brings a hint for the model, and decides nothing. */
 export const speaksOfYear = (text: string): boolean => IN_OTHER_WORDS.test(text.normalize('NFC'))

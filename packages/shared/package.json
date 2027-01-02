@@ -401,6 +401,7 @@
     "./utils/currency": "./src/utils/currency.ts",
     "./utils/icon-constants": "./src/utils/icon-constants.ts",
     "./utils/url-safety": "./src/utils/url-safety.ts",
+    "./utils/open-place": "./src/utils/open-place.ts",
     "./utils/open-real": "./src/utils/open-real.ts",
     "./utils/folder-name": "./src/utils/folder-name.ts",
     "./utils/guarded-fs": "./src/utils/guarded-fs.ts",

@@ -1,4 +1,4 @@
--- 0312_translations: a text in the language of the person who has to say yes (#2215). An agent answers a customer in Polish, and whoever approves it reads
+-- 0315_translations: a text in the language of the person who has to say yes (#2215). An agent answers a customer in Polish, and whoever approves it reads
 -- German. A model of the area translates it for them. The translation itself stands in the record of the run, with its personal data. Here stands only what
 -- all of them have cost on a day, so that several programs together keep to the amount of the settings.
 

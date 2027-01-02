@@ -36,8 +36,7 @@ export function createUsage({ settings, areaSettings, store, clock, log }: Usage
   const after = new AfterParts({ clock, log, signal: stopped.signal })
   let loop = Promise.resolve()
 
-  const look = async (area: string): Promise<void> => {
-    await usage.ready(area)
+  const count = async (area: string): Promise<void> => {
     if (isOn(area)) {
       let pieces = 0
       while (!stopped.signal.aborted && (await usage.countOld(area))) {
@@ -48,6 +47,20 @@ export function createUsage({ settings, areaSettings, store, clock, log }: Usage
     const { gone, deletedDays } = await usage.clean(area)
     if (gone + deletedDays > 0) log.info('usage_cleaned', { area, gone, deletedDays })
   }
+  /** What goes wrong in one area does not stop the others. Answers with those in which it went well. */
+  const inEach = async (areas: readonly string[], does: (area: string) => Promise<void>): Promise<string[]> => {
+    const done: string[] = []
+    for (const area of areas) {
+      if (stopped.signal.aborted) break
+      try {
+        await does(area)
+        done.push(area)
+      } catch (err) {
+        if (!stopped.signal.aborted) log.warn('usage_not_looked_at', { area, ...errorWords(err) })
+      }
+    }
+    return done
+  }
   const run = async (): Promise<void> => {
     while (!stopped.signal.aborted) {
       let wait = lookEveryMs
@@ -57,23 +70,18 @@ export function createUsage({ settings, areaSettings, store, clock, log }: Usage
         if (!stopped.signal.aborted) log.warn('usage_not_looked_at', errorWords(err))
         return []
       })
-      for (const { id: area } of areas) {
-        if (stopped.signal.aborted) break
-        // what goes wrong in one area does not stop the others
-        try {
-          await look(area)
-        } catch (err) {
-          if (stopped.signal.aborted) break
-          wait = AGAIN_MS
-          log.warn('usage_not_looked_at', { area, ...errorWords(err) })
-        }
-      }
+      // An area has no reports before it has begun to count. That takes a moment in each, and what the record of a large one still has can take hours: so first they all begin
+      const begun = await inEach(areas.map(({ id }) => id), (area) => usage.ready(area))
+      if ((await inEach(begun, count)).length < areas.length) wait = AGAIN_MS
       await pause(clock, wait, stopped.signal).catch(() => {})
     }
   }
   const forget = areaSettings.onChange(({ areaId, names }) => {
     // the part went on: nobody waits for the next round, and until the area is counted there is no report
-    if (names.includes('parts.usage') && isOn(areaId)) after.do(`usage ${areaId}`, () => look(areaId))
+    if (names.includes('parts.usage') && isOn(areaId)) after.do(`usage ${areaId}`, async () => {
+      await usage.ready(areaId)
+      await count(areaId)
+    })
     if (names.includes('usage')) void usage.ready(areaId).catch((err: unknown) => log.error('usage_rules_failed', { area: areaId, ...errorWords(err) }))
   })
   return {

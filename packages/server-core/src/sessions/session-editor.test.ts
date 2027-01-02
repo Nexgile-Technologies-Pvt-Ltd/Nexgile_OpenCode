@@ -37,7 +37,8 @@ describe('the editor of a chat', () => {
     expect(managed.editor).toBeUndefined()
   })
 
-  it('shows the commands of its own time: their terminals end with the turn, and with the editor', async () => {
+  // On Windows an editor shows no command in a terminal of its own (`EditorTerminals`)
+  it.skipIf(process.platform === 'win32')('shows the commands of its own time: their terminals end with the turn, and with the editor', async () => {
     const { managed, manager, callbacks } = make()
     const shown: ShownCommand[] = []
     const editor = { show: (one: ShownCommand) => { shown.push(one) } }

@@ -3,9 +3,10 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { MOST_AGAIN, type Run, runPart } from '../ci/unit-part'
+import { MOST_AGAIN, type Run, runPart as runPartOn } from '../ci/unit-part'
 
 describe('runPart', () => {
+  const runPart: typeof runPartOn = (which, run) => runPartOn(which, run, 'linux')
   const END = 'Ran 9 tests across 4 files. [1.00s]'
   /** What Bun says to each command: `answers` by its words, and 0 for every other one. */
   const bun = (answers: Record<string, { code: number; output: string }>) => {
@@ -45,6 +46,15 @@ describe('runPart', () => {
     expect(await runPart({ part: 2, parts: 6 }, bun({ [PARALLEL]: { code: 1, output: 'error: No tests found!' } }).run)).toEqual({ code: 1, red: [], passedAlone: [] })
   })
 
+  test('a slow machine gives a test more time, also the one that runs again alone; the isolated files have their own', async () => {
+    for (const platform of ['win32', 'darwin'] as const) {
+      const first = 'test --timeout 20000 --parallel --shard=1/6'
+      const { asked, run } = bun({ [first]: redIn('a/slow.test.ts') })
+      expect(await runPartOn({ part: 1, parts: 6 }, run, platform)).toEqual({ code: 0, red: [], passedAlone: ['a/slow.test.ts'] })
+      expect(asked).toEqual([first, 'test --timeout 20000 ./a/slow.test.ts', 'scripts/run-isolated-tests.ts'])
+    }
+  })
+
   test('a red isolated file makes the first part red, also when all others pass', async () => {
     const isolated = { code: 1, output: 'x.isolated.ts:\n(fail) x > y [1ms]' }
     expect(await runPart({ part: 1, parts: 6 }, bun({ 'scripts/run-isolated-tests.ts': isolated }).run)).toEqual({ code: 1, red: ['x.isolated.ts'], passedAlone: [] })
@@ -77,11 +87,11 @@ test('f8', () => { process.exit(3) })
     const run: Run = async (args) => {
       const child = Bun.spawnSync([process.execPath, ...args], { cwd: folder, env: { ...env, GITHUB_ACTIONS }, stdout: 'pipe', stderr: 'pipe', stdin: 'ignore' })
       const output = child.stderr.toString() + child.stdout.toString()
-      if (args[1] === '--parallel') passed.push(...Array.from(output.matchAll(/^\(pass\) (f\d)/gm), found => found[1]!))
+      if (args.includes('--parallel')) passed.push(...Array.from(output.matchAll(/^\(pass\) (f\d)/gm), found => found[1]!))
       return { code: args[0] === 'test' ? child.exitCode : 0, output }
     }
     for (const part of [1, 2, 3]) {
-      const ended = await runPart({ part, parts: 3 }, run)
+      const ended = await runPartOn({ part, parts: 3 }, run)
       expect({ part, isRed: ended.code !== 0, passedAlone: ended.passedAlone }).toEqual({ part, isRed: ended.red.length > 0, passedAlone: [] })
       red.push(ended.red)
     }

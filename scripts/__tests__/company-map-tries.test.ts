@@ -11,7 +11,7 @@ const TRIED: TriesPage = {
   model: 'docs/security/company-map.md',
   doors: ['Files that are brought in', 'Keys of two systems', 'Matching of customers', 'The closed process', 'Questions without a workspace', 'The list of sources', 'The map and its entries', 'Systems that are no database', 'One question over several sources', 'Other AI tools', 'Watched numbers and goals', 'Kept answers, and answers that are sent', '"This is wrong"', 'Documents that name customers'],
   ofADoor: 10,
-  tries: 388,
+  tries: 391,
 }
 const problemsOf = (page: string) => problemsOfTries(TRIED, page, model)
 const [page, model] = [readPage(TRIED.page)!, readPage(TRIED.model)!]

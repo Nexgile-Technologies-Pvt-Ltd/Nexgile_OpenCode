@@ -61,14 +61,21 @@ test.describe('in German', () => {
     await expectAccessible(page)
     await page.emulateMedia({ colorScheme: 'light' })
 
-    // the button goes away with the translations, and brings them back without the model
-    await bench.tell('askedRuns', { area: 'babel', status: 500 })
+    // one button takes them away and brings them back, and the keyboard stays on it
     await translate(page, 'Übersetzungen ausblenden')
+    await expect(translations(page)).toHaveCount(0)
+    await expect(main(page).getByRole('button', { name: 'Übersetzungen zeigen' })).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(translations(page)).toHaveCount(4)
+    // and whoever opens the page again needs no model for them
+    await bench.tell('askedRuns', { area: 'babel', status: 500 })
+    await page.reload()
     await expect(translations(page)).toHaveCount(0)
     await translate(page, 'Übersetzen')
     await expect(translations(page)).toHaveCount(4)
     await bench.tell('askedRuns', { area: 'babel' })
 
+    await settled(page)
     await main(page).getByRole('button', { name: 'Send the answer to the customer', exact: true }).click()
     await expect(main(page)).toContainText('zugestimmt')
     const said = await (await page.request.get(`${bench.address}/api/v1/areas/babel/approvals/${id}`)).json()
@@ -130,7 +137,7 @@ test('without a model, and when the answer gets lost, the page says so, and the 
   const path = '**/approvals/*/translate'
   await page.route(path, (route) => route.abort())
   await translate(page)
-  await expect(main(page).getByRole('alert')).toContainText('No answer came. Press the button again.')
+  await expect(main(page).getByRole('alert')).toContainText('No answer came. Press the button again: that does no harm.')
   await page.unroute(path)
   await translate(page)
   await expect(translations(page)).toHaveCount(3)

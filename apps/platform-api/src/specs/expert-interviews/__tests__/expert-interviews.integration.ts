@@ -553,6 +553,17 @@ describe('an answer', () => {
     const reasons = async () => (await suggestions(s.doc)).map((x) => x.note)
     await forgetNameInReasons(w.t.db, P.ben.userId)
     expect(await reasons()).toEqual([suggested!.note])
+    // another name for a moment, in the longest reason that there may be: its end goes
+    const call = async (was: string, now: string) => {
+      await w.t.admin`update users set display_name = ${now} where id = ${P.anna.userId}`
+      return forgetNameInReasons(w.t.db, P.anna.userId, { was: [was], now })
+    }
+    const long = suggested!.note!.padEnd(2_000, 'x')
+    await w.t.admin`update spec_suggestions set note = ${long} where id = ${suggested!.id}`
+    expect(await call('Anna Arndt', 'Annabel $& Arndt')).toBeGreaterThanOrEqual(1)
+    expect(await reasons()).toEqual([`${long.replace('Anna Arndt', () => 'Annabel $& Arndt').slice(0, 1_999)}…`])
+    expect(await call('Annabel $& Arndt', 'Anna Arndt')).toBeGreaterThanOrEqual(1)
+    await w.t.admin`update spec_suggestions set note = ${suggested!.note} where id = ${suggested!.id}`
     // also where somebody else is called the same: it is known to be hers
     const [ben] = await w.t.admin<{ name: string }[]>`select display_name as name from users where id = ${P.ben.userId}`
     await w.t.admin`update users set display_name = 'Anna Arndt' where id = ${P.ben.userId}`

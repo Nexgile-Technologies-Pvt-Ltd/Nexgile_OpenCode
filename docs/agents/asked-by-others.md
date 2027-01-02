@@ -91,7 +91,7 @@ The same `messageId` is the same request: whoever gets no answer sends the messa
 
 - **An answer** to a question is a message with the `taskId` and the fields. **A yes** needs its own form, so that no "yes, but" in a text approves anything: `{ "approval": "<its number>", "answer": "yes" }`, or `"no"` with a `reason`.
 - **The result** has a text and the data of the workflow's `output`. The text is the sentence of the step that ended it, or the only text that came out. `metadata.result` is the word for the end, such as `refused`: a refusal is a result, and not a failure. Files that the run wrote come as addresses, which want the same sign-in. When the caller may not read the values of this case, the task says that in place of the result.
-- **`CancelTask`** ends the run between two of its steps. What was sent to a system is not called back.
+- **`CancelTask`** ends the run between two of its steps. What was sent to a system is not called back. When the task has done something in the systems here, its message says that this stays as it is, and that the people who look after it can see it. The same stands in a task that failed or ran out of time.
 - **`ListTasks`** has the tasks of this caller at this address, 100 on a page at most. What is too large for a list says so, and comes with `GetTask`.
 
 A message of a conversation is a task too. What has the same `contextId` is one conversation, and the agent knows what was said in it.

@@ -99,7 +99,8 @@ describe('a thread reads only its own folders and those it was given', () => {
     writeFileSync(join(lib, 'a b.md'), 'notes');
     const access = { own: [project], read: [], closed: [], always: [configDir], personal: [homedir(), beside] };
     setThreadFolderAccess(THREAD, access);
-    const run = (command: string) => runPreToolUseChecks(ctx(THREAD, 'Bash', { command }));
+    // A shell takes the \ of a Windows path for an escape, so a line writes it with /
+    const run = (command: string) => runPreToolUseChecks(ctx(THREAD, 'Bash', { command: command.replaceAll('\\', '/') }));
     for (const command of [`cat ${lib}/index.ts`, `cd ${lib} && ls -la && cat index.ts`, `git status; git -C ${lib} log -3`, `cat "${lib}/a b.md" | head -3`, 'grep -rn price ~/notes', `timeout 5 cat ${lib}/index.ts`, `bash -c 'head -5 ${lib}/index.ts'`]) {
       const refused = run(command);
       expect([command, refused.type]).toEqual([command, 'block']);

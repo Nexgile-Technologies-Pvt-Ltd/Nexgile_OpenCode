@@ -139,6 +139,7 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `operators_not_told` | warn | The operators could not be told of the restore yet | Nothing |
 | `runtime_is_a_copy` | warn | This Runtime was set apart from another one, and writes only to people who have signed in here | Nothing, if that is what it is for ([copies.md](copies.md)) |
 | `cost_beside_runs_not_counted` | warn | What a call to a model cost outside of a run is missing on the page **Cost** | Nothing. The line says how much it was ([usage.md](usage.md#beside-the-runs)) |
+| `cost_by_account_not_counted` | warn | So many `calls` of models are missing on the page that stands [beside the bill of the maker](usage.md#beside-the-bill-of-the-maker) | Nothing. The cost of the runs and the limits have them |
 
 ## Secrets, keys and certificates
 
@@ -194,6 +195,8 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `stops.round_failed`, `stops.area_failed`, `stops.pauses_failed` | warn | A round that carries out what was stopped, or that begins and ends [planned pauses](stops.md#a-pause-that-is-planned), did not work | Nothing. Nothing new begins in the meantime |
 | `stops.run_not_ended`, `stops.run_not_told` | warn | A run could not be ended, or could not be told of a stop | Nothing. It is tried again after two seconds ([stops.md](stops.md)) |
 | `stop_cases_go_on`, `stop_cases_by_hand` | info | Somebody has decided about [cases that wait at a stop](stops.md#cases-that-wait), or has done them by hand: `cases` says how many | Nothing |
+| `run_settled` | info | Somebody has said that [nothing is left to do](stops.md#nothing-is-left-to-do-here) in a run that ended in the middle | Nothing |
+| `run_not_settled` | warn | This could not be written down for a run: `error` is its kind | Say it again |
 | `stops.case_not_moved` | warn | Something went wrong while a case went on as a new run: `error` is its kind | Nothing. It is tried again after some seconds, later every ten minutes, and the page of the stop says when |
 | `run_question_failed` | warn | A question about runs was not answered because of a mistake | Ask again. Tell us if it stays |
 | `run_questions_wait` | warn | Questions about runs could not go on | Nothing |

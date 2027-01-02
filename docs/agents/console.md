@@ -399,6 +399,14 @@ An agent was wrong for a while, and several people look at the runs of that time
 - **The next run comes by itself** after a press, and the line above it says what was said of the one before, with the way back to it.
 - **No answer came after "Say what came of them"?** The page asks for these runs alone: they may stand on other pages of the list, or in none of it as soon as it was done.
 
+### What a run left behind
+
+The page of a run has the card **What stands in other systems** as soon as it has done something there or has ended in the middle ([what it says, and what to do](stops.md#a-run-that-ends-in-the-middle)). The code is in `src/runs/behind.ts`, `LeftBehind.tsx` and `Settle.tsx`; `BeforeEnd.tsx` is the same in the window **Stop**, and `EndedRuns.tsx` beside a stop.
+
+- **It is read for itself.** The page stands there before, and when this part cannot be read, the card says so and asks again. In the window **Stop** nobody waits for it: the button works from the first moment.
+- **Nothing is left to do here …** stands on the card for operators, and in the bar below ticked runs when the list asks for **Something left behind in other systems**. When no answer comes, the sentence stays, and the button sends the same once more.
+- **On paper** the card has everything, without its buttons.
+
 ### Taking an action back
 
 Below the sentence about an action that its package can [take back](gateway.md#taking-an-action-back) stands the link "Can this be taken back?", for operators and auditors. It opens `runs/<run>/actions/<receipt>` (`src/runs/pages/ActionPage.tsx`):
@@ -471,7 +479,7 @@ The name of each kind of change is a text of the Console, `agents.change.<key>`,
 
 ## Cost
 
-The page **Cost** (`areas/<area>/cost`), for the same people, says what the calls of models cost: in all, day by day, and by agent, workflow and model, the dearest first. The sums come from the record of the runs ([agents.md](agents.md)), so each of the lists adds up to the whole, and a price that changes counts from the call on that was made with it. Test runs count too. What models cost that no run has asked, such as judges, stands [beside the runs](usage.md#beside-the-runs).
+The page **Cost** (`areas/<area>/cost`), for the same people, says what the calls of models cost: in all, day by day, and by agent, workflow and model, the dearest first. The sums come from the record of the runs ([agents.md](agents.md)), so each of the lists adds up to the whole, and a price that changes counts from the call on that was made with it. Test runs count too. What models cost that no run has asked, such as judges, stands [beside the runs](usage.md#beside-the-runs). Whoever has the bill of the maker in the other hand finds the same by account under **Compare with the bill of the maker** ([usage.md](usage.md#beside-the-bill-of-the-maker)).
 
 - The days stand in the address: `?days=7`, `30`, `90` or `1` goes on with the calendar, `?from=2026-12-01&to=2026-12-24` stays. At most 92 days. They are days of the area, also for a person in another time zone.
 - A click on a column shows that day alone, with its agents, workflows and models. The table below the chart has the same days as links, for the keyboard and for a screen reader.
@@ -496,7 +504,8 @@ The page **Problems** (`areas/<area>/problems`), for the same people, is the one
 | Part | What is in it | What somebody does |
 | --- | --- | --- |
 | Runs that hang | Open runs that nobody works on, with a step that fails and is tried again, or with one that takes more than 10 minutes, and what the system said last | [engine.md](engine.md#for-the-operator) has it for each |
-| Runs that failed in the last 24 hours | Those that failed or became overdue in this time, the last one first, also when they began weeks ago, without those that were [tried again](tries.md) or [repeated](repeat.md) since, and those that will be tried again by themselves: 20 of them, the way to all, and the way to [many at once](#many-failed-runs-at-once) | Opens the run, where an operator can [try its step again](#trying-a-failed-step-again) |
+| Runs that failed in the last 24 hours | Those that failed or became overdue in this time, the last one first, also when they began weeks ago, without those that were [tried again](tries.md) or [repeated](repeat.md) since, those that will be tried again by themselves, and those in which [nothing is left to do](stops.md#nothing-is-left-to-do-here): 20 of them, the way to all, and the way to [many at once](#many-failed-runs-at-once) | Opens the run, where an operator can [try its step again](#trying-a-failed-step-again) |
+| Half done in other systems | In an area with the part `runs`: how many runs of the last 90 days ended in the middle and [have left something](stops.md#a-run-that-ends-in-the-middle) that nobody has seen to | Opens the list, and decides about each, or about many at once |
 | Results that nobody knows | How many | [Looks at the business system](#a-result-that-nobody-knows) |
 | Agents | Those that nobody answers for, without access or model, or near a limit | Opens the agent, which says it in full |
 | What the Runtime has noticed | A connection that fails, a key that is refused, an [access key](runtime.md#access-keys) or a [release key](releases.md#when-the-time-of-a-key-ends) that ends soon, a release that was taken back, and all else that the Runtime writes down for operators, in its own English words below a title | Repairs it, on the page that a link leads to when the person may open it, and an operator presses **I have seen it**. When it happens again, it is new again. What happened again while somebody read stays. Most entries go away by themselves as soon as the matter is over: [which do, and when](problems.md) |
@@ -532,6 +541,7 @@ Builders, operators, auditors and administrators have a link **Which rules ask p
 - **The button says what happens**, such as "Book the refund: EUR 800.00". It is red when the action cannot be undone. A decision cannot be taken back, and the page says so before.
 - **When** stands before the buttons where the page shows what goes out, such as a post: as soon as somebody says yes, tomorrow at nine, or another day and time in their time zone. Until then the request stands in the list **Goes out later** (`?later=yes`), and its page has **Do not send it** and, for whoever has said yes, **Another time** ([approvals.md](approvals.md#a-yes-for-later)).
 - **No** needs a reason, and can carry the values that the person wants instead. **Change the text** does both at once for a text that an agent wants to send: the person writes it as it should be, and the agent gets it. **Ask first** puts a question to who started the run. **Give it to the stand-in** is there before the deadline.
+- **In another language** stands beside the texts of an approval and of a question where the area has the part `translations`: **Translate** puts them into the language that the person chooses, and each translation stands below its text, paragraph beside paragraph. What is only in one of the two, such as a wrong amount, stands there in red. The decision is about the text itself ([approvals.md](approvals.md#in-another-language)).
 - **Several at once** only when the package has `approval.together`: at most 50, each in a list with its amount and the first six values that are not the same in all of them. The line says how many more there are and when a text is cut, and **All values** below it shows the whole request. A person ticks each of them. There is no "select all".
 - **After a decision the next one opens**, with a sentence about the last one. A page takes no decision in its first 0.7 seconds, so the second click of a double click never decides the next request. Whoever has written or chosen something on it is heard at once. The buttons stay off until the next page is there.
 - **The page asks every 5 seconds what holds.** When somebody else was faster, or the time is over, or the run does not need it any more, it says so and has no buttons. When people said yes and a rule or a limit refused the action all the same, it says that nothing was done, and why.
@@ -669,6 +679,8 @@ There is one more part, **Values of workflows**: what each workflow keeps from o
 ## Models
 
 The page **Models** (`areas/<area>/models`) is there when the area has the part [`models`](models.md#models-in-their-order). It shows [which model plays each role, and which ones step in](models.md#the-page-models). Administrators and operators test them. Beside the roles stand [the providers](models.md#providers-on-the-page): how the Runtime signs in at each one, and which of its models have passed a test. With the part `settings`, administrators change the order and the values, and change providers, each time with a reason. [**Add a provider**](models.md#add-a-provider) is a page of its own (`models/add`): the makers of models that are ready to choose, what each can and where its data goes, its models with their prices, and a test before anything is saved. **Its models** on the card of a provider leads to the same list for one that is there. More than six roles or eight providers have a search. **Choose a model** leads to [every model that the area can have](models.md#choose-a-model), with its price, its size and your own test results, to compare up to four of them, to try them in the chat of Studio, and to give one to a role.
+
+With the part `translations`, administrators and auditors see below the roles which model [puts a text into the language of its reader](approvals.md#in-another-language), and what its translations of a day may cost. With the part `settings`, administrators change both there.
 
 ## Quality
 

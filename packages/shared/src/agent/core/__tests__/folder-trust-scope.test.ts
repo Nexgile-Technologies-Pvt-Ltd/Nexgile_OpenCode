@@ -39,8 +39,8 @@ const originalTmp = process.env.TMPDIR;
 let base: string;
 /** A folder in the user's home that is not connected (reads there are confined). */
 let homeOutside: string;
-/** A folder outside home and temp (writes there are confined, reads are not). */
-const systemOutside = '/opt/nexgile-scope-test';
+/** A folder outside home and temp (writes there are confined, reads are not). On Windows with the drive of the temp folder, where the projects of these tests are. */
+const systemOutside = resolve(tmpdir(), '/opt/nexgile-scope-test').replaceAll('\\', '/');
 /** A path as an unquoted shell word names it: with `/`, since bash reads a Windows `\` as an escape. */
 const shellWord = (path: string) => path.replaceAll('\\', '/');
 

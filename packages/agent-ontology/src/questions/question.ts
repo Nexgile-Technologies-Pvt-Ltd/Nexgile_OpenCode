@@ -6,7 +6,7 @@
  * It has two parts, one in the other. The inner one takes the rows that the person may see and that the question asks for, and works out what each of
  * them has. The outer one makes the lines of the answer. So no text has two places, and every database groups by a column with a name.
  */
-import type { CheckedKey, CheckedQuestion, CheckedTable } from '@nexgile/agent-spec/asked'
+import { type CheckedKey, type CheckedQuestion, type CheckedTable, exprChangedFrom } from '@nexgile/agent-spec/asked'
 import type { Expr } from '@nexgile/agent-spec/expr'
 import { columnsIn } from '@nexgile/agent-spec/meanings'
 import { daysLeft } from './days-left.ts'
@@ -259,6 +259,9 @@ class Functions {
     return readFormula(expr, (kind, value, when) => this.add(kind, value, when))
   }
 
+  private sqlOf({ op }: Extract<Expr, { kind: 'math' }>, left: Outer, right: Outer): string {
+    return op === '/' ? `(${this.sql.divided(`(${left.sql})`, `(${right.sql})`)})` : `(${left.sql} ${op} ${right.sql})`
+  }
   /** The same in the words of the database, for an order and for HAVING. */
   written(expr: Expr): Outer {
     switch (expr.kind) {
@@ -269,7 +272,9 @@ class Functions {
       case 'minus': { const of = this.written(expr.of); return { ...of, sql: `(-(${of.sql}))` } }
       case 'math': {
         const [left, right] = [this.written(expr.left), this.written(expr.right)]
-        return { sql: expr.op === '/' ? `(${this.sql.divided(`(${left.sql})`, `(${right.sql})`)})` : `(${left.sql} ${expr.op} ${right.sql})`, mayBeEmpty: expr.op === '/' || left.mayBeEmpty || right.mayBeEmpty }
+        const before = exprChangedFrom(expr)
+        if (before !== null) return { sql: `(case when ${this.written(before).sql} > 0 then ${this.sqlOf(expr, left, right)} end)`, mayBeEmpty: true }
+        return { sql: this.sqlOf(expr, left, right), mayBeEmpty: expr.op === '/' || left.mayBeEmpty || right.mayBeEmpty }
       }
       case 'call': {
         const { kind, value, when } = functionOf(expr)

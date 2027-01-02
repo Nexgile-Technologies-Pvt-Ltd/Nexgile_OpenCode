@@ -344,6 +344,8 @@ if (file) await sql`insert into files (area_id, id, run_id, case_id, state, name
     file: ({ file }) => file === 'ready',
     // no run of these asks several sources: the test further down has those that do
     sources: () => false, sources_refused: () => false, sources_unmatched: () => false,
+    // and none has done anything outside: that is in `run-left.integration.ts`
+    left: () => false, half_done: () => false,
   }
   /** Whether one thing that is asked holds, without its `not`. */
   function holds(ask: store.RunAsk, run: Known): boolean {

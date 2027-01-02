@@ -58,8 +58,8 @@ export function TranslationsCard({ area, roles }: { area: AreaOfMe; roles: reado
                 <ModelAndMoney
                   area={area.id}
                   setting={SETTING}
-                  title="models.translations.dialog"
-                  moneyHint="models.translations.money.hint"
+                  titleKey="models.translations.dialog"
+                  moneyHintKey="models.translations.money.hint"
                   model={now.model}
                   money={now.money}
                   change={setting.change?.number ?? null}

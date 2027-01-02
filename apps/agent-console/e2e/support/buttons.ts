@@ -201,6 +201,18 @@ async function askingAboutRuns(bench: Bench, context: BrowserContext, { waitMs =
   return { page, box, questions: async (): Promise<Array<{ text: string; state: string }>> => (await get('run-questions')).questions, money: async (): Promise<string> => (await get('run-questions')).money }
 }
 
+/** An approval or a question whose texts a model can put into the language of whoever decides. The record says each time that somebody reads one for the first time. */
+async function toTranslate(bench: Bench, context: BrowserContext, deed: 'ask' | 'question') {
+  const area = 'dragoman'
+  const { id, run } = await bench.tell(deed, { area, title: deed === 'ask' ? 'Send the answer to the customer' : 'Has the box come back?' })
+  const { page, get } = await at(bench, context, area, `inbox/${id}`, ['approver', 'operator'])
+  await main(page).getByLabel('Read it in').selectOption('de')
+  await settled(page)
+  const button = (): Locator => main(page).getByRole('button', { name: 'Translate', exact: true })
+  const count = async (): Promise<number> => (await get(`runs/${run}/events?limit=200`)).events.filter(({ event }: { event: { type: string } }) => event.type === 'text.translated').length
+  return { page, button, shows: () => expect(main(page).locator('[data-translated]').first()).toBeVisible(), count }
+}
+
 /** The rules of the organisation, for an administrator of every area. */
 async function atRules(bench: Bench, context: BrowserContext) {
   await bench.tell('endRules')
@@ -2249,6 +2261,32 @@ export const BUTTONS: Record<string, PressedButton> = {
       const form = await inDialog(page, main(page).getByRole('button', { name: 'Try the step again' }), 'Why?', 'Try again now')
       const again = async (): Promise<number> => (await get(`runs/${runId}/events`)).events.filter(({ event }: { event: { type: string } }) => event.type === 'step.retried').length
       return { page, ...form, shows: says(page, / let .* try again\./), count: again }
+    },
+  },
+  'a run in which nothing is left to do': {
+    route: 'runs.settle',
+    hears: /^It is written down\.$/,
+    async open(bench, context) {
+      const area = 'burnisher'
+      const { runId } = await bench.tell('repair', { area, refuses: true })
+      const { page, get } = await at(bench, context, area, `runs/${runId}`, ['operator', 'auditor'])
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Nothing is left to do here …' }), 'What was done, or why does nothing have to be done?', 'Nothing is left to do')
+      const count = async (): Promise<number> => (await get(`runs/${runId}/events`)).events.filter(({ event }: { event: { type: string } }) => event.type === 'run.settled').length
+      return { page, ...form, shows: () => expect(main(page).locator('[data-left-behind]')).toContainText(/ said on .* that nothing is left to do here:/), count }
+    },
+  },
+  'chosen runs in which nothing is left to do': {
+    route: 'runs.settle',
+    hears: /^It is written down\.$/,
+    isToldBySecond: true,
+    async open(bench, context) {
+      const area = 'burnisher'
+      const { runId, invoiceId } = await bench.tell('repair', { area, refuses: true, others: [unique('GA')] })
+      const { page, get } = await at(bench, context, area, `runs?has=left&search=${invoiceId}`, ['operator', 'auditor'])
+      await main(page).getByRole('row').filter({ hasText: invoiceId }).getByRole('checkbox').check()
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Nothing is left to do in these …' }), 'What was done, or why does nothing have to be done?', 'Nothing is left to do')
+      const count = async (): Promise<number> => (await get(`runs/${runId}/events`)).events.filter(({ event }: { event: { type: string } }) => event.type === 'run.settled').length
+      return { page, ...form, shows: () => expect(main(page).getByRole('row').filter({ hasText: invoiceId })).toHaveCount(0), count }
     },
   },
   'a run that is repeated': {
@@ -4589,6 +4627,31 @@ export const BUTTONS: Record<string, PressedButton> = {
       const next = `${(Number(await money()) % 80) + 1}.00`
       await dialog(page).getByLabel('US dollars for a day').fill(next)
       return { page, ...form, shows: () => expect(box).toContainText(new RegExp(`of USD\\s${next.replace('.', '\\.')} used today`)), count: async () => ((await money()) === next || Number(await money()) === Number(next) ? 1 : 0) }
+    },
+  },
+  'the translation of an approval': {
+    route: 'approvals.translate',
+    isToldBySecond: true,
+    hears: /Below each text stands what it says in German/,
+    open: (bench, context) => toTranslate(bench, context, 'ask'),
+  },
+  'the translation of a question': {
+    route: 'questions.translate',
+    isToldBySecond: true,
+    hears: /Below each text stands what it says in German/,
+    open: (bench, context) => toTranslate(bench, context, 'question'),
+  },
+  'the model and the money of translations': {
+    route: 'settings.set',
+    hears: /^It is changed, and holds within five seconds\./,
+    async open(bench, context) {
+      const { page, get } = await at(bench, context, 'dragoman', 'models', ['administrator'])
+      const card = main(page).getByRole('region', { name: 'Reading in your own language' })
+      const money = async (): Promise<string> => (await get('settings')).settings.find(({ name }: { name: string }) => name === 'translations').value.money
+      const form = await inDialog(page, card.getByRole('button', { name: 'Model and money' }), 'Reason, for the record', 'Save')
+      const next = `${(Number(await money()) % 80) + 1}.00`
+      await dialog(page).getByLabel('US dollars for a day').fill(next)
+      return { page, ...form, shows: () => expect(card).toContainText(new RegExp(`USD\\s${next.replace('.', '\\.')}`)), count: async () => (Number(await money()) === Number(next) ? 1 : 0) }
     },
   },
   'a tag on a run': {

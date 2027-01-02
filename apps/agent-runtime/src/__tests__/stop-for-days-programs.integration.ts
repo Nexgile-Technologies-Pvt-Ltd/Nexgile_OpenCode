@@ -233,7 +233,7 @@ test('between two runs a case is in the list of its stop, its program hears noth
   expect((await state(erp, two.id)).state).toBe('canceled')
   await until('both calls', () => heard('C-2', two.id).length > 0 && heard('agents', two.id).length > 0)
   for (const path of ['C-2', 'agents']) expect(heard(path, two.id)).toEqual([['run.failed', two.id, undefined]])
-  expect((await line2).filter(({ name }) => name.startsWith('run.') && name !== 'run.stopped' && name !== 'run.started').map(({ name, data }) => [name, data.result, data.code])).toEqual([['run.failed', 'canceled', 'canceled']])
+  expect((await line2).filter(({ name }) => name.startsWith('run.') && name !== 'run.stopped' && name !== 'run.started').map(({ name, data }) => [name, data.result, data.code])).toEqual([['run.failed', 'canceled', 'canceled'], ['run.settled', undefined, undefined]])
   expect((await as(olga, 'GET', `/stops/${id}/cases`)).counts.waiting).toBe(0)
   expect(await finance.run(two.id).result({ limitMs: 20_000 }).catch(({ said }: LibraryError) => [said.name, said.state])).toEqual(['RunFailed', 'canceled'])
 })

@@ -9,8 +9,8 @@ export function AskSettings({ area, known }: { area: string; known: Shown<Answer
     <ModelAndMoney
       area={area}
       setting="runQuestions"
-      title="runs.ask.change.title"
-      moneyHint="runs.ask.change.money.hint"
+      titleKey="runs.ask.change.title"
+      moneyHintKey="runs.ask.change.money.hint"
       model={model}
       money={money}
       change={change}

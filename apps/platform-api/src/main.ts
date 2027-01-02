@@ -281,6 +281,7 @@ import { registerAutomationResolvers } from './automations/authz.ts'
 import { registerFeedbackDeletionStep, registerFeedbackExportParts, registerFeedbackJobs } from './feedback/privacy.ts'
 import { startAutomationAccessPauses } from './automations/access.ts'
 import { registerHandoverJobs, startHandover } from './handover/index.ts'
+import { registerHandoverRenameStep } from './handover/renamed.ts'
 import { registerAutomationDeletionStep, registerAutomationExportParts } from './automations/privacy.ts'
 import { registerRunChangesExportPart } from './handoff/privacy.ts'
 import { registerCoworkThreadJobs } from './cowork/threads/dispatcher.ts'
@@ -480,6 +481,7 @@ import { registerQuestionSetsDeletionStep } from './specs/question-sets/privacy.
 import { registerSubprocessorListJobs } from './legal/subprocessor-list.ts'
 import { speaksFor } from './languages/index.ts'
 import { registerAccountEmailJob } from './privacy/account-email.ts'
+import { registerRenamedJob } from './privacy/renamed.ts'
 import { registerUsageJobs } from './modules/usage/jobs.ts'
 import { registerApiTokenHooks } from './modules/api-tokens/hooks.ts'
 import { registerDirectoryHooks } from './modules/directory/service.ts'
@@ -1615,6 +1617,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerCommentsDeletionStep()
     registerQuestionSetsDeletionStep()
     registerPageAlertsDeletionStep()
+    // END-5: and the name that somebody has from today, in the same places
+    registerHandoverRenameStep()
+    registerRenamedJob(registry, () => deps.db)
     // SAG-03: library changes reach running cloud workspaces (skills:syncLibrary); rejected versions go after 30 days
     registerSkillsLibraryJobs(registry, () => ({ runnerCalls: deps.runnerCalls, objects: deps.objects }))
     // STU-2: a project of Studio is gone 30 days after somebody deleted it

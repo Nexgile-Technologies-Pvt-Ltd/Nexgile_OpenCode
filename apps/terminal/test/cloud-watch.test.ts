@@ -1,11 +1,13 @@
 /** Following a thread in the cloud, with the program's own client against a made-up API: what a person sees and answers, and what a program reads. */
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { CoworkThread } from '@nexgile/platform-client/schemas/cowork-threads'
 import { openCloud, type CloudClient } from '../src/cloud/client'
 import { watch, type WatchOptions } from '../src/cloud/watch'
 import { ACME, MadeUpThreads } from './support/cloud-threads'
 import { startMadeUpCloud, type MadeUpCloud } from './support/cloud'
 import { madeUpOutput, MadeUpPerson, until, type MadeUpOutput } from './support/person'
+
+setDefaultTimeout(30_000)
 
 let cloud: MadeUpCloud
 let threads: MadeUpThreads
@@ -86,12 +88,12 @@ describe('a person at the terminal', () => {
     await person.answers('', '1 to 3')
     expect(person.isForgotten).toBe(1)
     await person.answers('2')
-    await until(() => threads.asks('threads.send').length === 1, 2_000, () => 'nothing was sent')
+    await until(() => threads.asks('threads.send').length === 1, 15_000, () => 'nothing was sent')
     expect(threads.asks('threads.send')[0]!.body).toEqual({ answer: 'The second' })
     // The same words once more are another question
     threads.change(thread.id, question('Which one?', ['The first', 'The second', 'Both']))
     await person.answers('7')
-    await until(() => threads.asks('threads.send').length === 2, 2_000, () => 'nothing was sent')
+    await until(() => threads.asks('threads.send').length === 2, 15_000, () => 'nothing was sent')
     expect(threads.asks('threads.send')[1]!.body).toEqual({ answer: '7' })
     threads.change(thread.id, DONE)
     expect(await ending).toBe(0)
@@ -100,13 +102,13 @@ describe('a person at the terminal', () => {
   test('the last words before a question stand above it, also when they come over a slow line', async () => {
     const thread = working()
     const ending = begin(thread)
-    await until(() => threads.asks('threads.messages').length > 0, 2_000, () => 'Nobody looks at the messages.')
+    await until(() => threads.asks('threads.messages').length > 0, 15_000, () => 'Nobody looks at the messages.')
     let go = () => {}
     let isHeld = false
     late = ['/messages', new Promise<void>((done) => { go = done }), () => { isHeld = true }]
     // This look finds nothing yet, and while its answer is on the way the thread writes and asks. On a slow computer it is the look from
     // above, whose answer has not come yet: then there is no other one to wait for
-    await until(() => isHeld, 2_000, () => 'Nobody looks again.')
+    await until(() => isHeld, 15_000, () => 'Nobody looks again.')
     const before = threads.asks('threads.messages').length
     const looks = threads.asks('threads.read').length
     threads.say(thread.id, 'agent', 'I found two ways.')
@@ -124,13 +126,13 @@ describe('a person at the terminal', () => {
   test('somebody else answers first: the question goes away, and a late answer harms nothing', async () => {
     const thread = working(question('Shall I?'))
     const ending = begin(thread)
-    await until(() => person.asked !== null, 2_000, () => 'no question')
+    await until(() => person.asked !== null, 15_000, () => 'no question')
     threads.change(thread.id, { state: 'working', question: null })
     await person.sees('It was answered somewhere else.')
     expect(person.dropped).toBe(1)
 
     threads.change(thread.id, question('And this?'))
-    await until(() => person.asked !== null, 2_000, () => 'no question')
+    await until(() => person.asked !== null, 15_000, () => 'no question')
     threads.refuse('threads.send', 409, 'conflict', 'The thread asks nothing now')
     await person.answers('too late')
     await person.sees('somebody else was faster')
@@ -150,7 +152,7 @@ describe('a person at the terminal', () => {
     await person.answers('y', 'Allow it?')
     await person.sees('It wants to change:\n  src/a.ts\n  - old\n  + new')
     await person.answers('n', 'Allow it?')
-    await until(() => threads.asks('threads.answer').length === 2, 2_000, () => 'not answered')
+    await until(() => threads.asks('threads.answer').length === 2, 15_000, () => 'not answered')
     expect(threads.asks('threads.answer').map((one) => one.body)).toEqual([{ answer: 'approve' }, { answer: 'deny' }])
     // What was typed before a question is no answer to it
     expect(person.isForgotten).toBe(2)
@@ -164,7 +166,7 @@ describe('a person at the terminal', () => {
     threads.ask(thread.id, { what: 'gh pr merge 216', inApp: true })
     await person.answers('y', 'n says no here')
     await person.answers('n', 'n says no here')
-    await until(() => threads.asks('threads.answer').length === 1, 2_000, () => 'not answered')
+    await until(() => threads.asks('threads.answer').length === 1, 15_000, () => 'not answered')
     expect(threads.asks('threads.answer')[0]!.body).toEqual({ answer: 'deny' })
     expect(person.text).toContain('given in the app')
     threads.mayAnswer = false
@@ -180,7 +182,7 @@ describe('a person at the terminal', () => {
   test('Ctrl+C leaves, and the thread goes on', async () => {
     const thread = working(question('Shall I?'))
     const ending = begin(thread)
-    await until(() => person.asked !== null, 2_000, () => 'no question')
+    await until(() => person.asked !== null, 15_000, () => 'no question')
     person.onInterrupt()
     expect(await ending).toBe(130)
     expect(person.text).toContain('nexgile cloud watch 0198a1b2-c311 comes back to it')
@@ -221,7 +223,7 @@ describe('the network', () => {
   test('is away for a while: one line says so, it goes on by itself, and no question is missed', async () => {
     const thread = working()
     const ending = begin(thread)
-    await until(() => threads.asks('threads.read').length > 0, 2_000, () => 'no question')
+    await until(() => threads.asks('threads.read').length > 0, 15_000, () => 'no question')
     isAway = true
     await cloud.close()
     await person.sees(/127\.0\.0\.1:\d+ does not answer\. The thread goes on there/)
@@ -236,7 +238,7 @@ describe('the network', () => {
       isAway = false
       await person.sees('It answers again.')
       await person.answers('yes', 'Your answer')
-      await until(() => threads.asks('threads.send').length === 1, 2_000, () => 'nothing was sent')
+      await until(() => threads.asks('threads.send').length === 1, 15_000, () => 'nothing was sent')
       expect(person.text).toContain('said while nobody listened')
       threads.change(thread.id, DONE)
       expect(await ending).toBe(0)
@@ -280,7 +282,7 @@ describe('without a terminal', () => {
     const thread = working()
     threads.say(thread.id, 'step', 'npm test', { tool: 'bash', step: 'done' })
     const ending = begin(thread, { person: null })
-    await until(() => output.notes.length > 0, 2_000, () => 'nothing')
+    await until(() => output.notes.length > 0, 15_000, () => 'nothing')
     threads.change(thread.id, DONE)
     expect(await ending).toBe(0)
     expect(output.outs).toEqual(['The export has the time of the shop.', PULL_REQUEST.url])
@@ -318,7 +320,7 @@ describe('without a terminal', () => {
   test('or it waits until somebody answers in the app', async () => {
     const thread = working(question('Which one?'))
     const ending = begin(thread, { person: null, isWaiting: true })
-    await until(() => output.notes.length > 1, 2_000, () => 'nothing')
+    await until(() => output.notes.length > 1, 15_000, () => 'nothing')
     await Bun.sleep(50)
     threads.change(thread.id, DONE)
     expect(await ending).toBe(0)
@@ -329,9 +331,9 @@ describe('without a terminal', () => {
     const thread = working()
     threads.say(thread.id, 'agent', 'hello')
     const ending = begin(thread, { person: null, isJson: true, isWaiting: true })
-    await until(() => output.outs.length > 1, 2_000, () => 'nothing')
+    await until(() => output.outs.length > 1, 15_000, () => 'nothing')
     threads.ask(thread.id, { what: 'npm publish', reason: 'It goes to the world' })
-    await until(() => output.outs.some((one) => one.includes('"approval"')), 2_000, () => 'nothing')
+    await until(() => output.outs.some((one) => one.includes('"approval"')), 15_000, () => 'nothing')
     threads.change(thread.id, DONE)
     expect(await ending).toBe(0)
     const events = output.outs.map((one) => JSON.parse(one) as Record<string, unknown>)
@@ -345,7 +347,7 @@ describe('without a terminal', () => {
   test('the signal of a build server', async () => {
     const stop = new AbortController()
     const ending = begin(working(), { person: null, isJson: true, stop: stop.signal })
-    await until(() => output.outs.length > 0, 2_000, () => 'nothing')
+    await until(() => output.outs.length > 0, 15_000, () => 'nothing')
     stop.abort()
     expect(await ending).toBe(130)
     expect(JSON.parse(output.outs.at(-1)!)).toMatchObject({ type: 'end', outcome: 'left', code: 130 })

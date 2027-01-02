@@ -2,7 +2,10 @@
  * When the runner's memory gets short, chats that nobody works in end their agent's process, the longest idle first,
  * and one that works never does (idle-agents.ts): the kernel used to end the agent that was working instead.
  */
-import { describe, expect, it } from 'bun:test'
+import { afterAll, describe, expect, it } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { SessionManager, createManagedSession } from './SessionManager.ts'
 import { AGENT_SETTLE_MS, AGENT_SETTLE_WHEN_SHORT_MS, agentIsIdle, bookTurn, BOOKED_MS, idleAgentsMb, makeRoomForAgent, type Places, ROOM_FOR_TURN_MB, ROOM_WHILE_WORKING_MB, TURN_MB, WAIT_FOR_ROOM_MS, watchIdleAgents, whenThereIsRoom } from './session-manager/idle-agents.ts'
 
@@ -326,5 +329,50 @@ describe('whenThereIsRoom', () => {
     Object.assign(ends.sm, { quitting: true })
     await Bun.sleep(20)
     expect([ends.began, sm.sessions.size]).toEqual([[], 4])
+  })
+})
+
+/** An idle agent gives its memory back in the moment in which its sources are built again: the building waits, and nothing holds the agent meanwhile. */
+describe('a change of sources while an idle agent ends', () => {
+  const ROOT = mkdtempSync(join(tmpdir(), 'idle-sources-'))
+  afterAll(() => rmSync(ROOT, { recursive: true, force: true }))
+
+  function chats(...ids: string[]) {
+    const sm = new SessionManager()
+    const told: string[] = [], written: string[] = [], events: unknown[] = []
+    Object.assign(sm, { persistSession: (m: { id: string }) => { written.push(m.id) }, sendEvent: (e: unknown) => { events.push(e) } })
+    for (const id of ids) {
+      const managed = createManagedSession({ id, name: id }, { ...WORKSPACE, rootPath: ROOT } as never, { messagesLoaded: true })
+      managed.enabledSourceSlugs = ['desk']
+      managed.agent = {
+        isProcessing: () => false,
+        dispose: () => {},
+        // the first thing that is asked of it when its servers are built; the agent is gone before they are
+        getSummarizeCallback: () => { if (id === 'resting') managed.agent = null },
+        setAllSources: () => {},
+        setSourceServers: async () => { if (id === 'broken') throw new Error('no'); told.push(id) },
+      } as never
+      sm.sessions.set(id, managed)
+    }
+    return { sm, told, written, events }
+  }
+
+  it('the chats behind it hear that a source is off, and it is no failure', async () => {
+    const { sm, told } = chats('first', 'resting', 'behind')
+    await sm.reloadSourcesForWorkspace(ROOT)
+    expect(told).toEqual(['first', 'behind'])
+  })
+
+  it('one that fails keeps none of the others from hearing it, and whoever asked is told', async () => {
+    const { sm, told } = chats('first', 'broken', 'behind')
+    await expect(sm.reloadSourcesForWorkspace(ROOT)).rejects.toThrow('no')
+    expect(told).toEqual(['first', 'behind'])
+  })
+
+  it('what somebody chose for it is kept and told', async () => {
+    const { sm, told, written, events } = chats('resting')
+    await sm.setSessionSources('resting', ['desk', 'wiki'])
+    expect([told, written, sm.sessions.get('resting')!.enabledSourceSlugs]).toEqual([[], ['resting'], ['desk', 'wiki']])
+    expect(events).toEqual([{ type: 'sources_changed', sessionId: 'resting', enabledSourceSlugs: ['desk', 'wiki'] }])
   })
 })

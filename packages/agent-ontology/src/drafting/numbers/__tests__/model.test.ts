@@ -7,7 +7,7 @@ import { type MapForNumbers, Reach } from '@nexgile/agent-spec/meanings'
 import { LinkSchema, MapThingSchema, ObjectSchema } from '@nexgile/agent-spec/schema'
 import type { z } from 'zod'
 import { thingOfRows } from '../../../from-queries/index.ts'
-import { canHaveAnotherName, checkQuestion, evidenceOf, groupNumbers, isSame, measureIn, measuresOf, type ModelNumber, numbersQuestions, type NumbersGiven, numberToFind, openRows, placeOfModel, readCheck, readNumbers, sayRows, shareOfAll, shownSaid, type StateAsked, stateAmong, stateByWays, thingToFind, withAllRows, withLimit, withThings, withoutRows, waysQuestion } from '../index.ts'
+import { againstPapers, canHaveAnotherName, checkQuestion, evidenceOf, groupNumbers, isSame, measureIn, measuresOf, type ModelNumber, numbersQuestions, type NumbersGiven, numberToFind, openRows, placeOfModel, readCheck, readNumbers, sayRows, shareOfAll, shownSaid, type StateAsked, stateAmong, stateByWays, thingToFind, withAllRows, withLimit, withThings, withoutRows, waysQuestion } from '../index.ts'
 
 const ENTRY = { state: 'draft', source: { kind: 'database', ref: 'school', read_at: '2027-01-01T00:00:00Z' }, owner: 'role:head', valid: { from: '2027-01-01', until: null } } as const
 const text = { type: 'string', agents_may: ['show'] }
@@ -51,6 +51,19 @@ test('what is not paid yet is overdue only when its days are over until today', 
   // as the company counts it already
   const found = new Map([['n1', { said: { thing: 'lesson', formula: 'count_different(bill.no)' }, measure: one({ over: 'bill' }).measure }]]) as NonNullable<Parameters<typeof read>[1]>['found']
   expect(one({ ...overdue, is: 'n1' }, { found }).said.where).toBe(overdue.where)
+})
+
+test('a unit says what is counted, and never what the rows of an amount are', () => {
+  const unit = (number: Record<string, unknown>, more?: Parameters<typeof read>[1]) => one(number, more).said.unit ?? null
+  const fees = { title: 'Lesson value', formula: 'sum(part.pieces)' }
+  for (const said of ['lessons', 'Lesson']) expect([said, unit({ ...fees, unit: said })]).toEqual([said, null])
+  for (const said of ['pieces', 'hours', '%']) expect([said, unit({ ...fees, unit: said })]).toEqual([said, said])
+  expect([unit({ title: 'Lessons', unit: 'lessons' }), unit({ title: 'Lessons for each pupil', formula: 'count() / count_different(pupil.pupil_no)', unit: 'lessons' })]).toEqual(['lessons', 'lessons'])
+  // a company that writes Japanese calls them as it does everywhere, and no "lessons"
+  const japanese = { ...given, language: 'ja', map: { ...map, things: { ...map.things, lesson: { ...map.things.lesson!, title: '授業' } } } } as NumbersGiven
+  const ofJapan = (number: Record<string, unknown>) => unit(number, { given: japanese })
+  expect([ofJapan({ title: '授業数', unit: 'lessons' }), ofJapan({ title: '授業数', unit: '件' }), ofJapan({ title: '部品', formula: 'sum(part.pieces)', unit: 'lessons' }), ofJapan({ title: '部品', formula: 'sum(part.pieces)', unit: '授業' })]).toEqual(['授業', '件', null, null])
+  expect([ofJapan({ title: '日数', formula: 'average(days_between(planned_on, held_on))', unit: 'days' }), ofJapan({ title: '割合', formula: '100 * count(pupil.guest) / count()', unit: '%' }), ofJapan({ title: 'Lessons', unit: 'lessons' })]).toEqual(['days', '%', 'lessons'])
 })
 
 describe('a number that no thing of the map can hold', () => {
@@ -669,6 +682,29 @@ describe('what a person is asked', () => {
     const lessons = all.find(({ id }) => id === 'lessons')!
     expect(open.map((rows) => withoutRows(lessons, rows, map)?.where)).toEqual(['not pupil.guest', 'ST != "C"'])
     expect(withoutRows(all.find(({ id }) => id === 'teachers')!, open[0]!, map)).toBeNull()
+  })
+  test('a view counts the guests, and a paper says that they count nowhere: the number of the view is asked about, and never one of the model', () => {
+    const view = [{ id: 'view', title: 'Lessons a month', said: { object: 'ustd', formula: 'count()' } }, { id: 'right', title: 'Minutes a month', said: { thing: 'lesson', formula: 'sum(MIN)', where: 'not pupil.guest' } }]
+    const papers = ['Pupil. Somebody who comes to our lessons. A guest counts nowhere.']
+    expect(againstPapers(all, view, map, papers).map(({ key, like, numbers }) => [key, like, numbers])).toEqual([['pupil-record.guest marked over school', 'Minutes a month', ['view']]])
+    // no paper speaks of them, or only one number leaves them out: then nobody knows that it is meant for all
+    expect(againstPapers(all, view, map, ['Lesson. It takes 45 minutes.'])).toEqual([])
+    expect(againstPapers(all.slice(2), view, map, papers)).toEqual([])
+  })
+  test('a bill with a year and a number as its key is counted as it was when it is a thing of its own, and nobody asks whether the turnover counts in the turnover', () => {
+    const bill = { ...map.objects.bill!, key: ['no', 'sent_on'], questions: { connection: 'office', rows: [] } }
+    const own = { ...map, objects: { ...map.objects, bill }, things: { ...map.things, paper: { ...map.things.lesson!, id: 'paper', title: 'Bill', leading: undefined, in: { office: { object: 'bill', key: ['no', 'sent_on'], join: '-' } } } } } as unknown as MapForNumbers
+    const view = { id: 'view', title: 'Bills a month', said: { object: 'bill', formula: 'count()', day: 'sent_on' }, objects: [] }
+    const rows = { object: 'pupil-record', field: 'guest', values: null }
+    expect(withoutRows(view, rows, own)).toEqual({ thing: 'paper', formula: 'count()', where: 'not pupil.guest', day: 'sent_on' })
+    // without such a thing nobody can count the bills over their lessons
+    expect(withoutRows(view, rows, { ...own, things: map.things })).toBeNull()
+    const apart = { ...map, objects: { ...map.objects, bill: { ...map.objects.bill!, questions: { connection: 'office', rows: [] } } } }
+    const numbers = read([
+      { name: 'bills', title: 'Bills', over: 'bill', where: 'not pupil.guest', day: 'sent_on' }, { name: 'pay', title: 'Days to pay', over: 'bill', formula: 'average(days_between(sent_on, paid_on))', where: 'not pupil.guest', day: 'sent_on' },
+      { name: 'lessons', title: 'Lessons', where: 'not pupil.guest' },
+    ], { given: { ...given, map: apart } }).numbers
+    expect(openRows(numbers, [], apart, ['Guest. Guests count nowhere.']).map(({ like, numbers: ids }) => [like, ids])).toEqual([['Lessons', ['bills', 'pay']]])
   })
   test('a bill says nothing of guests, and its lesson does: then it goes over the lessons. In a system of its own it is asked about apart from them', () => {
     const bills = read([

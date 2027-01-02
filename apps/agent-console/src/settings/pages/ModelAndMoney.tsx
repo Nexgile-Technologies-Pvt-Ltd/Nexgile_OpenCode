@@ -16,8 +16,8 @@ interface ModelAndMoneyProps {
   area: string
   /** The name of the setting. */
   setting: 'runQuestions' | 'translations'
-  title: TextKey
-  moneyHint: TextKey
+  titleKey: TextKey
+  moneyHintKey: TextKey
   model: string
   money: string
   /** The number of the change that these two come from. */
@@ -29,7 +29,7 @@ interface ModelAndMoneyProps {
   refresh(): void
 }
 
-export function ModelAndMoney({ area, setting, title, moneyHint, model, money, change, roles, at, refresh }: ModelAndMoneyProps) {
+export function ModelAndMoney({ area, setting, titleKey, moneyHintKey, model, money, change, roles, at, refresh }: ModelAndMoneyProps) {
   const texts = useTexts()
   const { t, language } = texts
   const { client } = useConsole()
@@ -45,7 +45,7 @@ export function ModelAndMoney({ area, setting, title, moneyHint, model, money, c
   return (
     <ReasonDialog
       label={t('setting.answering.change')}
-      title={t(title)}
+      title={t(titleKey)}
       confirm={t('setting.answering.now')}
       confirmLook="main"
       reasonLabel={t('changes.reason')}
@@ -96,7 +96,7 @@ export function ModelAndMoney({ area, setting, title, moneyHint, model, money, c
           </select>
         )}
       </Field>
-      <Field field="money" label={t('setting.answering.money')} hint={t(moneyHint)} error={problem && t(problem)}>
+      <Field field="money" label={t('setting.answering.money')} hint={t(moneyHintKey)} error={problem && t(problem)}>
         {(shared) => <input {...shared} ref={field} inputMode="decimal" autoComplete="off" maxLength={20} value={draft.money} onChange={(event) => setDraft({ ...draft, money: event.target.value })} />}
       </Field>
     </ReasonDialog>

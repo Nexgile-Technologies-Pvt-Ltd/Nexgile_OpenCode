@@ -26,6 +26,7 @@ export const ALSO_READS: ReadonlySet<string> = new Set([
   'artifacts:threadTitles', 'browser-pane:diagnostics', 'browser-pane:steps', 'chatContext:names', 'credentials:healthCheck', 'file:exists', 'file:stat',
   'mcpConfig:marketplaceInfo', 'mcpConfig:marketplaceInstalled', 'mcpConfig:projectList', 'mcpConfig:serverDetail', 'mcpConfig:serversList',
   'modes:rulesHasContent', 'modes:systemPrompt', 'plugins:commandsList', 'projects:libraryList', 'projects:runStatus', 'server:homeDir',
+  'setupImport:look',
   'skills:marketplaceDetail', 'skills:marketplaceInstalled', 'skills:marketplaceSearch', 'skills:mcpList', 'sourceControl:branches', 'sourceControl:fileDiff',
   'system:homeDir', 'system:versions', 'threads:compareThreads', 'threads:measureWorktrees', 'threads:recordingPreview', 'trust:refusal', 'workbench:explorerStatus',
   // Names the workspace that the page looks at, which is the same the second time

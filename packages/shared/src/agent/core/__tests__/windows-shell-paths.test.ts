@@ -7,12 +7,13 @@
  * The Windows path logic takes the platform as a parameter, so it runs here on any OS.
  */
 import { describe, expect, it } from 'bun:test';
-import { resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { resolve, win32 } from 'node:path';
 import { bashQuoteRemoval, parseBash } from '../../bash-parse.ts';
 import { getAlwaysAskMatch } from '../always-ask.ts';
 import { getFolderScopeViolation, shellPaths, shellWordToPath } from '../folder-scope.ts';
 import { shellPathArguments } from '../shell-path-arguments.ts';
-import { collectShellCommands, isDeviceTarget, shellPathToNative } from '../shell-commands.ts';
+import { collectShellCommands, isDeviceTarget, shellPathFrom, shellPathToNative } from '../shell-commands.ts';
 
 const argvOf = (command: string) => collectShellCommands(command).map(c => c.argv);
 const paths = (...args: Parameters<typeof shellPathArguments>) => shellPathArguments(...args).map(p => p.path);
@@ -107,6 +108,27 @@ describe('Git Bash paths on Windows (item 5)', () => {
     expect(shellPathToNative('/cd/x', 'win32')).toBe('/cd/x');
     expect(shellPathToNative('/c/x', 'linux')).toBe('/c/x');
     expect(shellPathToNative('/c/x', 'darwin')).toBe('/c/x');
+  });
+
+  it('reads every way to a drive as Git Bash does, also past the top of another one', () => {
+    for (const word of ['/c/Users/a', '/./c/Users/a', '/usr/../c/Users/a', '/d/../c/Users/a', '/tmp/../c/Users/a', '/c/x/../Users/a', '/proc/cygdrive/c/Users/a', '/proc/self/root/c/Users/a', '/proc/12/root/proc/cygdrive/c/Users/a', '/usr\\..\\c\\Users\\a']) {
+      expect([word, shellPathToNative(word, 'win32')]).toEqual([word, String.raw`C:\Users\a`]);
+    }
+    const from = (base: string, word: string) => shellPathFrom(base, word, 'win32');
+    const work = String.raw`D:\work\shop`;
+    for (const word of ['../../../c/Users/a', 'src/../../../../c/Users/a', '..\\..\\..\\c\\Users\\a', '/c/Users/a', 'C:/Users/a', 'C:\\Users\\a']) expect([word, from(work, word)]).toEqual([word, String.raw`C:\Users\a`]);
+    // Without a drive it is the one where the line runs, whatever drive the app was started on
+    for (const [word, at] of [['/', 'D:\\'], ['/opt/x', String.raw`D:\opt\x`], ['../../..', 'D:\\'], ['../x', String.raw`D:\work\x`], ['src/a.ts', String.raw`D:\work\shop\src\a.ts`], ['.', work], ['D:x', String.raw`D:\work\shop\x`]]) expect([word, from(work, word!)]).toEqual([word, at!]);
+    expect(from(String.raw`\\server\share\x`, '../y')).toBe(String.raw`\\server\share\y`);
+    expect(shellPathFrom('/home/u/p', '../../../c/x', 'linux')).toBe('/c/x');
+    expect(shellPathFrom('/home/u/p', String.raw`a\..\b`, 'darwin')).toBe(String.raw`/home/u/p/a\..\b`);
+  });
+
+  it('asks for the files of the person by each of them', () => {
+    const home = homedir().replaceAll('\\', '/').replace(/^[A-Za-z]:/, '');
+    for (const word of ['/c', '/usr/../c', '/proc/cygdrive/c', '../../../../c']) {
+      expect(shellPaths(`cat ${word}${home}/.ssh/id_rsa`, String.raw`C:\work\a\b`, 'win32').map(p => p.path)).toEqual([win32.resolve('C:\\', `${home.slice(1)}/.ssh/id_rsa`)]);
+    }
   });
 
   it('`cd /c/NexgileQA/project && find .` stays inside the project', () => {

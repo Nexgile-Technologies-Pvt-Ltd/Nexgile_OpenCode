@@ -6,9 +6,12 @@
 import { add, compare as isAbove, divide, type Exact, multiply, negate, parseExact, round, subtract, wholeNumber, writeExact, ZERO } from '../expr/number.ts'
 import type { Expr, Spot } from '../expr/tree.ts'
 import { columnsIn, looksLikeRate, mixedTax, partsOf, taxOf, type TaxOf, unsaidTax } from '../meanings/index.ts'
+import { isInCurrency } from '../names/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import type { Askable } from './askable.ts'
+import { changedFrom, FROM_NOTHING, hasChange, isSameShape } from './change.ts'
 import type { CheckedColumn, CheckedQuestion, HowMade } from './check.ts'
+import { CENTS, isHundreds, isHundredth } from './cents.ts'
 import type { AnswerLine } from './facts.ts'
 import { FUNCTIONS } from './functions.ts'
 import { insideAll } from './numbers.ts'
@@ -273,12 +276,17 @@ function columnOf(formula: LineFormula, cells: readonly Cell[], digits: number |
       }
       case 'math': {
         const [left, right] = [numbered(madeOf(one.left)), numbered(madeOf(one.right))]
-        const isMoney = ({ unit }: Made): boolean => unit !== null && unit !== '%'
+        const hasUnit = ({ unit }: Made): boolean => unit !== null && unit !== '%'
+        // an amount for each order is one, and 20 EUR times 3 orders too
+        const isMoney = ({ unit }: Made): boolean => unit !== null && (unit === CENTS || isInCurrency(unit))
+        const inMain = (of: Made, by: LineFormula, isIt: (value: number | null) => boolean): boolean => of.unit === CENTS && by.is === 'number' && isIt(Number(by.value))
         const tax = (): TaxOf | null => taxOfBoth(one, left.tax, right.tax)
         const kind = one.op !== '/' && left.kind === 'whole' && right.kind === 'whole' ? 'whole' : 'number'
-        if (one.op === '/') return { kind, unit: isMoney(left) && isMoney(right) ? (left.unit === right.unit ? ofHundred(one.left) : fail('wrong_currency', `One is in ${left.unit} and the other one in ${right.unit}, and nothing is converted.`, spot)) : isMoney(left) ? left.unit : right.unit === null && left.unit === null ? ofHundred(one.left) : null, tax: tax() }
-        if (one.op === '*') return { kind, unit: isMoney(left) && isMoney(right) ? fail('wrong_type', 'Two amounts are never multiplied.', spot) : isMoney(left) ? left.unit : isMoney(right) ? right.unit : isShare(one) ? '%' : null, tax: tax() }
-        if (isMoney(left) && isMoney(right) && left.unit !== right.unit) return fail('wrong_currency', `One is in ${left.unit} and the other one in ${right.unit}, and nothing is converted.`, spot)
+        if (one.op === '/') return { kind, unit: hasUnit(left) && left.unit === right.unit ? ofHundred(one.left) : isMoney(left) && isMoney(right) ? fail('wrong_currency', `One is in ${left.unit} and the other one in ${right.unit}, and nothing is converted.`, spot)
+          : inMain(left, one.right, isHundreds) ? null : isMoney(left) || (hasUnit(left) && right.unit === null) ? left.unit : right.unit === null && left.unit === null ? ofHundred(one.left) : null, tax: tax() }
+        if (one.op === '*') return { kind, unit: isMoney(left) && isMoney(right) ? fail('wrong_type', 'Two amounts are never multiplied.', spot) : inMain(left, one.right, isHundredth) || inMain(right, one.left, isHundredth) ? null
+          : isMoney(left) ? left.unit : isMoney(right) ? right.unit : hasUnit(left) ? left.unit : hasUnit(right) ? right.unit : isShare(one) ? '%' : null, tax: tax() }
+        if (hasUnit(left) && hasUnit(right) && left.unit !== right.unit) return fail('wrong_currency', `One is in ${left.unit} and the other one in ${right.unit}, and nothing is converted.`, spot)
         return { kind, unit: left.unit === right.unit ? left.unit : one.left.is === 'number' ? right.unit : one.right.is === 'number' ? left.unit : null, tax: tax() }
       }
     }
@@ -332,7 +340,7 @@ export interface WorkedOn { question: CheckedQuestion; rows: Array<Array<string 
 /** What comes out of the lines. `isCut`: the sources have more of them. Without `over` in the question the lines stay as they are. Throws `TooManyLines`. */
 export function workOnLines(question: CheckedQuestion, lines: readonly AnswerLine[], isCut: boolean): WorkedOn {
   const { over, ...asked } = question
-  if (over === undefined) return { question, rows: lines.map((line) => [...line]), more: isCut, notes: [] }
+  if (over === undefined) return { question, rows: lines.map((line) => [...line]), more: isCut, notes: fromNothing(question, lines) }
   // (a source can give fewer lines at once than the query takes)
   if (isCut && (over.isOfAll || lines.length < asked.limit)) throw new TooManyLines(lines.length)
   let now: WorkedOn = { question: asked, rows: lines.map((line) => [...line]), more: false, notes: [] }
@@ -341,6 +349,7 @@ export function workOnLines(question: CheckedQuestion, lines: readonly AnswerLin
     const made = new Lines(now.rows, asked)
     const all = made.sorted(order)
     now = { question: { ...asked, columns: columns.map(({ column }) => column), ...(order.some(({ by }) => by.is !== 'cell') && { order: [] }) }, rows: all.slice(0, limit).map((at) => columns.map((one) => made.written(one, at, over.one !== null))), more: all.length > limit, notes: [] }
+    now.notes = over.one ? [] : fromNothing(question, now.rows, columns)
   }
   if (over.one) {
     const made = new Lines(now.rows, now.question)
@@ -351,6 +360,16 @@ export function workOnLines(question: CheckedQuestion, lines: readonly AnswerLin
   }
   return now
 }
+/** What has changed from 0 or from a loss has no number, and an empty place without a word about it looks like a mistake. Of a number over several sources it is said where it is worked out. */
+export function fromNothing({ columns, across }: CheckedQuestion, rows: readonly AnswerLine[], each?: readonly LineColumn[]): string[] {
+  return (each ?? columns.map((column, at): LineColumn => ({ column, from: { is: 'cell', at } }))).flatMap(({ column, from: formula }, at) => {
+    const from = formula.is === 'cell' ? columns[formula.at]!.from : null
+    const isChange = from === null ? everyFormula(formula).some((part) => lineChangedFrom(part) !== null) : across === undefined && 'formula' in from && hasChange(from.formula)
+    const empty = isChange ? rows.filter((row) => row[at] == null).length : 0
+    return empty === 0 ? [] : [`"${column.title}" has no number${rows.length === 1 ? '' : ` in ${empty} of these ${rows.length} lines`}, because ${FROM_NOTHING}. Say so, and do not write 0.`]
+  })
+}
+const lineChangedFrom = (formula: LineFormula): LineFormula | null => changedFrom<LineFormula>(formula, (one) => (one.is === 'number' ? { is: 'literal', value: Number(one.value) } : one.is === 'math' ? one : one.is === 'minus' ? { is: 'same', of: one.of } : { is: 'other' }), { isSame: isSameShape, isOfSame: () => false })
 /** With this begins the note of a number that is made of the lines of a query. */
 export const OUT_OF_LINES = 'Worked out of'
 /** The average and the middle one of a single line are that line, which looks like an average of many. */
@@ -463,6 +482,8 @@ class Lines {
       case 'math': {
         const [left, right] = [this.value(formula.left, at), this.value(formula.right, at)]
         if (!left || !right) return null
+        const before = lineChangedFrom(formula)
+        if (before !== null) { const from = this.value(before, at); if (from && !isAbove0(from)) return null }
         switch (formula.op) {
           case '+': return add(left, right)
           case '-': return subtract(left, right)
@@ -473,5 +494,6 @@ class Lines {
     }
   }
 }
+const isAbove0 = (value: Exact): boolean => value.num > 0n
 const sumOf = (values: readonly Exact[]): Exact => values.reduce(add, ZERO)
 const textOf = (value: Exact): string => (writeExact(value) as { text: string }).text

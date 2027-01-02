@@ -37528,6 +37528,7 @@
                               "guard",
                               "findings",
                               "tests",
+                              "search",
                               "translations"
                             ]
                           },
@@ -37567,6 +37568,474 @@
                     "costUsd",
                     "lines"
                   ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "builder",
+          "operator",
+          "auditor",
+          "administrator"
+        ]
+      }
+    },
+    "/api/v1/areas/{area}/costs/by-account": {
+      "get": {
+        "tags": [
+          "costs"
+        ],
+        "operationId": "costs.by_account",
+        "summary": "What the models of the area cost in a month by the connection whose account pays for them, to lay it beside the bill of their maker: in the days of that bill, by the kinds of tokens that stand on it, and with everything that the area asked, also beside its runs. As JSON, or as a CSV file with a line for each model and day.",
+        "description": "Needs the role builder or operator or auditor or administrator in the area.",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:19|20|21)\\d\\d-(?:0[1-9]|1[0-2])$"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "json",
+              "type": "string",
+              "enum": [
+                "json",
+                "csv"
+              ]
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "en",
+                "de"
+              ]
+            }
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "comma",
+                "semicolon",
+                "semicolon_point"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The sums. With `format=csv` a file with these columns: day, connection, kind, model, calls, calls_without_price, calls_estimated, calls_without_answer, tokens_in, tokens_from_cache, tokens_into_cache, tokens_out, searches, pictures, cost_usd",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "month": {
+                      "type": "string"
+                    },
+                    "months": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "countedFrom": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "currency": {
+                      "type": "string",
+                      "const": "USD"
+                    },
+                    "accounts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "connection": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "at": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "isShared": {
+                            "type": "boolean"
+                          },
+                          "timeZone": {
+                            "type": "string"
+                          },
+                          "isOver": {
+                            "type": "boolean"
+                          },
+                          "total": {
+                            "type": "object",
+                            "properties": {
+                              "calls": {
+                                "type": "number"
+                              },
+                              "callsWithoutPrice": {
+                                "type": "number"
+                              },
+                              "callsEstimated": {
+                                "type": "number"
+                              },
+                              "callsWithoutAnswer": {
+                                "type": "number"
+                              },
+                              "tokensIn": {
+                                "type": "number"
+                              },
+                              "tokensFromCache": {
+                                "type": "number"
+                              },
+                              "tokensIntoCache": {
+                                "type": "number"
+                              },
+                              "tokensOut": {
+                                "type": "number"
+                              },
+                              "searches": {
+                                "type": "number"
+                              },
+                              "pictures": {
+                                "type": "number"
+                              },
+                              "costUsd": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "calls",
+                              "callsWithoutPrice",
+                              "callsEstimated",
+                              "callsWithoutAnswer",
+                              "tokensIn",
+                              "tokensFromCache",
+                              "tokensIntoCache",
+                              "tokensOut",
+                              "searches",
+                              "pictures",
+                              "costUsd"
+                            ]
+                          },
+                          "models": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "calls": {
+                                  "type": "number"
+                                },
+                                "callsWithoutPrice": {
+                                  "type": "number"
+                                },
+                                "callsEstimated": {
+                                  "type": "number"
+                                },
+                                "callsWithoutAnswer": {
+                                  "type": "number"
+                                },
+                                "tokensIn": {
+                                  "type": "number"
+                                },
+                                "tokensFromCache": {
+                                  "type": "number"
+                                },
+                                "tokensIntoCache": {
+                                  "type": "number"
+                                },
+                                "tokensOut": {
+                                  "type": "number"
+                                },
+                                "searches": {
+                                  "type": "number"
+                                },
+                                "pictures": {
+                                  "type": "number"
+                                },
+                                "costUsd": {
+                                  "type": "string"
+                                },
+                                "model": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "calls",
+                                "callsWithoutPrice",
+                                "callsEstimated",
+                                "callsWithoutAnswer",
+                                "tokensIn",
+                                "tokensFromCache",
+                                "tokensIntoCache",
+                                "tokensOut",
+                                "searches",
+                                "pictures",
+                                "costUsd",
+                                "model"
+                              ]
+                            }
+                          },
+                          "days": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "calls": {
+                                  "type": "number"
+                                },
+                                "callsWithoutPrice": {
+                                  "type": "number"
+                                },
+                                "callsEstimated": {
+                                  "type": "number"
+                                },
+                                "callsWithoutAnswer": {
+                                  "type": "number"
+                                },
+                                "tokensIn": {
+                                  "type": "number"
+                                },
+                                "tokensFromCache": {
+                                  "type": "number"
+                                },
+                                "tokensIntoCache": {
+                                  "type": "number"
+                                },
+                                "tokensOut": {
+                                  "type": "number"
+                                },
+                                "searches": {
+                                  "type": "number"
+                                },
+                                "pictures": {
+                                  "type": "number"
+                                },
+                                "costUsd": {
+                                  "type": "string"
+                                },
+                                "day": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "calls",
+                                "callsWithoutPrice",
+                                "callsEstimated",
+                                "callsWithoutAnswer",
+                                "tokensIn",
+                                "tokensFromCache",
+                                "tokensIntoCache",
+                                "tokensOut",
+                                "searches",
+                                "pictures",
+                                "costUsd",
+                                "day"
+                              ]
+                            }
+                          }
+                        },
+                        "required": [
+                          "connection",
+                          "kind",
+                          "at",
+                          "isShared",
+                          "timeZone",
+                          "isOver",
+                          "total",
+                          "models",
+                          "days"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "month",
+                    "months",
+                    "countedFrom",
+                    "currency",
+                    "accounts"
+                  ]
+                },
+                "example": {
+                  "month": "2026-12",
+                  "months": [
+                    "2026-12",
+                    "2026-11"
+                  ],
+                  "countedFrom": "2026-11-04",
+                  "currency": "USD",
+                  "accounts": [
+                    {
+                      "connection": "claude",
+                      "kind": "anthropic",
+                      "at": "api.anthropic.com",
+                      "isShared": true,
+                      "timeZone": "UTC",
+                      "isOver": true,
+                      "total": {
+                        "calls": 9120,
+                        "callsWithoutPrice": 0,
+                        "callsEstimated": 14,
+                        "callsWithoutAnswer": 2,
+                        "tokensIn": 31200000,
+                        "tokensFromCache": 20100000,
+                        "tokensIntoCache": 1400000,
+                        "tokensOut": 3600000,
+                        "searches": 0,
+                        "pictures": 0,
+                        "costUsd": "330.42"
+                      },
+                      "models": [
+                        {
+                          "model": "made-up-main",
+                          "calls": 9120,
+                          "callsWithoutPrice": 0,
+                          "callsEstimated": 14,
+                          "callsWithoutAnswer": 2,
+                          "tokensIn": 31200000,
+                          "tokensFromCache": 20100000,
+                          "tokensIntoCache": 1400000,
+                          "tokensOut": 3600000,
+                          "searches": 0,
+                          "pictures": 0,
+                          "costUsd": "330.42"
+                        }
+                      ],
+                      "days": [
+                        {
+                          "day": "2026-12-01",
+                          "calls": 9120,
+                          "callsWithoutPrice": 0,
+                          "callsEstimated": 14,
+                          "callsWithoutAnswer": 2,
+                          "tokensIn": 31200000,
+                          "tokensFromCache": 20100000,
+                          "tokensIntoCache": 1400000,
+                          "tokensOut": 3600000,
+                          "searches": 0,
+                          "pictures": 0,
+                          "costUsd": "330.42"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
                 }
               }
             }
@@ -73464,6 +73933,7 @@
                               "result_unknown",
                               "no_such_run",
                               "repeated",
+                              "settled",
                               "not_tried"
                             ]
                           },
@@ -77490,6 +77960,47 @@
                         "input",
                         "whyNot"
                       ]
+                    },
+                    "settled": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "at": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "person": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name"
+                          ]
+                        },
+                        "reason": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "at",
+                        "person",
+                        "reason"
+                      ]
                     }
                   },
                   "required": [
@@ -77502,7 +78013,8 @@
                     "taken",
                     "takenCount",
                     "again",
-                    "values"
+                    "values",
+                    "settled"
                   ]
                 }
               }
@@ -173682,6 +174194,12 @@
                                     "output": {
                                       "type": "string"
                                     },
+                                    "searches": {
+                                      "type": "string"
+                                    },
+                                    "letters": {
+                                      "type": "string"
+                                    },
                                     "from": {
                                       "type": "string",
                                       "enum": [
@@ -173741,6 +174259,12 @@
                                       "type": "string"
                                     },
                                     "output": {
+                                      "type": "string"
+                                    },
+                                    "searches": {
+                                      "type": "string"
+                                    },
+                                    "letters": {
                                       "type": "string"
                                     }
                                   },
@@ -174285,6 +174809,12 @@
                                       "output": {
                                         "type": "string"
                                       },
+                                      "searches": {
+                                        "type": "string"
+                                      },
+                                      "letters": {
+                                        "type": "string"
+                                      },
                                       "from": {
                                         "type": "string",
                                         "enum": [
@@ -174344,6 +174874,12 @@
                                         "type": "string"
                                       },
                                       "output": {
+                                        "type": "string"
+                                      },
+                                      "searches": {
+                                        "type": "string"
+                                      },
+                                      "letters": {
                                         "type": "string"
                                       }
                                     },
@@ -174702,6 +175238,12 @@
                                       "output": {
                                         "type": "string"
                                       },
+                                      "searches": {
+                                        "type": "string"
+                                      },
+                                      "letters": {
+                                        "type": "string"
+                                      },
                                       "from": {
                                         "type": "string",
                                         "enum": [
@@ -174761,6 +175303,12 @@
                                         "type": "string"
                                       },
                                       "output": {
+                                        "type": "string"
+                                      },
+                                      "searches": {
+                                        "type": "string"
+                                      },
+                                      "letters": {
                                         "type": "string"
                                       }
                                     },
@@ -175119,6 +175667,12 @@
                                       "output": {
                                         "type": "string"
                                       },
+                                      "searches": {
+                                        "type": "string"
+                                      },
+                                      "letters": {
+                                        "type": "string"
+                                      },
                                       "from": {
                                         "type": "string",
                                         "enum": [
@@ -175178,6 +175732,12 @@
                                         "type": "string"
                                       },
                                       "output": {
+                                        "type": "string"
+                                      },
+                                      "searches": {
+                                        "type": "string"
+                                      },
+                                      "letters": {
                                         "type": "string"
                                       }
                                     },
@@ -176363,6 +176923,12 @@
                               "output": {
                                 "type": "string"
                               },
+                              "searches": {
+                                "type": "string"
+                              },
+                              "letters": {
+                                "type": "string"
+                              },
                               "from": {
                                 "type": "string",
                                 "enum": [
@@ -176637,6 +177203,12 @@
                                       "type": "string"
                                     },
                                     "output": {
+                                      "type": "string"
+                                    },
+                                    "searches": {
+                                      "type": "string"
+                                    },
+                                    "letters": {
                                       "type": "string"
                                     },
                                     "from": {
@@ -177229,6 +177801,9 @@
                         "type": "string"
                       },
                       "cacheWrite": {
+                        "type": "string"
+                      },
+                      "searches": {
                         "type": "string"
                       },
                       "above": {
@@ -179672,6 +180247,9 @@
                             "type": "string"
                           },
                           "cacheWrite": {
+                            "type": "string"
+                          },
+                          "searches": {
                             "type": "string"
                           },
                           "above": {
@@ -242059,6 +242637,934 @@
           "*"
         ],
         "x-feature": "runs"
+      }
+    },
+    "/api/v1/areas/{area}/runs/{run}/left": {
+      "get": {
+        "tags": [
+          "runs"
+        ],
+        "operationId": "runs.left",
+        "summary": "What a run has done in other systems, with the runs that it has started and the one that it repeats, the last first: in this order somebody takes it back. What failed is not there. Of a run that ended in the middle, also what it has not done any more.",
+        "description": "Needs a role in the area, also one that only a package names.",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "run",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "actions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "action": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "claimed",
+                              "sent",
+                              "done",
+                              "failed",
+                              "unknown"
+                            ]
+                          },
+                          "contradiction": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "enum": [
+                              "happened_after_all",
+                              "did_not_happen",
+                              "more_than_once",
+                              null
+                            ]
+                          },
+                          "about": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "run": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200
+                              },
+                              "caseKey": {
+                                "type": "string"
+                              },
+                              "subject": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "workflow": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "caseKey",
+                              "subject",
+                              "workflow"
+                            ]
+                          },
+                          "undo": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "action": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "action",
+                              "title"
+                            ]
+                          },
+                          "takenBack": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200
+                              },
+                              "action": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "claimed",
+                                  "sent",
+                                  "done",
+                                  "failed",
+                                  "unknown"
+                                ]
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "by": {
+                                "type": "string",
+                                "enum": [
+                                  "person",
+                                  "run"
+                                ]
+                              },
+                              "person": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "action",
+                              "title",
+                              "state",
+                              "at",
+                              "by",
+                              "person"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "action",
+                          "title",
+                          "state",
+                          "contradiction",
+                          "at",
+                          "run",
+                          "takenBack"
+                        ]
+                      }
+                    },
+                    "numbers": {
+                      "type": "object",
+                      "properties": {
+                        "stand": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "unknown": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "atWork": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "takenBack": {
+                          "type": "integer",
+                          "format": "int64"
+                        }
+                      },
+                      "required": [
+                        "stand",
+                        "unknown",
+                        "atWork",
+                        "takenBack"
+                      ]
+                    },
+                    "goesOn": {
+                      "type": "boolean"
+                    },
+                    "notDone": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "step": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "uses": {
+                            "type": "string"
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "not_begun",
+                              "partly",
+                              "not_finished",
+                              "failed"
+                            ]
+                          },
+                          "isPossible": {
+                            "type": "boolean"
+                          },
+                          "items": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "left": {
+                                "type": "integer",
+                                "format": "int64"
+                              },
+                              "of": {
+                                "type": "integer",
+                                "format": "int64"
+                              }
+                            },
+                            "required": [
+                              "left",
+                              "of"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "step",
+                          "title",
+                          "kind",
+                          "uses",
+                          "state",
+                          "isPossible",
+                          "items"
+                        ]
+                      }
+                    },
+                    "settled": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "at": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "person": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name"
+                          ]
+                        },
+                        "reason": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "at",
+                        "person",
+                        "reason"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "actions",
+                    "numbers",
+                    "goesOn",
+                    "notDone",
+                    "settled"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ]
+      }
+    },
+    "/api/v1/areas/{area}/runs/settled": {
+      "post": {
+        "tags": [
+          "runs"
+        ],
+        "operationId": "runs.settle",
+        "summary": "A person says of runs that ended in the middle that nothing is left to do there, such as because somebody has done the rest by hand. The name and the reason stand in the record of each run, `has=left` finds it no more, and no step of it is tried again. Nothing changes in other systems. When no answer comes, send the same again.",
+        "description": "Needs the role operator in the area. Not with an access key.",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "runs": {
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    }
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "required": [
+                  "runs",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "outcome": {
+                            "type": "string",
+                            "enum": [
+                              "no_such_run",
+                              "open",
+                              "done",
+                              "goes_on",
+                              "settled",
+                              "data_deleted",
+                              "not_tried"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "outcome"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "results"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "operator"
+        ]
+      }
+    },
+    "/api/v1/areas/{area}/stops/would-end": {
+      "get": {
+        "tags": [
+          "stops"
+        ],
+        "operationId": "stops.would_end",
+        "summary": "Before somebody sets a stop with the form \"end\": how many open runs it would end, and how many of them have done something in other systems already. That stays there.",
+        "description": "Needs the role operator in the area.",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "covers",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "run",
+                "workflow",
+                "release",
+                "area"
+              ]
+            }
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "runs": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "begun": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "runs",
+                    "begun"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "operator"
+        ]
+      }
+    },
+    "/api/v1/areas/{area}/stops/{stop}/ended": {
+      "get": {
+        "tags": [
+          "stops"
+        ],
+        "operationId": "stops.ended",
+        "summary": "How many runs a stop with the form \"end\" has ended, and how many of them have left something in other systems that nobody has taken back. `runs.find` with `has=left` finds them.",
+        "description": "Needs the role operator or auditor in the area.",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stop",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "runs": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "left": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "runs",
+                    "left"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "operator",
+          "auditor"
+        ]
       }
     },
     "/api/v1/areas/{area}/runs/{run}/times": {

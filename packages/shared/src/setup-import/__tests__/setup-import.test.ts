@@ -14,6 +14,7 @@ import { withMarketplaceSecrets, type McpSecretStore } from '../../mcp-config/ma
 import { collectHome, lookAtSetup, setSourceKeys, takeSetup, unpackHome, waitingSources, letCommandsRun, type SetupContext, type SetupItem, type SetupKeys, type SetupLook } from '../index.ts';
 import { checkSkillFileContent } from '../../skills/problems.ts';
 import { discoverCommandFiles } from '../../slash-commands/commands.ts';
+import { isMemoryOfRepository, isRepositoryFolder } from '../home-files.ts';
 import { readSetupRecord, writeSetupRecord } from '../record.ts';
 import { OUR_FOLDER } from '../sources.ts';
 import { whyNotWritten } from '../take.ts';
@@ -431,7 +432,7 @@ describe('corner cases', () => {
   });
 
   test('names with 200 characters, umlauts, emoji, right-to-left letters and <b> are shown as they are', async () => {
-    const names = ['x'.repeat(200), 'Prüfen äöü', '🚀 los', 'שלום', '<b>fett<_b>'];
+    const names = ['x'.repeat(200), 'Prüfen äöü', '🚀 los', 'שלום', process.platform === 'win32' ? '{b}fett{_b}' : '<b>fett<_b>'];
     const { context, config } = computer({ home: Object.fromEntries(names.map(name => [`.claude/commands/${name}.md`, name])) });
     expect(look(context).items.map(item => item.name).sort()).toEqual([...names].sort());
     expect((await taking(context)).problems).toEqual([]);
@@ -494,6 +495,14 @@ describe('corner cases', () => {
       expect(hook.args.at(-1)).toBe(`"${join(config, 'setup-files/.claude/hooks/done.py')}" --now`);
       expect(readFileSync(join(config, 'setup-files/.claude/hooks/done.py'), 'utf-8')).toBe('print(1)');
     } finally { unpacked.remove(); }
+  });
+
+  test('a repository on Windows is the same one however its folder is written', () => {
+    const there = { folder: 'C:\\Users\\Ada\\shop' };
+    for (const folder of ['C:\\Users\\Ada\\shop', 'C:/Users/Ada/shop', 'c:/Users/ada/shop/', 'c:\\Users\\Ada\\Shop\\']) expect([folder, isRepositoryFolder(folder, there)]).toEqual([folder, true]);
+    for (const folder of ['D:/Users/Ada/shop', 'C:/Users/Ada/shop-2', 'C:/Users/Ada', '/c/Users/Ada/shop']) expect([folder, isRepositoryFolder(folder, there)]).toEqual([folder, false]);
+    expect(isRepositoryFolder('/Home/ada/shop', { folder: '/home/ada/shop' })).toBe(false);
+    expect([isMemoryOfRepository('C--Users-Ada-shop', there), isMemoryOfRepository('c--Users-Ada-shop', there), isMemoryOfRepository('D--Users-Ada-shop', there), isMemoryOfRepository('-HOME-ada', { folder: '/home/ada' })]).toEqual([true, true, false, false]);
   });
 });
 

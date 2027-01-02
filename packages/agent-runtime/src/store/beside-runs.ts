@@ -15,9 +15,10 @@ import { all, type AreaTx, one, sqlOf } from './internal.ts'
  * - `guard`: texts that other programs send to be checked
  * - `findings`: what findings have in common, for Studio
  * - `tests`: whether a model answers, and as it should
+ * - `search`: texts and questions that a model of a vendor turns into numbers, and what was found that one sorts
  * - `translations`: what waits for somebody, in their own language
  */
-export const BESIDE_RUNS = ['checks', 'quality', 'signs', 'questions', 'pages', 'knowledge', 'memory', 'guard', 'findings', 'tests', 'translations'] as const
+export const BESIDE_RUNS = ['checks', 'quality', 'signs', 'questions', 'pages', 'knowledge', 'memory', 'guard', 'findings', 'tests', 'search', 'translations'] as const
 export type BesideRun = (typeof BESIDE_RUNS)[number]
 
 export interface CostBeside {
@@ -33,15 +34,15 @@ export interface CostBeside {
 
 const PARTS = 16
 
-/** One call, on the day of the area on which it was. With the first one of a day, what is from before `keepMonths` goes. */
-export async function addCostBesideRuns(tx: AreaTx, { what, callsWithoutPrice, tokensIn, tokensOut, costUsd, at, keepMonths }: Omit<CostBeside, 'calls'> & { at: Date; keepMonths: number }): Promise<void> {
+/** One call, or `calls` at the same moment, on the day of the area on which it was. With the first one of a day, what is from before `keepMonths` goes. */
+export async function addCostBesideRuns(tx: AreaTx, { what, calls = 1, callsWithoutPrice, tokensIn, tokensOut, costUsd, at, keepMonths }: Omit<CostBeside, 'calls'> & { calls?: number; at: Date; keepMonths: number }): Promise<void> {
   await sqlOf(tx)`
     with today as (select (${at} at time zone a.time_zone)::date as day from areas a where a.id = ${tx.area}), added as (
       insert into costs_beside_runs as c (area_id, day, what, part, calls, calls_without_price, tokens_in, tokens_out, usd)
-        select ${tx.area}, day, ${what}, ${Math.floor(Math.random() * PARTS)}, 1, ${callsWithoutPrice}, ${tokensIn}, ${tokensOut}, ${costUsd}::numeric from today
-        on conflict (area_id, day, what, part) do update set calls = c.calls + 1, calls_without_price = c.calls_without_price + excluded.calls_without_price,
+        select ${tx.area}, day, ${what}, ${Math.floor(Math.random() * PARTS)}, ${calls}, ${callsWithoutPrice}, ${tokensIn}, ${tokensOut}, ${costUsd}::numeric from today
+        on conflict (area_id, day, what, part) do update set calls = c.calls + excluded.calls, calls_without_price = c.calls_without_price + excluded.calls_without_price,
           tokens_in = c.tokens_in + excluded.tokens_in, tokens_out = c.tokens_out + excluded.tokens_out, usd = c.usd + excluded.usd
-        returning c.day, c.calls = 1 as is_new
+        returning c.day, c.calls = ${calls} as is_new
     )
     delete from costs_beside_runs o using added where added.is_new and o.area_id = ${tx.area} and o.day < added.day - make_interval(months => ${keepMonths}::int)`
 }

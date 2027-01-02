@@ -33,7 +33,7 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { programOnPath } from '@nexgile/session-tools-core/program-on-path';
 import { shellDeletionTargets, variableName } from './always-ask.ts';
-import { shellPathToNative } from './shell-commands.ts';
+import { shellPathFrom, shellPathToNative } from './shell-commands.ts';
 
 /** What a thread's own cleanup is judged against (from its Thread approvals grant). */
 export interface ThreadOwnCleanupGrant {
@@ -235,8 +235,8 @@ export function threadOwnCleanup(command: string, grant: ThreadOwnCleanupGrant |
       bases.push(to);
     }
     const resolved = (word: string): string[] => {
-      const native = shellPathToNative(expandHome(word));
-      return isAbsolute(native) ? [resolve(native)] : bases.map(base => resolve(base, native));
+      const path = expandHome(word);
+      return (isAbsolute(shellPathToNative(path)) ? [bases[0]!] : bases).map(base => shellPathFrom(base, path));
     };
     // What the line first moves or links to a place that it then deletes was not there when this check looks
     const gone = [...found.words, ...found.globs.map(word => dirname(word))].flatMap(resolved);

@@ -19,7 +19,7 @@ import { tableToCsv, tableXlsxBytes, type ExportColumn } from '../markdown/table
 import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDropdownMenuItem } from '../ui/StyledDropdown'
 import { DataAnswerEntryContext } from './actions'
 import { AnswerChart, type AnswerMark } from './AnswerChart'
-import { changeOf, checkOf, countedOnce, isSafe, notTakenInWords, numberInWords, olderInWords, otherOf, priceInWords, sizeInWords, unitBeside, withNames } from './answer-format'
+import { changeOf, checkOf, countedOnce, isSafe, notTakenInWords, numberInWords, olderInWords, otherOf, periodInWords, priceInWords, sizeInWords, unitBeside, untilInWords, withNames } from './answer-format'
 import { Missing, WhereFrom } from './WhereFrom'
 
 /** The look of the buttons of the card. The first thing to do is `strong`. */
@@ -63,7 +63,7 @@ export function DataAnswerCard({ card: asKept, actions, said, marks, beside: bel
   const approved = card.counted?.find((one) => one.kind === 'number' && one.id === card.checkedNumber)?.title
   const ofRows = approved === undefined ? beside : beside === null || approved.toLowerCase().includes(beside.toLowerCase()) ? approved : `${approved} (${beside})`
   const older = card.older && olderInWords(card.older, language)
-  const time = [card.period, card.dataUntil && t('dataAnswer.asOf', { time: card.dataUntil })].filter(Boolean).join(', ')
+  const time = [card.period && periodInWords(card.period, language), card.dataUntil && t('dataAnswer.asOf', { time: untilInWords(card.dataUntil, language) })].filter(Boolean).join(', ')
   const [many, apart] = [card.missing?.filter(isBeside) ?? [], card.says?.filter(isBesideNote) ?? []]
   // the sources say by themselves which tables they were asked about, and when
   const hasSources = (card.from?.length ?? 0) > 0

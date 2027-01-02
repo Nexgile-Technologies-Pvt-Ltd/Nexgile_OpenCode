@@ -3,7 +3,7 @@
  * and becomes the word that stands in the answer. What stands between the functions of a formula is worked out here with fractions, so that each database gives the
  * same number.
  */
-import { FIRST_MONDAY, type CheckedColumn, type CheckedKey, type DayPart } from '@nexgile/agent-spec/asked'
+import { exprChangedFrom, FIRST_MONDAY, type CheckedColumn, type CheckedKey, type DayPart } from '@nexgile/agent-spec/asked'
 import { parseDay, writeDay, type Expr } from '@nexgile/agent-spec/expr'
 import type { DayRead } from './clock.ts'
 import { by, exactOf, minus, plus, times, written, writtenWith, type Exact } from './exact.ts'
@@ -43,7 +43,14 @@ export function readFormula(expr: Expr, add: (kind: FunctionKind, value: Expr | 
     switch (of.kind) {
       case 'literal': { const number = exactOf(String(of.value)); return () => number }
       case 'minus': { const inside = read(of.of); return (value) => { const found = inside(value); return found && { ...found, over: -found.over } } }
-      case 'math': if (of.op === '/') uses.isDivided = true; return both(read(of.left), read(of.right), work[of.op])
+      case 'math': {
+        if (of.op === '/') uses.isDivided = true
+        const made = both(read(of.left), read(of.right), work[of.op])
+        const before = exprChangedFrom(of)
+        if (before === null) return made
+        const from = read(before)
+        return (value) => { const found = from(value); return found !== null && found.over > 0n ? made(value) : null }
+      }
       case 'call': {
         const { kind, value, when } = functionOf(of)
         if (kind !== 'average') return one(add(kind, value, when))

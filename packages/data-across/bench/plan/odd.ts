@@ -4,8 +4,11 @@
 import type { Row } from '../../src/join/index.ts'
 import { dice, THREE_MAP } from './world.ts'
 
-/** `plain`: no two of them are one word to a source that looks at neither capitals nor accents nor blanks at the end, none is a blank alone, and a surname begins with a capital as all others. */
-export type OddKind = 'all' | 'plain' | 'large'
+/**
+ * `plain`: no two of them are one word to a source that looks at neither capitals nor accents nor blanks at the end, none is a blank alone, and a surname begins with a capital as all others. `days`:
+ * those for "without an end" and "nobody knows", where a calendar or a clock changed, and what programs write for a day when they keep a moment.
+ */
+export type OddKind = 'all' | 'plain' | 'large' | 'days'
 const ALL: Readonly<Record<string, string>> = {
   // regions
   North: '', South: ' ', west: 'e\u0301', West: '\u00e9', "L'Aquila": ' both ends ', a_b: 'a line\nand another', '100%': '\u{1F600} \u0645\u0631\u062d\u0628\u0627',
@@ -17,7 +20,17 @@ const ALL: Readonly<Record<string, string>> = {
 const PLAIN: Readonly<Record<string, string>> = {
   South: '', North: '\u{1F600} \u0645\u0631\u062d\u0628\u0627', West: 'a line\nand another', "L'Aquila": ' a blank before', open: 'null', closed: "'", waiting: '\\', Lamp: '"', Cable: 'x'.repeat(80), 'Tower light': 'two  blanks', Öz: '\u200bseen by nobody', Li: 'A\ttab',
 }
-const WORDS: Readonly<Record<OddKind, Readonly<Record<string, string>>>> = { all: ALL, plain: PLAIN, large: {} }
+const DAYS_ASKED: Readonly<Record<string, string>> = { '2025-12-31': '9999-12-31', '2026-06-30': '1980-07-01', '2026-07-01': '2000-02-29', '2026-12-31': '1970-01-01', '2027-01-01': '1582-10-15', '1900-01-01': '0001-01-01' }
+const WORDS: Readonly<Record<OddKind, Readonly<Record<string, string>>>> = { all: ALL, plain: PLAIN, large: {}, days: DAYS_ASKED }
+const FAR_DAYS = [
+  '9999-12-31', '9999-12-30', '0001-01-01', '0001-01-02', '1582-10-04', '1582-10-15', '1752-09-14', '1753-01-01', '1899-12-30', '1899-12-31', '1900-02-28', '1900-03-01', '1969-12-31', '1970-01-01', '1980-07-01',
+  '2000-02-29', '2024-02-29', '2020-12-31', '2021-01-01', '2021-01-03', '2021-01-04', '2035-07-01', '2038-01-19', '2100-02-28', '2100-03-01', '4000-02-29',
+]
+/** Of UTC. Most of them are a midnight of Berlin or of New York, as a program keeps a birthday, or the day on which a contract ends. */
+const FAR_TIMES = [
+  '9999-12-31 00:00:00', '9999-12-31 12:00:00', '9999-12-31 23:59:59', '0001-01-01 00:00:00', '0001-01-01 12:00:00', '1899-12-30 12:00:00', '1969-12-31 23:59:59', '1970-01-01 00:00:00', '1965-12-31 23:00:00', '1966-01-01 05:00:00',
+  '1980-06-30 22:00:00', '1980-07-01 04:00:00', '1993-06-30 22:00:00', '1993-07-01 04:00:00', '2000-02-28 23:00:00', '2024-02-29 05:00:00', '2035-06-30 22:00:00', '2035-07-01 04:00:00', '2038-01-19 03:14:08', '2099-12-30 23:00:00', '2099-12-31 05:00:00',
+]
 /** As large as they can be so that the products and shares of these questions still have no more than 38 digits. */
 const AMOUNTS = ['9999999.99', '-9999999.99', '9999999.98', '0', '-0.01']
 const WHOLE = ['9999999', '-9999999', '0']
@@ -25,7 +38,7 @@ const WHOLE = ['9999999', '-9999999', '0']
 const LARGE_AMOUNTS = ['999999999999.99', '-999999999999.99', '999999999999.98', '0', '-0.01']
 
 /** `share`: of the amounts and numbers. Those by which rows are joined stay as they are. */
-export function withOddValues(rows: Readonly<Record<string, readonly Row[]>>, seed: number, { kind = 'all', share = 0.15 }: { kind?: OddKind; share?: number } = {}): Record<string, Row[]> {
+export function withOddValues(rows: Readonly<Record<string, readonly Row[]>>, seed: number, { kind = 'all', share = kind === 'days' ? 0.3 : 0.15 }: { kind?: OddKind; share?: number } = {}): Record<string, Row[]> {
   const { chance, one } = dice(seed * 31)
   const keys = new Set(['id', 'no', 'pos', 'invoice_no', 'now_id'])
   return Object.fromEntries(Object.entries(rows).map(([id, all]) => {
@@ -34,6 +47,7 @@ export function withOddValues(rows: Readonly<Record<string, readonly Row[]>>, se
       const [name, field] = fields[at] ?? ['', null]
       if (value === null || field === null || keys.has(name)) return value
       if (field.type === 'string' && field.format === undefined) return WORDS[kind][value] ?? value
+      if (kind === 'days') { const far = field.format === 'date' ? FAR_DAYS : field.format === 'date-time' ? FAR_TIMES : null; return far && chance(share) ? one(far) : value }
       const others = field.type === 'integer' ? WHOLE : field.format === 'decimal' ? (kind === 'large' ? LARGE_AMOUNTS : AMOUNTS) : null
       return others && chance(share) ? one(others) : value
     }))]

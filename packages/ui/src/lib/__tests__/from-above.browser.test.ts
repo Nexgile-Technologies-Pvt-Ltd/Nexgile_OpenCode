@@ -44,7 +44,11 @@ const answers = (page: Page, id: string, html = '<p style="height:200px">The ans
 /** Which of these somebody sees. */
 const seen = (page: Page, ...ids: string[]) => page.evaluate((all) => all.filter((id) => document.getElementById(id)!.checkVisibility({ opacityProperty: true })), ids)
 const moved = (page: Page) => page.evaluate(() => (window as never as { moved: number }).moved)
-const soon = (page: Page) => page.waitForTimeout(120)
+/** The next picture is drawn, in which the page shows what it may, and 120 ms more. A busy machine draws few of them. */
+const soon = async (page: Page) => {
+  await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))))
+  await page.waitForTimeout(120)
+}
 
 /** Every source file of both applications and of what they share, without the tests. */
 async function* sources(): AsyncGenerator<[string, string]> {

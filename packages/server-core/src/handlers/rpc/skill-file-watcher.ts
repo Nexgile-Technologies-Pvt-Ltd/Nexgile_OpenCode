@@ -99,7 +99,8 @@ export function watchSkillFolders(workspaceId: string, projectRoot: string | nul
         // Without a name the platform could not say what changed: list the skills again
         if (!name || target.matters(String(name))) fire()
       })
-      watcher.on('error', () => {})
+      // Windows says with an error, and with nothing else, that the watched folder itself was taken away
+      watcher.on('error', fire)
       entry.watchers.push(watcher)
     } catch {
       // A folder that cannot be watched still updates when the chat's folder changes

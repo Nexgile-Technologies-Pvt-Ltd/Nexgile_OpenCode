@@ -12,6 +12,9 @@
  * machine that is only busy. So each red file runs once more alone, which is how all of them ran before, and that
  * counts. What was red the first time is said all the same: a test can also have found two things that meet.
  *
+ * GitHub's Windows and Mac machines take several times as long for the same test as its Linux ones. In the first run that came to its end there (53222606763), 102 tests
+ * on the Mac and 142 on Windows ended because their five seconds were over, and nobody saw what they had found. So a test that names no time of its own gets more there.
+ *
  * A run that says nothing for ten minutes is ended and says what hung (`watchedRun`), so the red files before it are still named.
  *
  * The first part also runs the `*.isolated.ts` files (scripts/run-isolated-tests.ts), also after a red file.
@@ -27,6 +30,9 @@ const ROOT = resolve(import.meta.dir, '../..')
 /** With more red files than this it is no matter of a busy machine, and the second look would take the job's time. */
 export const MOST_AGAIN = 60
 
+/** What a test gets on a slow machine that says nothing of its time, instead of Bun's five seconds. */
+const longerOn = (platform: NodeJS.Platform): string[] => (platform === 'linux' ? [] : ['--timeout', '20000'])
+
 const CAME_TO_ITS_END = /^Ran \d+ tests? across \d+ files?\./m
 
 /** Runs Bun with these words, shows what it says, and keeps it. */
@@ -41,17 +47,18 @@ export interface PartResult {
   passedAlone: string[]
 }
 
-export async function runPart({ part, parts }: { part: number; parts: number }, run: Run): Promise<PartResult> {
+export async function runPart({ part, parts }: { part: number; parts: number }, run: Run, platform: NodeJS.Platform = process.platform): Promise<PartResult> {
+  const test = ['test', ...longerOn(platform)]
   const red: string[] = []
   const passedAlone: string[] = []
   let code = 0
-  const all = await run(['test', '--parallel', `--shard=${part}/${parts}`])
+  const all = await run([...test, '--parallel', `--shard=${part}/${parts}`])
   if (all.code !== 0) {
     const first = failingTestFiles(all.output)
     // Bun itself broke in the middle, or found no test: nobody knows what is red
     if (first.length === 0 || !CAME_TO_ITS_END.test(all.output)) code = all.code
     if (first.length > MOST_AGAIN) red.push(...first)
-    else for (const file of first) ((await run(['test', `./${file}`])).code === 0 ? passedAlone : red).push(file)
+    else for (const file of first) ((await run([...test, `./${file}`])).code === 0 ? passedAlone : red).push(file)
   }
   if (part === 1) {
     const isolated = await run(['scripts/run-isolated-tests.ts'])

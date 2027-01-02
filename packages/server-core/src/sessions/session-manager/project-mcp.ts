@@ -171,7 +171,7 @@ function syncProjectMcpNow(this: SessionManager, workspaceId: string, workspaceR
   if (result.changed || statusChanged) {
     this.eventSink?.(RPC_CHANNELS.mcpConfig.PROJECT_CHANGED, { to: 'workspace', workspaceId }, workspaceId)
     // A changed file is unapproved until reviewed: running servers stop, approved ones start.
-    void this.reloadSourcesForWorkspace(workspaceRootPath)
+    void this.reloadSourcesForWorkspace(workspaceRootPath).catch(() => {})  // it has said which chat
   }
   return result.state
 }

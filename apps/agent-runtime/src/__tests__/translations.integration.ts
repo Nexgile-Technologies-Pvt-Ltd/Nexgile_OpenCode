@@ -163,6 +163,18 @@ describe('whoever decides reads it in their language', () => {
     expect(model.requests.length).toBeGreaterThan(5)
     for (const { text, pieces } of reading!.texts) expect(pieces.map((piece) => piece.text).join(' ').replaceAll(/\s+/g, ' ')).toBe(text.replaceAll(/\s+/g, ' '))
   })
+
+  test('a letter that is too long by itself is left out as a whole, what stands behind it is not, and with nothing else no model is asked', async () => {
+    const long = 'Bardzo długi list. '.repeat(1_100).trim()
+    const run = await openRun(program)
+    const seen = await readBefore(program, run, { note: LETTER })
+    const id = await letterWaits({ run, input: { letter: long }, observationIds: [seen] })
+    expect((await read(who.mia, id)).reading).toMatchObject({ leftOut: 1, texts: [{ text: TITLE }, { text: 'Klient chce zwrotu.' }, { text: LETTER }] })
+    const alone = await askApproval(program, { title: 'X', because: null, input: { letter: long } })
+    model.requests.length = 0
+    expect((await read(who.mia, alone)).reading).toMatchObject({ leftOut: 1, texts: [], model: null })
+    expect(model.requests).toHaveLength(0)
+  })
 })
 
 describe('a question', () => {
@@ -181,7 +193,7 @@ describe('the signs in the place of personal data', () => {
     const run = await openRun(program)
     const scope = await scopeOf(program, run)
     const { value } = await program.runtime.content.check<string[]>({ areaId: 'finance', caseId: scope.caseId, place: 'to_model', value: ['Karta 4111 1111 1111 1111 pani Kowalskiej'] })
-    const [hidden] = value
+    const [hidden] = value as string[]
     const sign = /\[[^\]]+\]/.exec(hidden!)?.[0]
     expect(sign).toBeDefined()
     const id = await letterWaits({ run, input: { letter: hidden! } })

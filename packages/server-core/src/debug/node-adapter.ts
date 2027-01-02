@@ -115,6 +115,8 @@ export class NodeDebugAdapter implements DapTransport {
   private cdp: CdpLike | null = null
   private readonly scripts = new Map<string, string>()
   private callFrames: CdpCallFrame[] | null = null
+  /** Who waits until the program, told to go on, really does. */
+  private whenItGoesOn: Array<() => void> = []
   private handles = new Map<number, string>()
   private nextHandle = 1
   private readonly breakpointIds = new Map<string, string[]>()
@@ -246,6 +248,7 @@ export class NodeDebugAdapter implements DapTransport {
         await this.requireCdp().send('Debugger.stepOut')
         return undefined
       case 'pause':
+        await this.hasGoneOn()
         this.lastCommand = 'pause'
         await this.requireCdp().send('Debugger.pause')
         return undefined
@@ -496,6 +499,7 @@ export class NodeDebugAdapter implements DapTransport {
       case 'Debugger.resumed':
         this.callFrames = null
         this.handles = new Map()
+        for (const goesOn of this.whenItGoesOn.splice(0)) goesOn()
         this.event('continued', { threadId: THREAD_ID, allThreadsContinued: true })
         break
       case 'Runtime.executionContextCreated': {
@@ -508,6 +512,15 @@ export class NodeDebugAdapter implements DapTransport {
         if (params.executionContextId === this.defaultContextId) this.cdp?.close()
         break
     }
+  }
+
+  /** V8 answers "done" to a pause that comes while the program still stands where it was told to go on, and then it runs: the pause would be lost. */
+  private async hasGoneOn(): Promise<void> {
+    if (!this.callFrames) return
+    await new Promise<void>(resolve => {
+      const timer = setTimeout(resolve, 1_000)
+      this.whenItGoesOn.push(() => { clearTimeout(timer); resolve() })
+    })
   }
 
   private paused(params: Record<string, unknown>): void {

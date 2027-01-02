@@ -1,5 +1,5 @@
 /** The batch jobs of a repository with their files (`../host/jobs.cjs`, DBR-6), from graphs that the packed engine built of made-up systems. */
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, it, setDefaultTimeout } from 'bun:test'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -7,6 +7,9 @@ import { NIGHT, nightCode, nightJcl } from '../../../spec-model/src/__tests__/ni
 import type { JobsOfCode } from '../index.ts'
 import { ask, build, hasNode } from './helpers.ts'
 import { LEDGER_SYSTEM } from './ledger-system.ts'
+
+// Each of these starts dozens of programs, and Windows needs long to start one
+setDefaultTimeout(30_000)
 
 const jcl = (...lines: string[]) => lines.map(line => `${line}\n`).join('')
 

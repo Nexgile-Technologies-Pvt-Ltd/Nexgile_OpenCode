@@ -76,6 +76,11 @@ Closing a file's last tab asks before it drops the changes, and so does the brow
 When the agent, or someone else in the workspace, changed the file in the meantime, the editor says so over the text, also
 after the connection to the workspace was lost: **Reload from disk** takes their version, **Keep my version** saves yours.
 
+It holds the other way round too: what you save while the agent works stays. An agent that wants to put a whole new text in the
+place of a file which changed since it last read or wrote it, a day ago too, is told to read the file again first; you are not
+asked about such a change. An edit of some lines goes on, because it leaves yours alone. What a *command* of the agent writes is
+not looked at.
+
 ## Files that are not UTF-8
 
 A source from before UTF-8 (a Java properties file, a COBOL copybook, a Windows resource file) keeps the character set it is

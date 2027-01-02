@@ -23,12 +23,13 @@ export interface FilledSpecs {
 }
 
 /** `many`: of which tables each row is repeated how often. `more`: statements that make or change rows at the end. */
-export async function fillSpecs(name: string, lists: readonly string[], { many, more }: { many: (table: string) => number; more: (filled: Pick<FilledSpecs, 'c' | 'at'>) => readonly string[] }): Promise<FilledSpecs> {
+export async function fillSpecs(name: string, lists: readonly string[], { many, more, before }: { many: (table: string) => number; /** What is made first, by other requests than those of the lists. */ before?: (c: TwoOrgContext, at: Map<string, FixtureRequest>) => Promise<void>; more: (filled: Pick<FilledSpecs, 'c' | 'at'>) => readonly string[] }): Promise<FilledSpecs> {
   const w = await orgsWorld({ config: { rateLimitFactor: 100_000 } })
   const c = await twoOrgs(w, name)
   const { admin } = w.t
   const at = new Map<string, FixtureRequest>()
   for (const id of lists) at.set(id, (await (ISOLATION_FIXTURES as Record<string, IsolationFixture>)[id]!.setup!(c)).input)
+  await before?.(c, at)
   await repeatRows(admin, many)
   const changed = (sql: string) => admin.begin(async (tx) => {
     await tx.unsafe('set local session_replication_role = replica')

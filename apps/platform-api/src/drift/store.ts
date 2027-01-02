@@ -6,6 +6,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { DriftCheck, DriftCounts } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import { ApiError } from '../http/errors.ts'
+import { isMoment, momentOf } from '../http/moments.ts'
 import type { HostProvider } from '../specs/repo-sync/host-errors.ts'
 import { pullRequestPage } from '../specs/repo-sync/host-pages.ts'
 
@@ -81,30 +82,30 @@ export async function checkOfJob(tx: OrgTx, jobId: string): Promise<DriftCheckRo
   return rows[0] ? readCheck(tx, rows[0].id, { lock: true }) : null
 }
 
-const CURSOR = /^(\d{4}-\d{2}-\d{2}T[\d:.]+Z)\|([0-9a-f-]{36})$/
+const CURSOR = /^(.+Z)\|([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/
 
-/** One page of a project's checks, newest first (`cursor`: the last row's `createdAt|id`). */
+/** One page of a project's checks, newest first (`cursor`: when the last row was made, and its id). */
 export async function listChecks(tx: OrgTx, projectId: string, limit: number, cursor?: string): Promise<{ rows: DriftCheckRow[]; nextCursor: string | null }> {
-  let after: { at: Date; id: string } | null = null
+  let after: { at: string; id: string } | null = null
   if (cursor) {
     const m = CURSOR.exec(Buffer.from(cursor, 'base64url').toString('utf8'))
-    if (!m || Number.isNaN(Date.parse(m[1]!))) throw new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not a cursor of this list' }] })
-    after = { at: new Date(m[1]!), id: m[2]! }
+    if (!m || !isMoment(m[1])) throw new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not a cursor of this list' }] })
+    after = { at: m[1], id: m[2]! }
   }
   const ids = after
-    ? await tx.named('drift.list_after')<{ id: string }>`
-        select id from drift_checks where org_id = ${tx.orgId} and project_id = ${projectId} and (created_at, id) < (${after.at}, ${after.id})
+    ? await tx.named('drift.list_after')<{ id: string; moment: string }>`
+        select id, ${momentOf(tx, tx.fragment`created_at`)} as moment from drift_checks where org_id = ${tx.orgId} and project_id = ${projectId} and (created_at, id) < (${after.at}::timestamptz, ${after.id}::uuid)
         order by created_at desc, id desc limit ${limit + 1}`
-    : await tx.named('drift.list')<{ id: string }>`
-        select id from drift_checks where org_id = ${tx.orgId} and project_id = ${projectId}
+    : await tx.named('drift.list')<{ id: string; moment: string }>`
+        select id, ${momentOf(tx, tx.fragment`created_at`)} as moment from drift_checks where org_id = ${tx.orgId} and project_id = ${projectId}
         order by created_at desc, id desc limit ${limit + 1}`
   const rows: DriftCheckRow[] = []
   for (const r of ids.slice(0, limit)) {
     const row = await readCheck(tx, r.id)
     if (row) rows.push(row)
   }
-  const last = rows.at(-1)
-  const nextCursor = ids.length > limit && last ? Buffer.from(`${last.createdAt.toISOString()}|${last.id}`, 'utf8').toString('base64url') : null
+  const last = ids[limit - 1]
+  const nextCursor = ids.length > limit && last ? Buffer.from(`${last.moment}|${last.id}`, 'utf8').toString('base64url') : null
   return { rows, nextCursor }
 }
 

@@ -112,8 +112,8 @@ export class Translator {
     if (!setting) throw new NotTranslated('no_model')
     if ((await stops.covering({ areaId: asked.areaId })) !== null) throw new NotTranslated('area_stopped')
     let letters = 0
-    // the first one is taken however long it is, and cut where nobody reads on
-    const taken = given.filter((text, at) => (letters += text.length) <= MOST_LETTERS || at === 0).map((text) => text.slice(0, MOST_LETTERS))
+    // one for which there is no room stays as it is, and a shorter one behind it can still have some: half of a text would look like the whole
+    const taken = given.filter((text) => letters + text.length <= MOST_LETTERS && (letters += text.length) > 0)
     const leftOut = given.length - taken.length
     if (taken.length === 0) return { texts: [], leftOut, model: null, costUsd: '0' }
 

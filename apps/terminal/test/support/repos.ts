@@ -59,7 +59,8 @@ export function makeRepos(files: Record<string, string | Uint8Array>): Repos {
   host.git('config', 'uploadpack.allowAnySHA1InWant', 'true')
   const clone = (name: string): Folder => {
     const folder = at(name)
-    folder.git('clone', '-q', host.path, '.')
+    // Git for Windows gives files the line ends of Windows; the test about them asks for that itself
+    folder.git('clone', '-q', '-c', 'core.autocrlf=false', host.path, '.')
     // The program runs Git without the settings of a person; the tests must not ask who they are
     folder.git('config', 'user.name', 'Made Up')
     folder.git('config', 'user.email', 'made-up@shop.test')

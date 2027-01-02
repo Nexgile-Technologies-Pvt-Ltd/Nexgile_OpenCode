@@ -253,7 +253,7 @@ An agent answers a customer in Polish, and whoever has to say yes reads German. 
 - **A program compares the two.** It looks for each number, amount, day, code, address and sign, and the page names in red what stands in one of them alone. `1.500,00` and `1,500.00` are the same to it, and so are `14 500` and `14,500`. A day in numbers whose parts have changed places, such as 03/04/2027 and 04/03/2027, is not. When whole sentences are missing it says that too. A word that is wrong, such as a "not" that got lost, it cannot find.
 - **A text that gives orders is only translated.** The model is told that somebody else has written it, and it has nothing but the one tool that gives the translation. Should a text talk it into something all the same, the amount and the account that it has left out are still named on the page.
 - **It is all of it or nothing.** When an answer of the model lacks a paragraph, the Runtime asks for it again, twice at the most. Then the page says that there is no translation, and why.
-- **All texts together** up to 20,000 characters. When there is more, the data behind an action is left out first, and the page says how many texts stand there only as they are.
+- **All texts together** up to 20,000 characters. When there is more, the data behind an action is left out first, and the page says how many texts stand there only as they are. A single text that is longer is left out too, as a whole.
 
 **Who may:** whoever sees what stands there. Others get no translation either.
 

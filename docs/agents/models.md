@@ -78,6 +78,30 @@ Another vendor can have an API in the form of Anthropic's, as DeepSeek does. Tak
 
 When `AWS_BEARER_TOKEN_BEDROCK` is set in the environment of the program, the AWS client takes it before any access key of the settings. Leave it out if you do not want that.
 
+**What the models of the search cost.** The role `embedding` is paid for the tokens that it reads, and `search-sorting` for each search, or for the tokens. The list that comes with the program knows those of OpenAI, Azure, Google and Amazon Bedrock, in Bedrock for each region: the same model can cost ten times as much in Frankfurt as in the United States. For others, and for the prices of your own contract, write `prices` to the model. `searches` is the price of a thousand searches, and only `search-sorting` takes it:
+
+```yaml
+      embedding: { connection: own-server, model: my-vectors, prices: { input: "0.02", output: "0" } }
+      search-sorting: { connection: bedrock, model: "cohere.rerank-v3-5:0", prices: { input: "0", output: "0", searches: "1.80" } }
+```
+
+Without a price they work too, and the page Cost says how many calls have none.
+
+### A question without an answer
+
+A maker can want money for a question that brought no answer. Each has its own rule, and the Runtime counts by it, in the cost of a run, in its limits and [beside the bill](usage.md#beside-the-bill-of-the-maker). Where a maker says nothing, the question counts as paid, so that no limit counts too little.
+
+| What happened | Who charges it |
+| --- | --- |
+| The filter of Azure refuses the question with an error (400) | Azure charges [what it has read](https://learn.microsoft.com/en-us/azure/foundry-classic/openai/faq). It names no numbers, so the highest possible one counts |
+| Claude says no before its first word | Nobody, for some of the subjects that it names. For the others, [what it has read](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/pricing). After its first word: everything |
+| Gemini, with a key of AI Studio, blocks the question | [Nobody](https://ai.google.dev/gemini-api/docs/billing). When it stops for safety, what it has read |
+| Nobody waits for the answer any more | Everybody, up to there. Gemini only when its answer had begun |
+| A server that is down, a limit for each minute, a key that does not fit | Nobody |
+| Nothing came in time | Nobody can say. It is not counted, and [the page for the bill](usage.md#beside-the-bill-of-the-maker) says how many there were |
+
+These rules were read on 2 January 2027.
+
 ## Azure without a key
 
 Many companies switch the keys of their Azure resources off. Then the Runtime signs in as who it is in Azure, and no key of the model is stored anywhere. This needs the part `models` of the area ([how to switch a part on](runtime.md#new-parts-of-an-area)). It was tried with a made-up identity service and made-up models that answer and refuse what Microsoft's documents of December 2026 say, and not yet with a real account ([#1960](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1960)).
@@ -580,7 +604,7 @@ A person who presses **Test**, and the command `try-models`, ask two more small 
 | Reads pictures | It said which number stands in a small picture. The test shows it one when nobody has said whether it takes any, and says so when the settings then lack `sees: true`. A model that takes none by its settings is not asked |
 | Makes vectors, sorts texts | For the two roles of a [search](search.md): a question and its answer in another language are near each other, or stand before a text about something else |
 
-Only the first two say whether a model [may step in](#the-test-of-a-model). The program by itself asks no more than those, so the other lines stay as a person has seen them last. When a question brings nothing, such as when the vendor takes no more requests for a minute, its line stays as the test before found it, with its date, or says that it was not tested. When the key runs out between two questions, or somebody takes the model away, the whole test has failed: the model answers nobody any more, whatever it said first. The questions were tried with made-up models that follow the vendors' documents, and not yet with a real account ([#1960](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1960)).
+Only the first two say whether a model [may step in](#the-test-of-a-model). The program by itself asks no more than those, so the other lines stay as a person has seen them last. When a question brings nothing, such as when the vendor takes no more requests for a minute (the test waits at most six seconds for [its turn](#so-many-questions-in-a-minute)), its line stays as the test before found it, with its date, or says that it was not tested. When the key runs out between two questions, or somebody takes the model away, the whole test has failed: the model answers nobody any more, whatever it said first. The questions were tried with made-up models that follow the vendors' documents, and not yet with a real account ([#1960](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1960)).
 
 ### A model that calls no tools
 

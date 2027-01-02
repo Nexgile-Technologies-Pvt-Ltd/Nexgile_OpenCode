@@ -231,6 +231,12 @@ describe('where an answer comes from (ACR-6)', () => {
     const worked = { show: () => undefined, isShown: () => true }
     expect([html(card({})).includes('data-worked-out-of'), html(card({}), worked).includes('aria-expanded="true"'), html(card({ from: undefined }), worked).includes('data-worked-out-of="q-1"'), html(made(), worked).includes('data-worked-out-of')]).toEqual([false, true, true, false])
   })
+  it('has the days that an agent wrote as the reader writes them, and the words beside them', () => {
+    const text = renderToStaticMarkup(<DataAnswerCard card={{ ...made(), period: '2026-12-01 to 2026-12-31 (last month)', dataUntil: 'the newest order in the data is 2026-12-26' }} />)
+    expect(text).toContain('December 2026 (last month), ')
+    expect(text).not.toMatch(/2026-12-(?:01|26|31)|newest order/)
+  })
+
   it('says what else the program says beside the rows, in the language of the app and below the sources', () => {
     const text = html(card({ says: ['Amounts in USD were changed into EUR with the rates of "Rates".', 'Something new, <b>as it is</b>.'] }))
     expect([text.match(/data-answer-says=/g)?.length, text.includes('dataAnswer.says.changed'), text.includes('Something new, &lt;b&gt;as it is&lt;/b&gt;.')]).toEqual([2, true, true])

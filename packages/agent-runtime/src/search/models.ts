@@ -2,6 +2,7 @@
 import { machineNow } from '../clock/index.ts'
 import type { Network } from '../http/index.ts'
 import type { Clock, Stop, Stops } from '../contracts/index.ts'
+import type { CountsCalls } from '../models/by-account.ts'
 import { azureTokens, type AzureTokens } from '../models/azure.ts'
 import { googleAccess, type GoogleAccess } from '../models/google-access.ts'
 import type { ConnectionSettings, ModelChoice, ModelSettings } from '../models/settings.ts'
@@ -9,7 +10,8 @@ import type { SecretSource } from '../secrets/local.ts'
 import type { JsonObject } from '../contracts/index.ts'
 import { type HereOptions, modelHere } from './here.ts'
 import { sortingBeside, type SortingHere, sortingHere, type SortingHereOptions, type SortingModel } from './sorting.ts'
-import { vendorModel } from './vendor-models.ts'
+import { costOfSearch, searchPrices } from './prices.ts'
+import { type SearchCounted, vendorModel } from './vendor-models.ts'
 import { canSort, vendorSorting } from './vendor-sorting.ts'
 import { type VectorModel, VectorProblem } from './vectors.ts'
 
@@ -43,6 +45,8 @@ export interface VectorModelsParts {
   whyNot?(names: { model: string; knownAs?: string | undefined }, connection: ConnectionSettings, at: { areaId: string; name: string }): string | null
   /** Whether somebody has stopped the area, the connection or the model (RTM-10). Without it, nobody can: the command `try-models` has no database. */
   stops?: Pick<Stops, 'covering'>
+  /** Each call that its vendor counts. */
+  counts?: CountsCalls
   secrets: SecretSource
   network: Network
   clock: Clock
@@ -61,7 +65,7 @@ const stopped = ({ covers, id }: Pick<Stop, 'covers' | 'id'>): string => `Somebo
 /** What has to be known to ask the same model again: nothing of it is a secret. */
 type Uses = Pick<ModelChoice, 'connection' | 'model' | 'knownAs' | 'dimensions'>
 
-export function createVectorModels({ connectionsOf, choiceOf, sortingChoiceOf = () => undefined, whyNot, stops, secrets, network, clock, google = googleAccess({ fetch: network.fetch, clock }), azure = azureTokens({ fetch: network.fetch, own: secrets, now: () => machineNow(clock) }), here, sortsHere }: VectorModelsParts): VectorModels {
+export function createVectorModels({ connectionsOf, choiceOf, sortingChoiceOf = () => undefined, whyNot, stops, counts, secrets, network, clock, google = googleAccess({ fetch: network.fetch, clock }), azure = azureTokens({ fetch: network.fetch, own: secrets, now: () => machineNow(clock) }), here, sortsHere }: VectorModelsParts): VectorModels {
   const made = new Map<string, VectorModel>()
   const onThisMachine = new Map<string, ReturnType<typeof modelHere>>()
   const sorting = new Map<string, SortingModel>()
@@ -79,12 +83,25 @@ export function createVectorModels({ connectionsOf, choiceOf, sortingChoiceOf = 
     const stop = (await stops?.covering({ areaId, connection, model }).then((one) => one && stopped(one), () => 'Nobody can say now whether it is allowed, so nothing was sent.')) ?? null
     if (stop !== null) throw new VectorProblem('stopped', stop, STOPPED_AGAIN_MS)
   }
+  /** The price that the area has now for this model, or the one of the list: the vectors of a shelf can be of a model that has no role any more. */
+  const counted = (areaId: string, connection: ConnectionSettings, uses: Pick<Uses, 'connection' | 'model' | 'knownAs'>) => ({ at, isEstimated, charged, ...used }: SearchCounted): void => {
+    const now = [choiceOf(areaId), sortingChoiceOf(areaId)].find((one) => one?.connection === uses.connection && one.model === uses.model)
+    const prices = searchPrices(connection, now ?? uses)
+    const { searches } = used
+    // a model that is paid for each search has no tokens on its bill
+    const isBySearch = searches !== undefined && prices !== null && prices.searches !== null && Number(prices.input) === 0
+    const tokens = isBySearch ? 0 : used.tokens
+    counts?.({
+      areaId, connection: uses.connection, kind: connection.kind, model: uses.model, at, usage: { input: tokens, output: 0, cacheRead: 0, cacheWrite: 0, estimated: isEstimated && !isBySearch },
+      costUsd: charged ?? costOfSearch(prices, { ...used, tokens }), ...(searches !== undefined && { searches }),
+    })
+  }
   const modelOf = (areaId: string, connection: ConnectionSettings, uses: Uses): VectorModel | null => {
     if (connection.kind === 'anthropic' || connection.kind === 'google-gemini') return null
     const key = JSON.stringify([areaId, connection, uses])
     let one = made.get(key)
     if (one) return one
-    const model = connection.kind === 'on-this-machine' ? hereOf(connection) : vendorModel(uses.connection, connection, { ...uses, thinking: 'off' }, tools)
+    const model = connection.kind === 'on-this-machine' ? hereOf(connection) : vendorModel(uses.connection, connection, { ...uses, thinking: 'off' }, tools, counted(areaId, connection, uses))
     one = {
       ...model,
       question: async (text, signal) => (await mayAsk(areaId, uses), model.question(text, signal)),
@@ -132,7 +149,7 @@ export function createVectorModels({ connectionsOf, choiceOf, sortingChoiceOf = 
       if (!choice || !canSort(connection)) return null
       const key = JSON.stringify([areaId, connection, choice.connection, choice.model, choice.knownAs])
       let one = sorting.get(key)
-      if (!one) sorting.set(key, (one = sortsFor(areaId, choice.connection, choice.model, vendorSorting(choice.connection, connection, choice, tools))))
+      if (!one) sorting.set(key, (one = sortsFor(areaId, choice.connection, choice.model, vendorSorting(choice.connection, connection, choice, tools, counted(areaId, connection, choice)))))
       return one
     },
     of(areaId) {

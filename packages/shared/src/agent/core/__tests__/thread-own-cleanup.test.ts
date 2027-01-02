@@ -157,7 +157,8 @@ describe('threadOwnCleanup: its own files in the temp folder', () => {
   it('deletes what a * in the last part of the path matches there, when all of it is its own (#1111)', () => {
     for (const name of ['epg1', 'epg2']) mkdirSync(join(outside, name));
     writeFileSync(join(outside, 'epg1', 'PG_VERSION'), '14');
-    const glob = (pattern: string) => q(join(outside, pattern));
+    // As a shell writes it, also on Windows
+    const glob = (pattern: string) => q(join(outside, pattern).replaceAll('\\', '/'));
     expect(threadOwnCleanup(`df -h; rm -rf ${glob('epg*')}; df -h`, grant(), ctx())).toBe(true);
     expect(threadOwnCleanup(`rm -rf ${glob('epg?')} ${glob('none-*')}`, grant(), ctx())).toBe(true);
     // One of them is a link, or was there before the thread
@@ -173,10 +174,13 @@ describe('threadOwnCleanup: its own files in the temp folder', () => {
 
   // Found with a real model (#1119): a thread tried its tests against changed code in a folder of `mktemp`, and waited for a person to allow `rm -rf "$T"`
   it('deletes what the line has just made with mktemp, by its variable', () => {
+    // On Windows `tmp` is a variable of the system, whatever its letters: where `mktemp` fails it still names the folder of every program, so a line with it asks
+    const named = (name: string) => `cd ${q(worktree)} && ${name}="$(mktemp -d -t shop.XXXXXX)" && echo x > "$${name}/a" && rm -rf "\${${name}}"`;
+    expect(threadOwnCleanup(named('tmp'), grant(), ctx())).toBe(process.platform !== 'win32');
     for (const command of [
       'T=$(mktemp -d); cp -r src "$T/src"; rm -rf "$T"',
       `cd ${q(worktree)} && bun test 2>&1 | tail -12\nset -e\nT=$(mktemp -d)\ncp -r src "$T/src"; cd "$T"\nrun() { bun test 2>&1; }\nsed -i 's/1/2/' src/a.ts; run\nrm -rf "$T"`,
-      `cd ${q(worktree)} && tmp="$(mktemp -d -t shop.XXXXXX)" && echo x > "$tmp/a" && rm -rf "\${tmp}"`,
+      named('made'),
       'out=`mktemp`; sort README.md > $out; rm -f $out bin/app',
       'T=$(mktemp -d) || exit 1; U=$(mktemp); rm -rf "$T" "$U"',
       `T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; cp -r src "$T/src"`,

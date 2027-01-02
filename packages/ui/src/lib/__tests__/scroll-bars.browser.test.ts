@@ -56,7 +56,8 @@ describe.skipIf(typeof browser === 'string')('scroll bars that take room', () =>
   }, 30_000)
   test('a box that scrolls by a few pixels: a line that is a little higher than its box, and a bar that comes only because of the other one', async () => {
     expect(await found('<div style="height: 24px; width: 300px; overflow: auto"><p style="line-height: 27px">One line</p></div>')).toEqual([{ kind: 'little', by: 3 }])
-    expect(await found(`<div style="height: 60px; width: 300px; overflow: auto"><div style="width: 300px">${LINES.repeat(9)}</div></div>`)).toEqual([{ kind: 'little', by: 10 }])
+    // as much as a thin bar is wide
+    expect(await found(`<div style="height: 60px; width: 300px; overflow: auto"><div style="width: 300px">${LINES.repeat(9)}</div></div>`)).toEqual([{ kind: 'little', by: process.platform === 'darwin' ? 11 : 10 }])
   }, 30_000)
   test('a bar across a row of tabs', async () => {
     expect(await found('<div style="height: 40px; width: 300px; overflow-x: auto; white-space: nowrap">Overview and everything else that somebody may want to see here</div>')).toMatchObject([{ kind: 'strip' }])

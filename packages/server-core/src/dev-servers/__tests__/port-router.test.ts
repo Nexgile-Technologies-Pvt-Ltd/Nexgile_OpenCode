@@ -427,7 +427,7 @@ describe.skipIf(!posixSockets)('connectThroughInbound (RUN-13: the debugger reac
 
 // The bridge runs only inside bubblewrap's sandbox (a limited network on Linux), with a POSIX shell for its command
 // (/bin/sh here): Windows never starts it
-describe('ports that are not for the workspace', () => {
+describe.skipIf(!posixSockets)('ports that are not for the workspace', () => {
   it('are neither listed nor reached, also when somebody names their owner (SHW-6)', async () => {
     const own = await fakeBridge('editor', { kind: 'serve', ports: [8765, 3000] })
     const listed = await fakeBridge('listed', { kind: 'says', answer: 'PORTS 3000 8765\n' })
@@ -465,7 +465,9 @@ describe.skipIf(process.platform === 'win32')('createPortRouter with the real br
     while (!existsSync(socket) && Date.now() < until) await new Promise(resolve => setTimeout(resolve, 20))
     const attempts: PortRouterAttempt[] = []
     const router = createPortRouter(source([{ owner: 's', terminalId: 's:task:1', socket, startedAt: 1 }]), { onAttempt: attempt => attempts.push(attempt) })
-    const stream = await router.connect(port)
+    // The bridge has its socket a moment before it answers, and on a busy machine that is longer than one try
+    let stream = await router.connect(port)
+    while (!stream && Date.now() < until) stream = await router.connect(port)
     expect(await read(stream!, 'from-inner')).toBe('from-inner')
     // A port nothing on this machine listens on now (outside a sandbox the bridge shares this machine's network)
     const probe = net.createServer()

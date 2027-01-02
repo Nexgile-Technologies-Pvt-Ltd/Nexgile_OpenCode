@@ -101,7 +101,7 @@ test('what a system wants only to tell by itself what is new may stay empty, and
   const google = (await loadApp('google-workspace'))!
   const form = { fields: [], account: [], signIn: [{ way: 'service_account', isOne: false, isUsual: false, fields: [] }] } as unknown as Form
   const ofGoogle = formOfApp(form, google)
-  expect(ofGoogle.fields[0]!.fields!.map(({ name, isRequired }) => [name, isRequired])).toEqual([['mail_topic', false], ['push_account', false]])
+  expect(ofGoogle.fields[0]!.fields!.map(({ name, isRequired }) => [name, isRequired])).toEqual([['mail_topic', false], ['push_account', false], ['mail_checked_by', false]])
   expect(ofGoogle.secretsOf!('service_account').map(({ name }) => name)).toEqual(['key'])
   expect([problemsOf(ofGoogle, draftForApp(ofGoogle, google)).size, wordsOfApp(google, 'en').more!('fields'), wordsOfApp(google, 'en').more!('')]).toEqual([0, 'connect.app.tells', null])
   const empty = draftForApp(ofGoogle, google)
@@ -195,8 +195,8 @@ test('what holds for the work of agents over there stands in the form at once, b
   const stands = (app: typeof github) => Object.fromEntries(Object.keys(app.settings!).map((name) => [name, wordsOfApp(app, 'en').stands!(`fields.${name}`, draft())]))
   expect(stands(github)).toEqual({ branches: 'first', workflows: 'first', host: 'first', storage: 'first' })
   expect(stands(box)).toEqual({ enterprise: 'first' })
-  // only so that Google tells by itself what is new
-  expect(stands(google)).toEqual({ mail_topic: 'more', push_account: 'more' })
+  // two are only so that Google tells by itself what is new
+  expect(stands(google)).toEqual({ mail_topic: 'more', push_account: 'more', mail_checked_by: 'first' })
   for (const language of ['en', 'de'] as const) for (const [name, { title, example }] of Object.entries(github.settings!)) {
     const { said } = wordsOfApp(github, language).field(`fields.${name}`)
     expect(said!.label.length).toBeLessThan(160)

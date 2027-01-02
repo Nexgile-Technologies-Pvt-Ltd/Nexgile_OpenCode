@@ -29,6 +29,7 @@ import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { useStillHere } from '../../shell/use-still-here'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { LoadFailed } from '../components/LoadFailed'
 import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
 import { useLoaded } from '../components/use-loaded'
@@ -163,14 +164,14 @@ export default function SsoPage() {
         >
           <p className="text-label-sm text-secondary">{t('web.sso.planNeeded')}</p>
         </SettingsCard>
-      ) : <ProblemNotice problem={loadProblem} inline />}
+      ) : loaded.state.status === 'error' && <LoadFailed error={loaded.state.error} onRetry={loaded.reload} problemOf={ssoProblem} name="sso" />}
       {loaded.state.status === 'ready' && (
         <>
           <DomainsSection domains={loaded.state.data.domains} rules={loaded.state.data.rules} onChange={changed} />
           {loaded.state.data.rules && loaded.state.data.domains.some(d => d.state === 'verified') && <DomainPeople key={loaded.state.data.domains.filter(d => d.state === 'verified').map(d => d.id).join()} />}
           <ProvidersSection providers={loaded.state.data.providers} onChange={changed} />
           {sent && <DirectorySection settings={sent} onChange={changed} />}
-          {directory.state.status === 'error' && <ProblemNotice problem={ssoProblem(directory.state.error)} inline />}
+          {directory.state.status === 'error' && <LoadFailed error={directory.state.error} onRetry={directory.reload} problemOf={ssoProblem} name="sso-directory" />}
           {!handed && <EnforcementSection data={loaded.state.data} directory={sent} onChange={changed} />}
         </>
       )}

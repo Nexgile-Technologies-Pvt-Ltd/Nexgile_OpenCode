@@ -197,7 +197,8 @@ export const SETUPS = { claude, codex, cursor, gemini, opencode, copilot } as co
 export function writeFiles(folder: string, files: Record<string, string>, shop?: string): string {
   for (const [given, content] of Object.entries(files)) {
     const path = shop ? given.replace('-made-up-shop', shop.replace(/[^A-Za-z0-9]/g, '-')) : given;
-    const text = shop ? content.replaceAll('/made/up/shop', shop) : content;
+    // Inside of quotes: a `\` of Windows is written twice there
+    const text = shop ? content.replaceAll('/made/up/shop', () => JSON.stringify(shop).slice(1, -1)) : content;
     const target = join(folder, ...path.split('/'));
     mkdirSync(dirname(target), { recursive: true });
     writeFileSync(target, text);

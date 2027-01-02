@@ -12,6 +12,7 @@ import { areaSettingRoutes } from './area-settings.ts'
 import { changesOverviewRoutes } from './changes-overview.ts'
 import { askedOftenRoutes } from './asked-often.ts'
 import { askedRoutes } from './asked.ts'
+import { billRoutes } from './bills.ts'
 import { boxRoutes } from './box.ts'
 import { brokenPageRoutes } from './broken-pages.ts'
 import { calculationRoutes } from './calculations.ts'
@@ -96,6 +97,7 @@ import { runQuestionRoutes } from './run-questions.ts'
 import { ruleFindRoutes } from './rule-finds.ts'
 import { ruleMeasureRoutes } from './rule-measures.ts'
 import { runTroubleRoutes } from './run-troubles.ts'
+import { runLeftRoutes } from './run-left.ts'
 import { runPictureRoutes } from './run-picture.ts'
 import { runComputerRoutes } from './run-computers.ts'
 import { runWorkbenchRoutes } from './run-workbenches.ts'
@@ -157,6 +159,7 @@ export const ROUTES: readonly Route[] = [
   ...accessKeyRoutes,
   ...identityRoutes,
   ...agentRoutes,
+  ...billRoutes,
   ...budgetRoutes,
   ...alertRoutes,
   ...usageRoutes,
@@ -240,6 +243,7 @@ export const ROUTES: readonly Route[] = [
   ...runRowRoutes, ...runFileRoutes,
   ...runQuestionRoutes,
   ...runPictureRoutes,
+  ...runLeftRoutes,
   ...timeRoutes,
   ...actionRoutes,
   ...decisionRoutes,

@@ -48,6 +48,10 @@ export interface PieceFacts {
   isThinkingApart?: boolean
   /** US dollars: what the vendor itself says that the call has cost. */
   billed?: Decimal
+  /** Claude did not want to answer: the subject for which it said no, or null when it names none. */
+  refusedFor?: string | null
+  /** Gemini did not take the question at all. */
+  isBlocked?: true
 }
 
 export interface VendorCall {
@@ -493,7 +497,10 @@ function anthropicFacts(piece: unknown): PieceFacts {
   const usage = loose(message?.usage) ?? loose(event?.usage)
   const counted = { ...told('thinking', loose(usage?.output_tokens_details)?.thinking_tokens), ...told('cached', usage?.cache_read_input_tokens) }
   if (message) return { usage: usage ? 'input' : 'none', version: textOr(message.model), ...counted }
-  return { usage: typeof usage?.output_tokens === 'number' ? 'all' : 'none', version: null, ...counted }
+  const delta = loose(event?.delta)
+  // a program in front of the models can leave this field out
+  const refusal = delta && textOr(delta.stop_reason) === 'refusal' && 'stop_details' in delta ? { refusedFor: textOr(loose(delta.stop_details)?.category) } : {}
+  return { usage: typeof usage?.output_tokens === 'number' ? 'all' : 'none', version: null, ...counted, ...refusal }
 }
 
 /** Bedrock has no number for the thinking: https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_TokenUsage.html */
@@ -512,5 +519,6 @@ function geminiFacts(piece: unknown): PieceFacts {
     version: textOr(chunk?.modelVersion),
     ...told('thinking', usage?.thoughtsTokenCount),
     ...told('cached', usage?.cachedContentTokenCount),
+    ...(!candidate && textOr(loose(chunk?.promptFeedback)?.blockReason) !== null && { isBlocked: true as const }),
   }
 }

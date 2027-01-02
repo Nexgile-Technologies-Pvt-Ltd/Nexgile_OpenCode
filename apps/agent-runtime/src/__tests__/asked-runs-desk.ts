@@ -5,8 +5,8 @@
 import { startStackFakeLlm } from '../../../../infra/dev/fake-llm.ts'
 import { playMadeUpAgents } from '../../../../infra/dev/made-up-agents.ts'
 
-/** For the panel as it is drawn, for people with fewer rights, for the buttons, for what goes wrong, for the settings, where no model is set up, and where the part is off. */
-export const PLAIN_QUESTION_AREAS = ['augur', 'sibyl', 'oracle', 'omen', 'seer', 'hush', 'mute']
+/** For the panel as it is drawn, for people with fewer rights, for the buttons, for what goes wrong, for the settings, for a thousand runs, where no model is set up, and where the part is off. */
+export const PLAIN_QUESTION_AREAS = ['augur', 'sibyl', 'oracle', 'omen', 'seer', 'pythia', 'hush', 'mute']
 /** In `mute` nobody can ask. */
 export const askedParts = (area: string): string[] => (area === 'mute' ? ['runs'] : ['runs', 'run_questions'])
 /** What stands in the settings about each of them. The agents there have the model of `bookings`. In `hush` the settings name a role that the area has no model for. */

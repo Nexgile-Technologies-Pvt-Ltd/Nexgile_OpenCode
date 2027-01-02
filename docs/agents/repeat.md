@@ -63,6 +63,8 @@ old run stands in the ledger.
 - Only the role **operator**, only as a person and not with a key, and only with a reason.
 - Only a run that is over. While a repeat goes on, nobody can start another one of the same work.
 - An old run that was repeated does not go on any more: "let it go again" and "all failed runs" leave it out (`repeated`).
+- When somebody has said that [nothing is left to do](stops.md#nothing-is-left-to-do-here) in the old run, the page warns first: what was done by hand since then comes once more. "Let it go again" is
+  refused then (`settled`).
 - No tries of a draft, no conversations and no runs of agents of another kit.
 - Nobody repeats a run whose personal data was deleted.
 - A repeat takes over no result that [left the record](record.md#what-a-system-does-not-allow-to-keep), because its system does not allow to keep it

@@ -326,25 +326,29 @@ export async function setSessionSources(this: SessionManager, sessionId: string,
   managed.enabledSourceSlugs = sourceSlugs
 
   // If agent exists, build and apply servers immediately
-  if (managed.agent) {
+  const { agent } = managed
+  if (agent) {
     const sources = sourcesForSession(managed, getSourcesBySlugs(workspaceRootPath, sourceSlugs))
     // Pass session path so large API responses can be saved to session folder
     const sessionPath = getSessionStoragePath(workspaceRootPath, sessionId)
-    const { mcpServers, apiServers, errors } = await buildServersFromSources(sources, sessionPath, managed.tokenRefreshManager, managed.agent.getSummarizeCallback(), managed.isProcessing ? sourceTurnOf.call(this, managed) : undefined)
+    const { mcpServers, apiServers, errors } = await buildServersFromSources(sources, sessionPath, managed.tokenRefreshManager, agent.getSummarizeCallback(), managed.isProcessing ? sourceTurnOf.call(this, managed) : undefined)
     if (errors.length > 0) {
       sessionLog.warn(`Source build errors:`, errors)
     }
 
-    // Set all sources for context (agent sees full list with descriptions, including built-ins)
-    const allSources = sourcesOnForSession(managed, loadAllSources(workspaceRootPath))
-    managed.agent.setAllSources(allSources)
+    // An idle agent may have given its memory back while the servers were built (idle-agents.ts): the next one reads what is chosen now
+    if (managed.agent === agent) {
+      // Set all sources for context (agent sees full list with descriptions, including built-ins)
+      const allSources = sourcesOnForSession(managed, loadAllSources(workspaceRootPath))
+      agent.setAllSources(allSources)
 
-    // Set active source servers (tools are only available from these)
-    const intendedSlugs = sources.filter(isSourceUsable).map(s => s.config.slug)
+      // Set active source servers (tools are only available from these)
+      const intendedSlugs = sources.filter(isSourceUsable).map(s => s.config.slug)
 
-    await managed.agent.setSourceServers(mcpServers, apiServers, intendedSlugs)
+      await agent.setSourceServers(mcpServers, apiServers, intendedSlugs)
 
-    sessionLog.info(`Applied ${Object.keys(mcpServers).length} MCP + ${Object.keys(apiServers).length} API sources to active agent (${allSources.length} total)`)
+      sessionLog.info(`Applied ${Object.keys(mcpServers).length} MCP + ${Object.keys(apiServers).length} API sources to active agent (${allSources.length} total)`)
+    }
   }
 
   // Persist the session with updated sources

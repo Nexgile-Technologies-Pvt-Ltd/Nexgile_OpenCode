@@ -138,7 +138,7 @@ const markOf = (r: LevelRow): string => Buffer.from(JSON.stringify([r.position, 
 function readMark(cursor: string): Mark {
   try {
     const m = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as unknown
-    if (Array.isArray(m) && m.length === 4 && (m[0] === null || typeof m[0] === 'string') && (m[1] === 0 || m[1] === 1) && typeof m[2] === 'string' && typeof m[3] === 'string' && /^[0-9a-f-]{36}$/.test(m[3])) return m as Mark
+    if (Array.isArray(m) && m.length === 4 && (m[0] === null || typeof m[0] === 'string') && (m[1] === 0 || m[1] === 1) && typeof m[2] === 'string' && typeof m[3] === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(m[3])) return m as Mark
   } catch {
     // answered below
   }

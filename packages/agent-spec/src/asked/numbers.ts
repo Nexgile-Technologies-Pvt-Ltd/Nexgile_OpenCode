@@ -13,6 +13,7 @@ import type { CheckedChoice, CheckedColumn, CheckedKey, CheckedQuestion, Checked
 import { TODAY, unitIn } from './days.ts'
 import { dayPartOf, digitsOf, FUNCTIONS, isZero, MEASURES, onlySomeRows, type Outside, OWN_DAY, partOfOwnDay, partsOfAnd, plainNumber, textsIn, workedOut } from './outside.ts'
 import type { PackageNumber } from '../schema/numbers.ts'
+import { CENTS, centsOfNumber, isKeptInCents, unitOr } from './cents.ts'
 import { type Choice, choiceIn, Choices } from './choice.ts'
 import type { AskedExpr, AskedJoin, AskedQuery } from './parse.ts'
 import { QueryError, type QueryCode, type QueryProblem } from './problem.ts'
@@ -474,7 +475,7 @@ class Numbers {
     const type = typeOf(column.field, column.used, this.scope) ?? this.fail('not_allowed', `"${column.name}" holds several values in one row, and a line of an answer has one.`, expr)
     if (type.is === 'day') return ofDay('day', column)
     const at = this.fieldAt(column)
-    return { key: { kind: 'field', field: column.path }, of: at, column: { title: at.title, kind: type.is === 'number' ? (type.isWhole ? 'whole' : 'number') : type.is, unit: type.is === 'number' ? (type.money?.currency ?? null) : null, ...saysTax(type.is === 'number' ? type.tax : null), isPersonal: column.field.personal === true, ...wordsFor(column.field) } }
+    return { key: { kind: 'field', field: column.path }, of: at, column: { title: at.title, kind: type.is === 'number' ? (type.isWhole ? 'whole' : 'number') : type.is, unit: type.is !== 'number' ? null : type.money?.currency ?? (isKeptInCents(column.name, column.field) ? CENTS : null), ...saysTax(type.is === 'number' ? type.tax : null), isPersonal: column.field.personal === true, ...wordsFor(column.field) } }
   }
 
   private column({ expr, as, from, to }: AskedQuery['items'][number], isOpen: boolean): CheckedColumn {
@@ -485,7 +486,7 @@ class Numbers {
       const made = this.outside(expr)
       const words = this.text.slice(from, to).replace(/\s+/g, ' ').trim()
       return {
-        title: title ?? made.title ?? (words.length > 60 ? `${startOf(words, 57)}...` : words), isOwnTitle, how: this.howMade(made.expr), kind: made.isWhole && made.digits === null ? 'whole' : 'number', unit: made.unit, digits: made.digits, ...saysTax(made.tax),
+        title: title ?? made.title ?? (words.length > 60 ? `${startOf(words, 57)}...` : words), isOwnTitle, how: this.howMade(made.expr), kind: made.isWhole && made.digits === null ? 'whole' : 'number', unit: unitOr(made.unit, made.expr, this.centsAt), digits: made.digits, ...saysTax(made.tax),
         isPersonal: false, number: made.number?.id ?? null, from: { formula: made.expr },
       }
     }
@@ -497,6 +498,10 @@ class Numbers {
   }
 
   // formulas over numbers
+
+  /** `['number', id, place]` */
+  private readonly centsAt = ([, , place]: readonly string[]): number =>
+    (place === undefined ? 0 : centsOfNumber(this.entries[Number(place)]!.number, (object, field) => { const one = this.over.map.objects[object]?.fields[field]; return one !== undefined && isKeptInCents(field, one) }))
 
   private outside(expr: AskedExpr): Outside {
     const one = this.numberOf(expr)

@@ -26,7 +26,7 @@ import { sedScriptArguments } from '../bash-validator.ts';
 import { mcpToolNameWords } from '../mcp-tool-names.ts';
 import { symlinkTargets } from './folder-scope.ts';
 import type { GuardedModeCall, GuardedModeRisk } from './guarded-mode.ts';
-import { collectShellCommands, commandBaseName, isDeviceTarget, optionLength, plainCommand, shellPathToNative, unwrapCommand, type ShellCommand } from './shell-commands.ts';
+import { collectShellCommands, commandBaseName, isDeviceTarget, optionLength, plainCommand, shellPathFrom, shellPathToNative, unwrapCommand, type ShellCommand } from './shell-commands.ts';
 
 type Risk = Exclude<GuardedModeRisk, 'unchecked'>;
 
@@ -122,10 +122,9 @@ function pathArgument(word: string, workingDirectory: string | undefined): strin
   // Devices as written: on Windows, resolve() made `2>/dev/null` a write to C:\dev\null
   if (isDeviceTarget(word)) return word;
   // Git Bash on Windows: `/c/x` is C:\x and `/tmp` the temp folder, as folder scope reads them
-  const expanded = expandHome(shellPathToNative(word));
-  if (isAbsolute(expanded)) return resolve(expanded);
-  if (!workingDirectory) return null;
-  return resolve(workingDirectory, expanded);
+  const expanded = expandHome(word);
+  if (!workingDirectory && !isAbsolute(shellPathToNative(expanded))) return null;
+  return shellPathFrom(workingDirectory ?? process.cwd(), expanded);
 }
 
 /** Commands whose path arguments are written, moved or deleted. */

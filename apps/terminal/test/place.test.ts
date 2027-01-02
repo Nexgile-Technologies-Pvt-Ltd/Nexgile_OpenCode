@@ -1,7 +1,7 @@
 /** How a version of the program becomes the one that is used, on a disk and without a program. */
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { delimiter, join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { pathLine } from '../src/commands/install'
 import { install, installedAs, versionsIn } from '../src/update/place'
@@ -75,7 +75,8 @@ describe('install', () => {
     install(unpacked('1.0.0'), { inUse: null })
     const moved = join(home, 'elsewhere')
     renameSync(root, moved)
-    expect(readFileSync(join(moved, 'current', 'bin', 'nexgile'), 'utf8')).toBe('1.0.0')
+    // On Windows `current` holds the whole way, so it leads nowhere until the next install
+    if (process.platform !== 'win32') expect(readFileSync(join(moved, 'current', 'bin', 'nexgile'), 'utf8')).toBe('1.0.0')
     rmSync(join(moved, 'versions', '1.0.0'), { recursive: true })
     expect(install(unpacked('1.1.0', join(moved, 'versions', '1.1.0')), { inUse: null })).toMatchObject({ version: '1.1.0' })
     expect(readFileSync(join(moved, 'current', 'bin', 'nexgile'), 'utf8')).toBe('1.1.0')
@@ -94,7 +95,7 @@ describe('install', () => {
   })
 
   it('knows when the shell finds it', () => {
-    expect(install(unpacked('1.0.0'), { binDir: bin, path: `/usr/bin:${bin}/` })).toMatchObject({ isOnPath: true })
+    expect(install(unpacked('1.0.0'), { binDir: bin, path: ['/usr/bin', `${bin}/`].join(delimiter) })).toMatchObject({ isOnPath: true })
     expect(pathLine(bin, 'fish')).toBe(`fish_add_path "${bin}"`)
     expect(pathLine(bin, 'zsh')).toBe(`echo 'export PATH="${bin}:$PATH"' >> ~/.zshrc`)
     expect(pathLine(bin, 'dash')).toContain('~/.profile')

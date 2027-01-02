@@ -12,16 +12,21 @@
  * - A key the answer does not have, an answer not received yet and a failed load all count as on:
  *   the web app never hides a feature because it could not ask (a failed refresh keeps the last
  *   answer). A 401 is the session's (`platform.ts`).
+ * - What is off by default does not show until the platform said that it is on, so a first load that failed is asked again within
+ *   seconds and not with the next minute: until then the menu is shorter than it should be.
  * - What is switched off while somebody writes on the page goes only when their words are sent or gone (`typedNow`): the
  *   form would go with them. Until then the platform refuses it and says why, and the words stay in the form.
  */
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { isTryPlace, TRY_SWITCHES, tryPlaceKey, type FlagKey, type Me, type PlatformClient, type TryPlace } from '@nexgile/platform-client'
+import { statusOf } from './errors'
 import { typedNow } from './kept-typing'
 import { platform } from './platform'
 
 /** How often a shown scope is read again. */
 export const FLAGS_REFRESH_MS = 60_000
+/** The wait after the `misses`-th failure in a row (from 0) of a scope of which nothing is known yet. `random`, 0 to 1: tabs that lost the service together do not all ask again together. */
+export const flagsRetryMs = (misses: number, random = Math.random()): number => Math.min(FLAGS_REFRESH_MS, 1_000 * 2 ** misses) * (1 + random / 2)
 
 /** `me` (no organisation) or an organisation id. */
 export type FlagScope = 'me' | (string & {})
@@ -30,6 +35,8 @@ export interface FlagsStoreDeps {
   client: Pick<PlatformClient, 'call'>
   setInterval?: (fn: () => void, ms: number) => unknown
   clearInterval?: (handle: unknown) => void
+  /** Once, after `ms`. What it gives back calls it off. */
+  after?: (fn: () => void, ms: number) => () => void
   /** Whether words stand on the page that nobody has stored: nothing is taken away from it then. */
   isWriting?: () => boolean
   /** Logs a load that failed (kept, not shown). */
@@ -38,7 +45,7 @@ export interface FlagsStoreDeps {
 
 export class FlagsStore {
   private readonly values = new Map<FlagScope, Readonly<Partial<Record<FlagKey, boolean>>>>()
-  private readonly watchers = new Map<FlagScope, { count: number; timer: unknown }>()
+  private readonly watchers = new Map<FlagScope, { count: number; timer: unknown; misses: number; cancel(): void }>()
   private readonly loading = new Map<FlagScope, Promise<void>>()
   /** The scopes whose whole answer has arrived. Of the others `values` may hold the few that came with the session. */
   private readonly answered = new Set<FlagScope>()
@@ -50,10 +57,15 @@ export class FlagsStore {
   private generation = 0
   private readonly every: (fn: () => void, ms: number) => unknown
   private readonly stopEvery: (handle: unknown) => void
+  private readonly after: (fn: () => void, ms: number) => () => void
 
   constructor(private readonly deps: FlagsStoreDeps) {
     this.every = deps.setInterval ?? ((fn, ms) => setInterval(fn, ms))
     this.stopEvery = deps.clearInterval ?? (handle => clearInterval(handle as ReturnType<typeof setInterval>))
+    this.after = deps.after ?? ((fn, ms) => {
+      const timer = setTimeout(fn, ms)
+      return () => clearTimeout(timer)
+    })
   }
 
   readonly subscribe = (listener: () => void): (() => void) => {
@@ -164,6 +176,9 @@ export class FlagsStore {
           this.unanswered.add(scope)
           this.changed()
         }
+        // a "no" stays one: it is the session's, or somebody has to do something
+        const status = statusOf(error) ?? 0
+        if (status === 0 || status >= 500) this.askSoon(scope)
       } finally {
         if (generation === this.generation) this.loading.delete(scope)
       }
@@ -178,7 +193,7 @@ export class FlagsStore {
     if (current) current.count += 1
     else {
       void this.load(scope)
-      this.watchers.set(scope, { count: 1, timer: this.every(() => void this.load(scope), FLAGS_REFRESH_MS) })
+      this.watchers.set(scope, { count: 1, timer: this.every(() => void this.load(scope), FLAGS_REFRESH_MS), misses: 0, cancel: () => {} })
     }
     let stopped = false
     return () => {
@@ -189,8 +204,17 @@ export class FlagsStore {
       w.count -= 1
       if (w.count > 0) return
       this.stopEvery(w.timer)
+      w.cancel()
       this.watchers.delete(scope)
     }
+  }
+
+  /** Nothing is known of a scope that a page needs: it is asked for again before the next refresh. */
+  private askSoon(scope: FlagScope): void {
+    const w = this.watchers.get(scope)
+    if (!w || this.answered.has(scope)) return
+    w.cancel()
+    w.cancel = this.after(() => void this.load(scope), flagsRetryMs(w.misses++))
   }
 
   /** What was on and is off now stays on while somebody writes; the next read asks again. */

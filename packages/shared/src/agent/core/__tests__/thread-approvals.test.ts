@@ -7,7 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { cleanupModeState, initializeModeState } from '../../mode-manager.ts';
 import { runPreToolUseChecks, type PreToolUseInput } from '../pre-tool-use.ts';
 import { permissionsConfigCache } from '../../permissions-config.ts';
@@ -152,8 +152,9 @@ describe('Threads run in auto mode (THR-22, #342)', () => {
     setThreadApprovals(THREAD, { folder, edits: true, commands: [], autoMode: true });
     // A write outside its folder (here into another one that the person trusts) is flagged in Guarded mode: the
     // person's Approve or Deny.
-    addTrustedFolder('/elsewhere');
-    const input: PreToolUseInput = { ...write(THREAD, '/elsewhere/a.txt'), permissionMode: 'guarded' };
+    const elsewhere = resolve(folder, '/elsewhere');
+    addTrustedFolder(elsewhere);
+    const input: PreToolUseInput = { ...write(THREAD, join(elsewhere, 'a.txt')), permissionMode: 'guarded' };
     const asked = await applyGuardedModeCheck(runPreToolUseChecks(input), input, null);
     expect(asked).toMatchObject({ type: 'prompt', autoModeRisk: 'outside_workspace' });
   });

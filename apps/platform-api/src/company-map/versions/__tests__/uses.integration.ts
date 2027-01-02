@@ -207,7 +207,7 @@ describe('places that somebody may not see', () => {
   test('an entry of the map that is not for them is one of the others', async () => {
     await m.addApproved('object/wages', { title: 'Wages', source: from('erp', 'erp.wages') }, m.owner)
     await m.addApproved('link/pay', { from: { object: 'invoice', fields: ['customer'] }, to: { object: 'wages', fields: ['number'] }, source: from('erp') }, m.owner)
-    expect(named(await m.uses('object/invoice')).map(({ title }) => title)).toContain('belongs to pay')
+    expect(named(await m.uses('object/invoice')).map(({ title }) => title)).toContain('Object invoice belongs to pay Wages')
     const uses = await m.uses('object/invoice', m.editor)
     expect([named(uses).map(({ title }) => title).sort(), uses.hasOthers, uses.others]).toEqual([['Orders', 'Turnover'], true, 1])
     expect(await m.uses('object/invoice', m.viewer)).toMatchObject({ hasOthers: true, others: null })

@@ -242,6 +242,8 @@ const price = z.string({ error: 'write a price as text, such as "2.50"' }).refin
 const rates = { input: price, output: price, cacheRead: price.optional(), cacheWrite: price.optional() }
 const prices = z.strictObject({
   ...rates,
+  /** For a thousand searches, where a model that sorts is paid for each of them. */
+  searches: price.optional(),
   above: z.array(z.strictObject({ inputTokens: z.number().int().min(1), ...rates })).max(10).default([]),
 })
 
@@ -431,6 +433,7 @@ function levelProblems(connections: ModelSettings['connections'], chosen: ModelC
 /** Why this model cannot have this role: one that makes vectors or sorts writes no texts, and the other way round. */
 export const roleProblem = (role: string, connection: ConnectionSettings, chosen: ModelChoice): { at: string; message: string } | null =>
   chosen.pictures !== undefined ? pictureProblem(role, connection, chosen, chosen.pictures)
+  : role !== SORTING_ROLE && chosen.prices?.searches !== undefined ? { at: 'prices.searches', message: `is for the role "${SORTING_ROLE}" alone` }
   : role === EMBEDDING_ROLE ? embeddingProblem(connection, chosen) : role === SORTING_ROLE ? sortingProblem(connection, chosen) : writingProblem(connection, chosen)
 
 /** What only a model that writes has. */
@@ -578,7 +581,7 @@ export function problemsOf(issue: z.core.$ZodIssue, under: string): SettingsProb
 /** The prices that the customer wrote down. A cached token without a price of its own costs as much as any other. */
 export function ownPrices(chosen: ModelChoice): ModelPrices | null {
   if (!chosen.prices) return null
-  const { above, ...base } = chosen.prices
+  const { above, searches: _, ...base } = chosen.prices
   const of = (from: { input: string; output: string; cacheRead?: string | undefined; cacheWrite?: string | undefined }) => ({
     input: from.input,
     output: from.output,

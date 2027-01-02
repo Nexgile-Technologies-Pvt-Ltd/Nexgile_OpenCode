@@ -145,6 +145,7 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'kept.found':
     case 'knowledge.kept':
     case 'run.repeated':
+    case 'run.settled':
     case 'sources.compared':
     case 'run.started':
     case 'run.finished':

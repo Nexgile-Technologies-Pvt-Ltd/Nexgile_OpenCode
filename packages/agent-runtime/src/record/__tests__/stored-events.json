@@ -3775,9 +3775,28 @@
         "kind": "agent",
         "id": "refund-agent"
       },
-      "type": "text.translated",
+      "type": "run.settled",
       "v": 1,
       "previousDigest": "a071a81ef4c7fe0fe19640d470bd1aeeaf995ef321608a7b8be0a743d7aae0af",
+      "details": {
+        "type": "run.settled",
+        "v": 1,
+        "person": "person-4"
+      },
+      "private": "AAGw4LhLN3yHc+55vmCO5IgkGxoZBXMVBDjmYRh0kGVGhNADw0QWrmIiuqwrR91e4HNmkhxo3ey6X4D1VziUcyjeUsPLnOLD8E+zWT9QRg==",
+      "digest": "3618f5f1defdfe837147a56ebd3ccd3bc8dfd118fab3dfb0cb4ec86c88883332"
+    },
+    {
+      "number": 135,
+      "key": "example-135",
+      "at": "2026-12-04T10:02:15.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "text.translated",
+      "v": 1,
+      "previousDigest": "3618f5f1defdfe837147a56ebd3ccd3bc8dfd118fab3dfb0cb4ec86c88883332",
       "details": {
         "type": "text.translated",
         "v": 1,
@@ -3789,8 +3808,8 @@
         "costUsd": "0.0021",
         "leftOut": 0
       },
-      "private": "AAFh1GzVLRJ9agthQBtmRYe5qd4yfNiZCvc0L7eZro4u6zg6PmEefNDYsSOxspYoK8xN4S6sfSIRZU5jhizJuZgV0SdtJ3KQKlWAe/55ZJxSQ66s76AZ8AS/lDCd3ayOGRxuRzl2o3mR8a2HxkaoqTWr9I6MzWJI54C7l/ehI5rY48yMBm4zq+M5mUK4eSoNeB5jJepMgKjzhpoJrv1pirm7z0OFzf4N3EvD28R7ndk7iA7ONb/w176D5Jg1tDnuSKWA4l5soBCQqTgi2wzo1+w35wzUwm7SCgIxPh2BHP6G2vlu//h8oMfXPLK5Lpfi9LEZmO32e0ib0vfi",
-      "digest": "b516d4637b910f39199d1ad282c602e7dc5f153fa7ed5cae701f3fb92de44bfd"
+      "private": "AAHqOzPh4EZyolarGg39adm30P4SSu6QYK8psPhew3HYh0AubSyyafz3Lr0grNTlIlJzKtOLnsKU3YcgMzz7Iw5qI62+NlyuVUHQHclvC0UQs1z+jakX4yX10j8lGKPWUDooatMTmAvZdrvDa32s+aokSkHTRLCgw2g/0F4Cw607iVW1tRtZfTQuW/StgDEPGnV8NrlmUi8Lxud2Y1IhIHFRH+LUX4qADg1c4fYnIlHjAJVI1g9m7zQ1QT1uIkB9uPiRVUNdiTHDx94JrtrW4NzflW05HzAr1tvwdPnmBi8cgeGPblBR10fw1+q0ZBCPD5tLNcWeBXCUzHR+",
+      "digest": "d20c0897b6b778b830871a9499c121e80533d568ca69a77490a5e90213594179"
     }
   ]
 }

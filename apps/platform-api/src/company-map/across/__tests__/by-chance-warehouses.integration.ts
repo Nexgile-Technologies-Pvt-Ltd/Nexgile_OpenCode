@@ -27,5 +27,6 @@ for (const [title, open] of pairs) {
   chanceTests(`${title}, for somebody who gets only some rows of each`, open, Math.ceil(QUESTIONS / 2), { seesSome: true, hides: true })
   chanceTests(`${title}, with strange values`, open, Math.ceil(QUESTIONS / 2), { odd: 'all' })
   chanceTests(`${title}, with amounts of 14 digits`, open, Math.ceil(QUESTIONS / 2), { odd: 'large' })
+  chanceTests(`${title}, with strange days`, open, Math.ceil(QUESTIONS / 2), { odd: 'days' })
   numberTests(title, open, NUMBERS)
 }

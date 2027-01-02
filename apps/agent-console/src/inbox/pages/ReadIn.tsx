@@ -87,12 +87,12 @@ export function ReadIn({ area, about: { kind, id }, title, reading: shown, onRea
             {[...new Set([...all, into])].map((tag) => <option key={tag} value={tag}>{name(tag)}</option>)}
           </select>
         </div>
-        <Button disabled={isGoing || now?.language === into} onClick={() => void translate()}>{t('inbox.translated.go')}</Button>
-        {now && now.texts.length > 0 && <Button onClick={() => onRead(null)}>{t('inbox.translated.hide')}</Button>}
+        <Button disabled={isGoing} onClick={() => void translate()}>{t('inbox.translated.go')}</Button>
+        {reading && reading.texts.length > 0 && <Button onClick={() => onRead(now ? null : inLanguage(reading))}>{t(now ? 'inbox.translated.hide' : 'inbox.translated.again')}</Button>}
       </div>
       <Said isResult className="space-y-3 empty:hidden" when={JSON.stringify([isGoing, now?.language, now?.at])}>
         {isGoing && <p className="text-label text-secondary">{t('inbox.translated.going')}</p>}
-        {!isGoing && now && (now.texts.length === 0 ? <p className="text-label">{t('inbox.translated.nothing', { language: name(now.language) })}</p> : (
+        {!isGoing && now && (now.texts.length === 0 ? <p className="text-label">{now.leftOut > 0 ? t('inbox.translated.tooLong') : t('inbox.translated.nothing', { language: name(now.language) })}</p> : (
           <Notice title={t('inbox.translated.by', { language: name(now.language) })}>
             <p>{t(`inbox.translated.by.${kind}`, { model: visible(now.model ?? '') })}</p>
             {now.leftOut > 0 && <p className="mt-1">{t('inbox.translated.leftOut', { count: now.leftOut })}</p>}
@@ -103,7 +103,7 @@ export function ReadIn({ area, about: { kind, id }, title, reading: shown, onRea
       {now && title !== undefined && <Below one={now.texts.find(({ text }) => text === title)} into={now.language} isTitle />}
       {!isGoing && failure && (
         <div role="alert">
-          {'why' in failure ? <Notice kind="bad" title={t('inbox.translated.none')}>{t(`inbox.translated.why.${failure.why}`)}</Notice> : failure.error ? <ErrorWords error={failure.error} /> : <Notice kind="bad" title={t('inbox.translated.none')}>{t('inbox.translated.lost')}</Notice>}
+          {'why' in failure ? <Notice kind="bad" title={t('inbox.translated.none')}>{t(`inbox.translated.why.${failure.why}`)}</Notice> : failure.error ? <ErrorWords error={failure.error} /> : <Notice kind="bad" title={t('inbox.translated.none')}>{t('inbox.translated.unsure')}</Notice>}
         </div>
       )}
     </div>

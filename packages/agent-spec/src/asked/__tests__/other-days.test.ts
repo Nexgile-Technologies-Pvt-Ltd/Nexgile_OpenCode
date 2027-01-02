@@ -1,9 +1,9 @@
 /** "How many jobs were finished in December?" and the number goes by the day for which they were planned (#2481). */
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { company, number, object } from '../../meanings/across/__tests__/company.ts'
 import type { MapForNumbers } from '../../meanings/index.ts'
 import type { PackageNumber } from '../../schema/index.ts'
-import { type Askable, askableOf, checkQuestion, otherDayIn, wordsLeft } from '../index.ts'
+import { type Askable, askableOf, checkQuestion, otherDayIn, twoDaysIn, wordsLeft } from '../index.ts'
 
 type Field = Record<string, unknown>
 const day = (title?: string, more: Field = {}): Field => ({ type: 'string', format: 'date', nullable: true, ...(title && { title }), agents_may: ['show', 'group'], ...more })
@@ -44,4 +44,27 @@ test('and not when it names this one, none, or the query has it', () => {
   for (const closed of [{ agents_may: 'never' }, { agents_may: ['group'] }, { personal: true }]) expect([closed, other('jobs invoiced in December', byItsDay, world({ invoiced_on: day('Invoiced on', closed) }))]).toEqual([closed, null])
   // a number that says it itself
   expect(other('How many jobs were finished in December?', "SELECT finished_jobs FROM job WHERE during('2026-12')", world({}, { 'finished-jobs': { title: 'Finished jobs', object: 'job', formula: 'count()', day: 'planned_for' } }))).toBe(null)
+})
+
+describe('a time by one day, and lines by another one of the same rows (#2481)', () => {
+  const two = (query: string, askable = world()): string | null => {
+    const found = checkQuestion(query, askable, { today: '2026-12-31', limit: 100 })
+    if (!found.ok) throw new Error(`${query}: ${found.problems.map(({ message }) => message).join(' ')}`)
+    const one = twoDaysIn(query, found.question, askable)
+    return one && `${one.number} by ${one.chosen}, lines by ${one.line}`
+  }
+  test('is found for a number of one table and of several', () => {
+    for (const [name, query] of [
+      ['jobs', "SELECT date_trunc('month', finished_at) AS month, jobs FROM job WHERE during('2026') GROUP BY 1"], ['jobs', "SELECT extract(month FROM j.finished_at) AS m, jobs FROM job j WHERE during('this year', 'last year') GROUP BY 1"],
+      ['jobs', "SELECT date_trunc('month', finished_at) AS month, jobs FILTER (WHERE during('2026')) AS n FROM job GROUP BY 1"], ['customer_jobs', "SELECT date_trunc('month', finished_at) AS month, customer_jobs FROM job WHERE during('2026') GROUP BY 1"],
+    ] as const) expect([query, two(query)]).toEqual([query, `${name} by Planned for, lines by Finished at`])
+  })
+  test('and not where both go by one day, or the query names the day of its time', () => {
+    for (const query of [
+      "SELECT date_trunc('month') AS month, jobs FROM job WHERE during('2026') GROUP BY 1", "SELECT date_trunc('month', planned_for) AS month, jobs FROM job WHERE during('2026') GROUP BY 1", "SELECT date_trunc('month', finished_at) AS month, jobs FROM job WHERE during(finished_at, '2026') GROUP BY 1",
+      // who names both days means both
+      "SELECT date_trunc('month', finished_at) AS month, jobs FROM job WHERE during(planned_for, '2026') GROUP BY 1", "SELECT date_trunc('month', finished_at) AS month, jobs FROM job GROUP BY 1", "SELECT jobs FROM job WHERE during('2026')",
+      "SELECT customer_no, jobs FROM job WHERE during('2026') GROUP BY 1",
+    ]) expect([query, two(query)]).toEqual([query, null])
+  })
 })

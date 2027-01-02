@@ -1,5 +1,6 @@
 /** `bun run connection:prove slack-bot`, `teams-bot` and `telegram-bot`: the real program at a terminal, and a made-up person who does what it asks for (RDY-3). */
 import { afterAll, afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { spawnSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DEV_TELEGRAM_BOT, type FakeApps, startFakeApps } from '../../../infra/dev/fake-apps.ts'
@@ -59,6 +60,11 @@ async function sitsThere(one: Running, id: string, who: Someone, { given = {}, n
   }
   return one.ended
 }
+/** What everybody on this computer sees of a program that runs: its arguments and its variables. Windows shows them to nobody but administrators. */
+const seenOf = (pid: number): string =>
+  process.platform === 'linux' ? ['cmdline', 'environ'].map((name) => readFileSync(`/proc/${pid}/${name}`, 'utf8')).join('')
+    : process.platform === 'darwin' ? spawnSync('ps', ['-E', '-ww', '-o', 'command=', '-p', String(pid)], { encoding: 'utf8' }).stdout : ''
+
 interface Begun { one: Running; who: Someone }
 async function begins(id: string, { isAtAddress = id === 'teams-bot', args = [] as string[] } = {}): Promise<Begun> {
   const port = free()
@@ -72,7 +78,7 @@ describe.each(Object.keys(CHAT_PROGRAMS))('%s', (id) => {
   test('somebody does what it asks for: everything works, and what is secret stands nowhere', async () => {
     const { one, who } = await begins(id)
     let during = ''
-    const ended = await sitsThere(one, id, who, { before: (words) => { if (words.includes('asks for an approval')) during = `${written()}${['cmdline', 'environ'].map((name) => readFileSync(`/proc/${one.pid}/${name}`, 'utf8')).join('')}` } })
+    const ended = await sitsThere(one, id, who, { before: (words) => { if (words.includes('asks for an approval')) during = `${written()}${seenOf(one.pid)}` } })
     expect([ended, one.read()]).toEqual([0, expect.stringContaining(' 0 refused and right so, 0 differ from our copy, 0 not tried.')])
     expect(during).toContain('Nexgile check')
     for (const field of CHAT_PROGRAMS[id]!.fields({ address: null }).filter(({ isSecret }) => isSecret)) {

@@ -101,6 +101,16 @@ function Looked({ area, run, step, look, known, times }: { area: string; run: Ru
           )}
         </Notice>
       )}
+      {look.settled && (
+        <Notice kind="bad" title={t('repeat.settled', { who: look.settled.person.name === null ? t('shell.somebody') : visible(look.settled.person.name), at: times.moment(look.settled.at) })}>
+          {look.settled.reason !== null && (
+            <blockquote className="my-1 border-s-2 border-control ps-3 break-words whitespace-pre-line">
+              <bdi>{visible(look.settled.reason)}</bdi>
+            </blockquote>
+          )}
+          <p>{t('repeat.settled.twice')}</p>
+        </Notice>
+      )}
       <section aria-labelledby="repeat-begins" className={CARD}>
         <h2 id="repeat-begins" className="text-lg font-semibold break-words">
           {t('repeat.begins', { step: begins })}

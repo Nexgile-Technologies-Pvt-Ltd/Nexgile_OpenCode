@@ -2,7 +2,8 @@ import { expect, test } from 'bun:test'
 import { LOCALES } from '../../i18n/all.ts'
 import { makeTexts } from '../../i18n/index.ts'
 import type { Connection, Role } from '../draft.ts'
-import { canText, numberIn, priceText, problemText, roleUse, secondsIn, valueNames, whenText, whereOf } from '../words.ts'
+import { whereOf } from '../where.ts'
+import { canText, numberIn, priceText, problemText, roleUse, secondsIn, valueNames, whenText } from '../words.ts'
 
 const en = makeTexts('en', LOCALES.en)
 const de = makeTexts('de', LOCALES.de)
@@ -66,6 +67,12 @@ test('a price says where it comes from and of which day it is, and nothing of it
   expect(both({ ...price, input: '0.0375', output: '123456789.123456789', from: 'new' })).toEqual(['USD 0.0375 in, 123,456,789.123456789 out (not saved yet)', 'USD 0,0375 Eingabe, 123.456.789,123456789 Ausgabe (noch nicht gespeichert)'])
   expect(both({ ...price, input: '0', output: '0.00' })).toEqual(['costs nothing (list of 21 Dec 2026)', 'kostet nichts (Liste vom 21.12.2026)'])
   expect(both({ ...price, input: '0' })[0]).toBe('USD 0.00 in, 10.00 out (list of 21 Dec 2026)')
+  // a model of the search writes nothing: it is paid for what it reads, in tokens or in letters, or for each search
+  const listed = (one: Partial<Parameters<typeof priceText>[1]>) => both({ ...price, input: '0', output: '0', ...one })
+  expect(listed({ input: '0.13' })).toEqual(['USD 0.13 for a million tokens that it reads (list of 21 Dec 2026)', 'USD 0,13 für eine Million Tokens, die es liest (Liste vom 21.12.2026)'])
+  expect(listed({ letters: '0.025' })[0]).toBe('USD 0.025 for a million letters that it reads (list of 21 Dec 2026)')
+  expect(listed({ searches: '2' })).toEqual(['USD 2.00 for a thousand searches (list of 21 Dec 2026)', 'USD 2,00 für tausend Suchen (Liste vom 21.12.2026)'])
+  expect(listed({ searches: '2', input: '0.05' })[0]).toBe('USD 2.00 for a thousand searches, USD 0.05 for a million tokens that it reads (list of 21 Dec 2026)')
   // no line ends between an amount and its words
   expect(priceText(de, price, '2026-12-21', 'Europe/Berlin')).toStartWith('USD\u00a02,50\u00a0Eingabe, 10,00\u00a0Ausgabe (')
 })

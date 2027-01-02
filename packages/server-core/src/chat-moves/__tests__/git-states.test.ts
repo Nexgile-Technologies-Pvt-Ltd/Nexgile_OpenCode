@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { appendFileSync, chmodSync, existsSync, renameSync, rmSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
-import { commit, files, git, gitFolderOf, long, move, put, says, setUp, tearDown, world, type World } from './move-lib'
+import { commit, files, git, gitFolderOf, long, move, patient, put, says, setUp, tearDown, world, type World } from './move-lib'
 
 beforeAll(setUp)
 afterAll(tearDown)
@@ -86,7 +86,10 @@ const states: Record<string, (c: string, w: World) => void> = {
     git(c, 'add', '-N', 'soon.ts')
   },
   'names with spaces, umlauts, quotes, a new line and a leading dash': c => {
-    for (const name of ['mit Leer zeichen.md', 'Übergröße/Straße.md', '文.md', 'it\'s "quoted".md', 'two\nlines.md', '-dash.md', ':(top)x.md', '🙂.md']) put(c, name, `${name}\n`)
+    const names = ['mit Leer zeichen.md', 'Übergröße/Straße.md', '文.md', '-dash.md', '🙂.md', "it's.md", '(top)x.md']
+    // Windows has no such names
+    if (process.platform !== 'win32') names.push('it\'s "quoted".md', 'two\nlines.md', ':(top)x.md')
+    for (const name of names) put(c, name, `${name}\n`)
     git(c, 'add', '--', '文.md')
   },
   'an empty file and a very long name': c => {
@@ -193,6 +196,6 @@ describe.concurrent('a repository that moves', () => {
       expect(gitFolderOf(w.computer)).toEqual(gitBefore)
       expect(files(w.computer)).toEqual(filesBefore)
       git(moved.folder, 'fsck', '--connectivity-only', '--no-dangling')
-    }, 60_000)
+    }, patient(60_000))
   }
 })

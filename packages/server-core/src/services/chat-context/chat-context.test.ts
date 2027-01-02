@@ -2,7 +2,7 @@
  * `#folder`, `#git diff`, `#url` and `#repository` resolvers (issue #56: KR-53, KR-54, KR-57, KR-59).
  * Real temp folders, a real git repository and a local HTTP server.
  */
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, it, setDefaultTimeout } from 'bun:test'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
@@ -10,6 +10,9 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { folderBase, htmlToMarkdown, resolveChatContext, resolveFolderContext, resolveGitDiffContext, resolveRepositoryContext, resolveUrlContext } from './index'
+
+// Each of these starts dozens of programs, and Windows needs long to start one
+setDefaultTimeout(30_000)
 
 let base: string
 let repo: string

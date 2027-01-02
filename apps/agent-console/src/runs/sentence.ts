@@ -312,6 +312,8 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       const changed = event.changed.length > 0 ? words.list(event.changed.map((name) => words.quoted(name))) : null
       return say('plain', sentence(asked.repeats === event ? 'runs.story.repeats' : 'runs.story.repeated', values), fact('runs.fact.reason', event.reason), fact('runs.fact.changed', changed), fact('runs.fact.input', event.input))
     }
+    case 'run.settled':
+      return say('plain', sentence('runs.story.settled', { who: words.person(event.person) }), fact('runs.fact.reason', event.reason))
     case 'run.tried_again': {
       const [step] = event.from
       const values = { number: event.number, step: step === undefined ? '' : words.step(step) }
