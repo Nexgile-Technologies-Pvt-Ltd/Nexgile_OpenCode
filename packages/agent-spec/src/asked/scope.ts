@@ -48,6 +48,8 @@ export interface JoinedBy {
 /** What a question over several sources has to know of a link beside its columns. */
 export const partnerOf = ({ isAcross }: Pick<Askable, 'isAcross'>, { link, finds }: JoinedBy): Pick<NonNullable<CheckedTable['on']>, 'finds' | 'link' | 'missing'> => (isAcross ? { finds, link: link.id, ...(link.missing && { missing: link.missing }) } : {})
 
+/** No question of a person goes over more links than these. */
+export const MOST_STEPS = 4
 const wordOf = (text: string): string => sameWord(text).replace(/[\s-]+/g, '_')
 const listOf = (names: readonly string[], most = 40): string => (names.length > most ? `${names.slice(0, most).join(', ')} and ${names.length - most} more` : names.join(', '))
 const fail = (code: ConstructorParameters<typeof QueryError>[0], message: string, { from, to }: Spot): never => { throw new QueryError(code, message, from, to) }
@@ -245,11 +247,20 @@ export class Scope {
       `There is no column "${name}" in ${tables.map((one) => one.called).join(' or ')}.${spot.isQuoted ? ' A text stands in single quotes, and a name in double ones.' : ''}${TODAY.has(wordOf(name)) ? ' The day of today is today().' : ''}`,
       ...(near === null ? [] : [`Did you mean ${near}?`]),
       ...(elsewhere.length > 0 ? [`There is ${elsewhere.map((one) => `${one.name}.${name}`).join(' and ')}.`] : []),
+      ...this.withItsTable(name, tables, elsewhere),
       ...elsewhere.flatMap((whole) => tables.filter(({ table }) => isPartOf(table, whole)).map(({ called }) => `${whole.name} is made of ${called} and other tables: ask ${whole.name} in place of ${called}.`)),
       ...tables.map((one) => `${one.called} has ${listOf(openColumns(one.table))}.`),
     ].join(' '), spot)
   }
 
+  /** `region` of a query over product groups: a small model writes the same again and again until it hears that the name of the table is all that is missing (`ways.ts` brings along those between). */
+  private withItsTable(name: string, used: readonly UsedTable[], elsewhere: readonly AskableTable[]): string[] {
+    const near = new Set(used.map(({ table }) => table.id))
+    for (let step = 0; step < MOST_STEPS; step++) for (const { from, to } of this.askable.links.filter((one) => near.has(one.from.table) !== near.has(one.to.table))) { near.add(from.table); near.add(to.table) }
+    const linked = elsewhere.filter(({ id }) => near.has(id))
+    const one = linked.find(({ thing }) => thing !== undefined) ?? linked[0]
+    return one === undefined ? [] : [`Write it with its table, such as ${one.name}.${name}, everywhere in the query. The tables between are brought along.`]
+  }
   /** For whoever writes the number in the place of those that it counts. */
   private whom(number: AskableNumber | AskableAcross): string {
     // inside of EXISTS there is no place for another one

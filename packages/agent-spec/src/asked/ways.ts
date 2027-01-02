@@ -6,15 +6,13 @@
 import type { Askable, AskableTable } from './askable.ts'
 import type { CheckedQuestion } from './check.ts'
 import { type AskedExpr, type AskedJoin, type AskedQuery, type AskedTableName, MAX_JOINS } from './parse.ts'
-import { wordOf } from './scope.ts'
+import { MOST_STEPS, wordOf } from './scope.ts'
 import { isMadeOfAll, within } from './walk.ts'
 import type { Spot } from '../expr/tree.ts'
 
 type Name = Extract<AskedExpr, { kind: 'name' }>
 /** One step from a table to the one behind it: the fields on both sides, in their order. */
 interface Step { link: string; from: string; to: string; fields: ReadonlyArray<readonly [string, string]> }
-/** No question of a person goes over more links than these. */
-const MOST_STEPS = 4
 
 /** The query with the tables between those that it names, once for each table whose rows its numbers can count. None: there is nothing to bring along, or the map does not say which way is meant. */
 export function withWays(query: AskedQuery, askable: Askable): AskedQuery[] {

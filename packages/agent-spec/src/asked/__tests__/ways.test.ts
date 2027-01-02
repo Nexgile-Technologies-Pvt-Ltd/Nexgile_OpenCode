@@ -51,6 +51,12 @@ describe('the tables between', () => {
       expect(no(`${query} WHERE 'E' = ${called}.language AND pieces > 1 GROUP BY 1`, named)).toBe('asked')
       for (const where of ['', `WHERE ${called}.language <> 'E'`, `WHERE ${called}.language = 'E' OR pieces > 1`]) expect([query, where, no(`${query} ${where} GROUP BY 1`, named)]).toEqual([query, where, expect.stringContaining(`${called} has a row for each language. Take one of them with ${called}.language = 'D'.`)])
     }
+    // a number that cannot be split by the product in any language is not helped by one of them
+    for (const where of ['', "WHERE article_name.language = 'E'"]) {
+      const says = no(`SELECT article_name.name, turnover FROM product JOIN article_name ON article_name.product_no = product.product_no ${where} GROUP BY 1`, named)
+      expect([where, says]).toEqual([where, expect.stringContaining('cannot be split by')])
+      expect([where, says.includes('Take one of them')]).toEqual([where, false])
+    }
     // a list would show each product once for each language, without a word about it
     expect(no('SELECT product_no, article_name.name FROM product', named)).toContain('"article_name" is no table of this query')
     expect(no("SELECT product_no, article_name.name FROM product WHERE article_name.language = 'E'", named)).toBe('asked')
@@ -79,7 +85,10 @@ describe('the tables between', () => {
   })
   test('a column without its table is never looked for in another one: whoever asks for a day that orders do not have would get that of their customers', () => {
     expect(no("SELECT count(*) FROM order WHERE since >= DATE '2026-01-01'")).toContain('There is no column "since" in order. There is account.since and customer.since.')
-    expect(no('SELECT region, count(*) FROM order GROUP BY region')).toContain('There is account.region and target.region and customer.region.')
+    expect(no('SELECT region, count(*) FROM order GROUP BY region')).toContain('There is account.region and target.region and customer.region. Write it with its table, such as customer.region, everywhere in the query. The tables between are brought along.')
+    expect(no('SELECT customer.region, count(*) FROM order GROUP BY customer.region')).toBe('asked')
+    // a table to which no link leads is no help
+    expect(no('SELECT region, count(*) FROM order GROUP BY region', { ...ALL, links: [] })).not.toContain('Write it with its table')
   })
   test('rows that nobody asked to count are never put in front of a sum of somebody', () => {
     expect(no('SELECT customer.region, turnover, sum(product.cost) FROM product GROUP BY 1')).not.toBe('asked')

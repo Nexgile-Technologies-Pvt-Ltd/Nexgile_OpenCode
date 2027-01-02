@@ -46,6 +46,9 @@ describe('a query about a number over several sources', () => {
     for (const [query, day, title] of [
       ['SELECT weekday(), claims_per_thousand GROUP BY 1', 'weekday', 'Weekday'], ['SELECT weekday(ordered_on), orders, turnover FROM order GROUP BY 1', 'weekday', 'Weekday'], ["SELECT to_char(ordered_on, 'Day'), orders FROM order GROUP BY 1", 'weekday', 'Weekday'],
       ['SELECT month(), claims_per_thousand GROUP BY month()', 'month_of_year', 'Month'], ['SELECT extract(month FROM ordered_on), orders FROM order GROUP BY 1', 'month_of_year', 'Month'], ['SELECT quarter(), orders GROUP BY 1', 'quarter_of_year', 'Quarter'], ['SELECT day(), orders GROUP BY 1', 'day_of_month', 'Day'],
+      // the month of a month, as small models write it
+      ["SELECT month(date_trunc('month')), orders GROUP BY 1", 'month_of_year', 'Month'], ["SELECT month(date_trunc('month', ordered_on)), orders FROM order GROUP BY 1", 'month_of_year', 'Month'], ["SELECT extract(quarter FROM date_trunc('month', ordered_on)), orders FROM order GROUP BY 1", 'quarter_of_year', 'Quarter'],
+      ["SELECT to_char(date_trunc('month', ordered_on), 'Month'), orders FROM order GROUP BY 1", 'month_of_year', 'Month'], ["SELECT to_char(date_trunc('month'), 'YYYY-MM'), orders FROM order GROUP BY 1", 'month', 'Month'], ["SELECT monthname(date_trunc('day', ordered_on)), orders FROM order GROUP BY 1", 'month_of_year', 'Month'],
     ] as const) {
       const { columns, keys } = asked(query)
       expect([query, wanted(query).every((one) => one.day === day), columns[0], keys]).toMatchObject([query, true, { title, kind: day, isPersonal: false }, [{ kind: 'part', part: day, field: OWN_DAY }]])

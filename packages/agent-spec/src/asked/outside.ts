@@ -9,7 +9,7 @@ import type { DayPart, HowMade } from './check.ts'
 export { FUNCTIONS, MEASURES } from './functions.ts'
 import type { AskedExpr } from './parse.ts'
 import { QueryError, type QueryCode } from './problem.ts'
-import { DAY_PARTS, type Money, type Rows } from './rows.ts'
+import { DAY_PARTS, insideOfSpan, type Money, type Rows } from './rows.ts'
 import { type Scope, type UsedColumn, wordOf } from './scope.ts'
 
 /** A value that is made of many rows. */
@@ -99,18 +99,27 @@ export function dayPartOf(rows: Rows, expr: AskedExpr): { part: DayPart; column:
   const { name, args } = expr
   if (name === 'date' && args.length === 1) return { part: 'day', column: rows.dayColumn(args[0]!) }
   if (name === 'week' && args.length === 1) return fail('not_allowed', 'A week without its year means several weeks. Write date_trunc(\'week\', order_day).', expr)
-  if (Object.hasOwn(DAY_PARTS, name) && args.length === 1) return { part: PART_OF[DAY_PARTS[name]!]!, column: rows.dayColumn(args[0]!) }
-  if (Object.hasOwn(NAMES_OF, name) && args.length === 1) return { part: NAMES_OF[name]!, column: rows.dayColumn(args[0]!) }
+  if (Object.hasOwn(DAY_PARTS, name) && args.length === 1) return { part: PART_OF[DAY_PARTS[name]!]!, column: rows.dayColumn(args[0]!, DAY_PARTS[name]) }
+  if (Object.hasOwn(NAMES_OF, name) && args.length === 1) return { part: NAMES_OF[name]!, column: rows.dayColumn(args[0]!, NAMES_OF[name]) }
   if (TO_TEXT.has(name) && args.length === 2) {
     const [of, pattern] = args[0]!.kind === 'text' ? [args[1]!, args[0]!] : [args[0]!, args[1]!]
     const part = pattern.kind === 'text' && Object.hasOwn(PATTERNS, pattern.value.toLowerCase()) ? PATTERNS[pattern.value.toLowerCase()]! : null
-    return part === null ? fail('not_allowed', 'Write date_trunc(\'month\', order_day). The answer writes the months itself.', expr) : { part, column: rows.dayColumn(of) }
+    return part === null ? fail('not_allowed', 'Write date_trunc(\'month\', order_day). The answer writes the months itself.', expr) : { part, column: rows.dayColumn(of, part) }
   }
   return null
 }
 
 /** `weekday()`, as `date_trunc('month')` without a column: of the day by which each number counts. Null: it is none of them. */
-export const partOfOwnDay = (expr: AskedExpr): DayPart | null => (expr.kind === 'call' && expr.args.length === 0 && Object.hasOwn(DAY_PARTS, expr.name) ? PART_OF[DAY_PARTS[expr.name]!]! : null)
+export function partOfOwnDay(expr: AskedExpr): DayPart | null {
+  if (expr.kind !== 'call') return null
+  const { name, args } = expr
+  const pattern = TO_TEXT.has(name) && args.length === 2 ? args.find((one) => one.kind === 'text') : undefined
+  const part = Object.hasOwn(DAY_PARTS, name) ? PART_OF[DAY_PARTS[name]!]! : Object.hasOwn(NAMES_OF, name) ? NAMES_OF[name]! : pattern?.kind === 'text' && Object.hasOwn(PATTERNS, pattern.value.toLowerCase()) ? PATTERNS[pattern.value.toLowerCase()]! : null
+  if (part === null) return null
+  if (args.length === 0) return part
+  const inside = args.find((one) => one !== pattern)!
+  return insideOfSpan(inside, part) === 'own day' ? part : null
+}
 
 /** Of a rule about rows, so that it fits into a note. */
 const LONGEST_RULE = 400

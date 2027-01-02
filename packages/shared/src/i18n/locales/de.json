@@ -9492,6 +9492,7 @@
   "dataAnswer.says.moreRows": "Es gibt mehr Zeilen als die {{number}} dieser Antwort. Zähl diese also nicht zusammen.",
   "dataAnswer.says.neverLeftOut": "In „{{of}}“ hat nichts „{{text}}“ als „{{field}}“. Das Weglassen hat also nichts geändert.",
   "dataAnswer.says.neverThere": "Nichts in „{{of}}“ hat „{{text}}“ als „{{field}}“. Deshalb zählt es als 0.",
+  "dataAnswer.says.neverThereAny": "Nichts in „{{of}}“ hat eines davon als „{{field}}“: {{texts}}. Deshalb zählt es als 0.",
   "dataAnswer.says.noDays.chooseDay": "Wähle den Tag, an dem eine Zeile zählt, dann gibt es einen Wert für einen Monat und für ein Jahr.",
   "dataAnswer.says.noDays.clocks": "Keine Monate oder Jahre: Ein Tag von „{{first}}“ beginnt nach der Uhr von {{zone}}, einer von „{{second}}“ nach der Uhr von {{other}}.",
   "dataAnswer.says.noDays.noClock": "Keine Monate oder Jahre: In „{{table}}“ stehen Uhrzeiten, und niemand hat gesagt, nach welcher Uhr dort ein Tag beginnt.",

@@ -9530,6 +9530,7 @@
   "dataAnswer.says.moreRows": "There are more rows than the {{number}} of this answer. So do not add these up.",
   "dataAnswer.says.neverLeftOut": "Nothing in “{{of}}” has “{{text}}” as “{{field}}”. So leaving it out changed nothing.",
   "dataAnswer.says.neverThere": "Nothing in “{{of}}” has “{{text}}” as “{{field}}”. That is why it counts to 0.",
+  "dataAnswer.says.neverThereAny": "Nothing in “{{of}}” has one of these as “{{field}}”: {{texts}}. That is why it counts to 0.",
   "dataAnswer.says.noDays.chooseDay": "Choose the day on which a row counts, and there is a value for a month and for a year.",
   "dataAnswer.says.noDays.clocks": "No months or years: a day of “{{first}}” begins by the clock of {{zone}}, and one of “{{second}}” by the clock of {{other}}.",
   "dataAnswer.says.noDays.noClock": "No months or years: “{{table}}” has times, and nobody has said by which clock a day begins there.",

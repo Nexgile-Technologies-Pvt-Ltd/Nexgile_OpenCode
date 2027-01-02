@@ -9022,6 +9022,7 @@
   "dataAnswer.says.moreRows": "이 답변에 있는 {{number}}개 행보다 더 많은 행이 있습니다. 따라서 이 행들을 합산하지 마세요.",
   "dataAnswer.says.neverLeftOut": "“{{of}}”에는 “{{field}}”가 “{{text}}”인 항목이 없습니다. 따라서 빼도 달라진 것이 없습니다.",
   "dataAnswer.says.neverThere": "“{{of}}”에는 “{{field}}”가 “{{text}}”인 항목이 없습니다. 그래서 0으로 집계됩니다.",
+  "dataAnswer.says.neverThereAny": "“{{of}}”에는 “{{field}}”가 다음 중 하나인 항목이 없습니다: {{texts}}. 그래서 0으로 집계됩니다.",
   "dataAnswer.says.noDays.chooseDay": "행을 세는 날짜를 고르면 월과 연도의 값이 나옵니다.",
   "dataAnswer.says.noDays.clocks": "월이나 연도가 없습니다. “{{first}}”의 하루는 {{zone}} 시계로 시작하고, “{{second}}”의 하루는 {{other}} 시계로 시작합니다.",
   "dataAnswer.says.noDays.noClock": "월이나 연도가 없습니다. “{{table}}”에는 시각이 있는데, 그곳의 하루가 어느 시계로 시작하는지 아무도 정하지 않았습니다.",

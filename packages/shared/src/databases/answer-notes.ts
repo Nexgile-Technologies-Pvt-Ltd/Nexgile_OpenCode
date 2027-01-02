@@ -184,6 +184,7 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
   { key: 'dataAnswer.says.onlyYes', isBeside: true, is: /^Only rows with yes at "(.+?)" of "(.+?)" are counted, and the question does not name it\.$/, read: ([, field, of]) => ({ field: field!, of: of! }) },
   { key: 'dataAnswer.says.notNamed', isBeside: true, is: /^The question says "(.+)", and what was counted never names it\.$/, read: ([, said]) => ({ said: said! }) },
   { key: 'dataAnswer.says.neverThere', isBeside: true, is: /^No row of "(.+)" has "(.+)" as "(.+)", and so this counts to 0\.$/, read: ([, of, text, field]) => ({ of: of!, text: text!, field: field! }) },
+  { key: 'dataAnswer.says.neverThereAny', isBeside: true, is: /^No row of "(.+)" has one of (".+") as "(.+)", and so this counts to 0\.$/, read: ([, of, texts, field], language) => ({ of: of!, texts: quotedList(texts!, language), field: field! }) },
   { key: 'dataAnswer.says.neverLeftOut', isBeside: true, is: /^No row of "(.+)" has "(.+)" as "(.+)", so leaving it out changes nothing\.$/, read: ([, of, text, field]) => ({ of: of!, text: text!, field: field! }) },
   { key: 'dataAnswer.says.noLineFor', isBeside: true, is: /^Nothing was found for (".+")\.$/, read: ([, names], language) => ({ names: quotedList(names!, language) }) },
   {
@@ -308,6 +309,8 @@ export const notKnownBefore = (first: string): string => `The first row of what 
 export const notOfTime = (years: string): string => `The question names ${years}, and nothing here is of that time: it counts what is there now.`;
 /** 0 for "L-20", where the source writes "Lamp L-20". */
 export const neverThere = (table: string, text: string, field: string): string => `No row of "${table}" has "${text.slice(0, 100)}" as "${field}", and so this counts to 0.`;
+/** 0 for the North and the South, where the source writes "Nord" and "Süd". */
+export const neverThereAny = (table: string, texts: readonly string[], field: string): string => `No row of "${table}" has one of ${texts.slice(0, 10).map((text) => `"${text.slice(0, 100)}"`).join(', ')} as "${field}", and so this counts to 0.`;
 /** Claims by the country that Support has typed in, where the one of the ERP counts. */
 export const leadsElsewhere = (field: string, table: string, from: string): string => `"${field}" is taken from "${table}" here, and the company takes it from "${from}".`
 /** "Who are our best customers?", counted by turnover: a small model reads such a word in its own way. */

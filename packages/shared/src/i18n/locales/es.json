@@ -9962,6 +9962,7 @@
   "dataAnswer.says.moreRows": "Hay más filas que las {{number}} de esta respuesta. Por eso no las sumes.",
   "dataAnswer.says.neverLeftOut": "Nada en «{{of}}» tiene «{{text}}» como «{{field}}». Así que dejarlo fuera no cambió nada.",
   "dataAnswer.says.neverThere": "Nada en «{{of}}» tiene «{{text}}» como «{{field}}». Por eso cuenta como 0.",
+  "dataAnswer.says.neverThereAny": "Nada en «{{of}}» tiene uno de estos valores como «{{field}}»: {{texts}}. Por eso cuenta como 0.",
   "dataAnswer.says.noDays.chooseDay": "Elige el día en el que cuenta una fila y habrá un valor para un mes y para un año.",
   "dataAnswer.says.noDays.clocks": "Sin meses ni años: un día de «{{first}}» empieza según el reloj de {{zone}}, y uno de «{{second}}» según el reloj de {{other}}.",
   "dataAnswer.says.noDays.noClock": "Sin meses ni años: «{{table}}» tiene horas, y nadie ha dicho según qué reloj empieza allí un día.",

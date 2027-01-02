@@ -9,7 +9,7 @@ import { isCurrency, isInCurrency, isUnitColumn } from '@nexgile/agent-spec/name
 import type { OrgTx } from '@nexgile/db'
 import { DATA_LIMITS, DATA_REASONS, type DataAnswerCard, type DataAnswerLook, type DataNoAnswer, type DataReason } from '@nexgile/platform-client'
 import { bytesOf, sourcesOf, usdOf } from '@nexgile/shared/databases'
-import { ANSWER_LIMITS, type AnswerCard, type AnswerSource, makeAnswer } from '@nexgile/shared/databases/answer'
+import { ANSWER_LIMITS, type AnswerCard, type AnswerSource, LINE_CYCLES, makeAnswer } from '@nexgile/shared/databases/answer'
 import { ASKS_MORE, heldInCents, judged, leadsElsewhere, notKnownBefore, notNamed, notOfTime, onlyOne, onlyYes } from '@nexgile/shared/databases/answer-notes'
 import { BESIDE, isInTime } from '@nexgile/shared/databases/answer-words'
 import { yearOverIn } from '@nexgile/shared/databases/model-words'
@@ -302,14 +302,16 @@ function spoken({ title, number }: CheckedColumn, columns: readonly CheckedColum
 }
 const keyOf = (name: string): string => name.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '')
 /**
- * The name that a column has in the answer, for what a model calls it: `sales_office` for "Sales office", a number by its id, and `group` of the query for "Product group". What nobody knows stays, so
- * that somebody is told.
+ * The name that a column has in the answer, for what a model calls it: `sales_office` for "Sales office", a number by its id, and `group` of the query for "Product group". `region` is `region.name` too,
+ * when nothing else of that table stands there. What nobody knows stays, so that somebody is told.
  */
 function nameIn({ columns }: Pick<AcrossAnswer, 'columns'>, said: string | null, query: string): string | null {
   if (said === null) return null
   const last = said.split('.').at(-1)!
   const found = columns.find(({ title }) => title === said) ?? columns.find(({ title, number }) => keyOf(title) === keyOf(last) || (number !== null && keyOf(number) === keyOf(last)))
-  return (found ?? columns[namesIn(query).findIndex((name) => name !== null && keyOf(name) === keyOf(last))])?.title ?? (columns.length === 1 ? columns[0]!.title : said)
+  const own = namesIn(query)
+  const ofTable = own.flatMap(({ table }, at) => (table !== null && keyOf(table) === keyOf(last) ? [at] : []))
+  return (found ?? columns[own.findIndex(({ name }) => name !== null && keyOf(name) === keyOf(last))] ?? (ofTable.length === 1 ? columns[ofTable[0]!] : undefined))?.title ?? (columns.length === 1 ? columns[0]!.title : said)
 }
 /** What an answer says of itself, that begins with one of these. */
 const noted = ({ answer }: AskedAcross, ...begins: string[]): string | null => answer?.notes.find((note) => begins.some((begin) => note.startsWith(begin))) ?? null
@@ -329,15 +331,18 @@ function eachIn(query: string, numbers: readonly string[], isOfOne: boolean): st
   if (!parsed.ok || parsed.query.around || (parsed.query.groupBy.length > 0 && !isOfOne) || parsed.query.isDistinct || parsed.query.orderBy.length > 0) return []
   return parsed.query.items.flatMap(({ expr }) => (expr.kind !== 'name' || numbers.includes(expr.name.toLowerCase()) ? [] : [expr.table === null ? expr.name : `${expr.table}.${expr.name}`]))
 }
-/** What the query itself calls its columns, in their order. */
-function namesIn(query: string): Array<string | null> {
+/** What the query itself calls its columns, in their order, and the tables that it writes in front of them. */
+function namesIn(query: string): Array<{ name: string | null; table: string | null }> {
   const parsed = parseQuery(query, { mayChoose: true, mayWorkOn: true })
-  return parsed.ok ? (parsed.query.around?.items ?? parsed.query.items).map(({ as, expr }) => as ?? (expr.kind === 'name' ? expr.name : null)) : []
+  return parsed.ok ? (parsed.query.around?.items ?? parsed.query.items).map(({ as, expr }) => ({ name: as ?? (expr.kind === 'name' ? expr.name : null), table: expr.kind === 'name' ? expr.table : null })) : []
 }
 /** What each row is does not have to be said: these are the columns by which the question groups. Of two, one is the colour. */
 function withNames(look: DataAnswerLook, { answer: given, question: { question } }: AskedAcross, check: AskedAcross | null): DataAnswerLook {
   const answer = given!
-  const value = nameIn(answer, look.valueColumn, question)
+  const isThere = (name: string | null): boolean => answer.columns.some(({ title }) => title === name)
+  // a name that nobody knows, where only one column is left that it can mean
+  const orOnly = (name: string | null, left: readonly string[]): string | null => (name === null || isThere(name) || left.length !== 1 ? name : left[0]!)
+  const value = orOnly(nameIn(answer, look.valueColumn, question), answer.columns.flatMap(({ from, title }) => ('key' in from ? [] : [title])))
   // in a list of records nothing is added up: the amount in it is the number that is asked for and no group, or else the whole number behind what says which record it is
   const isList = value === null && answer.columns.every(({ from }) => 'key' in from)
   const amounts = answer.columns.filter(({ kind }) => kind === 'number')
@@ -345,8 +350,9 @@ function withNames(look: DataAnswerLook, { answer: given, question: { question }
   const groups = answer.columns.filter((column) => 'key' in column.from && column.title !== value && !numbers.includes(column)).map(({ title }) => title)
   // one row that says who or what it is was asked for with that, unless the query itself names it: "in France" is no news
   const isNews = answer.rows.length === 1 && answer.rows[0]!.some((text, at) => text !== null && groups.includes(answer.columns[at]!.title) && !question.includes(text))
-  const label = nameIn(answer, look.labelColumn, question) ?? (groups.length > 0 && (answer.rows.length > 1 || look.row === 'all' || isNews) ? groups[0]! : null)
-  const series = nameIn(answer, look.seriesColumn, question) ?? (look.row === 'all' && groups.length === 2 ? (groups.find((one) => one !== label) ?? null) : null)
+  const [saidLabel, saidSeries] = [nameIn(answer, look.labelColumn, question), nameIn(answer, look.seriesColumn, question)]
+  const label = orOnly(saidLabel, groups.filter((one) => one !== saidSeries)) ?? (groups.length > 0 && (answer.rows.length > 1 || look.row === 'all' || isNews) ? groups[0]! : null)
+  const series = orOnly(saidSeries, groups.filter((one) => one !== label)) ?? (look.row === 'all' && groups.length === 2 ? (groups.find((one) => one !== label) ?? null) : null)
   // ten customers with the city of each: the cities are no colours, they stand beside the names
   const values = (name: string): Set<string | null> => { const at = answer.columns.findIndex(({ title }) => title === name); return new Set(answer.rows.map((row) => row[at]!)) }
   const isEachOnce = (name: string): boolean => answer.rows.length > 1 && values(name).size === answer.rows.length
@@ -370,11 +376,18 @@ function unitOfRow({ columns, rows }: Pick<AcrossAnswer, 'columns' | 'rows'>, { 
   const said = at < 0 ? [] : [...new Set((row === 'all' ? rows : row === 'first' ? rows.slice(0, 1) : rows.slice(-1)).map((one) => one[at]?.trim() || null))]
   return said.length === 1 ? said[0]! : null
 }
-/** What was asked for beside the name of a row, such as the city of each customer, stands there with it: a card shows one name and one number for each row. A chart over time stays one. */
+const TIMES: ReadonlySet<string> = new Set(['year', 'quarter', 'month', 'week', 'day', ...LINE_CYCLES])
+/**
+ * What was asked for beside the name of a row, such as the city of each customer, stands there with it: a card shows one name and one number for each row. A chart over time stays one, unless each line is
+ * somebody else's: the best month of each region says nothing without the region, and it stands in front.
+ */
 function withTheRest(all: AnswerCard, columns: readonly CheckedColumn[], rows: AnswerSource['rows']['rows']): AnswerCard {
   const { points, look } = all
-  if (!points || !look || look.labelColumn === null || look.seriesColumn !== null || isInTime(points, 'all')) return all
-  const rest = columns.flatMap(({ from, title }, at) => ('key' in from && title !== look.labelColumn && title !== look.valueColumn ? [at] : []))
+  if (!points || !look || look.labelColumn === null || look.seriesColumn !== null) return all
+  const isTime = isInTime(points, 'all')
+  const isOneForAll = (at: number): boolean => points.labels.every((_, row) => rows[row]![at] === rows[0]![at])
+  const rest = columns.flatMap(({ from, title, kind }, at) => ('key' in from && title !== look.labelColumn && title !== look.valueColumn && !(isTime && (TIMES.has(kind) || isOneForAll(at))) ? [at] : []))
   if (rest.length === 0) return all
-  return { ...all, points: { ...points, labels: points.labels.map((label, row) => [label, ...rest.map((at) => rows[row]![at]?.trim() ?? '')].filter((text, at) => at === 0 || text !== '').join(BESIDE).slice(0, ANSWER_LIMITS.labelChars)) } }
+  const labels = points.labels.map((label, row) => { const beside = rest.map((at) => rows[row]![at]?.trim() ?? ''); return (isTime ? [...beside, label] : [label, ...beside]).filter((text, at) => at === 0 || text !== '').join(BESIDE).slice(0, ANSWER_LIMITS.labelChars) })
+  return { ...all, points: { ...points, labels } }
 }

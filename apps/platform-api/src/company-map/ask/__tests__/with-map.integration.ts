@@ -228,6 +228,20 @@ describe('a question over two systems', () => {
     expect((await ask('Which region has the largest turnover?')).answer!.card).toMatchObject({ kind: 'number', value: largest, points: { labels: expect.any(Array) } })
   })
 
+  test('the best month of each region: each line says whose month it is, whichever column a model takes for its name, and a chart over time stays one', async () => {
+    const from = "FROM invoice i JOIN customer c ON c.customer_no = i.customer_no"
+    const best = `SELECT c.region, date_trunc('month', i.sent_on) AS month, turnover ${from} GROUP BY c.region, date_trunc('month', i.sent_on) QUALIFY rank() OVER (PARTITION BY c.region ORDER BY turnover DESC) = 1`
+    const labels = async (query: string, question: string, label: string) => { model.reset(first([withMap({ query, row: 'all', label_column: label })], [withMap({ query, row: 'all', label_column: label })])); return (await ask(question)).answer!.card!.points!.labels }
+    const byMonth = await labels(best, 'What was the best month of each region?', 'month')
+    expect(byMonth).toEqual([expect.stringMatching(/^North · \d{4}-\d\d$/), expect.stringMatching(/^South's · \d{4}-\d\d$/)])
+    expect(await labels(best, 'Which month was the best one of each region?', 'region')).toEqual(byMonth)
+    // one region alone, and a year beside its months, say nothing more
+    for (const [query, question] of [[`SELECT c.region, date_trunc('month', i.sent_on) AS month, turnover ${from} WHERE c.region = 'North' GROUP BY c.region, date_trunc('month', i.sent_on)`, 'Turnover of the North by month'], [`SELECT date_trunc('month', i.sent_on) AS month, turnover ${from} GROUP BY date_trunc('month', i.sent_on)`, 'Turnover by month']] as const) {
+      const months = await labels(query, question, 'month')
+      expect([question, months.length > 1, months.every((label) => /^\d{4}-\d\d$/.test(label))]).toEqual([question, true, true])
+    }
+  })
+
   test('two numbers in one row were both asked for: each stands on the card with its name, also when it is asked again', async () => {
     const two = `SELECT turnover FILTER (WHERE c.region = 'North') AS north, turnover FILTER (WHERE c.region <> 'North') AS others FROM invoice i JOIN customer c ON c.customer_no = i.customer_no`
     const both = { kind: 'rows', value: null, unit: 'EUR', points: { labels: ['north', 'others'], series: [{ values: [turnoverOf('North'), turnoverOf("South's")] }] } }
@@ -276,6 +290,15 @@ describe('a question over two systems', () => {
     expect(points!.labels.toSorted()).toEqual(['North', "South's"])
     const of = (region: string, state: string): string => points!.series.find(({ name }) => name === state)!.values[points!.labels.indexOf(region)]!
     for (const region of ['North', "South's"]) for (const state of ['open', 'closed']) expect(of(region, state)).toBe(String(COMPLAINTS.filter((one) => regionOf(one.customer) === region && one.state === state).length))
+    // the table in place of its column, and a name that nobody knows: only one column is left that it can mean
+    for (const named of [{ label_column: 'c', series_column: 'state' }, { label_column: 'customer_region', series_column: 'state' }, { label_column: 'region', series_column: 'kind', value_column: 'n' }, { label_column: 'region', series_column: 'state', value_column: 'complaints' }]) {
+      model.reset(first([withMap({ query, row: 'all', no_check: 'There is only one table of them.', ...named })]))
+      expect([named, (await ask('Complaints by region and state')).answer!.card?.points]).toEqual([named, points])
+    }
+    // of two unknown ones nobody can tell which is which
+    model.reset(first([withMap({ query, row: 'all', no_check: 'There is only one table of them.', label_column: 'where', series_column: 'kind' })]))
+    await ask('Complaints by region and by state')
+    expect(told()).toContain('There is no column "where" for label_column.')
   })
 
   test('each customer with its region: what stands once in each row is no colour, it stands beside the name, also when a model takes one for the other', async () => {
@@ -1804,10 +1827,18 @@ test('0, because a text of the query stands in no row: the model looks how it is
     expect([question, told()]).toEqual([question, expect.stringContaining(says(text, field, table))])
     if (answer!.card) expect([question, answer!.card]).toMatchObject([question, { value: '0', says: expect.arrayContaining([says(text, field, table)]) }])
   }
+  // of a list a row has to have one, and none of it is there: in the one and in the other writing
+  for (const where of ["t.state IN ('lost', 'gone')", "(t.state = 'lost' OR t.state = 'gone')"]) {
+    const any = 'No row of "Complaint" has one of "lost", "gone" as "state", and so this counts to 0.'
+    model.reset(first([of(where)], [of(where)]))
+    const { card } = (await ask(`How many complaints are lost or gone (${where.length})?`)).answer!
+    expect([where, told()]).toEqual([where, expect.stringContaining(`${any} It can be written in another way there.`)])
+    expect([where, card]).toMatchObject([where, { value: '0', says: [any] }])
+  }
   // every text is there: this 0 is one, and nobody is told anything. Also what is not wanted, and one of several, can be missing
-  for (const [n, where] of ["t.state = 'open' AND t.id < 0", "t.state <> 'lost' AND t.id < 0", "t.state IN ('open', 'lost') AND t.id < 0", "t.id < 0 AND NOT EXISTS (SELECT 1 FROM account a WHERE a.account_no = t.account_no AND a.region = 'Atlantis')"].entries()) {
+  for (const [n, where] of ["t.state = 'open' AND t.id < 0", "t.state <> 'lost' AND t.id < 0", "t.state IN ('open', 'lost') AND t.id < 0", "t.id < 0 AND NOT EXISTS (SELECT 1 FROM account a WHERE a.account_no = t.account_no AND a.region = 'Atlantis')", "(t.state = 'lost' OR t.account_no = 'nobody') AND t.id < 0"].entries()) {
     model.reset(first([of(where)], [of(where)], [of(where)]))
-    const { card } = (await ask(`How many complaints are of kind ${'ABCD'[n]}?`)).answer!
+    const { card } = (await ask(`How many complaints are of kind ${'ABCDE'[n]}?`)).answer!
     expect([where, card?.value, (card?.says ?? []).filter((one) => one.startsWith('No row of'))]).toEqual([where, '0', []])
   }
 })
