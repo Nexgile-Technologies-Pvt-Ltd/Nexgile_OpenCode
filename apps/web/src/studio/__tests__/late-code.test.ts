@@ -23,7 +23,8 @@ describe('code that comes late', () => {
       const name = /^const (\w+) = \(\) => import\(/.exec(line)?.[1]
       return name !== undefined && new RegExp(`\\blazyPart\\(${name}\\b`).test(textOf(path))
     }
+    // `lateCode` of the shell forgets what did not come, so that the next one who needs it asks again (shell/__tests__/late-code.test.ts)
     // the engine of the policies loads in a worker, and its next check asks for it again
-    expect(asked.filter(({ path, line }) => path !== 'code/cedar.ts' && !isNamed({ path, line }) && !/\b(?:lazyPart|lazyCode|fetchCode|page|lazy)\(/.test(line)).map(({ path, line }) => `${path}: ${line.slice(0, 120)}`)).toEqual([])
+    expect(asked.filter(({ path, line }) => path !== 'code/cedar.ts' && !isNamed({ path, line }) && !/\b(?:lazyPart|lazyCode|lateCode|fetchCode|page|lazy)\(/.test(line)).map(({ path, line }) => `${path}: ${line.slice(0, 120)}`)).toEqual([])
   })
 })
