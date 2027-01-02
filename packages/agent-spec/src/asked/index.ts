@@ -47,6 +47,7 @@ export { FILL_EMPTY, mayStandForNothing, type StandsForNothing } from './nothing
 export { codesOf, COUNT_TOO, forgottenCodes, NOT_TAKEN_OFF } from './forgotten-codes.ts'
 export { ADDED_ALIKE, type AddedAlike, addedAlike, TAKEN_OFF_TWICE, type TakenOff, takenOff, withAlike, withTakenOff } from './alike.ts'
 export { PRICED_PER, type PricedPer, pricedPer, type UnitsTogether, unitsTogether, WHATEVER_UNIT, withPer, withUnits } from './units-together.ts'
+export { firstByText, inOrderOfNumbers, type TextOrder } from './text-order.ts'
 export { canBePassedBy, LOOKS_PAST, type LooksPast, looksPast, withValues } from './looks-past.ts'
 export { type PassedBy, passedBy } from './passed-by.ts'
 export { isNoUnit, isOfColumn, isSameName, namesRows } from './unit-of-rows.ts'

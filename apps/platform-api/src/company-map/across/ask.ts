@@ -16,7 +16,7 @@
  */
 import { KNOWN_SINCE, NoNumber } from '@nexgile/agent-ontology/numbers'
 import { NotWritten } from '@nexgile/agent-ontology/questions'
-import { addedAlike, type AskableTable, asItStandsIn, checkQuestion, type CheckedColumn, type CheckedQuestion, everyTableOf, factsOf, forgottenCodes, fromNothing, inTitles, lastDaysToSay, looksPast, matchesAmong, mayStandForNothing, objectsOf as everyObjectOf, objectsOfNumber, type OverLines, pricedPer, sharedPlace, tablesOfSums, takenOff, timesWithoutLine, TooManyLines, unitsTogether, withAlike, withPer, withTakenOff, withUnits, withValues, workOnLines } from '@nexgile/agent-spec/asked'
+import { addedAlike, type AskableTable, asItStandsIn, checkQuestion, type CheckedColumn, type CheckedQuestion, everyTableOf, factsOf, firstByText, forgottenCodes, fromNothing, inOrderOfNumbers, inTitles, lastDaysToSay, looksPast, matchesAmong, mayStandForNothing, objectsOf as everyObjectOf, objectsOfNumber, type OverLines, pricedPer, sharedPlace, tablesOfSums, takenOff, timesWithoutLine, TooManyLines, unitsTogether, withAlike, withPer, withTakenOff, withUnits, withValues, workOnLines } from '@nexgile/agent-spec/asked'
 import { lookBeside, sayBeside } from '@nexgile/data-across/differ'
 import type { Row } from '@nexgile/data-across/join'
 import { answerNumbers, firstQuestions, isAcross, MOST_GROUPS } from '@nexgile/data-across/numbers'
@@ -279,7 +279,8 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
     const first = [...planned.values()]
     await begins(first)
     const { question, over, beside } = ready
-    const { partners: found, next, ...all } = isAcross(question) ? await numbers(question) : asking.isForCount || over?.isOfAll ? await everyOneOf(first[0]!, question.limit) : await linesOf(first[0]!)
+    const { partners: found, next, ...came } = isAcross(question) ? await numbers(question) : asking.isForCount || over?.isOfAll ? await everyOneOf(first[0]!, question.limit) : await linesOf(first[0]!)
+    const all = over || asking.isForCount ? came : { ...came, rows: await sortedByNumber(question, came) }
     const begun = [...planned.values()].filter(({ isBegun }) => isBegun)
     const nameOf = (connection: string): string => places.get(connection)!.row.name
     const partners = missingOf(found, nameOf)
@@ -413,6 +414,15 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
     if (among === null) return (await one.source.alone(part!, until)).rows
     const rows: Row[] = []
     for await (const more of one.source.ask(part!, among, until)) rows.push(...more)
+    return rows
+  }
+  /** Amounts that a source keeps as texts stand in the order of their signs. All lines are put right here. When only the first ones came, they are the wrong ones, and there is no answer (#2481). */
+  async function sortedByNumber(question: CheckedQuestion, { rows, isCut }: Pick<Lines, 'rows' | 'isCut'>): Promise<readonly Row[]> {
+    if (!isCut && rows.length < question.limit) return inOrderOfNumbers(question, rows)
+    const first = firstByText(question, rows, ready.askable)
+    const problem = first?.problem((await askBeside(first.values, AbortSignal.any([signal, AbortSignal.timeout(QUICK_MS)])).catch(() => null)) ?? []) ?? null
+    if (signal.aborted) throw stopped()
+    if (problem !== null) throw new No('refused', 'not_possible', problem)
     return rows
   }
   /**
