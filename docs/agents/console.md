@@ -913,7 +913,7 @@ Run it when you change `src/ui/Voice.tsx`, `src/state/voice.ts`, `ReasonDialog`,
 
 ### Where the routes come from
 
-The routes and their types are in `src/api/routes.ts`, which `bun run openapi` in `apps/agent-runtime` writes together with the [description of the API](runtime-openapi.json).
+The routes and their types are in `src/api/routes.ts`, which `bun run openapi` in `apps/agent-runtime` writes together with the [description of the API](runtime-openapi.json). The table of all of them would be 5 KB of every start, so `bun run build` lets each file bring the lines of the routes that it names (`scripts/late-routes.ts`). Write the name of a route in one piece, `'runs.list'`, in the file that gives it to `client` or `useAnswer`.
 
 The description also says every error that a route answers with, because customers write their programs after it. A new error stands in `errors` of its route. An answer that the description does not have leaves the line `answer_not_described` in the log, with the route and the status.
 
