@@ -16,6 +16,7 @@ import {
   type LockManagerLike,
   type NotificationCenterDeps,
 } from '../stream'
+import { streamWay } from '../stream-way'
 import { item, itemId, refused, settle } from './fixtures'
 
 /** One lock, granted in request order; released when the holder's promise settles. */
@@ -136,6 +137,8 @@ interface Tab {
   center: NotificationCenter
   events: CenterEvent[]
   opens: Array<string | null>
+  /** What the tab called itself each time. */
+  pages: Array<string | undefined>
   streams: ReturnType<typeof streamBody>[]
   crumbs: Array<Record<string, string | number>>
   polls: { count: number }
@@ -146,13 +149,15 @@ interface Tab {
 function tab(shared: { locks: LockManagerLike | null; hub: ReturnType<typeof fakeHub>; timers: ReturnType<typeof fakeTimers> }, open?: (lastEventId: string | null, n: number) => Promise<Response>, visible = () => true): Tab {
   const events: CenterEvent[] = []
   const opens: Array<string | null> = []
+  const pages: Array<string | undefined> = []
   const streams: ReturnType<typeof streamBody>[] = []
   const crumbs: Array<Record<string, string | number>> = []
   const polls = { count: 0 }
   const comesBack = new Set<() => void>()
   const deps: NotificationCenterDeps = {
-    open: async lastEventId => {
+    open: async (lastEventId, _signal, page) => {
       opens.push(lastEventId)
+      pages.push(page)
       if (open) return open(lastEventId, opens.length - 1)
       const stream = streamBody()
       streams.push(stream)
@@ -173,7 +178,7 @@ function tab(shared: { locks: LockManagerLike | null; hub: ReturnType<typeof fak
   }
   const center = new NotificationCenter(deps)
   center.subscribe(event => events.push(event))
-  return { center, events, opens, streams, crumbs, polls, comesBack }
+  return { center, events, opens, pages, streams, crumbs, polls, comesBack }
 }
 
 describe('one stream a browser', () => {
@@ -310,8 +315,8 @@ describe('reconnects', () => {
     await settle(20)
     await back()
     expect([first.opens, second.opens]).toEqual([[null, itemId(1)], []])
-    // the stream before is over: what it still brings is nobody's, and its end opens nothing
-    expect(shared.timers.pending()).toEqual([])
+    // the stream before is over: what it still brings is nobody's, and its end opens nothing; only the new one is watched for a sign of life
+    expect(shared.timers.pending()).toEqual([streamWay.times.silentMs])
     first.streams[1]!.write(notificationEvent(2))
     await settle(20)
     expect(second.events.filter(e => e.kind === 'notification')).toHaveLength(2)
@@ -346,20 +351,70 @@ describe('reconnects', () => {
     await settle(20)
     await back()
     expect(t.opens).toHaveLength(3)
-    expect(shared.timers.pending()).toEqual([RATE_LIMITED_RETRY_MS])
+    expect(shared.timers.pending()).toEqual([RATE_LIMITED_RETRY_MS, POLL_INTERVAL_MS])
     t.center.stop()
   })
 
-  test('a 429 (a sixth stream) waits 60 s and shows nothing', async () => {
+  test('a 429 (a sixth stream) waits 60 s and shows nothing, and the count is asked for at once', async () => {
     const shared = { locks: null, hub: fakeHub(), timers: fakeTimers() }
     const t = tab(shared, async () => {
       throw refused(429, 'rate_limited')
     })
     t.center.start()
     await settle(20)
-    expect(shared.timers.pending()).toEqual([RATE_LIMITED_RETRY_MS])
+    expect(shared.timers.pending()).toEqual([RATE_LIMITED_RETRY_MS, POLL_INTERVAL_MS])
     expect(t.crumbs).toEqual([{ message: 'notifications_stream_reconnect', status: 429, code: 'rate_limited', failures: 1 }])
-    expect(t.events).toEqual([])
+    expect(t.events).toEqual([{ kind: 'degraded', degraded: true }, { kind: 'unread', count: 42 }])
+  })
+
+  test('each tab has one name for all its streams, with which the service ends the one before; one that does not know the word is asked without it', async () => {
+    const shared = { locks: null, hub: fakeHub(), timers: fakeTimers() }
+    const [one, other] = [tab(shared), tab(shared)]
+    for (const t of [one, other]) t.center.start()
+    await settle(20)
+    one.streams[0]!.end()
+    await settle(20)
+    await shared.timers.advance(DEFAULT_RETRY_MS)
+    expect(one.pages).toHaveLength(2)
+    expect(one.pages[0]).toMatch(/^[0-9a-f-]{36}$/)
+    expect(one.pages[1]).toBe(one.pages[0])
+    expect(other.pages[0]).not.toBe(one.pages[0])
+    for (const t of [one, other]) t.center.stop()
+
+    const late: Tab = tab(shared, async (_id, n) => {
+      if (n === 0) throw refused(400, 'validation_failed')
+      const stream = streamBody()
+      late.streams.push(stream)
+      return stream.response
+    })
+    late.center.start()
+    await settle(20)
+    expect(late.pages).toEqual([expect.any(String), undefined])
+    expect(late.center.state).toMatchObject({ failures: 0, degraded: false })
+    late.center.stop()
+  })
+
+  test('a stream without any sign of life for a minute is dead: it is opened again from the last notification', async () => {
+    const shared = { locks: null, hub: fakeHub(), timers: fakeTimers() }
+    const t = tab(shared)
+    t.center.start()
+    await settle(20)
+    t.streams[0]!.write(notificationEvent(1))
+    await settle(20)
+    for (let i = 0; i < 4; i++) {
+      await shared.timers.advance(25_000)
+      t.streams[0]!.write(': keep-alive\n\n')
+      await settle(20)
+    }
+    expect(t.opens).toHaveLength(1)
+    await shared.timers.advance(60_000)
+    await settle(20)
+    await shared.timers.advance(0)
+    await settle(20)
+    expect(t.opens).toEqual([null, itemId(1)])
+    expect(t.center.state).toMatchObject({ failures: 0, degraded: false })
+    t.center.stop()
+    expect(shared.timers.pending()).toEqual([])
   })
 
   test('three failed opens in a row: every tab polls the unread count every 60 s while visible; the stream back stops it', async () => {

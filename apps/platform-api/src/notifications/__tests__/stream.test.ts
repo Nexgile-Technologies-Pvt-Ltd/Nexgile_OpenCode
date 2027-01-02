@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import { DbUnavailableError, type Db } from '@nexgile/db'
 import type { Inbox, NotificationItem } from '../inbox.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
-import { NotificationStreams, STREAM_CATCH_UP_SLACK_MS, STREAM_READS_AT_ONCE, uuidV7Floor } from '../stream.ts'
+import { NotificationStreams, STREAM_CATCH_UP_SLACK_MS, STREAM_READS_AT_ONCE, STREAMS_PER_USER, uuidV7Floor } from '../stream.ts'
 
 const USER = '01a26186-765b-70ee-b135-6411b70fd348'
 const T0 = 1_781_000_000_000
@@ -33,7 +33,7 @@ function world({ isHeard = false } = {}) {
     notify: async (_channel: string, payload: string) => { if (isHeard) deliver(payload) },
   } as unknown as Db
   const inbox = {
-    latestId: async () => [...rows].sort().at(-1) ?? null,
+    latestId: () => made.latest(),
     unreadCount: async () => rows.length,
     newer: async (_user: string, o: { afterId?: string | null; ids?: readonly string[]; limit: number }) =>
       [...rows]
@@ -43,7 +43,12 @@ function world({ isHeard = false } = {}) {
         .map(item),
   } as unknown as Inbox
   const hub = new NotificationStreams({ db, inbox, log: createCapturingLogger({ level: 'error' }).logger, max: 10, heartbeatMs: isHeard ? 60_000 : 20, pollMs: 20, commentMs: 60_000 })
-  return { rows, hub, live: (id: string) => deliver(`${USER}:${id}`) }
+  const made = { rows, hub, live: (id: string) => deliver(`${USER}:${id}`), latest: async (): Promise<string | null> => [...rows].sort().at(-1) ?? null }
+  return made
+}
+
+async function until(isSo: () => boolean) {
+  for (const end = Date.now() + 4_000; Date.now() < end && !isSo();) await Bun.sleep(5)
 }
 
 async function reader(body: ReadableStream<Uint8Array>) {
@@ -83,6 +88,50 @@ describe('somebody who leaves while their stream begins', () => {
     const s = await reader(await w.hub.stream(USER, null, new AbortController().signal))
     expect(w.hub.size).toBe(1)
     await s.cancel()
+    await w.hub.close()
+  })
+})
+
+describe('a page whose network went away again and again', () => {
+  const PAGE = '0b0f6a52-6a7e-4a8e-9a50-2f1b4f7c9d11'
+  const open = (w: ReturnType<typeof world>, user = USER, page: string | undefined = PAGE) => w.hub.stream(user, null, new AbortController().signal, undefined, page)
+
+  test('has one stream: a new one ends the one before, and nobody else’s', async () => {
+    const w = world({ isHeard: true })
+    const COLLEAGUE = USER.replace(/8$/, '9')
+    const theirs = await reader(await open(w, COLLEAGUE))
+    const nameless = await reader(await w.hub.stream(USER, null, new AbortController().signal))
+    const all: ReadableStream<Uint8Array>[] = []
+    for (let drop = 0; drop < STREAMS_PER_USER + 3; drop++) all.push(await open(w))
+    expect(w.hub.size).toBe(3)
+    for (const ended of all.slice(0, -1)) expect(await new Response(ended).text()).toStartWith('retry: ')
+    const last = await reader(all.at(-1)!)
+    const id = idAt(T0, 1)
+    w.rows.push(id)
+    w.live(id)
+    await until(() => last.sent.length + nameless.sent.length === 2)
+    expect([last.sent, nameless.sent, theirs.sent]).toEqual([[id], [id], []])
+    // it is no way around the limit, and with every place taken the page still gets its own again
+    for (let i = 2; i < STREAMS_PER_USER; i++) await open(w, USER, crypto.randomUUID())
+    await expect(open(w, USER, crypto.randomUUID())).rejects.toMatchObject({ code: 'rate_limited' })
+    await open(w)
+    expect(w.hub.size).toBe(STREAMS_PER_USER + 1)
+    await w.hub.close()
+  })
+
+  test('of two requests that came one after the other the later one stays, also when the earlier one is ready last', async () => {
+    const w = world({ isHeard: true })
+    const ready: (() => void)[] = []
+    w.latest = () => new Promise((done) => ready.push(() => done(null)))
+    const [first, second] = [open(w), open(w)]
+    await until(() => ready.length === 2)
+    ready[1]!()
+    const late = await second
+    ready[0]!()
+    expect(await new Response(await first).text()).toBe('')
+    expect(w.hub.size).toBe(1)
+    await late.cancel()
+    expect(w.hub.size).toBe(0)
     await w.hub.close()
   })
 })

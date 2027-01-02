@@ -569,10 +569,12 @@ data: {"id":"0195d8a4-…","orgId":"…","type":"thread.needs_you",…}
 - `event: notification` carries the same item as the list (`id:` is the notification id), followed by
   `event: unread` with the count. A comment line comes every 25 seconds.
 - A client that reconnects with `Last-Event-ID` first gets up to 100 newer notifications, oldest first.
-- A page that is online again, or whose computer slept, opens the stream again at once: the old one may be dead without a word.
-  The event stream of a project in Specs does the same, and its pages read again what they show. Its server does not count the dead one any more,
-  and where no stream comes through its pages ask every half minute what changed. A page of a project or of the company map that
-  could not read again after a change, because no server answered, does so once there is one.
+- A page that is online again, or whose computer slept, opens the stream again at once: the old one may be dead without a word. The same after
+  a minute without a comment line or anything else. Nobody tells the service that a line is dead either, so a page names itself (`?page=<uuid>`),
+  and its new stream ends the one that it had before: after five changes of the network the dead ones took every place of the person.
+  The event stream of a project in Specs does the same, and its pages read again what they show. Where no stream comes through, its pages ask
+  every half minute what changed. A page of a project or of the company map that could not read again after a change, because no server
+  answered, does so once there is one.
 - `event: resync` means the server may have missed something: the client fetches the list again. The stream itself
   also catches up.
 - `event: me` (no data) means that the person is no member of an organisation any more, or that somebody deleted it: the web app reads the session
@@ -594,7 +596,7 @@ data: {"id":"0195d8a4-…","orgId":"…","type":"thread.needs_you",…}
   has already seen. (Before this, a stream skipped every id below the last one sent: OPS-08's load test L9 lost 4 of
   144 notifications that way at 6 runner events a second.)
 - Limits:
-  - 5 open streams a person (a sixth answers 429 `rate_limited`);
+  - 5 open streams a person (a sixth answers 429 `rate_limited`, and the bell asks for the unread count at once and then every 60 seconds);
   - 30 new streams a minute a person;
   - `PLATFORM_SSE_MAX` (default 10,000) an instance (then 503 `unavailable`).
 - Streams close when the instance shuts down; clients reconnect to another.

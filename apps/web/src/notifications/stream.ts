@@ -14,7 +14,9 @@
  *   a reopened stream with no event id to resume from sends `resync`, so the stores read again. The same polling for a stream
  *   that opened and says nothing: something on the way, such as the proxy of a company, holds it back (`stream-way.ts`).
  *   When the browser is online again, or the computer slept, the leader opens the stream again at once: the old one may be
- *   dead without a word.
+ *   dead without a word. The same after a minute without the sign of life that the service gives every 25 seconds.
+ * - **Dead streams** count for the service too, as nobody tells it. So a tab names itself (`page`), and the service ends the
+ *   stream that this tab had before. Where there is really no place, the tabs poll at once.
  * - **Between tabs.** "Mark all as read" and the other changes a tab makes go to the other tabs on
  *   the same channel, so every tab's count follows. What the person reads on another device comes as PLT-12's `unread` event.
  * - **Sign-out.** `stop()` closes the stream and leaves the election (the shell calls it when the
@@ -70,8 +72,8 @@ export interface ChannelLike {
 }
 
 export interface NotificationCenterDeps {
-  /** Opens the stream (`platform.events('me.notifications.stream', …)`); rejects with the platform error. */
-  open(lastEventId: string | null, signal: AbortSignal): Promise<Response>
+  /** Opens the stream (`platform.events('me.notifications.stream', …)`); rejects with the platform error. `page`: the name of this tab. */
+  open(lastEventId: string | null, signal: AbortSignal, page: string | undefined): Promise<Response>
   /** `me.notifications.unreadCount` of every organisation, for the polling fallback. */
   pollUnread(): Promise<number>
   /** `navigator.locks`, or null where the browser has none. */
@@ -130,6 +132,8 @@ export class NotificationCenter {
   private offVisibility: (() => void) | null = null
   private offComesBack: (() => void) | null = null
   private generation = 0
+  /** None where the browser makes no such names (no HTTPS). */
+  private readonly page = globalThis.crypto?.randomUUID?.()
 
   constructor(private readonly deps: NotificationCenterDeps) {}
 
@@ -305,7 +309,11 @@ export class NotificationCenter {
     this.isRefused = false
     let response: Response
     try {
-      response = await this.deps.open(this.lastEventId, controller.signal)
+      response = await this.deps.open(this.lastEventId, controller.signal, this.page).catch((error: unknown) => {
+        // a service that is a release older, as when one is taken back, does not know the name
+        if (statusOf(error) !== 400 || this.page === undefined || controller.signal.aborted) throw error
+        return this.deps.open(this.lastEventId, controller.signal, undefined)
+      })
     } catch (error) {
       if (generation !== this.generation || controller.signal.aborted) return
       this.stream = null
@@ -315,7 +323,7 @@ export class NotificationCenter {
       if (status === 401) return
       this.failures++
       this.deps.breadcrumb?.('notifications_stream_reconnect', { status, code: codeOf(error), failures: this.failures })
-      if (this.failures >= FAILURES_BEFORE_POLLING) this.setDegraded(true, true)
+      if (this.isRefused || this.failures >= FAILURES_BEFORE_POLLING) this.setDegraded(true, true)
       const backoff = status === 429 ? RATE_LIMITED_RETRY_MS : this.failures > FAILURES_BEFORE_POLLING ? Math.min(MAX_RETRY_MS, this.retryMs * 2 ** (this.failures - FAILURES_BEFORE_POLLING)) : this.retryMs
       this.schedule(generation, backoff)
       return
@@ -328,16 +336,21 @@ export class NotificationCenter {
     this.opened++
     const before = this.failures
     let isHeld = false
+    let isDead = false
     let hasCome = false
-    const watch = this.deps.setTimeout(() => {
+    let watch = this.deps.setTimeout(() => {
       isHeld = true
       controller.abort()
     }, streamWay.times.greetedMs)
     controller.signal.addEventListener('abort', () => this.deps.clearTimeout(watch))
     const onData = () => {
+      this.deps.clearTimeout(watch)
+      watch = this.deps.setTimeout(() => {
+        isDead = true
+        controller.abort()
+      }, streamWay.times.silentMs)
       if (hasCome) return
       hasCome = true
-      this.deps.clearTimeout(watch)
       this.failures = 0
       this.setDegraded(false, true)
     }
@@ -364,7 +377,7 @@ export class NotificationCenter {
       // The connection dropped: opened again below
     }
     this.deps.clearTimeout(watch)
-    if (generation !== this.generation || (controller.signal.aborted && !isHeld) || this.stream !== controller) return
+    if (generation !== this.generation || (controller.signal.aborted && !isHeld && !isDead) || this.stream !== controller) return
     this.stream = null
     if (isHeld) {
       this.failures = Math.max(before + 1, FAILURES_BEFORE_POLLING)
@@ -373,7 +386,7 @@ export class NotificationCenter {
       return
     }
     this.deps.breadcrumb?.('notifications_stream_reconnect', { status: 0, code: 'closed', failures: this.failures })
-    this.schedule(generation, this.retryMs)
+    this.schedule(generation, isDead ? 0 : this.retryMs)
   }
 
   /** An event of the server: to this tab's stores and to the other tabs. */

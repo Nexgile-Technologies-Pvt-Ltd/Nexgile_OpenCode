@@ -17,7 +17,8 @@
  *   the database is back took every connection from the people who waited for a page (LST-4). While the database is away a round ends with the first
  *   read that says so, one line of the log tells of it, and what a stream could not read then is read when the database answers again.
  * - Limits: 5 streams a person (a sixth is 429 `rate_limited`), `PLATFORM_SSE_MAX` an instance (then 503
- *   `unavailable`). Streams close on shutdown.
+ *   `unavailable`). Streams close on shutdown. Nobody tells the service that a line is dead, so a page names itself (`page`), and its new stream
+ *   ends the one that it had before: after five changes of the network the dead ones took every place of a person.
  * - Rows commit out of id order: a notification's UUIDv7 is taken inside its transaction, and a transaction that
  *   started later may commit first (OPS-08's L9 lost 4 of 144 notifications at 6 runner events a second this way). So
  *   a stream remembers the ids it sent (`STREAM_SENT_MEMORY`) and skips only those, never "every id below the last
@@ -73,6 +74,9 @@ export function uuidV7Floor(id: string, backMs: number): string {
 
 interface Sub {
   userId: string
+  /** What the page calls itself, and which of its requests came later. */
+  page: string | undefined
+  nth: number
   /** The newest id the stream sent (or where it started). */
   lastId: string | null
   /** Where the stream started: a catch-up never reads below it. */
@@ -91,6 +95,7 @@ interface Sub {
 export class NotificationStreams {
   private readonly byUser = new Map<string, Set<Sub>>()
   private open = 0
+  private asked = 0
   private listening: Promise<void> | null = null
   private unlisten: (() => Promise<void>) | null = null
   private subscriptions = 0
@@ -127,11 +132,12 @@ export class NotificationStreams {
     return this.mode === 'poll'
   }
 
-  /** A new stream for `userId`; refuses past the limits. The stream ends when `signal` aborts or on `close()`. */
-  async stream(userId: string, lastEventId: string | null, signal: AbortSignal, hidden: () => readonly string[] = () => []): Promise<ReadableStream<Uint8Array>> {
+  /** A new stream for `userId`; refuses past the limits. The stream ends when `signal` aborts, when the same `page` opens another one, or on `close()`. */
+  async stream(userId: string, lastEventId: string | null, signal: AbortSignal, hidden: () => readonly string[] = () => [], page?: string): Promise<ReadableStream<Uint8Array>> {
     if (this.closing) throw new ApiError('unavailable', 'The service is shutting down.')
-    const mine = this.byUser.get(userId)
-    if ((mine?.size ?? 0) >= STREAMS_PER_USER) throw new ApiError('rate_limited', `At most ${STREAMS_PER_USER} notification streams a person.`, { headers: { 'Retry-After': '30' } })
+    const nth = ++this.asked
+    for (const one of this.ofPage(userId, page)) one.close()
+    if ((this.byUser.get(userId)?.size ?? 0) >= STREAMS_PER_USER) throw new ApiError('rate_limited', `At most ${STREAMS_PER_USER} notification streams a person.`, { headers: { 'Retry-After': '30' } })
     if (this.open >= this.o.max) throw new ApiError('unavailable', 'Too many open notification streams on this instance.')
     await this.ensureListening()
     const resumeFrom = lastEventId && ID.test(lastEventId) ? lastEventId : null
@@ -141,6 +147,8 @@ export class NotificationStreams {
     let comment: ReturnType<typeof setInterval> | null = null
     const sub: Sub = {
       userId,
+      page,
+      nth,
       lastId: start,
       floor: start,
       sent: new Set(),
@@ -173,13 +181,14 @@ export class NotificationStreams {
       },
       cancel: () => sub.close(),
     })
+    // the same page may have asked again while this one began: the last one counts
+    const others = this.ofPage(userId, page)
     this.add(sub)
+    for (const one of others) (one.nth < nth ? one : sub).close()
     signal.addEventListener('abort', () => sub.close(), { once: true })
     // who left while it began would keep their place for ever
-    if (signal.aborted) {
-      sub.close()
-      return body
-    }
+    if (signal.aborted) sub.close()
+    if (sub.closed) return body
     sub.send(`retry: ${STREAM_RETRY_MS}\n\n`)
     comment = setInterval(() => sub.send(': keep-alive\n\n'), this.commentMs)
     if (resumeFrom) this.enqueue(sub, () => this.catchUp(sub))
@@ -195,6 +204,10 @@ export class NotificationStreams {
     if (this.unlisten) await this.unlisten().catch(() => {})
     this.unlisten = null
     this.listening = null
+  }
+
+  private ofPage(userId: string, page: string | undefined): Sub[] {
+    return page === undefined ? [] : [...(this.byUser.get(userId) ?? [])].filter((one) => one.page === page)
   }
 
   private add(sub: Sub): void {

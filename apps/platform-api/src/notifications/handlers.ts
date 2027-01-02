@@ -200,8 +200,8 @@ export function notificationHandlers(deps: AppDeps): {
       authz: signedIn,
       rateLimit: STREAMS,
       audit: null,
-      async handle(ctx) {
-        return { body: await deps.notificationStreams.stream(userOf(ctx), ctx.headers.get('last-event-id'), ctx.signal, () => hidden(ctx)) }
+      async handle(ctx, { query }) {
+        return { body: await deps.notificationStreams.stream(userOf(ctx), ctx.headers.get('last-event-id'), ctx.signal, () => hidden(ctx), query.page) }
       },
     },
   }

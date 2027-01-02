@@ -165,6 +165,8 @@ export const NOTIFICATION_ROUTES = {
     id: 'me.notifications.stream',
     method: 'GET',
     path: '/api/v1/me/notifications/stream',
+    /** `page`: a name that the page makes for itself. Its new stream ends the one that it had before, which may be dead without anybody having said so. */
+    query: z.strictObject({ page: Id.optional() }),
     response: { kind: 'sse' },
     auth: 'session',
     scope: 'user',
