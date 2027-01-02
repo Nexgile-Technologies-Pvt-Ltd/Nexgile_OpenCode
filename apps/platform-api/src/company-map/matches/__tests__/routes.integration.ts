@@ -48,6 +48,10 @@ describe('a match of the map, over its routes', () => {
     const draft = await w.write('match', matchEntry())
     expect(draft).toMatchObject({ kind: 'match', risk: 'middle', blocks: expect.arrayContaining(['not_complete']) })
     expect(draft.problems).toEqual([{ path: ['compare', expect.any(String), 'from'], message: '"Client of Support" does not say that lists may be joined by "f_phone". Add "join" to what agents may do with it.' }])
+    // the form of a new one says it too, before anybody is responsible for it
+    const { owner: _owner, source: _source, ...form } = said(matchEntry()) as Record<string, unknown>
+    const tried = (await ok(call(editor, 'POST', '/try', { kind: 'match', content: form }))) as { problems: typeof draft.problems }
+    expect(tried.problems.filter(({ path: [first] }) => first !== 'owner' && first !== 'source')).toEqual(draft.problems)
     // the list and its filter name the sources of both lists
     expect(draft.sources).toEqual(['database support', 'database crm'])
     expect(draft.names.map(({ kind, id, title }) => [kind, id, title])).toEqual([['object', 'client', 'Client of Support'], ['object', 'customer', 'Customer']])

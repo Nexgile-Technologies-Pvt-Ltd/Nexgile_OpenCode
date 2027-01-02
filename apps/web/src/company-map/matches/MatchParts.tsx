@@ -68,7 +68,8 @@ function Reading({ run }: { run: MapMatchRun }) {
 }
 
 /** In the card of the entry, below what it means. */
-export function MatchNumbers({ entry, state, names }: { entry: Pick<MapEntry, 'content'>; state: MatchState; names: ListNames }) {
+/** `closed`: puts what can be done about a field that may not be compared in the place of the sentence that says so. */
+export function MatchNumbers({ entry, state, names, closed }: { entry: Pick<MapEntry, 'content'>; state: MatchState; names: ListNames; closed?: (said: ReactNode) => ReactNode }) {
   const t = useMapText()
   const { match, error, doing, refused } = state
   if (!match) return error === null ? <p className="text-label-sm text-secondary">{t('companyMap.match.loading')}</p> : <Problem error={error} onRetry={() => void state.read()} reading={state.isReading} />
@@ -78,9 +79,10 @@ export function MatchNumbers({ entry, state, names }: { entry: Pick<MapEntry, 'c
   const compared = (Array.isArray(entry.content.compare) ? (entry.content.compare as { as?: unknown }[]) : []).map(({ as }) => as)
   const left = done?.numbers?.without.lefts ?? 0
   const { answers } = match
+  const said = match.why && <Notice tone="info"><p data-match-why={match.why.reason}>{whyWords(t, match.why)}</p></Notice>
   return (
     <div className="flex min-w-0 flex-col gap-3" data-match={entry.content.id as string | undefined} aria-busy={isWaiting || undefined}>
-      {match.why && <Notice tone="info"><p data-match-why={match.why.reason}>{whyWords(t, match.why)}</p></Notice>}
+      {closed ? closed(said) : said}
       {last?.why && last.state !== 'stopped' && <Notice tone={isWaiting ? 'info' : 'error'}><p data-match-run-why={last.why.reason}>{[whyWords(t, last.why), isWaiting && last.nextAt ? t('companyMap.match.triesAgain', { time: formatDateTime(last.nextAt) }) : last.why.reason === 'away' && t('companyMap.match.tryLater')].filter(Boolean).join(' ')}</p></Notice>}
       {isWaiting && <Reading run={last} />}
       {done && <Figures run={done} numbers={match.kept?.numbers ?? done.numbers!} />}

@@ -32,3 +32,10 @@ export function closedFields(content: Fields, read: ReadonlyMap<string, Content>
   })
   return all.filter((one, index) => all.findIndex(({ object, field }) => object === one.object && field === one.field) === index)
 }
+
+/** An object that says of these fields that lists may be joined by them. What agents may do with them besides stays as it is: a field that nothing may touch is compared now, and never shown. */
+export function opened(object: Content, names: readonly string[]): Record<string, unknown> {
+  const fields = fieldsOf(object.fields)
+  const open = names.filter((name) => Object.hasOwn(fields, name)).map((name) => [name, { ...fieldsOf(fields[name]), agents_may: [...new Set([...namesOf(fieldsOf(fields[name]).agents_may), 'join'])] }])
+  return { ...object, fields: { ...fields, ...Object.fromEntries(open) } }
+}

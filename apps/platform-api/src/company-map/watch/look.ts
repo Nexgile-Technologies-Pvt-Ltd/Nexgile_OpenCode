@@ -13,6 +13,8 @@ import { COMPANY_MAP_LIMITS as L } from '@nexgile/platform-client'
 import { readyToRead } from '../../data-connections/statement/reads.ts'
 import { allTables, connectionById } from '../../data-connections/store.ts'
 import { EVERYTHING } from '../access.ts'
+import { wantFields } from '../leads/store.ts'
+import { shapesOf } from '../leads/thing.ts'
 import { isGroup, nameOf, partsIn } from '../needs.ts'
 import { outdate, type Doer, type IsOutdated } from '../service.ts'
 import { readingWay } from '../sources/contents.ts'
@@ -162,6 +164,10 @@ export interface Looked {
   stopped: number
 }
 
+/** A thing of which an object or a clock says something else than when its systems were held against each other: that is done again at once, and not in its night. */
+const countFieldsAgain = async (tx: OrgTx, texts: readonly TextRow[], at: Date): Promise<number> =>
+  wantFields(tx, await shapesOf(tx, texts.filter(({ kind, state }) => kind === 'thing' && state === 'approved')), at)
+
 /** Looks at a source as it was read last. Null: nothing to look at, or nothing is other than at the last look. `isCounted`: the keys of its entries were counted since. */
 export async function lookAtSource(env: WatchEnv, tx: OrgTx, sourceId: string, { isCounted = false }: { isCounted?: boolean } = {}): Promise<Looked | null> {
   await lockWatch(tx)
@@ -174,6 +180,8 @@ export async function lookAtSource(env: WatchEnv, tx: OrgTx, sourceId: string, {
   // the same list and the same map: nothing can have changed, unless something waits for a second look
   if (before && !isCounted && before.contents === read.contents && before.changes === changes && (before.nextAt === null || read.readAt <= before.readAt)) {
     await putLook(tx, { ...row, tables: before.tables, nextAt: before.nextAt })
+    // by which clock a source writes its times stands in its settings, and in neither of the two
+    await countFieldsAgain(tx, await readTexts(tx, EVERYTHING, { kinds: ['thing'], sources: keysOfSource(read.source) }), lookedAt)
     return null
   }
   const situation = await judgeSource(tx, read, before, lookedAt)
@@ -194,6 +202,7 @@ export async function lookAtSource(env: WatchEnv, tx: OrgTx, sourceId: string, {
   const [some, none] = [objects.filter(({ content: { id } }) => situation.words.has(id)), objects.filter(({ content: { id } }) => !situation.words.has(id))]
   await wantCounts(tx, some.map(({ content: { id }, digest }) => { const wanted = situation.words.get(id)!; return { key: { kind: 'object', id }, digest: digestOfWords(digest, wanted), words: { of: digest, wanted, found: null } } }), lookedAt)
   await dropWords(tx, none.map(({ content: { id } }) => id))
+  await countFieldsAgain(tx, situation.texts, lookedAt)
   const waits = judged.flatMap(({ finding }) => (finding && (finding.state === 'waiting' || finding.state === 'asked') && finding.until ? [finding.until.getTime()] : []))
   // what this look wrote into the map is no reason for another one
   await putLook(tx, { ...row, tables: known, changes: stopped.length > 0 ? (await readHead(tx)).changes : changes, nextAt: waits.length > 0 ? new Date(Math.min(...waits)) : null })

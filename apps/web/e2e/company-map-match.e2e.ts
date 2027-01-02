@@ -107,6 +107,68 @@ test('two lists are matched by name, address and phone: written, tried, approved
   await inBothThemes(page)
 })
 
+test('the fields of two lists that an agent drafted are closed: one press opens them in both, somebody approves that, and the match is made', async ({ page, org }) => {
+  test.setTimeout(300_000)
+  lists = await connectLists(page, org)
+  await page.setViewportSize(WIDE)
+  // as a draft leaves them: what says something about a person is for no question, and the rest is for showing
+  const drafted = (id: string, title: string, table: string, source: string) => {
+    const object = listObject(id, title, table, source)
+    for (const [name, field] of Object.entries(object.fields)) if (name !== 'no') Object.assign(field, { agents_may: ['street', 'postal_code', 'phone', 'mail'].includes(name) ? 'never' : ['show'] })
+    return object
+  }
+  for (const [id, title, table, source] of [['client', 'Clients of Support', 'clients', 'support'], ['customer', 'Customers of the CRM', 'customers', 'crm']] as const) {
+    await writeEntry(page, org, 'object', drafted(id, title, table, source))
+    await approveEntry(page, org, 'object', id)
+  }
+  await page.goto(pathOf(org, 'page=new&make=match'))
+  await pick(page, 'from', 'Clients of Support')
+  await pick(page, 'to', 'Customers of the CRM')
+  await page.locator('[data-match-take]').click()
+  await expect(page.locator('[data-match-closed="14"]')).toBeVisible()
+  await page.locator('[data-write="title"]').fill(TITLE)
+  // the form does not say that nothing is missing
+  await expect(page.locator('[data-write-tried="14"]')).toBeVisible()
+  await page.locator('[data-write-save="draft"]').click()
+
+  const closed = page.locator(`[data-match-page="${ENTRY}"] [data-match-closed="14"]`)
+  await expect(closed.locator('dt')).toHaveText(['Clients of Support', 'Customers of the CRM'])
+  await expect(closed.locator('dd').first()).toHaveText('Name, Street, Postal code, Town, Country, Phone, and Mail address')
+  await shot(page, 'closed')
+  await inBothThemes(page)
+  // with the keyboard, and the focus goes on with what came of it
+  await page.locator('[data-match-open-fields]').focus()
+  await page.keyboard.press('Enter')
+  const waits = page.locator('[data-match-opened="2"]')
+  await expect(waits).toBeVisible({ timeout: 20_000 })
+  await expect(waits.locator('p')).toBeFocused()
+  await expect(closed).toHaveCount(0)
+  await expect(page.locator('[data-decide="approve"]')).toBeEnabled()
+  // and the list beside it knows that both wait now
+  await expect(page.getByRole('link', { name: '3 wait for a decision' })).toBeVisible()
+  await shot(page, 'opened')
+
+  // what agents may show is as it was
+  const entry = await platformClient(page.request).call('companyMap.get', { params: { orgId: org.id, kind: 'object', entryId: 'client' } })
+  const rights = Object.fromEntries(Object.entries((entry.content as { fields: Record<string, { agents_may: unknown }> }).fields).map(([name, field]) => [name, field.agents_may]))
+  expect(rights).toMatchObject({ name: ['show', 'join'], street: ['join'], phone: ['join'], changed_at: ['show'] })
+  expect([entry.state, entry.counts]).toEqual(['draft', true])
+
+  for (const title of ['Clients of Support', 'Customers of the CRM']) {
+    await page.locator('[data-match-opened]').getByRole('link', { name: title }).click()
+    await page.locator('[data-decide="approve"]').first().click()
+    await expect(page.locator('[data-map-done]')).toContainText(title)
+    await page.goto(pathOf(org, `entry=match/${ENTRY}`))
+  }
+  await page.locator('[data-decide="approve"]').first().click()
+  await expect.poll(async () => (await platformClient(page.request).call('companyMap.get', { params: { orgId: org.id, kind: 'match', entryId: ENTRY } })).counts).toBe(true)
+  await page.goto(pathOf(org, `entry=match/${ENTRY}`))
+  await expect(page.locator('[data-match-opened], [data-match-closed], [data-match-why]')).toHaveCount(0)
+  await page.locator('[data-match-run]').click()
+  await isDone(page)
+  expect(await numberOf(page, 'same')).toBeGreaterThan(70)
+})
+
 test('with the switch off there is no map and no route, and whoever may not ask a source has no match over it', async ({ page, org, addMember, consoleGuard }) => {
   test.setTimeout(240_000)
   consoleGuard.allow(/Failed to load resource: the server responded with a status of 40[34]/)

@@ -123,7 +123,7 @@ export function MatchFields({ content, disabled, calls, named, read, onPick, onC
           </Labelled>
         )}
       </fieldset>
-      {closed.length > 0 && <Notice tone="info"><p data-match-closed={closed.length}>{t('companyMap.match.write.closed', { count: closed.length, fields: formatList(closed.map(({ title, object }) => t('companyMap.match.write.closedField', { field: title, name: named.titleOf({ kind: 'object', id: object }) }))) })}</p></Notice>}
+      {closed.length > 0 && <Notice tone="info"><p data-match-closed={closed.length}>{t('companyMap.match.write.closed', { fields: formatList(closed.map(({ title, object }) => t('companyMap.match.write.closedField', { field: title, name: named.titleOf({ kind: 'object', id: object }) }))) })}</p></Notice>}
       <details className="min-w-0" open={content.sure !== undefined || content.look !== undefined || undefined} data-match-write="borders">
         <summary className="w-fit cursor-pointer rounded-sm text-label-sm font-medium text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">{t('companyMap.match.write.borders')}</summary>
         <div className="mt-2 grid min-w-0 gap-4 sm:grid-cols-2">{border('sure')}{border('look')}</div>
