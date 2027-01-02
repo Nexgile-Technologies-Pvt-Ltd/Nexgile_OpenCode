@@ -21570,6 +21570,10 @@
                                 "type": "integer",
                                 "minimum": 0,
                                 "maximum": 9007199254740991
+                              },
+                              "name": {
+                                "type": "string",
+                                "maxLength": 200
                               }
                             },
                             "required": [
