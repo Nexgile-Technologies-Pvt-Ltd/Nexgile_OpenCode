@@ -1,6 +1,7 @@
 /**
  * What a draft of the company map asks, and why it was guessed (docs/cloud/company-map-drafts.md): "declares no key. Is it …?", "It was worked out, and not compared: nobody counts it anywhere yet."
  * And why an entry was stopped, when its source or its document changed (docs/cloud/company-map-changes.md): "The column "LAND1" of the table "dbo.KNA1" is gone."
+ * And what stands below "There is no number": a limit, a right or a sign-in that is missing (`noAnswerWords` of packages/app-ui).
  * The programs that draft an entry keep it with the entry, in English. Whoever decides reads it in the language of the app. What a person, a paper or a model wrote is left as it is.
  * Browser-safe: no Node imports.
  *
@@ -61,6 +62,9 @@ function typeOf(text: string, language: string, say: Say): string {
   return Object.hasOwn(TYPES, text) ? say(`type.${TYPES[text]!}`) : text;
 }
 
+/** `1.2 GB`, as `bytesInWords` writes it. */
+const sizeOf = (text: string, language: string): string => { const at = text.lastIndexOf(' '); return `${number(text.slice(0, at), language)} ${text.slice(at + 1)}`; };
+
 const ANSWERS: Readonly<Record<string, string>> = { 'Yes, it counts': 'answer.counts', 'No, leave it out': 'answer.leaveOut' };
 
 /** How each `{name:kind}` of a sentence is found and shown. */
@@ -80,6 +84,12 @@ const KIND: Readonly<Record<string, { is: string; shown: Shown }>> = {
   or: { is: LIST, shown: (found, language, say) => names(found, language, say, 'disjunction') },
   /** `"decimal"`, `a whole number` or `a list of text` */
   type: { is: '".+?"|a [a-z][a-z -]*?', shown: (found, language, say) => marked(typeOf(found.startsWith('"') ? found.slice(1, -1) : found.slice(2), language, say), language) },
+  size: { is: '\\d[\\d,.]* (?:bytes|[KMGTP]B)', shown: sizeOf },
+  /** By what the rows of a person are found: `a value for "Region"` */
+  by: {
+    is: 'a confirmed address|a group|a value for ".+?"',
+    shown: (found, language, say) => (found === 'a confirmed address' ? say('by.address') : found === 'a group' ? say('by.group') : say('by.field', { field: marked(found.slice('a value for "'.length, -1), language) })),
+  },
   kind: { is: 'word|number|thing', shown: (found, _, say) => say(`kind.${found}`) },
   leads: {
     is: '.+?', shown: (found, language, say) => each(found, /, (?!and the other one|so it is)| and (?!the other one)/, (part) => {
@@ -308,6 +318,31 @@ export const SAYS: Readonly<Record<string, string>> = {
   paperReplaced: 'Another document counts instead of the one on which this entry rests.',
   paperEnded: 'The document on which this entry rests does not count any more.',
   moreChanges: 'And {number:number} more like that.',
+  // why a question has no answer: limits, rights and sign-ins (platform-api, `data-connections/{ask,rows-of-person}.ts` and `company-map/across/ask.ts`)
+  sourceSilent: '"{source:words}" gave no answer, so there is none to the whole question. {why:said}',
+  questionSize: 'This question would read {size:size}, and the limit of the connection for one question is {limit:size}. It was not asked. Ask for fewer days or fewer columns.',
+  questionTooBig: 'This question would read more than {limit:size}, which is the limit of the connection for one question. It was not asked.',
+  dayOver: 'This question does not fit into what one person may read here in a day: {limit:size}, of which {used:size} are used. It was not asked. The next day begins at midnight UTC.',
+  daySize: 'This question would read {size:size}. It does not fit into what one person may read here in a day: {limit:size}, of which {used:size} are used. It was not asked. The next day begins at midnight UTC.',
+  callsOver: 'This question does not fit into what this connection may call in a day: {limit:number} [calls|call], of which {used:number} are used by all who ask it. It was not asked. The next day begins at midnight (UTC). Whoever looks after the connection can raise the limit under Settings, Databases.',
+  callsNeeded: 'This question needs {calls:number} [calls|call]. It does not fit into what this connection may call in a day: {limit:number} [calls|call], of which {used:number} are used by all who ask it. It was not asked. The next day begins at midnight (UTC). Whoever looks after the connection can raise the limit under Settings, Databases.',
+  callsGone: 'This connection has no calls left today. It was not asked.',
+  sizeUnknown: 'The database does not say how much this question would read, and this connection asks only questions of which it is known. It was not asked. Whoever looks after it can allow it under Settings, Databases.',
+  partsOver: 'This question needs {parts:number} parts, and one question may have {most:number}. Ask for less at once.',
+  rowsUnsaid: 'Nobody has said yet who sees which rows of "{table:words}", so it is closed. Whoever looks after the connection can say it under Settings, Databases.',
+  rowsColumnGone: 'The column "{column:words}", which says whose the rows of "{table:words}" are, is not there any more, so the table is closed. Whoever looks after the connection can choose another one under Settings, Databases.',
+  rowsNone: 'Each person sees only their own rows of "{table:words}", by {by:by}, and you have none. So there is no answer, and not a 0. Ask whoever looks after the connection.',
+  rowsNobody: 'Each person sees only their own rows of "{table:words}", and what is answered here goes to others, such as a channel, or nobody in particular asks.',
+  rowsNotAll: 'Each person sees only their own rows of "{table:words}", and there is no row that everybody who reads this answer may see.',
+  rowsOthersRead: 'Each person sees only their own rows of "{table:words}", and others who may see fewer of them read this chat too. Ask it in a workspace where you are alone.',
+  signInMissing: 'Each person asks this system with their own sign-in, and you have not signed in there yet. You can do it under Settings, Databases.',
+  accountMissing: 'Each person asks this database with an account of their own, and you have not entered yours yet. You can do it under Settings, Databases.',
+  signInOver: 'Your sign-in to this system is over, so nothing was asked. Sign in again under Settings, Databases.',
+  viewUnseen: 'The view "{view:words}" can show columns that are hidden. Whoever looks after the connection has to look at it first, under Settings, Databases.',
+  hiddenLost: 'In the table "{table:words}" a column that was hidden is not there any more, so it can have another name now. Whoever looks after the connection has to say which, under Settings, Databases.',
+  tableUnseen: '"{source:words}" shows no table "{table:words}", in which the rows of "{title:words}" lie. It was renamed or taken out, or it is not open. Whoever looks after the source can say it.',
+  rightLost: 'You may not ask one of the sources of this question any more, so there is no answer.',
+  mapChanged: 'The company map, or what may be seen of a source, was changed while the question ran, so its answer is not given. Ask again.',
 };
 
 interface Sentence { key: string; is: RegExp; values: ReadonlyArray<{ name: string; shown: Shown }> }

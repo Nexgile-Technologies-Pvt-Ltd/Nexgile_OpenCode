@@ -107,9 +107,9 @@ describe('words', () => {
     expect(noAnswerWords({ why: 'stopped', message: 'Only 60 of 100 …', instead: { missing, alone: alone.slice(0, 1) } }, t, 'en')).toEqual({
       said: '40 of 100 rows of “Complaint” in Support (40%) have no “Customer” in ERP. That is too many for a number: it would look right and be wrong.', more: 'What can be answered is the same about “Complaint” (Support) alone.',
     })
-    // what a program wrote of a source that changed is said in the language of the app
-    expect(noAnswerWords({ why: 'stopped', message: 'The table is gone.' }, t, 'de', (text) => `<${text}>`).more).toBe('<The table is gone.>')
-    expect(noAnswerWords({ why: 'limit', message: 'It would read 40 GB.' }, t, 'de', (text) => `<${text}>`).more).toBe('It would read 40 GB.')
+    // what a program wrote of a source, a limit or a right is said in the language of the app
+    for (const why of ['stopped', 'limit', 'closed', 'changed', 'other'] as const) expect(noAnswerWords({ why, message: 'The table is gone.' }, t, 'de', (text) => `<${text}>`).more).toBe('<The table is gone.>')
+    expect(noAnswerWords({ why: 'away', message: 'connect ECONNREFUSED 10.0.0.1:5432' }, t, 'de', (text) => `<${text}>`).more).toBeNull()
     expect(noAnswerWords({ why: 'limit', message: 'It would read 40 GB.' }, t, 'en')).toEqual({ said: 'This question is over a limit, so it was not asked.', more: 'It would read 40 GB.' })
     for (const why of ['away', 'limit', 'closed', 'changed', 'stopped', 'no_rows', 'no_value', 'other'] as const) expect(Object.hasOwn(en, `web.data.no.${why}`)).toBe(true)
   })
