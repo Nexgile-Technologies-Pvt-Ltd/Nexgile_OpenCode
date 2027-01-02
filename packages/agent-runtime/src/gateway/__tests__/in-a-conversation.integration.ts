@@ -29,6 +29,7 @@ const FILES: Record<string, () => Promise<unknown>> = {
   'never-by': () => import('./never-by.integration.ts'),
   'not-connected': () => import('./not-connected.integration.ts'),
   'not-opened': () => import('./not-opened.integration.ts'),
+  'of-others': () => import('./of-others.integration.ts'),
   'other-agents': () => import('./other-agents.integration.ts'),
   'own-documents': () => import('./own-documents.integration.ts'),
   'person-access': () => import('./person-access.integration.ts'),

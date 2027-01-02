@@ -124,14 +124,14 @@ export interface UnfinishedText {
    * `gap`: "[Customer Name]". `attachment`: the text speaks of one, and nothing goes along. `to_us`: a model says it to whoever works with it.
    * `nowhere`: a telephone number, an account, an address or a link that stands in nothing that the agent was given. `salutation`: "Herr Kim", where
    * nothing that the agent was given says so, or something there says the other. `sum`: "3 × 49.90 EUR, that is 139.70 EUR". `weekday`: "Tuesday, 8 January
-   * 2027", and that is a Friday.
+   * 2027", and that is a Friday. `of_another`: it was read in a record of somebody who does not get the text.
    */
-  kind: 'gap' | 'attachment' | 'to_us' | 'nowhere' | 'salutation' | 'sum' | 'weekday'
+  kind: 'gap' | 'attachment' | 'to_us' | 'nowhere' | 'salutation' | 'sum' | 'weekday' | 'of_another'
   /** `/text`, `/lines/1/note` */
   path: string
   /** As it stands in the text, with the signs for hidden values. A long sentence is cut. */
   written: string
-  /** For `salutation`: what the agent was given and that says the other, such as "gender: female". Left out: nothing says anything, and no person is asked because of it. */
+  /** For `salutation`: what the agent was given and that says the other, such as "gender: female". Left out: nothing says anything, and no person is asked because of it. For `of_another`: whose it is, such as "Ben Weber (K-815)". Left out: whoever decides may not read that. */
   read?: string
   /** Of a sum what comes out, as the text writes its numbers. Of a day of the week the number of the right one, from 1 for Monday on. Null: nobody can say. */
   is?: string | null

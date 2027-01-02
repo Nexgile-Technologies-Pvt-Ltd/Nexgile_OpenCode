@@ -46,6 +46,15 @@ test('a number that the agent has read nowhere is no gap: whoever knows it can s
   expect(read('en', { ...open(number), agent: null })).toEndWith('nowhere. Say yes only when you know that it is right.')
 })
 
+test('something of another customer stands by itself above the buttons, with whose it is', () => {
+  const ofBen = { kind: 'of_another' as const, path: ['text'], written: 'DE02 1203', read: 'Ben Weber (K-1002)' }
+  expect(read('en', open(ofBen))).toBe('Something in the text belongs to somebody else The letter names “DE02 1203”. The agent has read it in the record of Ben Weber (K-1002), and the text goes to somebody else. Say yes only when whoever gets it may know this. Otherwise change the text, or say no and write what belongs there.')
+  expect(read('de', open({ kind: 'of_another', path: ['text'], written: 'DE02 1203' }))).toStartWith('Etwas im Text gehört jemand anderem The letter nennt „DE02 1203“. Der Agent hat das im Datensatz von jemandem gelesen, der diesen Text nicht bekommt.')
+  expect(read('en', { ...open(ofBen), agent: null })).toEndWith('Say yes only when whoever gets it may know this.')
+  // with a mistake of another kind each has its own words
+  expect(read('en', open({ kind: 'nowhere', path: ['text'], written: '0800 123 4567' }, ofBen))).toMatch(/^Something in the text belongs to somebody else .* Something in the text may be made up The letter names “0800 123 4567”/u)
+})
+
 test('somebody who may be addressed in the wrong way', () => {
   const wrong = { kind: 'salutation' as const, path: ['text'], written: 'Herr Kim', read: 'gender: female' }
   expect(read('en', open(wrong))).toBe('Somebody may be addressed in the wrong way The letter says “Herr Kim”, and the agent has read “gender: female”. Say yes only when you know that it is right. Otherwise change the text, or say no and write what belongs there.')

@@ -78,6 +78,7 @@ import { type AskedAcross, askAcross, askNumbers, notPlanned, operationOf, planO
 import { askableFor, askedOperation, BAD_QUERY, entriesOf, recordedValues, type AskedQuery, type Asks, type Made } from './asked.ts'
 import { asReadAlike } from './reads-alike.ts'
 import { moneyIn } from './said-amounts.ts'
+import { asUnfinished, OF_SOMEBODY_ELSE, type OfOthers, othersDetails, tellOfOthers } from './of-others.ts'
 import { detailsOf, ONE_OF_SEVERAL, type SeveralFit, tellAgent } from './several.ts'
 import { momentsIn, type Taken, takenIn } from './taken.ts'
 import { AnsweredByOthers, type Meanwhile } from './answered.ts'
@@ -734,6 +735,10 @@ export class Gateway implements ActionGateway {
     const several = p.undoes === null ? await this.severalFit(p, tool, input, who) : null
     const asksSeveral = several !== null && (several.asks || request.approvalId !== undefined)
     if (several?.asks && request.agentId !== null && request.approvalId === undefined && !several.isHeard) throw new Refused(ONE_OF_SEVERAL, tellAgent(several.all), detailsOf(several.all))
+    // the account of one customer in a letter to another one
+    const ofOthers = p.undoes === null ? await this.ofOthers(p, tool, input) : null
+    if (ofOthers && request.agentId !== null && request.approvalId === undefined && !ofOthers.isHeard) throw new Refused(OF_SOMEBODY_ELSE, tellOfOthers(ofOthers.all), othersDetails(ofOthers.all))
+    if (ofOthers) unfinished.push(...asUnfinished(ofOthers))
     // whoever takes something back decides about that themselves
     const asksFirst = p.undoes === null ? await this.whoGets(p, input, await this.systems.asksFirst(this.asking(p), tool, input.value)) : []
     const unread = p.undoes === null ? (request.unread ?? []) : []
@@ -1416,7 +1421,7 @@ export class Gateway implements ActionGateway {
     const asking: ApprovalRequest = {
       scope: request.scope, requestKey: request.requestKey, digest, actionId: tool.id, input: input.shown, title: tool.title, amount, effect: tool.action.effect, observationIds: request.observationIds, ...shownPerson(tool, input.shown, p.worksFor ?? null),
       ...(request.agentId !== null && { agent: request.agentId }), ...(request.seenBy && { seenBy: request.seenBy }), ...(request.retries && { retries: request.retries }), ...(request.waitsUntil !== undefined && { waitsUntil: request.waitsUntil }),
-      limits: claim.limits, askedBy: isAsked ? `action:${tool.id}` : input.checks.some(({ check, judged }) => !judged && check !== SAID_NO_CHECK && check !== MESSAGES_CHECK) ? 'company-check' : input.checks.some(({ check }) => check === SAID_NO_CHECK) ? 'said-no' : input.checks.some(({ check }) => check === MESSAGES_CHECK) ? 'many-messages' : input.checks.length > 0 || input.raisesApproval ? 'content-check' : asksFirst.length > 0 ? 'system-check' : hasOpenDocuments ? 'documents-check' : isCalculated ? 'calculation-check' : chosen?.asks ? 'reading-check' : several?.asks ? 'one-of-several-check' : unfinished.some(asksPerson) ? 'letter-check' : unread.length > 0 ? 'address-check' : takenBack ? 'taken-back-check' : readsAlike ? 'reads-alike-check' : 'answered-check', ...(p.run.isMarked && p.undoes === null && { isMarked: true }), ...(asksFirst.length > 0 && { asksFirst }), ...(shows && { shows }), ...(hasOpenDocuments && { hasOpenDocuments }), ...(isCalculated && { isCalculated }), ...(chosen && chosen.all.length > 0 && { twoWays: chosen.all }), ...(unfinished.length > 0 && { unfinished }), ...(unread.length > 0 && { unread }), ...(several && isForOthers && { oneOf: several.all }), ...(answered.length > 0 && { answered }), ...(input.inFiles.length > 0 && { inFiles: input.inFiles }), ...(input.checks.length > 0 && { checks: input.checks.map(({ check, reason, isAway, judged }) => ({ check, reason, ...(isAway && { isAway }), ...(judged && { judged }) })) }),
+      limits: claim.limits, askedBy: isAsked ? `action:${tool.id}` : input.checks.some(({ check, judged }) => !judged && check !== SAID_NO_CHECK && check !== MESSAGES_CHECK) ? 'company-check' : input.checks.some(({ check }) => check === SAID_NO_CHECK) ? 'said-no' : input.checks.some(({ check }) => check === MESSAGES_CHECK) ? 'many-messages' : input.checks.length > 0 || input.raisesApproval ? 'content-check' : asksFirst.length > 0 ? 'system-check' : hasOpenDocuments ? 'documents-check' : isCalculated ? 'calculation-check' : chosen?.asks ? 'reading-check' : several?.asks ? 'one-of-several-check' : unfinished.some(asksPerson) ? 'letter-check' : unread.length > 0 ? 'address-check' : takenBack ? 'taken-back-check' : readsAlike ? 'reads-alike-check' : 'answered-check', ...(p.run.isMarked && p.undoes === null && { isMarked: true }), ...(asksFirst.length > 0 && { asksFirst }), ...(shows && { shows }), ...(hasOpenDocuments && { hasOpenDocuments }), ...(isCalculated && { isCalculated }), ...(chosen && chosen.all.length > 0 && { twoWays: chosen.all }), ...(unfinished.length > 0 && { unfinished: isForOthers ? unfinished : unfinished.map(({ read, ...one }) => ({ ...one, ...(read !== undefined && one.kind !== 'of_another' && { read }) })) }), ...(unread.length > 0 && { unread }), ...(several && isForOthers && { oneOf: several.all }), ...(answered.length > 0 && { answered }), ...(input.inFiles.length > 0 && { inFiles: input.inFiles }), ...(input.checks.length > 0 && { checks: input.checks.map(({ check, reason, isAway, judged }) => ({ check, reason, ...(isAway && { isAway }), ...(judged && { judged }) })) }),
       ...(takenBack && { takenBack: { attemptId: takenBack.attemptId, person: personBehind(takenBack), at: takenBack.changedAt } }), because: isLarge && asks && asks.when !== 'always' ? asks.when : null, ...(inParts && { inParts }), ...(elsewhere && { elsewhere }), ...(readsAlike && { readsAlike }),
       together: isLarge && !elsewhere && !input.raisesApproval && input.checks.length === 0 && asksFirst.length === 0 && !hasOpenDocuments && !isCalculated && !chosen?.all.length && !unfinished.some(asksPerson) && unread.length === 0 && !several && answered.length === 0 && !takenBack && !readsAlike && asks?.together && amount?.currency === asks.together.max_amount.currency && compareAmounts(amount.value, String(asks.together.max_amount.amount)) <= 0 ? asks.together.reason : null,
       ...namedIn(input.value), excluded: [...new Set([...(p.undoes === null ? p.run.startedBy : []), ...(request.forPerson === null ? [] : [request.forPerson])])],
@@ -1429,16 +1434,29 @@ export class Gateway implements ActionGateway {
     return { approvalId: approval.approvalId, digest, isWaiting: isOpen || p.undoes === null }
   }
 
+  /** What in a text of the input was read in a record of somebody who does not get it (`LettersOfOthers`). What a step sends without a word of a model, the company has written. */
+  private async ofOthers(p: Passage, tool: PreparedAction, { value, shown }: CheckedInput): Promise<OfOthers | null> {
+    const { scope, requestKey, agentId, observationIds, chosenByAi, approvalId } = p.request
+    if (!this.parts.ofOthers || p.by.kind === 'person' || (agentId === null && !chosenByAi?.length)) return null
+    return this.parts.ofOthers.look({
+      scope, requestKey, tool, input: shown, addresses: addressesAt(value).map(({ address }) => address), observationIds, isTheirs: this.isTheirs(p), nameOf: (read) => p.release.nameOf(read), isNamed: (address) => p.release.says(address), isAnswered: approvalId !== undefined,
+      ...(agentId === null && chosenByAi && { fields: chosenByAi }),
+    })
+  }
+
+  private isTheirs(p: Passage): (read: SeenThrough, forPerson: string | null) => boolean {
+    return (read, forPerson) => {
+      const prepared = read.kind === 'code' ? null : p.release.tool(read)
+      return prepared !== null && personOf(prepared, forPerson) !== null
+    }
+  }
+
   /** Whether a record of the input was taken out of several that fit just as well (`SeveralRecords`). What a step takes from a system or from its start, no model has chosen. */
   private async severalFit(p: Passage, tool: PreparedAction, input: CheckedInput, { person }: Who): Promise<SeveralFit | null> {
     const { scope, requestKey, agentId, observationIds, chosenByAi, approvalId } = p.request
     if (!this.parts.several || p.by.kind === 'person' || (agentId === null && !chosenByAi?.length)) return null
-    const isTheirs = (read: SeenThrough, forPerson: string | null): boolean => {
-      const prepared = read.kind === 'code' ? null : p.release.tool(read)
-      return prepared !== null && personOf(prepared, forPerson) !== null
-    }
     return this.parts.several.look({
-      scope, requestKey, input: input.shown, observationIds, isTheirs, keysOf: (read) => p.release.keyOf(read), person: person?.email ?? null, isAnswered: approvalId !== undefined, ...(agentId === null && chosenByAi && { fields: chosenByAi }),
+      scope, requestKey, input: input.shown, observationIds, isTheirs: this.isTheirs(p), keysOf: (read) => p.release.keyOf(read), person: person?.email ?? null, isAnswered: approvalId !== undefined, ...(agentId === null && chosenByAi && { fields: chosenByAi }),
     })
   }
 

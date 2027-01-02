@@ -176,7 +176,7 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
       ...view.unfinished.map(({ path, kind, written: there, read, is }) => {
         const words = { field: written(nameOf(wayOf(path), view.inputFields)), written: written(there) }
         if (kind === 'sum' || kind === 'weekday') return is === null ? say(`open_${kind}_unknown`, words) : say(`open_${kind}`, { ...words, is: kind === 'sum' ? written(is) : writer.dayOfWeek(Number(is)) })
-        return say(read === null ? `open_${kind}` : 'open_salutation_read', { ...words, read: written(read ?? '') })
+        return say(read === null ? `open_${kind}` : kind === 'of_another' ? 'open_of_another_read' : 'open_salutation_read', { ...words, read: written(read ?? '') })
       }),
       ...view.unread.map(({ path, address, near }) => {
         const words = { field: written(nameOf(wayOf(path), view.inputFields)), address: written(address) }

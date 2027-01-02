@@ -22,6 +22,7 @@ import type { ActivePackages } from './later-days.ts'
 import type { SaidAmounts } from './said-amounts.ts'
 import type { NightRests } from '../night-rest/index.ts'
 import type { Recipients } from './recipients.ts'
+import type { LettersOfOthers } from './of-others.ts'
 import type { SeveralRecords } from './several.ts'
 import type { TakenFromTexts } from './taken.ts'
 import type { UnfinishedTexts } from './unfinished.ts'
@@ -388,6 +389,8 @@ export interface GatewayParts {
   recipients?: Pick<Recipients, 'strangers' | 'isOutside'>
   /** Without it, nobody hears that a record was taken out of several that fit just as well. */
   several?: Pick<SeveralRecords, 'look'>
+  /** Without it, nobody hears that a letter to one customer holds what belongs to another one. */
+  ofOthers?: Pick<LettersOfOthers, 'look'>
   clock: Clock
   log: GatewayLog
 }

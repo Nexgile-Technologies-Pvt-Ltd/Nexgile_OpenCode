@@ -131,6 +131,7 @@ const UNFINISHED_WORDS: Record<IsUnfinished['kind'], (is: IsUnfinished['is']) =>
   nowhere: () => 'It stands in nothing that the agent has read', salutation: () => 'Nothing that the agent has read says whether that is a man or a woman',
   sum: (is) => (is == null ? 'The lines above it do not make that' : `That makes ${line(is)}`),
   weekday: (is) => (is == null ? 'That day is another day of the week' : `That day is a ${DAYS_OF_THE_WEEK[Number(is) - 1]}`),
+  of_another: () => 'It belongs to somebody who does not get this',
 }
 
 function severalLines({ paths, by, name, took, others, more, tells, said, isTheirs, isCut }: NonNullable<ApprovalRequest['oneOf']>[number]): string[] {
@@ -193,7 +194,7 @@ export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<Ask
   }
   for (const one of request.oneOf ?? []) lines.push(...severalLines(one))
   for (const { kind, path, written, read, is } of request.unfinished ?? []) {
-    lines.push(`${kind === 'sum' || kind === 'weekday' ? 'Worked out wrongly' : 'Not finished'}: ${line(path.slice(1))}. ${read === undefined ? UNFINISHED_WORDS[kind](is) : `The agent has read “${line(read)}”`}: ${line(written)}`)
+    lines.push(`${kind === 'sum' || kind === 'weekday' ? 'Worked out wrongly' : 'Not finished'}: ${line(path.slice(1))}. ${read === undefined ? UNFINISHED_WORDS[kind](is) : kind === 'of_another' ? `It belongs to ${line(read)}, who does not get this` : `The agent has read “${line(read)}”`}: ${line(written)}`)
   }
   for (const { by, at, text } of request.answered ?? []) lines.push(`Answered already: ${by === null ? 'somebody of the company' : line(by)} has written to the customer at ${at}${text === '' ? '' : `: “${line(text)}”`}`)
   for (const { path, address, near } of request.unread ?? []) lines.push(`Read nowhere: ${line(path.slice(1))}. The agent has read “${line(address)}” in nothing of this case.${near.length === 0 ? '' : ` It has read ${near.map((one) => `“${line(one)}”`).join(' and ')}.`}`)

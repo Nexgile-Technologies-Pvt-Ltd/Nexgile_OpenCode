@@ -254055,7 +254055,8 @@
                               "nowhere",
                               "salutation",
                               "sum",
-                              "weekday"
+                              "weekday",
+                              "of_another"
                             ]
                           },
                           "written": {
@@ -259071,7 +259072,8 @@
                                   "nowhere",
                                   "salutation",
                                   "sum",
-                                  "weekday"
+                                  "weekday",
+                                  "of_another"
                                 ]
                               },
                               "written": {
@@ -263100,7 +263102,8 @@
                                   "nowhere",
                                   "salutation",
                                   "sum",
-                                  "weekday"
+                                  "weekday",
+                                  "of_another"
                                 ]
                               },
                               "written": {
@@ -267110,7 +267113,8 @@
                                   "nowhere",
                                   "salutation",
                                   "sum",
-                                  "weekday"
+                                  "weekday",
+                                  "of_another"
                                 ]
                               },
                               "written": {
