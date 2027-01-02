@@ -6204,7 +6204,7 @@
   "companyMap.ask.problem.tooLong": "この質問はモデルには長すぎます。短くしてください。",
   "companyMap.ask.said.number": "回答: {{number}}。",
   "companyMap.ask.said.rows": "複数行の回答が届きました。",
-  "companyMap.ask.said.which": "{{question}} 選べるもの: {{options}}",
+  "companyMap.ask.said.which": "{{question}} 選べるもの: {{options}}。",
   "companyMap.ask.see.kept": "質問の一覧を見られるのはあなただけです。質問は 90 日間、または消すまで残ります。",
   "companyMap.ask.see.record": "ソースの担当者は、そのソースに何が質問されたかを記録で読むことができます。",
   "companyMap.ask.see.record_personalSpace": "各ソースの記録には、そのソースに何が質問されたかが書かれています。",
