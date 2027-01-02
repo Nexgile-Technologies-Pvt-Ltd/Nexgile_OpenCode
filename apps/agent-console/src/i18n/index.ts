@@ -28,8 +28,8 @@ export interface Texts {
 }
 
 export type Locale = Record<string, string>
-/** Of each late beginning its file in one language. The list comes with the texts of the language, because it is as long as they are many. */
-type LateFiles = Readonly<Record<LateTexts, () => Promise<{ default: Locale }>>>
+/** The file of a late beginning in one language: how each is called comes with the texts of the language (`scripts/late-texts.ts`). */
+type LateFiles = (late: LateTexts) => Promise<{ default: Locale }>
 const FILES: Readonly<Record<Language, () => Promise<{ default: Locale; late: LateFiles }>>> = { en: () => import('./locales/en.json?start&late'), de: () => import('./locales/de.json?start&late') }
 interface Known {
   /** The late texts are put into it when they come, so that whoever holds `texts` has them too. */
@@ -99,7 +99,7 @@ async function loadLate(language: Language): Promise<void> {
   const { locale, files, late } = known.get(language)!
   if (!files) return
   await Promise.all([...wanted].filter((one) => !late.has(one)).map(async (one) => {
-    Object.assign(locale, (await files[one]()).default)
+    Object.assign(locale, (await files(one)).default)
     late.add(one)
   }))
 }

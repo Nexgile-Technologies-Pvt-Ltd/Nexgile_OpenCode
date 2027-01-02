@@ -37,6 +37,8 @@ const zipped = once((file: Files[string]): number => gzipSync(file.type === 'chu
 
 /** Whether a chunk has texts, and which: those of a start, or the beginning of late ones. */
 const textsIn = ({ facadeModuleId }: Chunk): string | null => LATE_FILE.exec(facadeModuleId ?? '')?.[1] ?? null
+/** The build is told of these files by their names (`late-texts.ts`), and no page begins with one. */
+const isLateText = (file: Files[string]): boolean => file.type === 'chunk' && ![null, START].includes(textsIn(file))
 /** A page that names a late text has asked for all with this beginning. */
 const LATE_TEXT = new RegExp(`["'\`]((${LATE.toReversed().join('|').replaceAll('.', '\\.')})\\.[\\w.]*)(["'\`]|\\$\\{)?`, 'g')
 const LATE_KEYS = Object.keys(english).filter((key) => lateOf(key) !== null)
@@ -79,13 +81,13 @@ export const talkSize = (files: Files): number => {
 /** What a start needs with the largest page, and what the pages for employees need with the largest of them. */
 export function startSize(files: Files): { bytes: number; page: string; work: PageSize | null } {
   const start = new Set<string>()
-  for (const [name, file] of Object.entries(files)) if (!isOfVisitors(name, file) && (name.endsWith('.html') || (file.type === 'chunk' && file.isEntry))) neededBy(name, files, start)
+  for (const [name, file] of Object.entries(files)) if (!isOfVisitors(name, file) && !isLateText(file) && (name.endsWith('.html') || (file.type === 'chunk' && file.isEntry))) neededBy(name, files, start)
   const sizeOf = (names: Iterable<string>): number => [...names].reduce((sum, name) => sum + (files[name] ? zipped(files[name]) : 0), 0)
   /** The longest language of each. */
   const texts = new Map<string, number>()
   const pages: string[] = []
   for (const [name, file] of Object.entries(files)) {
-    if (file.type !== 'chunk' || !file.isDynamicEntry || AFTER_THE_PAGE.test(file.facadeModuleId ?? '')) continue
+    if (file.type !== 'chunk' || !(file.isDynamicEntry || isLateText(file)) || AFTER_THE_PAGE.test(file.facadeModuleId ?? '')) continue
     const part = textsIn(file)
     if (part !== null) texts.set(part, Math.max(texts.get(part) ?? 0, sizeOf([...neededBy(name, files)].filter((one) => !start.has(one)))))
     else pages.push(name)

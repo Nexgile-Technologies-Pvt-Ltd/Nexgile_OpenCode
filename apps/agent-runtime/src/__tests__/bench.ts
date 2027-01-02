@@ -1095,7 +1095,9 @@ function nextConsole(): string {
   cpSync(CONSOLE_FOLDER, folder, { recursive: true })
   const assets = join(folder, 'assets')
   const names = readdirSync(assets).filter((name) => name.endsWith('.js'))
-  const renamed = (text: string): string => names.reduce((all, name) => all.replaceAll(name, name.replace(/\.js$/, 'x.js')), text)
+  // `-3kXb9_aQ.js`: the files of the late texts of a language have the same one, and a start puts their names together from it
+  const endings = [...new Set(names.map((name) => name.slice(-'-3kXb9_aQ.js'.length)))]
+  const renamed = (text: string): string => endings.reduce((all, ending) => all.replaceAll(ending, ending.replace(/\.js$/, 'x.js')), text)
   for (const name of names) {
     writeFileSync(join(assets, name), renamed(readFileSync(join(assets, name), 'utf8')))
     renameSync(join(assets, name), join(assets, renamed(name)))
