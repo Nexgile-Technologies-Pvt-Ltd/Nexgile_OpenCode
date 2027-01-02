@@ -16,7 +16,7 @@
  */
 import { KNOWN_SINCE, NoNumber } from '@nexgile/agent-ontology/numbers'
 import { NotWritten } from '@nexgile/agent-ontology/questions'
-import { addedAlike, type AlikeColumn, alikeOf, asItStandsIn, type AskableTable, type CheckedColumn, type CheckedQuestion, checkQuestion, columnsOfLines, everyTableOf, factsOf, firstByText, forgottenCodes, fromNothing, inOrderOfNumbers, inTitles, lastDaysToSay, looksPast, matchesAmong, mayShareAName, mayStandForNothing, objectsOf as everyObjectOf, objectsOfNumber, type OverLines, pricedPer, sayAlike, sharedPlace, tablesOfSums, takenOff, timesWithoutLine, TooManyLines, unitsTogether, withAlike, withPer, withTakenOff, withUnits, withValues, workOnLines, writtenAlike, writtenWays } from '@nexgile/agent-spec/asked'
+import { addedAlike, type AlikeColumn, alikeOf, asItStandsIn, type AskableTable, type CheckedColumn, type CheckedQuestion, checkQuestion, columnsOfLines, everyTableOf, factsOf, firstByText, forgottenCodes, fromNothing, inOrderOfNumbers, inTitles, lastDaysToSay, looksPast, markedToo, matchesAmong, mayShareAName, mayStandForNothing, objectsOf as everyObjectOf, objectsOfNumber, type OverLines, pricedPer, sayAlike, sharedPlace, tablesOfSums, takenOff, timesWithoutLine, TooManyLines, unitsTogether, withAlike, withMarked, withPer, withTakenOff, withUnits, withValues, workOnLines, writtenAlike, writtenWays } from '@nexgile/agent-spec/asked'
 import { lookBeside, sayBeside } from '@nexgile/data-across/differ'
 import type { Row } from '@nexgile/data-across/join'
 import { answerNumbers, firstQuestions, isAcross, MOST_GROUPS } from '@nexgile/data-across/numbers'
@@ -444,13 +444,18 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
     const until = AbortSignal.any([signal, AbortSignal.timeout(QUICK_MS)])
     const rowsOf = (one: CheckedQuestion | null, among: AmongKeys | null = null, tables?: readonly AskableTable[]) => (one === null ? null : askBeside(one, until, among, tables).catch(() => null))
     const sums = isAcross(question) ? await firstQuestions(question, ready.askable) : []
-    const [amounts, explained, beside, days, sides] = await Promise.all([
+    const [amounts, explained, marked, beside, days, sides] = await Promise.all([
       Promise.all(asItStandsIn(asking.question, question, ready.askable).map(async ({ note, saidIn }) => {
         const which = saidIn === null ? null : checkQuestion(`SELECT "${saidIn.column}" AS said, count(*) AS n FROM "${saidIn.table}" GROUP BY "${saidIn.column}"`, ready.askable, { today: question.today, limit: MOST_CURRENCIES })
         const rows = await rowsOf(which?.ok ? which.question : null)
         return [note, rows !== null && new Set(rows.flatMap(([value]) => value?.trim() || [])).size < 2 ? null : note] as const
       })),
       Promise.all([...looksPast(asking.question, question, ready.askable), ...forgottenCodes(asking.question, question, ready.askable)].map(async (one) => { const rows = await rowsOf(one.values); return [one.note, rows === null ? one.note : withValues(one, rows)] as const })),
+      Promise.all(markedToo(asking.question, question, ready.askable).map(async (one) => {
+        const these = await rowsOf(one.values)
+        // a question over two sources is none for one of them
+        return [one.note, these === null ? withMarked(one, await rowsOf(valuesIn(one.all, question)), 'all') : withMarked(one, these, 'these')] as const
+      })),
       // 9999-12-31 for "no end" and "n/a" for a phone number: only the source knows whether they stand there, and when it does not say so nobody guesses
       // and "STUTTGART" beside "Stuttgart"
       Promise.all([...[...mayStandForNothing(asking.question, question, ready.askable, sums), ...writtenWays(question, ready.askable, sums)].map(async ({ alone, ...whole }) => {
@@ -467,21 +472,21 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
       Promise.all(lastDaysToSay(question, (id) => ready.askable.tables.find((table) => table.id === id)).map(async ({ note, asks, withTime }) => { const last = (await rowsOf(asks))?.[0]; return [note, last ? withTime(last) : note] as const })),
       sidesAndUnits(question, rowsOf),
     ])
-    return { told: new Map<string, string | null>([...amounts, ...explained, ...days, ...sides]), nothings: beside.flat() }
+    return { told: new Map<string, string | null>([...amounts, ...explained, ...marked, ...days, ...sides]), nothings: beside.flat() }
+  }
+  /** What stands in a column of a whole table, where nobody can say which of its rows count. */
+  function valuesIn(at: { table: string; column: string } | null, { today }: CheckedQuestion): CheckedQuestion | null {
+    const all = at === null ? null : checkQuestion(`SELECT "${at.column}" AS value, count(*) AS n FROM "${at.table}" GROUP BY "${at.column}" ORDER BY n DESC`, ready.askable, { today, limit: MOST_CURRENCIES })
+    return all?.ok ? all.question : null
   }
   /** The same of what is added up in several units or for the price of a hundred, of credit notes and both sides of a booking, and of what is taken off twice. */
   async function sidesAndUnits(question: CheckedQuestion, rowsOf: (one: CheckedQuestion | null) => Promise<ReadonlyArray<ReadonlyArray<string | null>> | null> | null): Promise<Array<readonly [string, string | null]>> {
-    /** What stands in a column of a whole table, where nobody can say which of its rows count. */
-    const valuesIn = (at: { table: string; column: string } | null): CheckedQuestion | null => {
-      const all = at === null ? null : checkQuestion(`SELECT "${at.column}" AS value, count(*) AS n FROM "${at.table}" GROUP BY "${at.column}" ORDER BY n DESC`, ready.askable, { today: question.today, limit: MOST_CURRENCIES })
-      return all?.ok ? all.question : null
-    }
     const [quantities, prices, alike, off] = await Promise.all([
       Promise.all(unitsTogether(asking.question, question, ready.askable).map(async (one) => {
-        const [units, mixed] = await Promise.all([rowsOf(one.values ?? valuesIn(one.unit)), rowsOf(one.mixed)])
+        const [units, mixed] = await Promise.all([rowsOf(one.values ?? valuesIn(one.unit, question)), rowsOf(one.mixed)])
         return [one.note, units === null ? one.note : withUnits(one, units, mixed === null || mixed.length > 0)] as const
       })),
-      Promise.all(pricedPer(asking.question, question, ready.askable).map(async (one) => { const rows = await rowsOf(one.values ?? valuesIn(one.unit)); return [one.note, withPer(one, rows)] as const })),
+      Promise.all(pricedPer(asking.question, question, ready.askable).map(async (one) => { const rows = await rowsOf(one.values ?? valuesIn(one.unit, question)); return [one.note, withPer(one, rows)] as const })),
       Promise.all(addedAlike(asking.question, question, ready.askable).map(async (one) => {
         const every = one.values !== null || one.all === null ? null : checkQuestion(`SELECT "${one.all.column}" AS value, count(*) AS n, sum("${one.all.amount}") AS total FROM "${one.all.table}" GROUP BY "${one.all.column}" ORDER BY n DESC`, ready.askable, { today: question.today, limit: MOST_CURRENCIES })
         const [sides, mixed] = await Promise.all([rowsOf(one.values ?? (every?.ok ? every.question : null)), rowsOf(one.mixed)])

@@ -173,6 +173,18 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     is: /^The map says of "(.+?)" of "(.+?)": "(.+)" Such rows are left out here, and nothing is taken off for them(?:: (".*" \d+))?\.$/,
     read: ([, field, of, text, values], language) => ({ field: field!, of: of!, text: text!, ...(values !== undefined && { values: countsIn(values, language) }) }),
   },
+  {
+    key: ([, , , is]) => (is === 'yes' ? 'dataAnswer.says.markedYes' : 'dataAnswer.says.markedNo'), isBeside: true,
+    is: /^"(.+?)" of "(.+)" is (yes|no) for (\d+) of these rows, and they count here (?:too|like the others)\.$/, read: ([, field, of, , count], language) => ({ field: field!, of: of!, number: number(count!, language) }),
+  },
+  {
+    key: ([, , , is]) => (is === 'yes' ? 'dataAnswer.says.thereYes' : 'dataAnswer.says.thereNo'), isBeside: true,
+    is: /^"(.+?)" of "(.+)" is (yes|no) for (\d+) of all its rows, and nothing here (?:leaves them out|looks at that)\.$/, read: ([, field, of, , count], language) => ({ field: field!, of: of!, number: number(count!, language) }),
+  },
+  {
+    key: ([, , , is]) => (is === 'yes' ? 'dataAnswer.says.maybeYes' : 'dataAnswer.says.maybeNo'), isBeside: true,
+    is: /^Nothing here looks at whether "(.+?)" of "(.+)" is (yes|no), and (?:every row counts|all of them count)\.$/, read: ([, field, of]) => ({ field: field!, of: of! }),
+  },
   { key: 'dataAnswer.says.overToo', isBeside: true, is: /^"(.+?)" of "(.+)" says which ones are gone or over, and they count here too\.$/, read: ([, field, of]) => ({ field: field!, of: of! }) },
   {
     key: 'dataAnswer.says.asItStands', isBeside: true, is: /^"(.+?)" of "(.+?)" is added up as it stands, whatever currency "(.+?)" of "(.+)" names\.$/,

@@ -159,7 +159,7 @@ describe('a column with yes or no that the question does not name', () => {
   test('is found, however it is written', () => {
     for (const where of ['covered', 'm.covered', 'covered = true', "maker = 'X' and (covered = TRUE)", "maker = 'covered' or m.covered is true", 'exists (select 1 from job j where j.machine_no = m.machine_no) and m.covered']) expect([where, flags('Combien de bonnes machines ?', where)]).toEqual([where, ['covered']])
     const query = 'select count(*) filter (where covered) from machine'
-    expect(flagsUnsaid('How many good machines?', query, checked(query, askable), askable)).toEqual([{ table: 'machine', column: 'covered', title: 'With a service plan', of: 'Machines', description: 'Machines whose owner pays by the month.' }])
+    expect(flagsUnsaid('How many good machines?', query, checked(query, askable), askable)).toEqual([{ table: 'machine', column: 'covered', title: 'With a service plan', of: 'Machines', description: 'Machines whose owner pays by the month.', isUsual: false }])
     expect(flags('How many good machines?', 'covered and on_loan')).toEqual(['on_loan', 'covered'])
   })
   test('is not when the question says it, by its title, another word for it or its sentence', () => {
@@ -168,8 +168,19 @@ describe('a column with yes or no that the question does not name', () => {
     expect(flags('How many machines are on loan?', 'on_loan')).toEqual([])
   })
   test('is not when the query takes those with no, shows it or groups by it, or when the column says which rows count at all', () => {
-    for (const where of ['not covered', 'covered = false', 'covered is null', 'covered is not true', 'not (covered)', "maker = 'covered'", 'is_active', 'newest = true', "maker = 'X'"]) expect([where, flags('How many good machines?', where)]).toEqual([where, []])
+    for (const where of ['not covered', 'covered = false', 'covered is null', 'covered is not true', 'not (covered)', "maker = 'covered'", 'newest = true', "maker = 'X'"]) expect([where, flags('How many good machines?', where)]).toEqual([where, []])
     for (const query of ['select covered, count(*) from machine group by covered', 'select count(*) from machine order by 1']) expect([query, flagsUnsaid('How many good machines?', query, checked(query, askable), askable)]).toEqual([query, []])
+  })
+  // "How many customers do we have?" came as the 333 active ones of 400, and nothing said that 67 others are there (#2481)
+  test('is one that says what still holds, so whoever reads the number knows that the others are left out', () => {
+    const query = 'select count(*) from machine where is_active'
+    const found = (asking: string, by = askable) => flagsUnsaid(asking, query, checked(query, by), by).map(({ column, isUsual }) => [column, isUsual])
+    expect(found('How many machines do we have?')).toEqual([['is_active', true]])
+    expect(found('How many machines are in use?')).toEqual([])
+    expect(found('How many active machines do we have?')).toEqual([])
+    // what counts with yes is not said of what is over with yes
+    const gone = world({ machine: { is_deleted: flag('Deleted') } })
+    expect(flagsUnsaid('How many machines?', 'select count(*) from machine where is_deleted', checked('select count(*) from machine where is_deleted', gone), gone)).toEqual([])
   })
 })
 

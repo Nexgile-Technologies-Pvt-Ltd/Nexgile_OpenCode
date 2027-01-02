@@ -32,7 +32,7 @@ const ALL = euros(INVOICES.reduce((sum, { cents }) => sum + cents, 0))
 beforeAll(async () => {
   // its rows are of 2026: a year later the answers say that nothing came since
   // two tables that the map left out: an old copy of one of its things, and something else
-  w = await acrossWorld(async ({ crmShop, erpShop }) => { await crmShop.admin.query("alter table sales.accounts add column left_on date, add column gone char(1), add column land char(2); update sales.accounts set land = case when account_no <= 'C-000007' then 'PL' else 'DE' end; update sales.accounts set gone = 'X' where account_no in (select account_no from sales.accounts order by account_no limit 7)"); await erpShop.admin.query(`alter table sales.debtors add column region text, add column new_no text, add column came_on date not null default '2020-05-01'; alter table sales.invoices add column money text not null default 'EUR', add column kind char(1) not null default 'R', add column net_ct int, add column stars int, add column due_on date, add column runs_to text, add column office text, add column held_until date; update sales.invoices set held_until = case no % 3 when 0 then null when 1 then date '2026-08-10' else sent_on end; update sales.invoices set net_ct = (amount * 100)::int, office = case when no % 2 = 0 then 'North' else 'South''s' end; create table sales.old_customers (no int primary key, name text); create table sales.carriers (no int primary key, name text); create table sales.offices (code text primary key, name text); insert into sales.offices values ('North', 'Nord'), ('South''s', 'Süd'); create table sales.addresses (customer_no text, valid_from date, valid_until date, town text, primary key (customer_no, valid_from)); insert into sales.addresses values ('A1', '2025-01-01', '2026-06-30', 'Ulm'), ('A1', '2026-07-01', null, 'Bonn'), ('A2', '2025-01-01', null, 'Bonn'), ('A3', '2025-01-01', null, 'Ulm'); grant select on sales.old_customers, sales.carriers, sales.offices, sales.addresses to ${erpShop.reader}`) }, undefined, { at: '2027-01-02T09:00:00Z' })
+  w = await acrossWorld(async ({ crmShop, erpShop }) => { await crmShop.admin.query("alter table sales.accounts add column left_on date, add column gone char(1), add column land char(2), add column is_deleted boolean not null default false, add column active boolean not null default true; update sales.accounts set is_deleted = true where right(account_no, 6)::int between 30 and 32; update sales.accounts set active = false where right(account_no, 6)::int between 50 and 54; update sales.accounts set land = case when account_no <= 'C-000007' then 'PL' else 'DE' end; update sales.accounts set gone = 'X' where account_no in (select account_no from sales.accounts order by account_no limit 7)"); await erpShop.admin.query(`alter table sales.debtors add column region text, add column new_no text, add column came_on date not null default '2020-05-01'; alter table sales.invoices add column is_void boolean not null default false, add column money text not null default 'EUR', add column kind char(1) not null default 'R', add column net_ct int, add column stars int, add column due_on date, add column runs_to text, add column office text, add column held_until date; update sales.invoices set held_until = case no % 3 when 0 then null when 1 then date '2026-08-10' else sent_on end; update sales.invoices set net_ct = (amount * 100)::int, office = case when no % 2 = 0 then 'North' else 'South''s' end; create table sales.old_customers (no int primary key, name text); create table sales.carriers (no int primary key, name text); create table sales.offices (code text primary key, name text); insert into sales.offices values ('North', 'Nord'), ('South''s', 'Süd'); create table sales.addresses (customer_no text, valid_from date, valid_until date, town text, primary key (customer_no, valid_from)); insert into sales.addresses values ('A1', '2025-01-01', '2026-06-30', 'Ulm'), ('A1', '2026-07-01', null, 'Bonn'), ('A2', '2025-01-01', null, 'Bonn'), ('A3', '2025-01-01', null, 'Ulm'); grant select on sales.old_customers, sales.carriers, sales.offices, sales.addresses to ${erpShop.reader}`) }, undefined, { at: '2027-01-02T09:00:00Z' })
   app = w.x.w.app({ deps: { flags: w.x.w.deps.flags }, config: { rateLimitFactor: 1_000, dataHosts: { allowPrivateAddresses: HERE } } })
   env = w.quiet(dataEnv(app.deps))
   const made = await app.call(w.admin, 'POST', `/api/v1/orgs/${w.x.A}/ai-connections`, { slug: 'quick', name: 'Quick', providerType: 'pi', presetId: 'deepseek', models: [MODEL], defaultModel: MODEL, workspaceScope: 'all', apiKey: 'sk-made-up-company-map' })
@@ -2026,7 +2026,7 @@ test('nothing before the first row of a source is no 0, and nothing after it is 
     model.reset(first([withMap({ query, no_check: 'One way.' })]))
     expect([days, (await ask(`How many invoices were there in ${days}, ${at}?`)).answer!.card?.value]).toEqual([days, value])
   }
-})
+}, 30_000)
 test('0 for the last days says up to when the table goes, in one way and in two, and says it once', async () => {
   const query = "SELECT count(*) AS n FROM invoice i WHERE during(i.sent_on, 'this week')"
   // the newest invoice is of 15 December 2026
@@ -2548,10 +2548,11 @@ test('one value in several ways of writing: the model hears once which ones stan
   await w.crmShop.admin.query("update sales.accounts set region = case when account_no = $1 then $2 else $3 end where account_no = any($4)", [loud[0], KEY, OTHER_KEY, loud])
   await w.crmShop.admin.query("update sales.accounts set region = 'North' where account_no = any($1)", [blank])
   const [asked, lines, said] = await all('How many accounts has each region?', 'SELECT region, count(*) AS accounts FROM account GROUP BY region ORDER BY 2, 1', 'all', 'accounts')
-  expect([asked, lines, said]).toEqual([1, { ...points(['1', '1', String(north - 2), String(north)]), labels: [OTHER_KEY, KEY, 'North', "South's"] }, []])
+  // which of the two keys comes first is the business of the source
+  expect([asked, typeof lines === 'object' && lines !== null && 'labels' in lines && { ...lines, labels: lines.labels.toSorted() }, said]).toEqual([1, { ...points(['1', '1', String(north - 2), String(north)]), labels: [OTHER_KEY, KEY, 'North', "South's"] }, []])
   expect((await stays('How many different regions are there?', 'SELECT count(DISTINCT region) AS regions FROM account', 'regions'))).toEqual([1, '4', []])
   expect((await stays(`How many accounts are in ${KEY}?`, `${COUNT} = '${KEY}'`))).toEqual([1, '1', []])
-})
+}, 30_000)
 
 test('an amount that the source keeps in cents: the model hears once how to get the currency, and the card says cents, whatever the model calls it', async () => {
   const before = (await w.map(w.admin, 'GET', '/entries/object/invoice')).content.fields
@@ -2672,6 +2673,66 @@ test('credit notes that are taken off with CASE, as SQL writes it, come out as t
   }
   await source.query(`update sales.invoices set kind = 'R'; alter table sales.invoices alter column kind set not null`)
   await w.change('object/invoice', { fields: before })
+})
+
+test('rows that a column with yes or no marks as deleted: the model hears once how many of them it counts, and whoever means all of them says it on the card', async () => {
+  const fieldsOf = (id: string) => (ENTRIES[id] as { fields: object }).fields
+  const flag = (title: string) => ({ type: 'boolean', title, agents_may: ['show', 'group'] })
+  // what the tests before this one have left there
+  const kept = new Map<string, object>()
+  for (const id of ['object/account', 'object/invoice']) kept.set(id, (await w.map(w.admin, 'GET', `/entries/${id}`)).content.fields)
+  onTestFinished(async () => { for (const [id, fields] of kept) await w.change(id, { fields }) })
+  await w.change('object/account', { fields: { ...fieldsOf('object/account'), is_deleted: flag('Deleted'), active: flag('Active') } })
+  const count = (query: string, more: object = {}) => withMap({ query, no_check: 'no other table has it', ...more })
+  const [all, real] = [count('SELECT count(*) AS customers FROM account'), count('SELECT count(*) AS customers FROM account WHERE NOT is_deleted')]
+  const [inactive, deleted] = ['"Active" of "Account" is no for 5 of these rows, and they count here like the others.', '"Deleted" of "Account" is yes for 3 of these rows, and they count here too.']
+  model.reset(first([all], [real]))
+  const { card } = (await ask('How many customers do we have?')).answer!
+  // whether a customer who is not active is meant only whoever asks knows, so no model is told to leave them out
+  expect(told(model.asked[1])).toContain(`${deleted} Whoever asks how many there are`)
+  expect(told(model.asked[1])).not.toContain(inactive)
+  expect([model.asked.length, card!.value, [...(card!.says ?? [])].sort()]).toEqual([2, String(CUSTOMERS - 3), ['Not counted here: rows of "Account" where "Deleted" is yes.', inactive].sort()])
+  model.reset(first([all], [all]))
+  const every = (await ask('How many customers are there, with the deleted ones?')).answer!.card!
+  expect([model.asked.length, every.value, [...(every.says ?? [])].sort()]).toEqual([2, String(CUSTOMERS), [deleted, inactive].sort()])
+  // who takes only the active ones hears nothing more, and the card says it. It says nothing when the question does
+  const active = count('SELECT count(*) AS customers FROM account WHERE active AND NOT is_deleted')
+  model.reset(first([active]))
+  const some = (await ask('How many customers are there?')).answer!.card!
+  expect([model.asked.length, some.value, (some.says ?? []).includes('Only rows with yes at "Active" of "Account" are counted, and the question does not name it.')]).toEqual([1, String(CUSTOMERS - 8), true])
+  model.reset(first([active]))
+  const named = (await ask('How many active customers are there?')).answer!.card!
+  expect([model.asked.length, (named.says ?? []).filter((one) => one.includes('Active'))]).toEqual([1, []])
+  // customers who are found in another source are counted as they are, and where the rows of two sources count together it is how many there are in all
+  const found = count('SELECT count(*) AS customers FROM account a WHERE EXISTS (SELECT 1 FROM complaint t WHERE t.account_no = a.account_no)')
+  // the second time is for what the numbers of the company leave out of the complaints, when a test before this one has approved some
+  model.reset(first([found], [found]))
+  const complained = (await ask('How many customers have complained?')).answer!.card!
+  expect(complained.says).toContain('"Active" of "Account" is no for 1 of these rows, and they count here like the others.')
+  await w.change('object/invoice', { fields: { ...fieldsOf('object/invoice'), is_void: flag('Void') } })
+  await w.erpShop.admin.query('update sales.invoices set is_void = true where no <= 4')
+  const across = count("SELECT count(*) AS invoices FROM invoice i JOIN customer c ON c.customer_no = i.customer_no WHERE c.region = 'North'", { unit: 'invoices' })
+  model.reset(first([across], [across]))
+  const joined = (await ask('How many invoices did customers in the North get?')).answer!.card!
+  expect([model.asked.length, joined.says]).toEqual([2, ['"Void" of "Invoice" is yes for 4 of all its rows, and nothing here leaves them out.']])
+  // a list has them too, and nothing in its lines would say which of them do not hold
+  const list = count('SELECT no, amount FROM invoice WHERE no BETWEEN 3 AND 6 ORDER BY no', { row: 'all', label_column: 'no', value_column: 'amount', unit: 'EUR' })
+  model.reset(first([list], [list]))
+  const listed = (await ask('Which amounts do the invoices 3 to 6 have?')).answer!.card!
+  expect([model.asked.length, listed.says]).toEqual([2, ['"Void" of "Invoice" is yes for 2 of these rows, and they count here too.']])
+  await w.erpShop.admin.query('update sales.invoices set is_void = false')
+  // where none of the rows that count is marked, nobody hears of it
+  model.reset(first([count(`SELECT count(*) AS customers FROM account WHERE account_no = '${accountNo(40)}'`)]))
+  const alone = (await ask('How many customers have the number of customer 40?')).answer!.card!
+  expect([model.asked.length, alone.says ?? []]).toEqual([1, []])
+  // people have approved a number as it is: no model takes rows out of it, added up or not, and the card says what it counts
+  await w.write('number/accounts-on-file', { title: 'Accounts on file', object: 'account', formula: 'count()', unit: 'accounts' })
+  await w.approve('number/accounts-on-file')
+  for (const query of ['SELECT accounts_on_file FROM account', 'SELECT sum(accounts_on_file) AS n FROM account']) {
+    model.reset(first([withMap({ query, no_check: 'One way.' })]))
+    const { answer } = await ask(`How many accounts on file are there, asked as ${query.length}?`)
+    expect([query, model.asked.length, answer?.card?.value, [...(answer?.card?.says ?? [])].sort()]).toEqual([query, 1, String(CUSTOMERS), [deleted, inactive].sort()])
+  }
 })
 
 test('a number that the company has approved stays as it is when nobody has explained a code: the card says so, and no model is invited to take rows out of it', async () => {

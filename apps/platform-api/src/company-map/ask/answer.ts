@@ -51,7 +51,7 @@ import { askedAbout, beginsElsewhere, belongsToOne, callsNumber, countsOthers, e
 import { noneFits, notWritten, restAsked, takesThoseThatHave } from './not-written.ts'
 import { asksForAnotherDay, canBeCounted, goesByToday, isForAnotherDay, takesItTwice, withoutToday } from './on-another-day.ts'
 import * as asked from './store.ts'
-import { ADDS_UP, alsoWrong, hasWords, type SeenThere } from './what-stands-there.ts'
+import { addsUp, alsoWrong, hasWords, type SeenThere } from './what-stands-there.ts'
 import { askMapForAnswer, type AskingMap, countedIn, lookOnce, markOfMap, type SaidBefore, THE_MAP, toldOfMap } from './with-map.ts'
 import { languageOf, monthsIn } from '@nexgile/shared/databases/asked-in'
 import { asksForOne, asksForShare, asksHowMany, asksWhichIsMore, asksWhichOnes, asksWho, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, notWorkedOut, partOf, saidAsToday, shown, splitNotIn, thisOneIn, timeIn, turnedAround, unseenIn, unseenLeftOut, yearOverIn, type WorkedOut } from '@nexgile/shared/databases/model-words'
@@ -440,6 +440,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let answeredBy: Record<string, unknown> | null = null
     let isToldOfCodes = false
     let isToldOfPast = false
+    let isToldOfMarked = false
     let isToldOfNothing = false
     let isToldOfNamesakes = false
     let isToldOfWays = false
@@ -808,7 +809,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         wrongChecks += 1
         return { tell: `query was understood, and nothing has to be changed in it. What is wrong stands in check_query: ${told ?? 'it could not be counted.'} When there is no second way, send query alone, and say in no_check why.` }
       }
-      const { card, numbers, besides, isOfLine, days, isTimed, isOfYear, isMore, isAlways, isChosenBy, isEach, isTwice, isOne, unlike, isInOrder, isUnsorted, isGone, isOfToday: ofTodayAt, isEveryTime, isElsewhere, isUnclear, isPast, isNothing, isOtherWay, isOfUnits, isPerMany, isAlike, isOffTwice, isByUnit, isInCents, ownNumber, never, leftIn, hasNoCheck, reads, stands } = counted
+      const { card, numbers, besides, isOfLine, days, isTimed, isOfYear, isMore, isAlways, isChosenBy, isEach, isTwice, isOne, unlike, isInOrder, isUnsorted, isGone, isOfToday: ofTodayAt, isEveryTime, isElsewhere, isUnclear, isPast, isMarked, isNothing, isOtherWay, isOfUnits, isPerMany, isAlike, isOffTwice, isByUnit, isInCents, ownNumber, never, leftIn, hasNoCheck, reads, stands } = counted
       // what can be wrong with it is said all at once: a round for each of them leaves none for the answer
       const hints: string[] = []
       if (!isLast) {
@@ -994,7 +995,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
           hints.push(`${isElsewhere} When these fit the question better, such as its language or a name in it, group by that column in place of this one. When not, or when this cannot be counted by it, count again as it is.`)
         }
         // people have approved a number of the company as it is: nobody takes rows out of it because a code is not explained. The card says that it is not
-        const isAsApproved = numbers.length > 0 && !ADDS_UP.test(query)
+        const isAsApproved = numbers.length > 0 && !addsUp(query, numbers)
         if (!isToldOfCodes && isUnclear.length > 0 && !isAsApproved) {
           isToldOfCodes = true
           hints.push(`${isUnclear.join(' ')} Such a column can say that a row was deleted, was cancelled, is a credit note or is long gone, and then the number is wrong. Look with look_with_map which values stand there and how often. Leave out what certainly does not belong to the question, and say in the title what you left out. Guess nothing: when it is not certain what a value means, count again as it is.`)
@@ -1012,6 +1013,11 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         if (!isToldOfPast && against.length > 0) {
           isToldOfPast = true
           hints.push(`${against.join(' ')} What the map says holds, also when the question does not say it. Leave out in WHERE the rows of which it says that they do not count, were cancelled or deleted by mistake, or are not what is asked for, also in check_query, and take off what it says is taken off. Say in the title what you left out. When all of them are meant, count again as it is.`)
+        }
+        // as for the codes above: a number that people have approved stays as it is, and the card says it
+        if (!isToldOfMarked && isMarked.length > 0 && !isAsApproved) {
+          isToldOfMarked = true
+          hints.push(`${isMarked.join(' ')} Whoever asks how many there are, for a sum of them or for a list does not mean what was deleted or cancelled, or what is a test, a duplicate or a draft. Leave these rows out in WHERE, also in check_query, and say so in the title. When the question names them, or means all of them, count again as it is.`)
         }
         if (!isToldOfNothing && isNothing.length > 0) {
           isToldOfNothing = true
@@ -1071,9 +1077,10 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
           hints.push(`query takes ${column} from ${table}, and that is what one system has typed in. The company has decided that the ${title} of ${from} is the one that counts, and ${thing}.${field} has it. Take ${thing} in place of ${table}, also in JOIN: it has each of them once. Only when the question asks for what stands in "${of}" itself, count again as it is.`)
         }
         const judged = stands.judged !== null && !map!.notes.items.some(({ term, note }) => hasWords(`${term} ${note}`, stands.judged!)) ? stands.judged : null
-        if (!isToldOfFlags && (judged !== null || stands.flags.length > 0)) {
+        const flags = stands.flags.filter(({ isUsual }) => !isUsual)
+        if (!isToldOfFlags && (judged !== null || flags.length > 0)) {
           isToldOfFlags = true
-          const all = stands.flags.slice(0, 3).map(({ table, column, title, description }) => `${column} of ${table} ("${title}"${description === null ? '' : `: ${description.slice(0, 200)}`})`)
+          const all = flags.slice(0, 3).map(({ table, column, title, description }) => `${column} of ${table} ("${title}"${description === null ? '' : `: ${description.slice(0, 200)}`})`)
           const only = all.length === 0 ? '' : ` query takes only the rows with yes at ${all.join(' and ')}, and the question does not name it.`
           hints.push(judged !== null
             ? `The question says "${judged}", and nobody has written down what that means here.${only} Each person has another picture of it, so a number would be a guess: end with cannot_answer, meaning. When the question itself says by what, count again as it is.`

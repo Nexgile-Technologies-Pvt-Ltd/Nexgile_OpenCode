@@ -78,7 +78,10 @@ export interface StandsThere {
   wordsOut: string[]
 }
 /** A query that counts or adds up something itself, and not only as a number of the company does it. */
-export const ADDS_UP = /\b(?:count|sum|avg|min|max|median)\s*\(/i
+export const addsUp = (query: string, numbers: readonly string[]): boolean => ADDS_UP.test(query.replace(OF_ONE, (whole, name: string) => (numbers.includes(name) ? name : whole)))
+const ADDS_UP = /\b(?:count|sum|avg|min|max|median)\s*\(/i
+/** `sum(turnover)` is the turnover of the company too. */
+const OF_ONE = /\bsum\s*\(\s*"?(\w+)"?\s*\)/gi
 /** What was seen of a column. The same is not asked again when a model counts once more. */
 export type SeenThere = Map<string, readonly string[] | null>
 
@@ -135,7 +138,7 @@ export async function whatStandsThere(env: DataEnv, { orgId, userId, readers, ma
     const [judges, yes] = [judgedIn(asking), flagsUnsaid(asking, query, checked.question, askable)]
     // a number of the company says itself which rows count. "Umsatz im Norden" says 'North' in its own language: only what is left out is strange there
     const isEnglish = languageOf(asking) === 'en'
-    const chosen = numbers.length === 0 || ADDS_UP.test(query) ? [] : wordsChosen(asking, query, checked.question, askable).filter(({ isOut }) => isEnglish || isOut)
+    const chosen = numbers.length === 0 || addsUp(query, numbers) ? [] : wordsChosen(asking, query, checked.question, askable).filter(({ isOut }) => isEnglish || isOut)
     const meant = judges === null && yes.length === 0 && chosen.length === 0 ? [] : meantBy(asking, (await countingEntries(tx, { userId, standing, isPerson: false }, { now: env.now(), kinds: ['word'], ...(mapAt !== undefined && { at: mapAt }) })).entries)
     const flags = yes.filter(({ column, title }) => !meant.some((text) => hasWords(text, column.replaceAll('_', ' ')) || hasWords(text, title)))
     const words = chosen.flatMap((one) => { const values = one.values.filter((value) => !meant.some((text) => hasWords(text, value))); return values.length === 0 ? [] : [{ ...one, values }] })

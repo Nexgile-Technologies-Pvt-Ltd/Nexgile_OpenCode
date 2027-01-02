@@ -57,7 +57,9 @@ const ADDRESS = word('zip', 'zip_?code', 'postcode', 'postal(?:_?code)?', 'plz',
 export const apart = (name: string): string => name.replace(/(\p{Ll}|\d)(\p{Lu})/gu, '$1 $2')
 export const isState = (name: string, field: ObjectField): boolean => says(STATE, name, field)
 /** That a row is over, a mistake or the one that counts today: whoever asks says nothing of it, and every good query looks at it. */
-export const isMark = (name: string, field: ObjectField): boolean => says(MARK, name, field) || says(TODAY, name, field)
+export const isMark = (name: string, field: ObjectField): boolean => says(MARK, name, field) || isOfToday(name, field)
+/** That it is the newest of several. */
+export const isOfToday = (name: string, field: ObjectField): boolean => says(TODAY, name, field)
 const says = (of: RegExp, name: string, { title }: ObjectField): boolean => of.test(apart(name)) || (title !== undefined && of.test(apart(title)))
 /** "AN", "ST" and "X" stand for something, and "open" and "cancelled" say it. */
 const areCodes = (values: readonly unknown[]): boolean => values.every((value) => String(value).length <= CODE)
@@ -67,7 +69,7 @@ export const isSeen = (name: string, field: ObjectField, { key }: Pick<AskableTa
 /** The day on which something left. Many systems keep a day as a whole number. */
 const isEnd = (name: string, field: ObjectField): boolean => (isDay(field) || field.type === 'integer') && (says(LEFT, name, field) || says(LEFT_ON, name, field))
 /** Whether this column can say that a row does not count, and nobody has written down what stands there. */
-function isUnexplained(name: string, field: ObjectField, table: Pick<AskableTable, 'key' | 'fields'>): boolean {
+export function isUnexplained(name: string, field: ObjectField, table: Pick<AskableTable, 'key' | 'fields'>): boolean {
   const values = (field as { enum?: readonly unknown[] }).enum
   // `value_words`: "web" for 10, and somebody has said it
   if (field.description !== undefined || (values !== undefined && !areCodes(values)) || ('value_words' in field && (field.value_words?.length ?? 0) > 0)) return false
@@ -187,9 +189,12 @@ export function wholesOf({ id, name, title, key }: Rows, askable: Askable): Rows
 /**
  * The tables whose rows decide what a question counts: those that it counts or adds up, the invoices of the lines whose amounts it adds up, because the lines of a credit note are added up like those of an
  * invoice, and those in which it looks for a row, because whoever has an open job is on the list for a cancelled one too. `open`: the columns of them at which it does not look, and that join nothing.
+ * `andListed`: also the table whose rows it only lists, as they are.
  */
-export function notLookedAt(text: string, question: CheckedQuestion, askable: Askable): Array<{ table: Rows; open: Array<[string, ObjectField]> }> {
-  const { named, tables } = countedTables(text, question, askable)
+export function notLookedAt(text: string, question: CheckedQuestion, askable: Askable, andListed = false): Array<{ table: Rows; open: Array<[string, ObjectField]> }> {
+  const { named, tables: counted } = countedTables(text, question, askable)
+  const listed = !andListed || question.isGrouped ? [] : lineOf(question.tables, askable).filter((id) => counted.every((one) => one.id !== id)).flatMap((id) => tableAt(id, askable) ?? [])
+  const tables = [...counted, ...listed]
   const joined = new Set(askable.links.flatMap(({ from, to, when }) => [from, to].flatMap(({ table, fields }) => [...fields, ...(when ? [when.field] : [])].map((field) => `${table}.${field}`))))
   return tables.map((table) => ({ table, open: Object.entries(table.fields).filter(([name]) => !named.has(name.toLowerCase()) && !joined.has(`${table.id}.${name}`)) }))
 }

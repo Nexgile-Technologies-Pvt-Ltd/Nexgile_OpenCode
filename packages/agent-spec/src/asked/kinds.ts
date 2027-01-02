@@ -6,8 +6,9 @@ import { rightsOf } from '../meanings/index.ts'
 import { isCurrency, nameWords } from '../names/index.ts'
 import type { Askable, AskableTable } from './askable.ts'
 import type { CheckedQuestion } from './check.ts'
-import { isMark, isNamed, isState, lookedAt } from './unexplained.ts'
-import { ledTo } from './usual.ts'
+import { markOf } from './marked.ts'
+import { isMark, isNamed, isOfToday, isState, lookedAt } from './unexplained.ts'
+import { columnsNamed, ledTo, usualOf } from './usual.ts'
 import { isFormOf, isWordFor, wasDone, wordsOf } from './words.ts'
 import { isDense } from '../writing/index.ts'
 
@@ -98,7 +99,8 @@ export function wordsLeft(asking: string, text: string, question: CheckedQuestio
   return [...new Set(wordsOf(asking))].filter((word) => (word.length > 2 || isDense(word)) && !said.some((one) => isSame(one, word)))
 }
 
-export type FlagColumn = Omit<KindColumn, 'known'>
+/** `isUsual`: it says that a row still holds, such as `active`. Every good query looks at it, and whoever reads the number has to know it. */
+export type FlagColumn = Omit<KindColumn, 'known'> & { isUsual: boolean }
 /**
  * The columns with yes or no of which a query takes only the rows with yes, and of which the question says no word: "Combien de gros clients avons-nous ?" came as the 292 key accounts. "Large" is not
  * "key account", and "grands comptes" is: which of the two it is only whoever asked knows, and nothing on the card said that there was a choice.
@@ -113,10 +115,12 @@ export function flagsUnsaid(asking: string, text: string, question: CheckedQuest
   const own = (description: string): string => wordsOf(description).filter((word) => word.length > 3 && !names.some((name) => isSame(name, word))).join(' ')
   const plain = text.replace(/'(?:[^']|'')*'/g, "''").replaceAll('"', '')
   return tables.flatMap((table) => Object.entries(table.fields).flatMap(([column, field]): FlagColumn[] => {
-    if (field.type !== 'boolean' || isMark(column, field)) return []
+    const isUsual = isMark(column, field)
+    // what most numbers of the company take too is no choice of this query
+    if (field.type !== 'boolean' || (isUsual && (isOfToday(column, field) || markOf(column, field, table)?.isWith !== false || usualOf(askable, table.id).some((one) => columnsNamed(one).has(column.toLowerCase()))))) return []
     const isChosen = new RegExp(`\\b(?:where|and|or|on|when)\\s+\\(*\\s*(?:\\w+\\.)?${column}\\b(?!\\s*(?:=\\s*false|=\\s*0|<>|!=|is\\s+(?:not\\s+true|null|false|not\\s+null)))`, 'iu').test(plain)
     if (!isChosen || [column.replaceAll('_', ' '), field.title ?? '', ...(field.also ?? []), own(field.description ?? '')].some(isSaid)) return []
-    return [{ table: table.name, column, title: field.title ?? column, of: table.title, description: field.description ?? null }]
+    return [{ table: table.name, column, title: field.title ?? column, of: table.title, description: field.description ?? null, isUsual }]
   }))
 }
 
