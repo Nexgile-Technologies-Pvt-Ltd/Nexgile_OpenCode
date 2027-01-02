@@ -69,6 +69,14 @@ export function placeOf(key: string): StepPlace {
 const OWN_CHECKS = ['address-check', 'answered-check', 'calculation-check', 'changed-back-check', 'company-check', 'content-check', 'danger-check', 'day-check', 'days-check', 'documents-check', 'language-check', 'letter-check', 'one-of-several-check', 'promise-check', 'many-messages', 'papers-check', 'phone-check', 'reading-check', 'reads-alike-check', 'said-no', 'system-check', 'taken-back-check'] as const
 const isOwnCheck = (id: string): id is (typeof OWN_CHECKS)[number] => (OWN_CHECKS as readonly string[]).includes(id)
 
+/** What was odd about an action at the same time has a sentence of its own each, so it stands no second time in the details. */
+function alsoIn(details: Json): { more: string[]; details: Json } {
+  if (details === null || typeof details !== 'object' || Array.isArray(details) || !Array.isArray(details.also)) return { more: [], details }
+  const { also, ...others } = details
+  const codes = (also as Json[]).flatMap((one) => (one !== null && typeof one === 'object' && !Array.isArray(one) && typeof one.code === 'string' ? [one.code] : []))
+  return { more: [...new Set(codes)], details: Object.keys(others).length === 0 ? null : others }
+}
+
 export class Words {
   private readonly people: Intl.ListFormat
   constructor(
@@ -179,7 +187,12 @@ export class Words {
     const { checks: _, by, reason, found, ...others } = (problem.details ?? {}) as Record<string, Json | undefined>
     const isFound = Array.isArray(found) && found.length > 0
     if (said) return [said, this.fact('runs.fact.details', { ...(isFound && { found }), ...others } as Json)].filter((fact) => fact !== null)
-    return [problem.message === '' ? null : this.fact('runs.fact.details', this.saidOf(problem)), this.fact('runs.fact.details', problem.details ?? null)].filter((fact) => fact !== null)
+    const { more, details } = alsoIn(problem.details ?? null)
+    return [
+      problem.message === '' ? null : this.fact('runs.fact.details', this.saidOf(problem)),
+      ...more.map((code) => this.fact('runs.fact.also', this.problem({ code, message: '' }))),
+      this.fact('runs.fact.details', details),
+    ].filter((fact) => fact !== null)
   }
 
   /** Our own check of the rules in words has a name in each language. */

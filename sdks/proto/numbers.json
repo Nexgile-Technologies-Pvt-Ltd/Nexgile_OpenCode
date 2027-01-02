@@ -863,7 +863,8 @@
       "puts_back": [84,".Approval.PutsBack"],
       "wanted": [85,".WantedDay"],
       "other_day": [86,".Approval.OtherDay"],
-      "phones": [87,"list .Approval.Phone"]
+      "phones": [87,"list .Approval.Phone"],
+      "also_by": [88,"list string"]
     },
     "Approval.Limit": {
       "name": [1,"string"],

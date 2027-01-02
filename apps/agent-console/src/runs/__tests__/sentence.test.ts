@@ -492,6 +492,9 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   // the system asked something back: a read goes on with the answer, so this is no refusal
   ...['pay', 'read'].map((requestKey): RunEvent => ({ type: 'action.refused', v: 2, requestKey, problem: { code: 'asks_back', message: `The system "freight" asks something back before it goes on. It says: "Which one?" ${howToAnswer({ state: 'task-1.1' })}`, by: 'system' }, allowedBy: [] })),
   { type: 'action.refused', v: 2, requestKey: 'pay', problem: { code: 'closed', message: 'The account of Ada Example is closed.', by: 'system' }, allowedBy: ['small-refund'] },
+  // several things were odd about one letter, and the agent has heard all of them at once
+  { type: 'action.refused', v: 2, requestKey: 'pay', problem: { code: 'of_somebody_else', message: '3 things are odd about this, and here is all of it.', details: { names: [{ path: '/text', value: '5 Oak Road' }], also: [{ code: 'other_language', details: { language: 'de' } }, { code: 'one_of_several' }] }, by: 'gateway' }, allowedBy: [] },
+  { type: 'action.refused', v: 2, requestKey: 'pay', problem: { code: 'mixed_papers', message: '2 things are odd about this, and here is all of it.', details: { also: [{ code: 'strangers' }, { code: 'strangers' }] }, by: 'gateway' }, allowedBy: [] },
   // a check with a name said no: a server of the company, one without a reason for people, two at once, and one that nobody has named
   { type: 'action.refused', v: 2, requestKey: 'pay', problem: { code: 'content', message: 'The check "Export control" refuses this input.', details: { found: [], by: 'Export control', reason: 'We send nothing to Atlantis' }, by: 'gateway' }, allowedBy: [] },
   { type: 'action.refused', v: 2, requestKey: 'pay', problem: { code: 'content', message: 'The check "Export control" refuses this input.', details: { found: [{ kind: 'iban', count: 2 }], by: 'Export control' }, by: 'gateway' }, allowedBy: [] },

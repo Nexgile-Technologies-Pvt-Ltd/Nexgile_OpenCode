@@ -23,17 +23,20 @@ import { roleName } from '../../ui/role-name.ts'
 import { lengthIn } from '../../ui/time.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { isBlocked, useSend } from '../use-send.ts'
+import { correctionsOf } from '../corrections.ts'
 import { otherReadings } from '../other-reading.ts'
 import { hold } from '../hold.ts'
 import { otherRecords } from '../other-record.ts'
 import { deedOf } from '../own-title.ts'
 import { pace } from '../pace.ts'
+import { PUT_RIGHT } from '../put-right.ts'
 import { SAY_NO } from '../say-no.ts'
 import { AT_ONCE, isSaid, readWhen, type When } from '../when.ts'
 import { standing } from '../standing.ts'
 import { type Approval, refusedText } from '../words.ts'
 import { ChangeText, textsOf } from './ChangeText.tsx'
 import { Undo } from './Undo.tsx'
+import type { PutRightProps } from './PutRight.tsx'
 import type { SayNoProps } from './SayNo.tsx'
 import { Sentences, useNeeded } from './Sentences.tsx'
 import { HowReal } from './HowReal.tsx'
@@ -48,7 +51,7 @@ const TOGETHER = { path: 'inbox/together', load: async () => (await withLateText
 
 type Outcome = Answer<'approvals.decide'>
 type Body = CallInput<'approvals.decide'>['body']
-type Panel = 'no' | 'ask' | 'hand' | 'when' | 'text'
+type Panel = 'no' | 'right' | 'ask' | 'hand' | 'when' | 'text'
 /** What was sent last. `before`: the questions that were there. By this the page finds it again when the answer gets lost. */
 interface Sent {
   what: 'answer' | 'question' | 'hand' | 'back'
@@ -279,6 +282,8 @@ export function Decide({ place, view, at, refresh, times, card }: DecideProps) {
       </Section>
     )
   const canHand = you.mayHandOver && view.standIn !== null
+  // a press puts one thing right. Where several are wrong, all of them stand in one form, and nobody is asked once more for each
+  const isOneRight = correctionsOf(view, language).length < 2
   const yeses = standing(view.decisions).filter(({ answer }) => answer === 'yes').length
   const all = (
     <>
@@ -302,14 +307,15 @@ export function Decide({ place, view, at, refresh, times, card }: DecideProps) {
             {view.computer ? t('inbox.decide.press', { on: visible(String((view.input as { on?: unknown }).on ?? '')) }) : deed}
           </Button>
         )}
-        {you.may && otherReadings(view, language).map(({ kind, written, value, along, wanted }) => (
+        {you.may && isOneRight && otherReadings(view, language).map(({ kind, written, value, along, wanted }) => (
           <Button key={value} disabled={isOff} aria-describedby={ids.about} onClick={() => no(t(kind === 'address' ? 'inbox.decide.other.address' : kind === 'phone' ? 'inbox.decide.other.phone' : 'inbox.decide.other.reason', { written, value }), wanted)} className="max-w-full text-left break-words">
             {along.length === 0 ? t('inbox.decide.other', { value: visible(value) }) : t('inbox.decide.other.along', { value, fields: along.map((path) => visible(nameOf(wayOf(path), view.inputFields))).join(', ') })}
           </Button>
         ))}
-        {you.may && otherRecords(view).map(({ key, name, took, wanted }) => (
+        {you.may && isOneRight && otherRecords(view).map(({ key, name, took, wanted }) => (
           <Button key={`${took} ${key}`} disabled={isOff} aria-describedby={ids.about} onClick={() => no(t('inbox.decide.other.record', { value: key, took }), wanted)} className="max-w-full text-left break-words">{t('inbox.decide.other', { value: visible(name) })}</Button>
         ))}
+        {you.may && !isOneRight && opener('right')}
         {you.may && opener('no')}
         {you.may && textsOf(view).length > 0 && opener('text', 'inbox.agent.text')}
         {you.mayAskBack && opener('ask')}
@@ -319,6 +325,7 @@ export function Decide({ place, view, at, refresh, times, card }: DecideProps) {
       {panel && panelOf(
         <>
           {panel === 'no' && <OpenPage<SayNoProps> page={SAY_NO} view={view} isOff={isOff} onSend={no} />}
+          {panel === 'right' && <OpenPage<PutRightProps> page={PUT_RIGHT} view={view} isOff={isOff} onSend={no} />}
           {panel === 'text' && <ChangeText view={view} isOff={isOff} onSend={otherText} />}
           {panel === 'ask' && <AskBack isOff={isOff} onSend={askBack} endsAt={times.moment(view.endsAt)} />}
           {panel === 'hand' && (

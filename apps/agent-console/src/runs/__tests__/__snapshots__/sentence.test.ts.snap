@@ -4165,6 +4165,22 @@ exports[`every event has a sentence in every language en 1`] = `
     Details: The account of Ada Example is closed."
 ,
   
+"action.refused: “Refund to the customer” was refused, and nothing happened. Its text names something that belongs to somebody else than whoever would get it.
+    (bad)
+    With: customer Ada Example · amount 300.00
+    Details: 3 things are odd about this, and here is all of it.
+    Also odd about it: Its text is in another language than the one of whoever gets it.
+    Also odd about it: Several records fit just as well, and nothing in the case says which one is meant.
+    Details: names 1.path /text · names 1.value 5 Oak Road"
+,
+  
+"action.refused: “Refund to the customer” was refused, and nothing happened. Its values stand in several documents that lie one behind the other in the same file, such as invoices in one scan.
+    (bad)
+    With: customer Ada Example · amount 300.00
+    Details: 2 things are odd about this, and here is all of it.
+    Also odd about it: It would go to people of different companies at once, and each of them would see the addresses of the others."
+,
+  
 "action.refused: “Refund to the customer” was refused, and nothing happened. A check of the content does not let it through.
     (bad)
     With: customer Ada Example · amount 300.00
@@ -8578,6 +8594,22 @@ exports[`every event has a sentence in every language de 1`] = `
     (bad)
     Mit: customer Ada Example · amount 300.00
     Einzelheiten: The account of Ada Example is closed."
+,
+  
+"action.refused: „Refund to the customer“ wurde abgelehnt, und es ist nichts passiert. Der Text nennt etwas, das jemand anderem gehört als dem, der ihn bekäme.
+    (bad)
+    Mit: customer Ada Example · amount 300.00
+    Einzelheiten: 3 things are odd about this, and here is all of it.
+    Außerdem aufgefallen: Der Text ist in einer anderen Sprache als der, die der Empfänger schreibt.
+    Außerdem aufgefallen: Mehrere Datensätze passen gleich gut, und nichts im Fall sagt, welcher gemeint ist.
+    Einzelheiten: names 1.path /text · names 1.value 5 Oak Road"
+,
+  
+"action.refused: „Refund to the customer“ wurde abgelehnt, und es ist nichts passiert. Die Werte stehen in mehreren Dokumenten, die in derselben Datei hintereinander liegen, etwa Rechnungen in einem Scan.
+    (bad)
+    Mit: customer Ada Example · amount 300.00
+    Einzelheiten: 2 things are odd about this, and here is all of it.
+    Außerdem aufgefallen: Es würde an Menschen verschiedener Firmen zugleich gehen, und alle würden die Adressen der anderen sehen."
 ,
   
 "action.refused: „Refund to the customer“ wurde abgelehnt, und es ist nichts passiert. Eine Prüfung des Inhalts lässt es nicht durch.

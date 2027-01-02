@@ -340,6 +340,8 @@ export interface ApprovalRequest {
   limits?: LimitUse[]
   /** The rule or the policy that asks for the approval. */
   askedBy: string
+  /** What else would have asked for it by itself, with the same names. Not there: nothing else, or it was asked before 2027-01-02. */
+  alsoBy?: string[]
   /** The agent that wants to do it. Not there: a step of the workflow does it by itself, or it takes something back. */
   agent?: string
   /**

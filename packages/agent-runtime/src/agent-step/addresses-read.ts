@@ -30,8 +30,8 @@ export const inActions: Look = (value) => [...addressesAt(value), ...asPhones(ph
 export const inTexts: Look = (value) => textsAt(value).flatMap(({ path, text }) => [...addressesInText(text).map((address) => ({ path, address })), ...asPhones(phonesInText(text).map((written) => ({ path, written })))])
 
 export class AddressesRead {
-  /** Of which addresses it has heard something, by the tool. */
-  private readonly heard = new Set<string>()
+  /** What it has heard something about, by the tool: all that stood there, and what it may have meant in the place of it. */
+  private readonly heard = new Map<string, Array<{ all: ReadonlySet<string>; people: number }>>()
 
   /** `phones`: null for an agent that has nothing to do with telephones. Nobody looks at its numbers then. */
   constructor(private readonly told: () => Told, private readonly phones: () => PhonesHere | null = () => null) {}
@@ -46,12 +46,22 @@ export class AddressesRead {
     return [...unreadAddresses(all, new ReadAddresses(instructions, texts)), ...(phones === null ? [] : oddPhones(all, instructions, texts, phones))]
   }
 
-  /** It has heard what is odd about exactly these addresses. */
+  /** It has heard what is odd about these addresses. */
   hears(where: string, value: Json | undefined, look = asValues): void {
-    this.heard.add(keyOf(where, look(value)))
+    const meant = this.unreadIn(value, look).flatMap(({ path, near }) => near.map((address) => ({ path, address })))
+    const there = look(value)
+    this.heard.set(where, [...(this.heard.get(where) ?? []), { all: new Set([...there, ...meant].map(placed)), people: peopleIn(there) }])
   }
+  /**
+   * Whether it has heard all that can be odd about these, also when it has put some of them right since. Where several people get it, another one of them means
+   * that other people read the addresses of each other, so that has to be looked at again. One by itself only has to be read.
+   */
   hasHeard(where: string, value: Json | undefined, look = asValues): boolean {
-    return this.heard.has(keyOf(where, look(value)))
+    const all = look(value).filter(({ isPhone }) => !isPhone || this.phones() !== null)
+    const people = peopleIn(all)
+    const unread = people === 1 ? new Set(this.unreadIn(value, look).map(placed)) : null
+    const isRead = (one: Looked): boolean => unread !== null && !one.isPhone && !unread.has(placed(one))
+    return (this.heard.get(where) ?? []).some((heard) => (people < 2 || people === heard.people) && all.every((one) => heard.all.has(placed(one)) || isRead(one)))
   }
 }
 
@@ -79,7 +89,9 @@ function oddPhones(all: readonly Looked[], instructions: string, texts: readonly
   })
 }
 
-const keyOf = (where: string, all: readonly Looked[]): string => JSON.stringify([where, ...all.map(({ path, address }) => `${path.replace(/\/\d+(?=\/|$)/gu, '')} ${address}`).sort()])
+const peopleIn = (all: readonly Looked[]): number => new Set(all.flatMap(({ address, isPhone }) => (isPhone ? [] : [address]))).size
+/** In a list nothing depends on who comes first. */
+const placed = ({ path, address }: Pick<Looked, 'path' | 'address'>): string => `${path.replace(/\/\d+(?=\/|$)/gu, '')} ${address}`
 
 /** What the agent hears in place of the answer of a helper. */
 export const unreadForHelper = (unread: readonly UnreadAddress[]): string =>

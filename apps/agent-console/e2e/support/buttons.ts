@@ -2012,6 +2012,21 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, button: () => bar.getByRole('button', { name: 'Do not wait' }), shows: () => expect(bar).toHaveCount(0), count: async () => ((await view()).state === 'given' ? 1 : 0) }
     },
   },
+  'one no that puts several things right': {
+    route: 'approvals.decide',
+    hears: /^You said no to “Book the refund: EUR 800\.00”\.|^Your answer arrived\./,
+    async open(bench, context) {
+      const { page, view, button } = await approval(bench, context, {
+        agent: 'desk', input: { to: 'ana@hill.test', day: '2027-04-03' }, unread: [{ path: '/to', address: 'ana@hill.test', near: ['anna@hill.test'] }],
+        twoWays: [{ kind: 'day', path: '/day', written: '03/04/2027', took: '2027-04-03', other: '2027-03-04', tells: 'nothing' }],
+      })
+      await button('No, and put it right').click()
+      await page.getByLabel('What “03/04/2027” means').selectOption({ index: 1 })
+      const written = (): Locator => page.getByLabel('What else is wrong (if anything)')
+      await written().fill('Write it in English.')
+      return { page, written, words: 'Write it in English.', button: () => button('Say no, and give it this'), shows: says(page, /^You said no to “Book the refund|^Your answer arrived\./), count: async () => (await view()).decisions.length }
+    },
+  },
   'a yes for a later time': {
     route: 'approvals.decide',
     hears: /^You said yes to “Write a post on X”\. It goes out on |^Your answer arrived\./,

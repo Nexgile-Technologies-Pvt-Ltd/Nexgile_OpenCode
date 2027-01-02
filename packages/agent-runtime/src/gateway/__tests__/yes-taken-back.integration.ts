@@ -119,6 +119,8 @@ describe('a yes that was given, and the action has not gone out', () => {
   test('at the same moment, many times: what is done was never done with a yes that was taken back', async () => {
     const seen = new Set<string>()
     for (let round = 0; round < 25; round++) {
+      // each on a day of its own: when most of them are done, the limit of one day is used up
+      w.people.clock.forward(24 * 3_600_000)
       scope = await w.newRun()
       const request = await asked()
       await decide(request.approvalId)

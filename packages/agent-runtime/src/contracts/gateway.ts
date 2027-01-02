@@ -129,10 +129,11 @@ export type ActionResult =
    * and whoever asks decides for how long to try. Without the two, a check failed in a way that nobody expects to pass.
    * `pause`: with `stopped`, a pause of this tool, its connection or the area that ends by itself. Whoever has the time waits for it and asks again with the same request.
    * `until`: with `not_at_this_hour`, when it may go out: it would make a telephone ring at night (docs/agents/night-rest.md). Ask again then with the same request.
+   * `hears`: what the agent hears with this refusal before a person is asked, when it is that: all that is odd about the action at once, each with what the record keeps of it.
    * `said`: `message` begins with these words, and they can quote somebody else: the system that said no, or the person. What stands behind them is
    * ours. Not there when all of it is ours.
    */
-  | { kind: 'refused'; code: string; message: string; changed?: string[]; isAway?: true; isSilent?: true; pause?: PauseWithEnd; until?: Time; said?: OthersWords }
+  | { kind: 'refused'; code: string; message: string; changed?: string[]; isAway?: true; isSilent?: true; pause?: PauseWithEnd; until?: Time; hears?: Array<Omit<ToldFirst, 'message'>>; said?: OthersWords }
   /** A person has to approve it first. The answer comes as the signal `approvalSignal(approvalId)`; then ask again with `approvalId`. */
   | { kind: 'waiting'; approvalId: string }
   /**
@@ -183,6 +184,23 @@ export interface ActionGateway {
    * - Cancel: it reads only, and is short. Nothing has to be taken back.
    */
   wrongForReader?(request: Pick<ActionRequest, 'scope' | 'tool' | 'input' | 'agentId' | 'observationIds'>): Promise<UnfinishedText[]>
+  /**
+   * What `act` would tell an agent about this action before a person is asked, for whoever has found something in it already and sends it back to the agent
+   * without asking here: that it takes one record of several with the same name, names something of another customer, goes to an address that nobody has read.
+   * Nothing is done and nothing is written down. Left out, nothing to tell, or nobody can look now: an empty list. The agent hears it when it asks for the action.
+   *
+   * - Repeat: asks the same again, and can find something else when more was read meanwhile.
+   * - Restart: nothing is kept, so it is asked again.
+   * - Cancel: it reads only, and is short. Nothing has to be taken back.
+   */
+  heardFirst?(request: ActionRequest): Promise<ToldFirst[]>
+}
+
+/** One thing that an agent hears about its action before a person is asked. `details` is for the record. */
+export interface ToldFirst {
+  code: string
+  message: string
+  details?: JsonObject
 }
 
 /** The codes with which the gateway refuses, by the step that refuses. A connector or a check may bring others. */

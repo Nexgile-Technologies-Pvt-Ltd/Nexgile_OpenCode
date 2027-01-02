@@ -11,15 +11,25 @@ import type { Approval } from '../words.ts'
 
 type Open = Approval['unfinished'][number]
 
-export function OpenTexts({ view }: { view: Pick<Approval, 'unfinished' | 'inputFields' | 'agent'> }) {
+/** It reaches somebody whom it does not belong to, so it stands before what is only written badly. */
+export const NotForThem = ({ view }: OpenTextsProps) => (
+  <>
+    <Together all={view.unfinished.filter(({ kind }) => kind === 'of_another')} says="inbox.far.ofAnother" view={view} />
+    <Together all={view.unfinished.filter(({ kind }) => kind === 'for_colleagues')} says="inbox.far.forColleagues" view={view} />
+  </>
+)
+/** "As my colleague promised you", where only the customer says so. */
+export const Confirms = ({ view }: OpenTextsProps) => <Together all={view.unfinished.filter(({ kind }) => kind === 'promised')} says="inbox.far.confirms" view={view} />
+/** So many notices are in all of them. */
+export const noticesIn = (all: readonly Open[]): number => new Set(all.map(({ kind }) => (HAS_ITS_OWN.includes(kind) ? kind : 'text'))).size
+
+interface OpenTextsProps { view: Pick<Approval, 'unfinished' | 'inputFields' | 'agent'> }
+export function OpenTexts({ view }: OpenTextsProps) {
   const { unfinished } = view
   const ofKind = (wanted: Open['kind']): Open[] => unfinished.filter(({ kind }) => kind === wanted)
   const rest = unfinished.filter(({ kind }) => !HAS_ITS_OWN.includes(kind))
   return (
     <>
-      <Together all={ofKind('promised')} says="inbox.far.confirms" view={view} />
-      <Together all={ofKind('of_another')} says="inbox.far.ofAnother" view={view} />
-      <Together all={ofKind('for_colleagues')} says="inbox.far.forColleagues" view={view} />
       <Together all={ofKind('language')} says="inbox.far.language" view={view} />
       <Together all={rest} says={titleOf(rest)} view={view} />
     </>

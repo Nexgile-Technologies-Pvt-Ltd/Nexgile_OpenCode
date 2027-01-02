@@ -1334,6 +1334,7 @@ message Approval {
   WantedDay wanted = 85;
   OtherDay other_day = 86;
   repeated Phone phones = 87;
+  repeated string also_by = 88;
 
   message InputFields {
     map<string, string> titles = 1;

@@ -260699,6 +260699,12 @@
                     "askedBy": {
                       "type": "string"
                     },
+                    "alsoBy": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
                     "agent": {
                       "type": [
                         "string",
@@ -263859,6 +263865,7 @@
                     "seenLeftOut",
                     "seenOnBench",
                     "askedBy",
+                    "alsoBy",
                     "agent",
                     "checks",
                     "asksFirst",
@@ -266511,6 +266518,12 @@
                         "askedBy": {
                           "type": "string"
                         },
+                        "alsoBy": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
                         "agent": {
                           "type": [
                             "string",
@@ -269671,6 +269684,7 @@
                         "seenLeftOut",
                         "seenOnBench",
                         "askedBy",
+                        "alsoBy",
                         "agent",
                         "checks",
                         "asksFirst",
@@ -271309,6 +271323,12 @@
                         "askedBy": {
                           "type": "string"
                         },
+                        "alsoBy": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
                         "agent": {
                           "type": [
                             "string",
@@ -274469,6 +274489,7 @@
                         "seenLeftOut",
                         "seenOnBench",
                         "askedBy",
+                        "alsoBy",
                         "agent",
                         "checks",
                         "asksFirst",
@@ -276106,6 +276127,12 @@
                         "askedBy": {
                           "type": "string"
                         },
+                        "alsoBy": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
                         "agent": {
                           "type": [
                             "string",
@@ -279266,6 +279293,7 @@
                         "seenLeftOut",
                         "seenOnBench",
                         "askedBy",
+                        "alsoBy",
                         "agent",
                         "checks",
                         "asksFirst",
@@ -280904,6 +280932,12 @@
                         "askedBy": {
                           "type": "string"
                         },
+                        "alsoBy": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
                         "agent": {
                           "type": [
                             "string",
@@ -284064,6 +284098,7 @@
                         "seenLeftOut",
                         "seenOnBench",
                         "askedBy",
+                        "alsoBy",
                         "agent",
                         "checks",
                         "asksFirst",

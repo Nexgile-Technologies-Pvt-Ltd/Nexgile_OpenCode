@@ -408,6 +408,30 @@ describe('what stands on a card', () => {
     expect(hidden).toContain('That day was read with the access of a person, so it is only for this person. A document that was read with the access of a person holds until 31 December 2026.')
   })
 
+  test('of a letter with nine things wrong the card has all of them, the gravest first, and can be answered there', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const record = (key: string, city: string, account: string) => ({ key, name: 'Anna Miller', values: [{ field: 'account', value: account }, { field: 'email', value: `${key.toLowerCase()}@hill.test` }, { field: 'city', value: city }], puts: { '/customer': key } })
+    const text = 'Guten Tag Anna Miller, Ihre Lampe ist unterwegs. 3 x 49.90 EUR, that is 139.70 EUR. Kind regards, [Your Name]'
+    const id = await askApproval(program, {
+      run: await openRun(program), role, agent: 'desk', askedBy: 'reading-check', alsoBy: ['one-of-several-check', 'promise-check', 'letter-check', 'language-check', 'address-check', 'papers-check', 'danger-check'],
+      input: { customer: 'K-1', to: 'ana@hill.test', amount: '200.00', bill: 'RE-2027-0811', total: '238.50', day: '2027-04-03', text },
+      danger: [{ id: Bun.randomUUIDv7(), what: ['hurt'] }], unread: [{ path: '/to', address: 'ana@hill.test', near: ['anna@hill.test'] }],
+      oneOf: [{ paths: ['/customer'], by: 'name', name: 'Anna Miller', tells: 'nothing', isTheirs: false, more: 0, from: { observationId: 'obs-none', list: 'customers' }, took: record('K-1', 'Hamburg', 'DE89 3704 0044 0532 0130 00'), others: [record('K-2', 'Berlin', 'DE02 1203 0000 0000 2020 51'), record('K-3', 'Munich', 'DE02 5001 0517 5407 3249 31')] }],
+      promised: { sentences: ['Your colleague promised me 200 euros back.'], more: 0, isTheirs: false, amounts: [{ value: '200.00', currency: 'EUR' }] },
+      papers: { file: Bun.randomUUIDv7(), documents: 2, isMixed: true, parts: [{ from: 1, to: 1, paths: ['/bill'] }, { from: 2, to: 2, paths: ['/total'] }] },
+      twoWays: [{ path: '/day', kind: 'day', written: '03/04/2027', took: '2027-04-03', other: '2027-03-04', tells: 'nothing' }],
+      unfinished: [{ path: '/text', kind: 'gap', written: '[Your Name]' }, { path: '/text', kind: 'of_another', written: 'DE02 1203 0000 0000 2020 51', read: 'Anna Miller (K-2)' }, { path: '/text', kind: 'language', written: 'Guten Tag Anna Miller', language: 'de', theirs: ['en'] }],
+    })
+    const order = ['somebody was hurt', 'ana@hill.test', '3 records fit', 'DE02 1203 0000 0000 2020 51', 'has promised', 'out of several', '03/04/2027', '[Your Name]', 'German']
+    const asked = open(await look(mia, id, { language: 'en' }))
+    const { notes } = asked.card
+    const places = order.map((words) => notes.findIndex((note) => note.includes(words) && !(words.startsWith('DE02') && note.includes('3 records'))))
+    expect(places).toEqual(order.map((_, at) => at))
+    expect(asked.answers.map(({ answer }) => answer)).toEqual(['yes', 'no'])
+    expect(open(await look(mia, id, { language: 'de' })).answers).toHaveLength(2)
+  })
+
   test('whoever is asked reads on the card what in the text nobody has finished', async () => {
     const role = newRole()
     const mia = await addPerson(program, 'Mia', { finance: [role] })
@@ -417,18 +441,18 @@ describe('what stands on a card', () => {
     })
     const notes = async (language: 'en' | 'de') => open(await look(mia, id, { language })).card.notes.filter((note) => /^text /u.test(note))
     expect(await notes('en')).toEqual([
+      'text names “5 Oak Road”, and that belongs to Ben Weber (K-2), who does not get it.', 'text names “K-3”, and that belongs to somebody who does not get it.',
+      'text says “As promised, you get 200 euros.” Only somebody who wants something says that this was promised.',
       'text is not finished: “[Name]” is a gap that nobody has filled in.', 'text speaks of an attachment, and nothing is attached: “the label is attached.”',
       'text says something to whoever works with the agent, and not to whoever gets it: “Sure! Here is the letter:”', 'text names “0800 123 4567”, and the agent has read that nowhere.',
       'text says “Mr Kim”, and the agent has read “gender: female”.', 'text says “Mr Lee”, and nothing that the agent has read says whether that is a man or a woman.',
-      'text names “5 Oak Road”, and that belongs to Ben Weber (K-2), who does not get it.', 'text names “K-3”, and that belongs to somebody who does not get it.',
-      'text says “As promised, you get 200 euros.” Only somebody who wants something says that this was promised.',
     ])
     expect(await notes('de')).toEqual([
+      'text nennt „5 Oak Road“, und das gehört zu Ben Weber (K-2) und geht an jemand anderen.', 'text nennt „K-3“, und das gehört jemandem, der es nicht bekommt.',
+      'text sagt: „As promised, you get 200 euros.“ Dass das zugesagt wurde, sagt nur jemand, der etwas haben will.',
       'text ist nicht fertig: „[Name]“ ist eine Lücke, die niemand gefüllt hat.', 'text spricht von einem Anhang, und es hängt nichts an: „the label is attached.“',
       'text sagt etwas zu denen, die mit dem Agenten arbeiten, und nicht zu denen, die den Text bekommen: „Sure! Here is the letter:“', 'text nennt „0800 123 4567“, und der Agent hat das nirgends gelesen.',
       'text sagt „Mr Kim“, und der Agent hat „gender: female“ gelesen.', 'text sagt „Mr Lee“, und nichts, was der Agent gelesen hat, sagt, ob das ein Mann oder eine Frau ist.',
-      'text nennt „5 Oak Road“, und das gehört zu Ben Weber (K-2) und geht an jemand anderen.', 'text nennt „K-3“, und das gehört jemandem, der es nicht bekommt.',
-      'text sagt: „As promised, you get 200 euros.“ Dass das zugesagt wurde, sagt nur jemand, der etwas haben will.',
     ])
   })
 

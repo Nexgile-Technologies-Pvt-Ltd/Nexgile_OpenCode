@@ -17,12 +17,14 @@ import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { asWrittenIn, cityOf, dayIn, fullDayIn, longDayIn } from '../../ui/time.ts'
+import { movedIn } from '../read-first.ts'
 import type { Approval } from '../words.ts'
 import { HoldsThen } from './HoldsThen.tsx'
 import { OneOfSeveral } from './OneOfSeveral.tsx'
-import { OpenTexts } from './OpenTexts.tsx'
+import { Confirms, noticesIn, NotForThem, OpenTexts } from './OpenTexts.tsx'
 import { MovedDays } from './MovedDays.tsx'
 import { ChangedBack } from './ChangedBack.tsx'
+import { Elsewhere } from './Elsewhere.tsx'
 import { WantedBy } from './WantedBy.tsx'
 import { OddPhone } from './OddPhone.tsx'
 import { InFile } from './InFile.tsx'
@@ -31,14 +33,17 @@ import { MixedPapers } from './MixedPapers.tsx'
 
 export interface FarAboveProps {
   area: string
-  view: Pick<Approval, 'danger' | 'farAbove' | 'amount' | 'inputFields' | 'mailSender' | 'notNow' | 'state' | 'readsAlike' | 'putsBack' | 'twoWays' | 'oneOf' | 'promised' | 'otherDay' | 'unfinished' | 'papers' | 'files' | 'moving' | 'goesAt' | 'agent' | 'cameAgain' | 'wanted' | 'until' | 'countsAt' | 'run' | 'unread'> & AnsweredAlreadyProps['view']
+  view: Pick<Approval, 'danger' | 'farAbove' | 'elsewhere' | 'amount' | 'inputFields' | 'mailSender' | 'notNow' | 'state' | 'readsAlike' | 'putsBack' | 'twoWays' | 'oneOf' | 'promised' | 'otherDay' | 'unfinished' | 'papers' | 'files' | 'moving' | 'goesAt' | 'agent' | 'cameAgain' | 'wanted' | 'until' | 'countsAt' | 'run' | 'unread'> & AnsweredAlreadyProps['view']
   times: Times
   /** They may say that a message does not wait for the morning. Left out: no way leads from here to the page of the run. */
   mayLetOut?: boolean
 }
 
+/** So many are seen at once. */
+const MOST_ALONE = 2
+
 export function FarAbove({ area, view, times, mayLetOut = false }: FarAboveProps) {
-  const { danger, farAbove, amount, inputFields, mailSender, notNow, readsAlike, putsBack, twoWays, oneOf, promised, otherDay, cameAgain, wanted, run, unread } = view
+  const { danger, farAbove, amount, inputFields, mailSender, notNow, readsAlike, putsBack, twoWays, oneOf, promised, otherDay, papers, cameAgain, wanted, run, unread } = view
   const { t, language } = useTexts()
   const list = (words: readonly string[]): string => new Intl.ListFormat(language).format(words)
   const currency = amount?.currency ?? ''
@@ -51,8 +56,10 @@ export function FarAbove({ area, view, times, mayLetOut = false }: FarAboveProps
       </Notice>
     )
   })
+  const count = danger.length + [cameAgain, readsAlike, notNow, mailSender, promised, otherDay, wanted, putsBack, view.elsewhere].filter((one) => one !== null).length + Number(view.answered.length > 0) + twoWays.length + oneOf.length + unread.length + farAbove.length + Number(papers?.isMixed === true) + Number(movedIn(view.moving).length > 0) + noticesIn(view.unfinished)
   return (
     <>
+      {count > MOST_ALONE && <p className="font-medium">{t('inbox.far.count', { count })}</p>}
       {danger.map((one, n) => <Danger key={one.id} area={area} danger={one} isAbove={letters.indexOf(one.file) < n} />)}
       {wanted !== null && <WantedBy wanted={wanted} until={view.goesAt ?? view.countsAt ?? view.until} goesOut={view.goesAt !== null} times={times} above={letters} />}
       {cameAgain !== null && <CameNotice area={area} came={cameAgain} isForYes mayOpen={run.mayOpen} times={times} />}
@@ -65,6 +72,21 @@ export function FarAbove({ area, view, times, mayLetOut = false }: FarAboveProps
           <p>{t(`inbox.far.mail.${mailSender}.more`)}</p>
         </Notice>
       )}
+      <Elsewhere view={view} times={times} />
+      {unread.map(({ path, address, near, phone }) => (phone !== null ? <OddPhone key={path.join('/')} path={path} address={address} near={near} phone={phone} field={visible(nameOf(wayOf(path), inputFields))} /> :
+        <Notice key={path.join('/')} title={t('inbox.far.unread', { field: visible(nameOf(wayOf(path), inputFields)) })}>
+          <p className="break-words">
+            {near.length === 0 ? t('inbox.far.unread.none', { address: visible(address) }) : t('inbox.far.unread.near', { address: visible(address), near: list(near.map(visible)) })}
+          </p>
+        </Notice>
+      ))}
+      {oneOf.map((one) => <OneOfSeveral key={one.paths.join(' ')} one={one} times={times} />)}
+      <NotForThem view={view} />
+      {promised !== null && <SaidToBePromised promised={promised} />}
+      <Confirms view={view} />
+      {otherDay !== null && <HoldsThen otherDay={otherDay} />}
+      <MixedPapers view={view} />
+      <MovedDays view={view} times={times} />
       {twoWays.map((one) => (
         <Notice key={`${one.kind} ${one.path.join('/')}`} title={t(one.kind === 'moment' ? 'inbox.far.clock' : 'inbox.far.two', { field: visible(nameOf(wayOf(one.path), inputFields)) })}>
           <p className="break-words">
@@ -73,19 +95,7 @@ export function FarAbove({ area, view, times, mayLetOut = false }: FarAboveProps
           </p>
         </Notice>
       ))}
-      {oneOf.map((one) => <OneOfSeveral key={one.paths.join(' ')} one={one} times={times} />)}
-      <MixedPapers view={view} />
-      {promised !== null && <SaidToBePromised promised={promised} />}
-      {otherDay !== null && <HoldsThen otherDay={otherDay} />}
       <OpenTexts view={view} />
-      <MovedDays view={view} times={times} />
-      {unread.map(({ path, address, near, phone }) => (phone !== null ? <OddPhone key={path.join('/')} path={path} address={address} near={near} phone={phone} field={visible(nameOf(wayOf(path), inputFields))} /> :
-        <Notice key={path.join('/')} title={t('inbox.far.unread', { field: visible(nameOf(wayOf(path), inputFields)) })}>
-          <p className="break-words">
-            {near.length === 0 ? t('inbox.far.unread.none', { address: visible(address) }) : t('inbox.far.unread.near', { address: visible(address), near: list(near.map(visible)) })}
-          </p>
-        </Notice>
-      ))}
       {far}
     </>
   )

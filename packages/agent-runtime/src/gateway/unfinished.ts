@@ -3,8 +3,9 @@
  * with nothing attached, "Tuesday, 8 January 2027", which is a Friday. An agent hears that before (`agent-step/unfinished-text.ts`). What gets here was sent again all the same, or a step of the
  * workflow asks for it, and no step writes its text anew. So a person decides.
  */
-import { MOST_UNFINISHED, textsOfInput, unfinishedIn } from '@nexgile/agent-spec/unfinished'
-import type { JsonObject, RunScope, UnfinishedText } from '../contracts/index.ts'
+import { textsAt } from '@nexgile/agent-spec/mail-addresses'
+import { asksPerson, MOST_UNFINISHED, textsOfInput, unfinishedIn } from '@nexgile/agent-spec/unfinished'
+import type { ApprovalRequest, JsonObject, RunScope, UnfinishedText } from '../contracts/index.ts'
 import { listEventsOfFamily, type Store } from '../store/index.ts'
 import type { PreparedAction } from './release.ts'
 
@@ -26,4 +27,17 @@ export class UnfinishedTexts {
   private async hasSentFile({ areaId, runId }: RunScope): Promise<boolean> {
     return (await this.store.inArea(areaId, (tx) => listEventsOfFamily(tx, runId, ['file.sent']), 'gateway.files-sent')).events.length > 0
   }
+}
+
+/**
+ * What an agent hears behind what a person wants instead. They have put a day or a customer right, and the text in it is still the one of the agent, with its gap:
+ * without this the agent would send exactly that, and they would be asked about the same gap once more. Empty: nothing of the kind.
+ */
+export function stillOpen({ input, unfinished = [] }: Pick<ApprovalRequest, 'input' | 'unfinished'>, wanted: JsonObject): string {
+  const [was, now] = [input, wanted].map((one) => new Map(textsAt(one).map(({ path, text }) => [path, text])))
+  const open = unfinished.filter((one) => asksPerson(one) && was!.has(one.path) && was!.get(one.path) === now!.get(one.path))
+  if (open.length === 0) return ''
+  const signs = [...new Set(open.flatMap(({ kind, written }) => (kind === 'language' ? [] : [`“${written}”`])))]
+  const other = open.some(({ kind }) => kind === 'language')
+  return ` The text in it is still yours, and they want it put right too: ${[...(signs.length > 0 ? [`what was odd about ${signs.join(', ')}`] : []), ...(other ? ['it is in another language than the one of whoever gets it'] : [])].join(', and ')}.`
 }

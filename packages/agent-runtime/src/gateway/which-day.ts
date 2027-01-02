@@ -8,6 +8,7 @@ import { textsOfInput } from '@nexgile/agent-spec/unfinished'
 import type { DocumentSpan, Json, JsonObject, OtherDay, Refusal, RunScope, SeenThrough, SourceDocument } from '../contracts/index.ts'
 import { openRow, readCaseKey, type RuntimeKeys } from '../record/index.ts'
 import { listEventsOfFamily, type Store } from '../store/index.ts'
+import { heardBefore } from './heard.ts'
 import type { DocumentRead } from './parts.ts'
 import type { PreparedAction } from './release.ts'
 import { amountsIn, numbersIn, type Said, type SaidAmounts } from './said-amounts.ts'
@@ -138,7 +139,7 @@ export class WhichDayCounts {
   private async documentsOf(scope: RunScope, observationIds: readonly string[]): Promise<Map<string, SourceDocument[]>> {
     const wanted = new Set(observationIds)
     const found = new Map<string, SourceDocument[]>()
-    for (const event of await this.events(scope, 'action.done')) {
+    for (const event of await this.events(scope)) {
       if (event.type === 'action.done' && 'documents' in event && wanted.has(event.receipt)) found.set(event.receipt, (event.documents as SourceDocument[]).map((one) => ({ ...one, parts: [] })))
     }
     return found
@@ -146,27 +147,20 @@ export class WhichDayCounts {
 
   /** Whether this run was told of each of these before. Who sends them once more means them so, and a person decides. */
   private async isHeard(scope: RunScope, requestKey: string, says: readonly string[]): Promise<boolean> {
-    const heard = new Set<string>()
-    let isTold = false
-    for (const event of await this.events(scope, 'action.refused', (runId, key) => runId === scope.runId && key === requestKey)) {
-      if (event.type !== 'action.refused' || event.problem.code !== ANOTHER_DAY) continue
-      isTold = true
-      const { details } = event.problem
+    const before = await heardBefore(this.parts, { scope, requestKey }, ANOTHER_DAY)
+    const heard = new Set(before.flatMap((details) => {
       const words = typeof details === 'object' && details !== null && !Array.isArray(details) ? details.says : null
-      if (Array.isArray(words)) for (const word of words) if (typeof word === 'string') heard.add(word)
-    }
-    return isTold && says.every((word) => heard.has(word))
+      return Array.isArray(words) ? words : []
+    }))
+    return before.length > 0 && says.every((word) => heard.has(word))
   }
 
-  /** `isOwn`: the same request comes again after a restart, and hears the same again. */
-  private async events({ areaId, runId, caseId }: RunScope, type: 'action.done' | 'action.refused', isOwn: (runId: string, requestKey: string) => boolean = () => false) {
+  /** What was done in the work of this run. */
+  private async events({ areaId, runId, caseId }: RunScope) {
     const { store, keys } = this.parts
-    const { key, events } = await store.inArea(areaId, async (tx) => ({ key: await readCaseKey(keys, tx, { areaId, caseId }), events: (await listEventsOfFamily(tx, runId, [type])).events }), 'gateway.which-day')
+    const { key, events } = await store.inArea(areaId, async (tx) => ({ key: await readCaseKey(keys, tx, { areaId, caseId }), events: (await listEventsOfFamily(tx, runId, ['action.done'])).events }), 'gateway.which-day')
     const all = []
-    for (const row of events) {
-      const { event } = await openRow(store, { areaId, caseId: row.caseId, runId: row.runId }, row, key)
-      if (!('requestKey' in event && isOwn(row.runId, event.requestKey as string))) all.push(event)
-    }
+    for (const row of events) all.push((await openRow(store, { areaId, caseId: row.caseId, runId: row.runId }, row, key)).event)
     return all
   }
 }

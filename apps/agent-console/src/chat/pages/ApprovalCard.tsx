@@ -17,7 +17,6 @@ import type { ComesOfItProps } from '../../inbox/pages/ComesOfIt.tsx'
 import type { FarAboveProps } from '../../inbox/pages/FarAbove.tsx'
 import type { PhonesReachedProps } from '../../inbox/pages/PhonesReached.tsx'
 import { AddedUp } from '../../inbox/pages/AddedUp.tsx'
-import { Elsewhere } from '../../inbox/pages/Elsewhere.tsx'
 import { WhoNot } from '../../inbox/pages/WhoNot.tsx'
 import { GoesOut } from '../../inbox/pages/GoesOut.tsx'
 import { HowReal } from '../../inbox/pages/HowReal.tsx'
@@ -101,7 +100,6 @@ function Known({ place, asked, tool, deed, times }: CardProps<'approval'> & { de
       {view.takesBack && <p className="text-label">{t('inbox.what.takesBack')}</p>}
       {view.takenBack && <Notice title={t('inbox.takenBack', { who: view.takenBack.person ?? t('inbox.somebody'), at: times.moment(view.takenBack.at) })}>{t('inbox.takenBack.yes')}</Notice>}
       <AddedUp view={view} times={times} />
-      <Elsewhere view={view} times={times} />
       <WhoNot view={view} />
       {view.state === 'open' && (view.goesAt !== null || view.countsAt !== null) ? (
         <Later place={place} asked={asked} view={view} times={times} />

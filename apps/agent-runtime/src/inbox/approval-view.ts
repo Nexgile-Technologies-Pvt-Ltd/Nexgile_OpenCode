@@ -119,6 +119,8 @@ export const ApprovalView = z.object({
   seenOnBench: z.int(),
   /** The rule or the action of the package that asks for people, and its condition. */
   askedBy: z.string(),
+  /** What else would have asked for a person by itself, with the same names: a letter is often wrong in more than one way. */
+  alsoBy: z.array(z.string()),
   /** The agent that wants it, and gets what a person writes with a no. Null: a step of the workflow, or a run from before 2027. */
   agent: z.string().nullable(),
   /** The servers of the company that want a person to look, or that did not answer. `reason`: in the words of the server, null when it gave none or when the values are not `shown`. */
@@ -388,7 +390,7 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
     limits: limits.map(limitView), input: request ? (inOrder(action?.input, request.input) as JsonObject) : {}, inputFields: fieldsOfRequest(action?.input, request ?? {}), shows: request?.shows ? shownBefore(request.shows) : null, seen: readSeen, seenLeftOut: leftOut, seenOnBench: onBench,
     sentences: request ? await sentencesOfApproval(runtime, { area, runId: row.runId, person }, row.id, request.input) : [],
     files: request ? await asOpenTo(runtime, area, { person: person.id, isAuditor: person.active && person.roles.includes('auditor') }, filesShown(found.files, request.input), request.input, isTheirs) : [],
-    askedBy: row.rule, agent: request?.agent ?? null, checks: (request?.checks ?? []).map(({ check, reason, isAway, judged }) => ({
+    askedBy: row.rule, alsoBy: request?.alsoBy ?? [], agent: request?.agent ?? null, checks: (request?.checks ?? []).map(({ check, reason, isAway, judged }) => ({
       name: check, reason: shows ? reason : null, isAway: isAway === true,
       judged: judged ? { question: judged.question, severity: judged.severity, sets: judged.sets, sentence: shows ? judged.sentence : null, words: shows ? judged.words : null } : null,
     })), asksFirst: request?.asksFirst ?? [], hasOpenDocuments: request?.hasOpenDocuments ?? false, isMarked: request?.isMarked ?? false, isCalculated: request?.isCalculated ?? false,

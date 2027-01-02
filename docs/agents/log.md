@@ -234,6 +234,7 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `action_not_looked_after`, `actions_not_looked_after` | warn | Nobody could look what became of an action without an answer | Nothing. When it goes on: [runbook](../runbooks/agent-action-unknown.md) |
 | `an_action_ended_otherwise` | warn | The system says something else about so many actions than the record had | Look at them on the page **Actions** |
 | `gateway_check_failed` | warn | A check before an action got no answer, so the action waits | [Runbook](../runbooks/agent-gateway-refuses-all.md) |
+| `not_looked_before` | warn | An agent's action could not be looked at before its step ends, so the agent hears of one reason at a time. The action itself is looked at as always | Nothing. When it comes often, look at the database: `problem` ([several-reasons.md](several-reasons.md)) |
 | `approval_condition_failed` | warn | The condition that says whether an approval is needed cannot be worked out. So an approval is needed | Correct `when` in the package |
 | `approval_words_failed` | warn | The words of an approval cannot be filled in. The people of the area are asked in the usual words | Correct `asks` in the package: `at` says where |
 | `approvers_not_told` | warn | People said yes, the action was not done, and they could not be told | Tell them, or show them the page of the approval |

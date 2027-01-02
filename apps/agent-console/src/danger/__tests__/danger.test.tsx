@@ -15,7 +15,7 @@ import { askedOf, pathToDanger, pathToDangers, saysIn } from '../danger.ts'
 import { whyUnread } from '../pages/Sentences.tsx'
 
 const AT = '2027-01-05T10:00:00.000Z'
-const view = { danger: [], farAbove: [], cameAgain: null, wanted: null, putsBack: null, amount: null, inputFields: { titles: {}, forms: {} }, mailSender: null, notNow: null, readsAlike: null, twoWays: [], unfinished: [], unread: [], oneOf: [], promised: null, otherDay: null, answered: [], isAnswer: false, state: 'open', agent: 'clerk', run: { mayOpen: true } } as unknown as Approval
+const view = { danger: [], farAbove: [], elsewhere: null, cameAgain: null, wanted: null, putsBack: null, amount: null, inputFields: { titles: {}, forms: {} }, mailSender: null, notNow: null, readsAlike: null, twoWays: [], unfinished: [], unread: [], oneOf: [], promised: null, otherDay: null, answered: [], isAnswer: false, state: 'open', agent: 'clerk', run: { mayOpen: true } } as unknown as Approval
 const behind = (more: Partial<Approval['danger'][number]> = {}): Approval => ({ ...view, danger: [{ id: 'd-1', says: ['hurt'], came: '2027-01-04', sentences: ["The lamp has burnt my daughter's hand."], file: null, state: 'open', mayOpen: true, ...more }] })
 
 function read(language: Language, of: Approval): string {
