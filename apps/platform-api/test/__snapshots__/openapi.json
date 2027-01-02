@@ -68097,37 +68097,30 @@
                         "maxLength": 1020
                       },
                       "description": {
-                        "anyOf": [
-                          {
-                            "type": "string",
-                            "maxLength": 8000
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "maxLength": 8000
                       },
                       "language": {
-                        "anyOf": [
-                          {
-                            "type": "string",
-                            "enum": [
-                              "en",
-                              "de",
-                              "fr",
-                              "es",
-                              "it",
-                              "nl",
-                              "pt",
-                              "ja",
-                              "zh",
-                              "ko",
-                              "th"
-                            ]
-                          },
-                          {
-                            "type": "null"
-                          }
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "enum": [
+                          "en",
+                          "de",
+                          "fr",
+                          "es",
+                          "it",
+                          "nl",
+                          "pt",
+                          "ja",
+                          "zh",
+                          "ko",
+                          "th",
+                          null
                         ]
                       }
                     },
