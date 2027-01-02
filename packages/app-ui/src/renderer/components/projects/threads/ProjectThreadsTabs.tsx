@@ -99,7 +99,7 @@ export const THREAD_STATE_COLORS: Record<ThreadState, BadgeColor> = {
   resolved: 'muted',
 }
 
-/** A project's chat and threads, kept current from `threads:changed`. */
+/** A project's chat and threads, kept current from `threads:changed`, and read again when a folder is trusted or no longer is, here or by somebody else. */
 export function useProjectThreads(workspaceId: string, projectSlug: string, projectId: string) {
   const [state, setState] = useState<ProjectThreadsState | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -124,7 +124,8 @@ export function useProjectThreads(workspaceId: string, projectSlug: string, proj
     })
     // A read the dropped connection cut off, or changes made while it was down (the web app, WEB-05): read again
     const offReconnected = window.electronAPI.onReconnected(() => { void load() })
-    return () => { off(); offReconnected() }
+    const offTrust = window.electronAPI.onTrustChanged?.(() => { void load() })
+    return () => { off(); offReconnected(); offTrust?.() }
   }, [load, workspaceId, projectId])
 
   return { state, error, reload: load }
