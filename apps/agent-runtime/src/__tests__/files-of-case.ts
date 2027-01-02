@@ -2,7 +2,7 @@
 import type { JsonObject, RunEvent } from '@nexgile/agent-runtime/contracts'
 import { createDocumentReader } from '@nexgile/agent-runtime/documents'
 import { containerOf, createPageReader, formOfFile, type KeptPiece, type PageAnswer, type PageReader, type PiecesAnswer } from '@nexgile/agent-runtime/recognition'
-import { giveFilesToRun } from '@nexgile/agent-runtime/store'
+import { addAttempt, endAttempt, giveFilesToRun, markAttemptSent } from '@nexgile/agent-runtime/store'
 import { pdfFile } from '@nexgile/agent-runtime/testing'
 import { allOf } from '@nexgile/agent-runtime/own-process'
 import { zipFile } from '@nexgile/file-readers/testing/archive-file'
@@ -29,6 +29,8 @@ export interface FileOfCase {
   isDrawn?: true
   /** A PDF file with these lines on its pages. */
   lines?: string[][]
+  /** Each of these pages is a document of its own, and an action of the run took its values out of it. */
+  booked?: number[]
   /** What was read on each page, as `pageWith` has it. `real`: the program of the Runtime reads them, which takes a few seconds. Without it, nobody has read it. */
   pages?: string[][] | { real: number[] }
   /** What a reader found on these pages beside their words (BLD-4), or why it has found nothing. */
@@ -85,6 +87,16 @@ const reader: PageReader = {
   },
 }
 
+/** As the gateway keeps it in the ledger when an action took its values out of one document of a scan. */
+async function bookedFrom({ runtime }: Program, { area, ...run }: { area: string; runId: string; caseId: string }, papers: { file: string; all: Array<{ from: number; to: number }>; used: Array<{ from: number; to: number }> }): Promise<void> {
+  const [id, at] = [crypto.randomUUID(), runtime.clock.now()]
+  await runtime.store.inArea(area, async (tx) => {
+    await addAttempt(tx, { ...run, id, releaseDigest: 'd', requestKey: id, action: 'book-invoice', key: id, keyFields: [], input: { inline: {} }, inputDigest: 'd', keyIsSent: true, note: { papers } as JsonObject, at })
+    await markAttemptSent(tx, id, { at, answerBy: at, lateMs: 0 })
+    await endAttempt(tx, { id, runId: run.runId }, { state: 'done', settledBy: 'answer', at, output: { inline: {} }, lookAt: null })
+  }, 'test')
+}
+
 /** The run goes on until a test ends it. Its files stand in the order in which they are given here, and after them those that it has written. */
 export async function filesOfCase(program: Program, { area, caseKey, files, gives, writes = [], went = [] }: FilesOfCaseOptions): Promise<{ run: string; files: string[] }> {
   const startedBy = { kind: 'person' as const, id: 'person-1' }
@@ -93,13 +105,14 @@ export async function filesOfCase(program: Program, { area, caseKey, files, give
   const { caseId } = await scopeOf(program, run, area)
   const ids: string[] = []
   const names = new Map<string, string>()
-  for (const [index, { name, base64, zip, attached, isDrawn, lines, pages, everything = {}, read }] of files.entries()) {
+  for (const [index, { name, base64, zip, attached, isDrawn, lines, booked = [], pages, everything = {}, read }] of files.entries()) {
     const bytes = isDrawn ? await deliveryNote() : lines ? pdfFile(lines.map((page) => ({ lines: page }))) : attached ? filledPdf([{ words: [[72, 760, 'Tender for a bridge']] }], attached.map(({ base64, ...file }) => ({ ...file, content: Buffer.from(base64, 'base64') }))) : zip ? zipFile(zip.map(({ base64, ...file }) => ({ ...file, bytes: Buffer.from(base64, 'base64') }))) : base64 === undefined ? await photo() : Buffer.from(base64, 'base64')
     const file = await handIn(program, name, bytes, { id: startedBy.id, headers: {} }, true, area)
     await program.runtime.store.inArea(area, (tx) => giveFilesToRun(tx, [{ id: file.id, field: `papers.${index + 1}` }], { runId: run, caseId }), 'test')
     ids.push(file.id)
     names.set(file.id, name)
     if (read) await program.runtime.record.append({ scope: await scopeOf(program, run, area), eventKey: `file.read:${file.id}`, actor: { kind: 'system' }, event: { type: 'file.read', v: 2, file: file.id, ...read, recognised: null } })
+    for (const page of booked) await bookedFrom(program, { runId: run, caseId, area }, { file: file.id, all: lines!.map((_, at) => ({ from: at + 1, to: at + 1 })), used: [{ from: page, to: page }] })
     if (pages === undefined) continue
     const [form, container] = [formOfFile(file), containerOf(file)]
     if (form === null && container === null) throw new Error(`Nobody can read pages of ${name}.`)

@@ -13280,6 +13280,10 @@ export interface ApiRoutes {
         unread: number
       } | null
       hasPictures: boolean
+      papersLeft: Array<{
+        from: number
+        to: number
+      }> | null
     }
   }
   /** Takes the next bytes of a file, which begin where the last ones ended (`received`), such as after a line that broke. */
@@ -13362,6 +13366,10 @@ export interface ApiRoutes {
         unread: number
       } | null
       hasPictures: boolean
+      papersLeft: Array<{
+        from: number
+        to: number
+      }> | null
     }
   }
   /** Deletes a file that the caller has handed in for a change and that no change names yet. One that nobody deletes goes by itself after a day. */
@@ -25258,6 +25266,10 @@ export interface ApiRoutes {
         unread: number
       } | null
       hasPictures: boolean
+      papersLeft: Array<{
+        from: number
+        to: number
+      }> | null
     }
   }
   /** How many files the area has, how much room they take and may take, how large one may be and what it takes to read one, and for how long they stay after the end of their case. With a filter also how many files fit, for whoever sees the list. */
@@ -25986,6 +25998,10 @@ export interface ApiRoutes {
         unread: number
       } | null
       hasPictures: boolean
+      papersLeft: Array<{
+        from: number
+        to: number
+      }> | null
     }
   }
   /** Takes the next bytes of a file, which begin where the last ones ended (`received`). After a break, files.get says how much has arrived. The answer to the last ones says what a look into the file has found. */
@@ -26067,6 +26083,10 @@ export interface ApiRoutes {
         unread: number
       } | null
       hasPictures: boolean
+      papersLeft: Array<{
+        from: number
+        to: number
+      }> | null
     }
   }
   /** Deletes a file that the caller has handed in and that no run has begun with. */
@@ -26156,6 +26176,10 @@ export interface ApiRoutes {
         unread: number
       } | null
       hasPictures: boolean
+      papersLeft: Array<{
+        from: number
+        to: number
+      }> | null
       base: {
         id: string
         title: string
@@ -26247,6 +26271,10 @@ export interface ApiRoutes {
         unread: number
       } | null
       hasPictures: boolean
+      papersLeft: Array<{
+        from: number
+        to: number
+      }> | null
     }
   }
   /** The file itself, to be saved. It is as it was given, and its name says nothing about what is in it. `lookedBy` of files.get says whether somebody has looked for viruses. */
@@ -26337,6 +26365,10 @@ export interface ApiRoutes {
           unread: number
         } | null
         hasPictures: boolean
+        papersLeft: Array<{
+          from: number
+          to: number
+        }> | null
       }>
       hidden: number
     }
@@ -32823,6 +32855,10 @@ export interface ApiRoutes {
           unread: number
         } | null
         hasPictures: boolean
+        papersLeft: Array<{
+          from: number
+          to: number
+        }> | null
       }>
       seenLeftOut: number
       seenOnBench: number
@@ -33689,6 +33725,10 @@ export interface ApiRoutes {
             unread: number
           } | null
           hasPictures: boolean
+          papersLeft: Array<{
+            from: number
+            to: number
+          }> | null
         }>
         seenLeftOut: number
         seenOnBench: number
@@ -34420,6 +34460,10 @@ export interface ApiRoutes {
             unread: number
           } | null
           hasPictures: boolean
+          papersLeft: Array<{
+            from: number
+            to: number
+          }> | null
         }>
         seenLeftOut: number
         seenOnBench: number
@@ -35153,6 +35197,10 @@ export interface ApiRoutes {
             unread: number
           } | null
           hasPictures: boolean
+          papersLeft: Array<{
+            from: number
+            to: number
+          }> | null
         }>
         seenLeftOut: number
         seenOnBench: number
@@ -35884,6 +35932,10 @@ export interface ApiRoutes {
             unread: number
           } | null
           hasPictures: boolean
+          papersLeft: Array<{
+            from: number
+            to: number
+          }> | null
         }>
         seenLeftOut: number
         seenOnBench: number
@@ -36480,6 +36532,10 @@ export interface ApiRoutes {
             unread: number
           } | null
           hasPictures: boolean
+          papersLeft: Array<{
+            from: number
+            to: number
+          }> | null
         }>
         until: string
         run: string

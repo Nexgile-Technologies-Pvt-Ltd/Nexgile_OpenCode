@@ -53,7 +53,7 @@ import { FILE, fileTool, lockedText, type LockHeard, NOTHING_HEARD, openFile } f
 import { besideOf, type Fitting, fitText, textOfInput } from './fitting-step.ts'
 import { makePicture, NO_OTHER_WORDS, notDrawn, pictureTool } from './picture-step.ts'
 import { askRule, type StepRule } from './own-tools.ts'
-import { answerOfSeveral } from './papers.ts'
+import { answerOfSeveral, hasList, leftAfterAction, leftInAnswer } from './papers.ts'
 import { saidOfNothing } from './nothing-found.ts'
 import { ABOUT_PROMISES, aboutPromises, buildFirstMessage, buildInstructions, chatMessage, dayIn, nowIs, onlyThisPart, type PromptParts, type ServerPrompt, type SourceText, timeOfWork, withPeople, type WrittenName } from './prompt.ts'
 import { memoryTools, recall, remember, type StepMemory } from './memory-step.ts'
@@ -1809,7 +1809,8 @@ class AgentStep {
     else if (isAction && outcome && this.countAct(toolName, outcome.acts ?? asked) > 1) before = DONE_BEFORE
     const others = outcome?.isNothing && asked !== null ? saidOfNothing(asked as JsonObject, this.otherWays) : null
     const aside = outcome?.aside ?? (others === null ? '' : `\n${others}`)
-    const text = outcome && !outcome.isError ? `${said}${aside}${this.intoFolder(toolName, outcome)}${this.signsFor(toolName, outcome, this.asked.get(toolCallId))}${before}` : `${said}${aside}${before}`
+    const papers = outcome?.papers ? leftAfterAction(outcome.papers) : null
+    const text = outcome && !outcome.isError ? `${said}${aside}${papers === null ? '' : `\n${papers}`}${this.intoFolder(toolName, outcome)}${this.signsFor(toolName, outcome, this.asked.get(toolCallId))}${before}` : `${said}${aside}${before}`
     this.messages.push({ role: 'tool', callId: toolCallId, name: toolName, text: `${text}${this.isLater()}`, isError: event.message.isError })
     if (outcome?.notForCase !== undefined) this.decision?.notForCase(outcome.notForCase)
     if (outcome && !outcome.isError) this.tellDecision(toolName, outcome)
@@ -1953,7 +1954,7 @@ class AgentStep {
     this.askAgain(message, cut ? 'answer_cut' : 'answer_invalid', message)
   }
 
-  /** What it hears when the values of its answer are out of several papers of one scan. Null: they are out of one, or nothing of them stands in a scan. */
+  /** What it hears when the values of its answer are out of several papers of one scan, or when a list of it lacks some of these papers. Null: nothing is wrong, or nothing of it stands in a scan. */
   private async outOfPapers(value: Json): Promise<string | null> {
     const { ctx, content, papers } = this.services
     const { key, scope, agent } = this.request
@@ -1962,7 +1963,9 @@ class AgentStep {
     return ctx.step(`${key}/papers-${++this.lookedInPapers}`, async (): Promise<string | null> => {
       const { value: known } = await content.reveal({ areaId: scope.areaId, caseId: scope.caseId, value, kinds: KINDS_FOR_WORK })
       const found = await papers.look(scope, [...this.piles], output, known, this.receipts)
-      return found?.isMixed ? answerOfSeveral(found) : null
+      if (!found || found.isMixed) return found && answerOfSeveral(found)
+      const left = hasList(output) ? await papers.left(scope, found) : null
+      return left && left.left.length > 0 ? leftInAnswer(left) : null
     }, TOOL_OPTIONS)
   }
   private lookedInPapers = 0

@@ -3,7 +3,7 @@
  * there. Without that, an agent takes the amount of one and the account of the next, and both stand in "the file".
  */
 import { documentsIn, type DocumentInFile, pagesOfDocument, type Part } from '@nexgile/agent-spec/documents'
-import { NOTHING_ABOUT } from '../documents/index.ts'
+import { type NoteCode, NOTHING_ABOUT } from '../documents/index.ts'
 import type { FileOfCase } from './input-files.ts'
 
 export interface DocumentOfFile extends DocumentInFile {
@@ -11,6 +11,8 @@ export interface DocumentOfFile extends DocumentInFile {
   inside: string | null
 }
 
+/** What a list says of the file. No step fails because of it. */
+const PAGES_MISSING: NoteCode = 'pages_missing'
 /** So many are named. The marks in the text stand at each of them. */
 const MOST_NAMED = 40
 
@@ -28,7 +30,7 @@ export function withDocuments<File extends FileOfCase>(file: File): File {
     notes: [...notesOf(documents), ...file.notes],
     about: {
       holds: { ...holds, ...(several.length > 0 && { documents: several.length }) },
-      noticed: missing === 0 ? noticed : [...noticed, { code: 'pages_missing', count: missing }],
+      noticed: missing === 0 ? noticed : [...noticed, { code: PAGES_MISSING, count: missing }],
     },
   }
 }

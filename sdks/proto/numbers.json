@@ -435,7 +435,8 @@
       "base": [21,".File.Base"],
       "is_shut": [22,"bool"],
       "linked": [23,".File.Linked"],
-      "lock": [24,".File.Lock"]
+      "lock": [24,".File.Lock"],
+      "papers_left": [25,".File.PapersLeftList"]
     },
     "FileMaker": {
       "agent": [1,"string"],
@@ -960,7 +961,8 @@
       "values": [11,"string"],
       "read": [12,".File.Read"],
       "recognised": [13,".File.Recognised"],
-      "has_pictures": [14,"bool"]
+      "has_pictures": [14,"bool"],
+      "papers_left": [15,".Approval.File.PapersLeftList"]
     },
     "Approval.File.HoldsList": {
       "items": [1,"list .File.Written.Hold"]
@@ -1769,6 +1771,16 @@
       "is_over": [3,"bool"],
       "in_talk": [4,"bool"],
       "is_last": [5,"bool"]
+    },
+    "File.PapersLeft": {
+      "from_where": [1,"int64"],
+      "to": [2,"int64"]
+    },
+    "File.PapersLeftList": {
+      "items": [1,"list .File.PapersLeft"]
+    },
+    "Approval.File.PapersLeftList": {
+      "items": [1,"list .File.PapersLeft"]
     }
   },
   "calls": {

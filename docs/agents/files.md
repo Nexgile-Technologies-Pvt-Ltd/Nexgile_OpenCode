@@ -528,6 +528,10 @@ Then the agent reads at the top of the file how many documents lie in it and on 
 
 When all of it stands in one document and a person is asked anyway, the page says above the file on which page that is, so nobody looks for it.
 
+**When it forgets one of them**, nobody would notice: four invoices are booked, and the fifth lies in the scan. So the ledger keeps with each action out of which document its values are, and the agent hears behind the answer of each action what is left: "Nothing was done yet with 2 of them: page 3; pages 4 to 5". It goes on with those that belong to its task, and says in its answer which ones it leaves, and why. An agent that gives a list instead, with a row for each invoice, hears once which documents no row is from. Nobody stops it there, because a delivery note behind an invoice is left by right.
+
+Whoever checks the case reads the same in the tab **Files** of the run: "5 documents, one behind the other · nothing was done yet with 2 of them", and in the opened file the pages of those two, each with a button that leads there. An action that was taken back, and one that did not happen after all, count as not done. What an earlier run of the case has done counts. While no action has used any of them, nothing is said, and also for a file of more than 300 documents and for an archive with several piles in it.
+
 Nothing is asked about:
 
 - a list, such as the payments of a week, of which each row is out of another document. What stands above the rows has to be in the same one as each of them;

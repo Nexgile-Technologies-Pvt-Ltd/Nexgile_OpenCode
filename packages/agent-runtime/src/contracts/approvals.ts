@@ -127,7 +127,21 @@ export interface OutOfPapers {
   /** No single one of them has all values: the amount is out of one, and the account out of another. */
   isMixed: boolean
   /** The papers in which they stand, by their pages: what a paper calls itself can be something that the rules of the area hide. `paths`: `/amount`, `/lines/1/account`. */
-  parts: Array<{ from: number; to: number; paths: string[] }>
+  parts: Array<PagesOfPaper & { paths: string[] }>
+}
+
+/** On which pages of a file one paper stands. */
+export type PagesOfPaper = { from: number; to: number }
+
+/** The scan of a pile out of which something was done, and the papers in it with which nothing was done yet in this case. */
+export interface PapersLeft {
+  /** The number of the file. */
+  file: string
+  /** So many papers lie in it. */
+  documents: number
+  /** Out of these the values of this action were. */
+  used: PagesOfPaper[]
+  left: PagesOfPaper[]
 }
 
 /** What a letter may say of a danger. `could`: nothing has happened yet. `dangersIn` of `@nexgile/agent-spec/danger` finds it. */

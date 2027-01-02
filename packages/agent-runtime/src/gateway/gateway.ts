@@ -50,6 +50,7 @@ import {
   type UnfinishedText,
   type UnreadAddress,
 } from '../contracts/index.ts'
+import type { FoundPapers } from '../agent-step/index.ts'
 import { NoRoom, onlyReads } from '../engine/large.ts'
 import { ANSWER } from '../connectors/a2a/index.ts'
 import { CallFailure, NO_PERSON_ACCESS, SETTINGS_AWAY, SIGN_IN_NEEDED, VERSION_CHANGED } from '../connectors/failure.ts'
@@ -96,7 +97,7 @@ import type { CountedMessages } from '../messages-to-one/index.ts'
 import { recipientsIn } from '../said-no/index.ts'
 import { DAYS_MOVED, detailsOfMoved, goesOutNow, movingIn, tellMoved } from './days-that-move.ts'
 import type { Accounts, AskedAbout, DocumentRead, DocumentReads, GatewayParts, PersonFacts, Repairs, RunFacts } from './parts.ts'
-import { outOfSeveral } from './papers.ts'
+import { outOfSeveral, standsIn } from './papers.ts'
 import { asRunPerson, lacksOf, personNow, shownPerson, toldOf, withPersonIn } from './of-person.ts'
 import { type CheckWay, doorsOfCheck } from './of-check.ts'
 import { type DocumentsWay, type NoWay, type OpenWay, wayToRecords } from './of-documents.ts'
@@ -208,6 +209,8 @@ interface Passage extends Asked {
   about?: About
   /** What stands there now in place of what the last one has left. It is for the ledger alone. */
   standsNow?: string
+  /** Of an action: out of which papers of a scan its values are. */
+  papers?: FoundPapers | null
   /** A person looks at what an approval rests on, and waits for the answer. */
   isLook?: true
 }
@@ -783,6 +786,7 @@ export class Gateway implements ActionGateway {
     if (promised?.asks && request.agentId !== null && request.approvalId === undefined && !promised.isHeard) throw new Refused(ONLY_PROMISED, tellPromised(promised), promisedDetails(promised))
     // words of its texts that are right only for some days, such as "tomorrow"
     const moving = p.undoes === null ? await this.moving(p, tool, input, who.timeZone) : null
+    p.papers = papers
     // whoever takes something back decides about that themselves
     const asksFirst = p.undoes === null ? await this.whoGets(p, input, await this.systems.asksFirst(this.asking(p), tool, input.value)) : []
     const unread = p.undoes === null ? (request.unread ?? []) : []
@@ -870,7 +874,7 @@ export class Gateway implements ActionGateway {
       // whoever says yes sees what would come of it, and whoever takes something back has seen what it did
       const shows = isHeld && p.undoes === null ? await this.shows(p, tool, input.value) : null
       if (shows && 'kind' in shows) return shows
-      const approval = isHeld ? await this.approval(p, tool, input, claim, { isLarge, inParts, elsewhere, asksFirst, hasOpenDocuments, isCalculated, chosen, unfinished, unread, danger, several, papers, promised, moving, takenBack, alike, back: back ?? null, answered, shows: shows?.shown ?? null, timeZone: who.timeZone }) : null // 8
+      const approval = isHeld ? await this.approval(p, tool, input, claim, { isLarge, inParts, elsewhere, asksFirst, hasOpenDocuments, isCalculated, chosen, unfinished, unread, danger, several, papers: papers && standsIn(papers), promised, moving, takenBack, alike, back: back ?? null, answered, shows: shows?.shown ?? null, timeZone: who.timeZone }) : null // 8
       if (approval?.isWaiting) return { kind: 'waiting', approvalId: approval.approvalId }
       await this.hour(p, tool, input, approval?.approvalId ?? null)
       if (shows) p.agreed = shows.output
@@ -2067,7 +2071,7 @@ export class Gateway implements ActionGateway {
   /** What is kept beside a claim. */
   private beside(p: Passage, tool: PreparedAction, input: CheckedInput, timeZone: string, more: Pick<AttemptNote, 'agreedIn' | 'allowedBy' | 'version' | 'versionOf' | 'foundAfter'>, makesUpFor: string | null = null) {
     const accounts = Object.fromEntries(connectionsOf(tool).map((name) => [name, p.accounts.get(name)!]))
-    const note: AttemptNote = { by: p.by, ...(p.request.askedBy && { askedBy: [...p.request.askedBy] }), forPerson: p.request.forPerson, ...(p.worksFor && p.worksFor.id !== p.request.forPerson && { worksFor: p.worksFor.id }), ...(p.request.retries && { retries: p.request.retries }), ...((p.request.aiWords || (p.request.agentId !== null && holdsText(p.request.input))) && { aiWords: true as const }), ...more, asked: this.parts.ledger.inputs.digestOf(p.request.input, p.shown), accounts }
+    const note: AttemptNote = { by: p.by, ...(p.request.askedBy && { askedBy: [...p.request.askedBy] }), forPerson: p.request.forPerson, ...(p.worksFor && p.worksFor.id !== p.request.forPerson && { worksFor: p.worksFor.id }), ...(p.request.retries && { retries: p.request.retries }), ...((p.request.aiWords || (p.request.agentId !== null && holdsText(p.request.input))) && { aiWords: true as const }), ...more, ...(p.papers && p.papers.all.length > 0 && { papers: { file: p.papers.file, all: p.papers.all, used: p.papers.parts.map(({ from, to }) => ({ from, to })) } }), asked: this.parts.ledger.inputs.digestOf(p.request.input, p.shown), accounts }
     return { shown: { input: input.shown, key: this.shownKey(p, tool, input, timeZone) }, note, ...(p.undoes === null ? {} : { undoes: p.undoes }), ...(makesUpFor !== null && { makesUpFor }) }
   }
 
@@ -2339,7 +2343,11 @@ export class Gateway implements ActionGateway {
       if (event) await this.parts.record.append({ scope, eventKey: endKey(requestKey, attemptId, state), actor: p.by, event })
     }
     p.signal?.throwIfAborted()
-    if (state === 'done') return doneWith(attempt.output, attemptId, attempt.notes)
+    if (state === 'done') {
+      // only an agent can go on with the other ones
+      const papers = p.papers && p.request.agentId !== null ? await this.parts.papers?.left(scope, p.papers) : null
+      return { ...doneWith(attempt.output, attemptId, attempt.notes), ...(papers && { papers }) }
+    }
     // It counted as failed, and it happened after all: only a person can say what follows from that
     if (state === 'unknown' || attempt.contradiction) return { kind: 'unknown', attemptId }
     const { code, message } = attempt.problem ?? { code: 'failed', message: 'It did not happen.' }

@@ -2871,6 +2871,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   // file-readings.ts
   readingsOf: { call: (tx, ids) => store.readingsOf(tx, [{ id: FILE.given, caseId: ids.caseId }]), answer: new Map() },
   listPiles: { call: (tx, ids) => store.listPiles(tx, ids.runId), answer: [] },
+  usedPapersOf: { call: (tx, ids) => store.usedPapersOf(tx, [{ id: FILE.given, caseId: ids.caseId }]), answer: new Map() },
   // page-waits.ts
   putPageWait: { call: (tx, ids) => store.putPageWait(tx, { id: 'pages-new', fileId: FILE.given, runId: ids.runId, pages: [1], askedAt: at }, 'draft/file'), answer: 'refused' },
   listPageWaits: { call: (tx) => store.listPageWaits(tx, { tellAgain: new Date('2031-01-01'), limit: 10 }), answer: [] },

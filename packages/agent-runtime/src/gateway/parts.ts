@@ -415,7 +415,7 @@ export interface GatewayParts {
   /** Without it, nobody hears that a letter to one customer holds what belongs to another one. */
   ofOthers?: Pick<LettersOfOthers, 'look'>
   /** Out of which papers of a scan the values of an action are. Without it, nobody looks. */
-  papers?: Pick<ValuesOfPapers, 'look'>
+  papers?: Pick<ValuesOfPapers, 'look' | 'left'>
   /** Without it, nobody hears that an amount stands only where somebody writes that we have promised it. */
   promised?: Pick<PromisedByUs, 'look'>
   /** Without it, "tomorrow" goes out on each day on which the action does. */

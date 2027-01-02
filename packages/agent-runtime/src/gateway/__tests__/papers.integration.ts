@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, setDefaultTimeout, 
 import { analystPackage, WITH_FILE } from '../../calculations/__tests__/analyst.ts'
 import { CalculatingWorld, over } from '../../calculations/__tests__/world.ts'
 import type { JsonObject } from '../../contracts/index.ts'
+import { addAttempt, endAttempt, markAttemptSent, usedPapersOf } from '../../store/index.ts'
 import { pdfFile, type ScriptedAnswer } from '../../testing/index.ts'
 
 setDefaultTimeout(60_000)
@@ -150,4 +151,51 @@ test('an account that the rules hide is found all the same, and no value of it i
   expect(file).not.toBe('')
   expect(asked).toMatchObject({ askedBy: 'papers-check', papers: { isMixed: true, parts: [{ from: 1 }, { from: 2, paths: ['/account'] }] } })
   expect(JSON.stringify(await c.w.kept(runId))).not.toMatch(/DE02 ?1203/)
+})
+
+const THREE = [RIGHT, { invoiceId: 'R-2', number: 'RE-2027-0812', amount: '238.50', account: 'DE02120300000000202051' }, { invoiceId: 'R-3', number: 'RE-2027-0813', amount: '77.35', account: 'DE44500105175407324931' }] as const
+const PILE_OF_THREE = pdfFile([bill('RE-2027-0811', '1,190.00', 'DE89 3704 0044 0532 0130 00'), bill('RE-2027-0812', '238.50', 'DE02 1203 0000 0000 2020 51'), bill('RE-2027-0813', '77.35', 'DE44 5001 0517 5407 3249 31')])
+const usedOf = (file: string, runId: string) => c.w.t.store.inArea('finance', async (tx) => {
+  const [run] = await c.w.sql<Array<{ caseId: string }>>`select case_id as "caseId" from runs where id = ${runId}`
+  return (await usedPapersOf(tx, [{ id: file, caseId: run!.caseId }])).get(file)
+})
+
+test('after each bill the agent hears which ones are left, until something was done with all of them', async () => {
+  const { file, runId } = await acts([books(THREE[0]), books(THREE[2]), books(THREE[1])], packageWith(), PILE_OF_THREE)
+  const told = c.heard()
+  expect(told[0]).toContain('Its values stand on page 1 of a file that holds 3 documents, one behind the other. Nothing was done yet with 2 of them: page 2; page 3.')
+  expect(told[1]).toContain('Its values stand on page 3 of a file that holds 3 documents, one behind the other. Nothing was done yet with 1 of them: page 2.')
+  expect(told[2]).not.toContain('documents')
+  const all = [1, 2, 3].map((page) => ({ from: page, to: page }))
+  const used = await usedOf(file, runId)
+  expect({ ...used!, used: used!.used.toSorted((a, b) => a.from - b.from) }).toEqual({ file, all, used: all })
+})
+
+test('what did not happen and what was taken back is left again', async () => {
+  const { file, runId } = await acts([books(THREE[0]), books(THREE[1])], packageWith(), PILE_OF_THREE)
+  const { sql } = c.w
+  const pages = async () => (await usedOf(file, runId))?.used.map(({ from }) => from).toSorted()
+  expect(await pages()).toEqual([1, 2])
+  await sql`update action_attempts set contradiction = '{"kind":"did_not_happen"}'::jsonb where run_id = ${runId} and note #>> '{papers,used,0,from}' = '1'`
+  expect(await pages()).toEqual([2])
+  const [booked] = await sql<Array<{ id: string; caseId: string }>>`select id, case_id as "caseId" from action_attempts where run_id = ${runId} and note #>> '{papers,used,0,from}' = '2'`
+  await c.w.t.store.inArea('finance', async (tx) => {
+    const at = c.w.clock.now()
+    await addAttempt(tx, { id: 'undo', runId, caseId: booked!.caseId, releaseDigest: 'd', requestKey: 'undo', action: 'cancel', key: 'undo', keyFields: [], input: { inline: {} }, inputDigest: 'd', keyIsSent: true, undoes: booked!.id, at })
+    await markAttemptSent(tx, 'undo', { at, answerBy: at, lateMs: 0 })
+    await endAttempt(tx, { id: 'undo', runId }, { state: 'done', settledBy: 'answer', at, output: { inline: {} }, lookAt: null })
+  })
+  expect(await pages()).toBeUndefined()
+})
+
+test('an answer with a list of bills that lacks one is asked about it once', async () => {
+  const fields = { type: 'object', properties: { number: { type: 'string' }, amount: { type: 'string', format: 'decimal' }, account: { type: 'string' } }, required: ['number', 'amount', 'account'] }
+  const pkg = packageWith(NEVER, { mode: 'read', tools: [], answer: JSON.stringify({ type: 'array', items: fields }) })
+  const reads = (...bills: ReadonlyArray<(typeof THREE)[number]>) => JSON.stringify({ answer: bills.map(({ invoiceId: _, ...bill }) => bill) })
+  await acts([reads(THREE[0], THREE[2]), reads(...THREE)], pkg, PILE_OF_THREE)
+  expect(c.model.requests).toHaveLength(2)
+  expect(JSON.stringify(c.model.requests[1]!.messages)).toContain('The file holds 3 documents, one behind the other, and your answer has nothing out of 1 of them: page 2.')
+  // whoever gives the same answer again means it
+  await acts([reads(THREE[0]), reads(THREE[0])], pkg, PILE_OF_THREE)
+  expect(c.model.requests).toHaveLength(2)
 })

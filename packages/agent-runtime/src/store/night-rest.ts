@@ -11,8 +11,10 @@ export async function listHeardSince(tx: AreaTx, runId: string, since: Date): Pr
   const first = all(await sqlOf(tx)<{ id: string }>`with recursive ${runFamily(tx, runId)} select id from first order by id`)
   const steps = all(await sqlOf(tx)<{ runId: string; key: string; attempt: number }>`
     with recursive ${runFamily(tx, runId)}
-    select s.run_id as "runId", s.key, s.attempt from run_steps s join family f on f.id = s.run_id
-    where s.area_id = ${tx.area} and s.kind = 'wait' and s.state = 'done' and s.ended_at >= ${since} order by s.ended_at desc limit 20`)
+    select w."runId", w.key, w.attempt from family f cross join lateral (
+      select s.run_id as "runId", s.key, s.attempt, s.ended_at from run_steps s
+      where s.area_id = ${tx.area} and s.run_id = f.id and s.kind = 'wait' and s.state = 'done' and s.ended_at >= ${since} order by s.ended_at desc limit 20) w
+    order by w.ended_at desc limit 20`)
   const heard: Kept[] = []
   for (const { id } of first) {
     const [run, start] = [await getRun(tx, id), await startOfRun(tx, id)]

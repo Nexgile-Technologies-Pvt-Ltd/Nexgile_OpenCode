@@ -1,4 +1,4 @@
-import type { UnfinishedText } from './approvals.ts'
+import type { PapersLeft, UnfinishedText } from './approvals.ts'
 import type { UnreadAddress } from './approvals.ts'
 import type { SourceDocument } from './documents.ts'
 import type { Json, JsonObject, Time } from './json.ts'
@@ -117,8 +117,9 @@ export type ActionResult =
    * `notes`: what the reader has to know about the answer, in plain words and without a value of it, such as "A limit cut it." or "A rule of
    * the system changed the field "priority"." Not there when there is nothing to say.
    * `documents`: what a read of documents has found, also what it may not use. No model gets it: it is for people and for our own checks.
+   * `papers`: for an action of an agent with values out of the scan of a pile: what of the pile nothing was done with yet.
    */
-  | { kind: 'done'; output: Json; receipt: string; notes?: string[]; documents?: SourceDocument[] }
+  | { kind: 'done'; output: Json; receipt: string; notes?: string[]; documents?: SourceDocument[]; papers?: PapersLeft }
   /**
    * The gateway or the business system said no. Nothing happened. `message` helps an agent to go on and does not quote the policy.
    * `changed`: with `data_changed`, the observations that do not hold any more.

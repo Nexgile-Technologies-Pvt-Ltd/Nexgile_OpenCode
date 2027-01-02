@@ -106274,6 +106274,29 @@
                     },
                     "hasPictures": {
                       "type": "boolean"
+                    },
+                    "papersLeft": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "from": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "to": {
+                            "type": "integer",
+                            "format": "int64"
+                          }
+                        },
+                        "required": [
+                          "from",
+                          "to"
+                        ]
+                      }
                     }
                   },
                   "required": [
@@ -106299,7 +106322,8 @@
                     "isShut",
                     "read",
                     "recognised",
-                    "hasPictures"
+                    "hasPictures",
+                    "papersLeft"
                   ]
                 }
               }
@@ -106865,6 +106889,29 @@
                     },
                     "hasPictures": {
                       "type": "boolean"
+                    },
+                    "papersLeft": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "from": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "to": {
+                            "type": "integer",
+                            "format": "int64"
+                          }
+                        },
+                        "required": [
+                          "from",
+                          "to"
+                        ]
+                      }
                     }
                   },
                   "required": [
@@ -106890,7 +106937,8 @@
                     "isShut",
                     "read",
                     "recognised",
-                    "hasPictures"
+                    "hasPictures",
+                    "papersLeft"
                   ]
                 }
               }
@@ -197651,6 +197699,29 @@
                     },
                     "hasPictures": {
                       "type": "boolean"
+                    },
+                    "papersLeft": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "from": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "to": {
+                            "type": "integer",
+                            "format": "int64"
+                          }
+                        },
+                        "required": [
+                          "from",
+                          "to"
+                        ]
+                      }
                     }
                   },
                   "required": [
@@ -197676,7 +197747,8 @@
                     "isShut",
                     "read",
                     "recognised",
-                    "hasPictures"
+                    "hasPictures",
+                    "papersLeft"
                   ]
                 }
               }
@@ -203234,6 +203306,29 @@
                     },
                     "hasPictures": {
                       "type": "boolean"
+                    },
+                    "papersLeft": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "from": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "to": {
+                            "type": "integer",
+                            "format": "int64"
+                          }
+                        },
+                        "required": [
+                          "from",
+                          "to"
+                        ]
+                      }
                     }
                   },
                   "required": [
@@ -203259,7 +203354,8 @@
                     "isShut",
                     "read",
                     "recognised",
-                    "hasPictures"
+                    "hasPictures",
+                    "papersLeft"
                   ]
                 }
               }
@@ -203827,6 +203923,29 @@
                     },
                     "hasPictures": {
                       "type": "boolean"
+                    },
+                    "papersLeft": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "from": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "to": {
+                            "type": "integer",
+                            "format": "int64"
+                          }
+                        },
+                        "required": [
+                          "from",
+                          "to"
+                        ]
+                      }
                     }
                   },
                   "required": [
@@ -203852,7 +203971,8 @@
                     "isShut",
                     "read",
                     "recognised",
-                    "hasPictures"
+                    "hasPictures",
+                    "papersLeft"
                   ]
                 }
               }
@@ -204512,6 +204632,29 @@
                     "hasPictures": {
                       "type": "boolean"
                     },
+                    "papersLeft": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "from": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "to": {
+                            "type": "integer",
+                            "format": "int64"
+                          }
+                        },
+                        "required": [
+                          "from",
+                          "to"
+                        ]
+                      }
+                    },
                     "base": {
                       "type": [
                         "object",
@@ -204580,6 +204723,7 @@
                     "read",
                     "recognised",
                     "hasPictures",
+                    "papersLeft",
                     "base"
                   ]
                 }
@@ -205106,6 +205250,29 @@
                     },
                     "hasPictures": {
                       "type": "boolean"
+                    },
+                    "papersLeft": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "from": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "to": {
+                            "type": "integer",
+                            "format": "int64"
+                          }
+                        },
+                        "required": [
+                          "from",
+                          "to"
+                        ]
+                      }
                     }
                   },
                   "required": [
@@ -205131,7 +205298,8 @@
                     "isShut",
                     "read",
                     "recognised",
-                    "hasPictures"
+                    "hasPictures",
+                    "papersLeft"
                   ]
                 }
               }
@@ -205897,6 +206065,29 @@
                           },
                           "hasPictures": {
                             "type": "boolean"
+                          },
+                          "papersLeft": {
+                            "type": [
+                              "array",
+                              "null"
+                            ],
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "from": {
+                                  "type": "integer",
+                                  "format": "int64"
+                                },
+                                "to": {
+                                  "type": "integer",
+                                  "format": "int64"
+                                }
+                              },
+                              "required": [
+                                "from",
+                                "to"
+                              ]
+                            }
                           }
                         },
                         "required": [
@@ -205922,7 +206113,8 @@
                           "isShut",
                           "read",
                           "recognised",
-                          "hasPictures"
+                          "hasPictures",
+                          "papersLeft"
                         ]
                       }
                     },
@@ -255846,6 +256038,29 @@
                           },
                           "hasPictures": {
                             "type": "boolean"
+                          },
+                          "papersLeft": {
+                            "type": [
+                              "array",
+                              "null"
+                            ],
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "from": {
+                                  "type": "integer",
+                                  "format": "int64"
+                                },
+                                "to": {
+                                  "type": "integer",
+                                  "format": "int64"
+                                }
+                              },
+                              "required": [
+                                "from",
+                                "to"
+                              ]
+                            }
                           }
                         },
                         "required": [
@@ -255862,7 +256077,8 @@
                           "values",
                           "read",
                           "recognised",
-                          "hasPictures"
+                          "hasPictures",
+                          "papersLeft"
                         ]
                       }
                     },
@@ -261326,6 +261542,29 @@
                               },
                               "hasPictures": {
                                 "type": "boolean"
+                              },
+                              "papersLeft": {
+                                "type": [
+                                  "array",
+                                  "null"
+                                ],
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "from": {
+                                      "type": "integer",
+                                      "format": "int64"
+                                    },
+                                    "to": {
+                                      "type": "integer",
+                                      "format": "int64"
+                                    }
+                                  },
+                                  "required": [
+                                    "from",
+                                    "to"
+                                  ]
+                                }
                               }
                             },
                             "required": [
@@ -261342,7 +261581,8 @@
                               "values",
                               "read",
                               "recognised",
-                              "hasPictures"
+                              "hasPictures",
+                              "papersLeft"
                             ]
                           }
                         },
@@ -265792,6 +266032,29 @@
                               },
                               "hasPictures": {
                                 "type": "boolean"
+                              },
+                              "papersLeft": {
+                                "type": [
+                                  "array",
+                                  "null"
+                                ],
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "from": {
+                                      "type": "integer",
+                                      "format": "int64"
+                                    },
+                                    "to": {
+                                      "type": "integer",
+                                      "format": "int64"
+                                    }
+                                  },
+                                  "required": [
+                                    "from",
+                                    "to"
+                                  ]
+                                }
                               }
                             },
                             "required": [
@@ -265808,7 +266071,8 @@
                               "values",
                               "read",
                               "recognised",
-                              "hasPictures"
+                              "hasPictures",
+                              "papersLeft"
                             ]
                           }
                         },
@@ -270257,6 +270521,29 @@
                               },
                               "hasPictures": {
                                 "type": "boolean"
+                              },
+                              "papersLeft": {
+                                "type": [
+                                  "array",
+                                  "null"
+                                ],
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "from": {
+                                      "type": "integer",
+                                      "format": "int64"
+                                    },
+                                    "to": {
+                                      "type": "integer",
+                                      "format": "int64"
+                                    }
+                                  },
+                                  "required": [
+                                    "from",
+                                    "to"
+                                  ]
+                                }
                               }
                             },
                             "required": [
@@ -270273,7 +270560,8 @@
                               "values",
                               "read",
                               "recognised",
-                              "hasPictures"
+                              "hasPictures",
+                              "papersLeft"
                             ]
                           }
                         },
@@ -274723,6 +275011,29 @@
                               },
                               "hasPictures": {
                                 "type": "boolean"
+                              },
+                              "papersLeft": {
+                                "type": [
+                                  "array",
+                                  "null"
+                                ],
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "from": {
+                                      "type": "integer",
+                                      "format": "int64"
+                                    },
+                                    "to": {
+                                      "type": "integer",
+                                      "format": "int64"
+                                    }
+                                  },
+                                  "required": [
+                                    "from",
+                                    "to"
+                                  ]
+                                }
                               }
                             },
                             "required": [
@@ -274739,7 +275050,8 @@
                               "values",
                               "read",
                               "recognised",
-                              "hasPictures"
+                              "hasPictures",
+                              "papersLeft"
                             ]
                           }
                         },
@@ -278339,6 +278651,29 @@
                                 },
                                 "hasPictures": {
                                   "type": "boolean"
+                                },
+                                "papersLeft": {
+                                  "type": [
+                                    "array",
+                                    "null"
+                                  ],
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "from": {
+                                        "type": "integer",
+                                        "format": "int64"
+                                      },
+                                      "to": {
+                                        "type": "integer",
+                                        "format": "int64"
+                                      }
+                                    },
+                                    "required": [
+                                      "from",
+                                      "to"
+                                    ]
+                                  }
                                 }
                               },
                               "required": [
@@ -278355,7 +278690,8 @@
                                 "values",
                                 "read",
                                 "recognised",
-                                "hasPictures"
+                                "hasPictures",
+                                "papersLeft"
                               ]
                             }
                           },

@@ -1148,6 +1148,13 @@ public sealed record FileInfoRecognised
 }
 
 /// <summary>Of <c>files.get</c>.</summary>
+public sealed record FileInfoPapersLeft
+{
+    [JsonPropertyName("from")] public long From { get; init; }
+    [JsonPropertyName("to")] public long To { get; init; }
+}
+
+/// <summary>Of <c>files.get</c>.</summary>
 public sealed record FileInfoBaseDocument
 {
     [JsonPropertyName("name")] public string Name { get; init; } = null!;
@@ -1191,6 +1198,7 @@ public sealed record FileInfo
     [JsonPropertyName("read")] public FileInfoRead? Read { get; init; }
     [JsonPropertyName("recognised")] public FileInfoRecognised? Recognised { get; init; }
     [JsonPropertyName("hasPictures")] public bool HasPictures { get; init; }
+    [JsonPropertyName("papersLeft")] public IReadOnlyList<FileInfoPapersLeft>? PapersLeft { get; init; }
     [JsonPropertyName("base")] public FileInfoBase? Base { get; init; }
 }
 
@@ -1287,6 +1295,13 @@ public sealed record RunFileRecognised
 }
 
 /// <summary>Of <c>runs.files</c>.</summary>
+public sealed record RunFilePapersLeft
+{
+    [JsonPropertyName("from")] public long From { get; init; }
+    [JsonPropertyName("to")] public long To { get; init; }
+}
+
+/// <summary>Of <c>runs.files</c>.</summary>
 public sealed record RunFile
 {
     [JsonPropertyName("id")] public string Id { get; init; } = null!;
@@ -1313,6 +1328,7 @@ public sealed record RunFile
     [JsonPropertyName("read")] public RunFileRead? Read { get; init; }
     [JsonPropertyName("recognised")] public RunFileRecognised? Recognised { get; init; }
     [JsonPropertyName("hasPictures")] public bool HasPictures { get; init; }
+    [JsonPropertyName("papersLeft")] public IReadOnlyList<RunFilePapersLeft>? PapersLeft { get; init; }
 }
 
 /// <summary>Of <c>runs.files</c>.</summary>

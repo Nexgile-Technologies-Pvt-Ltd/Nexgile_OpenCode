@@ -4,8 +4,9 @@
  * agent hears it first, and then a person decides. docs/agents/files.md#several-documents-in-one-scan
  */
 import type { DataSchema } from '@nexgile/agent-spec/schema'
-import type { CaseFiles, DocumentOfFile, FileOfCase, PapersOfValues } from '../agent-step/index.ts'
-import type { Json, JsonObject, Observations, OutOfPapers, RunScope } from '../contracts/index.ts'
+import type { CaseFiles, DocumentOfFile, FileOfCase, FoundPapers, PapersOfValues } from '../agent-step/index.ts'
+import type { Json, JsonObject, Observations, OutOfPapers, PagesOfPaper, PapersLeft, RunScope } from '../contracts/index.ts'
+import { type Store, usedPapersOf } from '../store/index.ts'
 import { wherePapers } from '../agent-step/papers.ts'
 import { plain } from './amounts.ts'
 import { Refused } from './refused.ts'
@@ -33,19 +34,24 @@ const LEAST_SIGNS = 5
 const MOST_SIGNS = 60
 /** So many values are looked for. An action with a thousand rows takes them out of no pile. */
 const MOST_VALUES = 200
+/** Of a file with more papers, nobody hears which ones are left: the list would be longer than what it is about. */
+const MOST_PAPERS = 300
 
 export class ValuesOfPapers implements PapersOfValues {
-  constructor(private readonly parts: { files: Pick<CaseFiles, 'read'>; observations: Pick<Observations, 'answers'> }) {}
+  constructor(private readonly parts: { files: Pick<CaseFiles, 'read'>; observations: Pick<Observations, 'answers'>; store: Pick<Store, 'inArea'> }) {}
 
   /** `piles`: files of the case in which several papers lie. Null: none of its values stands in one of them. */
-  async look(scope: RunScope, piles: readonly string[], schema: DataSchema, input: JsonObject, observationIds: readonly string[]): Promise<OutOfPapers | null> {
-    const files: Array<{ file: string; papers: Paper[] }> = []
-    for (const id of piles) for (const one of papersOf(await this.parts.files.read(scope, id))) files.push({ file: id, ...one })
+  async look(scope: RunScope, piles: readonly string[], schema: DataSchema, input: JsonObject, observationIds: readonly string[]): Promise<FoundPapers | null> {
+    const files: Array<{ file: string; papers: Paper[]; all: PagesOfPaper[] }> = []
+    for (const id of piles) {
+      const own = papersOf(await this.parts.files.read(scope, id))
+      for (const { papers } of own) files.push({ file: id, papers, all: own.length > 1 || papers.length > MOST_PAPERS ? [] : papers.map(({ from, to }) => ({ from, to })) })
+    }
     if (files.length === 0) return null
     const numbers = new Set(files.flatMap(({ papers }) => papers.flatMap(({ number }) => (number === null ? [] : [signsOf(number)]))))
     let telling = tellingIn(schema, input, numbers).slice(0, MOST_VALUES)
-    const best = (): OutOfPapers | null => {
-      const all = files.flatMap(({ file, papers }) => { const of = outOf(telling, papers); return of ? [{ file, documents: papers.length, ...of }] : [] })
+    const best = (): FoundPapers | null => {
+      const all = files.flatMap(({ file, papers, all: every }) => { const of = outOf(telling, papers); return of ? [{ file, documents: papers.length, all: every, ...of }] : [] })
       return all.find(({ isMixed }) => isMixed) ?? all.toSorted((a, b) => countOf(b) - countOf(a))[0] ?? null
     }
     const found = best()
@@ -56,7 +62,20 @@ export class ValuesOfPapers implements PapersOfValues {
     telling = telling.filter((one) => !one.isIn(system))
     return best()
   }
+
+  async left({ areaId, caseId }: RunScope, { file, all, parts }: Pick<FoundPapers, 'file' | 'all' | 'parts'>): Promise<PapersLeft | null> {
+    if (all.length === 0) return null
+    const before = (await this.parts.store.inArea(areaId, (tx) => usedPapersOf(tx, [{ id: file, caseId }]))).get(file)
+    const used = parts.map(({ from, to }) => ({ from, to }))
+    return { file, documents: all.length, used, left: papersLeft(all, [...used, ...(before?.used ?? [])]) }
+  }
 }
+
+/** What a person who decides reads of it. */
+export const standsIn = ({ file, documents, isMixed, parts }: FoundPapers): OutOfPapers => ({ file, documents, isMixed, parts })
+
+/** Somebody who has corrected a page can have made two papers of one. So a paper counts as used when a page of it was. */
+export const papersLeft = (all: readonly PagesOfPaper[], used: readonly PagesOfPaper[]): PagesOfPaper[] => all.filter((one) => !used.some(({ from, to }) => from <= one.to && one.from <= to))
 
 /** The agent takes them from one paper itself, when it hears of it. What it asks for again all the same is for a person. */
 export function outOfSeveral(papers: OutOfPapers): Refused {

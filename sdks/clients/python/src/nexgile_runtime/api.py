@@ -1120,6 +1120,9 @@ class FileInfoRecognised(TypedDict):
     unread: int
 
 
+FileInfoPapersLeft = TypedDict("FileInfoPapersLeft", {"from": "int", "to": "int"})
+
+
 class FileInfoBaseDocument(TypedDict):
     """Of `files.get`."""
 
@@ -1163,6 +1166,7 @@ class FileInfo(TypedDict):
     read: FileInfoRead | None
     recognised: FileInfoRecognised | None
     hasPictures: bool
+    papersLeft: list[FileInfoPapersLeft] | None
     base: FileInfoBase | None
 
 
@@ -1255,6 +1259,9 @@ class RunFileRecognised(TypedDict):
     unread: int
 
 
+RunFilePapersLeft = TypedDict("RunFilePapersLeft", {"from": "int", "to": "int"})
+
+
 class RunFile(TypedDict):
     """Of `runs.files`."""
 
@@ -1281,6 +1288,7 @@ class RunFile(TypedDict):
     read: RunFileRead | None
     recognised: RunFileRecognised | None
     hasPictures: bool
+    papersLeft: list[RunFilePapersLeft] | None
 
 
 class RunFiles(TypedDict):

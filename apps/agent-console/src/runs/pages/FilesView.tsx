@@ -14,6 +14,7 @@ import { TableLook } from '../../files/MadeFile.tsx'
 import { aboutWritten } from '../../files/written.ts'
 import { WrittenLook } from '../../files/WrittenLook.tsx'
 import { PageViewer } from '../../files/PageViewer.tsx'
+import { PapersLeft } from '../../files/PapersLeft.tsx'
 import { Reading } from '../../files/Reading.tsx'
 import type { FileOfCase, Value } from '../../files/recognised.ts'
 import { aboutFileOfCase, standingOf } from '../../files/holds.ts'
@@ -292,6 +293,7 @@ function Chosen({ area, run, file, version, onVersion, page, events, values, wor
       ) : file.hasPictures ? (
         <div className="space-y-4">
           {file.read && (file.recognised === null || file.read.noticed.length > 0) && <Reading read={file.read} />}
+          <PapersLeft file={file} goTo={goTo} />
           <PageViewer area={area} file={file} values={values} title={t('paper.places.ofAgents')} page={page} goTo={goTo} onCorrected={onCorrected} />
         </div>
       ) : isTable(file) ? (

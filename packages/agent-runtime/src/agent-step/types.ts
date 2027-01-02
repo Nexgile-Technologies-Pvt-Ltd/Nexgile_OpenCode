@@ -23,6 +23,8 @@ import type {
   ModelFailure,
   ModelMessage,
   OutOfPapers,
+  PagesOfPaper,
+  PapersLeft,
   Questions,
   RunRecord,
   RunScope,
@@ -394,7 +396,13 @@ export interface PapersOfValues {
    * - Restart: it is looked up again.
    * - Cancel: it ends by itself, after the files are read.
    */
-  look(scope: RunScope, piles: readonly string[], schema: DataSchema, value: JsonObject, observationIds: readonly string[]): Promise<OutOfPapers | null>
+  look(scope: RunScope, piles: readonly string[], schema: DataSchema, value: JsonObject, observationIds: readonly string[]): Promise<FoundPapers | null>
+  /** Of this file, with which papers nothing was done in this case, apart from those that were found now. Null: nobody can say. Repeat, restart and cancel: the same. */
+  left(scope: RunScope, found: Pick<FoundPapers, 'file' | 'all' | 'parts'>): Promise<PapersLeft | null>
+}
+export interface FoundPapers extends OutOfPapers {
+  /** Each paper of the file, in their order. Empty: there are more than anybody reads, or several files in an archive have some. */
+  all: PagesOfPaper[]
 }
 
 /** Finds the sentences of an answer that say that we have promised something, where only somebody else says so (#2215). */

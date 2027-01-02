@@ -699,6 +699,7 @@ message File {
   bool is_shut = 22;
   Linked linked = 23;
   Lock lock = 24;
+  PapersLeftList papers_left = 25;
 
   message Problem {
     string code = 1;
@@ -755,6 +756,15 @@ message File {
     int64 words = 2;
     int64 unsure = 3;
     int64 unread = 4;
+  }
+
+  message PapersLeft {
+    int64 from_where = 1 [json_name = "from"];
+    int64 to = 2;
+  }
+
+  message PapersLeftList {
+    repeated PapersLeft items = 1;
   }
 
   message Base {
@@ -1444,9 +1454,14 @@ message Approval {
     .nexgile.runtime.v1.File.Read read = 12;
     .nexgile.runtime.v1.File.Recognised recognised = 13;
     bool has_pictures = 14;
+    PapersLeftList papers_left = 15;
 
     message HoldsList {
       repeated .nexgile.runtime.v1.File.Written.Hold items = 1;
+    }
+
+    message PapersLeftList {
+      repeated .nexgile.runtime.v1.File.PapersLeft items = 1;
     }
   }
 

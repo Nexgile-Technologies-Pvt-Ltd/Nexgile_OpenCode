@@ -1027,6 +1027,12 @@ export interface FileInfoRecognised {
 }
 
 /** Of `files.get`. */
+export interface FileInfoPapersLeft {
+  from: number
+  to: number
+}
+
+/** Of `files.get`. */
 export interface FileInfoBaseDocument {
   name: string
   title: string
@@ -1066,6 +1072,7 @@ export interface FileInfo {
   read: FileInfoRead | null
   recognised: FileInfoRecognised | null
   hasPictures: boolean
+  papersLeft: Array<FileInfoPapersLeft> | null
   base: FileInfoBase | null
 }
 
@@ -1148,6 +1155,12 @@ export interface RunFileRecognised {
 }
 
 /** Of `runs.files`. */
+export interface RunFilePapersLeft {
+  from: number
+  to: number
+}
+
+/** Of `runs.files`. */
 export interface RunFile {
   id: string
   name: string
@@ -1172,6 +1185,7 @@ export interface RunFile {
   read: RunFileRead | null
   recognised: RunFileRecognised | null
   hasPictures: boolean
+  papersLeft: Array<RunFilePapersLeft> | null
 }
 
 /** Of `runs.files`. */

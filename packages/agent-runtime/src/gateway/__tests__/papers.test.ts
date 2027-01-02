@@ -4,7 +4,8 @@ import type { DataSchema } from '@nexgile/agent-spec/schema'
 import { withDocuments } from '../../agent-step/index.ts'
 import type { FileOfCase } from '../../agent-step/index.ts'
 import type { JsonObject, RunScope } from '../../contracts/index.ts'
-import { outOfSeveral, ValuesOfPapers } from '../papers.ts'
+import { hasList, leftAfterAction, leftInAnswer } from '../../agent-step/papers.ts'
+import { outOfSeveral, papersLeft, ValuesOfPapers } from '../papers.ts'
 
 const money: DataSchema = { type: 'string', format: 'decimal', currency: 'EUR' }
 const text: DataSchema = { type: 'string' }
@@ -23,6 +24,7 @@ function looks(files: Record<string, FileOfCase | null>, input: JsonObject, { sc
   const values = new ValuesOfPapers({
     files: { read: async (_scope, id) => files[id] ?? null },
     observations: { answers: async (_scope, ids) => ids.map(() => ({ tool: { kind: 'read', id: 'get-supplier' }, input: {}, output: system!, at: '2027-01-02T08:00:00Z' }) as never) },
+    store: { inArea: () => Promise.reject(new Error('nothing is asked here')) },
   })
   return values.look(SCOPE, Object.keys(files), schema, input, system ? ['o-1'] : [])
 }
@@ -30,7 +32,7 @@ const PILE = { 'f-1': pile([ONE, TWO, THREE]) }
 
 test('all values out of one paper: nobody is asked, and it is known where they stand', async () => {
   expect(await looks(PILE, { number: 'RE-2027-0812', amount: '238.50', account: 'DE02120300000000202051', day: '2027-01-02' })).toEqual({
-    file: 'f-1', documents: 3, isMixed: false, parts: [{ from: 2, to: 2, paths: ['/number', '/amount', '/account'] }],
+    file: 'f-1', documents: 3, isMixed: false, parts: [{ from: 2, to: 2, paths: ['/number', '/amount', '/account'] }], all: [1, 2, 3].map((page) => ({ from: page, to: page })),
   })
 })
 
@@ -95,4 +97,32 @@ test('a pile of 300 papers and 200 rows is looked through in a moment', async ()
   const found = await looks({ 'f-1': pile(pages) }, { rows: Array.from({ length: 200 }, (_, n) => ({ number: `RE-2027-${1000 + n}`, amount: `${n + 100}.45` })) }, { schema: { type: 'object', properties: { rows: { type: 'array', items: line } }, required: [] } })
   expect(found).toMatchObject({ documents: 300, isMixed: false })
   expect(performance.now() - began).toBeLessThan(3000)
+})
+
+test('which papers are left: a paper counts as used when a page of it was, also after somebody has corrected where it ends', () => {
+  const all = [{ from: 1, to: 2 }, { from: 3, to: 3 }, { from: 4, to: 6 }]
+  expect(papersLeft(all, [{ from: 3, to: 3 }])).toEqual([{ from: 1, to: 2 }, { from: 4, to: 6 }])
+  expect(papersLeft(all, [{ from: 2, to: 4 }])).toEqual([])
+  expect(papersLeft(all, [])).toEqual(all)
+})
+
+test('what the agent hears of them: their pages, and nothing once something was done with each', () => {
+  const left = { file: 'f-1', documents: 5, used: [{ from: 1, to: 2 }], left: [{ from: 3, to: 3 }, { from: 4, to: 5 }] }
+  expect(leftAfterAction(left)).toStartWith('Its values stand on pages 1 to 2 of a file that holds 5 documents, one behind the other. Nothing was done yet with 2 of them: page 3; pages 4 to 5. ')
+  expect(leftAfterAction({ ...left, left: [] })).toBeNull()
+  expect(leftInAnswer(left)).toContain('your answer has nothing out of 2 of them: page 3; pages 4 to 5.')
+  // the list ends somewhere
+  const many = Array.from({ length: 200 }, (_, index) => ({ from: index + 1, to: index + 1 }))
+  expect(leftAfterAction({ ...left, left: many })!.length).toBeLessThan(800)
+})
+
+test('only an answer with room for several of them is asked about the others', () => {
+  const list: DataSchema = { type: 'array', items: BILL }
+  const of = (bills: DataSchema): DataSchema => ({ type: 'object', properties: { bills }, required: ['bills'] })
+  expect([list, of(list), BILL, of({ type: 'array', items: text }), of(BILL)].map(hasList)).toEqual([true, true, false, false, false])
+})
+
+test('of an archive with two piles nobody says what is left: pages with the same number stand in each of them', async () => {
+  const two = withDocuments({ name: 'post.zip', kind: 'text', files: [{ name: 'a.pdf', parts: 2 }, { name: 'b.pdf', parts: 2 }], notes: [], parts: ['a.pdf', 'b.pdf'].flatMap((name) => [ONE, TWO].map((words, index) => ({ place: `${name}, Page ${index + 1}`, text: words }))) } as unknown as FileOfCase)
+  expect(await looks({ 'f-1': two }, { number: 'RE-2027-0812', amount: '238.50' })).toMatchObject({ documents: 2, all: [] })
 })
