@@ -752,8 +752,14 @@ export function chatDataSuite<F extends ChatFake>(tag: string, make: (now: () =>
       expect(shown.text).toContain('marker-')
       expect(W.fake.shown(at)).toHaveLength(1)
       expect(shown.text).toMatch(/And \d+ more in the app\./)
-      const raw = JSON.stringify((W.fake as unknown as { state(): unknown }).state())
-      for (const live of ['"text":"@channel', '<!here>', '<https://evil.example|', '](https://evil.example)', '<at>everyone</at>']) expect([live, raw.includes(live)]).toEqual([live, false])
+      const state = (W.fake as unknown as { state(): unknown }).state()
+      const raw = JSON.stringify(state)
+      // `<at>` calls people in Teams alone, and Slack reads it as a word
+      for (const live of ['"text":"@channel', '<!here>', '<https://evil.example|', ...(tag === 'dataslack' ? [] : ['<at>everyone</at>'])]) expect([live, raw.includes(live)]).toEqual([live, false])
+      // beside its blocks a message of Slack has its words once more, for the phone: no Markdown is read there, and the name stands letter for letter
+      const marked = JSON.stringify(state, function (this: { blocks?: unknown[] }, key, value: unknown) { return key === 'text' && this.blocks?.length ? '' : value })
+      expect(marked).toContain('Region 1 marker')
+      expect(marked).not.toContain('](https://evil.example)')
       // nothing of it stands in any table of ours
       const tables = (await X.w.t.admin`select table_name as name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'`) as Array<{ name: string }>
       const found: string[] = []
