@@ -24,6 +24,7 @@ export function BoardListToggle({ value, onChange, className }: BoardListToggleP
   return (
     <div
       role="group"
+      aria-label={t('menu.view')}
       className={cn(
         'titlebar-no-drag inline-flex items-center gap-0.5 rounded-md bg-fill-hover p-0.5',
         className
