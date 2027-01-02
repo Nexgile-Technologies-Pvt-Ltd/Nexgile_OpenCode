@@ -25,6 +25,8 @@ const numbersIn = (text: string, language: string): string => {
   const all = text.split(/, (?=")| and (?=")/).map((one) => /^"(.+)" (-?\d+(?:\.\d+)?)(?: (.+))?$/.exec(one));
   return all.some((one) => one === null) ? text : new Intl.ListFormat(language).format(all.map((one) => `${one![1]} ${numberInWords(one![2]!, one![3] ?? null, language)}`));
 };
+/** `"done" 4866 and "void" 177`: how many rows have each value, as it stands there. */
+const countsIn = (text: string, language: string): string => new Intl.ListFormat(language).format([...text.matchAll(/"(.*?)" (\d+)(?=, "| and "|$)/g)].map(([, value, many]) => `${value} (${number(many!, language)})`));
 /** What one source says of itself begins with its name. */
 const whereOf = (source: string | undefined, table: string): string => (source === undefined ? table : `${source}, ${table}`);
 /** A condition with the titles of the map, when its names do not say it: `field_6` is "状態" (`inOwnWords` of `@nexgile/agent-spec/asked`). */
@@ -110,6 +112,11 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
   {
     key: 'dataAnswer.says.unexplained', isBeside: true, is: /^Nobody has explained (".+") of "(.+?)", and every row counts here, whatever stands there\.$/,
     read: ([, columns, of], language) => ({ columns: quotedList(columns!, language), of: of! }),
+  },
+  {
+    key: ([, , , , values]) => (values === undefined ? 'dataAnswer.says.looksPast' : 'dataAnswer.says.looksPastSome'), isBeside: true,
+    is: /^The map says of "(.+?)" of "(.+?)": "(.+)" Nothing here looks at that, and every row counts(?:: (".*" \d+))?\.$/,
+    read: ([, field, of, text, values], language) => ({ field: field!, of: of!, text: text!, ...(values !== undefined && { values: countsIn(values, language) }) }),
   },
   { key: 'dataAnswer.says.overToo', isBeside: true, is: /^"(.+?)" of "(.+)" says which ones are gone or over, and they count here too\.$/, read: ([, field, of]) => ({ field: field!, of: of! }) },
   {

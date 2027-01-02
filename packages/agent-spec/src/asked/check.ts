@@ -296,7 +296,7 @@ class Check {
     const chosen = parts.map((part) => choiceIn(part)).filter((one) => one !== null).map((one) => this.attempt(() => this.choices.chosen(one))).filter((one) => one !== null)
     this.fixed = this.rows.fixed = new Map([...fixedOf(this.pushed), ...fixedOf(where)])
     this.countSeveral(tables, where)
-    const isGrouped = query.isDistinct || query.groupBy.length > 0 || query.having !== null || [...query.items, ...query.orderBy].some(({ expr }) => this.isOverRows(expr))
+    const isGrouped = query.isDistinct || query.groupBy.length > 0 || query.having !== null || [...query.items, ...query.orderBy].some(({ expr }) => this.attempt(() => this.isOverRows(expr)) === true)
     if (query.groupBy.length > 0) this.attempt(() => this.groupsOf(query.groupBy))
     const isOpen = query.groupBy.length === 0
     const columns = query.items.map((item) => this.attempt(() => this.column(item, isGrouped, isOpen)))

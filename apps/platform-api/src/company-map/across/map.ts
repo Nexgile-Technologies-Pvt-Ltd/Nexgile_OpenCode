@@ -16,6 +16,7 @@ import { mayWrite, type Viewer } from '../access.ts'
 import { countingEntries, type CountingEntry, stoppedEntries } from '../counting.ts'
 import { nameOf } from '../needs.ts'
 import { newWordsIn, withNewWords, type NewWords } from '../new-words.ts'
+import { IN_WORDS } from '../papers/hide.ts'
 import type { MapAt } from '../tried.ts'
 
 /** An entry that an answer rests on. */
@@ -49,14 +50,15 @@ export type EntryToAsk = Pick<CountingEntry, 'kind' | 'id' | 'title' | 'digest' 
 const kept = new Map<string, object | null>()
 const MOST_KEPT = 5_000
 function readOf({ kind, digest, content, more }: Pick<EntryToAsk, 'kind' | 'digest' | 'content' | 'more'>): object | null {
-  // of a text that was cut for this person there are as many as people
-  const key = more ? null : `${kind} ${digest}`
+  // of a text that was cut for this person there are as many as people. And without the words out of a document that they may not open it is another text with the same digest (papers/hide.ts)
+  const key = more ? null : `${kind} ${digest} ${IN_WORDS.filter((name) => (content as EntryContent)[name] !== undefined).join(' ')}`
   const known = key === null ? undefined : kept.get(key)
   if (known !== undefined) return known
   // its own description goes along: whoever asks, an agent too, reads it to find the right one
   const { description } = content as EntryContent
   const found = SCHEMAS[kind as AskedKind].safeParse({ ...withoutPapers(content as EntryContent), ...(typeof description === 'string' && { description }) })
-  const read = found.success ? found.data : null
+  // and where it has none for this person, nobody reads the words that only let it pass the check
+  const read = !found.success ? null : typeof description === 'string' ? found.data : { ...found.data, description: undefined }
   if (key !== null) {
     if (kept.size >= MOST_KEPT) kept.delete(kept.keys().next().value!)
     kept.set(key, read)

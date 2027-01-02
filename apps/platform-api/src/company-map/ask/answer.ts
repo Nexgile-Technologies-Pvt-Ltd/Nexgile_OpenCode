@@ -414,6 +414,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfTimes = false
     let isToldOfNames = false
     let isToldOfCodes = false
+    let isToldOfPast = false
     let isToldOfKinds = false
     let isToldOfDay = false
     let isToldOfInPlace = false
@@ -746,7 +747,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         wrongChecks += 1
         return { tell: `query was understood, and nothing has to be changed in it. What is wrong stands in check_query: ${told ?? 'it could not be counted.'} When there is no second way, send query alone, and say in no_check why.` }
       }
-      const { card, numbers, besides, days, isTimed, isOfYear, isMore, isAlways, isChosenBy, isEach, isTwice, isOne, isGone, isEveryTime, isElsewhere, isUnclear, ownNumber, never, leftIn, hasNoCheck, reads, stands } = counted
+      const { card, numbers, besides, days, isTimed, isOfYear, isMore, isAlways, isChosenBy, isEach, isTwice, isOne, isGone, isEveryTime, isElsewhere, isUnclear, isPast, ownNumber, never, leftIn, hasNoCheck, reads, stands } = counted
       // what can be wrong with it is said all at once: a round for each of them leaves none for the answer
       const hints: string[] = []
       if (!isLast) {
@@ -891,6 +892,10 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         if (!isToldOfCodes && isUnclear.length > 0) {
           isToldOfCodes = true
           hints.push(`${isUnclear.join(' ')} Such a column can say that a row was deleted, was cancelled, is a credit note or is long gone, and then the number is wrong. Look with look_with_map which values stand there and how often. Leave out what certainly does not belong to the question, and say in the title what you left out. Guess nothing: when it is not certain what a value means, count again as it is.`)
+        }
+        if (!isToldOfPast && isPast.length > 0) {
+          isToldOfPast = true
+          hints.push(`${isPast.join(' ')} What the map says holds, also when the question does not say it. Leave out in WHERE the rows of which it says that they do not count, were cancelled or deleted by mistake, or are not what is asked for, also in check_query, and take off what it says is taken off. Say in the title what you left out. When all of them are meant, count again as it is.`)
         }
         if (!isToldOfKinds && (stands.named.length > 0 || stands.open.length > 0)) {
           isToldOfKinds = true

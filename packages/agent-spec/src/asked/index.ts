@@ -32,4 +32,6 @@ export { type FlagColumn, flagsUnsaid, type KindColumn, kindsIn, valueSaid, word
 export { type InPlaceOf, inPlaceOfNames } from './closed-names.ts'
 export { type OtherDay, otherDayIn } from './other-days.ts'
 export { AS_IT_STANDS, asItStandsIn, OVER_TOO, UNEXPLAINED, type AsItStands } from './unexplained.ts'
+export { canBePassedBy, LOOKS_PAST, type LooksPast, looksPast, withValues } from './looks-past.ts'
+export { type PassedBy, passedBy } from './passed-by.ts'
 export { COUNTED_MORE, LOOKED_IN_MORE } from './usual.ts'

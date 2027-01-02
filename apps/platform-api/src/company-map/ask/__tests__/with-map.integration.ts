@@ -1838,11 +1838,38 @@ test('a code that nobody explained: the model hears once which column has it and
   model.reset(first([all], [all]))
   const unsure = (await ask('How many accounts are there?')).answer!.card!
   expect([model.asked.length, unsure.value, unsure.says]).toEqual([2, String(CUSTOMERS), [says]])
-  // somebody has written down what it means
+  // somebody has written down what it means: now it is said what the map says, and how many rows that is about
   await w.change('object/account', { fields: { ...fields, gone: { ...gone, description: 'X: the account was deleted.' } } })
-  model.reset(first([all]))
+  const past = 'The map says of "Deleted flag" of "Account": "X: the account was deleted." Nothing here looks at that, and every row counts: "X" 7.'
+  model.reset(first([all], [real]))
   const explained = (await ask('How many accounts do we have in all?')).answer!.card!
-  expect([model.asked.length, explained.value, explained.says ?? []]).toEqual([1, String(CUSTOMERS), []])
+  expect(told(model.asked[1])).toContain(`${past} What the map says holds`)
+  expect([model.asked.length, explained.value, explained.says ?? []]).toEqual([2, String(CUSTOMERS - 7), ['Not counted here: rows of "Account" that have "Deleted flag".']])
+  // whoever means all of them counts them again, and reads how many of them are gone
+  model.reset(first([all], [all]))
+  const every = (await ask('How many accounts are there, with the deleted ones?')).answer!.card!
+  expect([model.asked.length, every.value, every.says]).toEqual([2, String(CUSTOMERS), [past]])
+  // a number that somebody approved before counts them as well, until its own text says that all are meant
+  await w.write('number/all-accounts', { title: 'Accounts on file', object: 'account', formula: 'count()', unit: 'accounts' })
+  await w.approve('number/all-accounts')
+  const byNumber = withMap({ query: 'SELECT all_accounts FROM account', no_check: 'One way.' })
+  model.reset(first([byNumber], [byNumber]))
+  const approved = (await ask('How many accounts on file are there?')).answer!.card!
+  expect([model.asked.length, approved.value, approved.says]).toEqual([2, String(CUSTOMERS), [past]])
+  await w.change('number/all-accounts', { title: 'Accounts on file', description: 'Every account, with the deleted flag or without it.', object: 'account', formula: 'count()', unit: 'accounts' })
+  model.reset(first([byNumber]))
+  const decided = (await ask('How many accounts on file are there by now?')).answer!.card!
+  expect([model.asked.length, decided.value, decided.says ?? []]).toEqual([1, String(CUSTOMERS), []])
+  // the accounts that are only looked for are not asked how many they are, and the sentence stays as it is
+  const looked = withMap({ query: 'SELECT count(*) AS n FROM complaint t WHERE EXISTS (SELECT 1 FROM account a WHERE a.account_no = t.account_no)', no_check: 'no other table has it', unit: 'complaints' })
+  model.reset(first([looked], [looked]))
+  const some = (await ask('How many complaints have an account?')).answer!.card!
+  expect([model.asked.length, some.says]).toEqual([2, [past.replace(': "X" 7.', '.')]])
+  // and where none of the counted rows has anything there, nobody hears of it
+  const north = withMap({ query: `SELECT count(*) AS customers FROM account WHERE account_no = '${accountNo(20)}'`, no_check: 'no other table has it' })
+  model.reset(first([north]))
+  const alone = (await ask('How many accounts have the number of customer 20?')).answer!.card!
+  expect([model.asked.length, alone.says ?? []]).toEqual([1, []])
 })
 
 test('the map says on which day somebody left, and the query counts them too: the model hears it once, and whoever stays with everybody says it on the card', async () => {

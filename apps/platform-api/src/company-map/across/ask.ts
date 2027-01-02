@@ -16,7 +16,7 @@
  */
 import { KNOWN_SINCE, NoNumber } from '@nexgile/agent-ontology/numbers'
 import { NotWritten } from '@nexgile/agent-ontology/questions'
-import { type AskableTable, asItStandsIn, checkQuestion, type CheckedColumn, type CheckedQuestion, everyTableOf, factsOf, inTitles, matchesAmong, objectsOf as everyObjectOf, objectsOfNumber, type OverLines, tablesOfSums, timesWithoutLine, TooManyLines, workOnLines } from '@nexgile/agent-spec/asked'
+import { type AskableTable, asItStandsIn, checkQuestion, type CheckedColumn, type CheckedQuestion, everyTableOf, factsOf, inTitles, looksPast, matchesAmong, objectsOf as everyObjectOf, objectsOfNumber, type OverLines, tablesOfSums, timesWithoutLine, TooManyLines, withValues, workOnLines } from '@nexgile/agent-spec/asked'
 import { lookBeside, sayBeside } from '@nexgile/data-across/differ'
 import type { Row } from '@nexgile/data-across/join'
 import { answerNumbers, firstQuestions, isAcross } from '@nexgile/data-across/numbers'
@@ -114,8 +114,8 @@ export interface AskedAcross {
 const PLACE_MS = 60_000
 /** So long the work waits for the database of the platform: what a source has read is paid for. */
 const AWAY_MS = 45_000
-/** The answer is there already, so nobody waits longer to hear in how many currencies its amounts are. */
-const CURRENCY_MS = 5_000
+/** The answer is there already, so nobody waits longer to hear in how many currencies its amounts are, or how many of its rows are cancelled. */
+const QUICK_MS = 5_000
 /** Two are enough to say it, and some rows have none. */
 const MOST_CURRENCIES = 5
 /** A key that is in no source, to see what a source would read for few of them. */
@@ -293,10 +293,10 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
       plan: question.across ? tellPlans(begun.map(({ plan, records: own }) => ({ plan, isAsked: (part) => records.includes(own.get(part)!) })), nameOf) : tellPlan(begun[0]!.plan, nameOf, (part) => records.includes(begun[0]!.records.get(part)!)),
     }
     // the sums are worked out of what the systems that count say, and only then the others are heard
-    const [said, until, needless] = await Promise.all([beside === null ? sayMany(question, lines, plain) : lookFurther(beside, all.rows, plain).then((further) => sayMany(question, lines, further)), upToWhen(question, begun), inOneCurrency(question)])
+    const [said, until, told] = await Promise.all([beside === null ? sayMany(question, lines, plain) : lookFurther(beside, all.rows, plain).then((further) => sayMany(question, lines, further)), upToWhen(question, begun), oncePutBeside(question)])
     // what has no line is not in the average either
     const gone = asking.isForCount ? [] : timesWithoutLine(question, lines.rows, lines.isCut, { begin: said.notes.some((note) => note.startsWith(KNOWN_SINCE)), end: until.length > 0 })
-    answer = { ...lines, partners, part: begun.flatMap(({ source }) => source.part()), from: fromOf(begun.flatMap(({ records: own }) => [...own.values()]), new Date(env.now()).toISOString()), facts: factsOf(question, lines.rows, lines.isCut), orderedBy: orderOf(question), ...said, notes: [...until, ...said.notes.filter((note) => !needless.includes(note)), ...gone] }
+    answer = { ...lines, partners, part: begun.flatMap(({ source }) => source.part()), from: fromOf(begun.flatMap(({ records: own }) => [...own.values()]), new Date(env.now()).toISOString()), facts: factsOf(question, lines.rows, lines.isCut), orderedBy: orderOf(question), ...said, notes: [...until, ...said.notes.flatMap((note) => (told.has(note) ? told.get(note) ?? [] : [note])), ...gone] }
     if (worked) answer = { ...answer, columns: [...worked.question.columns], rows: worked.rows, isCut: worked.more, facts: factsOf(worked.question, worked.rows, worked.more), orderedBy: orderOf(worked.question), notes: [...worked.notes, ...answer.notes] }
   } catch (error) {
     no = await whyNot(error)
@@ -412,20 +412,24 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
     return (await one.source.alone(part!, until)).rows
   }
   /**
-   * The notes of amounts that are added up as they stand although a column names the currency of each, and that are all in the same one after all (#2519): nobody has to hear of that. When the source
-   * does not say which ones there are, the note stays.
+   * What the notes of a question say once its sources were asked, each with a small question beside it. Null: nobody has to hear of it. Amounts that are added up as they stand although a column names the
+   * currency of each can all be in the same one after all (#2519). And where the map says that some rows do not count, and nothing looks at that, it is how many of them there are (#2530). When a source
+   * does not say it, the note stays.
    */
-  async function inOneCurrency(question: CheckedQuestion): Promise<string[]> {
+  async function oncePutBeside(question: CheckedQuestion): Promise<ReadonlyMap<string, string | null>> {
     // nobody reads the notes of a number that a draft tries
-    if (asking.map) return []
-    const until = AbortSignal.any([signal, AbortSignal.timeout(CURRENCY_MS)])
-    const found = await Promise.all(asItStandsIn(asking.question, question, ready.askable).map(async ({ note, currency }) => {
-      if (currency === null) return []
-      const which = checkQuestion(`SELECT "${currency.column}" AS currency, count(*) AS n FROM "${currency.table}" GROUP BY "${currency.column}"`, ready.askable, { today: question.today, limit: MOST_CURRENCIES })
-      const rows = which.ok ? await askBeside(which.question, until).catch(() => null) : null
-      return rows !== null && new Set(rows.flatMap(([value]) => value?.trim() || [])).size < 2 ? [note] : []
-    }))
-    return found.flat()
+    if (asking.map) return new Map()
+    const until = AbortSignal.any([signal, AbortSignal.timeout(QUICK_MS)])
+    const rowsOf = (one: CheckedQuestion | null) => (one === null ? null : askBeside(one, until).catch(() => null))
+    const [amounts, explained] = await Promise.all([
+      Promise.all(asItStandsIn(asking.question, question, ready.askable).map(async ({ note, currency }) => {
+        const which = currency === null ? null : checkQuestion(`SELECT "${currency.column}" AS currency, count(*) AS n FROM "${currency.table}" GROUP BY "${currency.column}"`, ready.askable, { today: question.today, limit: MOST_CURRENCIES })
+        const rows = await rowsOf(which?.ok ? which.question : null)
+        return [note, rows !== null && new Set(rows.flatMap(([value]) => value?.trim() || [])).size < 2 ? null : note] as const
+      })),
+      Promise.all(looksPast(asking.question, question, ready.askable).map(async (one) => { const rows = await rowsOf(one.values); return [one.note, rows === null ? one.note : withValues(one, rows)] as const })),
+    ])
+    return new Map([...amounts, ...explained])
   }
   /** What is said of fields over many records, out of the numbers of the last count, and a total with the other value where nobody has decided. Nothing of it takes the answer away. */
   async function sayMany(question: CheckedQuestion, { columns, rows }: Pick<Lines, 'columns' | 'rows'>, { isSaid = false, ...kept }: Further & { isSaid?: boolean }): Promise<Further> {

@@ -11,7 +11,7 @@ import type { ObjectField } from '../schema/objects.ts'
 import type { Askable, AskableTable } from './askable.ts'
 import type { CheckedQuestion } from './check.ts'
 import { placeOf } from './things.ts'
-import { columnsNamed } from './usual.ts'
+import { columnsNamed, usualOf } from './usual.ts'
 import { isFormOf } from './words.ts'
 
 /** With this begins the note of an answer that counts rows whatever such a column says. */
@@ -21,12 +21,12 @@ export const UNEXPLAINED = 'Nobody has explained'
 export const OVER_TOO = 'says which ones are gone or over, and they count here too.'
 
 /** So many columns of one table are named, and so many tables: a list of everything that is unclear reads nobody. */
-const MOST_COLUMNS = 3
+export const MOST_COLUMNS = 3
 const MOST_TABLES = 2
 /** A longer text is no code. */
 const CODE = 3
 
-const word = (...all: string[]): RegExp => new RegExp(`(?:^|[^\\p{L}])(?:${all.join('|')})(?:$|[^\\p{L}])`, 'iu')
+export const word = (...all: string[]): RegExp => new RegExp(`(?:^|[^\\p{L}])(?:${all.join('|')})(?:$|[^\\p{L}])`, 'iu')
 const sideOf = (path: string): string => path.slice(0, path.lastIndexOf('.'))
 /** How far something has come. */
 const STATE = word('status', 'state', 'stage', 'phase', 'zustand', 'statut', 'etat', 'état', 'estado', 'stato', 'situacao', 'situação')
@@ -54,7 +54,7 @@ const KNOWN = word(
 const ADDRESS = word('zip', 'zip_?code', 'postcode', 'postal(?:_?code)?', 'plz', 'city', 'ort', 'town', 'stadt')
 
 /** `orderState` has the word "state" in it. */
-const apart = (name: string): string => name.replace(/(\p{Ll}|\d)(\p{Lu})/gu, '$1 $2')
+export const apart = (name: string): string => name.replace(/(\p{Ll}|\d)(\p{Lu})/gu, '$1 $2')
 export const isState = (name: string, field: ObjectField): boolean => says(STATE, name, field)
 /** That a row is over, a mistake or the one that counts today: whoever asks says nothing of it, and every good query looks at it. */
 export const isMark = (name: string, field: ObjectField): boolean => says(MARK, name, field) || says(TODAY, name, field)
@@ -63,36 +63,44 @@ const says = (of: RegExp, name: string, { title }: ObjectField): boolean => of.t
 const areCodes = (values: readonly unknown[]): boolean => values.every((value) => String(value).length <= CODE)
 
 const isDay = (field: ObjectField): boolean => field.type === 'string' && (field.format === 'date' || field.format === 'date-time')
-const isSeen = (name: string, field: ObjectField, { key }: Pick<AskableTable, 'key'>): boolean => field.personal !== true && rightsOf(field).includes('show') && !rightsOf(field).includes('join') && !key.includes(name)
+export const isSeen = (name: string, field: ObjectField, { key }: Pick<AskableTable, 'key'>): boolean => field.personal !== true && rightsOf(field).includes('show') && !rightsOf(field).includes('join') && !key.includes(name)
 /** The day on which something left. Many systems keep a day as a whole number. */
 const isEnd = (name: string, field: ObjectField): boolean => (isDay(field) || field.type === 'integer') && (says(LEFT, name, field) || says(LEFT_ON, name, field))
 /** Whether this column can say that a row does not count, and nobody has written down what stands there. */
 function isUnexplained(name: string, field: ObjectField, table: Pick<AskableTable, 'key' | 'fields'>): boolean {
-  if (field.description !== undefined || !isSeen(name, field, table)) return false
   const values = (field as { enum?: readonly unknown[] }).enum
   // `value_words`: "web" for 10, and somebody has said it
-  if ((values !== undefined && !areCodes(values)) || ('value_words' in field && (field.value_words?.length ?? 0) > 0)) return false
-  if (isDay(field) || field.type === 'integer') return isEnd(name, field)
-  // `is_test` says by its name what it is, and holds no code
+  if (field.description !== undefined || (values !== undefined && !areCodes(values)) || ('value_words' in field && (field.value_words?.length ?? 0) > 0)) return false
+  return isSeen(name, field, table) && (isDay(field) || field.type === 'integer' ? isEnd(name, field) : saysWhichCount(name, field, table))
+}
+/** A state, a mark or a short code. `is_test` says by its name what it is, and holds no code. */
+export function saysWhichCount(name: string, field: ObjectField, table: Pick<AskableTable, 'fields'>): boolean {
   if (field.type !== 'string' || field.format !== undefined || says(KNOWN, name, field)) return false
   if (says(STATE, name, field)) return !Object.entries(table.fields).some(([other, one]) => says(ADDRESS, other, one))
-  return says(MARK, name, field) || (values?.length ?? 0) > 1 || (field.maxLength !== undefined && field.maxLength <= CODE)
+  const values = (field as { enum?: readonly unknown[] }).enum
+  return says(MARK, name, field) || (values !== undefined && values.length > 1 && areCodes(values)) || (field.maxLength !== undefined && field.maxLength <= CODE)
 }
 
-type Rows = Pick<AskableTable, 'id' | 'name' | 'title' | 'key' | 'fields'>
+export type Rows = Pick<AskableTable, 'id' | 'name' | 'title' | 'key' | 'fields'>
 const lastOf = (path: string): string => path.slice(path.lastIndexOf('.') + 1).toLowerCase()
 /** `t0.state` of a question to one source, and `order`, `state` of one over several. */
 const pathsIn = (expr: Expr): Array<readonly string[]> => [...partsOf(expr)].flatMap((part) => (part.kind === 'reference' && part.reference.root === 'row' ? [part.reference.path] : []))
 /** An amount of a table that a question adds up. `with`: every column that stands in the same sum. */
 interface Added { of: string; name: string; with: Array<readonly [of: string, name: string]> }
 const ADDS = new Set(['sum', 'average'])
+/** The table whose rows are the lines of several ones: machines with their rentals are as many lines as there are rentals. */
+function lineOf([first, ...joined]: CheckedQuestion['tables'], { links }: Askable): string[] {
+  const ofMany = joined.findLast(({ as, id, on }) => links.some(({ from, to, many }) => (from.table === id && (many === 'from' || many === 'both') && from.fields.some((name) => on?.pairs.some(([own]) => own === `${as}.${name}`)))
+    || (to.table === id && (many === 'to' || many === 'both') && to.fields.some((name) => on?.pairs.some(([own]) => own === `${as}.${name}`)))))
+  return [ofMany ?? first].flatMap((one) => one?.id ?? [])
+}
 /** The tables whose rows a question counts or adds up, and not those of which it only takes a name or a region. `looked`: the columns at which its numbers look. */
 function countedIn({ tables: used, columns, where: only, having, across }: CheckedQuestion, askable: Askable): { rows: Rows[]; looked: string[]; added: Added[] } {
   const ids = new Map(used.map(({ as, id }) => [as, id]))
   const formulas = [...columns.map(({ from }) => ('formula' in from ? from.formula : null)), having].filter((one) => one !== null)
   const parts = (across?.asked ?? []).flatMap(({ number }) => number.parts)
   const counted = [
-    ...formulas.flatMap((one) => [...partsOf(one)].flatMap((part) => (part.kind === 'call' && part.name === 'count' && part.args.length === 0 ? used.slice(0, 1).map(({ id }) => id) : []))),
+    ...formulas.flatMap((one) => [...partsOf(one)].flatMap((part) => (part.kind === 'call' && part.name === 'count' && part.args.length === 0 ? lineOf(used, askable) : []))),
     ...formulas.flatMap((one) => columnsIn(one).map((path) => ids.get(sideOf(path)))),
     ...parts.map(({ object }) => object),
   ]
@@ -123,7 +131,7 @@ export function lookedAt(text: string, question: CheckedQuestion, askable: Askab
   return { named, rows, added }
 }
 
-const titleOf = (name: string, { title }: ObjectField): string => title ?? name
+export const titleOf = (name: string, { title }: ObjectField): string => title ?? name
 export const isNamed = (is: (text: string) => boolean, name: string, field: ObjectField): boolean => is(name) || (field.title !== undefined && is(field.title))
 /** An amount of which the map does not say in which currency it is. Many systems keep it as whole cents, and then its name says that it is money. */
 function isOpenAmount(name: string, field: ObjectField | undefined): boolean {
@@ -147,17 +155,24 @@ function wholesOf({ id, name, title, key }: Rows, askable: Askable): Rows[] {
   return [...new Map(found.map((whole) => [whole.id, whole])).values()]
 }
 
-/** What a question counts whatever it says, each table once. `text`: the query as it was written. */
-export function unexplainedIn(text: string, question: CheckedQuestion, askable: Askable): string[] {
+/**
+ * The tables whose rows decide what a question counts: those that it counts or adds up, the invoices of the lines whose amounts it adds up, because the lines of a credit note are added up like those of an
+ * invoice, and those in which it looks for a row, because whoever has an open job is on the list for a cancelled one too. `open`: the columns of them at which it does not look, and that join nothing.
+ */
+export function notLookedAt(text: string, question: CheckedQuestion, askable: Askable): Array<{ table: Rows; open: Array<[string, ObjectField]> }> {
   const { named, rows, added } = lookedAt(text, question, askable)
   const joined = new Set(askable.links.flatMap(({ from, to, when }) => [from, to].flatMap(({ table, fields }) => [...fields, ...(when ? [when.field] : [])].map((field) => `${table}.${field}`))))
-  // the lines of a credit note are added up like those of an invoice
   const ofMoney = new Set(added.filter(({ of, name }) => { const field = tableAt(of, askable)?.fields[name]; return field !== undefined && isNamed(namesMoney, name, field) }).map(({ of }) => of))
   const wholes = rows.filter(({ id }) => ofMoney.has(id)).flatMap((table) => wholesOf(table, askable))
-  // whoever has an open job is on the list for a cancelled one too
   const looksFor = (question.chosen ?? []).flatMap(({ tables }) => tables.flatMap(({ id }) => tableAt(id, askable) ?? []))
-  return [...new Map([...rows, ...wholes, ...looksFor].map((table) => [table.id, table])).values()].flatMap((table) => {
-    const open = Object.entries(table.fields).filter(([name, field]) => !named.has(name.toLowerCase()) && !joined.has(`${table.id}.${name}`) && isUnexplained(name, field, table))
+  return [...new Map([...rows, ...wholes, ...looksFor].map((table) => [table.id, table])).values()]
+    .map((table) => ({ table, open: Object.entries(table.fields).filter(([name]) => !named.has(name.toLowerCase()) && !joined.has(`${table.id}.${name}`)) }))
+}
+
+/** What a question counts whatever it says, each table once. `text`: the query as it was written. */
+export function unexplainedIn(text: string, question: CheckedQuestion, askable: Askable): string[] {
+  return notLookedAt(text, question, askable).flatMap(({ table, open: all }) => {
+    const open = all.filter(([name, field]) => isUnexplained(name, field, table))
     if (open.length === 0) return []
     const titles = [...new Set(open.map(([name, field]) => titleOf(name, field)))].slice(0, MOST_COLUMNS).map((title) => `"${title}"`)
     return [`${UNEXPLAINED} ${titles.length < 2 ? titles.join('') : `${titles.slice(0, -1).join(', ')} and ${titles.at(-1)!}`} of "${table.title}", and every row counts here, whatever stands there.`]
