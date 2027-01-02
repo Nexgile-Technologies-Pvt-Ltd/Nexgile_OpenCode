@@ -1,0 +1,53 @@
+name: Probe, a Mac
+
+# Only on the branch of whoever asks: what Apple's own programs say in the sandbox, and what macOS starts for an account (MCH-11, #2336).
+on:
+  push:
+    branches: [claude/project-thread-inamde]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: ${{ matrix.part }}
+    runs-on: macos-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [probe, tests, machine]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: What macOS does
+        if: matrix.part == 'probe'
+        timeout-minutes: 45
+        run: bash scripts/probe/probe-mac.sh
+
+      - name: The sandbox of this system
+        if: always() && matrix.part == 'tests'
+        run: bun test ./packages/shared/src/sandbox/__tests__/session-sandbox.test.ts
+
+      - name: A thread builds, tests and opens its pull request
+        if: always() && matrix.part == 'tests'
+        working-directory: apps/cloud-runner
+        env:
+          NEXGILE_TEST_SIMULATOR: "1"
+          NEXGILE_TEST_THIS_MACHINE: "1"
+        run: bun test --timeout 60000 ./test/own-system.integration.test.ts
+
+      - name: The program of the machine
+        if: matrix.part == 'machine'
+        run: bun apps/own-machine/scripts/ci.ts machine
