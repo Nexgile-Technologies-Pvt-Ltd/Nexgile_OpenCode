@@ -16,7 +16,7 @@ import { noWikiByItself, setWikis, writeWiki } from './support/wikis.ts'
 
 test.afterEach(async ({ page, org }) => {
   await page.goto('about:blank').catch(() => {})
-  await signInAs(page, org.owner.email, '/account')
+  await signInAs(page, org.owner.email, '/unsubscribe')
   await setWikis(page.request, org, false)
   await deleteWorkspaces(org)
 })
@@ -95,11 +95,14 @@ test('@slow a chat begins with the first page of the wiki, reads the others, and
   expect(again.asked).not.toContain(MARK)
   expect(again.results.at(-1)).toContain('Ask the people of the till')
 
-  // the switch is off: a new chat knows nothing of it
+  // the switch is off: a new chat knows nothing of it, as soon as the workspace heard of the switch (its next heartbeat, 30 s at most)
   await setWikis(page.request, org, false)
-  await newChat(page, project)
-  await say(page, 'Question three: how is an order paid?')
-  await expect.poll(() => seen.filter((one) => one.asked.includes('Question three')).length, { timeout: 60_000 }).toBeGreaterThan(0)
-  const last = seen.at(-1)!
-  expect([last.hasTool, last.asked.includes(MARK)]).toEqual([false, false])
+  await expect(async () => {
+    const before = seen.length
+    await newChat(page, project)
+    await say(page, 'Question three: how is an order paid?')
+    await expect.poll(() => seen.length, { timeout: 60_000 }).toBeGreaterThan(before)
+    const chat = seen.at(before)!
+    expect([chat.asked.includes('Question three'), chat.hasTool, chat.asked.includes(MARK)]).toEqual([true, false, false])
+  }).toPass({ timeout: 90_000, intervals: [10_000] })
 })

@@ -105,7 +105,7 @@ export function FeatureList(props: FeatureListProps) {
       </div>
     )
   }
-  const found = nodes.filter((n) => titleMatches(n.title, filter, locale)).length
+  const found = nodes.filter((n) => titleMatches(n.title, filter)).length
   const shown = found > 0
   const chosen = selected && nodes.some((n) => n.id === selected.id) ? selected : null
   const moves = mayEdit && view === 'tree'
@@ -157,7 +157,7 @@ export function FeatureList(props: FeatureListProps) {
             askMove={askMove}
             request={request}
           />
-        ) : retiredShown(retired, filter, locale).length === 0 && (
+        ) : retiredShown(retired, filter).length === 0 && (
           <p className="p-6 text-center text-label-sm text-muted-foreground" data-features-no-match="">
             {t('specs.features.tree.noMatch', { filter: filter.trim() })}
           </p>
@@ -238,7 +238,7 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
   })
   const views = isStarted && <FeatureTreeControls among={nodes.length} view={query.view} filter={query.filter} onView={(view) => setQuery((q) => ({ ...q, view }))} onFilter={(filter) => setQuery((q) => ({ ...q, filter }))} />
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="features" title={t('specs.features.page.title')} own={own} besideTabs={views}>
+    <ProjectFrame orgSlug={org.slug} project={project} current="features" title={t('specs.features.page.title')} own={{ ...own, waits: state.status === 'loading' }} besideTabs={views}>
       <div ref={list} className="min-w-0">
         <FeatureList
           orgSlug={org.slug}
@@ -256,7 +256,7 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
           onNew={() => page.open('new')}
           onRename={page.rename}
           onDelete={page.remove}
-          onMoveButton={(arrow) => selected && nodes && page.moveBy(selected, arrow, shownInTree(nodes, query.filter, i18n.language || 'en'))}
+          onMoveButton={(arrow) => selected && nodes && page.moveBy(selected, arrow, shownInTree(nodes, query.filter))}
           onMove={page.onMove}
           askMove={page.askMove}
           onRetry={() => void reload(false)}
@@ -264,7 +264,7 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
         />
       </div>
       {links.length > 0 && (
-        <ul className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(16rem,100%),1fr))] gap-2" data-feature-links="">
+        <ul className="grid min-w-0 gap-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(16rem, 100%), 1fr))' }} data-feature-links="">
           {links.map(link => (
             <li key={link.id} className="min-w-0">
               <PageLink href={link.href} label={link.label} icon={featureIcons[link.id] ?? Layers3} {...{ [`data-${link.id}-link`]: '' }} />

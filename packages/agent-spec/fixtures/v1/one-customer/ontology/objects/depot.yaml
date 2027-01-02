@@ -1,0 +1,18 @@
+id: depot
+title: Depots
+description: The towns from which the freight company fetches our goods.
+table: depots
+key: [town]
+fields:
+  town: { type: string, title: Town, agents_may: [show, join] }
+  country: { type: string, title: Country, agents_may: [show, group] }
+  open_until: { type: string, title: Open until, description: 'As a time of the day, such as 18:00.', agents_may: [show] }
+questions:
+  connection: freight
+  rows:
+    - { who: role:sales-de, where: country == "DE" }
+    - { who: role:finance-lead, all: true }
+state: approved
+source: { kind: database, ref: freight, place: depots }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

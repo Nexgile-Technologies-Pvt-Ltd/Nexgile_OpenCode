@@ -1,26 +1,18 @@
 /** Who can ask a database in a chat (WIS-4): everybody who has the right, or some of them. For the others it is not there, not even its name. */
-import { useId, useMemo, useState } from 'react'
+import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Users } from 'lucide-react'
-import { canWorkIn, DATA_LIMITS, type DataConnection, type DataConnectionPatch, type Member } from '@nexgile/platform-client'
-import { formatNumber } from '../../format'
+import type { DataConnection, DataConnectionPatch } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
-import { allMembers } from '../../settings/all-members'
 import { SettingsCard } from '../../settings/components/SettingsCard'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
-import { ListSearch } from '../../settings/components/SettingsList'
-import { nameProps } from '../../shell/display'
 import { useCurrentOrg } from '../../shell/OrgRoute'
-import { useAnswer } from '../use-answer'
 import { useStep } from '../use-step'
-import { NotRead, Refused } from './parts'
+import { Refused } from './parts'
+import { isTooMany, PeopleChoice, stillThere, useAskers } from './PeopleChoice'
 import { namesOf } from './words'
 
 type Save = (body: Omit<DataConnectionPatch, 'expectedVersion'>) => Promise<void>
-const ROWS = 50
-const nameOf = ({ displayName, email }: Pick<Member, 'displayName' | 'email'>): string => displayName || email || ''
-/** Who may ask a database at all: by their role in the organisation, or through a role of its own. */
-export const canAsk = (member: Pick<Member, 'role' | 'worksIn' | 'accountDeleted'>): boolean => !member.accountDeleted && canWorkIn(member, 'data')
 
 export function PeopleCard({ connection, onSave }: { connection: DataConnection; onSave: Save }) {
   const { t } = useTranslation()
@@ -42,27 +34,17 @@ function PeopleDialog({ connection, onClose, onSave }: { connection: DataConnect
   const { orgId } = useCurrentOrg()
   const [of, setOf] = useState(connection.audience)
   const [chosen, setChosen] = useState<ReadonlySet<string>>(() => new Set(connection.people.flatMap(({ id: person }) => (person === null ? [] : [person]))))
-  const [text, setText] = useState('')
-  const [most, setMost] = useState(ROWS)
   const { busy, error, run, clear } = useStep()
-  const members = useAnswer(orgId, async () => (await allMembers(orgId)).filter(canAsk))
-  const words = text.trim().toLowerCase()
-  const found = useMemo(() => (members.value ?? []).filter((member) => words === '' || `${nameOf(member)} ${member.email ?? ''}`.toLowerCase().includes(words)), [members.value, words])
-  // somebody who is no member any more, or may not ask any more, is not in the list, and goes with the next save
-  const people = members.value ? members.value.filter(({ userId }) => chosen.has(userId)).map(({ userId }) => userId) : [...chosen]
-  const isTooMany = people.length > DATA_LIMITS.people
-  const toggle = (person: string, is: boolean) => {
-    clear()
-    setChosen((last) => { const next = new Set(last); if (is) next.add(person); else next.delete(person); return next })
-  }
+  const members = useAskers(orgId)
+  const people = stillThere(members.value, chosen)
   return (
     <SettingsDialog
       name="data-people" wide scrollBody busy={busy} title={t('web.data.people.dialog')} onClose={onClose}
       onSubmit={() => {
-        if ((of === 'people' && !members.value) || isTooMany) return
+        if ((of === 'people' && !members.value) || isTooMany(people)) return
         run(async () => { await onSave({ audience: { of, people: of === 'people' ? people : [] } }); onClose() })
       }}
-      actions={<><SecondaryButton onClick={onClose} disabled={busy}>{t('cloud.common.cancel')}</SecondaryButton><PrimaryButton type="submit" disabled={busy || isTooMany || (of === 'people' && !members.value)} data-save="">{t(busy ? 'web.data.form.saving' : 'web.data.form.save')}</PrimaryButton></>}
+      actions={<><SecondaryButton onClick={onClose} disabled={busy}>{t('cloud.common.cancel')}</SecondaryButton><PrimaryButton type="submit" disabled={busy || isTooMany(people) || (of === 'people' && !members.value)} data-save="">{t(busy ? 'web.data.form.saving' : 'web.data.form.save')}</PrimaryButton></>}
     >
       <fieldset className="flex min-w-0 flex-col gap-2" disabled={busy}>
         <legend className="sr-only">{t('web.data.people.dialog')}</legend>
@@ -73,33 +55,7 @@ function PeopleDialog({ connection, onClose, onSave }: { connection: DataConnect
           </label>
         ))}
       </fieldset>
-      {of === 'people' && (
-        <div className="flex min-w-0 flex-col gap-2">
-          {members.error !== null && <NotRead error={members.error} reading={members.reading} onRetry={members.again} />}
-          {!members.value && members.error === null && <p role="status" className="text-label text-secondary">{t('web.data.reading')}</p>}
-          {members.value && (
-            <>
-              <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-                <p role="status" className="text-label-sm text-secondary">{t('web.data.people.chosen', { count: people.length, number: formatNumber(people.length) })}</p>
-                {members.value.length > 8 && <ListSearch label={t('web.data.people.search')} value={text} onChange={(next) => { setText(next); setMost(ROWS) }} />}
-              </div>
-              <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
-                {found.slice(0, most).map((member) => (
-                  <li key={member.userId}>
-                    <label className="flex min-w-0 cursor-pointer items-start gap-2.5 px-3 py-2 text-label pointer-coarse:py-3" data-person={member.userId}>
-                      <input type="checkbox" checked={chosen.has(member.userId)} disabled={busy} onChange={({ target }) => toggle(member.userId, target.checked)} className="mt-1 size-4 shrink-0 accent-accent-solid" />
-                      <span className="flex min-w-0 flex-col"><span className="wrap-anywhere" {...nameProps(nameOf(member))} />{member.email && member.displayName && <span className="text-label-sm text-secondary wrap-anywhere">{member.email}</span>}</span>
-                    </label>
-                  </li>
-                ))}
-                {found.length === 0 && <li className="px-3 py-2 text-label-sm text-secondary">{t('web.data.people.noneFound')}</li>}
-              </ul>
-              {found.length > most && <SecondaryButton className="self-start" onClick={() => setMost((last) => last + ROWS)} data-more-people="">{t('web.data.more')}</SecondaryButton>}
-              {isTooMany && <p role="alert" className="text-label-sm text-destructive">{t('web.data.people.tooMany', { max: formatNumber(DATA_LIMITS.people) })}</p>}
-            </>
-          )}
-        </div>
-      )}
+      {of === 'people' && <PeopleChoice members={members} chosen={chosen} busy={busy} onChosen={(next) => { clear(); setChosen(next) }} />}
       <Refused error={error} />
     </SettingsDialog>
   )

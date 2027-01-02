@@ -1,4 +1,5 @@
 /** What waits for the person, the next deadline first. New entries wait behind a button, so that nothing moves while somebody reads. */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { useEffect, useId, useMemo, useState } from 'react'
 import { caseInWords } from '../../runs/name.ts'
 import { PartOf } from '../../runs/pages/PartOf.tsx'
@@ -8,7 +9,7 @@ import { withLateTexts } from '../../i18n/index.ts'
 import { beginsAtWork } from '../../pages/index.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
-import { nameOfEntry } from '../own-question.ts'
+import { nameOfEntry } from '../own-title.ts'
 import { useAnswer, useConsole, useNow, usePlace, useTexts, type Shown } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { nothingOn } from '../../ui/empty-page.ts'
@@ -16,6 +17,7 @@ import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
 import { ListField, ListForm } from '../../ui/ListForm.tsx'
 import { ListPages } from '../../ui/ListPages.tsx'
+import { roleName } from '../../ui/role-name.ts'
 import { Tabs } from '../../ui/Tabs.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { KnownPart, Page } from '../../ui/Page.tsx'
@@ -24,7 +26,7 @@ import { Said } from '../../ui/Voice.tsx'
 import { EVERYTHING, filterOf, queryOf, searchOf, WITHIN, type Filter } from '../filter.ts'
 import { oftenIn } from '../often.ts'
 import { stillList } from '../still-list.ts'
-import { roleName, type Entry } from '../words.ts'
+import type { Entry } from '../words.ts'
 import { GoesOut } from './GoesOut.tsx'
 import { Others } from './Others.tsx'
 import { Until, type InboxPlace } from './parts.tsx'
@@ -48,7 +50,7 @@ export function InboxList({ place }: { place: Pick<InboxPlace, 'area'> }) {
   const counted = useAnswer('inbox.count', { params: { area: place.area.id } }, { every }).data
   const key = searchOf(filter, after)
   // "in the next 24 hours" from when the list was opened: a time that goes on would be another question each time
-  const query = useMemo(() => queryOf(filter, after, Date.now()), [key])
+  const query = useMemo(() => queryOf(filter, after, serverNow()), [key])
   const known = useAnswer('inbox.list', { params: { area: place.area.id }, query }, { every })
   const later = counted?.later ?? 0
   const everything: Filter = { ...EVERYTHING, isLater: filter.isLater }

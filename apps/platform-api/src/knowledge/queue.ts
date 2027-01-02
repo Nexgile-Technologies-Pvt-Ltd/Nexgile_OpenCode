@@ -26,7 +26,7 @@
  * - DRD-5's `knowledge.recognise` `{ fileId, version }`: the scanned pages of a version that still wait for text recognition
  *   (`recognise-job.ts`); a run queues the next one with a key of its own while pages are left; and `knowledge.page_texts`
  *   `{ fileId, version }`: the file's text again after a person corrected a page (`page-corrections.ts`);
- * - DRD-11's `knowledge.attachments` `{ fileId, version }`: the files attached to a saved email, once it is ready
+ * - DRD-11's `knowledge.attachments` `{ fileId, version }`: the files attached to a saved email or a PDF, once it is ready
  *   (`attachments.ts`);
  * - SRC-6.3's `knowledge.readers` `{ sourceId, lease, after }`: the permissions of a source's files, read again
  *   (`readers/daily.ts`); a run queues the next one while files are left, and only the run that has the source's lease goes on;
@@ -134,7 +134,7 @@ export async function enqueuePurge(tx: OrgTx, fileId: string): Promise<void> {
   await IN_TX.enqueue({ kind: PURGE_JOB, orgId: tx.orgId, payload: { fileId }, dedupeKey: `knowledge-purge:${fileId}` }, tx)
 }
 
-/** DRD-11: queues the files attached to an email to be added, each time a version of it becomes ready: the job finds what is there already. */
+/** DRD-11: queues the files attached to an email or a PDF to be added, each time a version of it becomes ready: the job finds what is there already. */
 export async function enqueueAttachments(tx: OrgTx, input: { fileId: string; version: number }): Promise<void> {
   await IN_TX.enqueue({ kind: ATTACHMENTS_JOB, orgId: tx.orgId, payload: { fileId: input.fileId, version: input.version }, dedupeKey: `knowledge-attachments:${input.fileId}:${Bun.randomUUIDv7()}`, maxAttempts: INGEST_MAX_ATTEMPTS }, tx)
 }

@@ -267,6 +267,10 @@ and no code is **◆ source named** then, and not "no code named"; in the text t
 further than it: the [check of the page](checks.md#is-it-complete) marks it as
 concluded, beside its source, and the section **Rules** says "Concluded: it goes further than its source".
 
+**In a project that has no code**, nothing says that a rule has none: a rule that a person wrote has no mark in the text, the section **Rules** says
+"Neither concluded nor confirmed, and no source is named for it", and the numbers are "11 rules: 8 concluded, 2 confirmed, 1 neither". The server says so in
+`withoutCode`, while no repository is connected and none of the rules was read or seen.
+
 **Nobody can claim a state.** The server works it out, in one place, from what is stored: an agent that says "read" and
 names no lines is refused; lines the host has not confirmed yet, lines that are wrong and lines named for other words
 show nothing; and there is no way for an agent, an automation or an API token to say "confirmed". The tools refuse the

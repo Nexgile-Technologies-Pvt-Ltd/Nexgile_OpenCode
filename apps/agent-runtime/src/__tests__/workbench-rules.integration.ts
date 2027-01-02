@@ -4,6 +4,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { systemClock } from '@nexgile/agent-runtime/clock'
+import { answerTimes, USUAL_WEEK } from '@nexgile/agent-spec/work-times'
 import { dataTeam, filesOfDelivery, isCounter, zipOf } from '../../../../infra/dev/made-up-data-clerk.ts'
 import type { Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
@@ -138,7 +139,7 @@ describe.skipIf(!hasOwnBenches)('the rules of a workbench', () => {
       if (events.length > 0) expect(events[0]).toMatchObject({ on: 'sleep 100', end: 'failed', code: null })
       expect([state, problem.code]).toEqual(['failed', 'too_slow'])
       expect(await runs.bench(run)).toMatchObject({ state: 'over', running: [] })
-      expect(desk.benches.count()).toBe(0)
+      await desk.benches.gone()
     })
 
     test('the money of the step ends it before the next request', async () => {
@@ -268,8 +269,11 @@ describe.skipIf(!hasOwnBenches)('the rules of a workbench', () => {
     test('a yes is for one run: the next one asks again', async () => {
       const ask = uses('ask_for_package', { from: 'pypi', name: 'tabulate', why: 'I want it.' })
       for (let times = 0; times < 2; times++) {
-        const run = await begin([], ask, ask)
+        const run = await begin([['deadline: 4h, stand_in', 'deadline: 4h, clock: working_hours, stand_in']], ask, ask)
         const { id } = await runs.approval(run, who.dora)
+        // only the hours in which people work count for the answer
+        const [row] = (await t.owner`select clock, created_at as "askedAt", due_at as "dueAt" from approvals where id = ${id}`) as [{ clock: string; askedAt: Date; dueAt: Date }]
+        expect([row.clock, Math.round(answerTimes('working_hours', { week: USUAL_WEEK, timeZone: 'Europe/Berlin' }).between(row.askedAt, row.dueAt) / 60_000)]).toEqual(['working_hours', 240])
         expect(await runs.decide(id, who.dora, 'yes')).toMatchObject({ outcome: 'taken' })
         expect((await runs.ended(run)).state).toBe('done')
         // the second time in the same run, nobody is asked
@@ -306,7 +310,7 @@ describe.skipIf(!hasOwnBenches)('the rules of a workbench', () => {
       expect([Number(costUsd), commands, isNow]).toEqual([0.00375, 1, 'works'])
       expect((await call(program, who.olga, 'POST', '/api/v1/areas/finance/stops', { covers: 'run', id: run, form: 'end', reason: 'Nobody needs it any more' })).status).toBeLessThan(300)
       expect((await runs.ended(run)).state).toBe('canceled')
-      await until('no box is left', () => desk.benches.count() === 0)
+      await desk.benches.gone()
       expect(await runs.bench(run)).toMatchObject({ state: 'over', commands: 1 })
     }, 60_000)
 

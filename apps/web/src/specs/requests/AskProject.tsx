@@ -14,7 +14,7 @@ import { serverNow } from '../../server-clock'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
-import { navigateShell } from '../../shell/router'
+import { useWayFromHere } from '../../shell/router'
 import { namesApart, withNames } from '../by-name'
 import { SpecsProblemNotice } from '../components/parts'
 import { BothChanged } from '../components/SavedMeanwhile'
@@ -95,6 +95,8 @@ export function AskForm({ values, subject, targets, search, searchable, projectK
           {targets && withNames(targets.items, namesApart(targets.items, p => p.name, p => p.key ?? '')).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
       </Labelled>
+      {/* the hint comes with the projects */}
+      {targets === null && !problem && <div data-answer-waits="" />}
       <RequestFields values={values} today={today} disabled={busy} onChange={onChange} />
       {subject === null && (
         <TextField id={`${id}-item`} label={t('specs.projectRequests.field.item')} className="max-w-48 font-mono" value={values.item} maxLength={16} autoComplete="off" spellCheck={false} placeholder={`${projectKey}-1`} disabled={busy} hint={t('specs.projectRequests.ask.itemHint')} onChange={event => onChange({ item: event.target.value })} data-request-item="" />
@@ -194,6 +196,7 @@ export function AskProjectDialog({ org, project, client, subject, onClose, onSen
 
 /** The button with its dialog, for people who may change work items, while `specs.project_requests` is on. */
 export function AskProjectButton({ org, project, client, subject, className = '', onSent }: { org: CurrentOrg; project: Pick<SpecProjectDetail, 'id' | 'key' | 'allowed'>; client: SpecsClient; subject: RequestSubject | null; className?: string; onSent?(request: ProjectRequest): void }) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const on = useFlag('specs.project_requests', org.orgId)
   const [open, setOpen] = useState(false)
@@ -220,7 +223,7 @@ export function AskProjectButton({ org, project, client, subject, className = ''
           onSent={request => {
             setOpen(false)
             if (onSent) onSent(request)
-            else navigateShell(projectRequestPath(org.slug, project.key, request.id))
+            else leadOn(projectRequestPath(org.slug, project.key, request.id))
           }}
         />
       )}

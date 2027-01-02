@@ -16,8 +16,9 @@
  * database pools close, then the process exits 0. A second signal exits 1.
  */
 import { createObjectStore, createReplicaStore, ObjectStorageUnusableError, registerObjectStorageReadiness, storageState } from './modules/storage/index.ts'
-import { DbUnavailableError, isDbUnavailable, PostgresRateLimitStore, UnsafeDatabaseRoleError, type Db } from '@nexgile/db'
-import { HEALTH_ROUTES, ROUTES, type RouteTable } from '@nexgile/platform-client'
+import { checkAddresses, DatabaseAddressError, DbUnavailableError, isBehindPooler, isDbUnavailable, PostgresRateLimitStore, UnsafeDatabaseRoleError, type Db } from '@nexgile/db'
+import { takeAwayLeft } from '@nexgile/file-readers/folders'
+import { HEALTH_ROUTES, PERSONAL_SECRETS_FLAG, ROUTES, type FlagKey, type RouteTable } from '@nexgile/platform-client'
 import { ConfigError, loadConfig, redactedConfig, type PlatformConfig } from './config.ts'
 import {
   checkDatabaseRole,
@@ -48,17 +49,27 @@ import { registerKeyJobs } from './modules/keys/jobs.ts'
 import { registerGitJobs, registerGitOrgHooks } from './modules/git/jobs.ts'
 import { registerCommitsSink } from './modules/git/person/commits.ts'
 import { registerPersonGitHooks, registerPersonGitJobs } from './modules/git/person/jobs.ts'
+import { registerRepositoryRightsJobs } from './modules/repository-rights/jobs.ts'
 import { registerCommitSigningJobs } from './modules/git/signing/jobs.ts'
+import { registerBrowserSignInHooks } from './modules/browser-sign-ins/hooks.ts'
+import { registerBrowserSignInJobs } from './modules/browser-sign-ins/jobs.ts'
 import { registerPersonSourceHooks } from './modules/person-sources/hooks.ts'
 import { registerSourceSignInsExportPart } from './modules/person-sources/privacy.ts'
 import { registerPersonalSecretHooks } from './modules/personal-secrets/hooks.ts'
 import { registerOwnSecretsExportPart } from './modules/personal-secrets/privacy.ts'
 import { registerAddressListJobs } from './modules/address-lists/jobs.ts'
+import { isClosed } from './modules/installation/gate.ts'
+import { registerInstallationJobs } from './modules/installation/jobs.ts'
+import { registerModelHosts } from './modules/installation/workspaces.ts'
 import { registerAddressListsExportPart } from './modules/address-lists/privacy.ts'
 import { registerMessageRuleHits } from './modules/message-rules/hits.ts'
 import { registerCloudSignInJobs } from './modules/cloud-sign-ins/jobs.ts'
+import { registerCustomerKeyJobs } from './modules/customer-keys/jobs.ts'
 import { registerMessageRuleJobs } from './modules/message-rules/jobs.ts'
 import { registerMessageRulesExportPart } from './modules/message-rules/privacy.ts'
+import { orgPluginsEnv } from './modules/org-plugins/handlers.ts'
+import { registerOrgPluginJobs } from './modules/org-plugins/jobs.ts'
+import { pluginRulesOn } from './modules/org-plugins/switch.ts'
 import { registerEditorSettingsExportPart } from './modules/web-editor/index.ts'
 import { registerTokenJobs } from './modules/git/token-jobs.ts'
 import { registerTokenValidateJobs } from './modules/git/token-validate.ts'
@@ -200,16 +211,20 @@ import { taskStartsEnvOf } from './cowork/task-starts/env.ts'
 import { registerTaskStartSink } from './cowork/task-starts/heard.ts'
 import { registerSeenEventSink } from './cowork/task-checks/own-events.ts'
 import { registerTaskStartJobs } from './cowork/task-starts/jobs.ts'
+import { startWaitingGauge } from './cowork/waiting.ts'
 import { registerTaskTriggerJobs, startTaskTriggers } from './cowork/task-triggers/index.ts'
 import { registerTicketAgentJobs, ticketAgentsEnvOf } from './automations/ticket-starts/jobs.ts'
 import { chatEnvOf, holdChatLines, registerCoworkChatJobs, watchChatThreads, watchWorkstreams } from './cowork/chat/jobs.ts'
 import { watchTicketRuns } from './automations/ticket-starts/writing.ts'
 import { registerTaskLimitSinks } from './cowork/task-starts/limit-notices.ts'
+import { registerLookBackSink } from './cowork/look-back.ts'
 import { registerWorkstreamGoalSink } from './cowork/workstream-goals.ts'
+import { registerNumberGoalSink } from './company-map/watched-numbers/goals.ts'
 import { registerCloudRunResolver } from './handoff/handlers.ts'
 import { configureHandoff, registerHandoffClaimCheck } from './handoff/service.ts'
 import { watchWaitingRuns } from './handoff/stories.ts'
 import { registerHandoffEventSink } from './handoff/sync.ts'
+import { endRunsWithProject } from './handoff/with-project.ts'
 import { registerAgentChatResolver } from './specs/agent-chat/handlers.ts'
 import { configureAgentChat, configuredAgentChatEnv, agentChatEnvOf } from './specs/agent-chat/env.ts'
 import { registerAgentChatTurnJobs, stopAgentChatTurns, withAgentChatTurns } from './specs/agent-chat/turns.ts'
@@ -292,10 +307,13 @@ import { publicCodeEnv, registerPublicCodeJobs } from './security/public-code/in
 import { registerPublicCodeExportPart } from './security/public-code/privacy.ts'
 import { registerSearchExportParts } from './security/search/privacy.ts'
 import { incidentsEnvOf, registerIncidentExportParts, registerIncidentJobs, watchIncidents } from './incidents/index.ts'
+import { attackTestEnv, registerAttackTestJobs } from './security/attack-tests/index.ts'
 import { handOnSearches, registerCodeSearchJobs, searchEnv, subscribeSearchPushes } from './security/search/index.ts'
 import { registerSecurityFindingJobs } from './security/findings/tell.ts'
 import { batchesEnv } from './security/batches/env.ts'
 import { runPullRequests } from './handoff/pull-requests.ts'
+import { followPackagePushes, registerPackageJobs } from './security/packages/jobs.ts'
+import { packagesEnv } from './security/packages/env.ts'
 import { registerSourceJobs } from './security/sources/jobs.ts'
 import { sourcesEnv } from './security/sources/readers.ts'
 import { automationsEnvOf } from './automations/routes.ts'
@@ -319,6 +337,7 @@ import { registerSourceRemovalJob } from './knowledge/connections/removal.ts'
 import { registerRemoveGoneJobs } from './knowledge/removal/gone.ts'
 import { registerRemovalJob } from './knowledge/removal/job.ts'
 import { registerTrackerJobs, TRACKERS_FLAG } from './trackers/read.ts'
+import { TRACKER_SENDING_FLAG } from './trackers/send/send.ts'
 import { commentsOnOf } from './trackers/comments.ts'
 import { registerTrackerRemovalJob } from './trackers/removal.ts'
 import { registerTrackerResolver } from './trackers/routes.ts'
@@ -335,10 +354,11 @@ import { registerRecogniseJobs } from './knowledge/recognise-job.ts'
 import { registerTranscribeJobs } from './knowledge/recordings/job.ts'
 import { registerReadPastVersionsKind } from './specs/past-versions/read-kind.ts'
 import { registerReconvertJob } from './knowledge/reconvert.ts'
+import { registerEndingJobs } from './endings/tell.ts'
 import { registerConnectionCareJobs } from './knowledge/connections/care.ts'
 import { registerMeetingJobs } from './knowledge/meetings/look.ts'
 import { registerRelayJobs } from './relay/jobs.ts'
-import { registerMachinesWatch } from './modules/own-machines/watch.ts'
+import { registerMachinesEmpty, registerMachinesWatch } from './modules/own-machines/watch.ts'
 import { registerReadersJobs } from './knowledge/readers/daily.ts'
 import { registerLabelContentsJob } from './knowledge/labels/contents.ts'
 import { registerLetGoJob } from './knowledge/source-originals.ts'
@@ -382,8 +402,42 @@ import { improveEnv } from './studio/improve/routes.ts'
 import { registerStudioRegistryJobs } from './studio/registry/jobs.ts'
 import { registerStudioSkillSourceJobs } from './studio/skills/from/jobs.ts'
 import { dataEnv } from './data-connections/env.ts'
+import { startDataHealth } from './data-connections/health.ts'
 import { registerDataJobs } from './data-connections/jobs.ts'
+import { matchEnv } from './company-map/matches/env.ts'
+import { draftEnv } from './company-map/drafting/env.ts'
+import { registerDraftJobs } from './company-map/drafting/jobs.ts'
+import { registerWatchedNumberJobs } from './company-map/watched-numbers/clock.ts'
+import { registerWatchedNumberExportParts } from './company-map/watched-numbers/privacy.ts'
+import { registerDraftExportParts } from './company-map/drafting/privacy.ts'
+import { registerMatchJobs } from './company-map/matches/jobs.ts'
+import { sourcesEnv as companySourcesEnv } from './company-map/sources/env.ts'
+import { registerCompanySourceJobs } from './company-map/sources/jobs.ts'
+import { registerSourcesExportParts } from './company-map/sources/privacy.ts'
 import { registerDataExportParts } from './data-connections/privacy.ts'
+import { registerMapWordsExportPart } from './company-map/across/words-privacy.ts'
+import { registerMapAskExportParts } from './company-map/ask/privacy.ts'
+import { qualityEnv } from './company-map/quality/env.ts'
+import { registerQualityJobs } from './company-map/quality/jobs.ts'
+import { registerQualityExportParts } from './company-map/quality/privacy.ts'
+import { wrongEnv } from './company-map/wrong/env.ts'
+import { registerWrongJobs } from './company-map/wrong/jobs.ts'
+import { settleAll } from './company-map/wrong/work.ts'
+import { registerWrongExportParts } from './company-map/wrong/privacy.ts'
+import { registerMatchExportParts } from './company-map/matches/privacy.ts'
+import { registerCompanyModelExportParts } from './company-map/models/privacy.ts'
+import { notesEnv, registerCompanyNoteJobs } from './company-map/notes/jobs.ts'
+import { mapReadsEnv, registerMapReadJobs } from './specs/map-words/jobs.ts'
+import { registerCompanyNoteExportParts } from './company-map/notes/privacy.ts'
+import { registerCompanyMapExportParts } from './company-map/privacy.ts'
+import { registerCompanyMapTellJob, tellEnv } from './company-map/versions/tell.ts'
+import { COMPANY_MAP_FLAG } from './company-map/flag.ts'
+import { homeEnv } from './company-map/files/home/env.ts'
+import { registerHomeJobs } from './company-map/files/home/jobs.ts'
+import { registerHomePushes } from './company-map/files/home/pushes.ts'
+import { MapFiles } from './company-map/files/thread.ts'
+import { watchEnv as mapWatchEnv } from './company-map/watch/env.ts'
+import { lookAfterRead, registerMapWatchJobs } from './company-map/watch/jobs.ts'
 import { PULL_REQUESTS_FLAG } from './pull-requests/env.ts'
 import { registerPullRequestEvents } from './pull-requests/events.ts'
 import { registerAllPullRequestJobs } from './pull-requests/index.ts'
@@ -391,6 +445,7 @@ import { registerPullRequestExportPart } from './pull-requests/privacy.ts'
 import { benefitEnv } from './benefit/env.ts'
 import { registerBenefitJobs } from './benefit/jobs.ts'
 import { registerBenefitExportParts } from './benefit/privacy.ts'
+import { registerRepositoryRightsExportPart } from './modules/repository-rights/privacy.ts'
 import { WIKI_FLAG, wikiEnv } from './wiki/env.ts'
 import { registerWikiJobs } from './wiki/jobs.ts'
 import { registerWikiExportParts } from './wiki/privacy.ts'
@@ -403,6 +458,7 @@ import { registerBuiltinSeedHook, registerSeedBuiltinJob } from './skills-librar
 import { startKnowledgeChunksGauge } from './knowledge/metrics.ts'
 import { registerChatMoveJobs } from './modules/chat-moves/index.ts'
 import { registerComputerJobs, registerComputersExportPart } from './modules/computers/index.ts'
+import { registerTalkExportPart } from './cowork/talk/privacy.ts'
 import { registerPublicationJobs, registerPublishedPagesExportPart } from './modules/publications/index.ts'
 import { registerFileTransferJobs } from './modules/file-transfers/jobs.ts'
 import { previewsDoor, previewSocketRoute, registerPreviewJobs } from './modules/previews/index.ts'
@@ -455,7 +511,7 @@ import { registerCollabRightsHooks } from './specs/collab/rights.ts'
 import { createLogger, type Logger } from './observability/logger.ts'
 import { createHttpMetrics } from './observability/metrics.ts'
 import { handleTheUnhandled } from './observability/unhandled.ts'
-import { defaultWebSocketRoutes, startServers, WebSocketRouteRegistry, type RunningServers } from './server.ts'
+import { defaultWebSocketRoutes, ListenerError, startServers, WebSocketRouteRegistry, type RunningServers } from './server.ts'
 import { workspaceTokenHosts } from './modules/git/token-credentials.ts'
 import { egressHostsOf, registerRunnerEgressHosts, registerWorkspaceEgressHosts } from './modules/runners/env.ts'
 import { registerSearchHosts } from './modules/runners/search-workspace.ts'
@@ -518,13 +574,15 @@ export interface StartOptions {
 
 /** Open the database of `config` after the staging and production role check. */
 async function openDatabase(config: PlatformConfig, logger: Logger, metrics: ReturnType<typeof createHttpMetrics>): Promise<Db> {
-  if (config.env === 'staging' || config.env === 'production') await checkDatabaseRole(config.database.url)
+  const isLax = config.env === 'development' || config.env === 'test'
+  await checkAddresses({ url: config.database.url, systemUrl: config.database.systemUrl, isLax })
+  if (!isLax) await checkDatabaseRole(config.database.url)
   return connectDatabase(config, createDbObserver(createDbMetrics(metrics.registry), logger))
 }
 
 /**
  * Start the service with an already validated configuration. Used by `main()` and by tests that run in-process.
- * Rejects with UnsafeDatabaseRoleError, DbUnavailableError or MigrationsMissingError before any port opens.
+ * Rejects with DatabaseAddressError, UnsafeDatabaseRoleError, DbUnavailableError or MigrationsMissingError before any port opens.
  */
 export async function startPlatform(config: PlatformConfig, logger: Logger, options: StartOptions = {}): Promise<StartedPlatform> {
   const metrics = options.deps?.metrics ?? createHttpMetrics()
@@ -583,6 +641,11 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // the definitions' defaults (kill switches on) until it can.
   await deps.flags.start()
   deps.lifecycle.onShutdown('flags.refresh', () => deps.flags.stop())
+  const lookNoMore = takeAwayLeft()
+  deps.lifecycle.onShutdown('left_folders', async () => lookNoMore())
+  // CTL-10: what may go out of this installation is known before anything does
+  await deps.installation.start()
+  deps.lifecycle.onShutdown('installation', () => deps.installation.stop())
   // CTL-4: read before the first request is answered; without a database each question reads its list itself
   await deps.addressLists.start()
   deps.lifecycle.onShutdown('address_lists', () => deps.addressLists.stop())
@@ -594,6 +657,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   deps.lifecycle.onShutdown('studio_link.waiting', () => deps.studioLink.close())
   deps.lifecycle.onShutdown('own_machines.connections', () => deps.ownMachines.close())
   deps.lifecycle.onShutdown('computers.lines', () => deps.computers.close())
+  deps.lifecycle.onShutdown('tunnels.lines', () => deps.tunnels.close())
   deps.lifecycle.onShutdown('code_index.search', () => deps.hostedCode.close())
   // LNG-1.3: the model that reads a question takes seconds to load; the first search would not wait for it
   if (vectors && config.roles.has('api') && deps.flags.isEnabled('specs.knowledge_meaning')) deps.embedder?.warm()
@@ -685,6 +749,12 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // AUT-7: what people did with the goal of a workstream (`workstream_goal.changed`)
   const removeGoalSink = registerWorkstreamGoalSink(deps.auditSink)
   deps.lifecycle.onShutdown('cowork.workstream_goal_sink', async () => removeGoalSink())
+  // USE-6: how the goals stand that numbers of the company map measure (`workstream_goal.number`)
+  const removeNumberGoalSink = registerNumberGoalSink()
+  deps.lifecycle.onShutdown('company_map.number_goal_sink', async () => removeNumberGoalSink())
+  // WIS-6: what people decided about the proposals of a look back (`look_back.changed`)
+  const removeLookBackSink = registerLookBackSink(deps.auditSink)
+  deps.lifecycle.onShutdown('cowork.look_back_sink', async () => removeLookBackSink())
   // MCH-5: what Docker and the system packages of the workspaces used, and what people changed of them (`containers.used`, `containers.changed`)
   const removeContainersSink = registerContainersSink(deps)
   deps.lifecycle.onShutdown('containers.event_sink', async () => removeContainersSink())
@@ -696,6 +766,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   deps.lifecycle.onShutdown('message_rules.event_sink', async () => removeMessageRuleHits())
   // the run of a story starts when the work it waits for is done
   watchWaitingRuns()
+  // nobody can stop a run in a project that is archived: it ends with it
+  endRunsWithProject()
   // DOR-1: the runner's `outside_thread.changed` events move the threads from outside (the sink needs `configureCoworkThreads`,
   // below), and one stops as soon as the person whom it works for lost the workspace
   const removeCoworkThreadHooks = registerCoworkThreadHooks()
@@ -727,8 +799,11 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // SPC-02: a person removed from the organisation loses their open co-editing connections (idempotent)
   registerCollabRightsHooks()
   // PLT-06: a runner may reach the hosts of its workspace's GitLab and generic connections (read when it starts)
-  const removeGitTokenHosts = registerWorkspaceEgressHosts((orgId, workspaceId) => deps.db.withOrg(orgId, (tx) => workspaceTokenHosts(tx, workspaceId), { name: 'git_tokens.egress_hosts' }))
+  const removeGitTokenHosts = registerWorkspaceEgressHosts(async (orgId, workspaceId) => (isClosed('git_host') ? [] : deps.db.withOrg(orgId, (tx) => workspaceTokenHosts(tx, workspaceId), { name: 'git_tokens.egress_hosts' })))
   deps.lifecycle.onShutdown('git_tokens.egress_hosts', async () => removeGitTokenHosts())
+  // CTL-10: in an installation for one organisation a workspace reaches the AI providers of its organisation because they stand in its list
+  const removeModelHosts = registerModelHosts(deps.db, config)
+  deps.lifecycle.onShutdown('installation.model_hosts', async () => removeModelHosts())
   // SCN-2: the workspace of a search reaches its model and its Git host, and nothing else
   const removeSearchHosts = registerSearchHosts(deps.db, config)
   deps.lifecycle.onShutdown('runners.search_hosts', async () => removeSearchHosts())
@@ -787,6 +862,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   const removePersonGit = once(() => registerPersonGitHooks(deps.personGit))
   deps.lifecycle.onShutdown('git.person_accounts.hooks', async () => {
     removePersonGit()
+    await deps.rights.settled()
     await deps.personGit.settled()
   })
   // CTL-7: and so are the sign-ins that they had at sources with their own account
@@ -797,6 +873,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   })
   // CTL-8: the record says that their own secrets went with them, and what was for a workspace that they left is for nothing any more
   deps.lifecycle.onShutdown('personal_secrets.hooks', once(registerPersonalSecretHooks))
+  // SHW-9: and a sign-in of the browser that was their own, and not one of a test account, holds for nobody any more
+  const removeBrowserSignIns = once(() => registerBrowserSignInHooks(deps.browserSignIns))
+  deps.lifecycle.onShutdown('browser_sign_ins.hooks', async () => removeBrowserSignIns())
   const studioRegistryOn = (orgId: string): boolean => deps.flags.isEnabled('studio.enabled', { orgId }) && deps.flags.isEnabled('studio.gaps.lib', { orgId })
   // LIB-1: nobody answers any more for the agents of somebody who is no member, and the Owners and Admins hear so
   const removeLeavers = once(() => registerStudioRegistryLeavers({ notifier: deps.notifier, enabled: studioRegistryOn }))
@@ -851,6 +930,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       logger.info('Single-organisation mode is on: PLATFORM_SINGLE_ORG=1 (no second organisation, no personal space, sign-in by invitation only)', {
         event: 'single_org_mode',
       })
+      await sessionAuth.store.noteOwnSignIn().catch((err: unknown) => logger.warn('Nobody could write down from which sign-in the accounts are: it is tried again at the next start', { event: 'own_sign_in_not_noted', err }))
     }
   }
 
@@ -874,6 +954,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     webSockets.register(deps.ownMachines.doors.route)
     // CLI-7: the lines of people's own computers that let the cloud use a folder
     webSockets.register(deps.computers.lines.route)
+    // CLI-4: SSH into workspaces, and their ports
+    webSockets.register(deps.tunnels.lines.route)
     // SHW-1: the WebSockets of the apps that run in workspaces
     const previews = previewsDoor(deps)
     if (previews) {
@@ -1129,6 +1211,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerKeyJobs(registry, deps.keys, metrics)
     registerGitJobs(registry, deps.git)
     registerPersonGitJobs(registry, deps)
+    registerRepositoryRightsJobs(registry, deps.rights)
     registerCommitSigningJobs(registry, deps)
     registerTokenJobs(registry, () => deps.gitTokens)
     registerTokenValidateJobs(registry, () => deps.gitTokens, deps.metrics.registry)
@@ -1356,6 +1439,19 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerReadersJobs(registry, { db, connectors: deps.knowledgeConnectors, enabled: asksReaders, now: deps.now, logger })
     // SRC-9: each connection is checked once a day, and its people are told before its access ends
     registerConnectionCareJobs(registry, { connections: deps.knowledgeConnections, notifier: deps.notifier })
+    // END-5: whoever looks after something that ends by itself is told in time, and once it is over
+    registerEndingJobs(registry, {
+      notifier: deps.notifier,
+      logger,
+      now: deps.now,
+      enabled: (kind, orgId) => {
+        const isOn = (flag: FlagKey) => deps.flags.isEnabled(flag, { orgId })
+        if (kind === 'own_secret') return isOn(PERSONAL_SECRETS_FLAG)
+        if (kind === 'publishing') return isOn('specs.enabled') && isOn(PUBLISHING_FLAG)
+        if (kind === 'tracker') return isOn('specs.enabled') && isOn(TRACKERS_FLAG) && isOn(TRACKER_SENDING_FLAG)
+        return kind !== 'outside_agent' || studioRegistryOn(orgId)
+      },
+    })
     // KNW-6: the meetings that people chose are looked for every 5 minutes, with the account of each
     const readsMeetings = meetingsEnv(deps)
     registerMeetingJobs(registry, {
@@ -1369,6 +1465,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerRelayJobs(registry, { notifier: deps.notifier, logger, now: deps.now, enabled: (orgId) => deps.relays.enabled(orgId) })
     // MCH-10: a machine of an organisation that is away, whose disk fills up or whose program is too old
     registerMachinesWatch(registry, { notifier: deps.notifier, logger, now: deps.now, enabled: (orgId) => deps.ownMachines.isOn(orgId) })
+    // MCH-11: one whose people had time to push stops now
+    registerMachinesEmpty(registry, { service: deps.ownMachines.service, logger, now: deps.now })
     // DRD-11: the files attached to a saved email become files beside it
     registerAttachmentsJob(registry, { ...knowledgeDeps, refuses: knowledgeRefuses, audit: deps.auditSink, onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }), onLimit: (limit) => deps.metrics.specsLimitReached.inc({ limit }) }, knowledgePlaces)
     // SRC-5: knowledge_sync_late_seconds every minute
@@ -1468,12 +1566,17 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     }
     // SPC-17: each attachment's inspection, and the daily sweep of deleted, abandoned and refused attachments
     registerAttachmentJobs(registry, () => ({ objects: deps.objects, auditSink: deps.auditSink, metrics: createAttachmentMetrics(metrics.registry) }))
+    // LST-4: work from outside that lies still, every minute
+    startWaitingGauge({ db, gauge: metrics.coworkWaitingSeconds, lifecycle: deps.lifecycle, logger })
     // SAG-02: knowledge_chunks every minute
     startKnowledgeChunksGauge({ db, gauge: metrics.knowledgeChunks, waiting: deps.embedder ? metrics.knowledgePassagesWaiting : null, lifecycle: deps.lifecycle, logger })
     // WEB-16: source sign-in rows go a day after they expired
     registerSourceSignInJobs(registry)
+    registerBrowserSignInJobs(registry, deps.browserSignIns)
     registerAddressListJobs(registry)
+    registerInstallationJobs(registry, deps.installation, config.installation.updatesUrl !== null)
     registerCloudSignInJobs(registry)
+    registerCustomerKeyJobs(registry, () => deps.customerKeys)
     registerMessageRuleJobs(registry)
     // PLT-18: verified domains are looked up again every day; 7 days without the record and they lapse
     registerSsoJobs(registry, () => ({ sso: deps.sso, keys: deps.keys, auditSink: deps.auditSink, notifier: deps.notifier, logger }))
@@ -1520,7 +1623,34 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerStudioRegistryJobs(registry, studioRegistryOn)
     // BLD-7: is there a newer version of a skill where it came from
     // WIS-4: the databases that a chat can ask: their checks, and what is over
-    registerDataJobs(registry, () => dataEnv(deps))
+    registerDataJobs(registry, () => dataEnv(deps), (orgId, connectionId) => lookAfterRead(mapWatchEnv(deps), orgId, connectionId))
+    // USE-6: the numbers of the company map that somebody watches
+    registerWatchedNumberJobs(registry, () => dataEnv(deps))
+    // PRV-4: how the databases are, and whether answers by the clock and drafts come in time, every minute
+    startDataHealth(deps)
+    // CMP-3: the databases of Cowork come into the list of sources of the company map
+    registerCompanySourceJobs(registry, () => companySourcesEnv(deps))
+    // ONE-3: lists of the company map without a common number are matched, those that somebody keeps each night
+    registerMatchJobs(registry, () => matchEnv(deps))
+    // CMP-6: notes on databases and terms of Specs become entries of the company map
+    registerCompanyNoteJobs(registry, () => notesEnv(deps))
+    // USE-5: which words of the company map stand in the documents of Specs
+    registerMapReadJobs(registry, () => mapReadsEnv(deps))
+    // DRF-1: the agent that drafts the company map
+    registerDraftJobs(registry, () => draftEnv(deps))
+    // CMP-7: who uses an entry of the company map hears that it gives other numbers
+    registerCompanyMapTellJob(registry, () => tellEnv(deps))
+    // CMP-8: what changed in a source stops the entries of the map that rest on it
+    registerMapWatchJobs(registry, () => mapWatchEnv(deps))
+    // USE-9: a repository as the home of the company map
+    const homeFiles = new MapFiles()
+    registerHomeJobs(registry, () => homeEnv(deps, homeFiles))
+    const removeHomePushes = registerHomePushes({ bus: deps.git.bus, db, queue: deps.git.queue, now: deps.now, isOn: (orgId) => deps.flags.isEnabled(COMPANY_MAP_FLAG, { orgId }) })
+    deps.lifecycle.onShutdown('company_map.home', async () => { removeHomePushes(); homeFiles.close() })
+    // PRV-2: questions with known answers
+    registerQualityJobs(registry, () => qualityEnv(deps), (orgId) => settleAll(wrongEnv(deps), orgId))
+    // DRF-5: why an answer that somebody called wrong is as it is
+    registerWrongJobs(registry, () => wrongEnv(deps))
     // PRQ-4, PRQ-5: the list of pull requests is read from the Git hosts when somebody looks at it, and reviews of people go there; what happens there is noted
     registerAllPullRequestJobs(registry, () => deps)
     const removePullRequestEvents = registerPullRequestEvents({ bus: deps.git.bus, db, now: deps.now, isOn: (orgId) => deps.flags.isEnabled(PULL_REQUESTS_FLAG, { orgId }) })
@@ -1531,13 +1661,22 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerWikiJobs(registry, () => ({ ...wikiEnv(deps), audit: deps.auditSink }))
     const removeWikiGit = registerWikiGit({ bus: deps.git.bus, db, now: deps.now, isOn: (orgId) => deps.flags.isEnabled(WIKI_FLAG, { orgId }) })
     deps.lifecycle.onShutdown('wiki.git', async () => removeWikiGit())
+    // CTL-14: marketplaces and plugins of organisations are read, and looked at once a day
+    registerOrgPluginJobs(registry, { env: () => orgPluginsEnv(deps), isOn: pluginRulesOn })
     registerStudioSkillSourceJobs(registry, { env: () => skillsEnv(deps), enabled: studioRegistryOn })
     // SCN-1: who hears of new security findings, and accepted ones whose last day is over
     registerSecurityFindingJobs(registry, deps, findingsEnv(deps))
     // SCN-3: other scanners are read every hour and hear what people say here; the pull requests of a group begin one after the other
     registerSourceJobs(registry, sourcesEnv(deps), batchesEnv(deps), { db, pullRequests: runPullRequests(deps) })
+    // SCN-4: the packages of every repository, read from its lock files after each push, and the open database of weaknesses, once a day
+    const packages = packagesEnv(deps)
+    registerPackageJobs(registry, packages, deps)
+    const removePackagePushes = followPackagePushes(packages, deps.git.bus)
+    deps.lifecycle.onShutdown('security.packages', async () => removePackagePushes())
     // AUT-6: alarms become incidents, an agent looks into each, and the channel of the team hears what it found
     registerIncidentJobs(registry, incidentsEnvOf(deps))
+    // SCN-6: an attack-test run is carried out — the model probes the target through the run's gateway and writes the findings and the report
+    registerAttackTestJobs(registry, () => attackTestEnv(deps))
     // EVA-7: looks at the work of agents, and changes for what they find, that begin by themselves
     registerLookAround(registry, () => ({ env: improveEnv(deps), logger: deps.logger, enabled: studioQualityOn }))
     // EVA-8: people and chats hear once a day or once a week what is new about the findings of their agents
@@ -1629,6 +1768,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SHW-3: the creations that a person published, and what they wrote into published pages
     registerPublishedPagesExportPart()
     registerComputersExportPart()
+    registerTalkExportPart()
     // MCH-1: the machines of threads that a person started or asked to keep
     registerThreadMachinesExportPart()
     registerOwnUseExportPart()
@@ -1646,10 +1786,24 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerPullRequestExportPart()
     // CTL-11: the numbers that show whether it helps
     registerBenefitExportParts()
+    registerRepositoryRightsExportPart()
     // WIS-3: the wikis of repositories, and the parts of pages that a person wrote
     registerWikiExportParts(deps.git)
     // WIS-4: the databases that a chat can ask, and what a person asked them
     registerDataExportParts()
+    registerMapAskExportParts()
+    registerMapWordsExportPart()
+    // CMP-3: the sources of the company map
+    registerSourcesExportParts()
+    registerMatchExportParts()
+    registerQualityExportParts()
+    registerWrongExportParts()
+    registerDraftExportParts()
+    registerWatchedNumberExportParts()
+    // CMP-1: the company map, and what a person decided about it
+    registerCompanyMapExportParts()
+    registerCompanyModelExportParts()
+    registerCompanyNoteExportParts()
     // SCP-6, QAL-4: what the person answered to questions, and what they said while a project was planned
     registerQuestionAnswersExportPart()
     registerPlanWordsExportPart()
@@ -1666,6 +1820,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       from: config.email.from,
       replyTo: config.email.replyTo,
       publicUrl: config.publicUrl,
+      isSingleOrg: config.singleOrg,
       maxPerMinute: config.email.maxPerMinute,
       limits: { perRecipientPerHour: config.email.maxPerPersonHour },
       unsubscribeKey: config.notifications.unsubscribeKey,
@@ -1873,6 +2028,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       deps.ownMachines.drain()
       // CLI-7: people's computers connect to another copy at once
       deps.computers.close()
+      deps.tunnels.close()
       const idle = await servers.waitForIdle(deadline)
       if (!idle) logger.warn('Grace time ended with requests still running', { event: 'shutdown_grace_ended', in_flight: servers.inFlight() })
       await deps.lifecycle.runHooks(Math.max(500, deadline - Date.now()), logger)
@@ -1891,12 +2047,26 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
 
 /** The fatal line for a startup failure: what went wrong, never a connection string. */
 function startupFailure(err: unknown): { msg: string; fields: Record<string, unknown> } {
+  if (err instanceof DatabaseAddressError) {
+    const code = (err.cause as { code?: unknown } | undefined)?.code
+    return {
+      msg: `${err.message} (see docs/cloud/database.md)`,
+      fields: { event: err.event, setting: err.setting, ...(err.event === 'database_unavailable' && { reason: 'connection' }), ...(typeof code === 'string' && { code }) },
+    }
+  }
+  if (err instanceof ListenerError) return { msg: err.message, fields: { event: 'listener_unusable', setting: err.setting } }
   if (err instanceof UnsafeDatabaseRoleError) return { msg: err.message, fields: { event: 'database_role_unsafe', reasons: err.reasons } }
   if (err instanceof MigrationsMissingError) return { msg: err.message, fields: { event: 'migrations_missing', pending: err.pending } }
   if (err instanceof UnknownMasterKeyError) return { msg: err.message, fields: { event: 'master_key_unknown', kek_ids: err.kekIds } }
   if (err instanceof KeyProviderProbeError) return { msg: err.message, fields: { event: 'key_provider_unusable', key_provider: err.provider, kek_id: err.kekId, reason: err.reason } }
   if (err instanceof ObjectStorageUnusableError) return { msg: err.message, fields: { event: 'object_storage_unusable', problems: err.problems } }
   if (err instanceof DockerEgressWiringError) return { msg: err.message, fields: { event: 'runner_docker_egress_unavailable' } }
+  if (isBehindPooler(err)) {
+    return {
+      msg: 'DATABASE_URL or DATABASE_SYSTEM_URL leads to a pooler, such as PgBouncer. Give the address of the PostgreSQL server itself: the service has a pool of its own (see docs/cloud/database.md)',
+      fields: { event: 'database_behind_pooler' },
+    }
+  }
   if (isDbUnavailable(err)) {
     const cause = (err as DbUnavailableError).cause as { code?: unknown; errno?: unknown } | undefined
     return {

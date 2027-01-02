@@ -8,6 +8,7 @@ import { useAnswer, useConsole, useNow, useTexts } from '../../state/console.tsx
 import { useLostRemoval } from '../../state/lost.ts'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
+import { MayCome } from '../../ui/Page.tsx'
 import { Said } from '../../ui/Voice.tsx'
 import { nameOf } from '../address.ts'
 import { entriesOf, mayGiveAccess, type Entry } from '../draft.ts'
@@ -18,7 +19,8 @@ export function WhoAnswers({ area, me }: { area: AreaOfMe; me: string }) {
   const { t } = useTexts()
   const { address } = useConsole()
   const now = useNow()
-  const { data, at, refresh } = useAnswer('identities.list', { params: { area: area.id } })
+  const known = useAnswer('identities.list', { params: { area: area.id } })
+  const { data, at, refresh } = known
   const heading = useRef<HTMLHeadingElement>(null)
   // the page of an agent leads here with its name, and then its form is open already
   const [asked] = useState(() => address.query().get('for'))
@@ -32,7 +34,7 @@ export function WhoAnswers({ area, me }: { area: AreaOfMe; me: string }) {
     // its button is not there any more
     heading.current?.focus()
   })
-  if (!data) return null
+  if (!data) return <MayCome known={known} />
   return (
     <section aria-labelledby="who-answers" className="mb-8 max-w-3xl">
       <h2 ref={heading} tabIndex={-1} id="who-answers" className="mb-2 text-label-lg font-semibold">

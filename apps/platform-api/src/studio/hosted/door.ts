@@ -20,6 +20,7 @@ import { trialEnvOf } from './routes.ts'
 import { hashOfPass, newPass, wakeTrial } from './service.ts'
 import { labelOf, type TrialsConfig } from './settings.ts'
 import { readTrial } from './store.ts'
+import { networkOf } from '../../http/middleware/client-ip.ts'
 
 /** So long an answer about a pass is taken as it was. */
 const KNOWN_MS = 5_000
@@ -87,7 +88,7 @@ export class TrialDoor {
 
   private async of(request: Request, url: URL, label: string, meta: DoorMeta): Promise<Response> {
     const { deps } = this.o
-    const { allowed, resetAt } = await deps.rateLimitStore.hit(`trials:${meta.clientIp}`, TRIAL_REQUESTS.limit, TRIAL_REQUESTS.windowSeconds)
+    const { allowed, resetAt } = await deps.rateLimitStore.hit(`trials:${networkOf(meta.clientIp)}`, TRIAL_REQUESTS.limit, TRIAL_REQUESTS.windowSeconds)
     if (!allowed) return this.page(request, 429, { title: 'Too many requests', text: 'Wait a minute, then try again.' }, { 'retry-after': String(Math.max(1, Math.ceil((resetAt - deps.now()) / 1000))) })
     const from = fromRequest(request, meta.clientIp, deps.config.trustProxyHops)
     const pass = readCookie(request.headers.get('cookie'), this.cookie)
@@ -220,6 +221,8 @@ export class TrialDoor {
     if (cookies.length > 0) headers.set('cookie', cookies.join('; '))
     else headers.delete('cookie')
     headers.set(DOOR_KEY_HEADER, machine.key)
+    // the log of the Runtime has it beside its own
+    headers.set('x-request-id', meta.requestId)
     headers.set(PERSON_HEADER, Buffer.from(JSON.stringify(visitor.person)).toString('base64url'))
     const ending = new AbortController()
     const late = setTimeout(() => ending.abort(), ANSWER_MS)
@@ -230,7 +233,7 @@ export class TrialDoor {
       } as RequestInit)
     } catch (err) {
       if (request.signal.aborted) return new Response(null, { status: 499 })
-      this.o.deps.logger.warn('The machine of a trial did not answer', { event: 'studio_trial_no_answer', trial_id: visitor.trialId, org_id: visitor.orgId, err })
+      this.o.deps.logger.warn('The machine of a trial did not answer', { event: 'studio_trial_no_answer', request_id: meta.requestId, trial_id: visitor.trialId, org_id: visitor.orgId, err })
       return this.wait(request, of.label, of.pass, of.from)
     } finally {
       clearTimeout(late)

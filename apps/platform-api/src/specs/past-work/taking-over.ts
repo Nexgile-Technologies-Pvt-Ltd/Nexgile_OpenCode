@@ -328,9 +328,11 @@ export async function takeBack(tx: OrgTx, c: WorkItemsContext, actor: SpecsChang
   const at = new Date(c.now())
   await lockPhases(tx, past.projectId)
   const made = await workOf(tx, past.id, visible)
+  // whoever writes on one of them at this moment is waited for, or waits. What they wrote is looked for afterwards: a statement that locks and looks at
+  // once sees the comments and the links as they were before it waited, and would delete what somebody just wrote
+  await tx.named('specs.past_work.items_lock')`select id from work_items where org_id = ${tx.orgId} and id = any(${uuidArray(made)}::uuid[]) order by id for update`
   const rows = await tx.named('specs.past_work.items_to_take_back')<{ id: string; fromPast: boolean; changed: boolean }>`
-    select w.id, w.from_past as "fromPast", ${CHANGED(tx, made)} as changed from work_items w
-    where w.org_id = ${tx.orgId} and w.id = any(${uuidArray(made)}::uuid[]) order by w.id for update of w`
+    select w.id, w.from_past as "fromPast", ${CHANGED(tx, made)} as changed from work_items w where w.org_id = ${tx.orgId} and w.id = any(${uuidArray(made)}::uuid[]) order by w.id`
   const goes = rows.filter((r) => !r.changed).map((r) => r.id)
   const others = changedToo ? rows.filter((r) => r.changed && r.fromPast).map((r) => r.id) : []
   // before they are deleted: a proposal whose work item somebody else deletes stays out (`taken_over_at` without one)

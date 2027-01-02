@@ -33,6 +33,7 @@ interface Row {
 interface Settings {
   tokenWorkspaces: Array<{ orgId: string; tokenId: string; workspaceId: string; namedAt: string }>
   callbackHosts: Array<{ orgId: string; host: string; addedAt: string }>
+  closedDoors: Array<{ orgId: string; door: string; closedAt: string }>
 }
 
 export async function coworkThreadsPart(ctx: ExportPartContext): Promise<void> {
@@ -45,7 +46,7 @@ export async function coworkThreadsPart(ctx: ExportPartContext): Promise<void> {
     { name: 'cowork.threads.export_orgs' },
   )
   const rows: Row[] = []
-  const settings: Settings = { tokenWorkspaces: [], callbackHosts: [] }
+  const settings: Settings = { tokenWorkspaces: [], callbackHosts: [], closedDoors: [] }
   for (const { org_id } of orgs) {
     rows.push(
       ...(await ctx.db.withOrg(
@@ -57,18 +58,21 @@ export async function coworkThreadsPart(ctx: ExportPartContext): Promise<void> {
         { name: 'cowork.threads.export', userId: ctx.userId },
       )),
     )
-    const [named, hosts] = await ctx.db.withOrg(
+    const [named, hosts, doors] = await ctx.db.withOrg(
       org_id,
       async (tx) => [
         await tx.named('cowork.threads.export_token_workspaces')<{ token_id: string; workspace_id: string; named_at: Date }>`
           select token_id, workspace_id, named_at from api_token_workspaces where org_id = ${tx.orgId} and named_by = ${ctx.userId} order by token_id, workspace_id`,
         await tx.named('cowork.threads.export_callback_hosts')<{ host: string; created_at: Date }>`
           select host, created_at from cowork_callback_hosts where org_id = ${tx.orgId} and added_by = ${ctx.userId} order by host collate "C"`,
+        await tx.named('cowork.threads.export_closed_doors')<{ door: string; closed_at: Date }>`
+          select door, closed_at from cowork_closed_doors where org_id = ${tx.orgId} and closed_by = ${ctx.userId} order by door`,
       ] as const,
       { name: 'cowork.threads.export_settings', userId: ctx.userId },
     )
     settings.tokenWorkspaces.push(...named.map((r) => ({ orgId: org_id, tokenId: r.token_id, workspaceId: r.workspace_id, namedAt: new Date(r.named_at).toISOString() })))
     settings.callbackHosts.push(...hosts.map((r) => ({ orgId: org_id, host: r.host, addedAt: new Date(r.created_at).toISOString() })))
+    settings.closedDoors.push(...doors.map((r) => ({ orgId: org_id, door: r.door, closedAt: new Date(r.closed_at).toISOString() })))
   }
   ctx.archive.addRedactedJson(
     'threads-from-outside.json',
@@ -93,6 +97,7 @@ export async function coworkThreadsPart(ctx: ExportPartContext): Promise<void> {
   ctx.archive.addRedactedJson('threads-from-outside-settings.json', settings)
   ctx.count('api_token_workspaces', settings.tokenWorkspaces.length)
   ctx.count('cowork_callback_hosts', settings.callbackHosts.length)
+  ctx.count('cowork_closed_doors', settings.closedDoors.length)
 }
 
 let registered = false

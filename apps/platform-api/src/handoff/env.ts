@@ -27,6 +27,7 @@ export function handoffEnvOf(deps: AppDeps): HandoffEnv {
     metrics: { runs: m.handoffCloudRuns, startSeconds: m.handoffCloudRunStartSeconds, syncEvents: m.handoffSyncEvents, stepEvents: m.handoffStepEvents, tries: m.handoffTries, budgetRefusals: m.handoffBudgetRefusals },
     flagEnabled: (key, ctx) => deps.flags.isEnabled(key, ctx),
     runnerCalls: deps.runnerCalls,
+    rights: deps.rights,
     line: deps.runners.line,
     pullRequests: runPullRequests(deps),
   }

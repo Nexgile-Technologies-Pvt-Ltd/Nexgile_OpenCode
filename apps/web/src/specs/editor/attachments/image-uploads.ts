@@ -19,6 +19,7 @@
  *   again (storage or the network: the same `Idempotency-Key`, so one attachment; "Still checking this file": the
  *   check is waited for again, the file is not sent again), **Remove** always (an upload already made is deleted).
  * - A file that is not an image is refused here before any request (`typeNotAllowed`, through `onMessage`).
+ * - An upload ends with the editor: while one is under way, the page is not left without a question.
  * - EDT-3: an HTML file (a prototype) or an MP4 or WebM file (a video) is uploaded the same way and becomes an embed
  *   block at the top level once ready (`embed-files.ts`). Any other file says what a document takes.
  */
@@ -32,6 +33,7 @@ import { htmlHasText } from '@nexgile/ui/copied-files'
 import type { UploadFile } from '../../../host/files/signed-request'
 import type { Translate } from '../nodes/SpecTaskItemView'
 import { clipboardOf } from '../our-page'
+import { holdUntil } from '../../hooks/useUnsaved'
 import { isSuggesting } from '../../suggestions/suggest-remote'
 import { documentFilesOf, insertEmbedAt, isEmbedFile } from './embed-files'
 import { attachmentFailureKey, AttachmentUploadError, uploadAttachment, uploadFailureKey, waitUntilReady, type AttachmentUploadDeps, type UploadProgressEvent } from './upload'
@@ -44,6 +46,8 @@ export interface ImageUploadsSetup {
   deps: AttachmentUploadDeps
   /** A sentence (an i18n key) shown and said aloud outside a placeholder, and the names of the files it is about: files that are no images. */
   onMessage?: (key: string, files?: string) => void
+  /** Holds the page while a file is on its way (`holdUntil` unless given: tests). */
+  hold?: typeof holdUntil
 }
 
 /** What a placeholder shows. */
@@ -52,7 +56,13 @@ export type UploadPlaceholderState =
   | { phase: 'checking' }
   | { phase: 'failed'; reason: AttachmentUploadError['reason']; retryable: boolean }
 
-type Meta = { add: Array<{ id: string; pos: number; element: HTMLElement }> } | { remove: string }
+interface Placed {
+  id: string
+  pos: number
+  element: HTMLElement
+}
+/** `move`: placeholders that go to another place than the change of the text takes them to. */
+type Meta = { add: Placed[] } | { remove: string; move?: Placed[] }
 
 export const imageUploadsKey = new PluginKey<DecorationSet>('specImageUploads')
 
@@ -213,6 +223,8 @@ function placeholderSet(state: EditorState): DecorationSet {
 
 interface Upload {
   id: string
+  /** Its number among all of this editor, in the order of the person. */
+  nth: number
   file: UploadFile
   /** EDT-3: a prototype or a video, placed as an embed block. */
   embed: boolean
@@ -236,6 +248,8 @@ export class ImageUploads {
   private waiting: Upload[] = []
   private running = 0
   private seq = 0
+  /** Lets the page go again; null while no file is on its way. */
+  private letGo: (() => void) | null = null
 
   constructor(private readonly setup: ImageUploadsSetup) {}
 
@@ -260,6 +274,17 @@ export class ImageUploads {
     this.uploads.clear()
     this.waiting = []
     this.view = null
+    this.hold()
+  }
+
+  /** The page asks before it is left for as long as a file is on its way. */
+  private hold(): void {
+    const isSending = [...this.uploads.values()].some(({ state }) => state.phase !== 'failed')
+    if (isSending) this.letGo ??= (this.setup.hold ?? holdUntil)('specs.uploads.leaving')
+    else {
+      this.letGo?.()
+      this.letGo = null
+    }
   }
 
   /**
@@ -282,10 +307,11 @@ export class ImageUploads {
     let tr = paste?.tr ?? view.state.tr
     if (pos === undefined && !paste && !view.state.selection.empty) tr = tr.deleteSelection()
     const at = pos ?? tr.selection.from
-    const added: Array<{ id: string; pos: number; element: HTMLElement }> = []
+    const added: Placed[] = []
     for (const file of taken) {
       const upload: Upload = {
         id: `upload-${Date.now().toString(36)}-${(this.seq += 1)}`,
+        nth: this.seq,
         file,
         embed: isEmbedFile(file),
         follow: pos === undefined && !paste,
@@ -302,6 +328,7 @@ export class ImageUploads {
     // the placeholders alone are nothing to undo; the text they came with is
     view.dispatch(paste ? tr : tr.setMeta('addToHistory', false))
     if (pos === undefined && !paste) bringIntoView(added[0]!.element, 'nearest')
+    this.hold()
     for (const { id } of added) this.queue(this.uploads.get(id)!)
   }
 
@@ -327,6 +354,7 @@ export class ImageUploads {
     upload.controller = new AbortController()
     upload.state = { phase: 'uploading', percent: 0 }
     this.draw(upload)
+    this.hold()
     this.queue(upload)
   }
 
@@ -336,6 +364,7 @@ export class ImageUploads {
     if (!upload) return
     upload.controller.abort()
     this.uploads.delete(id)
+    this.hold()
     this.dropPlaceholder(id)
     if (upload.attachmentId) {
       void this.setup.deps.client.call('specs.attachments.delete', { params: { orgId: this.setup.orgId, attachmentId: upload.attachmentId } }).catch(() => undefined)
@@ -359,7 +388,7 @@ export class ImageUploads {
       const ready =
         upload.lastReason === 'stillChecking' && upload.attachmentId
           ? await waitUntilReady(this.setup.deps, this.setup.orgId, upload.attachmentId, { signal, onProgress })
-          : await uploadAttachment(this.setup.deps, target, upload.file, { signal, onProgress, idempotencyKey: upload.key })
+          : await uploadAttachment(this.setup.deps, target, upload.file, { signal, onProgress, idempotencyKey: upload.key, onStarted: (id) => (upload.attachmentId = id) })
       if (signal.aborted || !this.uploads.has(upload.id)) return
       this.place(upload, ready)
     } catch (error) {
@@ -369,14 +398,17 @@ export class ImageUploads {
       upload.lastReason = failure.reason
       upload.state = { phase: 'failed', reason: failure.reason, retryable: failure.retryable }
       this.draw(upload)
+      this.hold()
     }
   }
 
   private place(upload: Upload, ready: AttachmentSummary): void {
     const view = this.view
     this.uploads.delete(upload.id)
+    this.hold()
     if (!view) return
-    const pos = placeholderPositions(view.state).get(upload.id) ?? view.state.selection.from
+    const places = placeholderPositions(view.state)
+    const pos = places.get(upload.id) ?? view.state.selection.from
     const tr = view.state.tr.setMeta(imageUploadsKey, { remove: upload.id } satisfies Meta)
     if (isSuggesting(view.state)) {
       // Suggesting was turned on while it uploaded: a suggestion holds text only, so the file is not placed (the
@@ -387,6 +419,7 @@ export class ImageUploads {
       return
     }
     const inserted = upload.embed ? insertEmbedAt(view.state, pos, ready, tr) : insertImageAt(view.state, pos, ready, tr)
+    if (inserted) this.keepOrder(inserted, upload, pos, places)
     // a person who scrolled away meanwhile stays where they are
     const follow = upload.follow && inSight(upload.element)
     view.dispatch(inserted ?? tr)
@@ -394,6 +427,15 @@ export class ImageUploads {
     const at = placedAt(view.state.doc, ready.url)
     // an embed grows once its page is read: in the middle there is room for it
     if (at !== null) bringIntoView(view.nodeDOM(at), upload.embed ? 'center' : 'nearest')
+  }
+
+  /** Files that were added together stand in the order of the person, whichever is there first: what waits at the same place stays before it, or goes behind it. */
+  private keepOrder(tr: Transaction, upload: Upload, pos: number, places: ReadonlyMap<string, number>): void {
+    let [before, behind] = [pos, pos]
+    tr.mapping.maps.at(-1)?.forEach((_from, _to, start, end) => ([before, behind] = [start, end]))
+    const all = [...this.uploads.values()].filter(({ id }) => places.get(id) === pos)
+    const move = all.map(({ id, nth, element }) => ({ id, element, pos: nth < upload.nth ? Math.min(pos, before) : behind }))
+    if (move.length > 0) tr.setMeta(imageUploadsKey, { remove: upload.id, move } satisfies Meta)
   }
 
   private dropPlaceholder(id: string): void {
@@ -474,15 +516,14 @@ export function imageUploadsPlugin(setup: ImageUploadsSetup): Plugin<DecorationS
       apply(tr: Transaction, set: DecorationSet): DecorationSet {
         let next = set.map(tr.mapping, tr.doc)
         const meta = tr.getMeta(imageUploadsKey) as Meta | undefined
-        if (meta && 'add' in meta) {
-          next = next.add(
-            tr.doc,
-            meta.add.map(({ id, pos, element }) => Decoration.widget(Math.min(pos, tr.doc.content.size), element, { id, key: id, side: 1, ignoreSelection: true, stopEvent: () => true })),
-          )
-        } else if (meta && 'remove' in meta) {
-          next = next.remove(next.find(undefined, undefined, (s) => (s as { id?: string }).id === meta.remove))
-        }
-        return next
+        if (!meta) return next
+        const placed = 'add' in meta ? meta.add : (meta.move ?? [])
+        const gone = new Set('add' in meta ? [] : [meta.remove, ...placed.map(({ id }) => id)])
+        if (gone.size > 0) next = next.remove(next.find(undefined, undefined, (s) => gone.has((s as { id: string }).id)))
+        return next.add(
+          tr.doc,
+          placed.map(({ id, pos, element }) => Decoration.widget(Math.min(pos, tr.doc.content.size), element, { id, key: id, side: 1, ignoreSelection: true, stopEvent: () => true })),
+        )
       },
     },
     view(view: EditorView) {

@@ -1,0 +1,29 @@
+table Stock
+
+	measure 'Pieces in stock' = SUM('Stock'[Pieces])
+		formatString: #,##0
+
+	column 'Product no'
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: MATNR
+
+	column Site
+		dataType: string
+		summarizeBy: none
+		sourceColumn: LGORT
+
+	column Pieces
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: LABST
+
+	partition Stock = m
+		mode: import
+		source =
+				let
+					Source = Sql.Database(Server, Database),
+					Rows = Source{[Schema="dbo",Item="MARD"]}[Data]
+				in
+					Rows

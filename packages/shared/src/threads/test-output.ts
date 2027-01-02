@@ -16,8 +16,8 @@ export interface TestCount {
 
 const RUNNERS = [
   // JavaScript
-  /\b(?:npm|pnpm|yarn|bun)\s+(?:workspace\s+\S+\s+|--?[\w-]+(?:[= ]\S+)?\s+)*(?:run\s+|run-script\s+)?(?:t|tst|test|tests|check|verify|ci|e2e|spec)(?::[\w:.-]+)?\b/,
-  /\b(?:npm|pnpm|yarn|bun)\s+(?:--?[\w-]+(?:[= ]\S+)?\s+)*(?:run\s+|run-script\s+)?[\w.-]+[:-]tests?\b/,
+  /\b(?:npm|pnpm|yarn|bun)\s+(?:workspace\s+(?!-)\S+\s+|-[\w-]+(?:=\S+| (?!-)\S+)?\s+)*(?:run\s+|run-script\s+)?(?:t|tst|test|tests|check|verify|ci|e2e|spec)(?::[\w:.-]+)?\b/,
+  /\b(?:npm|pnpm|yarn|bun)\s+(?:-[\w-]+(?:=\S+| (?!-)\S+)?\s+)*(?:run\s+|run-script\s+)?[\w.-]+[:-]tests?\b/,
   /\b(?:vitest|jest|mocha|ava|tap|jasmine|karma|qunit|cypress\s+run|playwright\s+test|wdio|testcafe|react-scripts\s+test|ng\s+test|nx\s+(?:run-many\s+.*)?test|turbo\s+(?:run\s+)?test)\b/,
   /\b(?:node|deno|tsx)\s+(?:[^|;&]*\s)?(?:--test|test)\b/,
   // Python
@@ -95,9 +95,9 @@ const READERS: ReadonlyArray<(text: string) => TestCount[]> = [
   // Vitest: "      Tests  8 failed | 14 passed | 1 skipped (23)"
   text => [...text.matchAll(/^\s*Tests\s{2,}((?:\d+ [a-z]+(?: \| )?)+)\s*\(\d+\)\s*$/gm)].map(m => of(before(m[1]!, 'passed'), before(m[1]!, 'failed'), before(m[1]!, 'skipped|todo'))),
   // Jest: "Tests:       1 failed, 2 skipped, 19 passed, 22 total"
-  text => [...text.matchAll(/^\s*Tests:\s+(.*\d+ total)\s*$/gm)].map(m => of(before(m[1]!, 'passed'), before(m[1]!, 'failed'), before(m[1]!, 'skipped|todo|pending'))),
+  text => [...text.matchAll(/^[^\S\n]*Tests:\s+(?!\s)(.*\d total)\s*$/gm)].map(m => of(before(m[1]!, 'passed'), before(m[1]!, 'failed'), before(m[1]!, 'skipped|todo|pending'))),
   // Bun: " 14 pass\n 2 skip\n 8 fail\n 40 expect() calls\nRan 24 tests across 3 files."
-  text => [...text.matchAll(/^((?:\s*\d+ (?:pass|skip|todo|fail|error|errors|filtered out|snapshots?.*|expect\(\) calls)[ \t]*\n){1,8})\s*Ran \d+ tests? across/gm)].map(m => of(before(m[1]!, 'pass'), before(m[1]!, 'fail|errors?'), before(m[1]!, 'skip|todo'))),
+  text => [...text.matchAll(/^(?=[^\S\n]*\d)((?:\s*\d+ (?:(?:pass|skip|todo|fail|error|errors|filtered out|expect\(\) calls)[ \t]*|snapshots?.*)\n){1,8})\s*Ran \d+ tests? across/gm)].map(m => of(before(m[1]!, 'pass'), before(m[1]!, 'fail|errors?'), before(m[1]!, 'skip|todo'))),
   // node:test and TAP: "# tests 22\n# suites 3\n# pass 14\n# fail 8\n# cancelled 0\n# skipped 0\n# todo 0" (also with "ℹ")
   text => [...text.matchAll(/^[#ℹ] tests \d+\s*\n((?:[#ℹ] [a-z_]+ [\d.]+[ \t]*\n?){1,10})/gm)].map(m => {
     const n = (word: string) => int(new RegExp(`^[#ℹ] ${word} (\\d+)`, 'm').exec(m[1]!)?.[1])
@@ -114,10 +114,10 @@ const READERS: ReadonlyArray<(text: string) => TestCount[]> = [
   // and one in which none passed ends with those that failed
   text => (/^ {2}\d+ passed \(/m.test(text) ? [] : [...text.matchAll(/^ {2}(\d+) failed\s*\n {4}\S.* › /gm)].slice(-1).map(m => of(0, int(m[1]), int(/^ {2}(\d+) (?:skipped|did not run)\s*$/m.exec(text.slice(m.index))?.[1])))),
   // pytest: "=== 1 failed, 21 passed, 2 skipped in 0.12s ===", also "-q": "22 passed in 0.12s"
-  text => [...text.matchAll(/^=*\s*((?:\d+ (?:failed|passed|skipped|errors?|xfailed|xpassed|deselected|warnings?|rerun)(?:, )?)+) in \d[\d.]*s(?: \([\d:]+\))?\s*=*\s*$/gm)]
+  text => [...text.matchAll(/^=*\s*((?:\d+ (?:failed|passed|skipped|errors?|xfailed|xpassed|deselected|warnings?|rerun)(?:, )?)+) in \d[\d.]*s(?: \([\d:]+\))?\s*(?:=+\s*)?$/gm)]
     .map(m => of(before(m[1]!, 'passed|xfailed|xpassed'), before(m[1]!, 'failed|errors?'), before(m[1]!, 'skipped'))),
   // unittest: "Ran 22 tests in 0.004s\n\nFAILED (failures=2, errors=1, skipped=3)"
-  text => [...text.matchAll(/^Ran (\d+) tests? in [\d.]+s\s*\n+\s*(OK|FAILED)(?: \(([^)]*)\))?/gm)].map(m => {
+  text => [...text.matchAll(/^Ran (\d+) tests? in [\d.]+s(?=[^\S\n]*\n)\s*(OK|FAILED)(?: \(([^)]*)\))?/gm)].map(m => {
     const n = (word: string) => int(new RegExp(`(?:^|\\b)${word}=(\\d+)`).exec(m[3] ?? '')?.[1])
     const failed = n('failures') + n('errors')
     return of(Math.max(0, int(m[1]) - failed - n('skipped')), failed, n('skipped'))
@@ -219,6 +219,9 @@ const TEST_CASE = [
   /^\s*(?:it|test|specify|scenario|example)\s+["']/, // Ruby, Elixir
   /^\s*(?:test|testWidgets)\s*\(\s*["']/, // Dart
 ]
+
+/** Whether a file holds tests, by its path. */
+export const isTestPath = (path: string): boolean => TEST_FILE.test(path.replaceAll('\\', '/'))
 
 /** How many tests a unified diff adds, less those it takes away; 0 when it takes away more. */
 export function countNewTests(diff: string): number {

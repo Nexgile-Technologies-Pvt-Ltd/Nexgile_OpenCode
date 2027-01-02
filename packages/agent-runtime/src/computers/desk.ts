@@ -6,8 +6,10 @@
  * An act has a name in the box and is done once. So whatever ends in the middle, the same act may be asked for again, and only when the browser
  * itself has ended nobody knows. Then nothing is pressed a second time.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { askedAbout } from '@nexgile/agent-spec/own-questions'
 import type { ComputerStep } from '@nexgile/agent-spec/schema'
+import { markAsData } from '../agent-step/data-text.ts'
 import type { WroteFile } from '../agent-step/write-step.ts'
 import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
 import { notPutBack } from '../content-checks/signs.ts'
@@ -15,11 +17,12 @@ import type { CameAlongFiles, FilesToSend } from '../gateway/parts.ts'
 import { checkedFile, foundIn } from '../gateway/in-files.ts'
 import { startersOf } from '../gateway/facts.ts'
 import { type WebRules, webRulesOf } from '../gateway/web-rules.ts'
-import { type Actor, type ApprovalRequest, type Approvals, type AskedPeople, type ComputerAct, type ComputerAnswer, type ComputerAsks, type ComputerCall, type ComputerEnd, type ComputerHand, type ComputerOpened, type ComputerPage, type ComputerPicture, type ComputerReason, type Computers, type ComputerSaid, type ContentChecks, type DurableEngine, type FoundInFile, isHiddenFromAgents, type JsonObject, type Problem, type Questions, type RunEvent, type RunScope, type Stops, type WhyNotTo } from '../contracts/index.ts'
+import { type Actor, type ApprovalRequest, type Approvals, type AskedPeople, type ComputerAct, type ComputerAnswer, type ComputerAsks, type ComputerCall, type ComputerEnd, type ComputerHand, type ComputerOpened, type ComputerPage, type ComputerPicture, type ComputerReason, type Computers, type ComputerSaid, type ContentChecks, type DurableEngine, type FoundInFile, isHiddenFromAgents, type JsonObject, type Problem, type Questions, type RunEvent, type RunScope, type RunsTime, type Stops, type WhyNotTo } from '../contracts/index.ts'
 import { notForTests } from '../tries/not-for-tests.ts'
 import { canonicalJson } from '../ledger/key.ts'
-import { approvalDigest, mayDecide, type RecordInTx, whoOf } from '../people/index.ts'
+import { approvalDigest, mayDecide, type RecordInTx, whoOf, whyNotGiven } from '../people/index.ts'
 import { personIn } from '../people/testers.ts'
+import { type AnswerLengths, answerUntil } from '../work-time/index.ts'
 import { digestOf } from '../record/digest.ts'
 import { CannotDecrypt, decrypt, encrypt, openCaseKey, readCaseKey, type RuntimeKeys } from '../record/index.ts'
 import type { OperatorsWord, Recoveries } from '../recovery/index.ts'
@@ -31,7 +34,7 @@ import {
 import type { BrowserPlace, PlaceName } from '../outside-places/index.ts'
 import type { PageShower } from '../recognition/index.ts'
 import { coversOf, keepPicture, openPicture, wordsInSight } from './pictures.ts'
-import { HAND_DETAILS, HAND_FORM, type HandAnswer, pageForModel, titleOfAsk, type Wanted } from './words.ts'
+import { browserForModel, HAND_DETAILS, HAND_FORM, type HandAnswer, pageForModel, titleOfAsk, type Wanted } from './words.ts'
 
 /** What the package says of a computer. It stands in its row, because a person who takes over needs it too. */
 export interface WorkOfPackage {
@@ -42,7 +45,7 @@ export interface WorkOfPackage {
   /** What the site gives is kept as a file of the case. */
   files: boolean
   /** Null: nobody can be asked, so nothing is sent. */
-  ask: Pick<NonNullable<ComputerStep['ask']>, 'to' | 'stand_in'> & { deadlineMs: number; endMs: number } | null
+  ask: Pick<NonNullable<ComputerStep['ask']>, 'to' | 'stand_in'> & AnswerLengths | null
   /** The agent may only read, whoever could be asked. */
   reads: boolean
 }
@@ -329,7 +332,7 @@ export class StoredComputers {
         if (word?.kind === 'leave_it' || word?.kind === 'it_happened') {
           const isDone = word.kind === 'it_happened'
           await approvals.notDone({ areaId, approvalId, runId, requestKey: call.key, reason: isDone ? 'An operator has found that it was done before the database came back from a backup.' : LEFT })
-          return looks({ does: wanted, end: isDone ? 'done' : 'refused', why: isDone ? `This was done already, before the database came back from a backup. An operator has looked, and wrote: ${word.where}` : LEFT, approvalId, asks: seen.asks?.for ?? null })
+          return looks({ does: wanted, end: isDone ? 'done' : 'refused', why: isDone ? 'This was done already, before the database came back from a backup. An operator has looked.' : LEFT, ...(isDone && { wrote: word.where }), approvalId, asks: seen.asks?.for ?? null })
         }
       }
       // a no says why, wherever the page is by now, and else the agent would ask for the same once more
@@ -345,8 +348,8 @@ export class StoredComputers {
     if (question) {
       const { answer } = question
       if (answer === null) return looks({ does: wanted, end: 'refused', why: 'Nobody was there in time to do this. Without it, this page cannot be reached.' })
-      if (answer.answer === 'cannot') return looks({ does: wanted, end: 'refused', why: `A person says that this cannot be done.${answer.words ? ` They wrote: ${answer.words}` : ''}` })
-      return looks({ does: wanted, end: 'done', why: `A person has done it.${answer.words ? ` They wrote: ${answer.words}` : ''} This is where it is now.` })
+      if (answer.answer === 'cannot') return looks({ does: wanted, end: 'refused', why: 'A person says that this cannot be done.', wrote: answer.words ?? null })
+      return looks({ does: wanted, end: 'done', why: 'A person has done it. This is where it is now.', wrote: answer.words ?? null })
     }
     if (call.wasTaken) return looks({ does: wanted, end: 'refused', why: WAS_TAKEN })
     const goes = 'act' in wanted && wanted.act.do === 'open'
@@ -389,7 +392,10 @@ export class StoredComputers {
     if (!('act' in ready)) return looks({ does: wanted, end: 'refused', why: 'refusal' in ready ? ready.refusal : BEGUN_ANEW, ...why })
     const used = await approvals.use({ areaId, approvalId, runId, requestKey: call.key, digest: asked.digest })
     if (used.kind === 'open') return { is: 'asks', approvalId, ms: doing.ms() }
-    if (used.kind === 'refused') return looks({ does: wanted, end: 'refused', why: `${used.problem.message.replace(/(?<![.\s])[.\s]*$/, '')}. So it was not done.`, ...why })
+    if (used.kind === 'refused') {
+      const { says, wrote } = whyNotGiven(used.problem)
+      return looks({ does: wanted, end: 'refused', why: `${says} So it was not done.`, wrote, ...why })
+    }
     const said = await computers.act(id, box, { ...ready.act, by: 'agent', ...(seen.yes.seal !== FREE && { yes: seen.yes }) } as Parameters<Computers['act']>[2], signal)
     // it was sent for sure, and nobody has heard what the site made of it
     if (said.kind === 'gone') return { is: 'unknown', message: UNKNOWN, ms: doing.ms() }
@@ -434,7 +440,7 @@ export class StoredComputers {
     const excluded = await store.inArea(scope.areaId, async (tx) => [...new Set([...(await startersOf(tx, scope.runId)), ...(row.forPerson === null ? [] : [row.forPerson])])], 'computers.starters')
     const { approvalId } = await approvals.ask({
       scope, requestKey: call.key, digest, actionId, input, title: titleOfAsk(row.title, { on }), amount: null, effect: 'final', observationIds: [], askedBy: asks.seal === FREE ? CONTENT_CHECK : actionId,
-      ...(seen.inFiles.length > 0 && { inFiles: seen.inFiles }), excluded, twoPeople: false, people: peopleOf(work.ask, clock.now()), computer: { step: call.step, picture: looked.picture },
+      ...(seen.inFiles.length > 0 && { inFiles: seen.inFiles }), excluded, twoPeople: false, people: peopleOf(work.ask, approvals, scope.areaId, clock.now()), computer: { step: call.step, picture: looked.picture },
     })
     await this.finish(doing, said, { does: wanted, end: 'asks', why: null, asks: asks.for, approvalId, looked, ...more }, { approvalId, yes: { seal: asks.seal, says: [...asks.says] } })
     return { is: 'asks', approvalId, ms: doing.ms() }
@@ -451,7 +457,7 @@ export class StoredComputers {
     if (work.ask === null) return { said: page, does: wanted, end: 'refused', why: 'Only a person can do this, and in this step nobody is asked.' }
     const site = hostOf(page.page.address) ?? work.browser.sites[0]!
     const { questionId } = await questions.ask({
-      scope, requestKey: `${call.key}/${what}`, ...askedAbout(what, { step: row.title, site }), form: HAND_FORM as unknown as JsonObject, details: HAND_DETAILS, people: peopleOf(work.ask, clock.now()),
+      scope, requestKey: `${call.key}/${what}`, ...askedAbout(what, { step: row.title, site }), form: HAND_FORM as unknown as JsonObject, details: HAND_DETAILS, people: peopleOf(work.ask, questions, scope.areaId, clock.now()),
     })
     seen.inFiles = []
     // the question says it, in the language of whoever reads it
@@ -486,7 +492,7 @@ export class StoredComputers {
     if ('attach' in wanted) {
       const { on, file: number } = wanted.attach
       const file = (await filesToSend.of(scope, [number])).get(number)
-      if (!file) return { refusal: (await filesToSend.elsewhere?.(scope, [number])) ?? `There is no file with the number ${number.slice(0, 100)} in this case.`, notes: [] }
+      if (!file) return { refusal: (await filesToSend.elsewhere?.(scope, [number])) ?? `There is no file with the number ${startOf(number, 100)} in this case.`, notes: [] }
       if (isHiddenFromAgents(file)) return { refusal: NOT_FOR_AGENTS, notes: [] }
       const checked = await checkedFile({ content, filesToSend }, scope, { field: 'file', file, isOpened: true, rules: await filesToSend.rulesFor(scope) }, about, signal)
       if (checked.verdict === 'refuse') return { refusal: 'This file holds something that the rules of the area do not let out.', notes: [checked] }
@@ -558,7 +564,7 @@ export class StoredComputers {
 
   /** What the site gave is kept as a file of the case, when the package wants that. */
   private async kept({ call: { scope, step, key }, work, box, signal }: Place, file: NonNullable<ComputerSaid['file']>): Promise<{ id: string | null; says: string; files: WroteFile[] }> {
-    const name = file.name.length > 150 ? `${file.name.slice(0, 150)}…` : file.name
+    const name = file.name.length > 150 ? `${startOf(file.name, 150)}…` : file.name
     if (!work.files) return { id: null, says: `The site gave the file "${name}". This step keeps no files, so it was thrown away.`, files: [] }
     const { cameAlong, store } = this.options
     const [kept] = await cameAlong.keep(scope, { key: `${box}/file`, requestKey: key, connection: work.browser.connection }, [{ name: file.name, mediaType: null, bytes: file.bytes, field: fieldOfComputer(step) }], signal)
@@ -568,20 +574,21 @@ export class StoredComputers {
   }
 
   /** Writes down what came of it, and says it to the agent. */
-  private async finish(doing: Doing, said: ComputerSaid, { does, shown, end = said.end, why, asks = null, approvalId = null, notes = [], before = null, looked }: Omit<Finished, 'said'>, waitsFor: Partial<Pick<ComputerRow, 'approvalId' | 'questionId' | 'questionFor'>> & { yes?: SeenPage['yes'] } = {}): Promise<Acted> {
+  private async finish(doing: Doing, said: ComputerSaid, { does, shown, end = said.end, why, wrote = null, asks = null, approvalId = null, notes = [], before = null, looked }: Omit<Finished, 'said'>, waitsFor: Partial<Pick<ComputerRow, 'approvalId' | 'questionId' | 'questionFor'>> & { yes?: SeenPage['yes'] } = {}): Promise<Acted> {
     const { call, box, seen } = doing
     const seenNow = looked ?? (await this.looked(doing, said))
     const file = said.file && (await this.kept(doing, said.file))
     const { page } = seenNow
-    const [says, others] = [why ?? seenNow.says, seenNow.notes]
+    const byPerson = wrote ? [`They wrote: ${wrote}`] : []
     const { yes = null, ...waiting } = waitsFor
     const isWaiting = waiting.approvalId !== undefined || waiting.questionId !== undefined
     const isAim = end === 'asks'
     await this.written(doing, { key: box, actor: call.actor, notes: [...notes, seenNow.note], isWaiting, waiting, seen: this.seenOf(said, seenNow, { yes, inFiles: seen.inFiles }, seen), saved: said.saved, event: {
-      act: 'act' in does ? does.act.do : 'attach' in does ? 'attach' : 'sign_in', on: shown?.on ?? onOf(does), with: shown?.with ?? null, why: does.why, end, says: [says, ...others, file?.says].filter((one) => one).join(' ') || null, asks, approvalId,
+      act: 'act' in does ? does.act.do : 'attach' in does ? 'attach' : 'sign_in', on: shown?.on ?? onOf(does), with: shown?.with ?? null, why: does.why, end, says: [why ?? seenNow.says, ...byPerson, ...seenNow.notes, file?.says].filter((one) => one).join(' ') || null, asks, approvalId,
       page: page && (page.title !== '' || page.text !== '') ? { address: page.address, title: page.title, text: page.text } : null, before: isAim ? null : before, picture: seenNow.picture, refused: [...said.refused], file: file?.id ?? null, ms: doing.ms(),
     } })
-    const told = [says, ...others, file?.says, ...(said.refused.length > 0 ? [`The page wanted something from sites that are not on the list, and did not get it: ${said.refused.slice(0, 10).join(', ')}.`] : []), seenNow.isHeld ? NOT_LET_IN : pageForModel(page!)]
+    const byBrowser = [why ? null : seenNow.says, ...seenNow.notes, file?.says, ...(said.refused.length > 0 ? [`The page wanted something from sites that are not on the list, and did not get it: ${said.refused.slice(0, 10).join(', ')}.`] : [])].filter((one) => one) as string[]
+    const told = [why, wrote ? `They wrote:\n${markAsData('the person', wrote)}` : null, byBrowser.length > 0 ? browserForModel(byBrowser) : null, seenNow.isHeld ? NOT_LET_IN : pageForModel(page!)]
     return { is: 'over', text: told.filter((one) => one).join('\n'), isError: end !== 'done', files: file?.files ?? [], ms: doing.ms() }
   }
 
@@ -697,7 +704,7 @@ export class StoredComputers {
         // the time until a browser was there is no work
         waits(held, new Date(clock.now().getTime() - opened.startMs))
         Object.assign(held, { times: held.times + 1, rules: digest, place, ...(signedOut !== undefined && { saved: signedOut === null ? null : closed(at, 'saved', caseKey, signedOut) }) })
-        await this.write(tx, scope, `computer.opened:${at.step}:${held.times}`, { kind: 'system' }, { type: 'computer.opened', v: 1, step: at.step, times: held.times, sites, never, forms, ms: opened.startMs, ...(place !== null && { place }) })
+        await this.write(tx, scope, `computer.opened:${at.step}:${held.times}`, { kind: 'system' }, { type: 'computer.opened', ...(place === null ? { v: 1 } : { v: 2, place }), step: at.step, times: held.times, sites, never, forms, ms: opened.startMs })
       }
       // what a person does with their own hands is no work of the agent
       if (held.takenBy === null) held.workingSince ??= clock.now()
@@ -932,7 +939,10 @@ interface Finished {
   does: Wanted
   shown?: Shown
   end?: ComputerEnd
+  /** In our words. Without it, those of the browser count. */
   why?: string | null
+  /** What a person wrote about it. */
+  wrote?: string | null
   asks?: ComputerReason | null
   approvalId?: string | null
   /** Of the values that went out. */
@@ -954,8 +964,8 @@ const hostOf = (address: string): string | null => {
   return at?.protocol === 'https:' && at.username === '' && at.password === '' ? at.hostname.replace(/\.$/, '') : null
 }
 const onOf = (does: Wanted): string | null => ('attach' in does ? does.attach.on : 'act' in does ? ('on' in does.act ? does.act.on : 'address' in does.act ? does.act.address : null) : null)
-const peopleOf = ({ to, stand_in, deadlineMs, endMs }: NonNullable<WorkOfPackage['ask']>, now: Date): AskedPeople => ({
-  role: to, standInRole: stand_in ?? null, deadline: new Date(now.getTime() + deadlineMs).toISOString(), end: new Date(now.getTime() + endMs).toISOString(),
+const peopleOf = ({ to, stand_in, ...lengths }: NonNullable<WorkOfPackage['ask']>, asks: RunsTime, areaId: string, now: Date): AskedPeople => ({
+  role: to, standInRole: stand_in ?? null, ...answerUntil(asks, areaId, now, lengths),
 })
 
 export const activeMsOf = ({ activeMs, workingSince }: Pick<ComputerRow, 'activeMs' | 'workingSince'>, now: Date): number => activeMs + (workingSince === null ? 0 : Math.max(0, now.getTime() - workingSince.getTime()))

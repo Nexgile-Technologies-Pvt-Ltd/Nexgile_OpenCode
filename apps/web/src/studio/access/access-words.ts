@@ -4,6 +4,7 @@ import { memberAllows, STUDIO_PROJECT_RIGHTS, studioRightAllows, type MemberStan
 import { formatDate, formatList, formatNumber } from '../../format'
 import { codeOf, detailNumber, detailsOf, detailString, reasonOf } from '../../shell/errors'
 import { studioProblem, type StudioProblem } from '../studio-errors'
+import { writtenMeanwhile } from '../opened'
 
 export const ACCESS_FLAG = 'studio.gaps.org'
 
@@ -65,6 +66,7 @@ export function accessProblem(t: TFunction, error: unknown): AccessProblem {
     const names = projects.map(({ title }) => `“${title}”`)
     return refused('studio.access.refused.lastManagerOf', { projects: formatList(more > 0 ? [...names, t('studio.access.refused.more', { count: more, number: formatNumber(more) })] : names) })
   }
+  if (Object.keys(writtenMeanwhile(error) ?? {}).length > 0) return { ...studioProblem(error), isRefusal: true }
   const key = REASONS[reason]
   if (key) return refused(key)
   const limit = codeOf(error) === 'limit_reached' ? LIMITS[detailString(error, 'limit') ?? ''] : undefined

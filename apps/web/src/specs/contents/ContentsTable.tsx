@@ -16,7 +16,7 @@ import { nameProps } from '../../shell/display'
 import { navigateShell } from '../../shell/router'
 import { ShellLink } from '../components/parts'
 import { focusMenuButton, menuRow } from '../components/SpecMenu'
-import { useBeforePaint } from '../editor/under-title'
+import { useBeforePaint } from '../components/before-paint'
 import { useDocumentNames } from '../hooks/useDocumentNames'
 import { phaseWords, TYPE_KEYS } from '../phase'
 import type { SpecsProblem } from '../specs-errors'
@@ -65,7 +65,7 @@ export function DoneBar({ done, total, words }: { done: number; total: number; w
   return (
     <span className="inline-flex items-center gap-2 whitespace-nowrap">
       <span aria-hidden="true" className="h-1.5 w-14 overflow-hidden rounded-full bg-foreground/10">
-        <span className="block h-full rounded-full bg-accent-solid" style={{ width: `${total > 0 ? Math.round((done / total) * 100) : 0}%` }} />
+        <span className="block h-full rounded-full bg-accent" style={{ width: `${total > 0 ? Math.round((done / total) * 100) : 0}%` }} />
       </span>
       {words}
     </span>
@@ -182,7 +182,7 @@ const Row = memo(function Row({ row, href, totals, mayEdit, mayCreate, mayAsk, m
       onDragLeave={(event) => on.dragLeave(event, row)}
       onDrop={(event) => on.drop(event, row)}
       onDragEnd={on.dragEnd}
-      className={`group border-t border-border outline-none first:border-t-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${chosen ? 'bg-accent-tint' : folder ? 'bg-foreground/[0.02]' : ''} ${row.onTheWay ? 'text-foreground/70' : ''} ${drop ? DROP_CLASS[drop] : 'hover:bg-fill-hover'}`}
+      className={`group border-t border-border first:border-t-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${chosen ? 'bg-accent-tint outline-1 -outline-offset-1 outline-accent' : folder ? 'bg-foreground/[0.02]' : ''} ${row.onTheWay ? 'text-foreground/70' : ''} ${drop ? DROP_CLASS[drop] : 'hover:bg-fill-hover'}`}
       data-part={row.key}
       data-part-number={row.number}
       data-spec-row={spec?.slug}
@@ -435,7 +435,7 @@ export function ContentsTable({ folders, items, rows, orgSlug, projectKey, mayEd
   const head = 'px-3 py-2 text-left text-label-sm font-medium text-foreground/70'
   return (
     <div className="flex min-w-0 flex-col gap-2" data-contents="">
-      <p role="status" className={said.text === '' ? 'sr-only' : `text-label-sm ${said.refused ? 'text-destructive' : 'text-foreground/70'}`} data-contents-said={said.refused ? 'refused' : 'moved'}>{said.text}</p>
+      <p role="status" data-press-result="" className={said.text === '' ? 'sr-only' : `text-label-sm ${said.refused ? 'text-destructive' : 'text-foreground/70'}`} data-contents-said={said.refused ? 'refused' : 'moved'}>{said.text}</p>
       <div className="overflow-hidden rounded-xl border border-border bg-raised shadow-lift-1">
         <table role="treegrid" aria-label={t('specs.contents.label')} aria-describedby={helpId} aria-multiselectable={mayEdit || undefined} className="w-full border-collapse text-label-sm [--contents-step:0.5rem] sm:[--contents-step:1.25rem]" onKeyDown={onKeyDown} data-contents-rows={rows.length}>
           <thead className="border-b border-border bg-sunken max-md:sr-only">

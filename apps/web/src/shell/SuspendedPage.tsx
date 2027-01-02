@@ -5,7 +5,7 @@
  * person's other organisations, when they have some that are not suspended, are linked below (the switcher in the
  * header lists them too). The support contact in the body becomes a link when OPS-09 publishes one.
  */
-import { useTranslation } from 'react-i18next'
+import { useOwnTranslation } from './own-installation'
 import { usePageHeadingFocus } from './page-heading'
 
 export interface SuspendedPageProps {
@@ -15,7 +15,7 @@ export interface SuspendedPageProps {
 }
 
 export function SuspendedPage({ orgName, others }: SuspendedPageProps) {
-  const { t } = useTranslation()
+  const { t } = useOwnTranslation()
   const heading = usePageHeadingFocus()
   return (
     <div className="flex h-full flex-col items-center justify-center gap-4 px-4 text-center font-sans">

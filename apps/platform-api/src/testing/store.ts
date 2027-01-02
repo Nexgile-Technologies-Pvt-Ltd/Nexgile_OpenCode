@@ -45,7 +45,7 @@ import { originsOf } from './imports/store.ts'
 import { IS_THERE, RULE_OF, WITHOUT_RULE } from './rule-rows.ts'
 import { wordingKey } from '../specs/rule-certainty.ts'
 import { chosenVariant, isFor } from '../specs/variants/store.ts'
-import { likeWords } from '../text-search/like-words.ts'
+import { holdsWords } from '../text-search/looked-for.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -109,7 +109,7 @@ const CASE_COLUMNS = (tx: OrgTx) => tx.fragment`
 /** A case of the organisation (a deleted one only with `deleted`), locked for the transaction with `forUpdate`. */
 export async function readCase(tx: OrgTx, id: string, opts: { forUpdate?: boolean; deleted?: boolean } = {}): Promise<CaseRow | null> {
   if (!UUID.test(id)) return null
-  const lock = opts.forUpdate ? tx.fragment`for update of c` : tx.fragment``
+  const lock = opts.forUpdate ? tx.fragment`for no key update of c` : tx.fragment``
   const rows = await tx.named('tests.case_read')<CaseRow>`
     select ${CASE_COLUMNS(tx)}
     from test_cases c
@@ -118,6 +118,11 @@ export async function readCase(tx: OrgTx, id: string, opts: { forUpdate?: boolea
     where c.org_id = ${tx.orgId} and c.id = ${id} and (${opts.deleted ?? false}::boolean or c.deleted_at is null)
     ${lock}`
   return rows[0] ?? null
+}
+
+/** Holds several cases, in one order for everybody: two changes of the same ones come one after the other. */
+export async function lockCases(tx: OrgTx, ids: readonly string[]): Promise<void> {
+  if (ids.length > 0) await tx.named('tests.cases_lock')`select id from test_cases where org_id = ${tx.orgId} and id = any(${uuidArray(ids)}::uuid[]) order by id for no key update`
 }
 
 /** The labels of each case, by name. */
@@ -292,7 +297,7 @@ interface ListFilters {
   /** RUL-8: a rule of a feature document, or every rule of one (the document's id). */
   rule: string | null
   feature: string | null
-  like: string | null
+  words: string | null
   /** `TC-12`: the case of that number, and an imported one with that key in its tool. */
   key: { number: number; there: string } | null
   /** Only cases that nothing says the rule or the criterion of. */
@@ -369,7 +374,7 @@ async function filtersOf(tx: OrgTx, projectId: string, q: TestCaseListQuery, vie
     criterion,
     rule: q.rule ?? null,
     feature: q.feature ?? null,
-    like: q.q && !keyed ? likeWords(q.q) : null,
+    words: keyed ? null : (q.q ?? null),
     key: keyed ? { number: Number(keyed[1]), there: q.q!.trim().toLowerCase() } : null,
     noRule: q.noRule === 'true',
     notFor: q.variant ? await marksNotFor(tx, projectId, q.variant) : [],
@@ -387,8 +392,7 @@ function whereOf(tx: OrgTx, projectId: string, f: ListFilters) {
       and (${f.workItemId}::uuid is null or exists (select 1 from test_case_work_items cw where cw.org_id = c.org_id and cw.case_id = c.id and cw.work_item_id = ${f.workItemId}::uuid))
       and (${f.criterion?.specId ?? null}::uuid is null or exists (
         select 1 from test_case_criteria cc where cc.org_id = c.org_id and cc.case_id = c.id and cc.spec_id = ${f.criterion?.specId ?? null}::uuid and cc.criterion_id = ${f.criterion?.criterionId ?? null}::text))
-      and (${f.like}::text[] is null or concat_ws(' ', c.title, (
-        select concat_ws(' ', o.external_key, o.folder) from test_case_origins o where o.org_id = c.org_id and o.case_id = c.id)) ilike all(${f.like}::text[]))
+      and ${holdsWords(tx, tx.fragment`concat_ws(' ', c.title, (select concat_ws(' ', o.external_key, o.folder) from test_case_origins o where o.org_id = c.org_id and o.case_id = c.id))`, f.words)}
       and (${f.key?.number ?? null}::int is null or c.number = ${f.key?.number ?? null}::int or exists (
         select 1 from test_case_origins o where o.org_id = c.org_id and o.case_id = c.id and lower(o.external_key) = ${f.key?.there ?? null}::text))
       and ((${f.rule}::uuid is null and ${f.feature}::uuid is null) or exists (

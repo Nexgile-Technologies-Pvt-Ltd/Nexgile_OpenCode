@@ -54,7 +54,7 @@ import { groupsOf } from '../../src/specs/pages/settings-groups.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { setFlag } from '../support/admin.ts'
 import { atProvider, pressOnProvider, recordOrg, signedInRequestContext, STAGING_DIR } from '../support/people.ts'
-import { onDevelopmentServer } from '../support/perf.ts'
+import { isDevelopmentVersion } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
@@ -605,7 +605,8 @@ test('the last owner cannot step down: their row says why, and the API refuses i
   await expect(memberRow(page, team.people['editor@acme.test']!.userId).locator('select[data-member-role]')).toHaveCount(0)
   await expectRole(page, 'OW', 'admin')
   await expect(mine).toHaveValue('editor')
-  expect(await mine.locator('option').evaluateAll(options => options.map(o => (o as HTMLOptionElement).value))).toEqual(['admin', 'editor', 'commenter', 'viewer'])
+  // The role at the person shows at once, the roles they may still give come with the project, which is read again
+  await expect.poll(() => mine.locator('option').evaluateAll(options => options.map(o => (o as HTMLOptionElement).value))).toEqual(['admin', 'editor', 'commenter', 'viewer'])
   await expectSettingsTabs(page, 'admin')
   expect(await members()).toEqual({ [team.owner.userId]: 'editor', [team.people['editor@acme.test']!.userId]: 'owner' })
   const detail = await client.call('specs.projects.getByKey', { params: { orgId: team.orgId, key: 'OW' } })
@@ -1575,7 +1576,7 @@ test('a project of 500 specs: its home shows all 500 after the navigation (times
 // 1,917 and 1,889 ms (its retry) in Cloud CI on ef15b71d1, and 530 ms on 1182d4dc7.
 test('@perf a project of 500 specs: its home is ready under 1 s after the navigation (Chromium, built app)', async ({ page, browser, browserName, specsTeam }) => {
   test.skip(browserName !== 'chromium', 'the budget is measured in Chromium')
-  test.skip(await onDevelopmentServer(page), 'the budget is the built app\'s: run it against `cloud:dev --web=dist`')
+  test.skip(await isDevelopmentVersion(page), 'the budget is the built app\'s: run it against `cloud:dev --web=dist`')
   test.setTimeout(600_000)
   const { ms } = await fiveHundredSpecs({ page, browser, browserName, specsTeam })
   expect(ms, 'from the navigation to data-ready with 500 specs').toBeLessThan(1_000)

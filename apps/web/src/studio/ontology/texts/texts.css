@@ -1,7 +1,7 @@
 /* One call with its texts of now and the proposed ones beside each other (TOL-3). On a phone they stand below each other. */
 .tool-texts { width: 100%; border-collapse: collapse; font-size: var(--fs-label); }
 .tool-texts th, .tool-texts td { padding: .625rem .75rem .625rem 0; border-top: 1px solid var(--border); text-align: start; font-weight: 400; vertical-align: top; overflow-wrap: anywhere; }
-.tool-texts thead th, .tool-texts thead td { padding-block: .375rem; border-top: 0; color: var(--text-secondary); font-size: var(--fs-label-sm); font-weight: 500; }
+.tool-texts thead th, .tool-texts thead td { padding-block: .375rem; border-top: 0; color: var(--text-secondary); font-size: var(--fs-label-sm); font-weight: var(--font-weight-medium, 500); }
 .tool-texts tr > :last-child { padding-inline-end: 0; }
 .tool-texts .side-name { display: none; }
 @media (min-width: 43.01rem) {

@@ -1,8 +1,9 @@
 /** What is different between two runs, before anybody looks at their steps: how they stand, how long they took, what they cost, and where they part. */
-import { type ReactNode, useState } from 'react'
+import type { ReactNode } from 'react'
 import type { Answer } from '../../api/client.ts'
 import { areaPath } from '../../state/address.ts'
 import { useTexts } from '../../state/console.tsx'
+import { useOpened } from '../../state/use-opened.ts'
 import { Button } from '../../ui/Button.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -37,7 +38,7 @@ function Chip({ look = 'usual', children }: { look?: 'usual' | 'bad'; children: 
 /** `found`: null while the records are being read. */
 export function CompareTable({ area, runs, times, found = null }: { area: string; runs: readonly [Run, Run]; times: Times; found?: Found | null }) {
   const { t, language } = useTexts()
-  const [hasMore, setMore] = useState(false)
+  const [hasMore, setMore] = useOpened('more rows', false)
   const tools = new Map<string, Array<Tool | undefined>>()
   for (const [index, { package: name, facts }] of runs.entries()) for (const tool of facts?.tools ?? []) {
     const key = `${name} ${tool.id}`
@@ -96,7 +97,7 @@ export function CompareTable({ area, runs, times, found = null }: { area: string
               time && Math.abs(time.ms) >= 100 && <Chip look={time.ms >= 1000 ? 'bad' : 'usual'}>{t('picture.compare.longer', { step: visible(time.step.title), time: lengthIn(language, Math.abs(time.ms)), run: names[time.ms > 0 ? 0 : 1] })}</Chip>,
             )}
             {row(t('runs.find.column.cost'), each(({ costUsd }) => amountIn(language, costUsd)), calls !== 0 && <Chip>{t('picture.compare.calls.more', { count: Math.abs(calls), run: names[calls > 0 ? 0 : 1] })}</Chip>)}
-            {models.some((all) => all.length > 0) && row(t('picture.compare.model'), models.map((all) => (all.length === 0 ? '–' : visible(all.join(', ')))), models.every((all) => all.length > 0) && models[0]!.join() !== models[1]!.join() && <Chip>{t('picture.why.model')}</Chip>)}
+            {models.some((all) => all.length > 0) && row(t('picture.compare.model'), models.map((all) => (all.length === 0 ? '–' : all.map(visible).join(', '))), models.every((all) => all.length > 0) && models[0]!.join() !== models[1]!.join() && <Chip>{t('picture.why.model')}</Chip>)}
             {start.slice(0, MOST_FIELDS).map(({ name, said }) => row(t('picture.compare.start', { field: visible(name) }), said.map((one) => (one === null ? '–' : visible(shortened(one, 120))))))}
             {sides && parts && row(t('picture.compare.way'), sides.map((side, index) => <WayOf key={index} side={side} step={parts} index={index as 0 | 1} />), <Chip>{differencesInWords(compared!, parts, 1)}</Chip>)}
             {hasMore && row(t('runs.head.workflow'), each((run) => visible(run.names.workflows[run.workflow] ?? run.workflow)))}

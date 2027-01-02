@@ -7,12 +7,14 @@
  * session. An answer whose line broke cannot be asked for again without paying for it twice, so nobody does that.
  */
 import { randomUUID } from 'node:crypto'
+import type { Socket } from 'node:net'
 import { columnsInRedshift, findInRedshift, redshiftVersion, rightsInRedshift, typeInRedshift, type SqlConnection } from '@nexgile/agent-ontology/from-sql'
+import { startOf } from '@nexgile/agent-spec/cut'
 import pg from 'pg'
 import { WAKE_WITHIN_MS } from '../../../contracts/index.ts'
 import type { AccountReport, Around, Column, ReadLabel, Session } from '../driver.ts'
 import { SqlFailure } from '../failure.ts'
-import { Rows, tooSlow } from '../guard.ts'
+import { Rows, tooSlow, untilRoom } from '../guard.ts'
 import type { Dialect, Made, Place, TableColumn } from '../plain.ts'
 import { connect, UNKNOWN_WAY } from '../postgres.ts'
 import type { DatabaseSecret } from '../secret.ts'
@@ -388,7 +390,7 @@ export class Redshift implements Warehouse {
   /** Asks one question and takes its answer. */
   private async run(made: Made, sending: Sending, signal: AbortSignal, mark: string | null = null): Promise<Omit<Answer, 'used'>> {
     const line = await this.begun(sending, made.isWritten === true, mark, signal)
-    const rows = new Rows(sending.rows)
+    const rows = new Rows(sending.rows, sending.into)
     const done = Promise.withResolvers<{ fields: pg.FieldDef[] }>()
     done.promise.catch(() => {})
     /** The work over there is over, whether well or not. */
@@ -402,6 +404,7 @@ export class Redshift implements Warehouse {
       try {
         hasAll = !rows.add(row as Array<string | null>)
         if (hasAll) done.resolve(result as { fields: pg.FieldDef[] })
+        else untilRoom(rows, (line.client as unknown as { connection: { stream: Socket } }).connection.stream)
       } catch (error) {
         hasAll = true
         done.reject(error as Error)
@@ -466,7 +469,7 @@ export class Redshift implements Warehouse {
 }
 
 /** The number of our own comes first, so that a question is found by the beginning of its label. */
-const labelText = (label: ReadLabel, mark: string | null): string => JSON.stringify({ ...(mark !== null && { number: mark }), ...Object.fromEntries(Object.entries(labelParts(label)).map(([name, value]) => [name, value.slice(0, LONGEST_PART)])) })
+const labelText = (label: ReadLabel, mark: string | null): string => JSON.stringify({ ...(mark !== null && { number: mark }), ...Object.fromEntries(Object.entries(labelParts(label)).map(([name, value]) => [name, startOf(value, LONGEST_PART)])) })
 /** The list of Redshift keeps 320 signs of a label. */
 const LONGEST_PART = 60
 

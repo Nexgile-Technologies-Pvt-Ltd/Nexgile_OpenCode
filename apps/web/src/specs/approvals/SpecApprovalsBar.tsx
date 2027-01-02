@@ -8,7 +8,7 @@
  * (`useApproveRequest`). On a page with the menu of a document (PGE-2) the actions are entries of it, and what waits for this
  * person is a card over the panel. An approval brings the bar into sight: it says what comes next. A failed read shows its sentence with Retry above the steps; the rest of the page works without it.
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { formatDate as formatDateIn } from '../../format'
 import { WORK_ITEM_STATUSES, type ApprovalPolicy, type SpecApprovals, type SpecPhase, type SpecPhaseApprovalResult, type WorkItemStatus } from '@nexgile/platform-client'
@@ -38,7 +38,8 @@ import { useApproveRequest, useSpecApprovals } from './store'
 import type { PlanPlace } from './SpecSteps'
 import { stepEntry, WorkflowBar } from './WorkflowBar'
 
-type Open = { action: StepAction; step: StepView } | { action: 'policy' } | null
+/** `isRead`: the approvals were read since it was opened. */
+type Open = { action: StepAction; step: StepView; isRead?: boolean } | { action: 'policy' } | null
 
 const SAID = {
   approved: 'specs.approvals.said.approved',
@@ -161,6 +162,12 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
   }, [orgId, projectId, specId, subscribe])
   const request = useApproveRequest()
   const seenRequest = useRef(request?.seq ?? 0)
+  /** Opens Approve, and reads the approvals once more: what is there then is what the person approves. */
+  const openApprove = useCallback((step: StepView) => {
+    const asked = { action: 'approve' as const, step }
+    setOpen(asked)
+    void latest.current.reload().then(() => setOpen((now) => (now === asked ? { ...asked, isRead: true } : now)))
+  }, [])
   const stateNow = useRef(state)
   stateNow.current = state
   useEffect(() => {
@@ -169,17 +176,16 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
     const now = stateNow.current
     const step = request.specId === specId && now?.status === 'ready' ? stepsOf(now.value, words).find(s => s.phase === request.phase) : undefined
     if (!step?.actions.includes('approve')) return
-    setOpen({ action: 'approve', step })
-    void latest.current.reload()
-  }, [request, specId, words])
+    openApprove(step)
+  }, [openApprove, request, specId, words])
   const bar = useRef<HTMLDivElement>(null)
   const items = useSpecItems(client, { orgId, projectId, specId }, buildHref !== undefined && state?.status === 'ready' && state.value.gated && !state.value.currentPhase, refreshKey)
   const target: ApprovalCallTarget = { client, orgId, specId }
   const formatDate = (iso: string) => formatDateIn(iso, { locale: i18n.language || 'en' })
   const act = (action: StepAction, step: StepView) => {
     setSaid('')
+    if (action === 'approve') return openApprove(step)
     setOpen({ action, step })
-    if (action === 'approve') void reload()
   }
   const openPolicy = () => {
     setSaid('')
@@ -303,7 +309,7 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
         onAction={act}
         onManagePolicy={openPolicy}
       />
-      {open?.action === 'approve' && <ApproveDialog target={target} at={{ projectId, orgSlug, projectKey }} {...stepNow(open)} policy={approvals.policy} rehearsal={rehearsalOf(approvals, open.step.phase)} points={pointsOf(approvals.openPoints)} assumptions={pointsOf(approvals.assumptions)} proposed={pointsOf(approvals.proposedPoints)} onClose={() => setOpen(null)} onDone={approved} documentHref={hrefOf(open.step.phase)} impactHref={impactHref} contractHref={contractHref} onStale={readAgain} />}
+      {open?.action === 'approve' && <ApproveDialog target={target} at={{ projectId, orgSlug, projectKey }} {...stepNow(open)} isRead={open.isRead === true} policy={approvals.policy} rehearsal={rehearsalOf(approvals, open.step.phase)} points={pointsOf(approvals.openPoints)} assumptions={pointsOf(approvals.assumptions)} proposed={pointsOf(approvals.proposedPoints)} onClose={() => setOpen(null)} onDone={approved} documentHref={hrefOf(open.step.phase)} impactHref={impactHref} contractHref={contractHref} onStale={readAgain} />}
       {/* SGN-11: back from the sign-in of a signature */}
       <SignReturn client={client} orgId={orgId} onSigned={approved} />
       {(open?.action === 'finish' || open?.action === 'withdraw') && <PhaseConfirmDialog target={target} {...stepNow(open)} kind={open.action} onClose={() => setOpen(null)} onDone={doneTo(open.step, open.action === 'finish' ? 'approved' : 'withdrawn')} onStale={readAgain} />}

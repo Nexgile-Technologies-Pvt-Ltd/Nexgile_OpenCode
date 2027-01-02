@@ -1,4 +1,5 @@
 /** What all parts of HubSpot need: the kinds of records, a search page by page, and the values of properties as HubSpot takes them. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { inAnswer, isText } from '../common.ts'
@@ -34,7 +35,7 @@ export interface Kind {
 
 export function time(value: string): string {
   const at = Date.parse(value)
-  if (Number.isNaN(at)) throw new BadInput(`"${value.slice(0, 40)}" is no time.`)
+  if (Number.isNaN(at)) throw new BadInput(`"${startOf(value, 40)}" is no time.`)
   return String(at)
 }
 /** Our own number of a record. A name or a path would ask for something else. */

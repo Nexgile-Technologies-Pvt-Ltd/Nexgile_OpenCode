@@ -27,7 +27,7 @@ import { useChangedSettings } from '../hooks/use-changed-settings'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useUnsavedSettings } from '../hooks/useUnsaved'
 import { projectAllows } from '../permissions'
-import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { specsProblem, unlessGone, type SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
 
 const INPUT = 'min-h-11 min-w-0 rounded-lg border border-border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent'
@@ -287,12 +287,7 @@ export function DesignCategoriesSettings({ org, project, client, onNotAllowed }:
           }}
           onClose={() => setDeleting(null)}
           onConfirm={async () => {
-            try {
-              await client.call('specs.designCategories.delete', { params: { orgId: org.orgId, categoryId: deleting.id } })
-            } catch (error) {
-              // already gone: the list is read again
-              if (!specsProblem(error).gone) throw error
-            }
+            await unlessGone(client.call('specs.designCategories.delete', { params: { orgId: org.orgId, categoryId: deleting.id } }))
             setAnnouncement(t('specs.designCategories.deleted', { name: deleting.name }))
             setDeleting(null)
             setState(s => (s.status === 'ready' ? { status: 'ready', items: s.items.filter(c => c.id !== deleting.id) } : s))

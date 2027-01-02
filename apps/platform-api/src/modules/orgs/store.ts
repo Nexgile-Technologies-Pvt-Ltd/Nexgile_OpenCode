@@ -18,7 +18,7 @@
 import { createJobQueue, sqlState, type Db, type OrgTx, type Tx } from '@nexgile/db'
 import type { AuditAction } from '../../audit/catalogue.ts'
 import { createAuditSink, type AuditActorType, type AuditEventInput, type AuditSink } from '../../audit/sink.ts'
-import { type AppLanguageCode, AUDITOR_ACTIONS, DomainJoinRole, type DomainJoinRoleName, type InvitableRole, type InvitationStartRef, isOwner, isRight, mayChangeMember, mayGiveRole, memberAllows, type MemberCreatedAccess, type OrgFileLimit, type OrgRole, PERSONAL_DATA_KINDS, PERSONAL_SPACE_NAME, type PersonalDataPolicy, type RightId, type SetOrgFileLimitBody, standingOf, STUDIO_APPROVER_ACTIONS, type WithdrawCreatedAccessBody } from '@nexgile/platform-client'
+import { type AppLanguageCode, AUDITOR_ACTIONS, DomainJoinRole, type DomainJoinRoleName, type InvitableRole, type InvitationStartRef, isOwner, isRight, mayChangeMember, mayGiveRole, memberAllows, type MemberCreatedAccess, type OrgFileLimit, type OrgRole, PERSONAL_DATA_KINDS, PERSONAL_SPACE_NAME, type PersonalDataPolicy, type RightId, type SetOrgFileLimitBody, standingOf, STUDIO_APPROVER_ACTIONS, type WithdrawCreatedAccessBody, type SetupHandoverStepName } from '@nexgile/platform-client'
 import { removedByOthersSinceJoined } from '../../audit/recorded.ts'
 import { AuthzRefusal } from '../../authz/authorize.ts'
 import { acrossTheirOrganisations, isOwnerRow, standingAcross, type Who } from '../../authz/own-roles.ts'
@@ -31,12 +31,14 @@ import { acceptsOneByOne } from '../../specs/page-takes/one-by-one.ts'
 import { keepsRecordings } from '../../knowledge/recordings/store.ts'
 import { tellOpenPages } from '../../notifications/open-pages.ts'
 import { realTestDataAllowed } from '../../testing/test-data/store.ts'
+import { folded, foldedIn } from '../../text-search/looked-for.ts'
 import { personalDataPolicy } from '../../knowledge/personal-data/policy.ts'
 import { describePicturesAllowed } from '../../knowledge/pictures/store.ts'
 import { helpersSetOf } from '../../specs/agent-chat/limits.ts'
 import { isSwitchedOff } from '../directory/store.ts'
 import { chosenFileLimit } from '../file-transfers/limit.ts'
 import { MEMBERSHIP_ENDS, runMemberLeavingHooks, runMemberRemovedHooks, runMemberRoleChangedHooks, runOrgCreatedHooks, seatsFull, type MemberRemoved } from './hooks.ts'
+import { useUpFirstOwnerLink, type FirstOwnerLink } from '../installation/first-owner.ts'
 import { emailHash, INVITATION_TTL_MS, maskEmail, newInvitationToken } from './invitation-token.ts'
 import { lastDayOf, toldAtStart } from './last-day.ts'
 import { personalSlug, reservationCutoff, slugsBeside } from './slug.ts'
@@ -178,7 +180,7 @@ export function encodeCursor(us: string, id: string): string {
 export function decodeCursor(cursor: string | undefined): Cursor | null {
   if (cursor === undefined) return null
   const text = /^[A-Za-z0-9_-]{1,200}$/.test(cursor) ? Buffer.from(cursor, 'base64url').toString('utf8') : ''
-  const m = /^(\d{1,19})\.([0-9a-f-]{36})$/i.exec(text)
+  const m = /^(\d{1,18})\.([0-9a-f-]{36})$/i.exec(text)
   if (!m || !UUID.test(m[2] as string)) {
     throw new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not a cursor of this list' }] })
   }
@@ -210,17 +212,13 @@ const mustDo = (caller: Who, actions: readonly string[], targetId: string): void
 }
 const membersFull = (max: number) => new ApiError('quota_exceeded', 'This organisation has no free seat.', { details: { limit: 'members', max } })
 
-/** The marks that people and keyboards write for an apostrophe. */
 /** Whoever acts, as the audit log names them. */
 export const auditedAs = (actor: Actor): Pick<AuditEventInput<AuditAction>, 'actor' | 'requestId' | 'ip' | 'userAgent'> => ({
   actor: actor.auditActor ?? (actor.tokenId ? { type: 'api_token', id: actor.tokenId } : { type: 'user', id: actor.userId }), requestId: actor.requestId, ip: actor.ip, userAgent: actor.userAgent,
 })
-export const APOSTROPHES = "['’‘ʼʹʻ`´′]"
 
 /** Text as the member search compares it: without accents, apostrophes and case ("Élodie" is "elodie", "O’Connor" is "oconnor"), as `listMembers` does in SQL. */
-export function foldedName(text: string): string {
-  return text.trim().replace(new RegExp(APOSTROPHES, 'g'), '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-}
+export const foldedName = (text: string): string => folded(text.trim())
 
 function isUniqueViolation(err: unknown): boolean {
   return sqlState(err) === '23505'
@@ -306,8 +304,8 @@ export class OrgStore {
     })
   }
 
-  /** A new organisation with the caller as its owner (`org.created`). */
-  async createOrg(actor: Actor, input: { name: string; slug: string }): Promise<OrgRow> {
+  /** A new organisation with the caller as its owner (`org.created`). `around` runs in the transaction that makes it, before the first row and after the last: what it throws leaves no organisation. */
+  async createOrg(actor: Actor, input: { name: string; slug: string }, around?: { first: (tx: OrgTx) => Promise<void>; last: (tx: OrgTx) => Promise<void> }): Promise<OrgRow> {
     await this.reclaimSlug(input.slug)
     const id = Bun.randomUUIDv7()
     const taken = slugTaken()
@@ -315,6 +313,7 @@ export class OrgStore {
       return await this.db.withOrg(
         id,
         async (tx) => {
+          await around?.first(tx)
           // One person's creations one at a time, so the quota holds under parallel requests.
           await lock(tx, `orgs.create:${actor.userId}`)
           const counted = await tx.named('orgs.count_created')<{ n: number }>`
@@ -332,6 +331,7 @@ export class OrgStore {
           await this.record(tx, actor, 'org.created', { type: 'organization', id }, { slug: input.slug })
           const createdAt = rows[0]?.created_at as Date
           await runOrgCreatedHooks(tx, { orgId: id, createdBy: actor.userId, personal: false, at: createdAt })
+          await around?.last(tx)
           return { id, slug: input.slug, name: input.name, createdAt, personal: false }
         },
         { userId: actor.userId, name: 'orgs.create' },
@@ -912,7 +912,7 @@ export class OrgStore {
       from memberships m join users u on u.id = m.user_id
       where m.org_id = ${tx.orgId}
         and (${page.role}::text is null or m.role = ${page.role}::text)
-        and (${page.text}::text = '' or position(${page.text}::text in lower(regexp_replace(normalize(regexp_replace(${searched}, ${APOSTROPHES}, '', 'g'), NFKD), '[\\u0300-\\u036f]', '', 'g'))) > 0)
+        and (${page.text}::text = '' or position(${page.text}::text in ${foldedIn(tx, searched)}) > 0)
         and (${after?.us ?? null}::bigint is null
              or (m.created_at, m.user_id) > (to_timestamp(0) + ${after?.us ?? null}::bigint * interval '1 microsecond', ${after?.id ?? null}::uuid))
       order by m.created_at, m.user_id
@@ -1082,7 +1082,7 @@ export class OrgStore {
     await this.holdOrg(tx)
     const member = await tx.named('orgs.invite_member_check')`
       select 1 from memberships m join users u on u.id = m.user_id
-      where m.org_id = ${tx.orgId} and u.primary_email = ${input.email}::citext and u.deleted_at is null`
+      where m.org_id = ${tx.orgId} and u.id in (select people_with_address(array[${input.email}::citext])) and u.deleted_at is null`
     if (member.length > 0) throw new ApiError('conflict', 'This person is already a member.', { details: { reason: 'already_member' } })
     await this.checkSeats(tx, { email: input.email })
     const now = this.clock()
@@ -1157,10 +1157,15 @@ export class OrgStore {
         a.ends, a.made_at as "madeAt", a.last_heard_at as "lastHeardAt"
       from feedback_alarm_addresses a where a.org_id = ${tx.orgId} and a.made_by = ${userId} and a.enabled = true
       order by a.made_at desc limit 1000`
+    const handovers = await tx.named('orgs.leftovers_handovers')<{ id: string; step: SetupHandoverStepName; email: string; createdAt: Date; expiresAt: Date }>`
+      select id, step, email::text as email, created_at as "createdAt", expires_at as "expiresAt"
+      from setup_handovers where org_id = ${tx.orgId} and handed_by = ${userId} and revoked_at is null and expires_at > ${now}
+      order by created_at desc, id limit 1000`
     return {
       taskStarts: taskStarts.map((r) => ({ workspaceId: r.workspaceId, taskId: r.taskId, ends: r.ends, madeAt: iso(r.madeAt), lastUsedAt: niso(r.lastUsedAt) })),
       invitations: invitations.map((r) => ({ id: r.id, email: r.email, role: r.role, createdAt: iso(r.createdAt), expiresAt: iso(r.expiresAt) })),
       alarms: alarms.map((r) => ({ projectId: r.projectId, projectName: r.projectName, ends: r.ends, madeAt: iso(r.madeAt), lastHeardAt: niso(r.lastHeardAt) })),
+      handovers: handovers.map((r) => ({ id: r.id, step: r.step, email: r.email, createdAt: iso(r.createdAt), expiresAt: iso(r.expiresAt) })),
     }
   }
 
@@ -1178,6 +1183,10 @@ export class OrgStore {
     } else if (ref.kind === 'invitation') {
       changed = await tx.named('orgs.withdraw_invitation')<{ id: string }>`
         update invitations set revoked_at = ${now} where org_id = ${tx.orgId} and id = ${ref.invitationId} and invited_by = ${userId} and accepted_at is null and revoked_at is null returning id`
+    } else if (ref.kind === 'handover') {
+      // what the step opened stops at once, also for a colleague who came in with it
+      changed = await tx.named('orgs.withdraw_handover')<{ id: string }>`
+        update setup_handovers set revoked_at = ${now} where org_id = ${tx.orgId} and id = ${ref.handoverId} and handed_by = ${userId} and revoked_at is null and expires_at > ${now} returning id`
     } else {
       changed = await tx.named('orgs.withdraw_alarm')<{ id: string }>`
         update feedback_alarm_addresses set enabled = false, updated_at = ${now} where org_id = ${tx.orgId} and project_id = ${ref.projectId} and made_by = ${userId} and enabled = true returning project_id::text as id`
@@ -1313,6 +1322,38 @@ export class OrgStore {
   }
 
   /**
+   * CTL-10: the first owner of an installation for one customer makes its organisation with the link they got (`org.created`,
+   * `installation.first_owner_joined`). The link goes in the same transaction, so a second press finds none (404). Only for the address it was
+   * made for, which their sign-in has to have confirmed, as with an invitation.
+   */
+  async acceptFirstOwner(actor: Actor & { sessionId: string }, link: FirstOwnerLink): Promise<{ orgId: string; role: 'owner' }> {
+    const me = await this.ownEmail(actor.userId)
+    if (!me.verified || !me.email) {
+      throw new AuthzRefusal('invitation.accept', 'email_unverified', 'forbidden', {
+        message: 'Verify your email address to accept this invitation.',
+        details: { reason: 'email_unverified' },
+        target: { invitation_id: link.id },
+      })
+    }
+    if (me.email.toLowerCase() !== link.email.toLowerCase()) {
+      throw new AuthzRefusal('invitation.accept', 'email_mismatch', 'forbidden', {
+        message: 'This link is for another email address.',
+        details: { reason: 'email_mismatch', invitedEmail: maskEmail(link.email) },
+        target: { invitation_id: link.id },
+      })
+    }
+    const org = await this.createOrg(actor, { name: link.orgName, slug: link.orgSlug }, {
+      // first, so that a second press waits here and finds no link, and is not told that the name is taken
+      first: (tx) => useUpFirstOwnerLink(tx, link.id, this.clock()),
+      last: async (tx) => {
+        await tx.named('orgs.accept_current')`update user_sessions set current_org_id = ${tx.orgId} where id = ${actor.sessionId} and user_id = ${actor.userId}`
+        await this.record(tx, actor, 'installation.first_owner_joined', { type: 'organization', id: tx.orgId }, { link_id: link.id })
+      },
+    })
+    return { orgId: org.id, role: 'owner' }
+  }
+
+  /**
    * Join by the domain of one's own confirmed address (`member.domain_joined`). Everything that allowed it is read again
    * under the lock of the organisation's seats: the domain is still confirmed, its people may still join, and nobody
    * removed the person since they last joined. Whatever of it fails answers 404, as for an organisation that is not
@@ -1334,7 +1375,7 @@ export class OrgStore {
         const role = await this.domainJoinRole(tx)
         const confirmed = await tx.named('orgs.join_domain')`
           select 1 from org_domains d join organizations o on o.id = d.org_id
-          where d.org_id = ${tx.orgId} and d.domain = ${domain}::citext and d.state = 'verified' and o.suspended_at is null and not o.personal`
+          where d.org_id = ${tx.orgId} and d.domain = ${domain}::citext and d.state = 'verified' and o.suspended_at is null and o.key_locked_at is null and not o.personal`
         if (!role || confirmed.length === 0 || (await removedByOthersSinceJoined(tx, actor.userId)) || (await isSwitchedOff(tx, { userId: actor.userId, email }))) throw new ApiError('not_found')
         await this.checkSeats(tx, {})
         await tx.named('orgs.join_insert')`insert into memberships (org_id, user_id, role) values (${tx.orgId}, ${actor.userId}, ${role})`

@@ -258,6 +258,14 @@ describe('a new mail', () => {
     expect(((await w.connector.happened(since(60_000, { label: 'STARRED' }))) as any).entries).toEqual([])
     expect(await w.connector.happened(since(60_000, { label: 'Nowhere' }))).toMatchObject({ ok: false, code: 'bad_input' })
   })
+  test('that a program has written says so, and one of a customer that came through a group does not', async () => {
+    await mailTo({ subject: 'Away', headers: { 'Auto-Submitted': 'auto-replied' } })
+    await mailTo({ subject: 'Through a group', headers: { 'List-ID': '<support.acme.test>', Precedence: 'list' } })
+    w.later(5_000)
+    const found = async (version: string) => ((await w.connector.happened({ ...since(60_000), version })) as any).entries.map(({ output }: any) => [output.subject, output.isAutomatic]).sort()
+    expect(await found('2')).toEqual([['Away', true], ['Through a group', false]])
+    expect(await found('1')).toEqual([['Away', undefined], ['Through a group', undefined]])
+  })
   test('is looked for in the mailbox that was chosen', async () => {
     await mailTo({ to: 'eddie', subject: 'For Eddie' })
     w.later(5_000)

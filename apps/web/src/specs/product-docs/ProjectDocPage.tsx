@@ -19,7 +19,7 @@ import { useShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useSetFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { navigateShell, useWayFromHere } from '../../shell/router'
 import { useUnsentHold } from '../editor/unsent-hold'
 import { type SpecsClient, usePageIsAbout, useProjectEvents } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/WithProject'
@@ -70,6 +70,7 @@ export default function ProjectDocPage({ projectKey, name, client = platform, ta
 }
 
 function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { org: CurrentOrg; project: SpecProjectDetail; name: string; client: SpecsClient; tab: ProjectDocTab; onRightsChanged?: () => void }) {
+  const leadOn = useWayFromHere()
   const [doc, setDoc] = useState<Loaded<ProjectDocumentSummary>>({ status: 'loading' })
   const round = useRef(0)
   // the document shown so far, to follow it when somebody else renames it
@@ -120,12 +121,12 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
 
   /** Somebody wrote the first word at the place of a design. */
   const onMade = useCallback((made: ProjectDocumentSummary) => {
-    if (made.name !== name) return navigateShell(designDocPath(org.slug, project.key, made.name), { replace: true })
+    if (made.name !== name) return leadOn(designDocPath(org.slug, project.key, made.name), { replace: true })
     // a reading that began before does not know it
     round.current++
     shownId.current = made.id
     setDoc({ status: 'ready', value: made })
-  }, [name, org.slug, project.key])
+  }, [name, org.slug, project.key, leadOn])
 
   useShownAs(doc.status === 'ready' ? doc.value.title : doc.status === 'place' ? doc.value.featureTitle : null)
   if (doc.status === 'notFound') return <NotFoundPage />

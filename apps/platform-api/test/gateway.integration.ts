@@ -36,6 +36,7 @@ import { startPlatform } from '../src/main.ts'
 import { createGateway, type Gateway, type GatewayOptions } from '../src/modules/gateway/index.ts'
 import { cleanupGatewayConnections, countWorkspaceConnections, STALE_AFTER_MS, TOUCH_INTERVAL_MS } from '../src/modules/gateway/registry.ts'
 import { registerWorkspaceActivitySource } from '../src/modules/runners/idle.ts'
+import { databaseTime, RunnerClock } from '../src/modules/keys/runner-clock.ts'
 import { createRunnerServices, type RunnerServices } from '../src/modules/runners/index.ts'
 import type { RunnerEndpoint } from '../src/modules/runners/provider.ts'
 import { FakeRunnerProvider } from '../src/modules/runners/providers/fake.ts'
@@ -656,7 +657,56 @@ describe('handshake', () => {
     await closedWith(ws, 4103)
     expect(events(gwA, 'gateway_upstream_failed').some((e) => e.close_code === 4005 || e.reason === 'handshake_refused')).toBe(true)
   })
+
+  // nobody catches what the listener of a socket throws: one such answer ended the service for everybody
+  test('a runner whose answer can be read and not be written again ends its own connection, and nothing else', async () => {
+    const owner = ctx.members.A.owner
+    const deep = 200_000
+    const strange = Bun.serve({
+      port: 0,
+      fetch: (request, self) => (self.upgrade(request) ? undefined : new Response('ok')),
+      websocket: { message: (socket) => void socket.send(`{"id":"ack","type":"handshake_ack","clientId":"x","more":${'['.repeat(deep)}${']'.repeat(deep)}}`) },
+    })
+    try {
+      const id = await runningWorkspace(A(), [], { rpcUrl: `ws://127.0.0.1:${strange.port}`, healthUrl: `http://127.0.0.1:${strange.port}/health` })
+      const other = await connect(gwA, owner, A(), await runningWorkspace())
+      const ws = await opened(gwA, owner, A(), id)
+      ws.sendJson(handshake())
+      await closedWith(ws, 4103)
+      expect(events(gwA, 'gateway_runner_message_failed')).toHaveLength(1)
+      other.ws.sendJson({ id: 'after', type: 'request', channel: 'sessions:get', args: [] })
+      expect(await other.ws.next(8_000)).toMatchObject({ id: 'after', result: { session: 'from-the-runner' } })
+      other.ws.close(1000)
+    } finally {
+      await strange.stop(true)
+    }
+  })
+
+  test('while the clock of the program is ten minutes ahead, the first page is refused, and it is in when it connects again (LST-4)', async () => {
+    const owner = ctx.members.A.owner
+    // as a runner does: a token of the future is refused
+    const strict = await startTestRunner({ verify: async (token) => (Number(claimsOf(token).iat) > Date.now() / 1000 + 30 ? null : verifyRunnerToken(token)) })
+    extraRunners.push(strict)
+    const runnerClock = new RunnerClock(() => Date.now() + 600_000, databaseTime(w.t.db))
+    const wrong = await serve('gw-clock', {}, {}, { keys: { ...w.deps.keys, runnerClock, signRunnerToken: (subject) => w.deps.keys.signing.signRunnerToken(BASE, subject, runnerClock.now()) } })
+    const id = await runningWorkspace(A(), [], strict.endpoint())
+    const first = await opened(wrong, owner, A(), id)
+    first.sendJson(handshake())
+    await closedWith(first, 4103)
+    await runnerClock.look()
+    const again = await opened(wrong, owner, A(), id)
+    again.sendJson(handshake())
+    expect((await again.next(8_000)).type).toBe('handshake_ack')
+    again.close(1000)
+  })
 })
+
+/** What the gateway wrote down as not allowed in a workspace, in the order of the actions. */
+async function notAllowed(workspaceId: string): Promise<Array<{ actor_id: string; outcome: string; details: { action: string; reason: string } }>> {
+  await gwA.gateway.idle()
+  const rows: Array<Record<string, unknown>> = await w.t.admin`select actor_id, outcome, details from audit_events where action = 'authz.denied' and target_type = 'workspace' and target_id = ${workspaceId} order by details->>'action'`
+  return rows.map((row) => ({ actor_id: row.actor_id as string, outcome: row.outcome as string, details: row.details as { action: string; reason: string } }))
+}
 
 describe('relay', () => {
   let wsId: string
@@ -682,6 +732,8 @@ describe('relay', () => {
     // allowed calls still go through on the same connection
     expect((await call(ws, 'sessions:get', ['x'])).result.session).toBe('from-the-runner')
     expect(tr.received.slice(seen)).toEqual(['sessions:get'])
+    // What nobody may call is no matter of the person; what they may not do is in the audit log
+    expect(await notAllowed(wsId)).toEqual([{ actor_id: ctx.members.A.viewer.userId, outcome: 'denied', details: { action: 'workspace.connect', reason: 'workspace_viewer' } }])
     const metric = gwA.metrics.registry.render().split('\n').filter((l) => l.startsWith('gateway_refused_channels_total{'))
     expect(metric.join('\n')).toContain('code="FORBIDDEN_ROLE"')
     // the 20th refusal within a minute closes 4104
@@ -1323,8 +1375,16 @@ describe('own roles of the organisation (CTL-3): each call has its right, and a 
       ['steering:save', ['w', {}]],
     ] as const) expect([channel, (await call(ws, channel, [...args])).error?.code]).toEqual([channel, 'FORBIDDEN_ROLE'])
     expect(tr.received.slice(seen)).toEqual(['sessions:sendMessage'])
+    // The audit log tells each of them once, however often the page tries
+    for (let i = 0; i < 3; i++) await call(ws, 'threads:prAction', ['w', 'p', 't', 'merge_it'])
+    expect(await notAllowed(id)).toEqual(['cowork.approve', 'cowork.files.change', 'cowork.merge'].map((action) => ({ actor_id: p.userId, outcome: 'denied', details: { action, reason: 'role' } })))
     ws.close(1000)
     await ws.waitClose()
+    const again = await connect(gwA, p, o.org.id, id)
+    await call(again.ws, 'threads:prAction', ['w', 'p', 't', 'merge_it'])
+    expect((await notAllowed(id)).filter(({ details }) => details.action === 'cowork.merge')).toHaveLength(2)
+    again.ws.close(1000)
+    await again.ws.waitClose()
   })
 
   test('a right taken from the role ends the connection within two seconds; one that has nothing to do with the workspace does not', async () => {

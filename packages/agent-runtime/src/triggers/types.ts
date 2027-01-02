@@ -8,6 +8,7 @@ import type { ClassDesk } from '../classes/index.ts'
 import type { HarmDesk, HidesInName } from '../content-checks/index.ts'
 import type { AppEntry, Clock, ContentChecks, Json, JsonObject } from '../contracts/index.ts'
 import type { BroughtFiles, FileBeside, Files } from '../files/index.ts'
+import type { SeenAnswers } from '../gateway/parts.ts'
 import type { RunStart } from '../interpreter/index.ts'
 import type { StoredOthers } from '../others/index.ts'
 import type { RuntimeKeys } from '../record/index.ts'
@@ -178,7 +179,7 @@ export interface AppStart {
   areaId: string
   trigger: string
   /** Its name, the same each time that somebody hears of it, and what the catalogue says that it has. */
-  entry: Pick<AppEntry, 'name' | 'output' | 'personal'>
+  entry: Pick<AppEntry, 'name' | 'output' | 'personal' | 'things'> & { at?: Date }
 }
 
 /** The time of a schedule has come. */
@@ -223,6 +224,8 @@ export interface StartsOptions {
   clock: Pick<Clock, 'now'>
   /** The headers that the connections of an area pass on from the start of a run (`pass_on`). Left out: none. */
   passesOn?(areaId: string): readonly string[]
+  /** Notices when the events of a start have another shape than before. Left out: nobody does. */
+  answers?: Pick<SeenAnswers, 'fits'>
   /** What people and programs hand in to begin a run with (FIL-1), and the areas that take it. Elsewhere a field for a file takes any text, as before. */
   files?: Pick<Files, 'sizesOf' | 'whenAllLookedAt'> & {
     isOn(areaId: string): boolean

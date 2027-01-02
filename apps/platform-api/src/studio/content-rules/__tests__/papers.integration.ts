@@ -211,6 +211,8 @@ describe('how it stands with a control', () => {
     const rows = await since(() => said('ISM-0393'))
     expect(rows).toMatchObject([{ action: 'studio.rules.state_given', actor: A.admin.userId, details: { set: 'ism', point: 'ISM-0393', state: 'effective', evidence: 'good', before: null } }])
     expect(await since(async () => expect((await said('ISM-0393', { seen: 1 })).revision).toBe(1))).toEqual([])
+    // and with the number from before, because the answer to the first one never came
+    expect(await since(async () => expect((await said('ISM-0393', { seen: null })).revision).toBe(1))).toEqual([])
     await sql()`update studio_control_states set edition = 'March 2020'`
     expect((await page()).states[0]!.edition).toBe('March 2020')
     expect(await since(async () => expect(await said('ISM-0393', { seen: 1 })).toMatchObject({ revision: 2, edition: findLawSet('ism').points!.edition }))).toMatchObject([{ details: { before: 'effective' } }])
@@ -316,6 +318,9 @@ describe('the files', () => {
     const points = ['irap:Papers.1', 'irap:Papers.2', 'ism:ISM-0393']
     const rows = await since(async () => expect(StudioRulePaper.parse((await set(points, 1)).body)).toMatchObject({ points, revision: 2 }))
     expect(rows).toMatchObject([{ action: 'studio.rules.paper_changed', details: { set: 'irap', file: file.id, points: 3, before: 1 } }])
+    // the same once more, because the answer to the first one never came; not when one stands there twice
+    expect(await since(async () => expect((await set([...points].reverse(), 1)).body).toMatchObject({ points, revision: 2 }))).toEqual([])
+    expect((await set(['irap:Papers.1', 'irap:Papers.1', 'irap:Papers.2'], 2)).status).toBe(400)
     const late = await set(['irap:Papers.3'], 1, A.bea)
     expect([late.status, StudioRulePapersConflict.parse(late.body.error.details).file?.points]).toEqual([409, points])
     for (const wrong of [[], ['irap:Papers.1', 'irap:Papers.1'], ['irap:Papers.99'], ['soc2:CC1.1'], ['nothing']]) expect([wrong, (await set(wrong, 2)).status]).toEqual([wrong, 400])
@@ -392,8 +397,13 @@ describe('the archive', () => {
       // no cell that a spreadsheet would run
       expect(list).not.toMatch(/(^|,|")=cmd/m)
       for (const { digest } of files) expect(list).toContain(digest)
+      // the times are by the clock of whoever saves it, as a spreadsheet takes them for times, and each table says whose clock that is
+      const clock = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Australia/Canberra', dateStyle: 'short', timeStyle: 'medium' })
+      for (const { addedAt } of files) expect(list).toContain(clock.format(new Date(addedAt)))
+      for (const table of [controls, points, list]) expect([table.includes('(Australia/Canberra)'), /\d{4}-\d\d-\d\dT\d/.test(table)]).toEqual([true, false])
       const readme = strFromU8(inside['README.txt']!)
       expect(readme).not.toMatch(/studio\.contentRules|\{\{|undefined|null/)
+      expect(readme).toMatch(/\d{4}-\d\d-\d\d \d\d:\d\d:\d\d \(Australia\/Canberra\)/)
       expect(strFromU8(inside['overview.pdf']!.slice(0, 5))).toBe('%PDF-')
       expect(`${controls}${points}${list}`).not.toMatch(/studio\.contentRules|\{\{|undefined/)
     })

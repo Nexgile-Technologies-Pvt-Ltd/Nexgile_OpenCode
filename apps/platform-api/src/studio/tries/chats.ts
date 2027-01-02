@@ -5,6 +5,7 @@
  * What the agent remembers is kept by the Runtime: Studio names the try before with each message, and the Runtime goes on with its conversation. The
  * version can be another one with each message, so a sentence that was changed counts from the next message on.
  */
+import { howToTurnOn } from '@nexgile/agent-spec/parts'
 import type { OrgTx } from '@nexgile/db'
 import type { StudioLinkAnswer, TryChat } from '@nexgile/agent-spec/studio-link'
 import { CHAT_STEP } from '@nexgile/agent-spec/chats'
@@ -53,7 +54,7 @@ export async function sendMessage(env: TryEnv, tx: OrgTx, actor: StudioActor, pr
   const runtime = await usableRuntime(tx, runtimeId)
   const said = runtime && 'areas' in runtime.said ? runtime.said.areas.find(({ id }) => id === area) : undefined
   // an older Runtime does not say it, and is refused for its age
-  if (said?.isTest && !said.chat && runtime!.link! >= LINK_OF_CHAT) refuse('chat_not_taken', `In the area "${area}" nobody can talk with an agent. Whoever runs the Runtime can add "chat" to "features" of the area in its settings.`)
+  if (said?.isTest && !said.chat && runtime!.link! >= LINK_OF_CHAT) refuse('chat_not_taken', `In the area "${area}" nobody can talk with an agent. ${howToTurnOn(['chat'])}`)
   const missing = said?.isTest ? models.find((role) => role !== null && !writingModels(said.models ?? []).some((model) => model.role === role)) : undefined
   if (missing) refuse('model_unknown', `This area has no model "${missing}". Its administrator names the models in the settings of the Runtime.`)
 

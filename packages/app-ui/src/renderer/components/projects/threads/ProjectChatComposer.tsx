@@ -28,6 +28,7 @@ import { ComposerAttachButton, ComposerCard, ComposerTextarea } from '@/componen
 import { SendButton } from '@/components/app-shell/input/SendButton'
 import { NoConnectionNotice } from '@/components/app-shell/input/NoConnectionNotice'
 import { ChatPromptHint } from '@/components/app-shell/input/ChatPromptHint'
+import { OwnAsks } from '@/components/look-back/OwnAsks'
 import { withoutEmptyFormLines } from '@/components/app-shell/input/PromptHintLine'
 import { useOptionalAppShellContext } from '@/context/AppShellContext'
 import { useEscapeInterrupt } from '@/context/EscapeInterruptContext'
@@ -46,7 +47,7 @@ import { PROJECT_COMMAND_TEXT, projectChatMenu, type ProjectChatMenuItem } from 
 import { DRAFTS_LOADED_EVENT } from '@/lib/drafts'
 import { FEATURE_DISABLED_KEY, isFeatureDisabled, isForbiddenRole } from '@/lib/feature-disabled'
 import type { LoadedSkill, LoadedSource } from '../../../../shared/types'
-import { ownUseOfHost, useRightsAllow } from '@/host'
+import { ownUseOfHost, useRoleAllows } from '@/host'
 import { NoStartRight } from '@/components/NoStartRight'
 import { askedByRules, MessageRuleBeforeSend } from '@/components/app-shell/input/structured/MessageRuleRequest'
 import type { AboutRules } from '@nexgile/shared/protocol'
@@ -100,7 +101,7 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
 }) {
   const { t } = useTranslation()
   const OwnUseSign = ownUseOfHost()?.Sign
-  const mayWrite = useRightsAllow('threads:sendMessage')
+  const mayWrite = useRoleAllows('threads:sendMessage')
   const locked = !!paused || !!runningElsewhere
   const { showEscapeOverlay, handleEscapePress } = useEscapeInterrupt()
   const app = useOptionalAppShellContext()
@@ -386,7 +387,7 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
     }
   }
 
-  if (!mayWrite) return <NoStartRight />
+  if (!mayWrite) return <NoStartRight unsent={text} />
   return (
     <form
       ref={formRef}
@@ -408,7 +409,8 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
                   className={cn(INLINE_MENU_ITEM, 'h-auto py-1.5', index === commandIndex && INLINE_MENU_ITEM_SELECTED)}
                   // A move, not an enter: a menu opening under a resting pointer keeps the first row
                   onMouseMove={() => { if (commandIndex !== index) setCommandIndex(index) }}
-                  onMouseDown={(event) => { event.preventDefault(); pickCommand(command) }}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => pickCommand(command)}
                   data-command={command.name}
                   data-command-kind={command.kind}
                 >
@@ -445,16 +447,19 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
           />
         }
         hint={isFirst && (
-          <ChatPromptHint
-            key={replyKey}
-            text={text}
-            isWanted={!locked && !working && !replyTo}
-            files={files.length}
-            box={formRef}
-            onInsert={(value, caret) => { setText(value); placeCaret(caret) }}
-            onFocusBox={() => inputRef.current?.focus()}
-            className="px-1.5"
-          />
+          <>
+            <ChatPromptHint
+              key={replyKey}
+              text={text}
+              isWanted={!locked && !working && !replyTo}
+              files={files.length}
+              box={formRef}
+              onInsert={(value, caret) => { setText(value); placeCaret(caret) }}
+              onFocusBox={() => inputRef.current?.focus()}
+              className="px-1.5"
+            />
+            <OwnAsks workspaceId={workspaceId} isWanted={!locked && !working && !replyTo} className="px-1.5" />
+          </>
         )}
         toolbarStart={leading}
         toolbarEnd={OwnUseSign ? <><OwnUseSign work="thread" isWorking={working} />{toolbar}</> : toolbar}

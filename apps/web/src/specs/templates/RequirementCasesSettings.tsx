@@ -27,6 +27,7 @@ import { useBoardSensors } from '../components/board-pointer'
 import { RowMenu, useRowMenu, type RowAction } from '../components/ListRow'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
+import { useAnswerOrder } from '../hooks/answer-order'
 import { useChangedSettings } from '../hooks/use-changed-settings'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { projectAllows } from '../permissions'
@@ -80,6 +81,7 @@ function CasesCard({ org, project, client, scope = 'project', onNotAllowed: tell
   const mayChange = scope === 'org' ? orgAdmin : projectAllows(project, 'project.manage')
   const onNotAllowed = useStable(() => tellNotAllowed?.())
   const [state, setState] = useState<State>({ status: 'loading' })
+  const order = useAnswerOrder()
   /** The list as this person wants it, while it is not saved. */
   const [wanted, setWanted] = useState<readonly RequirementCase[] | null>(null)
   const [problem, setProblem] = useState<(SpecsProblem & { again?: readonly RequirementCase[] }) | null>(null)
@@ -111,14 +113,16 @@ function CasesCard({ org, project, client, scope = 'project', onNotAllowed: tell
     setState({ status: 'ready', list })
   }, [])
   const load = useCallback(async () => {
+    const counts = order.ask()
     try {
-      show(await read())
+      const list = await read()
+      if (counts()) show(list)
     } catch (error) {
       const problem = failed(error)
       // what is on the screen stays when only a later read fails
       setState((now) => (now.status === 'ready' ? now : { status: 'error', problem }))
     }
-  }, [failed, read, show])
+  }, [failed, order, read, show])
   useEffect(() => void load(), [load])
 
   const next = useRef<readonly RequirementCase[] | null>(null)
@@ -142,7 +146,9 @@ function CasesCard({ org, project, client, scope = 'project', onNotAllowed: tell
       while (next.current) {
         const now = next.current
         next.current = null
-        show(await put(saved.current!, now))
+        const list = await put(saved.current!, now)
+        order.changed()
+        show(list)
       }
       setWanted(null)
       return null

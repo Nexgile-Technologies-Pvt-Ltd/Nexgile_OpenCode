@@ -1,6 +1,7 @@
 /** What somebody should look at in all approved facts (KNW-5): each line says how many there are, opens the first of them, and leads to where it is repaired. */
-import { type ReactNode, useEffect, useId, useState } from 'react'
+import { type ReactNode, useEffect, useId } from 'react'
 import { useAnswer, useTexts } from '../../state/console.tsx'
+import { useOpened } from '../../state/use-opened.ts'
 import { Button } from '../../ui/Button.tsx'
 import { Link, LinkButton } from '../../ui/Link.tsx'
 import { Failed, Waiting } from '../../ui/Page.tsx'
@@ -27,7 +28,7 @@ export function WorthALook({ decided, onDecided, children, ...of }: OfWhole & { 
   const id = useId()
   const known = useAnswer('knowledge_facts.whole_looks', { params: { area: area.id, base: base.id } }, { every: 120_000 })
   const { data, refresh } = known
-  const [open, setOpen] = useState<Subject | null>(null)
+  const [open, setOpen] = useOpened<Subject | null>('worth a look', null)
   // what is repaired on this page, or in another window, leaves the list
   useEffect(() => void ((open !== null || decided > 0) && refresh()), [open, decided])
   const number = (value: number): string => new Intl.NumberFormat(language).format(value)
@@ -101,23 +102,23 @@ function Found({ area, base, view, looks, subject, onPress }: OfWhole & { looks:
         {subject === 'contradictions' &&
           contradictions.first.map(({ thing, link, side, others }) => (
             <li key={`${thing.id} ${link} ${side}`} className="space-y-1 wrap-anywhere">
-              <p>
+              <p id={`look-${thing.id}-${link}-${side}`}>
                 {name(thing)}{' '}
                 <span className="text-secondary">{t('bases.whole.looks.contradictions.one', { link: linkWords(view, link, side === 'to'), count: others, number: new Intl.NumberFormat(language).format(others) })}</span>
               </p>
-              <LinkButton to={around(thing.id)}>{t('bases.whole.itsFacts')}</LinkButton>
+              <LinkButton to={around(thing.id)} aria-describedby={`look-${thing.id}-${link}-${side}`}>{t('bases.whole.itsFacts')}</LinkButton>
             </li>
           ))}
         {subject === 'alone' &&
           alone.first.map(({ thing, why, fact, document }) => (
             <li key={thing.id} className="space-y-1 wrap-anywhere">
-              <p>
+              <p id={`look-${thing.id}`}>
                 <bdi className="font-medium">{calledIn(view, thing)}</bdi> <span className="text-secondary">{t(`bases.whole.looks.alone.${why}`)}</span>
               </p>
               <p className="text-secondary">
                 <Sentence map={view} fact={fact} />
               </p>
-              <LinkButton to={factsPath(area.id, base.id, 'waiting', { document, state: STATES[why] })}>{t(why === 'waits' && view.may.decide ? 'bases.whole.looks.alone.decide' : 'bases.facts.ofDocument')}</LinkButton>
+              <LinkButton to={factsPath(area.id, base.id, 'waiting', { document, state: STATES[why] })} aria-describedby={`look-${thing.id}`}>{t(why === 'waits' && view.may.decide ? 'bases.whole.looks.alone.decide' : 'bases.facts.ofDocument')}</LinkButton>
             </li>
           ))}
         {subject === 'single' &&

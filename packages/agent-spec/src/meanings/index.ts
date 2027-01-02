@@ -2,7 +2,9 @@
  * What the tables of a company mean (DAT-4, docs/agents/questions.md): the conditions that say which rows a role sees, and the formulas of the
  * numbers that have one meaning. Both name the fields of a business object, and both are checked against it here.
  */
-export { ROW_FUNCTIONS, ROW_HELP, allOf, checkRows, columnOf, columnsIn, fixedIn, isNever, partsOf, rightsOf, rowTypes } from './rows.ts'
+export { ROW_FUNCTIONS, ROW_HELP, allOf, checkRows, columnOf, columnsIn, fixedIn, isKept, isNever, partsOf, rightsOf, rowTypes } from './rows.ts'
 export type { AskedTable, CheckedRows, Columns, RowsOptions } from './rows.ts'
 export { NUMBER_FUNCTIONS, NUMBER_HELP, checkFormula, checkNumber } from './number.ts'
 export type { CheckedFormula, CheckedNumber, NumberFunction, NumberProblem } from './number.ts'
+export { DAY_SPLITS, DEEPEST_NUMBER, MOST_LINES_BACK, MOST_PARTS, Reach, backFrom, checkAcross, daysOfPart, fieldOfThing, idOfName, isObjectPlace, isWay, linesBack, mapOfOne, mapColumns, nameOfId, namesInNumber, namesInText, objectPlace, placeId, splitsOf, thingPlace, whyIn, whyNotSplit, WHOLE } from './across/index.ts'
+export type { AcrossNumber, AskedNumber, ChangedWith, CheckedAcross, ChosenRows, DaySpan, DaySplit, FieldAt, MapForNumbers, MapForReach, NameAt, NumberPart, Place, Split, Splits, Step, WantedOf } from './across/index.ts'

@@ -2,6 +2,7 @@
  * What an agent hears of its computer (SBX-4): the rules of the work, its tools, and the page as a text. What stands on a page is data, whoever
  * wrote it: the rules say so, the text comes with a mark of its own, and nothing in it gives the agent a tool or a right that it does not have.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { titleOfPress, wordsOfField } from '@nexgile/agent-spec/own-questions'
 import type { ComputerStep } from '@nexgile/agent-spec/schema'
 import { markAsData, shorten, type StepPart } from '../agent-step/index.ts'
@@ -91,12 +92,14 @@ export function pageAsText({ address, title, text: body, controls, tabs, here }:
   return lines.join('\n')
 }
 export const pageForModel = (page: ComputerPage): string => `The page now:\n${markAsData('page', pageAsText(page))}`
+/** What the browser says of it. That holds words of the page: the text of a window that it has opened, the name of a file, what a list has. */
+export const browserForModel = (said: readonly string[]): string => `The browser says:\n${markAsData('browser', said.join('\n'))}`
 
 const WAS_ASKED: Readonly<Record<ComputerReason, string>> = { send: 'sends something', buy: 'costs money', delete: 'deletes something', terms: 'accepts something' }
 export const reasonWords = (reason: ComputerReason): string => WAS_ASKED[reason]
 
 /** What a person reads above the question. The name of the button is the one of the page, whatever language it has. */
-export const titleOfAsk = (step: string, { on }: Pick<ComputerAsks, 'on'>): string => titleOfPress(step, on.length > 120 ? `${on.slice(0, 120)}…` : on)
+export const titleOfAsk = (step: string, { on }: Pick<ComputerAsks, 'on'>): string => titleOfPress(step, on.length > 120 ? `${startOf(on, 120)}…` : on)
 
 const HANDS = wordsOfField('code', 'answer')
 /** The question to whoever signs in, or has the code. */

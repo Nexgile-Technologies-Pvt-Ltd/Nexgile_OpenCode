@@ -4,6 +4,7 @@
  *
  * An entry of a setting that ends with "/" or "*" is the beginning of a name, and every other one is a whole name.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { holdsSecret, lineOfSecret } from '@nexgile/agent-spec/secrets'
 import { BadInput, KeptClosed } from '../../calls/fill.ts'
 import type { Json } from '../../json.ts'
@@ -73,7 +74,7 @@ const ORDERS = [
 const OF_A_ROBOT = new RegExp(String.raw`^@[\w-]*(?:bot|mergify|mergifyio|bors|homu)(?:\[bot\])?\s*[:,]?\s+${WORDS}(?=\s|$)`, 'iu')
 export function noOrders(text: string, field = 'text'): string {
   const line = text.split(/\r\n|[\r\n\u2028\u2029]/).map((one) => one.normalize('NFKC').replaceAll(/\p{Cf}/gu, '').replace(/^[\s>*`_-]+/, '').replace(/[`*_]+$/, '').trim()).find((one) => [...ORDERS, OF_A_ROBOT].some((order) => order.test(one)))
-  if (line !== undefined) throw new KeptClosed(`"${field}" holds the line "${line.slice(0, 100)}". A program that listens there could merge or approve because of it, and that stays with people. Say it in a whole sentence.`)
+  if (line !== undefined) throw new KeptClosed(`"${field}" holds the line "${startOf(line, 100)}". A program that listens there could merge or approve because of it, and that stays with people. Say it in a whole sentence.`)
   return text
 }
 const MERGES = /^(?:(?:status|state|action|bot)\s*[:/]\s*)?(?:auto[\s_-]*merge.*|(?:ready|ok|safe|good)[\s_-]*(?:to|for)[\s_-]*(?:be[\s_-]*)?merged?|merge(?:[\s_-]*(?:me|now|queue|when[\s_-]*(?:green|ready|passing)))?|approved?|lgtm|(?:squash|rebase)[\s_-]*(?:and[\s_-]*)?merge|queue(?:d)?[\s_-]*(?:to|for)[\s_-]*merge)$/i

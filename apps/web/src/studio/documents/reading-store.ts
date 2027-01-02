@@ -4,6 +4,7 @@
  */
 import type { PlatformClient, StudioReadDocument } from '@nexgile/platform-client'
 import { STUDIO_DOCUMENT_TYPES, STUDIO_OFFICE_TYPES } from '@nexgile/platform-client'
+import { fetchCode } from '@nexgile/ui/lazy-part'
 import { documentProblem, documentTypeOf, pickProblem, type DocumentTypes } from '../assistant/attached'
 import { retryAfterOf, statusOf } from '../../shell/errors'
 import { studioProblem, type StudioProblem } from '../studio-errors'
@@ -49,7 +50,7 @@ const ofThisPage = (problem: StudioProblem, types: DocumentTypes): StudioProblem
 }
 const withoutEnding = (name: string): string => name.replace(/\.[a-z0-9]{1,8}$/i, '').replace(/[_]+/g, ' ').trim() || name
 
-const isAttached = ({ code }: { code: string }): boolean => code === 'attachments_left_out'
+const isAttached = ({ code }: { code: string }): boolean => code === 'attachments_left_out' || code === 'files_attached'
 
 const pause = (seconds: number, signal: AbortSignal): Promise<void> => new Promise((go, stop) => {
   const timer = setTimeout(go, seconds * 1000)
@@ -135,15 +136,17 @@ export class ReadingStore {
       const read = await this.ask(file, stop.signal)
       const attached = as === 'file' && EMAILS.includes(documentTypeOf(file, this.types)) ? await this.filesIn(file) : null
       if (stop.signal.aborted) return
-      const areThere = as === 'inside' || (attached !== null && 'files' in attached)
       const { notes, ...rest } = read
+      // the page opens no PDF, so its files are not there, and a line of its own says so
+      const lacksFiles = documentTypeOf(file, this.types) === STUDIO_DOCUMENT_TYPES.pdf && notes?.some(isAttached) === true
+      const areThere = lacksFiles || as === 'inside' || (attached !== null && 'files' in attached)
       const left = notes?.filter((note) => !(areThere && isAttached(note))) ?? []
       // two files in one archive can have the same name, in two folders
       this.change(key, { state: 'ready', name: as === 'inside' ? file.name : read.name, read: { ...rest, ...(left.length > 0 && { notes: left }) }, title: read.title ?? withoutEnding(read.name) })
       this.files.delete(key)
       if (attached && 'files' in attached) this.put(key, attached.files, true)
       // the service has named them in the text
-      else if (attached && /^- Attached: /m.test(read.text)) this.put(key, [{ name: file.name, file: null, problem: { key: 'studio.documents.errors.attached' } }], true)
+      else if (lacksFiles || (attached && /^- Attached: /m.test(read.text))) this.put(key, [{ name: file.name, file: null, problem: { key: 'studio.documents.errors.attached' } }], true)
     } catch (error) {
       if (stop.signal.aborted) return
       const ofFile = documentProblem(error)
@@ -187,7 +190,7 @@ export class ReadingStore {
 
   private async filesIn(file: File): Promise<{ files: OpenedFile[] } | { problem: StudioProblem; canRetry: boolean }> {
     try {
-      const { openFiles } = await import('./open-files')
+      const { openFiles } = await fetchCode(() => import('./open-files'))
       const found = await openFiles(file, documentTypeOf(file, this.types)!, this.types)
       return 'files' in found ? found : { ...found, canRetry: false }
     } catch (error) {

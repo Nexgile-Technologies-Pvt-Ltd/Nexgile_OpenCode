@@ -119,7 +119,7 @@ export function ProtectForm({ editing, step, at, path, title }: ProtectFormProps
 }
 
 const CHIP = `inline-flex min-h-7 max-w-full items-center gap-1 rounded-full border px-2.5 py-0.5 text-label-sm disabled:opacity-60 ${FOCUS}`
-const CHOSEN = 'border-transparent bg-accent/10 font-medium text-accent hover:bg-accent/20'
+const CHOSEN = 'border-transparent bg-accent/10 font-medium text-accent hover:bg-accent/15'
 const OPEN = 'border-border bg-background hover:bg-fill-hover'
 
 function MayRead({ here, disabled, problem, onSet }: { here: NonNullable<ReturnType<typeof protectAt>>; disabled: boolean; problem: string | undefined; onSet(value: true | string[] | undefined): void }) {

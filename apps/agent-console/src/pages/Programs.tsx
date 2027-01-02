@@ -60,7 +60,7 @@ function All({ area }: { area: AreaOfMe }) {
           <div className="grid min-w-0 gap-6">
             <Libraries area={area} found={found} />
             <Follow area={area.id} />
-            {grpc.data?.on && <GrpcCard area={area} on={grpc.data.on} />}
+            {grpc.data && <GrpcCard area={area} on={grpc.data.on} />}
           </div>
           <div className="grid min-w-0 gap-6">
             {mayGuard(area) && <GuardCard area={area} />}

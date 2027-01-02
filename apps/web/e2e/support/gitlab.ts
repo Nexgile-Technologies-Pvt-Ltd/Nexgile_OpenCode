@@ -47,6 +47,8 @@ export function fakeGitlabToken(files: FakeGitLabFiles = fakeGitlabFiles()): str
 export interface FakeGitLabAnswer {
   status: number
   body: unknown
+  /** Where it sends a browser, such as back from the page on which people sign in. */
+  location?: string
 }
 
 /**
@@ -89,7 +91,7 @@ export function fakeGitlabRequest(method: 'GET' | 'POST' | 'PUT' | 'DELETE', pat
         } catch {
           // not JSON: kept as text
         }
-        resolve({ status: res.statusCode ?? 0, body })
+        resolve({ status: res.statusCode ?? 0, body, ...(res.headers.location ? { location: res.headers.location } : {}) })
       })
       res.on('error', reject)
     })

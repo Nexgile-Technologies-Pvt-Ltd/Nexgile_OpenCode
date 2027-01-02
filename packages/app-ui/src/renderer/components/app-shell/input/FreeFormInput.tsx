@@ -1,8 +1,9 @@
 import { useInputSettings } from '@/hooks/useInputSettings'
 import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import * as React from 'react'
+import { flushSync } from 'react-dom'
 import { workflowsEnabledAtom } from '@/atoms/workflows'
-import { ownUseOfHost, useDictationHost, useRoleAllows } from '@/host'
+import { ownUseOfHost, useDictationHost, useMapSearch, useRoleAllows } from '@/host'
 import type { HostDictation } from '@/dictation/source'
 import { useTranslation } from "react-i18next"
 import { toast } from 'sonner'
@@ -119,7 +120,7 @@ import { useModelPickerState } from './useModelPickerState'
 import { ComposerSourcesChip } from './ComposerSourcesChip'
 import { useModeShortcuts } from './mode-shortcuts'
 import { useModeText } from './mode-text'
-import { normalizeSessionModeSlug } from '@nexgile/shared/modes'
+import { DATA_MODE_SLUG, normalizeSessionModeSlug } from '@nexgile/shared/modes'
 import { isSkillAvailableInMode } from '@nexgile/shared/skills/mode-availability'
 import type { SpecType } from '@nexgile/shared/specs/types'
 import { CraftyComposerChip } from '@/components/crafty/CraftyComposerChip'
@@ -129,6 +130,7 @@ import { ContextUsageChip } from './ContextUsageChip'
 import { FollowUpChips } from './FollowUpChips'
 import { ReplyComposerBar } from '@nexgile/ui'
 import { copiedFiles } from '@nexgile/ui/copied-files'
+import { hostNow } from '@nexgile/ui/host-clock'
 import { handOffReply, replyDraftsAtom, withReplyDraft } from '@/atoms/reply-drafts'
 import { ChatContextChips } from './ChatContextChips'
 import { getPendingContexts, listContextProviders } from '@/lib/chat-context'
@@ -139,7 +141,9 @@ import { type ComposerDictation, useComposerDictation } from './useComposerDicta
 import { withDictation } from './voice-audio'
 import { withInserted } from '@/components/projects/threads/composer-inserts'
 import { ChatPromptHint } from './ChatPromptHint'
+import { OwnAsks } from '@/components/look-back/OwnAsks'
 import { withoutEmptyFormLines, type PromptHintLineProps } from './PromptHintLine'
+import { ctrlKeyName } from '@nexgile/ui/shortcut-label'
 
 
 /** Default rotating placeholders are now generated inside FreeFormInput via useMemo + t() */
@@ -1034,7 +1038,10 @@ export function FreeFormInput({
   // The specs of the chat's repository (CWK-1): the line over the box, and work items and specs in the `@` menu
   const coworkSpecs = useCoworkSpecs(workspaceId, sessionId, workingDirectory, folderTrusted)
 
-  // Inline mention hook (for skills, sources, files and specs)
+  // What the company map has for the words after `@` (USE-1)
+  const findInMap = useMapSearch()
+
+  // Inline mention hook (for skills, sources, files, specs and the map)
   const inlineMention = useInlineMention({
     inputRef: richInputRef,
     skills: offeredSkills,
@@ -1044,6 +1051,8 @@ export function FreeFormInput({
     // Use workspace slug (not UUID) for SDK skill qualification
     workspaceId: workspaceSlug,
     findSpecs: coworkSpecs.find,
+    findInMap,
+    isMapFirst: sessionModeSlug === DATA_MODE_SLUG,
   })
 
   // Inline label menu hook (for #labels)
@@ -1406,7 +1415,7 @@ export function FreeFormInput({
       const userMessages = (session?.messages ?? []).filter(m => m.role === 'user').map(m => m.content)
       const project = meta?.projectId ? jotaiStore.get(projectsAtom).find(p => p.config.id === meta.projectId) : undefined
       setScheduleProject(project && !project.config.archivedAt ? { id: project.config.id, name: project.config.name } : undefined)
-      setScheduleDraft(buildScheduleDraft(scheduleCommand.args, { title: meta?.name, userMessages }))
+      setScheduleDraft(buildScheduleDraft(scheduleCommand.args, { title: meta?.name, userMessages }, new Date(hostNow())))
       setInput('')
       syncSave.cancel()
       onInputChange?.('')
@@ -1656,12 +1665,12 @@ export function FreeFormInput({
 
   // While the agent works the box says what Enter does now, as Claude Code's does
   const queueKeyLabel = sendMessageKey === 'enter'
-    ? (isMac ? '⌘Enter' : 'Ctrl+Enter')
-    : (isMac ? '⌘⇧Enter' : 'Ctrl+Shift+Enter')
+    ? (isMac ? '⌘Enter' : `${ctrlKeyName()}+Enter`)
+    : (isMac ? '⌘⇧Enter' : `${ctrlKeyName()}+Shift+Enter`)
   const workingPlaceholder = isProcessing && sessionId && !compactMode && isFocusedPanel
     ? (sendMessageKey === 'enter'
       ? t('chatInput.placeholder.whileWorking', { queue: queueKeyLabel })
-      : t('chatInput.placeholder.whileWorkingCmd', { send: isMac ? '⌘Enter' : 'Ctrl+Enter', queue: queueKeyLabel }))
+      : t('chatInput.placeholder.whileWorkingCmd', { send: isMac ? '⌘Enter' : `${ctrlKeyName()}+Enter`, queue: queueKeyLabel }))
     : undefined
 
   const dictationRef = React.useRef<ComposerDictation | null>(null)
@@ -2049,12 +2058,13 @@ export function FreeFormInput({
 
   // EVR-6: the form of a hint, below what was written; the caret goes to its first line
   const handleHintInsert = (text: string, caret: number) => {
-    setInput(text)
-    syncToParent(text)
-    setTimeout(() => {
-      richInputRef.current?.focus()
-      richInputRef.current?.setSelectionRange(caret, caret)
-    }, 0)
+    // At once and not with a timer: the button is gone by then, and on a slow computer what is typed next comes before the timer and is lost
+    flushSync(() => {
+      setInput(text)
+      syncToParent(text)
+    })
+    richInputRef.current?.focus()
+    richInputRef.current?.setSelectionRange(caret, caret)
   }
   /** Opens the choice of the folder, which the chip in the row below keeps. */
   const folderToChoose = React.useMemo(() => ({
@@ -2189,9 +2199,10 @@ export function FreeFormInput({
           filter={inlineMention.filter}
           position={inlineMention.position}
           workspaceId={workspaceId}
-          maxWidth={coworkSpecs.find ? 360 : 280}
+          maxWidth={coworkSpecs.find || findInMap ? 360 : 280}
           isSearching={inlineMention.isSearching}
           withSpecs={!!coworkSpecs.find}
+          withMap={!!findInMap}
         />
 
         {/* Inline Label & State Autocomplete (#labels / #states) */}
@@ -2279,7 +2290,7 @@ export function FreeFormInput({
         {/* Desktop: one raised card — "+" · draft · Send (attach and Send keep to the last line) */}
         <div
           className={detachedToolbar
-            ? cn(COMPOSER_CARD, isFocusedPanel && COMPOSER_LIFT, dictation.bar && 'grid grid-cols-[auto_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]')
+            ? cn(COMPOSER_CARD, isFocusedPanel && COMPOSER_LIFT, dictation.bar && 'grid grid-cols-[auto_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_minmax(0,auto)]')
             : 'contents'}
           data-message-box={detachedToolbar ? '' : undefined}
         >
@@ -2341,6 +2352,7 @@ export function FreeFormInput({
           onChange={handleInputChange}
           onInput={handleRichInput}
           onKeyDown={handleKeyDown}
+          enterKeyHint={sendMessageKey === 'enter' ? 'send' : 'enter'}
           onPaste={handlePaste}
           onLongTextPaste={handleLongTextPaste}
           onTextPaste={handleTextPaste}
@@ -2377,7 +2389,8 @@ export function FreeFormInput({
         {detachedToolbar && !dictation.isOn && <div className={cn(COMPOSER_CARD_EDGE, "sticky bottom-0 pr-1.5")}>{sendButton}</div>}
         </div>
         </div>
-        {dictation.bar && <div className="col-span-2 min-w-0 shrink-0" data-composer-dictation="">{dictation.bar}</div>}
+        {/* In a low window it scrolls: what it asks is higher than the box may be */}
+        {dictation.bar && <div className="col-span-2 min-h-0 min-w-0 shrink overflow-y-auto overscroll-contain" data-composer-dictation="">{dictation.bar}</div>}
         </div>
 
         {/* EVR-6: what a first message leaves out. Not in the box that edits a setting (compact, without its
@@ -2396,6 +2409,8 @@ export function FreeFormInput({
             className={detachedToolbar ? 'px-1.5' : 'px-3.5'}
           />
         )}
+        {/* WIS-6: what this person wants to say in a first message */}
+        {isEmptySession && !hostComposer && <OwnAsks workspaceId={workspaceId} isWanted={!isProcessing && !disabled && (!compactMode || enableCompactModelPicker)} className={detachedToolbar ? 'px-1.5' : 'px-3.5'} />}
 
         {/* Bottom Row: Controls - never shrinks into the scrolling draft region. */}
         <div className={cn("relative shrink-0", dictation.isOn && !detachedToolbar && "hidden")} data-composer-actions data-composer-detached={detachedToolbar ? "" : undefined}>
@@ -2408,9 +2423,11 @@ export function FreeFormInput({
           {/* Toolbar (mockup `.cx-bar`): attach · sources · folder · spacer · mode · model · context · send */}
           {/* The first icon's glyph lines up with the draft text (card-pad, 14px): 28px desktop
               buttons pad 6px, 36px compact ones 10px, so the row insets 8px / 4px. */}
+          {/* Under the card the row ends at the edge of the box that grows with the draft and cuts off what reaches out
+              of it: pb-1 keeps the focus rings whole (ChatInputZone has that much less below the box). */}
           {/* A finger's buttons are 44px: seven of them fill the box of a phone 360px wide without gaps. While the agent
               works and the text is folded away, the folder, the sources and the microphone wait with it (EVR-2). */}
-          <div className={cn("@container/composer-toolbar", detachedToolbar ? COMPOSER_TOOLBAR_ROW : "flex items-center gap-1 pb-1.5", !detachedToolbar && (compactMode ? "px-1 pointer-coarse:gap-0" : "px-2"), isCollapsedInCompact && "pt-1.5")}>
+          <div className={cn("@container/composer-toolbar", detachedToolbar ? cn(COMPOSER_TOOLBAR_ROW, "pb-1") : "flex items-center gap-1 pb-1.5", !detachedToolbar && (compactMode ? "px-1 pointer-coarse:gap-0" : "px-2"), isCollapsedInCompact && "pt-1.5")}>
           {/* Hidden file input for attach button (shared by compact and desktop) */}
           <input
             ref={fileInputRef}
@@ -2429,12 +2446,13 @@ export function FreeFormInput({
               gives way so Send is never pushed out. A toolbar under 28rem drops the placeholder first
               ("Work in a folder": nothing chosen yet), so the chips that carry a choice keep their
               names. When the row is short of room the folder's name gives way first (shrink-[10])
-              and the model keeps its name. overflow-hidden is safe — popovers/drawers portal. */}
+              and the model keeps its name. overflow-hidden is safe — popovers/drawers portal, and the
+              4px inset keeps focus rings visible inside it. */}
           <div className={cn(
             "flex items-center gap-1",
             compactMode
               ? cn("shrink-0 pointer-coarse:gap-0 [&_[data-badge-label]]:hidden", isCollapsedInCompact && "pointer-coarse:[&>[data-composer-folder],&>[data-composer-sources]]:hidden")
-              : "min-w-[clamp(0px,calc(100%-11rem),6rem)] shrink-[10] overflow-hidden @max-[28rem]/composer-toolbar:[&_[data-badge-placeholder]]:hidden @max-[26rem]/panel:[&_[data-badge-label]]:hidden"
+              : "-m-1 min-w-[clamp(0px,calc(100%-10.5rem),6.5rem)] shrink-[10] overflow-hidden p-1 @max-[28rem]/composer-toolbar:[&_[data-badge-placeholder]]:hidden @max-[26rem]/panel:[&_[data-badge-label]]:hidden"
           )}>
           {!detachedToolbar && attachButton}
 

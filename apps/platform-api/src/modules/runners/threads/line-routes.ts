@@ -200,14 +200,14 @@ export function threadLineHandlers(deps: AppDeps): {
           async (tx) => {
             const [row, home] = [await threadMachine(tx, p.workspaceId), await getWorkspace(tx, p.homeWorkspaceId)]
             if (!row || row.parentId !== p.homeWorkspaceId || !home || home.desiredState === 'deleted') throw new ApiError('not_found')
-            // Whoever stopped the workspace wants it to rest. It hears everything when somebody starts it again.
-            return { threadId: row.threadId, mayWake: home.desiredState === 'running' || home.desiredReason !== 'api_stop' }
+            return { threadId: row.threadId }
           },
           { name: 'runner.threadHome' },
         )
         const call: MachineHomeCall = { machineId: p.workspaceId, threadId: at.threadId, message: body.message ?? null }
         return handedOn(deps.runnerCalls.callRunner({ orgId: p.orgId, workspaceId: p.homeWorkspaceId }, RPC_CHANNELS.machine.HOME, [call], {
-          service: 'thread-machines', actingFor: { automation: `thread:${p.workspaceId}` }, wake: body.wake && at.mayWake, timeoutMs: body.timeoutMs, isOften: true,
+          // Whoever stopped the workspace wants it to rest. It hears everything when somebody starts it again.
+          service: 'thread-machines', actingFor: { automation: `thread:${p.workspaceId}` }, wake: body.wake && 'unless_stopped', timeoutMs: body.timeoutMs, isOften: true,
         }))
       },
     },

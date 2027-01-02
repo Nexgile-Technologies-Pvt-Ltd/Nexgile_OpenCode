@@ -72,22 +72,6 @@ export async function listClassMarks(tx: AreaTx, caseId: string): Promise<ClassM
     where area_id = ${tx.area} and case_id = ${caseId} order by set_aside_by is not null, rank desc, at, mark limit 100`)
 }
 
-/**
- * What these runs of a case have said about its class goes with their data: the words of people about a lower one, and the digests of texts, because whoever has a digest can try texts until one
- * fits. The class stays, and so does who has agreed to what.
- */
-export async function forgetClassWords(tx: AreaTx, runIds: readonly string[]): Promise<void> {
-  const sql = sqlOf(tx)
-  await sql`update class_marks x set mark = 'deleted ' || gen_random_uuid() where ${saidIn(tx, runIds)}`
-  await sql`update class_changes x set reason = '[deleted]', note = case when note is null then null else '[deleted]' end where ${saidIn(tx, runIds)}`
-}
-
-/** The records of these runs are gone, and what they have said about a class goes too. The class itself stays with the case. */
-export async function deleteClassWords(tx: AreaTx, runIds: readonly string[]): Promise<void> {
-  const sql = sqlOf(tx)
-  await sql`delete from class_changes x where ${saidIn(tx, runIds)}`
-  await sql`delete from class_marks x where ${saidIn(tx, runIds)}`
-}
 /** Both tables are found by the case. */
 function saidIn(tx: AreaTx, runIds: readonly string[]) {
   const those = JSON.stringify(runIds)
@@ -177,8 +161,13 @@ export interface ClassSaid {
   class: InformationClass
   rank: number
   from: FileClassFrom
-  /** Keyed digests, of its bytes too. */
-  prints: readonly string[]
+  /** Of its bytes too. The first one under each key has to stand in it, whatever becomes of the others. */
+  prints: readonly ClassPrint[]
+}
+/** A keyed digest of a part of a text, with the name of the key. */
+export interface ClassPrint {
+  key: string
+  print: string
 }
 
 /** Says of a file which class it has. Its case gets it too, when that is a higher one. Null: it has none. Returns whether it was changed. */
@@ -196,16 +185,25 @@ export async function classFile(tx: AreaTx, fileId: string, said: ClassSaid): Pr
 }
 
 /** The parts of a text by which it is known again elsewhere. Those of before are gone. */
-export async function putClassPrints(tx: AreaTx, sourceId: string, { class: to, rank }: Pick<ClassSaid, 'class' | 'rank'>, prints: readonly string[]): Promise<void> {
+export async function putClassPrints(tx: AreaTx, sourceId: string, { class: to, rank }: Pick<ClassSaid, 'class' | 'rank'>, prints: readonly ClassPrint[]): Promise<void> {
   const sql = sqlOf(tx)
   await sql`delete from class_prints where area_id = ${tx.area} and source_id = ${sourceId}`
+  // the key stands on its first print alone: there are thousands of them
+  const named = new Set<string>()
   for (let from = 0; from < prints.length; from += 5000) {
-    await sql`insert into class_prints (area_id, source_id, print, class, rank) select ${tx.area}, ${sourceId}, print, ${to}, ${rank} from jsonb_array_elements_text(${JSON.stringify(prints.slice(from, from + 5000))}::text::jsonb) as p (print) on conflict do nothing`
+    const page = prints.slice(from, from + 5000).map(({ key, print }) => ({ print, ...(!named.has(key) && named.add(key) && { key }) }))
+    await sql`insert into class_prints (area_id, source_id, print, class, rank, key_id) select ${tx.area}, ${sourceId}, print, ${to}, ${rank}, key from jsonb_to_recordset(${JSON.stringify(page)}::text::jsonb) as p (print text, key text) on conflict do nothing`
   }
 }
 async function setPrintClass(tx: AreaTx, sourceId: string, said: Pick<ClassSaid, 'class' | 'rank'> | null): Promise<void> {
   if (said) await sqlOf(tx)`update class_prints set class = ${said.class}, rank = ${said.rank} where area_id = ${tx.area} and source_id = ${sourceId}`
   else await sqlOf(tx)`delete from class_prints where area_id = ${tx.area} and source_id = ${sourceId}`
+}
+/** Texts that are known again with this key too need the other ones no more. */
+export async function leavePrintsTo(tx: AreaTx, { key, keys }: { key: string; keys: readonly string[] }): Promise<void> {
+  await sqlOf(tx)`
+    update class_prints p set key_id = null where area_id = ${tx.area} and key_id in (select jsonb_array_elements_text(${JSON.stringify(keys)}::text::jsonb))
+      and exists (select 1 from class_prints n where n.area_id = p.area_id and n.source_id = p.source_id and n.key_id = ${key})`
 }
 /** The text with the highest class of which one of these parts is. Null: there is none. */
 export async function findClassPrint(tx: AreaTx, prints: readonly string[]): Promise<{ class: InformationClass; rank: number; sourceId: string } | null> {

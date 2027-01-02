@@ -65,6 +65,12 @@ describe('one memory over several runs', () => {
     const other = await oneCall('recall', { words: 'letters of R-1' }, request({ invoiceId: 'R-2' }, {}, { runId: 'run-3' }), { memory })
     expect(other.told.text).toBe('Nothing is remembered yet.')
   })
+  test('a text with the character 0 is not kept, and the model hears which one it is', async () => {
+    const memory = new MadeUpAgentMemory()
+    const { told, result } = await oneCall('remember', { text: 'Writes to M\u0000fcller.' }, request(), { memory })
+    expect(told).toMatchObject({ isError: true, text: expect.stringContaining('- text: has the character 0') })
+    expect([memory.kept.size, result.kind]).toEqual([0, 'done'])
+  })
   test('a model that names another subject is refused, and nothing is looked up', async () => {
     for (const input of [{ invoiceId: 'R-2' }, { words: 'x', about: 'R-2' }] as JsonObject[]) {
       const { told, events } = await oneCall('recall', input)

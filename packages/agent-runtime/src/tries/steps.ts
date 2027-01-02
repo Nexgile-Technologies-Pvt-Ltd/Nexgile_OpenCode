@@ -7,6 +7,7 @@ import type { AgentPackage, ObjectData, ScriptLanguage, Step } from '@nexgile/ag
 import { agentOfStep, walkSteps } from '@nexgile/agent-spec/schema'
 import { CHAT_STEP } from '@nexgile/agent-spec/chats'
 import { linesOf } from '@nexgile/agent-spec/claims'
+import { startOf, startOfMaybe } from '@nexgile/agent-spec/cut'
 import { stateOfJob, ToldPlan, type ToldVersion, workerIn } from '@nexgile/agent-spec/plans'
 import { shownBefore, type ShownBeforeView } from '@nexgile/agent-spec/shown-before'
 import { MOST_ROWS_SAID, placeOfKey, TRY_LIMITS as L, TRY_TOLD, trySheetKey, type TryAnswer, type TryAsk, type TryCode, type TryComputer, type TryFit, type TryLists, type TryPlan, type TryProposed, type TrySentences, type TryStep, type TryTool, type TryValue, type TryWorkbench } from '@nexgile/agent-spec/studio-link'
@@ -16,7 +17,7 @@ import type { Approval, ApprovalState, Clock, Decimal, Json, JsonObject, KeptEve
 import { fieldOfComputer } from '../computers/index.ts'
 import { personIn, roleOfPlayed, whoOf } from '../people/index.ts'
 import { sum } from '../models/decimal.ts'
-import type { RuntimeKeys, StoredRunRecord } from '../record/index.ts'
+import { allTexts, type RuntimeKeys, sourcesAsked, type StoredRunRecord } from '../record/index.ts'
 import { innerRunId } from '../runs/index.ts'
 import { type AreaTx, costOfOthers, getFile, getQuestionFile, getRun, type Kept, listComputers, listSteps, listWorkbenches, stateOfComputer, stateOfWorkbench, type RunRow, type StepRow, type Store } from '../store/index.ts'
 import { type AnswerLook, AnswerOfTry } from './answer.ts'
@@ -29,6 +30,8 @@ export interface StepsOptions {
   approvals: { get(areaId: string, id: string): Promise<Approval | null> }
   questions: { get(areaId: string, id: string): Promise<Question | null> }
 }
+
+type Asked = Extract<RunEvent, { type: 'database.asked' }>
 
 /** Between two steps of one try, as in `pay>check`. */
 const INSIDE = '>'
@@ -90,6 +93,8 @@ export class TrySteps {
   private readonly helpers = new Map<string, Map<string, Helper>>()
   /** The step of each request to the gateway. */
   private readonly stepOf = new Map<string, string>()
+  /** Of each question over several sources, what they were asked. */
+  private readonly askedParts = new Map<string, Asked[]>()
   private readonly open = new Map<string, { kind: 'approval' | 'question'; step: string; /** The one of the package: the request went to the testers. */ role: string }>()
   /** What was given last, and the sign of the rows that it was made of. */
   private readonly given = new Map<string, string>()
@@ -280,7 +285,7 @@ export class TrySteps {
         const step = event.type === 'file.came' ? stepOfField(event.field) : event.step
         if (step === null) return
         const { computer, workbench, written } = about(step)
-        const name = event.name.slice(0, 300)
+        const name = startOf(event.name, 300)
         for (const its of [computer, workbench]) its?.files.set(event.file, name)
         if (event.type === 'file.written') {
           written.delete(name)
@@ -297,14 +302,14 @@ export class TrySteps {
         return
       }
       case 'rule.decided':
-        return add(about(event.step), 'rules', { rule: event.rule, by: event.by, row: event.row?.slice(0, 300) ?? null, ...(event.v === 3 && { variant: event.variant }), ...(event.v !== 1 && event.rows && { rows: { first: event.rows.slice(0, MOST_ROWS_SAID).map((row) => row.slice(0, 300)), count: event.rows.length } }), output: shown(event.output, L.toolValueBytes) })
+        return add(about(event.step), 'rules', { rule: event.rule, by: event.by, row: startOfMaybe(event.row, 300) ?? null, ...(event.v === 3 && { variant: event.variant }), ...(event.v !== 1 && event.rows && { rows: { first: event.rows.slice(0, MOST_ROWS_SAID).map((row) => startOf(row, 300)), count: event.rows.length } }), output: shown(event.output, L.toolValueBytes) })
       case 'answer.scored':
-        return add(about(event.step), 'answers', { number: event.number, round: event.round, score: event.score, most: event.most, reason: event.reason.slice(0, L.text), output: shown(event.answer, L.toolValueBytes) })
+        return add(about(event.step), 'answers', { number: event.number, round: event.round, score: event.score, most: event.most, reason: startOf(event.reason, L.text), output: shown(event.answer, L.toolValueBytes) })
       case 'memory.used':
         return add(about(event.step), 'memory', { does: event.does, entries: event.entries.slice(0, L.perStep), refused: event.refused, input: shown(event.input, L.toolValueBytes), output: shown(event.output, L.toolValueBytes) })
       case 'memory.proposed': {
         const facts = Array.isArray(event.output.facts) ? (event.output.facts as JsonObject[]) : []
-        const text = (at: number, name: string, most: number) => (typeof facts[at]?.[name] === 'string' ? (facts[at][name] as string).slice(0, most) : '')
+        const text = (at: number, name: string, most: number) => (typeof facts[at]?.[name] === 'string' ? startOf(facts[at][name] as string, most) : '')
         about(event.step).proposed = { without: event.without, facts: event.facts.map(({ as, why = null }, at) => ({ kind: text(at, 'kind', 300), text: text(at, 'text', L.text), sentence: text(at, 'sentence', L.text), as, why })) }
         return
       }
@@ -312,7 +317,7 @@ export class TrySteps {
         const { became, sense, topics } = event
         about(event.step).fit = {
           became, sense: sense && { why: sense.why, sure: sense.sure },
-          topics: topics && { is: topics.is, names: topics.names.slice(0, 40).map((name) => name.slice(0, 300)), by: topics.by, sure: topics.sure, without: topics.without },
+          topics: topics && { is: topics.is, names: topics.names.slice(0, 40).map((name) => startOf(name, 300)), by: topics.by, sure: topics.sure, without: topics.without },
         }
         return
       }
@@ -320,7 +325,7 @@ export class TrySteps {
         const { sent, saved, answers } = listsOf(about(event.step))
         const isPriced = saved.usd !== null && event.savedUsd !== null
         about(event.step).lists = {
-          sent: [...sent, ...event.lists.map(({ source, setting, form, rows, tokens, asJson }) => ({ source: source.slice(0, 300), setting, form, rows, tokens, asJson }))].slice(-L.perStep),
+          sent: [...sent, ...event.lists.map(({ source, setting, form, rows, tokens, asJson }) => ({ source: startOf(source, 300), setting, form, rows, tokens, asJson }))].slice(-L.perStep),
           saved: { calls: saved.calls + Number(event.tokens < event.asJson), tokens: saved.tokens + Math.max(0, event.asJson - event.tokens), usd: isPriced ? sum([saved.usd!, event.savedUsd!]) : null },
           answers,
         }
@@ -334,12 +339,12 @@ export class TrySteps {
       case 'sentences.checked': {
         const { answer, claims, held, percent, least, became, without } = event
         const lines = linesOf(event.output)
-        const short = (text: string): string => text.slice(0, 300)
+        const short = (text: string): string => startOf(text, 300)
         about(event.step).sentences = {
           answer, claims, held, percent, least, became, without, more: Math.max(0, lines.length - L.perStep),
           lines: lines.slice(0, L.perStep).map(({ field, text, is, missing, says, by }) => ({
-            field: short(field), text: text.slice(0, L.text), is, missing: missing.slice(0, 20).map(short), says: says.slice(0, L.text),
-            by: by.slice(0, 8).map(({ kind, title, tool, place, quote }) => ({ kind, title: short(title), tool: tool && short(tool), place: short(place), quote: (quote ?? '').slice(0, L.text) })),
+            field: short(field), text: startOf(text, L.text), is, missing: missing.slice(0, 20).map(short), says: startOf(says, L.text),
+            by: by.slice(0, 8).map(({ kind, title, tool, place, quote }) => ({ kind, title: short(title), tool: tool && short(tool), place: short(place), quote: startOf(quote ?? '', L.text) })),
           })),
         }
         return
@@ -361,34 +366,44 @@ export class TrySteps {
       case 'code.ended': {
         const found = about(event.step).code.get(event.requestKey)
         const { result: state, limit, refusal, limits, times, output, errors, files } = event
-        if (found) Object.assign(found, { state, limit, refusal, limits: limits && { seconds: limits.seconds, memoryBytes: limits.memory }, times, output: printed(output, 'beginning'), errors: printed(errors, 'end'), line: found.program ? errorIn(found.language as ScriptLanguage, errors, found.program.text).line : this.lineOf(event.step, errors), files: found.program ? files.slice(0, L.perStep).map(({ name, bytes }) => ({ name: name.slice(0, 300), bytes })) : [] } satisfies Partial<TryCode>)
+        if (found) Object.assign(found, { state, limit, refusal, limits: limits && { seconds: limits.seconds, memoryBytes: limits.memory }, times, output: printed(output, 'beginning'), errors: printed(errors, 'end'), line: found.program ? errorIn(found.language as ScriptLanguage, errors, found.program.text).line : this.lineOf(event.step, errors), files: found.program ? files.slice(0, L.perStep).map(({ name, bytes }) => ({ name: startOf(name, 300), bytes })) : [] } satisfies Partial<TryCode>)
         return
       }
       case 'action.asked': {
         const told = about(event.step)
         this.stepOf.set(event.requestKey, withoutAttempt(event.step))
-        told.tools.set(event.requestKey, { key: event.requestKey, kind: event.tool.kind, id: event.tool.id.slice(0, 300), input: shown(event.input, L.toolValueBytes), state: 'asked', output: null, problem: null })
+        told.tools.set(event.requestKey, { key: event.requestKey, kind: event.tool.kind, id: startOf(event.tool.id, 300), input: shown(event.input, L.toolValueBytes), state: 'asked', output: null, problem: null })
         keepNewest(told, told.tools)
         return
       }
       case 'database.asked': {
         const { system, sql, values, tables, numbers, today, limits, example, partly, brief, way } = event
         const found = toolOf(event.requestKey)
+        const before = event.part === undefined ? [] : (this.askedParts.get(event.requestKey) ?? []).filter(({ part }) => part !== event.part)
+        if (event.part !== undefined) this.askedParts.set(event.requestKey, [...before, event])
+        /** What the parts of a question over several sources name, each of them once. */
+        const all = (own: readonly string[], of: (one: Asked) => readonly string[] | undefined): string[] => [...new Set([...before.flatMap((one) => of(one) ?? []), ...own])].slice(0, L.perStep)
         if (found) found.tool.query = {
-          system: system.slice(0, 40), sql: sql.slice(0, L.toolValueBytes), values: values.slice(0, L.perStep).map((value) => value.slice(0, L.text)), tables: tables.slice(0, L.perStep), numbers: numbers.slice(0, L.perStep),
-          ...(example !== undefined && { example }), ...(partly && { partly: partly.slice(0, L.perStep) }), today, most: limits, ms: null, readBytes: null, statedBytes: null,
-          ...(brief !== undefined && { brief: brief.slice(0, L.toolValueBytes) }), ...(way && { way: namedWay(way, this.pkg.objects, values.map((value) => value.slice(0, L.text))).slice(0, L.perStep) }),
+          system: startOf(system, 40), sql: startOf(sql, L.toolValueBytes), values: values.slice(0, L.perStep).map((value) => startOf(value, L.text)), tables: all(tables, (one) => one.tables), numbers: numbers.slice(0, L.perStep),
+          ...(event.part !== undefined && this.ofSources(event.requestKey, null)),
+          ...(example !== undefined && { example }), ...((partly || before.some((one) => one.partly)) && { partly: all(partly ?? [], (one) => one.partly) }), today, most: limits, ms: null, readBytes: null, statedBytes: null,
+          ...(brief !== undefined && { brief: startOf(brief, L.toolValueBytes) }), ...(way && { way: namedWay(way, this.pkg.objects, values.map((value) => startOf(value, L.text))).slice(0, L.perStep) }),
           meanings: numbers.slice(0, L.perStep).flatMap((id) => {
             const { description, formula, where } = (Object.hasOwn(this.pkg.numbers, id) && this.pkg.numbers[id]) || {}
-            return formula === undefined ? [] : [{ id, about: description?.slice(0, L.text) ?? null, formula: formula.slice(0, L.text), where: where?.slice(0, L.text) ?? null }]
+            return formula === undefined ? [] : [{ id, about: startOfMaybe(description, L.text) ?? null, formula: startOf(formula, L.text), where: startOfMaybe(where, L.text) ?? null }]
           }),
         }
+        return
+      }
+      case 'database.put_together': {
+        const query = toolOf(event.requestKey)?.tool.query
+        if (query) Object.assign(query, this.ofSources(event.requestKey, event))
         return
       }
       case 'action.done': {
         const found = toolOf(event.requestKey)
         const query = found?.tool.query
-        if (query) Object.assign(query, { at, ...('notes' in event && event.notes.length > 0 && { notes: event.notes.slice(0, L.perStep).map((note) => note.slice(0, L.text)) }) })
+        if (query) Object.assign(query, { at, ...('notes' in event && event.notes.length > 0 && { notes: event.notes.slice(0, L.perStep).map((note) => startOf(note, L.text)) }) })
         if (query && 'used' in event && event.used) Object.assign(query, { ms: event.used.ms, readBytes: event.used.readBytes, statedBytes: event.used.statedBytes, ...('documents' in event.used && event.used.documents !== undefined && { documents: event.used.documents }) })
         const isPinned = found?.tool.kind === 'read' && this.of.pins?.reads.has(found.tool.id)
         // the lines of a table are what the person wants to see
@@ -412,6 +427,14 @@ export class TrySteps {
         this.open.set(event.questionId, { kind: 'question', step: this.stepBehind(event.step), role: whoOf(event.role) })
         return
     }
+  }
+
+  /** What a question over several sources shows of each of them. */
+  private ofSources(requestKey: string, together: Extract<RunEvent, { type: 'database.put_together' }> | null): Partial<NonNullable<TryTool['query']>> {
+    const sources = sourcesAsked(this.pkg, this.askedParts.get(requestKey) ?? [], together).slice(0, L.perStep)
+      .map((one) => ({ ...one, sql: startOfMaybe(one.sql, L.toolValueBytes) ?? null, values: one.values?.slice(0, L.perStep).map((value) => startOf(value, L.text)) ?? null }))
+    const { sql, values } = allTexts(sources)
+    return { sql: startOf(sql, L.toolValueBytes), values: values.slice(0, L.perStep), sources, together: together?.together ?? null }
   }
 
   /** Below the script of a package stand a few lines of ours, and an error in those has no line. */
@@ -524,23 +547,23 @@ const toldOf = ({ rules, memory, answers, plan, proposed, sentences, fit, lists,
   ({ rules: [...rules], memory: [...memory], ...(answers.length > 0 && { answers: [...answers] }), ...(plan?.versions[0] && { plan: planOf(plan, plan.versions[0]) }), ...(proposed && { proposed }), ...(sentences && { sentences }), ...(fit && { fit }), ...(lists && { lists }), models: [...models], tools: [...tools.values()].map((one) => ({ ...one })), asks: [...asks.values()], code: [...code.values()].map((one) => ({ ...one })), ...(written.size > 0 && { written: [...written.values()].slice(-L.perStep) }), leftOut })
 
 const planOf = ({ plan: { version, jobs }, versions, ended }: ToldPlan, first: ToldVersion): TryPlan => ({
-  version, madeAt: first.at, changed: versions.slice(1).filter(({ enough }) => !enough).length, why: (versions.at(-1)?.why ?? '').slice(0, L.text), isOver: ended !== null, more: Math.max(0, jobs.length - L.perStep),
-  jobs: jobs.slice(0, L.perStep).map((job) => ({ id: job.id, title: job.title.slice(0, 300), state: stateOfJob(job), workers: job.workers })),
+  version, madeAt: first.at, changed: versions.slice(1).filter(({ enough }) => !enough).length, why: startOf(versions.at(-1)?.why ?? '', L.text), isOver: ended !== null, more: Math.max(0, jobs.length - L.perStep),
+  jobs: jobs.slice(0, L.perStep).map((job) => ({ id: job.id, title: startOf(job.title, 300), state: stateOfJob(job), workers: job.workers })),
 })
 
 type Acted = Extract<RunEvent, { type: 'computer.acted' }>
-const actOf = ({ act, on, why, end }: Acted): Pick<TryComputer, 'act'> => ({ act: { does: act, on: on && on.slice(0, 300), why: why && why.slice(0, L.text), end } })
+const actOf = ({ act, on, why, end }: Acted): Pick<TryComputer, 'act'> => ({ act: { does: act, on: on && startOf(on, 300), why: why && startOf(why, L.text), end } })
 /** The last lines of a page say most about where it is: a price list ends with what stands above "Next page". */
 const MOST_LINES = 3
 function pageOf({ page, on }: Acted): TryComputer['page'] {
   if (page === null) return null
   const lines = page.text.split('\n').map((line) => line.trim()).filter((line) => line !== '' && line !== on && line !== page.title)
-  return { site: (URL.parse(page.address)?.hostname ?? page.address).slice(0, 300), address: page.address.slice(0, L.text), title: page.title.slice(0, 300), lines: lines.slice(-MOST_LINES).map((line) => line.slice(0, 300)) }
+  return { site: startOf(URL.parse(page.address)?.hostname ?? page.address, 300), address: startOf(page.address, L.text), title: startOf(page.title, 300), lines: lines.slice(-MOST_LINES).map((line) => startOf(line, 300)) }
 }
 /** A person who tries a draft looks at the last commands, and the record has all of them. */
 const MOST_ACTS = 5
 const onBench = ({ act, on, end, code, output }: Extract<RunEvent, { type: 'workbench.did' }>): TryWorkbench['acts'][number] => ({
-  does: act, on: on && on.slice(0, 300), end, code, lines: (output ?? '').split('\n').map((line) => line.trimEnd()).filter((line) => line !== '').slice(-MOST_LINES).map((line) => line.slice(0, 300)),
+  does: act, on: on && startOf(on, 300), end, code, lines: (output ?? '').split('\n').map((line) => line.trimEnd()).filter((line) => line !== '').slice(-MOST_LINES).map((line) => startOf(line, 300)),
 })
 /** The step on whose computer a site gave a file, `fieldOfComputer`. Null: it came in another way. */
 const stepOfField = (field: string): string | null => (field.startsWith(FIELD_OF_COMPUTER) ? field.slice(FIELD_OF_COMPUTER.length) : null)
@@ -562,7 +585,7 @@ export function printed(text: string, which: 'beginning' | 'end'): TryCode['outp
   return { text: whole.byteLength <= L.toolValueBytes ? text : new TextDecoder().decode(part).replace(/^\uFFFD+|\uFFFD+$/g, ''), bytes: whole.byteLength }
 }
 
-const said = ({ code, message }: { code: string; message: string }) => ({ code: code.slice(0, 100), message: message.slice(0, L.text) })
+const said = ({ code, message }: { code: string; message: string }) => ({ code: startOf(code, 100), message: startOf(message, L.text) })
 
 function add<K extends 'rules' | 'memory' | 'answers' | 'models'>(told: Told, what: K, entry: Told[K][number]): void {
   const all = told[what] as Array<Told[K][number]>
@@ -590,20 +613,20 @@ function askedOf(role: string, ofRole?: string): Pick<TryAsk, 'role' | 'own'> {
 }
 
 /** A letter that is longer than the input of an action may be comes as its beginning too. */
-const beginning = (text: string): string => (text.length > L.toolValueBytes ? `${text.slice(0, L.toolValueBytes)}…` : text)
+const beginning = (text: string): string => (text.length > L.toolValueBytes ? `${startOf(text, L.toolValueBytes)}…` : text)
 const beginningOf = (view: ShownBeforeView): ShownBeforeView => ({ ...view, parts: view.parts.map((part) => ({ ...part, text: part.text === null ? null : beginning(part.text), ...(part.before !== undefined && { before: beginning(part.before) }) })) })
 
 export function approvalAsk({ approvalId, request, state, decisions }: Approval, role: string): TryAsk {
   return {
-    id: approvalId, ...askedOf(role, request.people.ofRole), title: request.title.slice(0, L.text), until: request.people.end, state: APPROVAL_STATES[state],
+    id: approvalId, ...askedOf(role, request.people.ofRole), title: startOf(request.title, L.text), until: request.people.end, state: APPROVAL_STATES[state],
     about: {
-      kind: 'approval', action: request.actionId, input: shown(request.input, L.toolValueBytes), ...(request.shows && { shows: beginningOf(shownBefore(request.shows, { mostParts: 5, mostSigns: L.toolValueBytes })) }), amount: request.amount, effect: request.effect, askedBy: request.askedBy, because: request.because?.slice(0, L.text) ?? null,
+      kind: 'approval', action: request.actionId, input: shown(request.input, L.toolValueBytes), ...(request.shows && { shows: beginningOf(shownBefore(request.shows, { mostParts: 5, mostSigns: L.toolValueBytes })) }), amount: request.amount, effect: request.effect, askedBy: request.askedBy, because: startOfMaybe(request.because, L.text) ?? null,
       given: decisions.filter(({ answer }) => answer === 'yes').length, needed: request.twoPeople ? 2 : 1,
     },
   }
 }
 
 const questionAsk = ({ questionId, request, state }: Question, role: string): TryAsk => ({
-  id: questionId, ...askedOf(role), title: request.title.slice(0, L.text), until: request.people.end, state,
-  about: { kind: 'question', text: request.text.slice(0, L.text), form: request.form, details: (request.details ?? {}) as Record<string, unknown> },
+  id: questionId, ...askedOf(role), title: startOf(request.title, L.text), until: request.people.end, state,
+  about: { kind: 'question', text: startOf(request.text, L.text), form: request.form, details: (request.details ?? {}) as Record<string, unknown> },
 })

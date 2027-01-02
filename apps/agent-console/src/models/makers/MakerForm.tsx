@@ -7,7 +7,7 @@ import { type MutableRefObject, useEffect, useId, useRef, useState } from 'react
 import type { Answer, ApiError } from '../../api/client.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
-import { type Shown, useConsole, useTexts } from '../../state/console.tsx'
+import { type Shown, useConsole, useTexts, useWayOn } from '../../state/console.tsx'
 import { failureOf, Lost } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
 import { CARD } from '../../ui/card.ts'
@@ -49,6 +49,7 @@ export function MakerForm({ area, me, maker, known, isTurned }: MakerFormProps) 
   const texts = useTexts()
   const { t } = texts
   const { client, address, voice } = useConsole()
+  const leadOn = useWayOn()
   const whole = useRef<HTMLElement>(null)
   const box = useRef<HTMLDivElement>(null)
   const { wrong, heal, check, say, clear } = useWrong(box)
@@ -272,7 +273,7 @@ export function MakerForm({ area, me, maker, known, isTurned }: MakerFormProps) 
                 kept.delete(place)
                 setKey('')
                 if (isThere && looked) keepFound(area.id, called, { looked: { ...looked, models: [...models] }, tried })
-                void known.refresh().then(() => address.go(isThere ? areaPath(area.id, 'models', 'of', called) : areaPath(area.id, 'models')))
+                void known.refresh().then(() => leadOn(isThere ? areaPath(area.id, 'models', 'of', called) : areaPath(area.id, 'models')))
               }}
             >
               <div className="space-y-4">

@@ -382,6 +382,7 @@ Nexgile_OpenCode/
 │   ├── spec-model/            # Pure spec types and grammar (scaffold)
 │   ├── agent-spec/            # The agent package: files, schemas, checks, signature; pure (scaffold)
 │   ├── agent-ontology/        # The business map: objects, links, rules and actions; pure (scaffold)
+│   ├── data-across/           # One question over several sources: its plan, the closed process, and the match of records
 │   ├── agent-connectors/      # Ready connections: one description for each outside system; pure
 │   ├── agent-picture/         # A workflow as a picture, for the pages of Studio and of the Console
 │   ├── agent-runtime/         # The Runtime's library: engine, gateway, ledger, approvals (scaffold)
@@ -448,7 +449,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). To merge a new Craft Agents release from
 
 Settings > App > Sandbox. Off by default; once on, commands cannot change anything outside the session's working directory, even when you approve them.
 
-- Each session's shell commands (the Pi `bash` tool and the Claude `Bash` tool) run in an isolated environment: the computer's files are read-only, only the session's working directory, its session folder and package caches (`~/.npm`, `~/.cache`, …) are writable, `/tmp` is private to the session, and credential folders (`~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.nexgile-opencode`, the OS keyring, …) are hidden.
+- Each session's shell commands (the Pi `bash` tool and the Claude `Bash` tool) run in an isolated environment: the computer's files are read-only, only the session's working directory, its session folder and package caches (`~/.npm`, `~/.cache`, …) are writable, `/tmp` is private to the session, and credential folders (`~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.nexgile-opencode`, the OS keyring, …) are hidden, also where a link leads to them (`~/.ssh` into `~/dotfiles`).
 - Network for those commands: **Blocked** (no network), **Limited** (only hosts on the allow-list, enforced by a per-session proxy) or **Open**. This is separate from the app's proxy under Network; allowed traffic still goes through that proxy.
 - Optionally, local (stdio) MCP servers start inside the same sandbox.
 - If no sandbox is available, commands run on the computer and Settings says so, unless "Never run commands outside the sandbox" is on.

@@ -13,7 +13,7 @@ import { X } from 'lucide-react'
 import { toast } from 'sonner'
 import type { PermissionRule } from '@nexgile/shared/agent/modes'
 import { Button } from '@/components/ui/button'
-import { SettingsCard, SettingsCardDivider, SettingsRow, SettingsSection } from '@/components/settings'
+import { SettingsCard, SettingsCardDivider, SettingsRow, SettingsSection, useSettingOff } from '@/components/settings'
 
 interface SavedPermissionRulesProps {
   workspaceId: string
@@ -38,6 +38,7 @@ function capabilityKey(capability: PermissionRule['capability']): string {
 
 export function SavedPermissionRules({ workspaceId, rules, onChanged }: SavedPermissionRulesProps) {
   const { t } = useTranslation()
+  const isOff = useSettingOff()
 
   const handleRemove = async (rule: PermissionRule) => {
     const result = await window.electronAPI.removePermissionRule(workspaceId, rule)
@@ -65,14 +66,16 @@ export function SavedPermissionRules({ workspaceId, rules, onChanged }: SavedPer
                       label={<span className="font-mono text-mono-ui break-all">{match}</span>}
                       description={[t(effectKey(rule.effect)), t(capabilityKey(rule.capability)), rule.comment].filter(Boolean).join(' · ')}
                     >
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => void handleRemove(rule)}
-                        aria-label={t('settings.permissions.savedRulesRemove', { rule: match })}
-                      >
-                        <X className="size-3.5" />
-                      </Button>
+                      {!isOff && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => void handleRemove(rule)}
+                          aria-label={t('settings.permissions.savedRulesRemove', { rule: match })}
+                        >
+                          <X className="size-3.5" />
+                        </Button>
+                      )}
                     </SettingsRow>
                   </div>
                 </React.Fragment>

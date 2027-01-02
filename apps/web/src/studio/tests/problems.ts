@@ -1,6 +1,7 @@
 /** Why something about the tests was refused, in words (EVL-4). */
 import type { TFunction } from 'i18next'
 import { codeOf, detailsOf, detailString, reasonOf, statusOf } from '../../shell/errors'
+import { writtenMeanwhile } from '../opened'
 import { lockedOf, studioProblem, type StudioProblem } from '../studio-errors'
 
 const LIMITS: Readonly<Record<string, string>> = {
@@ -20,6 +21,6 @@ export function testsProblem(t: TFunction, error: unknown): StudioProblem | { te
   const key = LIMITS[String(limit)] ?? REASONS[reasonOf(error) ?? ''] ?? FIELDS[String(field)]
   if (key) return { text: t(key, { max: String(max) }) }
   if (codeOf(error) === 'payload_too_large' || statusOf(error) === 413) return { text: t('studio.tests.refused.fileSize') }
-  if (codeOf(error) === 'conflict' && !lockedOf(error)) return { text: t('studio.tests.refused.newer') }
+  if (codeOf(error) === 'conflict' && !lockedOf(error) && !writtenMeanwhile(error)) return { text: t('studio.tests.refused.newer') }
   return studioProblem(error)
 }

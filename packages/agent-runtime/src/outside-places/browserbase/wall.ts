@@ -14,6 +14,7 @@
  * The protocol, read on 31 December 2026: https://chromedevtools.github.io/devtools-protocol/tot/Fetch/, .../tot/Target/ and .../tot/Preload/. The words for a
  * proxy and for what goes past it: https://chromium.googlesource.com/chromium/src/+/HEAD/net/docs/proxy.md
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { randomBytes } from 'node:crypto'
 import { EVERY_SITE, isOfSites } from '@nexgile/agent-spec/schema'
 import type { BoxTrial } from '../../contracts/index.ts'
@@ -150,7 +151,7 @@ export async function openWall({ open, sites, never, file, times: more, opens }:
     if (said.id !== undefined && said.id > OURS) {
       const waiting = waits.get(said.id)
       waits.delete(said.id)
-      return said.error ? waiting?.reject(new NoWall(`The browser says no: ${String(said.error.message).slice(0, 200)}`)) : waiting?.resolve(said.result)
+      return said.error ? waiting?.reject(new NoWall(`The browser says no: ${startOf(String(said.error.message), 200)}`)) : waiting?.resolve(said.result)
     }
     if (said.sessionId === wall && wall !== '') {
       // a request whose page is gone meanwhile is over, and so is what we wanted to say to it
@@ -349,7 +350,7 @@ async function reached(ask: Ask, site: string, network: ReturnType<typeof networ
     const { targetId } = await ask('Target.createTarget', { url: 'about:blank', browserContextId })
     const { sessionId } = await ask('Target.attachToTarget', { targetId, flatten: true })
     const { errorText } = await ask('Page.navigate', { url: `https://${site}/` }, sessionId)
-    if (errorText) throw new NoWall(`The wall holds, but a browser there did not open an allowed site (${site}: ${String(errorText).slice(0, 100)}).`)
+    if (errorText) throw new NoWall(`The wall holds, but a browser there did not open an allowed site (${site}: ${startOf(String(errorText), 100)}).`)
   } finally {
     await ask('Target.disposeBrowserContext', { browserContextId }).catch(() => {})
   }

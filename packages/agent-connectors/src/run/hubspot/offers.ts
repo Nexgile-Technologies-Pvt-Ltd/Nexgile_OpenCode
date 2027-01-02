@@ -13,6 +13,7 @@
  */
 import { BadInput, ChangedThere, NotReady, NotYet } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
+import { preparedOnce, refusalIn } from '../asking.ts'
 import { inAnswer, isSameText, isText, NOTHING_BEGUN, stillComing, textOrNull, versionOf } from '../common.ts'
 import type { AppFunction, FunctionParts, Prepare, PrepareParts } from '../index.ts'
 import { amountFrom, compared, quantityFrom, quantityOf } from '../money.ts'
@@ -284,12 +285,25 @@ const makeQuote: AppFunction = async (parts) => {
     await writeDown({ attempt: begun.attempt, begunAt: now().toISOString() })
     const associations = [link(deal.id, QUOTE.belongsTo.deal!), ...contacts.map((id) => link(id, QUOTE.belongsTo.contact!)), ...signers.map((id) => link(id, SIGNER)), ...(company === undefined ? [] : [link(company, QUOTE.belongsTo.company!)]), ...(isText(input.template) ? [link(numberOf(input.template, 'template'), TEMPLATE)] : [])]
     // without a line nobody can share it, so it counts as nothing until they are in it
-    quote = String(inAnswer(((await ask({ method: 'POST', path: `${CRM}/quotes`, body: { properties: '${input.properties}', associations: '${input.associations}' } }, { properties: { ...values, [HUBSPOT_MARK]: begun.attempt }, associations }, { prepares: true })).value as JsonObject).id, 'the number of the quote'))
+    const made = ask({ method: 'POST', path: `${CRM}/quotes`, body: { properties: '${input.properties}', associations: '${input.associations}' } }, { properties: { ...values, [HUBSPOT_MARK]: begun.attempt }, associations }, { prepares: true })
+    quote = String(inAnswer(((await preparedOnce(made, 'No answer came from HubSpot, and it may have begun the quote.')).value as JsonObject).id, 'the number of the quote'))
   }
-  await addLines(parts, { quote, attempt: begun.attempt, isAnew: known !== null }, lines)
+  const its = quote
+  await addLines(parts, { quote, attempt: begun.attempt, isAnew: known !== null }, lines).catch(async (error: unknown) => { throw await withoutLines(parts, its, error) })
   await writeDown({ done: quote })
   return quoteOf(await wholeQuote(parts, quote))
 }
+/** Soon it can be taken, as it is. */
+const LATER = new Set(['too_many_calls', 'day_used_up', 'still_at_work', 'sign_in_needed'])
+/** Its lines did not get there. A quote without them is worse than none, and a second one beside it too: this same try goes on with it, or HubSpot has said no, and then it goes. */
+async function withoutLines({ ask }: FunctionParts, quote: string, error: unknown): Promise<unknown> {
+  if (error instanceof BadInput || error instanceof NotYet) return error
+  const no = refusalIn(error)
+  if (no === null || LATER.has(no)) return new NotYet(`The quote ${quote} stands there, and HubSpot has not taken its lines yet.`)
+  await thrownAway(ask, quote)
+  return error
+}
+const thrownAway = (ask: FunctionParts['ask'], quote: string): Promise<boolean> => ask({ method: 'DELETE', path: `${CRM}/quotes/{quote}` }, { quote }, { prepares: true, mayRepeat: true }).then(() => true, () => false)
 /** Those that are not there yet. When HubSpot refuses one, there is no quote at all: half of one would be worse than none. */
 async function addLines(parts: FunctionParts, { quote, attempt, isAnew }: { quote: string; attempt: string; isAnew: boolean }, lines: ReadonlyArray<Record<string, string>>): Promise<void> {
   const { ask, writeDown, now } = parts
@@ -315,7 +329,7 @@ async function addLines(parts: FunctionParts, { quote, attempt, isAnew }: { quot
     if (!isNo(value)) throw new TypeError('an answer without the lines')
     const { errors = [], message } = value as unknown as Answer
     const why = `HubSpot refuses the lines: ${errors[0]?.message ?? message ?? 'it does not say why.'}`
-    const isGone = await ask({ method: 'DELETE', path: `${CRM}/quotes/{quote}` }, { quote }, { prepares: true, mayRepeat: true }).then(() => true, () => false)
+    const isGone = await thrownAway(ask, quote)
     throw new BadInput(isGone ? `${why} So there is no quote.` : `${why} The quote ${quote} stands there without them: archive it with "archive-quote".`)
   }
 }

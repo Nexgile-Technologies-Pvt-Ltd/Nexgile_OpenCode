@@ -103,6 +103,22 @@ describe('opening', () => {
     expect(await t.prBody(cwd, prAt(number))).toBe('Short now.')
   })
 
+  test('PRQ-10: an open one goes into another branch, with its text; a closed one is opened again', async () => {
+    const t = host()
+    const [below, above] = [branch().name, branch().name]
+    const opened = await t.prCreate(cwd, { head: above, base: below, title: 'Part 2', body: 'Stays.' })
+    expect(opened.into).toBe(below)
+    await t.prSetBase(cwd, prAt(opened.number), 'main')
+    expect(await t.prForBranch(cwd, above)).toMatchObject({ into: 'main', state: 'open' })
+    expect(await t.prBody(cwd, prAt(opened.number))).toBe('Stays.')
+    await expect(t.prSetBase(cwd, prAt(opened.number), 'never-pushed')).rejects.toThrow(`!${opened.number} could not be changed to go into never-pushed: `)
+    for (const name of ['', '-x', 'a b']) await expect(t.prSetBase(cwd, prAt(opened.number), name)).rejects.toThrow('is not a branch name')
+    const pr = repository.pullRequests.find(p => p.id === opened.number)!
+    Object.assign(pr, { status: 'abandoned', closedAt: now })
+    await t.prReopen(cwd, prAt(opened.number))
+    expect((await t.prForBranch(cwd, above))!.state).toBe('open')
+  })
+
   test('a name that is no branch, a branch that is not there, and a connection that may only read say why', async () => {
     const t = host()
     for (const head of ['', '--upload-pack=x', 'a b']) await expect(t.prCreate(cwd, { head, title: 't', body: '' })).rejects.toThrow('is not a branch name')

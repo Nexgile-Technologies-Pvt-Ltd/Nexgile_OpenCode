@@ -62,7 +62,7 @@ export function ReleaseList({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>)
         <Section title={t('agents.releases.active')}>
           <KnownPart known={active}>
             {actives.length === 0 ? (
-              <Notice>{t('agents.releases.noneActive')}</Notice>
+              <Notice>{t(mayChange ? 'agents.releases.noneActive' : 'agents.releases.noneActive.others')}</Notice>
             ) : (
               <ul className="divide-y divide-subtle rounded-lg border bg-paper">
                 {actives.map((release) => (
@@ -94,11 +94,11 @@ export function ReleaseList({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>)
               <ul className="divide-y divide-subtle rounded-lg border bg-paper text-label">
                 {shown.map((release) => (
                   <li key={release.id} className="grid gap-x-6 gap-y-1 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_12rem_minmax(0,1fr)]">
-                    <Link to={areaPath(area.id, 'releases', release.id)} className="font-medium break-words underline-offset-2 hover:underline">
+                    <Link to={areaPath(area.id, 'releases', release.id)} className="min-w-0 font-medium wrap-anywhere underline-offset-2 hover:underline">
                       {visible(release.package)} {release.version}
                     </Link>
                     <ReleaseState release={release} />
-                    <span className="break-words text-secondary">
+                    <span className="min-w-0 wrap-anywhere text-secondary">
                       {t('agents.release.installed', { at: times.moment(release.installedAt), who: whoIn(release.installedBy) })}
                       {release.openRuns > 0 && ` · ${t('agents.release.open', { count: release.openRuns })}`}
                     </span>
@@ -114,7 +114,7 @@ export function ReleaseList({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>)
           </KnownPart>
         </Section>
         {mayChange && <Install area={area.id} me={me} refresh={refresh} />}
-        <FromStudio area={area.id} mayInstall={mayChange} refresh={refresh} />
+        <FromStudio area={area.id} mayInstall={mayChange} mayGiveRoles={area.roles.includes('administrator')} refresh={refresh} />
       </div>
     </Page>
   )
@@ -247,27 +247,28 @@ function Install({ area, me, refresh }: { area: string; me: { id: string }; refr
       refresh()
     },
   )
-  const [isMissing, setMissing] = useState(false)
+  const [lacks, setLacks] = useState<'agents.install.missing' | 'agents.install.empty' | null>(null)
   const submit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault()
     const file = new FormData(event.currentTarget).get('file')
     const isThere = file instanceof File && file.size > 0
-    setMissing(!isThere)
+    // no file chosen is one without a name
+    setLacks(isThere ? null : file instanceof File && file.name !== '' ? 'agents.install.empty' : 'agents.install.missing')
     if (isThere) void install(newest.data?.releases.map(({ id }) => id) ?? null, () => client('releases.install', { params: { area }, body: file }, { timeoutMs: LONGEST_MS }))
   }
   return (
     <Section title={t('agents.install')}>
-      <form onSubmit={submit} onChange={() => setMissing(false)} className="mb-3 flex flex-wrap items-end gap-3">
+      <form onSubmit={submit} onChange={() => setLacks(null)} className="mb-3 flex flex-wrap items-end gap-3">
         <label className="min-w-0 text-label">
           <span className="mb-1 block text-secondary">{t('agents.install.file')}</span>
-          <input name="file" type="file" accept=".gz,application/gzip" aria-invalid={isMissing} className="max-w-full text-label file:me-3 file:rounded-md file:border file:border-control file:bg-paper file:px-3 file:py-1" />
+          <input name="file" type="file" accept=".gz,application/gzip" aria-invalid={lacks !== null} className="max-w-full text-label file:me-3 file:rounded-md file:border file:border-control file:bg-paper file:px-3 file:py-1" />
         </label>
         <Button type="submit" disabled={outcome.isBusy}>
           {t('agents.install.now')}
         </Button>
-        {isMissing && (
+        {lacks && (
           <p role="alert" className="text-label font-medium text-destructive">
-            {t('agents.install.missing')}
+            {t(lacks)}
           </p>
         )}
       </form>
@@ -277,7 +278,7 @@ function Install({ area, me, refresh }: { area: string; me: { id: string }; refr
 }
 
 /** Nothing stands here while this Runtime is not connected with Studio. */
-function FromStudio({ area, mayInstall, refresh }: { area: string; mayInstall: boolean; refresh(): void }) {
+function FromStudio({ area, mayInstall, mayGiveRoles, refresh }: { area: string; mayInstall: boolean; mayGiveRoles: boolean; refresh(): void }) {
   const { t } = useTexts()
   const { client } = useConsole()
   const known = useAnswer('studio.releases', { params: { area } })
@@ -334,7 +335,20 @@ function FromStudio({ area, mayInstall, refresh }: { area: string; mayInstall: b
           ))}
         </ul>
       )}
-      {more.length > 0 && !mayInstall && <p className="text-label text-secondary">{t('agents.studio.whoInstalls')}</p>}
+      {more.length > 0 && !mayInstall && (
+        <p className="text-label text-secondary">
+          {t('agents.studio.whoInstalls')}
+          {/* an administrator who set up the area alone would else look for a button that only a role brings */}
+          {mayGiveRoles && (
+            <>
+              {' '}
+              <Link to={areaPath(area, 'access')} className="underline underline-offset-2">
+                {t('agents.studio.whoInstalls.give')}
+              </Link>
+            </>
+          )}
+        </p>
+      )}
       <Outcome area={area} outcome={outcome} />
     </Section>
   )

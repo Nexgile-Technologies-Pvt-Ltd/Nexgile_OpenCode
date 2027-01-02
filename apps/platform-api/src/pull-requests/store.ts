@@ -3,12 +3,15 @@
  * last, for as long as the Git host does not answer. Never a line of code.
  */
 import type { OrgTx } from '@nexgile/db'
+import { THREAD_BRANCH_PREFIX } from '@nexgile/shared/threads/worktrees'
 import type { PullRequestProblem, PullRequestSort, PullRequestView } from '@nexgile/platform-client'
 import { textArray } from '../modules/directory/store.ts'
 import type { CommitToRead, FileToRead, HostReviewer, OpenRequest, RequestToRead } from '../specs/repo-sync/request-to-read.ts'
 import type { ChangeGroup, ReadChange } from './changes.ts'
+import { findChatsOf } from './chats.ts'
 import { PULL_REQUEST_PROVIDERS, type PullRequestProvider } from './hosts/index.ts'
 import type { HostAccount } from './people.ts'
+import { holdsWords } from '../text-search/looked-for.ts'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -216,7 +219,7 @@ const closed = (tx: OrgTx) => tx.fragment`n.state in ('merged', 'closed')`
 export async function savePullRequests(tx: OrgTx, repositoryId: string, requests: ReadonlyArray<OpenRequest | RequestToRead>, isWhole: boolean, at: Date): Promise<Array<{ id: string; number: number }>> {
   if (requests.length === 0) return []
   const lines = [...new Map(requests.map((r) => [r.number, lineOf(r)])).values()].sort((a, b) => a.number - b.number)
-  return tx.named('pull_requests.save')<{ id: string; number: number }>`
+  const saved = await tx.named('pull_requests.save')<{ id: string; number: number }>`
     insert into pull_requests as p (id, org_id, repository_id, number, title, url, state, head_ref, base_ref, head_sha, author_id, author_login, author_name, by_program, checks, review, reviewers, additions, deletions, files,
       opened_at, changed_at, closed_at, is_stale, read_at)
     select n.id, ${tx.orgId}, ${repositoryId}, n.number, n.title, n.url, n.state, n.head_ref, n.base_ref, n.head_sha, n.author_id, n.author_login, n.author_name, n.by_program, coalesce(n.checks, 'none'), coalesce(n.review, 'none'),
@@ -232,6 +235,9 @@ export async function savePullRequests(tx: OrgTx, repositoryId: string, requests
       is_stale = not ${isWhole} and (p.is_stale or p.closed_at is not null or excluded.changed_at is distinct from p.changed_at or (excluded.head_sha is not null and excluded.head_sha is distinct from p.head_sha)),
       read_at = case when ${isWhole} then excluded.read_at else p.read_at end
     returning p.id, p.number`
+  const byPrograms = new Set(lines.filter((l) => l.by_program).map((l) => l.number))
+  await findChatsOf(tx, saved.filter((s) => byPrograms.has(s.number)).map((s) => s.id))
+  return saved
 }
 
 /** Those that the host no longer has among the open ones. */
@@ -386,15 +392,19 @@ const isPerson = (tx: OrgTx, accounts: readonly HostAccount[], id: ReturnType<Or
 
 /**
  * Whose agent opened `p`: the thread or the run of a work item that has it as its pull request and was there before it (a thread that a person starts on the pull
- * request of somebody else did not open it), a repair of a found weakness, or anything of ours that opened it as our App.
+ * request of somebody else did not open it), a chat or a thread of the app in a workspace (`chats.ts`; one in a person's name is that person's, whoever has the
+ * workspace), a repair of a found weakness, or anything of ours that opened it as our App. A thread is known by its branch too, also when it works in the name of
+ * a person. GitHub's GraphQL calls a bot by its name without "[bot]" (`isBotLogin`).
  */
 export const byAgent = (tx: OrgTx, botLogin: string | null) => tx.fragment`lateral (
   select a.thread_id, a.for_user, a.rank from (
     (select t.id as thread_id, t.acts_for as for_user, 1 as rank from cowork_threads t
       where t.org_id = p.org_id and t.repository_id = p.repository_id and t.pr_number = p.number and t.created_at <= coalesce(p.opened_at, 'infinity') order by t.created_at, t.id limit 1)
     union all (select null, w.requested_by, 2 from work_item_runs w where w.org_id = p.org_id and w.pr_url = p.url and w.created_at <= coalesce(p.opened_at, 'infinity') order by w.created_at, w.id limit 1)
-    union all (select null, null, 3 from security_repairs s where s.org_id = p.org_id and s.repository_id = p.repository_id and s.pr_number = p.number limit 1)
-    union all (select null, null, 4 where r.provider = 'github' and lower(p.author_login) = lower(${botLogin}::text))
+    union all (select null, case when p.by_program then w.owner_user_id end, 3 from workspaces w where w.org_id = p.org_id and w.id = p.agent_workspace_id)
+    union all (select null, null, 4 from security_repairs s where s.org_id = p.org_id and s.repository_id = p.repository_id and s.pr_number = p.number limit 1)
+    union all (select null, null, 5 where starts_with(p.head_ref, ${THREAD_BRANCH_PREFIX})
+      or (r.provider = 'github' and (lower(p.author_login) = lower(${botLogin}::text) or (p.by_program and lower(p.author_login || '[bot]') = lower(${botLogin}::text)))))
   ) a order by a.rank limit 1)`
 
 const base = (tx: OrgTx, who: Whose) => tx.fragment`
@@ -408,12 +418,11 @@ const base = (tx: OrgTx, who: Whose) => tx.fragment`
 const filtered = (tx: OrgTx, who: Whose, o: Pick<Wanted, 'repositoryId' | 'query' | 'checks' | 'review'>) => {
   // `#12` and `12` are a number, and also words of a title
   const number = o.query && /^#?\d{1,9}$/.test(o.query) ? Number(o.query.replace('#', '')) : null
-  const like = o.query === undefined ? null : `%${o.query.replaceAll('\0', '').replace(/[\\%_]/g, '\\$&')}%`
   return tx.fragment`
   with every as materialized (${base(tx, who)}), found as (
     select e.*, (e.is_me or e.for_user = ${who.userId}::uuid) is true as is_mine from every e
     where (${o.repositoryId ?? null}::uuid is null or e.repository_id = ${o.repositoryId ?? null}::uuid) and (${o.checks ?? null}::text is null or e.checks = ${o.checks ?? null}) and (${o.review ?? null}::text is null or e.review = ${o.review ?? null})
-      and (${like}::text is null or e.title ilike ${like} or e.full_name ilike ${like} or e.author_name ilike ${like} or e.head_ref ilike ${like} or e.number = ${number}::int))`
+      and (${holdsWords(tx, tx.fragment`concat_ws(' ', e.title, e.full_name, e.author_name, e.head_ref)`, o.query)} or e.number = ${number}::int))`
 }
 
 const inView = (tx: OrgTx, view: PullRequestView) => (view === 'waits' ? tx.fragment`f.waits` : view === 'mine' ? tx.fragment`f.is_mine` : view === 'agents' ? tx.fragment`f.is_agents` : tx.fragment`true`)

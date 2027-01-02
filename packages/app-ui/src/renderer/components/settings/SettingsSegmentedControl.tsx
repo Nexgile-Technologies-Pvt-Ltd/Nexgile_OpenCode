@@ -10,6 +10,7 @@
 
 import * as React from 'react'
 import { cn } from '@/lib/utils'
+import { useSettingOff } from './OwnerOnlySettings'
 
 export interface SettingsSegmentedOption<T extends string = string> {
   /** Value for this option */
@@ -29,12 +30,14 @@ export interface SettingsSegmentedControlProps<T extends string = string> {
   onValueChange: (value: T) => void
   /** Available options */
   options: SettingsSegmentedOption<T>[]
+  /** The channel that this row calls (`useSettingOff`); none is needed on a page that is wholly the workspace's */
+  changes?: string
   /** Size variant */
   size?: 'sm' | 'md'
   /** Additional className */
   className?: string
   /** Accessible name for the group */
-  'aria-label'?: string
+  'aria-label': string
 }
 
 /**
@@ -42,6 +45,7 @@ export interface SettingsSegmentedControlProps<T extends string = string> {
  *
  * @example
  * <SettingsSegmentedControl
+ *   aria-label={t('…')}
  *   value={theme}
  *   onValueChange={setTheme}
  *   options={[
@@ -55,10 +59,12 @@ export function SettingsSegmentedControl<T extends string = string>({
   value,
   onValueChange,
   options,
+  changes,
   size = 'md',
   className,
   'aria-label': ariaLabel,
 }: SettingsSegmentedControlProps<T>) {
+  const isOff = useSettingOff(changes)
   return (
     <div
       role="radiogroup"
@@ -77,7 +83,7 @@ export function SettingsSegmentedControl<T extends string = string>({
             type="button"
             role="radio"
             aria-checked={isSelected}
-            disabled={option.disabled}
+            disabled={isOff || option.disabled}
             onClick={() => onValueChange(option.value)}
             className={cn(
               'motion-press inline-flex h-control-sm in-data-compact:h-9 min-w-[var(--finger-room,0px)] items-center justify-center gap-1.5 whitespace-nowrap rounded-sm font-medium',
@@ -153,7 +159,7 @@ export function SettingsSegmentedControlCard<T extends string = string>({
             className={cn(
               'motion-press flex items-center gap-2 rounded-lg px-3 py-2.5 text-left',
               isSelected
-                ? 'bg-fill-selected inset-ring-2 inset-ring-accent-solid'
+                ? 'bg-fill-selected inset-ring-2 inset-ring-accent'
                 : 'inset-ring inset-ring-border hover:bg-fill-hover'
             )}
           >

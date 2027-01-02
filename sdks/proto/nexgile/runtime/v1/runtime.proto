@@ -243,6 +243,8 @@ message Run {
   LimitWait budget = 35;
   ThroughKey through_key = 36;
   repeated Connection connections = 37;
+  map<string, string> bases = 38;
+  optional int64 more_children = 39;
 
   message Connection {
     string name = 1;
@@ -352,7 +354,7 @@ message Starter {
 }
 
 message Waiting {
-  // One of: approval, question, event, time, worker, agent, connection, file.
+  // One of: approval, question, event, time, worker, agent, connection, file, stop.
   string about = 1;
   string id = 2;
   optional string role = 3;
@@ -386,6 +388,7 @@ message Names {
   map<string, Rule> rules = 5;
   map<string, string> agents = 6;
   map<string, Other> others = 7;
+  map<string, string> connections = 8;
 
   message Step {
     string title = 1;
@@ -556,7 +559,7 @@ message Event {
   string at = 4;
   Actor actor = 5;
   google.protobuf.Struct event = 6;
-  // One of: shown, hidden, other_person, conversation, deleted, left, too_large.
+  // One of: shown, hidden, other_person, conversation, deleted, left, too_large, lost.
   string values = 7;
   optional int64 bytes = 8;
   // With "run.waits": "approval" or "question".
@@ -611,6 +614,7 @@ message StopRequest {
   // One of: pause, end.
   string form = 3;
   string reason = 4;
+  optional string until = 5;
 }
 
 message Stopped {
@@ -630,6 +634,8 @@ message Stopped {
     string reason = 6;
     string by = 7;
     string at = 8;
+    optional string until = 9;
+    optional string plan = 10;
   }
 
   message DidYouMean {
@@ -870,6 +876,9 @@ message Question {
   optional string ended_at = 27;
   RunOfCase run = 28;
   You you = 29;
+  // One of: working_days, working_hours.
+  optional string clock = 30;
+  repeated NotReached not_reached = 31;
 
   message Detail {
     map<string, string> options = 1;
@@ -886,6 +895,13 @@ message Question {
     string type = 4;
     int64 size = 5;
     string added_at = 6;
+  }
+
+  message NotReached {
+    string name = 1;
+    bool is_you = 2;
+    // One of: refused, no_address, given_up.
+    string because = 3;
   }
 
   message About {
@@ -1166,6 +1182,10 @@ message Approval {
   Names names = 56;
   Run.Connection account = 57;
   bool is_theirs_alone = 58;
+  optional string real_system = 59;
+  // One of: working_days, working_hours.
+  optional string clock = 60;
+  repeated .nexgile.runtime.v1.Question.NotReached not_reached = 61;
 
   message Limit {
     string name = 1;
@@ -1539,6 +1559,7 @@ message TalkPart {
     optional string role = 3;
     int64 said = 4;
     bool is_stand_in_asked = 5;
+    bool is_unreached = 6;
   }
 }
 

@@ -1,5 +1,6 @@
 /** What a list of tables and columns holds, asked in the same words of each of the six systems that a chat can ask (WIS-4). */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import type { SqlConnection, TableDescription, TableName } from '@nexgile/agent-ontology/from-sql'
 import type { JsonObject } from '../../../contracts/index.ts'
 import { ASKED_SYSTEMS, askOver, contentsOf, type AskedSystemName, type Contents, secretOf, SessionPool, SqlSettingsSchema } from '../alone/index.ts'
 import { AROUND } from './world.ts'
@@ -21,12 +22,17 @@ export interface ContentsShop {
 }
 
 /** As the platform does it: over connections of its own, with the parts that its image has. */
-export async function contentsFor(system: AskedSystemName, { settings: given, password }: ContentsShop['connect'], most = { mostTables: 1_000, mostColumns: 1_000 }): Promise<Contents> {
+export const contentsFor = (system: AskedSystemName, connect: ContentsShop['connect'], most = { mostTables: 1_000, mostColumns: 1_000 }): Promise<Contents> => withSystem(system, connect, (connection) => contentsOf(system, connection, most))
+
+/** All that the reader of the system says about these tables. */
+export const describedFor = (system: AskedSystemName, connect: ContentsShop['connect'], tables: readonly TableName[]): Promise<TableDescription[]> => withSystem(system, connect, async (connection) => (await ASKED_SYSTEMS[system].reader(connection, 'shop').describe(tables)).tables)
+
+async function withSystem<T>(system: AskedSystemName, { settings: given, password }: ContentsShop['connect'], work: (connection: SqlConnection) => Promise<T>): Promise<T> {
   const settings = SqlSettingsSchema.parse(given)
   const one = ASKED_SYSTEMS[system]
   const pool = new SessionPool(2, (signal) => one.open(settings as never, secretOf(settings, password), signal, { ...AROUND, kept: new Map() }))
   try {
-    return await contentsOf(system, askOver(pool, { connections: 2, timeoutMs: 15_000, waitMs: 60_000, title: one.title }), most)
+    return await work(askOver(pool, { connections: 2, timeoutMs: 15_000, waitMs: 60_000, title: one.title }))
   } finally {
     pool.close()
   }
@@ -71,6 +77,22 @@ export function contentsTests(system: AskedSystemName, open: () => Promise<Conte
       await shop.grant('shop.Größe & Co')
       const table = (await contentsFor(system, shop.connect)).tables.find(({ name }) => name.toLowerCase() === 'größe & co')
       expect(table?.columns.map(({ name }) => name.toLowerCase())).toEqual(['select', 'straße'])
+    }, 60_000)
+
+    test('the keys of a table and where they lead, each in the order of its columns', async () => {
+      const [parents, children, name] = [shop.t('shop.key_parents'), shop.t('shop.key_children'), shop.q]
+      const end = system === 'bigquery' ? ' not enforced' : ''
+      await shop.run(`create table ${parents} (${name('a')} int, ${name('b')} int not null, ${name('c')} int not null, primary key (${name('c')}, ${name('b')})${end})`)
+      await shop.run(`create table ${children} (${name('pb')} int, ${name('id')} int not null, ${name('pc')} int, primary key (${name('id')})${end}, foreign key (${name('pc')}, ${name('pb')}) references ${parents} (${name('c')}, ${name('b')})${end})`)
+      await shop.grant('shop.key_parents')
+      await shop.grant('shop.key_children')
+      const contents = await contentsFor(system, shop.connect)
+      const low = (names: readonly string[]) => names.map((one) => one.toLowerCase())
+      const [parent, child] = ['key_parents', 'key_children'].map((one) => contents.tables.find((table) => table.name.toLowerCase() === one)!) as [Contents['tables'][number], Contents['tables'][number]]
+      expect([contents.hasKeys, low(parent.primaryKey), parent.references, low(child.primaryKey)]).toEqual([true, ['c', 'b'], [], ['id']])
+      expect(child.references.map(({ columns, to, toColumns }) => [low(columns), to.schema.toLowerCase(), to.name.toLowerCase(), low(toColumns)])).toEqual([[['pc', 'pb'], 'shop', 'key_parents', ['c', 'b']]])
+      // a view has none, and that is no failure
+      expect(contents.tables.find((table) => table.name === 'ticket_view')).toMatchObject({ primaryKey: [], references: [] })
     }, 60_000)
   })
 }

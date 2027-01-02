@@ -60,6 +60,16 @@ describe.each([['mysql', mysqlDialect, 'varchar', 'datetime'], ['oracle', oracle
     expect(made.text).toContain(system === 'mysql' ? '`Größe`' : '"Größe"')
   })
 
+  test('the order is that of an index, where no row can be without a value', () => {
+    const orderOf = (name: string, down: boolean, where: Extract<Question, { kind: 'table' }>['where'] = []) => tableText(dialect, { ...question, where, order: [{ column: name, down }] }, 5, described, 'UTC').text.split(' order by ')[1]!.replaceAll(`${dialect.quoted('odd "`name')}.`, '').replace(/ (?:limit|fetch) .*$/, '')
+    const [no, placed] = system === 'mysql' ? ['`NO`', '`placed`'] : ['"NO"', '"placed"']
+    expect([orderOf('no', true), orderOf('no', false)]).toEqual(system === 'mysql' ? [`${no} desc`, `${no} is null, ${no} asc`] : [`${no} desc nulls last`, `${no} asc nulls last`])
+    // a condition on the same column leaves out those without one
+    const since = [{ column: 'placed', is: 'at_least' as const, value: '2027-03-31' }]
+    expect([orderOf('placed', true, since), orderOf('placed', false, since)]).toEqual([`${placed} desc`, `${placed} asc`])
+    expect(orderOf('placed', false, [{ column: 'placed', is: 'not_equals', value: '2027-03-31' }])).toContain('null')
+  })
+
   test('a time that is finer than the column is compared with what the column can hold', () => {
     expect(made.values.map((value) => value.text).join(' ')).toContain('12:00:00.123')
     expect(made.values.map((value) => value.text).join(' ')).not.toContain('123456789')
@@ -117,7 +127,7 @@ describe('settings', () => {
   test('each new system has its own ones, and a person reads what to repair', () => {
     for (const system of ['oracle', 'mysql', 'mariadb']) expect(settingsProblem({ system, ...base, tls: 'verify', at_once: 3, time_zone: 'Europe/Berlin' })).toBeNull()
     for (const [settings, says] of [
-      [{ system: 'db2' }, 'There are the systems "postgresql", "sqlserver", "oracle", "mysql", "mariadb", "snowflake", "databricks", "bigquery", "redshift", "mongodb" and "dynamodb".'],
+      [{ system: 'db2' }, 'There are the systems "postgresql", "sqlserver", "oracle", "mysql", "mariadb", "snowflake", "databricks", "bigquery", "redshift", "mongodb", "dynamodb", "salesforce", "sap", "servicenow" and "dynamics".'],
       [{ system: 'oracle', person_setting: 'app.person' }, 'person_setting'],
       [{ system: 'mysql', sign_in: 'wallet' }, 'sign_in'],
       [{ system: 'oracle', sign_in: 'certificate' }, 'sign_in'],
@@ -199,7 +209,7 @@ describe('settings', () => {
   })
 
   test('each system has its port, its words and a way to make an account that can only read', () => {
-    expect(Object.keys(SYSTEMS).sort()).toEqual(['bigquery', 'databricks', 'dynamodb', 'mariadb', 'mongodb', 'mysql', 'oracle', 'postgresql', 'redshift', 'snowflake', 'sqlserver'])
+    expect(Object.keys(SYSTEMS).sort()).toEqual(['bigquery', 'databricks', 'dynamics', 'dynamodb', 'mariadb', 'mongodb', 'mysql', 'oracle', 'postgresql', 'redshift', 'salesforce', 'sap', 'servicenow', 'snowflake', 'sqlserver'])
     const settings = (more: object) => SqlSettingsSchema.parse({ ...base, ...more })
     const port = (one: SqlSettings) => systemOf(one).portOf(one)
     expect([port(settings({ system: 'oracle' })), port(settings({ system: 'oracle', tls: 'off' })), port(settings({ system: 'mysql' })), port(settings({ system: 'mariadb', port: 3310 }))]).toEqual([2484, 1521, 3306, 3310])

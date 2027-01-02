@@ -4,16 +4,18 @@ import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { cameFrom, goOnPath } from '../address.ts'
 
-export function GoOn({ area, connection }: { area: string; connection: string }) {
+/** `waits`: nobody has connected its account yet, and without one nothing works. */
+export function GoOn({ area, connection, waits }: { area: string; connection: string; waits: boolean }) {
   const { t } = useTexts()
   const { address } = useConsole()
   usePlace()
   const from = cameFrom(area, address.query())
   return (
     from && (
-      <Notice kind="good" data-go-on="">
+      <Notice kind={waits ? 'info' : 'good'} data-go-on="">
+        {waits && `${t('connections.goOn.account')} `}
         <Link to={goOnPath(from, connection)} className="font-medium underline underline-offset-2">
-          {t(from.what === 'releases' ? 'connections.goOn.release' : 'connections.goOn.base')}
+          {t(`connections.goOn.${from.what === 'releases' ? 'release' : 'base'}${waits ? '.later' : ''}`)}
         </Link>
       </Notice>
     )

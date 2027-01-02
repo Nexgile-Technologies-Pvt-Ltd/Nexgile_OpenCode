@@ -30,6 +30,12 @@ const usage = (argv: string[]) => {
 }
 
 describe('parseAdminArgs', () => {
+  test('the new addresses of an installation', () => {
+    expect(parseAdminArgs(['installation', 'addresses', 'list.csv', ...OP])).toEqual({ kind: 'installation.addresses', list: 'list.csv', isSure: false, operator: 'ops@nexgile.test' })
+    expect(parseAdminArgs(['installation', 'addresses', '-', '--sure', ...OP])).toEqual({ kind: 'installation.addresses', list: '-', isSure: true, operator: 'ops@nexgile.test' })
+    for (const args of [[], ['a.csv'], ['a.csv', 'b.csv', ...OP], ['--sure', ...OP], ['a.csv', '--sure', '--sure', '--name', 'x', ...OP]]) expect(() => parseAdminArgs(['installation', 'addresses', ...args])).toThrow(AdminUsageError)
+  })
+
   test('the commands of step 6', () => {
     expect(parseAdminArgs(['flags', 'list'])).toEqual({ kind: 'flags.list' })
     expect(parseAdminArgs(['flags', 'kill', 'cloud.tasks.start', ...WHY, ...OP])).toEqual({ kind: 'flags.kill', key: 'cloud.tasks.start', reason: 'incident 42', operator: 'ops@nexgile.test' })
@@ -295,6 +301,20 @@ describe('the local env file', () => {
       expect(adminEnv({ DATABASE_URL: 'postgres://mine/db' }, file)).toEqual({ DATABASE_URL: 'postgres://mine/db' })
       expect(adminEnv({ NEXGILE_ENV: 'production' }, file)).toEqual({ NEXGILE_ENV: 'production' })
       expect(adminEnv({}, join(dir, 'missing'))).toEqual({})
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('adminEnv leaves the made-up GitHub App out while its key is not there, as after local:dev; set values stay', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'admin-env-'))
+    try {
+      const [file, key] = [join(dir, '.env.local'), join(dir, 'app-key.pem')]
+      writeFileSync(file, `DATABASE_URL=postgres://local/db\nGITHUB_APP_ID=1\nGITHUB_APP_PRIVATE_KEY_FILE=${key}\n`)
+      expect(adminEnv({}, file)).toEqual({ DATABASE_URL: 'postgres://local/db' })
+      expect(adminEnv({ GITHUB_APP_ID: '2' }, file)).toEqual({ DATABASE_URL: 'postgres://local/db', GITHUB_APP_ID: '2' })
+      writeFileSync(key, 'made up')
+      expect(adminEnv({}, file)).toEqual({ DATABASE_URL: 'postgres://local/db', GITHUB_APP_ID: '1', GITHUB_APP_PRIVATE_KEY_FILE: key })
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

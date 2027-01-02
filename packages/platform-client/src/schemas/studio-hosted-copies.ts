@@ -20,6 +20,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, isOneLine, noBidiControls, ONE_LINE_MESSAGE, Timestamp } from './common.ts'
+import { AppLanguageSchema } from './languages.ts'
 import { StudioHostedExport } from './studio-hosted.ts'
 import { StudioPerson } from './studio-projects.ts'
 import { studioPeople, studioRead } from './studio-rights.ts'
@@ -210,19 +211,22 @@ const people = studioPeople('runtimes')
 const Nothing = z.strictObject({})
 const answers = { response: StudioHostedCopies, ...people } as const
 
+/** What a page shows is what its search finds: a day by the clock of whoever looks (2026-12-12), and the words for a state or a cause in the language of the page. */
+export const StudioHostedLookFor = z.strictObject({ find: z.string().trim().max(100).default(''), language: AppLanguageSchema.default('en'), timeZone: TimeZone.default('UTC'), after: z.string().max(200).optional() })
+
 export const STUDIO_HOSTED_COPIES_ROUTES = {
   'studio.hosted.copies': defineRoute({ id: 'studio.hosted.copies', method: 'GET', path: `${PATH}/copies`, params: OrgParams, response: StudioHostedCopies, ...studioRead }),
-  /** `find`: a part of a reason, of a name, of a version or of a day, such as 2026-12-12. */
+  /** `find`: a part of a reason, of a name, of a version, of the words for its state, or of a day, such as 2026-12-12. */
   'studio.hosted.copiesHistory': defineRoute({
     id: 'studio.hosted.copiesHistory', method: 'GET', path: `${PATH}/copies/history`, params: OrgParams,
-    query: z.strictObject({ of: z.enum(STUDIO_HOSTED_HISTORY), find: z.string().trim().max(100).default(''), after: z.string().max(200).optional() }), response: StudioHostedHistory, ...studioRead,
+    query: StudioHostedLookFor.extend({ of: z.enum(STUDIO_HOSTED_HISTORY) }), response: StudioHostedHistory, ...studioRead,
   }),
   'studio.hosted.askRestore': defineRoute({ id: 'studio.hosted.askRestore', method: 'POST', path: `${PATH}/restores`, params: OrgParams, body: StudioHostedAskRestore, status: 201, idempotency: 'supported', ...answers }),
-  'studio.hosted.answerRestore': defineRoute({ id: 'studio.hosted.answerRestore', method: 'POST', path: `${PATH}/restores/:restoreId/answer`, params: RestoreParams, body: z.strictObject({ yes: z.boolean() }), ...answers }),
-  'studio.hosted.useRestore': defineRoute({ id: 'studio.hosted.useRestore', method: 'POST', path: `${PATH}/restores/:restoreId/use`, params: RestoreParams, body: Nothing, ...answers }),
-  'studio.hosted.dropRestore': defineRoute({ id: 'studio.hosted.dropRestore', method: 'POST', path: `${PATH}/restores/:restoreId/drop`, params: RestoreParams, body: Nothing, ...answers }),
-  'studio.hosted.setWindow': defineRoute({ id: 'studio.hosted.setWindow', method: 'PUT', path: `${PATH}/window`, params: OrgParams, body: StudioHostedWindowTime.extend({ was: Count }), ...answers }),
-  'studio.hosted.updateNow': defineRoute({ id: 'studio.hosted.updateNow', method: 'POST', path: `${PATH}/updates/:updateId/now`, params: OrgParams.extend({ updateId: Id }), body: Nothing, ...answers }),
+  'studio.hosted.answerRestore': defineRoute({ id: 'studio.hosted.answerRestore', method: 'POST', path: `${PATH}/restores/:restoreId/answer`, params: RestoreParams, body: z.strictObject({ yes: z.boolean() }), idempotency: 'supported', ...answers }),
+  'studio.hosted.useRestore': defineRoute({ id: 'studio.hosted.useRestore', method: 'POST', path: `${PATH}/restores/:restoreId/use`, params: RestoreParams, body: Nothing, idempotency: 'supported', ...answers }),
+  'studio.hosted.dropRestore': defineRoute({ id: 'studio.hosted.dropRestore', method: 'POST', path: `${PATH}/restores/:restoreId/drop`, params: RestoreParams, body: Nothing, idempotency: 'supported', ...answers }),
+  'studio.hosted.setWindow': defineRoute({ id: 'studio.hosted.setWindow', method: 'PUT', path: `${PATH}/window`, params: OrgParams, body: StudioHostedWindowTime.extend({ was: Count }), idempotency: 'supported', ...answers }),
+  'studio.hosted.updateNow': defineRoute({ id: 'studio.hosted.updateNow', method: 'POST', path: `${PATH}/updates/:updateId/now`, params: OrgParams.extend({ updateId: Id }), body: Nothing, idempotency: 'supported', ...answers }),
   'studio.hosted.makeExport': defineRoute({ id: 'studio.hosted.makeExport', method: 'POST', path: `${PATH}/exports`, params: OrgParams, body: z.strictObject({ hostedId: Id }), status: 201, idempotency: 'supported', ...answers }),
   'studio.hosted.takeExport': defineRoute({ id: 'studio.hosted.takeExport', method: 'GET', path: `${PATH}/exports/:exportId`, params: OrgParams.extend({ exportId: Id }), response: StudioHostedExport, ...people }),
 } as const

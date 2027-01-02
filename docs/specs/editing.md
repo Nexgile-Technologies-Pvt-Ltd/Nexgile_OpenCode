@@ -330,7 +330,13 @@ In Editing (EDT-5):
 box, a table its lines and its alignment, marked words their colour. A link to a document or to code leads there, and one that leads nowhere is
 its words. A picture of the document is a link to it, because other programs cannot fetch it without your sign-in. Where only plain text
 fits, numbers, bullets and boxes stand before the lines (`- [x] 2. Merge`), a tab between the cells of a row, and `~~` around struck words. Text with
-suggestions that wait is copied as it stands ([suggestions.md](suggestions.md)).
+suggestions that wait is copied as it stands ([suggestions.md](suggestions.md)). The pages that you can only read, such as an older version, a
+variant or a document of a frozen release, are copied in the same way.
+
+**In a spreadsheet** each cell of a copied table says whether it is a text or a number, so `00123` keeps its zeros, `1-2` does not become a day,
+a long number keeps its last digits, and what begins with `=` is shown and never worked out. `4.50` and `1,234.50` are numbers and look
+the same. `1,200` is one where your language writes a thousand so, and a text elsewhere. `1.234,50` is a number in Excel and a text in
+LibreOffice.
 
 **In a field** (a comment, the parts of a work item, a bug, a test case, the brief of a theme, a template, a question to the agent) you
 write Markdown, and what you paste is written as Markdown too: a link keeps its address, a list, a table and a block of code stay one, and
@@ -383,10 +389,12 @@ it as one, and export and import keep it byte for byte:
 | A component or data model (`#` and a letter, DOC-3) | Its page in the web app with `#` and its name as text: `[#BillingService](https://<host>/o/<org>/specs/NEX/design/components/BillingService)` |
 
 In the editor a mention shows as a chip: the link's text, then what it names now, such as "Store the card token · In
-progress" for a work item or the document's title for a document. A chip leads to the item's or document's page. A
-mention whose item is gone says **Not found**, and a heading link whose heading was renamed or removed says **Heading
-not found** (the link is by the heading's slug); the document still lists the link under **Linked from**. The chips
-are drawn beside the text and never change it.
+progress" for a work item or the document's title for a document. For a document of a feature the title stands with the
+feature's name before it, such as "Checkout: Design", so a feature that was renamed after the mention shows its new name
+beside the old one in the text. Where the link's text says the same already, the chip is only an arrow. A chip leads to
+the item's or document's page. A mention whose item or document is gone says **Not found**, and a heading link whose
+heading was renamed or removed says **Heading not found** (the link is by the heading's slug); the document still lists
+the link under **Linked from**. The chips are drawn beside the text and never change it.
 
 Only items of the document's own organisation and project are mentions; a link to another organisation's or
 project's item is an ordinary outside link. A work item, feedback item or theme lists the documents that mention it
@@ -415,6 +423,9 @@ first task**; the comment itself shows only while it is selected (Ctrl+A), and n
 | Saving… | Changes are on their way to the server |
 | Saved | Everything typed is on the server |
 | Offline. Your changes are kept on this device and sent when you are back. | No connection; typing goes on |
+| Offline. What others write comes when you are back. | No connection, for somebody who only reads the page |
+| Nothing can be saved at the moment. What you write is kept on this device and saved as soon as that works again. | The service answers and cannot store anything, for example while its database is being looked after; typing goes on |
+| Nothing can be changed at the moment. You can still read everything. | The same, for somebody who only reads the page |
 | Read only | The server lets this person read only (the reason is shown) |
 | You were signed out. Sign in again to send your changes. | The session ended; **Sign in again** comes back to this document |
 | You no longer have access | The person was removed from the project |
@@ -428,6 +439,11 @@ document's stored copy (the connection closes with 4500); "Offline" is only for 
 
 **A newer version's content.** If someone on a newer version of the app adds something this version cannot show,
 this version keeps it as it is for everyone, stops editing, and asks to reload. It never removes what it cannot show.
+
+**The text comes, and the live connection does not.** While nothing can be changed, or where a network lets web pages through and no live
+connection, a browser that had the document open before shows its own copy. Any other shows the text as it was saved last, to read, under
+"This is the text as it was saved last. What others write comes when this page is connected again." The document opens by itself as soon as
+it can, in the same place.
 
 ## Working offline
 

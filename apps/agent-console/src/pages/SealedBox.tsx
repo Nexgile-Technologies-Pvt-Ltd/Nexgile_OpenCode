@@ -8,9 +8,11 @@ import { Trials } from '../boxes/pages/Trials.tsx'
 import { Walls } from '../boxes/pages/Walls.tsx'
 import { WhereItRuns } from '../boxes/pages/WhereItRuns.tsx'
 import { SearchCard } from '../boxes/search/SearchCard.tsx'
-import { type Box, standingOf } from '../boxes/standing.ts'
+import { type Box, standingOf, whyNot } from '../boxes/standing.ts'
 import { inUse } from '../boxes/where.ts'
+import { NoSettingsHere } from '../new-parts/NoSettingsHere.tsx'
 import { type Shown, useAnswer, usePlace, useTexts } from '../state/console.tsx'
+import { AreaClock } from '../ui/AreaClock.tsx'
 import { Notice } from '../ui/Notice.tsx'
 import { Page } from '../ui/Page.tsx'
 import { Said } from '../ui/Voice.tsx'
@@ -29,11 +31,13 @@ export function SealedBox({ area, me }: ConsolePageProps) {
       <p className="-mt-2 mb-6 max-w-4xl text-secondary sm:-mt-5">{t('places.what')}</p>
       {now && (
         <div className="space-y-6">
+          <div className="max-w-4xl empty:hidden"><NoSettingsHere area={area} /></div>
           <WhereItRuns key={area.id} area={area} me={me} known={known} now={now} way={box.data?.state?.way ?? null} />
           {now.searches !== null && <SearchCard key={`${area.id} search`} area={area} known={known} searches={now.searches} isForTests={now.isForTests} timeZone={now.timeZone} />}
           {box.data && <OwnBox area={area} box={box.data} known={box} timeZone={now.timeZone} isAlone={inUse(now.places.filter(({ runs }) => runs === 'code')) === null} />}
         </div>
       )}
+      <AreaClock timeZone={now?.timeZone} />
     </Page>
   )
 }
@@ -54,7 +58,7 @@ function OwnBox({ area, box, known, timeZone, isAlone }: { area: AreaOfMe; box: 
       <Said when={standing} className="max-w-6xl empty:hidden">
         {standing !== 'works' && (
           <Notice kind="bad" title={t(`box.standing.${standing}.more`)}>
-            {box.state?.why && <p>{box.state.why}</p>}
+            {whyNot(box) && <p>{whyNot(box)}</p>}
             {!isAlone && <p>{t('places.instead')}</p>}
           </Notice>
         )}

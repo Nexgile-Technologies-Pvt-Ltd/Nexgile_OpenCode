@@ -45,6 +45,7 @@ import { focusSoon } from '@nexgile/ui/focus-soon'
 import { useArtifactTypeLabel } from '@nexgile/ui/artifacts'
 import { artifactDownloadExtension } from '@nexgile/ui/artifacts/registry'
 import { hostNow } from '@nexgile/ui/host-clock'
+import { usePageSearch } from '@nexgile/ui/page-search'
 import { openArtifactInBrowser } from './artifact-open'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useNavigation } from '@/contexts/NavigationContext'
@@ -234,7 +235,8 @@ export function ArtifactsGallery() {
   const items = React.useMemo(() => galleryItems(artifacts, state, hostNow(), type => typeLabel(type as ArtifactType)), [artifacts, state, typeLabel])
   const filterKey = `${state.tab}|${state.query}|${state.types}|${state.projectIds}|${state.madeIn}|${state.dateRange}|${state.sort}|${state.view}`
   const { count, sentinelRef } = useLazyCount(items.length, filterKey, scrollRef)
-  const shown = items.slice(0, count)
+  const isSearched = usePageSearch()
+  const shown = isSearched ? items : items.slice(0, count)
 
   const projectNames = React.useMemo(() => new Map(projects.map(p => [p.config.id, p.config.name])), [projects])
   const threadTitles = useThreadTitles(activeWorkspaceId, shown, state.view === 'list')
@@ -350,7 +352,7 @@ export function ArtifactsGallery() {
     )
   } else if (artifacts.length === 0) {
     body = (
-      <EntityListEmptyScreen className="min-h-full" icon={<Layers />} title={t('artifacts.gallery.emptyTitle')} description={t('artifacts.home.empty')}>
+      <EntityListEmptyScreen className="min-h-full" icon={<Layers />} title={t('artifacts.gallery.emptyTitle')} description={mayMake ? t('artifacts.home.empty') : t('artifacts.home.emptyViewer')}>
         {mayMake && <NewArtifactMenu types={makeNewTypes} onStart={startNew} label={t('artifacts.gallery.newArtifact')} />}
       </EntityListEmptyScreen>
     )
@@ -370,7 +372,7 @@ export function ArtifactsGallery() {
   } else if (state.view === 'grid') {
     body = (
       <div
-        className="mx-auto grid w-full max-w-[1440px] grid-cols-[repeat(auto-fill,minmax(min(240px,100%),1fr))] gap-x-4 gap-y-6 px-gutter pb-8 pt-1"
+        className="mx-auto grid w-full max-w-[1440px] gap-x-4 gap-y-6 px-gutter pb-8 pt-1" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(240px, 100%), 1fr))' }}
         data-testid="artifacts-gallery-grid"
       >
         {shown.map(artifact => (

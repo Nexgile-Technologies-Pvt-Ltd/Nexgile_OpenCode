@@ -4,7 +4,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import { createWriteStream } from 'node:fs'
-import { lstat, mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readdir, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import type { ChatMoveMark, StoredMessage } from '@nexgile/core/types'
@@ -14,6 +14,8 @@ import type { KeyDecision, MoveKeyFinding, PackedChat } from '@nexgile/shared/ch
 import { assertSafePath } from './git-apply'
 import { inFolder } from './git-look'
 import type { PackReader, PackWriter } from './pack-file'
+import { isCardOnItsWay, takenOver, vouchedFor } from '../sessions/own-answers'
+import { readProjectFile } from '@nexgile/shared/agent/project-files'
 
 /** What a chat's folder holds that belongs to the chat. Restore points, caches and logs are of this computer and stay. */
 const FOLDERS = ['attachments', 'plans', 'data', 'downloads', 'long_responses', 'shots'] as const
@@ -32,6 +34,8 @@ export interface ChatSource {
   /** Its folder on this side. */
   folder: string
   messages: readonly StoredMessage[]
+  /** When it began. */
+  createdAt?: number
   /** What the other side takes over of its settings. */
   settings: PackedChat['settings']
   /** Its moves before this one. */
@@ -85,7 +89,7 @@ export async function lookAtChat(chat: ChatSource): Promise<ChatLook> {
   const keys: MoveKeyFinding[] = []
   for (const file of files) {
     if (!file.ofPerson) continue
-    const bytes = file.bytes <= TEXT_BYTES ? await readFile(inFolder(chat.folder, file.path)).catch(() => Buffer.alloc(0)) : Buffer.alloc(0)
+    const bytes = file.bytes <= TEXT_BYTES ? await readProjectFile(inFolder(chat.folder, file.path)).catch(() => Buffer.alloc(0)) : Buffer.alloc(0)
     const lines = looksLikeText(bytes) ? keyLines(bytes.toString('utf8')) : []
     if (lines.length || isKeyFileName(file.path)) keys.push({ id: chatKeyId(file.path), place: 'chat', path: basename(file.path), line: lines[0] ?? null, more: Math.max(0, lines.length - 1) })
   }
@@ -114,16 +118,18 @@ export async function packChat(writer: PackWriter, chat: ChatSource, answers: Re
     if (left.has(chatKeyId(file.path))) continue
     const at = inFolder(chat.folder, file.path)
     const entry = `chat/file/${files.length}`
-    const text = !file.ofPerson && file.bytes <= TEXT_BYTES ? await readFile(at) : null
+    const text = !file.ofPerson && file.bytes <= TEXT_BYTES ? await readProjectFile(at) : null
     const isText = text !== null && looksLikeText(text)
-    if (isText) await writer.add(entry, withoutKeys(text.toString('utf8')))
+    // each place signs the cards of answers about data with a key of its own, so this one says which of them are its own
+    const own = isText ? vouchedFor(file.path, text.toString('utf8'), () => chat.createdAt) : null
+    if (isText) await writer.add(entry, withoutKeys(own ?? text.toString('utf8')))
     else await writer.addFile(entry, at)
-    files.push({ path: file.path, entry, ...(isText ? { isText } : {}) })
+    files.push({ path: file.path, entry, ...(isText ? { isText } : {}), ...(own !== null ? { isOwnAnswer: true as const } : {}) })
   }
   // The other half of a chat that went on here came as a chat of its own: that was no move of this one
   const moves = (chat.moves ?? []).filter(move => move.cameAs === undefined).slice(-MOVES_NAMED).map(({ id, lastMessageId }) => ({ id, lastMessageId }))
   const engine = await engineFile(chat.folder)
-  if (engine) await writer.add('chat/engine', turnEngineRecord(await readFile(engine, 'utf8'), { paths: text => text, keys: withoutKeys }))
+  if (engine) await writer.add('chat/engine', turnEngineRecord((await readProjectFile(engine)).toString('utf8'), { paths: text => text, keys: withoutKeys }))
   return {
     id: chat.id, name: withoutKeys(chat.name), folder: chat.folder, lastMessageId: messages.at(-1)?.id ?? null, messages: messages.length,
     files, left: keys.filter(key => left.has(key.id)).map(key => key.path), hasEngineRecord: engine !== null, settings: chat.settings,
@@ -153,7 +159,10 @@ export async function placeChat(reader: PackReader, chat: PackedChat, { folder, 
     if (!FOLDERS.some(name => file.path.startsWith(`${name}/`)) && file.path !== ANCHORS) continue
     const at = inFolder(folder, file.path)
     await mkdir(dirname(at), { recursive: true })
-    if (file.isText) await writeFile(at, turn(await reader.text(file.entry)))
+    if (file.isText) {
+      const text = turn(await reader.text(file.entry))
+      await writeFile(at, file.isOwnAnswer && isCardOnItsWay(file.path) ? takenOver(file.path, text) : text)
+    }
     else await pipeline(reader.stream(file.entry), createWriteStream(at))
   }
   let record = ''

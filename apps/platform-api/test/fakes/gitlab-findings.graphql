@@ -1,5 +1,5 @@
 # What gitlab.com/api/graphql says of the vulnerability report (SCN-3), taken from its own answer to an introspection of 31 December 2026: these types with the fields
-# and arguments named here, word for word. https://docs.gitlab.com/api/graphql/reference/
+# and arguments named here, word for word; and of the projects that a person sees, with what they may do there (CTL-5). https://docs.gitlab.com/api/graphql/reference/
 
 schema {
   query: Query
@@ -16,14 +16,29 @@ scalar VulnerabilityID
 
 type Query {
   project(fullPath: ID!): Project
+  projects(membership: Boolean, search: String, searchNamespaces: Boolean, topics: [String!], personal: Boolean, sort: String, namespacePath: ID, ids: [ID!], fullPaths: [String!], after: String, before: String, first: Int, last: Int): ProjectConnection
   vulnerability(id: VulnerabilityID!): Vulnerability
 }
 
 type Project {
   id: ID!
   fullPath: ID!
+  archived: Boolean
+  userPermissions: ProjectPermissions!
   vulnerabilities(projectId: [ID!], reportType: [VulnerabilityReportType!], severity: [VulnerabilitySeverity!], state: [VulnerabilityState!], owaspTopTen: [VulnerabilityOwaspTop10!], owaspTopTen2021: [VulnerabilityOwasp2021Top10!], owaspTopTen2025: [VulnerabilityOwasp2025Top10!], identifierName: String, scanner: [String!], scannerId: [VulnerabilitiesScannerID!], sort: VulnerabilitySort, hasResolution: Boolean, hasAiResolution: Boolean, hasIssues: Boolean, hasMergeRequest: Boolean, image: [String!], clusterId: [ClustersClusterID!], clusterAgentId: [ClustersAgentID!], dismissalReason: [VulnerabilityDismissalReason!], hasRemediations: Boolean, reachability: ReachabilityType, validityCheck: [VulnerabilityFindingTokenStatusState!], policyViolations: [PolicyViolations!], policyAutoDismissed: Boolean, falsePositive: Boolean, malware: Boolean, dueDateAfter: Date, dueDateBefore: Date, dueDateWildcard: VulnerabilityDueDateWildcardId, detectedAfter: Date, detectedBefore: Date, trackedRefIds: [SecurityProjectTrackedContextID!], trackedRefsScope: SecurityTrackedRefScope, securityBoundary: [VulnerabilitySecurityBoundaryFilter!], authentication: [VulnerabilityAuthenticationFilter!], authorization: [VulnerabilityAuthorizationFilter!], sensitiveData: [VulnerabilitySensitiveDataFilter!], after: String, before: String, first: Int, last: Int): VulnerabilityConnection
   pipelines(status: PipelineStatusEnum, scope: PipelineScopeEnum, ref: String, refType: RefType, sha: String, source: String, ids: [ID!], updatedAfter: Time, updatedBefore: Time, username: String, name: String, after: String, before: String, first: Int, last: Int): PipelineConnection
+}
+
+type ProjectConnection {
+  count: Int!
+  nodes: [Project]
+  pageInfo: PageInfo!
+}
+
+type ProjectPermissions {
+  downloadCode: Boolean!
+  pushCode: Boolean!
+  readProject: Boolean!
 }
 
 type VulnerabilityConnection {

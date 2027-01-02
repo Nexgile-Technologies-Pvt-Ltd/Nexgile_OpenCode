@@ -18,6 +18,7 @@ import type { Locator, Page } from '@playwright/test'
 import type { AgentChatQuestion } from '@nexgile/platform-client'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { holds } from '../support/waits.ts'
 import { finishWith, shareConnection } from './support/chat-turns.ts'
 import { editorSpec, type EditorSpec } from './support/spec-editor.ts'
 import { clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -85,11 +86,20 @@ async function askedIn(team: SpecsTeam, target: EditorSpec, email: string, quest
   return { page, chatId: chat.id }
 }
 /** The same chat beside the home of the project, where the question box stands over the lower end of it. */
-async function besideHome(page: Page, team: SpecsTeam, target: EditorSpec, chatId: string, press: (at: Locator) => Promise<void> = (at) => at.click()): Promise<void> {
+async function besideHome(page: Page, team: SpecsTeam, target: EditorSpec, chatId: string, press: (at: Locator) => Promise<void> = (at) => at.click({ timeout: 5_000 })): Promise<void> {
   const way = page.locator('[data-agent-drawer-toggle]').filter({ visible: true }).first()
-  await openShown(page, team, specsPaths.project(team.orgSlug, target.project.key), way)
-  await press(way)
-  await press(page.locator(`[data-agent-drawer] [data-chat-item="${chatId}"]`))
+  const dots = page.locator('[data-page-bar-menu]').filter({ visible: true }).first()
+  await openShown(page, team, specsPaths.project(team.orgSlug, target.project.key), way.or(dots).first())
+  const chat = page.locator(`[data-agent-drawer] [data-chat-item="${chatId}"]`)
+  // a narrow page with wide letters has the agent's button behind the three dots of its bar
+  await expect(async () => {
+    if (await chat.isHidden()) {
+      if (!(await way.isVisible())) await press(dots)
+      await press(way)
+    }
+    await expect(chat).toBeVisible({ timeout: 5_000 })
+  }).toPass({ timeout: 45_000 })
+  await press(chat)
   await expect(open(page)).toBeVisible({ timeout: 20_000 })
 }
 const asks = (chatId: string, questions: readonly AgentChatQuestion[], text = 'I read your files.') => finishWith(chatId, text, { questions })
@@ -392,17 +402,22 @@ test('an answer that does not reach the server is said and not lost; a slow one 
     await expect(part(page, 'take')).toHaveAttribute('aria-busy', 'true')
     for (const name of ['take', 'ask', 'decide', 'skip', 'enough']) await expect(part(page, name)).toBeDisabled()
     await part(page, 'question').press('Enter')
+    await part(second, 'own').fill('Four people, with a stamp')
     release()
     await isSent(page, 'Three people')
     expect(sent).toBe(1)
     await page.unroute(sends)
   })
 
-  await test.step('the other tab shows what was answered, and answers nothing twice', async () => {
+  await test.step('the other tab shows what was answered, answers nothing twice, and keeps what was being typed there', async () => {
     // the question may go away in the moment of the press: the tab hears of the answer by itself
     if (await open(second).count()) await part(second, 'take').click({ timeout: 5_000 }).catch(() => undefined)
     await expect(open(second)).toHaveCount(0, { timeout: 20_000 })
     await isSent(second, 'Three people')
+    await expect(chatOn(second).locator('[data-questions-unsent]')).toContainText('Four people, with a stamp')
+    await expect(chatOn(page).locator('[data-questions-unsent]')).toHaveCount(0)
+    // said once: the card for what was typed in a form that closed leaves it out (shell/closed-typing.ts)
+    await holds(() => second.locator('[data-kept-typing]').count(), 0, 1_000, 'the card of what was typed')
     await expect(chatOn(second).locator('[data-chat-message="person"]')).toHaveCount(2)
   })
 })
@@ -415,7 +430,7 @@ test('WLK-1: on a phone the question has the screen, and the box for something e
   const context = await browser.newContext({ storageState: await page.context().storageState(), viewport: { width: 390, height: 844 }, hasTouch: true, ...(browserName === 'firefox' ? {} : { isMobile: true }), baseURL: new URL(page.url()).origin })
   try {
     const phone = await context.newPage()
-    await besideHome(phone, team, target, chatId, (at) => at.tap())
+    await besideHome(phone, team, target, chatId, (at) => at.tap({ timeout: 5_000 }))
     await expect(part(phone, 'question')).toHaveText(APPROVES.text, { timeout: 20_000 })
     const dock = phone.locator('[data-agent-drawer] [data-chat-dock]')
     const box = dock.locator('[data-chat-question]')

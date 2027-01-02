@@ -1,4 +1,5 @@
 /** Docker as `dev` uses it: containers that end with the program that started them, and one volume for the data of a folder. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { Surroundings } from '../command.ts'
 import { CommandError, EXIT } from '../exit.ts'
 import { count } from '../text.ts'
@@ -15,7 +16,7 @@ const SEE_HELP = /^Run 'docker .*--help' for more information$/
 /** The line of a log that says most, for a message of one line. */
 export function lastWords(log: string): string {
   const lines = log.trim().split('\n').filter((line) => line.trim() !== '' && !SEE_HELP.test(line.trim()))
-  return (lines.findLast((line) => /\b(?:fatal|panic|error)\b/i.test(line)) ?? lines.at(-1) ?? '').trim().slice(0, 500)
+  return startOf((lines.findLast((line) => /\b(?:fatal|panic|error)\b/i.test(line)) ?? lines.at(-1) ?? '').trim(), 500)
 }
 
 export interface Docker {

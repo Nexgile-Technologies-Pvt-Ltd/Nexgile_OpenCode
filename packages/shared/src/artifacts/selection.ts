@@ -182,12 +182,12 @@ function allMatches(content: string, text: string): Match[] {
   return found
 }
 
-const HEADING_LINE = /^ {0,3}#{1,6}\s+(.*?)\s*#*\s*$/
+const HEADING_LINE = /^ {0,3}#{1,6}\s+(?:(?:#+\s*)?$|(?!\s)(.+?)(?<!\s)\s*(?:(?<!#)#+\s*)?$)/
 
 function plainHeading(line: string): string | null {
   const m = HEADING_LINE.exec(line)
   if (!m) return null
-  return m[1]!.replace(/\]\([^)]*\)/g, '').replace(/[*_`~[\]]/g, '').trim()
+  return (m[1] ?? '').replace(/\]\([^)]*\)/g, '').replace(/[*_`~[\]]/g, '').trim()
 }
 
 interface Line { start: number; end: number; text: string }

@@ -79,6 +79,7 @@ export async function askService(
   const body = JSON.stringify({ type: 'message.check', organization: about.orgId, rule: { id: rule.id, name: rule.name }, place: about.place, person: about.person, workspace: about.workspaceId, text })
   try {
     const answer = await safeFetch(url, {
+      out: 'addresses',
       method: 'POST',
       headers: { ...signedHeaders(rule.secrets, Bun.randomUUIDv7(), call.now(), body), accept: 'application/json' },
       body,

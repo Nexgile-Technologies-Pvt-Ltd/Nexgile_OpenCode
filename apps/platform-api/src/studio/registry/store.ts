@@ -4,6 +4,7 @@
  */
 import { forNobody, type OrgTx, type Tx } from '@nexgile/db'
 import type { StudioAgentCard, StudioAgentDoes, StudioOutsideAgent, StudioRegistryFilters } from '@nexgile/platform-client'
+import { isOpenOrg } from '../../authz/halted.ts'
 import { memberMay } from '../../authz/own-roles.ts'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
 import { entryOf, runsStudio } from '../access/store.ts'
@@ -134,6 +135,8 @@ export interface LeftThings extends LeftAgents {
 
 /** Nobody answers for the agents, the skills and the decision tables of this person from now on, also in projects and units that are shut to whoever takes them out. */
 export async function clearOwner(tx: OrgTx, userId: string, at: Date): Promise<LeftThings> {
+  // whoever changes the folder of an agent just now writes its person again with it
+  await lockRegistry(tx)
   const [row] = await forNobody(tx, () => tx.named('studio.registry.owner_left')<LeftThings>`
     with own as (update studio_registry_notes set owner_id = null, revision = revision + 1, changed_by = null, changed_at = ${at} where org_id = ${tx.orgId} and owner_id = ${userId} returning project_id),
     outside as (update studio_registry_outside set owner_id = null, revision = revision + 1, changed_by = null, changed_at = ${at} where org_id = ${tx.orgId} and owner_id = ${userId} returning 1),
@@ -236,8 +239,8 @@ export interface DueCard {
 /** The organisations, not deleted, that have an agent which nobody asked since `before`, those that wait longest first. */
 export async function dueOrganizations(tx: Tx, before: Date): Promise<string[]> {
   const rows = await tx.named('studio.registry.due_organizations')<{ id: string }>`
-    select a.org_id as id from studio_registry_outside a join organizations o on o.id = a.org_id and o.deleted_at is null
-    where a.card_address is not null and (a.asked_at is null or a.asked_at < ${before}) group by a.org_id order by min(coalesce(a.asked_at, 'epoch')), a.org_id`
+    select a.org_id as id from studio_registry_outside a
+    where ${isOpenOrg(tx, tx.fragment`a.org_id`)} and a.card_address is not null and (a.asked_at is null or a.asked_at < ${before}) group by a.org_id order by min(coalesce(a.asked_at, 'epoch')), a.org_id`
   return rows.map(({ id }) => id)
 }
 

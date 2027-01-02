@@ -5,19 +5,21 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useVirtualizer } from '@tanstack/react-virtual'
+import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import { CircleCheck, CircleX, LoaderCircle, Minus } from 'lucide-react'
 import type { KnowledgeFile } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatNumber } from '../../../format'
 import { SecondaryButton } from '../../../pages/page-parts'
+import { useWhole } from '../../../printing'
 import { useListInPage } from '../../components/long-list'
 import { ShellLink } from '../../components/parts'
 import { SPECS_LINK_WRAP, SPECS_PANEL } from '../../components/specs-styles'
+import { eachRow } from '../../views/model/grid-nav'
 import { FilePassword } from '../FilePassword'
 import { sizeWords } from '../model'
 import { DecideForAllDialog } from './DecideForAllDialog'
-import { countsOf, donePercent, folderWords, headingOf, needGroups, needOf, PACE_OVER_MS, sampleOf, sharedAbove, stateWords, timeLeft, type NeedGroup, type Phase, type Sample } from './entry-words'
+import { countsOf, donePercent, folderWords, headingOf, needGroups, needOf, PACE_OVER_MS, replacedIn, sampleOf, sharedAbove, stateWords, timeLeft, type NeedGroup, type Phase, type Sample } from './entry-words'
 import { isUnsent, type AddEntry, type AddLine, type AddLineState } from './line'
 import type { FilesElsewhere } from './lines'
 
@@ -294,11 +296,13 @@ function EntryTable({ now: { entries }, locale, hrefOf, folderOf }: AddingListPr
   const { t } = useTranslation()
   const list = useRef<HTMLDivElement>(null)
   const isLong = entries.length > DRAWN_AT_ONCE
+  const isWhole = useWhole(isLong)
   const page = useListInPage(list, isLong)
-  const rows = useVirtualizer({ count: entries.length, enabled: isLong, estimateSize: () => ROW_HEIGHT, getScrollElement: page.scroller, scrollMargin: page.margin, overscan: 12, getItemKey: (i) => entries[i]!.id })
+  const rows = useVirtualizer({ count: entries.length, enabled: isLong, estimateSize: () => ROW_HEIGHT, getScrollElement: page.scroller, scrollMargin: page.margin, overscan: 12, getItemKey: (i) => entries[i]!.id, rangeExtractor: (range: Range) => (isWhole ? eachRow(entries.length) : defaultRangeExtractor(range)) })
   page.window.current = rows
   const pathOf = (entry: AddEntry) => entry.path ?? (entry.file ? folderOf(entry.file) : [])
   const above = sharedAbove(entries.map(pathOf))
+  const replaced = replacedIn(entries)
   const draw = (entry: AddEntry, index: number, start?: number) => (
     <EntryRow
       key={entry.id}
@@ -306,6 +310,7 @@ function EntryTable({ now: { entries }, locale, hrefOf, folderOf }: AddingListPr
       index={index}
       path={pathOf(entry)}
       above={above}
+      replaced={replaced}
       href={entry.file && hrefOf && entry.state === 'sent' ? hrefOf(entry.file) : null}
       size={sizeWords(entry.size, locale)}
       {...(start === undefined ? {} : { start, measure: rows.measureElement })}
@@ -334,9 +339,9 @@ const SIGNS: Partial<Record<Phase, ReactNode>> = {
   out: <Minus aria-hidden="true" className="size-4 shrink-0 text-foreground/60" />,
 }
 
-function EntryRow({ entry, index, path, above, href, size, start, measure }: { entry: AddEntry; index: number; path: readonly string[]; above: number; href: string | null; size: string; start?: number; measure?(element: HTMLElement | null): void }) {
+function EntryRow({ entry, index, path, above, replaced, href, size, start, measure }: { entry: AddEntry; index: number; path: readonly string[]; above: number; replaced: ReadonlySet<number>; href: string | null; size: string; start?: number; measure?(element: HTMLElement | null): void }) {
   const { t } = useTranslation()
-  const { phase, words } = stateWords(entry)
+  const { phase, words, also } = stateWords(entry, replaced)
   // the name that it has here: another folder may have one of the same name
   const name = entry.file && entry.state === 'sent' ? entry.file.name : entry.name
   return (
@@ -355,7 +360,10 @@ function EntryRow({ entry, index, path, above, href, size, start, measure }: { e
       <span role="cell" className="text-foreground/70 tabular-nums">{size}</span>
       <span role="cell" className={`inline-flex min-w-0 items-center gap-2 ${phase === 'need' ? 'text-destructive' : ''}`} data-knowledge-adding-state="">
         {SIGNS[phase]}
-        <span className="min-w-0 wrap-anywhere">{t(words.key, words.values)}</span>
+        <span className="min-w-0 wrap-anywhere">
+          {t(words.key, words.values)}
+          {also && <span className="block text-foreground/70" data-knowledge-adding-also="">{t(also.key, also.values)}</span>}
+        </span>
       </span>
     </div>
   )

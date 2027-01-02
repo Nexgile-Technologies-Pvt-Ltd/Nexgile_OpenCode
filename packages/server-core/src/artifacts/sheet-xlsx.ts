@@ -5,13 +5,13 @@
  * `xlsx-tool build` writes. Runs on the workspace server, where the tool and runtime are.
  */
 
-import { spawn } from 'node:child_process'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { computeSheetContent, isSheetError, parseSheetContent, sheetToXlsxSpec, type SheetContent } from '@nexgile/shared/artifact-types/sheet'
 import { resolveScriptRuntime } from '@nexgile/session-tools-core'
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
+import { runOfficeTool } from './office-tool.ts'
 
 const BUILD_TIMEOUT_MS = 120_000
 
@@ -28,27 +28,6 @@ export class SheetExportError extends Error {
 /** Where the bundled scripts are: the app sets NEXGILE_SCRIPTS at start. */
 export function xlsxToolPath(env: NodeJS.ProcessEnv = process.env): string | null {
   return env.NEXGILE_SCRIPTS ? join(env.NEXGILE_SCRIPTS, 'xlsx_tool.py') : null
-}
-
-function run(command: string, args: string[], timeoutMs: number): Promise<{ code: number | null; output: string }> {
-  return new Promise((resolve) => {
-    const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
-    let output = ''
-    const keep = (chunk: Buffer) => {
-      output = (output + chunk.toString('utf8')).slice(-4000)
-    }
-    child.stdout.on('data', keep)
-    child.stderr.on('data', keep)
-    const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs)
-    child.on('error', (error) => {
-      clearTimeout(timer)
-      resolve({ code: null, output: String(error) })
-    })
-    child.on('close', (code) => {
-      clearTimeout(timer)
-      resolve({ code, output })
-    })
-  })
 }
 
 const xmlText = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -95,7 +74,7 @@ export async function exportSheetXlsx(content: string, options: { script?: strin
     const out = join(dir, 'sheet.xlsx')
     await writeFile(specPath, JSON.stringify(sheetToXlsxSpec(parsed.content)), 'utf8')
     // --recalc never: Excel and LibreOffice calculate formulas on open, and withFormulaResults writes what other readers show.
-    const result = await run(runtime.command, [...runtime.argsPrefix, script, 'build', out, '--spec', specPath, '--recalc', 'never'], options.timeoutMs ?? BUILD_TIMEOUT_MS)
+    const result = await runOfficeTool(runtime, [script, 'build', out, '--spec', specPath, '--recalc', 'never'], dir, options.timeoutMs ?? BUILD_TIMEOUT_MS)
     if (result.code !== 0) throw new SheetExportError('failed', result.output.trim() || `xlsx_tool exited with ${result.code}`)
     return withFormulaResults(new Uint8Array(await readFile(out)), parsed.content)
   } finally {

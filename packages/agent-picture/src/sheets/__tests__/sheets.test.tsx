@@ -7,7 +7,7 @@ import { cellsOfSheet, csvOfSheet } from '../copied.ts'
 import { DocumentText } from '../DocumentText.tsx'
 import { SheetCard } from '../SheetCard.tsx'
 import { SheetContents, type SheetHost } from '../SheetContents.tsx'
-import { fileName, pdfOf, pictureOfSheet } from '../save.ts'
+import { fileName, pdfOf, pictureOfSheet, saidOfSheet } from '../save.ts'
 import { SheetPane, type SheetPaneProps } from '../SheetPane.tsx'
 import { comparing, drafts, hasUnsaved, renumbered } from '../drafts.ts'
 import { headed, type SheetWords, titleOrKind, valueOf } from '../words.ts'
@@ -45,19 +45,28 @@ describe('files', () => {
     expect(['Turnover by month', 'Letter: to/from <b> "Ädam"?', '...', '', 'CON', 'a\u202egnp.exe', ' x. ', 'ö'.repeat(300)].map((title) => fileName(title, 'png'))).toEqual(['Turnover by month.png', 'Letter- to-from -b- -Ädam.png', 'sheet.png', 'sheet.png', 'CON-.png', 'agnp.exe.png', 'x.png', `${'ö'.repeat(100)}.png`])
   })
   test('a PDF whose table of contents says where each part is', () => {
-    const pdf = pdfOf(new Uint8Array([0xff, 0xd8, 1, 2, 3, 0xff, 0xd9]), { width: 1920, height: 1100, title: 'Umsatz (Ä)' })
+    const pdf = pdfOf(new Uint8Array([0xff, 0xd8, 1, 2, 3, 0xff, 0xd9]), { width: 1920, height: 1100, title: 'Umsatz (Ä)', language: 'de', said: 'Ä) 1' })
     const text = new TextDecoder('latin1').decode(pdf)
     expect([text.startsWith('%PDF-1.4\n'), text.endsWith('%%EOF\n'), text.includes('/MediaBox[0 0 842 595]')]).toEqual([true, true, true])
     const from = Number(/startxref\n(\d+)/.exec(text)![1])
     expect(text.slice(from, from + 4)).toBe('xref')
     const starts = [...text.slice(from).matchAll(/^(\d{10}) 00000 n /gm)].map(([, at]) => Number(at))
-    expect(starts.map((at, index) => text.slice(at).startsWith(`${index + 1} 0 obj\n`))).toEqual([true, true, true, true, true, true])
+    expect(starts.map((at, index) => text.slice(at).startsWith(`${index + 1} 0 obj\n`))).toEqual(Array.from({ length: 9 }, () => true))
+    // whoever hears the page hears what the picture shows, in its language
+    expect([text.includes('/Lang(de)'), text.includes('/MarkInfo<</Marked true>>'), text.includes('/S/Figure/P 8 0 R/Pg 3 0 R/K 0/Alt <FEFF00c4002900200031>'), text.includes('/Figure <</MCID 0>> BDC q ')]).toEqual([true, true, true, true])
     // the title in UTF-16, because it can have any letter
     expect(text).toContain('/Title <FEFF0055006d007300610074007a0020002800c40029>')
     // the picture stays on the page
     const [, w, h, x, y] = /q ([\d.]+) 0 0 ([\d.]+) ([\d.]+) ([\d.]+) cm/.exec(text)!.map(Number)
     expect([x! + w! <= 842, y! + h! <= 595, x! >= 36, y! >= 0, Math.abs(w! / h! - 1920 / 1100) < 0.01]).toEqual([true, true, true, true, true])
-    expect(new TextDecoder('latin1').decode(pdfOf(new Uint8Array(1), { width: 300, height: 900, title: 'x' }))).toContain('/MediaBox[0 0 595 842]')
+    expect(new TextDecoder('latin1').decode(pdfOf(new Uint8Array(1), { width: 300, height: 900, title: 'x', language: 'en', said: 'x' }))).toContain('/MediaBox[0 0 595 842]')
+  })
+  test('a picture in words: the title, the numbers as the table has them, and where they come from', () => {
+    const named = { title: 'Turnover by month', words: words(), under: ['From ledgerly'] }
+    expect(saidOfSheet(CHART, named)).toBe('Turnover by month\nMonth; Lamps (EUR); Bulbs (EUR)\nJan 2026; 42,100.00; 31,050.00\nFeb 2026; 48,300.50; \nMar 2026; -310.25; 0.00\nFrom ledgerly')
+    expect(saidOfSheet({ kind: 'diagram', text: 'a --> b', drawn: null, problem: 'no' }, named)).toBe('Turnover by month\nFrom ledgerly')
+    const long = saidOfSheet(CHART, { ...named, title: '😀'.repeat(6_000) })
+    expect([long.length <= 8_001, long.endsWith('😀…')]).toEqual([true, true])
   })
   test('the picture of a chart says by itself what it shows and where that comes from', () => {
     const { svg } = pictureOfSheet(CHART, { title: 'Turnover <by> month', words: words(), under: ['From ledgerly'] })!

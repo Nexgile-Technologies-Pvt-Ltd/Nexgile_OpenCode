@@ -39,6 +39,8 @@ import { ProjectUsageSection } from '@/components/projects/ProjectUsage'
 import type { ProjectActions } from '@/components/projects/ProjectActions'
 import { canDeleteProject, isProjectArchived } from '@/components/projects/project-archive'
 import { setProjectPaused } from '@/components/projects/threads/ThreadLimitLines'
+import { useRoleAllows } from '@/host'
+import { FieldsForRole } from '@/components/ui/fields-for-role'
 
 const SECTIONS: { id: ProjectSettingsSection; labelKey: string; icon: React.ComponentType<{ className?: string }>; threadsOnly?: boolean }[] = [
   { id: 'general', labelKey: 'projectSettings.general.tab', icon: Settings2 },
@@ -75,7 +77,11 @@ export function ProjectSettingsDialog({
 }) {
   const { t } = useTranslation()
   const archived = isProjectArchived(project)
-  const sections = SECTIONS.filter(s => threadsEnabled || !s.threadsOnly)
+  const mayPause = useRoleAllows('threads:setPaused')
+  const { mayArchive, mayDelete } = projectActions
+  // "Advanced" holds only what some roles may not do
+  const hasAdvanced = mayArchive || mayDelete || (threadsEnabled && mayPause)
+  const sections = SECTIONS.filter(s => (threadsEnabled || !s.threadsOnly) && (s.id !== 'advanced' || hasAdvanced))
   const current = sections.some(s => s.id === section) ? section : 'general'
 
   // On a phone the menu is a row that scrolls sideways: the open section is in view, also when a link opened it
@@ -130,37 +136,59 @@ export function ProjectSettingsDialog({
           <div className="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto p-5 max-sm:px-3.5" data-testid={`project-settings-page-${current}`}>
             {current === 'general' && (
               <Info_Section title={t('projectSettings.general.tab')}>
-                <ProjectGeneralSettings workspaceId={workspaceId} project={project} />
-                {/* PRJ-09: what "New session in {project}" starts with */}
-                {!archived && <ProjectSessionDefaultsSetting workspaceId={workspaceId} project={project} />}
-                {/* ART-35: the project's own Create artifacts automatically */}
-                {!archived && <ProjectArtifactsAutoCreateSetting workspaceId={workspaceId} project={project} />}
+                <FieldsForRole channel="projects:update" className="min-w-0">
+                  <ProjectGeneralSettings workspaceId={workspaceId} project={project} />
+                  {/* PRJ-09: what "New session in {project}" starts with */}
+                  {!archived && <ProjectSessionDefaultsSetting workspaceId={workspaceId} project={project} />}
+                  {/* ART-35: the project's own Create artifacts automatically */}
+                  {!archived && <ProjectArtifactsAutoCreateSetting workspaceId={workspaceId} project={project} />}
+                </FieldsForRole>
                 {/* THR-21: profiles and efforts, review, landing, keep awake, Threads at once, the coordinator */}
-                {threadsEnabled && <ProjectThreadGeneralSettings workspaceId={workspaceId} project={project} />}
+                {threadsEnabled && (
+                  <FieldsForRole channel="threads:updateProjectSettings" className="min-w-0">
+                    <ProjectThreadGeneralSettings workspaceId={workspaceId} project={project} />
+                  </FieldsForRole>
+                )}
               </Info_Section>
             )}
             {current === 'memory' && (
-              <>
+              <FieldsForRole channel="projects:update" className="min-w-0 space-y-4">
                 <ProjectInstructionsSection workspaceId={workspaceId} projectSlug={project.config.slug} saved={project.config.details ?? ''} readOnly={archived} />
-                <ProjectMemorySection workspaceId={workspaceId} projectId={project.config.id} projectSlug={project.config.slug} projectName={project.config.name} />
-              </>
+                <ProjectMemorySection workspaceId={workspaceId} projectId={project.config.id} projectSlug={project.config.slug} projectName={project.config.name} onLeave={() => onOpenChange(false)} />
+              </FieldsForRole>
             )}
             {current === 'environment' && (
               <>
-                <ProjectFoldersSection workspaceId={workspaceId} project={project} threadsEnabled={threadsEnabled} readOnly={archived} onChooseFolder={() => { void chooseFolder() }} />
-                <ProjectEnvironmentSection workspaceId={workspaceId} project={project} />
+                <FieldsForRole channel="projects:update" className="min-w-0">
+                  <ProjectFoldersSection workspaceId={workspaceId} project={project} threadsEnabled={threadsEnabled} readOnly={archived} onChooseFolder={() => { void chooseFolder() }} />
+                </FieldsForRole>
+                <FieldsForRole channel="projects:saveEnvironment" className="min-w-0">
+                  <ProjectEnvironmentSection workspaceId={workspaceId} project={project} />
+                </FieldsForRole>
                 <WorkspaceDatabasesSection workspaceId={workspaceId} />
                 <WorkspaceDockerSection workspaceId={workspaceId} project={project} onLeave={() => onOpenChange(false)} />
               </>
             )}
-            {current === 'tools' && <ProjectToolsSection workspaceId={workspaceId} project={project} threadsEnabled={threadsEnabled} />}
-            {current === 'approvals' && <ProjectThreadApprovalsSection workspaceId={workspaceId} project={project} />}
+            {current === 'tools' && (
+              <FieldsForRole channel="projects:update" className="min-w-0 space-y-4">
+                <ProjectToolsSection workspaceId={workspaceId} project={project} threadsEnabled={threadsEnabled} />
+              </FieldsForRole>
+            )}
+            {current === 'approvals' && (
+              <FieldsForRole channel="threads:updateProjectSettings" className="min-w-0 space-y-4">
+                <ProjectThreadApprovalsSection workspaceId={workspaceId} project={project} />
+              </FieldsForRole>
+            )}
             {current === 'usage' && <ProjectUsageSection workspaceId={workspaceId} project={project} />}
-            {current === 'notifications' && <ProjectNotificationsSection workspaceId={workspaceId} project={project} />}
+            {current === 'notifications' && (
+              <FieldsForRole channel="threads:updateProjectSettings" className="min-w-0 space-y-4">
+                <ProjectNotificationsSection workspaceId={workspaceId} project={project} />
+              </FieldsForRole>
+            )}
             {current === 'advanced' && (
               <Info_Section title={t('projectWorkspace.advanced')}>
                 <div className="divide-y divide-separator">
-                  {threadsEnabled && !archived && (
+                  {threadsEnabled && !archived && mayPause && (
                     <SettingRow label={t(pausedAt ? 'threads.pane.resumeProject' : 'threads.pane.pauseProject')} hint={t('projectWorkspace.pauseHint')}>
                       <Button size="sm" variant="secondary" onClick={() => void setProjectPaused(workspaceId, project.config.slug, !pausedAt, t)} data-testid={pausedAt ? 'project-resume' : 'project-pause'}>
                         {pausedAt ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
@@ -168,28 +196,30 @@ export function ProjectSettingsDialog({
                       </Button>
                     </SettingRow>
                   )}
-                  <SettingRow label={t('projectSettings.archive.heading')} hint={t('projectSettings.archive.hint')}>
-                    <div className="flex flex-wrap justify-end gap-2" data-testid="project-settings-archive">
-                      {archived ? (
-                        <Button size="sm" variant="secondary" onClick={() => void projectActions.unarchive(project)}>
-                          <ArchiveRestore className="size-3.5" />
-                          {t('projectArchive.unarchive')}
-                        </Button>
-                      ) : (
-                        <Button size="sm" variant="secondary" onClick={() => void projectActions.archive(project)}>
-                          <Archive className="size-3.5" />
-                          {t('projectSettings.archive.archive')}
-                        </Button>
-                      )}
-                      {canDeleteProject(project) && (
-                        <Button size="sm" variant="danger" onClick={() => { onOpenChange(false); projectActions.requestDelete(project) }}>
-                          <Trash2 className="size-3.5" />
-                          {t('projectInfo.deleteProject')}
-                        </Button>
-                      )}
-                    </div>
-                  </SettingRow>
-                  {!canDeleteProject(project) && (
+                  {(mayArchive || mayDelete) && (
+                    <SettingRow label={t('projectSettings.archive.heading')} hint={t('projectSettings.archive.hint')}>
+                      <div className="flex flex-wrap justify-end gap-2" data-testid="project-settings-archive">
+                        {!mayArchive ? null : archived ? (
+                          <Button size="sm" variant="secondary" onClick={() => void projectActions.unarchive(project)}>
+                            <ArchiveRestore className="size-3.5" />
+                            {t('projectArchive.unarchive')}
+                          </Button>
+                        ) : (
+                          <Button size="sm" variant="secondary" onClick={() => void projectActions.archive(project)}>
+                            <Archive className="size-3.5" />
+                            {t('projectSettings.archive.archive')}
+                          </Button>
+                        )}
+                        {mayDelete && canDeleteProject(project) && (
+                          <Button size="sm" variant="danger" onClick={() => { onOpenChange(false); projectActions.requestDelete(project) }}>
+                            <Trash2 className="size-3.5" />
+                            {t('projectInfo.deleteProject')}
+                          </Button>
+                        )}
+                      </div>
+                    </SettingRow>
+                  )}
+                  {mayDelete && !canDeleteProject(project) && (
                     <div className="px-3.5 py-3 text-label-sm text-tertiary">{t('projectArchive.deleteNeedsUnarchive')}</div>
                   )}
                 </div>

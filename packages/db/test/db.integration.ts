@@ -4,10 +4,11 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createDb } from '../src/connect.ts'
 import type { Tx } from '../src/db.ts'
 import { internals } from '../src/internal.ts'
-import { DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError } from '../src/errors.ts'
+import { DbNewShapeError, DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError } from '../src/errors.ts'
 import { patiently } from '../src/outage.ts'
 import { COPY_LOOK_MS } from '../src/pool.ts'
 import { ORG_A, startTcpProxy, twoOrgFixture } from '../src/testing.ts'
+import { asUpkeep } from '../src/upkeep.ts'
 import { testDb, waitFor } from './helpers.ts'
 
 let t: Awaited<ReturnType<typeof testDb>>
@@ -41,6 +42,26 @@ describe('timeouts', () => {
     }
   })
 
+  test('END-5: work that holds a connection and asks for another, of its own pool or of the other one, never stands still, however much of it comes at once', async () => {
+    const db = await createDb({ url: t.url, env: 'test', poolMax: 10, acquireTimeoutMs: 3_000 })
+    try {
+      const org = (fn: (tx: Tx) => Promise<unknown>) => db.withOrg(ORG_A.id, fn, { name: 'test.of_org' })
+      const platform = (fn: (tx: Tx) => Promise<unknown>) => db.system('jobs.claim', fn, { name: 'test.of_platform' })
+      const both = [[org, org], [org, platform], [platform, org], [platform, platform]] as const
+      const work = (n: number) => {
+        const [outer, inner] = both[n % both.length]!
+        return outer(async (tx) => {
+          await tx.sql`select pg_sleep(0.02)`
+          await inner((another) => another.sql`select 1`)
+        })
+      }
+      const ends = await Promise.allSettled(Array.from({ length: 120 }, (_, n) => work(n)))
+      expect(ends.flatMap((one) => (one.status === 'rejected' ? [String(one.reason)] : []))).toEqual([])
+    } finally {
+      await db.close()
+    }
+  })
+
   test('a statement over the statement timeout is cancelled with DbStatementTimeoutError and the query name', async () => {
     const db = await createDb({ url: t.url, env: 'test', poolMax: 2, statementTimeoutMs: 300 })
     try {
@@ -54,6 +75,28 @@ describe('timeouts', () => {
       expect(await db.system('jobs.claim', (tx) => tx.sql`select pg_sleep(0.1)`)).toHaveLength(1)
     } finally {
       await db.close()
+    }
+  })
+})
+
+describe('an update while people work', () => {
+  test('a table gets a column: a statement that reads all columns and was known before is asked for again once, writes nothing then, and goes through the next time', async () => {
+    const db = await createDb({ url: t.url, env: 'test', poolMax: 1 })
+    try {
+      await t.admin.unsafe('create table grows (id int primary key, word text)')
+      await t.admin.unsafe('grant select, insert, update on grows to public')
+      const write = (id: number) => db.withOrg(ORG_A.id, (tx) => tx.sql`insert into grows (id, word) values (${id}, 'a') returning *`, { name: 'test.grows' })
+      for (const id of [1, 2, 3]) expect(await write(id)).toEqual([{ id, word: 'a' }])
+      await t.admin.unsafe('alter table grows add column more int')
+      const err = await write(4).catch((e: unknown) => e)
+      expect(err).toBeInstanceOf(DbNewShapeError)
+      expect(err).toMatchObject({ reason: 'new_shape', queryName: 'test.grows', maybeDone: false })
+      // the one that failed is not there, and the same one again is stored once
+      expect(await write(4)).toEqual([{ id: 4, word: 'a', more: null }])
+      expect(await db.withOrg(ORG_A.id, (tx) => tx.sql`select id from grows order by id`)).toEqual([1, 2, 3, 4].map((id) => ({ id })))
+    } finally {
+      await db.close()
+      await t.admin.unsafe('drop table if exists grows')
     }
   })
 })
@@ -422,11 +465,15 @@ describe('outage', () => {
       let refused: unknown
       await copy(async () => {
         for (const _ of ['writes', 'reads']) open.push(await createDb({ url: t.url, env: 'test', poolMax: 2, observer }))
+        const upkeep: string[] = []
         for (const db of open) {
-          await db.withOrg(ORG_A.id, (tx) => tx.sql`select 1`)
+          // a page opens, and leaves out what it would have put right first
+          await db.withOrg(ORG_A.id, (tx) => asUpkeep(tx, async () => void upkeep.push('an organisation')))
+          await db.system('db.server_stats', (tx) => asUpkeep(tx, async () => void upkeep.push('the system')))
           await db.system('db.server_stats', (tx) => tx.sql`select 1`)
           await db.ping()
         }
+        expect(upkeep).toEqual([])
         // a pool that is younger would lead to the same server again
         refused = await write(open[0]!)
         expect(refused).toBeInstanceOf(DbUnavailableError)
@@ -444,6 +491,11 @@ describe('outage', () => {
       expect(await write(reads)).toBe('written')
       for (const db of open) await db.ping()
       expect(replaced).toEqual([])
+      const upkeep: string[] = []
+      await reads.withOrg(ORG_A.id, (tx) => asUpkeep(tx, async () => void upkeep.push('an organisation')))
+      await reads.withUser(crypto.randomUUID(), (tx) => asUpkeep(tx, async () => void upkeep.push('a person')))
+      await reads.system('db.server_stats', (tx) => asUpkeep(tx, async () => void upkeep.push('the system')))
+      expect(upkeep).toEqual(['an organisation', 'a person', 'the system'])
     } finally {
       await Promise.all(open.map((db) => db.close()))
       await own.close()

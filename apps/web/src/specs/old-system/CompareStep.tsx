@@ -6,6 +6,7 @@ import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { codeOf } from '../../shell/errors'
+import { NotRead, notRead } from '../components/choices'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD, SPECS_LINK_WRAP } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -20,6 +21,7 @@ import { Fact, Facts } from './Facts'
 import { giveFolder, readLooseFiles, type LooseFile } from './loose-files'
 import { stepOf } from './model'
 import { NewHandbook } from './NewHandbook'
+import type { SpecsProblem } from '../specs-errors'
 import { RESTING_REFRESH_MS, WORKING_REFRESH_MS, type ProjectParams } from './useOldSystem'
 
 /** A comparison of the project in the list, beside the folders and sources with old documents. */
@@ -45,6 +47,8 @@ export function HandbookForm({ client, params, project, orgSlug, systemId, now, 
   const { orgId, projectId } = params
   const [there, setThere] = useState<OldSpecPlans | null>(null)
   const [loose, setLoose] = useState<LooseFile[]>([])
+  /** The files could not be read: the rest can still be chosen. */
+  const [looseProblem, setLooseProblem] = useState<SpecsProblem | null>(null)
   /** Those that were added here: they are in the list before it is read again. */
   const [added, setAdded] = useState<LooseFile[]>([])
   const [unread, setUnread] = useState<OldSpecsProblem | null>(null)
@@ -53,11 +57,13 @@ export function HandbookForm({ client, params, project, orgSlug, systemId, now, 
       Promise.all([
         client.call('specs.oldSpecs.list', { params: { orgId, projectId } }),
         // without them the folders and sources can still be chosen
-        readLooseFiles(client, { orgId, projectId }).catch(() => []),
+        readLooseFiles(client, { orgId, projectId }).then((files) => ({ files, problem: null }), (error: unknown) => ({ files: [], problem: notRead('files', error) })),
       ]).then(
-        ([plans, files]) => {
+        ([plans, { files, problem }]) => {
+          const isOffered = plans.enabled && plans.mayRun
           setThere(plans)
-          setLoose(plans.enabled && plans.mayRun ? files : [])
+          setLoose(isOffered ? files : [])
+          setLooseProblem(isOffered ? problem : null)
           setUnread(null)
         },
         (error: unknown) => setUnread(oldSpecsProblem(error)),
@@ -114,7 +120,8 @@ export function HandbookForm({ client, params, project, orgSlug, systemId, now, 
   )
   return (
     <div className="flex min-w-0 max-w-xl flex-col gap-4" data-old-handbook-none={isEmpty ? '' : undefined}>
-      {isEmpty ? (
+      <NotRead choices={{ problem: looseProblem, again: () => void read() }} />
+      {isEmpty ? looseProblem === null && (
         <p className="text-label-sm">{t(there.enabled ? 'specs.oldSystem.compare.none' : 'specs.oldSpecs.off')}</p>
       ) : (
         <form

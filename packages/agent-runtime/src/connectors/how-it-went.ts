@@ -5,6 +5,7 @@ import type { NotSorted, SearchAnswer } from '../search/index.ts'
 export const WHY_NO_MODEL: Record<NotSorted, string> = {
   no_model: 'no model is set up for that',
   away: 'the model that does it did not answer',
+  stopped: 'somebody has stopped the model that does it',
   late: 'the model that does it did not answer in time',
   kept: 'the rules of this area keep the question or the texts from the model that does it',
 }

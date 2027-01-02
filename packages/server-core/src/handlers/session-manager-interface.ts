@@ -32,9 +32,10 @@ import type {
 } from '@nexgile/shared/protocol'
 import type { ChatNow } from '../sessions/session-manager/all-work'
 import type { ChatReader } from '../sessions/session-manager/shared-chats'
+import type { MapQuestionsHost } from '../sessions/session-manager/map-questions'
 import type { SessionBundle, DispatchMode } from '@nexgile/shared/sessions'
 import type { OpenedFor, PersonGitHost, PullRequestName } from '@nexgile/shared/git/person-git'
-import type { CloudSignInHost } from '@nexgile/shared/sandbox'
+import type { CloudSignInHost, OwnSecretsHost } from '@nexgile/shared/sandbox'
 import type { OwnSignInsHost } from '@nexgile/shared/sources/own-sign-ins'
 import type { CoworkSpecsHost } from '@nexgile/shared/specs/cowork-specs'
 import type { EventSink } from '../transport'
@@ -187,6 +188,8 @@ export interface ISessionManager {
   // ---------------------------------------------------------------------------
 
   getSessions(workspaceId?: string): Session[]
+  /** CTL-14: what organisations let these workspaces use of plugins is another now, or the files of one arrived. */
+  pluginsChanged?(workspaceRoots?: readonly string[]): Promise<void>
   /** CLI-8: every chat of a workspace as the list of all work reads it, and a call whenever something of a chat may have changed. */
   chatsNow?(workspaceId: string): ChatNow[]
   onChatEvent?(listener: () => void): () => void
@@ -222,15 +225,25 @@ export interface ISessionManager {
   /** Where the access to Specs comes from, when there is one here (CWK-1). */
   readonly coworkSpecsHost?: CoworkSpecsHost | null
   setCoworkSpecsHost?(host: CoworkSpecsHost | null): void
+  /** The company map for the chats of this computer (USE-2) */
+  setMapQuestionsHost?(host: MapQuestionsHost | null): void
   /** Whose name stands on commits and pull requests, where an organisation chose it (PRQ-6). */
   readonly personGitHost?: PersonGitHost | null
   setPersonGitHost?(host: PersonGitHost | null): void
   /** Which cloud accounts of the organisation the commands are signed in to (MCH-13). */
   setCloudSignInHost?(host: CloudSignInHost | null): void
+  /** The own secrets of the person for whom the commands run, in a workspace that several people share (CTL-8). */
+  setOwnSecretsHost?(host: OwnSecretsHost | null): void
   /** The sources that each person signs in to with their own account, where an organisation has it (CTL-7). */
   setOwnSignInsHost?(host: OwnSignInsHost | null): void
-  /** Takes up the work of a chat that waited for a sign-in in place of the chat itself, as a project does for its threads; false: not one of theirs. */
-  onNotice?(taker: (workspaceId: string, sessionId: string, text: string, options: Pick<SendMessageOptions, 'hidden' | 'actsFor'>) => boolean): () => void
+  /**
+   * Takes up the work of a chat that waited for a sign-in in place of the chat itself, as a project does for its threads; false: not one of theirs. `places`: how
+   * many of them may work at once.
+   */
+  onNotice?(
+    taker: (workspaceId: string, sessionId: string, text: string, options: Pick<SendMessageOptions, 'hidden' | 'actsFor'>) => boolean,
+    places?: (workspaceId: string, sessionId: string) => { of: string; id: string; look(): (id: string) => boolean } | null,
+  ): () => void
   /** The card of a sign-in that is missing, by the person whom it is for. */
   answerSourceSignIn?(sessionId: string, messageId: string, answer: 'signed_in' | 'without', by: string | undefined): Promise<SourceSignInCard>
   /** Whether this chat may have the specs: MCP servers are on, and its project's tools do not leave them out. */
@@ -291,6 +304,9 @@ export interface ISessionManager {
   setSessionCostLimit(sessionId: string, usd: number | null): void
   /** CLI-1: the environment of the shell that the chat is used from, for its agent's commands. False when there is no such chat. */
   setSessionShellEnv(sessionId: string, env: Readonly<Record<string, string>>): boolean
+  /** CLI-3: the editor that the chat is used from, until the same one is taken away again. False when there is no such chat. */
+  setSessionEditor(sessionId: string, editor: import('../sessions/session-manager/editor').ChatEditor): boolean
+  takeSessionEditor(sessionId: string, editor: import('../sessions/session-manager/editor').ChatEditor): void
   /** CLI-1: how often the model may be asked in this chat from now on; null takes the limit away. */
   setStepLimit(sessionId: string, steps: number | null): boolean
   /** AUT-5: whether `usd` lets a chat that a task started cost more than now. */
@@ -430,6 +446,10 @@ export interface ISessionManager {
   tryOutScreen?(): TryOutScreen | undefined
   /** What a chat and all its sub-tasks have cost, in USD; undefined when nothing is known of the chat. */
   costWithSubtasks?(sessionId: string): number | undefined
+  /** WIS-6: a chat with its messages and what it cost, for its look back; null when there is no such chat. */
+  chatToLookAt?(sessionId: string): Promise<import('../sessions/session-manager/look-back').ChatToLookAt | null>
+  /** The chats of a workspace, the last one first. */
+  chatsOfWorkspace?(workspaceId: string): import('../sessions/session-manager/look-back').ChatInWorkspace[]
   /** Which model a chat and each of its sub-tasks work with, and what each has used until now. */
   modelsUsedBy?(sessionId: string): SessionModelUsed[]
   /** Whether the session waits for someone to answer a permission prompt. */
@@ -509,7 +529,7 @@ export interface ISessionManager {
   respondToCredential(sessionId: string, requestId: string, response: CredentialResponse): Promise<boolean>
   /** Answer an MCP server's request for input (MCP-07) */
   respondToMcpElicitation(sessionId: string, requestId: string, answer: McpElicitationAnswer): boolean
-  respondToUserQuestion(sessionId: string, requestId: string, answer: import('@nexgile/shared/protocol').UserQuestionAnswer): boolean
+  respondToUserQuestion(sessionId: string, requestId: string, answer: import('@nexgile/shared/protocol').UserQuestionAnswer, note?: string, by?: string): boolean
   getSessionPermissionModeState(sessionId: string): PermissionModeState | null
 
   // ---------------------------------------------------------------------------

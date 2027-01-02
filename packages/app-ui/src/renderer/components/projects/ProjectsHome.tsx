@@ -41,6 +41,8 @@ import { useProjectActions } from './ProjectActions'
 import { canDeleteProject, isProjectArchived, projectsForView, type ProjectListView } from './project-archive'
 import { useThreadsEnabled } from '@/hooks/useThreadsSettings'
 import { projectLineParts, type ProjectThreadsSummary } from '@nexgile/shared/threads/state'
+import { hostNow } from '@nexgile/ui/host-clock'
+import { useRoleAllows } from '@/host'
 
 /** Each project's thread counts while Threads is on, kept current from `threads:changed`. */
 function useProjectThreadSummaries(workspaceId: string | null | undefined, enabled: boolean, projectCount: number) {
@@ -109,7 +111,7 @@ export function ProjectsHome() {
     [i18n.resolvedLanguage],
   )
   const formatDate = (ts: number) =>
-    (new Date(ts).getFullYear() === new Date().getFullYear() ? dateFormat : yearDateFormat).format(ts)
+    (new Date(ts).getFullYear() === new Date(hostNow()).getFullYear() ? dateFormat : yearDateFormat).format(ts)
 
   const visible = React.useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -126,10 +128,11 @@ export function ProjectsHome() {
   const pinned = view === 'active' ? visible.filter(isProjectPinned) : []
   const others = view === 'active' ? visible.filter(p => !isProjectPinned(p)) : visible
 
+  const mayChange = useRoleAllows('projects:update')
   const setPinned = async (project: LoadedProject, pinnedNext: boolean) => {
     if (!activeWorkspaceId) return
     try {
-      await window.electronAPI.updateProject(activeWorkspaceId, project.config.slug, { pinnedAt: pinnedNext ? Date.now() : null })
+      await window.electronAPI.updateProject(activeWorkspaceId, project.config.slug, { pinnedAt: pinnedNext ? hostNow() : null })
     } catch (err) {
       console.error('[ProjectsHome] Failed to update project pin:', err)
       toast.error(t('toast.failedToUpdateProject'), { description: err instanceof Error ? err.message : undefined })
@@ -154,10 +157,10 @@ export function ProjectsHome() {
           pinned={isProjectPinned(project)}
           threadsLine={threadsLine(project)}
           onOpen={() => openProject(project)}
-          onSetPinned={(next) => { void setPinned(project, next) }}
-          onArchive={() => { void projectActions.archive(project) }}
-          onUnarchive={() => { void projectActions.unarchive(project) }}
-          onDelete={() => projectActions.requestDelete(project)}
+          onSetPinned={mayChange ? (next) => { void setPinned(project, next) } : undefined}
+          onArchive={projectActions.mayArchive ? () => { void projectActions.archive(project) } : undefined}
+          onUnarchive={projectActions.mayArchive ? () => { void projectActions.unarchive(project) } : undefined}
+          onDelete={projectActions.mayDelete ? () => projectActions.requestDelete(project) : undefined}
         />
       ))}
     </div>
@@ -190,7 +193,7 @@ export function ProjectsHome() {
               ))}
             </div>
             {searchOpen && (
-              <div className="flex h-8 w-56 items-center gap-1.5 rounded-lg border border-border bg-background px-2">
+              <div className="flex h-8 w-56 items-center gap-1.5 rounded-lg border border-[color:var(--border-control)] bg-background px-2 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:-outline-offset-1 has-[input:focus-visible]:outline-focus">
                 <Search className="size-3.5 shrink-0 text-tertiary" aria-hidden="true" />
                 <input
                   autoFocus
@@ -231,24 +234,24 @@ export function ProjectsHome() {
                 ))}
               </StyledDropdownMenuContent>
             </DropdownMenu>
-            <button
+            {onAddProject && <button
               type="button"
-              onClick={() => onAddProject?.()}
-              disabled={!activeWorkspaceId || !onAddProject}
+              onClick={onAddProject}
+              disabled={!activeWorkspaceId}
               className="h-8 shrink-0 rounded-lg bg-foreground px-3 text-[0.875rem] font-medium text-background transition-opacity hover:opacity-90 disabled:opacity-50"
             >
               {t('projectsPage.newProject')}
-            </button>
+            </button>}
           </div>
 
           <div className={cn("flex flex-col gap-8", visible.length === 0 ? "flex-1" : "mt-10")}>
-            {draft && !query.trim() && view === 'active' && (
+            {draft && onAddProject && !query.trim() && view === 'active' && (
               <section className={visible.length === 0 ? "mt-10" : undefined}>
                 <h2 className="mb-3 text-[0.9375rem] text-secondary">{t('newProject.drafts')}</h2>
                 <div className="grid grid-cols-1 gap-3 @min-[40rem]/panel:grid-cols-2">
                   <DraftCard
                     name={draft.name.trim() || t('newProject.untitled')}
-                    date={formatDate(draft.savedAt || Date.now())}
+                    date={formatDate(draft.savedAt || hostNow())}
                     onResume={() => requestNewProject({ resume: true, nonce: Date.now() })}
                     onDelete={deleteDraft}
                   />
@@ -257,7 +260,7 @@ export function ProjectsHome() {
             )}
             {visible.length === 0 ? (
               <p className="pane-empty py-4 text-copy text-tertiary">
-                {query.trim() ? t('projectsPage.noMatches') : view === 'archived' ? t('projectsPage.emptyArchived') : t('projectsPage.empty')}
+                {query.trim() ? t('projectsPage.noMatches') : view === 'archived' ? t('projectsPage.emptyArchived') : onAddProject ? t('projectsPage.empty') : t('projectsPage.emptyViewer')}
               </p>
             ) : (
               <>
@@ -319,24 +322,25 @@ function ProjectCard({
   /** What its threads do (THR-02), while Threads is on. */
   threadsLine?: string
   onOpen: () => void
-  onSetPinned: (pinned: boolean) => void
-  onArchive: () => void
-  onUnarchive: () => void
-  onDelete: () => void
+  /** Each is absent where the person's role does not allow it. */
+  onSetPinned?: (pinned: boolean) => void
+  onArchive?: () => void
+  onUnarchive?: () => void
+  onDelete?: () => void
 }) {
   const { t } = useTranslation()
   const pinLabel = pinned ? t('historyMenu.unpin') : t('historyMenu.pin')
   const archived = isProjectArchived(project)
   const items: { key: string; label: string; onSelect: () => void; destructive?: boolean }[] = [
-    ...(archived ? [] : [{ key: 'pin', label: pinLabel, onSelect: () => onSetPinned(!pinned) }]),
-    archived
-      ? { key: 'unarchive', label: t('projectArchive.unarchive'), onSelect: onUnarchive }
-      : { key: 'archive', label: t('projectArchive.archive'), onSelect: onArchive },
-    ...(canDeleteProject(project) ? [{ key: 'delete', label: t('projectsList.delete'), onSelect: onDelete, destructive: true }] : []),
+    ...(!archived && onSetPinned ? [{ key: 'pin', label: pinLabel, onSelect: () => onSetPinned(!pinned) }] : []),
+    ...(archived && onUnarchive ? [{ key: 'unarchive', label: t('projectArchive.unarchive'), onSelect: onUnarchive }] : []),
+    ...(!archived && onArchive ? [{ key: 'archive', label: t('projectArchive.archive'), onSelect: onArchive }] : []),
+    ...(onDelete && canDeleteProject(project) ? [{ key: 'delete', label: t('projectsList.delete'), onSelect: onDelete, destructive: true }] : []),
   ]
+  const hasActions = items.length > 0
   return (
     <ContextMenu modal={true}>
-      <ContextMenuTrigger asChild>
+      <ContextMenuTrigger asChild disabled={!hasActions}>
         <div className="group relative">
           <button
             type="button"
@@ -355,26 +359,28 @@ function ProjectCard({
               </span>
             </span>
           </button>
-          <div className="absolute inset-y-0 right-3 flex items-center opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 has-[[data-state=open]]:opacity-100">
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button
-                  type="button"
-                  aria-label={t('projectsPage.projectActions', { name: project.config.name })}
-                  className="flex size-7 items-center justify-center rounded-md text-secondary hover:bg-fill-pressed hover:text-foreground data-[state=open]:bg-fill-pressed"
-                >
-                  <MoreHorizontal className="size-4" />
-                </button>
-              </DropdownMenuTrigger>
-              <StyledDropdownMenuContent align="end" minWidth="min-w-40">
-                {items.map(item => (
-                  <StyledDropdownMenuItem key={item.key} onClick={item.onSelect} variant={item.destructive ? 'destructive' : undefined}>
-                    <span className="flex-1">{item.label}</span>
-                  </StyledDropdownMenuItem>
-                ))}
-              </StyledDropdownMenuContent>
-            </DropdownMenu>
-          </div>
+          {hasActions && (
+            <div className="absolute inset-y-0 right-3 flex items-center opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 has-[[data-state=open]]:opacity-100">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label={t('projectsPage.projectActions', { name: project.config.name })}
+                    className="flex size-7 items-center justify-center rounded-md text-secondary hover:bg-fill-pressed hover:text-foreground data-[state=open]:bg-fill-pressed"
+                  >
+                    <MoreHorizontal className="size-4" />
+                  </button>
+                </DropdownMenuTrigger>
+                <StyledDropdownMenuContent align="end" minWidth="min-w-40">
+                  {items.map(item => (
+                    <StyledDropdownMenuItem key={item.key} onClick={item.onSelect} variant={item.destructive ? 'destructive' : undefined}>
+                      <span className="flex-1">{item.label}</span>
+                    </StyledDropdownMenuItem>
+                  ))}
+                </StyledDropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          )}
         </div>
       </ContextMenuTrigger>
       <StyledContextMenuContent>

@@ -26,18 +26,28 @@ export interface RepositoryEvent {
   fields: EventFields
   /** Whose right to write counts. */
   by: NewsPerson | null
-  /** Only who may write to the repository can do it: nobody has to be asked. */
-  isByWriter: boolean
+  /**
+   * Only who may write to the repository can do it: nobody has to be asked. `unless_told`: it is about a branch of the repository itself, which somebody made
+   * who may write; but at some hosts whoever may only read can ask for two branches to be merged, with words of their own. What the host says of them counts.
+   */
+  isByWriter: boolean | 'unless_told'
   /** The same one again and again within an hour is a loop; null where each is another thing. */
   subject: string | null
 }
 
-/** Each open pull request at the last look: its commit, whether it was a draft, and what each reviewer said, where that is known. */
-export type PullsSeen = Record<string, { s: string | null; d: boolean; r?: Record<string, string> }>
+/**
+ * Each open pull request at the last look: its commit, whether it was a draft, and what each reviewer said, where that is known. `f`: a look that started
+ * tasks was killed before it could keep what it saw, and this is the commit of which it told that it became a draft, and that somebody said something:
+ * the next look gives these events the same key, also when there are new commits since.
+ */
+export type PullsSeen = Record<string, { s: string | null; d: boolean; r?: Record<string, string>; f?: { d?: string; r?: Record<string, string> } }>
 /** Open pull requests whose state is kept; a repository with more hears of the newest. */
 export const PULLS_SEEN_MAX = 500
 
 const OUR_MARK = /(?:<!--|\[\/\/\]: # \()\s*nexgile-/
+/** Whether it counts as the work of somebody who may write; `told`: what the host says of whoever did it, null when it says nothing. */
+export const isOfWriter = ({ isByWriter }: Pick<RepositoryEvent, 'isByWriter'>, told: boolean | null): boolean => told ?? isByWriter === 'unless_told'
+
 const isOurBranch = (branch: string | null | undefined): boolean => !!branch?.startsWith(THREAD_BRANCH_PREFIX)
 const who = (p: NewsPerson): string => p.id ?? p.login ?? p.name ?? ''
 const yesNo = (is: boolean): string => (is ? 'yes' : 'no')
@@ -55,7 +65,8 @@ function pulled(pull: PullNow): Pulled {
 }
 
 /** The key of what a reviewer says, for a host that keeps no id of it: the same word about the same commit is the same review. */
-const reviewKey = (pull: PullNow, r: ReviewNow): string => (r.id ? `review:${r.id}` : `review:${pull.number}:${who(r.by)}:${r.said}:${pull.sha ?? ''}`)
+const reviewKey = (pull: PullNow, r: ReviewNow, commit: string): string => (r.id ? `review:${r.id}` : `review:${pull.number}:${wordOf(r)}:${commit}`)
+const wordOf = (r: ReviewNow): string => `${who(r.by)}:${r.said}`
 
 export interface PullsRead {
   pulls: readonly PullNow[]
@@ -63,10 +74,15 @@ export interface PullsRead {
   before: { at: Date; seen: PullsSeen } | null
 }
 
-/** What is new of the pull requests, and what the next look compares with. */
-export function newsOfPulls({ pulls, before }: PullsRead): { events: RepositoryEvent[]; seen: PullsSeen } {
+/**
+ * What is new of the pull requests, and what the next look compares with. `first` is that for a look which starts tasks and is killed then: what is new is
+ * new once more, and a pull request that is there for the first time is known with its commit, so that the next one is not taken for a part of its
+ * opening. Null: nothing has to be kept for that.
+ */
+export function newsOfPulls({ pulls, before }: PullsRead): { events: RepositoryEvent[]; seen: PullsSeen; first: PullsSeen | null } {
   const events: RepositoryEvent[] = []
   const seen: PullsSeen = {}
+  const first: PullsSeen = {}
   const listed = new Set(pulls.map((p) => String(p.number)))
   for (const pull of pulls) {
     const last = before?.seen[String(pull.number)]
@@ -76,17 +92,21 @@ export function newsOfPulls({ pulls, before }: PullsRead): { events: RepositoryE
     if (pull.state === 'open' && Object.keys(seen).length < PULLS_SEEN_MAX) {
       seen[String(pull.number)] = { s: pull.sha ?? last?.s ?? null, d: pull.isDraft, ...(marks ? { r: marks } : {}) }
     }
+    const told: NonNullable<PullsSeen[string]['f']> = {}
     const common = { ...pulled(pull), by: pull.author }
     const isOurs = isOurBranch(pull.head) && !pull.isFromFork
-    const isByWriter = !pull.isFromFork
+    const isByWriter: RepositoryEvent['isByWriter'] = !pull.isFromFork && (pull.author?.isProgram || 'unless_told')
     if (!isOurs) {
       if (pull.openedAt) events.push({ ...common, type: 'pr_opened', key: `pr_opened:${pull.number}`, at: pull.openedAt, isByWriter, subject: byAuthor('pr_opened', pull.author) })
       // whoever merged it may write, whoever opened it
       if (pull.state === 'merged' && pull.mergedAt) events.push({ ...common, type: 'pr_merged', key: `pr_merged:${pull.number}`, at: pull.mergedAt, isByWriter: true, subject: null })
       if (before && last && pull.state === 'open') {
-        const changed = { ...common, at: before.at, isByWriter, subject: `pr:${pull.number}` }
+        const changed = { ...common, at: new Date(Math.max(before.at.getTime(), (pull.openedAt?.getTime() ?? 0) + 1)), isByWriter, subject: `pr:${pull.number}` }
         if (pull.sha && last.s && !isSameCommit(pull.sha, last.s)) events.push({ ...changed, type: 'pr_updated', key: `pr_updated:${pull.number}:${pull.sha}` })
-        if (pull.isDraft && !last.d) events.push({ ...changed, type: 'pr_draft', key: `pr_draft:${pull.number}:${pull.sha ?? ''}` })
+        if (pull.isDraft && !last.d) {
+          told.d = last.f?.d ?? pull.sha ?? ''
+          events.push({ ...changed, type: 'pr_draft', key: `pr_draft:${pull.number}:${told.d}` })
+        }
       }
     }
     for (const review of said ?? []) {
@@ -95,17 +115,23 @@ export function newsOfPulls({ pulls, before }: PullsRead): { events: RepositoryE
       const isNew = review.id !== null || (before !== null && (last?.r ? last.r[who(review.by)] !== review.said : !last && (pull.openedAt?.getTime() ?? 0) >= before.at.getTime()))
       const at = review.at ?? before?.at ?? null
       if (!isNew || !at || OUR_MARK.test(review.text)) continue
+      const commit = last?.f?.r?.[wordOf(review)] ?? pull.sha ?? ''
+      if (review.id === null) (told.r ??= {})[wordOf(review)] = commit
       events.push({
-        type: 'review_given', key: reviewKey(pull, review), at, title: pull.title, by: review.by, isByWriter: false, subject: `pr:${pull.number}`,
+        type: 'review_given', key: reviewKey(pull, review, commit), at, title: pull.title, by: review.by, isByWriter: false, subject: `pr:${pull.number}`,
         values: { ...common.values, author: calledAt(review.by) ?? '', text: review.text, result: review.said },
         fields: { ...common.fields, author: calledAt(review.by), text: review.text || null, result: review.said },
       })
     }
+    const now = seen[String(pull.number)]
+    // what somebody said of one that is new is new as well
+    const then = last ?? (now && before ? { ...now, ...(now.r ? { r: {} } : {}) } : now)
+    if (then && (!last || told.d !== undefined || told.r)) first[String(pull.number)] = { s: then.s, d: then.d, ...(then.r ? { r: then.r } : {}), ...(told.d !== undefined || told.r ? { f: told } : {}) }
   }
   // a list holds only the newest: one that it leaves out did not change, and stays as it was known
   const left = Object.keys(before?.seen ?? {}).filter((number) => !listed.has(number)).sort((a, b) => Number(b) - Number(a))
   for (const number of left.slice(0, PULLS_SEEN_MAX - Object.keys(seen).length)) seen[number] = before!.seen[number]!
-  return { events, seen }
+  return { events, seen, first: Object.keys(first).length === 0 ? null : { ...before?.seen, ...first } }
 }
 /** Bitbucket Cloud names a commit by its beginning, and sometimes whole. */
 const isSameCommit = (a: string, b: string): boolean => a.startsWith(b) || b.startsWith(a)
@@ -131,7 +157,7 @@ export function newsOfChecks(checks: readonly CheckNow[], mainBranch: string | n
     const where = c.branch ?? c.sha?.slice(0, 12) ?? null
     const title = `${c.name}: ${ENDED[c.result]}${where ? ` (${where})` : ''}`
     return [{
-      type: 'ci_finished', key: `ci:${c.id}`, at: c.at, title, by: c.by, isByWriter: !c.isOfFork, subject: c.branch === mainBranch && !c.by?.isProgram ? null : `ci:${where ?? c.id}`.slice(0, 200),
+      type: 'ci_finished', key: `ci:${c.id}`, at: c.at, title, by: c.by, isByWriter: !c.isOfFork && (c.isOfAnybody !== true || c.by?.isProgram === true), subject: c.branch === mainBranch && !c.by?.isProgram ? null : `ci:${where ?? c.id}`.slice(0, 200),
       values: { result: c.result, name: c.name, author: author ?? '', ...(c.branch ? { branch: c.branch } : {}) },
       fields: { title, name: c.name, result: c.result, branch: c.branch, commit: c.sha, author, number: c.number, link: c.link },
     }]

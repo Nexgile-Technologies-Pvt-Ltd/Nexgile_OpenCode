@@ -96,13 +96,13 @@ export function Change(props: ChangeProps) {
   const title = (
     <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
       <span aria-hidden="true" className={ICON_TILE}><Sparkles className="size-5" /></span>
-      <h3 id="proposed-change" ref={heading} tabIndex={heading && -1} className={`${SECTION_TITLE} me-auto`}>{t(way?.missing ? 'studio.improve.missing.title' : 'studio.improve.change.title')}</h3>
+      <h2 id="proposed-change" ref={heading} tabIndex={heading && -1} className={`${SECTION_TITLE} me-auto`}>{t(way?.missing ? 'studio.improve.missing.title' : 'studio.improve.change.title')}</h2>
       {size}
     </div>
   )
   return (
     <>
-      <section aria-labelledby="proposed-change" className={box} data-improve-part="change" data-change-state={change?.state ?? 'none'} data-verdict={change?.verdict ?? undefined}>
+      <section aria-labelledby={isInCard ? undefined : 'proposed-change'} className={box} data-improve-part="change" data-change-state={change?.state ?? 'none'} data-verdict={change?.verdict ?? undefined}>
         {!isInCard && title}
         {!isInCard && <p dir="auto" className="font-medium wrap-anywhere lg:sr-only" data-of-group="">{written(group.name)} <span className="block text-label-sm font-normal text-secondary">{groupWords(t, group, group.now)}</span></p>}
         {numbers && <Fell {...where} numbers={numbers} />}

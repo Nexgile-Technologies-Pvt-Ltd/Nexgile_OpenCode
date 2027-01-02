@@ -271,7 +271,10 @@ describe('a deletion', () => {
     expect(answers.map(({ status }) => status)).toEqual([200, 200, 200, 200])
     expect(answers.flatMap(({ body }) => body.deleted).sort()).toEqual([...files].sort())
     expect(answers.flatMap(({ body }) => body.left)).toHaveLength(6)
-    expect((await shop.objects()).filter((key) => files.some((file) => key.includes(file)))).toEqual([])
+    // an answer waits a moment until their bytes have gone, and on a busy machine they go a little later
+    const there = async (): Promise<string[]> => (await shop.objects()).filter((key) => files.some((file) => key.includes(file)))
+    for (const until = Date.now() + 15_000; (await there()).length > 0 && Date.now() < until; ) await Bun.sleep(50)
+    expect(await there()).toEqual([])
     await other.stop()
   })
 

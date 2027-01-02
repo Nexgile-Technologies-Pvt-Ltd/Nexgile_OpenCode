@@ -3732,6 +3732,7 @@ starts:
         owner: { type: string, title: "Only with this: Number of the person or queue that has it", maxLength: 18 }
     output: { type: object, properties: *case_fields, required: *case_there }
     fields: *from_case
+    circle: { of: [{ case: case }] }
     ask: { every: 5m, prepare: case-made, open_end: true, id: "{case}", time: madeAt, request: *ask, answer: { list: records, next: { link: nextRecordsUrl } } }
 
   case-changed:
@@ -3754,6 +3755,7 @@ starts:
         owner: { type: string, title: "Only with this: Number of the person or queue that has it", maxLength: 18 }
     output: { type: object, properties: *case_fields, required: *case_there }
     fields: *from_case
+    circle: { of: [{ case: case }] }
     ask: { every: 5m, prepare: case-changed, open_end: true, id: "{case}/{changedAt}", time: changedAt, request: *ask, answer: { list: records, next: { link: nextRecordsUrl } } }
 
   mail-came:
@@ -3783,6 +3785,7 @@ starts:
         at: { type: string, title: Came at, format: date-time }
       required: [message, case, hasFiles, at]
     fields: { message: Id, case: ParentId, number: { linked: Parent.CaseNumber }, caseSubject: { linked: Parent.Subject }, customer: { linked: Parent.ContactId }, owner: { linked: Parent.OwnerId }, subject: Subject, text: TextBody, mail: FromAddress, from: FromName, hasFiles: HasAttachment, at: { time: CreatedDate } }
+    circle: { of: [{ case: case }], by: [answer-case] }
     ask: { every: 5m, prepare: mail-came, open_end: true, id: "{message}", time: at, request: *ask, answer: { list: records, next: { link: nextRecordsUrl } } }
 
   contact-made:
@@ -3801,6 +3804,7 @@ starts:
         owner: { type: string, title: "Only with this: Number of the person or queue that has it", maxLength: 18 }
     output: { type: object, properties: *contact_fields, required: *contact_there }
     fields: *from_contact
+    circle: { of: [{ contact: contact }] }
     ask: { every: 5m, prepare: contact-made, open_end: true, id: "{contact}", time: madeAt, request: *ask, answer: { list: records, next: { link: nextRecordsUrl } } }
 
   lead-made:
@@ -3819,6 +3823,7 @@ starts:
         owner: { type: string, title: "Only with this: Number of the person or queue that has it", maxLength: 18 }
     output: { type: object, properties: *lead_fields, required: *lead_there }
     fields: *from_lead
+    circle: { of: [{ lead: lead }] }
     ask: { every: 5m, prepare: lead-made, open_end: true, id: "{lead}", time: madeAt, request: *ask, answer: { list: records, next: { link: nextRecordsUrl } } }
 
   lead-became-customer:
@@ -3872,6 +3877,7 @@ starts:
       ownerName: { linked: Owner.Name }
       link: { text: "https://${settings.site}.lightning.force.com/lightning/r/Contact/{ConvertedContactId}/view" }
       changedAt: { time: LastModifiedDate }
+    circle: { of: [{ lead: lead }] }
     ask: { every: 5m, prepare: lead-became-customer, open_end: true, id: "{lead}", time: changedAt, request: *ask, answer: { list: records, next: { link: nextRecordsUrl } } }
 
   opportunity-made:
@@ -3889,6 +3895,7 @@ starts:
         owner: { type: string, title: "Only with this: Number of the person or queue that has it", maxLength: 18 }
     output: { type: object, properties: *opportunity_fields, required: *opportunity_there }
     fields: *from_opportunity
+    circle: { of: [{ opportunity: opportunity }] }
     ask: { every: 5m, prepare: opportunity-made, open_end: true, id: "{opportunity}", time: madeAt, request: *ask, answer: { list: records, next: { link: nextRecordsUrl } } }
 
   opportunity-changed:
@@ -3907,6 +3914,7 @@ starts:
         owner: { type: string, title: "Only with this: Number of the person or queue that has it", maxLength: 18 }
     output: { type: object, properties: *opportunity_fields, required: *opportunity_there }
     fields: *from_opportunity
+    circle: { of: [{ opportunity: opportunity }] }
     ask: { every: 5m, prepare: opportunity-changed, open_end: true, id: "{opportunity}/{changedAt}", time: changedAt, request: *ask, answer: { list: records, next: { link: nextRecordsUrl } } }
 
   record-made:
@@ -3921,6 +3929,7 @@ starts:
     input: { type: object, properties: { object: { type: string, title: "Kind of record as Salesforce calls it, such as Contract or Machine__c", maxLength: 80 } }, required: [object] }
     output: { type: object, properties: *record_fields, required: [record, madeAt] }
     fields: *from_record
+    circle: { of: [{ record: record }] }
     ask: { every: 5m, prepare: record-made, open_end: true, id: "{record}", time: madeAt, request: *ask, answer: { list: records, next: { link: nextRecordsUrl } } }
 
   record-changed:
@@ -3935,4 +3944,5 @@ starts:
     input: { type: object, properties: { object: { type: string, title: "Kind of record as Salesforce calls it, such as Contract or Machine__c", maxLength: 80 } }, required: [object] }
     output: { type: object, properties: *record_fields, required: [record, changedAt] }
     fields: *from_record
+    circle: { of: [{ record: record }] }
     ask: { every: 5m, prepare: record-changed, open_end: true, id: "{record}/{changedAt}", time: changedAt, request: *ask, answer: { list: records, next: { link: nextRecordsUrl } } }

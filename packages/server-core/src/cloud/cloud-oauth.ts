@@ -12,7 +12,7 @@
  * its OAuth `error` code and HTTP status) or what `fetch` threw (the server could not be reached).
  */
 import { timingSafeEqual } from 'node:crypto'
-import { NEXGILE_CLOUD_SCOPES, NEXGILE_DESKTOP_CLOUD_CLIENT_ID, cloudApiResource, cloudGatewayResource, cloudMcpResource } from '@nexgile/shared/cloud/config'
+import { NEXGILE_CLOUD_MAP_SCOPES, NEXGILE_CLOUD_SCOPES, NEXGILE_CLOUD_THREAD_SCOPES, NEXGILE_DESKTOP_CLOUD_CLIENT_ID, cloudApiResource, cloudGatewayResource, cloudMcpResource } from '@nexgile/shared/cloud/config'
 
 export interface CloudAuthorizationServer {
   issuer: string
@@ -97,6 +97,28 @@ export async function discoverCloud(address: string, fetchFn: FetchFn = fetch): 
   }
 }
 
+/** What one cloud has for our programs and another one not: threads (CLI-2), and questions to the company map (USE-2). */
+const PART_SCOPES = { threads: NEXGILE_CLOUD_THREAD_SCOPES, map: NEXGILE_CLOUD_MAP_SCOPES } as const
+export type CloudPart = keyof typeof PART_SCOPES
+const PARTS = Object.keys(PART_SCOPES) as CloudPart[]
+
+/** Which parts a list of scopes covers whole. */
+export const cloudPartsIn = (scopes: readonly unknown[]): CloudPart[] => PARTS.filter((part) => PART_SCOPES[part].every((scope) => scopes.includes(scope)))
+
+/**
+ * Which parts the cloud lets our programs work with: its document of `<address>/api` (RFC 9728) names all scopes of each. One that has no such document
+ * has none.
+ */
+export async function discoverCloudParts(address: string, fetchFn: FetchFn = fetch): Promise<CloudPart[]> {
+  const res = await request(fetchFn, `${trimSlash(address)}/.well-known/oauth-protected-resource/api`, { headers: { accept: 'application/json' } })
+  if (res.status >= 500) throw new Error(`HTTP ${res.status}`)
+  const { scopes_supported: scopes } = await readJson(res, 'Nexgile Cloud discovery').catch((): Record<string, unknown> => ({}))
+  return Array.isArray(scopes) ? cloudPartsIn(scopes) : []
+}
+
+/** What a sign-in asks for. */
+const scopesOf = (parts: readonly CloudPart[] = []): string => [...NEXGILE_CLOUD_SCOPES, ...parts.flatMap((part): readonly string[] => PART_SCOPES[part])].join(' ')
+
 /**
  * The authorize address: code flow with PKCE S256, the first-party client, both scopes, and the two resources
  * `<address>/api` and `<address>/mcp` (HND-06 step 6 lets a first-party client name several).
@@ -108,12 +130,14 @@ export function buildCloudAuthorizationUrl(input: {
   state: string
   codeChallenge: string
   clientId?: string
+  /** Also the scopes of these (`discoverCloudParts`). */
+  parts?: readonly CloudPart[]
 }): string {
   const url = new URL(input.metadata.authorization_endpoint)
   url.searchParams.set('response_type', 'code')
   url.searchParams.set('client_id', input.clientId ?? NEXGILE_DESKTOP_CLOUD_CLIENT_ID)
   url.searchParams.set('redirect_uri', input.redirectUri)
-  url.searchParams.set('scope', NEXGILE_CLOUD_SCOPES.join(' '))
+  url.searchParams.set('scope', scopesOf(input.parts))
   url.searchParams.set('state', input.state)
   url.searchParams.set('code_challenge', input.codeChallenge)
   url.searchParams.set('code_challenge_method', 'S256')
@@ -204,13 +228,13 @@ export interface CloudDeviceCode {
 }
 
 /** Asks for the codes, for the same scopes and resources as a sign-in in the browser. */
-export async function requestCloudDeviceCode(input: { metadata: CloudAuthorizationServer; address: string }, fetchFn: FetchFn = fetch): Promise<CloudDeviceCode> {
+export async function requestCloudDeviceCode(input: { metadata: CloudAuthorizationServer; address: string; parts?: readonly CloudPart[] }, fetchFn: FetchFn = fetch): Promise<CloudDeviceCode> {
   const { metadata, address } = input
   if (!metadata.device_authorization_endpoint) throw new CloudOAuthError('Nexgile Cloud offers no sign-in with a code here.', 'unauthorized_client')
   const what = 'Signing in with a code'
   const res = await postForm(fetchFn, metadata.device_authorization_endpoint, [
     ['client_id', NEXGILE_DESKTOP_CLOUD_CLIENT_ID],
-    ['scope', NEXGILE_CLOUD_SCOPES.join(' ')],
+    ['scope', scopesOf(input.parts)],
     ...[cloudApiResource(address), cloudMcpResource(address), cloudGatewayResource(address)].map((resource): [string, string] => ['resource', resource]),
   ])
   const body = await readJson(res, what)

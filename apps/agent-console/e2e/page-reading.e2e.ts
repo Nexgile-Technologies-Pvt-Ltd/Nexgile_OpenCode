@@ -2,7 +2,7 @@
 import type { Browser, BrowserContext, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
-import { fits } from './support/fits.ts'
+import { fits, THUMB } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
 import { settled } from './support/settled.ts'
 import { signInEnds } from './support/sign-in-ends.ts'
@@ -257,7 +257,7 @@ test('on a phone in German, in the dark and at twice the size: nothing moves sid
     await expect(main(page).getByRole('region', { name: 'Wer sie lesen könnte' })).toContainText('Eine Seite kostet höchstens')
     await fits(page)
     await expectAccessible(page)
-    for (const button of await main(page).getByRole('button').all()) expect((await button.boundingBox())!.height, await button.innerText()).toBeGreaterThanOrEqual(44)
+    for (const button of await main(page).getByRole('button').all()) expect((await button.boundingBox())!.height, await button.innerText()).toBeGreaterThan(THUMB)
     for (const name of [/^Ändern$/, /^Verbindung ändern/, /^Messen/]) {
       await main(page).getByRole('button', { name }).first().tap()
       await expect(dialog(page)).toBeVisible()

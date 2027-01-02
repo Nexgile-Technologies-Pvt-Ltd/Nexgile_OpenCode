@@ -18,8 +18,11 @@ import { relativeTime } from '../../cloud/agents/relative-time'
 import { formatNumber } from '../../format'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
+import { useKeptLength } from '../../shell/kept-place'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_AREA, SPECS_LINK, SPECS_LINK_ACTION, SPECS_SECTION, SPECS_SELECT } from '../components/specs-styles'
+import { useOwnRoleChange } from '../design-docs/links-store'
+import { useHeldRights } from '../hooks/use-own-rights'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useUnsaved } from '../hooks/useUnsaved'
 import { readAgain } from '../knowledge/model'
@@ -31,6 +34,7 @@ import { charsAfter, NOTE_PART_KEYS, noteDraftChange, noteLine, notesProblem, VE
 export interface AutomationNotesPanelProps {
   orgId: string
   orgSlug: string
+  projectId: string
   projectKey: string
   automationId: string
   client: SpecsClient
@@ -59,7 +63,7 @@ export function AutomationNotesPanel(p: AutomationNotesPanelProps) {
   const [versions, setVersions] = useState<Versions | null>(null)
   /** Read again after a change as many as are shown: a run that writes a note does not take a reader back to the first page. */
   const versionsShown = useRef(0)
-  versionsShown.current = versions?.items.length ?? 0
+  versionsShown.current = useKeptLength('note-versions', versions && versions.items.length)
   const latest = useRef(0)
   const { client, orgId, automationId } = p
 
@@ -99,6 +103,8 @@ export function AutomationNotesPanel(p: AutomationNotesPanelProps) {
   usePeriodicRefresh(() => {
     if (!busyRef.current) void read()
   }, AUTOMATIONS_REFRESH_MS)
+  // the notes say what the reader may do with them
+  useOwnRoleChange(orgId, p.projectId, () => void read())
 
   const version = loaded.status === 'ready' ? loaded.page.version : 0
   const showsVersions = versions !== null
@@ -213,12 +219,12 @@ export function AutomationNotesView(p: AutomationNotesViewProps) {
     if (p.done) doneRef.current?.focus()
   }, [p.done])
 
-  if (p.loaded.status === 'ready' && !p.loaded.page.isRead && p.loaded.page.version === 0) return null
   const page = p.loaded.status === 'ready' ? p.loaded.page : null
+  const canChange = useHeldRights(page?.canManage === true)
+  if (page && !page.isRead && page.version === 0) return null
   const n = (value: number) => formatNumber(value, { locale })
   const max = AUTOMATION_LIMITS.notesChars
   const total = page ? charsAfter(page, p.draft) : 0
-  const canChange = page?.canManage === true
 
   return (
     <section aria-labelledby={`${id}-title`} className={SPECS_SECTION} data-automation-notes={page ? (page.keeps ? 'on' : 'off') : ''}>
@@ -314,9 +320,9 @@ export function AutomationNotesView(p: AutomationNotesViewProps) {
                 disabled={p.busy}
                 onClick={() => p.onKeeps(!page.keeps)}
                 data-automation-notes-switch=""
-                className={`relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60 ${page.keeps ? 'border-[color:var(--border-control)] bg-foreground/10' : 'border-accent-solid bg-accent-solid'}`}
+                className={`relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60 ${page.keeps ? 'border-[color:var(--border-control)]' : 'border-accent-solid bg-accent-solid'}`}
               >
-                <span aria-hidden="true" className={`inline-block size-3.5 rounded-full bg-background shadow transition-transform ${page.keeps ? 'translate-x-0.5' : 'translate-x-4'}`} />
+                <span aria-hidden="true" className={`inline-block size-3.5 rounded-full shadow transition-transform ${page.keeps ? 'translate-x-0.5 bg-[color:var(--border-control)]' : 'translate-x-4 bg-background'}`} />
               </button>
               <span className="flex min-w-0 flex-col text-label-sm">
                 <span id={`${id}-off`} className="font-medium">{t('specs.automations.notes.off')}</span>

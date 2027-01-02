@@ -184,9 +184,15 @@ describe('limits', () => {
       select gen_random_uuid(), ${world.A}, ${chatId}, 'person', 'x', now() - interval '1 day' from generate_series(1, ${L.messages - 3})`
     expect(code(await world.call(editor, 'POST', id, `/chats/${chatId}/messages`, { text: 'One more' }))).toEqual([409, 'chat_full'])
     await world.w.t.admin`
-      insert into studio_chats (id, org_id, project_id, user_id, title) select gen_random_uuid(), ${world.A}, ${id}, ${editor.userId}, 'Old' from generate_series(1, ${L.chats - 1})`
-    const refused = await start(editor, id)
-    expect([refused.body.error.code, refused.body.error.details.limit]).toEqual(['limit_reached', 'studio_chats'])
+      insert into studio_chats (id, org_id, project_id, user_id, title) select gen_random_uuid(), ${world.A}, ${id}, ${editor.userId}, 'Old' from generate_series(1, ${L.chats - 2})`
+    // one place is left, and three windows begin a chat in it at once
+    const answers = await Promise.all([1, 2, 3].map(() => start(editor, id)))
+    expect(answers.map(({ status }) => status < 300).sort()).toEqual([false, false, true])
+    for (const refused of answers.filter(({ status }) => status >= 300)) {
+      expect([...code(refused), refused.body.error.details]).toEqual([422, 'limit_reached', { limit: 'studio_chats', max: L.chats }])
+      expect(refused.body.error.message).toContain(String(L.chats))
+    }
+    await assistantTurnsIdle()
   })
 
   test('time and cost of one answer', async () => {
@@ -261,7 +267,9 @@ describe('what is not there', () => {
     expect(job.runAt.getTime() - world.w.clock.now).toBeGreaterThan(world.cfg.chatWorkflowTimeoutMs)
     const registry = new JobRegistry()
     registerStudioAssistantJobs(registry, 180, () => assistantEnvOf(world.app.deps))
-    const run = () => registry.get(STUDIO_WATCHDOG_JOB)!.handler(job.payload, { db: world.w.t.db, orgId: job.orgId, log: world.app.deps.logger, now: () => new Date(world.w.clock.now) } as unknown as JobContext)
+    // a minute after its time: an answer that stood in the line has its time from the moment it began
+    const now = () => new Date(job.runAt.getTime() + 60_000)
+    const run = () => registry.get(STUDIO_WATCHDOG_JOB)!.handler(job.payload, { db: world.w.t.db, orgId: job.orgId, log: world.app.deps.logger, now } as unknown as JobContext)
     await run()
     expect(await world.ended(editor, id, chatId, answerId)).toMatchObject({ status: 'failed', error: 'lost', text: 'One moment' })
     await run()

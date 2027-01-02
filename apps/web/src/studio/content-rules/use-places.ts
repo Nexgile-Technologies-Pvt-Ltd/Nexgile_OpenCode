@@ -7,7 +7,7 @@ import { memberAllows, type StudioProject, type StudioRuntime, studioRightAllows
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import type { StudioClient } from '../home-store'
 import { useKept, useKeptFresh } from '../tests/use-kept'
-import { useUnits } from '../units/Belongs'
+import { useUnitsAnswer } from '../units/Belongs'
 import { areApart, type UnitId } from '../units/unit-words'
 
 export interface AskedPlace {
@@ -60,14 +60,15 @@ export function usePlaces(client: StudioClient, org: AskingOrg): PlacesToAsk {
   const [chosen, setChosen] = useState<{ place: string | null; project: string | null }>({ place: null, project: null })
   const places = useMemo(() => runtimes.value && askedPlaces(runtimes.value), [runtimes.value])
   const mine = useMemo(() => (projects.value?.projects ?? []).filter((project) => memberAllows(org, 'studio.package.edit') && studioRightAllows(project, 'studio.package.edit')), [projects.value, org])
+  const { value: list, error: unitsError, again: unitsAgain } = useUnitsAnswer(client)
+  const units = list?.units
   const [{ again: runtimesAgain }, { again: projectsAgain }] = [runtimes, projects]
-  const again = useCallback(() => { runtimesAgain(); projectsAgain() }, [runtimesAgain, projectsAgain])
-  const units = useUnits(client)?.units
+  const again = useCallback(() => { runtimesAgain(); projectsAgain(); unitsAgain() }, [runtimesAgain, projectsAgain, unitsAgain])
   const { place, projects: fitting } = useMemo(() => placeFor(places ?? [], mine, units ?? [], chosen.place), [places, mine, units, chosen.place])
   return {
     places, place, choosePlace: (key) => setChosen((was) => ({ ...was, place: key })),
     projects: fitting, project: fitting.find(({ id }) => id === chosen.project) ?? fitting[0] ?? null, chooseProject: (id) => setChosen((was) => ({ ...was, project: id })),
     lacks: fitting.length > 0 ? null : mine.length > 0 ? 'unit' : 'project',
-    error: runtimes.error ?? projects.error, isReading: runtimes.reading || projects.reading, again,
+    error: runtimes.error ?? projects.error ?? unitsError, isReading: runtimes.reading || projects.reading, again,
   }
 }

@@ -7,7 +7,7 @@
  */
 
 import { posix, isAbsolute, resolve, relative, sep } from 'path';
-import matter from 'gray-matter';
+import matter from '@nexgile/session-tools-core/front-matter';
 import { SKILL_DESCRIPTION_MAX, SKILL_NAME_MAX, SKILL_NAME_PATTERN } from '../settings-view.ts';
 import type { GitHubFolderFile } from './github.ts';
 import type { SkillsMarketplaceError } from './types.ts';
@@ -121,8 +121,7 @@ export function parseSkillMd(text: string): { valid: boolean; name?: string; des
   if (typeof text !== 'string' || !/^﻿?---[ \t]*\r?\n/.test(text)) return { valid: false };
   let data: unknown;
   try {
-    // With options, gray-matter skips its content-keyed cache (whose objects are shared)
-    data = matter(text, {}).data;
+    data = matter(text).data;
   } catch {
     return { valid: false };
   }

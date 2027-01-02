@@ -11,7 +11,7 @@ import type { FixedCondition } from '@nexgile/agent-spec/documents'
 import type { SearchWay } from '@nexgile/agent-spec/schema'
 import type { Clock, Json } from '../contracts/index.ts'
 import {
-  type AreaTx, countPartsThatFit, documentsWithDigest, type FieldsWhere, type FoundDocumentRow, hiddenNow, isOneByOne, listShelfModels, type NearPart, nearestFirst, nearestParts, type PartKey, type Reader, readParts, readSearchDocuments, type ShelfKind, type ShelfModelRow, sizeOfEdition, type Store, StoreError, takeShelf, vectorsOfParts, vectorSupport,
+  type AreaTx, countPartsThatFit, documentsThatFit, documentsWithDigest, type FieldsWhere, type FoundDocumentRow, hiddenNow, isOneByOne, listShelfModels, type NearPart, nearestFirst, nearestParts, type PartKey, type Reader, readParts, readSearchDocuments, type ShelfKind, type ShelfModelRow, sizeOfEdition, type Store, StoreError, takeShelf, vectorsOfParts, vectorSupport,
 } from '../store/index.ts'
 import { type Aged, type HowAge, newestOf, notYetOld, weightOf, type Weighed } from './age.ts'
 import { bestOf, type Found, type HowToOrder, weightsOf } from './best-of.ts'
@@ -55,6 +55,8 @@ export interface SearchQuestion {
   limit: number
   /** Only documents whose fields fit all of these. Nothing says that there are others. */
   where?: readonly FixedCondition[]
+  /** Only documents that name one of these records of the business map, by their marks (`../document-records`). Only for documents that lie here. */
+  marks?: readonly string[]
   how?: HowToOrder
   /** An answer that somebody has made up for this question: what is like it and like the question is found by meaning. Its words are not looked for. */
   draft?: string | null
@@ -129,6 +131,8 @@ export interface SearchAnswer {
   savedMs: number
   /** The titles of sources of which nobody could say now who may read some of their documents. Whoever asks could read those an hour ago, and they are left out. */
   notAsked?: string[]
+  /** With `marks`, when nothing fits the question: the first parts of each document about these records. They have none of its words, and whoever asked sees at least which documents there are. */
+  begins?: FoundPart[]
   /** What whoever reads the answer has to know about the index, in whole sentences: what it could not do. */
   said?: string[]
   /** With `isOneOfMany`. An index of the company does not say it. */
@@ -184,7 +188,7 @@ interface Lists extends Where {
 interface Where {
   edition: number
   reader: Reader
-  where: readonly FixedCondition[]
+  where: FieldsWhere
 }
 interface Look extends Where {
   /** Parts of each list. */
@@ -198,6 +202,8 @@ const MOST_UNDER = 20
 
 type Size = Awaited<ReturnType<typeof sizeOfEdition>>
 const SIZES_KEPT = 500
+/** Of the documents about one record, so many are looked at when nothing in them fits the question. */
+const MOST_BEGINS = 100
 /** After a comparison that took too long, so long the shelf is searched by words alone. Each try holds one of the few connections for all the time that the database gives it. */
 const TOO_SLOW_FOR_MS = 60_000
 
@@ -218,9 +224,10 @@ export class DocumentSearch {
   }
 
   /** Null: there is no such shelf (yet). */
-  async ask({ areaId, shelf: { kind, owner }, edition = 1, reader = null, question, by, limit, where: fits = [], how, draft = null, isTry = false, forRelease, signal, isOneOfMany = false }: SearchQuestion): Promise<SearchAnswer | null> {
+  async ask({ areaId, shelf: { kind, owner }, edition = 1, reader = null, question, by, limit, where = [], marks, how, draft = null, isTry = false, forRelease, signal, isOneOfMany = false }: SearchQuestion): Promise<SearchAnswer | null> {
     const begun = performance.now()
     const { store } = this.parts
+    const fits: FieldsWhere = marks === undefined ? where : [...where, { field: '', is: 'about', values: marks, orEmpty: false }]
     const shelf = await store.inArea(areaId, async (tx) => {
       const row = await takeShelf(tx, kind, owner)
       if (!row) return null
@@ -230,16 +237,16 @@ export class DocumentSearch {
     }, 'search.shelf')
     if (!shelf) return null
     const age = how?.age ?? null
-    const where: Look = { edition, reader, where: fits, most: NEAREST, newer: age && { where: notYetOld(age), isNew: (of) => weightOf(of, age).weight > age.floor, most: NEAREST_OF_NEWER } }
+    const look: Look = { edition, reader, where: fits, most: NEAREST, newer: age && { where: notYetOld(age), isNew: (of) => weightOf(of, age).weight > age.floor, most: NEAREST_OF_NEWER } }
 
     const wantsWords = by !== 'meaning'
     const [words, meaning] = await Promise.all([
-      wantsWords ? this.byWords(areaId, shelf, where, question, signal) : null,
-      by === 'words' ? null : this.byMeaning({ areaId, forRelease }, shelf, where, question, draft, signal),
+      wantsWords ? this.byWords(areaId, shelf, look, question, signal) : null,
+      by === 'words' ? null : this.byMeaning({ areaId, forRelease }, shelf, look, question, draft, signal),
     ])
     const without = meaning && 'without' in meaning ? meaning.without : null
     // whoever asked for the meaning alone gets the words when it cannot be had: nothing at all would say that there is nothing
-    const found = words ?? (without === null ? { parts: [], more: false } : await this.byWords(areaId, shelf, where, question, signal))
+    const found = words ?? (without === null ? { parts: [], more: false } : await this.byWords(areaId, shelf, look, question, signal))
     const compared = meaning && 'near' in meaning ? meaning : null
     const lists = { shelf: shelf.id, edition, reader, where: fits, question, words: found, near: compared?.near ?? [] }
     const answer = how
@@ -248,7 +255,25 @@ export class DocumentSearch {
     signal?.throwIfAborted()
     const counts = { words: 0, meaning: 0, both: 0 }
     for (const one of answer.parts) counts[one.by]++
-    return { ...answer, counts, without, model: compared?.model.name ?? null, drafted: compared?.drafted ?? false, ms: performance.now() - begun, savedMs: compared?.savedMs ?? 0 }
+    const begins = marks !== undefined && answer.parts.length === 0 && answer.underCount === 0 ? await store.inArea(areaId, (tx) => this.beginsOf(tx, lists, limit), 'search.begins') : []
+    return { ...answer, ...(begins.length > 0 && { begins }), counts, without, model: compared?.model.name ?? null, drafted: compared?.drafted ?? false, ms: performance.now() - begun, savedMs: compared?.savedMs ?? 0 }
+  }
+
+  /** The first part of each document that fits, then the second one of each. */
+  private async beginsOf(tx: AreaTx, { shelf, edition, reader, where }: Lists, limit: number): Promise<FoundPart[]> {
+    const ids = await documentsThatFit(tx, { shelf, edition, reader, where }, MOST_BEGINS)
+    const documents = (await readSearchDocuments(tx, ids.map(({ id }) => id))).sort((a, b) => (a.title < b.title ? -1 : a.title > b.title ? 1 : a.name < b.name ? -1 : 1))
+    const different = firstOfEach(documents)
+    const keys: Array<PartKey & { of: FoundDocumentRow }> = []
+    for (let number = 1, size = -1; keys.length < limit && keys.length > size; number++) {
+      size = keys.length
+      keys.push(...different.filter(({ parts }) => number <= parts).map((of) => ({ of, document: of.id, number })).slice(0, limit - size))
+    }
+    const texts = new Map((await readParts(tx, keys)).map((part) => [keyOf(part), part]))
+    return keys.flatMap(({ of, document, number }): FoundPart[] => {
+      const part = texts.get(keyOf({ document, number }))
+      return part ? [{ document, number, of, alsoIn: documents.filter(({ id, digest }) => digest === of.digest && id !== of.id), place: part.place, text: part.text, by: 'words', inWords: null, inMeaning: null, likeness: null, score: 0 }] : []
+    })
   }
 
   /** Has the best parts of several shelves read again, as `how.sort` has it done for those of one. */

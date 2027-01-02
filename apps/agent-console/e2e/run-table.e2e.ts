@@ -126,6 +126,11 @@ test('columns are moved and made wider with the mouse and with the keys, and are
   const before = await columns(page)
   const wide = async (name: string): Promise<number> => (await heads(page).filter({ hasText: name }).boundingBox())!.width
   const edge = main(page).getByRole('separator', { name: 'Width of the column “Agent”' })
+  // a screen reader says the head of a column and of a row with each cell: only its own words, without the edge and the buttons beside it
+  await expect(heads(page).first()).toHaveAccessibleName('Name')
+  await expect(heads(page).nth(1)).toHaveAccessibleName('Agent')
+  const firstHead = rows(page).first().getByRole('rowheader')
+  await expect(firstHead).toHaveAccessibleName(plain((await firstHead.getByRole('link').textContent())!))
   const first = await wide('Agent')
   await edge.focus()
   await page.keyboard.press('ArrowRight')
@@ -139,6 +144,14 @@ test('columns are moved and made wider with the mouse and with the keys, and are
   await expect.poll(() => wide('Agent')).toBeCloseTo(first + 92, -1)
   // a press on the edge is no press on the name beside it
   expect(asked(page).sort).toBeUndefined()
+  // whoever lets go in the moment after the last move loses nothing of it
+  const now = (await edge.boundingBox())!
+  const x = now.x + now.width / 2
+  await page.mouse.move(x, now.y + 10)
+  await page.mouse.down()
+  await edge.evaluate((one, clientX) => ['pointermove', 'pointerup'].forEach((kind) => one.dispatchEvent(new PointerEvent(kind, { bubbles: true, clientX }))), x - 40)
+  await page.mouse.up()
+  await expect.poll(() => wide('Agent')).toBeCloseTo(first + 52, -1)
 
   await main(page).getByRole('button', { name: /^Columns / }).click()
   const dialog = page.getByRole('dialog', { name: 'Columns of the table' })
@@ -161,6 +174,23 @@ test('columns are moved and made wider with the mouse and with the keys, and are
   expect(after[1]).toBe('State')
   expect(after.toSorted()).toEqual(before.toSorted())
   expect(after.indexOf('Version')).toBeGreaterThan(before.indexOf('Version'))
+
+  // and for whoever can press, and not pull (WCAG 2.5.7): the width is chosen from a list too
+  await main(page).getByRole('button', { name: /^Columns / }).click()
+  const widths = dialog.getByRole('combobox', { name: 'Width of the column “Agent”' })
+  await expect(widths.locator('option:checked')).toHaveText('As pulled')
+  await expect(dialog.getByRole('combobox', { name: 'Width of the column “State”' }).locator('option:checked')).toHaveText('Usual width')
+  await widths.selectOption({ label: 'Very wide' })
+  await expectAccessible(page)
+  await dialog.getByRole('button', { name: 'Use these' }).click()
+  await expect(dialog).toBeHidden()
+  await expect.poll(() => wide('Agent')).toBeCloseTo(520, -1)
+  expect(await columns(page)).toEqual(after)
+  await main(page).getByRole('button', { name: /^Columns / }).click()
+  await expect(widths.locator('option')).toHaveText(['Usual width', 'Narrow', 'Medium', 'Wide', 'Very wide'])
+  await widths.selectOption({ label: 'Narrow' })
+  await dialog.getByRole('button', { name: 'Use these' }).click()
+  await expect.poll(() => wide('Agent')).toBeCloseTo(96, -1)
 
   // the same person in another browser, whose table by conversation is as usual
   const second = await browser.newContext({ storageState: await context.storageState() })

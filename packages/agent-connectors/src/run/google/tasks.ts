@@ -4,6 +4,7 @@
  * The lists are a person's own. Tasks takes no key against repeats, and says of no task when it was made. So the tasks with the same title that were there
  * before are written down first, and after a lost answer only a new one is ours. The day of a task is a day alone: Google forgets a time.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { type Asks, each, instant, sent, timeIn } from '../asking.ts'
@@ -48,7 +49,7 @@ async function listIn(parts: Asks, value: Json | undefined): Promise<List> {
   const found = lists.find(({ id }) => id === wanted)
   const named = lists.filter(({ title }) => title.trim().toLowerCase() === wanted.toLowerCase())
   if (found ?? (named.length === 1)) return found ?? withId(named[0]!, 'the number of a list of tasks')
-  throw new BadInput(named.length > 1 ? `There is more than one list "${wanted}". Say its number.` : `There is no list "${wanted.slice(0, 100)}". There is ${lists.filter(({ title }) => isText(title)).slice(0, 20).map(({ title }) => `"${title}"`).join(', ') || 'none'}.`)
+  throw new BadInput(named.length > 1 ? `There is more than one list "${wanted}". Say its number.` : `There is no list "${startOf(wanted, 100)}". There is ${lists.filter(({ title }) => isText(title)).slice(0, 20).map(({ title }) => `"${title}"`).join(', ') || 'none'}.`)
 }
 /** The number of a list, and that of a task in it. */
 function placeOf(value: Json | undefined): { list: string; task: string } {
@@ -108,6 +109,8 @@ const titleIn = (value: Json | undefined): string => {
 /** Clocks of two houses are never quite the same. */
 const SLACK = 10 * MINUTE
 
+/** A note without what a program may write in another way: the ends of its lines, and room around it. */
+const plain = (note: Json | undefined): string => (isText(note) ? note.replace(/\r\n?/g, '\n').trim() : '')
 /** The tasks of this list with this title that were changed just now. */
 async function justNow(parts: FunctionParts, list: string, title: string, since: number): Promise<Task[]> {
   const { all } = await listed<Task>(parts, TASKS, 'items', MOST_LOOKED, { at: AT, values: { list }, query: { ...EVERY, showDeleted: true, updatedMin: instant(since) } })
@@ -125,7 +128,9 @@ const makeTask: AppFunction = async (parts) => {
     await writeDown({ since: begun, had: (await justNow(parts, list.id, title, begun)).map(({ id }) => id) })
   } else {
     const had = known.had as string[]
-    const made = (await justNow(parts, list.id, title, Number(known.since))).find(({ id }) => !had.includes(id))
+    // another run may have made one with the same title since then: ours says the same in every field
+    const same = (one: Task): boolean => plain(one.notes) === plain(input.note) && (one.due ?? '').slice(0, 10) === (isText(input.due) ? input.due : '')
+    const made = (await justNow(parts, list.id, title, Number(known.since))).find((one) => !had.includes(one.id) && same(one))
     if (made) return shown(made, list)
   }
   const due = dueIn(input.due)

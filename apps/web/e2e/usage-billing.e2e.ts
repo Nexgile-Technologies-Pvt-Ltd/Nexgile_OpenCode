@@ -22,11 +22,12 @@
  */
 import { readFile, writeFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
+import { savedAt } from './support/downloads.ts'
 import { platformScript } from './support/admin.ts'
 import { alone } from './support/alone.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
-import { onDevelopmentServer } from './support/perf.ts'
+import { isDevelopmentVersion } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
@@ -96,7 +97,9 @@ test('Usage as the owner: the plan, every meter as usage.summary has it, the day
     return { ms: Date.now() - started, summary: await summary }
   })
   expect(opened.ms, 'the first data within a second or so of opening').toBeLessThan(5_000)
-  await expect(page.locator('[data-usage-limit]')).toHaveCount(Object.keys(plan.limits).length)
+  // All of them but that of a part that is off here ('cloud.platform_code_index')
+  const shown = Object.keys(plan.limits).filter((key) => key !== 'code_index.repositories.max')
+  await expect(page.locator('[data-usage-limit]')).toHaveCount(shown.length)
   if ('members.max' in plan.limits) {
     await expect(page.locator('[data-usage-limit="members.max"]')).toContainText(plan.limits['members.max'] === null ? en('web.settings.usage.noLimit') : String(plan.limits['members.max']))
   }
@@ -153,7 +156,7 @@ test('Usage as the owner: the plan, every meter as usage.summary has it, the day
   await page.locator('[data-usage-export]').click()
   const file = await download
   expect(file.suggestedFilename()).toBe(`usage-${org.slug}-${from}-${to}.csv`)
-  const csv = await readFile((await file.path())!, 'utf8')
+  const csv = await readFile(await savedAt(file), 'utf8')
   expect(csv.split('\n')[0]).toBe('\uFEFFday,meter,dimension,quantity\r')
   // Kept with the results: the closing comment quotes its first lines
   await writeFile(testInfo.outputPath('usage-export-head.csv'), csv.split('\n').slice(0, 6).join('\n'))
@@ -317,7 +320,7 @@ test('Billing: a portal address on another origin is not followed and is reporte
   expect(leftForEvil).toBe(false)
   const reports = await page.evaluate(() => (window as unknown as { __nexgileSettingsReports?: unknown[] }).__nexgileSettingsReports ?? [])
   // the built app keeps no list of its reports (`SETTINGS_REPORTS_GLOBAL`)
-  if (await onDevelopmentServer(page)) expect(reports).toEqual([{ message: 'Settings page billing: UnexpectedBillingRedirect', tags: { area: 'settings', page: 'billing' }, extra: {} }])
+  if (await isDevelopmentVersion(page)) expect(reports).toEqual([{ message: 'Settings page billing: UnexpectedBillingRedirect', tags: { area: 'settings', page: 'billing' }, extra: {} }])
   expect(JSON.stringify(reports)).not.toMatch(/evil\.example|SECRET123/)
   await expectNoSeriousViolations(page)
 

@@ -19,7 +19,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import type { OAuthClientKind, OAuthResourcePath, OAuthScope } from '@nexgile/platform-client'
-import { isCoworkOAuthScope, OAUTH_MAX_LIVE_GRANTS, OAUTH_RESOURCE_PATHS, OAUTH_SCOPES, OAUTH_WEB_PATHS } from '@nexgile/platform-client'
+import { OAUTH_MAX_LIVE_GRANTS, OAUTH_RESOURCE_PATHS, OAUTH_SCOPES, OAUTH_WEB_PATHS } from '@nexgile/platform-client'
 import type { Db, ModelReader, Tx } from '@nexgile/db'
 import type { AuditSink } from '../../audit/sink.ts'
 import { COWORK_CLIENT_ID } from './cowork-client.ts'
@@ -27,6 +27,7 @@ import { INTERNAL_AGENT_CLIENT_ID } from './internal-agent-client.ts'
 import { OWN_CLIENT_IDS } from './own-clients.ts'
 import { textArray } from './clients.ts'
 import { verifyPkce } from './pkce.ts'
+import { isTurnedOn, type ToolScopes } from './tool-scopes.ts'
 import { accessExpiry, CODE_TTL_SECONDS, familyEnd, hashCredential, newCredential, REFRESH_REUSE_GRACE_SECONDS, REQUEST_TTL_SECONDS, refreshExpiry, type TokenLifetimes } from './tokens.ts'
 
 /** Where the answer of a sign-in with a code goes (device.ts): to no address, because the program comes and asks. No client can register this. */
@@ -39,6 +40,12 @@ export const MAX_LIVE_GRANTS = OAUTH_MAX_LIVE_GRANTS
 export function orderedScopes(scopes: readonly string[]): OAuthScope[] {
   return OAUTH_SCOPES.filter((s) => scopes.includes(s))
 }
+
+/**
+ * Those that a newer release gave. An older one works beside it while an update is put in place, and after a step back: it gives nothing for them and keeps them, or the program
+ * would have lost them for good when the newer one is back.
+ */
+export const ofNewer = (scopes: readonly string[]): string[] => scopes.filter((s) => !(OAUTH_SCOPES as readonly string[]).includes(s))
 
 /** The resources of a list in registry order, each once. */
 export function orderedResources(resources: readonly string[]): OAuthResourcePath[] {
@@ -183,8 +190,8 @@ export interface DecisionInput {
   allow: boolean
   /** Narrows what is granted (Allow read only); must be a subset of the requested scopes. */
   scopes?: readonly string[]
-  /** DOR-3: whether the person has an organisation in which the scopes of Cowork count. Without one none of them is granted. */
-  hasCowork?: boolean
+  /** DOR-3, USE-8: which scopes of other AI tools count in an organisation of the person. None of the others is granted. */
+  turnedOn?: ToolScopes
   /** CLI-1: whether the person may allow a sign-in with a code (device.ts). */
   hasDevice?: boolean
   /** The issuer, sent as `iss` (RFC 9207). */
@@ -216,7 +223,7 @@ export async function decideRequest(db: Db, audit: AuditSink, userId: string, re
     async (tx): Promise<DecisionResult> => {
       const row = await lockRequest(tx, requestId)
       if (!isOpen(row, userId, input.now)) return { kind: 'not_found' }
-      const requested = input.hasCowork ? orderedScopes(row.scopes) : orderedScopes(row.scopes).filter((scope) => !isCoworkOAuthScope(scope))
+      const requested = orderedScopes(row.scopes).filter((scope) => isTurnedOn(scope, input.turnedOn ?? { cowork: false, map: [] }))
       const resources = orderedResources(row.resources)
       const isDevice = row.redirect_uri === DEVICE_REDIRECT
       if (isDevice && input.allow && !input.hasDevice) return { kind: 'device_off' }
@@ -284,7 +291,7 @@ async function upsertGrant(tx: Tx, audit: AuditSink, g: UpsertGrant): Promise<st
     const resources = orderedResources([...existing.resources, ...g.resources])
     const grew = scopes.length > orderedScopes(existing.scopes).length || resources.length > orderedResources(existing.resources).length
     await tx.named('oauth.grant.extend')`
-      update oauth_grants set scopes = ${textArray(scopes)}::text[], resources = ${textArray(resources)}::text[], last_used_at = ${g.now}
+      update oauth_grants set scopes = ${textArray([...scopes, ...ofNewer(existing.scopes)])}::text[], resources = ${textArray(resources)}::text[], last_used_at = ${g.now}
       where id = ${existing.id}`
     if (grew) {
       await audit.record(
@@ -366,6 +373,8 @@ export interface IssueInput {
   familyId: string
   resource: OAuthResourcePath
   scopes: readonly OAuthScope[]
+  /** Scopes of a newer release that the token had: they stay with it, and the answer does not name them. */
+  kept?: readonly string[]
   /** When the family ends (its code exchange plus OAUTH_REFRESH_ABSOLUTE_DAYS). */
   familyEnd: Date
   now: Date
@@ -379,7 +388,7 @@ export interface IssueInput {
 export async function issuePair(tx: Tx, i: IssueInput): Promise<IssuedPair> {
   const accessToken = newCredential('access')
   const refreshToken = newCredential('refresh')
-  const scopes = textArray(i.scopes)
+  const scopes = textArray([...i.scopes, ...(i.kept ?? [])])
   await tx.named('oauth.token.issue')`
     insert into oauth_tokens (token_hash, grant_id, kind, resource, scopes, family_id, created_at, expires_at, absolute_expires_at) values
       (${hashCredential(accessToken)}, ${i.grantId}, 'access', ${i.resource}, ${scopes}::text[], ${i.familyId}, ${i.now}, ${accessExpiry(i.now, i.lifetimes)}, null),
@@ -609,6 +618,7 @@ export async function exchangeCode(db: Db, x: CodeExchange): Promise<TokenResult
         familyId,
         resource,
         scopes: orderedScopes(c.scopes),
+        kept: ofNewer(c.scopes),
         familyEnd: familyEnd(x.now, x.lifetimes),
         now: x.now,
         lifetimes: x.lifetimes,
@@ -684,7 +694,7 @@ export async function refreshTokens(db: Db, x: RefreshInput): Promise<TokenResul
       if (!resource || !usable.includes(resource)) return refuse('invalid_target', 'The grant does not cover this resource.', 'resource_not_granted')
       await tx.named('oauth.refresh.rotate')`update oauth_tokens set rotated_at = ${x.now} where token_hash = ${hash}`
       const end = t.absolute_expires_at ?? t.expires_at
-      const pair = await issuePair(tx, { grantId: t.grant_id, familyId: t.family_id, resource, scopes, familyEnd: end, now: x.now, lifetimes: x.lifetimes })
+      const pair = await issuePair(tx, { grantId: t.grant_id, familyId: t.family_id, resource, scopes, kept: x.scopes ? [] : ofNewer(t.scopes), familyEnd: end, now: x.now, lifetimes: x.lifetimes })
       await recordClientInfo(tx, t.grant_id, x.meta.userAgent)
       return { ok: true, pair, grantId: t.grant_id, clientKind: t.client_kind, userId: t.user_id }
     },
@@ -741,6 +751,7 @@ export interface AccessLookup {
   expiresAt: Date
   revokedAt: Date | null
   grantId: string
+  familyId: string
   userId: string
   clientId: string
   clientName: string
@@ -751,6 +762,17 @@ export interface AccessLookup {
   /** The identity provider's sign-in the app was allowed in, and that sign-in's end (PLT-18); both null for another. */
   identityProviderId: string | null
   identityProviderUntil: Date | null
+}
+
+/** Whether this sign-in of an app still holds: nobody signed out there, and it can still renew its tokens. */
+export async function isFamilyAlive(db: Db, grantId: string, familyId: string, at: Date): Promise<boolean> {
+  const rows = await db.system(
+    'oauth.verify',
+    (tx) => tx.named('oauth.family.alive')`
+      select 1 from oauth_tokens where family_id = ${familyId} and grant_id = ${grantId} and kind = 'refresh' and rotated_at is null and revoked_at is null and expires_at > ${at}`,
+    { name: 'oauth.family.alive' },
+  )
+  return rows.length > 0
 }
 
 /** `verifyAccessToken`'s one indexed lookup (by hash), with its grant, client and person. */
@@ -764,6 +786,7 @@ export async function lookupAccessToken(db: Db, hash: Buffer): Promise<AccessLoo
       expires_at: Date
       revoked_at: Date | null
       grant_id: string
+      family_id: string
       user_id: string
       client_id: string
       client_name: string
@@ -774,7 +797,7 @@ export async function lookupAccessToken(db: Db, hash: Buffer): Promise<AccessLoo
       identity_provider_id: string | null
       identity_provider_until: Date | null
     }>`
-      select t.kind, t.resource, t.scopes, t.expires_at, t.revoked_at, g.id as grant_id, g.user_id, g.client_id, cl.client_name,
+      select t.kind, t.resource, t.scopes, t.expires_at, t.revoked_at, t.family_id, g.id as grant_id, g.user_id, g.client_id, cl.client_name,
         g.revoked_at as grant_revoked_at, g.last_used_at as grant_last_used_at, cl.disabled_at as client_disabled_at,
         g.identity_provider_id, g.identity_provider_until,
         (u.disabled_at is not null or u.suspended_at is not null or u.deleted_at is not null) as user_inactive
@@ -794,6 +817,7 @@ export async function lookupAccessToken(db: Db, hash: Buffer): Promise<AccessLoo
     expiresAt: r.expires_at,
     revokedAt: r.revoked_at,
     grantId: r.grant_id,
+    familyId: r.family_id,
     userId: r.user_id,
     clientId: r.client_id,
     clientName: r.client_name,

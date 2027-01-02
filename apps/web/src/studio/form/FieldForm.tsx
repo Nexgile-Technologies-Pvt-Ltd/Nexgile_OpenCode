@@ -7,7 +7,7 @@
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowUp, ChevronRight, CircleHelp, Plus, X } from 'lucide-react'
-import { formAt, isSettled, isWord, newEntry, textOfValue, valueInWay, waysOfEntry, type FormField } from '@nexgile/agent-spec/forms'
+import { formAt, isSettled, isWord, newEntry, textOfValue, valueInWay, waysOfEntry, type FormField, type Named } from '@nexgile/agent-spec/forms'
 import type { KnownSystems } from '@nexgile/agent-spec/apps'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { groupsOfField, groupsOfWay, groupsOfWord, type GroupsOn, isOn, waysGroup } from '@nexgile/agent-spec/new-parts'
@@ -48,6 +48,12 @@ export interface FormContext {
   below?(path: StepPath, field: FormField): ReactNode
   /** Another way to a value than writing it, which the page has for this field: what a company has set up in one of its systems (CNX-7). */
   offers?(field: FormField, label: string, set: (value: Json | undefined) => void): ReactNode
+  /** Where the names are not in the files, such as in a map of thousands of entries: what somebody finds them with. Null: the list of the names in the files. */
+  named?(of: readonly Named[], control: ControlProps, name: string, set: (name: string | undefined) => void): ReactNode | null
+  /** What the page calls a field, where it has another word than Studio. */
+  calls?(field: FormField): string | null
+  /** What the page says about a field, where the words of the format are about the files of a package. */
+  explains?(field: FormField): string | null
   /** The form has a button of its own that saves. A text is taken with each sign then: a word about it that goes when the person leaves the field would move that button away from under their press. */
   asTyped?: boolean
 }
@@ -90,8 +96,10 @@ const kindOf = (field: FormField | undefined): string | undefined => {
 }
 function useLabel() {
   const { t } = useTranslation()
-  const { part } = useForm()
+  const { part, calls } = useForm()
   return (field: FormField, group?: FormField): string => {
+    const own = calls?.(field)
+    if (own) return own
     if (field.title) return field.title
     if (typeof field.name === 'number') return t('studio.form.entry', { number: field.name + 1 })
     // Names that a person chose, and the ones of an input, are no words of the format
@@ -164,10 +172,11 @@ function Row({ field, group, isOpened = false, onTaken }: { field: FormField; gr
   const id = useId()
   const [isAsked, setIsAsked] = useState(false)
   const label = labelOf(field, group)
+  const about = form.explains?.(field) ?? field.about
   const isMissing = field.isRequired && field.value === undefined
   // The word "Missing" says it already
   const problem = isMissing ? null : (form.problemAt?.(field.path) ?? null)
-  const describedBy = [isMissing && `${id}-missing`, field.about && `${id}-about`, problem && `${id}-problem`].filter(Boolean).join(' ') || undefined
+  const describedBy = [isMissing && `${id}-missing`, about && `${id}-about`, problem && `${id}-problem`].filter(Boolean).join(' ') || undefined
   const canTake = !field.isRequired && !field.isMark && field.value !== undefined
   const hasFiles = useFilesIn(field) !== null
   const isGroup = (hasFiles || ['group', 'named', 'list', 'steps'].includes(field.input.kind)) && field.ways.length === 0
@@ -178,7 +187,7 @@ function Row({ field, group, isOpened = false, onTaken }: { field: FormField; gr
           ? <span id={`${id}-label`} dir="auto" className={`${LABEL} min-w-0 wrap-anywhere`}>{label}</span>
           : <label id={`${id}-label`} htmlFor={id} dir="auto" className={`${LABEL} min-w-0 wrap-anywhere`}>{label}</label>}
         {isMissing && <span id={`${id}-missing`} className="rounded border border-border px-1 text-[0.6875rem] text-secondary">{t('studio.form.isMissing')}</span>}
-        {field.about && (
+        {about && (
           <button type="button" aria-expanded={isAsked} aria-label={t('studio.form.about', { name: label })} title={t('studio.form.about', { name: label })} onClick={() => setIsAsked(!isAsked)} className={SMALL} data-about="">
             <CircleHelp aria-hidden="true" className="size-3.5" />
           </button>
@@ -189,7 +198,7 @@ function Row({ field, group, isOpened = false, onTaken }: { field: FormField; gr
           </button>
         )}
       </div>
-      {field.about && <p id={`${id}-about`} dir="auto" className={isAsked ? 'text-label-sm text-secondary wrap-anywhere' : 'sr-only'}>{field.about}</p>}
+      {about && <p id={`${id}-about`} dir="auto" className={isAsked ? 'text-label-sm text-secondary wrap-anywhere' : 'sr-only'}>{about}</p>}
       <Input field={field} label={label} id={id} describedBy={describedBy} isWrong={problem !== null} />
       {form.below?.(field.path, field)}
       {problem && <p id={`${id}-problem`} dir="auto" className="text-label-sm text-destructive wrap-anywhere" data-field-problem="">{problem}</p>}
@@ -296,8 +305,10 @@ const NEW = '\u0000new:'
 
 function Name({ field: { value, isRequired, path }, input, onCommit, ...control }: ControlProps & { field: FormField; input: Extract<FormField['input'], { kind: 'name' }>; onCommit(value: string | undefined): boolean | void }) {
   const { t } = useTranslation()
-  const { onOpen, onNew } = useForm()
+  const { onOpen, onNew, named } = useForm()
   const name = typeof value === 'string' ? value : ''
+  const own = named?.(input.of, control, name, (next) => void onCommit(next))
+  if (own) return own
   const isThere = input.names.some((one) => one.name === name)
   const makes = onNew ? input.of : []
   const of = input.of.find(({ before }) => name.startsWith(before) && name !== '')

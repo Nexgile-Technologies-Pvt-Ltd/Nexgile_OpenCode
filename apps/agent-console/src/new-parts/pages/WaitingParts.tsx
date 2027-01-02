@@ -1,5 +1,6 @@
 /** What an administrator wants to turn and another one has to agree to, where the settings file asks for two (`twoPeople: [parts]`). */
 import { useRef } from 'react'
+import { NobodyElse } from '../../people/NobodyElse.tsx'
 import type { Times } from '../../runs/times.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -106,6 +107,11 @@ function One({ one, area, me, partsNow, times, mayChange, at, refresh }: Omit<Wa
           >
             <p className="text-label">{t('newParts.refuse.more')}</p>
           </ReasonDialog>
+        </div>
+      )}
+      {isMine && (
+        <div className="mt-3 empty:hidden">
+          <NobodyElse area={area} role="administrator" />
         </div>
       )}
     </>

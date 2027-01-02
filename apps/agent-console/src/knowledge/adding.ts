@@ -3,7 +3,7 @@
  * folder is being sent finds it again when they come back. Up to 200 files are one change of the base, which is sent when all of them are there, and which
  * answers in one step. A file that nobody can read holds up no other one.
  */
-import { ApiError, type Answer, type Client, DISK_FULL } from '../api/client.ts'
+import { ApiError, type Answer, type Client, DISK_FULL, NO_CHANGES } from '../api/client.ts'
 import { wait } from '../api/follow-stream.ts'
 import { type FileLimits, type FileProblem, FilesOnTheirWay, isOnItsWay } from '../files/sending.ts'
 import type { NamedClass } from '../classes/words.ts'
@@ -337,7 +337,7 @@ export class BaseDesk {
             const done = await this.lastOwn(put.length)
             if (done) return done
           }
-          const canPass = error.status === 401 || error.status === 429 || error.reason === DISK_FULL || (error.status >= 500 && ++mistakes < MOST_MISTAKES)
+          const canPass = error.status === 401 || error.status === 429 || error.reason === DISK_FULL || error.reason === NO_CHANGES || (error.status >= 500 && ++mistakes < MOST_MISTAKES)
           if (!canPass) throw error
           if (error.status >= 500) mayBeDone = true
         } else mayBeDone = true

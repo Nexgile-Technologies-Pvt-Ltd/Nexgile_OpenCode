@@ -49,6 +49,8 @@ export function sourcesBody(picked: readonly PickableSource[]): { sources?: Agen
 export interface PickableSources {
   items: PickableSource[]
   incomplete: boolean
+  /** One of the lists has more that fit. */
+  isMore: boolean
 }
 
 /** The sources a person may pick for `query` (trimmed), in the order shown, each once. */
@@ -59,15 +61,15 @@ export async function loadPickableSources(client: Pick<PlatformClient, 'call'>, 
   // each list on its own: one that fails (knowledge turned off, a slow service) leaves the others, and the picker says
   // its list may be incomplete; only when every one fails is the list said to have failed
   let failed = 0
-  const orEmpty = <T,>(p: Promise<{ items: T[] }>): Promise<{ items: T[] }> =>
+  const orEmpty = <T,>(p: Promise<{ items: T[]; nextCursor: string | null }>): Promise<{ items: T[]; nextCursor: string | null }> =>
     p.catch(() => {
       failed += 1
-      return { items: [] }
+      return { items: [], nextCursor: null }
     })
   const [projectFiles, orgFiles, found] = await Promise.all([
     orEmpty(client.call('specs.knowledge.project.list', { params: { orgId: ctx.orgId, projectId: ctx.projectId }, query: { limit: OPTIONS_PER_LIST, ...nameQuery } })),
     orEmpty(client.call('specs.knowledge.org.list', { params: { orgId: ctx.orgId }, query: { limit: OPTIONS_PER_LIST, inProject: ctx.projectId, ...nameQuery } })),
-    searching ? orEmpty(client.call('specs.search.query', { params: { orgId: ctx.orgId }, query: { q, projectId: ctx.projectId, limit: OPTIONS_PER_LIST } })) : Promise.resolve({ items: [] }),
+    searching ? orEmpty(client.call('specs.search.query', { params: { orgId: ctx.orgId }, query: { q, projectId: ctx.projectId, limit: OPTIONS_PER_LIST } })) : Promise.resolve({ items: [], nextCursor: null }),
   ])
   if (failed === (searching ? 3 : 2)) throw new Error('sources_unavailable')
   const out: PickableSource[] = []
@@ -86,5 +88,5 @@ export async function loadPickableSources(client: Pick<PlatformClient, 'call'>, 
     if (hit.objectType === 'document' && hit.documentId && hit.documentId !== ctx.documentId) add({ kind: 'document', id: hit.documentId, label: hit.specSlug ? `${hit.specSlug}: ${hit.title}` : hit.title, originKey: 'specs.agent.sources.origin.document' })
     else if (hit.objectType === 'work_item') add({ kind: 'workItem', id: hit.objectId, label: hit.anchor.key ? `${hit.anchor.key} ${hit.title}` : hit.title, originKey: 'specs.agent.sources.origin.workItem' })
   }
-  return { items: out, incomplete: failed > 0 }
+  return { items: out, incomplete: failed > 0, isMore: [projectFiles, orgFiles, found].some((list) => list.nextCursor !== null) }
 }

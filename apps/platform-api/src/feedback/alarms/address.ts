@@ -68,7 +68,7 @@ export async function lockOpenAddress(tx: OrgTx, secret: string): Promise<AlarmA
     select ${COLUMNS(tx)} from feedback_alarm_addresses a
       join spec_projects p on p.org_id = a.org_id and p.id = a.project_id
       join organizations o on o.id = a.org_id
-    where a.org_id = ${tx.orgId} and a.secret_hash = ${alarmSecretHash(secret)} and a.enabled and o.deleted_at is null and p.archived_at is null and not ${readOnlyRow(tx)}
+    where a.org_id = ${tx.orgId} and a.secret_hash = ${alarmSecretHash(secret)} and a.enabled and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null and p.archived_at is null and not ${readOnlyRow(tx)}
     for update of a`
   return rows[0] ?? null
 }

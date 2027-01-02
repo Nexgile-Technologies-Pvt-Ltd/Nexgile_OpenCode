@@ -31,15 +31,18 @@ export interface Lines {
   stop(): void
 }
 
-export function linesOf(systems: System[], connect: ConnectDeps, folder: string, opts: { elsewhere?: number } = {}): Lines {
+/** `isToldToEnd`: the relay is told to end while Nexgile makes a line. */
+export function linesOf(systems: System[], connect: ConnectDeps, folder: string, opts: { elsewhere?: number; isToldToEnd?: boolean } = {}): Lines {
   const waiting = new Map<string, (line: { stream: TunnelStream; words: TunnelWord[] }) => void>()
   let elsewhere = opts.elsewhere ?? 0
+  const stopping = new AbortController()
   const server = Bun.serve<{ id: string; stream?: TunnelStream }>({
     port: 0,
     hostname: '127.0.0.1',
     fetch(req, s) {
       const id = /^\/api\/v1\/relay\/tunnels\/([^/]+)$/.exec(new URL(req.url).pathname)?.[1]
       if (!id || !req.headers.get('x-relay-signature')) return new Response('no', { status: 401 })
+      if (opts.isToldToEnd) stopping.abort()
       return s.upgrade(req, { data: { id } }) ? undefined : new Response('no', { status: 400 })
     },
     websocket: {
@@ -64,7 +67,6 @@ export function linesOf(systems: System[], connect: ConnectDeps, folder: string,
   const authority = Authority.in(folder, systems.flatMap((s) => s.hosts))
   const me: Identity = { relayId: crypto.randomUUID(), server: '', name: '', key: generateKeyPairSync('ed25519').privateKey }
   const work = new SystemWork({ server: new Server(`http://127.0.0.1:${server.port}`), systems, authority, connect, log: { info: say('info'), warn: say('warn') } as never })
-  const stopping = new AbortController()
   const open = async (ref: string, host: string): Promise<Line> => {
     const id = crypto.randomUUID()
     const came = new Promise<{ stream: TunnelStream; words: TunnelWord[] }>((resolve) => waiting.set(id, resolve))

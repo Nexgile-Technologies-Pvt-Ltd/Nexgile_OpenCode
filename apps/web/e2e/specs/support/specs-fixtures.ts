@@ -14,9 +14,10 @@
  *   `addMember(org, email, orgRole)` for each member (the owner invites through PLT-04 and the member accepts in a
  *   request context of their own), plus one browser context and page per member, signed in with `signInAs` on the
  *   organisation's Specs home. Each member page has a console guard of its own, checked when the test ends (as WEB-11's
- *   `consoleGuard` is for `page`); `allow` on it lets an expected browser message through. The contexts close after
- *   the test. The members are seeded people (`infra/dev/seed/users.json`): `editor@acme.test`, `member@acme.test` and
- *   `viewer@acme.test` play the Editor, Commenter and Viewer parts, `admin@acme.test` an organisation admin.
+ *   `consoleGuard` is for `page`); `allow` on it lets an expected browser message through. What it sends is looked at
+ *   too: a name that is saved has no sign that nobody sees. The contexts close after the test. The members are seeded
+ *   people (`infra/dev/seed/users.json`): `editor@acme.test`, `member@acme.test` and `viewer@acme.test` play the Editor,
+ *   Commenter and Viewer parts, `admin@acme.test` an organisation admin.
  * - `bigProject()`: a whole project as a team has it after some weeks (`big-project.ts`): 9 specs, 20 features in a tree,
  *   22 work items in 3 phases, 40 knowledge files, 5 feedback themes, and Eddie Editor present on the main spec. For every
  *   screen that has to be looked at full, not empty. It brings its own `specsTeam`, so a test uses one of the two.
@@ -38,9 +39,9 @@ import type { APIRequestContext, Browser, BrowserContext, Locator, Page, Request
 import type { ApiTokenScope, CreateSpecProjectRequest, CreateSpecRequest, PlatformClient, Spec, SpecProjectDetail, SpecProjectMember, SpecsRole } from '@nexgile/platform-client'
 import { setFlag } from '../../support/admin.ts'
 import { expect, pageEnds, test as base, type FakeGithubHelpers, type TestOrg } from '../../support/fixtures.ts'
-import { ConsoleGuard } from '../../support/guards.ts'
+import { ConsoleGuard, RequestGuard } from '../../support/guards.ts'
 import { CUT_IMPORT, loadUntilShown, NETWORK_CHANGED, rescueCutLoads } from '../../support/load.ts'
-import { signedInRequestContext, signInAs } from '../../support/people.ts'
+import { orgsGoneElsewhere, signedInRequestContext, signInAs } from '../../support/people.ts'
 import { platformClient } from '../../support/platform.ts'
 import { en } from '../../support/session-checks.ts'
 import { buildBigProject, type BigProject, type BigProjectOptions } from './big-project.ts'
@@ -121,6 +122,7 @@ export const test = base.extend<{ specsTeam: SpecsTeamBuilder; specsPrs: SpecsPr
   },
   specsTeam: async ({ page, org, addMember, consoleGuard }, use) => {
     const opened: SpecsPerson[] = []
+    const sent: RequestGuard[] = []
     await use(async (browser, members) => {
       const ownerRequest = page.request
       const team: SpecsTeam = {
@@ -134,8 +136,9 @@ export const test = base.extend<{ specsTeam: SpecsTeamBuilder; specsPrs: SpecsPr
         if (team.people[member.email]) throw new Error(`specsTeam: ${member.email} is given twice`)
         const userId = await addMember(org, member.email, member.orgRole)
         const context = await browser.newContext()
+        sent.push(new RequestGuard([]).attach(context))
         const memberPage = await context.newPage()
-        const consoleGuard = new ConsoleGuard().attach(memberPage)
+        const consoleGuard = new ConsoleGuard(orgsGoneElsewhere).attach(memberPage)
         rescueCutLoads(memberPage, { guard: consoleGuard })
         const person: SpecsPerson = { email: member.email, userId, orgRole: member.orgRole, context, page: memberPage, consoleGuard }
         opened.push(person)
@@ -157,6 +160,7 @@ export const test = base.extend<{ specsTeam: SpecsTeamBuilder; specsPrs: SpecsPr
     for (const person of opened) await pageEnds(person.page)
     for (const person of opened) await person.context.close().catch(() => {})
     for (const person of opened) person.consoleGuard.check()
+    for (const guard of sent) guard.checkSigns()
   },
 })
 

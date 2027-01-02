@@ -1,3 +1,5 @@
+import { endOf } from '@nexgile/agent-spec/cut'
+
 /**
  * What always goes through, whatever the topics of an agent are (GRD-5): a greeting, thanks, a yes or a number that answers what the agent has asked.
  * A program says it for the usual short words in 25 languages, so nobody waits for a model there. For everything else the model does.
@@ -47,7 +49,7 @@ const MOST_WORDS = 7
 const plain = (text: string): string => text.toLowerCase().normalize('NFC').replaceAll('’', "'")
 const asksIn = (text: string): boolean => /[?？؟;⸮]\s*["»”)]*\s*$/u.test(lastSentences(text)) || /[?？؟](?=\s|$)/u.test(lastSentences(text))
 /** A question can have a line behind it: "Shall I ask them? It takes a day." */
-const lastSentences = (text: string): string => text.trim().slice(-300)
+const lastSentences = (text: string): string => endOf(text.trim(), 300)
 
 /** Whether nothing stands there but the usual short words of a talk, signs and small pictures. */
 export function isSmallTalk(text: string): boolean {

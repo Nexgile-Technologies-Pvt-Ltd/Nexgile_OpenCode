@@ -77,6 +77,9 @@ export const nobodySince = (start: Exclude<NoPersonStart, 'service'>): string =>
 const isNobody = (behind: string | null): boolean => behind === null || behind.startsWith(NOBODY)
 const personIn = (behind: string): string => (behind.startsWith(SERVICE) ? behind.slice(SERVICE.length) : behind)
 
+/** The people among those for whom something is done: each once, without what stands for nobody. */
+export const peopleNamed = (behind: ReadonlyArray<string | null>): string[] => [...new Set(behind.filter((one): one is string => !isNobody(one)).map(personIn))]
+
 /** Whether the app adds this to the work that is going on, in nobody's name. */
 const goesOn = (words: Words): boolean => !words.author && !words.actsFor && (words.hidden === true || words.sender === 'app' || words.sender === 'github')
 
@@ -170,7 +173,7 @@ export function turnPersonOf(managed: Persons): TurnPerson {
 }
 
 /** Everybody known for whom the session works now, each once: what it does only with a right needs that right of all of them (CTL-3). */
-export const personsBehind = (managed: Persons): string[] => [...new Set(behindOf(managed).filter((one): one is string => !isNobody(one)).map(personIn))]
+export const personsBehind = (managed: Persons): string[] => peopleNamed(behindOf(managed))
 
 /** The same of whoever a session is made for (`worksFor`). */
 export const fromPerson = (worksFor: string | undefined): string[] => (worksFor === undefined || isNobody(worksFor) ? [] : [`person:${personIn(worksFor)}`])

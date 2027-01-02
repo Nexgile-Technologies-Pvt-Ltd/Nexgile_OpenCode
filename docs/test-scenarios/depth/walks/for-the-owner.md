@@ -8,10 +8,10 @@ product with made-up companies, people and numbers. The whole list, with a line 
 
 | Of the 159 functions that the thirteen videos show | 30 December 2026 | 31 December 2026 |
 | --- | --- | --- |
-| Work | 127 | 155 |
+| Work | 127 | 157 |
 | Work in part | 27 | 0 |
 | Were missing | 5 | 0 |
-| Are built and wait for your decision | 0 | 4 |
+| Are built and wait for your decision | 0 | 2 |
 
 | Measured with real models, on made-up products | 30 December | 31 December | Target |
 | --- | --- | --- | --- |
@@ -74,20 +74,25 @@ How the measuring works, and what was helped by hand, stands in [measured.md](me
 - **Sentences without a source (18.5 % read like facts, target 2 %).** The agent goes further than a short brief does. Beside most of these
   sentences the page says that the agent concluded them; beside these it does not. Since the last evening the agent looks at each sentence
   that names a source once more and marks what goes further: on a small product it left 15 % without a mark instead of 34 %.
-- **Planted mistakes (35 of 39).** One short of the target.
+- **Planted mistakes (35 of 39).** One short of the target. One of the two products was written and counted again before midnight: 15 of 20.
+  What made the agent miss those five was looked for and repaired; it was not counted again after that ([measured.md](measured.md)).
 - **A search on the web by words** depends on the search page that is set. The one we use asked for a person in our tests. The agent then
   says that it could not search. A page whose address somebody gives it is read and named. Another search page can be set with
   `SPECS_WEB_SEARCH_URL`.
 
-## What you decide
+## What you decided on 1 January 2027
 
-1. **Turn it on for everybody** (issue #2287). Until then a new customer does not get the first eight things above. Three numbers miss their
-   target, as above. The developers advise to turn it on now and to go on improving the numbers.
-2. **A list of actions in all systems** (function 31): the agent proposes changes in Jira, Confluence and GitHub, and a person approves each
-   one before it is written. Built, walked, switched off.
-3. **Several models answer one question and judge each other** (function 32). Built, walked, switched off. In ten questions with a planted
-   risk it was better than one model alone in seven, the same in three and worse in none, for about 4 cents and two and a half minutes a
-   question. The ten pairs of answers are in a comment of issue #2282.
-4. **Recordings, forwarded mail, threads, folders and meetings that arrive by themselves** (functions 26 and 27). Built, and walked with
-   made-up services. Each is switched off until you tried it once with a real account; the page **Connections to other systems** leads
-   through each try (issue #1104).
+1. **On for everybody** (issue #2287): every organisation has the first eight things above with the next release. Three numbers miss their target, as above; the work on
+   them goes on.
+2. **Several models answer one question and judge each other** (function 32): on for everybody. In ten questions with a planted risk it was better than one model
+   alone in seven, the same in three and worse in none, for about 4 cents and two and a half minutes a question. The ten pairs of answers are in
+   a comment of issue #2282.
+3. **A list of actions in all systems** (function 31): the agent proposes changes in Jira, Confluence and GitHub, and a person approves each one before it is
+   written. First for two weeks in your own organisation. Whoever runs your servers opens it there after the release, with
+   [one command](../../../specs/outside-actions-decision.md#how-it-is-opened).
+
+## What is still yours
+
+**Recordings, forwarded mail, threads, folders and meetings that arrive by themselves** (functions 26 and 27). Built, and walked with
+made-up services. Each is switched off until you tried it once with a real account; the page **Connections to other systems** leads
+through each try (issue #1104).

@@ -9,6 +9,7 @@
 import type { JSONContent } from '@tiptap/core'
 import { N } from '@nexgile/spec-editor'
 import type { ParityCounts, ParityEntity, ParityItem, ParityPlan } from '@nexgile/platform-client'
+import { onPaper } from '../../languages/in-place.ts'
 import { PARITY_STATE_KEYS } from './csv.ts'
 
 export interface ParityDocumentWords {
@@ -69,7 +70,10 @@ const NUMBERS = [
 const ALWAYS: ReadonlySet<keyof ParityCounts> = new Set(['total', 'kept', 'changed', 'dropped', 'open', 'proved'])
 
 /** `items` as `allItems` orders them: each feature followed by its rules. */
-export function parityDocument(plan: ParityPlan, items: readonly ParityItem[], words: ParityDocumentWords, number: (n: number) => string): JSONContent {
+export const parityDocument = (plan: ParityPlan, items: readonly ParityItem[], words: ParityDocumentWords, number: (n: number) => string): JSONContent =>
+  onPaper({ plan, items }, (held) => documentOf(held.plan, held.items, words, number))
+
+function documentOf(plan: ParityPlan, items: readonly ParityItem[], words: ParityDocumentWords, number: (n: number) => string): JSONContent {
   const { t } = words
   const hidden = t('specs.parity.file.hidden')
   const rulesOf = new Map<string, ParityItem[]>()

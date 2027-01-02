@@ -174,11 +174,11 @@ describe('the words', () => {
   })
 
   test('of an email hold the area, the number and the address, and nothing breaks out of its subject', () => {
-    const { subject, text } = emailOf(said({ kind: 'connection_away' }, { about: { connection: 'a\r\nBcc: all@acme.test' }, found: { refused: false } }), 'https://agents.acme.test/areas/finance/alerts/one')
+    const { subject, text } = emailOf(said({ kind: 'connection_away' }, { about: { connection: 'a\r\nBcc: all@acme.test' }, found: { refused: false } }), 'https://agents.acme.test/areas/finance/alerts/one', null)
     expect(subject).toBe('[Finance] The connection "a Bcc: all@acme.test" does not answer')
     expect(text).toBe([
       'The connection "a\r\nBcc: all@acme.test" does not answer.', '', 'You hear of it again after 4 hours, unless somebody takes it.', '', 'Since: 2026-12-01 at 10:30 (Europe/Berlin)', 'Area: Finance', 'Alert: x', '',
-      'Look at it, and take it: https://agents.acme.test/areas/finance/alerts/one', '', 'This message holds no text of a case.',
+      'Look at it, and take it: https://agents.acme.test/areas/finance/alerts/one', '', 'This message holds no text of a case.', '', 'This email was sent by a program. Nobody reads a reply to it.',
     ].join('\n'))
   })
 
@@ -210,7 +210,7 @@ describe('the words', () => {
     const one = sayingOf('open', { kind: 'connection_away' }, timeOf({ about: { several: 'yes' }, found: { count: 90, first: { connection: long }, among: Array(5).fill(long) } }), { at: NOW, timeZone: 'Europe/Berlin', area: { id: 'finance', name: long }, alert: 'x'.repeat(64), againMinutes: 240 })
     expect(Buffer.byteLength(JSON.stringify(teamsBodyOf(one, 'https://agents.acme.test/')))).toBeLessThan(28_000)
     for (const { text, elements = [] } of (slackBodyOf(one, 'https://agents.acme.test/') as { blocks: Array<{ text?: { text: string }; elements?: Array<{ text: string }> }> }).blocks) for (const part of [...(text ? [text] : []), ...elements]) expect(part.text.length).toBeLessThanOrEqual(3000)
-    const { subject } = emailOf(one, 'https://agents.acme.test/')
+    const { subject } = emailOf(one, 'https://agents.acme.test/', null)
     expect([subject.length <= 200, subject.isWellFormed(), subject.endsWith('🚨…')]).toEqual([true, true, true])
   })
 

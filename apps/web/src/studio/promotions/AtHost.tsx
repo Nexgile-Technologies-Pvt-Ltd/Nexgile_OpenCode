@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Check, CircleDashed, ExternalLink, X } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioPromotion, StudioPromotionAtHost } from '@nexgile/platform-client'
-import { formatDateTime, formatNumber, formatRelative } from '../../format'
+import { formatDateTime, formatNumber } from '../../format'
 import { RequestError } from '../../notifications/RequestError'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -14,6 +14,7 @@ import type { StudioClient } from '../home-store'
 import { SUMMARY } from '../layout'
 import { usePress, type ProblemOf } from '../meanwhile'
 import { useOnce } from '../once'
+import { useSeen } from '../seen'
 import { useKeptFresh } from '../tests/use-kept'
 import { SELECT } from './Bring'
 import type { Params } from './use-look'
@@ -69,7 +70,7 @@ function Conversations({ conversations, more, url, host }: { conversations: NonN
             {(path || isSolved) && <p className="text-secondary wrap-anywhere">{[path, isSolved && t('studio.promotions.host.solved')].filter(Boolean).join(', ')}</p>}
             {comments.map(({ by, isProgram, text, isCut, at: when, url: own }, index) => (
               <div key={index} className="min-w-0">
-                <p className="wrap-anywhere"><bdi className="font-medium">{by === null ? t('studio.promotions.host.talk.nobody') : written(by)}</bdi>{isProgram && `, ${t('studio.promotions.host.talk.program')}`}{when && <span className="text-secondary" title={formatDateTime(when)}>, {formatRelative(when)}</span>}</p>
+                <p className="wrap-anywhere"><bdi className="font-medium">{by === null ? t('studio.promotions.host.talk.nobody') : written(by)}</bdi>{isProgram && `, ${t('studio.promotions.host.talk.program')}`}{when && <span className="text-secondary">, {formatDateTime(when)}</span>}</p>
                 <p dir="auto" className="whitespace-pre-line wrap-anywhere">{written(text)}{isCut && '…'}</p>
                 {index === 0 && left > 0 && <p className="text-secondary">{t('studio.promotions.host.left', { count: left, number: formatNumber(left) })} {own && <a href={own} target="_blank" rel="noreferrer" className={LINK}>{t('studio.promotions.host.open', { host })}</a>}</p>}
               </div>
@@ -86,6 +87,8 @@ function MergeDialog({ client, params, promotion, at, host, onClose, onDone }: {
   const { t } = useTranslation()
   const id = useId()
   const [way, setWay] = useState(at.ways[0]!)
+  // another commit may come while the question stands there, and nobody has looked at that one
+  const [head, orTold] = useSeen(at.head, (one) => one)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState<unknown>(null)
   const once = useOnce()
@@ -97,8 +100,8 @@ function MergeDialog({ client, params, promotion, at, host, onClose, onDone }: {
     setBusy(true)
     setFailed(null)
     try {
-      const body = { head: at.head!, way }
-      const { state } = await once(body, (idempotencyKey) => client.call('studio.promotions.merge', { params: { ...params, promotionId: promotion.id }, body }, { idempotencyKey }))
+      const body = { head: head!, way }
+      const { state } = await orTold(once(body, (idempotencyKey) => client.call('studio.promotions.merge', { params: { ...params, promotionId: promotion.id }, body }, { idempotencyKey })))
       onDone(state === 'merged')
     } catch (caught) {
       setFailed(caught)

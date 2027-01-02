@@ -181,25 +181,33 @@ export class ComputerLines {
     this.looking ??= this.look().finally(() => { this.looking = null })
   }
 
-  /** Closes the lines that may not be there any more, and says of the others that they are. */
+  /**
+   * Closes the lines that may not be there any more, and says of the others that they are. A computer takes the end of its line as the
+   * last word, so it hears it when it is written down here, and not before.
+   */
   async look(): Promise<void> {
     const { db, hub, service, now } = this.o
     for (const [orgId, lines] of Map.groupBy(hub.lines, (line) => line.orgId)) {
-      await db.withOrg(orgId, async (tx) => {
+      const over = await db.withOrg(orgId, async (tx) => {
+        const over: Array<() => void> = []
         for (const line of lines) {
           const row = await findComputer(tx, line.computerId)
           const from = this.doors.get(line.lineId)?.data.door.from
-          if (!row || row.lineId !== line.lineId) line.close(row?.lineId ? COMPUTER_LINE_CLOSED.newer : COMPUTER_LINE_CLOSED.over, row?.lineId ? 'newer' : 'over')
+          if (!row || row.lineId !== line.lineId) over.push(() => line.close(row?.lineId ? COMPUTER_LINE_CLOSED.newer : COMPUTER_LINE_CLOSED.over, row?.lineId ? 'newer' : 'over'))
           else {
             const no = await service.endIfNotAllowed(tx, row)
-            if (no) line.close(COMPUTER_LINE_CLOSED[CLOSES[no]], CLOSES[no])
-            else if (!from || this.o.isOutside(from, orgId)) line.close(COMPUTER_LINE_CLOSED.outside, 'outside')
+            if (no) over.push(() => line.close(COMPUTER_LINE_CLOSED[CLOSES[no]], CLOSES[no]))
+            else if (!from || this.o.isOutside(from, orgId)) over.push(() => line.close(COMPUTER_LINE_CLOSED.outside, 'outside'))
             else await lineIsThere(tx, row.id, line.lineId, new Date(now()))
           }
         }
-      }, { name: 'computers.look' }).catch((err: unknown) =>
+        return over
+      }, { name: 'computers.look' }).catch((err: unknown) => {
         // the database is away for a moment: the lines stay, and each call asks it for itself
-        this.o.logger.warn('The lines of computers could not be looked at', { event: 'computers.look_failed', org_id: orgId, error_message: err instanceof Error ? err.message.slice(0, 300) : String(err) }))
+        this.o.logger.warn('The lines of computers could not be looked at', { event: 'computers.look_failed', org_id: orgId, error_message: err instanceof Error ? err.message.slice(0, 300) : String(err) })
+        return []
+      })
+      for (const close of over) close()
     }
   }
 

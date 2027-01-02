@@ -124,11 +124,28 @@ const PLACING_MS = 600_000
 /** Takes on what waits to be written into a document, or to become an open point: nobody else gets the same. */
 export async function takeToPlace(tx: OrgTx, runId: string, at: Date, limit: number): Promise<VerdictRow[]> {
   const ids = await tx.named('specs.rule_verdicts.take_to_place')<{ id: string }>`
-    update rule_verdicts set placing_at = ${at} where org_id = ${tx.orgId} and id in (
+    update rule_verdicts set placing_at = ${at} where org_id = ${tx.orgId} and id = any(array(
       select id from rule_verdicts where org_id = ${tx.orgId} and run_id = ${runId} and to_place is not null and (placing_at is null or placing_at < ${new Date(at.getTime() - PLACING_MS)})
-      order by recovery_document_id, document_id, position, id limit ${limit} for no key update skip locked)
+      order by recovery_document_id, document_id, position, id limit ${limit} for no key update skip locked))
     returning id`
   return verdictsByIds(tx, ids.map((r) => r.id))
+}
+
+/**
+ * Of these rules, those that whoever took them on at `at` still has, and that still belong to the document they have here: a page of a run
+ * that is taken back gives its rules to the proposal again. `hold` keeps both until the transaction ends. Else without a lock: whoever
+ * creates the document has the answer first, and then the rules.
+ */
+export async function stillToPlace(tx: OrgTx, rows: readonly VerdictRow[], at: Date, { hold = false } = {}): Promise<VerdictRow[]> {
+  if (rows.length === 0) return []
+  const mine = await tx.named('specs.rule_verdicts.still_to_place')<{ id: string }>`
+    select v.id from jsonb_to_recordset((${{ v: rows.map((r) => ({ id: r.id, document: r.documentId })) }}::jsonb) -> 'v') as r(id uuid, document uuid)
+      join rule_verdicts v on v.org_id = ${tx.orgId} and v.id = r.id and v.placing_at = ${at}
+    where r.document is null or v.document_id = r.document
+      or exists (select 1 from recovery_documents d where d.org_id = v.org_id and d.id = v.recovery_document_id and d.document_id = r.document)
+    order by v.id ${hold ? tx.fragment`for no key update of v` : tx.fragment``}`
+  const ids = new Set(mine.map((r) => r.id))
+  return rows.filter((r) => ids.has(r.id))
 }
 
 /**

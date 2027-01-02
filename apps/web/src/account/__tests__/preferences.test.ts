@@ -110,6 +110,16 @@ function scripted(put: (items: PreferenceRow[], n: number) => Promise<{ items: P
 }
 
 describe('PreferencesStore', () => {
+  test('an installation that sends no email says so, and no longer as soon as it does (CTL-10)', async () => {
+    const answers = [{ items: [], emailIsOff: true }, { items: [] }]
+    const store = new PreferencesStore({ client: { call: async () => answers.shift() } as never, failed: () => {} })
+    expect(store.snapshot().emailIsOff).toBe(false)
+    await store.load()
+    expect(store.snapshot()).toMatchObject({ status: 'ready', emailIsOff: true })
+    await store.load()
+    expect(store.snapshot().emailIsOff).toBe(false)
+  })
+
   test('a change shows at once, is sent as its own row, and the answer becomes what is shown; "Saved" counts up', async () => {
     let release!: () => void
     const { store, calls } = scripted(async items => {
@@ -187,6 +197,25 @@ describe('PreferencesStore', () => {
     expect(heard).toEqual([0])
     await Bun.sleep(1)
     expect(heard).toEqual([0, 1])
+  })
+
+  test('an address that takes no email is said, and "Send emails there again" says which goes again; refused, it stays (#2215)', async () => {
+    const answers: Array<Record<string, unknown> | Error> = [{ items: [], heldBackAddress: 'kim@acme.test' }, new Error('429'), { items: [] }]
+    const calls: string[] = []
+    const failures: string[] = []
+    const client = { call: async (id: string) => (calls.push(id), answers[0] instanceof Error ? Promise.reject(answers.shift() as Error) : answers.shift()) }
+    const store = new PreferencesStore({ client: client as never, failed: kind => failures.push(kind) })
+    await store.load()
+    expect(store.snapshot()).toMatchObject({ heldBackAddress: 'kim@acme.test', sendsAgain: null })
+    const pressed = store.emailAgain()
+    void store.emailAgain() // a second press meanwhile is none
+    expect(store.snapshot().resetting).toBe(true)
+    await pressed
+    expect(store.snapshot()).toMatchObject({ heldBackAddress: 'kim@acme.test', sendsAgain: null, resetting: false })
+    expect(failures).toEqual(['emailAgain'])
+    await store.emailAgain()
+    expect(store.snapshot()).toMatchObject({ heldBackAddress: null, sendsAgain: 'kim@acme.test', resetting: false })
+    expect(calls).toEqual(['me.notificationPreferences.get', 'me.notificationPreferences.emailAgain', 'me.notificationPreferences.emailAgain'])
   })
 
   test('"Reset to my default" removes the organisation\'s rows; a failed load says so', async () => {

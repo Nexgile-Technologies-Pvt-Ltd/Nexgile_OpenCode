@@ -209,12 +209,6 @@ export function createRunnerDeliveries(o: RunnerDeliveriesOptions): RunnerDelive
     if (byInstallation.size === 0) return answer()
     const git = o.git()
     if (!git?.tokens) throw new ApiError('unavailable', 'The GitHub App is not configured on this service.', { details: { reason: 'github_app_not_configured' } })
-    let bot
-    try {
-      bot = await git.botIdentity()
-    } catch (err) {
-      githubUnavailable(err, git.now())
-    }
     const host = gitHostOf(reachable(o.config.github.webUrl))
     const apiUrl = reachable(o.config.github.apiUrl).replace(/\/+$/, '')
     // RPO-5.1: one GitHub account that suspended or removed the App does not stop the repositories of the others
@@ -237,6 +231,12 @@ export function createRunnerDeliveries(o: RunnerDeliveriesOptions): RunnerDelive
         refused = err
         meta.log.warn('A runner got no token for a GitHub installation', { event: 'runner_git_credentials_refused_by_github', org_id: p.orgId, workspace_id: p.workspaceId, runner_instance_id: p.runnerInstanceId, installation_id: installationId, reason: err.reason })
         continue
+      }
+      let bot
+      try {
+        bot = await git.botIdentity(token.token)
+      } catch (err) {
+        githubUnavailable(err, git.now())
       }
       minted++
       credentials.push({

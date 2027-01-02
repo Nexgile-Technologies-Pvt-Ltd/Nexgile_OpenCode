@@ -1,0 +1,8 @@
+id: credit-limit
+title: Credit limit
+description: "The most that a customer may owe us, compared with all open invoices together. The ERP has it."
+language: en
+state: approved
+source: { kind: document, ref: glossary-of-finance.md, quote: We compare it with all open invoices of this customer together }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

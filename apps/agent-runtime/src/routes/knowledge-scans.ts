@@ -68,6 +68,7 @@ export const knowledgeScanRoutes = [
       /** What a program has read on the page. Null: the page is no picture, its text stands in the file. */
       view: FilePage.nullable(),
     }),
+    errors: ['conflict'],
     async handle(ctx) {
       const { runtime, area, caller, request: { signal } } = ctx
       const { name, version, part: number, at: words } = ctx.query

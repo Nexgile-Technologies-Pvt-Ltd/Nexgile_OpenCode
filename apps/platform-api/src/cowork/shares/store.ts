@@ -13,10 +13,10 @@ import {
 import type { RunnerSharedChatTell } from '@nexgile/platform-client/internal'
 import { standingOfRow } from '../../authz/own-roles.ts'
 import type { Standing } from '../../authz/policy.ts'
-import { folded } from '../../modules/orgs/people/store.ts'
 import { foldedName } from '../../modules/orgs/store.ts'
 import { mayThereRow } from '../../modules/runners/access.ts'
 import { type DecryptForOrg, type EncryptForOrg, packEncrypted, unpackEncrypted } from '../../notifications/email-data.ts'
+import { beginsWith, foldedIn, holdsWords } from '../../text-search/looked-for.ts'
 
 /** The notification of the database when something of a shared chat changed: its id. */
 export const SHARED_CHATS_CHANNEL = 'shared_chats'
@@ -184,8 +184,7 @@ export async function isInOrg(tx: OrgTx, to: SharedChatTo): Promise<boolean> {
  * one finds a person only when it is typed whole. `besides`: whoever looks.
  */
 export async function findWhom(tx: OrgTx, words: string, besides: string): Promise<SharedChatWhom> {
-  const text = foldedName(words)
-  const name = folded(tx, tx.fragment`coalesce(f.name, '')`)
+  const name = tx.fragment`coalesce(f.name, '')`
   const rows = await tx.named('shared_chats.whom')<{ kind: 'person' | 'group' | 'directory_group'; id: string; name: string | null; people: number | null }>`
     select f.kind, f.id::text as id, f.name, f.people from (
       select 'person' as kind, u.id, nullif(trim(u.display_name), '') as name, lower(u.primary_email::text) as email, null::int as people
@@ -196,8 +195,8 @@ export async function findWhom(tx: OrgTx, words: string, besides: string): Promi
       select 'directory_group', g.id, g.display_name::text, null, (
         select count(distinct dm.user_id)::int from org_directory_members d join org_directory_people dp on dp.org_id = d.org_id and dp.id = d.person_id
           join memberships dm on dm.org_id = dp.org_id and dm.user_id = dp.user_id where d.org_id = g.org_id and d.group_id = g.id) from org_directory_groups g where g.org_id = ${tx.orgId}
-    ) f where (${text} <> '' and position(${text} in ${name}) > 0) or f.email = ${words.trim().toLowerCase()}
-    order by (${text} <> '' and position(${text} in ${name}) = 1) desc, ${name}, f.id limit ${SHARED_CHAT_LIMITS.found + 1}`
+    ) f where (${words.trim() !== ''} and ${holdsWords(tx, name, words)}) or f.email = ${words.trim().toLowerCase()}
+    order by ${beginsWith(tx, name, words)} desc, ${foldedIn(tx, name)}, f.id limit ${SHARED_CHAT_LIMITS.found + 1}`
   const toOne = ({ kind, id }: { kind: string; id: string }): SharedChatTo => (kind === 'person' ? { userId: id } : kind === 'group' ? { groupId: id } : { directoryGroupId: id })
   return { found: rows.slice(0, SHARED_CHAT_LIMITS.found).map((row) => ({ to: toOne(row), name: cutName(row.name), people: row.people })), hasMore: rows.length > SHARED_CHAT_LIMITS.found }
 }
@@ -232,6 +231,8 @@ export async function dropWordsOfOthers(tx: OrgTx, chatId: string, at: Date): Pr
 
 export interface SharedPlace {
   can: SharedChatCan
+  /** It is shared to write, and their roles in the organisation let them start no work. */
+  isKeptByRole: boolean
   /** They may have files changed that the chat changed. */
   mayChange: boolean
   until: Date | null
@@ -264,9 +265,24 @@ export async function placeOf(tx: OrgTx, chatId: string, userId: string, at: Dat
   if (!best || best.most === 'nobody') return null
   // as far as they could go in a workspace where they were an editor
   const place = placeIn('editor', best.who)
-  const can = best.can === 'write' && best.most !== 'read' && mayThere(place, 'cowork.threads.start') ? 'write' : 'read'
-  return { can, mayChange: mayThere(place, 'cowork.files.change'), until: best.until, givenBy: best.givenBy, givenByName: cutName(best.givenByName), givenAt: best.givenAt }
+  const isToWrite = best.can === 'write' && best.most !== 'read'
+  const can = isToWrite && mayThere(place, 'cowork.threads.start') ? 'write' : 'read'
+  return { can, isKeptByRole: isToWrite && can === 'read', mayChange: mayThere(place, 'cowork.files.change'), until: best.until, givenBy: best.givenBy, givenByName: cutName(best.givenByName), givenAt: best.givenAt }
 }
+
+/** Whether they may write in one of the chats of this workspace that are shared one by one: what they ask for there is work of theirs, which their budget pays. */
+export async function writesIn(tx: OrgTx, workspaceId: string, userId: string, at: Date): Promise<boolean> {
+  const [chat] = await tx.named('shared_chats.writes_in')<{ id: string }>`
+    select s.id from shared_chat_people p join shared_chats s on s.org_id = p.org_id and s.id = p.shared_chat_id
+    where s.org_id = ${tx.orgId} and s.workspace_id = ${workspaceId} and p.can = 'write' and ${isFor(tx, userId)} and ${counts(tx, at)} limit 1`
+  // what the organisation's rule and their roles leave of it is the same for each of them
+  return chat !== undefined && (await placeOf(tx, chat.id, userId, at))?.can === 'write'
+}
+
+/** What a chat is called for somebody with whom it is shared now, as one value of a query; null for everybody else, and while it has no name for its readers. */
+export const titleForReader = (tx: OrgTx, userId: string, at: Date, chat: { workspaceId: SqlFragment; chatId: SqlFragment }) => tx.fragment`(
+  select nullif(s.title, '') from shared_chats s where s.org_id = ${tx.orgId} and s.workspace_id = ${chat.workspaceId} and s.chat_id = ${chat.chatId}
+    and exists (select 1 from shared_chat_people p where p.org_id = s.org_id and p.shared_chat_id = s.id and ${isFor(tx, userId)} and ${counts(tx, at)}))`
 
 // ── lists ───────────────────────────────────────────────────────────────────
 
@@ -286,17 +302,15 @@ export interface ListedRow {
   who: Standing
 }
 
-const like = (words: string) => `%${words.replace(/[\\%_]/g, (sign) => `\\${sign}`)}%`
-
 /**
  * The shared chats of one kind, those that were shared last first. `with_me`: shared with the person, by somebody else. `by_me`: those of which they
  * shared something with somebody. `all`: every one, for administrators.
  */
-export async function listChats(tx: OrgTx, which: 'with_me' | 'by_me' | 'all', userId: string, page: { at: Date; words?: string | undefined; after: { us: string; id: string } | null; limit: number }): Promise<{ rows: ListedRow[]; total: number }> {
+export async function listChats(tx: OrgTx, which: 'with_me' | 'by_me' | 'all', userId: string, page: { at: Date; readsAllOf: ((workspaceId: SqlFragment) => SqlFragment) | null; words?: string | undefined; after: { us: string; id: string } | null; limit: number }): Promise<{ rows: ListedRow[]; total: number }> {
   const mine = which === 'all'
     ? tx.fragment`exists (select 1 from shared_chat_people p where p.org_id = s.org_id and p.shared_chat_id = s.id and ${counts(tx, page.at)})`
-    : tx.fragment`exists (select 1 from shared_chat_people p where p.org_id = s.org_id and p.shared_chat_id = s.id and ${counts(tx, page.at)} and ${which === 'by_me' ? tx.fragment`p.given_by = ${userId}` : isFor(tx, userId)})`
-  const where = tx.fragment`s.org_id = ${tx.orgId} and ${isThere(tx)} and ${mine} and (${page.words ?? null}::text is null or s.title ilike ${like(page.words ?? '')})`
+    : tx.fragment`exists (select 1 from shared_chat_people p where p.org_id = s.org_id and p.shared_chat_id = s.id and ${counts(tx, page.at)} and ${which === 'by_me' ? tx.fragment`p.given_by = ${userId}` : tx.fragment`${isFor(tx, userId)} ${page.readsAllOf === null ? tx.fragment`` : tx.fragment`and ${page.readsAllOf(tx.fragment`s.workspace_id`)}`}`})`
+  const where = tx.fragment`s.org_id = ${tx.orgId} and ${isThere(tx)} and ${mine} and ${holdsWords(tx, tx.fragment`s.title`, page.words)}`
   const rows = await tx.named('shared_chats.list')<ListedRow>`
     select s.id, s.title, s.created_at as "createdAt", s.changed_at as "changedAt", s.is_working as "isWorking", s.is_asking as "isAsking", s.workspace_id as "workspaceId", w.name as "workspaceName", s.chat_id as "chatId",
       (extract(epoch from s.created_at) * 1000000)::bigint::text as us, (select a.role from workspace_access a where a.org_id = s.org_id and a.workspace_id = s.workspace_id and a.user_id = ${userId}) as role,

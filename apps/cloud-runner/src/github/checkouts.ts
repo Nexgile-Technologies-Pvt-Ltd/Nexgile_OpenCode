@@ -35,7 +35,8 @@
  * Each clone or fetch is one `github.checkout` line (repository, action, result, code, seconds).
  */
 import { spawn } from 'node:child_process'
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync } from 'node:fs'
+import { saveFileSync } from '@nexgile/shared/utils/files'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import type { CodePage } from '@nexgile/platform-client'
@@ -49,11 +50,13 @@ import { repositoryOfPath, type GitHubHost } from './host.ts'
 import { NOT_CONNECTED_MESSAGE } from './credential-socket.ts'
 import { credentialHelperValue } from './gitconfig.ts'
 import { removeLeftLocks } from './left-locks.ts'
+import { gitRuleFor, isHttpAllowed, type PlainHttp } from './plain-http.ts'
 import type { RepositoryAt } from './large-files.ts'
 import { moduleName, MODULES_FOLDER, Submodules, type SubmoduleGitRun } from './submodules.ts'
 import { GitHubAccessError, tokenForRepository, type GitHubAccess } from './token-broker.ts'
 import { azureAddressOf, isAzureFullName } from '@nexgile/shared/threads/azure-devops'
 import { bitbucketAddressOf, isBitbucketFullName } from '@nexgile/shared/threads/bitbucket'
+import { endGroup } from '@nexgile/shared/utils/end-group'
 import type { GitHostTokens } from '../gitlab/host-tokens.ts'
 import { devGitLabCaArgs, type DevGitLabCa } from '../gitlab/dev-ca.ts'
 
@@ -107,8 +110,7 @@ export interface CheckoutsOptions {
   stateFile: string
   /** The Git helpers folder: the runner's own Git commands name the credential helper explicitly. */
   helpersDir: string
-  /** `protocol.http.allow` for the plain-HTTP fake GitHub (development and test). */
-  allowHttp: boolean
+  allowHttp: PlainHttp
   /** RUN-19, development and test only: the fake GitLab's certificate for its address (`gitlab/dev-ca.ts`). */
   devGitLabCa?: DevGitLabCa | null
   /** RUN-19: the tokens of the GitLab, generic, Azure DevOps and Bitbucket connections, asked before each of their repositories' clones and fetches. */
@@ -222,7 +224,7 @@ export interface RemovedCopy {
 }
 
 /** Why a repository of the connected list may not be used, or null. */
-export function validateRepository(repo: RunnerRepository, opts: { workspaceRoot: string; host: GitHubHost; allowHttp?: boolean }): string | null {
+export function validateRepository(repo: RunnerRepository, opts: { workspaceRoot: string; host: GitHubHost; allowHttp?: PlainHttp }): string | null {
   const provider = providerOf(repo)
   if (provider === 'github') {
     if (!FULL_NAME.test(repo.fullName)) return 'fullName is not owner/name'
@@ -254,7 +256,7 @@ export function validateRepository(repo: RunnerRepository, opts: { workspaceRoot
     if (repositoryOfPath(url.pathname) !== repo.fullName.toLowerCase()) return 'cloneUrl is not the repository\'s own URL'
     return null
   }
-  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && opts.allowHttp)) return 'cloneUrl is not HTTPS'
+  if (!isHttpAllowed(opts.allowHttp ?? false, url)) return 'cloneUrl is not HTTPS'
   if (url.host.toLowerCase() === opts.host.host) return 'cloneUrl is on GITHUB_WEB_URL'
   if (provider === 'azure_devops') {
     // RPO-3.3: names may need percent-encoding, but not for a slash; and a segment that is `.` or `..`, also once decoded, is no name
@@ -329,15 +331,16 @@ export function lastLine(stderr: string): string {
 
 /**
  * The credential and transport settings of the runner's own Git commands, on the command line (a person's own
- * `~/.gitconfig` in dev mode is never relied on): only the runner's credential helper, HTTPS only (and plain HTTP for
- * the fake GitHub in development and test). The code index's commands use them too (SAG-07).
+ * `~/.gitconfig` in dev mode is never relied on): only the runner's credential helper, and HTTPS only (plain HTTP where
+ * `plain-http.ts` lets it). The code index's commands use them too (SAG-07).
  */
-export function runnerGitTransportArgs(opts: { helpersDir: string; allowHttp: boolean; devGitLabCa?: DevGitLabCa | null }): string[] {
+export function runnerGitTransportArgs(opts: { helpersDir: string; allowHttp: PlainHttp; devGitLabCa?: DevGitLabCa | null }): string[] {
   const helper = credentialHelperValue(opts.helpersDir)
+  const plain = gitRuleFor(opts.allowHttp)
   return [
     '-c', 'credential.helper=', '-c', `credential.helper=${helper}`, '-c', 'credential.useHttpPath=true',
     '-c', 'protocol.allow=never', '-c', 'protocol.https.allow=always',
-    ...(opts.allowHttp ? ['-c', 'protocol.http.allow=always'] : []),
+    ...(plain ? ['-c', `protocol.http.allow=${plain}`] : []),
     // RUN-19, development and test only: the fake GitLab's certificate for its address
     ...devGitLabCaArgs(opts.devGitLabCa),
   ]
@@ -1001,9 +1004,7 @@ export class Checkouts {
       let stopped = false
       const progress = hooks.onPercent ? cloneProgress() : null
       const child = spawn('git', [...config, ...args], { env, stdio: ['ignore', onStdout ? 'pipe' : 'ignore', 'pipe'], detached: true })
-      const kill = () => {
-        try { process.kill(-child.pid!, 'SIGKILL') } catch { child.kill('SIGKILL') }
-      }
+      const kill = () => endGroup(child.pid)
       const timer = setTimeout(() => {
         timedOut = true
         kill()
@@ -1050,7 +1051,7 @@ export class Checkouts {
   private saveRemembered(): void {
     try {
       mkdirSync(dirname(this.opts.stateFile), { recursive: true, mode: 0o700 })
-      writeFileSync(this.opts.stateFile, `${JSON.stringify({ repositories: [...this.remembered.values()] }, null, 2)}\n`, { mode: 0o600 })
+      saveFileSync(this.opts.stateFile, `${JSON.stringify({ repositories: [...this.remembered.values()] }, null, 2)}\n`, 0o600)
     } catch (error) {
       logEvent('github.workspace', { result: 'error', step: 'save_state', reason: error instanceof Error ? error.message.slice(0, 200) : String(error) }, 'warn')
     }

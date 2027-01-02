@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AddSpecFolderBody, ArrangeContentsBody, ChangeSpecFolderBody, ContentsTree, MoveContentsBody } from '@nexgile/platform-client'
 import type { ContentsItem } from '@nexgile/spec-model/spec-contents'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
+import { codeOf } from '../../shell/errors'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import type { SpecsProblem } from '../specs-errors'
 import { CallsApart } from './calls-apart'
@@ -143,14 +144,20 @@ export function useChangingTree<T extends { tree: ContentsTree }>(client: SpecsC
         await onFolders(() => client.call('specs.contents.changeFolder', { params: { ...params, folderId }, body }))
       },
       async deleteFolder(folderId) {
-        await onFolders(() => client.call('specs.contents.deleteFolder', { params: { ...params, folderId } }))
+        try {
+          await onFolders(() => client.call('specs.contents.deleteFolder', { params: { ...params, folderId } }))
+        } catch (error) {
+          // somebody else deleted it a moment before, which is what was wanted
+          if (codeOf(error) !== 'not_found') throw error
+          await reload()
+        }
       },
       async arrange(body, idempotencyKey) {
         const answer = await onFolders(() => client.call('specs.contents.arrange', { params, body }, { idempotencyKey }))
         return { foldersMade: answer.foldersMade, specsMade: answer.specsMade.length }
       },
     }
-  }, [client, orgId, projectId, change, source])
+  }, [client, orgId, projectId, change, source, reload])
 
   return { state, reload, actions, change }
 }

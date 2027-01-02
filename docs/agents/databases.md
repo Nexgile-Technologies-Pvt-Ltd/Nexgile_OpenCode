@@ -1,12 +1,12 @@
 # Databases of a company
 
-An agent reads the databases of a company where they are, live, and changes nothing in them: PostgreSQL, SQL Server, Oracle, MySQL and MariaDB, the warehouses Snowflake, Databricks, BigQuery and Redshift, and MongoDB and DynamoDB, which keep documents. This page says how an administrator prepares a database, what a package writes for a read, and what an agent gets. The code is in `packages/agent-runtime/src/connectors/sql`.
+An agent reads the databases of a company where they are, live, and changes nothing in them: PostgreSQL, SQL Server, Oracle, MySQL and MariaDB, the warehouses Snowflake, Databricks, BigQuery and Redshift, and MongoDB and DynamoDB, which keep documents. Salesforce, SAP, ServiceNow and Dynamics 365 are asked in the same way, and have [a page of their own](app-sources.md). This page says how an administrator prepares a database, what a package writes for a read, and what an agent gets. The code is in `packages/agent-runtime/src/connectors/sql`.
 
 The rules that make this safe do not depend on a model:
 
 - A read stands in the package: a table with its columns and conditions, or a query that a person wrote. A model chooses only values, and each value goes to the database beside the text of the query, never in it.
 - Each read is a transaction that is taken back at its end. On PostgreSQL it is read-only, so the database itself refuses to write. SQL Server, MongoDB, DynamoDB and most warehouses have no such transaction, and on Oracle, MySQL, MariaDB and Redshift a statement such as `create table` or `truncate` ends it. There an account that can change anything is refused too, and so is a query with a word such as `delete` or `call`.
-- The database ends a read after 5 seconds, a warehouse after the time that [its connection says](#warehouses). A read of an agent gives at most as many rows as the package says, and at most 4 MB.
+- The database ends a read after 5 seconds, a warehouse after the time that [its connection says](#warehouses). A read of an agent gives at most as many rows as the package says, and at most 4 MB. With the first row that is too much it ends, so a table with whole files in it does not fill the memory of the Runtime: read its other columns. A server that is no database and sends without an end is left at once, and the test of the connection says so.
 - An account for which no rule of the database holds, such as a superuser, is refused.
 
 | Database | Versions | How the account signs in | Rules about rows for a person |
@@ -21,6 +21,7 @@ The rules that make this safe do not depend on a model:
 | [Redshift](#prepare-redshift) | Amazon keeps the version, for a cluster and for Redshift Serverless | Password, or a role or an access key of AWS | No |
 | [MongoDB](#prepare-mongodb), also Atlas | 4.4 or later | Password, or a certificate of its own | No |
 | [DynamoDB](#prepare-dynamodb) | Amazon keeps one version for all | A role of AWS, without a key, or an access key | No |
+| [Salesforce, SAP, ServiceNow, Dynamics 365](app-sources.md), with the part `app_sources` | Their makers keep one for all. SAP: OData 2 and 4 | An app with OAuth, a password (SAP, ServiceNow), or a certificate (Dynamics 365) | No |
 
 The Runtime speaks to each of them by itself: no program of the maker is installed beside it. All but PostgreSQL and SQL Server are new, and so are the ways into SQL Server without a password. An area has them with the part `connections`, from the page [**New parts**](new-parts.md#turn-a-part-on-and-off) or with [`features: [connections]`](runtime.md#new-parts-of-an-area) in its settings. They were tried with servers in containers, the oldest of these versions and the newest one of December 2026: SQL Server 2017, 2019, 2022 and 2025 (there is no image of 2016), MySQL 8.0 and 9.7, MariaDB 10.6 and 12.3, MongoDB 4.4 and 8.3, and not in Atlas. Oracle was tried only with 23ai, because there is no free image of 19c. **Snowflake, Databricks, BigQuery and Redshift were tried with made-up services** that follow their documents and refuse what these say is refused, and not yet with an account there. **DynamoDB** was tried with the program that AWS gives to developers (3.3), behind a made-up service that checks the signatures and the rights as AWS describes them, and not yet with an account. The identities of **Microsoft Entra** come from a made-up service too, and a door before a real SQL Server looks at their tokens. The tickets of **Kerberos** come from a real one, that of MIT, and not from a Windows domain.
 
@@ -69,6 +70,9 @@ at_once: 5                     # reads at the same time; the others wait
 
 - The password is no part of the settings. It is read again for each read, so a changed one works at once.
 - A read above `at_once` waits in line, for at most 15 seconds. After that it does not reach the database, and the message says `was not asked: 5 reads were open`.
+- The next one in the line is a read of the run with the fewest open reads, and then whoever asked first. So a run that asks ten things at once keeps nobody waiting.
+- Each copy of the Runtime has its own `at_once`. Does [Cowork](../cloud/data-connections.md#the-budget-of-a-source) ask the same database, that one counts for itself. The page **Sources** of the
+  company map shows both numbers.
 - `tls: off` is for a database on the same machine. Then nothing is encrypted, also not the password.
 - The check of a connection tells an administrator when the account can change data, or when rules about rows do not hold for it.
 
@@ -184,10 +188,10 @@ The settings are those of PostgreSQL with `system: mysql` or `system: mariadb`, 
 
 - An account that may do more than read is refused with the right that is too much, also when the right comes from a role. `FILE` is such a right, because it writes files of the server. `CREATE TEMPORARY TABLES` is none: nobody else sees them, and no query with `create` is run.
 - With `sign_in: certificate` the account shows a certificate (`require x509` or `require subject '…'`). Then the secret of the connection is JSON: `{"certificate": "…", "certificate_password": "…", "password": "…"}`, and `certificate` holds the certificate and its key as PEM, one below the other. The two parts with a password are left out when there is none.
-- A value for a table with columns finds only what is written with the same signs, as far as the collation of the column tells them apart. With a collation such as `utf8mb4_0900_ai_ci` "Open" and "open" are one value, as [on SQL Server](#prepare-a-sql-server-database), and "fermé" is "ferme" too.
+- A value for a table with columns finds only what is written with the same signs, as far as the collation of the column tells them apart. With a collation such as `utf8mb4_0900_ai_ci` "Open" and "open" are one value, as [on SQL Server](#prepare-a-sql-server-database), and "fermé" is "ferme" too. Tables in an older set of letters (`latin1`, `utf8mb3`) are asked in their own letters and their own order of them, so their index is used; a letter that such a table cannot hold is in none of its rows.
 - MySQL and MariaDB have no rules about rows, so `person: row_rules` is refused. Name the column with the person, or write `:for_person` into the query.
 - `tinyint(1)` and `bit(1)` can be yes and no, because `boolean` becomes the first one there.
-- A `timestamp` is a moment and is given in UTC; a `datetime` has no zone and gets the one of the connection. The day `0000-00-00` is left out with a note.
+- A `timestamp` is a moment and is given in UTC; a `datetime` has no zone and gets the one of the connection. The day `0000-00-00` is left out with a note, and to a [question](questions.md) it is an empty column.
 - A list is JSON in a query: `where order_no in (select no from json_table(:orderNos, '$[*]' columns (no varchar(100) path '$')) as l)`.
 - In a query `"…"` is a text, and a name with special signs stands in backticks.
 
@@ -461,7 +465,7 @@ A [question in plain language](questions.md#how-a-question-runs) is a query that
 and what it would read is compared with `most_megabytes` of the connection:
 
 ```yaml
-kind: postgresql               # also mysql, mariadb and mongodb, and the warehouses above
+system: postgresql             # also mysql, mariadb and mongodb, and the warehouses above
 most_megabytes: 500            # without it, 500
 ```
 
@@ -470,7 +474,7 @@ most_megabytes: 500            # without it, 500
 - MongoDB says whether it has an index for the first step of a question. With one, the documents that fit are counted, up to the limit. Without one it is the whole collection. The Runtime makes bytes
   of it with the size of the collection (`$collStats`). A view has no size, and there the time alone is the limit.
 - SQL Server, Oracle, Redshift and Databricks have no such number, and there the time alone is the limit. DynamoDB takes no [questions in plain language](questions.md#why-dynamodb-takes-no-questions).
-- A limit that is too small shows quickly: the answer is `too_expensive`, with both numbers. An index on the day of a large table makes most questions small.
+- A limit that is too small shows quickly: the answer is `too_expensive`, with both numbers. An index on the day of a large table makes most questions small, also [the newest 20 rows](questions.md#how-a-question-runs) of all.
 
 ## Reads in the name of a person
 
@@ -511,6 +515,48 @@ grant view definition on object::rules.tickets to agent_reader;
 ```
 
 SQL Server compares in its own way in a rule or a query, and can take a letter for a similar one. So a person whose name has other signs than those of English gets such a read refused. With `person: { column: owner }` it works for every name.
+
+## What the database hides from the login
+
+A database can hide something from a login, and its answer does not say so. A **rule for rows** lets only some of them through, so a sum is the sum of those. A **mask** puts something else in the place of
+a value: the sum of hidden amounts is a plain 0 on SQL Server and Oracle, and their newest day is one of the year 1900 or 2001. The Runtime therefore asks the database what it hides before an agent uses
+a table, and [the check of the business map](map-checks.md) and [a draft](questions.md#draft-from-the-database) say it too.
+
+- **Rows are missing:** the question is answered, and the agent is told of which table only some rows count, and says so. The rules are the decision of whoever looks after the database.
+- **A value is hidden:** nobody gets a number or a group that is made of it, and no hidden number or day is shown. The question is refused with the name of the column (`bad_query`, or `values_hidden` when the database says it only
+  after the question). A hidden text such as `j***@acme.test` may be shown, and the agent says that it is hidden. SQL Server and Oracle still choose rows by the real value, so a condition on it works there.
+- **The login may see everything**, by `UNMASK`, `EXEMPT REDACTION POLICY` or `BYPASSRLS`: nothing is hidden, and nothing is said.
+
+To let agents use such a column, give the login the right to see it. Otherwise say `agents_may: never` for it in the business map, which a draft does by itself. Each system tells another part of it:
+
+| System | Rules for rows | Masks |
+| --- | --- | --- |
+| PostgreSQL | Said, also behind a view. A rule that lets everything through does not count | It has none of its own. A view that puts `'xxxx'` in a column is a column with this text |
+| SQL Server | Said, also behind a view whose tables the login may see. A table of up to 100,000 rows is counted, so a rule that hides nothing from this login is not said. A table without any statistics says nothing | Said, also behind a view |
+| Oracle | Said, also behind views | Said, also behind a view, by how 1,000 rows are counted |
+| Snowflake | It tells an ordinary login nothing | It names the mask of a column, and not whether this role gets the real value. The agent then says that it can be hidden. A mask that a tag brings is not named |
+| Databricks | Said, when a filter stands at the table itself | As Snowflake. A mask or a filter of a policy for a whole catalogue is not named |
+| BigQuery | Said after each question | Said after each question, and then an answer that is made of it is not given |
+| Redshift | Said, also behind a view | It tells an ordinary login nothing |
+| MySQL, MariaDB, MongoDB, DynamoDB | They have neither. A view can do the same, and then the table that agents ask is the view | |
+
+Where the table says "nothing", look yourself once: ask for a few rows with the login of the connection, and hold them against what you know. A fixed read of a package gives what the database
+gives, also a hidden value, and only BigQuery says so then. PostgreSQL, SQL Server and Oracle were tried as real servers. The four warehouses were tried as made-up ones that follow their documentation.
+
+## The newest rows of a large table
+
+A read such as "the newest 50 tickets" (`order: [{ column: created_at, direction: down }]`, `limit: 50`) is there in a few thousandths of a second when the table has an index on this column. Without
+one the database sorts the whole table, and after five seconds it ends the read. The same index helps a [question in plain language](questions.md#how-a-question-runs).
+
+Rows with nothing in this column stand at the end of an answer, in both directions. An index has them where its system puts them, so this is what each one needs:
+
+| System | The newest first (`down`) | The oldest first (`up`) |
+| --- | --- | --- |
+| PostgreSQL | An index on the column. Are there fewer rows than the read asks for, it is asked once more with the empty ones | An index on the column |
+| SQL Server, MySQL, MariaDB | An index on the column | An index, and the column is `not null` or the read has a condition on it |
+| Oracle | An index, and the column is `not null` or the read has a condition on it | The same |
+
+A condition on the column is one such as `{ column: created_at, is: at_least, value: 2027-01-01 }`. It leaves out the empty rows, so nobody has to look for them.
 
 ## Times
 
@@ -559,6 +605,8 @@ The others read the way an agent reads, and print the rows as JSON, with the tim
 - When there are more rows than the `limit`, the answer is the first part. A note says so to an agent and in the record, but a rule or a sum of a workflow does not read notes. For whatever is only right with all rows, such as a sum or "is it there already?", write `needs_all: true` beside `call`: then the read is refused (`not_all`) when there is more, and nothing goes on with a part. It holds for the lists of a [ready connection](ready-connections.md) and for the files of a folder too.
 - Each answer has the time when it was read.
 - Amounts and numbers with a point are texts with every digit, such as `"5000.01"`. Whole numbers are numbers as long as JSON holds them exactly.
+- A number of four bytes (`real`, `float` in MySQL and Databricks, `BINARY_FLOAT` in Oracle) holds only seven digits. An agent reads it as the number that somebody wrote, `17.1` and not
+  `17.1000003815`, and a question adds it up and looks for it in the same way. With more than seven digits the column itself has lost the rest, so money belongs into an exact type.
 - An amount (`format: decimal`) has at most six digits behind the point. An exact number with more of them, such as a coordinate, is never rounded: leave the format out, and the field is a text with every digit, or round it in a query. A column with measured numbers (`double precision`, `real`, `float`) is never exact. There the amount is rounded to six digits, and a note says so.
 - Yes and no (`type: boolean`) come only from a column with yes and no. What means yes in a column of numbers or texts (`1`, `Y`, `X`), only you know: write it into a query, such as `select active = 1 as active` on PostgreSQL and MySQL, and `cast(case when active = 1 then 1 else 0 end as bit)` on SQL Server. On Oracle a column of the type `NUMBER(1)` can also be yes and no, because it had no other type for them before 23ai.
 - A time of day is not dropped: a day (`format: date`) comes from a column with days, or from one without a zone that has midnight in every row. For any other time write a query, which says in which zone the day is: `(placed_at at time zone 'Europe/Berlin')::date`.

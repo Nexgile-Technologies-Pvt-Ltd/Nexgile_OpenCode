@@ -7,7 +7,7 @@
  * The tests with a database start a cluster of their own in a temporary folder and stop it at the end. They are
  * skipped on a machine without PostgreSQL 16.
  */
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, setSystemTime, test } from 'bun:test'
 import { SQL } from 'bun'
 import { spawnSync } from 'node:child_process'
 import { chmodSync, mkdtempSync, rmSync } from 'node:fs'
@@ -97,8 +97,15 @@ describe('the lists of Stockly, without a database', () => {
     // The repository is public and a queued mail goes out: an address ends in .test, which nobody owns
     expect(addresses.filter(address => !address.endsWith('.test'))).toEqual([])
     expect(sql).toContain(`comment on schema public is '${STOCKLY_MARK}'`)
-    // Nothing of today in it: the data has a fixed newest day
-    expect(sql).not.toContain(new Date().toISOString().slice(0, 10))
+    // Nothing of today in it: the data has a fixed newest day, so on any other day it is the same
+    for (const day of ['2026-12-20T12:00:00Z', '2027-01-01T00:00:01Z', '2031-05-05T05:05:05Z']) {
+      setSystemTime(new Date(day))
+      try {
+        expect(stocklySql() === sql, day).toBe(true)
+      } finally {
+        setSystemTime()
+      }
+    }
     expect(STOCKLY_DAY).toBe('2026-12-20')
   })
 

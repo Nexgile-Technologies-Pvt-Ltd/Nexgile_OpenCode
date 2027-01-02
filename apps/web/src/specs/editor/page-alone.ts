@@ -7,7 +7,9 @@ import { Extension, type AnyExtension, type JSONContent } from '@tiptap/core'
 import { history, redo, undo } from '@tiptap/pm/history'
 import type { MouseEvent } from 'react'
 import { parseSpecMarkdown, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { copiesOut } from './copy-out'
 import { pasteGuardPlugin } from './extensions'
+import type { Translate } from './nodes/SpecTaskItemView'
 import { pastedHtmlPlugin, smartPastePlugin } from './smart-paste'
 
 const OwnUndo = Extension.create({
@@ -29,7 +31,7 @@ const OwnPaste = Extension.create<{ kind: SpecDocumentKind }>({
 })
 
 /** What such a page needs beside the extensions of its kind. */
-export const aloneExtensions = (kind: SpecDocumentKind): AnyExtension[] => [OwnUndo, OwnPaste.configure({ kind })]
+export const aloneExtensions = (kind: SpecDocumentKind, t: Translate): AnyExtension[] => [OwnUndo, OwnPaste.configure({ kind }), copiesOut(t)]
 
 /** The page of a text, or null when the schema of its kind cannot hold it. */
 export function pageOf(markdown: string, kind: SpecDocumentKind): JSONContent | null {

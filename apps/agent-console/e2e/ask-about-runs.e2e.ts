@@ -5,7 +5,7 @@
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, type Bench } from './support/bench.ts'
-import { fits } from './support/fits.ts'
+import { fits, THUMB } from './support/fits.ts'
 
 const main = (page: Page): Locator => page.getByRole('main')
 const panel = (page: Page): Locator => main(page).getByRole('region', { name: 'Ask about runs' })
@@ -53,7 +53,7 @@ test('a question from the keyboard: the reason, the numbers with their runs, the
   await expect(field(page)).toHaveValue('')
   await expect(field(page)).toBeFocused()
   await expect(answered).toContainText(/“[^”]+” now takes 1\.\d\ss to \d(\.\d)?\ss\. Before, it took \d{3}\sms to \d{3}\sms\./)
-  await expect(answered).toContainText('The other steps did not change. not proven')
+  await expect(answered).toContainText('The other steps did not change. [not proven]')
   await expectAccessible(page)
   await page.emulateMedia({ colorScheme: 'dark' })
   await expectAccessible(page)
@@ -153,7 +153,7 @@ test('while the answer comes: a waiting state, one question at a time in both ta
   await button(page, 'Ask again').click()
   await expect(questions(page).last()).toContainText(`There were ${await shown(page)}`)
   await expect(field(page)).toHaveValue('And before?')
-  await button(page, 'Start again').click()
+  await button(page, 'Delete my questions and start again').click()
   await expect(questions(page)).toHaveCount(0)
   await expect(questions(second)).toHaveCount(0, { timeout: 15_000 })
 })
@@ -252,7 +252,7 @@ for (const [width, language] of [[390, 'en'], [320, 'de']] as const) {
     const box = main(page).getByRole('region', { name: title })
     await box.getByRole('textbox', { name }).fill(language === 'en' ? 'Why have runs become slower?' : 'Warum sind die Läufe langsamer geworden?')
     const send = box.getByRole('button', { name: sends, exact: true })
-    expect((await send.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    expect((await send.boundingBox())!.height).toBeGreaterThan(THUMB)
     await send.tap()
     await expect(box).toContainText(language === 'en' ? 'not proven' : 'nicht belegt')
     await expect(box).toContainText(language === 'en' ? 'Before, it took' : 'Vorher waren es')
@@ -262,18 +262,21 @@ for (const [width, language] of [[390, 'en'], [320, 'de']] as const) {
   })
 }
 
-test('with 1,000 runs and a long conversation the page has its content in under a second', async ({ bench, context }) => {
+test('with 1,000 runs and a long conversation the page has its content in under a second', { tag: '@speed' }, async ({ bench, context }) => {
   await filled(bench, 'oracle', 1_000)
   const page = await open(bench, context, 'oracle', ['operator'], '?last=30d', 'Tim')
   for (const question of ['How many runs were there?', 'Why have runs become slower?', 'Which errors came most often?']) await expect(await ask(page, question)).toContainText('Reads only what you may see.')
   const took: number[] = []
   for (let time = 0; time < 10; time++) {
     await page.goto('about:blank')
-    const from = performance.now()
-    await page.goto(`${bench.address}/areas/oracle/runs?last=30d`)
+    await page.goto(`${bench.address}/areas/oracle/runs?last=30d`, { waitUntil: 'commit' })
+    // asked in the page with each frame: `expect` looks again only after half a second
+    took.push(await (await page.waitForFunction(() => {
+      const isThere = document.querySelectorAll('main [aria-label="Questions and answers of today"] ol > li').length === 3 && document.querySelector('main tbody input[type=checkbox]')?.checkVisibility()
+      return isThere && performance.now()
+    }, null, { polling: 'raf' })).jsonValue() as number)
     await expect(questions(page)).toHaveCount(3)
     await expect(rows(page).first()).toBeVisible()
-    took.push(performance.now() - from)
   }
   const [slowest] = took.toSorted((a, b) => b - a)
   console.log(`opened in ${took.map((one) => Math.round(one)).join(', ')} ms`)

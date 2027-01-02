@@ -11,6 +11,7 @@ import type { Editor } from '@tiptap/core'
 import { contractPath } from '@nexgile/spec-model/contracts/files'
 import type { ContractBody, ContractInput, ContractOutline, ContractRouteDetails, ContractRouteSummary, SchemaRow } from '@nexgile/spec-model/contracts/view'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { useKeptMost } from '../../shell/kept-place'
 import { CommentMarkdown } from '../comments/markdown'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { filterRoutes, groupRoutes, rowPrefixes, type ContractPart } from './model'
@@ -115,7 +116,7 @@ function Routes({ outline, texts, client, part, requirementsHref, onShowLine }: 
   const id = useId()
   const [query, setQuery] = useState('')
   const wantedAt = part ? outline.routes.findIndex((route) => route.id === part.name) : -1
-  const [shown, setShown] = useState(() => Math.max(ROUTES_SHOWN, wantedAt + 1))
+  const [shown, setShown] = useKeptMost('contract-routes', Math.max(ROUTES_SHOWN, wantedAt + 1))
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(part ? [part.name] : []))
   const [opened, setOpened] = useState(part)
   // a result of this contract chosen while it is open
@@ -123,7 +124,7 @@ function Routes({ outline, texts, client, part, requirementsHref, onShowLine }: 
     setOpened(part)
     if (part) {
       setQuery('')
-      setShown((n) => Math.max(n, wantedAt + 1))
+      setShown(Math.max(shown, wantedAt + 1))
       setOpen((now) => new Set(now).add(part.name))
     }
   }
@@ -189,7 +190,7 @@ function Routes({ outline, texts, client, part, requirementsHref, onShowLine }: 
           ))}
           {found.length > shown && (
             <div>
-              <SecondaryButton onClick={() => setShown((n) => n + ROUTES_SHOWN)} data-contract-more="">{t('specs.contracts.read.more', { count: Math.min(ROUTES_SHOWN, found.length - shown) })}</SecondaryButton>
+              <SecondaryButton onClick={() => setShown(shown + ROUTES_SHOWN)} data-contract-more="">{t('specs.contracts.read.more', { count: Math.min(ROUTES_SHOWN, found.length - shown) })}</SecondaryButton>
             </div>
           )}
           {outline.omitted > 0 && <p className="text-label-sm text-foreground/70">{t('specs.contracts.read.omitted', { count: outline.omitted })}</p>}

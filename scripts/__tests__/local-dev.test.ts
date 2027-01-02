@@ -4,7 +4,8 @@
  * people and fixed tokens CLAUDE.md lists are the ones the code gives.
  */
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readFileSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join, resolve } from 'node:path'
 import { fixedDevToken } from '../../apps/platform-api/src/modules/api-tokens/dev-token.ts'
@@ -32,6 +33,7 @@ import {
   stagingApiEnv,
   stagingCa,
   stagingSettings,
+  stopRunning,
   throughTunnel,
   tunnelCommand,
   vectorNote,
@@ -39,6 +41,37 @@ import {
 
 const ROOT = resolve(import.meta.dir, '..', '..')
 const paths = { repoRoot: ROOT, dataDir: join(ROOT, 'infra', '.data') }
+
+describe('stop', () => {
+  // the first stop after a restart of the computer: the numbers that the last start wrote down belong to other programs
+  test('a program that only got the number of one that is gone goes on', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'local-dev-stop-'))
+    const file = join(dir, 'local-dev.json')
+    const program = () => spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', detached: true })
+    const [api, other] = [program(), program()]
+    const ended = (one: ReturnType<typeof program>) => new Promise<'ended'>((r) => one.on('exit', () => r('ended')))
+    const [apiEnded, otherEnded] = [ended(api), ended(other)]
+    const stop = (name: string, pid: number, writtenAt: number) => {
+      writeFileSync(file, JSON.stringify({ startedAt: new Date(writtenAt).toISOString(), database: 'staging', children: [{ name, pid }] }))
+      utimesSync(file, writtenAt / 1000, writtenAt / 1000)
+      const lines: string[] = []
+      expect(stopRunning(file, (line) => lines.push(line))).toBe(true)
+      expect(existsSync(file)).toBe(false)
+      return lines
+    }
+    try {
+      expect(stop('api', api.pid!, Date.now())).toEqual(['stopped api'])
+      expect(await apiEnded).toBe('ended')
+      expect(stop('web', other.pid!, Date.now() - 3_600_000)).toEqual(['web had ended already'])
+      expect(await Promise.race([otherEnded, Bun.sleep(500).then(() => 'runs')])).toBe('runs')
+      // a number that nobody has is what it was
+      expect(stop('api', api.pid!, Date.now())).toEqual(['stopped api'])
+    } finally {
+      for (const one of [api, other]) one.kill('SIGKILL')
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
 
 describe('arguments', () => {
   test('a start by default; --detach and --local-db go with a start only; one command at most', () => {
@@ -348,6 +381,15 @@ describe('what platform-api gets', () => {
     const localEnv = localApiEnv(smtpStack, paths)
     expect(localEnv.PLATFORM_EMAIL_PROVIDER).toBe('log')
     expect(localEnv).not.toHaveProperty('PLATFORM_SMTP_URL_FILE')
+  })
+
+  test('the application that signs in to the mailbox without a password comes along with the URL, and never without it', () => {
+    const application = { NEXGILE_DEV_SMTP_MICROSOFT_TENANT: 'acme.example', NEXGILE_DEV_SMTP_MICROSOFT_CLIENT_ID: 'mail-app', NEXGILE_DEV_SMTP_MICROSOFT_CLIENT_SECRET_FILE: join('private', 'mail-secret') }
+    const names = (env: Record<string, string>) => Object.fromEntries(Object.entries(env).filter(([name]) => name.startsWith('PLATFORM_SMTP_MICROSOFT_')))
+    expect(names(stagingApiEnv({ ...stack, ...application, NEXGILE_DEV_SMTP_URL_FILE: join('private', 'smtp-url.txt') }, staging, paths))).toEqual({
+      PLATFORM_SMTP_MICROSOFT_TENANT: 'acme.example', PLATFORM_SMTP_MICROSOFT_CLIENT_ID: 'mail-app', PLATFORM_SMTP_MICROSOFT_CLIENT_SECRET_FILE: join(ROOT, 'private', 'mail-secret'),
+    })
+    expect(names(stagingApiEnv({ ...stack, ...application, PLATFORM_SMTP_MICROSOFT_TENANT: 'of-the-stack' }, staging, paths))).toEqual({})
   })
 
   test('reads what `migrate.ts status` says of this checkout against the database', () => {

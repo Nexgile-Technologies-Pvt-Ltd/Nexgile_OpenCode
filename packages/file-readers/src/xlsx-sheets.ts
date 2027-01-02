@@ -8,7 +8,7 @@ import { columnIndex, richText, shownNumber, storedCells, unescapeXml, xmlAttrib
 import { type FileBytes } from './bytes.ts'
 import { readInPieces } from './office-package.ts'
 import { MAX_FORMULA_LINES, SheetFormulas } from './xlsx-formulas.ts'
-import { allLines, areaOf, areasOf, isOn, oneLine, openWorkbook, type Area, type Remark, type WorkbookFacts, type WorkbookParts } from './xlsx-workbook.ts'
+import { allLines, areaOf, areasOf, isOn, oneLine, openWorkbook, type Area, type Remark, type WorkbookFacts, type WorkbookParts, withOwnResult } from './xlsx-workbook.ts'
 
 /** Filled cells of a workbook that are read at most. */
 export const MAX_FILLED_CELLS = 100_000
@@ -63,7 +63,7 @@ export interface EntryRule {
 export interface Workbook extends WorkbookFacts {
   /** The part that names the sheets. */
   path: string
-  /** In the order Excel shows them, hidden ones last; one that holds only a chart is none of them. */
+  /** In the order Excel shows them, hidden ones last; one that holds only a chart is none of them (`chartSheets`). */
   sheets: Sheet[]
 }
 
@@ -200,7 +200,8 @@ export function readWorkbook(bytes: FileBytes, maxCells = MAX_FILLED_CELLS, { li
       const formulas: Array<[column: number, cell: StoredCell]> = []
       const places: Array<[place: number, cell: Cell]> = []
       let column = -1
-      for (const stored of storedCells(xml)) {
+      for (const given of storedCells(xml)) {
+        const stored = withOwnResult(given, workbook)
         column = stored.ref ? columnIndex(stored.ref.replace(/[^A-Za-z]/g, '')) : column + 1
         if (stored.formula && column >= 0) formulas.push([column, stored])
         const value = valueOf(stored, workbook, words)
@@ -253,7 +254,7 @@ export function readWorkbook(bytes: FileBytes, maxCells = MAX_FILLED_CELLS, { li
       return cells.length > 0 ? [{ ...row, cells }] : []
     })
   }
-  return { path: workbook.path, sheets, names: workbook.names, otherFiles: workbook.otherFiles, since1904: workbook.since1904 }
+  return { path: workbook.path, sheets, names: workbook.names, otherFiles: workbook.otherFiles, chartSheets: workbook.chartSheets, cellsOf: workbook.cellsOf, since1904: workbook.since1904, isUncalculated: workbook.isUncalculated }
 }
 
 /** The inside of an element with any prefix; newer versions of Excel write a formula within another element (`<xm:f>`). */

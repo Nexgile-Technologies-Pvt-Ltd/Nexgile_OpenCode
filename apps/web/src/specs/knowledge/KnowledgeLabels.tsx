@@ -6,6 +6,7 @@
  * A rule is chosen in the row's own form and holds from **Save** on. One that takes text and files away says of how many, and
  * asks once more.
  */
+import { unlessGone } from '../specs-errors'
 import { SPECS_LINK_ACTION as LINK } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, Tag } from 'lucide-react'
@@ -22,6 +23,7 @@ import type { SpecsProblem } from '../specs-errors'
 import { DEFAULTS, inOrder, isWhole, KNOWLEDGE_LABELS_FLAG, LABEL_SEARCH_FROM, labelName, labelProblem, LABELS_ANCHOR, ORIGINS, placeAfterMove, ruleBody, RULES, takesContents, undecidedOf, type LabelDraft } from './label-model'
 import { useFocusWhenFree } from './useRowForm'
 import './knowledge-labels.css'
+import { holdsWords } from '../../shell/find-words'
 
 const ICON_BUTTON = 'inline-flex size-7 items-center justify-center rounded-md border border-border disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
@@ -105,7 +107,7 @@ export function KnowledgeLabels({ orgId, client, onChanged, onUndecided }: Knowl
         onAdd={(body) => change(() => client.call('specs.knowledgeLabels.create', { params: { orgId }, body }), t('specs.knowledge.labels.done.added', { name: body.name }))}
         onChange={(label, body) => change(() => client.call('specs.knowledgeLabels.update', { params: { orgId, labelId: label.id }, body }), t('specs.knowledge.labels.done.changed', { name: labelName(body.name ?? label.name, t) }), label)}
         onMove={(label, position) => change(() => client.call('specs.knowledgeLabels.update', { params: { orgId, labelId: label.id }, body: { position } }), t('specs.knowledge.labels.done.moved', { name: labelName(label.name, t) }), label)}
-        onDelete={(label) => change(() => client.call('specs.knowledgeLabels.delete', { params: { orgId, labelId: label.id } }), t('specs.knowledge.labels.done.deleted', { name: label.name }), label)}
+        onDelete={(label) => change(() => unlessGone(client.call('specs.knowledgeLabels.delete', { params: { orgId, labelId: label.id } })), t('specs.knowledge.labels.done.deleted', { name: label.name }), label)}
         onSettings={(body) => change(() => client.call('specs.knowledgeLabels.settings', { params: { orgId }, body }), t('specs.knowledge.labels.done.settings'))}
       />
     </LabelsCard>
@@ -166,8 +168,12 @@ export function LabelList({ list, canAdd, ...on }: LabelListProps) {
   const focusAdd = useFocusWhenFree(busy, () => add.current)
   const labels = inOrder(list.labels)
   const hasSearch = labels.length >= LABEL_SEARCH_FROM
-  const wanted = hasSearch ? search.trim().toLowerCase() : ''
-  const shown = wanted ? labels.filter((l) => labelName(l.name, t).toLowerCase().includes(wanted) || (l.seenAs ?? '').toLowerCase().includes(wanted)) : labels
+  const wanted = hasSearch ? search.trim() : ''
+  const found = labels.filter((l) => holdsWords(wanted, labelName(l.name, t), l.seenAs ?? ''))
+  /** The labels whose form is open: each stays in the list with what was typed, whatever is searched. */
+  const [changing, setChanging] = useState<readonly string[]>([])
+  const onForm = useCallback((labelId: string, isOpen: boolean) => setChanging((all) => [...all.filter((one) => one !== labelId), ...(isOpen ? [labelId] : [])]), [])
+  const shown = labels.filter((l) => found.includes(l) || changing.includes(l.id))
   /** One change at a time: the next one starts from what the last one left. */
   const run = async (call: () => Promise<Saved>): Promise<Saved | null> => {
     if (busy) return null
@@ -185,13 +191,13 @@ export function LabelList({ list, canAdd, ...on }: LabelListProps) {
         <div className="flex min-w-0 flex-col gap-1.5">
           <label htmlFor={`${id}-search`} className="text-label-sm font-medium">{t('specs.knowledge.labels.search')}</label>
           <input id={`${id}-search`} type="search" className={SPECS_FIELD} value={search} onChange={(event) => setSearch(event.target.value)} data-knowledge-labels-search="" />
-          {wanted && <p role="status" className="text-label-sm text-foreground/70">{t('specs.knowledge.labels.found', { count: shown.length })}</p>}
+          {wanted && <p role="status" className="text-label-sm text-foreground/70">{t('specs.knowledge.labels.found', { count: found.length })}</p>}
         </div>
       )}
       {shown.length > 0 && (
         <ul className="flex min-w-0 flex-col divide-y divide-border border-y border-border" data-knowledge-labels="">
           {shown.map((label) => (
-            <LabelRow key={label.id} label={label} list={list} canMove={list.mayDecide && !wanted} locale={locale} busy={busy} run={run} onChange={on.onChange} onMove={on.onMove} onDelete={on.onDelete} />
+            <LabelRow key={label.id} label={label} list={list} canMove={list.mayDecide && !wanted} locale={locale} busy={busy} run={run} onForm={onForm} onChange={on.onChange} onMove={on.onMove} onDelete={on.onDelete} />
           ))}
         </ul>
       )}
@@ -233,11 +239,15 @@ interface LabelRowProps extends Pick<LabelListProps, 'list' | 'onChange' | 'onMo
   locale: string
   busy: boolean
   run(call: () => Promise<Saved>): Promise<Saved | null>
+  /** Somebody opened the form of the label, or closed it. */
+  onForm(labelId: string, isOpen: boolean): void
 }
 
-function LabelRow({ label, list, canMove, locale, busy, run, onChange, onMove, onDelete }: LabelRowProps) {
+function LabelRow({ label, list, canMove, locale, busy, run, onForm, onChange, onMove, onDelete }: LabelRowProps) {
   const { t } = useTranslation()
   const [open, setOpen] = useState<'form' | 'delete' | null>(null)
+  const isForm = open === 'form'
+  useEffect(() => onForm(label.id, isForm), [onForm, label.id, isForm])
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const change = useRef<HTMLButtonElement>(null)
   const up = useRef<HTMLButtonElement>(null)
@@ -557,7 +567,7 @@ function LabelDefaults({ list, busy, onSave }: { list: KnowledgeLabelList; busy:
       </div>
       {problem && <p role="alert" className="text-destructive" data-knowledge-label-error="">{problem}</p>}
       {takes !== null && <TakesContents files={takes} />}
-      {saved && !isChanged && <p ref={said} role="status" tabIndex={-1} className="text-foreground/70 focus-visible:outline-none" data-knowledge-label-saved="">{t('specs.knowledge.labels.done.settings')}</p>}
+      {saved && !isChanged && <p ref={said} role="status" data-press-result="" tabIndex={-1} className="text-foreground/70 focus-visible:outline-none" data-knowledge-label-saved="">{t('specs.knowledge.labels.done.settings')}</p>}
       <div className="flex flex-wrap gap-2">
         {takes === null ? (
           <PrimaryButton ref={save} type="submit" disabled={busy || !isChanged} data-knowledge-label-defaults-save="">{t('specs.knowledge.labels.save')}</PrimaryButton>

@@ -81,17 +81,29 @@ test('what starts while the home is open is there within five seconds, changes i
     await expect(box(p)).toHaveCount(0)
     await mark(p)
   }
+  // #2500: Mia writes a question in the box below, and it stays under her fingers whatever comes above it
+  const question = mia.locator('[data-home-ask] textarea')
+  await question.pressSequentially('What waits for me')
+  const stands = async () => Math.round((await question.boundingBox())!.y)
+  const place = await stands()
 
   // the platform's own: an automation that somebody runs now
   const { automation } = await nightShift(team, project.id)
   await clientOf(team).call('specs.automations.runNow', { params: { orgId: team.orgId, automationId: automation.id } })
   for (const p of [page, mia]) await expect(line(p, 'automation_run')).toContainText('Automation Tell the night shift', LIVE)
 
+  expect(await stands()).toBe(place)
+  await question.pressSequentially(' today?')
+
   // a cloud run, from its first step to its pull request
   const [run] = await agentsDo(o, [['aCloudRun', { title: 'Merge the older basket', at: 18, steps: ['plan:done', 'build:running'] }]])
   const building = line(page, 'cloud_run')
   await expect(building).toContainText('Merge the older basket', LIVE)
   await expect(building).toHaveAttribute('data-work-state', 'running')
+  await expect(line(mia, 'cloud_run')).toBeVisible(LIVE)
+  expect(await stands()).toBe(place)
+  await expect(question).toBeFocused()
+  await expect(question).toHaveValue('What waits for me today?')
   await expect(building.locator('[data-work-side]')).toHaveText(new RegExp(`^${w('step.building')}, 1[89] min$`))
   await nextStep(run!, 'build', 'tests')
   await expect(building.locator('[data-work-side]')).toContainText(w('step.testing'), LIVE)
@@ -105,13 +117,15 @@ test('what starts while the home is open is there within five seconds, changes i
   await expect(building.locator('[data-work-words]')).toContainText(w('pullRequestNumber', { number: 211 }))
   await expect(line(mia, 'cloud_run')).toHaveAttribute('data-work-state', 'done', LIVE)
 
-  // the platform's own: a question to the agent, which no runner takes here, so its answer goes on
+  // the platform's own: a question to the agent; how its answer ends depends on what runs agents on this machine, so it is stopped
   const eddie = clientOf(team, team.people[EDITOR])
   const { chat } = await eddie.call('specs.agentChats.create', { params, body: {} }, { idempotencyKey: randomUUID() })
   await eddie.call('specs.agentChats.send', { params: { orgId: team.orgId, chatId: chat.id }, body: { text: 'How long is a xylophone kept?' } }, { idempotencyKey: randomUUID() })
   await expect(line(page, 'chat_answer')).toContainText(w('answering'), LIVE)
-  // two more kinds that need a runner
-  await agentsDo(o, [['aRecoveryRun', { areas: ['done', 'running', 'waiting'] }], ['aJob', {}]])
+  await eddie.call('specs.agentChats.cancel', { params: { orgId: team.orgId, chatId: chat.id } })
+  await expect(line(page, 'chat_answer'), 'an answer of less than a minute leaves the list with its end').toHaveCount(0, LIVE)
+  // one that goes on, and two more kinds that need a runner
+  await agentsDo(o, [['anAnswer', {}], ['aRecoveryRun', { areas: ['done', 'running', 'waiting'] }], ['aJob', {}]])
   // where Specs is in full depth it counts the features that have their page (WHL-4), as this one has none
   await expect(line(page, 'recovery_run')).toContainText(new RegExp(`${w('areas_other', { done: 1, total: 3 })}|(?<!\\d)${w('written_other', { total: 0 })}`), LIVE)
   await expect(line(page, 'document_job')).toBeVisible(LIVE)
@@ -127,22 +141,20 @@ test('what starts while the home is open is there within five seconds, changes i
   expect(await box(page).innerText()).not.toMatch(/xylophone|specs\./)
 })
 
-test('each of the five ends on the open page with what came of it; after an hour of sleep the times are right at once', async ({ browser, specsTeam, scriptedModel }) => {
+test('each of the five ends on the open page with what came of it; after an hour of sleep the times are right at once', async ({ browser, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
-  await shareConnection(team, await scriptedModel(() => undefined, { reply: 'ok' }))
   const { params, o, url, page } = await shopOf(team, 'ENDS')
   const [cloud, automation, recovery, job] = await agentsDo(o, [
     ['aCloudRun', { title: 'Merge the older basket', at: 18, steps: ['tests:running'] }],
     ['anAutomationRun', { name: 'Read what people say', at: 4 }],
     ['aRecoveryRun', { areas: ['done', 'running'], at: 5 }],
     ['aJob', { at: 6 }],
+    // an answer of less than a minute leaves the list with its end; this one took two
+    ['anAnswer', { at: 2 }],
   ])
   const eddie = clientOf(team, team.people[EDITOR])
-  const { chat } = await eddie.call('specs.agentChats.create', { params, body: {} }, { idempotencyKey: randomUUID() })
-  await eddie.call('specs.agentChats.send', { params: { orgId: team.orgId, chatId: chat.id }, body: { text: 'How long is a xylophone kept?' } }, { idempotencyKey: randomUUID() })
-  // an answer of less than a minute leaves the list with its end; this one took two
-  await systemSql([`update spec_agent_chat_messages set created_at = created_at - interval '2 minutes' where chat_id = ${literal(chat.id)} and role = 'agent'`])
+  const { items: [chat] } = await eddie.call('specs.agentChats.list', { params })
   await page.clock.install()
   await openShown(page, team, url, read(page, 5))
   await mark(page)
@@ -162,7 +174,7 @@ test('each of the five ends on the open page with what came of it; after an hour
     await expect(line(page, kind), kind).toHaveAttribute('data-work-state', state, LIVE)
     await expect(line(page, kind).locator('[data-work-side]'), kind).toHaveText(side)
   }
-  await eddie.call('specs.agentChats.cancel', { params: { orgId: team.orgId, chatId: chat.id } })
+  await eddie.call('specs.agentChats.cancel', { params: { orgId: team.orgId, chatId: chat!.id } })
   await ends('chat_answer', 'stopped', /^stopped /)
   await systemSql([`update automation_runs set status = 'succeeded', finished_at = now() where id = ${literal(automation!)}`])
   await ends('automation_run', 'done', /^(just )?now|second/)
@@ -202,7 +214,8 @@ test('one press opens each of the five; the pull request is a link of its own; w
   await expect(pullRequest).toHaveAttribute('href', 'https://github.com/shop/shop/pull/211')
   await expect(pullRequest).toHaveAttribute('target', '_blank')
   // the link lies above the one of the line: a press on it is one on it
-  expect(await pullRequest.evaluate((a) => {
+  // (what is below the numbers of the project is there once they are)
+  await expect.poll(() => pullRequest.evaluate((a) => {
     const at = a.getBoundingClientRect()
     return document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2)?.closest('a') === a
   })).toBe(true)
@@ -606,7 +619,8 @@ test('from 320 to 1440 pixels and with zoom, light and dark, with very long name
   for (const [width, height] of [[1440, 900], [1280, 800], [720, 450], [640, 400], [390, 844], [320, 700]] as const) {
     await page.setViewportSize({ width, height })
     await openShown(page, team, url, read(page, 6))
-    await page.locator('[data-agents-more]').click()
+    // the same address once more is a reload, and the list stays as long as it was
+    if (await page.locator('[data-agents-more]').getAttribute('aria-expanded') === 'false') await page.locator('[data-agents-more]').click()
     await expect(lines(page)).toHaveCount(6)
     for (const part of [box(page), goOn(page)]) expect(await wrongIn(part, width < 640), `at ${width} pixels`).toEqual([])
     for (const colorScheme of ['light', 'dark'] as const) {
@@ -625,6 +639,9 @@ test('from 320 to 1440 pixels and with zoom, light and dark, with very long name
   // by keyboard: each line once, and the links in it after it
   await page.setViewportSize({ width: 1280, height: 800 })
   await openShown(page, team, url, read(page, 6))
+  // in Firefox the same address once more is a visit of its own, and the list begins short
+  if (await page.locator('[data-agents-more]').getAttribute('aria-expanded') === 'true') await page.locator('[data-agents-more]').click()
+  await expect(lines(page)).toHaveCount(5)
   await lines(page).first().locator('[data-work-open]').focus()
   const order: string[] = []
   for (let n = 0; n < 12 && !(await page.locator('[data-agents-more]').evaluate((b) => b === document.activeElement)); n++) {

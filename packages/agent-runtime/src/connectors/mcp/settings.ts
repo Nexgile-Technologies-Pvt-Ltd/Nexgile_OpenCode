@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { MAX_ADDRESS } from '@nexgile/agent-spec/mcp'
 import { HeaderNameSchema } from '@nexgile/agent-spec/schema'
 import type { JsonObject } from '../../contracts/index.ts'
-import { addressSchema, encryptionProblem, McpPersonSignInSchema, McpProgramSignInSchema, PassOnSchema, problemIn, proofProblem, signInAddresses, TlsSchema } from '../settings.ts'
+import { addressSchema, encryptionProblem, McpPersonSignInSchema, McpProgramSignInSchema, NumberHeaderSchema, PassOnSchema, problemIn, proofProblem, sameHeader, signInAddresses, TlsSchema } from '../settings.ts'
 
 /** The protocol came without sessions in its newer version. An older server has to be greeted first. */
 export const NEWER = '2026-07-28'
@@ -33,8 +33,11 @@ export const McpSettingsSchema = z
     pass_on: PassOnSchema.optional(),
     /** Left out: whatever a package of the area names and its owner has approved. */
     allow: McpAllowSchema.optional(),
+    number_header: NumberHeaderSchema.optional(),
   })
-  .superRefine(({ url, sign_in, tls }, ctx) => {
+  .superRefine(({ url, sign_in, tls, pass_on, number_header }, ctx) => {
+    const same = sameHeader(sign_in, number_header) ?? (pass_on?.some((name) => name.toLowerCase() === number_header?.toLowerCase()) ? `"${number_header}" comes with the start of a run already, in "pass_on".` : null)
+    if (same !== null) ctx.addIssue({ code: 'custom', message: same, path: ['number_header'] })
     for (const [path, address] of [[['url'], url], ...signInAddresses(sign_in)] as Array<[string[], string]>) {
       const problem = encryptionProblem(address, tls)
       if (problem !== null) ctx.addIssue({ code: 'custom', message: problem, path })

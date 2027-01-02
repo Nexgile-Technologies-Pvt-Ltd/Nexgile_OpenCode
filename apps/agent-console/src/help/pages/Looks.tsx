@@ -35,8 +35,8 @@ function List({ area, door, person }: { area: string; door: string; person: stri
         <ul className="grid gap-1 text-label empty:hidden">
           {data?.looks.map(({ number, at, what, about }) => (
             <li key={number} className="wrap-anywhere">
-              <span className="text-secondary">{momentIn(language, Date.parse(at))}:</span> {t(`help.look.${what}`)}
-              {what === 'run' && about !== null && <> <Link to={`areas/${area}/runs/${about}`}>{t('help.look.toRun')}</Link></>}
+              <span id={`${door}-${number}`} className="text-secondary">{momentIn(language, Date.parse(at))}:</span> {t(`help.look.${what}`)}
+              {what === 'run' && about !== null && <> <Link to={`areas/${area}/runs/${about}`} aria-describedby={`${door}-${number}`}>{t('help.look.toRun')}</Link></>}
             </li>
           ))}
         </ul>

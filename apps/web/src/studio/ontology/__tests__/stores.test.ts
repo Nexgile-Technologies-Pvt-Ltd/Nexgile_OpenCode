@@ -5,12 +5,14 @@ import { errorAnswer, fakeFetch, IDS, type Answer, type RecordedRequest } from '
 import { createWebPlatformClient } from '../../../shell/platform'
 import { reasonOf } from '../../../shell/errors'
 import { EntryStore } from '../entry-store'
+import { projectMap } from '../map-calls'
 import { MapStore } from '../map-store'
 import { NO_FILTERS } from '../place'
 import { DIGEST, entry, item, list } from './made-up'
 
 const BASE = `/api/v1/orgs/${IDS.acme}/studio/projects/${IDS.created}/map`
 const ok = (body: unknown): Answer => ({ status: 200, body })
+const mapOf = (client: ReturnType<typeof createWebPlatformClient>) => projectMap(client, { orgId: IDS.acme, projectId: IDS.created })
 const ids = (items: readonly { id: string }[]) => items.map(({ id }) => id).join(' ')
 
 function setUp(answer: (request: RecordedRequest) => Answer | Promise<Answer>) {
@@ -36,7 +38,7 @@ describe('the list', () => {
       const whole = list(all)
       return ok({ ...whole, entries: all.slice(from, to), next: to < all.length ? String(to) : null } satisfies StudioMapList)
     })
-    return { all, requests, asked, store: new MapStore(client, IDS.acme, IDS.created, atFirst) }
+    return { all, requests, asked, store: new MapStore(mapOf(client), atFirst) }
   }
 
   test('comes page by page; two presses on "more" are one request, and nothing is there twice', async () => {
@@ -67,7 +69,7 @@ describe('the list', () => {
 
   test('an entry that moved to the next page meanwhile is there once', async () => {
     const { client } = setUp(({ path }) => ok(path.includes('after=') ? list([item('b'), item('c')]) : { ...list([item('a'), item('b')]), next: 'x' }))
-    const store = new MapStore(client, IDS.acme, IDS.created)
+    const store = new MapStore(mapOf(client))
     await store.read(NO_FILTERS)
     await store.more()
     expect(ids(store.getSnapshot().entries)).toBe('a b c')
@@ -76,7 +78,7 @@ describe('the list', () => {
   test('an answer for the filters of a moment ago changes nothing', async () => {
     const slow = later<Answer>()
     const { client } = setUp(({ path }) => (path.includes('kind=rule') ? slow.promise : ok(list([item('new', { kind: 'link' })]))))
-    const store = new MapStore(client, IDS.acme, IDS.created)
+    const store = new MapStore(mapOf(client))
     const old = store.read({ ...NO_FILTERS, kind: 'rule' })
     await store.read({ ...NO_FILTERS, kind: 'link' })
     slow.give(ok(list([item('old')])))
@@ -87,7 +89,7 @@ describe('the list', () => {
   test('a list that cannot be read keeps what was shown, and the next try gets it', async () => {
     let answer = ok(list([item('a')]))
     const { client } = setUp(() => answer)
-    const store = new MapStore(client, IDS.acme, IDS.created)
+    const store = new MapStore(mapOf(client))
     await store.read(NO_FILTERS)
     answer = errorAnswer(503, 'unavailable')
     await store.read(NO_FILTERS)
@@ -126,7 +128,7 @@ describe('the list', () => {
   test('when the next page cannot be read, the one to go to is one that is here, and it does not ask for ever', async () => {
     let isFine = true
     const { client, requests } = setUp(() => (isFine ? ok({ ...list([item('a'), item('b', { state: 'approved' })]), next: 'x' }) : errorAnswer(500, 'internal')))
-    const store = new MapStore(client, IDS.acme, IDS.created)
+    const store = new MapStore(mapOf(client))
     await store.read({ ...NO_FILTERS, state: 'all' })
     isFine = false
     expect((await store.nextAfter({ kind: 'rule', id: 'b' }))?.id).toBe('a')
@@ -168,7 +170,7 @@ describe('the list', () => {
   test('the next one is one of the filters that the person has just chosen, not of those before', async () => {
     const slow = later<Answer>()
     const { client } = setUp(({ path }) => (path.includes('search=money') ? slow.promise : ok(list([item('a'), item('b')]))))
-    const store = new MapStore(client, IDS.acme, IDS.created)
+    const store = new MapStore(mapOf(client))
     await store.read(NO_FILTERS)
     const money = store.read({ ...NO_FILTERS, search: 'money' })
     const next = store.nextAfter({ kind: 'rule', id: 'a' })
@@ -176,7 +178,7 @@ describe('the list', () => {
     await money
     expect(await next).toEqual({ kind: 'rule', id: 'm-1' })
     // and when it cannot be read, nobody waits for ever
-    const other = new MapStore(setUp(({ path }) => (path.includes('search=') ? errorAnswer(403, 'forbidden') : ok(list([item('a')])))).client, IDS.acme, IDS.created)
+    const other = new MapStore(mapOf(setUp(({ path }) => (path.includes('search=') ? errorAnswer(403, 'forbidden') : ok(list([item('a')])))).client))
     await other.read(NO_FILTERS)
     void other.read({ ...NO_FILTERS, search: 'x' })
     expect(await other.nextAfter({ kind: 'rule', id: 'a' })).toBeNull()
@@ -186,7 +188,7 @@ describe('the list', () => {
     const slow = later<Answer>()
     const answers: (Answer | Promise<Answer>)[] = [ok(list([item('a'), item('b')])), slow.promise, ok(list([item('b')]))]
     const { client, asked } = setUp(() => answers.shift()!)
-    const store = new MapStore(client, IDS.acme, IDS.created)
+    const store = new MapStore(mapOf(client))
     await store.read(NO_FILTERS)
     const before = store.read(NO_FILTERS)
     store.changed(item('a', { state: 'approved', revision: 2 }))
@@ -216,7 +218,7 @@ describe('the entry that is open', () => {
   function open(answer: { get: Answer | Promise<Answer>; decide?: Answer | Promise<Answer> }) {
     const server = answer
     const { client, requests, asked } = setUp(({ method }) => (method === 'GET' ? server.get : server.decide!))
-    return { server, requests, asked, store: new EntryStore(client, IDS.acme, IDS.created) }
+    return { server, requests, asked, store: new EntryStore(mapOf(client)) }
   }
 
   test('is read once, and an answer for the one before it changes nothing', async () => {
@@ -385,7 +387,7 @@ describe('the entry that is open', () => {
       const id = path.split('/').at(-1) as 'other'
       return method === 'GET' ? ok(entry({ id, revision: 1 })) : answers[id].promise
     })
-    const store = new EntryStore(client, IDS.acme, IDS.created)
+    const store = new EntryStore(mapOf(client))
     const other = { kind: 'rule' as const, id: 'other' }
     const body = { decision: 'approve', seen: DIGEST('a'), revision: 1 } as const
     await store.open(KEY)

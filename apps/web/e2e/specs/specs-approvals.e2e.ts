@@ -216,6 +216,23 @@ test('AC3: with 2 approvals needed the first is "1 of 2" and does not lock; the 
   await expect(dialog).toBeHidden()
   await expect(stepWords(admin, 'requirements')).toHaveText(en('specs.approvals.step.counted', { done: 1, required: 2 }))
   await expect.poll(() => stepsOffered(admin, 'requirements')).toContain('withdraw')
+
+  // taken back in another window while this one asks: no mistake is told, and it can be given again
+  await pressStep(admin, 'requirements', 'withdraw')
+  const takeBack = admin.locator('[data-phase-confirm="withdraw"]')
+  await expect(takeBack).toBeVisible()
+  const path = `/api/v1/orgs/${team.orgId}/specs/${target.spec.id}/phases/requirements/approvals/withdraw`
+  expect(await admin.evaluate(async (at) => {
+    const { csrfToken } = await (await fetch('/api/v1/me')).json() as { csrfToken: string }
+    return (await fetch(at, { method: 'POST', headers: { 'x-csrf-token': csrfToken } })).status
+  }, path)).toBe(200)
+  team.people[ADMIN]!.consoleGuard.allow(/status of 404/)
+  await takeBack.click()
+  await expect(takeBack).toBeHidden()
+  await expect(stepWords(admin, 'requirements')).toHaveText(en('specs.approvals.step.counted', { done: 0, required: 2 }))
+  await pressStep(admin, 'requirements', 'approve')
+  await dialog.locator('[data-approve-confirm]').click()
+  await expect(stepWords(admin, 'requirements')).toHaveText(en('specs.approvals.step.counted', { done: 1, required: 2 }))
   await expect(stepWords(owner, 'requirements')).toHaveText(en('specs.approvals.step.counted', { done: 1, required: 2 }), { timeout: 10_000 })
   await expect(approvedNotice(owner)).toHaveCount(0)
   expect(await modesOffered(owner)).toContain('editing')

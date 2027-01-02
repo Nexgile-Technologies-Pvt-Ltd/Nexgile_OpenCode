@@ -21,7 +21,7 @@ export function AddressFacts({ area, one, isAdministrator, at, refresh }: { area
   const facts: ReadonlyArray<readonly [string, ReactNode]> = [
     [t('schedules.facts.does'), ofWorkflow(address)],
     [t('addresses.form.sign'), t(formKey(address.form))],
-    [t('addresses.form.take'), value?.take ? visible(value.take.join(', ')) : t('addresses.form.take.all')],
+    [t('addresses.form.take'), value?.take ? value.take.map(visible).join(', ') : t('addresses.form.take.all')],
     ...(chosen === null ? [] : [[t('chosen.later.facts'), chosen] as const]),
   ]
   const fields = Object.entries(value?.input ?? {})

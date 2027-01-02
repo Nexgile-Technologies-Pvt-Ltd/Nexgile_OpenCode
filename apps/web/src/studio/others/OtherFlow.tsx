@@ -2,6 +2,7 @@
  * Which flow a step of the kind `workflow` starts (FLW-5, docs/agents/other-packages.md): one of this project, or one of another project of the
  * company, in which releases. What it wants and gives stands in a table, as the chosen release says it, and nobody has to write it by hand.
  */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, ExternalLink, TriangleAlert } from 'lucide-react'
@@ -14,7 +15,8 @@ import { ShellLink } from '../../shell/ShellLink'
 import { formatNumber } from '../../format'
 import type { Context } from '../canvas/facts'
 import { FOCUS, Problem, Reading, SaidHere } from '../changes/parts'
-import { shapeLines, speakerOf } from '../data-words'
+import { speakerOf } from '../changes/phrase'
+import { shapeLines } from '../data-words'
 import { PANEL_BUTTON, PANEL_LABEL } from '../edit/panel'
 import type { Editing } from '../edit/use-editing'
 import { CONTROL } from '../form/inputs'
@@ -78,8 +80,8 @@ export function OtherFlow({ editing, context, step, at, path }: OtherFlowProps) 
 
   const open = list.filter(({ offers: some }) => some.some(({ kind }) => kind === 'workflow'))
   const isMany = open.length > MANY
-  const word = wanted.trim().toLowerCase()
-  const found = isMany && word !== '' ? open.filter((one) => one.name === name || `${one.title}\n${one.name}\n${one.unit ?? ''}`.toLowerCase().includes(word)) : open
+  const word = lookedFor(wanted.trim())
+  const found = isMany && word !== '' ? open.filter((one) => one.name === name || lookedFor(`${one.title}\n${one.name}\n${one.unit ?? ''}`).includes(word)) : open
   const twice = new Set(open.map((one) => one.title).filter((one, index, all) => all.indexOf(one) !== index))
   const labelOf = (one: (typeof open)[number]) => [twice.has(one.title) ? `${one.title} (${one.name})` : one.title, one.unit].filter(Boolean).join(' · ')
   const shut = list.length - open.length

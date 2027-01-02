@@ -170,7 +170,7 @@ describe('the components', () => {
     const first = of(upgrade())
     expect(textOf(first)).toContain('Not named (5)')
     expect(first).not.toContain('Everything')
-    const next = of(upgrade({ before: { id: ID(199), name: 'Spring ’27', takenAt: '2026-10-01T00:00:00.000Z', new: 1200, changed: 2, gone: 1, unknown: [] }, outdated: 4 }))
+    const next = of(upgrade({ before: { id: ID(199), name: 'Spring ’27', takenAt: '2026-10-01T10:00:00.000Z', new: 1200, changed: 2, gone: 1, unknown: [] }, outdated: 4 }))
     expect(textOf(next)).toContain('New since Spring ’27 (1,200)')
     expect(textOf(next)).toContain('Needs another look (4)')
     // what is gone has no verdict, so there is no list to choose
@@ -256,7 +256,7 @@ describe('the page of an upgrade', () => {
     expect(html).not.toContain(ID(301))
   })
   test('what is new since the upgrade before, and where nothing can be said', () => {
-    const before = { id: ID(199), name: 'Spring ’27', takenAt: '2026-10-01T00:00:00.000Z', new: 2, changed: 1, gone: 1, unknown: ['acme/erp'] }
+    const before = { id: ID(199), name: 'Spring ’27', takenAt: '2026-10-01T10:00:00.000Z', new: 2, changed: 1, gone: 1, unknown: ['acme/erp'] }
     const text = textOf(render(<SinceBefore before={before} />))
     expect(text).toContain('Since “Spring ’27” (Oct 1, 2026): 2 new, 1 changed, 1 gone.')
     expect(text).toContain('Nothing can be said of what is new or gone in acme/erp')

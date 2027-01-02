@@ -9,6 +9,12 @@ import { addressOf, partsOf, type Tour } from '../tour.ts'
 type Place = { at: string; clicked: number; isMarked: boolean; brought: number }
 /** Where a place stands in the window, which is 800 pixels high. */
 let top = 100
+/** How far the page is scrolled. */
+let scrolled = 0
+/** The person scrolls until the place stands there. */
+const scrollTo = (to: number): void => { scrolled += top - to; top = to }
+/** What listens to the window. */
+let listeners: Record<string, () => void> = {}
 /** The part of the page that scrolls by itself, with the places in it; null: the whole page scrolls. */
 let part: { overflowY: string; top: number; bottom: number } | null = null
 /** What is on the page now: each selector that finds something. */
@@ -23,13 +29,12 @@ const elementOf = (place: Place) => ({
   getBoundingClientRect: () => ({ width: 100, height: 20, top, bottom: top + 20, left: 0, right: 100 }),
   setAttribute: () => void (place.isMarked = true),
   removeAttribute: () => void (place.isMarked = false),
-  scrollIntoView: () => { place.brought += 1; top = 100 },
+  scrollIntoView: () => { place.brought += 1; scrollTo(100) },
   matches: () => true,
   focus: () => {},
   get parentElement() {
-    if (!part) return null
-    const { overflowY, ...rect } = part
-    return { overflowY, scrollHeight: 2_000, clientHeight: 700, parentElement: null, getBoundingClientRect: () => rect }
+    const { overflowY, ...rect } = part ?? { overflowY: 'visible', top: 0, bottom: 800 }
+    return { overflowY, scrollHeight: 2_000, clientHeight: 700, scrollTop: scrolled, parentElement: null, getBoundingClientRect: () => rect }
   },
   click: () => void (place.clicked += 1),
 })
@@ -41,13 +46,15 @@ beforeEach(() => {
   page = new Map()
   kept.clear()
   top = 100
+  scrolled = 0
+  listeners = {}
   part = null
   Object.assign(globalThis, {
     document: {
       body: {}, activeElement: null, documentElement: {},
       querySelectorAll: (selector: string) => [...page].filter(([one]) => one === selector).map(([, place]) => elements.get(place) ?? (elements.set(place, elementOf(place)), elements.get(place))),
     },
-    window: { innerHeight: 800, innerWidth: 1280, addEventListener: () => {}, removeEventListener: () => {} },
+    window: { innerHeight: 800, innerWidth: 1280, addEventListener: (kind: string, tell: () => void) => void (listeners[kind] = tell), removeEventListener: () => {} },
     getComputedStyle: (one: { overflowY?: string }) => ({ visibility: 'visible', scrollPaddingTop: 'auto', overflowY: one.overflowY ?? 'visible' }),
     sessionStorage: { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value), removeItem: (key: string) => void kept.delete(key) },
     HTMLInputElement: class {}, HTMLElement: class {},
@@ -293,7 +300,7 @@ describe('the way through a tour', () => {
     const change = async (size: Record<string, number>, ms?: number) => { Object.assign(window, size); tellChange(); await it.settle(ms) }
     // once the page stands still, whoever scrolls away from the place is left alone
     await it.settle(600)
-    top = 900
+    scrollTo(900)
     await change({ innerHeight: 400 })
     expect(brought()).toEqual([1, 0])
     await change({ innerWidth: 640 })
@@ -302,7 +309,7 @@ describe('the way through a tour', () => {
     top = 900
     await it.settle(600)
     expect(brought()).toEqual([3, 0])
-    top = 900
+    scrollTo(900)
     await change({ innerWidth: 640 }, 600)
     expect(brought()).toEqual([3, 0])
     top = 100
@@ -316,6 +323,34 @@ describe('the way through a tour', () => {
     expect(brought()).toEqual([3, 0])
     await change({ innerWidth: 390 })
     expect(brought()).toEqual([3, 1])
+  })
+
+  test('what comes late moves the place: it is brought back, and not when the person has scrolled or pressed something since', async () => {
+    const it = open()
+    await it.settle()
+    it.guide.take('first')
+    await it.settle(600)
+    const late = async (by: number) => { top += by; tellChange(); await it.settle() }
+    const brought = () => page.get('#a')!.brought
+    // still in the window
+    await late(50)
+    expect(brought()).toBe(0)
+    await late(900)
+    expect(brought()).toBe(1)
+    await late(-200)
+    expect(brought()).toBe(2)
+    // they read something else on the page
+    scrollTo(-300)
+    await late(-50)
+    expect(brought()).toBe(2)
+    it.guide.next()
+    await it.settle()
+    const next = () => page.get('#b')!.brought
+    expect(next()).toBe(1)
+    // they open something above the place, and look at that
+    listeners.pointerdown!()
+    await late(900)
+    expect(next()).toBe(1)
   })
 
   test('a place that has gone under the bar of an app whose page scrolls by itself is brought back', async () => {

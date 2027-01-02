@@ -73,6 +73,8 @@ export interface LampShop {
   /** The proxy, for the browsers of people. */
   proxy: string
   website: string
+  /** The same website without TLS, for Safari's engine: in a page with https it loads nothing over http, also not from this machine, and the Runtime of a test has no certificate. */
+  plainWebsite: string
   /** What somebody types into the pages of the Console. */
   signIns: Record<'orders' | 'wiki' | 'office' | 'docs', Record<string, string>>
   /** The systems that a try of a draft and a test of a package get, with nothing of value in them. */
@@ -114,6 +116,8 @@ export async function openLampShop(folder: string): Promise<LampShop> {
     const order = ORDER_BOOK.find(({ orderId }) => `/orders/${orderId}` === decodeURIComponent(pathname))
     return pathname === '/health' ? Response.json({ ok: true }) : order ? Response.json(order) : Response.json({ message: 'There is no such order.' }, { status: 404 })
   }
+  const website = ({ pathname, searchParams }: URL): Response =>
+    pathname === '/site.css' ? new Response(STYLE, { headers: { 'content-type': 'text/css' } }) : pathname === '/robots.txt' ? new Response('', { status: 404 }) : page(pathname, line, searchParams.get('lang') ?? 'en')
   const hosts: [string, ...string[]] = [ORDERS, WEBSITE, ...WIKI_HOSTS, ...OFFICE_HOSTS]
   const door = Bun.serve({
     port: 0,
@@ -121,9 +125,9 @@ export async function openLampShop(folder: string): Promise<LampShop> {
     idleTimeout: 60,
     tls: certificateFor(authorityIn(keep, 'Made-up systems of a shop for lamps'), hosts),
     async fetch(request) {
-      const { host, pathname, search, searchParams } = new URL(request.url)
+      const { host, pathname, search } = new URL(request.url)
       if (host === ORDERS) return shop(request, pathname)
-      if (host === WEBSITE) return pathname === '/site.css' ? new Response(STYLE, { headers: { 'content-type': 'text/css' } }) : pathname === '/robots.txt' ? new Response('', { status: 404 }) : page(pathname, line, searchParams.get('lang') ?? 'en')
+      if (host === WEBSITE) return website(new URL(request.url))
       const body = await request.arrayBuffer()
       if (WIKI_HOSTS.includes(host)) return docs.server.ask(`https://${host}${pathname}${search}`, { method: request.method, headers: request.headers, ...(body.byteLength > 0 && { body }) })
       const headers = new Headers(request.headers)
@@ -132,6 +136,7 @@ export async function openLampShop(folder: string): Promise<LampShop> {
       return there ? new Response(there.body, { status: there.status, headers: there.headers }) : new Response('Nobody answers at this address.', { status: 502 })
     },
   })
+  const plain = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: (request) => website(new URL(request.url)) })
   const server = createServer((_, response) => void response.writeHead(403).end('This proxy knows only the made-up systems of the shop, over TLS.'))
   const way = leadsTo(server, hosts, () => door.port!)
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
@@ -142,6 +147,7 @@ export async function openLampShop(folder: string): Promise<LampShop> {
     connectionHosts: [ORDERS, WEBSITE],
     proxy,
     website: `https://${WEBSITE}`,
+    plainWebsite: `http://127.0.0.1:${plain.port}`,
     signIns: {
       orders: { url: `https://${ORDERS}`, header: 'X-Api-Key', key: SHOP_KEY },
       wiki: { url: `https://${WIKI}`, token: WIKI_TOKEN, space: 'DESK' },
@@ -163,7 +169,7 @@ export async function openLampShop(folder: string): Promise<LampShop> {
       way.close()
       server.closeAllConnections()
       await new Promise<void>((resolve) => server.close(() => resolve()))
-      await Promise.all([door.stop(true), docs.server.stop(), apps.stop()])
+      await Promise.all([door.stop(true), plain.stop(true), docs.server.stop(), apps.stop()])
     },
   }
 }

@@ -130,8 +130,14 @@ describe('the words of a cloud workspace', () => {
       'cloud.agents.group.other': 'the list of the organisation\'s workspaces',
       'cloud.agents.switcher.all': 'the link to that list',
       'cloud.agents.title': 'the title of that list',
+      'cloud.browser.forAll.shared': 'an administrator shares a sign-in of the browser, which the platform gives to the other workspaces too',
+      'cloud.browser.forAll.text': 'the same',
+      'cloud.browser.signInOwnOfAll': 'a site that takes a sign-in only from where it was made',
       'cloud.line.why.all': 'why a request waits in line: the workspaces that the organisation may run at once',
       'cloud.newWorkspace.back': 'the link back to that list',
+      'cloud.rights.allWorkspaces': 'the link to that list, from a workspace that is closed',
+      'cloud.tour.overviews': 'the step of the tour that shows the pages which go over them',
+      'cloud.tour.work': 'the step of the tour that shows the list of the chats in them',
       'cloud.workspace.startup.allWorkspaces': 'the link to that list',
       'dialog.reset.workspaces': 'the reset of the desktop app',
       'projectSettings.atOnce.machines_one': 'the plan of an organisation counts the machines of all its workspaces together',
@@ -143,7 +149,7 @@ describe('the words of a cloud workspace', () => {
     }
     const strings = en as Record<string, string>
     const speaks = Object.keys(strings).filter(key => /\b(?:all|every|any|each|other) workspaces?\b/i.test(strings[key]!))
-      .filter(key => !/^(?:web|specs)\.|_(?:personalSpace|cloudWorkspace)$/.test(key))
+      .filter(key => !/^(?:web|specs|builtIn\.(?:settings|cowork))\.|_(?:personalSpace|cloudWorkspace)$/.test(key))
     expect(speaks.filter(key => !(key in keeps) && !(`${key}_cloudWorkspace` in strings))).toEqual([])
     expect(Object.keys(keeps).filter(key => !speaks.includes(key))).toEqual([])
     expect(Object.keys(strings).filter(key => key.endsWith('_cloudWorkspace') && /\b(?:all|every|any|each|other) workspaces?\b/i.test(strings[key]!))).toEqual([])

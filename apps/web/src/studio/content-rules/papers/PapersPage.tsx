@@ -11,9 +11,10 @@ import { browserTimeZone, formatBytes, formatNumber } from '../../../format'
 import { LoadingRows } from '../../../shell/LoadingState'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../../pages/page-parts'
 import { saveBlobAs } from '../../../settings/audit-export'
-import { fileNameOf } from '../../../specs/demands/model'
+import { fileNameOf } from '../../../specs/file-name'
 import { spreadsheetQuery } from '../../../specs/spreadsheet'
 import { Problem, SaidHere } from '../../changes/parts'
+import { useChoiceInAddress, useFindInAddress } from '../../find-in-address'
 import { CARD } from '../../layout'
 import { useStep } from '../../release/parts'
 import { useKept } from '../../tests/use-kept'
@@ -54,7 +55,7 @@ function Papers({ client, orgId, slug, set, rules, sets }: Omit<PapersPageProps,
   if (!papers) return error === null ? <LoadingRows label={t('studio.contentRules.reading')} /> : <Problem error={error} onRetry={again} />
   return (
     <div className="flex min-w-0 flex-col gap-4" data-papers={set} data-files={papers.files.length} data-states={papers.states.length} data-seen={sets.seen ? '' : undefined}>
-      <SaidHere>{said && <p className="rounded-md bg-fill-selected px-3 py-2 text-label-sm wrap-anywhere" data-papers-said="">{said}</p>}</SaidHere>
+      <SaidHere isResult>{said && <p className="rounded-md bg-fill-selected px-3 py-2 text-label-sm wrap-anywhere" data-papers-said="">{said}</p>}</SaidHere>
       {error !== null && <Problem error={error} onRetry={again} />}
       {sets.error !== null && <Problem error={sets.error} onRetry={sets.again} />}
       <Shown client={client} orgId={orgId} slug={slug} set={set} rules={rules} sets={sets} papers={papers} onSaid={setSaid} onChanged={(words) => { setSaid(words); again() }} onMoved={again} />
@@ -62,7 +63,8 @@ function Papers({ client, orgId, slug, set, rules, sets }: Omit<PapersPageProps,
   )
 }
 
-type Tab = 'points' | 'controls' | 'files'
+const TABS = ['points', 'controls', 'files'] as const
+type Tab = (typeof TABS)[number]
 
 export interface Steps {
   client: PapersClient
@@ -87,9 +89,9 @@ function Shown({ rules, sets, onSaid, ...of }: ShownProps) {
   const { papers, set } = of
   const [asked, setAsked] = useState<Asked | null>(null)
   const steps: Steps = { ...of, onOpen: setAsked }
-  const [tab, setTab] = useState<Tab>('points')
-  const [typed, setTyped] = useState('')
-  const [filter, setFilter] = useState<Filter>('all')
+  const [tab, setTab] = useChoiceInAddress<Tab>('tab', TABS, 'points')
+  const [typed, setTyped] = useFindInAddress('find')
+  const [filter, setFilter] = useChoiceInAddress<Filter>('filter', FILTERS, 'all')
   const { points, controls } = useMemo(() => papersLines(t, set, rules, sets, papers), [t, set, rules, sets, papers])
   const lines = tab === 'controls' ? controls : points
   const found = useMemo(() => lines.filter((line) => isShown(line, set, filter, typed)), [lines, set, filter, typed])
@@ -104,7 +106,7 @@ function Shown({ rules, sets, onSaid, ...of }: ShownProps) {
           options={[['points', words('points', points.length)], ['controls', words('controls', controls.length)], ['files', words('files', papers.files.length)]]}
         />
         <div className="flex min-w-0 flex-wrap items-end gap-3">
-          <div className="min-w-0 flex-1 basis-64"><TextField id="papers-find" type="search" label={t('studio.contentRules.papers.find')} value={typed} onChange={(event) => setTyped(event.target.value)} autoComplete="off" /></div>
+          <div className="min-w-0 flex-1 basis-64"><TextField id="papers-find" type="search" label={t('studio.contentRules.papers.find')} value={typed} onLook={setTyped} autoComplete="off" /></div>
           {tab !== 'files' && (
             <Choice<Filter> name="papers-filter" label={t('studio.contentRules.papers.filter')} value={filter} options={FILTERS.map((one) => [one, t(`studio.contentRules.papers.filter.${one}`)] as const)} onChange={setFilter} className="w-52 max-sm:w-full" />
           )}

@@ -22,8 +22,9 @@ import type { KnowledgeDeletion, KnowledgeFile, KnowledgeFileNeed, KnowledgeFold
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { useMoreAgain } from '../../shell/kept-place'
 import { platform } from '../../shell/platform'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { navigateShell, wayFromHere, useShellSearch } from '../../shell/router'
 import type { RowAction } from '../components/ListRow'
 import { ProjectFrame, ProjectNotes } from '../components/ProjectFrame'
 import { useConnectionsAction } from '../connections/useConnectionsAction'
@@ -41,7 +42,7 @@ import { WithProject } from '../pages/WithProject'
 import { addingFilesPath, asksForMeeting, drawingPath, drawingsPath, knowledgeAddressOf, knowledgeConnectPath, knowledgeFilePath, knowledgeFolderPath, knowledgePath, knowledgePlaceOf, knowledgeSearchPath, meetingQuestionOf, privateFolderPath, type KnowledgeAddress, type KnowledgePlace } from '../paths'
 import { projectAllows, seesLess } from '../permissions'
 import { saveDownload } from '../restricted/DownloadLink'
-import type { SpecsProblem } from '../specs-errors'
+import { unlessGone, type SpecsProblem } from '../specs-errors'
 import { useAnnouncement } from './announcements'
 import { AddingList } from './adding/AddingList'
 import { AddingPage } from './adding/AddingPage'
@@ -173,6 +174,8 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
     store.need('page', levelOpen === null ? [] : [levelOpen])
     return () => store.need('page', [])
   }, [store, levelOpen])
+  const level = levelOpen === null ? undefined : data.levels.get(levelOpen)
+  useMoreAgain('knowledge-level', level?.state === 'ready' ? level.items.length : null, level?.state === 'ready' && level.nextCursor !== null ? () => void store.more(levelOpen!) : null)
   const openRow = useMemo(
     () => openAt(data, isDrawings ? { is: drawingId === null ? 'drawings' : 'drawing', id: drawingId ?? '' } : fileId === null ? address : { is: 'file', id: fileId }, detail?.file ?? null, projectId),
     [data, address, fileId, isDrawings, drawingId, detail, projectId],
@@ -398,6 +401,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
   const treePlace = async (isPrivate: boolean) => ({ orgId, placeId: isPrivate ? await store.openArea() : projectId })
   const copy = (item: KnowledgeTreeItem, { isPrivate, folderId: from }: NewPlace) =>
     work({ words: t('specs.knowledge.pages.copying', { name: item.name }), id: item.fileId ?? item.folderId! }, async () => {
+      const leadOn = wayFromHere()
       const made = await client.call('specs.knowledge.tree.copy', { params: await treePlace(isPrivate), body: { item: refOf(item), under: from === null ? null : { folderId: from }, after: refOf(item) } })
       const below = withoutItself(made.item, made.counts)
       const left = made.hidden + made.leftOut
@@ -408,7 +412,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
         ].join(' '),
       })
       refresh()
-      navigateShell(pathOf(made.item, isPrivate))
+      leadOn(pathOf(made.item, isPrivate))
     })
   const download = () =>
     void work(
@@ -418,13 +422,20 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
     )
   const write = (folder: string, isPrivate: boolean) =>
     work({ words: t('specs.knowledge.folders.saving'), id: folder }, async () => {
+      const leadOn = wayFromHere()
       const { file: page } = await client.call('specs.knowledge.tree.write', { params: { ...(await treePlace(isPrivate)), folderId: folder }, body: {} })
       focusNext()
       refresh()
-      navigateShell(hrefOf(page.id), { replace: true })
+      leadOn(hrefOf(page.id), { replace: true })
     })
   const bringBack = async (deletion: KnowledgeDeletion, isPrivate: boolean, openToAll: boolean) => {
-    const { item, movedToTop, renamed } = await client.call('specs.knowledge.tree.restore', { params: { ...(await treePlace(isPrivate)), deletionId: deletion.id }, body: { openToAll } })
+    const back = await unlessGone(client.call('specs.knowledge.tree.restore', { params: { ...(await treePlace(isPrivate)), deletionId: deletion.id }, body: { openToAll } }))
+    // a colleague brought it back or deleted it for good: the list shows which
+    if (!back) {
+      refresh()
+      return tell({ words: t('specs.measurements.errors.gone') })
+    }
+    const { item, movedToTop, renamed } = back
     tell({ words: [t('specs.knowledge.pages.restored', { name: item.name }), ...(movedToTop ? [t('specs.knowledge.pages.restoredToTop')] : []), ...(renamed > 0 ? [t('specs.knowledge.pages.restoredNames', { count: renamed })] : [])].join(' ') })
     refresh()
     goAfterWindow(pathOf(item, isPrivate))
@@ -605,7 +616,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
             <PagesBelow
               where={where}
               isPrivate={isMine}
-              level={levelOpen === null ? undefined : data.levels.get(levelOpen)}
+              level={level}
               onMore={() => void store.more(levelOpen!)}
               onNewPage={canHold ? () => newBelow(item, from) : null}
               actionsOf={(one) => itemActions(one, { isPrivate: isMine, folderId: folderOfPage ?? null })}
@@ -630,7 +641,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
             isPrivate={isMine}
             folders={foldersOf(isMine)}
             isRead={data.state === 'ready'}
-            level={data.levels.get(levelOpen!)}
+            level={level}
             isWriting={working?.id === address.id}
             onMore={() => void store.more(levelOpen!)}
             adds={addsIn(inside)}

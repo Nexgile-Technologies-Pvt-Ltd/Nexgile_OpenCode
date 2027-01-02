@@ -163,7 +163,7 @@ export const PLATFORM_SERVICES = {
    * The list of all work (CLI-8): a person's answer to what a chat or a thread asks, given in the list. The runner takes it only for what the
    * chat still asks, and only for what the list shows whole: a question in words, a command, a call of a connected program.
    */
-  'all-work': { channels: ['allWork:answer'], pushes: [] },
+  'all-work': { channels: ['allWork:answer', 'allWork:tell'], pushes: [] },
   /**
    * One chat shared alone (SHW-4): `follow` and `look` act for whoever shares it, who works in the workspace. `say` and `answer` act for somebody
    * without a place there: their token names the one chat, and the runner refuses every other (`packages/protocol/src/one-chat.ts`).

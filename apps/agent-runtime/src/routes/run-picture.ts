@@ -1,6 +1,6 @@
 /** A run on the picture of its workflow (#2048): the picture, and what a step was given. How each step went say the events of the run. */
 import type { Json } from '@nexgile/agent-runtime/contracts'
-import { getRunFacts, inputOfStep, type Kept, listRuns, listStartsOfRuns } from '@nexgile/agent-runtime/store'
+import { getRunFacts, inputOfStep, type Kept, listRuns, listStartedOf, listStartsOfRuns } from '@nexgile/agent-runtime/store'
 import { innerRunId } from '@nexgile/agent-runtime/runs'
 import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
@@ -31,13 +31,14 @@ export const runPictureRoutes = [
       const found = await runtime.store.inArea(area, async (tx) => {
         const [run] = await listRuns(tx, { ids: [runId], limit: 1, ...runsOf(caller, area) })
         const facts = run && (await getRunFacts(tx, runId))
-        return facts ? { workflow: run!.workflow, facts, starts: await listStartsOfRuns(tx, runId) } : null
+        if (!facts) return null
+        const inner = (await listStartsOfRuns(tx, runId)).map((step) => ({ step, run: innerRunId(runId, step) }))
+        const isThere = await listStartedOf(tx, runId, inner.map((one) => one.run))
+        return { workflow: run!.workflow, facts, inner: inner.filter((one) => isThere.has(one.run)) }
       }, 'runs.picture')
       if (!found) throw noSuchRun()
       const pack = await packageOf(runtime, area, found.facts.release.digest)
-      const inner = found.starts.map((step) => ({ step, run: innerRunId(runId, step) }))
-      const children = new Set(found.facts.children.map(({ id }) => id))
-      return { workflow: pack && pictureOfWorkflow(pack, found.workflow), inner: inner.filter(({ run }) => children.has(run)) }
+      return { workflow: pack && pictureOfWorkflow(pack, found.workflow), inner: found.inner }
     },
   }),
   route({

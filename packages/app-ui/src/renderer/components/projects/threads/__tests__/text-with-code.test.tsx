@@ -24,6 +24,12 @@ describe('TextWithCode', () => {
     expect(shown('`<b>`')).toBe('<code>&lt;b&gt;</code>')
   })
 
+  test('a second pair of backticks holds code that has some of its own, as in Markdown', () => {
+    expect(shown('Tried `` echo `date` `` twice, then `date`.')).toBe('Tried <code>echo `date`</code> twice, then <code>date</code>.')
+    expect(shown('`` ` ``')).toBe('<code>`</code>')
+    expect(shown('Empty `` and `` again')).toBe('Empty <code>and</code> again')
+  })
+
   test('words between two stars are bold and a list has dots: a thread\'s last message can be its report', () => {
     expect(shown('Committed as:\n\n- **Hash:** `9663d4c`\n- **Files:** two')).toBe('Committed as:\n\n• <strong class="font-semibold">Hash:</strong> <code>9663d4c</code>\n• <strong class="font-semibold">Files:</strong> two')
     expect(shown('**Run `make` first**, then go.')).toBe('<strong class="font-semibold">Run <code>make</code> first</strong>, then go.')

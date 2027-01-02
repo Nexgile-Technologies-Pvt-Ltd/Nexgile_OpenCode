@@ -1,5 +1,6 @@
 /** The page "Add a provider" (BLD-1, #2200): the makers of models that are ready to choose, with nothing but a key. */
 import type { BrowserContext, Page } from '@playwright/test'
+import { inItsPlace } from '@nexgile/ui/from-right'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
@@ -199,7 +200,7 @@ test('a maker without a list, and a model with a slash that somebody types', asy
     await models(page).getByLabel('Another model, by its name').fill(odd)
     await page.keyboard.press('Enter')
     await expect(models(page)).toContainText(odd)
-    await models(page).getByRole('button', { name: `Test ${odd}` }).click()
+    await models(page).getByRole('button', { name: `Test ${inItsPlace(odd)}` }).click()
     await expect(models(page)).toContainText(/does not exist|not know|no model/i)
     await looksRight(page)
   } finally {
@@ -207,7 +208,7 @@ test('a maker without a list, and a model with a slash that somebody types', asy
   }
 })
 
-test('a maker with more than a thousand models: under a second, with a search', async ({ context, bench }) => {
+test('a maker with more than a thousand models: under a second, with a search', { tag: '@speed' }, async ({ context, bench }) => {
   const { key } = await bench.tell('maker', { maker: 'openrouter', list: { more: 1000 } })
   try {
     const { page } = await open(bench, context, 'assaying', { at: 'models/add?maker=openrouter' })

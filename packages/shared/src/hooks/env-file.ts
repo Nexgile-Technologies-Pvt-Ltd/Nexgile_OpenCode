@@ -33,7 +33,7 @@
  */
 
 import { execFile } from 'node:child_process';
-import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, statSync, writeFileSync } from '../utils/guarded-fs.ts';
 import { join } from 'node:path';
 import type { HookEventName } from './events.ts';
 import { isSandboxForced } from '../sandbox/settings.ts';

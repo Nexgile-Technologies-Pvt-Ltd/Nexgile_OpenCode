@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next'
 import { Check, FileUp, ListChecks, Trash2, Undo2 } from 'lucide-react'
 import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import { RULE_SAMPLE_FILE_LIMITS, type SpecProjectDetail, type VerdictFile, type VerdictFileRow, type VerdictRowShow } from '@nexgile/platform-client'
+import { unlessGone } from '../../specs-errors'
 import { formatNumber } from '../../../format'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../../pages/page-parts'
 import { ConfirmDialog } from '../../../settings/components/ConfirmDialog'
@@ -17,7 +18,7 @@ import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { nameProps } from '../../../shell/display'
 import { usePageHeadingFocus } from '../../../shell/page-heading'
 import { platform } from '../../../shell/platform'
-import { navigateShell } from '../../../shell/router'
+import { useWayFromHere } from '../../../shell/router'
 import { AtFoot, CLEAR_OF_FOOT, RefusedAtFoot, SaidAtFoot } from '../../components/AtFoot'
 import { EditorsOnlyPage } from '../../components/ClosedToRole'
 import { PageBar, type PageBarAction } from '../../components/PageBar'
@@ -50,6 +51,7 @@ interface ViewProps {
 }
 
 function VerdictFileView({ org, project, client, sampleId, fileId }: ViewProps) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const title = t('specs.verdictFiles.title')
   const params = useMemo<VerdictFileParams>(() => ({ orgId: org.orgId, projectId: project.id, sampleId, fileId }), [org.orgId, project.id, sampleId, fileId])
@@ -203,7 +205,7 @@ function VerdictFileView({ org, project, client, sampleId, fileId }: ViewProps) 
         setDialog(null)
         // the same file again is the one that is open already
         if (next.id === fileId) void put(next)
-        else navigateShell(verdictFilePath(org.slug, project.key, next.sampleId, next.id))
+        else leadOn(verdictFilePath(org.slug, project.key, next.sampleId, next.id))
       }} />}
       {dialog === 'delete' && file && (
         <ConfirmDialog
@@ -215,8 +217,8 @@ function VerdictFileView({ org, project, client, sampleId, fileId }: ViewProps) 
           describe={verdictProblem}
           onClose={() => setDialog(null)}
           onConfirm={async () => {
-            await client.call('specs.ruleSamples.dropFile', { params })
-            navigateShell(toSample, { replace: true })
+            await unlessGone(client.call('specs.ruleSamples.dropFile', { params }))
+            leadOn(toSample, { replace: true })
           }}
         />
       )}

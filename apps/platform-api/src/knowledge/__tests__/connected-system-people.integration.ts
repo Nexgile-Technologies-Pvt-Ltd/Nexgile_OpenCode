@@ -7,6 +7,7 @@
  * - The agent asks with the account of the person who asks it, and says when that person has to sign in.
  * - An access that ends is renewed once for all who wait; one that cannot be renewed asks for a new sign-in.
  * - Signing out, leaving the organisation, and other credentials forget it.
+ * - Nexgile has another address now: where it registered itself it does so once more, and whoever signed in before goes on.
  * - Last: no token, code, state or client secret is in a log line, an audit row or an answer.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
@@ -21,6 +22,10 @@ import { addMember, type Answer, BASE, orgsWorld, type OrgsWorld, type Person, t
 import { MemoryRateLimitStore, type RateLimitStore } from '../../http/middleware/rate-limit.ts'
 import { ensureInternalAgentClient } from '../../modules/oauth/internal-agent.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
+import { packEncrypted, unpackEncrypted } from '../../notifications/email-data.ts'
+import { credentialOf, storeCredential } from '../connections/store.ts'
+import type { SystemClient } from '../systems/oauth.ts'
+import { PERSON_TOKENS_LABEL } from '../systems/people.ts'
 import { sweepSystemSignIns } from '../systems/store.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember } from '../../specs/store.ts'
 
@@ -33,6 +38,8 @@ let c: TwoOrgContext
 let A = ''
 let project = ''
 let app: WorldApp
+/** The same installation, when it had another address. */
+let atBefore: WorldApp
 let library: FakeMcp
 let login: FakeSignIn
 let server: SourceServer
@@ -76,6 +83,7 @@ beforeAll(async () => {
   for (const host of [HOST, LOGIN]) net.route(host, { addresses: ['93.184.215.14'], port: server.port })
   const knowledgeConnections = { ...w.deps.knowledgeConnections, logger: capture.logger, fetchRules: { resolve: net.resolve, fetch: net.fetch, timeoutMs: 2000 } }
   app = w.app({ deps: { knowledgeConnections, rateLimitStore } })
+  atBefore = w.app({ deps: { knowledgeConnections: { ...knowledgeConnections, signIn: { ...knowledgeConnections.signIn!, redirect: `https://before.nexgile.test${SYSTEM_CALLBACK_PATH}` } }, rateLimitStore } })
 }, 120_000)
 afterAll(async () => {
   server?.stop()
@@ -387,6 +395,105 @@ describe('what ends it', () => {
     library.tools.delete('latest_changes')
     expect((await check(P.admin)).tools).toHaveLength(4)
     expect([(await check(P.owner)).tools!.length, (await check(P.owner)).signIn]).toEqual([3, { mine: 'done', people: 1 }])
+  })
+})
+
+describe('when Nexgile has another address now', () => {
+  /** What was done at the address of before. */
+  async function before<T>(work: () => Promise<T>): Promise<T> {
+    const today = app
+    app = atBefore
+    try {
+      return await work()
+    } finally {
+      app = today
+    }
+  }
+  const clients = () => [...login.clients.values()].map(({ redirects }) => new URL(redirects[0]!).host)
+  const stored = (id: string) => w.t.db.withOrg(A, async (tx) => (await credentialOf(tx, w.deps.knowledgeConnections.decryptForOrg, id))!.credential as { people: SystemClient })
+  const store = (id: string, people: SystemClient) => w.t.db.withOrg(A, (tx) => storeCredential(tx, w.deps.knowledgeConnections.encryptForOrg, id, { people }, null))
+  const today = new URL(REDIRECT).host
+
+  test('it registers itself once more with the first who signs in, and whoever signed in before goes on', async () => {
+    const made = await before(async () => {
+      const made = await connected()
+      await signedIn(P.editor, 'eddie', made.id)
+      return made
+    })
+    expect(clients()).toEqual(['before.nexgile.test'])
+    // two at the same moment: both get in, and the next one finds what they left
+    const pages = await Promise.all([started(P.owner, made.id), started(P.admin, made.id, null)])
+    for (const [who, person, page] of [[P.owner, 'olivia', pages[0]!], [P.admin, 'adam', pages[1]!]] as const) {
+      expect((await back(who, login.answer(page, person))).result).toBe('ok')
+    }
+    const known = clients().length
+    await signedIn(P.owner, 'olivia', made.id)
+    expect(clients()).toHaveLength(known)
+    expect((await stored(made.id)).people).toMatchObject({ redirect: REDIRECT, before: [{ redirect: `https://before.nexgile.test${SYSTEM_CALLBACK_PATH}` }] })
+    // each one's access is renewed by the client that got it
+    w.clock.now += HOUR
+    for (const who of [P.editor, P.owner]) expect(refusal(await (await agentOf(who))(SEARCH))).toBeNull()
+    expect(grants().filter((grant) => grant.startsWith('refresh_token'))).toEqual(['refresh_token 200', 'refresh_token 200'])
+    w.clock.now += HOUR
+    for (const who of [P.editor, P.owner]) expect(refusal(await (await agentOf(who))(SEARCH))).toBeNull()
+    // and given back by it
+    expect((await call(P.editor, 'DELETE', `/connected-systems/${made.id}/sign-in`)).status).toBe(204)
+    expect(login.signedIn()).not.toContain('eddie')
+  })
+
+  test('a client from before the address was written down beside it: once more as well, and its people go on', async () => {
+    const made = await before(async () => {
+      const made = await connected()
+      await signedIn(P.editor, 'eddie', made.id)
+      return made
+    })
+    const { redirect: _, ...older } = (await stored(made.id)).people
+    await store(made.id, older)
+    // their tokens do not say either whose they are
+    await w.t.db.withOrg(A, async (tx) => {
+      const [row] = await tx.sql<{ id: string; sealed: Uint8Array }>`select id, tokens_encrypted as sealed from connected_system_people where connection_id = ${made.id}`
+      const at = { label: PERSON_TOKENS_LABEL, id: row!.id }
+      const { client: _client, ...tokens } = JSON.parse(new TextDecoder().decode(await w.deps.knowledgeConnections.decryptForOrg(tx, at, unpackEncrypted(new Uint8Array(row!.sealed))))) as Record<string, unknown>
+      await tx.sql`update connected_system_people set tokens_encrypted = ${packEncrypted(await w.deps.knowledgeConnections.encryptForOrg(tx, at, JSON.stringify(tokens)))} where id = ${row!.id}`
+    })
+    await signedIn(P.owner, 'olivia', made.id)
+    w.clock.now += HOUR
+    for (const who of [P.editor, P.owner]) expect(refusal(await (await agentOf(who))(SEARCH))).toBeNull()
+    expect(clients()).toEqual(['before.nexgile.test', today])
+  })
+
+  test('a place that takes no program any more: the one of an unknown address is tried, and with a known one the page says what is needed', async () => {
+    const made = await before(() => connected())
+    login.registers = false
+    const refused = await begin(P.owner, made.id)
+    expect([refused.status, refused.body.error.details]).toEqual([409, { reason: 'client_needed' }])
+    const { redirect: _, ...older } = (await stored(made.id)).people
+    await store(made.id, older)
+    expect((await begin(P.owner, made.id)).status).toBe(200)
+    expect((await stored(made.id)).people).toEqual(older)
+  })
+
+  test('a client that somebody entered stays', async () => {
+    login.addClient('northwind-app', null, REDIRECT)
+    const entered = await before(() => connected({ credential: { people: { clientId: 'northwind-app' } } }))
+    await signedIn(P.owner, 'olivia', entered.id)
+    expect([(await stored(entered.id)).people, clients()]).toEqual([{ clientId: 'northwind-app' }, [today]])
+  })
+
+  test('when the place forgets the client of before, only the sign-ins of before end', async () => {
+    const made = await before(async () => {
+      const made = await connected()
+      await signedIn(P.editor, 'eddie', made.id)
+      return made
+    })
+    await signedIn(P.owner, 'olivia', made.id)
+    for (const [id, { redirects }] of login.clients) if (redirects[0]!.includes('before.nexgile.test')) login.clients.delete(id)
+    w.clock.now += HOUR
+    await (await agentOf(P.editor))(SEARCH)
+    expect(await mine(P.editor)).toEqual(['ended'])
+    expect((await get(made.id)).state).toBe('ok')
+    expect(refusal(await (await agentOf(P.owner))(SEARCH))).toBeNull()
+    expect(await mine(P.owner)).toEqual(['done'])
   })
 })
 

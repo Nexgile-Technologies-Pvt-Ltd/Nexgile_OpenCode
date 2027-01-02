@@ -449,6 +449,9 @@ describe('streamed request bodies on the real listener', () => {
   })
 })
 
+/** The service has thousands of files to read when it starts from its source: about ten seconds of a processor, and more than twice that beside other tests. */
+const STARTS_MS = 90_000
+
 describe('the real process', () => {
   const fixture = ['bun', 'test/fixtures/platform-process.ts']
   // Windows has no signals between processes: kill('SIGTERM') ends the process at once
@@ -504,7 +507,7 @@ describe('the real process', () => {
       expect(events.indexOf('worker_stopped')).toBeGreaterThan(events.indexOf('shutdown_started'))
       expect(events.indexOf('worker_stopped')).toBeLessThan(events.indexOf('shutdown_done'))
     },
-    20_000,
+    STARTS_MS,
   )
 
   signalTest(
@@ -526,7 +529,7 @@ describe('the real process', () => {
       expect(p.entries().some((e) => e.event === 'shutdown_forced')).toBe(true)
       await slow
     },
-    20_000,
+    STARTS_MS,
   )
 
   signalTest('SIGINT shuts down the same way', async () => {
@@ -536,7 +539,7 @@ describe('the real process', () => {
     p.kill('SIGINT')
     expect(await p.exited).toBe(0)
     expect(p.entries().find((e) => e.event === 'shutdown_started')?.reason).toBe('SIGINT')
-  }, 20_000)
+  }, STARTS_MS)
 
   test('an unknown PLATFORM_FOO=1 stops startup with a fatal line naming it and opens no port', async () => {
     const p = spawnPlatform(fixture, { env: baseEnv({ PLATFORM_FOO: '1' }) })
@@ -546,7 +549,7 @@ describe('the real process', () => {
     expect(fatal?.event).toBe('config_invalid')
     expect(JSON.stringify(fatal)).toContain('PLATFORM_FOO')
     expect(p.entries().some((e) => e.event === 'listening')).toBe(false)
-  }, 20_000)
+  }, STARTS_MS)
 
   test('staging without a metrics token and production with an http public URL stop startup', async () => {
     const staging = spawnPlatform(fixture, { env: baseEnv({ NEXGILE_ENV: 'staging' }) })
@@ -557,7 +560,7 @@ describe('the real process', () => {
     expect(JSON.stringify(staging.entries().find((e) => e.level === 'fatal'))).toContain('PLATFORM_METRICS_TOKEN - required in staging')
     expect(await production.exited).toBe(1)
     expect(JSON.stringify(production.entries().find((e) => e.level === 'fatal'))).toContain('PLATFORM_PUBLIC_URL')
-  }, 20_000)
+  }, STARTS_MS)
 
   test('production with the internal listener on 0.0.0.0 and plain HTTP stops startup naming the variables (PLT-15)', async () => {
     const p = spawnPlatform(fixture, {
@@ -570,7 +573,7 @@ describe('the real process', () => {
     expect(fatal).toContain('PLATFORM_INTERNAL_TLS_CERT, PLATFORM_INTERNAL_TLS_KEY')
     expect(fatal).toContain('PLATFORM_INTERNAL_PLAINTEXT_OK=1')
     expect(p.entries().some((e) => e.event === 'listening')).toBe(false)
-  }, 20_000)
+  }, STARTS_MS)
 
   test('a worker-only process still serves /healthz, /readyz and /metrics', async () => {
     const p = spawnPlatform(fixture, { env: baseEnv({ PLATFORM_ROLE: 'worker' }) })
@@ -584,5 +587,5 @@ describe('the real process', () => {
     // A graceful exit needs a signal, which Windows does not send (see signalTest above)
     const code = await p.exited
     if (process.platform !== 'win32') expect(code).toBe(0)
-  }, 20_000)
+  }, STARTS_MS)
 })

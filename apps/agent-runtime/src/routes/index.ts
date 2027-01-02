@@ -12,6 +12,7 @@ import { areaSettingRoutes } from './area-settings.ts'
 import { changesOverviewRoutes } from './changes-overview.ts'
 import { askedRoutes } from './asked.ts'
 import { boxRoutes } from './box.ts'
+import { brokenPageRoutes } from './broken-pages.ts'
 import { calculationRoutes } from './calculations.ts'
 import { budgetRoutes } from './budgets.ts'
 import { channelSettingRoutes } from './channel-settings.ts'
@@ -52,6 +53,8 @@ import { knowledgeFactRoutes } from './knowledge-facts.ts'
 import { wholeFactRoutes } from './knowledge-facts-whole.ts'
 import { knowledgeGroupRoutes } from './knowledge-groups.ts'
 import { knowledgeQuestionRoutes } from './knowledge-questions.ts'
+import { knowledgeAroundRoutes } from './knowledge-around.ts'
+import { knowledgeRecordRoutes } from './knowledge-records.ts'
 import { knowledgeScanRoutes } from './knowledge-scans.ts'
 import { knowledgeSourceRoutes } from './knowledge-sources.ts'
 import { keptValueRoutes } from './kept-values.ts'
@@ -80,6 +83,7 @@ import { caseTestRoutes } from './case-tests.ts'
 import { runClassRoutes } from './run-class.ts'
 import { qualityRoutes } from './quality.ts'
 import { qualityRoundRoutes } from './quality-rounds.ts'
+import { recheckRoutes } from './rechecks.ts'
 import { recoveryRoutes } from './recovery.ts'
 import { releaseRoutes } from './releases.ts'
 import { secretRoutes } from './secrets.ts'
@@ -118,6 +122,7 @@ import { usageRoutes } from './usage.ts'
 import { usePlannedRoutes } from './use-planned.ts'
 import { useReportRoutes } from './use-report.ts'
 import { workRoutes } from './work.ts'
+import { workingTimeRoutes } from './working-time.ts'
 import { workerRoutes } from './worker.ts'
 import { visitorRoutes } from './visitors.ts'
 
@@ -176,6 +181,8 @@ export const ROUTES: readonly Route[] = [
   ...sourceRoutes,
   ...pageRoutes,
   ...knowledgeBaseRoutes,
+  ...knowledgeRecordRoutes,
+  ...knowledgeAroundRoutes,
   ...knowledgeScanRoutes,
   ...knowledgeIndexRoutes,
   ...knowledgeGraphRoutes,
@@ -216,9 +223,12 @@ export const ROUTES: readonly Route[] = [
   ...conversationRoutes,
   ...sheetRoutes,
   ...workRoutes,
+  ...workingTimeRoutes,
   ...toursRoutes,
+  ...brokenPageRoutes,
   ...runRoutes,
   ...findRunRoutes,
+  ...recheckRoutes,
   ...runRowRoutes, ...runFileRoutes,
   ...runQuestionRoutes,
   ...runPictureRoutes,

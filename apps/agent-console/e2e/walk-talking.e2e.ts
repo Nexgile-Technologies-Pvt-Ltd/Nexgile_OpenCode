@@ -64,8 +64,10 @@ test('a chart is changed five times in words and once by hand, from two versions
   test.setTimeout(150_000)
   const context = await open(browser)
   await bench.tell('sheets', { area: AREA, says: SAYS })
-  const { page, write, conversation, id, get } = await talking(bench, context, 'Make a chart of our turnover.', { area: AREA })
+  // the page is open before the chart is made: what was there before it came does not open by itself
+  const { page, write, conversation, id, get } = await talking(bench, context, 'Good morning.', { area: AREA })
   const sheet = pane(page)
+  await write('Make a chart of our turnover.')
   await expect(sheet).toContainText('Version 1 of 1')
   let version = 1
   for (const words of Object.keys(SAYS).slice(1, 6)) {

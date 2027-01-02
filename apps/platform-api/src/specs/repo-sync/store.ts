@@ -29,6 +29,8 @@ import { defaultResourceGrants, type ResourceGrantRegistry, type ResourceRef } f
 import { specsResolver } from '../authz.ts'
 import { attachmentIdsIn, documentImages, toAssetLinks } from './assets.ts'
 import { deciderName } from '../decider-names.ts'
+import { COMPANY_MAP_FLAG } from '../../company-map/flag.ts'
+import { mapGlossary } from '../map-words/export.ts'
 import { NO_PAGES, pagesForExport, type ExportedPages } from '../../knowledge/tree/export-pages.ts'
 import { readFolders, readItems } from '../folders/store.ts'
 import { registerExportedDocumentCheck } from '../project-docs.ts'
@@ -160,8 +162,14 @@ export async function loadSelection(tx: OrgTx, projectId: string, opts: { specId
     contents: opts.projectDocuments ? await loadContents(tx, projectId, repositoryId) : null,
     featureSources: withSources && opts.projectDocuments ? await loadFeatureSources(tx, projectId, opts.sources?.confirmations?.keys[0] ?? null) : null,
     knowledge: opts.knowledge ? await pagesForExport(tx, projectId) : NO_PAGES,
-    glossary: opts.projectDocuments && opts.terms ? glossaryMarkdown(await usableTerms(tx, opts.terms, projectId)) : null,
+    glossary: opts.projectDocuments && opts.terms ? await glossaryOf(tx, opts.terms, projectId) : null,
   }
+}
+
+/** `glossary.md`: the project's agreed terms, and what its documents use of the company map (USE-5). Null without any. */
+async function glossaryOf(tx: OrgTx, terms: TermsEnv, projectId: string): Promise<string | null> {
+  const own = await usableTerms(tx, terms, projectId)
+  return glossaryMarkdown(own, terms.flagEnabled(COMPANY_MAP_FLAG, { orgId: tx.orgId }) ? await mapGlossary(tx, projectId, (terms.now ?? Date.now)(), own) : null)
 }
 
 /** DOC-7: the folders of the project, every live spec's folder name, and the documents that `repositoryId` has already. */

@@ -50,7 +50,8 @@ function spelled(parts: Parts, path: string): string {
 }
 
 /** UTF-8, or UTF-16 when the part begins with that mark. */
-const decoderOf = (bytes: Uint8Array) => new TextDecoder(bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : 'utf-8')
+/** For the text of a part, by the mark at its start. */
+export const decoderOf = (bytes: Uint8Array) => new TextDecoder(bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : 'utf-8')
 
 export function partText(parts: Parts, path: string): string | null {
   const name = spelled(parts, path)
@@ -248,6 +249,9 @@ export interface Relationship {
   external: boolean
 }
 
+/** Which one each id names, the first of two with the same: a file can have tens of thousands, and each of its parts asks for one. */
+export const byId = (related: readonly Relationship[]): ReadonlyMap<string, Relationship> => new Map(related.toReversed().map((r) => [r.id, r]))
+
 /** The part that `../media/image1.png` names in the folder `word/charts/`. */
 function fromFolder(folder: string, target: string): string {
   const way: string[] = []
@@ -291,7 +295,7 @@ const STATUS_MAX_CHARS = 100
  */
 export function statusLine(bytes: FileBytes): string[] {
   const status = propertyOf(coreOf(bytes), 'contentStatus').replace(/[\p{Cc}\s]+/gu, ' ').trim()
-  return status === '' ? [] : [`Document status: ${status.slice(0, STATUS_MAX_CHARS)}`]
+  return status === '' ? [] : [`Document status: ${status.slice(0, STATUS_MAX_CHARS).replace(/[\ud800-\udbff]$/, '')}`]
 }
 
 type Core = ReturnType<typeof parseXml>['documentElement'] | null

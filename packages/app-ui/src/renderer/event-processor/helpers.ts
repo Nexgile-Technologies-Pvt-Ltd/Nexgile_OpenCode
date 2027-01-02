@@ -5,6 +5,7 @@
  * All lookups are by ID (turnId, toolUseId) - NEVER by position.
  */
 
+import { hostNow } from '@nexgile/ui/host-clock'
 import type { Message, Session } from '../../shared/types'
 
 let messageIdCounter = 0
@@ -91,7 +92,7 @@ export function findToolMessage(
  * messages' times, most of which are the server's: on a computer whose clock is behind, this page's own time would put
  * a new message among the old ones.
  */
-export function timestampAtEnd(messages: readonly Message[], now: number = Date.now()): number {
+export function timestampAtEnd(messages: readonly Message[], now: number = hostNow()): number {
   return messages.reduce((latest, message) => Math.max(latest, message.timestamp + 1), now)
 }
 
@@ -114,7 +115,7 @@ export function updateMessageAt(
   return {
     ...session,
     messages,
-    ...(updateTimestamp ? { lastMessageAt: Date.now() } : {}),
+    ...(updateTimestamp ? { lastMessageAt: hostNow() } : {}),
   }
 }
 
@@ -141,7 +142,7 @@ export function appendMessage(
   return {
     ...session,
     messages: [...session.messages, message],
-    ...(updateTimestamp ? { lastMessageAt: Date.now() } : {}),
+    ...(updateTimestamp ? { lastMessageAt: hostNow() } : {}),
     ...(roleForBadge ? { lastMessageRole: roleForBadge } : {}),
   }
 }
@@ -161,7 +162,7 @@ export function insertMessageAt(
   return {
     ...session,
     messages,
-    ...(updateTimestamp ? { lastMessageAt: Date.now() } : {}),
+    ...(updateTimestamp ? { lastMessageAt: hostNow() } : {}),
   }
 }
 
@@ -183,7 +184,7 @@ export function createEmptySession(sessionId: string, workspaceId: string, works
     id: sessionId,
     workspaceId,
     workspaceName,
-    lastMessageAt: Date.now(),
+    lastMessageAt: hostNow(),
     messages: [],
     isProcessing: true,
   }

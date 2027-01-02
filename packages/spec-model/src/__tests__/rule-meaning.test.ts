@@ -27,6 +27,8 @@ describe('the question what still tells an old rule (SOU-4)', () => {
     expect(isNew).not.toContain('Before:');
     expect(isNew).toContain('row="Tab: Credit notes">Credit notes<');
     expect(isNew).toContain('## The place\n');
+    // what such a decision means is said only where there is one
+    expect([isNew, buildRuleMeaningPrompt(INPUT)].map((prompt) => prompt.includes('says what the product does not have'))).toEqual([true, false]);
   });
 
   test('what else the meeting decided is said beside it, at most twelve of it, and its numbers may be used', () => {
@@ -48,6 +50,12 @@ describe('the question what still tells an old rule (SOU-4)', () => {
     expect(prompt.match(/ old-words="/g)).toHaveLength(1);
     expect(prompt).toContain('"fits":{"P2":"…"}');
     expect(prompt).toContain('Give **every one of those** its answer');
+  });
+
+  test('only where a line of a diagram is asked about, the question says what may change in it', () => {
+    const line = place('P1', 'F -->|one nightly file| S[Sender]', { isDiagram: true });
+    expect([buildRuleMeaningPrompt(INPUT), buildRuleMeaningPrompt({ ...INPUT, places: [line] })].map((prompt) => prompt.includes('A line of a diagram says'))).toEqual([false, true]);
+    expect(parseRuleMeaningReply(answer([{ place: 'P1', now: 'F -->|each invoice at once| S[Sender]', why: 'nightly' }]), { ...INPUT, places: [line] })!.told.get('P1')!.now).toBe('F -->|each invoice at once| S[Sender]');
   });
 
   test('a sentence that goes on after another one is shown with it, and only then the question says how to read the two', () => {

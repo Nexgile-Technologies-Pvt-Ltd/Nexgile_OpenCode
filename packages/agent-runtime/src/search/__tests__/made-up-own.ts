@@ -137,4 +137,4 @@ export function ownAt(url: string): OwnIndex<null> {
   }
 }
 
-export const placesOf = (all: ReadonlyMap<string, OwnIndexPlace>): OwnIndexPlaces => ({ of: (_, base) => all.get(base) ?? null, all: () => all })
+export const placesOf = (all: ReadonlyMap<string, OwnIndexPlace>): OwnIndexPlaces => ({ of: (_, base) => all.get(base) ?? null, all: () => all, isIn: () => all.size > 0 })

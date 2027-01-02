@@ -58,7 +58,7 @@ import { textArray } from '../modules/oauth/clients.ts'
 import type { ObjectsService } from '../modules/storage/objects-service.ts'
 import { packEncrypted, unpackEncrypted, type DecryptForOrg, type EncryptForOrg } from '../notifications/email-data.ts'
 import type { Logger } from '../observability/logger.ts'
-import { hashOfCode, isMakerHere, newPairingCode } from '../signed-link/pairing.ts'
+import { codeOrgs, hashOfCode, isMakerHere, newPairingCode } from '../signed-link/pairing.ts'
 import type { TrackerRelayPort } from './asked.ts'
 import { GIT_RELAY_FLAG, GitRelay } from './git.ts'
 import { GitStreams, type Part } from './git-stream.ts'
@@ -248,9 +248,10 @@ export class RelayService implements RelayPort {
     const paired = await db.system(
       'relay',
       async (tx) => {
+        await codeOrgs(tx, await tx.named('relay.code_org')<{ orgId: string }>`select org_id as "orgId" from relays where code_hash = ${hashOfCode(body.code)}`)
         const [found] = await tx.named('relay.by_code')<{ orgId: string; id: string }>`
           select r.org_id as "orgId", r.id from relays r join organizations o on o.id = r.org_id
-          where r.code_hash = ${hashOfCode(body.code)} and r.code_expires_at > ${at} and o.deleted_at is null and o.suspended_at is null and ${isMakerHere(tx)} for update of r`
+          where r.code_hash = ${hashOfCode(body.code)} and r.code_expires_at > ${at} and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null and ${isMakerHere(tx, 'knowledge.connect')} for update of r`
         if (!found) return null
         this.requireOn(found.orgId)
         const [row] = await tx.named('relay.pair')<{ connectionId: string; again: boolean }>`
@@ -302,7 +303,7 @@ export class RelayService implements RelayPort {
       (tx) => tx.named('relay.by_id')<{ orgId: string; connectionId: string; publicKey: string | null; state: string }>`
         select r.org_id as "orgId", r.connection_id as "connectionId", r.public_key as "publicKey", c.state from relays r
           join knowledge_connections c on c.org_id = r.org_id and c.id = r.connection_id join organizations o on o.id = r.org_id
-        where r.id = ${signed.relayId} and o.deleted_at is null and o.suspended_at is null`,
+        where r.id = ${signed.relayId} and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null`,
       { name: 'relay.by_id' },
     )
     // of a relay that was removed there is nothing left, so it hears the same as one that never was
@@ -491,6 +492,8 @@ export class RelayService implements RelayPort {
       },
       { name: 'relay.answer' },
     )
+    // the relay's own log says more under the same number: the error there, which never leaves the customer's network
+    if ('failed' in body) this.deps.logger.info('A relay could not do an order', { event: 'relay.order_failed', org_id: me.orgId, connection_id: me.connectionId, order_id: orderId, reason: body.failed })
   }
 
   /** Written on the relay for its page, and into the audit log: the same again within an hour is one refusal. */
@@ -517,7 +520,7 @@ export class RelayService implements RelayPort {
       },
       tx,
     )
-    this.deps.logger.info('A relay refused an order', { event: 'relay.order_refused', org_id: tx.orgId, connection_id: me.connectionId, reason, kind: order.do })
+    this.deps.logger.info('A relay refused an order', { event: 'relay.order_refused', org_id: tx.orgId, connection_id: me.connectionId, order_id: orderId, reason, kind: order.do })
   }
 
   /** RPO-9: the Git servers it names, and what that means for the connections that go through it. */

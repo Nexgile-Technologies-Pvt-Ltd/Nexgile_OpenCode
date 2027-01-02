@@ -4,11 +4,13 @@
  */
 import { useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Bot, ChevronDown, Circle, CircleCheck, CircleDot, CirclePause, CircleSlash, GitPullRequest } from 'lucide-react'
-import type { SpecWorkPlan, WorkItemStatus, WorkPlanItem, WorkPlanRun, WorkPlanStory, WorkPlanTask } from '@nexgile/platform-client'
+import { Bot, ChevronDown, Circle, GitPullRequest } from 'lucide-react'
+import type { SpecWorkPlan, WorkPlanItem, WorkPlanRun, WorkPlanStory, WorkPlanTask } from '@nexgile/platform-client'
 import { nameProps } from '../../shell/display'
+import { useKeptTurned } from '../../shell/kept-place'
 import { ItemLink } from '../items/ItemLink'
 import { initialsOf } from '../items/model'
+import { STATUS_ICONS } from '../items/status-icons'
 import { statusLabel } from '../items/statuses'
 import { TicketLink } from '../items/ticket'
 import { andMore, NAMED_IN_SENTENCE, someOf } from '../some-of'
@@ -21,8 +23,6 @@ export interface PlanPlace {
   orgSlug: string
   projectKey: string
 }
-
-const STATUS_ICONS: Readonly<Record<WorkItemStatus, typeof Circle>> = { backlog: Circle, ready: Circle, blocked: CirclePause, in_progress: CircleDot, in_review: CircleDot, done: CircleCheck, canceled: CircleSlash }
 
 /** "3 of 5 done", with a bar for the eye. */
 export function PlanProgressBar({ progress }: { progress: Progress }) {
@@ -165,7 +165,7 @@ export function WorkPlanTree({ plan, place, lead, ticketsOf = NO_TICKETS }: Work
   const { t } = useTranslation()
   const id = useId()
   // what a person opened or closed stays so when the plan is read again
-  const [turned, setTurned] = useState<ReadonlyMap<string, boolean>>(new Map())
+  const [turned, setTurned] = useKeptTurned('stories')
   const [first] = useState(() => openAtFirst(plan))
   const isOpen = (story: string) => turned.get(story) ?? first.has(story)
   return (

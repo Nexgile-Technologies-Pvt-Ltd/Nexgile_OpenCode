@@ -28,6 +28,7 @@ import { isKnowledgeRecordingType, type KnowledgeRecordingContentType } from '@n
 import type { KnowledgeFileContentType } from '@nexgile/platform-client/schemas/specs-knowledge'
 import type { AuditSink } from '../audit/sink.ts'
 import { ApiError } from '../http/errors.ts'
+import { refuseOverwriting } from '../http/meanwhile.ts'
 import type { ObjectsService } from '../modules/storage/objects-service.ts'
 import { eventActor, recordSpecsEvent, tellKnowledgeChanged, type SpecsEvent, type SpecsEventContext } from '../specs/activity.ts'
 import type { SpecsActor } from '../specs/authz.ts'
@@ -42,7 +43,7 @@ import { compareAgain, forgetCopies } from './copies/compare-job.ts'
 import { forgetOwnWords, readOwnWords } from './own-words.ts'
 import { STATE_COLUMNS, stateJson, type StateRow } from './states/read.ts'
 import { LABEL_COLUMNS, labelsJson, type LabelRow } from './labels/read.ts'
-import { lockKnowledge } from './lock.ts'
+import { lockKnowledge, lockKnowledgeOf } from './lock.ts'
 import { TRUST_COLUMNS, trustJson, type TrustRow } from './trust/read.ts'
 import { OWNER_COLUMNS, ownerJson, UNOWNED, type OwnerRow } from './owners/store.ts'
 import { VALIDITY_COLUMNS, validityJson, type ValidityRow } from './validity/store.ts'
@@ -68,6 +69,7 @@ import { enqueueDocumentIndex, enqueueIngest, enqueueLanguage, enqueuePurge } fr
 import { parseReadingReport } from './reading-report.ts'
 import { isTextLanguage, type TextLanguage } from '@nexgile/spec-model/text-language'
 import { forgetPassages, forgetTexts, replacedDue, sourcesDue } from './version-texts.ts'
+import { holdsWords } from '../text-search/looked-for.ts'
 
 export interface KnowledgeActor {
   /** The person, or the one who owns or made the API token. */
@@ -371,7 +373,7 @@ export async function liveByName(tx: OrgTx, projectId: string | null, name: stri
     select id, kind, current_version as "currentVersion", document_id as "documentId", source_id as "sourceId" from knowledge_files
     where org_id = ${tx.orgId} and ${placeIs(tx, projectId)} and name in (${kept}, ${fromMac}) and status <> 'deleted'
     order by name = ${kept} desc
-    ${lock ? tx.fragment`for update` : tx.fragment``}`)
+    ${lock ? tx.fragment`for no key update` : tx.fragment``}`)
   return row ? { ...row, hidden: !(await mayRead(tx, row.id)) } : null
 }
 
@@ -559,7 +561,7 @@ export async function createNote(
   try {
     await objects.putServerPart(ref, 1, bytes, bytes.byteLength)
     await objects.finishServerUpload(
-      { ...ref, partCount: 1, sizeBytes: bytes.byteLength, sha256, fileName: input.name, contentType: 'text/markdown', createdBy: actor.userId, ownerRef: ownerRefOf(planned?.id ?? ref.objectId), ...readsAs(actor), lock: lockKnowledge },
+      { ...ref, partCount: 1, sizeBytes: bytes.byteLength, sha256, fileName: input.name, contentType: 'text/markdown', createdBy: actor.userId, ownerRef: ownerRefOf(planned?.id ?? ref.objectId), ...readsAs(actor), lock: lockKnowledgeOf(planned?.id) },
       async (tx, object) => {
         const room = await opts.inTree?.room(tx)
         const { name, folderId } = room ?? { name: input.name, folderId: input.folderId ?? null }
@@ -620,8 +622,6 @@ function decodeCursor(cursor: string | undefined): { name: string; id: string } 
   throw new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not a cursor of this list' }] })
 }
 
-const likePattern = (q: string) => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
-
 /** The live files that `where` says, each with its current version. */
 function readFiles(tx: OrgTx, { where, order, limit }: { where: ReturnType<OrgTx['fragment']>; order: ReturnType<OrgTx['fragment']>; limit: number }): Promise<FileRow[]> {
   return tx.named('knowledge.files.list')<FileRow>`
@@ -676,11 +676,7 @@ export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?
   const place = projectId === null ? tx.fragment`f.project_id is null` : q.sourceId === undefined ? tx.fragment`f.project_id = ${projectId}` : ofProject(tx, projectId)
   const counted = q.inProject === undefined ? tx.fragment`` : q.inProject === 'every' ? tx.fragment`and not ${isShared(tx)}` : tx.fragment`and ${countsIn(tx, q.inProject)}`
   const ofSource = q.sourceId === undefined ? tx.fragment`` : tx.fragment`and f.source_id = ${q.sourceId}`
-  const [kept, fromMac] = formsOf(q.query ?? '')
-  const named =
-    q.query === undefined ? tx.fragment``
-    : kept === fromMac ? tx.fragment`and f.name ilike ${likePattern(kept)}`
-    : tx.fragment`and (f.name ilike ${likePattern(kept)} or f.name ilike ${likePattern(fromMac)})`
+  const named = q.query === undefined ? tx.fragment`` : tx.fragment`and ${holdsWords(tx, tx.fragment`f.name`, q.query)}`
   const inFolder = q.folderId === undefined ? tx.fragment`` : q.folderId === 'none' ? tx.fragment`and f.folder_id is null` : tx.fragment`and f.folder_id = ${q.folderId}`
   const undecided = q.personalData === undefined ? tx.fragment`` : tx.fragment`and v.personal_data in ('held', 'listed')`
   const unowned = q.owner === undefined ? tx.fragment`` : tx.fragment`and ${UNOWNED(tx)}`
@@ -797,6 +793,9 @@ export async function recordFiled(tx: OrgTx, ctx: KnowledgeContext, actor: Sourc
   )
 }
 
+type FileWords = { name?: string; description?: string | null; language?: TextLanguage | null }
+type FileChange = FileWords & { projectId?: string | null; folderId?: string | null; /** #2523: what the person saw of the words. */ was?: FileWords }
+
 /**
  * Rename, move and describe (step 3's `PATCH`). The caller checked `knowledge.manage` where the file is and, for a
  * move, where it goes. A name taken there is 409 `name_taken`; a move takes the file's chunks along, so search follows
@@ -817,13 +816,14 @@ export async function updateFile(
   ctx: KnowledgeContext,
   actor: SourceActor,
   fileId: string,
-  body: { name?: string; projectId?: string | null; description?: string | null; folderId?: string | null; language?: TextLanguage | null },
+  body: FileChange,
   /** SRC-1: the change is the source's own (a push, or a sync), which alone renames its files. */
   opts: { bySource?: boolean } = {},
 ): Promise<KnowledgeFile> {
   // The organisation's lock before the file's row, as a push takes them: the other way round the two could wait for each other
   if (body.name !== undefined || body.projectId !== undefined || body.folderId !== undefined) await lockKnowledge(tx)
   const file = await requireFile(tx, fileId, { lock: true })
+  refuseOverwriting({ name: file.name, description: file.description, language: file.language }, body, body.was)
   const name = body.name ?? file.name
   const projectId = body.projectId === undefined ? file.projectId : body.projectId
   const description = body.description === undefined ? file.description : body.description && body.description !== file.description ? await enforceText(tx, body.description, KNOWLEDGE_DESCRIPTION_MAX_CHARS) : body.description
@@ -933,6 +933,8 @@ export async function keepNames(tx: OrgTx, files: ReadonlyArray<{ id: string; na
  * `knowledge.removal`, which looks where its words still stand and then removes the rows and the stored versions.
  */
 export async function deleteFile(tx: OrgTx, fileId: string, how: { required?: boolean } = {}): Promise<{ projectId: string | null; versions: number }> {
+  // who changes the tree holds it too, and goes from a folder to its files; whoever holds the file already took it before
+  await lockKnowledge(tx)
   const file = await requireFile(tx, fileId, { lock: true })
   // JSY-5: what a person took over from this file as a document's history rests on it
   const entries = how.required ? 0 : await provenBy(tx, [fileId])
@@ -950,11 +952,12 @@ export async function deleteFile(tx: OrgTx, fileId: string, how: { required?: bo
     await forgetPassages(tx, fileId)
     await replacedDue(tx, [fileId])
   } else {
+    // the sources before what is kept of their passages, as somebody takes them who accepts a suggestion that names one
+    await keepNames(tx, [{ id: fileId, name: file.name }])
     await forgetCopies(tx, fileId)
     await forgetTexts(tx, fileId)
   }
   await tx.named('knowledge.links.delete')`delete from knowledge_links where file_id = ${fileId} and org_id = ${tx.orgId}`
-  if (!how.required) await keepNames(tx, [{ id: fileId, name: file.name }])
   // KB-3: the note's document goes with it (soft: SPC-01's purge removes it, its comments and versions later)
   if (file.documentId) await tx.named('knowledge.documents.delete')`update spec_documents set deleted_at = now() where id = ${file.documentId} and org_id = ${tx.orgId} and deleted_at is null`
   const versions = await tx.named('knowledge.versions.count')<{ n: number }>`select count(*)::int as n from knowledge_versions where file_id = ${fileId} and org_id = ${tx.orgId}`
@@ -983,4 +986,4 @@ export async function retryFile(tx: OrgTx, fileId: string, now: number): Promise
   return fileJson(await requireFile(tx, fileId))
 }
 
-export { isKnowledgeContentType, lockKnowledge }
+export { isKnowledgeContentType, lockKnowledge, lockKnowledgeOf }

@@ -31,6 +31,7 @@ import {
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeveloperFeedbackEnabled } from '@nexgile/shared/feature-flags';
+import { overwriteFileSync } from '@nexgile/shared/utils/overwrite';
 // Import from session-tools-core
 import {
   type SessionToolContext,
@@ -232,7 +233,7 @@ function createCodexContext(config: SessionConfig): SessionToolContext {
             : current.location,
           updatedAt: Date.now(),
         };
-        writeFileSync(prefsPath, JSON.stringify(merged, null, 2), 'utf-8');
+        overwriteFileSync(prefsPath, JSON.stringify(merged, null, 2));
       } catch (err) {
         console.error('Failed to update preferences:', err);
       }

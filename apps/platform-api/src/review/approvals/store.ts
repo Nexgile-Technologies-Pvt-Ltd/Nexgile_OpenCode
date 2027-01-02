@@ -105,12 +105,18 @@ export async function setRule(tx: OrgTx, r: Pick<RuleRow, 'id'>, to: { condition
       approve_since = ${to.approveSince}, version = version + 1, changed_by = ${by}, changed_at = ${at} where org_id = ${tx.orgId} and id = ${r.id}`
 }
 
-/** The lock was closed: each rule that approved watches anew. Returns how many. */
-export async function stopApproving(tx: OrgTx, by: string, at: Date): Promise<number> {
+export interface PullRequestRef {
+  repositoryId: string
+  prNumber: number
+}
+
+/** The lock was closed: each rule that approved watches anew. Returns how many, and the pull requests whose lines went with it: they are to be looked at again. */
+export async function stopApproving(tx: OrgTx, by: string, at: Date): Promise<{ rules: number; forgotten: PullRequestRef[] }> {
   const rows = await tx.named('review.approval_rules_stop')<{ id: string }>`
     update review_approval_rules set state = 'watch', watch_since = ${at}, approve_since = null, version = version + 1, changed_by = ${by}, changed_at = ${at} where org_id = ${tx.orgId} and state = 'approve' returning id`
-  for (const { id } of rows) await forgetOpenJudgements(tx, id)
-  return rows.length
+  const forgotten: PullRequestRef[] = []
+  for (const { id } of rows) forgotten.push(...(await forgetOpenJudgements(tx, id)))
+  return { rules: rows.length, forgotten }
 }
 
 /** Approvals of the rule in the day of `now` in UTC, or what they would have been. */
@@ -213,8 +219,10 @@ export async function markTaking(tx: OrgTx, why: ApprovalWhy, of: { ruleId: stri
 }
 
 /** The judgements of a rule that watches no more, or watches anew, for pull requests that nobody has decided: they come again, or not. */
-export async function forgetOpenJudgements(tx: OrgTx, ruleId: string): Promise<void> {
-  await tx.named('review.approvals_forget_open')`delete from review_approvals where org_id = ${tx.orgId} and rule_id = ${ruleId} and state in ('waits', 'no', 'would') and decided is null and superseded_at is null`
+export async function forgetOpenJudgements(tx: OrgTx, ruleId: string): Promise<PullRequestRef[]> {
+  return tx.named('review.approvals_forget_open')<PullRequestRef>`
+    delete from review_approvals where org_id = ${tx.orgId} and rule_id = ${ruleId} and state in ('waits', 'no', 'would') and decided is null and superseded_at is null
+    returning repository_id as "repositoryId", pr_number as "prNumber"`
 }
 
 /** Which of these commits an agent made in the name of our own account (PRQ-6). */
@@ -237,7 +245,7 @@ export async function isPersonsAccount(tx: OrgTx, provider: string, us: { login:
 export const APPROVAL_JOB = 'review.approval'
 export const APPROVAL_MAX_ATTEMPTS = 6
 /** What comes within so long is one look: a commit brings many events of its checks. */
-const TOGETHER_MS = 10_000
+export const TOGETHER_MS = 10_000
 
 const IN_TX = createJobQueue(
   new Proxy({} as Db, {

@@ -11,7 +11,7 @@ import type { ListRuleReasonsQuery, ListRuleWishesQuery, RuleReasonPair, RuleRea
 import { RULE_REASON_REVIEW_LIMITS } from '@nexgile/platform-client'
 import { RULE_FIT } from '@nexgile/spec-model/rule-reasons-prompt'
 import { ApiError } from '../../http/errors.ts'
-import { orgGitSettings } from '../../modules/git/git-settings.ts'
+import { isReadByPerson } from '../../modules/git/git-settings.ts'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
 import { repositoryUrlSql } from '../code-imports/address.ts'
 import { peopleOf } from '../parity/reads.ts'
@@ -22,6 +22,7 @@ import { checkableRules, HOLDS, RULES } from '../rule-certainty.ts'
 import { estimateOf } from './estimate.ts'
 import { asksForLines, hasLines, jobCosts, readCheck, repositoriesOf, ruleRows } from './store.ts'
 import { TRIES, worksByItself } from './work.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 const L = RULE_REASON_REVIEW_LIMITS
 
@@ -51,7 +52,10 @@ export async function hiddenFrom(tx: OrgTx, projectId: string, viewer: Pick<View
 const SEEN = (tx: OrgTx, hidden: Hidden) => tx.fragment`
   (w.file_id is null or not (w.file_id = any(${uuidArray(hidden.files)}::uuid[]))) and (w.repository_id is null or not (w.repository_id = any(${uuidArray([...hidden.repositories])}::uuid[])))`
 
-/** The project's features of today are looked up once. As a condition on each rule they are looked up for each: 0.4 s for 60,000 rules. */
+/**
+ * The project's features of today are looked up once. As a condition on each rule they are looked up for each: 0.4 s for 60,000 rules. Their ids
+ * are taken as one array: right after an import, before PostgreSQL counted the rows, it read the whole list again for each rule (1.2 s).
+ */
 const FEATURES = (tx: OrgTx, projectId: string, documentId: string | null) => tx.fragment`
   features as materialized (
     select d.id, d.title, d.name as slug from spec_documents d
@@ -62,12 +66,12 @@ const RULES_IN_FEATURES = (tx: OrgTx, projectId: string, documentId: string | nu
   select r.id, r.document_id, r.ref, r.anchor, r.text, r.position, r.text_key, d.title, d.slug
   from (${RULES(
     tx,
-    tx.fragment`f.project_id = ${projectId} and (${documentId}::uuid is null or f.document_id = ${documentId}::uuid) and f.document_id in (select id from features)`,
+    tx.fragment`f.project_id = ${projectId} and (${documentId}::uuid is null or f.document_id = ${documentId}::uuid) and f.document_id = any(array(select id from features))`,
   )}) r join features d on d.id = r.document_id where ${HOLDS(tx, tx.fragment`r`)}`
 /** For numbers: neither the words of the rules nor their places among the sources, which have to be sorted for. */
 const RULES_TO_COUNT = (tx: OrgTx, projectId: string) => tx.fragment`
   select f.id, f.text_key from feature_rules f
-  where f.org_id = ${tx.orgId} and f.project_id = ${projectId} and f.gone_at is null and f.document_id in (select id from features) and ${HOLDS(tx, tx.fragment`f`)}`
+  where f.org_id = ${tx.orgId} and f.project_id = ${projectId} and f.gone_at is null and f.document_id = any(array(select id from features)) and ${HOLDS(tx, tx.fragment`f`)}`
 
 /** Every rule in the text of the project's features with its state: `states`, one row each, and `pairs`, those that the person sees. */
 const STATES = (tx: OrgTx, projectId: string, hidden: Hidden, { documentId = null, isToCount = false }: { documentId?: string | null; isToCount?: boolean } = {}) => tx.fragment`
@@ -260,8 +264,6 @@ function valuesOf(cursor: string): unknown[] {
   }
   throw invalidCursor()
 }
-/** A text as a pattern of `ilike`: its own signs mean nothing. */
-const like = (text: string) => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
 
 interface StateRow {
   id: string
@@ -289,12 +291,11 @@ export async function ruleReasonRows(tx: OrgTx, projectId: string, viewer: Viewe
     if (typeof title !== 'string' || title.includes('\0') || typeof documentId !== 'string' || !UUID.test(documentId) || !Number.isSafeInteger(position) || Math.abs(position as number) > 2 ** 31 - 1 || typeof id !== 'string' || !UUID.test(id)) throw invalidCursor()
     after = { title, documentId, position: position as number, id }
   }
-  const search = query.search ? like(query.search.replaceAll('\0', '')) : null
   const rows = await tx.named('specs.rule_reasons.page')<StateRow>`
     with ${STATES(tx, projectId, hidden, { documentId: query.documentId ?? null })}
     select ${STATE_ROW(tx)} from states s
-    where (${query.state ?? null}::text is null or s.state = ${query.state ?? null} or (${query.state === 'fits'} and s.state in ('kept', 'reason'))) and (${search}::text is null or s.text ilike ${search} or s.ref ilike ${search} or s.title ilike ${search}
-        or exists (select 1 from fitting f join pairs p on p.id = f.id join rule_wishes w on w.org_id = p.org_id and w.id = p.wish_id where f.rule_id = s.id and w.name || ' ' || w.title ilike ${search}))
+    where (${query.state ?? null}::text is null or s.state = ${query.state ?? null} or (${query.state === 'fits'} and s.state in ('kept', 'reason'))) and (${holdsWords(tx, tx.fragment`concat_ws(' ', s.ref, s.text, s.title)`, query.search)}
+        or exists (select 1 from fitting f join pairs p on p.id = f.id join rule_wishes w on w.org_id = p.org_id and w.id = p.wish_id where f.rule_id = s.id and ${holdsWords(tx, tx.fragment`concat_ws(' ', w.name, w.title)`, query.search)}))
       and (${after === null} or (s.title collate "C", s.document_id, s.position, s.id) > (${after?.title ?? ''}::text collate "C", ${after?.documentId ?? null}::uuid, ${after?.position ?? 0}::int, ${after?.id ?? null}::uuid))
     order by s.title collate "C", s.document_id, s.position, s.id limit ${most + 1}`
   const page = rows.slice(0, most)
@@ -361,7 +362,7 @@ export interface BestReason extends Pick<RuleReasonsOfRule, 'ruleId' | 'document
  * may open. Where the organisation shows code only to who may open its repository, no merged work is named: who that is, only the host can say.
  */
 export async function bestReasons(tx: OrgTx, projectId: string, who: { userId: string; forEverybody?: true }, of: { ruleIds: readonly string[] } | { documentIds: readonly string[] }): Promise<BestReason[]> {
-  const readable = (await orgGitSettings(tx)).agentReadsPersonAccess ? new Set<string>() : null
+  const readable = (await isReadByPerson(tx)) ? new Set<string>() : null
   const hidden = await hiddenFrom(tx, projectId, { userId: who.userId, readable })
   if (who.forEverybody) {
     const closed = await tx.named('specs.rule_reasons.files_of_some')<{ id: string }>`
@@ -394,11 +395,10 @@ export async function wishesWithoutRule(tx: OrgTx, projectId: string, viewer: Vi
     if (typeof on !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(on) || Number.isNaN(Date.parse(on)) || typeof id !== 'string' || !UUID.test(id)) throw invalidCursor()
     after = { on, id }
   }
-  const search = query.search ? like(query.search.replaceAll('\0', '')) : null
   const rows = await tx.named('specs.rule_reasons.without_rule')<{ id: string; on: string }>`
     select w.id, to_char(coalesce(w.asked_on, date '1970-01-01'), 'YYYY-MM-DD') as on from rule_wishes w
     where w.org_id = ${tx.orgId} and w.project_id = ${projectId} and ${query.kind ? tx.fragment`w.kind = ${query.kind}` : tx.fragment`w.kind <> 'change'`} and ${FIT_NONE(tx)} and ${SEEN(tx, hidden)}
-      and (${search}::text is null or w.title ilike ${search} or w.name ilike ${search})
+      and ${holdsWords(tx, tx.fragment`concat_ws(' ', w.name, w.title)`, query.search)}
       and (${after === null} or (coalesce(w.asked_on, date '1970-01-01'), w.id) < (${after?.on ?? null}::date, ${after?.id ?? null}::uuid))
     order by coalesce(w.asked_on, date '1970-01-01') desc, w.id desc limit ${most + 1}`
   const page = rows.slice(0, most)

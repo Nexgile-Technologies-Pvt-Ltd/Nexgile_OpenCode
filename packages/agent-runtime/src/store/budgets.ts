@@ -459,11 +459,14 @@ export async function addBudgetTurn(tx: AreaTx, { runId, callKey, budgets, most,
     on conflict (area_id, run_id, call_key) do update set budgets = excluded.budgets, most_usd = excluded.most_usd, most_tokens = excluded.most_tokens, at = excluded.at, until = excluded.until`
 }
 
-/** The call is over. Most of the time the record has taken it away already. Tells whether somebody of the area waits before a call. */
+/**
+ * The call is over. Most of the time the record has taken it away already. Tells whether somebody of the area may wait before a call. When it was still there, that is a yes: somebody who
+ * begins to wait right now has seen it on its way, and is seen only after this transaction.
+ */
 export async function endBudgetTurn(tx: AreaTx, { runId, callKey }: { runId: string; callKey: string }): Promise<boolean> {
   return (await sqlOf(tx)`
-    with gone as (delete from budget_turns where area_id = ${tx.area} and run_id = ${runId} and call_key = ${callKey})
-    select 1 from budget_rests where area_id = ${tx.area} limit 1`).length > 0
+    with gone as (delete from budget_turns where area_id = ${tx.area} and run_id = ${runId} and call_key = ${callKey} returning 1)
+    select 1 from gone union all (select 1 from budget_rests where area_id = ${tx.area} limit 1)`).length > 0
 }
 
 /** A step that waits before a call of a model. */
@@ -543,7 +546,7 @@ export async function addBudgetExtra(tx: AreaTx, extra: BudgetExtra): Promise<vo
 /** Those that hold in these windows now. */
 export async function listBudgetExtras(tx: AreaTx, windows: readonly string[], now: Date): Promise<Array<BudgetExtra & { byName: string | null }>> {
   return all(await sqlOf(tx)<BudgetExtra & { byName: string | null }>`
-    select e.id, e.budget, e.subject, e."window", e.what, trim_scale(e.amount)::text as amount, e.reason, e.given_by as by, p.name as "byName", e.given_at as at, e.ends_at as "endsAt"
+    select e.id, e.budget, e.subject, e."window", e.what, trim_scale(e.amount)::text as amount, e.reason, e.given_by as by, shown_name(p) as "byName", e.given_at as at, e.ends_at as "endsAt"
     from budget_extras e left join people p on p.id = e.given_by
     where e.area_id = ${tx.area} and e."window" = any(array(select jsonb_array_elements_text(${JSON.stringify(windows)}::text::jsonb))) and (e.ends_at is null or e.ends_at > ${now}) order by e.given_at, e.id`)
 }

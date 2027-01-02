@@ -38,9 +38,10 @@ import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { LANGUAGES_FLAG } from '../../languages/index.ts'
-import { EmailPermanentError, errorText } from '../../notifications/email/provider.ts'
+import { EmailPermanentError, errorText, sendForPage } from '../../notifications/email/provider.ts'
 import { suppressionOf } from '../../notifications/email/suppressions.ts'
 import { isExpected } from '../company/store.ts'
+import { isClosed } from '../installation/gate.ts'
 import { invitationTokenHash } from '../orgs/invitation-token.ts'
 import { clearSignInCookie, cookieNames, readCookie, sessionCookie, signInCookie } from './cookie.ts'
 import { signInCodeMessage } from './email-code-message.ts'
@@ -49,6 +50,7 @@ import { EMAIL_PROVIDER_ID, type VerifiedIdentity } from './provider.ts'
 import { safeReturnTo } from './return-to.ts'
 import { cut, EMAIL_CODE_TTL_MS, emailDomain, IdentityStore } from './store.ts'
 import { isTokenShape, randomToken, sha256 } from './tokens.ts'
+import { networkOf } from '../../http/middleware/client-ip.ts'
 
 type Routes = typeof ROUTES
 
@@ -99,9 +101,11 @@ export function emailSignInHandlers(deps: AppDeps, storeOverride?: IdentityStore
   const store = storeOverride ?? new IdentityStore(deps.db, config.identity, deps.now, deps.logger, deps.auditSink, signupGateFor(deps.flags, config.singleOrg))
   const allowedOrigins = new Set(config.allowedOrigins)
 
-  /** 404 while PLATFORM_EMAIL_SIGNIN is off, as for a route that does not exist. */
+  /** Off with PLATFORM_EMAIL_SIGNIN, and while an installation lets no email out: nobody would get the code. */
+  const isEnabled = () => config.identity.emailSignIn && !isClosed('mail')
+  /** 404 while it is off, as for a route that does not exist. */
   const requireEnabled = () => {
-    if (!config.identity.emailSignIn) throw new ApiError('not_found')
+    if (!isEnabled()) throw new ApiError('not_found')
   }
 
   /**
@@ -137,7 +141,7 @@ export function emailSignInHandlers(deps: AppDeps, storeOverride?: IdentityStore
       audit: null,
       async handle(ctx) {
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return { email: config.identity.emailSignIn, account: deps.identityProvider !== null, ...(deps.flags.isEnabled(LANGUAGES_FLAG, {}) && { languages: true as const }) }
+        return { email: isEnabled(), account: deps.identityProvider !== null, ...(deps.flags.isEnabled(LANGUAGES_FLAG, {}) && { languages: true as const }), ...(config.singleOrg && { isSingleOrg: true as const }) }
       },
     },
 
@@ -145,7 +149,8 @@ export function emailSignInHandlers(deps: AppDeps, storeOverride?: IdentityStore
       authz: { public: 'starts the sign-in (or the sign-up) of a person who has no session yet' },
       rateLimit: [
         SIGN_IN_ROUTE_LIMIT,
-        { key: 'global', limit: 600, windowSeconds: 60 },
+        // each address has little room of its own here: an email goes out for it
+        { key: 'global', limit: 600, windowSeconds: 60, eachAddress: 3 },
       ],
       audit: { none: 'no person is known yet and nothing of theirs changes; the sign-in the code leads to writes its own auth.sign_in.* rows' },
       async handle(ctx, { body }) {
@@ -170,10 +175,10 @@ export function emailSignInHandlers(deps: AppDeps, storeOverride?: IdentityStore
         const key = addressKey(email)
         for (const [name, limit, windowSeconds] of [
           ...(expected
-            ? ([[`auth.email.codes.ip.expected:${ctx.clientIp}`, EXPECTED_EMAIL_CODES_PER_IP_HOUR, 3600]] as const)
+            ? ([[`auth.email.codes.ip.expected:${networkOf(ctx.clientIp)}`, EXPECTED_EMAIL_CODES_PER_IP_HOUR, 3600]] as const)
             : ([
-                [`auth.email.codes.ip.minute:${ctx.clientIp}`, EMAIL_CODES_PER_IP_MINUTE, 60],
-                [`auth.email.codes.ip:${ctx.clientIp}`, EMAIL_CODES_PER_IP_HOUR, 3600],
+                [`auth.email.codes.ip.minute:${networkOf(ctx.clientIp)}`, EMAIL_CODES_PER_IP_MINUTE, 60],
+                [`auth.email.codes.ip:${networkOf(ctx.clientIp)}`, EMAIL_CODES_PER_IP_HOUR, 3600],
               ] as const)),
           [`auth.email.codes.address:${key}`, EMAIL_CODES_PER_ADDRESS, EMAIL_CODES_PER_ADDRESS_WINDOW_SECONDS],
           [`auth.email.codes.address.day:${key}`, EMAIL_CODES_PER_ADDRESS_DAY, 86_400],
@@ -196,7 +201,8 @@ export function emailSignInHandlers(deps: AppDeps, storeOverride?: IdentityStore
         const code = newEmailCode()
         await store.createEmailCode({ id, email, binding, code, returnTo, ip: ctx.clientIp })
         try {
-          await deps.emailProvider.send(
+          await sendForPage(
+            deps.emailProvider,
             signInCodeMessage({ to: email, code, language: body.language, from: config.email.from, replyTo: config.email.replyTo, publicUrl: config.publicUrl, idempotencyKey: id }),
             AbortSignal.timeout(EMAIL_CODE_SEND_TIMEOUT_MS),
           )
@@ -220,14 +226,14 @@ export function emailSignInHandlers(deps: AppDeps, storeOverride?: IdentityStore
       authz: { public: 'ends the sign-in of a person who has no session yet: the code proves the mailbox' },
       rateLimit: [
         SIGN_IN_ROUTE_LIMIT,
-        { key: 'global', limit: 1_200, windowSeconds: 60 },
+        { key: 'global', limit: 1_200, windowSeconds: 60, eachAddress: 30 },
       ],
       audit: { none: AUDIT_ITSELF },
       async handle(ctx, { body }) {
         requireEnabled()
         requireOwnOrigin(ctx)
         const started = performance.now()
-        const lockKey = `auth.email.exhausted:${ctx.clientIp}`
+        const lockKey = `auth.email.exhausted:${networkOf(ctx.clientIp)}`
         // Whoever guesses uses up the tries of code after code: past the limit no code of this address is taken, not even the right one.
         const lock = await deps.rateLimitStore.peek(lockKey, EXHAUSTED_CODES_LIMIT, FAILED_CALLBACK_WINDOW_SECONDS)
         if (!lock.allowed) {

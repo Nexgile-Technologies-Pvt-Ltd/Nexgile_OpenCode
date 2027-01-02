@@ -28,7 +28,9 @@ import type {
   MarketplaceStatus,
   MarketplacesView,
 } from '../catalog/types.ts';
-import { COMMIT_PATTERN, describeGitUrl, gitTransport, normalizeRepoSubpath, parseGitPluginUrl, removeGitClone, runGit } from '../plugins/git.ts';
+import { pluginRules } from '../plugins/rules.ts';
+import { marketplaceAddressKey } from './address.ts';
+import { COMMIT_PATTERN, describeGitUrl, folderInRepository, gitTransport, normalizeRepoSubpath, parseGitPluginUrl, removeGitClone, runGit } from '../plugins/git.ts';
 import { readMarketplaceManifest, findMarketplaceManifest, type MarketplaceManifest, type MarketplacePlugin } from './manifest.ts';
 
 /** Marketplaces that ship with the app, off until the user turns them on (no network use by default) */
@@ -51,7 +53,7 @@ export interface ResolvedMarketplace {
   origin: MarketplaceOrigin;
   enabled: boolean;
   locked: boolean;
-  blocked?: 'policy' | 'custom';
+  blocked?: 'policy' | 'custom' | 'list';
 }
 
 interface SyncInfo {
@@ -242,6 +244,11 @@ function matchesBlocked(marketplace: { id: string; source: MarketplaceSource }, 
   });
 }
 
+const isSamePlace = (source: MarketplaceSource, address: string): boolean => {
+  const [own, other] = [source.type === 'local' ? `path:${source.path}` : marketplaceAddressKey(source.url), marketplaceAddressKey(address)];
+  return own === other || own.startsWith(`${other}/`);
+};
+
 /**
  * Every marketplace the app knows, in priority order (managed, curated, the
  * user's), with the organization's policy applied.
@@ -250,7 +257,9 @@ export function resolveMarketplaces(configDir: string = CONFIG_DIR): { marketpla
   const state = readState(configDir);
   const managed = readManagedCatalogSettings(configDir);
   const blocked = managed?.blockedMarketplaces ?? [];
-  const allowCustom = managed?.allowCustomMarketplaces ?? true;
+  // What the organisation of this workspace says about plugins (CTL-14): its list takes the place of all marketplaces
+  const rules = pluginRules();
+  const allowCustom = (managed?.allowCustomMarketplaces ?? true) && (!rules || rules.which === 'all');
   const list: ResolvedMarketplace[] = [];
   const ids = new Set<string>();
   const keys = new Set<string>();
@@ -259,6 +268,8 @@ export function resolveMarketplaces(configDir: string = CONFIG_DIR): { marketpla
     if (ids.has(m.id) || keys.has(key)) return;
     ids.add(m.id);
     keys.add(key);
+    if (rules && rules.which !== 'all') m.blocked = 'list';
+    else if (rules?.forbiddenMarketplaces.some(one => isSamePlace(m.source, one))) m.blocked = 'policy';
     list.push(m);
   };
 
@@ -298,7 +309,7 @@ export function resolveMarketplaces(configDir: string = CONFIG_DIR): { marketpla
       enabled: config.enabled,
       locked: false,
     };
-    if (!allowCustom) m.blocked = 'custom';
+    if (managed?.allowCustomMarketplaces === false) m.blocked = 'custom';
     else if (matchesBlocked(m, blocked)) m.blocked = 'policy';
     add(m);
   }
@@ -414,23 +425,35 @@ export function readMarketplace(m: ResolvedMarketplace, configDir: string = CONF
   const root = marketplaceRoot(m, configDir);
   if (!hasLocalCopy(m, configDir)) return { manifest: null, root, error: undefined };
   try {
+    if (m.source.type === 'git') folderInRepository(marketplaceCloneDir(m.id, configDir), normalizeRepoSubpath(m.source.path));
     return { manifest: readMarketplaceManifest(root), root };
   } catch (e) {
     return { manifest: null, root, error: errorText(e) };
   }
 }
 
+/**
+ * The folder of a plugin that lies in a marketplace, or null. In one that was downloaded a link must not lead out of it: that would be a folder of this
+ * computer. A folder that the person named is their own, and so is what they linked in it.
+ */
+export function marketplacePluginFolder(root: string, path: string, source: MarketplaceSource['type']): string | null {
+  const folder = path ? join(root, path) : root;
+  if (source === 'local') return existsSync(folder) && statSync(folder).isDirectory() ? folder : null;
+  try {
+    return folderInRepository(root, path || undefined);
+  } catch {
+    return null;
+  }
+}
+
 /** Plugins of a manifest the app can install: a relative source needs its folder */
-export function usableMarketplacePlugins(manifest: MarketplaceManifest, root: string): { plugins: MarketplacePlugin[]; warnings: string[] } {
+export function usableMarketplacePlugins(manifest: MarketplaceManifest, root: string, source: MarketplaceSource['type']): { plugins: MarketplacePlugin[]; warnings: string[] } {
   const plugins: MarketplacePlugin[] = [];
   const warnings = [...manifest.warnings];
   for (const plugin of manifest.plugins) {
-    if (plugin.source.type === 'relative') {
-      const folder = plugin.source.path ? join(root, plugin.source.path) : root;
-      if (!existsSync(folder) || !statSync(folder).isDirectory()) {
-        warnings.push(`"${plugin.name}": folder ${plugin.source.path || '.'} not found in the marketplace`);
-        continue;
-      }
+    if (plugin.source.type === 'relative' && !marketplacePluginFolder(root, plugin.source.path, source)) {
+      warnings.push(`"${plugin.name}": folder ${plugin.source.path || '.'} not found in the marketplace`);
+      continue;
     }
     plugins.push(plugin);
   }
@@ -441,7 +464,7 @@ export function marketplaceStatus(m: ResolvedMarketplace, configDir: string = CO
   const sync = readState(configDir).sync[m.id];
   const synced = sync?.key === marketplaceSourceKey(m.source) ? sync : undefined;
   const { manifest, root, error } = readMarketplace(m, configDir);
-  const usable = manifest ? usableMarketplacePlugins(manifest, root) : null;
+  const usable = manifest ? usableMarketplacePlugins(manifest, root, m.source.type) : null;
   return {
     id: m.id,
     name: m.name ?? manifest?.name ?? m.id,
@@ -476,7 +499,9 @@ export function listMarketplaces(configDir: string = CONFIG_DIR): MarketplacesVi
 // ============================================================
 
 function policyError(m: ResolvedMarketplace): Error {
-  return new Error(m.blocked === 'custom'
+  return new Error(m.blocked === 'list'
+    ? 'Your organisation allows only the plugins on its own list'
+    : m.blocked === 'custom'
     ? 'Your organisation does not allow adding marketplaces'
     : `Your organisation does not allow the marketplace ${describeMarketplaceSource(m.source)}`);
 }
@@ -498,6 +523,7 @@ export async function addMarketplace(input: string, options: { ref?: string; con
   }
   if (existing && !existing.blocked) throw new Error(`This marketplace is already added as "${marketplaceStatus(existing, configDir).name}"`);
   if (!resolved.allowCustom) throw new Error('Your organisation does not allow adding marketplaces');
+  if (pluginRules()?.forbiddenMarketplaces.some(one => isSamePlace(source, one))) throw policyError({ id: '', source, origin: 'user', enabled: true, locked: false, blocked: 'policy' });
   const blockedRules = readManagedCatalogSettings(configDir)?.blockedMarketplaces ?? [];
   if (matchesBlocked({ id: '', source }, blockedRules)) throw policyError({ id: '', source, origin: 'user', enabled: true, locked: false, blocked: 'policy' });
 
@@ -515,9 +541,8 @@ export async function addMarketplace(input: string, options: { ref?: string; con
     }
   }
   try {
-    const root = staged ? (source.type === 'git' && source.path ? join(staged, normalizeRepoSubpath(source.path)!) : staged) : (source as { path: string }).path;
     try {
-      manifest = readMarketplaceManifest(root);
+      manifest = readMarketplaceManifest(source.type === 'git' ? folderInRepository(staged!, normalizeRepoSubpath(source.path)) : source.path);
     } catch (e) {
       throw new Error(`${describeMarketplaceSource(source)} is not a plugin marketplace: ${errorText(e)}`);
     }

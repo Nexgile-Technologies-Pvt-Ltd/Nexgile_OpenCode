@@ -113,7 +113,7 @@ async function remindOne(tx: OrgTx, env: OpenPointRemindersEnv, id: string, days
       o.due_soon_for is distinct from o.due_on and (case when o.state = 'decided' then o.due_on < ${days.today}::date when o.kind = 'assumption' then o.due_on <= ${days.today}::date else o.due_on <= ${days.soon}::date end) as owner,
       o.state = 'open' and o.kind = 'assumption' and o.due_on <= ${days.over}::date and o.overdue_for is distinct from o.due_on as admins
     from open_points o join spec_projects p on p.org_id = o.org_id and p.id = o.project_id and p.archived_at is null and not ${readOnlyRow(tx)}
-    where o.org_id = ${tx.orgId} and o.id = ${id} and (o.state = 'open' or (o.state = 'decided' and o.verdict = 'keep' and o.kind = 'oddity')) and o.due_on is not null for update of o`
+    where o.org_id = ${tx.orgId} and o.id = ${id} and (o.state = 'open' or (o.state = 'decided' and o.verdict = 'keep' and o.kind = 'oddity')) and o.due_on is not null for no key update of o`
   const point = due && (due.owner || due.admins) ? await readPoint(tx, due.projectId, due.number) : null
   if (!due || !point?.dueOn) return nobody
   await tx.named('specs.open_points.remind')`

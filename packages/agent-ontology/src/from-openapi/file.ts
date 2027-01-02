@@ -5,6 +5,7 @@
  * OpenAPI 2.0, a Postman collection, a cURL command and a WSDL file get the form of OpenAPI 3 here, so that all of them are drafted by the same
  * code.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { parseDocument } from 'yaml'
 import { looksLikeCurl, readCurl, type CurlRefusal } from './curl.ts'
 import { postmanVersion, requestsOfPostman } from './postman.ts'
@@ -82,7 +83,7 @@ export function readApiFile(text: string, withFiles = false): { ok: true; file: 
     try {
       const document = parseDocument(clean, { uniqueKeys: false, merge: true, prettyErrors: false, logLevel: 'silent' })
       const [error] = document.errors
-      if (error) why = ` ${error.message.split('\n')[0]!.slice(0, 200)} (at character ${error.pos[0] + 1})`
+      if (error) why = ` ${startOf(error.message.split('\n')[0]!, 200)} (at character ${error.pos[0] + 1})`
       // An alias gives the same value again and never a copy, so a small file of aliases stays small.
       else root = document.toJS({ maxAliasCount: -1 })
     } catch {
@@ -98,7 +99,7 @@ export function readApiFile(text: string, withFiles = false): { ok: true; file: 
   if (!fields || (typeof named !== 'string' && typeof named !== 'number')) return refuse('not_openapi', 'This file does not describe a service: it is no OpenAPI file, no Postman collection, no WSDL file and no cURL command.')
   const version = String(named)
   if (/^2(\.0){0,2}$/.test(version) && field(fields, 'swagger') !== undefined) return { ok: true, file: { root: fromSwagger(fields, withFiles), form: 'openapi', version: '2.0', taken: [] } }
-  if (!/^3(\.\d+){0,2}(-.*)?$/.test(version)) return refuse('other_version', `This file is written in version ${version.slice(0, 20)}. OpenAPI 2.0, 3.0 and 3.1 can be read. Most tools of the service can save it as 3.0, or a converter can.`)
+  if (!/^3(\.\d+){0,2}(-.*)?$/.test(version)) return refuse('other_version', `This file is written in version ${startOf(version, 20)}. OpenAPI 2.0, 3.0 and 3.1 can be read. Most tools of the service can save it as 3.0, or a converter can.`)
   return { ok: true, file: { root: fields, form: 'openapi', version, taken: [] } }
 }
 
@@ -124,7 +125,7 @@ const decoded = (part: string): string => {
 export function follow(root: Fields, ref: string): { ok: true; value: Value; name: string } | { ok: false; missing: MissingRef } {
   let next = ref
   for (let step = 0; step < LONGEST_CHAIN; step++) {
-    const missing = (why: MissingWhy) => ({ ok: false as const, missing: { ref: next.slice(0, 300), why } })
+    const missing = (why: MissingWhy) => ({ ok: false as const, missing: { ref: startOf(next, 300), why } })
     if (/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(next)) return missing('address')
     if (!next.startsWith('#')) return missing('other_file')
     const keys = next === '#' ? [] : next.startsWith('#/') ? next.slice(2).split('/').map(decoded) : null
@@ -138,7 +139,7 @@ export function follow(root: Fields, ref: string): { ok: true; value: Value; nam
     if (Object.keys(value as Fields).length > 1) return { ok: true, value, name: keys.at(-1) ?? '' }
     next = further
   }
-  return { ok: false, missing: { ref: ref.slice(0, 300), why: 'circle' } }
+  return { ok: false, missing: { ref: startOf(ref, 300), why: 'circle' } }
 }
 
 /** A part of the file that may stand behind a `$ref`, such as a parameter or an answer. Words beside the reference win. */

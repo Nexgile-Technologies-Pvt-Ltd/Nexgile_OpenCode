@@ -29,8 +29,8 @@ create one or to add you to one.
    digits, starting with a letter. If another project of the organisation already uses the key, you are told before
    you create the project; choose another one.
 3. Add a **description** if you like (up to 2,000 characters).
-4. Choose who can see it: **Private** (only the people you add) or **Organisation** (everyone in the organisation can
-   view it; you still choose who may edit).
+4. Choose who can see it: **Private** (only the people you add, and the organisation's owners and admins) or
+   **Organisation** (everyone in the organisation can view it; you still choose who may edit).
 5. Select **Create project**. The project opens, and you are its **Owner**.
 
 You can change the name, key, description and visibility later under **Settings**, **General** (owners and admins).
@@ -723,12 +723,22 @@ the tree where it was, with the sub-features below it that moved up, unless some
 document stays taken for the 30 days, so nothing new can be in its place; only the name of an API contract is free at once, and Restore says so
 when another one has it.
 
+Everything else that you delete is gone at once, and nobody can bring it back: a [work item](work-items.md), a [run of tests](tests.md), a
+draft of [questions](question-sets.md) or of a [change request](change-requests.md), a [list of demands](demands.md), a
+[drawing](clickable-designs.md), [test data](test-data.md), a [parity plan](parity.md), a [switch-over](switch-over.md), a
+[place](places.md), a [program without its code](lost-programs.md), a release or a week of a [programme](programmes.md), and the
+like. Others may be at work in it while you are asked. So **Delete** looks at it once more first. When somebody put something in,
+or changed it, since you opened the question, nothing is deleted. The question stays open and says what is other now, such as
+"Comments: 3 now, 1 before", and your next press deletes it. What only says "Something in it was changed" has as much in it as before: close the question and read it on the page.
+
 ## Archive a project, and restore it
 
 A project you no longer need can be archived: open it, then **Settings**, **General**, and select **Archive project**
 (project owners, and organisation owners and admins). The confirmation names the project and the date it will be
 deleted, 30 days later. An archived project leaves the Specs home for everyone; nobody can open it, and its key stays
 taken. A page of it that somebody has open closes and says why. It opens again by itself, within half a minute, when the project is restored.
+What Cowork builds in it at that moment is stopped, because nobody could stop it there any more; its work stays on its branch.
+Its [automations](automations.md#limits-and-switches) start nothing until it is restored, and then go on.
 
 Until that date, the people who may archive it find it under **Archived** at the bottom of the Specs home, with the date
 it will be deleted, and **Restore** brings it back as it was: its specs, documents, work items, members, settings and

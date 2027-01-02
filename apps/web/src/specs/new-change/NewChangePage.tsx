@@ -21,11 +21,11 @@ import { PRIMARY_BUTTON_CLASS, PrimaryButton, SecondaryButton } from '../../page
 import { useFlag, useFlags, useSetFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { navigateShell, wayFromHere, useShellSearch } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { useTaken } from '../../shell/use-taken'
 import { useOnce } from '../../studio/once'
-import { needsSetup, readinessStoreFor, useAgentReadiness } from '../agent/readiness'
+import { isReadinessOnTheWay, needsSetup, readinessStoreFor, useAgentReadiness } from '../agent/readiness'
 import { AgentSetupCard, setupCardOf } from '../agent/AgentSetupCard'
 import { useConnectAi } from '../agent/connect-ai'
 import { AnswerMarkdown } from '../agent/chat/AnswerMarkdown'
@@ -269,7 +269,7 @@ function NewChange({ org, project, client }: OfProject) {
   // the files are read now, or there is nothing more to wait for
   const goOn = useRef(ask)
   goOn.current = ask
-  const isTime = waits && !files.isReading && !isBusy && !noAgent && readiness.status !== 'idle' && readiness.status !== 'loading'
+  const isTime = waits && !files.isReading && !isBusy && !noAgent && !isReadinessOnTheWay(readiness)
   useEffect(() => {
     if (!isTime) return
     setWaits(false)
@@ -291,6 +291,7 @@ function NewChange({ org, project, client }: OfProject) {
     setWaits(false)
     const there = isAnother ? null : pageThere(words, specs.snapshot.items)
     if (there) return setTwin(there)
+    const leadOn = wayFromHere()
     setIsMaking(true)
     try {
       // DPH-7: the page of a feature is the one page about it, whoever writes; a list that cannot be read holds nobody up
@@ -304,7 +305,7 @@ function NewChange({ org, project, client }: OfProject) {
       if (!spec) return
       forget()
       // an empty form is no place to come back to; a chat with the agent is
-      navigateShell(specPath(org.slug, project.key, spec.slug), { replace: !state.chatId })
+      leadOn(specPath(org.slug, project.key, spec.slug), { replace: !state.chatId })
     } catch (error) {
       setProblem(specsProblem(error))
     } finally {
@@ -334,13 +335,14 @@ function NewChange({ org, project, client }: OfProject) {
   }
 
   async function agree(chatId: string, messageId: string, card: ChangeProposal, change: AgreedChange | undefined) {
+    const leadOn = wayFromHere()
     setProblem(null)
     const answered = await store.apply(messageId, card.id, undefined, change)
     const href = answered && createdHref(answered, place)
     if (!answered?.applied?.created || !href) return
     const created = answered.applied.created
     forget()
-    navigateShell(href)
+    leadOn(href)
     const panel = await goOnInPanel({ client, orgId: org.orgId, projectId: project.id }, chatId)
     await askForDraft(panel, answered as ChangeProposal, created, t)
   }
@@ -485,6 +487,8 @@ function NewChange({ org, project, client }: OfProject) {
         )}
         {files.problems.map((one) => <SpecsProblemNotice key={`${one.key}:${String(one.values?.name ?? '')}`} problem={one} />)}
         <UnsentFiles unsent={files.unsent} />
+        {/* whether the agent can write decides what the row offers */}
+        {!noAgent && isReadinessOnTheWay(readiness) && <div data-answer-waits="" />}
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
           {hasFiles && !noAgent
             ? (
@@ -555,7 +559,7 @@ function Chip({ file, onRemove }: { file: ChangeFile; onRemove(): void }) {
 /** Why the agent does not write with them, and who can change that; an owner connects a provider here, beside the words that wait for it. */
 function NoAgent({ org, project, client, isOff, readiness, onReady }: OfProject & { isOff: boolean; readiness: ReturnType<typeof useAgentReadiness>['readiness']; onReady(): void }) {
   const { t } = useTranslation()
-  const look = () => readinessStoreFor(client, org.orgId, project.id).load()
+  const look = () => readinessStoreFor(client, org.orgId, project.id).reload()
   // a provider is connected, and none is the default: the card has a button for each, where "as soon as one is connected" would send them in a circle
   const { busy, problem, usable, dialog, onSetUp } = useConnectAi(client, org.orgId, { isMissing: !isOff && readiness !== null && setupCardOf(readiness).kind === 'setUp', onChanged: () => look().then(onReady) })
   if (readiness && usable.length > 0) return <AgentSetupCard client={client} orgId={org.orgId} orgSlug={org.slug} readiness={readiness} onChanged={look} />

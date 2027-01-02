@@ -18,14 +18,16 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps,
 import { useTranslation } from 'react-i18next'
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import { ArrowRight, Box, Component, FilePlus2, Plus, X, type LucideIcon } from 'lucide-react'
-import type { DesignMapBox, DesignMapChanged, DesignMapFact, MapFeaturePlaces, SpecProjectDetail } from '@nexgile/platform-client'
+import { MOST_MS } from '@nexgile/ui/from-above'
+import type { DesignMap, DesignMapBox, DesignMapChanged, DesignMapFact, MapFeaturePlaces, SpecProjectDetail } from '@nexgile/platform-client'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { reasonOf } from '../../shell/errors'
 import { useFlagOffByDefault } from '../../shell/flags'
 import { useScrollableMenu } from '../../shell/menu-scroll'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useLateHeadingFocus } from '../../shell/page-heading'
-import { navigateShell, useShellHash, useShellSearch } from '../../shell/router'
+import { navigateShell, useShellHash, useShellSearch, useWayFromHere } from '../../shell/router'
+import { useIsLate } from '../../shell/use-is-late'
 import { useAgentDrawer } from '../agent/chat/drawer-state'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame, ProjectNotes } from '../components/ProjectFrame'
@@ -75,14 +77,15 @@ import { MapList } from './MapList'
 import { MapPicture, type PictureFeatures } from './MapPicture'
 import { documentHref, MapTree } from './MapTree'
 import { SYSTEM, useMapLevel } from './useDesignMap'
-import { useIsLate, useMapAbout, useMapFeatures } from './useMapFeatures'
+import { useMapAbout, useMapFeatures } from './useMapFeatures'
 import './map.css'
 
 /** The page of a box and its text draw a document, which needs the whole editor: fetched a moment after the map, or when one is opened (#2286). */
 const boxCode = partCode(() => import('./BoxSheet'))
-function BoxSheet(props: ComponentProps<typeof BoxSheetPart>) {
+function BoxSheet({ system, ...props }: Omit<ComponentProps<typeof BoxSheetPart>, 'system'> & { system: DesignMap | null }) {
   const part = useOnDemand(boxCode)
-  if (part.code) return <part.code.BoxSheet {...props} />
+  // its place is taken at once: the page beside it would get narrower only when the map is there
+  if (part.code && system) return <part.code.BoxSheet system={system} {...props} />
   return <SideSheet sheet={props.sheet} makesRoom title="" is={part.problem ? 'ready' : 'loading'}><div className="p-4"><OnItsWay part={part} /></div></SideSheet>
 }
 function BoxText(props: ComponentProps<typeof BoxTextPart>) {
@@ -119,6 +122,7 @@ export interface MapPageProps {
 }
 
 export function MapPage({ org, project, client, documents }: MapPageProps) {
+  const leadOn = useWayFromHere()
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   useFetchedAhead(boxCode, true, SHEET_AHEAD_MS)
@@ -134,6 +138,7 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
   const asked = place.show === 'features' ? 'state' : place.show
   const system = useMapLevel(client, org.orgId, project.id, SYSTEM, asked)
   const part = useMapLevel(client, org.orgId, project.id, place.part, asked)
+  // also for the view Text at once: where they live stands above the documents, which wait for it for a moment (`holdsText`)
   const features = useMapFeatures(client, org.orgId, project.id, isFull)
   const at = useMemo(() => ({ orgSlug: org.slug, projectKey: project.key }), [org.slug, project.key])
   const isPartly = seesLess(project)
@@ -147,13 +152,18 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
   const hasFeatures = index !== null && index.items.length > 0
   const about: MapShow = place.show === 'features' ? (index && !hasFeatures ? 'state' : 'features') : system.map && !system.map.shows.includes(place.show) ? 'state' : place.show
   // while they are on their way nothing is drawn that would move when they are there, unless they take long
-  const waitsForThem = isFull && about === 'features' && index === null && features.problem === null
+  const waitsForThem = isFull && view !== 'text' && about === 'features' && index === null && features.problem === null
   const isLate = useIsLate(waitsForThem && system.map !== null)
   const isWaiting = inDepth === 'wait' || (waitsForThem && !isLate)
+  // #2231: nor do the documents stand there before "What lives where", which would push them down under the eyes of who reads them
+  const textWaits = view === 'text' && hash === '' && place.part === null && inDepth !== 'off' && ((index === null && features.problem === null) || (system.map === null && system.problem === null))
+  const isTextLate = useIsLate(textWaits, MOST_MS)
+  const holdsText = textWaits && !isTextLate
   const look = about === 'features' && place.feature !== null && index?.byId.has(place.feature) ? place.feature : null
   const shown = useMemo(() => (system.map && !isWaiting ? shownMap(system.map, part.map, place, about, isFull, index && { index, look }) : null), [system.map, part.map, place, about, isFull, index, look, isWaiting])
   const measure = useMeasure()
-  const scene = useMemo(() => shown && sceneOfMap(shown, (item) => boxWords(t, item, shown.about), measure), [shown, t, measure])
+  // the view Text has no picture, and no time to measure the words of one
+  const scene = useMemo(() => (shown && view !== 'text' ? sceneOfMap(shown, (item) => boxWords(t, item, shown.about), measure) : null), [shown, view, t, measure])
   const open = shown?.part ?? null
   const isEmpty = system.map !== null && system.map.boxes.length === 0
 
@@ -372,7 +382,7 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
   const tray = index && about === 'features' && !open && <FeatureTray features={index.nowhere} look={look} onLook={(id, from) => onFeature(id, null, from)} onGrab={mayPlace && view === 'map' ? (event, feature) => grab(event, { feature: feature.id, words: feature.title, from: null }) : null} />
   const inWords = index && system.map && <FeaturesText system={system.map} part={open} index={index} at={at} />
   let content: ReactNode
-  if (view === 'text') content = open && system.map ? <div className="map-text">{inWords}<BoxText org={org} at={at} system={system.map} documents={open.documents} /></div> : <><PlaceTip />{roomNotice}{inWords}{documents}</>
+  if (view === 'text') content = open && system.map ? <div className="map-text">{inWords}<BoxText org={org} at={at} system={system.map} documents={open.documents} /></div> : <><PlaceTip />{roomNotice}{inWords}{holdsText && <SkeletonRows rows={6} label={t('specs.designMap.loading')} />}<div className="min-w-0" hidden={holdsText}>{documents}</div></>
   else if (!system.map || !shown || !scene) content = system.problem ? <SpecsProblemNotice problem={system.problem} onRetry={() => void system.reload()} retrying={system.isReading} /> : <SkeletonRows rows={6} label={t('specs.designMap.loading')} />
   else if (isEmpty) content = <EmptyMap at={at} waiting={system.map.waiting} org={org} project={project} client={client} onDraft={mayChange && ask ? () => ask('design') : null} onFromCode={onUpdate} isReading={reading.isRunning} onNewPart={mayChange ? () => setForm({ what: 'part' }) : null} hasAgent={hasAgent} onText={system.map.documents.length + system.map.others.length + system.map.decisions.length + system.map.features.length > 0 ? () => go({ view: 'text' }) : null} ofFeatures={system.map.features.length} />
   else if (view === 'list') content = (
@@ -390,7 +400,7 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
     </div>
   )
   else content = (
-    <div className="map-room" data-map-room="">
+    <div className="map-room" data-keeps-place="map" data-map-room="">
       <div className="map-stage">
         <div className="map-over" data-print-hide="">
           <div className="map-notes empty:hidden"><PlaceTip />{notes}</div>
@@ -413,7 +423,7 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
         tabsWithWords={TABS_WITHOUT_DOCUMENT}
         tree={
           <>
-            {system.map ? <MapTree at={at} system={system.map} current={boxOfSheet?.box ?? open?.id ?? null} isWhole={!open && !boxOfSheet} hrefOf={hrefOf} onBox={(box) => (box ? show(box) : go({ part: null, spot: null, view: view === 'text' ? 'text' : place.view }))} /> : <SkeletonRows rows={6} label={t('specs.designMap.loading')} />}
+            {system.map ? <MapTree at={at} system={system.map} current={boxOfSheet?.box ?? open?.id ?? null} isWhole={!open && !boxOfSheet} hrefOf={hrefOf} onBox={(box) => (box ? show(box) : go({ part: null, spot: null, view: view === 'text' ? 'text' : place.view }))} /> : !system.problem ? <SkeletonRows rows={6} label={t('specs.designMap.loading')} /> : view === 'text' && <SpecsProblemNotice problem={system.problem} onRetry={() => void system.reload()} retrying={system.isReading} />}
             <WaitingTreeLink client={client} orgId={org.orgId} orgSlug={org.slug} project={project} />
           </>
         }
@@ -438,6 +448,7 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
               onView={(next) => next !== view && go({ view: next }, { isStep: false })}
               onUpdate={onUpdate}
               isUpdating={reading.isRunning}
+              waits={view !== 'text' && scene === null && system.problem === null}
               made={madeWords === '' ? null : { words: madeWords, href: made && recoveryPath(org.slug, project.key, made.runId) }}
               onPicture={isDrawn ? () => { const drawing = paper.current?.querySelector('svg'); if (drawing) void savePicture(drawing, `${project.key}-${name}`) } : null}
             />
@@ -457,7 +468,7 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
           {shown && system.map && !system.isOther && <Meanings map={shown} release={system.map.release} />}
         </div>
       )}
-      {boxOfSheet && sheet && system.map && (
+      {boxOfSheet && sheet && (system.map || !system.problem) && (
         <BoxSheet
           org={org}
           project={project}
@@ -467,10 +478,11 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
           box={boxOfSheet.box}
           tab={boxOfSheet.tab}
           tabs={tabs}
+          tabsWait={isFull && index === null && features.problem === null}
           isReading={system.isReading}
           mayDecide={projectAllows(project, 'document.edit') && !isPartly}
           onChangeWords={mayChange ? (box) => setForm({ what: 'words', box }) : null}
-          onNewArrow={mayChange && system.map.boxes.length > 1 ? (box) => setForm({ what: 'arrow', from: box.id }) : null}
+          onNewArrow={mayChange && (system.map?.boxes.length ?? 0) > 1 ? (box) => setForm({ what: 'arrow', from: box.id }) : null}
           onConfirmed={mayChange ? onDone : null}
           onStale={reload}
           withCalled={isFull}
@@ -481,7 +493,7 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
       {placing !== null && system.map && index?.byId.has(placing) && <PlaceFeature key={placing} orgId={org.orgId} client={client} system={system.map} feature={index.byId.get(placing)!} locale={locale} onClose={() => setPlacing(null)} onPlaced={(places: MapFeaturePlaces) => { put(places); setPlacing(null) }} onStale={() => void features.reload()} />}
       {ghost}
       {form && system.map && <MapForm of={form} orgId={org.orgId} projectId={project.id} client={client} system={system.map} onClose={() => setForm(null)} onDone={onDone} />}
-      {isNewDocument && <NewDesignDocDialog orgId={org.orgId} projectId={project.id} client={client} isGuest={project.guest === true} onClose={() => setNewDocument(false)} onCreated={(doc) => navigateShell(designDocPath(org.slug, project.key, doc.name))} />}
+      {isNewDocument && <NewDesignDocDialog orgId={org.orgId} projectId={project.id} client={client} isGuest={project.guest === true} onClose={() => setNewDocument(false)} onCreated={(doc) => leadOn(designDocPath(org.slug, project.key, doc.name))} />}
     </ProjectFrame>
   )
 }

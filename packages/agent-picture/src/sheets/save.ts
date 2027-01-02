@@ -1,6 +1,6 @@
 /** Files of a sheet that the browser makes by itself: a chart as a picture or as a page to print, and a text as it is. Loaded when somebody saves one. */
 import { type Chart, diagramIn, drawChart, pictureOf, type SheetContent, type SheetData, sizeOfDiagram } from '@nexgile/agent-spec/sheets'
-import { addressOfPicture } from './copied.ts'
+import { addressOfPicture, cellsOfSheet } from './copied.ts'
 import { chartWords, headed, type SheetWords } from './words.ts'
 
 /** So wide a chart is as a file, whatever the window is. */
@@ -38,19 +38,28 @@ async function painted({ svg, width, height }: Picture, type: 'image/png' | 'ima
   return { blob, width: canvas.width, height: canvas.height }
 }
 export const asPng = async (picture: Picture): Promise<Blob> => (await painted(picture, 'image/png')).blob
-export async function asPdf(picture: Picture, title: string): Promise<Blob> {
+/** What a picture says in words, for whoever hears a file and does not see it: the numbers of a chart, as its table has them. */
+const MOST_SAID = 8_000
+export function saidOfSheet(content: SheetContent, { title, words, under }: Named): string {
+  const all = [title, ...(content.kind === 'chart' ? cellsOfSheet(content.data, {}, words).split('\n').map((line) => line.split('\t').join('; ')) : []), ...under].join('\n')
+  return all.length <= MOST_SAID ? all : `${all.slice(0, MOST_SAID).replace(/[\ud800-\udbff]$/, '')}…`
+}
+
+export async function asPdf(picture: Picture, about: { title: string; language: string; said: string }): Promise<Blob> {
   const { blob, width, height } = await painted(picture, 'image/jpeg')
-  return new Blob([pdfOf(new Uint8Array(await blob.arrayBuffer()), { width, height, title }) as Uint8Array<ArrayBuffer>], { type: 'application/pdf' })
+  return new Blob([pdfOf(new Uint8Array(await blob.arrayBuffer()), { width, height, ...about }) as Uint8Array<ArrayBuffer>], { type: 'application/pdf' })
 }
 
 const EDGE = 36
-/** A page of A4 with one picture, as wide as it can be. */
-export function pdfOf(jpeg: Uint8Array, { width, height, title }: { width: number; height: number; title: string }): Uint8Array {
+/** In UTF-16, because it can have any letter. */
+const pdfText = (text: string): string => `<FEFF${[...Array(text.length).keys()].map((at) => text.charCodeAt(at).toString(16).padStart(4, '0')).join('')}>`
+/** A page of A4 with one picture, as wide as it can be. It is tagged: a program that reads a page aloud says `said` where the picture stands. */
+export function pdfOf(jpeg: Uint8Array, { width, height, title, language, said }: { width: number; height: number; title: string; language: string; said: string }): Uint8Array {
   const [across, down] = width > height ? [842, 595] : [595, 842]
   const scale = Math.min((across - 2 * EDGE) / width, (down - 2 * EDGE) / height)
   const [w, h] = [width * scale, height * scale].map((one) => Number(one.toFixed(2)))
-  const drawn = `q ${w} 0 0 ${h} ${((across - w!) / 2).toFixed(2)} ${(down - EDGE - h!).toFixed(2)} cm /P Do Q`
-  const name = `<FEFF${[...Array(title.length).keys()].map((at) => title.charCodeAt(at).toString(16).padStart(4, '0')).join('')}>`
+  const [x, y] = [(across - w!) / 2, down - EDGE - h!]
+  const drawn = `/Figure <</MCID 0>> BDC q ${w} 0 0 ${h} ${x.toFixed(2)} ${y.toFixed(2)} cm /P Do Q EMC`
   const encoder = new TextEncoder()
   const parts: Uint8Array[] = []
   const starts: number[] = []
@@ -64,12 +73,15 @@ export function pdfOf(jpeg: Uint8Array, { width, height, title }: { width: numbe
   }
   add('%PDF-1.4\n')
   add(new Uint8Array([0x25, 0xe2, 0xe3, 0xcf, 0xd3, 0x0a]))
-  object('<</Type/Catalog/Pages 2 0 R/ViewerPreferences<</DisplayDocTitle true>>>>')
+  object(`<</Type/Catalog/Pages 2 0 R/ViewerPreferences<</DisplayDocTitle true>>/MarkInfo<</Marked true>>/StructTreeRoot 7 0 R/Lang(${language.replace(/[^\w-]/g, '')})>>`)
   object('<</Type/Pages/Kids[3 0 R]/Count 1>>')
-  object(`<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${across} ${down}]/Resources<</XObject<</P 4 0 R>>>>/Contents 5 0 R>>`)
+  object(`<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${across} ${down}]/Resources<</XObject<</P 4 0 R>>>>/Contents 5 0 R/StructParents 0/Tabs/S>>`)
   object(`<</Type/XObject/Subtype/Image/Width ${width}/Height ${height}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${jpeg.length}>>`, jpeg)
   object(`<</Length ${drawn.length}>>`, encoder.encode(drawn))
-  object(`<</Title ${name}>>`)
+  object(`<</Title ${pdfText(title)}>>`)
+  object('<</Type/StructTreeRoot/K 8 0 R/ParentTree<</Nums[0[9 0 R]]>>/ParentTreeNextKey 1>>')
+  object('<</Type/StructElem/S/Document/P 7 0 R/K 9 0 R>>')
+  object(`<</Type/StructElem/S/Figure/P 8 0 R/Pg 3 0 R/K 0/Alt ${pdfText(said)}/A<</O/Layout/Placement/Block/BBox[${[x, y, x + w!, y + h!].map((one) => one.toFixed(2)).join(' ')}]>>>>`)
   const from = size
   add(`xref\n0 ${starts.length + 1}\n0000000000 65535 f \n${starts.map((start) => `${String(start).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<</Size ${starts.length + 1}/Root 1 0 R/Info 6 0 R>>\nstartxref\n${from}\n%%EOF\n`)
   const all = new Uint8Array(size)

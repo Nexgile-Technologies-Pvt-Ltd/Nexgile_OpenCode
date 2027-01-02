@@ -247,6 +247,13 @@ describe('the service does not do as it should', () => {
     expect(one.away).toEqual(['It did not answer within 2 seconds.'])
     const search = await one.desk.find('finance', { text: 'shipping', package: null, agent: null, limit: 10, most: 10 })
     expect([search.entries.length, search.without]).toEqual([1, 'service_away'])
+    // an answer that had been asked for before the silence says nothing of now, and nobody waits two seconds for it again
+    one.services.answers('finance', new Date(w.clock.at - 1_000))
+    expect((await recall('shipping')).how).toMatchObject({ without: 'service_away' })
+    // and neither does a look that had no work, and so has asked nothing
+    await rounds(3, 1_000)
+    expect((await recall('shipping')).how).toMatchObject({ without: 'service_away' })
+    expect(one.away).toHaveLength(1)
     one.made.service.fault = 'none'
     w.clock.at += MINUTE
     expect((await recall('delivery')).how).toMatchObject({ without: null, model: 'Mem0' })
@@ -268,6 +275,22 @@ describe('the service does not do as it should', () => {
     await rounds(2, 5 * MINUTE)
     expect([one.there().length, await counts(), await troubles(), (await one.state()).row!.awaySince]).toEqual([13, { there: 13 }, [], null])
     expect(one.errors).toEqual([])
+  }, 30_000)
+
+  test('one that is away with nothing left to do is asked until it answers, and only an answer says that it is back', async () => {
+    await used(['Has a dog.'])
+    one.made.service.fault = { status: 503, headers: {} }
+    await remember('Likes tea.')
+    await one.round()
+    const away = (await one.state()).row!.awaySince
+    expect(away).not.toBeNull()
+    // what it was waiting for is not wanted any more, so nothing is to be carried
+    await w.sql`delete from memory_outside where there is null`
+    await rounds(6, 5 * MINUTE)
+    expect([(await one.state()).row!.awaySince, await troubles()]).toEqual([away, ['memory.service_away']])
+    one.made.service.fault = 'none'
+    await rounds(2, 20 * MINUTE)
+    expect([(await one.state()).row!.awaySince, await troubles(), one.errors]).toEqual([null, [], []])
   }, 30_000)
 
   test('an entry that opens and is in no list yet is not taken for a deleted one', async () => {
@@ -585,6 +608,27 @@ describe('programs end, and several work at once', () => {
     expect(await one.desk.delete('finance', by(2).memory, { number: 2, version: 1 }, 'wrong', OLGA)).toBe('done')
     for (const number of [1, 2]) await inFinance((tx) => noteCarried(tx, id, by(number), 'me', { state: 'there', of: 1, there: `id-${number}`, version: 1 }))
     expect(await counts()).toEqual({ waits: 1, goes: 1 })
+  })
+
+  test('a correction that is not finished yet when the answer of the service is written down is not lost', async () => {
+    await fill(['Has a dog.'])
+    await one.connect()
+    const { id } = (await one.state()).row!
+    const now = one.clock.now()
+    const [held] = await inFinance(async (tx) => (await fillMemoryOutside(tx, id, { now, most: 5 }), takeMemoryToCarry(tx, id, { holder: 'me', now, until: new Date(now.getTime() + MINUTE), most: 1 })))
+    let noted: Promise<boolean> | undefined
+    await w.sql.begin(async (tx) => {
+      await tx`update agent_memory_state set version = 2 where memory_id = ${held!.memory} and number = 1`
+      noted = inFinance((own) => noteCarried(own, id, held!, 'me', { state: 'there', of: 1, there: 'an-id', version: 1 }))
+      for (let look = 0; ; look++) {
+        const [row] = (await tx`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`) as [{ n: number }]
+        if (row.n > 0) break
+        if (look > 500) throw new Error('Nobody waits for the correction')
+        await Bun.sleep(10)
+      }
+      return {}
+    })
+    expect([await noted, await counts()]).toEqual([true, { waits: 1 }])
   })
 
   test('an entry that changes ten times while it is sent ends with its newest text there', async () => {

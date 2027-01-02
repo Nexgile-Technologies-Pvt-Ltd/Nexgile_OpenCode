@@ -7,7 +7,8 @@
  * that the organisation's **Allowed models** match (`isModelAllowed`, the globs the runner enforces too).
  *
  * - `modelsToChoose` lists them for the picker (`specs.agentModels.list`), with the default first (`agentModelsOf`): the default
- *   connection's default model when allowed, else its first allowed model, else none (the runner picks then). A guest has
+ *   connection's default model when allowed, else its first allowed model, else none (the runner picks then). A connection that
+ *   was made with a key alone has the models that are known of its provider, the same that stand behind the words (`namesOf`). A guest has
  *   none to choose from: which connections the organisation has is not theirs to know, so their chats take the default.
  * - `refuseUnofferedModel` holds `create` and `update` to that list: 400 `validation_failed` at `body.model` with the
  *   key `specs.agent.chat.model.notAllowed`, so a forged choice is refused like a stale one.
@@ -32,7 +33,7 @@ import { isModelAllowed } from '@nexgile/shared/managed-settings/match'
 import { ApiError } from '../../http/errors.ts'
 import { modelOfConnection } from '../../knowledge/labels/model.ts'
 import { HOSTED_RUNNER_SLUG, type HostedModelGate } from '../../modules/ai-settings/hosted-model.ts'
-import { chosenWords, modelForWork, offerOf, wordsOf } from '../../modules/ai-settings/model-words.ts'
+import { chosenWords, modelForWork, namesOf, offerOf, wordsOf } from '../../modules/ai-settings/model-words.ts'
 import { readAiPolicy } from '../../modules/ai-settings/service.ts'
 import { workOfQuestion } from '@nexgile/spec-model/question-work'
 import { readSkillFrontMatter } from '@nexgile/spec-model/skills'
@@ -52,6 +53,7 @@ interface ConnectionRow {
   name: string
   models: unknown
   default_model: string | null
+  provider_type: string
   preset_id: string
   base_url: string | null
   model_details: ModelAddress['details']
@@ -63,7 +65,7 @@ export async function agentModelsOf(tx: OrgTx, projectId: string): Promise<Agent
   const workspaceId = await agentWorkspaceOf(tx, projectId)
   const policy = await readAiPolicy(tx)
   const rows = await tx.named('specs.agent_models.connections')<ConnectionRow>`
-    select c.slug, c.name, c.models, c.default_model, c.preset_id, c.base_url, c.model_details,
+    select c.slug, c.name, c.models, c.default_model, c.provider_type, c.preset_id, c.base_url, c.model_details,
       (c.workspace_scope = 'all' or (${workspaceId}::uuid is not null and exists (
         select 1 from org_ai_connection_workspaces w
         where w.org_id = ${tx.orgId} and w.connection_id = c.id and w.workspace_id = ${workspaceId}::uuid))) as reaches
@@ -75,8 +77,7 @@ export async function agentModelsOf(tx: OrgTx, projectId: string): Promise<Agent
   let fallback: AgentModels['default'] = null
   for (const r of rows) {
     if (!r.reaches) continue
-    const listed = Array.isArray(r.models) ? r.models.filter((m): m is string => typeof m === 'string' && m.length > 0) : []
-    const usable = [...new Set(listed)].filter(allowed)
+    const usable = namesOf(r).filter(allowed)
     // DPH-8: which of them can look at a picture, where that is known
     const sight = (model: string | null) => {
       const sees = model === null ? undefined : seesPictures({ presetId: r.preset_id, baseUrl: r.base_url, details: r.model_details }, model)

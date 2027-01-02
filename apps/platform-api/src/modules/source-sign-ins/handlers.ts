@@ -30,6 +30,8 @@ import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
+import { type DataEnv, dataEnv } from '../../data-connections/env.ts'
+import { endOwnSignIn, isOwnState } from '../../data-connections/own-sign-in.ts'
 import { placeFor } from '../runners/access.ts'
 import { RunnerCallError } from '../runners/call-runner.ts'
 import { runnerPrincipal, runnerRoute } from '../runners/control-handlers.ts'
@@ -57,6 +59,8 @@ const RUNNER_RECORDS: RateLimitRule = { key: 'runner', limit: 120, windowSeconds
 export interface SourceSignInHandlerOptions {
   /** The callback's own start limit (tests shorten it). */
   startTimeoutMs?: number
+  /** Of the systems that are asked like a database (tests: the one of their world). */
+  data?: DataEnv
 }
 
 /** The callback's ports in the service: PostgreSQL, the authorizer, PLT-07's runners, PLT-15's calls and the audit sink. */
@@ -113,6 +117,13 @@ export function sourceSignInHandlers(
           metrics.callbacks.inc({ result })
           ctx.log[result === 'wrong_account' ? 'warn' : 'info']("A person's sign-in at a source came back", { event: 'person_sources.callback', result, ...log })
           return { location: `${OAUTH_DONE_PATH}?${new URLSearchParams({ kind: 'person-source', result, ...(source ? { source } : {}) })}` }
+        }
+        // ACR-8: so does the one of a person at a system that a chat asks like a database
+        if (isOwnState(query.state)) {
+          const { result, system, log } = await endOwnSignIn(deps, options.data ?? dataEnv(deps), ctx, query)
+          metrics.callbacks.inc({ result })
+          ctx.log[result === 'wrong_account' || result === 'forbidden' ? 'warn' : 'info']("A person's sign-in at a system that is asked like a database came back", { event: 'data.own_sign_in', result, ...log })
+          return { location: `${OAUTH_DONE_PATH}?${new URLSearchParams({ kind: 'system', result, ...(system ? { system } : {}) })}` }
         }
         const caller = ctx.principal.kind === 'user' ? { kind: 'user' as const, userId: ctx.principal.userId } : { kind: 'other' as const }
         const request = { ip: ctx.clientIp, userAgent: ctx.headers.get('user-agent')?.slice(0, 512) ?? null, requestId: ctx.requestId }

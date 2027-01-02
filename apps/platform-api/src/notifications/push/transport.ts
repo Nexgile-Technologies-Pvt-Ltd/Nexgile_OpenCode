@@ -49,7 +49,7 @@ export function pushTransport(o: { testOrigin: string | null; now?: () => number
 }
 
 async function guarded(url: string, headers: Record<string, string>, body: Uint8Array): Promise<{ status: number; retryAfter: string | null }> {
-  const res = await safeFetch(url, { method: 'POST', headers, sensitiveHeaders: ['authorization'], body, timeoutMs: TIMEOUT_MS, readBody: false })
+  const res = await safeFetch(url, { out: 'push', method: 'POST', headers, sensitiveHeaders: ['authorization'], body, timeoutMs: TIMEOUT_MS, readBody: false })
   return { status: res.status, retryAfter: res.headers.get('retry-after') }
 }
 

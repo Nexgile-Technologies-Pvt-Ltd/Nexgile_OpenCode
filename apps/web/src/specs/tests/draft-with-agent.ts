@@ -21,10 +21,12 @@
  */
 import type { AgentChatTask } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
+import { outOfItsPlace } from '@nexgile/ui/from-right'
 import { flagsStore } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import { addToChatShown } from '../agent/chat/add-to-chat'
 import { agentDrawerSnapshot, subscribeAgentDrawer } from '../agent/chat/drawer-state'
+import { lastFilled } from '../agent/chat/last-filled'
 import { documentLabel, referenceKey, type DraftReference } from '../agent/chat/references'
 import { skillsSourceFor, type ChatSkill } from '../agent/chat/skill-menu'
 import { chatStoreFor, type ChatClient } from '../agent/chat/store'
@@ -95,9 +97,6 @@ export function draftWith(request: string, typed: string, replaced?: string | nu
   if (replaced && replaced !== request && typed.startsWith(replaced)) typed = typed.slice(replaced.length).replace(/^\s+/, '')
   return typed.trim() ? `${request}\n\n${typed}` : request
 }
-
-/** What the buttons last put into each project's box: the request, and the skill they chose (null: none). */
-const lastFilled = new Map<string, { request: string; skillId: string | null }>()
 
 /** The project's copy of a built-in skill (Draft test cases unless another source is named) among its skills, or null. */
 export function draftSkillOf(skills: readonly ChatSkill[], source: string = DRAFT_TEST_CASES_SOURCE): ChatSkill | null {
@@ -201,10 +200,12 @@ async function draftWithWatch(input: DraftInput, watch: DrawerCloseWatch): Promi
   // the list may be a minute old: the server checks the choice again when the question is sent (skill_not_found)
   // Both before the request is in the box: whoever presses Send at once sends it with its skill.
   await Promise.all([store.open(null), skills.load()])
-  const key = `${input.orgId}/${input.projectId}`
+  const key = `${input.orgId}:${input.projectId}:`
   const before = lastFilled.get(key)
-  store.setDraft(draftWith(input.request, store.snapshot().draft, before?.request))
-  store.setTask(input.task ? { task: input.task, request: input.request } : null)
+  // the box holds the request as it is sent: without the signs that hold a name in Arabic in its place (names-in-place.ts)
+  const request = outOfItsPlace(input.request)
+  store.setDraft(draftWith(request, store.snapshot().draft, before?.request))
+  store.setTask(input.task ? { task: input.task, request } : null)
   const ref = input.reference
   const referencesOn = input.referencesOn ?? addToChatShown
   if (ref && referencesOn(input.orgId) && !store.snapshot().references.some((r) => r.key === ref.key)) store.addReferences([ref])
@@ -214,6 +215,6 @@ async function draftWithWatch(input: DraftInput, watch: DrawerCloseWatch): Promi
   if (skill) store.chooseSkill(skill)
   // no copy, or none asked for: a skill another button chose must not run this request (one the person chose stays)
   else if (before?.skillId && store.snapshot().skill?.id === before.skillId) store.chooseSkill(null)
-  lastFilled.set(key, { request: input.request, skillId: skill?.id ?? null })
+  lastFilled.set(key, { request, skillId: skill?.id ?? null })
   return skill ? 'skill' : 'noSkill'
 }

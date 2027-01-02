@@ -5,7 +5,7 @@
 
 import { Turns } from '../clock/index.ts'
 import type { Json, JsonObject, RunScope } from '../contracts/index.ts'
-import { INLINE_BYTES, type ObjectStore } from '../store/index.ts'
+import { inRow, type ObjectStore, StoreError } from '../store/index.ts'
 import { canonicalInTurns, canonicalJson } from '../ledger/key.ts'
 import { decrypt, encrypt } from './case-keys.ts'
 import { digestOf } from './digest.ts'
@@ -28,7 +28,7 @@ const objectOf = ({ areaId, runId }: Place, digest: string): string => `${areaId
 export async function closePrivate(objects: ObjectStore, place: Place, eventKey: string, caseKey: Uint8Array, fields: JsonObject, turns = new Turns()): Promise<Uint8Array> {
   const bytes = encrypt(caseKey, placeOf(place, eventKey), new TextEncoder().encode(await canonicalInTurns(fields, turns)))
   await turns.rest()
-  if (bytes.length < INLINE_BYTES) return Buffer.concat([Buffer.from([HERE]), bytes])
+  if (bytes.length < inRow.mostBytes) return Buffer.concat([Buffer.from([HERE]), bytes])
   const digest = digestOf(bytes)
   await objects.put(objectOf(place, digest), bytes)
   const size = Buffer.alloc(8)
@@ -40,6 +40,12 @@ export async function closePrivate(objects: ObjectStore, place: Place, eventKey:
 export class PrivatePartLost extends Error {
   override readonly name = 'PrivatePartLost'
 }
+
+/**
+ * Whether the bytes of a value, or of the personal data of an event, are gone from the object store or were changed there. It stays so until somebody
+ * brings them back from a copy. One of them is no reason to hold up anything else.
+ */
+export const isLostValue = (err: unknown): err is Error => err instanceof PrivatePartLost || (err instanceof StoreError && err.code === 'value_lost')
 
 /** Whether nothing is left of the part but its digest. */
 export const isDeletedPart = (part: Uint8Array): boolean => part[0] === DELETED && part.length === 1 + DIGEST_BYTES

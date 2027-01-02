@@ -37,6 +37,7 @@ function Read({ client, orgId, projectId, href }: { client: SpecsClient; orgId: 
   const { state, reload } = useQuietRead<SpecGoals>(read, orgId, null)
   useProjectEventsOf(orgId, projectId, (event) => event.type === 'goals.changed' || event.type === 'document.changed', () => void reload(true))
   // the page Product works without it: nothing is said while it is read, or when that is refused
+  if (state.status === 'loading') return <div data-answer-waits="" />
   return state.status === 'ready' ? <GoalsLinkView value={state.value} href={href} /> : null
 }
 

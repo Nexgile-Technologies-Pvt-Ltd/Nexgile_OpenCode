@@ -2,6 +2,7 @@
  * The plan of a step `plan` (FLW-7, docs/agents/plans.md): which jobs there are, what each one needs from others, and what has become of them.
  * A model says the plan. Here is what a program holds it to: a plan is as free as it likes, and never larger than its step allows.
  */
+import { startOf } from '../cut/index.ts'
 import { PACKAGE_LIMITS } from '../schema/limits.ts'
 
 /** A job as the model says it. What it leaves out is not there. */
@@ -123,20 +124,20 @@ export function problemOfPlan(plan: Plan, said: SaidPlan, limits: PlanLimits): s
   const old = new Map(plan.jobs.map((job) => [job.id, job]))
   const ids = new Set<string>()
   for (const { id } of said.jobs) {
-    if (!ID.test(id)) return `"${id.slice(0, 60)}" cannot be the id of a job. Write a short name in small letters, with digits and hyphens: "prices-of-lines".`
+    if (!ID.test(id)) return `"${startOf(id, 60)}" cannot be the id of a job. Write a short name in small letters, with digits and hyphens: "prices-of-lines".`
     if (ids.has(id)) return `Two jobs have the id "${id}". Each needs one of its own.`
     ids.add(id)
   }
   for (const { id, title, what, needs = [], tools = [], parts = [] } of said.jobs) {
     if (title.trim() === '' || what.trim() === '') return `The job "${id}" says nothing of what has to be done. Fill in "title" and "what".`
     const unknown = tools.find((name) => !limits.tools.includes(name))
-    if (unknown !== undefined) return `The job "${id}" names the tool "${unknown.slice(0, 80)}", which workers do not have. ${limits.tools.length === 0 ? 'They have no tools here.' : `They have: ${limits.tools.join(', ')}.`}`
+    if (unknown !== undefined) return `The job "${id}" names the tool "${startOf(unknown, 80)}", which workers do not have. ${limits.tools.length === 0 ? 'They have no tools here.' : `They have: ${limits.tools.join(', ')}.`}`
     if (new Set(parts.map((part) => part.trim())).size < parts.length) return `Two shares of the job "${id}" are the same. Each goes to a worker of its own, so say what is different.`
     for (const need of needs) {
       if (need === id) return `The job "${id}" needs itself.`
       if (ids.has(need)) continue
       const before = old.get(need)
-      if (!before) return `The job "${id}" needs "${need.slice(0, 60)}", and there is no such job in the plan.`
+      if (!before) return `The job "${id}" needs "${startOf(need, 60)}", and there is no such job in the plan.`
       if (!isJobDone(before)) return `The job "${id}" needs "${need}", which is not done, and it is not in your list any more. Put it in again, or let "${id}" go without it.`
     }
   }

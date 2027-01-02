@@ -17,7 +17,7 @@ import { setFlag } from './support/admin.ts'
 import { alone } from './support/alone.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
-import { unlinkGithub } from './support/git-accounts.ts'
+import { GITHUB_ACCOUNTS, unlinkGithub } from './support/git-accounts.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { budgetCounts, percentile } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
@@ -33,6 +33,8 @@ const [ME, COLLEAGUE] = ['acme-owner', 'acme-editor']
 const WIDE = { width: 1440, height: 900 }
 const PATH = 'src/checkout.ts'
 
+test.use({ hasForItself: GITHUB_ACCOUNTS })
+
 test.beforeEach(async ({ page, org, consoleGuard, requestGuard }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
   test.slow()
@@ -45,7 +47,7 @@ test.beforeEach(async ({ page, org, consoleGuard, requestGuard }) => {
 })
 test.afterEach(async ({ page, org }) => {
   await page.goto('about:blank').catch(() => {})
-  await signInAs(page, org.owner.email, '/account')
+  await signInAs(page, org.owner.email, '/unsubscribe')
   await unlinkGithub(page)
   await setFlag('cloud.person_commits', '--remove-allow-org', org.slug)
   await setPullRequests(page.request, org, false)
@@ -313,7 +315,8 @@ test('drafts stay over a reload, a newer commit and the end of the sign-in, and 
   // the sign-in ends while somebody writes
   await draft(page, 'The words of this tab').locator('[data-change]').click()
   await context.clearCookies()
-  await page.keyboard.type(', written while the sign-in ended')
+  // in one go: the page leaves for the sign-in by itself, perhaps in the middle of a word, and what comes after that has no field
+  await page.keyboard.insertText(', written while the sign-in ended')
   await expect(page).toHaveURL(/\/sign-in/, { timeout: 45_000 })
   await signInAs(page, org.owner.email, pathOf(org, shop, number))
   await expect(draft(page, 'The words of this tab, written while the sign-in ended')).toBeVisible()
@@ -375,6 +378,20 @@ test('who may not, and why: their own, two approvals, an account that is unlinke
   await page.keyboard.press('Escape')
   await expect(page.locator('[data-merge-box]')).toHaveCount(0)
   await expect(page.locator('[data-merge]')).toBeFocused()
+
+  // what speaks against a merge stands in the question, and nothing when nothing does (#2296)
+  await page.keyboard.press('Enter')
+  await expect(page.locator('[data-merge-box]')).toBeVisible()
+  await expect(page.locator('[data-merge-against]')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await fakeGithub.changePullRequest(shop.fullName, theirs, 'checks', { conclusion: 'failure' })
+  await openPage(page, org, shop, theirs)
+  await page.locator('[data-merge]').click()
+  // the page may have been opened before the news of the host was worked through: it looks again every 30 seconds
+  await expect(page.locator('[data-merge-against] li')).toHaveText([words('merge.against.checksRed')], { timeout: 45_000 })
+  await expect(page.locator('[data-merge-now]')).toBeEnabled()
+  await inBothThemes(page, 'review-merge-against')
+  await page.keyboard.press('Escape')
 
   // the account is unlinked in another tab, in the middle: nothing goes in their name, and nothing that was written is lost
   await comment(page, 4, 'Is this how we say it?', { path: 'src/mail.ts' })

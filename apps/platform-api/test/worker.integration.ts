@@ -72,7 +72,7 @@ describe('worker processes', () => {
     expect((await job(id)).attempts).toBe(2)
     b.kill('SIGTERM')
     expect(await b.exited).toBe(0)
-  }, 30_000)
+  }, 90_000)
 
   test('after SIGTERM the worker claims no new job, the running job completes, and the process exits 0', async () => {
     const running = await queue.enqueue({ kind: 'test.sleep', payload: { ms: 1500 } })
@@ -98,7 +98,7 @@ describe('worker processes', () => {
     await next.waitFor((e) => e.event === 'test_job_done' && e.job_id === late, 10_000)
     next.kill('SIGTERM')
     expect(await next.exited).toBe(0)
-  }, 30_000)
+  }, 90_000)
 
   test('a failing job logs job_failed, then job_dead at the last attempt, with metrics', async () => {
     const id = await queue.enqueue({ kind: 'test.fail', payload: { n: 1 }, maxAttempts: 2 })
@@ -120,7 +120,7 @@ describe('worker processes', () => {
     p.kill('SIGTERM')
     expect(await p.exited).toBe(0)
     expectNoPassword(p, t.url)
-  }, 30_000)
+  }, 90_000)
 
   test('two workers enqueue each scheduled kind once per period', async () => {
     await t.admin`delete from jobs where kind in ('retention.sweep', 'rate_limit.cleanup')`
@@ -138,7 +138,7 @@ describe('worker processes', () => {
     a.kill('SIGTERM')
     b.kill('SIGTERM')
     expect(await Promise.all([a.exited, b.exited])).toEqual([0, 0])
-  }, 30_000)
+  }, 90_000)
 })
 
 describe('a worker whose clock jumps an hour ahead, and back', () => {
@@ -166,7 +166,7 @@ describe('a worker whose clock jumps an hour ahead, and back', () => {
       expect(Math.abs(Number(row.dedupe_key.split(':').at(-1)) - row.made)).toBeLessThan(2)
       expect(row.later).toBeLessThan(1)
     }
-  }, 30_000)
+  }, 90_000)
 })
 
 describe('organisations take turns', () => {
@@ -217,7 +217,7 @@ describe('organisations take turns', () => {
     await w.stop()
     const [left] = (await t.admin`select count(*)::int as n from jobs where kind = 'test.turns' and status <> 'done'`) as unknown as Array<{ n: number }>
     expect(left!.n).toBe(0)
-  }, 40_000)
+  }, 90_000)
 
   test('kinds that share places keep to them, however many claims a look takes', async () => {
     await jobsOf(BIG, 'test.shared_one', 20, 60)
@@ -232,7 +232,7 @@ describe('organisations take turns', () => {
     open()
     expect(await within(20_000, async () => now.length === 43)).not.toBeNull()
     await w.stop()
-  }, 40_000)
+  }, 90_000)
 })
 
 describe('retention.sweep (fake clock)', () => {

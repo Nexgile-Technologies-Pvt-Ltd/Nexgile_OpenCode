@@ -15,6 +15,7 @@
  *   captured meanwhile wait in the queue or are dropped when it is full. `flush` waits for the queue at shutdown.
  */
 import { randomBytes } from 'node:crypto'
+import { fetchOut, isClosed } from '../modules/installation/gate.ts'
 import { beforeSend, type ErrorEvent, type ErrorEventFrame } from './error-tracking.ts'
 
 export interface Dsn {
@@ -152,7 +153,7 @@ export function createErrorReporter(options: ErrorReporterOptions): { reporter: 
   const parsed = parseDsn(raw)
   if ('problem' in parsed) return { reporter: NO_ERROR_REPORTER, problem: `SENTRY_DSN: ${parsed.problem}` }
   const dsn: Dsn = parsed
-  const doFetch = options.fetch ?? fetch
+  const doFetch = options.fetch ?? fetchOut('error_reports')
   const now = options.now ?? Date.now
   const maxQueued = options.maxQueued ?? 100
   const timeoutMs = options.timeoutMs ?? 5000
@@ -207,6 +208,7 @@ export function createErrorReporter(options: ErrorReporterOptions): { reporter: 
 
   const reporter: ErrorReporter = {
     capture(error, context = {}) {
+      if (isClosed('error_reports')) return null
       try {
         if (queue.length >= maxQueued) {
           options.onProblem?.('dropped_queue_full')

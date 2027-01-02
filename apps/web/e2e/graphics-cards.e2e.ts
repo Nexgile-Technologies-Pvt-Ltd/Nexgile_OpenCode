@@ -48,7 +48,7 @@ test.describe('with a real machine', () => {
     const { repositories } = await fakeGithub.installApp(org, { repositories: ['hello-world'] })
     await setFlag(FLAG, '--allow-org', org.slug)
     const cards = new MadeUpCards(process.env.RUNNER_IMAGE || 'nexgile/cloud-runner:dev')
-    const machine = new OwnMachine({
+    const machine = await OwnMachine.make({
       server: stack.web, name: 'gpu-lab',
       graphics: { devices: [{ device: `${CARD_KIND}=open`, name: 'Card for tests', memoryGiB: 24 }, `${CARD_KIND}=root`], libraries: { image: cards.librariesImage, folder: cards.librariesFolder } },
     })

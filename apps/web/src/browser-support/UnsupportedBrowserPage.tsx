@@ -1,17 +1,15 @@
 /**
  * The page a browser outside the policy sees instead of the shell (WEB-12 step 2): what is wrong, the supported
  * browsers (`SUPPORTED_BROWSERS`), the missing feature ids in a closed "Details" section, and "Continue anyway" for
- * this tab. `BrowserSupportGate` decides between it and the shell; `main.tsx` renders the gate.
+ * this tab. `BrowserSupportGate` decides between it and the shell, and fetches this file only when it shows it.
  */
-import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PageColumn, PrimaryButton } from '../pages/page-parts'
 import { usePageHeadingFocus } from '../shell/page-heading'
 import { useShellTitle } from '../shell/titles'
-import { continuedAnyway, rememberContinueAnyway, showsUnsupportedPage } from './gate'
 import { SUPPORTED_BROWSERS } from './policy'
 
-export function UnsupportedBrowserPage({ missing, onContinue }: { missing: readonly string[]; onContinue: () => void }) {
+export default function UnsupportedBrowserPage({ missing, onContinue }: { missing: readonly string[]; onContinue: () => void }) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   useShellTitle('web.titles.unsupported')
@@ -45,29 +43,5 @@ export function UnsupportedBrowserPage({ missing, onContinue }: { missing: reado
         <p className="text-label-sm text-foreground/70">{t('web.browser.unsupported.report')}</p>
       </PageColumn>
     </main>
-  )
-}
-
-export interface BrowserSupportGateProps {
-  /** The required features the check found missing (`missingFeatures().required`) */
-  missing: readonly string[]
-  /** Told once the person chooses "Continue anyway" (the breadcrumb) */
-  onContinue?: () => void
-  children: ReactNode
-}
-
-/** The shell, or the unsupported page while a required feature is missing and the tab has not continued. */
-export function BrowserSupportGate({ missing, onContinue, children }: BrowserSupportGateProps) {
-  const [continued, setContinued] = useState(() => continuedAnyway())
-  if (!showsUnsupportedPage(missing, continued)) return <>{children}</>
-  return (
-    <UnsupportedBrowserPage
-      missing={missing}
-      onContinue={() => {
-        rememberContinueAnyway()
-        onContinue?.()
-        setContinued(true)
-      }}
-    />
   )
 }

@@ -35,7 +35,7 @@ const kinds = (...lines: string[]) => areaSettingKinds(read('features: [mcp, sea
 
 describe('the settings file', () => {
   test('every setting of an area is either for pages or for the file alone, and none is for both', () => {
-    const { id, written, ...area } = read().areas[0]!
+    const { id, written, isSaidForTests, ...area } = read().areas[0]!
     const pages = Object.keys(SETTINGS_OF_PAGES)
     // the models of an area, and its own connections to them, stand beside `areas`; its parts stand there as "features"; what programs have looked at is
     // a policy with versions, which only pages have
@@ -128,11 +128,13 @@ describe('the kinds', () => {
       { title: 'Letters to customers', at: ['0 7 * * 1-5', '30 12 L * *'], timeZone: 'Europe/Berlin', leaveOut: { holidays: 'de-be', days: ['2027-05-07'] }, catchUp: { all: 5 }, whileRunning: 'wait', input: { order: { time: 'day_before' }, pieces: { value: 3 } }, case: 'each_time' },
       { title: 'Each hour', at: ['0 * * * *'], timeZone: 'UTC', catchUp: 'none', whileRunning: 'leave_out', input: {} },
     ],
+    tellsSources: [true, false],
     tellsUse: ['no', 'numbers', 'people'],
     tellsWhoChanged: [true, false],
     testsFromCases: [true, false],
     usage: [{}, { months: 1, byPerson: false }, { costCentres: [{ id: '4711', title: 'Service', groups: ['service-team'] }, { id: 'K 9' }], costCentre: '4711', costCentreFrom: 'order.cost_centre' }, { saves: [{ package: 'help-desk', workflow: 'refund', minutes: 12 }, { package: 'help-desk', agent: 'clerk', minutes: 0.5 }] }],
     work: [{}, { name: 'Acme agents', colour: '#123abc', sign: 'AG', about: { en: 'The IT team runs this.', any: 'Das macht die IT.' }, contact: 'it-help@acme.test' }, { sign: PNG }],
+    workingTime: [{}, { week: { mon: '08:00-16:30', fri: '08:00-14:00', sun: '22:00-06:00' }, holidays: 'de-be', closed: ['2027-12-24', '2027-12-31'] }, { closed: [] }],
   }
   test('what is written is read again as the same, for each of them', () => {
     const all = kinds()
@@ -219,6 +221,19 @@ describe('the kinds', () => {
       expect([tellsWhoChanged.read('finance', 'yes', null).ok, tellsWhoChanged.read('finance', null, null).ok, tellsWhoChanged.second]).toEqual([false, false, 'looser'])
     }
     expect([kinds().tellsWhoChanged.ofFile('finance'), kinds().tellsWhoChanged.isInFile('finance')]).toEqual([false, false])
+  })
+
+  test('the databases of an area: no page lets Studio know them where the file says no, and allowing it needs a second person', () => {
+    for (const [file, joined] of [[true, [true, false]], [false, [false, false]]] as const) {
+      const { tellsSources } = kinds(`tellsSources: ${file}`)
+      const { console: how, looser } = tellsSources
+      if (how.how !== 'stricter') throw new Error('a page could allow it')
+      expect([tellsSources.ofFile('finance'), tellsSources.isInFile('finance'), [true, false].map((own) => how.join(file, own))]).toEqual([file, true, [...joined]])
+      expect([looser!(false, true), looser!(true, false), looser!(true, true)]).toEqual([[{ path: [], message: 'lets Studio know the databases of the area, with the names of their tables and columns' }], [], []])
+      expect([tellsSources.read('finance', 'yes', null).ok, tellsSources.read('finance', null, null).ok, tellsSources.second]).toEqual([false, false, 'looser'])
+    }
+    // nothing leaves the network without a word of an administrator
+    expect([kinds().tellsSources.ofFile('finance'), kinds().tellsSources.isInFile('finance')]).toEqual([false, false])
   })
 
   test('the use of agents: no page lets Studio know more than the file says, and each step to more needs a second person', () => {

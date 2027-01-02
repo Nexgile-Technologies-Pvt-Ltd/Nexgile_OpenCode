@@ -19,6 +19,8 @@ interface Page {
 /** `stops`: so many presses of Tab are looked at, from the page on; the bars around it are the same everywhere. None for what a press of Tab closes. */
 export async function lostInHighContrast(page: Page, { stops = 25 } = {}): Promise<string[]> {
   await page.evaluate(() => {
+    /** How much of it covers, at most. */
+    const TINT = 0.15
     const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
     const known = new Map<string, number[]>()
     /** Red, green, blue and how much covers, 0 to 1. */
@@ -42,12 +44,14 @@ export async function lostInHighContrast(page: Page, { stops = 25 } = {}): Promi
     /** The colour of the area of an element, with what is under it. */
     const area = (one: Element | null): number[] => {
       const chain: number[][] = []
+      const isThemed = matchMedia('(forced-colors: active)').matches
       for (let at = one; at; at = at.parentElement) {
         const color = parts(getComputedStyle(at).backgroundColor)
-        if (color[3]! > 0) chain.push(color)
+        // a tint that lets the page through gets the colour of the page there. Firefox leaves it as it was, which takes no line or bar away
+        if (color[3]! > (isThemed ? TINT : 0)) chain.push(color)
         if (color[3]! >= 1) break
       }
-      return chain.reduceRight((under, top) => over(top, under), parts(matchMedia('(forced-colors: active)').matches ? 'Canvas' : getComputedStyle(document.documentElement).backgroundColor).slice(0, 3).concat(1))
+      return chain.reduceRight((under, top) => over(top, under), parts(isThemed ? 'Canvas' : getComputedStyle(document.documentElement).backgroundColor).slice(0, 3).concat(1))
     }
     const isSeen = (one: Element) => one.checkVisibility({ visibilityProperty: true, opacityProperty: true })
     const name = (one: Element) => `${one.tagName.toLowerCase()} "${(one.getAttribute('aria-label') ?? one.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40)}" (.${(one.getAttribute('class') ?? '').split(' ').slice(0, 4).join('.')}) in ${[...function* () { for (let at = one.parentElement; at; at = at.parentElement) for (const key of Object.keys(at.dataset)) yield key }()].slice(0, 3).join(' < ')}`
@@ -58,7 +62,14 @@ export async function lostInHighContrast(page: Page, { stops = 25 } = {}): Promi
       const lines = [[style.outlineStyle, style.outlineWidth, style.outlineColor], ...['Top', 'Bottom', 'Left', 'Right'].map((side) => ['Style', 'Width', 'Color'].map((what) => style[`border${side}${what}` as 'borderTopStyle']))]
       return Math.max(1, ...lines.filter(([kind, width]) => kind !== 'none' && kind !== 'hidden' && Number.parseFloat(width!) >= 1).map(([, , color]) => contrast(over(parts(color!), around), around)))
     }
-    Object.assign(window, { contrastTheme: { parts, over, contrast, area, line, isSeen, name, marks: [] as { one: Element; pseudo?: string }[] } })
+    /** The colour that the theme gives to what is chosen, as the browser writes it. */
+    const highlightNow = (): string => {
+      const probe = document.body.appendChild(Object.assign(document.createElement('i'), { style: 'forced-color-adjust: none; color: Highlight' }))
+      const { color } = getComputedStyle(probe)
+      probe.remove()
+      return color
+    }
+    Object.assign(window, { contrastTheme: { parts, over, contrast, area, line, isSeen, name, highlightNow, marks: [] as { one: Element; pseudo?: string }[] } })
   })
   // what stands out by its colour alone now, before the theme
   await page.evaluate(() => {
@@ -83,8 +94,9 @@ export async function lostInHighContrast(page: Page, { stops = 25 } = {}): Promi
     // a colour that fades to the new one would be read half-way
     await page.evaluate(() => { for (const one of document.getAnimations()) if (one instanceof CSSTransition) one.finish() })
     const lost = await page.evaluate(() => {
-      const { parts, over, contrast, area, line, isSeen, name, marks } = (window as InPage).contrastTheme
+      const { parts, over, contrast, area, line, isSeen, name, marks, highlightNow } = (window as InPage).contrastTheme
       const sheet = area(null)
+      const highlight = highlightNow()
       // no more than the theme itself gives. Firefox's own colours in the dark fill what is chosen with one that lets most of the page through
       const chosen = over(parts('Highlight'), sheet)
       const least = { mark: Math.min(3, contrast(chosen, sheet)), words: Math.min(4.5, contrast(over(parts('HighlightText'), chosen), chosen)) }
@@ -103,11 +115,14 @@ export async function lostInHighContrast(page: Page, { stops = 25 } = {}): Promi
         if (!isSeen(one)) continue
         const drawn = [one, ...one.querySelectorAll('*')]
         // a thing that is chosen shows it with its area, a line around it, or a tick in it
-        if (!drawn.some((part) => Math.max(contrast(area(part), area(one.parentElement)), line(part)) >= least.mark) && !one.querySelector('svg')) all.push(`does not look chosen: ${name(one)}`)
+        // a part of a drawing has its line in the drawing: in the colour of the theme for what is chosen, since each part has one in the colour of the words
+        const isDrawnChosen = (part: Element) => { const { stroke, strokeWidth, fill } = getComputedStyle(part); return part instanceof SVGGeometryElement && (fill === highlight || (stroke === highlight && Number.parseFloat(strokeWidth) >= 2)) }
+        if (!drawn.some((part) => isDrawnChosen(part) || Math.max(contrast(area(part), area(one.parentElement)), line(part)) >= least.mark) && !one.querySelector('svg')) all.push(`does not look chosen: ${name(one)}`)
       }
       for (const text of (function* () { const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); while (walk.nextNode()) yield walk.currentNode })()) {
         const one = text.parentElement!
-        if (!text.textContent!.trim() || one.closest('svg, script, style, noscript, .sr-only, [aria-disabled="true"], :disabled') || !isSeen(one)) continue
+        // the words that can be chosen on a page of a PDF file are clear: its picture, which is below them, shows them
+        if (!text.textContent!.trim() || one.closest('svg, script, style, noscript, .sr-only, .textLayer, [aria-disabled="true"], :disabled') || !isSeen(one)) continue
         const style = getComputedStyle(one)
         // unless it is told not to, the browser puts a box in the colour of the page behind the words
         const behind = style.forcedColorAdjust === 'none' ? area(one) : sheet
@@ -128,15 +143,13 @@ export async function lostInHighContrast(page: Page, { stops = 25 } = {}): Promi
     for (let stop = 0; stop < stops; stop++) {
       await page.keyboard.press('Tab')
       const now = await page.evaluate(() => {
-        const { parts, over, contrast, area, name } = (window as InPage).contrastTheme
+        const { parts, over, contrast, area, name, highlightNow } = (window as InPage).contrastTheme
         const one = document.activeElement
         if (!one || one === document.body || one.tagName === 'IFRAME') return null
         // the caret, and the part of a date that is written, say it themselves
         if (one.matches('[contenteditable="true"], input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"], [type="week"])')) return ''
         const least = Math.min(3, contrast(parts('Highlight'), area(null)))
-        const probe = document.body.appendChild(Object.assign(document.createElement('i'), { style: 'forced-color-adjust: none; color: Highlight' }))
-        const highlight = getComputedStyle(probe).color
-        probe.remove()
+        const highlight = highlightNow()
         const seen = (at: Element | null): number => {
           if (!at) return 1
           const style = getComputedStyle(at)
@@ -170,6 +183,7 @@ type InPage = typeof window & {
     line(one: Element): number
     isSeen(one: Element): boolean
     name(one: Element): string
+    highlightNow(): string
     marks: { one: Element; pseudo?: string }[]
   }
 }

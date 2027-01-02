@@ -256,7 +256,8 @@ test('the key is taken back while functions run: every worker ends and says why,
   const codes = await Promise.all(old.map((one) => one.exited))
   // three of them had died with their function
   expect(codes.filter((code) => code === 1)).toHaveLength(WORKERS - 3)
-  expect(old.filter((one) => one.output().includes('This access key is not known here, or it has ended.'))).toHaveLength(WORKERS - 3)
+  // whoever waited for work in that moment hears it in other words than whoever asked anew
+  expect(old.filter((one) => /This access key (?:is not known here, or it|was taken back or) has ended\./.test(one.output()))).toHaveLength(WORKERS - 3)
   expect((await Promise.all(runs.map(stateOf))).some(({ state }) => state === 'failed')).toBe(false)
   const program = await t.start({ parts: () => [] }, t.settings(() => text.replace(`127.0.0.1:${port}`, '127.0.0.1:0')))
   key = await addKey(program, 'finance', 'worker', { worker: { connection: 'shop', functions: ['getOrder', 'computeTax', 'getRefund', 'bookRefund'] } })

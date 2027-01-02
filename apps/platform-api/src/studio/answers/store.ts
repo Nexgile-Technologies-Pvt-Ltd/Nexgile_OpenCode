@@ -1,4 +1,5 @@
 /** The rows of `studio_answer_marks` (DAT-6; migration 0543 says what each column is), and how often an example of a right answer was used. */
+import { lookedForIn } from '@nexgile/agent-spec/signs'
 import type { OrgTx } from '@nexgile/db'
 import { STUDIO_ANSWER_LIMITS as L, type StudioMapState, type StudioNotRight } from '@nexgile/platform-client'
 import { textArray } from '../../modules/oauth/clients.ts'
@@ -112,4 +113,4 @@ export async function countExamples(tx: OrgTx, projectId: string, search: string
 
 const isExample = (tx: OrgTx, projectId: string, search: string) => tx.fragment`
   e.org_id = ${tx.orgId} and e.project_id = ${projectId} and e.kind = 'example' and e.state <> 'removed'
-  and (${search} = '' or strpos(lower(e.title), lower(${search})) > 0 or strpos(lower(coalesce(e.content->>'question', '')), lower(${search})) > 0)`
+  and (${search} = '' or e.title ~ ${lookedForIn(search)} or coalesce(e.content->>'question', '') ~ ${lookedForIn(search)})`

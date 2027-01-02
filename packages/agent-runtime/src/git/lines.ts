@@ -2,6 +2,7 @@
  * The lines in which Git and its server speak with each other: four digits with the length, and so many bytes (https://git-scm.com/docs/gitprotocol-common).
  * The box asks a server through the service of the boxes, which reads here what it wants. The Runtime itself only pushes.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { GIT_ID, NO_ID } from './objects.ts'
 
 /** `null` is the line without a word, which ends a part. `1` and `2`: the ones between two parts, and at the end of an answer. */
@@ -85,7 +86,7 @@ export function readPushed(body: Uint8Array, ref: string): Pushed | null {
     }
     ;({ lines } = readLines(Buffer.concat(report)))
   }
-  const words = said.join('').replace(/\u001b\[[0-9;]*m/g, '').split('\n').map((one) => one.trim()).filter((one) => one !== '').join(' ').slice(0, 1_000)
+  const words = startOf(said.join('').replace(/\u001b\[[0-9;]*m/g, '').split('\n').map((one) => one.trim()).filter((one) => one !== '').join(' '), 1_000)
   const texts = lines.map(textOf)
   const unpacked = texts.find((one) => one?.startsWith('unpack '))
   if (unpacked && unpacked !== 'unpack ok') return { kind: 'refused', why: [unpacked.slice('unpack '.length), words].filter(Boolean).join('. ') }

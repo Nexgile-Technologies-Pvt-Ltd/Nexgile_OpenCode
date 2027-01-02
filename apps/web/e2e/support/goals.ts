@@ -5,7 +5,7 @@
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import type { Browser, Page } from '@playwright/test'
-import type { Workspace } from '@nexgile/platform-client'
+import type { AiModelDetails, Workspace } from '@nexgile/platform-client'
 import { dayIn, mondayOf, type GoalFile, type GoalTry, type GoalValue } from '@nexgile/shared/threads/goals'
 import { autoModeVerdict, type FakeResponder } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { setFlag } from './admin.ts'
@@ -14,7 +14,7 @@ import { containerOf } from './killed-runner.ts'
 import { recordOrg } from './people.ts'
 import { platformClient } from './platform.ts'
 import { askedBy } from './scripted.ts'
-import { createAndOpen, deleteWorkspaces, shareModel } from './workspace.ts'
+import { createAndOpen, deleteWorkspaces, onlySharedModels, shareModels } from './workspace.ts'
 
 export const GOAL_FLAG = 'cloud.workstream_goal'
 /** The address of an app's own page in the workspace. */
@@ -35,10 +35,10 @@ export interface GoalWorkspace {
   github: ReturnType<typeof fakeGithubHelpers>['helpers']
 }
 
-/** Everything a file of tests needs, once for each worker. `files` stand in the repository before it is cloned; a list of them is one commit after the other, and null deletes a file. */
-export async function withGoalWorkspace(browser: Browser, web: string, worker: number, files: Record<string, string> | readonly Record<string, string | null>[], use: (workspace: GoalWorkspace) => Promise<void>, isOn = true, flag = GOAL_FLAG): Promise<void> {
+/** Everything a file of tests needs, once for each worker. `files` stand in the repository before it is cloned; a list of them is one commit after the other, and null deletes a file. `real`: a model that nobody scripts. */
+export async function withGoalWorkspace(browser: Browser, web: string, worker: number, files: Record<string, string> | readonly Record<string, string | null>[], use: (workspace: GoalWorkspace) => Promise<void>, isOn = true, flag = GOAL_FLAG, prices: AiModelDetails = {}, real?: { baseUrl: string; model: string }): Promise<void> {
   let respond: FakeResponder = () => undefined
-  const model = await startScriptedModel(body => (askedBy(body) === 'reviewer' ? { content: autoModeVerdict('allow') } : respond(body)), { reply: 'I looked at it.' })
+  const model = real ? { ...real, close: async () => {} } : await startScriptedModel(body => (askedBy(body) === 'reviewer' ? { content: autoModeVerdict('allow') } : respond(body)), { reply: 'I looked at it.' })
   const fake = fakeGithubHelpers()
   const context = await browser.newContext({ baseURL: web })
   const page = await context.newPage()
@@ -49,16 +49,20 @@ export async function withGoalWorkspace(browser: Browser, web: string, worker: n
   recordOrg(org)
   try {
     if (isOn) await setFlag(flag, '--enabled', 'true', '--allow-org', org.slug)
-    await shareModel(org, model)
+    // Off here too when every new part is on for everybody (NEXGILE_TEST_PARTS)
+    else await setFlag(flag, '--deny-org', org.slug)
+    await shareModels(org, model, { [model.model]: prices }, model.model)
     const installed = await fake.helpers.installApp(org, { repositories: ['hello-world'] })
     const repository = installed.repositories[0]!
     for (const commit of Array.isArray(files) ? files : [files]) await fake.helpers.pushCommit(repository.fullName, commit, 'Files for these tests')
     const { workspace, route } = await createAndOpen(page, org, { model }, { name: 'shop-demo', repositoryIds: [repository.id] })
+    // A connection of the workspace's own has no prices: the organisation's one takes its place
+    if (Object.keys(prices).length > 0) await onlySharedModels(page)
     await context.close()
     await use({ org, workspace, route, repository: repository.fullName, script: next => { respond = next }, github: fake.helpers })
   } finally {
     await context.close().catch(() => {})
-    await setFlag(flag, '--remove-allow-org', org.slug).catch(() => '')
+    await setFlag(flag, isOn ? '--remove-allow-org' : '--remove-deny-org', org.slug).catch(() => '')
     await deleteWorkspaces(org).catch(() => {})
     await deleteOrg(org).catch((error: unknown) => console.warn(`[goals] organisation ${org.slug} not deleted:`, error))
     await fake.dispose()

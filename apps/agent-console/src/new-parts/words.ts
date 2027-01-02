@@ -2,8 +2,9 @@
 import type { AreaPart, PartWords } from '@nexgile/agent-spec/parts'
 import type { Answer } from '../api/client.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
+import { inQuotes } from '../ui/in-quotes.ts'
 import { visible } from '../ui/outside.ts'
-import { shortDayIn } from '../ui/time.ts'
+import { nearDayIn } from '../ui/time.ts'
 import { partOf, titleOf, wordsIn } from './title.ts'
 
 export type PartNow = Answer<'new_parts.list'>['parts'][number]
@@ -13,9 +14,6 @@ export type PartChange = Answer<'new_parts.changes'>['changes'][number]
 export type Stop = Answer<'new_parts.stops'>['stops'][number]
 
 export const personOf = ({ t }: Pick<Texts, 't'>, by: PartChange['by']): string => (by.name === null ? t('shell.somebody') : visible(by.name))
-/** `“Chat” and “Channels”` */
-export const inQuotes = (texts: Texts, words: readonly string[], type: Intl.ListFormatType = 'conjunction'): string =>
-  new Intl.ListFormat(texts.language, { type }).format(words.map((word) => texts.t('runs.quoted', { text: word })))
 export const titlesOf = (texts: Texts, names: readonly string[]): string => inQuotes(texts, names.map((name) => titleOf(texts, name)))
 
 /**
@@ -58,9 +56,9 @@ export function needWords(texts: Texts, name: string, need: Need): string {
   return texts.t(key, { why: why ? wordsIn(texts, why) : '', roles: inQuotes(texts, need.roles.map(visible), 'disjunction') })
 }
 
-/** `Real account · 28 Dec` */
-export function triedShort({ t, language }: Texts, { with: how, on }: AreaPart['tried']): string {
-  return t(`newParts.tried.${how}` as TextKey, { day: shortDayIn(language, on) })
+/** `Real account · 28 Dec`, and a year later with its year. In a narrow place the day stays in one piece. */
+export function triedShort({ t, language }: Texts, { with: how, on }: AreaPart['tried'], today?: string): string {
+  return t(`newParts.tried.${how}` as TextKey, { day: nearDayIn(language, on, today).replaceAll(' ', '\u00A0') })
 }
 
 /** What the Runtime counts, as it names it. */

@@ -2,7 +2,7 @@
 import { INFORMATION_CLASSES } from '../../../classes/schemes.ts'
 import { example } from '../../../files/__tests__/helpers.ts'
 import { readPackage } from '../../../files/index.ts'
-import { PACKAGE_PARTS, readPart, StepSchema, type AgentPackage, type PackageJudge, type PackageTest, type PartName, type ProtectInTest, type Rule, type Step, type Workflow } from '../../../schema/index.ts'
+import { PACKAGE_PARTS, readPart, StepSchema, type AgentPackage, type Link, type MapThing, type MapWord, type PackageJudge, type PackageNumber, type PackageTest, type PartName, type ProtectInTest, type Rule, type Step, type Workflow } from '../../../schema/index.ts'
 import type { Version } from '../../index.ts'
 
 type Path = (string | number)[]
@@ -13,24 +13,29 @@ export interface OneChange {
 }
 
 export const versionOf = (model: Partial<AgentPackage>): Version => ({
-  model: { agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, numbers: {}, examples: {}, policies: {}, python: {}, javascript: {}, skills: {}, templates: {}, skillFiles: {}, tables: {}, documents: {}, facts: {}, tests: {}, judges: {}, personas: {}, wishes: {}, notes: {}, ...model },
+  model: { agents: {}, workflows: {}, objects: {}, links: {}, things: {}, words: {}, matches: {}, reads: {}, rules: {}, actions: {}, numbers: {}, examples: {}, policies: {}, python: {}, javascript: {}, skills: {}, templates: {}, skillFiles: {}, tables: {}, documents: {}, facts: {}, tests: {}, judges: {}, personas: {}, wishes: {}, notes: {}, ...model },
   files: new Map(),
   broken: new Set(),
 })
 /** The examples: a package as a person writes it, one with nearly every field, a team, an agent that people talk with, judges, a test that compares groups, people outside who answer, a step that reshapes data, steps with code, tables that agents may ask, one whose models have to be in a region, a system of the catalogue, an agent of another platform, systems that speak XML, and places that keep files. */
-export const models = ['v1/refund', 'v1/everything', 'v1/countries', 'v1/service-answers', 'v1/credit', 'v1/deliveries', 'v1/helpdesk', 'v1/judges', 'v1/judged-desk', 'v1/severe-desk', 'v1/bills', 'v1/lending', 'v1/talks', 'v1/incoming-letters', 'v1/parts-offer', 'v1/supplier-portal', 'v1/data-delivery', 'v1/small-repair', 'v1/many-repositories', 'v1/letters', 'v1/offer', 'v1/price-check', 'v1/orders', 'v1/bulk-order', 'v1/credit-check', 'v1/new-offer', 'v1/region', 'v1/sales', 'v1/knowledge', 'v1/servers', 'v1/tasks', 'v1/freight', 'v1/parcels', 'v1/contract-changes', 'v1/delays', 'v1/open-invoices'].map((name) => ({ name, model: readPackage(example(name)).package.model as AgentPackage }))
+export const models = ['v1/refund', 'v1/everything', 'v1/countries', 'v1/service-answers', 'v1/credit', 'v1/deliveries', 'v1/helpdesk', 'v1/judges', 'v1/judged-desk', 'v1/severe-desk', 'v1/bills', 'v1/lending', 'v1/talks', 'v1/incoming-letters', 'v1/parts-offer', 'v1/supplier-portal', 'v1/data-delivery', 'v1/small-repair', 'v1/many-repositories', 'v1/letters', 'v1/offer', 'v1/price-check', 'v1/orders', 'v1/bulk-order', 'v1/credit-check', 'v1/new-offer', 'v1/region', 'v1/sales', 'v1/knowledge', 'v1/servers', 'v1/tasks', 'v1/freight', 'v1/parcels', 'v1/contract-changes', 'v1/delays', 'v1/open-invoices', 'v1/one-customer'].map((name) => ({ name, model: readPackage(example(name)).package.model as AgentPackage }))
 /** A skill with every field that one can have. What else its package has, the others have too. */
 const { model: { skills, skillFiles } } = readPackage(example('v1/claims')).package
 models.push({ name: 'v1/claims', model: versionOf({ skills, skillFiles }).model as AgentPackage })
 // only its agent: what stands around it is in the others
 models.push({ name: 'v1/lamp-help', model: versionOf({ agents: readPackage(example('v1/lamp-help')).package.model.agents }).model as AgentPackage })
+models.push({ name: 'v1/client-by-name', model: versionOf({ matches: readPackage(example('v1/client-by-name')).package.model.matches }).model as AgentPackage })
 
 /** Other values that fit where the first one stands. */
 const LIKE: [RegExp, string[]][] = [
   [/^\d+[smhd]$/, ['7s', '49h']],
   // where only whole days fit
   [/^90d$/, ['9d']],
+  [/^\d+ days$/, ['12 months']],
   [/^\d+(\.\d+)?$/, ['0.02', '9000.00']],
+  // from where on a pair is sure, and which field says when a record was changed
+  [/^0\.[5-9]\d*$/, ['0.7', '0.97']],
+  [/^(changed|updated)_on$/, ['other_day']],
   [/^\d{4}-\d\d-\d\d$/, ['2026-02-03', '2031-02-03']],
   [/^\d{4}-\d\d-\d\dT/, ['2027-01-01T10:00:00Z']],
   [/^[A-Z]{3}$/, ['JPY']],
@@ -81,7 +86,7 @@ const MORE: Record<string, unknown[]> = {
   description: ['More words.'], when: ['true'], title: ['Another title'], limit: [{ at_once: 3, per_hour: 9 }, { max: 'none', reason: 'Because.' }, [{ count_of: 'actions', max: 3, per: 'day', for: 'agent' }, { count_of: 'actions', max: 9, per: 'month', for: 'area' }]],
   approval: [{ when: 'never', reason: 'Because.' }, { when: 'always', by: 'role:a', deadline: '1h', stand_in: 'role:b', people: 2, own: { reason: 'Few people.' }, together: { max_amount: { amount: '5.00', currency: 'EUR' }, reason: 'Many.' }, give_up: '9h' }],
   give_up: ['400h'], stand_in: ['role:b'], retry: [{ attempts: 2, wait: '1s' }], timeout: ['3m'], after: [[]], on_failure: ['continue', { steps: [{ id: 'new-end', title: 'New', kind: 'end', result: 'x' }], then: 'continue' }], otherwise: [{ steps: [] }],
-  nullable: [true], enum: [['a', 'b']], minLength: [2], maxLength: [9], minItems: [1], maxItems: [9], sent_as: ['number'], personal: [true], ignore_changes: [true], column: ['COL'], format: ['decimal', 'date'], database: ['postgres', 'oracle'], currency_field: ['currency'], currency: ['EUR'], minimum: ['1.00', 1], maximum: ['9.00', 9],
+  nullable: [true], enum: [['a', 'b']], minLength: [2], maxLength: [9], minItems: [1], maxItems: [9], sent_as: ['number'], personal: [true], ignore_changes: [true], column: ['COL'], written: ['yyyymmdd', 'yyyy-mm-dd'], format: ['decimal', 'date'], database: ['postgres', 'oracle'], currency_field: ['currency'], currency: ['EUR'], minimum: ['1.00', 1], maximum: ['9.00', 9],
   public: [{ tools: [], texts: { en: { name: 'Help', greeting: 'Hello.', data: 'We keep it.' } } }], hand_over: [{ workflow: 'x', contact: 'c', message: 'm' }], look: [{ color: '#000000' }, { sign: 'A' }], color: ['#ffffff'], privacy: ['https://shop.example/data'], questions: [['How are you?']], closed: ['Come back tomorrow.'], other_way: ['Write to us.'],
   by: ['role:z'], sheets: [['chart'], ['chart', 'page']], late: ['1h'], with: [{ id: 'x' }], depends_on: [['status']], note: ['A note.'], fits: ['first'], tokens: [5], max_tool_calls: [3], knows: [['object:x', 'rule:y']], skills: [['s']], proof: ['access_key'], open_to: [['role:employee']], case_key: ['${input.other}'], time_zone: ['UTC'], when_missed: ['never'], input: [{ id: 'x' }, { type: 'object', properties: { extra: { type: 'array', items: { type: 'string' } } } }],
   about: ['other_id'], keep: ['5d'], output: [{ refund: '${input.x}' }, { type: 'object', properties: { extra: { type: 'string' } } }, ['true']], person: ['row_rules', { column: 'OWNER' }], where: [[{ column: 'A', is: 'equals', value: 1 }]], order: [[{ column: 'A', direction: 'up' }]], behind: ['5m'], headers: [{ 'X-A': 'b' }], query: [{ a: 'b' }], body: [{ a: 1 }], is_error: ['true'], record: ['${input.id}'],
@@ -173,6 +178,7 @@ export function* everyChange(parts: readonly PartName[] = Object.keys(PACKAGE_PA
   }
 }
 
+const word = (language: string) => ({ id: 'w', title: 'W', description: 'It means this.', language }) as unknown as MapWord
 /** What the examples cannot become by one small change. */
 export function* largerChanges(): Generator<OneChange> {
   const whole = models[1]!.model
@@ -351,5 +357,33 @@ export function* largerChanges(): Generator<OneChange> {
   yield pair('blocks in place of a template', writes({ template: 'a.docx' }), writes({ blocks: [{ heading: 'One.' }], as: 'html', language: 'de' }))
   yield pair('a value in a shape in place of a template', writes({ template: 'a.docx' }), writes({ value: '${input.question}', shape: { type: 'object', properties: { a: { type: 'string' } } } }))
   yield pair('a list in place of a text', writes({ content: 'One.' }), writes({ rows: '${input.a}', columns: [{ field: 'a' }] }))
+  // the map over several sources
+  const thing = (one: object) => versionOf({ things: { t: { id: 't', title: 'T', in: { a: { object: 'o', key: 'k' }, b: { object: 'o', key: 'k' } }, ...one } as unknown as MapThing } })
+  const part = (one: object) => thing({ in: { a: { object: 'o', key: 'k', ...one } } })
+  yield pair('a thing of one source has a part that leads', part({}), thing({ leading: 'a' }))
+  yield pair('another part leads', thing({ leading: 'a' }), thing({ leading: 'b' }))
+  yield pair('another part counts for a field', thing({ leads: { name: 'a' } }), thing({ leads: { name: 'b' } }))
+  yield pair('a field of the thing is another one there', part({ fields: { name: 'a' } }), part({ fields: { name: 'b' } }))
+  yield pair('another sign stands between the fields of a key', part({ key: ['k', 'l'], join: '-' }), part({ key: ['k', 'l'], join: '/' }))
+  yield pair('a sign stands between the fields of a key', part({ key: ['k', 'l'] }), part({ key: ['k', 'l'], join: '-' }))
+  for (const [name, one, other] of [['after', '-', '/'], ['before', '-', '/'], ['only', 'digits', 'letters_and_digits']] as const) yield pair(`another way to read a key: ${name}`, part({ [name]: one }), part({ [name]: other }))
+  yield pair('a match finds the partners, and no rule', part({ zeros: 'none' }), part({ match: 'debtor-account' }))
+  yield pair('a rule finds the partners, and no match', part({ match: 'debtor-account' }), part({ zeros: 'none' }))
+  yield pair('another match finds the partners', part({ match: 'debtor-account' }), part({ match: 'another-one' }))
+  yield pair('a row with a new number belongs to that one', part({}), part({ moved_to: 'l' }))
+  yield pair('the new number stands in another field', part({ moved_to: 'l' }), part({ moved_to: 'm' }))
+  yield pair('of several rows the first one counts', part({}), part({ first_by: 'd' }))
+  yield pair('another day says which row is the first', part({ first_by: 'd' }), part({ first_by: 'e' }))
+  yield pair('fewer rows without a partner are said beside a number', part({}), part({ missing: { beside: 10 } }))
+  yield pair('a number shows with more rows that have no partner', part({ missing: { no_number: 30 } }), part({ missing: { no_number: 60 } }))
+  const link = (from: object, to: object) => versionOf({ links: { l: { id: 'l', title: 'L', from, to, many: 'from' } as unknown as Link } })
+  const [object, ofThing] = [{ object: 'o', fields: ['a'] }, { thing: 't' }]
+  yield pair('a link begins at a thing', link(object, object), link(ofThing, object))
+  yield pair('a link ends at a thing', link(object, object), link(object, ofThing))
+  yield pair('the key at the end of a link is read', link(ofThing, object), link(ofThing, { ...object, key_rule: { zeros: 'none' } }))
+  const figure = (one: object) => versionOf({ numbers: { n: { id: 'n', title: 'N', formula: 'sum(a)', ...one } as unknown as PackageNumber } })
+  yield pair('a number over a thing in place of an object', figure({ object: 'o' }), figure({ thing: 't' }))
+  yield pair('another day says which rate counts', figure({ thing: 't', rates: { object: 'r' } }), figure({ thing: 't', rates: { object: 'r', day: 'd' } }))
+  yield pair('a word of another language', versionOf({ words: { w: word('en') } }), versionOf({ words: { w: word('de') } }))
   yield pair('no policy', policy('p', 'permit (principal, action, resource);'), versionOf({}))
 }

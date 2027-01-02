@@ -6,6 +6,7 @@ import { useId } from 'react'
 import { type Answer, ApiError } from '../../api/client.ts'
 import type { TextKey } from '../../i18n/index.ts'
 import { LongText, OutsideBox } from '../../inbox/pages/Values.tsx'
+import { type AreaOfMe, maySee } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { Lost } from '../../state/lost.ts'
@@ -20,6 +21,8 @@ import { aboutText, fromProgram, kindText, whoseText } from '../words.ts'
 import { useAnsweredLines } from './answered-lines.ts'
 
 export type Proposal = Answer<'memory.proposals'>['proposals'][number]
+/** As whom somebody reads them: with the buttons, or without. */
+export const asOf = ({ roles }: AreaOfMe): ProposalListProps['as'] => (maySee({ needs: 'memory.answer_proposal' }, roles) ? 'answers' : 'reads')
 type Deed = { does: 'keep' } | { does: 'replace'; version: number } | { does: 'refuse' }
 
 export interface ProposalListProps {

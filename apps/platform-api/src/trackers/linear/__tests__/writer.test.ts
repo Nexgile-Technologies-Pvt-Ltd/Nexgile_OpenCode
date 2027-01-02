@@ -178,6 +178,11 @@ describe('the webhook of a team', () => {
     expect(await linearWebhooks.look(admin, id, hook.url)).toBe('gone')
     // one that is gone already is no mistake
     await linearWebhooks.remove(admin, id)
+    // one whose answer got lost is the one that is used
+    there.server.fail({ method: 'POST', path: '/graphql', sent: /webhookCreate/ }, { kind: 'cut', afterBytes: 0 })
+    const lost = await linearWebhooks.make(admin, { ...hook, project: shop })
+    expect(linear.webhooks.map((one) => one.id)).toEqual([lost])
+    await linearWebhooks.remove(admin, lost)
     for (const token of ['writes', 'reads']) await expect(linearWebhooks.make(there.session({ token }), { ...hook, project: shop })).rejects.toBeInstanceOf(NotAllowed)
     await expect(linearWebhooks.make(there.session({ clientId: linear.app.clientId, secret: linear.app.clientSecret }), { ...hook, project: shop })).rejects.toBeInstanceOf(NotAllowed)
     await expect(linearWebhooks.make(admin, { ...hook, project: crypto.randomUUID() })).rejects.toBeInstanceOf(TrackerError)

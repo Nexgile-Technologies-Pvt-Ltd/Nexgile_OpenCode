@@ -14,7 +14,8 @@
  * - **The access** is the account's own for `/mcp` (an hour at most, renewed while the person is signed in), in this
  *   process's memory. No program that the agent runs is given it.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { saveFileSync } from '@nexgile/shared/utils/files'
 import { dirname } from 'node:path'
 import { z } from 'zod'
 import { parseAnswer } from '@nexgile/platform-client/newer-answers'
@@ -106,7 +107,7 @@ export class DesktopCoworkSpecs implements CoworkSpecsHost {
     if (this.switches[workspaceId] === on) return
     const next = { ...this.switches, [workspaceId]: on }
     mkdirSync(dirname(this.deps.file), { recursive: true })
-    writeFileSync(this.deps.file, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 })
+    saveFileSync(this.deps.file, `${JSON.stringify(next, null, 2)}\n`, 0o600)
     this.switches = next
     this.tell()
   }

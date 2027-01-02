@@ -8,7 +8,7 @@ import { formatDate, formatDateTime, formatNumber } from '../../../format'
 import { SecondaryButton } from '../../../pages/page-parts'
 import { LoadingRows } from '../../../shell/LoadingState'
 import { Problem, SaidHere } from '../../changes/parts'
-import { useKeptAnswer, useRead } from '../../changes/use-read'
+import { useKeptAnswer, useReadBack } from '../../changes/use-read'
 import type { StudioClient } from '../../home-store'
 import { CARD, SECTION_TITLE, SUMMARY } from '../../layout'
 import { MARK } from './marks'
@@ -76,7 +76,7 @@ export interface AgentNotesProps {
 export function AgentNotes({ client, orgId, item, title, names, headingId, version = '', onChanged }: AgentNotesProps) {
   const { t } = useTranslation()
   const of = JSON.stringify(refOfItem(item))
-  const answer = useRead(useCallback((signal: AbortSignal) => {
+  const answer = useReadBack(useCallback((signal: AbortSignal) => {
     void version
     const ref = JSON.parse(of) as ReturnType<typeof refOfItem>
     return 'outsideId' in ref ? client.call('studio.registry.outsideNotes', { params: { orgId, outsideId: ref.outsideId } }, { signal }) : client.call('studio.registry.agentNotes', { params: { orgId, ...ref } }, { signal })
@@ -127,7 +127,7 @@ export function AgentNotes({ client, orgId, item, title, names, headingId, versi
               </tbody>
             </table>
           )}
-          <SaidHere>{isDone && <p className="text-label-sm" data-notes-done="">{t('studio.registry.note.doneHere')}</p>}</SaidHere>
+          <SaidHere isResult>{isDone && <p className="text-label-sm" data-notes-done="">{t('studio.registry.note.doneHere')}</p>}</SaidHere>
           <p className="text-label-sm text-secondary">{t('studio.registry.notes.belong')}</p>
           {value.history.length > 0 && <Past history={value.history} />}
         </>

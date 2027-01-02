@@ -14,7 +14,7 @@ import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/rea
 import { CheckCheck, CalendarRange } from 'lucide-react'
 import type { WorkItemGroupField, WorkItemListItem } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
-import { usePrinting } from '../../printing'
+import { useWhole } from '../../printing'
 import { BoardPointerSensor } from '../components/board-pointer'
 import type { RowAction } from '../components/ListRow'
 import { useListInPage } from '../components/long-list'
@@ -330,7 +330,7 @@ export function ListView(props: ListViewProps) {
   const wasLong = useRef(false)
   wasLong.current ||= lines.length > DRAWN_AT_ONCE
   const isLong = wasLong.current
-  const isPrinting = usePrinting()
+  const isWhole = useWhole()
   const page = useListInPage(list, isLong)
   const [width, setWidth] = useState<number | null>(null)
   useBeforePaint(() => {
@@ -378,7 +378,7 @@ export function ListView(props: ListViewProps) {
     initialRect: page.atFirst,
     // The line with the Tab stop, and the one where somebody writes, are drawn also when they are out of sight
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `inReach` is made of `isFull` and `lines`
-    rangeExtractor: useCallback((range: Range) => (isPrinting ? eachRow(lines.length) : withRow(withRow(inReach(range), at), newAt)), [isPrinting, isFull, lines, at, newAt]),
+    rangeExtractor: useCallback((range: Range) => (isWhole ? eachRow(lines.length) : withRow(withRow(inReach(range), at), newAt)), [isWhole, isFull, lines, at, newAt]),
   })
   page.window.current = window_
   useEffect(() => {

@@ -9,11 +9,13 @@
  */
 import type { Message, MessageAuthor, SourceSignInCard } from '@nexgile/core/types'
 import { generateMessageId, type SendMessageOptions } from '@nexgile/shared/protocol'
-import type { LoadedSource } from '@nexgile/shared/sources'
+import { getSourcesBySlugs, type LoadedSource } from '@nexgile/shared/sources'
 import { OwnSignInRefusal, ownSignInRuleOf, ownSignInsNote, ownSignInWords, type OwnSignIn, type OwnSignInAsk, type OwnSignInRule, type OwnSignInWait, type SourceFor, type SourceTurn } from '@nexgile/shared/sources/own-sign-ins'
 import type { SessionManager } from '../SessionManager'
+import { type Places, whenThereIsRoom } from './idle-agents'
 import type { ManagedSession } from './managed-session'
 import { headersForPlatform } from './outside-caller'
+import { isSourceOnForSession } from './project-tools'
 import { sessionLog } from './runtime'
 import { labelSystemNotice } from './turn-helpers'
 import { actsForOf, gitPersonOf, spendingOf, throughService, turnPersonOf } from './turn-persons'
@@ -27,6 +29,8 @@ export interface SignInNotice {
 }
 /** Takes up the work of a chat in place of the chat itself, as a project does for its threads. False: it is not one of theirs. */
 export type NoticeTaker = (workspaceId: string, sessionId: string, text: string, options: SignInNotice['options']) => boolean
+/** The places that the work of a chat shares with others; null: it is not one of theirs. */
+export type NoticePlaces = (workspaceId: string, sessionId: string) => Places | null
 
 /** For whom the session asks a source now. */
 export function sourcePersonOf(manager: Pick<SessionManager, 'sessions'>, managed: ManagedSession): SourceFor {
@@ -67,7 +71,8 @@ export async function askInSession(this: SessionManager, sessionId: string, rule
   if (signIn.state === 'signed_in') {
     // This turn began because of it, and would begin for ever
     if (managed.signInWentOn === rule.id) return `The person is signed in to ${rule.name}, and it still does not offer its tools: it may not answer now. Say so, and go on without it.`
-    // it is there since the turn began, or the agent did not see it: the next message has its tools
+    // it is there since the turn began, or the agent did not see it, or the chat was begun without the source: the next message has its tools
+    turnOn(this, managed, rule.slug)
     endWith(this, managed, { person: signIn.person, sourceId: rule.id, how: 'signed_in' }, ownSignInWords.there(rule.name), who.kind === 'work')
     return `The person is signed in to ${rule.name}. Its tools are there with your next turn, which begins by itself when you stop here.`
   }
@@ -174,8 +179,23 @@ export async function onSignedIn(this: SessionManager, wait: OwnSignInWait, how:
   await this.ensureMessagesLoaded(managed)
   if (isSame(managed.signInNotice, wait.person, wait.sourceId)) return
   const card = managed.messages.findLast(message => message.sourceSignIn?.status === 'waiting' && isOf(message, wait.sourceId, wait.person))?.sourceSignIn
-  if (card) endWith(this, managed, { ...wait, how }, how === 'over' ? ownSignInWords.over(card.source.name) : ownSignInWords.there(card.source.name), card.isUnattended === true)
-  else waitsNoMore(this, managed, wait)
+  if (!card) return waitsNoMore(this, managed, wait)
+  turnOn(this, managed, card.source.slug)
+  endWith(this, managed, { ...wait, how }, how === 'over' ? ownSignInWords.over(card.source.name) : ownSignInWords.there(card.source.name), card.isUnattended === true)
+}
+
+/**
+ * Its agent asked for the source, and is told that the next turn has its tools. A chat that was begun without the source, as a thread from a
+ * chat program is, has it from now on, as after the sign-in for everybody (`completeAuthRequest`).
+ */
+function turnOn(manager: SessionManager, managed: ManagedSession, slug: string): void {
+  const slugs = managed.enabledSourceSlugs ?? []
+  // one that is switched off for the chat's project stays off
+  if (slugs.includes(slug) || !isSourceOnForSession(managed, slug)) return
+  managed.enabledSourceSlugs = [...slugs, slug]
+  sessionLog.info(`Session ${managed.id}: the source ${slug} is on, since its person is signed in there`)
+  manager.persistSession(managed)
+  manager.sendEvent({ type: 'sources_changed', sessionId: managed.id, enabledSourceSlugs: managed.enabledSourceSlugs }, managed.workspace.id)
 }
 
 /** The card's buttons. Only the person whom it is for answers it. */
@@ -233,16 +253,27 @@ function putCardsLast(manager: SessionManager, managed: ManagedSession): void {
 /** The turn ended: what waited goes on, after the words of people that wait. */
 export function endTurnSignIns(this: SessionManager, managed: ManagedSession): void {
   putCardsLast(this, managed)
+  managed.signInFollows = undefined
   const notice = managed.signInNotice
   if (!notice || this.quitting) return
   // They stopped it, so nothing begins by itself
   if (managed.stopRequested) settleCards.call(this, managed, notice.wait)
-  else if (managed.messageQueue.length === 0) setTimeout(() => goOn(this, managed), 0)
+  else if (managed.messageQueue.length === 0) {
+    managed.signInFollows = !managed.isArchived
+    setTimeout(() => goOn(this, managed), 0)
+  }
 }
 
+/** All chats that waited for the same sign-in hear of it in one moment, so each begins when there is room for it. */
 function goOn(manager: SessionManager, managed: ManagedSession): void {
+  let places: Places | null = null
+  for (const placesOf of manager.noticePlaces) places ??= placesOf(managed.workspace.id, managed.id)
+  whenThereIsRoom.call(manager, managed, () => goOnNow(manager, managed), places ? { places } : {})
+}
+
+function goOnNow(manager: SessionManager, managed: ManagedSession): void {
   const notice = managed.signInNotice
-  if (!notice || notice.isSent || managed.isProcessing || manager.quitting) return
+  if (!notice || notice.isSent || managed.isProcessing || manager.quitting || manager.sessions.get(managed.id) !== managed) return
   const settle = () => settleCards.call(manager, managed, notice.wait)
   // Put away meanwhile: nobody waits for it any more
   if (managed.isArchived) return settle()
@@ -268,7 +299,24 @@ export function waitsForSignIn(managed: ManagedSession): string | undefined {
 /** Another choice for these sources: whoever has one of them in use is connected anew, also in the middle of a turn. */
 export async function ownSignInsChanged(this: SessionManager, slugs: ReadonlySet<string>): Promise<void> {
   for (const managed of [...this.sessions.values()]) {
-    if (!managed.agent || !managed.enabledSourceSlugs?.some(slug => slugs.has(slug))) continue
-    await this.reloadSessionSources(managed).catch((error: unknown) => sessionLog.warn(`Session ${managed.id}: its sources were not connected anew:`, error))
+    if (managed.agent && managed.enabledSourceSlugs?.some(slug => slugs.has(slug))) {
+      await this.reloadSessionSources(managed).catch((error: unknown) => sessionLog.warn(`Session ${managed.id}: its sources were not connected anew:`, error))
+    }
+    takeBackForAll(this, managed, slugs)
   }
+}
+
+/**
+ * The chat shows a card for the sign-in that everybody uses, and since now each person has their own: nobody can answer it any more. It is taken
+ * back, and the work goes on, for the person whom it was for, who gets the card for their own.
+ */
+function takeBackForAll(manager: SessionManager, managed: ManagedSession, slugs: ReadonlySet<string>): void {
+  const asked = managed.pendingAuthRequest
+  if (!asked || !slugs.has(asked.sourceSlug)) return
+  const [source] = getSourcesBySlugs(managed.workspace.rootPath, [asked.sourceSlug])
+  const rule = source && ownSignInRuleOf(source)
+  // with `both` the one for everybody is still good to read
+  if (rule?.mode !== 'own') return
+  manager.completeAuthRequest(managed.id, { requestId: asked.requestId, sourceSlug: asked.sourceSlug, success: false, cancelled: true, takenBack: ownSignInWords.takenBack(rule.name) })
+    .catch((error: unknown) => sessionLog.error(`Session ${managed.id}: could not go on after another choice for ${asked.sourceSlug}:`, error))
 }

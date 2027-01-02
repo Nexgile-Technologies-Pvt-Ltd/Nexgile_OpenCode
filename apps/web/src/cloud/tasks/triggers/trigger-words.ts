@@ -89,7 +89,7 @@ export function filterWords(trigger: TaskTrigger, about: Readonly<Record<string,
   if (isRepositoryTrigger(trigger)) return repositoryFilterWords(trigger, system, t)
   const said: string[] = []
   for (const [filter, value] of Object.entries(trigger)) {
-    if (value === undefined || value === false || filter === 'type' || filter === 'repositoryId' || filter === 'trackerId' || filter === 'projectId' || filter === 'roomId') continue
+    if (value === undefined || value === false || filter === 'type' || filter === 'repositoryId' || filter === 'trackerId' || filter === 'projectId' || filter === 'roomId' || filter === 'watchId') continue
     if (filter === 'programs') said.push(t('cloud.taskStarts.triggers.filter.programs'))
     else if (filter === 'replies') said.push(t('cloud.taskStarts.triggers.filter.replies'))
     else if (filter === 'onlyNew') said.push(t('cloud.taskStarts.triggers.filter.onlyNew'))
@@ -177,7 +177,13 @@ export const PROBLEMS: Readonly<Record<TaskTriggerProblem, string>> = {
 }
 /** Of a channel some have words of their own. */
 const CHAT_PROBLEMS: Readonly<Partial<Record<TaskTriggerProblem, string>>> = { paused: 'cloud.taskStarts.triggers.problem.chatPaused', rights: 'cloud.taskStarts.triggers.problem.chatRights' }
-export const problemKey = (type: string, problem: TaskTriggerProblem): string => (type.startsWith('chat_') ? CHAT_PROBLEMS[problem] : undefined) ?? PROBLEMS[problem]
+/** A watched number is somebody's own, and is paused by itself when its meaning changed. */
+const NUMBER_PROBLEMS: Readonly<Partial<Record<TaskTriggerProblem, string>>> = { paused: 'cloud.taskStarts.triggers.problem.watchPaused', rights: 'cloud.taskStarts.triggers.problem.watchRights' }
+export const problemKey = (type: string, problem: TaskTriggerProblem): string => {
+  // an alarm comes to an address of the Specs project, which it may never have had
+  if (type === 'alarm' && problem === 'not_connected') return 'cloud.taskStarts.triggers.problem.noAlarmAddress'
+  return (type.startsWith('chat_') ? CHAT_PROBLEMS[problem] : type === 'number_watched' ? NUMBER_PROBLEMS[problem] : undefined) ?? PROBLEMS[problem]
+}
 
 /** AUT-3: what a person has to know of the looks at a repository: why nobody can look now, and a time that no look covered. */
 export function lookWords(look: TaskTriggerLook | undefined, t: Translate): Array<{ kind: 'problem' | 'waits' | 'missed'; text: string }> {

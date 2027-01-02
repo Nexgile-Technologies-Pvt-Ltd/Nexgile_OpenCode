@@ -16,6 +16,12 @@ export interface CallbackPayload {
 export interface CallbackServer {
   promise: Promise<CallbackPayload>;
   url: string;
+  /**
+   * The sign-in whose answer this server waits for: say it before the browser opens. Every page in the person's browser
+   * and every program on the computer can open this address, so an answer without this state is none of ours: it gets a
+   * page that says so, and the wait goes on. Nothing is taken before a state is known.
+   */
+  expectState: (state: string) => void;
   /** Close the callback server. Call this on component unmount to clean up. */
   close: () => void | Promise<void>;
 }
@@ -47,6 +53,17 @@ export interface CreateCallbackServerOptions {
 }
 
 /**
+ * What ends the wait: the answer that carries the sign-in's own state, or a refusal without any state. Some providers leave
+ * the state out of a refusal; its own words could then be anybody's, so only the plain code of it is kept (RFC 6749, 4.1.2.1).
+ */
+export function answerOfSignIn(query: Record<string, string>, state: string | null): Record<string, string> | null {
+  if (state === null || state === '') return null;
+  if (query.state === state) return query;
+  if (query.state === undefined && query.code === undefined && /^[a-z_]{1,60}$/.test(query.error ?? '')) return { error: query.error!, state };
+  return null;
+}
+
+/**
  * Creates an OAuth callback server by binding directly to a port in the range
  * START_PORT .. START_PORT + MAX_PORT_ATTEMPTS - 1.
  *
@@ -63,6 +80,7 @@ export async function createCallbackServer(options?: CreateCallbackServerOptions
   let boundPort: number | null = null;
   let resolveCallback: ((payload: CallbackPayload) => void) | null = null;
   let rejectCallback: ((error: Error) => void) | null = null;
+  let awaitedState: string | null = null;
 
   const callbackPromise = new Promise<CallbackPayload>((resolve, reject) => {
     resolveCallback = resolve;
@@ -96,10 +114,21 @@ export async function createCallbackServer(options?: CreateCallbackServerOptions
         return;
       }
 
-      const query: Record<string, string> = {};
+      const given: Record<string, string> = {};
       url.searchParams.forEach((value, key) => {
-        query[key] = value;
+        given[key] = value;
       });
+      const query = answerOfSignIn(given, awaitedState);
+      if (!query) {
+        res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8', Connection: 'close' });
+        res.end(generateCallbackPage({
+          title: 'Authorization Failed',
+          isSuccess: false,
+          errorDetail: 'this page does not belong to the sign-in that is waiting.',
+          appType,
+        }));
+        return;
+      }
 
       const payload: CallbackPayload = {
         query,
@@ -188,6 +217,7 @@ export async function createCallbackServer(options?: CreateCallbackServerOptions
   return {
     promise: callbackPromise,
     url: callbackUrl,
+    expectState: (state) => { awaitedState = state; },
     close: shutDown,
   };
 }

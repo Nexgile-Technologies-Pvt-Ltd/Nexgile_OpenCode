@@ -78,6 +78,7 @@ export async function updateRuntimeConfig(this: PiAgent, update: BackendRuntimeU
 }
 
 export async function abort(this: PiAgent, reason?: string): Promise<void> {
+  this.stops++;
   this.cancelPendingCompactions();
   // Fire Stop hook event (fire-and-forget)
   this.emitAutomationEvent('Stop', { hook_event_name: 'Stop' });
@@ -98,6 +99,7 @@ export async function abort(this: PiAgent, reason?: string): Promise<void> {
 }
 
 export function forceAbort(this: PiAgent, reason: AbortReason): void {
+  this.stops++;
   this.cancelPendingCompactions();
   // Fire Stop hook event (fire-and-forget)
   this.emitAutomationEvent('Stop', { hook_event_name: 'Stop' });
@@ -279,7 +281,6 @@ export async function killSubprocessGracefully(this: PiAgent, timeoutMs = 2_000)
   this.subprocessReady = null;
   this.subprocessReadyResolve = null;
   this.subprocessReadyReject = null;
-  this.callbackPort = 0;
   this.preToolMetadataByCallId.clear();
   this.adapter.resetRecoveryState();
 
@@ -331,7 +332,6 @@ export function killSubprocess(this: PiAgent): void {
   this.subprocessReady = null;
   this.subprocessReadyResolve = null;
   this.subprocessReadyReject = null;
-  this.callbackPort = 0;
   this.preToolMetadataByCallId.clear();
 
   // Clear any in-flight overflow/auto-retry recovery state so a stale

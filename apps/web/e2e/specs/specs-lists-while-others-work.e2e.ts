@@ -1,13 +1,15 @@
 /**
  * A long list while the others go on working (#1865): one person has read far down, another one changes something.
  *
- * - The list keeps its length: who stands in the third page stays there, and reads the change in its place.
+ * - The list keeps its length: who stands in the third page stays there, and reads the change in its place, also after a reload.
  * - "Load more" that was pressed while the list is read again brings its page, whichever of the two answers first.
  * - A page that does not come is said, and the press can be repeated; the rows stay.
  * - The history beside a document never stays on "Loading…".
+ * - The next page that was asked for with the filter of before does not come into the list of the filter of now.
  */
 import { randomUUID } from 'node:crypto'
 import type { Page, Route } from '@playwright/test'
+import { steady } from '../support/waits.ts'
 import { editorSpec, seedDocument } from './support/spec-editor.ts'
 import { expectPanelOpen, openPanel } from './support/side-panel.ts'
 import { addProjectMember, clientOf, createProject, expect, guardOf, openShown, openSpec, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -51,7 +53,8 @@ test('a list of a project keeps its length and its place, and "Load more" is nev
   const more = kim.locator('[data-points-more]')
   const newest = (title: string) => rows.filter({ hasText: title })
   const points = /\/open-points\?/
-  await openShown(kim, team, `${specsPaths.project(team.orgSlug, project.key)}/open-points`, rows.first())
+  const address = `${specsPaths.project(team.orgSlug, project.key)}/open-points`
+  await openShown(kim, team, address, rows.first())
   await expect(rows).toHaveCount(PAGE)
 
   await test.step('a colleague adds a point: whoever stands in the third page stays there', async () => {
@@ -71,6 +74,10 @@ test('a list of a project keeps its length and its place, and "Load more" is nev
 
   await test.step('pressed while the list is read again: the page comes', async () => {
     await reloadShown(kim, team, rows.first())
+    await expect.poll(() => rows.count()).toBeGreaterThanOrEqual(3 * PAGE)
+    // whoever comes anew begins with the first page
+    await kim.goto('about:blank')
+    await openShown(kim, team, address, rows.first())
     await expect(rows).toHaveCount(PAGE)
     const again = await hold(kim, points, (url) => !url.searchParams.has('cursor'))
     await addPoint(team, project.id, 'Who tells the customer?')
@@ -165,4 +172,33 @@ test('the history beside a document goes on while a colleague saves versions', a
     await expect(rows).toHaveCount(count + 1)
     await expect(oldest).toBeInViewport()
   })
+})
+
+test('the history of a project: what comes late for the filter of before is not shown under the filter of now', async ({ browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [{ email: KIM, orgRole: 'editor' }])
+  const owner = team.owner.page
+  const target = await editorSpec(team, { [KIM]: 'editor' })
+  const documentId = target.documents.requirements!
+  await seedDocument(team, documentId, '# Coupons\n\nA customer pays with a coupon.\n')
+  for (let n = 1; n <= 56; n++) await clientOf(team).call('specs.versions.create', { params: { orgId: team.orgId, documentId }, body: { name: `Version ${n}` } })
+  await clientOf(team, team.people[KIM]!).call('specs.versions.create', { params: { orgId: team.orgId, documentId }, body: { name: 'Read by Kim' } })
+
+  const rows = owner.locator('[data-history-name]')
+  await openShown(owner, team, `${specsPaths.project(team.orgSlug, target.project.key)}/history?show=versions`, rows.first())
+  const shown = await rows.count()
+  const next = await hold(owner, /\/versions\?|\/timeline\?|\/history\?/, (url) => url.searchParams.has('cursor'))
+  await owner.locator('[data-history-more]').click()
+  await expect.poll(next.asked).toBe(1)
+  await owner.locator('[data-filters-open]').click()
+  await owner.locator('[data-history-filter="person"]').selectOption(team.people[KIM]!.userId)
+  await expect(rows).toHaveText(['Read by Kim'])
+  expect(shown).toBeGreaterThan(1)
+
+  const came = owner.waitForResponse((response) => response.url().includes('cursor='))
+  await next.release()
+  await came
+  await steady(() => rows.count(), 300)
+  await expect(rows).toHaveText(['Read by Kim'])
+  await expect(owner.locator('[data-history-more]')).toHaveCount(0)
 })

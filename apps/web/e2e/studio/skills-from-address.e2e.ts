@@ -19,7 +19,7 @@ import { budgetCounts, percentile } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
-import { expectFocusInSight, expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
+import { expectFocusInSight, expectNoSidewaysScroll, leaveStudio, openNotice, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
@@ -293,7 +293,7 @@ test('a link, three skills, a second person, and a newer version at the source t
     await expect(theirs.locator('[data-skill-said]')).toHaveText(words('studio.skills.decide.approved', { version: '2' }))
   })
 
-  for (const width of [1280, 390, 320]) {
+  for (const width of [1280, 1024, 700, 640, 390, 320]) {
     await page.setViewportSize({ width, height: 900 })
     await openAddress(page, org)
     await lookAt(page, address)
@@ -319,11 +319,14 @@ test('twenty skills of one repository: one press to take them in, and one approv
   await page.locator('[data-address-take="20"]').click()
   await expect(page.locator('[data-look-taken="20"]')).toBeVisible()
   await expect(page.locator('[data-library-count="20"]')).toBeVisible()
-  const [first] = await list(page.request, org)
   await as(browser, second, async (theirs) => {
     await theirs.goto(`/o/${org.slug}/studio`)
     await expect(theirs.locator('[data-skills-wait="20"]')).toBeVisible()
-    await openTogether(theirs, org, first!.id)
+    // one message for all twenty, which leads to the page with all of them
+    const told = await openNotice(theirs, org)
+    await expect(told).toContainText('put this skill and 19 more into the library')
+    await told.locator('[data-inbox-link]').click()
+    await expect(theirs).toHaveURL(/\/skills\/[0-9a-f-]{36}\/together$/)
     await expect(theirs.locator('[data-look-row]')).toHaveCount(20)
     await shot(theirs, 'twenty')
     await theirs.locator('[data-together-approve="20"]').dblclick()
@@ -338,6 +341,8 @@ test('twenty skills of one repository: one press to take them in, and one approv
   await expect(page.locator('[data-address-take="0"]')).toBeDisabled()
   await expect(page.locator('[data-look-all-there]')).toBeVisible()
   await expect(row(page, 'office-a').locator('[data-look-tick]')).not.toBeChecked()
+  // and whoever brought them in hears once that all of them are approved
+  await expect(await openNotice(page, org)).toContainText('approved this skill and 19 more of yours')
 })
 
 test('each kind of link leads to its place: repository, folder, branch, tag, commit and file, with spaces, slashes and capitals', async ({ page, org }) => {

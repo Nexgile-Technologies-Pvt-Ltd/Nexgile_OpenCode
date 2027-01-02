@@ -34,11 +34,11 @@ export interface BrowserDockTabs {
   expanded: boolean
   /** Sessions this panel moved to their own window with Open window (BRW-13), until Bring back. */
   windowed?: string[]
-  /** What the panel shows: the browser, the workspace's screen (MCH-7), or the databases that the chat asks (WIS-4). */
+  /** What the panel shows: the browser, the workspace's screen (MCH-7), its phones (MCH-8), or the databases that the chat asks (WIS-4). */
   view?: DockView
 }
 
-export type DockView = 'browser' | 'screen' | 'data'
+export type DockView = 'browser' | 'screen' | 'phone' | 'data'
 
 export const BROWSER_DOCK_TABS_KEY = 'nexgile-browser-dock-tabs'
 

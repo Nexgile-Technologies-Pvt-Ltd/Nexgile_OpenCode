@@ -6,13 +6,15 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { TriangleAlert, X } from 'lucide-react'
-import { createIdempotencyKey, FEEDBACK_LIMITS, type FeedbackStatus, type FeedbackSummary, type Theme, type ThemeReport, type UpdateFeedbackBody } from '@nexgile/platform-client'
+import { FEEDBACK_LIMITS, type FeedbackStatus, type FeedbackSummary, type Theme, type ThemeReport, type UpdateFeedbackBody } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { serverNow } from '../../../server-clock'
 import { SettingsDialog } from '../../../settings/components/SettingsDialog'
 import { SPECS_FIELD, SPECS_LINK_ACTION } from '../../components/specs-styles'
+import { useRequestKey } from '../../hooks/useRequestKey'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
+import { changeItem } from '../lookups'
 import { feedbackProblem, type FeedbackProblem } from '../model'
 import { FeedbackProblemNotice } from '../parts'
 import { ThemeOptions } from '../ThemeOptions'
@@ -73,7 +75,7 @@ export async function changeEach(client: SpecsClient, orgId: string, items: read
   const outcome = { moved: 0, conflicts: 0, failed: 0, problem: null as FeedbackProblem | null, undo: [] as Movable[] }
   for (const item of items) {
     try {
-      const { item: stored } = await client.call('specs.feedback.update', { params: { orgId, itemId: item.id }, body: { ...change(item), updatedAt: item.updatedAt } })
+      const { item: stored } = await changeItem(client, orgId, item, change(item))
       outcome.moved++
       outcome.undo.push({ ...item, updatedAt: stored.updatedAt })
     } catch (error) {
@@ -179,7 +181,7 @@ export function MoveDialog({ items, themes, client, orgId, projectId, onMove, on
   const [title, setTitle] = useState(items.length === 1 ? items[0]!.title.slice(0, FEEDBACK_LIMITS.titleChars) : '')
   const [isBusy, setIsBusy] = useState(false)
   const [problem, setProblem] = useState<FeedbackProblem | null>(null)
-  const key = useRef(createIdempotencyKey())
+  const keyFor = useRequestKey()
   const isReady = to === 'new' ? title.trim() !== '' : to !== ''
   return (
     <SettingsDialog
@@ -195,7 +197,7 @@ export function MoveDialog({ items, themes, client, orgId, projectId, onMove, on
         if (theme) return onMove(theme)
         setIsBusy(true)
         setProblem(null)
-        client.call('specs.themes.create', { params: { orgId, projectId }, body: { title: title.trim() } }, { idempotencyKey: key.current }).then(
+        client.call('specs.themes.create', { params: { orgId, projectId }, body: { title: title.trim() } }, { idempotencyKey: keyFor(title.trim()) }).then(
           (answer) => onMove(answer.theme),
           (error: unknown) => {
             setIsBusy(false)

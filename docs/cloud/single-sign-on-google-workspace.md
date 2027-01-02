@@ -49,8 +49,10 @@ provider is added. So keep the Google app's tab open while you add the provider 
    - **Start URL**: leave it empty.
    - **Signed response**: either way. Google signs the assertion in any case, which is what Nexgile requires; with
      **Signed response** on, Nexgile checks the response's signature too.
-   - **Name ID**: can stay as it is (the primary email). With the `PERSISTENT` format the Name ID links the person to
-     their Nexgile account; with any other format their email address does.
+   - **Name ID**: choose the format `PERSISTENT` and, as its value, an attribute that stays with the person, such as the
+     employee ID, when every person has one. Then it links them to their Nexgile account. It is the primary email otherwise, in every format, and a new
+     colleague with the address of somebody who has left would get that person's account
+     ([why](single-sign-on.md#when-an-address-goes-to-somebody-else)).
 
    Select **Continue**.
 3. On **Attribute mapping**, select **Add mapping**, choose **Primary email** under the Google Directory attributes

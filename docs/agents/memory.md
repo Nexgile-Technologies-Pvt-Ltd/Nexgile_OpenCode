@@ -110,7 +110,7 @@ With 40 questions in German and English, none of which has a word of the entry, 
 | --- | --- |
 | The text holds what the area [hides](content-checks.md), such as the number of a card, or a sign that stands for it | To write it without the value |
 | Something in the case looks like a hidden order, or the text itself does | That nothing of this case is remembered |
-| The case has read something with the [own access of a person](person-access.md) | That it is not remembered for others |
+| The case has read something with the [own access of a person](person-access.md), or a system has told the agent why it refuses such a read | That it is not remembered for others |
 | There are 200 entries about this subject | To replace one |
 | The entry that it wants to replace is another version by now | How it reads now |
 
@@ -175,7 +175,7 @@ An entry that was written before the area had the part `memory`, or before a kin
 
 **What it costs stands there before it begins**: the most that all of these calls can cost with the prices in the settings. The person writes how much it may cost, and it never costs more. With 0 only the words say it. In an area without a model, or with one of which nobody knows the price, the page says so, and there too only the words say it.
 
-While it is under way the page shows how many are looked at, how many a word and how many the model has said, and what it has cost. When the model does not answer, it says when the Runtime asks again, and in an area that somebody has stopped it says that it waits for that. **End it** ends it, and what was said stays. It waits for a person, who presses **Go on**, when the money is used up, when the model has not answered four times in a row (the Runtime asks again after 1, 4 and 16 minutes), or when the settings name no model or no price any more.
+While it is under way the page shows how many are looked at, how many a word and how many the model has said, and what it has cost. When the model does not answer, it says when the Runtime asks again, and in an area that somebody has stopped it says that it waits for that. **End it** ends it, and what was said stays. It waits for a person, who presses **Go on**, when the money is used up, when the model has not answered four times in a row, or nothing of its answers can be read (the Runtime asks again after 1, 4 and 16 minutes), or when the settings name no model or no price any more.
 
 - **What a person or a writer has said stays.** Only entries of which nobody has said anything get a kind.
 - **Each entry is looked at once.** When no kind fits, it stays without one and is not asked about again, until somebody writes another text there. New entries of this sort can be there at any time, for example when an agent names no kind. The page then shows the number again.
@@ -567,7 +567,7 @@ A [try](try-a-draft.md) has a memory of its own too. It is empty at the start an
 
 Each look and each entry is the event `memory.used` of the [record](record.md): which memory, which entries, and why something was not kept. Who may not see personal data sees that it happened, without the texts. The page of a run says the same in a sentence.
 
-When an agent has asked with words in an area that finds entries by their meaning, the event also has `found`: how many of the entries were found by `words`, by `meaning` or by `both`. `only_words` says why the meaning was not compared: `no_model`, `not_ready` (nobody has read the entries yet), `away`, `late`, `kept` (the rules of the area kept the question from the model), `no_vector`, `only_codes` (the question has only numbers) or `service_away` (the [memory service](#a-memory-service-of-another-company) did not answer in time). `model` names the model.
+When an agent has asked with words in an area that finds entries by their meaning, the event also has `found`: how many of the entries were found by `words`, by `meaning` or by `both`. `only_words` says why the meaning was not compared: `no_model`, `not_ready` (nobody has read the entries yet), `away`, `late`, `stopped` (a person holds the model back), `kept` (the rules of the area kept the question from the model), `no_vector`, `only_codes` (the question has only numbers) or `service_away` (the [memory service](#a-memory-service-of-another-company) did not answer in time). `model` names the model.
 
 What was [found after the answer](#what-is-worth-keeping-proposed-after-a-case) is the event `memory.proposed`: for each fact whether it `waits`, was `kept`, is `known`, has `waited` already, or was `left_out` and `why`, such as `no_sentence`, `other_number` or `said_no`. `without` says why nothing was looked for or found at all, such as `limit` or `away`. The facts and their sentences are personal data in it.
 

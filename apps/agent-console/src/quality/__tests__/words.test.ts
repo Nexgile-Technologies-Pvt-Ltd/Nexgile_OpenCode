@@ -2,7 +2,8 @@ import { describe, expect, test } from 'bun:test'
 import { PROPOSAL_REASONS } from '@nexgile/agent-spec/judges'
 import { textsOf } from '../../i18n/all.ts'
 import { shareOfDay } from '../pages/ScoreChart.tsx'
-import { type AgentScore, agentName, badgesOf, byNeed, gapsOf, hiddenAbove, hiddenText, howBad, isLowResult, namesOf, newlyCritical, placeOfLimit, problemText, resultText, type ScoreDay, type ScoreDays, scoreIn, severityWords, spanIn, type Warning, warningText, whyText, worstFirst } from '../words.ts'
+import { isLowResult, problemText, resultText, scoreIn, worstFirst } from '../results.ts'
+import { type AgentScore, agentName, badgesOf, byNeed, gapsOf, hiddenAbove, hiddenText, howBad, namesOf, newlyCritical, placeOfLimit, type ScoreDay, type ScoreDays, severityWords, spanIn, type Warning, warningText, whyText } from '../words.ts'
 
 const en = textsOf('en')
 const de = textsOf('de')
@@ -64,13 +65,17 @@ describe('beside the name of an agent', () => {
 
 test('a warning says why, and the morning on which somebody was told', () => {
   const days = [day('2026-12-20', { warned: 'under' }), day('2026-12-23', { warned: 'fell' }), day('2026-12-25', { warned: 'under' }), day('2026-12-27')]
-  expect(warningText(en, under, days)).toBe('Warning sent on 26 Dec: 3.6 in the last 2 days, under 4.0')
-  expect(warningText(en, fell, days)).toBe('Warning sent on 24 Dec: −0.5 since release 1.8.0')
-  expect(warningText(de, { ...under, days: 5 } as Warning, days)).toBe('Warnung am 26. Dez. gesendet: 3,6 in den letzten 5 Tagen, unter 4,0')
+  const at = '2026-12-28'
+  expect(warningText(en, under, days, at)).toBe('Warning sent on 26 Dec: 3.6 in the last 2 days, under 4.0')
+  expect(warningText(en, fell, days, at)).toBe('Warning sent on 24 Dec: −0.5 since release 1.8.0')
+  expect(warningText(de, { ...under, days: 5 } as Warning, days, at)).toBe('Warnung am 26. Dez. gesendet: 3,6 in den letzten 5 Tagen, unter 4,0')
   // longer ago than the days that are shown
   expect(warningText(en, fell, [day('2026-12-27')])).toBe('Warning: −0.5 since release 1.8.0')
   // what a package calls its release does not turn the line around
   expect(warningText(en, { ...fell, version: '1\u202E.8' } as Warning, [])).not.toContain('\u202E')
+  // in the new year, a morning of the last one has its year, and the first of January has none
+  expect(warningText(en, under, days, '2027-01-02')).toStartWith('Warning sent on 26 Dec 2026: ')
+  expect(warningText(en, under, [day('2026-12-31', { warned: 'under' })], '2027-01-02')).toStartWith('Warning sent on 1 Jan: ')
 })
 
 test('a judgement is said as its judge says it', () => {

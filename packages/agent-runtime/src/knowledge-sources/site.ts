@@ -6,11 +6,13 @@
  * - Before each call it looks at where the name of the host leads (`wayTo`): into the own network only where the settings allow it.
  * - What signs in goes only to the addresses below the one of its connection.
  */
+import { startOf as textStart } from '@nexgile/agent-spec/cut'
 import { pause } from '../clock/index.ts'
 import type { Clock, PartGiven, PartWanted } from '../contracts/index.ts'
 import { byWay, type Fetch, type InsideRules, wayTo } from '../http/index.ts'
 import { codeOf } from '../telemetry/post.ts'
 import { pageAddress } from './addresses.ts'
+import { Taken } from './ending.ts'
 import type { Gates } from './gates.ts'
 import { EVERYTHING, MOST_OF_ROBOTS, PRODUCT, type Robots, robotsOf } from './robots.ts'
 
@@ -37,6 +39,8 @@ export interface SiteRules {
   signIn: SiteSignIn | null
   /** Further hosts from which a page may take its scripts and its data when a browser opens it. No page is read there. */
   places?: ReadonlySet<string>
+  /** Somebody has stopped the area. It is asked when a page has its turn, because a site can want minutes between two of them. */
+  isStopped?(): Promise<boolean>
 }
 
 export interface SiteSignIn {
@@ -52,7 +56,7 @@ export interface Before {
 }
 
 export type SiteWhy =
-  | 'robots' | 'ai_input' | 'robots_away' | 'noindex' | 'sign_in' | 'forbidden' | 'not_found' | 'status' | 'other_site' | 'loop' | 'timeout' | 'no_host' | 'host_inside' | 'host_never' | 'certificate' | 'connection' | 'too_large' | 'type' | 'busy'
+  | 'robots' | 'ai_input' | 'robots_away' | 'noindex' | 'sign_in' | 'forbidden' | 'not_found' | 'status' | 'other_site' | 'loop' | 'timeout' | 'no_host' | 'host_inside' | 'host_never' | 'certificate' | 'proxy' | 'host_refused' | 'connection' | 'too_large' | 'type' | 'busy'
 
 export type Got =
   | { kind: 'page' | 'file'; bytes: Uint8Array; type: string; charset: string | null; name: string | null; etag: string | null; modified: string | null; /** What a browser has to know of a page. */ headers: Record<string, string> }
@@ -126,7 +130,7 @@ export class Site {
 
   constructor(private readonly parts: SiteParts, private readonly rules: SiteRules) {}
 
-  /** `address` in the way in which `pageAddress` writes it. Rejects only when the signal ends it. */
+  /** `address` in the way in which `pageAddress` writes it. Rejects only when the signal ends it, and with `Taken` when somebody has stopped the area. */
   async get(address: string, before: Before | null, signal: AbortSignal): Promise<Got> {
     const url = new URL(address)
     if (!this.rules.hosts.has(url.host)) return no('closed', 'other_site', null, { leadsTo: address })
@@ -192,7 +196,10 @@ export class Site {
   private async asked(url: URL, headers: Record<string, string>, signal: AbortSignal, take: (answer: Answer) => Promise<Got>, init: Asked = {}): Promise<Got> {
     const { gates, clock, onceMoreAfterMs = ONCE_MORE_AFTER_MS } = this.parts
     for (let tries = 1; ; tries++) {
-      const got = await gates.through(url.host, signal, () => this.call(url, headers, signal, take, init))
+      const got = await gates.through(url.host, signal, async () => {
+        if (await this.rules.isStopped?.()) throw new Taken()
+        return this.call(url, headers, signal, take, init)
+      })
       const isLost = got.kind === 'no' && got.how === 'broken' && got.status === null && (got.why === 'connection' || got.why === 'no_host')
       if (!isLost || tries === 2) return got
       await pause(clock, onceMoreAfterMs, signal)
@@ -223,7 +230,7 @@ export class Site {
     } catch (err) {
       signal.throwIfAborted()
       const code = codeOf(err)
-      return no('broken', time.aborted ? 'timeout' : code === 'certificate' ? 'certificate' : 'connection', response?.status ?? null)
+      return no('broken', time.aborted ? 'timeout' : code === 'certificate' || code === 'proxy' || code === 'host_refused' ? code : 'connection', response?.status ?? null)
     } finally {
       clearTimeout(timer)
       // what nobody has read to its end holds the line
@@ -350,7 +357,7 @@ function nameOf({ pathname }: URL, type: string): string {
   } catch {
     // as it is written, then
   }
-  name = name.replace(/[\p{Cc}/\\]+/gu, ' ').trim().slice(0, 150) || 'page'
+  name = textStart(name.replace(/[\p{Cc}/\\]+/gu, ' ').trim(), 150) || 'page'
   return name.toLowerCase().endsWith(FILES[type]!) ? name : name + FILES[type]!
 }
 

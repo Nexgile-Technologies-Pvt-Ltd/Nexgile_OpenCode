@@ -4,6 +4,7 @@
  * Jira makes those that are right and says of the others what is wrong. Each one carries the mark of the attempt with its place in the list. When no answer
  * came, those that are there are found by it, and only the others go out again. The same issue that the same run has made before is given back.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput, NotAllowed, NotReady, NotYet } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
 import { fieldNameOf } from '../../names.ts'
@@ -91,7 +92,7 @@ const makeIssues = (way: Way): AppFunction => async (parts) => {
   }
   if (keys.size === 0) {
     const why = wanted.every(({ isRight }) => isRight === false) ? NotAllowed : BadInput
-    throw new why(`None of them can be made. ${wanted.map(({ title, reason }, place) => `${place + 1}. "${title.slice(0, 80)}": ${reason}`).slice(0, 5).join(' ')}${wanted.length > 5 ? ` And ${wanted.length - 5} more.` : ''}`)
+    throw new why(`None of them can be made. ${wanted.map(({ title, reason }, place) => `${place + 1}. "${startOf(title, 80)}": ${reason}`).slice(0, 5).join(' ')}${wanted.length > 5 ? ` And ${wanted.length - 5} more.` : ''}`)
   }
   const all = wanted.map(({ title, reason }, place) => {
     const one = keys.get(place)

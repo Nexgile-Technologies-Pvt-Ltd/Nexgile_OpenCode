@@ -3,7 +3,7 @@
  * machine that plans the questions alone: https://docs.aws.amazon.com/redshift/latest/dg/c_SQL_functions_leader_node_only.html (read on
  * 28 December 2026). A question of the catalogue can name no table of a company and no view that begins with `svv_`, so there are several.
  */
-import { asNumber, asText, type SqlConnection, type SqlFailed, type WhyOf } from './connection.ts'
+import { asNumber, asText, orNothing, type SqlConnection, type SqlFailed, type WhyOf } from './connection.ts'
 import { digitsOf, placeOf, tableKey, type AccountReport, type ColumnDescription, type ColumnKind, type DatabaseReader, type ForeignKey, type Found, type RowCount, type TableDescription, type TableListing, type TableName } from './describe.ts'
 import { countsOf, plainReader, tableIn, type Catalogue, type PlainSql } from './plain.ts'
 
@@ -185,7 +185,7 @@ export async function columnsInRedshift(query: Query, tables: readonly TableName
 const LATE = 'from pg_get_late_binding_view_cols() cols(view_schema name, view_name name, col_name name, col_type varchar, col_num int)'
 
 /** `FOREIGN KEY (a, "B c") REFERENCES shop.orders(id)`: the names in each pair of brackets. */
-function listsIn(written: string): string[][] {
+export function columnListsIn(written: string): string[][] {
   return [...written.matchAll(/\(((?:"(?:[^"]|"")*"|[^()"])*)\)/g)].map(([, list]) => [...list!.matchAll(/"((?:[^"]|"")*)"|([^",\s]+)/g)].map(([, inQuotes, bare]) => inQuotes?.replaceAll('""', '"') ?? bare!))
 }
 
@@ -254,22 +254,30 @@ export function redshiftReader(connection: SqlConnection, name: string): Databas
       const readable = new Map<string, boolean>()
       for (const one of there) readable.set(tableKey(one), await mayRead(about.get(tableKey(one))!))
       const counted = await countsOf(connection, redshiftSql, there.filter((one) => { const head = about.get(tableKey(one))!; return !isView(head) && believed(head) === unknown && readable.get(tableKey(one)) }))
+      // The plan of a question says that something is added to it, and not what (https://docs.aws.amazon.com/redshift/latest/dg/r_EXPLAIN.html). Of masks it says nothing to an ordinary account
+      const ruled = new Set<string>()
+      for (const one of there) {
+        if (!readable.get(tableKey(one))) continue
+        const plan = await orNothing(() => query(`explain select 1 from ${tableIn({ quoted }, one)}`, []))
+        if (plan.some((row) => /\b(?:RLS|LF) SecureScan\b/.test(Object.values(row).join(' ')))) ruled.add(tableKey(one))
+      }
       const described = there.map((one): TableDescription => {
         const head = about.get(tableKey(one))!
         const comment = asText(head.comment)
         const own = keys.filter((row) => row.schema === one.schema && row.table === one.name)
-        const listOf = (kind: string) => own.filter((row) => row.kind === kind).map((row) => listsIn(String(row.written))[0] ?? [])
+        const listOf = (kind: string) => own.filter((row) => row.kind === kind).map((row) => columnListsIn(String(row.written))[0] ?? [])
         return {
           ...one,
           kind: isView(head) ? 'view' : 'table',
           ...(comment ? { comment } : {}),
           rows: counted.get(tableKey(one)) ?? believed(head),
           readable: readable.get(tableKey(one))!,
+          ...(ruled.has(tableKey(one)) ? { someRowsOnly: true as const } : {}),
           columns: (columns.get(tableKey(one)) ?? []).map(columnFrom),
           primaryKey: listOf('p')[0] ?? null,
           uniqueKeys: listOf('u'),
           foreignKeys: own.filter((row) => row.kind === 'f' && row.to_table !== null).map((row): ForeignKey => {
-            const [from = [], to = []] = listsIn(String(row.written))
+            const [from = [], to = []] = columnListsIn(String(row.written))
             return { name: String(row.own), columns: from, to: { schema: String(row.to_schema), name: String(row.to_table) }, toColumns: to }
           }),
         }

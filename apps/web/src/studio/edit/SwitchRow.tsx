@@ -35,9 +35,9 @@ export function SwitchRow({ name, about, isOn, disabled, problem, hint = null, m
         {/* The second click of a double click would take it back */}
         <button
           type="button" role="switch" aria-checked={isOn} aria-labelledby={`${id}-name`} aria-describedby={`${id}-about`} disabled={disabled} onClick={({ detail }) => { if (detail < 2) onTurn() }}
-          className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors disabled:opacity-50 ${FOCUS} ${isOn ? 'border-accent-solid bg-accent-solid' : 'border-[color:var(--border-control)] bg-foreground/10'}`}
+          className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors disabled:opacity-50 ${FOCUS} ${isOn ? 'border-accent-solid bg-accent-solid' : 'border-[color:var(--border-control)]'}`}
         >
-          <span aria-hidden="true" className={`inline-block size-3.5 rounded-full bg-background shadow transition-transform ${isOn ? 'translate-x-4 rtl:-translate-x-4' : 'translate-x-0.5 rtl:-translate-x-0.5'}`} />
+          <span aria-hidden="true" className={`inline-block size-3.5 rounded-full shadow transition-transform ${isOn ? 'translate-x-4 rtl:-translate-x-4 bg-background' : 'translate-x-0.5 rtl:-translate-x-0.5 bg-[color:var(--border-control)]'}`} />
         </button>
         <div className="min-w-0 flex-1">
           <p id={`${id}-name`} className="wrap-anywhere">{name}</p>

@@ -6,6 +6,7 @@ import { Refused } from '../../settings/pages/Refused.tsx'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
+import { useSaw } from '../../ui/use-saw.ts'
 
 interface TakeOverProps {
   area: AreaOfMe
@@ -19,6 +20,7 @@ interface TakeOverProps {
 export function TakeOver({ area, name, held: { takeOver, change, from }, at, refresh }: TakeOverProps) {
   const { t } = useTexts()
   const { client } = useConsole()
+  const { open, send } = useSaw(change)
   if (takeOver === null || !mayConnect(area)) return null
   if (takeOver.problem !== null) {
     return (
@@ -34,7 +36,8 @@ export function TakeOver({ area, name, held: { takeOver, change, from }, at, ref
       title={t('connect.takeOver.title', { name: visible(name) })}
       confirm={t('connect.takeOver.now')}
       reasonLabel={t('changes.reason')}
-      send={(reason) => client('connections.take_over', { params: { area: area.id, connection: name }, body: { replaces: change, reason } })}
+      onOpen={open}
+      send={(reason) => send((replaces) => client('connections.take_over', { params: { area: area.id, connection: name }, body: { replaces, reason } }))}
       failed={(failure) => <Refused failure={failure} />}
       refresh={refresh}
       at={at}

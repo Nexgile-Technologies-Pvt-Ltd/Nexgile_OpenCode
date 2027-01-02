@@ -223,7 +223,7 @@ describe('a change', () => {
     const patch = async (place: object) => x.api.call(x.P.admin, 'PATCH', x.at(made.id), { expectedVersion: (await x.get(made.id)).version, place: { way: 'password', relaySystemId: null, ...place } })
     for (const other of [{ ...settings, host: 'localhost' }, { ...settings, port: 5999 }, { host: settings.host, port: settings.port, database: settings.database, user: settings.user }]) {
       const res = await patch({ settings: other })
-      expect([res.status, detailsOf(res)], res.text).toEqual([400, [{ path: 'body.place.secret', message: 'is needed again, because it goes to another address now' }]])
+      expect([res.status, detailsOf(res)], res.text).toEqual([400, [{ path: 'body.place.secret', message: 'is needed again, because the address, the certificate or the way to sign in is not the same as before' }]])
     }
     expect((await x.get(made.id)).state).toBe('ready')
     // the same machine: the secret stays, and what was known of the other database does not

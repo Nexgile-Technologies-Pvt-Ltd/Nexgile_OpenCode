@@ -5,8 +5,8 @@
  * series of clicks never trips over git's index lock.
  */
 
-import { readFile, stat } from 'node:fs/promises'
-import { isAbsolute, join, posix } from 'node:path'
+import { lstat, readlink, realpath, stat } from 'node:fs/promises'
+import { isAbsolute, join, posix, relative, sep } from 'node:path'
 import type {
   SourceControlBranch,
   SourceControlCommitResult,
@@ -15,6 +15,8 @@ import type {
   SourceControlStatusResult,
   SourceControlSyncResult,
 } from '@nexgile/shared/protocol'
+import { gitProgramOf, gitRestsText } from '@nexgile/shared/git/own-programs'
+import { openReal } from '@nexgile/shared/utils/open-real'
 import { readTextBytes } from '@nexgile/shared/utils/text-file'
 import { workTreesBelow } from '../coding-repos/discover'
 import { git, gitError, gitOrThrow, NETWORK_TIMEOUT_MS } from './git-exec'
@@ -154,6 +156,8 @@ export async function getStatus(dir: string): Promise<SourceControlStatusResult>
     const repositories = await repositoriesInside(dir)
     return { kind: 'not-a-repo', ...(repositories.length > 0 ? { repositories } : {}) }
   }
+  const program = gitProgramOf(root)
+  if (program) return { kind: 'unavailable', reason: gitRestsText(program), toTrust: { folder: root, program } }
   return { kind: 'repo', status: await readStatus(root) }
 }
 
@@ -255,12 +259,25 @@ async function blob(root: string, spec: string): Promise<Side> {
   return side(run.bytes)
 }
 
+/**
+ * A file of the working tree as Git sees it. Of a link Git keeps where it leads, and nothing that lies behind one is a file of this repository: a link that
+ * somebody committed shows nobody a file of the computer.
+ */
 async function workingFile(root: string, path: string): Promise<Side> {
   try {
-    const info = await stat(join(root, path))
-    if (!info.isFile()) return { text: '' }
-    if (info.size > MAX_DIFF_FILE_BYTES) return { text: '', tooLarge: true }
-    return side(await readFile(join(root, path)))
+    const at = join(root, path)
+    if ((await lstat(at)).isSymbolicLink()) return side(Buffer.from((await readlink(at)).split(sep).join('/')))
+    const [real, top] = await Promise.all([realpath(at), realpath(root)])
+    const inside = relative(top, real)
+    if (inside === '' || inside === '..' || inside.startsWith(`..${sep}`) || isAbsolute(inside)) return { text: '' }
+    const file = await openReal(real)
+    if (!file) return { text: '' }
+    try {
+      if ((await file.stat()).size > MAX_DIFF_FILE_BYTES) return { text: '', tooLarge: true }
+      return side(await file.readFile())
+    } finally {
+      await file.close()
+    }
   } catch {
     return { text: '' }
   }

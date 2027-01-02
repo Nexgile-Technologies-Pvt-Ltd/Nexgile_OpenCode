@@ -18,7 +18,7 @@
 import { spawn } from 'node:child_process'
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { cp, rm } from 'node:fs/promises'
-import { dirname, join, relative, sep } from 'node:path'
+import { delimiter, dirname, join, relative, sep } from 'node:path'
 import {
   commandText,
   emptyDescription,
@@ -37,7 +37,7 @@ import {
   type FetchedFeature,
   type ReadEnvironment,
 } from '@nexgile/shared/environments'
-import { createSecretMask, secretForms, type SecretForm, type SecretMask } from '@nexgile/shared/agent/secret-output'
+import { createSecretMask, secretForms, type SecretForm } from '@nexgile/shared/agent/secret-output'
 import {
   ENVIRONMENT_BUILD_ENDED,
   ENVIRONMENT_BUILD_LIMITS as LIMITS,
@@ -52,7 +52,8 @@ import {
   SIDE_SERVICE_VERSIONS,
 } from '@nexgile/shared/protocol'
 import { getCommandLauncher } from '@nexgile/shared/sandbox/command-launcher'
-import { BuildLog } from './build-log.ts'
+import { endGroup } from '@nexgile/shared/utils/end-group'
+import { BuildLog, type Mask } from './build-log.ts'
 import { FEATURE_MINUTES, FeatureError, fetchFeatures, installCommand, installWords, type WantedFeature } from './features.ts'
 import { packagesOf } from './installed.ts'
 import { writeMarker } from './marker.ts'
@@ -78,7 +79,7 @@ export interface BuildHost {
   configDir: string
   homeDir: string
   workspaceRoot: string
-  /** Resolves when the first sync of the checkouts has ended. */
+  /** Resolves when the first sync of the checkouts has ended, and the systems of the company's network are known that the repositories reach. */
   synced(): Promise<void>
   checkouts(): BuildCheckout[]
   /** The runner's own environment, which each command begins with. */
@@ -165,7 +166,7 @@ export class EnvironmentBuild {
   /** The values of the secrets that this build was given. */
   private given: Record<string, string> = {}
   private readonly tokens = new Set<string>()
-  private kept: { count: number; forms: readonly SecretForm[]; mask: SecretMask } | null = null
+  private kept: { count: number; forms: readonly SecretForm[]; mask: Mask } | null = null
   private readonly running = new Set<RunningCommand>()
   private stopAsked = false
   private diskFull = false
@@ -457,7 +458,7 @@ export class EnvironmentBuild {
   }
 
   /** What is kept out of everything that is said, made anew when there is one more token: it is asked for with each line of a log. */
-  private hidden(): { forms: readonly SecretForm[]; mask: SecretMask } {
+  private hidden(): { forms: readonly SecretForm[]; mask: Mask } {
     // Both only grow
     const count = Object.keys(this.given).length + this.tokens.size
     if (this.kept?.count !== count) {
@@ -467,7 +468,7 @@ export class EnvironmentBuild {
     return this.kept
   }
 
-  private mask(): SecretMask {
+  private mask(): Mask {
     return this.hidden().mask
   }
 
@@ -542,9 +543,9 @@ export class EnvironmentBuild {
       CI: 'true',
       DEBIAN_FRONTEND: 'noninteractive',
       ...d.variables,
-      PATH: [...d.pathBefore.map(home), ...(env.PATH ?? '').split(':').filter(Boolean), ...d.pathAfter.map(home)].join(':'),
+      PATH: [...d.pathBefore.map(home), ...(env.PATH ?? '').split(delimiter).filter(Boolean), ...d.pathAfter.map(home)].join(delimiter),
       // commands.sh puts folders of the image in front of that
-      ...(d.pathBefore.length > 0 ? { [PATH_BEFORE_ENV]: d.pathBefore.map(home).join(':') } : {}),
+      ...(d.pathBefore.length > 0 ? { [PATH_BEFORE_ENV]: d.pathBefore.map(home).join(delimiter) } : {}),
     })
     this.commandEnv = withThe(all)
     this.featureEnv = withThe(this.merged([{ ...parts[0]!, read: { ...parts[0]!.read, description: emptyDescription() } }]))
@@ -802,9 +803,7 @@ async function searchInSandbox(host: BuildHost, request: SearchRequest, readable
     const out: Buffer[] = []
     let err = ''
     // The search ends by itself in its time; this is for one that hangs in a single file
-    const timer = setTimeout(() => {
-      try { process.kill(-child.pid!, 'SIGKILL') } catch { /* it ended */ }
-    }, request.deadlineMs + 60_000)
+    const timer = setTimeout(() => endGroup(child.pid), request.deadlineMs + 60_000)
     child.stdout.on('data', (c: Buffer) => { out.push(c) })
     child.stderr.on('data', (c: Buffer) => { err = (err + c.toString('utf8')).slice(-2_000) })
     child.on('error', fail)

@@ -2,6 +2,7 @@
 import { useTranslation } from 'react-i18next'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioFindingEvent, StudioFindingState } from '@nexgile/platform-client'
+import { useDrawnEachMinute } from '../../shell/use-now'
 import { formatDateTime, formatNumber } from '../../format'
 import { serverNow } from '../../server-clock'
 import { CARD, SECTION_TITLE, SUMMARY } from '../layout'
@@ -11,6 +12,7 @@ import { dayWords, eventWords } from './words'
 const SHOWN = 12
 
 export function History({ events, state }: { events: readonly StudioFindingEvent[]; state: StudioFindingState }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const now = serverNow()
   const lines = [...events].reverse()

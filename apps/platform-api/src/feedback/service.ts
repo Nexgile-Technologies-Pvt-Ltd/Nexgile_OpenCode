@@ -36,6 +36,7 @@ import {
 import type { FeedHint } from '../audit/project-feed.ts'
 import type { AuditActorType, AuditSink } from '../audit/sink.ts'
 import { ApiError } from '../http/errors.ts'
+import { refuseOverwriting } from '../http/meanwhile.ts'
 import type { Logger } from '../observability/logger.ts'
 import { recordSpecsEvent, type SpecsEventSource } from '../specs/activity.ts'
 import { labelIds } from '../specs/work-items/service.ts'
@@ -500,6 +501,7 @@ export async function updateForm(tx: OrgTx, env: FeedbackEnv, actor: FeedbackAct
   const now = new Date(env.now())
   const row = await ensureForm(tx, projectId, now)
   const intro = input.intro === undefined ? row.intro : input.intro?.trim() ? input.intro.trim() : null
+  refuseOverwriting({ intro: row.intro }, { intro }, input.was)
   const enabled = input.enabled ?? row.enabled
   const allowAnonymous = input.allowAnonymous ?? row.allowAnonymous
   const introChanged = intro !== row.intro

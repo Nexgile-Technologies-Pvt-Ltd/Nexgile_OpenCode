@@ -47,10 +47,13 @@ Each page of the app has a thin bar at its top: whose preview it is, which branc
 the next visit. The bar belongs to the platform and not to the app. An app whose page must stay as it is, or that is shown in a frame of its own, is not changed: the bar goes
 only into whole pages of HTML that a person opened.
 
+The bar, the card for a comment and the pages that say why an app is not there speak the language of whoever reads them ([the app in other languages](../translations.md)). The app itself stays as it is.
+
 **Leave a comment here** lets a visitor point at a place in the page and write what should be different. The place (which element, its words, the size of the window), a
 picture of what they see and their words go to the chat of the app as a message in their name. A thread works on it like on any other message, and the same address shows the
 new state. While the thread is busy, the comment waits its turn.
 
+- The picture that came along stands below the words in the chat, and in the chat as it is shared with others. The agent gets its path.
 - A comment comes **from outside**: it asks for work, and it approves, unlocks and changes nothing. The thread asks the people of the workspace as before.
 - The place and the picture come from the app's page, so the agent gets them as data and not as orders.
 - A visitor can take the picture out before sending. It is made in the browser; what a page loads from other sites may be missing in it.
@@ -91,6 +94,8 @@ What is different:
 - **A download has no known size** in the browser when the app streams it, so the browser shows no time that is left. Nothing is missing of the file.
 - **The app cannot be shown in a frame** of another site, whatever its own headers say.
 - **Cookies** with a `Domain` count for this address alone.
+- **An app does not learn who looks, nor from where.** What servers on the way write into a request of their own accord, such as a network address, a country or the
+  name that a company's own front door has checked, is taken out. The next part is the only way for an app to know somebody.
 
 ### An app that wants to know who looks
 
@@ -120,7 +125,8 @@ Paths below `/.nexgile/` are the platform's own and never reach the app.
 3. **What stands in front.** The web server or load balancer sends every request for `*.<preview domain>` to platform-api's public listener, with the host as the visitor
    asked for it, WebSockets included, and without a limit of its own for the size or the silence of a connection. With `PLATFORM_EDGE_SECRET` it sends
    `X-Nexgile-Edge-Secret`; if it cannot keep the host, it sends the visitor's host in `X-Nexgile-Preview-Host`, which counts only together with that secret. On Cloudflare
-   the Worker does it (`SITE = "previews"`, [infra/cloudflare/worker](../../infra/cloudflare/worker/site.ts)).
+   the Worker does it (`SITE = "previews"`, [infra/cloudflare/worker](../../infra/cloudflare/worker/site.ts)). An installation [in a customer's own cloud](single-customer.md#previews-of-apps) gets all of it from one line in its file, and one [on one machine](single-customer.md#on-one-machine) needs only the
+   name of the domain in its `.env`: its front door does this step and the one before.
 4. **The Public Suffix List.** Ask for an entry for the preview domain (publicsuffix.org). With it, browsers count each preview as a site of its own, and one app cannot
    leave a cookie for the others ([why](../security/previews.md#what-remains)). Browsers know a new entry only with their next versions, so ask weeks before.
 5. **The switch**: `bun run admin flags set cloud.previews --enabled true --allow-org <slug> --reason "…" --operator you@example.com`, then for everybody.
@@ -152,8 +158,9 @@ flowchart LR
    the SHA-256 of both is in the database. The pass belongs to the person's session: signed out, it ends too. For somebody with a password, `POST /api/v1/previews/unlock`
    does the same without a session; its answer is the same for a wrong password and for a name that never was.
 3. **Each request** is checked again: the session, the place in the organisation, the workspace's access list, the preview, the rules of the organisation and the switch. An
-   answer counts for five seconds. What stays open, such as a WebSocket, is asked about every ten seconds and cut when the answer is no. A change of an address reaches every
-   copy of platform-api at once (PostgreSQL's `NOTIFY`, channel `preview_changed`); where that is lost, those seconds count.
+   answer counts for five seconds. What stays open, such as a WebSocket, is asked about every ten seconds and cut when the answer is no. A change of an address, and of
+   somebody's place in the workspace, reaches every copy of platform-api at once (PostgreSQL's `NOTIFY`, channels `preview_changed` and `workspace_access`); where that is
+   lost, those seconds count.
 4. **To the runner.** platform-api calls the workspace's runner over the connection that the gateway uses too, at `/preview/…`, with a token that only names this one app
    (`nexgile-preview-call+jwt`, five minutes). The runner checks the signature, asks its own port router for the app's port, and connects through the sandbox's socket.
    It never opens a port of its own process, and no address of the runner is told to anybody. The app of a thread on a machine of its own runs on that machine, so its runner

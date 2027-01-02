@@ -44,7 +44,7 @@ describe('sheetToXlsxSpec', () => {
     expect(budget.freeze).toBe('A2')
     expect((budget.columns as Record<string, number>).A).toBe(20)
     expect((budget.cells as Record<string, unknown>).B4).toEqual({ value: '=SUM(B2:B3)', type: 'formula', number_format: 'currency' })
-    expect((budget.cells as Record<string, unknown>).C2).toEqual({ value: '2026-11-19', type: 'date' })
+    expect((budget.cells as Record<string, unknown>).C2).toEqual({ value: 46345, number_format: 'date' })
   })
 
   it('writes a formula nobody can read as text, so that Excel opens the file', () => {

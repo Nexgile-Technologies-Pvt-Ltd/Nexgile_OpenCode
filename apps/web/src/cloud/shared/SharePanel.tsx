@@ -10,6 +10,7 @@ import { Eye, Pencil } from 'lucide-react'
 import type { SharedChat, SharedChatCan, SharedChatHides, SharedChatPerson, SharedChatRule } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { reasonOf } from '../../shell/errors'
 import { shortName } from '../../shell/display'
 import type { AgentsProblem } from '../agents/agents-errors'
@@ -38,6 +39,7 @@ function shareProblem(error: unknown): AgentsProblem {
   if (reason === 'workspace_outdated') return { key: 'cloud.sharedChat.share.problem.outdated' }
   if (reason === 'workspace_starting') return { key: 'cloud.sharedChat.share.problem.starting' }
   if (reason === 'shared_chat_rule') return { key: 'cloud.sharedChat.share.problem.rule' }
+  if (reason === 'own_rows') return { key: 'cloud.sharedChat.share.problem.ownRows' }
   const problem = sharedProblem(error)
   return problem.key === 'cloud.sharedChat.problem.over' ? { key: 'cloud.sharedChat.share.problem.gone' } : problem
 }
@@ -106,7 +108,7 @@ export default function SharePanel({ chatId, isWorking, share, most, store, plac
           </ul>
         )}
         {share && <LinkRow url={`${window.location.origin}${sharedChatPath(place.orgSlug, share.id)}`} />}
-        <p role="status" className={said ? 'text-label-sm text-secondary' : 'sr-only'} data-share-said="">{said}</p>
+        <p role="status" data-press-result="" className={said ? 'text-label-sm text-secondary' : 'sr-only'} data-share-said="">{said}</p>
         {problem && <p role="alert" className="text-label-sm text-destructive wrap-anywhere" data-share-problem="">{t(problem.key, problem.values)}</p>}
       </section>
       {(most !== 'nobody' || share) && <LookCard key={share?.id ?? 'new'} chatId={chatId} isWorking={isWorking} hides={hides} revision={share?.revision ?? null} onHides={onHides} isAskable={isAskable(share, draft?.can ?? null)} store={store} problemOf={shareProblem} onTitle={setSeenTitle} />}
@@ -129,7 +131,7 @@ export default function SharePanel({ chatId, isWorking, share, most, store, plac
 /** Until when: no end, a week, a month, or a day. */
 function EndFields({ choice, day, onChange }: { choice: EndChoice; day: string; onChange(choice: EndChoice, day: string): void }) {
   const { t } = useTranslation()
-  const days = endDays(new Date())
+  const days = endDays(new Date(serverNow()))
   return (
     <>
       <select aria-label={t('cloud.sharedChat.share.until.label')} value={choice} onChange={(event) => onChange(event.target.value as EndChoice, day)} className={TINY_FIELD} data-share-until="">
@@ -166,7 +168,7 @@ function AddForm({ chatId, orgName, most, share, store, run, inputRef, onDraft }
 
   const add = async () => {
     if (busy.current) return
-    const until = untilOf(end.choice, end.day, new Date())
+    const until = untilOf(end.choice, end.day, new Date(serverNow()))
     if (!whom) {
       setFault(t('cloud.sharedChat.share.whom.choose'))
       inputRef.current?.focus()
@@ -191,7 +193,7 @@ function AddForm({ chatId, orgName, most, share, store, run, inputRef, onDraft }
       <PrimaryButton className="min-h-9 px-4 text-label max-sm:min-h-11 pointer-coarse:min-h-11" disabled={isBusy} onClick={() => void add()} data-share-give="">{t(isBusy ? 'cloud.sharedChat.share.adding' : 'cloud.sharedChat.share.add')}</PrimaryButton>
       <div className="flex min-w-0 basis-full flex-wrap items-center gap-2 text-label-sm text-secondary">
         <span aria-hidden="true">{t('cloud.sharedChat.share.until.label')}</span>
-        <EndFields {...end} onChange={(choice, day) => { setEnd({ choice, day: day || endDays(new Date()).min }); setFault(null) }} />
+        <EndFields {...end} onChange={(choice, day) => { setEnd({ choice, day: day || endDays(new Date(serverNow())).min }); setFault(null) }} />
       </div>
       {most === 'read' && <p className="basis-full text-label-sm text-secondary" data-share-rule="">{t('cloud.sharedChat.share.onlyRead')}</p>}
     </div>
@@ -211,7 +213,7 @@ function PersonRow({ person, chatId, most, store, run, onEnd }: { person: Shared
   }
   const save = async () => {
     if (!edit || busy) return
-    const until = person.until !== null && edit.choice === 'day' && edit.day === dayField(new Date(person.until)) ? person.until : untilOf(edit.choice, edit.day, new Date())
+    const until = person.until !== null && edit.choice === 'day' && edit.day === dayField(new Date(person.until)) ? person.until : untilOf(edit.choice, edit.day, new Date(serverNow()))
     if (until === undefined) return setEdit({ ...edit, fault: true })
     setBusy('save')
     const isDone = await run(() => store.give(chatId, { to: person.to, can: edit.can, until, was: { can: person.can, until: person.until } }), t('cloud.sharedChat.share.changed', { name }))
@@ -258,7 +260,7 @@ function PersonRow({ person, chatId, most, store, run, onEnd }: { person: Shared
           data-share-edit=""
         >
           <CanSelect isSmall value={edit.can} most={person.can === 'write' ? 'write' : most} onChange={(can) => setEdit({ ...edit, can })} />
-          <EndFields choice={edit.choice} day={edit.day} onChange={(choice, day) => setEdit({ ...edit, choice, day: day || endDays(new Date()).min, fault: false })} />
+          <EndFields choice={edit.choice} day={edit.day} onChange={(choice, day) => setEdit({ ...edit, choice, day: day || endDays(new Date(serverNow())).min, fault: false })} />
           <PrimaryButton className={SMALL} disabled={busy !== null} onClick={() => void save()} data-share-save="">{t('common.save')}</PrimaryButton>
           <SecondaryButton className={SMALL} disabled={busy !== null} onClick={close}>{t('common.cancel')}</SecondaryButton>
           {edit.fault && <p role="alert" className="basis-full text-label-sm text-destructive">{t('cloud.sharedChat.share.until.wrong')}</p>}

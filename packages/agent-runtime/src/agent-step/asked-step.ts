@@ -2,8 +2,8 @@
  * Tools that answer a question about tables (DAT-5). The model writes a query over the names of the business map, so it is told them before, and a query that
  * could not be asked may be put right twice. What the query comes to, a program has worked out: the model gets the sentences about it, and the first lines.
  */
-import { askableOf, QUERY_RULES, tellNamed, tellTables, type Askable, type AskableTable } from '@nexgile/agent-spec/asked'
-import type { AgentPackage, QuestionAnswer, Read } from '@nexgile/agent-spec/schema'
+import { askableOf, QUERY_RULES, rulesFor, tellNamed, tellTables, type Askable, type AskableTable } from '@nexgile/agent-spec/asked'
+import { type AgentPackage, overMapOf, type QuestionAnswer, type Read } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject } from '../contracts/index.ts'
 import { askableGiven, type GivenTables, titleOf } from '../own-tables/index.ts'
 import { markAsData } from './data-text.ts'
@@ -18,8 +18,10 @@ const MOST_LINES = 100
 const MOST_SAID = 4
 
 /** What the approved entries of the package let this read answer, by the day on which the run began. Whether an entry holds now is asked at each call. */
-export const askableAtStart = (pkg: Pick<AgentPackage, 'objects' | 'links' | 'numbers' | 'examples'>, { call }: Pick<Read, 'call'>, day: string): Askable | null =>
-  'question' in call ? askableOf(pkg, call.question, day) : null
+export const askableAtStart = (pkg: Pick<AgentPackage, 'objects' | 'links' | 'numbers' | 'examples' | 'things' | 'matches'>, read: Pick<Read, 'call' | 'connection'>, day: string): Askable | null => {
+  const { call } = read
+  return 'question' in call ? askableOf(pkg, call.question, day, undefined, overMapOf(read)) : null
+}
 
 /** Whether it can be about the files of the person too. */
 export const asksGiven = ({ call }: Pick<Read, 'call'>): boolean => 'question' in call && call.given_tables === true
@@ -36,6 +38,8 @@ export interface TablesOf {
   examples: string[]
   /** The files of the person are its tables too. */
   isGiven?: true
+  /** Its tables lie in several sources, and one question may go to all of them: the rules for its queries. */
+  across?: string
 }
 
 /** What a model reads about the tables of its tools, chosen by the words of the question. */
@@ -46,7 +50,7 @@ export function tablesOf(tools: readonly StepTool[], request: Pick<AgentStepRequ
   return asking.map(({ name, asks, asksGiven: isGiven }) => {
     if (asks!.tables.length === 0 && isGiven) return { tool: name, text: 'It has no tables of its own.', onlyNamed: [], examples: [], isGiven: true }
     if (asks!.tables.length === 0) return { tool: name, text: 'None of its tables is in use now, so it answers nothing.', onlyNamed: [], examples: [] }
-    return { tool: name, ...tellTables(asks!, said), ...(isGiven && { isGiven: true }) }
+    return { tool: name, ...tellTables(asks!, said), ...(isGiven && { isGiven: true }), ...(asks!.isAcross && { across: rulesFor(asks!) }) }
   })
 }
 function wordsOf({ chat, input }: Pick<AgentStepRequest, 'chat' | 'input'>): string[] {
@@ -57,14 +61,19 @@ const textsIn = (value: Json): string[] => (typeof value === 'string' ? [value] 
 
 export function tablesText(all: readonly TablesOf[], { lookUp, isChat }: { lookUp: string | null; isChat: boolean }): string {
   const tools = all.map(({ tool }) => `"${tool}"`).join(' and ')
+  const across = all.filter((one) => one.across !== undefined)
+  // with numbers over several sources there are more rules, and the others are among them
+  const rules = across.map((one) => one.across!).sort((a, b) => b.length - a.length)[0] ?? QUERY_RULES
   const more = [
+    // the rules below say how one query goes to several systems, and the others cannot do it
+    ...(across.length > 0 && across.length < all.length ? [`- Only ${across.map(({ tool }) => `"${tool}"`).join(' and ')} can ask several systems in one query, and only its tables go together in one. The others ask one database each.`] : []),
     ...(lookUp === null ? [] : [`- The tool "${lookUp}" tells you the columns of a table of which you have only the name.`]),
     ...(isChat ? ['- The person sees all lines of each answer as a table and as a chart. So say in one or two sentences what they come to, and do not write the table again.'] : []),
     '- Sums, differences and percentages stand in the answer of the tool. Take them from there, and never work one out yourself.',
   ]
   const given = all.filter(({ isGiven }) => isGiven).map(({ tool }) => `"${tool}"`)
   if (given.length > 0) more.push(GIVEN_RULE(given.join(' and '), isChat))
-  return [`# Questions about tables\n\nThis is for ${all.length === 1 ? 'the tool' : 'the tools'} ${tools}. ${QUERY_RULES}\n${more.join('\n')}`, ...all.map(({ tool, text }) => (all.length === 1 ? text : `# The tables of "${tool}"\n\n${text}`))].join('\n\n')
+  return [`# Questions about tables\n\nThis is for ${all.length === 1 ? 'the tool' : 'the tools'} ${tools}. ${rules}\n${more.join('\n')}`, ...all.map(({ tool, text }) => (all.length === 1 ? text : `# The tables of "${tool}"\n\n${text}`))].join('\n\n')
 }
 
 const GIVEN_RULE = (tools: string, isChat: boolean): string =>

@@ -17,6 +17,7 @@ import { type CloudAnswer, Issuers } from './fake-clouds/core.ts'
 import { type AwsAccount, FakeAws } from './fake-clouds/aws.ts'
 import { type AzureTenant, FakeAzure } from './fake-clouds/azure.ts'
 import { FakeGoogle, type GoogleProject } from './fake-clouds/google.ts'
+import type { KeyChange, Keys } from './fake-clouds/keys.ts'
 import { FakeVault, type VaultServer } from './fake-clouds/vault.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
 
@@ -63,13 +64,18 @@ export function startFakeClouds({ port = 0, host = '127.0.0.1', now = Date.now, 
   let ahead = 0
   const setup = (to: Setup): void => {
     for (const [issuer, at] of Object.entries(to.readAt ?? {})) issuers.read(issuer, at)
-    // the files stay when only the rules change
-    const kept = <T extends { files: Map<string, Uint8Array> }>(before: T | undefined, next: T): T => (before?.files.forEach((file, name) => next.files.set(name, file)), next)
+    // the files and the keys stay when only the rules change
+    const kept = <T extends { files: Map<string, Uint8Array>; keys: Keys }>(before: T | undefined, next: T): T => {
+      before?.files.forEach((file, name) => next.files.set(name, file))
+      before?.keys.forEach((key, name) => { if (next.keys.has(name)) next.keys.set(name, key) })
+      return next
+    }
     if (to.aws) all.aws.set(to.aws.account, (clouds.aws = kept(all.aws.get(to.aws.account), new FakeAws(to.aws, issuers))))
     if (to.google) all.google.set(to.google.number, (clouds.google = kept(all.google.get(to.google.number), new FakeGoogle(to.google, issuers))))
     if (to.azure) all.azure.set(to.azure.id, (clouds.azure = kept(all.azure.get(to.azure.id), new FakeAzure(to.azure, issuers))))
     if (to.vault) all.vault.set(to.vault.host, (clouds.vault = new FakeVault(to.vault, issuers)))
   }
+  const keyNamed = (name: string) => [...all.aws.values(), ...all.google.values(), ...all.azure.values()].map(({ keys }) => keys.get(name)).find((one) => one !== undefined)
   const answer = async (request: Request): Promise<CloudAnswer> => {
     const url = new URL(request.url)
     const body = new Uint8Array(await request.arrayBuffer())
@@ -77,15 +83,16 @@ export function startFakeClouds({ port = 0, host = '127.0.0.1', now = Date.now, 
     if (url.pathname === '/healthz') return { status: 200, body: { ok: true } }
     if (url.pathname === '/_dev' && request.method === 'GET') {
       const files = (cloud: { files: Map<string, Uint8Array> }) => [...cloud.files].map(([name, file]) => ({ name, bytes: file.length }))
+      const keysOf = (cloud: { keys: Keys }) => [...cloud.keys.values()].map((key) => key.shown())
       return {
         status: 200,
         body: {
-          aws: [...all.aws.values()].map((one) => ({ ...one.account, files: files(one) })),
-          google: [...all.google.values()].map((one) => ({ ...one.project, files: files(one) })),
-          azure: [...all.azure.values()].map((one) => ({ ...one.tenant, files: files(one) })),
+          aws: [...all.aws.values()].map((one) => ({ ...one.account, files: files(one), keys: keysOf(one) })),
+          google: [...all.google.values()].map((one) => ({ ...one.project, files: files(one), keys: keysOf(one) })),
+          azure: [...all.azure.values()].map((one) => ({ ...one.tenant, files: files(one), keys: keysOf(one) })),
           vault: [...all.vault.values()].map((one) => ({ ...one.server, secrets: Object.keys(one.server.secrets) })),
           calls: calls.slice(-200),
-          commands: { 'POST /_dev/setup': 'what the consoles of the clouds hold (`Setup` in infra/dev/fake-clouds.ts)', 'POST /_dev/clock': '{ ahead: seconds }', 'POST /_dev/forget': '{} forgets the keys that were read' },
+          commands: { 'POST /_dev/setup': 'what the consoles of the clouds hold (`Setup` in infra/dev/fake-clouds.ts)', 'POST /_dev/clock': '{ ahead: seconds }', 'POST /_dev/key': 'what somebody does with a key, by its `name` (`KeyChange` in infra/dev/fake-clouds/keys.ts)', 'POST /_dev/forget': '{} forgets the keys that were read' },
         },
       }
     }
@@ -93,6 +100,13 @@ export function startFakeClouds({ port = 0, host = '127.0.0.1', now = Date.now, 
       const command = url.pathname.slice('/_dev/'.length)
       if (command === 'setup') return setup(text() as Setup), { status: 200, body: { ok: true } }
       if (command === 'clock') return (ahead = Number(text().ahead) || 0), { status: 200, body: { ok: true } }
+      if (command === 'key') {
+        const { name, ...change } = text() as KeyChange & { name: string }
+        const key = keyNamed(name)
+        if (!key) return { status: 404, body: { error: `there is no key ${name}` } }
+        key.change(change)
+        return { status: 200, body: key.shown() }
+      }
       if (command === 'forget') return issuers.forget(), { status: 200, body: { ok: true } }
       return { status: 404, body: { error: 'GET /_dev lists the commands' } }
     }

@@ -6,7 +6,8 @@ import { createHash } from 'node:crypto'
 import { AREA_FACT_IDS, type AreaFactId, hasExceptions, PROOF_IDS } from '@nexgile/agent-spec/content-rules'
 import { Zip, ZipDeflate } from 'fflate'
 import { dayAfter, startOfDay } from '../ledger/index.ts'
-import { type AreaTx, changedAt, countProofDays, listAccessKeys, listAreaChanges, listExceptions, listProofDays, listRequestsOfTime, listRoleTimes, type RoleTime, type Span, type Store } from '../store/index.ts'
+import { areaInWords, isForTests } from '../for-tests/index.ts'
+import { type AreaRow, type AreaTx, changedAt, countProofDays, listAccessKeys, listAreaChanges, listExceptions, listProofDays, listRequestsOfTime, listRoleTimes, type RoleTime, type Span, type Store } from '../store/index.ts'
 import { type CsvLanguage, csvRow, type CsvSeparator } from '../usage/csv.ts'
 import { CHANGE_GROUPS, shownChange } from './changes.ts'
 import { WORDS } from './words.ts'
@@ -17,7 +18,7 @@ const PAGE = 1_000
 type Cell = string | number
 
 export interface EvidenceQuestion {
-  area: { id: string; name: string; timeZone: string }
+  area: Pick<AreaRow, 'id' | 'name' | 'timeZone' | 'settings'>
   /** Both days are in it. */
   from: string
   to: string
@@ -50,12 +51,15 @@ async function* pages<Row, On>(read: (on: On | undefined) => Promise<readonly Ro
   }
 }
 
+/** The text of a word that the record has. One that only a newer version of the Runtime knows stands there itself: nobody should miss a whole archive for it. */
+const said = (texts: Readonly<Record<string, string>>, word: string | null): string => (word === null ? '' : (texts[word] ?? word))
+
 /** The lines of each file, its heading first. */
 function tables(store: Store, { area, from, to, language, runPage }: EvidenceQuestion): Array<{ name: string; lines: AsyncGenerator<Cell[]> }> {
   const { kinds, changes, by, columns: c, ...words } = WORDS[language]
   const span = spanOf({ from, to }, area.timeZone)
   const inArea = <T>(work: (tx: AreaTx) => Promise<T>): Promise<T> => store.inArea(area.id, work, 'evidence.files')
-  const who = ({ kind, name }: ReturnType<typeof shownChange>['by']): string => (kind === 'person' ? (name ?? words.gone) : [by[kind], name].filter(Boolean).join(': '))
+  const who = ({ kind, name }: ReturnType<typeof shownChange>['by']): string => (kind === 'person' ? (name ?? words.gone) : [said(by, kind), name].filter(Boolean).join(': '))
   const person = (id: string | null, name: string | null): string => name ?? (id === null ? '' : words.gone)
 
   async function* counts(): AsyncGenerator<Cell[]> {
@@ -66,7 +70,7 @@ function tables(store: Store, { area, from, to, language, runPage }: EvidenceQue
   async function* exceptions(): AsyncGenerator<Cell[]> {
     yield [c.at, c.kind, c.why, c.run, c.event, c.link]
     for await (const { at, kind, about, runId, number } of pages((before: Awaited<ReturnType<typeof listExceptions>>[number] | undefined) => inArea((tx) => listExceptions(tx, span, { limit: PAGE, ...(before && { before }) })), (last) => last)) {
-      yield [moment(at), kinds[kind], wordsAbout(about), runId ?? '', number ?? '', runId === null ? '' : runPage(runId)]
+      yield [moment(at), said(kinds, kind), wordsAbout(about), runId ?? '', number ?? '', runId === null ? '' : runPage(runId)]
     }
   }
   async function* changed(): AsyncGenerator<Cell[]> {
@@ -74,7 +78,7 @@ function tables(store: Store, { area, from, to, language, runPage }: EvidenceQue
     const types = Object.values(CHANGE_GROUPS).flat()
     for await (const row of pages((before: { at: Date; number: number } | undefined) => inArea((tx) => listAreaChanges(tx, span, { types, limit: PAGE, ...(before && { before }) })), (last) => last)) {
       const one = shownChange(row)
-      yield [moment(one.at), changes[one.kind], one.about ?? '', one.more ?? '', who(one.by), one.reason ?? '', one.number]
+      yield [moment(one.at), said(changes, one.kind), one.about ?? '', one.more ?? '', who(one.by), one.reason ?? '', one.number]
     }
   }
   async function* roles(): AsyncGenerator<Cell[]> {
@@ -82,7 +86,7 @@ function tables(store: Store, { area, from, to, language, runPage }: EvidenceQue
     for await (const one of pages((after: { at: Date; key: string } | undefined) => inArea((tx) => listRoleTimes(tx, { during: span, limit: PAGE, ...(after && { after }) })), (last: RoleTime) => ({ at: changedAt(last)!, key: last.key }))) {
       yield [
         person(one.personId, one.personName), one.personEmail ?? '', one.role, moment(one.since), person(one.givenBy, one.givenByName), one.reason ?? '', moment(one.until),
-        one.end === null ? '' : one.takenBy === null ? words.ends[one.end] : person(one.takenBy, one.takenByName), one.takenReason ?? '',
+        one.end === null ? '' : one.takenBy === null ? said(words.ends, one.end) : person(one.takenBy, one.takenByName), one.takenReason ?? '',
       ]
     }
   }
@@ -106,7 +110,7 @@ function tables(store: Store, { area, from, to, language, runPage }: EvidenceQue
     const { what, by: came, answer, why } = words.requests
     yield [c.number, c.kind, c.laws, c.came, c.cameBy, c.due, c.wasDue, c.answered, c.answer, c.whyNot, c.done]
     for await (const one of pages((after: number | undefined) => inArea((tx) => listRequestsOfTime(tx, { from, to }, { after: after ?? 0, limit: PAGE })), ({ number }) => number)) {
-      yield [one.number, what[one.what], one.laws.join(', '), one.cameOn, came[one.cameBy], one.dueOn, one.wasDueOn ?? '', one.answeredOn ?? '', one.answer === null ? '' : answer[one.answer], one.why === null ? '' : why[one.why], one.doneOn ?? '']
+      yield [one.number, said(what, one.what), one.laws.join(', '), one.cameOn, said(came, one.cameBy), one.dueOn, one.wasDueOn ?? '', one.answeredOn ?? '', said(answer, one.answer), said(why, one.why), one.doneOn ?? '']
     }
   }
   return [
@@ -175,7 +179,7 @@ export async function* evidenceArchive(store: Store, question: EvidenceQuestion)
       }
     })())
   }
-  const readme = WORDS[language].readme({ area: area.name, id: area.id, from, to, timeZone: area.timeZone, at: at.toISOString(), by, cut, most: mostLines, check: `bun run apps/agent-runtime/src/main.ts record check --area ${area.id}` })
+  const readme = WORDS[language].readme({ area: areaInWords(area.name, isForTests(area), language), id: area.id, from, to, timeZone: area.timeZone, at: at.toISOString(), by, cut, most: mostLines, check: `bun run apps/agent-runtime/src/main.ts record check --area ${area.id}` })
   yield* add('README.txt', [`${readme.join('\r\n')}\r\n`])
   yield* add('SHA256SUMS', [digests.map(([name, digest]) => `${digest}  ${name}\n`).join('')], false)
   zip.end()

@@ -7,6 +7,7 @@
 import { useCallback, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ProjectProgramme, ProjectProgrammes, SpecProjectDetail } from '@nexgile/platform-client'
+import { unlessGone } from '../specs-errors'
 import { formatDate } from '../../settings/format'
 import { DangerButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -99,7 +100,7 @@ export function ProgrammesSettings({ org, project, client, onNotAllowed }: { org
           ))}
         </ul>
       )}
-      <p role="status" className="text-label-sm empty:sr-only" data-programme-said="">{said}</p>
+      <p role="status" data-press-result="" className="text-label-sm empty:sr-only" data-programme-said="">{said}</p>
       {leaving && (
         <ConfirmDialog
           name="programme-leave"
@@ -111,11 +112,7 @@ export function ProgrammesSettings({ org, project, client, onNotAllowed }: { org
           describe={programmeProblem}
           onClose={() => setLeaving(null)}
           onConfirm={async () => {
-            try {
-              await client.call('specs.programmes.leave', { params: { ...params, programmeId: leaving.id } })
-            } catch (error) {
-              if (!programmeProblem(error).gone) throw error
-            }
+            await unlessGone(client.call('specs.programmes.leave', { params: { ...params, programmeId: leaving.id } }))
             setLeaving(null)
             await reload(true)
           }}

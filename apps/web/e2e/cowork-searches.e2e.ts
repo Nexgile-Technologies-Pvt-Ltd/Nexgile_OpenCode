@@ -22,6 +22,9 @@ import { en } from './support/session-checks.ts'
 import { allowFakeGithubFavicon, deleteWorkspaces, shareModels } from './support/workspace.ts'
 import { expectNoSidewaysScroll } from './studio/support/studio.ts'
 
+// the check of public code has its place on the same page, so the link to it would stay
+test.use({ partsOff: ['cloud.public_code_check'] })
+
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
   await setFlag('cloud.bitbucket', '--allow-org', org.slug)
@@ -29,7 +32,7 @@ test.beforeEach(async ({ page, org }) => {
 })
 test.afterEach(async ({ page, org }) => {
   await page.goto('about:blank').catch(() => {})
-  await signInAs(page, org.owner.email, '/account')
+  await signInAs(page, org.owner.email, '/unsubscribe')
   await setSearches(page.request, org, false)
   await setFlag('cloud.bitbucket', '--remove-allow-org', org.slug)
   await deleteWorkspaces(org)

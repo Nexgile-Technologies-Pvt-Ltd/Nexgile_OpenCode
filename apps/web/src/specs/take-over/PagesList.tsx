@@ -2,7 +2,7 @@
  * BIG-2: all pages of an answer, of a chat or of a long run: what a person should look at first, with why, then the others that wait, and
  * beside them what is in the project already. One press takes a page over with its text.
  */
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, CircleCheck, FileText } from 'lucide-react'
 import type { PagesToTake, PageToTake, PageWithChanges } from '@nexgile/platform-client'
@@ -10,6 +10,7 @@ import { formatNumber } from '../../format'
 import { shortText } from '../../short-text'
 import { PRIMARY_BUTTON_CLASS, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { useKeptMost } from '../../shell/kept-place'
 import { KindChip } from '../components/KindChip'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
@@ -124,9 +125,9 @@ function Panel({ id, title, count, act, note, children, className = '' }: { id: 
 }
 
 /** More rows on a press, so that a list of a thousand is there at once. */
-function useRows(total: number): { shown: number; more: ReactNode } {
+function useRows(name: string, total: number): { shown: number; more: ReactNode } {
   const { t } = useTranslation()
-  const [rows, setRows] = useState(ROWS)
+  const [rows, setRows] = useKeptMost(`take-over-${name}`, ROWS)
   const rest = total - rows
   // the keyboard goes on at the first of the new ones, not behind them
   const goOn = useRef<{ list: Element | null; at: number } | null>(null)
@@ -186,7 +187,7 @@ export function PagesList({ list, of, place, owner, pages, many, sending, onAsk,
   const leave = useNextRow(waiting.map(pageKey), box)
   const all = list.items.length + list.more
   const there = list.there ?? []
-  const [cleanRows, takenRows, flaggedRows] = [useRows(clean.length), useRows(taken.length), useRows(flagged.length)]
+  const [cleanRows, takenRows, flaggedRows] = [useRows('clean', clean.length), useRows('taken', taken.length), useRows('flagged', flagged.length)]
   const n = (count: number) => ({ count, n: formatNumber(count) })
   const row = (page: PageToTake) => (
     <WaitingRow
@@ -236,7 +237,7 @@ export function PagesList({ list, of, place, owner, pages, many, sending, onAsk,
         </div>
       </div>
       {atOnce.length > 0 && <p id="take-over-means" className="max-w-3xl text-label-sm wrap-anywhere text-foreground/70" data-take-over-means="">{t('specs.takeOver.all.means')}</p>}
-      <TakeBar many={many} place={place} />
+      <TakeBar many={many} place={place} mayTake={list.mayTake} />
       <SaidLine said={pages.said} place={place} />
       <SentLine said={sending.said} />
       <WhoMay pages={list} />

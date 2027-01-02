@@ -1,5 +1,6 @@
 /** The page "Where the index of a knowledge base lies" (KBS-7, #2000): it is tested before it is kept, people and agents search in it from then on, and nothing is lost on the way back. */
 import type { BrowserContext, Page } from '@playwright/test'
+import { inItsPlace } from '@nexgile/ui/from-right'
 import { expectAccessible } from './support/axe.ts'
 import { type GivenBase, madeBase, rule } from './support/bases.ts'
 import { type Bench, expect, test } from './support/bench.ts'
@@ -190,6 +191,8 @@ test('what does not fit is said at its place, and nothing is kept that a test ha
   await expectAccessible(page)
   // a field that is not there, written by hand
   await fieldOf(page, 'Index').fill(given.index)
+  // whoever chooses has the keyboard there; Playwright would leave it in the field "Index", and then it stays there as with somebody who types on
+  await fieldFor(page, 'Title').focus()
   await fieldFor(page, 'Title').selectOption({ label: 'Write another name' })
   await expect(fieldFor(page, 'Title')).toBeFocused()
   await page.keyboard.press('Control+A')
@@ -485,10 +488,11 @@ test('where only the settings file has connections, the page shows the index of 
   await expect(alert(page)).toBeVisible()
 })
 
-test('an index with 1,000 more fields and a name as long as they get: each field can be chosen, and the page is there within a second', async ({ context, bench }) => {
+test('an index with 1,000 more fields and a name as long as they get: each field can be chosen, and the page is there within a second', { tag: '@speed' }, async ({ context, bench }) => {
   const title = `Hilfe für <b>alle</b> 🏥 مساعدة ${'Donaudampfschifffahrt'.repeat(7)}`.slice(0, 200)
   const { page, given, at } = await form(bench, context, { area: CROWDED_AREA, title, index: { moreFields: 1_000, name: `-<b>für</b>-🏥-مساعدة-${'long'.repeat(40)}` } })
-  await expect(link(page, `← ${title}`).or(link(page, title))).toBeVisible()
+  const shown = inItsPlace(title)
+  await expect(link(page, `← ${shown}`).or(link(page, shown))).toBeVisible()
   await typeIndex(page, given)
   await tests(page)
   await testedWell(page)

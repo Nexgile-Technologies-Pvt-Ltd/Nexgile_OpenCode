@@ -15,6 +15,9 @@
   const LOOK_MS = 3_000
   const KEEP = 'nexgile-preview-bar'
 
+  const { words } = about
+  /** A text with something put in where it says `{{name}}`: text, or an element. */
+  const fill = (text, values) => text.split(/\{\{(\w+)\}\}/).map((part, i) => (i % 2 === 0 ? part : values[part] ?? '')).filter((part) => part !== '')
   const el = (tag, props = {}, ...children) => {
     const made = document.createElement(tag)
     for (const [name, value] of Object.entries(props)) {
@@ -47,14 +50,16 @@
     .over { position: absolute; inset: 0; pointer-events: auto; background: light-dark(#f7f9f9, #101716); }
     @media (pointer: coarse) { button { min-height: 44px; } }
     @media (max-width: 480px) { .card { right: 8px; bottom: 8px; width: calc(100% - 16px); } }
+    .kept { position: absolute; left: 0; top: 0; height: 1px; width: var(--nexgile-preview-room, 0px); visibility: hidden; }
     @media print { :host { display: none !important; } }
     @media (forced-colors: active) { .bar, .card { border: 1px solid CanvasText; } }`
 
   const day = (iso) => {
     const at = new Date(iso)
     const now = new Date()
-    if (at.toDateString() === now.toDateString()) return `today, ${at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`
-    return at.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', ...(at.getFullYear() !== now.getFullYear() && { year: 'numeric' }) })
+    const locale = about.language === 'en' ? 'en-GB' : about.language
+    if (at.toDateString() === now.toDateString()) return fill(words.today, { time: at.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }) }).join('')
+    return at.toLocaleDateString(locale, { day: 'numeric', month: 'long', ...(at.getFullYear() !== now.getFullYear() && { year: 'numeric' }) })
   }
 
   const host = document.createElement('nexgile-preview')
@@ -73,25 +78,28 @@
 
   const says = el('p', { class: 'says' })
   const live = el('p', { class: 'says', role: 'status', hidden: true })
-  const commentButton = el('button', { type: 'button', onclick: () => pick() }, 'Leave a comment here')
-  const wholeButton = el('button', { type: 'button', hidden: true, onclick: () => choose(null) }, 'The whole page')
-  const cancelButton = el('button', { type: 'button', hidden: true, onclick: () => stopPicking(true) }, 'Cancel')
-  const hideButton = el('button', { type: 'button', class: 'quiet', 'aria-label': 'Hide this bar', title: 'Hide this bar', onclick: () => hide(true) }, '\u2715')
+  const commentButton = el('button', { type: 'button', onclick: () => pick() }, words.comment)
+  const wholeButton = el('button', { type: 'button', hidden: true, onclick: () => choose(null) }, words.whole)
+  const cancelButton = el('button', { type: 'button', hidden: true, onclick: () => stopPicking(true) }, words.cancel)
+  const hideButton = el('button', { type: 'button', class: 'quiet', 'aria-label': words.hide, title: words.hide, onclick: () => hide(true) }, '\u2715')
   const buttons = el('div', { class: 'buttons' }, about.comments ? commentButton : null, wholeButton, cancelButton, hideButton)
-  const bar = el('div', { class: 'bar', role: 'region', 'aria-label': 'Preview' }, says, live, buttons)
-  const again = el('button', { type: 'button', class: 'again', hidden: true, onclick: () => hide(false) }, 'Preview')
-  again.setAttribute('aria-label', 'Show the bar of this preview')
+  const bar = el('div', { class: 'bar', role: 'region', 'aria-label': words.name }, says, live, buttons)
+  const again = el('button', { type: 'button', class: 'again', hidden: true, onclick: () => hide(false) }, words.name)
+  again.setAttribute('aria-label', words.show)
   const layer = el('div', { class: 'layer', hidden: true })
   const around = el('div', { class: 'around', hidden: true })
   const frameBox = el('div')
-  const box = el('div', {}, layer, around, bar, again, frameBox)
+  // As wide as the room is high: an app that sets its style sheets anew (a dev server does, with each change of the code) takes the room away
+  // without a word, and then this changes
+  const roomKept = el('div', { class: 'kept', 'aria-hidden': 'true' })
+  const box = el('div', { lang: about.language }, layer, around, bar, again, frameBox, roomKept)
   root.append(box)
 
   function tell() {
     const { branch, commit } = state.code
     const at = commit ? commit.slice(0, 7) : null
-    const shows = branch && at ? [el('bdi', {}, branch), ` at ${at}`] : at ? [`at ${at}`] : branch ? [el('bdi', {}, branch)] : []
-    says.replaceChildren(el('strong', {}, 'Preview of ', el('bdi', {}, about.maker)), ...(shows.length ? [' \u00b7 ', ...shows] : []), ` \u00b7 open until ${day(state.until)}`)
+    const shows = branch && at ? fill(words.at, { branch: el('bdi', {}, branch), commit: at }) : at ? fill(words.commit, { commit: at }) : branch ? [el('bdi', {}, branch)] : []
+    says.replaceChildren(el('strong', {}, ...(about.maker ? fill(words.of, { name: el('bdi', {}, about.maker) }) : [words.ofOwner])), ...(shows.length ? [' \u00b7 ', ...shows] : []), ' \u00b7 ', ...fill(words.until, { day: day(state.until) }))
   }
 
   // ── its place ──────────────────────────────────────────────────────────────
@@ -132,7 +140,7 @@
     }
     box.className = state.side
     const height = state.isHidden || state.isOver ? 0 : bar.offsetHeight
-    room.replaceSync(height === 0 ? '' : `@media screen { html { margin-${state.side}: ${height}px !important; } }`)
+    room.replaceSync(height === 0 ? '' : `@media screen { html { margin-${state.side}: ${height}px !important; --nexgile-preview-room: ${height}px; } }`)
     if (!document.adoptedStyleSheets.includes(room)) document.adoptedStyleSheets = [...document.adoptedStyleSheets, room]
   }
 
@@ -193,7 +201,7 @@
     stopPicking(false)
     document.body?.remove()
     layer.before(el('div', { class: 'over' }))
-    live.replaceChildren('This preview is not open for you any more. ', el('a', { href: about.gone, target: '_blank', rel: 'noopener' }, 'Open it again'))
+    live.replaceChildren(words.over, ' ', el('a', { href: about.gone, target: '_blank', rel: 'noopener' }, words.open))
     says.hidden = commentButton.hidden = hideButton.hidden = true
     live.hidden = bar.hidden = false
     again.hidden = true
@@ -225,7 +233,7 @@
     if (!at || isOurs(at) || at === document.body) return
     state.target = at
     outline(at)
-    live.textContent = `Press Enter to comment on ${named(at) ? `\u201c${named(at).slice(0, 80)}\u201d` : 'this place'}.`
+    live.textContent = named(at) ? fill(words.press, { what: named(at).slice(0, 80) }).join('') : words.pressHere
   }
   const keys = (event) => {
     if (event.key === 'Escape') {
@@ -247,7 +255,7 @@
     else put()
     layer.hidden = wholeButton.hidden = cancelButton.hidden = live.hidden = false
     says.hidden = commentButton.hidden = hideButton.hidden = true
-    live.textContent = 'Choose what your comment is about.'
+    live.textContent = words.choose
     layer.addEventListener('pointermove', follow)
     layer.addEventListener('click', chosen)
     window.addEventListener('keydown', keys, true)
@@ -500,7 +508,7 @@
     open(comment)
   }
 
-  const frame = (kind) => el('iframe', { class: kind, title: kind === 'card' ? 'Your comment' : 'Sign-in for your comment', src: `/.nexgile/comment${kind === 'card' ? '' : '?renew=1'}`, referrerpolicy: 'no-referrer', allow: '' })
+  const frame = (kind) => el('iframe', { class: kind, title: kind === 'card' ? words.card : words.signIn, src: `/.nexgile/comment${kind === 'card' ? '' : '?renew=1'}`, referrerpolicy: 'no-referrer', allow: '' })
 
   function open(comment) {
     waiting = comment
@@ -511,7 +519,7 @@
       setTimeout(() => {
         if (isReady || !card) return
         close()
-        live.textContent = 'Comments cannot be opened on this page. Reload it, then try again.'
+        live.textContent = words.noCard
         live.hidden = false
         setTimeout(() => { if (!state.isPicking && !state.isOver) live.hidden = true }, 10_000)
       }, 10_000)
@@ -564,7 +572,14 @@
     again.hidden = !state.isHidden
     put()
     place()
-    new ResizeObserver(() => place()).observe(bar)
+    // In the next frame: a size that changes while sizes are told is an error at the window, and a dev server shows it over the whole app
+    let next = 0
+    const sizes = new ResizeObserver(() => {
+      cancelAnimationFrame(next)
+      next = requestAnimationFrame(place)
+    })
+    sizes.observe(bar)
+    sizes.observe(roomKept)
     // A framework that writes the whole page anew takes the bar away with it
     new MutationObserver(() => { if (!host.isConnected) { put(); place() } }).observe(document.documentElement, { childList: true })
     let settle

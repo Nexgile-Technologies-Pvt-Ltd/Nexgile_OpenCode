@@ -1,8 +1,8 @@
 /** The tables of the library, one in each line (FLW-4): what they say and who answers for them, their version, and how many projects have them. */
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioDecisionTableInfo } from '@nexgile/platform-client'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatNumber } from '../../format'
 import { ShellLink } from '../../shell/ShellLink'
 import { LINK } from '../changes/parts'
@@ -41,14 +41,14 @@ function Row({ of, isShown, href }: { of: StudioDecisionTableInfo; isShown: bool
 
 export function TableList({ tables, shown, pathOf }: { tables: readonly StudioDecisionTableInfo[]; /** The one that stands beside the list. */ shown: string | null; pathOf(id: string): string }) {
   const { t } = useTranslation()
-  const [most, setMost] = useState(LINES)
+  const [most, setMost] = useMoreLines(LINES)
   const [body, goOn] = useFirstNew<HTMLTableSectionElement>()
   const hidden = tables.length - most
   return (
     <div className="min-w-0">
       <table role="table" className={`w-full table-fixed border-collapse ${PHONE_TABLE}`} data-library-tables={tables.length}>
         <caption className="sr-only">{t('studio.tableLibrary.title')}</caption>
-        <colgroup><col /><col className="w-20" /><col className="w-36" /></colgroup>
+        <colgroup><col /><col className="w-20 lg:max-xl:w-16" /><col className="w-36 lg:max-xl:w-24" /></colgroup>
         <thead role="rowgroup" className={PHONE_HEAD}><tr role="row"><th role="columnheader" scope="col" className={HEAD}>{t('studio.tableLibrary.list.table')}</th><th role="columnheader" scope="col" className={HEAD}>{t('studio.skills.column.version')}</th><th role="columnheader" scope="col" className={HEAD}>{t('studio.skills.column.usedBy')}</th></tr></thead>
         <tbody role="rowgroup" ref={body} className={PHONE_BODY}>{tables.slice(0, most).map((table) => <Row key={table.id} of={table} isShown={table.id === shown} href={pathOf(table.id)} />)}</tbody>
       </table>

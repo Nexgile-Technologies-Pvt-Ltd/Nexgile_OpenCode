@@ -7,6 +7,7 @@ import { MOST_RUN_FILES, ROWS_BY, RUN_FILE_STATES, type RunFileOwner, type RunFi
 import { CSV_LANGUAGES, CSV_SEPARATORS } from '@nexgile/agent-runtime/usage'
 import { z } from 'zod'
 import { actorOf, type Caller } from '../http/caller.ts'
+import { download } from '../http/downloads.ts'
 import { HttpError } from '../http/errors.ts'
 import { Id, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
@@ -56,19 +57,6 @@ const maySee = (now: RowReader, then: RowReader): boolean => now.person === then
 function nameOf(by: AskedFile['rows']['by'], format: string, at: Date, timeZone: string): string {
   const time = new Intl.DateTimeFormat('sv-SE', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(at)
   return `${{ run: 'runs', conversation: 'conversations', case: 'cases' }[by]}-${time.replace(' ', '-').replace(':', '')}.${format}`
-}
-
-function asBody(bytes: AsyncGenerator<Uint8Array>): ReadableStream<Uint8Array> {
-  return new ReadableStream({
-    async pull(stream) {
-      const next = await bytes.next()
-      if (next.done) stream.close()
-      else stream.enqueue(next.value)
-    },
-    async cancel() {
-      await bytes.return(undefined)
-    },
-  })
 }
 
 export const runFileRoutes = [
@@ -144,7 +132,7 @@ export const runFileRoutes = [
     who: { kind: 'any_role' },
     summary: 'The file itself, when it is ready: for whoever asked for it, and only as long as they still see what is in it.',
     params: FilePath,
-    answer: { own: 'The file: text with commas, or a JSON object on each line' },
+    answer: { own: 'The file: text with commas, or a JSON object on each line', type: ['text/csv', 'application/jsonl'] },
     errors: ['conflict'],
     async handle({ runtime, area, caller, params: { file } }) {
       const found = await runtime.runFiles.get(area, ownerOf(caller), file)
@@ -153,7 +141,7 @@ export const runFileRoutes = [
       const { reader, form, name } = askedFile(found.asked)
       if (!maySee(rowReaderOf(caller, area), reader)) throw new HttpError('forbidden', 'You see less of this area now than when you asked for this file. Make it again.', { reason: 'rights_changed' })
       runtime.log.info('run_file_opened', { area, file, rows: found.written, by: ownerOf(caller).id })
-      return new Response(asBody(runtime.runFiles.bytesOf(area, found)), {
+      return new Response(download(runtime.runFiles.bytesOf(area, found)), {
         headers: { 'content-type': TYPES[form.format], 'content-disposition': `attachment; filename="${name}"` },
       })
     },

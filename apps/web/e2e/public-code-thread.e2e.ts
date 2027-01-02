@@ -16,6 +16,7 @@ import { OWN, READ_PAIRS, setOf, USUAL_SET, WAITING_LINE } from '../../platform-
 import { platformScript, setFlag } from './support/admin.ts'
 import { expect, test } from './support/fixtures.ts'
 import { killRunner } from './support/killed-runner.ts'
+import { runnerHears } from './support/runner-hears.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { askedBy, cardState, landingPush, personSaid, SHOW_BRANCH, startThreadsWithoutAsking, threadBranchIn, threadCard } from './support/scripted.ts'
 import { allowFakeGithubFavicon, asOwner, createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
@@ -123,6 +124,7 @@ test.describe('new code against public code', () => {
         const { settings } = await client.call('publicCode.overview', { params })
         await client.call('publicCode.settings', { params, body: { isOn: true, rules: { permissive: 'note', weak: 'note', strong: 'rewrite', unknown: 'note' }, waitsForCheck: false, allowed: [], version: settings.version } })
       })
+      await runnerHears(workspace.id)
       expect(await checks()).toEqual([])
 
       // refused, written anew, opened

@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { browserPage } from '../../../shell/__tests__/fixtures/browser-page'
+import { inItsPlace } from '@nexgile/ui/from-right'
 import type { PageBarPage } from './fixtures/page-bar-entry'
 
 const fixture = await browserPage(join(import.meta.dir, 'fixtures/page-bar-entry.tsx'))
@@ -134,6 +135,24 @@ describe.skipIf(fixture.isMissing)('the page bar', () => {
     })
   }, 60_000)
 
+  test('somebody spreads the letters while the page is open (WCAG 1.4.12): what has no room any more goes into the menu, and comes back with the usual letters', async () => {
+    await open(async page => {
+      for (const width of [420, 560, 660, 800, 960, 1280]) {
+        await show(page, { width, people: 4 })
+        const before = await line(page)
+        const { parts, wrong } = await page.evaluate(() => {
+          const spread = Object.assign(document.createElement('style'), { id: 'spread', textContent: '* { line-height: 1.5 !important; letter-spacing: .12em !important; word-spacing: .16em !important }' })
+          document.head.append(spread)
+        }).then(() => settle(page)).then(() => line(page))
+        expect({ width, wrong }).toEqual({ width, wrong: [] })
+        expect(before.parts).toEqual(expect.arrayContaining(parts))
+        await page.evaluate(() => document.getElementById('spread')!.remove())
+        await settle(page)
+        expect({ width, ...(await line(page)) }).toEqual({ width, ...before })
+      }
+    })
+  }, 60_000)
+
   test('its words change while what stands beside it lets go of the room for a moment: no part stands outside the bar afterwards', async () => {
     await open(async page => {
       await show(page, { width: 420, people: 0, fact: null })
@@ -157,7 +176,7 @@ describe.skipIf(fixture.isMissing)('the page bar', () => {
       const button = page.locator('[data-everybody-here]')
       expect(await button.innerText()).toContain('+37')
       expect(await page.getByRole('button', { name: '37 more people' }).count()).toBe(1)
-      expect(await button.getAttribute('title')).toStartWith('anna Berg, لينا حداد, María del Carmen')
+      expect(await button.getAttribute('title')).toStartWith(`anna Berg, ${inItsPlace('لينا حداد')}, María del Carmen`)
       expect(await button.getAttribute('title')).toEndWith('and 17 more people')
       await button.click()
       const list = page.locator('[data-everybody]')

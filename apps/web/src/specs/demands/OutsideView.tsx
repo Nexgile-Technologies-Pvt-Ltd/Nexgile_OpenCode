@@ -4,7 +4,7 @@
  * last mark back. Everybody who reads the project reads it, also when a contract is for named people alone: the list says
  * what no clause asks for, never what a clause says.
  */
-import { useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CHANGE_REQUEST_LIMITS, CONTRACT_SCOPE_MARKS, CONTRACT_SCOPE_TYPES, DEMAND_LIMITS, type ChangeRequestSummary, type ContractScope, type ContractScopeItem, type ContractScopeMark, type ContractScopeType, type MarkContractScopeBody, type SpecProjectDetail } from '@nexgile/platform-client'
 import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
@@ -15,6 +15,7 @@ import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell } from '../../shell/router'
+import { NotRead, useChoices, type Choices } from '../components/choices'
 import { AtFoot, ChosenBar, CLEAR_OF_FOOT, LetGoButton, RefusedAtFoot, SaidAtFoot } from '../components/AtFoot'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -80,16 +81,17 @@ export function OutsideRow({ item, orgSlug, projectKey, ticked, onTick }: { item
   )
 }
 
-type Requests = ReadonlyArray<Pick<ChangeRequestSummary, 'number' | 'title'>>
+type Requests = Pick<Choices<Pick<ChangeRequestSummary, 'number' | 'title'>>, 'items' | 'problem' | 'again'>
 type Marking = Pick<MarkContractScopeBody, 'mark' | 'changeRequest'>
 
 /** Why the ticked ones are done: one choice, and for a change request which. */
-export function MarkBar({ count, view, requests, busy, onMark, onClear }: { count: number; view: View; requests: Requests | null; busy: boolean; onMark(next: Marking): void; onClear(): void }) {
+export function MarkBar({ count, view, requests: choices, busy, onMark, onClear }: { count: number; view: View; requests: Requests; busy: boolean; onMark(next: Marking): void; onClear(): void }) {
   const { t } = useTranslation()
   const id = useId()
   const [mark, setMark] = useState<ContractScopeMark | ''>('')
   const [request, setRequest] = useState('')
   const [tried, setTried] = useState(false)
+  const requests = choices.items
   const fault = tried && mark === '' ? t('specs.demands.outside.choose') : null
   return (
     <ChosenBar
@@ -111,6 +113,7 @@ export function MarkBar({ count, view, requests, busy, onMark, onClear }: { coun
           </select>
         </Labelled>
       )}
+      {mark === 'change_request' && <NotRead choices={choices} />}
       <PrimaryButton
         disabled={busy}
         onClick={() => {
@@ -177,20 +180,13 @@ export function OutsideView({ org, project, client, view, type }: OutsideProps) 
   const isOn = useFlag('specs.contract_scope', org.orgId)
   const mayMark = isOn && project.allowed.includes('document.edit')
   const requestsOn = useFlag('specs.change_requests', org.orgId)
-  const [requests, setRequests] = useState<Requests | null>(null)
   const isChoosing = ticked.size > 0 && mayMark && requestsOn
-  useEffect(() => {
-    if (!isChoosing || requests !== null) return
-    let live = true
-    // without them the mark is made without its request
-    everyPage((cursor) => client.call('specs.changeRequests.list', { params: { orgId: org.orgId, projectId: project.id }, query: pageAt(cursor, CHANGE_REQUEST_LIMITS.page) }), 40).then(
-      (items) => live && setRequests(items.map((r) => ({ number: r.number, title: r.title }))),
-      () => live && setRequests([]),
-    )
-    return () => {
-      live = false
-    }
-  }, [isChoosing, requests, client, org.orgId, project.id])
+  const readRequests = useCallback(
+    async () => (await everyPage((cursor) => client.call('specs.changeRequests.list', { params: { orgId: org.orgId, projectId: project.id }, query: pageAt(cursor, CHANGE_REQUEST_LIMITS.page) }), 40)).map((r) => ({ number: r.number, title: r.title })),
+    [client, org.orgId, project.id],
+  )
+  // without them the mark is made without its request
+  const requests = useChoices('changeRequests', isChoosing ? readRequests : null)
 
   const chosen = rows.items.filter((i) => ticked.has(outsideKey(i)))
   const refsOf = (items: readonly ContractScopeItem[]) => items.map((i) => ({ type: i.type, id: i.id }))

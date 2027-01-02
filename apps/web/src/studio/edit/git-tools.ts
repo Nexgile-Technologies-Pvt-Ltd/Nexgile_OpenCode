@@ -6,7 +6,8 @@
 import { rightOf, type Command } from '@nexgile/agent-spec/edit'
 import { lookAt, type PackageFiles } from '@nexgile/agent-spec/files'
 import { filePath, GIT_ACTIONS, GIT_INPUT, GIT_OUTPUT, givesGitList, toolOf, type GitAction, type GitRead, type Json } from '@nexgile/agent-spec/schema'
-import { idOf, idsOf, ownerOf } from './new-things'
+import { idOf, idsOf } from './new-things'
+import { ownerOf } from './owner'
 
 type Fields = Record<string, unknown>
 const isFields = (value: unknown): value is Fields => typeof value === 'object' && value !== null && !Array.isArray(value)

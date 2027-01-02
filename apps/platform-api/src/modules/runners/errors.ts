@@ -8,12 +8,13 @@ import { ApiError } from '../../http/errors.ts'
  * `ensureRunning` could not give a running runner: unknown or deleted workspace, failed, over the organisation's limit
  * (`quota`) or the environment's (`capacity`, OPS-13), too slow, its owner left the organisation (it runs again once an
  * admin transfers it), OPS-16's `cloud.runner.wake` is off, or an operator suspended it or its organisation (`suspended`,
- * OPS-13), or the machine of the organisation on which it lies is away, removed or full (`machine`, MCH-9; the message says which).
+ * OPS-13), the machine of the organisation on which it lies is away, removed or full (`machine`, MCH-9; the message says which), or a person
+ * stopped it and the caller leaves such a one alone (`not_running`).
  */
 export class WorkspaceUnavailableError extends Error {
   readonly code = 'workspace_unavailable'
   constructor(
-    readonly reason: 'not_found' | 'deleted' | 'failed' | 'quota' | 'capacity' | 'timeout' | 'no_provider' | 'owner_left' | 'feature_disabled' | 'suspended' | 'machine' | 'machine_away',
+    readonly reason: 'not_found' | 'deleted' | 'failed' | 'quota' | 'capacity' | 'timeout' | 'no_provider' | 'owner_left' | 'feature_disabled' | 'suspended' | 'machine' | 'machine_away' | 'not_running',
     message = `workspace_unavailable: ${reason}`,
     /** `cause`: the refusal as a route answers it, where there is one. */
     options?: { cause?: unknown },

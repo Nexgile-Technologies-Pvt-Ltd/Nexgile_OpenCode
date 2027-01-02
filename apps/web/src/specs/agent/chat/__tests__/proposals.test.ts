@@ -282,6 +282,13 @@ describe('WI-2: a set of work item changes', () => {
     )
   })
 
+  test('#2231: the note names the phases that the plan makes, in their order', () => {
+    const plan = (...names: string[]) => changes({ changes: changes().changes.slice(0, 1), newPhases: names.map((name) => ({ id: name, name })) })
+    const set = 'When you press Apply changes, these phases are set, all together and as you.'
+    expect(itemChangesNote(plan('Intake'), en)).toBe(`${set} Intake is a new phase, which Apply changes makes.`)
+    expect(itemChangesNote(plan('Intake', 'Repair', 'Messages'), en, 'en')).toBe(`${set} Intake, Repair, and Messages are new phases, which Apply changes makes in this order.`)
+  })
+
   test('WLK-6: lines for a Done when: how many, and that what stands there stays; no word of a phase', () => {
     const lines = changes({ changes: [{ item: ref(21, 'Reading streaks'), version: 3, addDoneWhen: ['One.', 'Two.'], reason: 'r' }, { item: ref(22, 'Old idea'), version: 1, addDoneWhen: ['One.'], reason: 'r' }] })
     expect(lines.changes.map((c) => itemChangeLine(c, en))).toEqual(['gets 2 new lines under “Done when”:', 'gets a new line under “Done when”:'])

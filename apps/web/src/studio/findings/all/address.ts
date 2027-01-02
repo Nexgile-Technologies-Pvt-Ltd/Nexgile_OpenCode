@@ -5,6 +5,7 @@
  *
  * The page of EVA-7, a list of the findings themselves, stood here before with `?search=` and `?state=`: an address with one of these two still shows that list.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { STUDIO_FINDING_KINDS, STUDIO_FINDINGS_ONLY, STUDIO_SEVERITIES, StudioOwnerKey, type StudioAgentOfFindings, type StudioFindingKind, type StudioFindingsOnly, type StudioSeverity } from '@nexgile/platform-client'
 import { isId, studioFindingsPath } from '../../paths'
 import { askedPath as listPath, NOTHING_ASKED, type Asked as ListAsked } from '../address'
@@ -31,7 +32,7 @@ export const isOfList = (query: string): boolean => {
 export function askedOf(query: string): Asked {
   const params = new URLSearchParams(query)
   return {
-    find: (params.get('find') ?? '').slice(0, 200), unit: idOf(params.get('unit')), project: idOf(params.get('project')), owner: ownerOf(params.get('owner')),
+    find: startOf(params.get('find') ?? '', 200), unit: idOf(params.get('unit')), project: idOf(params.get('project')), owner: ownerOf(params.get('owner')),
     severity: oneOf(STUDIO_SEVERITIES, params.get('severity')), kind: oneOf(STUDIO_FINDING_KINDS, params.get('kind')), only: oneOf(STUDIO_FINDINGS_ONLY, params.get('only')),
   }
 }

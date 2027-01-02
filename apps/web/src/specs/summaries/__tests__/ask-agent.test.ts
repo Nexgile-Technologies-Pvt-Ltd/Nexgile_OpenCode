@@ -1,5 +1,5 @@
 /** PGE-7: a press on One-page summary opens the page that is there, and says why none can be made. */
-import { describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { PlatformApiError, type OnePageSummaryList } from '@nexgile/platform-client'
 import { SaidProblem } from '../../editor/document-menu'
 import { openOrMakeSummary, type SummaryPlace } from '../ask-agent'
@@ -18,17 +18,20 @@ const place = (answer: () => Promise<unknown>): SummaryPlace => ({ client: { cal
 const press = (of: SummaryOf, answer: () => Promise<unknown> = async () => LIST) => openOrMakeSummary(place(answer), of, null).then((outcome) => outcome, (error: unknown) => (error instanceof SaidProblem ? error.problem.key : error))
 
 describe('One-page summary', () => {
-  test('that is there opens, also for somebody who may not make one', async () => {
-    const went: string[] = []
-    const before = globalThis.window
-    // the shell's router reads the page's address and writes the next one
+  const went: string[] = []
+  const before = globalThis.window
+  // the shell's router reads the page's address and writes the next one
+  beforeEach(() => {
+    went.length = 0
     globalThis.window = { location: { pathname: '/', search: '', hash: '', origin: 'http://localhost:5180', href: 'http://localhost:5180/' }, history: { state: null, pushState: (_state: unknown, _title: string, url: string) => went.push(url) }, dispatchEvent: () => true, addEventListener: () => {}, scrollTo: () => {} } as never
-    try {
-      expect(await press({ kind: 'product' })).toBe('opened')
-      expect(await press({ kind: 'folder', id: ID(12), title: 'Checkout' })).toBe('opened')
-    } finally {
-      globalThis.window = before
-    }
+  })
+  afterEach(() => {
+    globalThis.window = before
+  })
+
+  test('that is there opens, also for somebody who may not make one', async () => {
+    expect(await press({ kind: 'product' })).toBe('opened')
+    expect(await press({ kind: 'folder', id: ID(12), title: 'Checkout' })).toBe('opened')
     expect(went).toEqual(['/o/acme/specs/SHOP/product/shop-on-one-page', '/o/acme/specs/SHOP/product/checkout-on-one-page'])
   })
   test('that is not there is for who may make one', async () => {

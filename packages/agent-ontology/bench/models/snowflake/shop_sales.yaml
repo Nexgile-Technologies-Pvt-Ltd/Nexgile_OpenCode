@@ -1,0 +1,411 @@
+# A made-up shop, as somebody writes a semantic view of it.
+name: shop_sales
+description: Orders, their lines and the customers of a made-up shop.
+tables:
+  - name: orders
+    description: One row for each order
+    synonyms: [purchases, Aufträge]
+    base_table:
+      database: shop
+      schema: public
+      table: orders
+    primary_key:
+      columns: [order_id]
+    dimensions:
+      - name: order_id
+        expr: id
+        data_type: NUMBER(38,0)
+      - name: customer_key
+        expr: orders.customer_id
+        data_type: NUMBER(38,0)
+      - name: STATE
+        description: How far the order is
+        synonyms: [status]
+        expr: STATE
+        data_type: VARCHAR(16777216)
+        is_enum: true
+        sample_values: [paid, sent, cancelled, returned, open]
+      - name: channel
+        expr: channel
+        data_type: TEXT
+      - name: land
+        synonyms: [country of delivery]
+        expr: country
+        data_type: VARCHAR
+        sample_values: [DE, AT]
+      - name: size_class
+        description: By the amount of the order
+        expr: CASE WHEN total >= 300 THEN 'large' WHEN total >= 100 THEN 'middle' ELSE 'small' END
+        data_type: VARCHAR
+      - name: is_late
+        expr: shipped_on > paid_on
+        data_type: BOOLEAN
+        labels: [filter]
+      - name: is_web
+        expr: channel = 'web'
+        data_type: BOOLEAN
+      - name: order_month
+        expr: DATE_TRUNC('MONTH', ordered_day)
+        data_type: DATE
+    time_dimensions:
+      - name: ordered_day
+        expr: ordered_on
+        data_type: DATE
+      - name: ordered_at
+        expr: ordered_at
+        data_type: TIMESTAMP_NTZ(9)
+    facts:
+      - name: amount
+        description: What the customer pays, in euros
+        expr: total
+        data_type: NUMBER(12,2)
+      - name: tax_amount
+        expr: tax
+        data_type: NUMBER(12,2)
+      - name: rebate
+        expr: COALESCE(discount, 0)
+        data_type: NUMBER(12,2)
+      - name: after_rebate
+        expr: amount - orders.rebate
+        data_type: NUMBER(12,2)
+      - name: with_tax
+        expr: NVL(total, 0) + tax
+        data_type: NUMBER(12,2)
+        access_modifier: private_access
+    metrics:
+      - name: TURNOVER
+        description: "What customers ordered, in euros"
+        synonyms: ["sales", "revenue", "Umsatz"]
+        expr: "SUM(total)"
+      - name: turnover_by_fact
+        expr: "SUM(amount)"
+      - name: turnover_kept
+        expr: "SUM(IFF(state <> 'cancelled', total, NULL))"
+      - name: turnover_kept_or_unknown
+        expr: "SUM(CASE WHEN state IS NULL OR state <> 'cancelled' THEN amount ELSE 0 END)"
+      - name: turnover_web
+        expr: "SUM(CASE WHEN is_web THEN amount END)"
+      - name: turnover_not_web
+        expr: "SUM(CASE WHEN NOT is_web THEN amount END)"
+      - name: turnover_else_web
+        expr: "SUM(IFF(is_web, 0, amount))"
+      - name: turnover_large
+        expr: "SUM(IFF(size_class = 'large', amount, 0))"
+      - name: turnover_small
+        expr: "SUM(IFF(size_class = 'small', amount, 0))"
+      - name: turnover_october
+        expr: "SUM(IFF(order_month = '2026-10-01', amount, 0))"
+      - name: turnover_since_november
+        expr: "SUM(IFF(DATE_TRUNC(month, ordered_on) >= TO_DATE('2026-11-01'), amount, 0))"
+      - name: turnover_2026
+        expr: "SUM(IFF(YEAR(ordered_on) = 2026, amount, 0))"
+      - name: turnover_2027_part
+        expr: "SUM(IFF(DATE_PART(year, ordered_on) = 2027, amount, 0))"
+      - name: turnover_last_30_days
+        expr: "SUM(IFF(ordered_on >= DATEADD(day, -30, CURRENT_DATE()), amount, 0))"
+      - name: turnover_last_week_short
+        expr: "SUM(IFF(ordered_on > CURRENT_DATE - 7, amount, 0))"
+      - name: turnover_day_of_time
+        expr: "SUM(IFF(ordered_at::DATE <= '2026-12-31', amount, 0))"
+      - name: turnover_after_rebate
+        expr: "SUM(after_rebate)"
+      - name: turnover_with_tax
+        expr: "SUM(with_tax)"
+      - name: turnover_by_country
+        expr: "SUM(DECODE(land, 'DE', amount, 'AT', amount * 2, 0))"
+      - name: turnover_gift_or_not
+        expr: "SUM(NVL2(is_gift, amount, 0))"
+      - name: turnover_s_channels
+        expr: "SUM(IFF(STARTSWITH(channel, 's'), amount, 0))"
+      - name: turnover_with_o
+        expr: "SUM(IFF(CONTAINS(channel, 'o'), amount, 0))"
+      - name: turnover_like_w
+        expr: "SUM(IFF(channel LIKE 'w%', amount, 0))"
+      - name: turnover_no_channel
+        expr: "SUM(IFF(EQUAL_NULL(channel, NULL), amount, 0))"
+      - name: turnover_not_paid_back
+        expr: "SUM(IFF(state NOT IN ('returned', 'cancelled'), amount, 0))"
+      - name: number_of_orders
+        synonyms: [orders, "order count"]
+        expr: "COUNT(*)"
+      - name: orders_with_amount
+        expr: "COUNT(amount)"
+      - name: orders_late
+        expr: "COUNT_IF(is_late)"
+      - name: orders_late_open
+        expr: "COUNT_IF(is_late OR shipped_on IS NULL)"
+      - name: orders_over_days
+        expr: "COUNT_IF(DATEDIFF(day, ordered_on, shipped_on) > 3)"
+      - name: days_to_ship
+        expr: "AVG(DATEDIFF('day', ordered_on, shipped_on))"
+      - name: buyers
+        expr: "COUNT(DISTINCT customer_key)"
+      - name: average_order
+        expr: "AVG(amount)"
+      - name: average_order_zero
+        expr: "AVG(NVL(amount, 0))"
+      - name: largest_order
+        expr: "MAX(amount)"
+      - name: smallest_web_order
+        expr: "MIN(IFF(is_web, amount, NULL))"
+      - name: late_share
+        expr: "orders_late / number_of_orders"
+      - name: basket
+        expr: "DIV0(orders.turnover, orders.number_of_orders)"
+      - name: basket_rounded
+        expr: "ROUND(turnover / NULLIFZERO(number_of_orders), 2)"
+      - name: net_turnover
+        expr: "ZEROIFNULL(SUM(net))"
+      - name: net_turnover_hidden
+        access_modifier: private_access
+        expr: "SUM(net)"
+      - name: net_total
+        expr: "SUM(net)"
+      - name: paid_legacy
+        filter:
+          expr: state = 'paid'
+        expr: "SUM(total)"
+      - name: highest_priority
+        expr: "MAX(priority)"
+      - name: items_sold
+        expr: "SUM(items)"
+      - name: items_cast
+        expr: "SUM(items::NUMBER(38,0))"
+      - name: median_order
+        expr: "MEDIAN(amount)"
+      - name: open_balance
+        non_additive_dimensions:
+          - table: orders
+            dimension: ordered_on
+            sort_direction: descending
+        expr: "SUM(amount)"
+      - name: turnover_by_second_link
+        using_relationships: [orders_to_customers]
+        expr: "SUM(amount)"
+      - name: turnover_over_minimum
+        expr: "SUM(IFF(amount >= minimum, amount, 0))"
+      - name: running_turnover
+        expr: "SUM(amount) OVER (ORDER BY ordered_on)"
+      - name: states
+        expr: "LISTAGG(DISTINCT state, ', ')"
+      - name: turnover_companies
+        expr: "SUM(IFF(customers.segment = 'company', amount, 0))"
+      - name: turnover_any_case
+        expr: "SUM(IFF(channel ILIKE 'web', amount, 0))"
+      - name: good_or_bad
+        expr: "IFF(SUM(amount) > 1000, 1, 0)"
+      - name: whole_euros
+        expr: "SUM(amount::NUMBER)"
+      - name: full_rows
+        expr: "COUNT(orders.*)"
+      - name: broken
+        expr: "SUM(amount"
+    filters:
+      - name: only_gifts
+        description: Orders that are a gift
+        expr: is_gift
+  - name: lines
+    description: One row for each product of an order
+    base_table:
+      database: shop
+      schema: public
+      table: order_lines
+    primary_key:
+      columns: [id]
+    dimensions:
+      - name: order_key
+        expr: order_id
+        data_type: NUMBER(38,0)
+      - name: product_key
+        expr: product_id
+        data_type: NUMBER(38,0)
+    facts:
+      - name: quantity
+        expr: quantity
+        data_type: NUMBER(38,0)
+      - name: line_total
+        expr: quantity * unit_price
+        data_type: NUMBER(12,2)
+      - name: margin_of_line
+        expr: line_total - quantity * cost
+        data_type: NUMBER(12,2)
+    metrics:
+      - name: sales
+        expr: "SUM(line_total)"
+      - name: margin
+        expr: "SUM(margin_of_line)"
+      - name: margin_known
+        expr: "SUM(ZEROIFNULL(margin_of_line))"
+      - name: pieces
+        expr: "SUM(quantity)"
+      - name: pieces_back
+        expr: "SUM(CASE returned WHEN TRUE THEN quantity ELSE 0 END)"
+      - name: pieces_kept
+        expr: "SUM(IFF(NOT returned, quantity, 0))"
+      - name: weight_kg
+        expr: "SUM(quantity * weight_g) / 1000"
+      - name: products_sold
+        expr: "COUNT(DISTINCT lines.product_key)"
+      - name: average_price
+        expr: "AVG(unit_price)"
+      - name: margin_rate
+        expr: "100 * margin / NULLIF(sales, 0)"
+      - name: return_rate
+        expr: "DIV0NULL(pieces_back, pieces)"
+  - name: customers
+    base_table:
+      database: shop
+      schema: public
+      table: customers
+    primary_key:
+      columns: [customer_id]
+    unique_keys:
+      - columns: [customer_name]
+    dimensions:
+      - name: customer_id
+        expr: id
+        data_type: NUMBER(38,0)
+      - name: customer_name
+        expr: name
+        data_type: VARCHAR
+        tags:
+          - name: { database: shop, schema: public, tag: personal }
+            value: "name"
+      - name: segment
+        expr: segment
+        data_type: VARCHAR
+    time_dimensions:
+      - name: since
+        description: The day of the first order
+        expr: since
+        data_type: DATE
+    facts:
+      - name: credit
+        expr: '"Credit limit"'
+        data_type: NUMBER(12,2)
+      - name: spent
+        expr: SUM(orders.amount)
+        data_type: NUMBER(12,2)
+    metrics:
+      - name: customer_count
+        expr: "COUNT(customer_id)"
+      - name: companies
+        expr: "COUNT_IF(segment = 'company')"
+      - name: credit_limit
+        expr: "SUM(\"Credit limit\")"
+      - name: average_credit
+        expr: "AVG(COALESCE(\"Credit limit\", 0))"
+      - name: active_customers
+        expr: "COUNT_IF(left_on IS NULL OR left_on > CURRENT_DATE)"
+      - name: new_customers
+        expr: "COUNT_IF(since BETWEEN '2026-01-01' AND '2026-12-31')"
+      - name: average_spent
+        expr: "AVG(spent)"
+  - name: products
+    base_table:
+      database: shop
+      schema: public
+      table: products
+    primary_key:
+      columns: [id]
+    dimensions:
+      - name: category
+        expr: category
+        data_type: VARCHAR
+    metrics:
+      - name: wide_products
+        expr: "COUNT_IF(\"größe\" = 'XL \"wide\"')"
+      - name: childrens_products
+        expr: "COUNT_IF(category = 'Children\\'s')"
+      - name: value_of_stock
+        expr: "SUM(price * stock)"
+      - name: highest_price
+        expr: "MAX(IFF(active, price, NULL))"
+  - name: best_orders
+    base_table:
+      definition: SELECT customer_id, MAX(total) AS best FROM shop.public.orders GROUP BY customer_id
+    dimensions:
+      - name: best
+        expr: best
+        data_type: NUMBER(12,2)
+    metrics:
+      - name: average_best
+        expr: AVG(best)
+relationships:
+  - name: orders_to_customers
+    left_table: orders
+    right_table: customers
+    relationship_columns:
+      - left_column: customer_key
+        right_column: customer_id
+  - name: lines_to_orders
+    left_table: lines
+    right_table: orders
+    relationship_columns:
+      - left_column: order_id
+        right_column: id
+  - name: lines_to_products
+    left_table: lines
+    right_table: products
+    relationship_columns:
+      - left_column: product_key
+        right_column: id
+  - name: orders_to_prices
+    left_table: orders
+    right_table: products
+    relationship_columns:
+      - left_column: ordered_on
+        right_column: valid_from
+        type: asof
+  - name: orders_to_stores
+    left_table: orders
+    right_table: stores
+    relationship_columns:
+      - left_column: store_id
+        right_column: id
+variables:
+  - name: minimum
+    data_type: NUMBER(12,2)
+    default_value: "100"
+facts:
+  - name: orders_per_customer
+    expr: COUNT(orders.order_id)
+    data_type: NUMBER(38,0)
+    lod_dimension_type: fixed
+    lod_dimensions:
+      - table: customers
+        dimension: customer_id
+metrics:
+  - name: kept_share
+    expr: "100 * orders.turnover_kept / NULLIF(orders.turnover, 0)"
+  - name: lost_turnover
+    expr: "orders.turnover - turnover_kept"
+  - name: all_tax
+    description: "VAT, and nothing else"
+    expr: "SUM(orders.tax_amount)"
+  - name: tax_rate
+    expr: "all_tax / net_total"
+  - name: credit_per_customer
+    expr: "SUM(customers.credit) / COUNT(DISTINCT customers.customer_id)"
+  - name: turnover_per_customer
+    expr: "orders.turnover / customers.customer_count"
+  - name: moving_average
+    expr: "AVG(orders.amount) OVER (ORDER BY orders.ordered_day ROWS BETWEEN 6 PRECEDING AND CURRENT ROW)"
+  - name: average_per_customer
+    expr: "AVG(SUM(orders.amount) INCLUDE DIMENSIONS (customers.customer_id))"
+  - name: average_of_groups
+    expr: "AVG(orders_per_customer)"
+  - name: physical
+    expr: "SUM(orders.shipping)"
+  - name: nothing_known
+    expr: "orders.turnover / budget"
+  - name: round_and_round
+    expr: "round_and_square * 2"
+  - name: round_and_square
+    expr: "round_and_round / 2"
+verified_queries:
+  - name: best_month
+    question: Which month had the most turnover?
+    sql: SELECT order_month, turnover FROM shop_sales ORDER BY turnover DESC LIMIT 1
+module_custom_instructions:
+  sql_generation: Round every amount to two places.

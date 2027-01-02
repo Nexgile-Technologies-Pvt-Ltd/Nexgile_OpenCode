@@ -265,7 +265,7 @@ function Found(props: FoundProps) {
                 {hasProblemHere && <div className="w-full min-w-0">{problem$}</div>}
                 {canPress && (
                   <PrimaryButton onClick={() => void suggest(chosen.map((p) => p.id))} className="h-9 !px-2.5 text-label-sm" disabled={isBusy || chosen.length === 0} data-meeting-suggest={chosen.length}>
-                    {isDeep ? takeOverWords(t, { isBusy: state.busy === 'suggest', far: state.far ?? null, chosen: chosen.length, others, pages: counts.length, isAll: isEverything(points) }) : t(state.busy === 'suggest' ? 'specs.knowledge.meeting.suggesting' : chosen.length === 0 ? 'specs.knowledge.meeting.suggestNone' : others === chosen.length ? 'specs.knowledge.meeting.ask' : 'specs.knowledge.meeting.suggest', { count: chosen.length })}
+                    {isDeep ? takeOverWords(t, { isBusy: state.busy === 'suggest', far: state.far ?? null, chosen: chosen.length, others, pages: counts.filter((c) => c.takes > 0).length, isAll: isEverything(points) }) : t(state.busy === 'suggest' ? 'specs.knowledge.meeting.suggesting' : chosen.length === 0 ? 'specs.knowledge.meeting.suggestNone' : others === chosen.length ? 'specs.knowledge.meeting.ask' : 'specs.knowledge.meeting.suggest', { count: chosen.length })}
                   </PrimaryButton>
                 )}
                 {canChoose && <SecondaryButton onClick={() => setMoving((is) => !is)} className="h-9 !px-2.5 text-label-sm" aria-pressed={isMoving} disabled={isBusy} data-meeting-elsewhere="">{t('specs.knowledge.meeting.move.open', { count: decisions.length })}</SecondaryButton>}

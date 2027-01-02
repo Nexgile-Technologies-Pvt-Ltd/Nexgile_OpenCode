@@ -4,8 +4,8 @@
  * `git` and `git lfs` go through the platform's own address over HTTP (src/modules/git/person/, docs/security/person-git-tokens.md).
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, spyOn, test } from 'bun:test'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { GitSignIns, GitSignInServer } from '@nexgile/platform-client'
@@ -15,6 +15,7 @@ import type { RunnerPrincipal } from '../src/http/context.ts'
 import { ApiError } from '../src/http/errors.ts'
 import { JobRegistry, type JobContext } from '../src/jobs/registry.ts'
 import { watching } from '../src/modules/git/person/proxy.ts'
+import { HostAway } from '../src/modules/git/person/hosts.ts'
 import { mayConnectionPush, mayPersonPush } from '../src/modules/git/person/may-push.ts'
 import { commandRepository } from '../src/cowork/commands/store.ts'
 import { PERSON_ACCOUNTS_SWEEP_JOB, registerPersonGitHooks, registerPersonGitJobs } from '../src/modules/git/person/jobs.ts'
@@ -48,8 +49,8 @@ const connected = {} as Record<ServerName, { repositoryId: string; installationI
 const answers: string[] = []
 
 const admin = () => w.t.admin
-const flag = async (enabled: boolean) => {
-  await admin()`insert into feature_flags (key, rules, updated_at, updated_by) values (${PERSON_COMMITS_FLAG}, ${{ enabled, percent: 100 }}::jsonb, now(), 'ops@nexgile.test')
+const flag = async (enabled: boolean, key: string = PERSON_COMMITS_FLAG) => {
+  await admin()`insert into feature_flags (key, rules, updated_at, updated_by) values (${key}, ${{ enabled, percent: 100 }}::jsonb, now(), 'ops@nexgile.test')
     on conflict (key) do update set rules = excluded.rules, updated_at = now()`
   await app.deps.flags.refresh()
 }
@@ -162,6 +163,30 @@ async function clone(who: Person, at: PeopleServer): Promise<string> {
   await run(dir, 'commit', '-q', '-m', `change ${clones}`)
   return dir
 }
+const MB = 1024 * 1024
+/** What the server says to the first question of a push, instead of its own answer, while `work` goes on. Nobody waits longer than a moment. */
+async function saying<T>(answer: (init: RequestInit) => Promise<Response>, work: () => Promise<T>): Promise<T> {
+  const rules = s.gitTokens.fetchRules!
+  const real = rules.fetch!
+  rules.fetch = (url, init) => (url.includes('/info/refs') ? answer(init) : real(url, init))
+  const { timeout } = AbortSignal
+  const sooner = spyOn(AbortSignal, 'timeout').mockImplementation((ms) => timeout.call(AbortSignal, ms === 20_000 || ms === 30_000 ? 300 : ms))
+  try {
+    return await work()
+  } finally {
+    sooner.mockRestore()
+    rules.fetch = real
+  }
+}
+/** What Git is told here, when the server says that. */
+const firstAnswer = (at: PeopleServer, token: string, answer: (init: RequestInit) => Promise<Response>): Promise<[status: number, said: string]> =>
+  saying(answer, async () => {
+    const res = await fetch(`${addressOf(at, 'push')}/info/refs?service=git-receive-pack`, { headers: { authorization: `Basic ${btoa(`nexgile-person:${token}`)}` } })
+    return [res.status, (await res.text()).trim()]
+  })
+const AWAY = expect.stringMatching(/^[\w ]+ does not answer now\. Nothing was pushed; try again in a minute\.$/)
+/** Takes the question, and says nothing for as long as somebody waits. */
+const silent = (init: RequestInit) => new Promise<Response>((_, reject) => init.signal!.addEventListener('abort', () => reject(init.signal!.reason)))
 const headOf = (dir: string) => git(['rev-parse', 'HEAD'], { cwd: dir }).stdout.trim()
 const push = async (dir: string, at: PeopleServer, token: string, ref: string) => run(dir, 'push', addressOf(at, 'push', token), `HEAD:${ref}`)
 let earlier: string[] = []
@@ -214,6 +239,7 @@ afterAll(async () => {
 }, 60_000)
 beforeEach(async () => {
   await flag(true)
+  await flag(true, 'cloud.repository_rights')
   await people.settled()
   for (const table of ['person_git_accounts', 'person_git_sign_ins', 'git_person_apps', 'org_git_settings', 'notifications', 'email_outbox']) await admin().unsafe(`delete from ${table}`)
   earlier = ((await admin()`select id::text from audit_events`) as Array<{ id: string }>).map((r) => r.id)
@@ -253,6 +279,9 @@ describe('the application with which people sign in', () => {
     expect((await call(grace, 'PUT', signInsAt(elsewhere.id), { baseUrl: at.baseUrl, ...at.application })).status).toBe(404)
     expect((await shownAt(at))!.app!.id).toBe(kept!.id)
     await flag(false)
+    // people sign in there also for what they may read (CTL-5)
+    expect((await call(adam, 'GET', signInsAt())).status).toBe(200)
+    await flag(false, 'cloud.repository_rights')
     for (const res of [await call(adam, 'GET', signInsAt()), await save(at), await call(adam, 'DELETE', `${signInsAt()}/${kept!.id}`)]) expect([res.status, res.body.error.code]).toEqual([403, 'feature_disabled'])
   })
 
@@ -414,6 +443,37 @@ describe.each(SERVER_NAMES.map((name) => [name] as const))('%s', (name) => {
     expect(branchAt(at, `${branch}-2`)).toBeNull()
   })
 
+  test('a server that never comes to an end is told as one that is away, and fills no memory', async () => {
+    const at = it()
+    await register(at)
+    await link(olivia, at)
+    const token = await accessFor(olivia, at, 'push')
+    let sent = 0
+    const endless = (status: number, type: string) => () => {
+      sent = 0
+      const body = new ReadableStream<Uint8Array>({
+        pull(line) {
+          sent += MB
+          // so that a reader without a limit fails here and does not fill the machine
+          if (sent > 200 * MB) return line.close()
+          line.enqueue(new Uint8Array(MB).fill(0x20))
+        },
+      })
+      return Promise.resolve(new Response(body, { status, headers: { 'content-type': type } }))
+    }
+    expect(await firstAnswer(at, token, endless(200, 'application/x-git-receive-pack-advertisement'))).toEqual([503, AWAY])
+    expect(sent).toBeLessThan(70 * MB)
+    // of a no, and of a page of somebody else, the first words are enough
+    expect((await firstAnswer(at, token, endless(404, 'text/html')))[0]).toBe(403)
+    expect(sent).toBeLessThan(4 * MB)
+    expect(await firstAnswer(at, token, endless(500, 'text/html'))).toEqual([503, AWAY])
+    expect(sent).toBeLessThan(4 * MB)
+    expect(await firstAnswer(at, token, silent)).toEqual([503, AWAY])
+    // and then everything is as before
+    const dir = await clone(olivia, at)
+    expect((await push(dir, at, token, `refs/heads/work/no-end-${clones}`)).code).toBe(0)
+  })
+
   test('nothing is pushed to a branch that the person could pass by the rules of', async () => {
     const at = it()
     await register(at)
@@ -451,11 +511,49 @@ describe.each(SERVER_NAMES.map((name) => [name] as const))('%s', (name) => {
     const before = git(['for-each-ref'], { cwd: at.gitDir() }).stdout
     expect([await asked(olivia), await asked(rita), await asked(victor)]).toEqual([true, false, { needs: 'not_linked' }])
     expect(await mayConnectionPush(app.deps, org.id, repository)).toBe(true)
+    // a server that says nothing is away, and nobody is told that something went wrong here
+    for (const ask of [() => asked(olivia), () => mayConnectionPush(app.deps, org.id, repository)]) {
+      const problem = await saying(silent, () => ask().then(() => null, (err: unknown) => err))
+      expect(problem).toBeInstanceOf(HostAway)
+    }
     // the server ended the access of a person in the meantime: they are asked to link again
     at.oauth.endAll(at.olivia.login)
     expect(await asked(olivia)).toEqual({ needs: 'ended' })
     expect(await mayConnectionPush(app.deps, org.id, { ...repository, isRelayed: true })).toBeNull()
     expect(git(['for-each-ref'], { cwd: at.gitDir() }).stdout).toBe(before)
+  })
+
+  test('our bot pushes for who may push there themselves, and not for who may only read, where people do only what they may at their Git server (CTL-5)', async () => {
+    const at = it()
+    await register(at)
+    for (const [who, login] of [[olivia, at.olivia.login], [rita, at.rita.login]] as const) await link(who, at, login)
+    for (const who of [olivia, rita]) await workspaceOf(who)
+    // the other three are public, so nobody needs an account there to keep their place
+    const open = (await admin()`select id from repositories where org_id = ${org.id} and not private`) as Array<{ id: string }>
+    await admin()`update repositories set private = id = ${connected[name].repositoryId} where org_id = ${org.id}`
+    try {
+      expect((await call(adam, 'PUT', `/api/v1/orgs/${org.id}/git/settings`, { commits: { identity: 'bot', required: false }, repositories: { by: 'person' } })).status).toBe(200)
+      await app.deps.rights.settled()
+      await app.deps.rights.settle(org.id)
+      const bot = (who: Person) => ask(who, '/bot', { for: [who.userId], repositoryId: connected[name].repositoryId })
+      expect(await statusAt(olivia, at)).toMatchObject({ checksPushes: true, needs: null })
+      const may = await bot(olivia)
+      expect([may.status, refusalOf(await bot(rita))]).toEqual([200, [409, 'host_refused']])
+      const dir = await clone(olivia, at)
+      expect((await push(dir, at, RunnerPersonPush.parse(may.body).token, 'refs/heads/work/our-bot')).code).toBe(0)
+      expect(branchAt(at, 'work/our-bot')).toBe(headOf(dir))
+      expect(await firstAnswer(at, RunnerPersonPush.parse(may.body).token, silent)).toEqual([503, AWAY])
+      // not their name is on it at the server, but the access of the organisation
+      expect(await audits('git.person_push')).toEqual([])
+      expect((await audits('git.bot_push')).at(-1)).toMatchObject({ actor_id: olivia.userId, target_id: connected[name].repositoryId, details: { provider: at.provider, refs: 1, people: 1 } })
+      // without a way to sign in there nobody can be asked, and our bot pushes as before
+      await admin()`delete from git_person_apps where org_id = ${org.id}`
+      expect(refusalOf(await bot(olivia))).toEqual([404, 'not_here'])
+    } finally {
+      await admin()`update repositories set private = id::text <> all(${open.map((r) => r.id)}::text[]) where org_id = ${org.id}`
+      await call(adam, 'PUT', `/api/v1/orgs/${org.id}/git/settings`, { repositories: { by: 'list' } })
+      await app.deps.rights.settled()
+    }
   })
 
   test('a pull request is theirs there; a second one is refused in the words of the server', async () => {
@@ -549,6 +647,41 @@ describe('at a GitLab', () => {
       expect((await push(dir, at, await accessFor(olivia, at, 'push'), `refs/tags/try-${clones}`)).code).toBe(0)
     } finally {
       person.roles.set(70, 'developer')
+    }
+  })
+
+  test('a push has it merge nothing and open nothing: an option that does more than a push is refused, whoever pushes', async () => {
+    const at = s.all.GitLab
+    await register(at)
+    await link(olivia, at)
+    // what the server was told with a push, as its own programs hear it
+    const heard = join(work, 'heard')
+    const hook = join(at.gitDir(), 'hooks', 'post-receive')
+    writeFileSync(hook, `#!/bin/sh\nprintf '%s %s' "$GIT_PUSH_OPTION_COUNT" "$GIT_PUSH_OPTION_0" > '${heard}'\n`, { mode: 0o755 })
+    git(['config', 'receive.advertisePushOptions', 'true'], { cwd: at.gitDir() })
+    try {
+      const dir = await clone(olivia, at)
+      const withOptions = async (branch: string, ...args: string[]) => run(dir, ...args, addressOf(at, 'push', await accessFor(olivia, at, 'push')), `HEAD:refs/heads/${branch}`)
+      const asked = [
+        ['push', '-o', 'merge_request.create', '-o', 'merge_request.target=main', '-o', 'merge_request.auto_merge'],
+        ['push', '-o', 'ci.skip', '-o', 'merge_request.merge_when_pipeline_succeeds'],
+        ['push', '-o', 'secret_push_protection.skip_all'],
+        // from the settings of Git, where the line of the command shows nothing
+        ['-c', 'push.pushOption=merge_request.auto_merge', 'push'],
+      ]
+      for (const [n, args] of asked.entries()) {
+        const { code, said } = await withOptions(`work/option-${n}`, ...args)
+        expect([args, code === 0, said.replace(/\nremote: /g, ' ')]).toEqual([args, false, expect.stringMatching(/A push from here changes branches and tags and does nothing else at .*GitLab.*so its option "[a-z_.]+" is not passed on\. Nothing was pushed/)])
+        expect(branchAt(at, `work/option-${n}`)).toBeNull()
+      }
+      expect(existsSync(heard)).toBe(false)
+      expect(await audits('git.person_push')).toEqual(asked.map(() => ({ details: { provider: 'gitlab', workspace_id: expect.any(String), refs: 1, reason: 'push_option' }, actor_type: 'user', actor_id: olivia.userId, target_id: connected.GitLab.repositoryId })))
+      // one that only leaves out the checks goes on as it came
+      expect((await withOptions('work/quiet', 'push', '-o', 'ci.skip')).code).toBe(0)
+      expect([branchAt(at, 'work/quiet'), readFileSync(heard, 'utf8')]).toEqual([headOf(dir), '1 ci.skip'])
+    } finally {
+      rmSync(hook, { force: true })
+      git(['config', '--unset', 'receive.advertisePushOptions'], { cwd: at.gitDir() })
     }
   })
 
@@ -763,7 +896,8 @@ test('no answer, log line, audit row, job or table shows an access of a person, 
   await link(olivia, s.all.GitLab)
   const tables = (await admin()`select table_name as t from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'`) as Array<{ t: string }>
   const rows: string[] = []
-  for (const { t } of tables) rows.push(...((await admin().unsafe(`select row_to_json(x)::text as r from "${t}" x`)) as Array<{ r: string }>).map((r) => r.r))
+  // `x.*` is the whole row; `x` alone would be the column `x` in a table that has one
+  for (const { t } of tables) rows.push(...((await admin().unsafe(`select row_to_json(x.*)::text as r from "${t}" x`)) as Array<{ r: string }>).map((r) => r.r))
   const places = { answers, logs: [...s.lines, ...app.logs().map((e) => JSON.stringify(e)), ...w.logs().map((e) => JSON.stringify(e))], rows }
   const secrets = all().flatMap((at) => [at.ownToken, at.application.clientSecret, ...at.oauth.issued])
   expect(secrets.length).toBeGreaterThan(50)

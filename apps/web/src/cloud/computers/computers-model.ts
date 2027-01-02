@@ -1,7 +1,8 @@
 /** CLI-7: what the pages of people's own computers say, without drawing them. */
 import type { TFunction } from 'i18next'
-import { type Computer, COMPUTER_REACHES, type ComputerReach } from '@nexgile/platform-client'
+import { type Computer, COMPUTER_REACHES, type ComputerList, type ComputerReach } from '@nexgile/platform-client'
 import { dateTimeFormat, formatRelative } from '../../format'
+import { serverNow } from '../../server-clock'
 import { reasonOf } from '../../shell/errors'
 import type { SettingsProblem } from '../../settings/settings-errors'
 import { agentsProblem } from '../agents/agents-errors'
@@ -19,7 +20,7 @@ export const SYSTEM_KEYS: Record<Computer['system'], string> = { windows: 'cloud
 const isDay = (at: Date, other: Date): boolean => at.getFullYear() === other.getFullYear() && at.getMonth() === other.getMonth() && at.getDate() === other.getDate()
 
 /** "today, 18:00", "tomorrow, 18:00", "7 January, 18:00". */
-export function untilWords(until: string, locale: string, t: TFunction, now: Date = new Date()): string {
+export function untilWords(until: string, locale: string, t: TFunction, now: Date = new Date(serverNow())): string {
   const at = new Date(until)
   const time = dateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(at)
   const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
@@ -40,3 +41,13 @@ export const usedWords = ({ usedAt }: Pick<Computer, 'usedAt'>, locale: string, 
 
 export const computersProblem = (error: unknown): SettingsProblem =>
   reasonOf(error) === 'changed' ? { key: 'cloud.computers.problem.changed' } : agentsProblem(error)
+
+/** So many computers stand in the list of a chat's sources; the page shows them all. */
+const SOURCES_SHOW = 3
+
+/** The computers in the list of a chat's sources, those that can be reached first, and how many more there are. None where nobody may use one. */
+export function computersForSources({ reach, computers }: Pick<ComputerList, 'reach' | 'computers'>): { shown: Computer[]; more: number } {
+  if (reach === 'off') return { shown: [], more: 0 }
+  const sorted = [...computers].sort((one, other) => Number(other.isThere) - Number(one.isThere))
+  return { shown: sorted.slice(0, SOURCES_SHOW), more: Math.max(0, sorted.length - SOURCES_SHOW) }
+}

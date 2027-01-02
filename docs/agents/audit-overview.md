@@ -18,6 +18,12 @@ The settings of an area in a Runtime have the same above their list of changes: 
 
 The numbers are those of the list: each one is how many lines the list has with the same filters. Nexgile itself does things too, such as jobs in the night. They stand in the events, and not among the people and programs.
 
+## Who changed that?
+
+Each line of the list says who did something, what it means in a sentence, and what it was done to, by its name. The name stays when somebody deletes the thing: the line then says **deleted** beside it. When the thing got another name later, the line has the name of that day and says what it is called now. What you may not open has its number there, and no name: an auditor whom nobody let into a project reads that it was changed, and not what it is called.
+
+To see the whole story of one thing, open any line about it and press **Show everything that happened to it**. Under the details stand the names of the people, groups and projects whose numbers are in them. The CSV file has the name of that day in its last column. Of what was deleted before this was there, only the number is known. [More about the names](../cloud/audit-log.md#what-an-entry-is-about).
+
 ## Worth a look
 
 | What it says | When it comes |

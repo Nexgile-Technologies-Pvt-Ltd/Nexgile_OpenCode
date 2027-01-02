@@ -39,6 +39,8 @@ import {
   type TestsAction,
   type TestSpecCriterion,
 } from '@nexgile/platform-client'
+import { useKeptOpen } from '../../shell/kept-place'
+import { unlessGone } from '../specs-errors'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import type { ProjectVariants } from '@nexgile/spec-model/variant-marks'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -51,16 +53,19 @@ import NotFoundPage from '../../shell/NotFoundPage'
 import { useShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { wayFromHere } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { CommentMarkdown } from '../comments/markdown'
 import { appendMention, commentSince, NO_COMMENT, writtenComment, type ShownComment } from '../comments/model'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import type { OwnInBar } from '../components/FrameBar'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { sendWithKeys } from '../components/send-with-keys'
 import { SPECS_PANEL } from '../components/SpecsScreen'
+import { tellRefused } from '../components/unsaved-elsewhere'
 import { useHeldRights } from '../hooks/use-own-rights'
 import { useProjectEvents, useSpecsByName, type SpecsClient } from '../hooks/useSpecsProject'
+import { sendUnlessSo } from '../hooks/already-so'
 import { useAnswerOrder } from '../hooks/answer-order'
 import { toAnswer, useDrawnAnew, useSaveTurns } from '../hooks/save-turns'
 import { useFieldDraft } from '../hooks/useFieldDraft'
@@ -80,6 +85,7 @@ import { useProjectMembers } from '../project-people'
 import { askPath, specPath, testBugPath, testCasePath, testsPath, workItemPath } from '../paths'
 import { testsProblem, type TestsProblem } from './errors'
 import { caseFaults, draftedFromChat, draftsOf, faultOf, historyLine, parseLabelLine, reapplyCase, sameSteps, SOURCE_KEYS, STATUS_KEYS, stepsOf, testsRights, type CaseChange, type CaseFault, type StepDraft, type TestsRights } from './model'
+import { NotStored, unstoredCase } from './NotStored'
 import { WRITER_ROLES } from './TestCasesPage'
 import { BugStatusBadge } from './bug-parts'
 import { AREA, CaseStatusBadge, FIELD, FieldFault, LabelChips, OriginKey, StepsEditor, TestsProblemNotice } from './parts'
@@ -137,6 +143,8 @@ export interface TestCaseViewProps {
   me?: string | null
   /** `version` when the change is to a text that was open while the page read itself again. */
   onChange(change: CaseChange, version?: number): void
+  /** What was not stored. */
+  unstored?: CaseChange | null
   onRetry(): void
   onReloadAndApply(): void
   /** Gives up what was not stored; without it there is nothing to give up. */
@@ -381,7 +389,7 @@ export function TestCaseView(props: TestCaseViewProps) {
   const [pickedCriterion, setPickedCriterion] = useState('')
   const [comment, setComment] = useState<ShownComment>(NO_COMMENT)
   const [mention, setMention] = useState('')
-  const [showLogs, setShowLogs] = useState(false)
+  const [showLogs, setShowLogs] = useKeptOpen('logs')
   const titleFault = problem?.faults ? faultOf(problem.faults, 'title') : undefined
   const itemKey = itemDraft.trim().toUpperCase()
   const itemOk = ITEM_KEY.test(itemKey) && !tc.workItems.some((w) => w.key === itemKey) && tc.workItems.length < TEST_LIMITS.workItemsPerCase
@@ -528,7 +536,7 @@ export function TestCaseView(props: TestCaseViewProps) {
               {tc.workItems.map((w) => (
                 <li key={w.id} className="flex flex-wrap items-center gap-2 text-label-sm" data-case-work-item={w.key}>
                   <ShellLink href={workItemPath(orgSlug, projectKey, w.key)} className="font-mono text-accent underline-offset-2 hover:underline">{w.key}</ShellLink>
-                  <span className="min-w-0 flex-1 break-words" {...nameProps(w.title, 200)} />
+                  <span className="min-w-0 flex-1 basis-40 break-words" {...nameProps(w.title, 200)} />
                   {edit && (
                     <SecondaryButton className="h-6 px-1.5 text-label-sm" disabled={saving} aria-label={t('specs.tests.page.unlinkItem', { key: w.key })} onClick={() => props.onChange({ workItems: tc.workItems.filter((x) => x.id !== w.id).map((x) => x.key) })} data-case-unlink-item={w.key}>
                       {t('specs.tests.page.unlink')}
@@ -568,7 +576,7 @@ export function TestCaseView(props: TestCaseViewProps) {
               {tc.criteria.map((c) => (
                 <li key={c.ref} className="flex flex-wrap items-start gap-2 text-label-sm" data-case-criterion={c.ref}>
                   <ShellLink href={specPath(orgSlug, projectKey, c.specSlug, 'requirements')} className="font-mono text-accent underline-offset-2 hover:underline">{c.ref}</ShellLink>
-                  {c.text !== null ? <span className="min-w-0 flex-1 break-words" {...nameProps(c.text, 400)} /> : <span className="flex-1 text-foreground/70" data-case-criterion-gone="">{t('specs.tests.page.criterionGone')}</span>}
+                  {c.text !== null ? <span className="min-w-0 flex-1 basis-40 break-words" {...nameProps(c.text, 400)} /> : <span className="flex-1 text-foreground/70" data-case-criterion-gone="">{t('specs.tests.page.criterionGone')}</span>}
                   {edit && (
                     <SecondaryButton className="h-6 px-1.5 text-label-sm" disabled={saving} aria-label={t('specs.tests.page.unlinkCriterion', { ref: c.ref })} onClick={() => props.onChange({ criteria: tc.criteria.filter((x) => x.ref !== c.ref).map((x) => x.ref) })} data-case-unlink-criterion={c.ref}>
                       {t('specs.tests.page.unlink')}
@@ -659,7 +667,7 @@ export function TestCaseView(props: TestCaseViewProps) {
                   ) : (
                     <ShellLink href={testBugPath(orgSlug, projectKey, number)} className="font-mono underline-offset-2 hover:underline">{b.key}</ShellLink>
                   )}
-                  <span className="min-w-0 flex-1 break-words" {...nameProps(b.title || b.key, 200)} />
+                  <span className="min-w-0 flex-1 basis-40 break-words" {...nameProps(b.title || b.key, 200)} />
                   {b.deleted ? <span className="text-foreground/70">{t('specs.tests.bugs.itemDeleted')}</span> : <BugStatusBadge status={b.status} />}
                 </li>
               )
@@ -693,6 +701,7 @@ export function TestCaseView(props: TestCaseViewProps) {
         {rights.comment && (
           <form
             className="flex flex-col gap-2"
+            onKeyDown={sendWithKeys}
             onSubmit={(event) => {
               event.preventDefault()
               if (!comment.text.trim() || props.commentBusy) return
@@ -739,7 +748,7 @@ export function TestCaseView(props: TestCaseViewProps) {
       <section aria-labelledby={id('history-h')} className={panel} data-case-history="">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id={id('history-h')} className={heading}><History aria-hidden="true" className={icon} />{t('specs.tests.page.history')}</h2>
-          <SecondaryButton aria-expanded={showLogs} aria-controls={id('history-list')} onClick={() => setShowLogs((v) => !v)} data-case-logs="">
+          <SecondaryButton aria-expanded={showLogs} aria-controls={id('history-list')} onClick={() => setShowLogs(!showLogs)} data-case-logs="">
             {showLogs ? t('specs.tests.page.hideLogs') : t('specs.tests.page.showLogs')}
           </SecondaryButton>
         </div>
@@ -782,6 +791,7 @@ export function TestCaseView(props: TestCaseViewProps) {
         // in sight while the page is scrolled: the steps and the links are far below it
         <div className="sticky top-2 z-20 flex flex-col gap-2 rounded-md border border-border bg-background p-2 shadow-minimal" data-case-problem={problem.conflict ? 'conflict' : 'failed'}>
           <Notice>{problem.conflict ? t(problem.key, problem.values) : `${t('specs.tests.errors.notSaved')} ${t(problem.key, problem.values)}`}</Notice>
+          {props.unstored && !problem.faults && <NotStored fields={unstoredCase(props.unstored, t)} />}
           <div className="flex flex-wrap gap-2">
             {problem.conflict ? (
               <PrimaryButton onClick={props.onReloadAndApply} data-case-reload-apply="">{t('specs.tests.page.reloadAndApply')}</PrimaryButton>
@@ -911,12 +921,14 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
 
   const send = async (change: CaseChange, version: number) => {
     if (!caseId) return
+    const params = { orgId: org.orgId, caseId }
+    const store = (named: number) => sendUnlessSo(change, () => client.call('specs.testCases.update', { params, body: { ...change, version: named } }), () => client.call('specs.testCases.get', { params }))
     if (!turns.unstored) setProblem(null)
     setSaving(true)
     await turns.take(async () => {
       try {
         const named = turns.version(version)
-        const answer = await client.call('specs.testCases.update', { params: { orgId: org.orgId, caseId }, body: { ...change, version: named } })
+        const answer = await store(named)
         turns.stored(named, answer.testCase.version)
         if (!alive.current) return true
         order.changed()
@@ -926,7 +938,11 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
         void eventList.refresh()
         return true
       } catch (error) {
-        if (!alive.current) return false
+        if (!alive.current) {
+          const again = () => store(turns.version(version))
+          tellRefused({ orgId: org.orgId, name: key, path: testCasePath(org.slug, project.key, number) }, error, testsProblem, again)
+          return false
+        }
         const p = testsProblem(error)
         if (p.gone) {
           setState((s) => ({ ...s, status: 'notFound' }))
@@ -970,7 +986,7 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
   const own = caseInBar(t, { testCase: tc, rights: testsRights(state.allowed), path: testCasePath(org.slug, project.key, number), backPath: testsPath(org.slug, project.key), saving, onDelete: () => setDeleting(true) })
 
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="tests" title={title} connections={tc ? `test:${tc.key}` : null} own={own}>
+    <ProjectFrame orgSlug={org.slug} project={project} current="tests" title={title} connections={tc ? `test:${tc.key}` : null} own={{ ...own, waits: state.status === 'loading' }}>
       {state.status === 'loading' && <SkeletonRows rows={6} label={t('specs.tests.page.loading')} />}
       {state.status === 'error' && (
         <div className="flex flex-col items-start gap-2">
@@ -1007,6 +1023,7 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
           variants={variants}
           me={session?.user.id ?? null}
           onChange={(change, version = tc.version) => void send(change, version)}
+          unstored={turns.unstored?.change ?? null}
           onRetry={() => {
             setProblem(null)
             if (turns.unstored) void send(turns.unstored.change, turns.unstored.version)
@@ -1068,8 +1085,9 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
           describe={(error) => testsProblem(error)}
           onClose={() => setDeleting(false)}
           onConfirm={async () => {
-            await client.call('specs.testCases.delete', { params: { orgId: org.orgId, caseId: tc.id } })
-            navigateShell(testsPath(org.slug, project.key), { isGone: true })
+            const leadOn = wayFromHere()
+            await unlessGone(client.call('specs.testCases.delete', { params: { orgId: org.orgId, caseId: tc.id } }))
+            leadOn(testsPath(org.slug, project.key), { isGone: true })
           }}
         />
       )}

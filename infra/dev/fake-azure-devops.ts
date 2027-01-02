@@ -166,6 +166,15 @@ function commandsOf(azure: FakeAzureDevOps, server: () => SourceServer): Command
         org.user(identity, { level: i.level as AccessLevel | undefined, projects: i.projects })
       },
     },
+    sign_in: {
+      takes: '{ clientId, secret, redirect: <where Nexgile takes people back> } an application with which people sign in, and { organisation, email, name?, projects?: { <project>: "reader" | "contributor" } } a person who can (the page of Entra: `login=<email>` is who is signed in at the browser)',
+      run(i) {
+        if (i.clientId) azure.people.register({ clientId: String(i.clientId).toLowerCase(), secret: need(i.secret, 'secret'), redirectUris: [need(i.redirect, 'redirect')], scopes: ['vso.code_write'] })
+        if (!i.email) return
+        azure.person(i.email, i.name ?? i.email)
+        orgOf(i).user(i.email, { level: 'express' as AccessLevel, projects: i.projects })
+      },
+    },
     repository: {
       takes: '{ organisation, project, name?, repositories?, defaultBranch?: <name> | null, branches?: [name], disabled?, rename?, remove? }: a repository, or `repositories` made-up ones',
       run(i) {

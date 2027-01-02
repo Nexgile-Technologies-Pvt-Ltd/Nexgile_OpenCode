@@ -81,7 +81,7 @@ export const describeChaptersKind: AgentJobKind = {
     const flag = (['specs.knowledge', KNOWLEDGE_CHAPTERS_FLAG] as const).find((f) => !env.flagEnabled(f, { orgId: tx.orgId, userId: actor.userId }))
     if (flag) throw new ApiError('feature_disabled', undefined, { details: { flag } })
     // two agents that look at the same file at once ask one after the other
-    const [file] = await tx.named('knowledge.chapters.lock')<{ status: string }>`select status from knowledge_files where id = ${fileId} and org_id = ${tx.orgId} and status <> 'deleted' for update`
+    const [file] = await tx.named('knowledge.chapters.lock')<{ status: string }>`select status from knowledge_files where id = ${fileId} and org_id = ${tx.orgId} and status <> 'deleted' for no key update`
     const outline = file?.status === 'ready' ? await describable(tx, fileId) : null
     if (!outline) throw invalidTarget('nothing_to_describe', 'This file has no chapters to describe.')
     if (await wasAsked(tx, fileId, outline.reading, env.now())) throw new ApiError('job_running', 'The chapters of this version were described already.')
@@ -118,8 +118,8 @@ export const describeChaptersKind: AgentJobKind = {
       async (tx): Promise<number | null> => {
         const [file] = await tx.named('knowledge.chapters.result_file')<{ reading: string | null }>`
           select (select c.id::text from knowledge_chunks c where c.org_id = f.org_id and c.file_id = f.id and c.ordinal = 0) as reading
-          from knowledge_files f where f.id = ${fileId} and f.org_id = ${tx.orgId} and f.status = 'ready' for update`
-        const [current] = await tx.named('knowledge.chapters.job_lock')<{ status: string }>`select status from agent_jobs where id = ${job.id} and org_id = ${tx.orgId} for update`
+          from knowledge_files f where f.id = ${fileId} and f.org_id = ${tx.orgId} and f.status = 'ready' for no key update`
+        const [current] = await tx.named('knowledge.chapters.job_lock')<{ status: string }>`select status from agent_jobs where id = ${job.id} and org_id = ${tx.orgId} for no key update`
         if (!current || isFinalAgentJobStatus(current.status)) return null
         // the file was read anew, refused or deleted meanwhile
         if (file?.reading !== reading) return 0

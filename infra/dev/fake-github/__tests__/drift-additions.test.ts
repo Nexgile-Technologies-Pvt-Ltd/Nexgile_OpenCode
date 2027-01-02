@@ -82,6 +82,17 @@ describe('refs/pull/<n>/head', () => {
     expect(last()).toMatchObject({ event: 'pull_request', body: { action: 'synchronize', number: n, pull_request: { head: { sha: after } } } })
   })
 
+  it('says what GitHub says after a push with git, when it is told to, and commits nothing for it', async () => {
+    const opened = await post('/_dev/pulls/acme-dev/specs-demo', { title: 'NEX-7 Pushed with git', head: 'nex-7-pushed' })
+    const n = opened.body.number as number
+    const head = revParse('acme-dev/specs-demo', 'refs/heads/nex-7-pushed')
+    expect((await post(`/_dev/pulls/acme-dev/specs-demo/${n}/synchronize`, {})).status).toBe(200)
+    expect(revParse('acme-dev/specs-demo', 'refs/heads/nex-7-pushed')).toBe(head)
+    expect(last()).toMatchObject({ event: 'pull_request', body: { action: 'synchronize', number: n, pull_request: { head: { sha: head } } } })
+    await post(`/_dev/pulls/acme-dev/specs-demo/${n}/close`, {})
+    expect((await post(`/_dev/pulls/acme-dev/specs-demo/${n}/synchronize`, {})).status).toBe(422)
+  })
+
   it('refuses a push that writes outside the repository, or to a closed pull request', async () => {
     const opened = await post('/_dev/pulls/acme-dev/specs-demo', { title: 'NEX-6 Drift bad push', head: 'nex-6-drift-bad' })
     const n = opened.body.number as number
@@ -153,7 +164,8 @@ describe('a check run that an App writes through the REST API', () => {
     const res = await fetch(`${gh.apiUrl}/repos/acme-dev/specs-demo/${path}`, { method, headers: { authorization: `token ${await token()}`, 'content-type': 'application/json' }, body: JSON.stringify(body) })
     return { status: res.status, body: (await res.json()) as { id: number } }
   }
-  const told = () => received.filter((r) => r.event === 'check_run').map((r) => [r.body.action, r.body.check_run.name, r.body.check_run.pull_requests.map((p: { number: number }) => p.number)])
+  // news of the test before this one can arrive late
+  const told = () => received.filter((r) => r.event === 'check_run' && r.body.check_run.name !== 'Nexgile drift check').map((r) => [r.body.action, r.body.check_run.name, r.body.check_run.pull_requests.map((p: { number: number }) => p.number)])
   const until = async (n: number) => {
     for (const end = Date.now() + 5_000; told().length < n && Date.now() < end; ) await Bun.sleep(5)
     await Bun.sleep(50)

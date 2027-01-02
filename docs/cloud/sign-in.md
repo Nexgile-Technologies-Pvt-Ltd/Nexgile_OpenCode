@@ -46,7 +46,8 @@ What the callback checks, in order:
 4. The code is exchanged with the PKCE verifier; the ID token's signature, issuer, audience, expiry and nonce are
    checked. A subject longer than 255 characters is refused.
 5. The identity is looked up by `(provider, subject)`. A new identity whose email another person already has is
-   refused (`account_exists`): accounts are never linked by email alone. A disabled person is refused, and so is an
+   refused (`account_exists`): accounts are never linked by email alone. In an installation for one organisation the
+   sign-in is the company's own, and [another service of theirs](single-customer.md#another-sign-in-service) finds an account by its verified address. A disabled person is refused, and so is an
    email outside `PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS` (only a verified email counts). A new account is made only
    while its address has made fewer than 10 in the last hour (OPS-13, `ACCOUNTS_PER_IP_HOUR`; `signup_limited`
    otherwise). People whom an organisation waits for are counted apart, 2,000 an hour
@@ -69,6 +70,10 @@ or space characters, and is at most 2,048 characters. Anything else lands on `/`
 protected by the Origin check and the CSRF token, not by `SameSite`. The cookie holds a 32-byte random token
 (base64url, 43 characters); the database keeps only its SHA-256.
 
+A browser that is set to keep no cookies can sign nobody in, and the service can only say that the sign-in began in
+another browser. So the pages for signing in and signing up write a cookie of their own (`nexgile_keeps`), read it back
+and delete it at once. When it is not there, they say that the browser keeps none, before anybody tries.
+
 ## Expiry
 
 A session ends at the first of:
@@ -80,7 +85,8 @@ A session ends at the first of:
 Every request looks the session up in the database (nothing is cached), so a revocation works on the very next
 request. A use moves `last_seen_at` and the idle limit at most once every 5 minutes. A request with an unknown,
 malformed, revoked or expired session cookie answers 401 `unauthenticated` with a `Set-Cookie` that clears it; one
-without a cookie answers 401 without it.
+without a cookie answers 401 without it. So does one with a session that the same browser replaced by signing in again:
+that request was on its way at that moment, and clearing the cookie would end the new session too.
 
 **What a person sees.** The page goes to the sign-in page, which says that their sign-in has ended, and after the next sign-in
 they are back on the page where they were. Their other tabs go along, both ways: they sign in once. On the pages of a project,
@@ -91,8 +97,15 @@ words again when it is opened. The card with them can be made small when it lies
 searches, passwords and codes are not kept, and a file that was chosen has to be chosen again. Only the same person sees the
 words; signing out, or closing the tab, forgets them. When somebody else signs in instead, the page is loaded anew.
 
+The same card, on the same pages, has the words of a form that closed while its person still wrote in it, because a colleague answered the
+question first, ended it, or took away what it was about (`apps/web/src/shell/closed-typing.ts`). Whoever sent the form, or closed it themselves
+with a button, Escape or Back, gets no card; whoever sent it a moment too late, so that the server refused it, does. So does whoever typed on
+while it was being saved: the card says that the words from before the press are stored, and all of them stand in the form as soon as it is opened again.
+
 Revoking a session sends a `session_revoked` notification (`{ session_id, user_id, reason }`, through `pg_notify`
-when the change commits); PLT-08 listens for it and closes that session's gateway connections.
+when the change commits); PLT-08 listens for it and closes that session's gateway connections, and the
+event streams and the open documents of the session end too. When a session runs into one of its two limits nobody
+tells, so what is open is looked at every five minutes.
 
 ## CSRF rule for clients
 
@@ -139,13 +152,14 @@ the time of the sign-in here where a provider does not say one, and `proved_at` 
 | Route | Method and path | Notes |
 |---|---|---|
 | `auth.signIn` | `GET /api/v1/auth/sign-in?returnTo&prompt&loginHint` | public; 302 to the provider. `prompt` is `login` or `select_account`; `loginHint` at most 320 characters. 300 a minute per address, of which 20 may go to the Nexgile account; past that 302 to `/sign-in?error=too_many`. An email whose domain an organisation verified, with an active identity provider, goes to that provider instead ([single-sign-on.md](single-sign-on.md)) |
-| `auth.callback` | `GET /api/v1/auth/callback?code&state` | public; 302 to `returnTo` or `/sign-in?error=<code>`. 300 a minute per address, 1,200 a minute in all |
+| `auth.callback` | `GET /api/v1/auth/callback?code&state` | public; 302 to `returnTo` or `/sign-in?error=<code>`. 300 a minute per address, 1,200 a minute in all; 30 a minute of each address have room of their own beside these, so nobody can keep the others from signing in |
 | `auth.methods` | `GET /api/v1/auth/methods` | public; `{ email, account }`: whether the deployment offers the sign-in by email and the account server. 300 a minute per address |
-| `auth.email.start` | `POST /api/v1/auth/email/start` | public; body `{ email, returnTo?, link? }`; sends the code, sets the binding cookie, answers `{ expiresInSeconds }`. `link` is the token of the invitation or the handed-over step the person came with. 20 a minute and 300 an hour per address, more for people an organisation waits for; 600 a minute in all ([Sign-in by email](#sign-in-by-email)) |
-| `auth.email.verify` | `POST /api/v1/auth/email/verify` | public; body `{ code }`; sets the session cookie, answers `{ returnTo }`. 300 a minute per address, 1,200 a minute in all |
+| `auth.email.start` | `POST /api/v1/auth/email/start` | public; body `{ email, returnTo?, link? }`; sends the code, sets the binding cookie, answers `{ expiresInSeconds }`. `link` is the token of the invitation or the handed-over step the person came with. 20 a minute and 300 an hour per address, more for people an organisation waits for; 600 a minute in all, and 3 a minute of each address beside these ([Sign-in by email](#sign-in-by-email)) |
+| `auth.email.verify` | `POST /api/v1/auth/email/verify` | public; body `{ code }`; sets the session cookie, answers `{ returnTo }`. 300 a minute per address, 1,200 a minute in all; 30 a minute of each address have room of their own beside these, so nobody can keep the others from signing in |
 | `auth.signOut` | `POST /api/v1/auth/sign-out` | revokes the session, clears the cookie, answers `{ endSessionUrl }` (the provider's sign-out page, or null) |
 | `me.get` | `GET /api/v1/me` | `{ user: { id, email, emailVerified, displayName, workArea }, csrfToken, session: { id, createdAt, expiresAt } }` |
 | `me.update` | `PATCH /api/v1/me` | body `{ displayName?, workArea? }`, at least one; answers both as they are now. `workArea` is what the person mostly does (`product`, `engineering`, `operations`, `it`, or null): it decides what their home page shows first, gives no rights and is shown to nobody else. `displayName` (1 to 80 characters, trimmed, no control characters) is the person's own name, as the people of their organisations see it: someone who signed up by email has none until they give it. A name the account server gives at a later sign-in replaces it. 30 a minute per person; audit `user.name_changed` |
+| `me.broken_page` | `POST /api/v1/me/broken-page` | `{ number }`: a page of the app broke in this person's browser, and the log has a line of it under this number ([observability.md](observability.md#a-page-that-broke-in-a-browser)) |
 | `me.sessions.list` | `GET /api/v1/me/sessions` | the person's active sessions: `id`, `createdAt`, `lastSeenAt`, `userAgent`, `ipPrefix` (/24 or /48, never the address), `current` |
 | `me.sessions.revoke` | `DELETE /api/v1/me/sessions/:sessionId` | 204; 404 for a session that is not the person's. Revoking the current one also clears the cookie |
 | `me.sessions.revokeOthers` | `POST /api/v1/me/sessions/revoke-others` | `{ revoked }`: every other active session ends |
@@ -357,6 +371,6 @@ the person's gateway connections close too. The next request answers 401, and a 
 
 `users` (primary email cut to 320 characters, display name cut to 200; while suspended, OPS-13's `suspended_at`,
 `suspended_reason` (500 characters) and `suspended_by`, the operator's email address, kept with the audit event as a
-security record), `user_identities` (provider, subject, email), `user_sessions` (token and CSRF hashes, times, `created_ip`, `user_agent` cut to 512), `sign_in_attempts` and `email_sign_in_codes` (the address a code went to, the hashes of its binding token and of the code, `return_to`, times, wrong tries, `created_ip`).
+security record), `user_identities` (provider, subject, email, and `issued_by`: the settings of an organisation's provider under which it gave the number), `user_sessions` (token and CSRF hashes, times, `created_ip`, `user_agent` cut to 512), `sign_in_attempts` and `email_sign_in_codes` (the address a code went to, the hashes of its binding token and of the code, `return_to`, times, wrong tries, `created_ip`).
 The daily `identity.cleanup` job deletes sign-in attempts and codes after a day and sessions revoked or expired more
 than 30 days ago (OPS-07 may change both). Account deletion and export are OPS-07's.

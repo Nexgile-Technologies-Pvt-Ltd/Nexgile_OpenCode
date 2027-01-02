@@ -105,6 +105,12 @@ const section = (over: Partial<ItemContextState> = {}): string =>
 const unlinkOf = (name: string) => `aria-label="${en('specs.workItems.context.unlinkOne', { name })}"`
 
 describe('the Context of a work item, in what it rests on', () => {
+  test('the numbers of the requirements stay behind the name of their spec, also when that is written from right to left', () => {
+    const of = (title: string) => render(createElement(ItemRestsOn, { orgSlug: 'acme', projectKey: 'NEX', item: workItem({ taskRef: null, requirementIds: ['1.1', '1.2'] }), spec: { title, href: '/spec' }, context: NO_CONTEXT, canChange: true, saving: false, open: null, onOpen: noop, onDone: noop, onChange: noop, onAddWeb: noop, onUnlink: noop }))
+    expect(of('Checkout')).toContain('data-item-spec="">Checkout 1.1, 1.2</a>')
+    expect(of('سلة محفوظة')).toContain('data-item-spec="">\u2068سلة محفوظة\u2069 1.1, 1.2</a>')
+  })
+
   test('lists each link with its heading, and a way to unlink it for people who may change the item', () => {
     const html = section()
     const text = textOf(html)
@@ -235,5 +241,16 @@ describe('the views filter by the Context', () => {
     // the project went back to the built-in statuses: the view's own status is still shown
     expect(textOf(bar({ statusId: [ID(3)] }))).toContain('Status: No longer there')
     expect(textOf(bar({}))).toContain('Status: Any')
+  })
+
+  test('while the people or the phases are not there, or cannot be read, nobody is called gone', () => {
+    const props = { onChange: noop, columns: [], choices: [], onToggleColumn: noop, myWork: false, state: { ...EMPTY_VIEW_STATE, filters: { phase: [ID(2)], assignee: [ID(9)] } } }
+    const unread = textOf(render(createElement(FiltersBar, { ...props, people: [], phases: [], phasesUnread: true })))
+    expect(unread).not.toContain('No longer there')
+    expect(unread).toContain('Phase: Not read yet')
+    expect(unread).toContain('Assignee: Not read yet')
+    const read = textOf(render(createElement(FiltersBar, { ...props, people: [{ userId: ID(1), displayName: 'Olivia' }], phases: [] })))
+    expect(read).toContain('Phase: No longer there')
+    expect(read).toContain('Assignee: No longer there')
   })
 })

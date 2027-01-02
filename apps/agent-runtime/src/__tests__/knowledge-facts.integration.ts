@@ -12,6 +12,7 @@ import { factsModel } from './facts-model.ts'
 import { newRelease } from './installed-release.ts'
 import { createInstallation, quietSignInService, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
+import { withoutIds } from './without-ids.ts'
 
 setDefaultTimeout(60_000)
 const AREA = '/api/v1/areas/finance'
@@ -163,7 +164,7 @@ describe('with the switch on', () => {
     // the record says who did what, with numbers and without a name out of a document
     const record = (await t.owner`select type, details from area_events where type like 'base.facts%' or type like 'base.things%' order by at`) as Array<{ type: string }>
     expect(new Set(record.map(({ type }) => type))).toEqual(new Set(['base.facts_kinds', 'base.facts_reading', 'base.facts_read', 'base.facts_approved', 'base.facts_undone', 'base.things_joined', 'base.things_undone']))
-    for (const word of ['P-20', '4711', 'Nordwerk']) expect(JSON.stringify([record, t.lines])).not.toContain(word)
+    for (const word of ['P-20', '4711', 'Nordwerk']) expect(withoutIds([record, t.lines])).not.toContain(word)
   })
 
   test('Sven asks and changes nothing, a program approves nothing, and another area finds nothing', async () => {
@@ -284,7 +285,7 @@ describe('with the switch on', () => {
     const done = events.map(({ event }: any) => event).find(({ type }: any) => type === 'action.done')
     expect(events.at(-1).event).toMatchObject({ type: 'run.finished', output: { orders: ['4711'], answer: '4711 after parts, orders.' } })
     expect(done.documents).toMatchObject([{ page: `knowledge/${id}/parts`, version: '1' }, { page: `knowledge/${id}/orders`, version: '1' }])
-    expect(JSON.stringify(events)).not.toContain('9999')
+    expect(withoutIds(events)).not.toContain('9999')
     // what the model that writes the path hears: the name out of the question, and nothing of a document
     expect(heard.filter((text) => text.includes('4711')).every((text) => !text.includes('Things whose names'))).toBe(true)
   })

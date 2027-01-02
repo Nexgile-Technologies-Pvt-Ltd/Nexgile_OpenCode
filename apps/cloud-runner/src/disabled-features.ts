@@ -11,7 +11,8 @@
  * Users: the status reporter pauses the scheduler while `cloud.tasks.start` is off (RUN-08), automatic resumes wait
  * for it (RUN-08), RUN-06 reads `cloud.browser_tool` and RUN-07 the terminal and dev-server keys.
  */
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
+import { saveFileSync } from '@nexgile/shared/utils/files'
 import type { RunnerRolloutFlag } from '@nexgile/platform-client/internal'
 import { logEvent } from './log.ts'
 
@@ -23,6 +24,8 @@ export const PAGE_EDITS_FEATURE = 'cloud.page_edits'
 export const CODE_COMPLETION_FEATURE = 'cloud.code_completion'
 /** The look through the notes of a memory (WIS-7). */
 export const MEMORY_TIDY_FEATURE = 'cloud.memory_tidy'
+/** Environments that are built ahead (MCH-3): where a folder can say what its workspace needs. */
+export const ENVIRONMENTS_FEATURE = 'cloud.environments'
 
 let disabled: ReadonlySet<string> = new Set()
 const listeners = new Set<(disabled: ReadonlySet<string>) => void>()
@@ -89,7 +92,7 @@ export function setEnabledFeatures(keys: readonly string[] | undefined): void {
   logEvent('runner.features', { enabled: [...enabled].sort() })
   if (enabledFile) {
     try {
-      writeFileSync(enabledFile, JSON.stringify([...enabled]))
+      saveFileSync(enabledFile, JSON.stringify([...enabled]))
     } catch (error) {
       logEvent('runner.features', { result: 'not_kept', reason: error instanceof Error ? error.message.slice(0, 200) : String(error) }, 'warn')
     }

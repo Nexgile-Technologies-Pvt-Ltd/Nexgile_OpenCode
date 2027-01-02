@@ -28,7 +28,7 @@
  */
 import { CLIENT_CONFIRM_DIALOG, CLIENT_OPEN_FILE_DIALOG } from '@nexgile/server-core/transport/client'
 import { REQUEST_TIMEOUT_MS, USER_DIALOG_TIMEOUT_MS } from '@nexgile/shared/protocol'
-import { decideRequest, type ChannelRefusalCode, type ChannelTable } from './channel-policy.ts'
+import { decideRequest, type ChannelRefusalCode, type ChannelTable, type NotAllowed } from './channel-policy.ts'
 import { CLOSE } from './close-codes.ts'
 import { parseEnvelope } from './handshake.ts'
 import type { PersonPlace } from '@nexgile/platform-client'
@@ -43,7 +43,7 @@ export type BrowserMessageType = 'request' | 'response' | 'error' | 'sequence_ac
 
 export type BrowserVerdict =
   | { act: 'forward'; type: BrowserMessageType }
-  | { act: 'refuse'; reply: string; code: ChannelRefusalCode | 'FEATURE_DISABLED'; flag?: string }
+  | { act: 'refuse'; reply: string; code: ChannelRefusalCode | 'FEATURE_DISABLED'; flag?: string; lacks?: NotAllowed }
   | { act: 'drop'; reason: 'late_answer' }
   | { act: 'close'; code: typeof CLOSE.protocolViolation; reason: 'not_json' | 'handshake_twice' | 'unknown_type' | 'bad_request' | 'unknown_response_id' | 'too_many_refusals' }
 
@@ -118,7 +118,7 @@ export class Relay {
         this.refusals.push(at)
         if (this.refusals.length >= REFUSALS_PER_MINUTE) return { act: 'close', code: CLOSE.protocolViolation, reason: 'too_many_refusals' }
         const reply = JSON.stringify({ id: env.id, type: 'response', channel: env.channel, error: { code: decision.code, message: decision.message } })
-        return { act: 'refuse', reply, code: decision.code }
+        return { act: 'refuse', reply, code: decision.code, ...(decision.lacks ? { lacks: decision.lacks } : {}) }
       }
       case 'response':
       case 'error': {

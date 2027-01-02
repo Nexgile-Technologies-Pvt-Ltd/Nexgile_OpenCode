@@ -68,6 +68,29 @@ test('each kind has its connector, and a kind that nobody speaks has none', asyn
   expect(await read('no-secret')).toBe('no_connection')
 })
 
+test('a system that is no database is there only in an area that has the part for it, whoever asks', async () => {
+  await inSales((tx) => putConnection(tx, { name: 'desk', kind: 'sql', settings: { system: 'servicenow', host: 'desk.acme.test', user: 'reader' }, secret: 'warehouse', by: 'olivia', at }))
+  const asked: string[] = []
+  const given = { store: runtime.store, secretOf: () => Promise.resolve({ value: 'made-up', old: null }), fetch: ((input: string | URL | Request) => { asked.push(String(input)); return Promise.reject(new TypeError('nobody is there')) }) as unknown as typeof fetch }
+  const on = new Set<string>()
+  const all = connectorsOf({ ...given, mayAskApps: (area) => on.has(area) })
+  const look = async (from: Connectors) => [await from.of('sales', 'desk') !== null, (await from.inspectDatabase('sales', 'desk')).ok === false && ((await from.inspectDatabase('sales', 'desk')) as { code: string }).code, (await from.test({ areaId: 'sales', connection: 'desk', forPerson: null }))?.steps.find(({ question }) => question === 'reached')?.state ?? null]
+  try {
+    for (const from of [connectorsOf(given), all]) expect([await look(from), asked]).toEqual([[false, 'no_connection', null], []])
+    on.add('sales')
+    const [isThere, code] = await look(all)
+    expect([isThere, code, asked.every((one) => new URL(one).host === 'desk.acme.test')]).toEqual([true, 'connection_lost', true])
+    expect(asked).not.toEqual([])
+    on.clear()
+    asked.length = 0
+    expect([await look(all), asked]).toEqual([[false, 'no_connection', null], []])
+    // a database is there all the same
+    expect(await all.of('sales', 'warehouse')).not.toBeNull()
+  } finally {
+    await all.close()
+  }
+})
+
 test('a file is fetched with the connection whose address says most of its own, of those that the area names for it, and of no other kind', async () => {
   const seen: Array<{ path: string; key: string | null }> = []
   const server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: (request) => (seen.push({ path: new URL(request.url).pathname, key: request.headers.get('x-key') }), new Response('made up')) })

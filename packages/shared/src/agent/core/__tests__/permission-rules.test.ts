@@ -369,6 +369,16 @@ describe('per-tool connector settings and presets', () => {
     expect((await decide('mcp__linear__create_issue', {}, 'allow-all')).type).toBe('allow');
   });
 
+  it('a new rule for a connector also holds where the work has commands or a shell of its own', () => {
+    for (const own of [{}, { readCommands: ['make check'] }, { shell: 'powershell' as const }, { readCommands: ['make check'], shell: 'bash' as const }]) {
+      const rules = () => permissionsConfigCache.getMergedConfig({ workspaceRootPath, activeSourceSlugs: ['github', 'linear'], ...own }).rules.filter(({ rule }) => rule.match === 'create_issue');
+      expect(rules()).toHaveLength(0);
+      setConnectorToolRule(workspaceRootPath, 'linear', 'mcp', 'create_issue', 'deny');
+      expect(rules()).toHaveLength(1);
+      setConnectorToolRule(workspaceRootPath, 'linear', 'mcp', 'create_issue', null);
+    }
+  });
+
   it('sets and clears the workspace preset', () => {
     setWorkspacePermissionPreset(workspaceRootPath, 'strict');
     expect(JSON.parse(readFileSync(getWorkspacePermissionsPath(workspaceRootPath), 'utf-8')).preset).toBe('strict');

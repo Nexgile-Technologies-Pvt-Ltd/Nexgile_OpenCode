@@ -98,6 +98,7 @@ describe('the tools clients see', () => {
     expect(tools.filter((t) => t.outputSchema && !(t.outputSchema as { $schema?: string }).$schema)).toEqual([])
   })
 
+  // every one of them: a busy machine takes longer than Bun's 5 s
   test('a client that checks answers takes a refusal of every tool, and still nothing that is neither an answer nor a refusal', async () => {
     const checks = new AjvJsonSchemaValidator()
     const refusals = [toolError('not_found'), toolError('limit_reached', 'x'.repeat(1000), { limit: 5 })].map((r) => r.structuredContent)
@@ -105,7 +106,7 @@ describe('the tools clients see', () => {
       const valid = checks.getValidator(t.outputSchema as never)
       expect([t.name, ...[...refusals, { neither: 'nor' }].map((r) => valid(r).valid)]).toEqual([t.name, true, true, false])
     }
-  })
+  }, 60_000)
 
   test('a definition says nothing twice: no pattern that a format or its description says in words, no text that is only "not empty"', async () => {
     const written = JSON.stringify((await listedTools(true, SPECS_AGENT_CLIENT_ID)).map((t) => t.inputSchema))

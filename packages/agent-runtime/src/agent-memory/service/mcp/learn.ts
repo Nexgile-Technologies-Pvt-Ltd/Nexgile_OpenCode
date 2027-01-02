@@ -2,6 +2,7 @@
  * Finds out where the answers of the tools have the entries (REM-2): nobody has to read the JSON of a server to join it. Two made-up entries are written
  * and looked for in what the tools answer. Whatever an administrator has said by themselves stays as it is, and none of the two entries is left behind.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { untilTidy } from '@nexgile/agent-spec/memory-service'
 import { pause } from '../../../clock/index.ts'
 import type { Clock } from '../../../contracts/index.ts'
@@ -86,7 +87,7 @@ export async function learn(server: McpMemoryServer, join: Join, { clock, signal
     list.text ??= inside
     if (elementOf(got, list.entries, first.line, list.text) === undefined) throw new Unclear('list', `${list.tool}: the text of an entry does not stand at "${[list.entries, '0', list.text].filter((part) => part !== '').join('.')}"`, 'text')
     // a tool with nothing to show often says so in words, and not with an empty list
-    if (list.none === undefined && !Array.isArray(opened(at(before, list.entries)))) list.none = withWords(saidIn(before), valuesOf(area, owner)).slice(0, 300) || undefined
+    if (list.none === undefined && !Array.isArray(opened(at(before, list.entries)))) list.none = startOf(withWords(saidIn(before), valuesOf(area, owner)), 300) || undefined
     // with one entry on a page, the answer has what leads to the next one. A tool that cannot be told how many gets it from the door, once there are more
     if (uses(list, 'next') && uses(list, 'most')) list.next ??= nextPlaceIn(await listed(1), list.entries) ?? undefined
   }

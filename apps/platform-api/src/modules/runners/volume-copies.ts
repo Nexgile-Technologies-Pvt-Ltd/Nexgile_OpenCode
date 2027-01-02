@@ -27,6 +27,8 @@ export interface CopySource {
   workspaceId: string
   /** The disk of a build (MCH-3): new workspaces get everything that it installed. Without it: for a thread's machine. */
   isEnvironment?: boolean
+  /** Copies with what is in its databases did not go through (more of them changes than the workspace can stand still for, or the host has no room): a thread's machine fills them again. */
+  withoutDatabases?: boolean
 }
 
 export interface StartedCopy {

@@ -20,6 +20,7 @@ import type { AuditSink } from '../../audit/sink.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { registerRepositoriesRemovedHook } from '../git/hooks.ts'
 import { auditActorOf, registerOnMemberRemoved, registerOnOrgDeleted } from '../orgs/hooks.ts'
+import { closedPlacesOf } from '../repository-rights/places.ts'
 import { accessOfUser, deleteAccess, notifyAccess, isOwnersRole } from './access.ts'
 import type { RunnerServices } from './index.ts'
 import { RECONCILE_JOB } from './reconciler.ts'
@@ -117,6 +118,10 @@ export function registerRunnerHooks(deps: RunnerHookDeps): () => void {
       if (!isOwnersRole(row.role)) {
         await event.audit.record({ ...base(row.workspaceId), action: 'workspace.access_revoked', details: { user_id: event.userId, role: row.role, reason: 'left_organization' } }, tx)
       }
+    }
+    // CTL-5: those that are closed for them now; their rows go with the membership
+    for (const row of await closedPlacesOf(tx, event.userId)) {
+      if (!isOwnersRole(row.role)) await event.audit.record({ ...base(row.workspaceId), action: 'workspace.access_revoked', details: { user_id: event.userId, role: row.role, reason: 'left_organization' } }, tx)
     }
     const owned = workspaces.filter((ws) => ws.ownerUserId === event.userId && ws.desiredState !== 'deleted' && ws.state !== 'deleted')
     let stopped = 0

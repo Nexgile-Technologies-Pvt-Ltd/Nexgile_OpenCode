@@ -13,7 +13,7 @@ import { SPECS_LINK } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { differencesPath } from '../paths'
 import { seesLess } from '../permissions'
-import { useDifferenceCounts } from './counts'
+import { useDifferenceCounts, useIsCounting } from './counts'
 
 /** Whether the list and what leads to it are there: while differences are written down. */
 export function useShowsDifferences(orgId: string): boolean {
@@ -51,6 +51,9 @@ export function WaitingTreeLink({ client, orgId, orgSlug, project }: { client: S
 export function WaitingLine({ client, org, project }: { client: SpecsClient; org: { orgId: string; slug: string }; project: SpecProjectDetail }) {
   const { t } = useTranslation()
   const waiting = useWaitingDifferences(client, org.orgId, project)
+  const isCounting = useIsCounting(org.orgId, project.id)
+  const isThere = useShowsDifferences(org.orgId)
+  if (isThere && isCounting) return <div data-answer-waits="" />
   if (!waiting) return null
   return (
     <p className="flex min-w-0 items-center gap-2 border-t border-border py-3 text-label-sm" data-differences-line={waiting}>

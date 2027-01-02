@@ -11,7 +11,7 @@ import { jsonSchemaOf, type JsonSchema } from '../../hints/json-schema.ts'
 import { PACKAGE_PARTS, partOfPath, readPart, type Json, type PartName, type StepPath } from '../../schema/index.ts'
 import { formAt, isComplete, isSettled, isWord, namedAt, newEntry, referencesFor, textOfValue, valueInWay, valueOfText, waysOfEntry, type FormField, type Input, type Named } from '../index.ts'
 
-const EXAMPLES = (['refund', 'everything', 'countries', 'credit', 'claims', 'complaints', 'judges', 'judged-desk', 'severe-desk', 'bills', 'lending', 'talks', 'incoming-letters', 'parts-offer', 'supplier-portal', 'data-delivery', 'small-repair', 'many-repositories', 'letters', 'offer', 'open-invoices', 'price-check', 'opening-hours', 'customs-news', 'orders', 'bulk-order', 'region', 'sales', 'knowledge', 'servers', 'tasks', 'notes', 'freight', 'parcels', 'helpdesk', 'signed-contract', 'contract-changes', 'credit-check', 'new-offer', 'delays', 'waiting-orders', 'lamp-help', 'salaries'] as const).map(good)
+const EXAMPLES = (['refund', 'everything', 'countries', 'credit', 'claims', 'complaints', 'judges', 'judged-desk', 'severe-desk', 'bills', 'lending', 'talks', 'incoming-letters', 'parts-offer', 'supplier-portal', 'data-delivery', 'small-repair', 'many-repositories', 'letters', 'offer', 'open-invoices', 'price-check', 'opening-hours', 'customs-news', 'orders', 'bulk-order', 'region', 'sales', 'knowledge', 'servers', 'tasks', 'notes', 'freight', 'parcels', 'helpdesk', 'signed-contract', 'contract-changes', 'credit-check', 'new-offer', 'delays', 'waiting-orders', 'lamp-help', 'salaries', 'one-customer', 'client-by-name'] as const).map(good)
 const refund = EXAMPLES[0]!
 const FLOW = 'workflows/refund.yaml'
 const ACTION = 'ontology/actions/book-refund.yaml'
@@ -57,24 +57,30 @@ const kindOf = ({ properties = {} }: JsonSchema) => `, ${String(properties.kind?
 const PARTS = (Object.keys(PACKAGE_PARTS) as PartName[]).filter((part) => part !== 'policies')
 
 /** What a person fills in: another value of what the form offers. */
+/** A fixed word of a search of the web, which has its own form and is no text of several lines. The check of the format says so for each other text (web.ts). */
+const OF_THE_WEB: Readonly<Record<string, string>> = { since: 'week', until: '2027-03-31', country: 'DE', language: 'de' }
+/** From where on a pair of a match is sure, and from where on somebody looks. Whoever writes something else hears which shares are possible. */
+const SHARES: Readonly<Record<string, string>> = { sure: '0.95', look: '0.5' }
 function filled({ input, value, name }: FormField): Json | undefined {
+  if (input.kind === 'text' && input.form === 'lines' && typeof name === 'string' && name in OF_THE_WEB) return OF_THE_WEB[name]
+  if (input.kind === 'text' && typeof name === 'string' && name in SHARES) return SHARES[name]
   switch (input.kind) {
     case 'choice': return input.options.find((one) => one !== value) ?? input.options[0]
     case 'number': return input.least ?? input.most ?? 7
     case 'yesNo': return value !== true
     case 'name': return input.names.find((one) => one.name !== value)?.name
     case 'text': return {
-      line: 'Something else', lines: 'Some words.\nAnd a second line.', expression: 'true', duration: '3h', days: '3d', amount: '12.50', currency: 'USD', date: '2028-02-29', moment: '2028-02-29T10:00:00Z', role: 'role:somebody',
+      line: 'Something else'.slice(0, input.most), lines: 'Some words.\nAnd a second line.', expression: 'true', duration: '3h', days: '3d', amount: '12.50', currency: 'USD', date: '2028-02-29', moment: '2028-02-29T10:00:00Z', role: 'role:somebody',
       owner: 'person:mia', time_zone: 'Asia/Tokyo', schedule: '5 4 * * 1', time_or_duration: '05:45', id: 'another-id', field_name: 'other_name', code: undefined, xml: '<Another><No>${input.no}</No></Another>',
     }[input.form]
     default: return undefined
     // how many of those who are asked have to say yes: a word or a number
-    case 'any': return name === 'enough' ? 'all' : typeof name === 'string' ? 'a fixed text' : undefined
+    case 'any': return name === 'enough' ? 'all' : name === 'zeros' ? 'none' : typeof name === 'string' ? 'a fixed text' : undefined
   }
 }
 
 /** What only two fields together make wrong, such as a value and its shape, or a query that is no query: the check says it when both are there. */
-const BETWEEN = /is the field for .* already\.$|^Here has to be a (?:whole number|list), not a text\.$|^The Runtime writes the .* of the person into this field, and that is no |holds several values in one row|Say which rows .* Here are both|is larger than the largest|longer than the deadline|"GET" sends no body|Write either "more"|begins with "select"|for_person|Only a read of documents|Only a list with a "limit"|There is no "another-id" in "things"|Only a connection of the kind "(?:app|knowledge)"|the same one on both sides|every answer would be good|What is sent is XML|The field is compared with one thing|^This is only for "push"/
+const BETWEEN = /is the field for .* already\.$|leads, and the others find it\. Write "match" into the other part\.$|^Here has to be a (?:whole number|list), not a text\.$|^The Runtime writes the .* of the person into this field, and that is no |holds several values in one row|Say which rows .* Here are both|is larger than the largest|longer than the deadline|"GET" sends no body|Write either "more"|begins with "select"|for_person|Only a read of documents|Only a list with a "limit"|There is no "another-id" in "things"|Only a connection of the kind "(?:app|knowledge)"|the same one on both sides|every answer would be good|What is sent is XML|The field is compared with one thing|^This is only for "push"|^The key has only capital letters by then|^The table is looked up last, and the rest of the rule never leaves|^The two objects of a link are compared as they are|stands only beside "things"/
 
 describe('every field of the format', () => {
   const shown = new Map(EXAMPLES.map((files) => [files, [...files.keys()].filter((file) => !file.endsWith('.cedar')).map((file) => ({ file, fields: whole(files, file) }))]))
@@ -183,9 +189,21 @@ describe('the names of things', () => {
       const { part } = partOfPath(file)!
       const fields = new Map(whole(files, file).map((field) => [field.path.join('/'), field]))
       for (const { part: named, id, path } of referencesOf(part, valueOfFile(file, files.get(file)!) as Json)) {
-        if (path[0] === 'start' || path[0] === 'made_from' || path[0] === 'depends_on' || (part === 'workflows' && (path.at(-1) === 'connection' || path.at(-2) === 'connections'))) continue
+        if (path[0] === 'start' || path[0] === 'made_from' || path[0] === 'depends_on' || (part === 'things' && path[0] === 'in' && path.length === 2) || (part === 'workflows' && (path.at(-1) === 'connection' || path.at(-2) === 'connections'))) continue
+        // a formula names other numbers and tables in its text
+        if (part === 'numbers' && path.at(-1) !== 'object' && path.at(-1) !== 'thing') continue
         const { input } = fields.get(path.join('/'))!
         if (input.kind !== 'name') throw new Error(`${file} ${path.join('.')} is no name.`)
+        // the field of another table that holds the currency: `parcel.currency`
+        if (part === 'objects' && path.at(-1) === 'currency_field') {
+          expect([file, path, input.names.map(({ name }) => name)]).toEqual([file, path, expect.arrayContaining([(whole(files, file).find((field) => field.path.join('/') === path.join('/'))!.value)])])
+          continue
+        }
+        // "leading" and "leads" name a part of the thing. It has the name of its connection, and only the parts of this thing are offered
+        if (part === 'things' && path[0] !== 'in') {
+          expect([file, path, input.names.map(({ name }) => name)]).toEqual([file, path, expect.arrayContaining([id])])
+          continue
+        }
         const before = input.of.find((one) => one.part === named)?.before ?? ''
         expect([file, path, namedAt(part, path).map((one) => one.part)]).toEqual([file, path, expect.arrayContaining([named])])
         const isThere = named === 'connections' || named === 'models' || [...files.keys()].some((one) => partOfPath(one)?.part === named && partOfPath(one)?.id === id)
@@ -240,11 +258,11 @@ describe('a field that would say nothing', () => {
     expect(idle('tests/x.yaml', 'id: x\n')).toEqual([])
     expect(idle('tests/x.yaml', 'id: x\nrule: may-close\n')).toEqual(['action', 'agent', 'workflow'])
     const field = (rest: string) => idle('ontology/objects/x.yaml', `id: x\nfields:\n  a: { type: string${rest} }\n`, ['fields', 'a'])
-    expect(field('')).toEqual(['currency', 'currency_field', 'database', 'max_bytes', 'maximum', 'minimum', 'reading', 'sent_as', 'types'])
-    expect(field(', format: decimal')).toEqual(['database', 'max_bytes', 'reading', 'types'])
-    expect(field(', format: decimal, currency: EUR')).toEqual(['currency_field', 'database', 'max_bytes', 'reading', 'types'])
-    expect(field(', format: decimal, currency_field: b')).toEqual(['currency', 'database', 'max_bytes', 'reading', 'types'])
-    expect(field(', format: file')).toEqual(['currency', 'currency_field', 'database', 'maximum', 'minimum', 'sent_as'])
+    expect(field('')).toEqual(['currency', 'currency_field', 'database', 'max_bytes', 'maximum', 'minimum', 'reading', 'sent_as', 'types', 'written'])
+    expect(field(', format: decimal')).toEqual(['database', 'max_bytes', 'reading', 'types', 'written'])
+    expect(field(', format: decimal, currency: EUR')).toEqual(['currency_field', 'database', 'max_bytes', 'reading', 'types', 'written'])
+    expect(field(', format: decimal, currency_field: b')).toEqual(['currency', 'database', 'max_bytes', 'reading', 'types', 'written'])
+    expect(field(', format: file')).toEqual(['currency', 'currency_field', 'database', 'maximum', 'minimum', 'sent_as', 'written'])
     expect(field(', format: sql')).not.toContain('database')
   })
   test('is not offered: the age of a document counts in one way and by one day', () => {

@@ -15,6 +15,7 @@
 import { readFileSync } from 'node:fs'
 import type { Download, Page } from '@playwright/test'
 import { marked } from 'marked'
+import { savedAt } from '../support/downloads.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { signedInRequestContext } from '../support/people.ts'
 import { newRequestContext, platformClient } from '../support/platform.ts'
@@ -52,7 +53,7 @@ async function saved(page: Page, click: () => Promise<void>): Promise<{ name: st
   const download = page.waitForEvent('download')
   await click()
   const done = await download
-  return { name: done.suggestedFilename(), text: readFileSync((await done.path())!, 'utf8'), download: done }
+  return { name: done.suggestedFilename(), text: readFileSync(await savedAt(done), 'utf8'), download: done }
 }
 
 /** The file's `#` lines (fenced code is not a heading). */
@@ -296,7 +297,8 @@ test('corner cases: slow, double click, keyboard, refusals, a project archived m
   // archived meanwhile: gone. The open page reads its list again on the project's events, and a 404 there puts the
   // page's own "not found" in the list's place, button and all; in Firefox that came before the click's answer (Cloud
   // CI, 21 Dec). The list's reads wait here until the download has answered.
-  const listRead = /\/spec-projects\/[^/]+\/design-documents(\?|$)/
+  // So does the read of the project itself, which the page makes on the same events.
+  const listRead = /\/spec-projects\/(?:[^/]+\/design-documents|by-key\/[^/]+)(\?|$)/
   let answerList!: () => void
   const listHeld = new Promise<void>(resolve => (answerList = resolve))
   await page.route(listRead, async route => {

@@ -18,10 +18,12 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
+import { savedAt } from '../support/downloads.ts'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { OFFLINE_ERRORS } from '../support/guards.ts'
 import { en } from '../support/session-checks.ts'
+import { isStorage } from '../support/storage.ts'
 import { expectStatus, listed, openFile, panel, searchFor, showFacts } from './support/knowledge-page.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -213,7 +215,7 @@ test('the connection goes away while a recording goes up: it goes on by itself, 
   await switchOn(team)
   await openShown(editor, team, path, panel(editor))
   let tries = 0
-  await editor.route((url) => url.searchParams.has('X-Amz-Signature'), async (route) => {
+  await editor.route(isStorage, async (route) => {
     if (route.request().method() !== 'PUT') return route.fallback()
     if (++tries > 1) return route.continue()
     // in the middle of the first try
@@ -266,7 +268,7 @@ test('the organisation keeps its recordings: a Viewer downloads one, an Editor d
   await theirs.locator('[data-knowledge-recording-download]').click()
   const download = await started
   expect(download.suggestedFilename()).toBe('kickoff.mp3')
-  expect(readFileSync(await download.path()).equals(MEETING)).toBe(true)
+  expect(readFileSync(await savedAt(download)).equals(MEETING)).toBe(true)
   const link = (await theirs.locator('[data-knowledge-recording-download]').getAttribute('href'))!
 
   await file.locator('[data-knowledge-recording-delete]').click()

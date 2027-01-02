@@ -169,7 +169,10 @@ export function createImageView(node: ProseMirrorNode, view: EditorView, getPos:
       field.enterKeyHint = 'done'
       field.setAttribute('aria-label', setup.t('specs.editor.attachments.describeField'))
       field.setAttribute('data-image-words', '')
+      const before = field.value
       const save = () => {
+        // nothing was typed: what somebody else wrote meanwhile stays
+        if (field.value === before) return closed(true)
         const pos = getPos()
         const now = pos === undefined ? null : view.state.doc.nodeAt(pos)
         const alt = imageWords(field.value)

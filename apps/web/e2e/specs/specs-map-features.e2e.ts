@@ -13,6 +13,7 @@
  */
 import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
+import { savedAt } from '../support/downloads.ts'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
@@ -208,7 +209,7 @@ test.describe('the features on the map', () => {
       await expect(map(page).locator('[data-map-feature]')).toHaveCount(5)
       await page.locator('[data-map-take-button]').click()
       const [file] = await Promise.all([page.waitForEvent('download'), page.locator('[data-map-take="picture"]').click()])
-      const picture = readFileSync((await file.path())!)
+      const picture = readFileSync(await savedAt(file))
       expect(picture.subarray(1, 4).toString()).toBe('PNG')
       // on paper there are the same marks
       await expect(page.locator('.map-paper .map-feature')).toHaveCount(5)
@@ -541,6 +542,43 @@ test.describe('the features on the map', () => {
       answer()
       await expect(mark(page, 'Pay by card', 'Payment gateway')).toBeVisible()
       await expect(page.locator('[data-map-reading]')).toHaveCount(0)
+      await page.unroute('**/design-map/features')
+    })
+    await test.step('the text: the documents do not stand there before "What lives where", which would push them down; and they do not wait for ever', async () => {
+      const title = page.locator('#design-documents-title')
+      // where the title of the documents stood in each picture of the page
+      await page.addInitScript(() => {
+        const seen = ((window as unknown as { __tops: number[] }).__tops = [] as number[])
+        const look = () => {
+          const at = document.querySelector('#design-documents-title')?.getBoundingClientRect()
+          if (at && at.height > 0) seen.push(Math.round(at.top))
+          requestAnimationFrame(look)
+        }
+        requestAnimationFrame(look)
+      })
+      const moved = () => page.evaluate(() => { const all = (window as unknown as { __tops: number[] }).__tops; return Math.max(...all) - Math.min(...all) })
+      await page.route('**/design-map/features', async (route) => {
+        await new Promise((done) => setTimeout(done, 300))
+        await route.continue()
+      })
+      await page.goto(shop.url('?view=text'))
+      await expect(title).toBeVisible()
+      await expect(page.locator('[data-map-features-text]')).toBeVisible()
+      await steady(async () => Math.round((await title.boundingBox())!.y), 600)
+      expect(await moved()).toBeLessThan(40)
+      await page.unroute('**/design-map/features')
+
+      let answer = (): void => {}
+      const held = new Promise<void>((done) => { answer = done })
+      await page.route('**/design-map/features', async (route) => {
+        await held
+        await route.continue()
+      })
+      await page.goto(shop.url('?view=text'))
+      await expect(title).toBeVisible()
+      await expect(page.locator('[data-map-features-text]')).toHaveCount(0)
+      answer()
+      await expect(page.locator('[data-map-features-text]')).toBeVisible()
       await page.unroute('**/design-map/features')
     })
     await test.step('an address with a feature that is not there, and one that says nothing', async () => {

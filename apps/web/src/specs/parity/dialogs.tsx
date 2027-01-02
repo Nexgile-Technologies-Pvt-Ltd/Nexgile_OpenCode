@@ -2,30 +2,48 @@
  * The dialogs of the parity page (RPL-1.2): start or change a plan, delete it, decide with a reason (and name the second
  * person of a drop), refuse a drop, choose the pairs of a feature or a rule, and name the test that proves an item.
  */
-import { useEffect, useId, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, PARITY_LIMITS, type FeatureTreeNode, type ParityChanged, type ParityItem, type ParityPlan, type SpecProject, type SpecProjectMember, type TestCaseExecution, type TestCaseSummary } from '@nexgile/platform-client'
+import { PARITY_LIMITS, type FeatureTreeNode, type ParityChanged, type ParityItem, type ParityPlan, type SpecProject, type SpecProjectMember, type TestCaseExecution, type TestCaseSummary } from '@nexgile/platform-client'
+import { unlessGone } from '../specs-errors'
 import { formatNumber } from '../../format'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { nameProps } from '../../shell/display'
 import { documentsApart, projectsApart, withNames } from '../by-name'
 import { AddSomebody } from '../components/AddSomebody'
+import { NotRead, useChoices } from '../components/choices'
+import { useLastLook } from '../components/last-look'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import { useEditVersion } from '../edit-version'
 import { allMembers, everyPage, pageAt } from '../every-page'
 import { holding } from '../feature-rules/model'
+import { useRequestKey } from '../hooks/useRequestKey'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { insideParityPlan } from '../inside'
 import { useVersionTimes } from '../versions/parts'
 import { entityLabel, nodesInside, parityProblem, refOf, type ParityProblem } from './model'
 import { ALONE, describedBy, Field, useAction } from './parts'
+import { holdsWords } from '../../shell/find-words'
+import { FoundMore } from '../components/FoundMore'
 
 const AREA = `${SPECS_FIELD} min-h-24 py-2`
 
-/** Reads something once for a dialog; `value` null while it is read. */
-export function useOnce<T>(read: (() => Promise<T>) | null, key: string): { value: T | null; problem: ParityProblem | null } {
+/** What a dialog reads once; `value` null while it is read, and with `problem` when it could not be: `again` tries once more. */
+export interface Once<T> {
+  value: T | null
+  problem: ParityProblem | null
+  again(): void
+}
+
+export function useOnce<T>(read: (() => Promise<T>) | null, key: string): Once<T> {
   const [state, setState] = useState<{ key: string; value: T | null; problem: ParityProblem | null }>({ key: '', value: null, problem: null })
+  const [tries, setTries] = useState(0)
+  const again = useCallback(() => {
+    setState({ key: '', value: null, problem: null })
+    setTries((n) => n + 1)
+  }, [])
   useEffect(() => {
     if (!read) return
     let live = true
@@ -37,10 +55,19 @@ export function useOnce<T>(read: (() => Promise<T>) | null, key: string): { valu
       live = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `read` closes over what `key` names
-  }, [key])
+  }, [key, tries])
   // what an earlier key read is not this one's
-  return state.key === key ? state : { value: null, problem: null }
+  return { value: state.key === key ? state.value : null, problem: state.key === key ? state.problem : null, again }
 }
+
+/** The first of them that could not be read, with Retry. */
+export function OnceNotRead({ of }: { of: ReadonlyArray<Once<unknown>> }) {
+  const failed = of.find((one) => one.problem !== null)
+  return failed ? <SpecsProblemNotice problem={failed.problem} onRetry={failed.again} /> : null
+}
+
+/** What a choice offers: null while it is read. One that could not be read no longer says that it is on its way. */
+export const offered = <T,>({ value, problem }: Once<readonly T[]>): readonly T[] | null => value ?? (problem ? [] : null)
 
 /** The features of a side as options, each below its folder by its indent; it can take the focus while they are read. */
 export function FolderSelect({ id, nodes, value, onChange, disabled, whole, wholeLabel, fault }: { id: string; nodes: readonly FeatureTreeNode[] | null; value: string; onChange(id: string): void; disabled: boolean; whole: boolean; wholeLabel?: string; fault?: string | null }) {
@@ -61,7 +88,7 @@ export function PlanDialog({ orgId, project, client, plan, onClose, onSaved }: {
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, run } = useAction()
-  const [key] = useState(createIdempotencyKey)
+  const keyFor = useRequestKey()
   // what the person changed is told from the plan as it was when the dialog opened
   const [opened] = useState(plan)
   const versionOf = useEditVersion(plan, planFields)
@@ -75,7 +102,7 @@ export function PlanDialog({ orgId, project, client, plan, onClose, onSaved }: {
   const here = useOnce<readonly FeatureTreeNode[]>(treeOf(project.id), `new:${project.id}`)
   const there = useOnce<readonly FeatureTreeNode[]>(oldProject && oldProject !== project.id ? treeOf(oldProject) : null, `old:${oldProject}`)
   const same = oldProject === project.id
-  const oldNodes = same ? here.value : there.value
+  const oldNodes = offered(same ? here : there)
   // a folder that is gone since cannot be chosen again; it stays until another one is
   const mayFolders = !plan || plan.old.mayRead
   const text = name.trim()
@@ -90,7 +117,8 @@ export function PlanDialog({ orgId, project, client, plan, onClose, onSaved }: {
 
   async function save(): Promise<ParityPlan> {
     if (!plan || !opened) {
-      return client.call('specs.parity.create', { params: { orgId, projectId: project.id }, body: { name: text, old: { projectId: oldProject, folderId: oldFolder || null }, new: { folderId: newFolder || null } } }, { idempotencyKey: key })
+      const body = { name: text, old: { projectId: oldProject, folderId: oldFolder || null }, new: { folderId: newFolder || null } }
+      return client.call('specs.parity.create', { params: { orgId, projectId: project.id }, body }, { idempotencyKey: keyFor(body) })
     }
     const changed = {
       ...(text !== opened.name ? { name: text } : {}),
@@ -131,7 +159,7 @@ export function PlanDialog({ orgId, project, client, plan, onClose, onSaved }: {
             className={SPECS_FIELD}
             value={oldProject}
             disabled={busy}
-            aria-busy={projects.value === null}
+            aria-busy={offered(projects) === null}
             onChange={(event) => {
               setOldProject(event.target.value)
               setOldFolder('')
@@ -140,7 +168,7 @@ export function PlanDialog({ orgId, project, client, plan, onClose, onSaved }: {
             aria-describedby={describedBy(`${id}-old`, true, shown.old !== null)}
             data-parity-old=""
           >
-            <option value="">{projects.value === null ? t('specs.parity.form.reading') : t('specs.parity.form.chooseProject')}</option>
+            <option value="">{offered(projects) === null ? t('specs.parity.form.reading') : t('specs.parity.form.chooseProject')}</option>
             {withNames(projects.value ?? [], projectsApart(projects.value ?? [])).map((p) => <option key={p.id} value={p.id}>{p.id === project.id ? t('specs.parity.form.thisProject', { name: p.name }) : p.name}</option>)}
           </select>
         </Field>
@@ -152,10 +180,11 @@ export function PlanDialog({ orgId, project, client, plan, onClose, onSaved }: {
       )}
       {mayFolders && (
         <Field id={`${id}-newFolder`} label={t('specs.parity.form.newFolder')} fault={shown.newFolder}>
-          <FolderSelect id={`${id}-newFolder`} nodes={here.value} value={newFolder} onChange={setNewFolder} disabled={busy} whole={!same} fault={shown.newFolder} />
+          <FolderSelect id={`${id}-newFolder`} nodes={offered(here)} value={newFolder} onChange={setNewFolder} disabled={busy} whole={!same} fault={shown.newFolder} />
         </Field>
       )}
-      <SpecsProblemNotice problem={problem ?? projects.problem ?? here.problem ?? there.problem} />
+      <OnceNotRead of={[projects, here, there]} />
+      <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )
 }
@@ -163,16 +192,19 @@ export function PlanDialog({ orgId, project, client, plan, onClose, onSaved }: {
 export function DeletePlanDialog({ orgId, projectId, client, plan, onClose, onDeleted }: { orgId: string; projectId: string; client: SpecsClient; plan: ParityPlan; onClose(): void; onDeleted(): void }) {
   const { t } = useTranslation()
   const { busy, problem, run } = useAction()
+  const params = { orgId, projectId, planId: plan.id }
+  const { seen, look, since } = useLastLook(plan, () => client.call('specs.parity.get', { params }), insideParityPlan)
   return (
     <SettingsDialog
       name="parity-delete"
       title={t('specs.parity.delete.title', { name: plan.name })}
-      description={<p>{t('specs.parity.delete.intro', { count: plan.features.kept + plan.features.changed + plan.features.dropped })}</p>}
+      description={<p>{t('specs.parity.delete.intro', { count: seen.features.kept + seen.features.changed + seen.features.dropped })}</p>}
       busy={busy}
       onClose={onClose}
       onSubmit={() =>
         void run(async () => {
-          await client.call('specs.parity.delete', { params: { orgId, projectId, planId: plan.id } })
+          await look()
+          await unlessGone(client.call('specs.parity.delete', { params }))
           onDeleted()
         })
       }
@@ -183,6 +215,7 @@ export function DeletePlanDialog({ orgId, projectId, client, plan, onClose, onDe
         </>
       }
     >
+      {since}
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )
@@ -207,7 +240,7 @@ export function ReasonDialog({ orgId, projectId, planId, client, kind, items, me
   const asksSecond = isDrop && agrees !== 'nobody'
   /** No other owner or admin is there: the drop waits for whom the person chooses, and for nobody else. */
   const mustName = asksSecond && agrees === 'named'
-  const members = useOnce<SpecProjectMember[]>(asksSecond ? () => allMembers(client, { orgId, projectId }) : null, `members:${kind}`)
+  const members = useChoices<SpecProjectMember>('people', useMemo(() => (asksSecond ? () => allMembers(client, { orgId, projectId }) : null), [asksSecond, client, orgId, projectId]))
   const text = reason.trim()
   const fault = text === '' ? t('specs.parity.decide.reasonMissing') : text.length > PARITY_LIMITS.reasonChars ? t('specs.parity.decide.reasonTooLong', { max: formatNumber(PARITY_LIMITS.reasonChars) }) : null
   const secondFault = mustName && second === '' ? t('specs.parity.decide.secondMissing') : null
@@ -248,10 +281,11 @@ export function ReasonDialog({ orgId, projectId, planId, client, kind, items, me
         <Field id={`${id}-second`} label={t('specs.parity.decide.second')} hint={t(mustName ? 'specs.parity.decide.secondOnlyYou' : 'specs.parity.decide.secondHint')} fault={touched ? secondFault : null}>
           <select id={`${id}-second`} className={SPECS_FIELD} value={second} disabled={busy} onChange={(event) => setSecond(event.target.value)} aria-invalid={touched && secondFault ? true : undefined} aria-describedby={describedBy(`${id}-second`, true, touched && secondFault !== null)} data-parity-second="">
             <option value="">{t(mustName ? 'specs.parity.decide.chooseSecond' : 'specs.parity.decide.anyAdmin')}</option>
-            {(members.value ?? []).filter((m) => m.userId !== me && !m.accountDeleted).map((m) => <option key={m.userId} value={m.userId}>{m.displayName ?? t('specs.members.unnamed')}</option>)}
+            {(members.items ?? []).filter((m) => m.userId !== me && !m.accountDeleted).map((m) => <option key={m.userId} value={m.userId}>{m.displayName ?? t('specs.members.unnamed')}</option>)}
           </select>
         </Field>
       )}
+      <NotRead choices={members} />
       {isDrop && agrees === 'nobody' && <p className={ALONE} data-parity-nobody-agrees="">{t('specs.parity.decide.nobodyAgrees')}<AddSomebody href={membersHref} /></p>}
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
@@ -304,8 +338,7 @@ export function PairDialog({ orgId, projectId, client, plan, item, onClose, onDo
   }, [ruleLists.value])
   const list = rule ? (ruleLists.value ?? kept) : (side.value?.nodes.map((n) => ({ id: n.id, name: n.title, text: null, indent: n.level - 1 })) ?? null)
   const choices = { value: list, problem: side.problem ?? ruleLists.problem }
-  const words = q.trim().toLowerCase()
-  const shown = (list ?? []).filter((c) => words === '' || chosen.has(c.id) || `${c.name} ${c.text ?? ''}`.toLowerCase().includes(words))
+  const shown = (list ?? []).filter((c) => chosen.has(c.id) || holdsWords(q, c.name, c.text ?? ''))
   const others = rule && side.value ? side.value.nodes.filter((n) => !from.includes(n)) : []
   const titles = documentsApart(side.value?.nodes ?? [])
   const tooMany = chosen.size > PARITY_LIMITS.pairsPerItem
@@ -371,7 +404,8 @@ export function PairDialog({ orgId, projectId, client, plan, item, onClose, onDo
         </>
       )}
       {tooMany && <p role="alert" className="text-label-sm text-destructive">{t('specs.parity.pair.tooMany', { max: PARITY_LIMITS.pairsPerItem })}</p>}
-      <SpecsProblemNotice problem={problem ?? choices.problem} />
+      <OnceNotRead of={[side, ruleLists]} />
+      <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )
 }
@@ -391,11 +425,11 @@ export function ProofDialog({ orgId, projectId, client, planId, item, onClose, o
     const timer = setTimeout(() => setAsked(q.trim()), 300)
     return () => clearTimeout(timer)
   }, [q])
-  const cases = useOnce<readonly TestCaseSummary[]>(async () => (await client.call('specs.testCases.list', { params: { orgId, projectId }, query: { limit: 50, groupBy: 'none', ...(asked ? { q: asked } : {}) } })).items, `cases:${asked}`)
+  const cases = useOnce<{ items: readonly TestCaseSummary[]; nextCursor: string | null }>(() => client.call('specs.testCases.list', { params: { orgId, projectId }, query: { limit: 50, groupBy: 'none', ...(asked ? { q: asked } : {}) } }), `cases:${asked}`)
   const runs = useOnce<readonly TestCaseExecution[]>(testCase ? () => everyPage((cursor) => client.call('specs.testCases.executions', { params: { orgId, caseId: testCase }, query: pageAt(cursor, 50) })) : null, `runs:${testCase}`)
   const passed = (runs.value ?? []).filter((x) => x.result === 'pass')
   const known = item.proof.testCase
-  const listed = (cases.value ?? []).filter((c) => c.id !== known?.id)
+  const listed = (cases.value?.items ?? []).filter((c) => c.id !== known?.id)
   // RUL-8: a run that says which system it tests is offered on that side; one that does not say, on both
   const of = (which: 'old' | 'new') => passed.filter((x) => x.runSystem === null || (x.runSystem === 'new') === (which === 'new'))
   const side = (which: 'old' | 'new', value: string, set: (id: string) => void) => (
@@ -447,10 +481,12 @@ export function ProofDialog({ orgId, projectId, client, planId, item, onClose, o
           {listed.map((c) => <option key={c.id} value={c.id}>{`${c.key} ${c.title}`}</option>)}
           {testCase !== '' && testCase !== known?.id && !listed.some((c) => c.id === testCase) && <option value={testCase}>{t('specs.parity.proof.chosen')}</option>}
         </select>
+        <FoundMore count={cases.value?.nextCursor ? cases.value.items.length : null} />
       </Field>
       {testCase !== '' && side('old', old, setOld)}
       {testCase !== '' && side('new', now, setNow)}
-      <SpecsProblemNotice problem={problem ?? cases.problem ?? runs.problem} />
+      <OnceNotRead of={[cases, runs]} />
+      <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )
 }

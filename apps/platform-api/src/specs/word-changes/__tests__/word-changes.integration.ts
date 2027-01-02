@@ -797,6 +797,36 @@ describe('what a person says of a text', () => {
   })
 })
 
+describe('two people decide about one text', () => {
+  test('the second one is told what the first one decided, and nothing of the first is replaced unseen', async () => {
+    const s = await scene()
+    await feature(s, ['The policy one ends.', 'The policy two ends.'])
+    const id = await madeAll(s, exchange())
+    const [one] = await texts(s, id)
+    const seen = { state: one!.state, after: one!.after }
+    const first = ok(await act(s, id, 'decide', { textId: one!.id, decision: 'take', text: 'The contract one ends at noon.', seen }), WordChangeText)
+    for (const body of [{ decision: 'take', text: 'The contract one is over.' }, { decision: 'take' }, { decision: 'leave' }]) {
+      const late = await act(s, id, 'decide', { textId: one!.id, ...body, seen })
+      expect(answered(late)).toEqual([409, 'conflict', 'decided_meanwhile'])
+      expect(WordChangeText.parse(late.body.error.details.text)).toEqual(first)
+    }
+    expect((await texts(s, id)).find((t) => t.id === one!.id)).toEqual(first)
+    // who has seen it decides again
+    const again = { state: first.state, after: first.after }
+    expect(ok(await act(s, id, 'decide', { textId: one!.id, decision: 'leave', seen: again }), WordChangeText).state).toBe('left')
+  })
+
+  test('at the same moment: one of them decides, the other one is told', async () => {
+    const s = await scene()
+    await feature(s, ['The policy one ends.'])
+    const id = await madeAll(s, exchange())
+    const [one] = await texts(s, id)
+    const seen = { state: one!.state, after: one!.after }
+    const all = await Promise.all(['The contract one is over.', 'The contract one has ended.'].map((text) => act(s, id, 'decide', { textId: one!.id, decision: 'take', text, seen })))
+    expect(all.map((a) => a.status).sort()).toEqual([200, 409])
+  })
+})
+
 describe('the budget and the agents', () => {
   const some = (k: number) => Array.from({ length: k }, (_, i) => `The policy number ${i + 1} ends.`)
 

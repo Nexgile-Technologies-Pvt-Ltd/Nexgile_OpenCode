@@ -2,7 +2,7 @@
 import type { Workbench, WorkbenchImage } from '@nexgile/agent-spec/schema'
 import { outputOfWorkbench } from '@nexgile/agent-spec/workbenches'
 import type { AgentEntry } from './agent.ts'
-import { objectOf, type Duration, type Shape } from './data.ts'
+import { objectOf, type AnswerClock, type Duration, type Shape } from './data.ts'
 import { DescriptionError, inWords, isGroup, needs, only, said, type Role } from './entry.ts'
 import { isExpr, passedOn, templateText, type AnyExpr, type ListExpr, type NamedExpr, type ObjectExpr } from './expr.ts'
 import { budgetOf, type StepBudgetSpec, type Written } from './scores.ts'
@@ -45,7 +45,7 @@ export interface WorkbenchSpec {
   /** How long people can open the folder at the case after the step: '14d'. What the agent hands out stays with the case. */
   keep: Duration
   /** Who says yes when the agent needs a package that is not named here. They can also take the workbench over. Without it, such a package is refused. */
-  ask?: { to: Role; deadline: Duration; standIn?: Role; giveUp?: Duration }
+  ask?: { to: Role; deadline: Duration; standIn?: Role; giveUp?: Duration; clock?: AnswerClock }
 }
 export interface RepositorySpec {
   /** A connection of the kind "git". The settings of the area say which server it is, which repositories agents may work in, and how their branches begin. */
@@ -152,8 +152,8 @@ function networkOf(network: unknown, where: string): object {
 
 function asksOf(ask: unknown, where: string): object {
   if (!isGroup(ask)) throw new DescriptionError(`"ask" in ${where} says who allows one more package: { to: role('platform-team'), deadline: '4h' }. This is ${inWords(ask)}.`)
-  only(ask, `"ask" in ${where}`, ['to', 'deadline', 'standIn', 'giveUp'])
+  only(ask, `"ask" in ${where}`, ['to', 'deadline', 'standIn', 'giveUp', 'clock'])
   needs(ask, 'to', 'deadline')
-  const { to, deadline, standIn, giveUp } = ask
-  return said({ to, deadline, stand_in: standIn, give_up: giveUp })
+  const { to, deadline, standIn, giveUp, clock } = ask
+  return said({ to, deadline, stand_in: standIn, give_up: giveUp, clock })
 }

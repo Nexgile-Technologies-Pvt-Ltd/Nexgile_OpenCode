@@ -12,6 +12,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@nexgile/ui'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
 import { settingsUI } from './SettingsUIConstants'
+import { useSettingOff } from './OwnerOnlySettings'
 
 export interface SettingsToggleProps {
   /** Toggle label (string or JSX for custom rendering) */
@@ -28,6 +29,8 @@ export interface SettingsToggleProps {
   onCheckedChange: (checked: boolean) => void
   /** Disabled state */
   disabled?: boolean
+  /** The channel that this row calls (`useSettingOff`); none is needed on a page that is wholly the workspace's */
+  changes?: string
   /** Additional className */
   className?: string
   /** Whether the toggle is inside a card (affects padding) */
@@ -54,10 +57,12 @@ export function SettingsToggle({
   note,
   checked,
   onCheckedChange,
-  disabled,
+  disabled: isOff,
+  changes,
   className,
   inCard = true,
 }: SettingsToggleProps) {
+  const disabled = useSettingOff(changes) || isOff
   const id = React.useId()
   const { t } = useTranslation()
 
@@ -67,11 +72,11 @@ export function SettingsToggle({
       className={cn(
         'flex items-center justify-between',
         inCard ? settingsUI.row : settingsUI.rowBare,
-        disabled && 'opacity-50',
+        isOff && 'opacity-50',
         className
       )}
     >
-      <label htmlFor={id} className="flex-1 min-w-0 cursor-pointer select-none">
+      <label htmlFor={id} className={cn('flex-1 min-w-0 select-none', !disabled && 'cursor-pointer')}>
         <div className={cn(settingsUI.label, tooltip && 'flex items-center gap-1')}>
           {label}
           {tooltip && (

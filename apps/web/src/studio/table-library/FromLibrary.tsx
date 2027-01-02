@@ -44,17 +44,20 @@ const counted = (count: number) => ({ count, number: formatNumber(count) })
 function Newer({ client, project, table, onEffect }: Pick<FromLibraryProps, 'client' | 'project'> & { table: StudioDecisionTableInfo; onEffect(own: string): void }) {
   const { t } = useTranslation()
   const { orgId } = useCurrentOrg()
-  const { value } = useRead(useCallback(async (signal: AbortSignal) => {
+  const { value, error, reading, again } = useRead(useCallback(async (signal: AbortSignal) => {
     const effect = await client.call('studio.decisionTables.effect', { params: { orgId, projectId: project.id, tableId: table.id } }, { signal })
     onEffect(effect.own)
     return effect
   }, [client, orgId, project.id, table.id, table.version, onEffect])) // eslint-disable-line react-hooks/exhaustive-deps -- another version has another effect
   const words = value?.before ? differenceWords(t, ruleOf(value.before), ruleOf(value.after)) : ''
   return (
-    <p className="text-label-sm text-secondary wrap-anywhere" data-library-newer={table.version} data-ready={value ? '' : undefined}>
-      {t('studio.tableLibrary.panel.newer', { version: formatNumber(table.version!) })} {words}
-      {value && value.tests.failed > 0 && <span className="font-medium text-foreground" data-library-tests={value.tests.failed}> {t('studio.tableLibrary.panel.testsFail', counted(value.tests.failed))}</span>}
-    </p>
+    <>
+      <p className="text-label-sm text-secondary wrap-anywhere" data-library-newer={table.version} data-ready={value ? '' : undefined}>
+        {t('studio.tableLibrary.panel.newer', { version: formatNumber(table.version!) })} {words}
+        {value && value.tests.failed > 0 && <span className="font-medium text-foreground" data-library-tests={value.tests.failed}> {t('studio.tableLibrary.panel.testsFail', counted(value.tests.failed))}</span>}
+      </p>
+      {error !== null && <Problem error={error} reading={reading} onRetry={again} />}
+    </>
   )
 }
 
@@ -70,7 +73,7 @@ export function FromLibrary({ client, project, version, rule, library, mayEdit, 
     library.again()
     void onReload()
   }
-  const { busy, error, take } = useTakeInto(client, { orgId, projectId: project.id }, (_saved, number) => taken(number))
+  const { busy, error, take } = useTakeInto(client, { orgId, projectId: project.id }, taken)
   const { value } = library
   if (!value) {
     return (
@@ -115,7 +118,7 @@ export function FromLibrary({ client, project, version, rule, library, mayEdit, 
       {isCopy && !isOlder && !here.changed && table!.version === here.version && <p className="text-label-sm text-secondary" data-library-newest="">{t('studio.tableLibrary.panel.newest')}</p>}
       {isOlder && <Newer client={client} project={project} table={table!} onEffect={setOwn} />}
       {table && table.waiting !== null && <p className="text-label-sm text-secondary" data-library-waiting={table.waiting}>{t('studio.tableLibrary.panel.waiting', { version: formatNumber(table.waiting) })}</p>}
-      <SaidHere>{said !== null && <p className="text-label-sm font-medium" data-library-said="">{said}</p>}</SaidHere>
+      <SaidHere isResult>{said !== null && <p className="text-label-sm font-medium" data-library-said="">{said}</p>}</SaidHere>
       <Refused error={error} />
       {(isOlder || (here?.is === 'other' && table!.version !== null)) && (
         <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -125,10 +128,10 @@ export function FromLibrary({ client, project, version, rule, library, mayEdit, 
       )}
       {put}
       {link}
-      {dialog === 'take' && table && <TakeDialog client={client} project={project} table={table} mayTake={mayEdit} onClose={() => setDialog(null)} onTaken={(_saved, number) => taken(number)} />}
+      {dialog === 'take' && table && <TakeDialog client={client} project={project} table={table} mayTake={mayEdit} onClose={() => setDialog(null)} onTaken={taken} />}
       {dialog === 'put' && (
         <PutInDialog
-          client={client} projectId={project.id} base={version} rule={rule} table={table} onClose={() => setDialog(null)}
+          client={client} projectId={project.id} base={version} rule={rule} table={table} onClose={() => setDialog(null)} onRefused={library.again}
           onDone={({ table: { newest, waiting } }) => {
             setDialog(null)
             setSaid(t(waiting === null ? 'studio.tableLibrary.panel.wasThere' : 'studio.tableLibrary.panel.wasPut', { version: formatNumber(newest) }))

@@ -23,7 +23,7 @@ import { usePeriodicRefresh } from '../../settings/components/use-periodic-refre
 import { nameProps } from '../../shell/display'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { useWayFromHere } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import type { OwnInBar } from '../components/FrameBar'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -194,6 +194,7 @@ export function productInBar(t: TFunction, { mayCreate, count, onNew }: { mayCre
 
 function ProductView({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t } = useTranslation()
+  const leadOn = useWayFromHere()
   const [state, setState] = useState<ListState>({ status: 'loading' })
   const [settingUp, setSettingUp] = useState(false)
   const [setUpProblem, setSetUpProblem] = useState<SpecsProblem | null>(null)
@@ -248,7 +249,7 @@ function ProductView({ org, project, client }: { org: CurrentOrg; project: SpecP
 
   const own = productInBar(t, { mayCreate, count: state.status === 'ready' ? state.items.length : 0, onNew: () => setCreating(true) })
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="product" title={t('specs.productDocs.page.title')} own={own}>
+    <ProjectFrame orgSlug={org.slug} project={project} current="product" title={t('specs.productDocs.page.title')} own={{ ...own, waits: mayCreate && state.status === 'loading' }}>
       {!seesLess(project) && <GoalsLink client={client} orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} />}
       <ProductLists
         orgSlug={org.slug}
@@ -278,7 +279,7 @@ function ProductView({ org, project, client }: { org: CurrentOrg; project: SpecP
           onClose={() => setCreating(false)}
           onCreated={(doc) => {
             setCreating(false)
-            navigateShell(projectDocPath(org.slug, project.key, doc.name))
+            leadOn(projectDocPath(org.slug, project.key, doc.name))
           }}
         />
       )}

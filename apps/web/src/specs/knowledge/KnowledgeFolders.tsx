@@ -18,7 +18,7 @@ import { KNOWLEDGE_FOLDER_MAX_DEPTH, KNOWLEDGE_FOLDER_NAME_MAX_CHARS, type Knowl
 import { ChevronDown, ChevronRight, Files, Folder, FolderOpen, FolderOutput, FolderPlus, Pencil, Trash2 } from 'lucide-react'
 import { DangerButton, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { textScale } from '../components/text-scale'
-import { useBeforePaint } from '../editor/under-title'
+import { useBeforePaint } from '../components/before-paint'
 import { ancestorsOf, DRAG_FILE, DRAG_FOLDER, folderMoveRefusal, folderMoveTargets, folderNameKey, folderPath, FOLDER_REFUSAL_KEYS, folderTreeKey, mayAddFolderUnder, orderFolders, visibleFolderRows } from './folders-model'
 
 /** What a request of the panel answered: done, or refused with words to show. */

@@ -9,15 +9,17 @@
  */
 import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
+import { lostOnPaper } from '@nexgile/ui/on-paper'
+import { savedAt } from '../support/downloads.ts'
 import { platformClient } from '../support/platform.ts'
 import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signedInRequestContext, signInAs, signInEnds, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
-import { percentile } from '../support/perf.ts'
+import { budgetCounts, percentile } from '../support/perf.ts'
 import { allPath, box, cell, daysOf, filesOf, filterBy, found, inDatabase, isThere, line, lines, type Placed, type Team, tells, working } from './support/all-findings.ts'
 import { AREA, card, DAY_MS, findingOf, isListed, isOpen, mistake, repairs, state, watchBody } from './support/findings.ts'
-import { serverAway } from './support/lost-answers.ts'
+import { loseAnswers, serverAway, slowAnswer } from './support/lost-answers.ts'
 import type { TextFile } from './support/projects.ts'
 import { ADMIN, as } from './support/releases.ts'
 import { expectNoSidewaysScroll, leaveStudio, openStudio, othersAreDeleted, setGaps, type StudioOrg, studioPaths } from './support/studio.ts'
@@ -48,7 +50,8 @@ async function inBothThemes(page: Page): Promise<void> {
     await expectNoSeriousViolations(page)
   }
 }
-const dayFrom = (after: number) => new Date(Date.now() + after * DAY_MS).toISOString().slice(0, 10)
+/** A day where the person is, as the page counts it: yesterday in UTC can still be today in America. */
+const dayFrom = (after: number) => new Intl.DateTimeFormat('sv-SE').format(Date.now() + after * DAY_MS)
 
 const REFUNDS: Team = { name: 'refunds', title: 'Finance', agents: [{ id: 'refunds', title: 'Refunds' }] }
 const HELP: Team = { name: 'helpdesk', title: 'IT', agents: [{ id: 'help-desk', title: 'Help desk' }] }
@@ -311,11 +314,33 @@ test('an area that does not let its work be used is named with the reason, and t
   await expect(line(page, 'Help desk').locator('[data-not-opened]')).toHaveText('The area does not let its work be used')
   await press(page, 'look-at-many').click()
   await expect(dialog(page).getByRole('checkbox', { name: /Help desk/ })).toBeDisabled()
-  await expect(dialog(page)).toContainText('An administrator of the area allows it with the setting “improvesIn”')
+  await expect(dialog(page)).toContainText('An administrator of the area allows it in the Console under Changes, with “Where a change of an agent is tried with what went wrong here”')
   await expect(press(page, 'many-chosen')).toHaveAttribute('data-many-chosen', '1')
   await press(page, 'many-send').click()
   await expect(press(page, 'many-done')).toContainText('The work of 1 agent is looked at now')
   await expect(cell(line(page, 'Refunds'), 'next')).not.toContainText('Not by itself')
+})
+
+test('answers get lost: who is told says by itself that it is saved, for one person and for everybody, and the next change is taken', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/net::ERR_FAILED/)
+  await page.goto(allPath(org, {}, '/messages'))
+  const answers = await loseAnswers(page, /\/findings\/told(\/fixed)?$/)
+  const save = async (part: 'mine' | 'fixed', way: string) => {
+    const card = page.locator(`[data-messages="${part}"]`)
+    await card.locator(`[data-way="${way}"]`).click()
+    await expect(card.getByRole('alert'), 'the line of before is not said again').toHaveCount(0)
+    await card.locator(`[data-save="${part}"]`).click()
+    await expect(card.locator('[data-saved]')).toHaveText('Saved.')
+    await expect(card.getByRole('alert')).toHaveCount(0)
+  }
+  await save('mine', 'back:email')
+  await save('fixed', 'given:inApp')
+  expect(answers.lost()).toBeGreaterThanOrEqual(2)
+  await answers.arrive()
+  await save('mine', 'digest:inApp')
+  await save('fixed', 'given:email')
+  const { mine, fixed } = await platformClient(page.request).call('studio.findings.told', { params: { orgId: org.id } })
+  expect([mine.back.email, mine.digest.inApp, mine.version, fixed.given]).toEqual([false, true, 2, { inApp: true, email: true }])
 })
 
 test('who is told, and how: what a person chooses, what is set for everybody, and a chat with its address, a test and its key', async ({ page, org, addMember, consoleGuard }) => {
@@ -396,7 +421,8 @@ test('who is told, and how: what a person chooses, what is set for everybody, an
   await expect(way(page.locator('[data-messages="mine"]'), 'critical', 'email'), 'also for a viewer').toBeDisabled()
 })
 
-test('the report and its file say the same as the page, and a repair of weeks ago has saved runs', async ({ page, org }) => {
+test('the report and its file say the same as the page, and a repair of weeks ago has saved runs', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/status of 502/)
   const { runtime, placed } = await working(page.request, org, [REFUNDS, HELP])
   const [refunds, help] = placed as [Placed, Placed]
   const client = platformClient(page.request)
@@ -424,13 +450,14 @@ test('the report and its file say the same as the page, and a repair of weeks ag
   await expect(page.locator('[data-report-bars]')).toHaveAttribute('data-report-bars', '6')
   await inBothThemes(page)
   await shot(page, 'report')
+  expect(await lostOnPaper(page)).toEqual([])
   const about = Number((await sum('avoided').locator('[data-sum-value]').innerText()).replace('about ', ''))
 
   const saving = page.waitForEvent('download')
   await press(page, 'report-file').click()
   const file = await saving
   expect(file.suggestedFilename()).toMatch(/\.csv$/)
-  const rows = (await readFile(await file.path(), 'utf8')).trim().split(/\r?\n/)
+  const rows = (await readFile(await savedAt(file), 'utf8')).trim().split(/\r?\n/)
   expect(rows).toHaveLength(1 + 6 + 1)
   expect(rows[0]).toContain('Month')
   expect(rows.at(-1)).toMatch(new RegExp(`^"?All months"?,3,1,1,0,2,.*,${about}`))
@@ -443,6 +470,18 @@ test('the report and its file say the same as the page, and a repair of weeks ag
   await expect(sum('found')).toContainText('1')
   await expect(sum('repaired').locator('[data-sum-value]')).toHaveText('0')
   await page.goBack()
+
+  // What can be chosen from could not be read: the report is there, and says what is missing
+  const noChoices = await serverAway(page, /\/findings\/agents/)
+  await page.goto(allPath(org, {}, '/report'))
+  await expect(sum('found')).toContainText('3')
+  await expect(page.locator('[data-field-missing]')).toContainText('Project')
+  await expect(page.locator('[data-registry-filter="project"]')).toHaveCount(0)
+  await noChoices.back()
+  await page.locator('[data-field-missing]').getByRole('button', { name: 'Retry' }).click()
+  await expect(page.locator('[data-registry-filter="project"]')).toBeVisible()
+  await expect(page.locator('[data-field-missing]')).toHaveCount(0)
+
   await page.setViewportSize({ width: 320, height: 800 })
   await page.goto(allPath(org, { months: '24' }, '/report'))
   await expect(page.locator('[data-report-bars="24"]')).toBeVisible()
@@ -467,9 +506,11 @@ test('what each role sees: a viewer changes nothing, an auditor reads every find
     await expect(page.locator(`[data-audited="${finding.id}"]`)).toContainText('help-desk')
     await inBothThemes(page)
     await shot(page, 'auditors')
+    // whoever checks the work of agents often wants it on paper
+    expect(await lostOnPaper(page)).toEqual([])
     const saving = page.waitForEvent('download')
     await press(page, 'audit-file').click()
-    const text = await readFile(await (await saving).path(), 'utf8')
+    const text = await readFile(await savedAt(await saving), 'utf8')
     expect(text.trim().split(/\r?\n/)).toHaveLength(8)
     expect(text).not.toMatch(/other tickets|whole invoice/)
     await filterBy(page, 'severity', 'critical')
@@ -568,8 +609,18 @@ test('two people give the same finding away at the same moment: the second one i
   await expect(worst.locator('[data-findings-refused]')).toContainText('Somebody else has changed it in the meantime.')
   await expect(worst.locator('[data-give-note]')).toHaveValue('Please look today.')
   await expect(worst.locator('[data-give-until]'), 'as it is now').toHaveValue(dayFrom(3))
+  const [to, chosen] = [worst.locator('[data-give-to]'), worst.locator('[data-give-to] option:checked')]
+  await to.selectOption({ index: 1 })
+  const name = await chosen.innerText()
+  // saved, and the page has not read yet what holds: the list shows who was chosen, and not who had it before
+  const later = await slowAnswer(page, /\/studio\/findings$/, { method: 'GET' })
   await worst.locator('[data-give-save]').click()
+  await later.reached
+  await expect(chosen).toHaveText(name)
+  await expect(to).toBeDisabled()
+  await later.arrive()
   await expect(worst.locator('[data-give-saved]')).toBeVisible()
+  await expect(chosen).toHaveText(name)
 
   await test.step('what is typed stays when the page is read again, and when the sign-in ends', async () => {
     await worst.locator('[data-give-note]').fill('One more word.')
@@ -650,7 +701,7 @@ async function manyAgents(page: Page, org: StudioOrg, findings: number): Promise
   }))
 }
 for (const [findings, agents] of [[400, 60], [1_000, 60]] as const) {
-  test(`${agents} agents with ${findings} findings: the page opens within a second and begins with what is worst`, async ({ page, org }) => {
+  test(`@speed ${agents} agents with ${findings} findings: the page opens within a second and begins with what is worst`, async ({ page, org }) => {
     test.slow()
     await manyAgents(page, org, findings)
     await page.addInitScript(() => Object.assign(window, { requestIdleCallback: undefined }))
@@ -669,7 +720,7 @@ for (const [findings, agents] of [[400, 60], [1_000, 60]] as const) {
     const p95 = percentile(times, 0.95)
     test.info().annotations.push({ type: 'p95', description: `${p95} ms` })
     console.log(`p95 of the page with ${agents} agents and ${findings} findings: ${p95} ms`)
-    expect(p95).toBeLessThan(1_000)
+    if (await budgetCounts(page)) expect(p95).toBeLessThan(1_000)
     await isThere(page)
     await expect(page.locator('[data-findings-of-all]')).toHaveAttribute('data-findings-of-all', String(agents))
     await expect(page.locator('[data-only="open"]')).toHaveAttribute('data-count', String(findings))
@@ -695,6 +746,12 @@ test('nothing there yet, slow answers, and a service that is away: a waiting sta
   await isThere(page)
   await expect(press(page, 'findings-never')).toContainText('No agent does real work yet.')
   await expect(page.locator('[data-findings-card], [data-look-at-many]')).toHaveCount(0)
+  // the report says it in a sentence, and draws no chart of zeros
+  await page.goto(allPath(org, {}, '/report'))
+  await expect(page.locator('[data-report-blank]')).toHaveText(/^No look has found a mistake in these months, and none waits\./)
+  await expect(page.locator('[data-report-bars], [data-sum], table')).toHaveCount(0)
+  await page.goto(allPath(org))
+  await isThere(page)
   await threeAgents(page, org)
   const gate = Promise.withResolvers<void>()
   const read = /\/studio\/findings\/agents/
@@ -719,6 +776,18 @@ test('nothing there yet, slow answers, and a service that is away: a waiting sta
   await worst.locator('[data-give-save]').click()
   await expect(worst.locator('[data-give-saved]')).toBeVisible()
   await expect(page.locator('.web-request-error')).toHaveCount(0)
+
+  // Without the people it would say that there is nobody else
+  const noPeople = await serverAway(page, /\/improve\/people/)
+  await page.goto(allPath(org))
+  await isThere(page)
+  const again = worst.getByRole('button', { name: 'Retry' })
+  await expect(again).toBeVisible()
+  await expect(worst.locator('[data-give-to] option')).toHaveCount(1)
+  await noPeople.back()
+  await again.click()
+  await expect(worst.locator('[data-give-to] option')).not.toHaveCount(1)
+  await expect(again).toHaveCount(0)
 })
 
 test('a Runtime that is silent, an agent in two of them with two versions, one that is gone from its project, and a person who left', async ({ page, org, addMember }) => {

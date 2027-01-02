@@ -7,8 +7,11 @@
  * (e2e/support/bench.ts), so a test may stop it. Playwright runs on Node; the Runtime runs on Bun beside it.
  */
 import { defineConfig, devices } from '@playwright/test'
+import { scrollBarsLog, WITH_SCROLL_BARS } from '@nexgile/ui/scroll-bars'
 
 const isCI = !!process.env.CI
+const OLDER = process.env.NEXGILE_E2E_CHROMIUM
+const launchOptions = { ...(OLDER && { executablePath: OLDER, args: ['--headless=new'] }), ...(scrollBarsLog() && WITH_SCROLL_BARS) }
 
 export default defineConfig({
   testDir: import.meta.dirname,
@@ -28,7 +31,8 @@ export default defineConfig({
   // the tests say each time as at UTC, also on a machine that is set to another time zone; the tests of time zones have their own
   use: { trace: 'retain-on-failure', locale: 'en-GB', timezoneId: 'UTC' },
   projects: [
-    { name: 'chromium', use: devices['Desktop Chrome'] },
+    // `NEXGILE_E2E_CHROMIUM=<path>`: the program of an older Chromium (docs/agents/console.md#browsers)
+    { name: 'chromium', use: { ...devices['Desktop Chrome'], launchOptions } },
     // Firefox's handling of the opener policy off: Playwright's driver loses navigations with it (apps/web/e2e/support/firefox.ts)
     { name: 'firefox', use: { ...devices['Desktop Firefox'], launchOptions: { firefoxUserPrefs: { 'browser.tabs.remote.useCrossOriginOpenerPolicy': false } } } },
     // WebKit loses a navigation now and then when the opener policy takes the tab to a new group (https://bugs.webkit.org/show_bug.cgi?id=327297), and has no

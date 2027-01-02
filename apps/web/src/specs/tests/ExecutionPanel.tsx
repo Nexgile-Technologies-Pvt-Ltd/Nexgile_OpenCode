@@ -25,7 +25,7 @@
  */
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ATTACHMENT_LIMITS, TEST_RUN_LIMITS, type TestBugAnswer, type TestExecution, type TestExecutionAnswer, type TestResult } from '@nexgile/platform-client'
+import { ATTACHMENT_LIMITS, createIdempotencyKey, TEST_RUN_LIMITS, type TestBugAnswer, type TestExecution, type TestExecutionAnswer, type TestResult, type UpdateTestExecutionBody } from '@nexgile/platform-client'
 import { copiedFiles } from '@nexgile/ui/copied-files'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { relativeTime } from '../../cloud/agents/relative-time'
@@ -37,6 +37,7 @@ import { CommentMarkdown } from '../comments/markdown'
 import { pasteMarkdown } from '../markdown-paste'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import { ShellLink, SkeletonRows } from '../components/parts'
+import { tellRefused } from '../components/unsaved-elsewhere'
 import { evidenceFailureKey } from '../editor/attachments/upload'
 import { useHeldRights } from '../hooks/use-own-rights'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -46,6 +47,7 @@ import { testBugPath, testCasePath } from '../paths'
 import { BugFields, BugStatusBadge, NewBugDialog, useBugList, type BugValues } from './bug-parts'
 import { bugNumberOf, fileBugFaults, NO_BUG_FILTERS } from './bugs-model'
 import { testsProblem, type TestsProblem } from './errors'
+import { NotRecorded } from './NotRecorded'
 import { CaseTestData } from './data/CaseTestData'
 import { faultOf, testsRights } from './model'
 import { AgentMark, AREA, FIELD, FieldFault, LABEL, ResultBadge, TestsProblemNotice } from './parts'
@@ -216,7 +218,7 @@ export function AddResultForm(props: AddResultFormProps) {
         )}
         {offerBug && props.result !== 'fail' && (
           <details ref={menu} className="relative" data-add-result-menu="">
-            <summary className="inline-flex h-8 cursor-pointer list-none items-center rounded-md border border-border px-3 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t('specs.tests.bugs.moreActions')}>
+            <summary className="inline-flex h-8 cursor-pointer list-none items-center justify-center rounded-md pointer-coarse:min-w-11 border border-border px-3 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t('specs.tests.bugs.moreActions')}>
               <span aria-hidden="true">▾</span>
             </summary>
             <div className="absolute left-0 z-20 mt-1 flex min-w-44 flex-col gap-1 rounded-md border border-border bg-background p-1 shadow-modal-small">
@@ -403,7 +405,8 @@ export function ExecutionView(props: ExecutionViewProps) {
   )
 }
 
-interface FormState {
+/** **Add result** as far as it is filled in. */
+export interface ResultForm {
   result: Exclude<TestResult, 'untested'>
   comment: string
   /** Evidence ids added before the form opened (Cancel deletes only the ones added since). */
@@ -450,6 +453,8 @@ export function ExecutionPanel({
   flash,
   readings = 0,
   withTestData = true,
+  begun = null,
+  onLeave,
   onClose,
   onRecorded,
   onChanged,
@@ -467,6 +472,10 @@ export function ExecutionPanel({
   readings?: number
   /** Whether the rows of the case stand beside its steps: not for a guest, who sees no test data. */
   withTestData?: boolean
+  /** The result that was begun here before the person looked at the run or at another case. */
+  begun?: ResultForm | null
+  /** The panel goes: a result that is begun and not recorded, for when it is opened again. */
+  onLeave?(form: ResultForm | null): void
   onClose(): void
   onRecorded(recorded: Recorded): void
   onChanged(): void
@@ -478,37 +487,48 @@ export function ExecutionPanel({
   const [loadProblem, setLoadProblem] = useState<TestsProblem | null>(null)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<TestsProblem | null>(null)
-  const [form, setForm] = useState<FormState | null>(null)
+  const [form, setForm] = useState<ResultForm | null>(begun)
   const [resetting, setResetting] = useState(false)
   const [logging, setLogging] = useState(false)
   const [logged, setLogged] = useState<{ key: string } | null>(null)
   const opened = useRef(new Date(serverNow()).toISOString())
   const sending = useRef(false)
+  /** What was sent last and got no answer. Pressed again it goes out as the same request, so that the result counts once, and its bug is filed once. */
+  const unheard = useRef<{ words: string; idempotencyKey: string; body: UpdateTestExecutionBody } | null>(null)
   const alive = useRef(true)
   const heading = useRef<HTMLHeadingElement>(null)
   const evidence = useItemAttachments({ orgId, projectId, itemId: executionId, itemKey: executionId, client, targetType: 'test_execution' })
   const canFileBugs = testsRights(useHeldRights(answer?.allowed ?? [])).write
   const bugList = useBugList({ client, orgId, projectId, filters: NO_BUG_FILTERS, scope: { execution: executionId }, enabled: status === 'ready' })
 
+  const isRecorded = useRef(false)
+  const leave = useRef(() => {})
+  leave.current = () => {
+    // what is on its way says itself when it is refused (`tellRefused`), and a form without a word of its own is nothing to keep
+    const isOwn = form !== null && !isRecorded.current && !sending.current && (form.bug !== null || form.comment !== (answer?.execution.comment ?? ''))
+    onLeave?.(isOwn ? { ...form, before: [] } : null)
+  }
+
   useEffect(() => {
     alive.current = true
     return () => {
       alive.current = false
+      leave.current()
     }
   }, [])
 
   // a form, a question or a save of this person is of the execution as they saw it: it keeps that version, so that the
   // answer to it says when somebody was faster
-  const begun = form !== null || resetting || logging
-  const begunNow = useRef(begun)
-  begunNow.current = begun
+  const isBusyHere = form !== null || resetting || logging
+  const isBusyNow = useRef(isBusyHere)
+  isBusyNow.current = isBusyHere
 
   const order = useAnswerOrder()
   const load = useCallback(async (quietly = false) => {
     const counts = order.ask()
     try {
       const next = await client.call('specs.testExecutions.get', { params: { orgId, executionId } })
-      if (!alive.current || (quietly && (begunNow.current || sending.current)) || !counts()) return null
+      if (!alive.current || (quietly && (isBusyNow.current || sending.current)) || !counts()) return null
       setAnswer(next)
       setStatus('ready')
       setLoadProblem(null)
@@ -527,14 +547,14 @@ export function ExecutionPanel({
 
   const seenReadings = useRef(readings)
   useEffect(() => {
-    if (readings === seenReadings.current || begun) return
+    if (readings === seenReadings.current || isBusyHere) return
     seenReadings.current = readings
     void load(true)
     evidence.view.onReload()
     bugList.reload()
     // only a new reading, or the end of what the person had begun, reads the execution again
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [readings, begun])
+  }, [readings, isBusyHere])
 
   useEffect(() => {
     void load().then((first) => {
@@ -550,23 +570,32 @@ export function ExecutionPanel({
     setBusy(true)
     setProblem(null)
     const e = answer.execution
+    const first = body.result !== undefined && body.result !== 'untested' && e.result === 'untested'
+    const words = JSON.stringify(body)
+    const sent = unheard.current?.words === words ? unheard.current : { words, idempotencyKey: createIdempotencyKey(), body: { version: e.version, ...body, ...(first ? { startedAt: opened.current } : {}) } }
+    unheard.current = sent
+    const record = () => client.call('specs.testExecutions.update', { params: { orgId, executionId }, body: sent.body }, { idempotencyKey: sent.idempotencyKey })
     try {
-      const first = body.result !== undefined && body.result !== 'untested' && e.result === 'untested'
-      const next = await client.call('specs.testExecutions.update', {
-        params: { orgId, executionId },
-        body: { version: e.version, ...body, ...(first ? { startedAt: opened.current } : {}) },
-      })
+      const next = await record()
+      unheard.current = null
       if (!alive.current) return true
       order.changed()
       setAnswer(next)
       if (body.result !== undefined && body.result !== 'untested') {
+        isRecorded.current = true
         onRecorded({ key: e.caseKey, result: body.result, nextId: next.nextUntestedId, testerName: next.execution.tester?.name ?? null, bug: next.filedBug ?? null })
       } else onChanged()
       if (next.filedBug) bugList.reload()
       return true
     } catch (error) {
-      if (!alive.current) return false
+      if (!alive.current) {
+        // the tester went on to the next case: the result of this one is missing
+        tellRefused({ orgId, name: e.caseKey }, error, testsProblem, record)
+        return false
+      }
       const p = testsProblem(error)
+      // an answer that refuses it: what is pressed next is a new request
+      if (!p.retryable) unheard.current = null
       if (p.gone) {
         onGone()
         return false
@@ -607,6 +636,7 @@ export function ExecutionPanel({
   const openForm = (result: Exclude<TestResult, 'untested'>) => {
     setProblem(null)
     setLogged(null)
+    isRecorded.current = false
     setForm({ result, comment: e.comment, before: evidence.added(), bug: null })
   }
   const writers = people
@@ -661,6 +691,18 @@ export function ExecutionPanel({
               }}
               onCancel={closeForm}
             />
+          ) : form ? (
+            <NotRecorded
+              result={form.result}
+              comment={form.comment === e.comment ? '' : form.comment}
+              bug={form.bug}
+              hasEnded={e.runStatus === 'completed'}
+              onLogBug={canFileBugs ? () => setLogging(true) : undefined}
+              onPutAway={() => {
+                setForm(null)
+                setProblem(null)
+              }}
+            />
           ) : null
         }
         evidence={<ItemAttachmentsView {...evidence.view} canWrite={answer.mayRecord} accept={EVIDENCE_ACCEPT} max={ATTACHMENT_LIMITS.perTestExecution} headingKey="specs.tests.execution.evidence" failureKey={evidenceFailureKey} preview />}
@@ -683,10 +725,14 @@ export function ExecutionPanel({
           people={writers}
           where={{ executionId: e.id }}
           whereLabel={t('specs.tests.bugs.new.fromExecution', { key: e.caseKey, result: t(RESULT_KEYS[e.result]) })}
-          description={e.comment}
+          title={form?.bug?.title}
+          description={form ? form.bug?.description || form.comment : e.comment}
           onClose={() => setLogging(false)}
           onCreated={(created) => {
             setLogging(false)
+            // what the run did not take is a bug now
+            if (form) setForm(null)
+            setProblem(null)
             setLogged({ key: created.bug.key })
             bugList.reload()
           }}

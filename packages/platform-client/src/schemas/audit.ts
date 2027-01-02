@@ -16,6 +16,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { ForSpreadsheet, Id, Page, PageQuery, Timestamp } from './common.ts'
+import { TimeZone } from './workspaces.ts'
 
 export const AUDIT_ACTOR_TYPES = ['user', 'api_token', 'runner', 'system', 'webhook', 'anonymous', 'operator'] as const
 export const AuditActorTypeSchema = z.enum(AUDIT_ACTOR_TYPES)
@@ -79,10 +80,19 @@ export const AuditExportBody = z.strictObject({
   filters: AuditExportFilters.optional(),
   /** Of a CSV file. */
   separator: ForSpreadsheet,
+  /** The clock of the times in a CSV file. Left out, they stay as they are in JSON. */
+  timeZone: TimeZone.optional(),
 })
 
 /** The content types of `audit.export`, by format. */
 export const AUDIT_EXPORT_CONTENT_TYPES = { jsonl: 'application/x-ndjson', csv: 'text/csv' } as const
+
+/**
+ * What a thing is called that an entry names by its id: the name that it has now. `was`: what it was called until after the entry was written, when that is
+ * another one; the entry of a new name has the old one here. `isGone`: it is deleted, and this was its last name.
+ */
+export const AuditNamed = z.strictObject({ name: z.string().max(500), was: z.string().max(500).optional(), isGone: z.literal(true).optional() })
+export type AuditNamed = z.infer<typeof AuditNamed>
 
 export const AuditEventItem = z.strictObject({
   id: Id,
@@ -112,9 +122,24 @@ export const AuditEventItem = z.strictObject({
   sealed: z.boolean(),
   /** Its position in the chain (null until sealed). */
   chainSeq: z.number().int().min(1).nullable(),
+  /** What the action means, in English. Only in `audit.list`, and left out for an action that this version of the platform does not know. */
+  means: z.string().max(2000).optional(),
+  /**
+   * The names of the people, the groups, the units and the things of Studio that the target and the details name by their ids, by id (END-5). Only in `audit.list`; an id
+   * without a name is of something else, or of something that the caller may not see.
+   */
+  names: z.record(Id, AuditNamed).optional(),
 })
 
 export const AuditEventsPage = Page(AuditEventItem)
+
+/** Words of a name, or an id. Without them: what something happened to last. */
+export const AuditThingsQuery = z.strictObject({ q: z.string().trim().max(200).default('') })
+/** A thing that the log is about: its name, and when something happened to it last. */
+export const AuditThing = z.strictObject({ id: Id, type: z.string().max(100), named: AuditNamed, lastAt: Timestamp })
+export type AuditThing = z.infer<typeof AuditThing>
+/** At most 20, those whose name begins with the words first. */
+export const AuditThings = z.strictObject({ items: z.array(AuditThing).max(20) })
 
 /** Most rows of one answer of `audit.follow`, and how many it has without `limit`. */
 export const AUDIT_FOLLOW_MAX = 1000
@@ -159,6 +184,18 @@ export const AUDIT_ROUTES = {
     params: OrgParams,
     query: AuditFollowQuery,
     response: AuditFollowPage,
+    auth: 'session_or_token',
+    scope: 'org',
+    scopes: ['audit:read'],
+  }),
+  /** What the log is about, by its name of today or of before, also when it is deleted: for the `targetId` of the other routes (END-5). */
+  'audit.things': defineRoute({
+    id: 'audit.things',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/audit-events/things',
+    params: OrgParams,
+    query: AuditThingsQuery,
+    response: AuditThings,
     auth: 'session_or_token',
     scope: 'org',
     scopes: ['audit:read'],

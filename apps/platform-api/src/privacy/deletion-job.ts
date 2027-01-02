@@ -572,6 +572,9 @@ async function authorsStep(ctx: DeletionStepContext): Promise<StepResult> {
         // SGN-9: what they left stays, as left by an account that is gone
         await n('handover_things', tx.named('privacy.authors_handover')`update handover_things set from_user_id = null, from_name = null where from_user_id = ${id} returning id`),
         await n('workspace_access', tx.named('privacy.authors_access')`update workspace_access set added_by = null where added_by = ${id} returning workspace_id`),
+        // CTL-5: who may use a workspace stays as it was, by whoever it was
+        await n('workspace_access_held', tx.named('privacy.authors_access_held')`update workspace_access_held set added_by = null where added_by = ${id} returning workspace_id`),
+        await n('workspace_repository_allowances', tx.named('privacy.authors_allowances')`update workspace_repository_allowances set allowed_by = null where allowed_by = ${id} returning workspace_id`),
         await n('api_tokens', tx.named('privacy.authors_tokens')`update api_tokens set revoked_by = null where revoked_by = ${id} returning id`),
         await n('runner_events', tx.named('privacy.authors_runner_events')`update runner_events set user_id = null where user_id = ${id} returning id`),
         await n('usage_events', tx.named('privacy.authors_usage')`update usage_events set user_id = null where user_id = ${id} returning id`),

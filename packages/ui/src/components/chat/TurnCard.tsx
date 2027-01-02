@@ -73,10 +73,12 @@ import { CompactAcceptPlanDrawer } from './CompactAcceptPlanDrawer'
 import { PlanDocumentReview, PlanExitChoices, PlanExitDecision, PlanExitReviewEcho, PlanExitReviewPanel, type PlanExitChoice, type PlanExitComment, type PlanExitReview } from './PlanExitChoices'
 import { ResponseFooter } from './turn/ResponseFooter'
 import { NextSteps, PassageHint } from './next-steps'
+import { hostNow } from '../../lib/host-clock'
 import { withoutPassages } from '../../lib/passage'
 import { ChatReplyContext } from './reply'
 import { buildReplyRef } from '@nexgile/shared/sessions/reply-to'
 import { WorkLog } from './turn/WorkLog'
+import { ShownStepContext, StepPlace } from './turn/shown-step'
 import { ANSWER_BLOCK_IN, ANSWER_PROSE, SIZE_CONFIG } from './turn/turn-classes'
 import { useStreamReveal } from './turn/use-stream-reveal'
 import { CHAT_LAYOUT } from '../../lib/layout'
@@ -282,6 +284,8 @@ export interface TurnCardProps {
    * work log. A project thread's chat turns it on.
    */
   showCommentary?: boolean
+  /** The step that a link elsewhere on the page points at, by the id of its activity: its run of steps opens and its row is ringed. */
+  shownStep?: string
   /** Compact-footer layout. Used by EditPopover (popover embedding) and ChatPage in
    *  auto-compact / WebUI mobile. Hides the Copy / time row; keeps the Accept Plan dropdown
    *  when a plan is the last response. */
@@ -397,7 +401,7 @@ function shouldShowContent(
     return { shouldShow: true, reason: 'complete', wordCount }
   }
 
-  const elapsed = streamStartTime ? Date.now() - streamStartTime : 0
+  const elapsed = streamStartTime ? hostNow() - streamStartTime : 0
 
   // Minimum buffer time - always wait at least 500ms
   if (elapsed < BUFFER_CONFIG.MIN_BUFFER_MS) {
@@ -1804,6 +1808,7 @@ export const TurnCard = React.memo(function TurnCard({
   displayMode = 'detailed',
   animateResponse = false,
   showCommentary = false,
+  shownStep,
   compactMode = false,
   onAddAnnotation,
   onRemoveAnnotation,
@@ -1932,6 +1937,14 @@ export const TurnCard = React.memo(function TurnCard({
   }, [showCommentary, hasTaskSubagents, sortedActivities, response?.messageId])
   // Which runs of steps are open (by run), when commentary splits the work
   const [openParts, setOpenParts] = useState<Set<string>>(() => new Set())
+  useEffect(() => {
+    if (!shownStep) return
+    const part = workParts?.find(part => part.kind === 'steps' && part.activities.some(({ id }) => id === shownStep))
+    if (part) setOpenParts(open => new Set(open).add(part.key))
+    else if (!workParts && onExpandedChange) onExpandedChange(true)
+    else if (!workParts) setLocalExpandedTurns(open => new Set(open).add(turnId))
+    // Once for each link: closed again, it stays closed
+  }, [shownStep])
 
   // Don't render if nothing to show and turn is complete
   if (activities.length === 0 && !response && isComplete) {
@@ -2004,22 +2017,23 @@ export const TurnCard = React.memo(function TurnCard({
   // A turn is a quiet work log + the answer, 10px apart (spec §7.4, mockup `.turn`), on the left of
   // the column with the right side free, as the person's bubble leaves the left side free
   return (
+    <ShownStepContext.Provider value={shownStep}>
     <div className={cn('flex min-w-0 flex-col gap-2.5', CHAT_LAYOUT.messageMaxWidth)}>
       {/* With commentary shown: the model's words, and its steps in runs between them */}
       {workParts && workParts.map((part, index) => {
         if (part.kind === 'question') {
-          return <AnsweredQuestionCard key={part.key} entries={answeredQuestions(part.activity) ?? []} by={answeredByGuest(part.activity)} />
+          return <StepPlace key={part.key} id={part.activity.id}><AnsweredQuestionCard entries={answeredQuestions(part.activity) ?? []} by={answeredByGuest(part.activity)} /></StepPlace>
         }
         if (part.kind === 'text') {
           return (
-            <React.Fragment key={part.key}>
+            <StepPlace key={part.key} id={part.activity.id}>
               <TurnCommentary
                 text={part.activity.content ?? ''}
                 streaming={part.activity.status === 'running'}
                 onOpenUrl={onOpenUrl}
                 onOpenFile={onOpenFile}
               />
-            </React.Fragment>
+            </StepPlace>
           )
         }
         const lastSteps = !workParts.slice(index + 1).some(p => p.kind === 'steps')
@@ -2152,6 +2166,7 @@ export const TurnCard = React.memo(function TurnCard({
 
       {previewFiles.length > 0 && <HtmlPreviewButtons files={previewFiles} onOpen={openPreview} />}
     </div>
+    </ShownStepContext.Provider>
   )
 }, turnCardPropsEqual)
 
@@ -2172,6 +2187,7 @@ export function turnCardPropsEqual(prev: TurnCardProps, next: TurnCardProps): bo
   // holds the turn before, and a card that is not drawn again keeps that one for good
   if (prev.changesAction !== next.changesAction) return false
   if (prev.expandedActivityGroups !== next.expandedActivityGroups) return false
+  if (prev.shownStep !== next.shownStep) return false
 
   // Re-render if isLastResponse changed (for Accept Plan button visibility)
   if (prev.isLastResponse !== next.isLastResponse) return false

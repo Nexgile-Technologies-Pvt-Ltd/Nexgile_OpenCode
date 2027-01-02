@@ -34,6 +34,8 @@ resource "nexgile_git" "this" {
   - `identity` (String, needed) The bot, the bot with the person as a co-author, or the person. One of `bot`, `bot_with_person` or `person`.
   - `required` (Boolean) With `person`: no pull request in another name. Whoever has no account linked is asked for it first. Left out: `false`.
 - `keep_on_destroy` (Boolean) When this goes out of the files: `true` leaves the setting as it is then. Otherwise it gets back what it had before the files.
+- `repositories` (Object) Which repositories a person sees.
+  - `by` (String, needed) The ones of the list for everybody, or for each person what they may read at the Git server. One of `list` or `person`.
 
 ### Read-Only
 

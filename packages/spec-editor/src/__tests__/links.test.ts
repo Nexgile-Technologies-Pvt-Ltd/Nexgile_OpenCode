@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test'
+import type { PasteRule } from '@tiptap/core'
 import { isSafeHref, isSafeImageSrc } from '../links.ts'
 import { isPastedAddress, specEditorExtensions } from '../schema.ts'
 
@@ -8,6 +9,29 @@ describe('which addresses in pasted text become links', () => {
     for (const name of ['README.md', 'ThingUpdater.java', 'main.rs', 'build.sh', 'thing.search', 'BackgroundSyncStream.java#L9000', 'eclipse.dev', '@acme/web.app']) expect([name, isPastedAddress(name)]).toEqual([name, false])
     const link = specEditorExtensions('steering').find((extension) => extension.name === 'link')!
     expect(link.options.shouldAutoLink).toBe(isPastedAddress)
+  })
+})
+
+describe('where an address in pasted text ends', () => {
+  const link = specEditorExtensions('steering').find((extension) => extension.name === 'link')!
+  const [rule] = (link.config.addPasteRules as (this: unknown) => PasteRule[]).call({ ...link, options: link.options, type: {}, parent: () => (link.parent!.config.addPasteRules as (this: unknown) => PasteRule[]).call({ ...link, options: link.options, type: {} }) })
+  const found = (text: string): string[] => ((rule!.find as (text: string) => { text: string; index: number; data?: { href: string } }[])(text)).map(({ text: words, index, data }) => {
+    expect(text.slice(index, index + words.length)).toBe(words)
+    expect(data!.href).toEndWith(words)
+    return words
+  })
+
+  it('at the signs around it in code, JSON, HTML and a table of a file, where no space stands', () => {
+    const a = 'https://example.com/a', b = 'https://example.com/b'
+    for (const text of [`{"url":"${a}","name":"x"}`, `{"url": "${a}", "name": "x"}`, `=HYPERLINK("${a}","x")`, `['${a}','b']`, `<a href="${a}">x</a>`, `<${a}>`, `\`${a}\`, b`, `(see ${a}).`, `„${a}“, dann`, `«${a}»`, `‘${a}’`, `见${' '}${a}，然后`, `1,${a},"x"`])
+      expect([text, found(text)]).toEqual([text, [a]])
+    for (const text of [`${a},${b}`, `${a};${b}`, `"${a}","${b}"`, `${a}，${b}`, `${a}\t${b}`]) expect([text, found(text)]).toEqual([text, [a, b]])
+    expect(found('"ada@example.com","ben@example.com"')).toEqual(['ada@example.com', 'ben@example.com'])
+    expect(found('ada@example.com;ben@example.com')).toEqual(['ada@example.com', 'ben@example.com'])
+  })
+
+  it('and not inside it', () => {
+    for (const address of ["https://example.com/it's", 'https://example.com/Pause_(contract)', 'https://example.com/a,b;c=1', 'https://example.com/a?x=[1]&y={2}', 'https://example.com/a|b', 'https://example.com/a?next=https://example.com/b', 'https://example.com/路径']) expect(found(address)).toEqual([address])
   })
 })
 

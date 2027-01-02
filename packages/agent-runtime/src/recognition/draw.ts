@@ -1,8 +1,8 @@
 /** A page as a picture: one of a PDF is drawn at 300 dots an inch, and a photo is its own only page. This runs only in the processes of `child.ts` and `show-child.ts`. */
 import { type FileBytes, wholeOf } from '@nexgile/file-readers/bytes'
+import { PdfFile } from '@nexgile/file-readers/pdf-file'
 import { dotsOfPicture, type Grey, greyOf, pagesOfPicture, showDots, type Shown, type ShowOptions, showPicture } from '@nexgile/text-recognition'
 import { type Colours, coloursOf } from '@nexgile/text-recognition/pieces/dots'
-import { PdfFile } from '../documents/open-pdf.ts'
 
 /** Of what a page can come. */
 export type PageForm = 'pdf' | 'picture'
@@ -42,6 +42,6 @@ async function drawn(bytes: FileBytes, page: number, colorSpace: 'Gray' | 'RGBA'
   const { originalWidth, originalHeight } = sheet.getOriginalSize()
   const square = (originalWidth * originalHeight) / POINTS_AN_INCH ** 2
   if (!(square > 0)) throw new Error('the page has no size')
-  const { data, width, height } = await sheet.render({ scale: dotsOf(square, Math.max(originalWidth, originalHeight) / POINTS_AN_INCH) / POINTS_AN_INCH, colorSpace, render: 'bitmap' })
+  const { data, width, height } = await sheet.render({ scale: dotsOf(square, Math.max(originalWidth, originalHeight) / POINTS_AN_INCH) / POINTS_AN_INCH, colorSpace, render: 'bitmap', renderFormFields: true })
   return { data, width, height }
 }

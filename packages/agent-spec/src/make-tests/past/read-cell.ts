@@ -1,4 +1,5 @@
 /** Makes a value of a package out of the cell of a table: an amount, a day, yes or no, one of a few words. */
+import { startOf } from '../../cut/index.ts'
 import { parseDay } from '../../expr/dates.ts'
 import type { DataSchema } from '../../schema/data.ts'
 import type { Json } from '../../schema/values.ts'
@@ -16,7 +17,7 @@ export interface Writing {
 export type CellValue = { value: Json | undefined } | { code: UnusableCode; message: string }
 
 const wrong = (code: UnusableCode, message: string): CellValue => ({ code, message })
-const shown = (text: string): string => `"${text.length > 40 ? `${text.slice(0, 40)}…` : text}"`
+const shown = (text: string): string => `"${text.length > 40 ? `${startOf(text, 40)}…` : text}"`
 
 /** `=A1*2`, `=HYPERLINK(…)`, `@SUM(…)`, `+cmd|…`. A phone number, an amount and a list with dashes are none. */
 const FORMULA = /^(?:=|[@+-][\p{L}_.]+ ?[(|!])/u
@@ -165,8 +166,8 @@ export function plainNumber(text: string, { decimal }: Pick<Writing, 'decimal'>)
 
 /** Three numbers, also with a blank behind the dots as `31. 12. 2026` or a Bulgarian "г." for the year, and what stands behind the day. */
 const DAY = /^(\d{1,4})(?:[-/]|\.\s?)(\d{1,2})(?:[-/]|\.\s?)(\d{1,4})\.?(?:\s?г\.)?(?:(?:,?\s+|T)(\d{1,2}[:.]\d{2}.*))?$/
-/** `14:30`, `14.30 Uhr`, `2:30:00 PM`, `14:30:00.123+01`, `14:30 UTC`. */
-const TIME = /^(\d{1,2})([:.])(\d{2})(?:\2(\d{2})(?:[.,]\d+)?)?(?:\s*([ap])\.?\s?m\.?|\s*Uhr)?\s*(Z|UTC|GMT|[+-]\d{2}(?::?\d{2})?)?$/i
+/** `14:30`, `14.30 Uhr`, a Bulgarian `14:30 ч.`, `2:30:00 PM`, `14:30:00.123+01`, `14:30 UTC`. */
+const TIME = /^(\d{1,2})([:.])(\d{2})(?:\2(\d{2})(?:[.,]\d+)?)?(?:\s*([ap])\.?\s?m\.?|\s*(?:Uhr|ч\.?))?\s*(Z|UTC|GMT|[+-]\d{2}(?::?\d{2})?)?$/i
 
 /** `31.12.2026` as `2026-12-31`. A year with two digits is one of this century. A time behind the day is left out. */
 export function plainDay(text: string, { days }: Pick<Writing, 'days'>): string | null {

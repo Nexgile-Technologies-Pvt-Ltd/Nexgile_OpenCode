@@ -21,6 +21,11 @@ const CARDS: readonly Card[] = [
   { systems: ['redshift'], title: null, ways: 'database.card.redshift' },
   { systems: ['mongodb'], title: null, ways: 'database.card.mongodb' },
   { systems: ['dynamodb'], title: null, ways: 'database.card.dynamodb' },
+  // these are no databases, and are asked like one (docs/agents/app-sources.md)
+  { systems: ['salesforce'], title: null, ways: 'database.card.salesforce' },
+  { systems: ['sap'], title: null, ways: 'database.card.sap' },
+  { systems: ['servicenow'], title: null, ways: 'database.card.servicenow' },
+  { systems: ['dynamics'], title: null, ways: 'database.card.dynamics' },
 ]
 
 /** The databases among the forms, with their names. A system with documents and a search index have a form with a system, too, and pages of their own. */

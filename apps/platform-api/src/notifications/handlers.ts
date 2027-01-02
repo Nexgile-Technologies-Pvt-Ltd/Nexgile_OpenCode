@@ -9,7 +9,8 @@ import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
-import { unsuppressIn } from './email/suppressions.ts'
+import { isClosed } from '../modules/installation/gate.ts'
+import { heldBackAddressOf, unsuppressIn } from './email/suppressions.ts'
 import { checkPreferenceItems, decodeListCursor, encodeListCursor, Inbox, itemJson } from './inbox.ts'
 import type { PreferenceRow } from './preferences.ts'
 
@@ -17,6 +18,8 @@ type Routes = typeof ROUTES
 
 const READS: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
 const WRITES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
+/** An address that takes nothing is not asked again and again: each email that comes back counts against all that we send. */
+const EMAIL_AGAIN: RateLimitRule = { key: 'user', limit: 3, windowSeconds: 86_400 }
 /** New streams (the open ones are limited to 5 a person by the stream hub). */
 const STREAMS: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 60 }
 
@@ -49,10 +52,14 @@ export function notificationHandlers(deps: AppDeps): {
   'me.notificationPreferences.get': HandlerDef<Routes['me.notificationPreferences.get']>
   'me.notificationPreferences.put': HandlerDef<Routes['me.notificationPreferences.put']>
   'me.notificationPreferences.reset': HandlerDef<Routes['me.notificationPreferences.reset']>
+  'me.notificationPreferences.emailAgain': HandlerDef<Routes['me.notificationPreferences.emailAgain']>
   'me.notifications.stream': HandlerDef<Routes['me.notifications.stream']>
 } {
   const inbox = new Inbox(deps.db, deps.push.queue)
-  const preferencesJson = async (userId: string) => ({ items: (await inbox.preferences(userId)).map(prefJson), fixed: await inbox.fixed(userId) })
+  const preferencesJson = async (userId: string) => {
+    const heldBackAddress = await heldBackAddressOf(deps.db, userId)
+    return { items: (await inbox.preferences(userId)).map(prefJson), fixed: await inbox.fixed(userId), ...(isClosed('mail') && { emailIsOff: true as const }), ...(heldBackAddress !== null && { heldBackAddress }) }
+  }
   const now = () => new Date(deps.now())
   /** CTL-4: the inbox is the person's, and shows nothing of an organisation that they cannot reach from where they are. */
   const hidden = (ctx: Pick<RequestContext, 'principal'>) => deps.addressLists.outsideOf(ctx.principal)
@@ -67,7 +74,8 @@ export function notificationHandlers(deps: AppDeps): {
         if (query.cursor && !cursor) throw new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'Not a cursor of this list.' }] })
         const page = await inbox.list(userOf(ctx), { limit: query.limit, cursor, unreadOnly: query.unreadOnly === 'true', hidden: hidden(ctx), ...(query.orgId ? { orgId: query.orgId } : {}) })
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return { items: page.items.map(itemJson), nextCursor: page.nextCursor ? encodeListCursor(page.nextCursor) : null }
+        const isHeldBack = cursor === null && (await heldBackAddressOf(deps.db, userOf(ctx))) !== null
+        return { items: page.items.map(itemJson), nextCursor: page.nextCursor ? encodeListCursor(page.nextCursor) : null, ...(isHeldBack && { emailIsHeldBack: true as const }) }
       },
     },
 
@@ -170,6 +178,20 @@ export function notificationHandlers(deps: AppDeps): {
         })
         // Another organisation's id is the same as one that does not exist.
         if (removed === null) throw new ApiError('not_found')
+        return preferencesJson(userId)
+      },
+    },
+
+    'me.notificationPreferences.emailAgain': {
+      authz: signedIn,
+      rateLimit: EMAIL_AGAIN,
+      audit: { none: 'recorded as email.unsuppressed, on the chain of the platform, when the address was held back' },
+      async handle(ctx) {
+        const userId = userOf(ctx)
+        await deps.db.system('email.send', async (tx) => {
+          const [person] = await tx.named('notifications.person_address')<{ primary_email: string | null }>`select primary_email::text as primary_email from users where id = ${userId}`
+          if (person?.primary_email) await unsuppressIn(tx, deps.auditSink, person.primary_email, 'preferences', { type: 'user', id: userId })
+        }, { name: 'notifications.email_again' })
         return preferencesJson(userId)
       },
     },

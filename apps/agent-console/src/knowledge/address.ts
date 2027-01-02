@@ -3,7 +3,7 @@ import { wordsIn } from '../files/on-paper.ts'
 import { areaPath } from '../state/address.ts'
 
 /** The parts of the page of a base, in their order. The first one has no word of its own. */
-export const TABS = ['', 'sources', 'how', 'test', 'facts', 'who', 'versions'] as const
+export const TABS = ['', 'sources', 'how', 'test', 'facts', 'map', 'who', 'versions'] as const
 export type Tab = (typeof TABS)[number]
 export const isTab = (word: string): word is Tab => (TABS as readonly string[]).includes(word)
 
@@ -70,6 +70,6 @@ export const documentOf = (asked: URLSearchParams): AskedDocument => ({ name: as
 export const indexPath = (area: string, base: string, store: string | null = null): string => withQuery(areaPath(area, 'knowledge-bases', base, 'index'), { store })
 
 /** Leads to the form for a new base with this technical name, and with these people among those who search in it. */
-export const newBasePath = (area: string, id: string, roles: readonly string[] = []): string => basesPath(area, { new: id, let: roles.join(',') })
+export const newBasePath = (area: string, id: string, roles: readonly string[] = [], release = ''): string => basesPath(area, { new: id, let: roles.join(','), for: release })
 /** Leads to "Who may" of a base, with its form open and these people among those who search in it. */
 export const letInPath = (area: string, base: string, roles: readonly string[]): string => basePath(area, base, 'who', { let: roles.join(',') })

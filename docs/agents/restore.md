@@ -42,6 +42,8 @@ PGOPTIONS='-c agent_runtime.area_id=*' pg_dump --enable-row-security --format cu
 
 PostgreSQL shows a login only the rows of the area that it names ([Areas](database.md#areas)), and `*` names all. Without `--enable-row-security`, `pg_dump` stops with an error. **Without `PGOPTIONS`, it ends well, and the copy lacks every case.** Only a superuser, or a login that may `bypassrls`, needs neither of the two. The administrator of Amazon RDS is no such login, and cannot make one.
 
+Take both programs in the version of the **new** server, which may be newer than the old one, and never older. `pg_dump --version` and `pg_restore --version` say which you have. An older `pg_dump` refuses a newer server. The other way round, `pg_restore` of PostgreSQL 17 or later stops at a server with 16: `unrecognized configuration parameter "transaction_timeout"`.
+
 It is brought back into a new, empty database that belongs to the same login:
 
 ```sh
@@ -50,7 +52,7 @@ pg_restore --no-owner --no-comments --exit-on-error --dbname "$NEW_OWNER_URL" ag
 
 The roles `nexgile_agents` and that of the owner are there already, with the names of before: [step 2 of the installation](install.md#2-make-two-logins-for-the-database) makes them on another server. Has the old database the extension [`vector`](search.md), an administrator makes it in the new one first: `create extension vector`.
 
-Does the new database belong to a login of another name? Then leave out the two rules of the search that name the one of before. The next `migrate`, which step 4 below does too, makes them again with the new name:
+Does the new database belong to a login of another name? Then leave out the few rules that name the one of before. The next `migrate`, which step 4 below does too, makes them again with the new name:
 
 ```sh
 pg_restore --list agents.dump | grep -v ' POLICY .* found_by_words ' > agents.list
@@ -223,7 +225,7 @@ The Runtime cannot know what people changed after the copy was made. Look at eac
 | --- | --- |
 | [Access keys](runtime.md#access-keys) | One that was taken back since works again |
 | [Keys of releases](connect-studio.md#the-page-studio) that two people trusted on the page Studio | One that was taken back since counts again: take it back once more, or write it into the settings file with `state: revoked`, which always wins. One that was trusted since does not count, so its releases stand still until two people agree again |
-| [Stops](stops.md) | One that was set since is gone, one that was lifted holds again |
+| [Stops](stops.md) | One that was set since is gone, one that was lifted holds again. What was [planned](stops.md#a-pause-that-is-planned) since is gone, and a deleted plan is there again |
 | [Holds for a legal case](files.md#hold-a-case-for-a-legal-case) | One that was put since is gone: put it again **before** you open the area, because then the times delete again. One that was ended holds again |
 | The secrets of [addresses for events](event-addresses.md#the-secret) | The one that you ended since counts again, and the newer one that the other system signs with is not known. Its events get 401, which the list of the address shows. Make or enter one more, end the old one at once, and let the other system send again what was refused |
 | [Who acts in the area](identities.md) | An agent that was ended since works again, and with the connections of the copy |
@@ -253,9 +255,13 @@ The [record](record.md) keeps its proof. Lists signed after the copy are still i
 
 - **The database and the object store came back together, to the same moment.** Then the two agree. Say it with `recovery restored`. After a pause of more than 15 minutes the log reminds you at the start (`last_at_work`).
 - **Less than ten seconds are missing**, such as after a switch to a standby database that was not quite up to date. For actions in that moment the key of the action protects only where the business system takes our key (`key_sent_as`). Run your standby in synchronous mode, or say `recovery restored`.
-- **A copy with another object store**, for example for a test. It counts for itself and knows nothing of the first. Give a copy never the access to real business systems.
+- **A copy with another object store**, for example for a test. It counts for itself and knows nothing of the first. But it has every key of the first one, and its open cases. So [set it apart](copies.md) before its first start.
 - `runtime dev` and settings with `development` do not compare: there the database and the folder belong to one person.
 
 ## Try it before you need it
 
-Do it once with a copy, before the first real case, and once a year after that. Give the copy a namespace of its own, a copy of the bucket, and settings in which the addresses of the business systems are those of their test systems.
+Do it once with a copy, before the first real case, and once a year after that: you learn whether your copies are whole, and how long it takes.
+
+Give the copy a namespace of its own, a copy of the bucket, and the settings as they are. **Let its pods reach the database, the bucket and nothing else**, with a network policy of the cluster: the copy has the keys of the real systems, and its cases, schedules and bots go on where the first one works. Then do the steps of [Bring it back](#bring-it-back). `recovery check` says whether everything is there, `recovery status` which actions wait, and `recovery open` opens an area. Delete the copy afterwards: it is the same personal data a second time.
+
+Whoever wants to work with a copy, for example to try an update, [sets it apart](copies.md) first. That ends its open cases and takes every key out of it.

@@ -62,6 +62,10 @@ export interface RuleCardProps {
   /** Puts the focus on the rule when it appears. */
   focus: boolean
   onAnswer(body: AnswerRuleCheckBody): void
+  /** What was begun here before the person looked at something else on the page. */
+  begun?: Draft | undefined
+  /** What is being written; null: nothing. */
+  onDraft?(draft: Draft | null): void
   /** The person writes about this rule (true), or not any more. */
   onWriting(writing: boolean): void
   /** Who can be passed a rule is read once somebody asks for it. */
@@ -70,13 +74,13 @@ export interface RuleCardProps {
   onKeep: (() => void) | null
 }
 
-export function RuleCard({ check, back, mayAnswer, keysOn, people, me, featureHref, code, focus, onAnswer, onWriting, onNeedPeople, onKeep }: RuleCardProps) {
+export function RuleCard({ check, back, mayAnswer, keysOn, people, me, featureHref, code, focus, begun, onDraft, onAnswer, onWriting, onNeedPeople, onKeep }: RuleCardProps) {
   const { t, i18n } = useTranslation()
   const id = useId()
   const heading = useRef<HTMLHeadingElement>(null)
   const buttons = useRef<HTMLDivElement>(null)
   const appeared = useRef(0)
-  const [draft, setDraft] = useState<Draft | null>(() => draftOf(check, back))
+  const [draft, setDraft] = useState<Draft | null>(() => begun ?? draftOf(check, back))
   const { rule, proposal } = check
   const words = wordings(rule.text, proposal?.text ?? null)
   const choices: readonly Choice[] = proposal ? ['proposed', 'right', 'unknown', 'not_mine'] : ['right', 'wrong', 'unknown', 'not_mine']
@@ -90,6 +94,7 @@ export function RuleCard({ check, back, mayAnswer, keysOn, people, me, featureHr
     appeared.current = Date.now()
   }, [rule.text, proposal?.text, check.changed?.code])
   const writing = draft !== null
+  useEffect(() => onDraft?.(draft), [onDraft, draft])
   useEffect(() => {
     onWriting(writing)
     if (draft?.form === 'not_mine') onNeedPeople()
@@ -144,13 +149,13 @@ export function RuleCard({ check, back, mayAnswer, keysOn, people, me, featureHr
       )}
       <div className="flex min-w-0 flex-col gap-3">
         <Neighbour words={check.before} label={t('specs.ruleChecks.card.before')} name="before" />
-        <div className="flex min-w-0 flex-col gap-1 border-s-4 border-accent-solid ps-3 sm:ps-4">
+        <div className="flex min-w-0 flex-col gap-1 border-s-4 border-accent ps-3 sm:ps-4">
           <p className="text-label-sm font-medium" id={`${id}-question`}>{t(proposal ? 'specs.ruleChecks.proposal.question' : 'specs.ruleChecks.card.question')}</p>
           {proposal && <p className="text-label-sm text-foreground/70" data-rule-check-confirmed="">{proposal.confirmedAt ? t('specs.ruleChecks.proposal.confirmed', { date: formatDate(proposal.confirmedAt, { locale: i18n.language || 'en' }) }) : t('specs.ruleChecks.proposal.before')}</p>}
           <h2 ref={heading} id={`${id}-rule`} tabIndex={-1} aria-describedby={`${id}-question`} className="min-w-0 rounded-sm text-xl leading-snug font-semibold wrap-anywhere outline-none focus-visible:ring-2 focus-visible:ring-accent" dir="auto" data-rule-check-text=""><ChangedWords parts={words.before} /></h2>
         </div>
         {proposal && (
-          <div className="flex min-w-0 flex-col gap-1 border-s-4 border-accent-solid ps-3 sm:ps-4" data-rule-check-proposal={proposal.suggestionId}>
+          <div className="flex min-w-0 flex-col gap-1 border-s-4 border-accent ps-3 sm:ps-4" data-rule-check-proposal={proposal.suggestionId}>
             <p className="text-label-sm text-foreground/70">{t(proposal.text === null ? 'specs.ruleChecks.proposal.gone' : 'specs.ruleChecks.proposal.now')}</p>
             {proposal.text !== null && <p className="min-w-0 text-xl leading-snug font-semibold wrap-anywhere" dir="auto"><ChangedWords parts={words.after} /></p>}
             {proposal.why && <p className="min-w-0 text-label-sm wrap-anywhere"><span className="text-foreground/70">{t('specs.ruleChecks.proposal.why')}</span> <span dir="auto">{proposal.why}</span></p>}
@@ -298,6 +303,7 @@ function WrongForm({ rule, draft, onDraft, onCancel, onSend }: FormProps & { rul
           id={`${id}-right`}
           rows={3}
           dir="auto"
+          enterKeyHint="done"
           value={draft.right}
           aria-invalid={problem ? true : undefined}
           aria-describedby={problem ? `${id}-problem ${id}-hint` : `${id}-hint`}

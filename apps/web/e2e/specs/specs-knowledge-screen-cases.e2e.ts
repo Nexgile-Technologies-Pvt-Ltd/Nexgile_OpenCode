@@ -319,11 +319,12 @@ test('WLK-1: once the first documents of a new product are read the page says wh
   const shop = await knowledgeShop(team, { [VIEWER]: 'viewer' })
   const next = page.locator('[data-knowledge-next]')
   const go = next.getByRole('button', { name: en('specs.agent.getStarted.planButton'), exact: true })
+  await setFlag('specs.full_depth', '--deny-org', team.orgSlug)
   await start(page, team, shop)
   await addFiles(page, [md('Before the switch.md')])
   await expect(next, 'without the switch the page is as it was').toHaveCount(0)
 
-  await setFlag('specs.full_depth', '--enabled', 'true', '--allow-org', team.orgSlug)
+  await setFlag('specs.full_depth', '--remove-deny-org', team.orgSlug, '--allow-org', team.orgSlug)
   await expect(async () => {
     await openShown(page, team, shop.path, homeOf(page))
     await expect(go).toBeVisible({ timeout: 5_000 })
@@ -544,8 +545,11 @@ test('somebody with a part of the project has a list of the files that are linke
   await their.locator('[data-tree-filter-button]').click()
   await their.locator('[data-tree-search]').fill('discount')
   await expect(their.locator('[data-knowledge-search-page="done"]')).toBeVisible()
-  await expect(their.locator('[data-knowledge-hit]')).toHaveCount(0)
-  await expectLines(their, [])
+  // where the search by meaning runs, it can find their own file, and says that it is by meaning
+  const hits = their.locator('[data-knowledge-hit]')
+  await expect(hits.filter({ hasNotText: 'Parcels.md' })).toHaveCount(0)
+  await expect(hits.filter({ hasNot: their.locator('[data-knowledge-hit-meaning]') })).toHaveCount(0)
+  await expect.poll(async () => (await linesOf(their)).filter((line) => !line.includes('Parcels.md'))).toEqual([])
   const prices = (await shop.files()).find((file) => file.name === 'Prices.md')!
   await openShown(their, team, `${shop.path}/${prices.id}`, their.locator('[data-knowledge-file-gone]'))
   await expect(their.getByRole('main')).not.toContainText('Prices.md')

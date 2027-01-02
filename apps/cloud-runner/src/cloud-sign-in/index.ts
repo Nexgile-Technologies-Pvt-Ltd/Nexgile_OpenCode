@@ -16,6 +16,7 @@ import { join } from 'node:path'
 import { IDENTITY_TOKENS_ROUTE, NO_CLOUD_SIGN_INS, RunnerIdentityTokens, type RunnerIdentityTokensRequest } from '@nexgile/platform-client/internal'
 import type { CloudSignInHost, SignedInAt } from '@nexgile/shared/sandbox'
 import { SESSION_IDENTITY_FILES, sessionIdentityEnv, sessionIdentityFolder, shellOf } from '@nexgile/shared/sandbox'
+import { emptyFolder } from '../empty-folder.ts'
 import { startLineSocket, type LineSocket } from '../github/line-socket.ts'
 import { logEvent } from '../log.ts'
 import { PlatformApiError, type PlatformApi } from '../platform-api.ts'
@@ -35,8 +36,8 @@ export interface CloudSignInsOptions {
   peopleAt(sessionId: string): readonly string[]
   /** A shell or a dev server of it runs. */
   runsStill(sessionId: string): boolean
-  /** The workspace's secrets by name: what somebody saved counts more than what is set here. */
-  saved(): Record<string, string>
+  /** The secrets that the commands of a place have by name, the workspace's and the person's own (CTL-8): what somebody saved counts more than what is set here. */
+  saved(place: string): Record<string, string>
   timeScale?: number
   /** For tests. */
   now?: () => number
@@ -143,8 +144,8 @@ export class CloudSignIns implements CloudSignInHost {
   }
 
   forget(sessionId: string): void {
-    this.drop(sessionId)
-    this.drop(shellOf(sessionId))
+    this.drop(sessionId, true)
+    this.drop(shellOf(sessionId), true)
   }
 
   commandEnv(sessionId: string): Record<string, string> {
@@ -162,6 +163,12 @@ export class CloudSignIns implements CloudSignInHost {
   shellChanged(sessionId: string): void {
     const place = this.places.get(shellOf(sessionId))
     if (place) void this.ask(place)
+  }
+
+  /** The commands of the place (a session's id, or `shellOf` a terminal) have other secrets now: one of them may take the place of a sign-in, or not any more. */
+  savedChanged(key: string): void {
+    const place = this.places.get(key)
+    if (place && place.held.length > 0) this.hold(place, place.held)
   }
 
   stop(): void {
@@ -220,7 +227,8 @@ export class CloudSignIns implements CloudSignInHost {
     return place.held.length > 0 ? place.held.every((one) => one.renewAt > this.now()) : this.now() - place.askedAt < NOTHING_MS * this.scale
   }
 
-  private drop(key: string): void {
+  /** `isGone`: with its chat. Otherwise the folder itself stays, which the chat's agent has in view. */
+  private drop(key: string, isGone = false): void {
     const place = this.places.get(key)
     if (!place) return
     this.places.delete(key)
@@ -229,7 +237,9 @@ export class CloudSignIns implements CloudSignInHost {
     rmSync(join(place.folder, SESSION_IDENTITY_FILES.tokens), { recursive: true, force: true })
     void place.socket.then((socket) => socket.close(), () => undefined).then(() => {
       // a folder of the same name may have been made meanwhile
-      if (!this.places.has(key)) rmSync(place.folder, { recursive: true, force: true })
+      if (this.places.has(key)) return
+      if (isGone) rmSync(place.folder, { recursive: true, force: true })
+      else emptyFolder(place.folder)
     })
   }
 
@@ -311,7 +321,7 @@ export class CloudSignIns implements CloudSignInHost {
   private hold(place: Place, held: Held[]): void {
     place.held = held
     try {
-      writeFiles(place.folder, held, { thread: place.thread, saved: this.o.saved() })
+      writeFiles(place.folder, held, { thread: place.thread, saved: this.o.saved(place.key) })
     } catch (error) {
       logEvent('cloud_sign_in.tokens', { result: 'not_written', reason: said(error) }, 'error')
       return this.later(place, AGAIN_MS[1] * this.scale)
@@ -331,7 +341,7 @@ export class CloudSignIns implements CloudSignInHost {
   // ─── What the commands and the agent hear ────────────────────────────────
 
   private says(place: Place): SignedInAt[] {
-    const alone = new Set(usedByThemselves(place.held, this.o.saved()).map((one) => one.name))
+    const alone = new Set(usedByThemselves(place.held, this.o.saved(place.key)).map((one) => one.name))
     return place.held.map((item) => {
       const first = firstCommand(item, place.folder)
       return { name: item.name, cloud: item.settings.cloud, audience: item.audience, isUsedByItself: alone.has(item.name), ...(first !== null && { first }) }

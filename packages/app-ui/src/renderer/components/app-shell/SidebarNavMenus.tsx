@@ -24,7 +24,7 @@ import { LabelIcon } from "@/components/ui/label-icon"
 import { customizePlaces, morePlaces, type CustomizeActions, type MoreActions } from "../app-menu/sidebar-places"
 import type { MenuPlace } from "../app-menu/types"
 
-function PlaceItems({ places }: { places: MenuPlace[] }) {
+export function PlaceItems({ places }: { places: MenuPlace[] }) {
   return places.map(place => (
     <StyledDropdownMenuItem key={place.id} onClick={place.open}>
       {place.icon}

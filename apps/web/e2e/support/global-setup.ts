@@ -16,6 +16,8 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { everyPart } from './admin.ts'
+import { COWORK_PARTS_ON, noteParts } from './parts.ts'
 import { signedInRequestContext } from './people.ts'
 import { stack } from './stack.ts'
 
@@ -86,4 +88,5 @@ export default async function globalSetup(): Promise<void> {
     throw new Error(`bun run cloud:status says a service of the local stack is not healthy:\n${status.stdout}${status.stderr}`)
   }
   await seededPeopleAccept()
+  if (COWORK_PARTS_ON) noteParts(await everyPart('on'))
 }

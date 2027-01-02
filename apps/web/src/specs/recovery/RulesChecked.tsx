@@ -10,6 +10,7 @@ import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { openPointKey, type RecoveryRun, type RuleVerdictView } from '@nexgile/platform-client'
 import { formatDate, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
+import { useKeptOpen } from '../../shell/kept-place'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FILTER_SELECT, SPECS_LINK } from '../components/specs-styles'
 import { SPECS_PANEL } from '../components/SpecsScreen'
@@ -87,7 +88,7 @@ export function RuleRow({ rule, place, mayDecide, busy, hasEnded = false, onChoo
   const id = useId()
   // whoever has to decide sees all of it at once
   const waits = rule.state === 'person'
-  const [open, setOpen] = useState(waits)
+  const [open, setOpen] = useKeptOpen(`rule.${rule.id}`, waits)
   const reason = ruleReasonKey(rule)
   return (
     <li id={ruleRowId(rule.id)} tabIndex={-1} className="flex min-w-0 flex-col gap-2 px-4 py-3 text-label-sm outline-none" data-recovery-rule={rule.ref ?? rule.id} data-recovery-rule-state={rule.state} data-recovery-rule-reason={rule.reason ?? undefined}>
@@ -208,7 +209,7 @@ export function RulesChecked({ client, params, run, place, seq, shown, onShow, o
             {RULE_SHOWN.map((s) => <option key={s} value={s}>{t('specs.recovery.areas.option', { label: t(shownKey(s, isOver(run))), number: formatNumber(countOf(run.rules, s)) })}</option>)}
           </select>
         </label>
-        <p role="status" className="text-label-sm wrap-anywhere empty:hidden" data-recovery-rules-said="">{said.text}</p>
+        <p role="status" data-press-result="" className="text-label-sm wrap-anywhere empty:hidden" data-recovery-rules-said="">{said.text}</p>
         <SpecsProblemNotice problem={refused ?? problem} onRetry={refused ? undefined : () => void load(null)} />
         {!list && !problem && <SkeletonRows rows={3} label={t('specs.recovery.rules.loading')} />}
       </div>

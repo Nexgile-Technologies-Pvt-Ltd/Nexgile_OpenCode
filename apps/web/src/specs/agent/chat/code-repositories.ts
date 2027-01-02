@@ -243,7 +243,14 @@ const NOT_READ_KEYS: Record<NonNullable<CodeRepositoryView['reason']>, string> =
   no_access: 'specs.agent.chat.code.notRead.noAccess',
   not_github: 'specs.agent.chat.code.notRead.notGithub',
   github_unavailable: 'specs.agent.chat.code.notRead.githubUnavailable',
+  account_needed: 'specs.agent.chat.code.notRead.accountNeeded',
+  account_no_access: 'specs.agent.chat.code.notRead.accountNoAccess',
+  host_unavailable: 'specs.agent.chat.code.notRead.hostUnavailable',
+  no_sign_in: 'specs.agent.chat.code.notRead.noSignIn',
 }
+
+/** Linking their account at the Git server would open it. */
+export const linkOpensIt = (reason: CodeRepositoryView['reason'] | undefined): boolean => reason === 'not_linked' || reason === 'account_needed'
 
 /** How far an opening is: "copying it from the Git host, 45%". */
 function stepWords(step: CodeRepositoryView['step'], percent: number | null, t: T, locale: string): string {

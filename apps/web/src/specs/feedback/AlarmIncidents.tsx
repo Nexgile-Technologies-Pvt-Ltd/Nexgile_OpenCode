@@ -8,8 +8,8 @@ import { SearchCheck } from 'lucide-react'
 import type { IncidentRow, PlatformClient } from '@nexgile/platform-client'
 import { written } from '@nexgile/agent-spec/signs'
 import { relativeTime } from '../../cloud/agents/relative-time'
-import { incidentPath } from '../../cloud/incident-paths'
-import { formatDateTime } from '../../format'
+import { incidentPath, incidentsPath } from '../../cloud/incident-paths'
+import { formatDateTime, formatNumber } from '../../format'
 import { useFlagOffByDefault } from '../../shell/flags'
 import { ShellLink } from '../components/parts'
 import { SPECS_HEADING, SPECS_HEADING_ICON, SPECS_LINK_ACTION, SPECS_SECTION } from '../components/specs-styles'
@@ -28,17 +28,18 @@ export function wordsOf(t: (key: string, values?: Record<string, unknown>) => st
 export function AlarmIncidents({ client, orgId, orgSlug, itemId, seen, now }: { client: Pick<PlatformClient, 'call'>; orgId: string; orgSlug: string; itemId: string; /** Changes when the alarm was read again. */ seen: string; now: number }) {
   const { t, i18n } = useTranslation()
   const isOn = useFlagOffByDefault('cloud.incident_agent', orgId) === 'on'
-  const [read, setRead] = useState<{ itemId: string; rows: readonly IncidentRow[] } | null>(null)
+  const [read, setRead] = useState<{ itemId: string; rows: readonly IncidentRow[]; total: number } | null>(null)
   useEffect(() => {
     if (!isOn) return
     const stop = new AbortController()
     client.call('incidents.list', { params: { orgId }, query: { item: itemId, limit: SHOWN } }, { signal: stop.signal })
       // it stands beside the alarm: when it does not come, the page of the alarm is whole without it
-      .then(({ items }) => { if (!stop.signal.aborted) setRead({ itemId, rows: items }) }, () => {})
+      .then(({ items, total }) => { if (!stop.signal.aborted) setRead({ itemId, rows: items, total }) }, () => {})
     return () => stop.abort()
   }, [isOn, client, orgId, itemId, seen])
   const rows = isOn && read?.itemId === itemId ? read.rows : []
   if (rows.length === 0) return null
+  const more = read!.total - rows.length
   return (
     <section className={SPECS_SECTION} aria-label={t('specs.feedback.alarm.incident.title')} data-feedback-section="incidents">
       <h3 className={SPECS_HEADING}><SearchCheck aria-hidden="true" className={SPECS_HEADING_ICON} />{t('specs.feedback.alarm.incident.title')}</h3>
@@ -53,6 +54,11 @@ export function AlarmIncidents({ client, orgId, orgSlug, itemId, seen, now }: { 
             </span>
           </li>
         ))}
+        {more > 0 && (
+          <li className="py-2 text-label-sm">
+            <ShellLink href={incidentsPath(orgSlug)} className={`${SPECS_LINK_ACTION} pointer-coarse:min-h-11 inline-flex items-center`} data-alarm-incidents-more={more}>{t('common.andMore', { count: more, formatted: formatNumber(more) })}</ShellLink>
+          </li>
+        )}
       </ul>
     </section>
   )

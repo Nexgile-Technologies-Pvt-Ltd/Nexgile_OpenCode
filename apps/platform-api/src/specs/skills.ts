@@ -280,7 +280,7 @@ export function skillHandlers(deps: AppDeps): Handlers<R> {
       authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: documentResource, transaction: 'authz-only' },
       rateLimit: LIBRARY_PUBLISHES,
       audit: { none: 'writes its own skills.version_published and specs.skill.published audit rows in the transactions of the change' },
-      async handle(ctx, { params, query }) {
+      async handle(ctx, { params, query, body }) {
         const actor = actorOf(ctx)
         await deps.db.withOrg(
           params.orgId,
@@ -295,7 +295,7 @@ export function skillHandlers(deps: AppDeps): Handlers<R> {
           metrics: { publish: deps.metrics.skillsLibraryPublish, bundleBytes: deps.metrics.skillsLibraryBundleBytes },
           log: ctx.log,
         }
-        const { result } = await publishProjectSkill({ db: deps.db, library, specs: specsContext(deps, ctx) }, { specs: actor, library: libraryActor(ctx) }, params.orgId, params.projectId, params.documentId)
+        const { result } = await publishProjectSkill({ db: deps.db, library, specs: specsContext(deps, ctx), versions: versionsEnv(deps) }, { specs: actor, library: libraryActor(ctx) }, params.orgId, params.projectId, params.documentId, body?.revision)
         const skill = await readSummary(params.orgId, params.documentId, actor.userId, 'specs.library_skills.publish.read_back')
         return { skill, librarySkill: result.skill, version: result.version }
       },

@@ -302,7 +302,7 @@ test('a Viewer reads and is told who may; nobody opens the pages of somebody els
   await eddie.goto(address)
   await expect(eddie.locator('[data-specs-problem], [role="alert"]').first()).toBeVisible()
   await expect(eddie.getByText('Cancel an order')).toHaveCount(0)
-  await signInAs(page, GRACE, '/account')
+  await signInAs(page, GRACE, '/unsubscribe')
   const { orgId } = team
   for (const at of [`/agent-chats/${chat.chatId}/pages`, `/agent-chats/${chat.chatId}/messages/${chat.messageIds[0]}/pages/p2`]) {
     const answer = await page.request.get(`/api/v1/orgs/${orgId}${at}`, { failOnStatusCode: false })

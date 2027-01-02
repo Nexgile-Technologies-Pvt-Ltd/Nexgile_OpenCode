@@ -38,7 +38,7 @@ describe('repositories an answer did not read for the person (BRN-4)', () => {
   test('one repository: named in one sentence, with why; no link when linking would not help', () => {
     const html = view([answer({ repositoriesNotRead: [notRead('octo-org/alpha', 'no_access')] })])
     expect(textOf(html)).toContain(en('specs.agent.chat.notRead', { count: 1, repositories: 'octo-org/alpha' }))
-    expect(textOf(html)).toContain('Not read for you: octo-org/alpha. Your organisation lets the agent read only the repositories you can open on GitHub.')
+    expect(textOf(html)).toContain('Not read for you: octo-org/alpha. Your organisation lets the agent read only the repositories you can open at their Git host.')
     expect(html).toContain('data-answer-not-read="octo-org/alpha"')
     expect(html).not.toContain('data-answer-not-read-link')
   })
@@ -49,6 +49,9 @@ describe('repositories an answer did not read for the person (BRN-4)', () => {
     expect(textOf(html)).toContain('Not read for you: octo-org/alpha, octo-org/ドキュメント, and acme/platform/api.')
     expect(html).toContain('href="/account/git-accounts"')
     expect(textOf(html)).toContain(en('specs.agent.chat.notReadLink'))
+    // CTL-5: at any Git server
+    expect(view([answer({ repositoriesNotRead: [notRead('platform/api', 'account_needed', 1)] })])).toContain('data-answer-not-read-link')
+    expect(view([answer({ repositoriesNotRead: [notRead('platform/api', 'account_no_access', 1)] })])).not.toContain('data-answer-not-read-link')
   })
 
   test('RPO-5.1: of many, three are named and the others counted (the line above the question box lists them all)', () => {

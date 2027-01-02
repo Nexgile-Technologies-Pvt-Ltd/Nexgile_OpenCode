@@ -7,10 +7,10 @@ import { forgetHomeMessage } from './direct-home'
 
 const books = new Map<string, ChatBook>()
 
-/** WIS-2: a message from Home may come before the switches of the organisation were read. */
-async function mayLookIntoCode(orgId: string): Promise<boolean> {
-  if (flagsStore.readOffByDefault(orgId, 'cloud.platform_code_index') === 'wait') await flagsStore.load(orgId)
-  return flagsStore.isSetOn(orgId, 'cloud.platform_code_index')
+/** A message from Home may come before the switches of the organisation were read. */
+async function isOn(orgId: string, flag: 'cloud.platform_code_index' | 'cloud.company_map'): Promise<boolean> {
+  if (flagsStore.readOffByDefault(orgId, flag) === 'wait') await flagsStore.load(orgId)
+  return flagsStore.isSetOn(orgId, flag)
 }
 
 sessionStore.subscribe(() => {
@@ -26,7 +26,7 @@ export function chatBookFor(userId: string, orgId: string) {
   const book = books.get(owner) ?? new ChatBook(owner, (body, signal) => {
     if (sessionStore.snapshot().session?.user.id !== userId) throw new Error('Signed out')
     return platform.download('ai.cowork', { params: { orgId }, body }, { signal })
-  }, () => mayLookIntoCode(orgId))
+  }, () => isOn(orgId, 'cloud.platform_code_index'), () => isOn(orgId, 'cloud.company_map'))
   books.set(owner, book)
   return book
 }

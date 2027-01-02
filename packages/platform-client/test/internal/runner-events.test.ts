@@ -76,6 +76,8 @@ const SAMPLES: Record<keyof typeof RUNNER_EVENT_TYPES, Record<string, unknown>> 
   'task_event.seen': { taskId: 'a1b2c3', kind: 'pr_opened', key: 'pr_opened:12', mark: 'pr_opened:github.com/acme/shop#12', title: 'Fix the total', fields: { author: 'mia-acme', number: '12', text: 'It was wrong.' } },
   'task_limits.reached': { taskId: 'a1b2c3', kind: 'skipped', why: 'skipped', by: 'hour', count: 47, until: '2026-12-31T15:00:00.000Z' },
   'workstream_goal.changed': { projectId: 'proj_ab12', goalId: 'goal_ab12cd34ef56', change: 'set', measure: 'command', target: 60, weeklyUsd: 20 },
+  'workstream_goal.number': { projectId: 'proj_ab12', goalId: 'goal_ab12cd34ef56', version: 2, now: { workstream: 'Less returns', slug: 'less-returns', way: 'over', target: 95, until: '2027-03-31', unit: '%', isPaused: false, numbers: [{ id: 'paid-on-time', days: 7, isMain: true }] } },
+  'look_back.changed': { change: 'taken', target: 'folder', sessionId: '260101-quick-harbor' },
   'workstream.news': {
     projectId: 'proj_ab12',
     news: { kind: 'thread', thread: { threadId: 'thr_abc123', title: 'Cache the packages', state: 'finished', report: 'Two minutes less.', startedAt: '2026-12-30T12:09:00.000Z', since: '2026-12-30T12:40:00.000Z', worksFor: 'usr_1', spentUsd: 0.4, at: '2026-12-30T12:40:00.000Z' } },

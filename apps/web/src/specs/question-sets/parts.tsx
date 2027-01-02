@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { MergedQuestion, PersonsAnswer, PlatformClient, QuestionSetState, QuestionSetSummary } from '@nexgile/platform-client'
 import { formatDate, formatList, numberFormat } from '../../format'
+import { apart } from '../../shell/display'
 import { BADGE } from '../standards/parts'
 import { givenWords, SET_STATE_WORDS } from './model'
 
@@ -41,7 +42,7 @@ export function useSetFacts() {
   const closedOn = (at: string) => t('specs.questionSets.wasClosedOn', { date: formatDate(at, { locale: i18n.language || 'en' }) })
   return (s: Pick<QuestionSetSummary, 'state' | 'forRole' | 'questions' | 'people' | 'done' | 'closed'>, day: string | null): string[] =>
     [
-      s.forRole,
+      s.forRole && apart(s.forRole),
       t('specs.questionSets.counts.questions', { count: s.questions }),
       s.state === 'open' || s.state === 'closed' ? t('specs.questionSets.counts.done', { count: s.people, done: s.done }) : t('specs.questionSets.counts.people', { count: s.people }),
       s.closed?.early ? closedOn(s.closed.at) : day === null ? null : t(s.state === 'closed' ? 'specs.questionSets.wasUntil' : 'specs.questionSets.until.day', { date: day }),

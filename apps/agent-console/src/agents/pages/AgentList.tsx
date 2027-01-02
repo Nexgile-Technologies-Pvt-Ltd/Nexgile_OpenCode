@@ -2,6 +2,7 @@
 import type { TextKey } from '../../i18n/index.ts'
 import type { ConsolePageProps } from '../../pages/index.ts'
 import { Dot } from '../../runs/pages/StateMark.tsx'
+import { Pauses } from '../../pauses/Pauses.tsx'
 import { areaPath } from '../../state/address.ts'
 import type { Answer } from '../../api/client.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
@@ -13,6 +14,7 @@ import { ListPages } from '../../ui/ListPages.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart, Page } from '../../ui/Page.tsx'
+import { NOT_YET, useLastKnown } from '../../ui/use-last-known.ts'
 import { doorLine, listOf, personalFields } from '../one-agent.ts'
 import { dollarsIn, STATE_TONES, type AgentRow } from '../words.ts'
 import { StopButton } from './StopButton.tsx'
@@ -37,6 +39,7 @@ export function AgentList({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>) {
   const known = useAnswer('agents.list', { params: { area: area.id }, query: { ...(search && { search }), ...(only && { only }), ...(from > 0 && { from }), limit: PAGE } }, { every: EVERY_MS })
   const stops = useStops(area.id)
   const { data } = known
+  const counts = useLastKnown(data, area.id)
   const refresh = (): void => {
     void stops.refresh()
     void known.refresh()
@@ -76,7 +79,7 @@ export function AgentList({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>) {
           <select name="only" className={FIELD}>
             {CHOICES.map(([value, name]) => (
               <option key={value} value={value}>
-                {t(name, { count: (value === 'problems' ? data?.withProblems : value === 'stopped' ? data?.stopped : value === 'limits' ? data?.nearLimits : value === 'personal' ? data?.readPersonal : data?.all) ?? 0 })}
+                {t(name, { count: (value === 'problems' ? counts?.withProblems : value === 'stopped' ? counts?.stopped : value === 'limits' ? counts?.nearLimits : value === 'personal' ? counts?.readPersonal : counts?.all) ?? NOT_YET })}
               </option>
             ))}
           </select>
@@ -106,6 +109,9 @@ export function AgentList({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>) {
           </>
         )}
       </KnownPart>
+      <div className="mt-6 max-w-5xl">
+        <Pauses area={area} me={me} target={{ covers: 'area', id: null, name: t('agents.stop.covers.area', { name: area.name }), openRuns: null }} isForAll />
+      </div>
     </Page>
   )
 }

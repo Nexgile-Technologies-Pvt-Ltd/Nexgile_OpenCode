@@ -111,8 +111,8 @@ export async function readDocumentTexts(tx: OrgTx, documents: ReadonlyArray<Pick
 /** Deletes what no message took. */
 export async function purgeDocuments(tx: OrgTx, waitingBefore: Date, limit: number): Promise<number> {
   const rows = await tx.named('studio.assistant.documents_purge')`
-    delete from studio_chat_documents where org_id = ${tx.orgId} and id in (
-      select id from studio_chat_documents where org_id = ${tx.orgId} and chat_id is null and created_at < ${waitingBefore} order by id limit ${limit} for update)
+    delete from studio_chat_documents where org_id = ${tx.orgId} and id = any(array(
+      select id from studio_chat_documents where org_id = ${tx.orgId} and chat_id is null and created_at < ${waitingBefore} order by id limit ${limit} for update))
     returning 1`
   return rows.length
 }

@@ -210,6 +210,7 @@ function ListOf({ bound: { id, field, isNeeded, hasInside, of }, title, count, v
             set(linesOf(next))
           }}
           hasFile={false}
+          isSecret={false}
         />
       )}
     </Field>

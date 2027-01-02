@@ -14,8 +14,8 @@
 
   & > b { font-size: 1.25rem; font-weight: 650; line-height: 1.5rem; font-variant-numeric: tabular-nums; }
   &:hover { background: linear-gradient(var(--fill-hover), var(--fill-hover)), var(--surface-raised); }
-  &[aria-pressed=true] { border-color: var(--accent-solid); box-shadow: inset 0 0 0 1px var(--accent-solid); }
-  &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 2px; }
+  &[aria-pressed=true] { border-color: var(--focus-ring); box-shadow: inset 0 0 0 1px var(--focus-ring); }
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 }
 .verdicts-chip {
   display: inline-block;
@@ -38,7 +38,7 @@
 /* The widths are said here: a long name or a word without a space must not press the verdict into one letter a line */
 .verdicts-table { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: start; font-size: var(--fs-label-sm); }
 .verdicts-table :is(th, td) { padding: .5rem; text-align: start; vertical-align: top; overflow-wrap: anywhere; }
-.verdicts-table thead th { color: var(--text-secondary); font-weight: 500; }
+.verdicts-table thead th { color: var(--text-secondary); font-weight: var(--font-weight-medium, 500); }
 .verdicts-table tbody th { font-weight: 400; color: var(--text-secondary); }
 .verdicts-table tr { border-block-end: 1px solid var(--border); }
 .verdicts-table .verdicts-rule { width: 7.25rem; }
@@ -61,7 +61,7 @@
   color: var(--text-secondary);
 
   &:hover { background: var(--fill-hover); }
-  &:focus-visible { outline: 2px solid var(--accent-solid); }
+  &:focus-visible { outline: 2px solid var(--focus-ring); }
   &:disabled { opacity: .5; }
 }
 

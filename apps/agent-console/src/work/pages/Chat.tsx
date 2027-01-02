@@ -2,7 +2,7 @@
  * `work/<area>/chat`: the agents that the person may use, and their conversations. `chat/new/<package>/<agent>`: a new one, with a question to begin with behind
  * `?example=2`. `chat/<id>`: one of them. On a wide window the list stands beside the conversation, and on a phone each has the page for itself.
  */
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { OneTalk } from '../../chat/pages/OneTalk.tsx'
 import { NoSuchPage } from '../../shell/NoSuchPage.tsx'
 import { workPath } from '../../state/address.ts'
@@ -39,6 +39,10 @@ export function Chat({ area, me, look, rest }: WorkPageProps) {
   const id = what !== undefined && what !== 'new' && more.length === 0 ? what : null
   // with one agent there is nothing to choose
   const chosen = isNew ? agents.find((one) => one.package === more[0] && one.agent === more[1]) : isStart && agents.length === 1 ? agents[0] : undefined
+  // whoever comes back to it later reads it, as every other one
+  useEffect(() => {
+    if (id !== began.current) began.current = null
+  }, [id])
   const begin = (conversation: string): void => {
     began.current = conversation
     changed()
@@ -79,7 +83,7 @@ export function Chat({ area, me, look, rest }: WorkPageProps) {
       </KnownPart>
     )
   }
-  const list = <TalkList key="list" area={area} agents={agents} open={id} chosen={chosen ?? (talksWith?.id === id ? talksWith.agent : null)} isWide={isWide} changes={changes} />
+  const list = <TalkList key="list" area={area} agents={known} open={id} chosen={chosen ?? (talksWith?.id === id ? talksWith.agent : null)} isWide={isWide} changes={changes} />
   const content = <Main key="page" className="flex flex-col">{page()}</Main>
   // the same place in both, so that a phone that is turned keeps the files that wait to be sent, and the source that is open
   return <div className={isWide ? 'flex flex-1' : 'contents'}>{isWide ? [list, content] : [content, isStart && list]}</div>

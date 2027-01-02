@@ -349,6 +349,9 @@ function colorsOf(theme) {
   }
 }
 
+/** What only the editor's page has, and nothing else that it answers with. */
+const PAGE_MARK = 'id="vscode-workbench-web-configuration"'
+
 /** The editor's page with our settings in it. */
 export function pageFor(html, { defaults, store: storeAddress, address, theme, themeColors }) {
   const own = typeof address === 'string' && /^https?:\/\/[^\s/"']+$/.test(address) ? address : ''
@@ -422,22 +425,33 @@ function serve(request, response) {
     store(request, response, url.slice('/_store'.length)).catch(() => end(response, 502))
     return
   }
-  const [path, query = ''] = url.split('?', 2)
+  // The query begins at the first question mark, as the browser reads it, and every other one is a part of it
+  const at = url.indexOf('?')
+  const [path, query] = at < 0 ? [url, ''] : [url.slice(0, at), url.slice(at + 1)]
   const isPage = path === '/' && request.method === 'GET'
   const clean = isPage ? cleanQuery(query, request.headers[o.addressHeader]) : null
-  if (clean !== null) {
-    response.writeHead(303, { location: clean === '' ? '/' : `/?${clean}`, 'content-length': 0, 'cache-control': 'no-store' })
-    return response.end()
+  const toPage = (wanted) => {
+    response.writeHead(303, { location: wanted === '' ? '/' : `/?${wanted}`, 'content-length': 0, 'cache-control': 'no-store' })
+    response.end()
   }
+  if (clean !== null) return toPage(clean)
   const headers = headersFor(request)
-  if (isPage) delete headers['accept-encoding']
+  // Whoever takes a page gets to see one: it is read here
+  const isForPage = isPage || /text\/html/i.test(String(headers.accept ?? ''))
+  if (isForPage) delete headers['accept-encoding']
   const inner = http.request({ socketPath: paths().socket, method: request.method, path: url, headers }, (answer) => {
-    if (!isPage || answer.statusCode !== 200 || !/^text\/html/.test(String(answer.headers['content-type']))) {
+    if (!isForPage || answer.statusCode !== 200 || !/^text\/html/.test(String(answer.headers['content-type']))) {
       response.writeHead(answer.statusCode ?? 502, answer.headers)
       answer.pipe(response)
       return
     }
     readBody(answer, 4 << 20).then((bytes) => {
+      if (!isPage) {
+        // The editor gives its page at other addresses too (`/vscode/`, `/stable-…/`), where a link would bring its whole query: there is one address for it
+        if (bytes.includes(PAGE_MARK)) return toPage(cleanQuery(query, request.headers[o.addressHeader]) ?? query)
+        response.writeHead(200, answer.headers)
+        return response.end(bytes)
+      }
       const theme = new URLSearchParams(query).get('nexgileTheme') ?? undefined
       const out = Buffer.from(pageFor(bytes.toString('utf8'), { defaults: o.defaults, store: o.store, address: request.headers[o.addressHeader], theme, themeColors: colorsOf(theme) }))
       const mine = { ...answer.headers, 'content-length': out.length, 'cache-control': 'no-store' }

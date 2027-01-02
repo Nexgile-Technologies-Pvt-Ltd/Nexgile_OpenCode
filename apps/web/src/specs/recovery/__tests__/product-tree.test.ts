@@ -309,6 +309,10 @@ describe('changes on their way', () => {
     expect(said({ do: 'join', ...own, into: by('ORD-P').id, intoVersion: 1 })).toBe('“Cancel an order” is a part of “Place an order” now.')
     expect(said({ do: 'divide', ...own, where: 'beside', parts: [{ name: 'A' }, { name: 'B' }] })).toBe('“Cancel an order” is divided. 2 features are new.')
     expect(said({ do: 'leave_out', ...own })).toBe('“Cancel an order” is left out. You find it below the tree.')
+    // #2231: two features of one name are two pages that are easily taken for each other; a name with other capitals is the same name
+    expect(said({ do: 'rename', ...own, name: 'place an order ' })).toBe('“Cancel an order” is called “place an order ” now. ORD-P has this name too.')
+    expect(said({ ...add, name: 'Place an order' } as RecoveryTreeFeatureChange)).toBe('“Place an order” is in the tree. ORD-P has this name too.')
+    expect(said({ do: 'rename', id: by('ORD-P').id, version: 1, name: 'Place an Order' })).toBe('“Place an order” is called “Place an Order” now.')
     const out = make(features, { do: 'leave_out', ...own })
     expect(doneWords({ do: 'take_back', id: own.id, version: 2 }, out, make(out, { do: 'take_back', id: own.id, version: 2 }), t)).toBe('“Cancel an order” is back in the tree.')
   })

@@ -6,7 +6,7 @@
  * someone who may not read its documents (the rows come from `itemsJson`, which leaves them out).
  */
 import type { ParityItem, ParityState } from '@nexgile/platform-client'
-import { csvFile, type CsvSeparator } from '@nexgile/shared/audit/csv'
+import { csvFile, csvName, type CsvSeparator } from '@nexgile/shared/audit/csv'
 import { englishWords, type Words } from '../work-items/export-csv.ts'
 
 export const PARITY_EXPORT_COLUMNS = ['level', 'feature', 'rule', 'oldText', 'newFeature', 'newRule', 'newText', 'state', 'lookAgain', 'reason', 'decidedBy', 'decidedOn', 'agreedBy', 'agreedOn', 'proved', 'testCase', 'late', 'gone'] as const
@@ -53,13 +53,13 @@ export function parityExportValue(c: ParityExportColumn, i: ParityItem, words: W
     case 'feature':
       return i.old?.name ?? null
     case 'rule':
-      return i.old?.ref ?? null
+      return i.old?.ref ? csvName(i.old.ref) : null
     case 'oldText':
       return i.old?.text ?? null
     case 'newFeature':
       return several([...new Set(i.new.map((n) => n.name))])
     case 'newRule':
-      return several(i.new.map((n) => n.ref))
+      return several(i.new.length === 1 ? i.new.map((n) => n.ref && csvName(n.ref)) : i.new.map((n) => n.ref))
     case 'newText':
       return several(i.new.map((n) => n.text))
     case 'state':

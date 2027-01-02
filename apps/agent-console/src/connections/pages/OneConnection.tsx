@@ -37,6 +37,7 @@ const INDEX = { path: 'connections/index', load: async () => (await withLateText
 const GRAPH = { path: 'connections/graph', load: async () => (await withLateTexts(import('../../knowledge/pages/GraphShown.tsx'), 'bases.facts', 'bases.graph', 'bases.index', 'connect', 'connect.field', 'content.kind')).GraphShown }
 const FORM = { path: 'connections/change', load: async () => (await import('./ChangeOne.tsx')).ChangeOne }
 const ACCOUNT = { path: 'connections/account', load: async () => (await import('./AccountOf.tsx')).AccountOf }
+const SECRET = { path: 'connections/secret', load: async () => (await import('./EventSecret.tsx')).EventSecret }
 /** Tools and skills are chosen on a page of their own, so nobody changes these here. */
 const HAS_WHOLE_PAGE: readonly string[] = ['a2a', 'graph', 'index', 'mcp']
 
@@ -55,12 +56,19 @@ export function OneConnection({ area, me, name, all, above, list }: OneConnectio
   const isFirst = useRef<boolean | null>(null)
   if (listed?.ready) isFirst.current ??= needsAccount(listed.ready)
   const withAccount = (data: Held, settings: ReactNode) => {
-    const account = hasAccount(data) && <OpenPage page={ACCOUNT} {...{ area, name, about, data, listed, at, refresh }} known={all} />
-    return isFirst.current ? <><GoOn area={area.id} connection={name} />{account}{settings}</> : <><GoOn area={area.id} connection={name} />{settings}{account}</>
+    const ofPerson = hasAccount(data) && <OpenPage page={ACCOUNT} {...{ area, name, about, data, listed, refresh }} known={all} />
+    const account = (
+      <>
+        {ofPerson}
+        {data.eventSecret && <OpenPage page={SECRET} {...{ area, name, at, refresh }} held={{ ...data, eventSecret: data.eventSecret }} mayChange={mayConnect(area) && data.from === 'page'} />}
+      </>
+    )
+    const goOn = <GoOn area={area.id} connection={name} waits={ofPerson !== false && listed?.ready?.way === 'area' && listed.ready.account?.state !== 'ready'} />
+    return isFirst.current ? <>{goOn}{account}{settings}</> : <>{goOn}{settings}{account}</>
   }
   if (!mayConnect(area)) {
     return (
-      <ReadPage {...shared}>
+      <ReadPage {...shared} me={me}>
         {(data) => withAccount(data, <Settings area={area} name={name} data={data} now={null} />)}
       </ReadPage>
     )
@@ -97,4 +105,4 @@ function wholePage(area: AreaOfMe, name: string, { kind, settings }: Held): stri
 const needsAccount = ({ way, account }: Ready): boolean => way === 'person' || (way === 'area' && account?.state !== 'ready')
 
 /** Of the area, or of each person. A key belongs to nobody, and stands beside the way to sign in. */
-const hasAccount = ({ kind, eventSecret, settings: { sign_in: signIn } }: Held): boolean => kind === 'app' || eventSecret !== null || (typeof signIn === 'object' && signIn !== null && 'person' in signIn)
+const hasAccount = ({ kind, settings: { sign_in: signIn } }: Held): boolean => kind === 'app' || (typeof signIn === 'object' && signIn !== null && 'person' in signIn)

@@ -1,0 +1,10 @@
+id: plant-parcel
+title: sent
+description: Depot DE/Hamburg (hall 3)* becomes HAMBURG, and that is the plant 1000.
+from: { thing: plant }
+to: { object: parcel, fields: [depot], key_rule: { capitals: true, strip: DEPOT, strip_end: "*", after: /, before: (, only: letters_and_digits, values: [{ from: HAMBURG, to: "1000" }, { from: LINZ, to: "2000" }] } }
+many: to
+state: approved
+source: { kind: person, ref: The head of the warehouse }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

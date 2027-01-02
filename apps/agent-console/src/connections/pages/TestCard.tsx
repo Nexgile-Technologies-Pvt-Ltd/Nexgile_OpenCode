@@ -2,6 +2,7 @@
 import { type ReactNode, useId, useState } from 'react'
 import type { Answer, ApiError } from '../../api/client.ts'
 import type { TextKey, Texts } from '../../i18n/index.ts'
+import { inWords } from '../../i18n/in-words.ts'
 import type { Held } from '../../http-services/pages/use-edit.tsx'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { useConsole, useNow, useTexts } from '../../state/console.tsx'
@@ -34,26 +35,26 @@ function lineOf(t: Texts['t'], kind: string, { question, state, code, message, m
   if (state === 'yes') {
     if (ms !== undefined) return t('connect.check.reached.ms', { count: ms })
     if (question === 'sign_in' && version !== null) return t('connect.check.signIn.version', { version: visible(version) })
-    return count !== undefined && Object.hasOwn(COUNTS, kind) ? t('connect.check.canRead.count', { what: t(COUNTS[kind]!, { count }) }) : t(YES[question])
+    return count !== undefined && Object.hasOwn(COUNTS, kind) ? t('connect.check.canRead.count', { what: t(COUNTS[kind]!, { count }) }) : inWords(t, YES, question)
   }
   // what the system said itself is in its own words, and the sentence of the Runtime about it is in English
   if (state === 'no') {
     return (
       <>
-        {t(NO[question])}: <span lang="en">{visible(message)}</span>
+        {inWords(t, NO, question)}: <span lang="en">{visible(message)}</span>
       </>
     )
   }
   if (code !== undefined && Object.hasOwn(WHY, code)) {
     // only a service over HTTP has a field for what its test reads, and the field stands in a part of the form that is closed at first
     const why = code === 'not_proven' && kind === 'http' ? 'connect.check.why.notProven.path' : WHY[code]!
-    return `${t(OPEN[question])} ${t(why, { field: t('connect.field.test_path'), more: t('connect.more.place') })}`
+    return `${inWords(t, OPEN, question)} ${t(why, { field: t('connect.field.test_path'), more: t('connect.more.place') })}`
   }
   // a no ends the test: what comes after it was not asked
   const isBehind = steps.slice(0, steps.findIndex((one) => one.question === question)).some((one) => one.state === 'no')
   if (!isBehind && question === 'certificate') return t(kind === 'worker' ? 'connect.check.certificate.none' : 'connect.check.certificate.plain')
-  if (!isBehind && question === 'no_write') return t(kind === 'index' ? 'connect.check.noWrite.index' : kind === 'graph' ? 'connect.check.noWrite.graph' : kind === 'document_system' ? 'connect.check.noWrite.documents' : 'connect.check.noWrite.release')
-  return `${t(OPEN[question])} ${t('connect.check.notYet')}`
+  if (!isBehind && question === 'no_write') return t(kind === 'index' ? 'connect.check.noWrite.index' : kind === 'graph' ? 'connect.check.noWrite.graph' : kind === 'document_system' ? 'connect.check.noWrite.documents' : kind === 'sql' ? 'connect.check.noWrite.sql' : 'connect.check.noWrite.release')
+  return `${inWords(t, OPEN, question)} ${t('connect.check.notYet')}`
 }
 
 const MARKS = { yes: { sign: '✓', look: 'text-success', words: 'connections.test.answer.yes' }, no: { sign: '✕', look: 'text-destructive', words: 'connections.test.answer.no' }, not_tested: { sign: '●', look: 'text-tertiary', words: 'connections.test.answer.notTested' } } as const satisfies Record<Step['state'], { sign: string; look: string; words: TextKey }>
@@ -76,7 +77,7 @@ export function TestLines({ kind, tested, timeZone, oldUntil }: TestLinesProps) 
       {steps.length > 0 && (
         <ul aria-label={t('connect.check.what')} className="space-y-1.5">
           {steps.map((step) => {
-            const { sign, look, words } = MARKS[step.state]
+            const { sign, look, words } = MARKS[step.state] ?? MARKS.not_tested
             return (
               <li key={step.question} data-question={step.question} data-state={step.state} className={`flex items-baseline gap-2 ${step.state === 'no' ? 'text-destructive' : step.state === 'yes' ? '' : 'text-secondary'}`}>
                 <span aria-hidden className={`w-4 shrink-0 text-center ${look}`}>
@@ -211,7 +212,7 @@ export function TestCard({ area, name, system, held, isUnsaved, refresh }: TestC
       )}
       <LastGood {...held} />
       {may && isUnsaved && <p className="text-label font-medium">{t('connect.check.saved')}</p>}
-      <Said when={state} className="text-label font-medium empty:hidden">
+      <Said isResult when={state} className="text-label font-medium empty:hidden">
         {state === 'asks' ? t('connect.check.asks', { system }) : tested?.ok ? t(isAccountOpen(tested) ? 'connect.check.answers' : 'connect.check.good', { name: visible(name) }) : null}
       </Said>
       <div role="alert" className="empty:hidden">

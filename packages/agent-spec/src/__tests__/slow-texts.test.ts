@@ -19,7 +19,17 @@ test('what an agent answers, and what it was given, is read in a time that grows
 test('a reader that looks at each sign of a run again is found, and so is one that tries every way to divide a text', () => {
   expect(slowOn({ ends: (text) => text.replace(/\.+$/, '') })[0]).toStartWith('ends: ')
   expect(slowOn({ divided: (text) => /^#[ \t]+(.*?)[ \t]*#*[ \t]*$/.test(text) })[0]).toStartWith('divided: ')
+  const waits = (ms: number): void => { for (const until = performance.now() + ms; performance.now() < until;); }
+  expect(slowOn({ always: () => waits(150) })[0]).toStartWith('always: ')
+  expect(slowOn({ cubed: (text) => waits((text.length / 250) ** 3 * 3) })[0]).toMatch(/^cubed: 2\d ms for "" and 500 signs/)
   expect(slowOn({ refuses: () => { throw new Error('no') }, ends: (text) => text.replace(/(?<!\.)\.+$/, '') })).toEqual([])
+})
+
+test('a busy machine makes nobody slow: what takes a little longer there, and grows with its length, is not reported', () => {
+  let asked = 0
+  const busy = (text: string): void => { if (asked++ < 300) for (const until = performance.now() + Math.min(text.length, 1_000) / 40; performance.now() < until;); }
+  expect(slowOn({ busy })).toEqual([])
+  expect(asked).toBeGreaterThan(300)
 })
 
 test('a run is read as before: its whole length counts, and what stands behind it', () => {

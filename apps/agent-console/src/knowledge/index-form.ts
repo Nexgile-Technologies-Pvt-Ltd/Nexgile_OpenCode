@@ -3,6 +3,7 @@
  * settings, what a test has found, and when what was tested is still what the page shows. The Runtime describes the stores.
  */
 import type { Answer } from '../api/client.ts'
+import { inWords } from '../i18n/in-words.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
 import { type Draft, ENTRA, type Form, type FormField, inOrder, waysOf } from '../http-services/form.ts'
 import { fieldWords, type FormWords, NO_WORDS, OF_SERVICE, type Words } from '../http-services/words.ts'
@@ -227,7 +228,7 @@ export function shownOf({ t }: Pick<Texts, 't'>, { base: _, store: __, use, fiel
 const KINDS = { text: 'bases.index.kind.text', texts: 'bases.index.kind.texts', number: 'bases.index.kind.number', day: 'bases.index.kind.day', yes: 'bases.index.kind.yes', vector: 'bases.index.kind.vector', other: 'bases.index.kind.other', unknown: 'bases.index.kind.unknown' } as const satisfies Record<Found['fields'][number]['kind'], TextKey>
 /** What the index has in a field. */
 export const kindText = ({ t, language }: Pick<Texts, 't' | 'language'>, { kind, size }: Pick<Found['fields'][number], 'kind' | 'size'>): string =>
-  kind === 'vector' && size !== null ? t('bases.index.numbers', { count: size, number: new Intl.NumberFormat(language).format(size) }) : t(KINDS[kind])
+  kind === 'vector' && size !== null ? t('bases.index.numbers', { count: size, number: new Intl.NumberFormat(language).format(size) }) : inWords(t, KINDS, kind)
 
 const NOT_THERE = { text: 'bases.index.none.text', vector: 'bases.index.none.vector', title: 'bases.index.none.title', address: 'bases.index.none.address', rights: 'bases.index.none.rights', date: 'bases.index.none.date' } as const satisfies Record<OurField, TextKey>
 /** What stands in the last column: what was found in the field, or what is not right with it. */
@@ -255,7 +256,7 @@ export const inOrderOfUse = (fields: Found['fields'], ours: OurField): Found['fi
 /** Why a test did not go well, in the language of the person. What the Runtime says stands below it. */
 const WHY: Readonly<Record<string, TextKey>> = {
   no_text: 'bases.index.why.no_text', fields: 'bases.index.why.fields', other_model: 'bases.index.why.other_model', finds_nothing: 'bases.index.why.finds_nothing', nothing_to_compare: 'bases.index.why.nothing_to_compare',
-  away: 'bases.index.why.away', system_away: 'bases.index.why.away', connection_lost: 'bases.index.why.away', bad_connection: 'bases.index.why.away', not_reachable: 'bases.index.why.away', proxy_refused: 'bases.index.why.away', check_away: 'bases.index.why.away', busy: 'bases.index.why.busy', too_many_calls: 'bases.index.why.busy', day_used_up: 'bases.index.why.busy', timeout: 'bases.index.why.slow', too_slow: 'bases.index.why.slow', not_trusted: 'bases.index.why.not_trusted', sign_in_needed: 'bases.index.why.sign_in', no_login: 'bases.index.why.sign_in', no_secret: 'bases.index.why.sign_in', bad_secret: 'bases.index.why.sign_in', sign_in_not_possible: 'bases.index.why.sign_in', no_right: 'bases.index.why.no_right', not_allowed: 'bases.index.why.no_right', no_index: 'bases.index.why.no_index', personal: 'bases.index.why.personal', not_personal: 'bases.index.why.not_personal', no_person: 'bases.index.why.no_person', stopped: 'bases.index.why.stopped',
+  away: 'bases.index.why.away', system_away: 'bases.index.why.away', connection_lost: 'bases.index.why.away', bad_connection: 'bases.index.why.away', not_reachable: 'bases.index.why.away', proxy_refused: 'bases.index.why.away', host_refused: 'bases.index.why.away', check_away: 'bases.index.why.away', busy: 'bases.index.why.busy', too_many_calls: 'bases.index.why.busy', day_used_up: 'bases.index.why.busy', timeout: 'bases.index.why.slow', too_slow: 'bases.index.why.slow', not_trusted: 'bases.index.why.not_trusted', sign_in_needed: 'bases.index.why.sign_in', no_login: 'bases.index.why.sign_in', no_secret: 'bases.index.why.sign_in', bad_secret: 'bases.index.why.sign_in', sign_in_not_possible: 'bases.index.why.sign_in', no_right: 'bases.index.why.no_right', not_allowed: 'bases.index.why.no_right', no_index: 'bases.index.why.no_index', personal: 'bases.index.why.personal', not_personal: 'bases.index.why.not_personal', no_person: 'bases.index.why.no_person', stopped: 'bases.index.why.stopped',
 }
 export const whyText = (code: string | null): TextKey => (code !== null && Object.hasOwn(WHY, code) ? WHY[code]! : 'bases.index.why.other')
 
@@ -274,7 +275,7 @@ export function resultText({ t, language }: Pick<Texts, 't' | 'language'>, { fou
 }
 
 const OF = { files: 'bases.index.of.files', website: 'bases.index.of.website', rows: 'bases.index.of.rows' } as const satisfies Record<NonNullable<Found['of']>, TextKey>
-export const ofText = ({ t }: Pick<Texts, 't'>, of: NonNullable<Found['of']>): string => t(OF[of])
+export const ofText = ({ t }: Pick<Texts, 't'>, of: NonNullable<Found['of']>): string => inWords(t, OF, of)
 
 /** `1,204 documents, 9,810 parts`: what the store says of it. Null: nothing. */
 export function sizeText({ t, language }: Pick<Texts, 't' | 'language'>, { documents, parts }: Pick<Found, 'documents' | 'parts'>): string | null {

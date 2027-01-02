@@ -25,6 +25,7 @@ import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { STUDIO_PAGE } from '../layout'
 import { usePress } from '../meanwhile'
+import { useOnce } from '../once'
 import { studioRuntimesPath } from '../paths'
 import { studioProblem } from '../studio-errors'
 import { OperatorsCard, type Trials, useTrials } from './OperatorsCard'
@@ -62,6 +63,7 @@ export function HostedView({ look, error, client, orgId, orgSlug, now, trials, o
   const [refused, setRefused] = useState<{ on: 'trial' | 'release'; error: unknown } | null>(null)
   const [ends, setEnds] = useState<string | null>(null)
   const press = usePress()
+  const once = useOnce()
   const params = { orgId }
   const act = async (what: 'ask' | 'wake' | 'send', change: () => Promise<void>) => {
     if (busy) return
@@ -79,10 +81,10 @@ export function HostedView({ look, error, client, orgId, orgSlug, now, trials, o
     }
     setBusy(null)
   }
-  const ask = () => act('ask', async () => onChanged(await client.call('studio.trial.create', { params, body: {} })))
+  const ask = () => act('ask', async () => onChanged(await once('ask', (idempotencyKey) => client.call('studio.trial.create', { params, body: {} }, { idempotencyKey }))))
   const wake = () => act('wake', async () => onChanged(await client.call('studio.trial.wake', { params, body: {} })))
   const send = ({ projectId, releaseId }: StudioTrialRelease) => act('send', async () => {
-    const { sent } = await client.call('studio.trial.send', { params: { ...params, projectId, releaseId }, body: {} })
+    const { sent } = await once(releaseId, (idempotencyKey) => client.call('studio.trial.send', { params: { ...params, projectId, releaseId }, body: {} }, { idempotencyKey }))
     onChanged({ ...look!, release: sent })
   })
   const why = (on: 'trial' | 'release') => (refused?.on === on ? refused.error : null)

@@ -2,6 +2,7 @@
  * Where the emails go. A mailer sends one message, and says with its error whether another try is worth it: `MailRefused` is a no for ever,
  * every other error is tried again. No error holds an address.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { mkdir, rename, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import nodemailer from 'nodemailer'
@@ -18,6 +19,8 @@ export interface Mail {
   files?: ReadonlyArray<{ name: string; type: string; bytes: Uint8Array }>
   /** What the HTML shows, inside the mail: `<img src="cid:…">`. A mail never loads anything from anywhere. */
   pictures?: ReadonlyArray<{ cid: string; name: string; type: string; /** In Base64. */ data: string }>
+  /** Where an answer goes (`reply.ts`). To the sender when nobody reads it, and then these words stand in place of a name, where whoever writes the answer sees them. */
+  reply: { to: string } | { nobody: string }
 }
 
 export interface Mailer {
@@ -43,6 +46,10 @@ export class MailRefused extends MailError {
 /** Another try may work: no connection, a busy server, a mailbox that is full. */
 export class MailDelayed extends MailError {
   override readonly name = 'MailDelayed'
+  /** `why`: what a person has to repair, for a log. It names no person and no secret. */
+  constructor(message: string, code: string, readonly why?: string) {
+    super(message, code)
+  }
 }
 
 /**
@@ -54,7 +61,7 @@ const BEGIN_MS = 60_000
 const QUIET_MS = 90_000
 /** All of it together. After five minutes another program tries (`outbox.ts`). */
 const MOST_MS = 240_000
-const withoutAddresses = (text: string): string => text.replace(/[^\s<>"'@]+@[^\s<>"'@]+/g, '(address)').slice(0, 300)
+const withoutAddresses = (text: string): string => startOf(text.replace(/[^\s<>"'@]+@[^\s<>"'@]+/g, '(address)'), 300)
 
 /** Why there was no answer. Of every such error, the library says only `ESOCKET`, and what it was stands in the words of the operating system or of TLS. */
 function withoutAnAnswer(message: string, code: string | undefined): string {
@@ -78,6 +85,7 @@ function isAboutTheAddress(response: string): boolean {
 /** What went wrong with the mail server, as one of the two errors above. */
 function asMailError(error: unknown): MailError {
   const { code, responseCode, response, command, message } = error as { code?: string; responseCode?: number; response?: string; command?: string; message?: string }
+  if (error instanceof NoToken) return new MailDelayed(`no_token: ${message}`, 'no_token', message)
   const said = withoutAddresses(`${responseCode ?? code ?? 'error'}: ${response ?? message ?? ''}`)
   const detail = /^\d{3}[ -](\d\.\d{1,3}\.\d{1,3})\b/.exec(response ?? '')?.[1]?.replaceAll('.', '_')
   const word = command === 'STARTTLS' && responseCode !== undefined ? 'no_encryption' : responseCode === undefined ? withoutAnAnswer(message ?? '', code) : `${responseCode}${detail === undefined ? '' : `_${detail}`}`
@@ -93,13 +101,21 @@ export interface SmtpOptions {
   from: string
   /** False only for a mail server on the same machine: a server that cannot encrypt is refused otherwise. */
   requireTls: boolean
+  /**
+   * In place of a password in the address, where the server takes none: who signs in, and a token for it (OAuth 2.0, `AUTH XOAUTH2`). `refused`: this one was not
+   * taken, although it should still hold. Its error says in its message what a person has to repair, and is logged: it holds no secret and no address of a person.
+   */
+  token?: { user: string; get(refused: string | null): Promise<string> }
 }
+
+/** There is no token to sign in with, so the mail server was not even asked. */
+class NoToken extends Error {}
 
 export function smtpMailer(options: SmtpOptions): Mailer {
   const { protocol } = new URL(options.url)
   if (protocol !== 'smtp:' && protocol !== 'smtps:') throw new TypeError('The address of the mail server begins with smtps:// or smtp://')
-  const domain = /@([a-z0-9.-]+)>?\s*$/i.exec(options.from)?.[1]
-  if (domain === undefined) throw new TypeError('The sender of the emails is an address, such as "Agents <agents@example.com>"')
+  const [sender, domain] = /([^\s<>"@]+@([a-z0-9.-]+))>?\s*$/i.exec(options.from)?.slice(1) ?? []
+  if (sender === undefined || domain === undefined) throw new TypeError('The sender of the emails is an address, such as "Agents <agents@example.com>"')
   const transport = nodemailer.createTransport({
     url: options.url,
     // the first one is for the connection, the first word and the beginning of the encryption together
@@ -109,15 +125,37 @@ export function smtpMailer(options: SmtpOptions): Mailer {
     requireTLS: options.requireTls,
     disableUrlAccess: true,
     disableFileAccess: true,
+    ...(options.token && { auth: { type: 'OAuth2', user: options.token.user } }),
   })
+  let last: string | null = null
+  let refused: string | null = null
+  // it asks for each connection: a token that ends at 1 counts as over
+  transport.set('oauth2_provision_cb', (_user, isRefused, done) => {
+    options.token!.get(isRefused ? last : refused).then(
+      (token) => done(null, (last = token), 1),
+      (error: unknown) => done(new NoToken(error instanceof Error ? error.message : 'unknown error')),
+    )
+  })
+  /** A token can be taken back before its end. The server says no before it has heard anything of a mail, so the same is done once more with a new one. */
+  const signedIn = async <T>(work: () => Promise<T>): Promise<T> => {
+    try {
+      return await work()
+    } catch (error) {
+      const { command, responseCode } = error as { command?: string; responseCode?: number }
+      if (command !== 'AUTH XOAUTH2' || responseCode === undefined) throw error
+      refused = last
+      return await work()
+    }
+  }
   const closing = new AbortController()
   return {
     async send(mail) {
       try {
-        await transport.sendMail({
+        await signedIn(() => transport.sendMail({
           signal: AbortSignal.any([closing.signal, AbortSignal.timeout(MOST_MS)]),
           from: options.from,
           to: mail.to,
+          replyTo: 'to' in mail.reply ? mail.reply.to : { name: mail.reply.nobody, address: sender },
           subject: mail.subject,
           text: mail.text,
           ...(mail.html !== undefined && { html: mail.html }),
@@ -130,17 +168,17 @@ export function smtpMailer(options: SmtpOptions): Mailer {
           headers: { 'Auto-Submitted': 'auto-generated', 'X-Auto-Response-Suppress': 'All' },
           disableUrlAccess: true,
           disableFileAccess: true,
-        })
+        }))
       } catch (error) {
         throw asMailError(error)
       }
     },
     async check() {
       try {
-        await transport.verify()
+        await signedIn(() => transport.verify())
       } catch (error) {
-        const { message, code } = asMailError(error)
-        throw new MailDelayed(message, code)
+        const failed = asMailError(error)
+        throw failed instanceof MailDelayed ? failed : new MailDelayed(failed.message, failed.code)
       }
     },
     async close() {
@@ -167,7 +205,7 @@ export function fileMailer(folder: string): Mailer {
       await mkdir(folder, { recursive: true })
       for (const { name, bytes } of mail.files ?? []) await writeWhole(join(folder, `${mail.id}-${basename(name)}`), bytes)
       if (mail.pictures) await writeWhole(join(folder, `${mail.id}.html`), alone(mail))
-      await writeWhole(join(folder, `${mail.id}.txt`), `To: ${mail.to}\nSubject: ${mail.subject}\n\n${mail.text}`)
+      await writeWhole(join(folder, `${mail.id}.txt`), `To: ${mail.to}\nSubject: ${mail.subject}\nReply-To: ${'to' in mail.reply ? mail.reply.to : mail.reply.nobody}\n\n${mail.text}`)
     },
     async check() {
       await mkdir(folder, { recursive: true }).catch((error: NodeJS.ErrnoException) => {

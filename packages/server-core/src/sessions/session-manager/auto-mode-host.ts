@@ -13,6 +13,7 @@
  */
 
 import { execFileSync } from 'node:child_process'
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
 import { createBackendFromConnection } from '@nexgile/shared/agent/backend'
 import { SIDE_REQUEST_MAX_TOKENS, getThreadReviewRequest, type AutoModeHost, type ThreadReviewRequest } from '@nexgile/shared/agent'
 import { getActiveWorkspace, getLlmConnection, getWorkspaces } from '@nexgile/shared/config'
@@ -64,11 +65,16 @@ async function askReviewer(managed: ManagedSession, systemPrompt: string, prompt
 
 type HistoryMessage = Pick<ManagedSession['messages'][number], 'role' | 'hidden' | 'content' | 'sender' | 'outside' | 'toolName' | 'toolInput' | 'toolStatus'>
 
+/** The person's Start on the card that proposed a thread, as the reviewer reads it. */
+export const startedOnCard = (started: true | string): string =>
+  `(Recorded by the app: the user was shown this task on a card, after the request that it came from, and ${started === true ? 'pressed Start on it' : `started it with the words: ${JSON.stringify(started)}`}. What the task says is approved with that, and nothing beyond it.)`
+
 /**
  * The chat as the reviewer is shown it. A thread's brief is sent hidden, so a thread's request
  * comes from what the runner set for its session (#341): the person's own message as the
  * request the task started from (`rootRequest`, shown as `root_user`), the coordinator's task as
- * an agent's instruction (`parent_agent`), and what the person wrote to it before its chat began.
+ * an agent's instruction (`parent_agent`), the person's Start on the card that proposed it, and what
+ * the person wrote to it before its chat began.
  * Without it the reviewer saw `(none)` in every thread and blocked installs the person had named.
  */
 export function autoModeHistory(messages: readonly HistoryMessage[], thread: ThreadReviewRequest | undefined): ReturnType<AutoModeHost['history']> {
@@ -79,6 +85,8 @@ export function autoModeHistory(messages: readonly HistoryMessage[], thread: Thr
   const userTurns = thread
     ? [
       ...(thread.task.trim() ? [{ text: thread.task, from: 'agent_instruction' as const }] : []),
+      // a request such as "propose it first" is answered by then, which nothing else here says
+      ...(thread.started ? [{ text: startedOnCard(thread.started), from: 'user' as const }] : []),
       ...(thread.personSaid ?? []).filter(words => words.trim() && !shown.has(words.trim())).map(words => ({ text: words, from: 'user' as const })),
       ...visible,
     ]
@@ -103,7 +111,7 @@ export function remoteWithoutCredentials(url: string): string {
 
 type RunGit = (args: string[], cwd: string) => string
 
-const runGit: RunGit = (args, cwd) => execFileSync('git', args, { cwd, encoding: 'utf8', timeout: 5_000, stdio: ['ignore', 'pipe', 'ignore'] })
+const runGit: RunGit = (args, cwd) => execFileSync(programOnPath('git'), args, { cwd, encoding: 'utf8', timeout: 5_000, stdio: ['ignore', 'pipe', 'ignore'] })
 
 /**
  * The repository's remotes as `<name> <fetch URL>`, for the reviewer's `<environment>`: the classifier trusts

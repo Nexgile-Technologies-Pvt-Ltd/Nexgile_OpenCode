@@ -6,6 +6,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { DbUnavailableError } from '@nexgile/db'
 import { createLocalJWKSet, jwtVerify } from 'jose'
+import { RunnerClock } from '../src/modules/keys/runner-clock.ts'
 import { sweepPreviews } from '../src/modules/previews/index.ts'
 import { Places } from '../src/modules/previews/limits.ts'
 import { CHAT, PAGE, PORT, PREVIEWS_HOST, previewsWorld, type PreviewsWorld, type Shared } from './helpers/previews-world.ts'
@@ -532,6 +533,16 @@ describe('when the app is not there', () => {
     const [by] = await all.w.t.admin`select actor_type, actor_id from audit_events where action = 'workspace.started' and target_id = ${asleep} order by occurred_at desc limit 1`
     expect(by).toMatchObject({ actor_type: 'user', actor_id: people().admin.userId })
   })
+
+  test('while the clock of the program is wrong, a runner refuses it once, and the next visit sees the app (LST-4)', async () => {
+    for (const offMs of [600_000, -300_000]) {
+      const runnerClock = new RunnerClock(() => all.w.clock.now + offMs, async () => new Date(all.w.clock.now))
+      const copy = all.serve({}, { keys: { ...all.w.deps.keys, runnerClock } })
+      await copy.app.deps.flags.refresh()
+      const visit = async () => (await all.go(shared, '/hello', { cookie: mine, port: copy.servers.public.port, headers: PAGE })).status
+      expect([await visit(), await visit()]).toEqual([502, 200])
+    }
+  })
 })
 
 describe('without the database', () => {
@@ -657,6 +668,29 @@ describe('it ends', () => {
     expect(rows.map((row: { action: string }) => row.action)).toEqual(['preview.created', 'preview.opened', 'preview.ended'])
   })
 
+  test('at once for somebody who loses their place in the workspace, also what they have open; the others go on', async () => {
+    const { owner, editor } = people()
+    const id = await all.workspace({ access: [[editor, 'editor']] })
+    const there = await all.share(id, { audience: 'workspace' })
+    const [theirs, mine] = [await all.enter(there, editor), await all.enter(there, owner)]
+    const statusOf = async (cookie: string) => (await all.go(there, '/', { cookie, headers: PAGE })).status
+    const open = async (cookie: string) => {
+      const ws = all.socket(there, '/', { cookie })
+      const closed = new Promise<void>((resolve) => ws.addEventListener('close', () => resolve()))
+      await new Promise((resolve) => ws.addEventListener('open', resolve))
+      return { ws, closed }
+    }
+    const [one, two] = [await open(theirs.cookie), await open(mine.cookie)]
+    expect([await statusOf(theirs.cookie), await statusOf(mine.cookie)]).toEqual([200, 200])
+    // the clock stands: what was known of them a moment ago would go on counting
+    expect((await all.app.call(owner, 'DELETE', `/api/v1/orgs/${all.ctx.orgA.id}/workspaces/${id}/access/${editor.userId}`)).status).toBeLessThan(300)
+    await one.closed
+    expect(await statusOf(theirs.cookie)).toBe(303)
+    expect(await statusOf(mine.cookie)).toBe(200)
+    expect(two.ws.readyState).toBe(WebSocket.OPEN)
+    two.ws.close()
+  })
+
   test('with its time, its chat, its workspace, and the rights of who made it', async () => {
     const { owner, editor, admin } = people()
     const make = async () => {
@@ -725,6 +759,9 @@ describe('the switch', () => {
     const ask = (headers: Record<string, string>) => fetch(`http://127.0.0.1:${copy.servers.public.port}/x`, { redirect: 'manual', headers: { ...PAGE, host: 'platform.fly.test', 'x-nexgile-preview-host': `quiet-otter-41.${PREVIEWS_HOST}`, ...headers } })
     expect((await ask({ 'x-nexgile-edge-secret': 'a-secret-of-the-edge-that-is-long-enough' })).headers.get('location')).toContain('/previews/quiet-otter-41')
     expect((await ask({})).status).toBe(403)
+    // The host's own health check needs no secret, and is the platform's whatever name it asks for: no way to an app around the edge, whose word on the visitor's address counts
+    const own = (host: string) => fetch(`http://127.0.0.1:${copy.servers.public.port}/healthz`, { redirect: 'manual', headers: { ...PAGE, host } }).then(async (answer) => [answer.status, await answer.text()])
+    expect(await own(`quiet-otter-41.${PREVIEWS_HOST}`)).toEqual(await own('platform.fly.test'))
     // Without an edge the header is a visitor's own word
     const plain = await fetch(`http://127.0.0.1:${all.servers.public.port}/x`, { redirect: 'manual', headers: { ...PAGE, host: 'platform.fly.test', 'x-nexgile-preview-host': `quiet-otter-41.${PREVIEWS_HOST}` } })
     expect(plain.headers.get('location') ?? '').not.toContain('/previews/')

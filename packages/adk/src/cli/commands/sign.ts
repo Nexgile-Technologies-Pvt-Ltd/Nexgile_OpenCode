@@ -1,3 +1,4 @@
+import { startOf } from '@nexgile/agent-spec/cut'
 import { join, resolve } from 'node:path'
 import { keySigner, RELEASE_LIMITS, signRelease, type Signer } from '@nexgile/agent-spec/release'
 import { PersonSchema } from '@nexgile/agent-spec/schema'
@@ -27,7 +28,7 @@ function allowed(report: TestReportFile, rules: readonly string[], { by, reason,
   if (reason === undefined || until === undefined) throw wrongUse('--allow needs a reason and a last day: --reason "It answers in a third of the time" --until 2027-03-31. Everybody who gets the release can read them.')
   return rules.reduce((before, rule) => {
     const exception = ExceptionSchema.omit({ cases: true }).safeParse({ rule, person: by, reason: reason.trim(), until })
-    if (!(RULES as readonly string[]).includes(rule)) throw wrongUse(`There is no rule "${rule.slice(0, 80)}". The report names those that are broken.`)
+    if (!(RULES as readonly string[]).includes(rule)) throw wrongUse(`There is no rule "${startOf(rule, 80)}". The report names those that are broken.`)
     if (!exception.success) throw wrongUse(exception.error.issues[0]!.path[0] === 'until' ? '--until needs a day, such as 2027-03-31.' : '--reason needs a sentence of at most 2,000 characters.')
     try {
       return withException(before, exception.data)

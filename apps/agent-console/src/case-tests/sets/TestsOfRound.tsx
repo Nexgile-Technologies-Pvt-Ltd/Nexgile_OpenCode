@@ -5,6 +5,7 @@ import { CARD } from '../../ui/card.ts'
 import { useAnswer, useTexts } from '../../state/console.tsx'
 import { Link, LinkButton } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
+import { MayCome } from '../../ui/Page.tsx'
 import { makePath, setPath } from './address.ts'
 import { ChooseTests } from './ChooseTests.tsx'
 import { Covered, Making, Numbers } from './parts.tsx'
@@ -39,8 +40,9 @@ export function TestsOfRound({ area, round, low }: { area: AreaOfMe; round: { id
 /** Only one set says what its tests cover, and not the list. */
 function Made({ area, set, again }: { area: string; set: string; again: ReactNode }) {
   const { t } = useTexts()
-  const { data } = useAnswer('case_sets.get', { params: { area, set } }, { every: 30_000 })
-  if (!data) return null
+  const known = useAnswer('case_sets.get', { params: { area, set } }, { every: 30_000 })
+  const { data } = known
+  if (!data) return <MayCome known={known} />
   const isToLook = data.look.done < data.look.need && (data.may.includes('change') || data.may.includes('agree'))
   return (
     <>

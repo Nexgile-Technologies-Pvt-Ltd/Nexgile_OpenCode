@@ -13,6 +13,8 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { SETTINGS_KIND_NAMES, type FlagKey, type SettingsKind } from '@nexgile/platform-client'
 import { createAuditSink } from '../../../audit/sink.ts'
+import { sourcesEnv } from '../../../company-map/sources/env.ts'
+import { takeInWhatIsNew } from '../../../company-map/sources/jobs.ts'
 import { assignPlan } from '../../usage/plans.ts'
 import { guardedValue } from '../../../../test/helpers/secret-guard.ts'
 import { closeOutside, KEYS, OUTSIDE, outsideDeps } from './outside.ts'
@@ -30,6 +32,8 @@ const NOT_BY_ITSELF: readonly SettingsKind[] = ['members', 'invitations', 'singl
 
 /** How many requests are still answered with 429 or 503, and whether the next answer gets lost after the work was done. */
 const trouble = { tooMany: 0, away: 0, lost: 0 }
+/** What somebody else changes in the moment before the next changes of a kind arrive: one of them before each change. */
+let meanwhile: { kind: SettingsKind; value: Record<string, unknown> }[] = []
 
 /** What only a person does, or a system: the tests of the provider ask for it. */
 const BY_HAND: Record<string, (body: any) => Promise<unknown>> = {
@@ -48,8 +52,33 @@ const BY_HAND: Record<string, (body: any) => Promise<unknown>> = {
   async trouble(next: Partial<typeof trouble>) {
     Object.assign(trouble, next)
   },
+  async meanwhile(next: typeof meanwhile) {
+    const left = meanwhile.length
+    meanwhile = next
+    return { left }
+  },
   async make({ kind, value }: { kind: SettingsKind; value: Record<string, unknown> }) {
     return { id: (await create(await everything(), kind, value)).id }
+  },
+  /** A database that everybody here may ask, as the company map knows it: its entries name it by the key that is given back. */
+  async source({ name }: { name: string }) {
+    await w.t.admin`
+      insert into data_connections (org_id, id, name, system, way, settings, secret_encrypted, secret_set_at, max_seconds, max_rows, max_bytes, person_day_bytes, audience, created_at, updated_at)
+      values (${A()}, ${Bun.randomUUIDv7()}, ${name}, 'postgresql', 'password', '{"host": "db.example.test"}'::text::jsonb, ${crypto.getRandomValues(new Uint8Array(48))}, now(), 60, 1000, 1000000000, 1000000000, 'everyone', now(), now())`
+    await takeInWhatIsNew(sourcesEnv(w.deps))
+    return { key: name.toLowerCase() }
+  },
+  /** What people do on the page of an entry of the company map: the editor writes it in other words, and the admin decides. The code speaks for the owner. */
+  async mapEntry({ key, title, decision, turnDown }: { key: string; title?: string; decision?: 'approve' | 'keep' | 'take_out'; turnDown?: true }) {
+    const { admin, editor } = ctx.members.A
+    const path = `/api/v1/orgs/${A()}/company-map/entries/${key}`
+    const good = ({ status, body, text }: { status: number; body: any; text: string }) => { if (status !== 200) throw new Error(`${key}: ${status} ${text}`); return body }
+    const now = async () => good(await app.call(admin, 'GET', path))
+    if (title !== undefined) { const { content, revision } = await now(); good(await app.call(editor, 'PUT', path, { revision, content: { ...content, title } })) }
+    if (decision !== undefined) { const { digest: seen, revision } = await now(); good(await app.call(admin, 'POST', path, { decision, revision, ...(decision === 'approve' ? { seen } : { note: '' }) })) }
+    if (turnDown) { const { revision, proposals: [first] } = await now(); good(await app.call(admin, 'POST', path, { decision: 'turn_down', proposal: first.digest, revision, note: '' })) }
+    const { state, title: is, counts, leaving, proposals } = await now()
+    return { state, title: is, counts, leaving, waits: proposals.length }
   },
   async turn({ key, on }: { key: FlagKey; on: boolean }) {
     await turn(key, on)
@@ -84,6 +113,13 @@ function serve() {
       }
       // one minute has room for some hundred requests, and the tests send thousands
       w.clock.now += 10_000
+      const faster = request.method === 'PATCH' ? meanwhile.findIndex(({ kind }) => pathname.includes(`/config/${kind}/`)) : -1
+      if (faster >= 0) {
+        const [{ value }] = meanwhile.splice(faster, 1) as [(typeof meanwhile)[number]]
+        const headers = { authorization: request.headers.get('authorization')!, 'content-type': 'application/json', 'if-match': '*' }
+        const done = await app.fetch(`http://api.test${pathname}`, { method: 'PATCH', headers, body: JSON.stringify({ value }) })
+        if (!done.ok) return new Response(`nobody was faster: ${await done.text()}`, { status: 500 })
+      }
       const answer = await app.fetch(`http://api.test${pathname}${search}`, { method: request.method, headers: Object.fromEntries(request.headers), ...(body && { body }) })
       if (trouble.lost > 0 && request.method !== 'GET') {
         trouble.lost--

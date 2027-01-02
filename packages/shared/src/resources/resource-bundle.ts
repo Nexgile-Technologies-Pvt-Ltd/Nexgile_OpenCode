@@ -13,7 +13,7 @@
  * - Relies on existing ConfigWatcher for change notifications (no manual events)
  */
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, renameSync, rmSync } from 'fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, renameSync, rmSync } from '../utils/guarded-fs.ts'
 import { join } from 'path'
 import { workspaceFolderName } from '../utils/workspace-slug.ts'
 import { randomUUID } from 'crypto'
@@ -243,7 +243,8 @@ function exportSkills(
 
   for (const slug of slugs) {
     const skillDir = join(skillsDir, slug)
-    if (!existsSync(skillDir)) {
+    // The name of one folder there: with a path the bundle would hold any folder of the computer
+    if (!isFolderName(slug) || !existsSync(skillDir)) {
       warnings.push(`Skill '${slug}' not found, skipping`)
       continue
     }

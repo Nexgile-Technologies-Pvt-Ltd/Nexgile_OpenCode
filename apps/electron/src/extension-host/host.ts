@@ -9,9 +9,10 @@
 
 import { createHash, randomUUID } from 'crypto'
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'fs'
-import { readFile, readdir, stat, writeFile, mkdir, rm, rename, copyFile } from 'fs/promises'
+import { readFile, readdir, stat, mkdir, rm, rename, copyFile } from 'fs/promises'
 import Module from 'module'
 import { dirname, isAbsolute, join, relative, sep } from 'path'
+import { overwriteFile, overwriteFileSync } from '@nexgile/shared/utils/overwrite'
 import { activatesOn, engineSatisfied, type CommandResult, type DocumentSnapshot, type EditorSnapshot, type ExtensionPrompt, type ProviderKind, type SnapshotTextEdit } from '@nexgile/shared/extensions'
 import type { HostExtension, HostInit, HostMethod, HostToMain, MainMethod, MainToHost } from '@nexgile/shared/extensions'
 import { HostTextDocument, HostTextEditor, TextEditorEdit, serializeEdits } from './document'
@@ -90,7 +91,7 @@ class Memento {
     else this.data[key] = value
     if (this.file) {
       mkdirSync(dirname(this.file), { recursive: true })
-      writeFileSync(this.file, JSON.stringify(this.data))
+      overwriteFileSync(this.file, JSON.stringify(this.data))
     }
     return Promise.resolve()
   }
@@ -723,7 +724,7 @@ export class ExtensionHost {
 
     const fsApi = {
       readFile: async (uri: Uri) => new Uint8Array(await readFile(uri.fsPath)),
-      writeFile: async (uri: Uri, content: Uint8Array) => { await mkdir(dirname(uri.fsPath), { recursive: true }); await writeFile(uri.fsPath, content) },
+      writeFile: async (uri: Uri, content: Uint8Array) => { await mkdir(dirname(uri.fsPath), { recursive: true }); await overwriteFile(uri.fsPath, content) },
       stat: async (uri: Uri) => {
         const info = await stat(uri.fsPath)
         return { type: info.isDirectory() ? FileType.Directory : info.isFile() ? FileType.File : FileType.Unknown, ctime: info.ctimeMs, mtime: info.mtimeMs, size: info.size }

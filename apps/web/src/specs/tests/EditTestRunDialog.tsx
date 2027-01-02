@@ -7,6 +7,7 @@
  * again and the dialog keeps the person's values to save again), then the cases are added. A case that stopped being
  * Active meanwhile is left out and named.
  */
+import { PeopleNotRead } from '../components/lists-not-read'
 import { LoadingStatus } from '../../shell/LoadingState'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -15,6 +16,7 @@ import { VariantIndex, type ProjectVariants } from '@nexgile/spec-model/variant-
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { useFlag } from '../../shell/flags'
+import { sendUnlessSo } from '../hooks/already-so'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { CasePicker } from './CasePicker'
 import { testsProblem, type TestsProblem } from './errors'
@@ -139,7 +141,8 @@ export function EditTestRunDialog({ orgId, projectId, run, mayManage, client, pe
     let saved = false
     try {
       if (Object.keys(changes).length > 0) {
-        const answer: TestRunAnswer = await client.call('specs.testRuns.update', { params: { orgId, runId: run.id }, body: { version: run.version, ...changes } })
+        const params = { orgId, runId: run.id }
+        const answer = await sendUnlessSo<TestRunAnswer>(changes, () => client.call('specs.testRuns.update', { params, body: { version: run.version, ...changes } }), () => client.call('specs.testRuns.get', { params }))
         saved = answer.run.version !== run.version
       }
       let added: { added: number; skipped: AddTestRunCasesAnswer['skipped'] } | null = null
@@ -218,6 +221,7 @@ export function EditTestRunDialog({ orgId, projectId, run, mayManage, client, pe
       {(problem?.faults ?? []).filter((f) => !['name', 'environment', 'systemName'].includes(f.field)).map((f) => (
         <p key={f.field} role="alert" className="text-label-sm text-destructive" data-run-fault={f.field}>{t(f.key, f.values)}</p>
       ))}
+      <PeopleNotRead client={client} orgId={orgId} projectId={projectId} />
       <TestsProblemNotice problem={problem && !problem.faults ? problem : null} onRetry={() => void submit()} retrying={busy} />
     </SettingsDialog>
   )

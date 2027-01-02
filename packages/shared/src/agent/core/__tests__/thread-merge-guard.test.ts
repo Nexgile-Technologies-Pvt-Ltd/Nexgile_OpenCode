@@ -73,6 +73,18 @@ describe('a thread never merges on its own', () => {
     expect(runPreToolUseChecks(ctx(THREAD, 'gh pr merge 7 --squash')).type).toBe('block');
   });
 
+  it('refuses every other way at any time, by a program and by a tool of a source', () => {
+    setThreadMergeGrant(THREAD, { pr: 7, repo: 'acme/shop', until: Date.now() + THREAD_MERGE_GRANT_MS });
+    for (const command of ['glab mr merge 7', 'az repos pr update --id 7 --status completed', 'glab mr note 7 -m "/merge"', 'git push -o merge_request.auto_merge origin x', 'gh pr merge 7 -R acme/other']) {
+      expect([command, runPreToolUseChecks(ctx(THREAD, command)).type]).toEqual([command, 'block']);
+    }
+    const ofSource = (sessionId: string, tool: string, input: Record<string, unknown>) => runPreToolUseChecks({ ...ctx(sessionId, ''), toolName: `mcp__github__${tool}`, input, activeSourceSlugs: ['github'], allSourceSlugs: ['github'] });
+    const merged = ofSource(THREAD, 'merge_pull_request', { pullNumber: 7 });
+    expect(merged.type === 'block' && merged.reason).toContain('never merges');
+    expect(ofSource(THREAD, 'get_pull_request', { pullNumber: 7 }).type).not.toBe('block');
+    expect(ofSource(OTHER, 'merge_pull_request', { pullNumber: 7 }).type).not.toBe('block');
+  });
+
   it('leaves a session that is not a thread alone', () => {
     expect(runPreToolUseChecks(ctx(OTHER, 'gh pr merge 7 --squash')).type).not.toBe('block');
   });

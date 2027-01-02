@@ -5,13 +5,22 @@
  * It holds no value of a row, except in `examples`, and those are only there when the setting of the area allows it.
  */
 
+import type { WrittenDay } from '@nexgile/agent-spec/schema'
+import type { DayAnswer, DayQuestion } from './written-days.ts'
+
 /** Those that are asked in SQL. Only they answer a query that a person wrote, or a question in plain language. */
 export const SQL_ENGINES = ['postgresql', 'sqlserver', 'oracle', 'mysql', 'mariadb', 'snowflake', 'databricks', 'bigquery', 'redshift'] as const
 export type SqlEngine = (typeof SQL_ENGINES)[number]
 /** Those that keep documents, each with fields of its own (documents.ts). */
 export const DOCUMENT_ENGINES = ['mongodb', 'dynamodb'] as const
 export type DocumentEngine = (typeof DOCUMENT_ENGINES)[number]
-export const DATABASE_ENGINES = [...SQL_ENGINES, ...DOCUMENT_ENGINES] as const
+/** They are no database: a program of ours makes their records look like tables, and asks the system (`apps.ts`). */
+export const APP_ENGINES = ['salesforce', 'sap', 'servicenow', 'dynamics'] as const
+export type AppEngine = (typeof APP_ENGINES)[number]
+/** All that are asked in SQL: the databases, and the systems for which our program works the answer out. */
+export type AskedEngine = SqlEngine | AppEngine
+export const isAppEngine = (engine: string): engine is AppEngine => (APP_ENGINES as readonly string[]).includes(engine)
+export const DATABASE_ENGINES = [...SQL_ENGINES, ...DOCUMENT_ENGINES, ...APP_ENGINES] as const
 export type DatabaseEngine = (typeof DATABASE_ENGINES)[number]
 
 export interface TableName {
@@ -47,6 +56,10 @@ export interface ColumnDescription {
   nullable: boolean
   /** Characters of a text, when there is a limit. */
   maxLength?: number
+  /** Of a text in MySQL and MariaDB that is not kept in the whole of Unicode: its set of letters and their order, `latin1` and `latin1_german1_ci`. */
+  signs?: { set: string; order: string }
+  /** Of a text: for the database, big and small letters are the same in every comparison with it. So its index finds an address, however somebody wrote it. */
+  anyCase?: true
   /** For `integer`: it can hold more digits than a JSON number, 8 bytes and more. */
   big?: boolean
   /** For `decimal`: the digits behind the point, when there are more of them than an amount of a package can have. */
@@ -54,14 +67,26 @@ export interface ColumnDescription {
   /** The database counts it up by itself, so its values say nothing: 1, 2, 3 are in every such column. */
   counted?: boolean
   comment?: string
+  /** Every question with its name in it is refused, whoever asks. So it stays out of those about several columns, or the others would get no answer either. */
+  notAsked?: true
   /** The only values that the database allows: an enum or a check. They are a part of the description, not values of rows. For `list`: of one item. */
   choices?: string[]
   /** For `list`: what one item is. */
   items?: ColumnKind
   /** Different values of rows, only when the area allows it. Never of a column that looks personal. */
   examples?: string[]
+  /**
+   * It holds days, though its type is one for numbers or texts (written-days.ts): how they are written, how many of the rows that were looked at hold something, and in how many of those no day
+   * stands.
+   */
+  written?: { as: WrittenDay; filled: number; odd: number }
   /** Its values say who somebody is, or it points at a column that does, whatever its name is. */
   aboutPerson?: boolean
+  /**
+   * The database has a mask for it: it shows this account something else in the place of the value, such as 0 or "xxxx". `shown`: only in what comes back, and a condition still goes by the real value.
+   * `everywhere`: in a condition too. `maybe`: it says that there is a mask, and not what the mask does for this account.
+   */
+  masked?: 'shown' | 'everywhere' | 'maybe'
   /** Of a field of documents: what was noticed in those that were looked at. Absent: each of them has it, with a value of one kind. */
   seen?: SeenInDocuments
 }
@@ -94,7 +119,7 @@ export interface TableDescription extends TableName {
   foreignKeys: ForeignKey[]
   rows: RowCount
   readable: boolean
-  /** The database shows this account only some of the rows, because the table has rules for rows. What is counted there is about those only. */
+  /** The table has rules for its rows, and the database shows this account only those that they let through. What is counted there is about those only. */
   someRowsOnly?: true
   /**
    * This is a list inside of documents, and each of its items is a row: `orders.lines[]` is the list `lines[]` in the documents of `orders`. Its columns are places in
@@ -205,6 +230,8 @@ export interface DatabaseReader {
   isKey(question: KeyQuestion): Promise<KeyAnswer | null>
   /** Up to `limit` different values of a column as texts, or null when there are more. Only called when the area allows example values. */
   examples(table: TableName, column: string, limit: number): Promise<string[] | null>
+  /** In which of these columns days stand, out of a part of the rows. Numbers only. Not there: the system has a type for a day, and everybody uses it. */
+  writtenDays?(table: TableDescription, asked: readonly DayQuestion[]): Promise<DayAnswer[] | null>
 }
 
 export class ConnectionLost extends Error {
@@ -221,6 +248,8 @@ export const placeOf = (table: TableName): string => `${table.schema}.${table.na
 export const tableKey = (table: TableName): string => JSON.stringify([table.schema, table.name])
 export const columnsPlace = (side: TableName & { columns: readonly string[] }): string => (side.columns.length === 1 ? `${placeOf(side)}.${side.columns[0]}` : `${placeOf(side)}.(${side.columns.join(', ')})`)
 
+/** True where the database says for sure that this account gets something else in the place of the value. */
+export const isMasked = ({ masked }: Pick<ColumnDescription, 'masked'>): boolean => masked === 'shown' || masked === 'everywhere'
 export const columnOf = (table: TableDescription, name: string): ColumnDescription | undefined => table.columns.find((column) => column.name === name)
 
 /** True when these columns together are different in each row, because the database says so. */

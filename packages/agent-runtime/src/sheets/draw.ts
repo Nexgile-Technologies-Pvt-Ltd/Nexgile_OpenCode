@@ -1,4 +1,5 @@
 /** Draws a diagram from its text (TLK-1). It runs in a process of its own (`diagram-child.ts`), because how long it takes is a matter of whoever wrote the text. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { renderMermaidSVG } from 'beautiful-mermaid'
 import { Parser } from 'htmlparser2'
 // these three files know nothing of the package they lie in, and the image of the Runtime gets them alone (infra/Dockerfile.agent-runtime)
@@ -62,14 +63,14 @@ function onlyDrawing(svg: string): string | null {
   return isWrong || !out.startsWith('<svg') ? null : out.replace(/>\s+</g, '><').trim()
 }
 
-const inWords = (error: unknown): string => (error instanceof Error ? error.message : String(error)).replace(/\s+/g, ' ').trim().slice(0, 300)
+const inWords = (error: unknown): string => startOf((error instanceof Error ? error.message : String(error)).replace(/\s+/g, ' ').trim(), 300)
 
 export function draw(text: string): DrawnDiagram {
-  const first = text.trim().split('\n', 1)[0]!.slice(0, 60)
+  const first = startOf(text.trim().split('\n', 1)[0]!, 60)
   if (!looksLikeMermaidSource(text)) return { problem: `Its first line says no kind of diagram: "${first}". It is written as Mermaid, and it begins with one of these: ${KINDS}.` }
   // the library leaves out what it does not know, and then a part of the diagram would be missing without a word
   const unread = unreadMermaidStatement(text)
-  if (unread !== null) return { problem: `This line cannot be read: ${unread.trim().slice(0, 200)}` }
+  if (unread !== null) return { problem: `This line cannot be read: ${startOf(unread.trim(), 200)}` }
   let svg: string
   try {
     svg = renderMermaidSVG(normalizeMermaidSource(text), { bg: '#ffffff', fg: '#000000', transparent: true })

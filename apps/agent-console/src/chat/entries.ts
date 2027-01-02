@@ -1,4 +1,5 @@
 /** In which order an answer stands on the page: what it said before it asked a person, the card for them, and what it said afterwards. */
+import type { Times } from '../runs/times.ts'
 import { type AnswerMessage, type Message, type Part, partsOf, type PersonMessage, textOf } from './talk.ts'
 
 type Asked = Part<'approval'> | Part<'question'>
@@ -55,6 +56,8 @@ export function entriesOf(messages: readonly Message[]): Entry[] {
       entries.push({ key: `${message.number}`, by: 'person', message })
       continue
     }
+    // a newer Runtime may have messages of others: this page cannot show them, and shows the rest
+    if (message.role !== 'agent') continue
     const pieces = piecesOf(message)
     for (const [index, { after, blocks }] of pieces.entries()) {
       const entry: Entry = { key: `${message.number}/${index}`, by: 'agent', message, blocks, isFirst: index === 0, isLast: index === pieces.length - 1 }
@@ -67,4 +70,20 @@ export function entriesOf(messages: readonly Message[]): Entry[] {
     behind.delete(message.turn)
   }
   return entries
+}
+
+/**
+ * Above which entries their day stands, by key: where it is another one than before, and above the first one when it is not of today. So in a conversation of one day nothing stands there
+ * on that day. A piece of an answer that came behind a later message stands with that one, and says no day of its own.
+ */
+export function daysAbove(entries: readonly Entry[], { day }: Pick<Times, 'day'>, now: number): ReadonlyMap<string, string> {
+  const days = new Map<string, string>()
+  let before = day(new Date(now).toISOString())
+  for (const entry of entries) {
+    if (entry.by === 'agent' && !entry.isFirst) continue
+    const its = day(entry.message.at)
+    if (its !== before) days.set(entry.key, its)
+    before = its
+  }
+  return days
 }

@@ -108,7 +108,9 @@ export function createFollowHandler(deps: LevelsDeps, options: SendOptions = {})
       if (due.length === 0) return await end({ lookedAt })
       const writer = await openWriter(deps.connections, orgId, tracker, ctx.signal)
       const reader = clientOf(tracker.kind, await openConnection(deps.connections, orgId, tracker.connectionId!, ctx.signal))
-      for (let at = 0; at < due.length && performance.now() < until && !ctx.signal.aborted; at += READ_NOW) {
+      let at = 0
+      // each turn gets some of them done, however long the look at all of them took
+      for (; at < due.length && (at === 0 || performance.now() < until) && !ctx.signal.aborted; at += READ_NOW) {
         const some = due.slice(at, at + READ_NOW)
         // against the tickets as they are now, so that somebody's change of a minute ago is seen
         await readAgain(ctx.db, orgId, tracker, reader, some.map((d) => d.pair.externalId), policy, ctx.now)
@@ -132,7 +134,8 @@ export function createFollowHandler(deps: LevelsDeps, options: SendOptions = {})
           }
         })
       }
-      return await end({ lookedAt })
+      // the turn was over before the last ticket: the spec counts as not looked at, so that the next minute goes on with it
+      return await end(at < due.length ? {} : { lookedAt })
     } catch (err) {
       const problem = connectionProblem(err)
       if (problem) return end({ nextAt: PASSES.has(problem.code) ? waitUntil(problem, 5, ctx.now(), options.random ?? Math.random) : new Date(ctx.now().getTime() + CLOSED_WAIT_MS) })
@@ -151,7 +154,7 @@ export async function startDueLevels(deps: Pick<LevelsDeps, 'enabled'>, ctx: Pic
       select r.org_id as "orgId", r.tracker_id as "trackerId", r.spec_id as "specId", r.state = 'making' as making
       from plan_ticket_runs r join tracker_projects p on p.org_id = r.org_id and p.id = r.tracker_id join tracker_sync y on y.org_id = r.org_id and y.tracker_id = r.tracker_id
         join organizations o on o.id = r.org_id join spec_projects j on j.org_id = p.org_id and j.id = p.project_id join specs s on s.org_id = r.org_id and s.id = r.spec_id
-      where p.state = 'active' and o.deleted_at is null and o.suspended_at is null and j.archived_at is null and s.deleted_at is null and not ${readOnlyRow(tx, tx.fragment`j`)}
+      where p.state = 'active' and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null and j.archived_at is null and s.deleted_at is null and not ${readOnlyRow(tx, tx.fragment`j`)}
         and case when r.state = 'making' then r.next_at <= ${ctx.now()}
           else (r.next_at is null or r.next_at <= ${ctx.now()}) and y.state = 'on' and y.sending = 'on'
             and exists (select 1 from plan_tickets t join tracker_items i on i.org_id = t.org_id and i.tracker_id = t.tracker_id and i.external_id = t.external_id and i.state = 'here'

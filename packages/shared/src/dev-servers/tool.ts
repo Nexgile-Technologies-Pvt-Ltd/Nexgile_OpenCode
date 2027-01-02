@@ -4,6 +4,7 @@
  * {@link DevServerFns} (the desktop app hosts the processes).
  */
 
+import { resolve } from 'node:path';
 import { exitText, wasStopped } from './exit-code.ts';
 import {
   DEV_SERVER_ACTIONS,
@@ -42,11 +43,17 @@ export function isReadOnlyDevServerInput(input: unknown): boolean {
   return typeof action === 'string' && DEV_SERVER_READ_ONLY_ACTIONS.has(action as DevServerAction);
 }
 
-/** The command a `start` call would run, or null for other actions (for permission checks). */
-export function devServerStartCommand(input: unknown): string | null {
-  const value = input as { action?: unknown; command?: unknown } | null;
+/**
+ * The command a `start` call would run, or null for other actions (for permission checks): with the change to the folder that the call
+ * names, unless that is `folder`, where the session works. What a command reads and writes depends on where it starts.
+ */
+export function devServerStartCommand(input: unknown, folder?: string): string | null {
+  const value = input as { action?: unknown; command?: unknown; cwd?: unknown } | null;
   if (value?.action !== 'start') return null;
-  return typeof value.command === 'string' ? value.command : '';
+  const command = typeof value.command === 'string' ? value.command : '';
+  const cwd = typeof value.cwd === 'string' ? value.cwd.trim() : '';
+  if (!command.trim() || !cwd || (folder && resolve(folder, cwd) === resolve(folder))) return command;
+  return `cd ${/^[\w./@:+-]+$/.test(cwd) && !cwd.startsWith('-') ? cwd : `'${cwd.startsWith('-') ? './' : ''}${cwd.replace(/'/g, "'\\''")}'`} && ${command}`;
 }
 
 function status(server: DevServerInfo): string {

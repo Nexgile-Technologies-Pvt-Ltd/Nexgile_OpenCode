@@ -99,6 +99,13 @@ export class TwoDatabases {
     this.options.log?.(`the disk of the database: ${(await disk.inside('sh', '-c', `df -Ph ${DATA} | tail -1`)).split(/\s+/).slice(1, 5).join(' ')}`)
   }
 
+  /** Seconds of a processor that the one that answers used since it began. */
+  async processorSeconds(): Promise<number> {
+    // in billionths where the kernel counts per kind (cgroup 1), else in millionths
+    const said = await this.first.inside('sh', '-c', 'cat /sys/fs/cgroup/cpuacct/cpuacct.usage 2> /dev/null || sed -n "s/^usage_usec //p" /sys/fs/cgroup/cpu.stat | sed "s/$/000/"')
+    return Number(said) / 1e9
+  }
+
   private async asked<T>(port: number, work: (sql: SQL) => Promise<T>): Promise<T> {
     const sql = new SQL(this.urlAt(port), { max: 1, connectionTimeout: 5 })
     try {
@@ -192,6 +199,19 @@ export class TwoDatabases {
   async away(ms: number): Promise<void> {
     await this.first.goneFor(ms)
     await this.answers(this.first, this.port)
+  }
+
+  /**
+   * A dump of one database of this server, restored into a new one, as the daily backup and `infra/dr/restore-db.ts` do it: read by the role that may only read for a backup, so that a table without
+   * a policy for it fails here too. `snapshot`: what a transaction sees that is still open (`pg_export_snapshot()`), for whoever compares the two.
+   */
+  async restored(from: string, to: string, snapshot?: string): Promise<void> {
+    const dump = `/tmp/${to}.dump`
+    const login = '-h 127.0.0.1 -U postgres'
+    await this.first.inside('sh', '-ec', [
+      `pg_dump ${login} --role=nexgile_backup --format=custom --enable-row-security${snapshot ? ` --snapshot=${snapshot}` : ''} --file=${dump} ${from}`, `createdb ${login} ${to}`,
+      `pg_restore ${login} --no-owner --exit-on-error -d ${to} ${dump}`, `rm -f ${dump}`,
+    ].join('\n'))
   }
 
   async close(): Promise<void> {

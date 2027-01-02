@@ -3,7 +3,8 @@ import { type Fields, insideOf, type Money, moneyIn, nameOf, NO_FIELDS, wayOf } 
 import type { Times } from '../../runs/times.ts'
 import { useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
-import { toolName, type Approval } from '../words.ts'
+import { toolName } from '../tool-name.ts'
+import type { Approval } from '../words.ts'
 import { Section } from './parts.tsx'
 import { OutsideBox, Values } from './Values.tsx'
 

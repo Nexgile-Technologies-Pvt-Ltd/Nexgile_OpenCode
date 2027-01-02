@@ -635,6 +635,15 @@ port 587, with STARTTLS. Three things have to hold together:
 - Authenticated SMTP is allowed for the mailbox in Microsoft 365. A changed password, or a tenant policy that
   switches authenticated SMTP off, stops every sign-in code: the secret has to follow a password change at once.
 
+**This password ends.** Microsoft switches it off for every company that does not ask otherwise
+[at the end of January 2027](https://techcommunity.microsoft.com/blog/exchange/exchange-online-smtp-auth-basic-authentication-deprecation-timeline/4489835).
+From then on nobody gets a code by email, until an administrator of Microsoft 365 switches it on again, which works for some
+months only. The way that stays is [an application that signs in](notifications.md#a-mailbox-of-microsoft-365): an
+administrator does steps 1 to 4 there, then `PLATFORM_SMTP_URL` becomes
+`smtp://notifications%40nxgyle.ai@smtp.office365.com:587?requireTLS=true`, and `PLATFORM_SMTP_MICROSOFT_TENANT`,
+`PLATFORM_SMTP_MICROSOFT_CLIENT_ID` and `PLATFORM_SMTP_MICROSOFT_CLIENT_SECRET` come beside it, all four in one
+`fly secrets import`. This was not done yet on 1 January 2027.
+
 Before changing the secret, check that the sign-in works from the Machine without sending mail: nodemailer's `verify()`
 with the same URL, inside `nexgile-staging-api`. On 17 December 2026 it was accepted, and a sign-in by emailed code
 worked after it. The records Amazon SES used under `staging.nexgileaidynamics.com` went with the Route 53 zone.
@@ -693,6 +702,16 @@ Cloudflare takes no static asset over 25 MiB, and the web build has one: the spe
 uploaded. The Worker answers the path with the parts one after another: the same bytes, the file's own
 `Content-Type` and `Content-Length`, an `ETag` of its hash. A part is never served by its own name.
 
+### The pages that are open during a deploy
+
+A page loads much of its code only when somebody needs it, also what it takes to send a form, and a deploy replaces all files of a Worker
+together. So `scripts/deploy/cloudflare-assets.ts keep --dist <build> --live https://<host>` copies what the last nine releases had under `/assets/` and this build
+does not have from the host into the build (`scripts/deploy/kept-assets.ts`). Their names hold a sum of what is in them, so none takes the place of another, and the
+host says in `/_releases.json` which files came with which release. It stops before the build has 19,000 files, because Cloudflare
+takes [20,000 with one version of a Worker](https://developers.cloudflare.com/workers/platform/limits/) on the free plan; a release brings about 1,800 new ones. When the host does
+not answer, the command fails: do not deploy without it. Whoever has a page of an older release than that open reads that the app was updated, and to copy
+what is not sent yet and reload.
+
 ### Deploying the edge
 
 With `wrangler` signed in to the Cloudflare account that holds the two zones, from the repository root:
@@ -710,7 +729,9 @@ With `wrangler` signed in to the Cloudflare account that holds the two zones, fr
 mkdir -p dist && rm -rf dist/web-staging dist/frames-staging
 mv apps/web/dist dist/web-staging && mv apps/web/dist-frames dist/frames-staging
 
-# 2. Make both builds ready for upload.
+# 2. Take the code of the releases before along, for the pages that are open, and make both builds ready for upload.
+bun scripts/deploy/cloudflare-assets.ts keep --dist dist/web-staging --live https://app.staging.nexgileaidynamics.com
+bun scripts/deploy/cloudflare-assets.ts keep --dist dist/frames-staging --live https://frames.staging.nexgileaicore.com
 bun scripts/deploy/cloudflare-assets.ts prepare --dist dist/web-staging
 bun scripts/deploy/cloudflare-assets.ts prepare --dist dist/frames-staging
 

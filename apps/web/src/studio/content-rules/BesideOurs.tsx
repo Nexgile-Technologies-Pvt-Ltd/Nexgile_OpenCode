@@ -76,7 +76,7 @@ function Compare({ client, page, asking }: { client: StudioClient; page: StudioC
         <Choice<Language> name="beside-language" label={t('studio.contentRules.personal.beside.language')} value={language} disabled={isBusy} options={LANGUAGES.map((one) => [one, t(`studio.contentRules.personal.beside.language.${one}`)] as const)} onChange={setLanguage} />
         <SecondaryButton onClick={() => void compare()} disabled={isBusy} className="h-9 max-md:h-11" data-beside-compare="">{t(isBusy ? 'studio.contentRules.personal.beside.asking' : 'studio.contentRules.personal.beside.compare')}</SecondaryButton>
       </div>
-      <p role="status" className="text-label-sm text-secondary empty:sr-only">{isBusy ? t('studio.contentRules.try.runtime.waiting', { name: place.name }) : ''}</p>
+      <p role="status" data-press-result="" className="text-label-sm text-secondary empty:sr-only">{isBusy ? t('studio.contentRules.try.runtime.waiting', { name: place.name }) : ''}</p>
       <Refused error={error} problemOf={tryProblem} stays />
       {answered && isOld && <p className="text-label-sm text-secondary" data-rules-is-old="">{t('studio.contentRules.personal.beside.old')}</p>}
       {answered?.answer.services.length === 0 && <p className="text-label-sm" data-beside-none="">{t('studio.contentRules.personal.beside.noService')}</p>}
@@ -103,7 +103,7 @@ export function Beside({ compared: { name, service, region, hasNoKey, least, tex
         {place && <span className={`rounded-full px-2.5 py-0.5 text-label-sm font-medium wrap-anywhere ${hasNoKey ? 'bg-success-tint text-success' : 'bg-fill-selected text-secondary'}`}>{place}</span>}
       </div>
       <p className="rounded-md bg-sunken px-3 py-2 text-label-sm wrap-anywhere">{text}</p>
-      <div className="min-w-0 overflow-auto rounded-md outline-none focus-visible:ring-2 focus-visible:ring-accent sm:max-h-[26rem]" role="region" aria-label={title} tabIndex={0}>
+      <div className="min-w-0 overflow-auto rounded-md outline-none focus-visible:ring-2 focus-visible:ring-accent sm:max-h-[26rem]" role="group" aria-label={title} tabIndex={0}>
         <table role="table" aria-label={title} className="w-full border-collapse text-start text-label-sm max-sm:block" data-beside-rows={rows.length}>
           <thead role="rowgroup" className="sticky top-0 bg-raised max-sm:sr-only">
             <tr role="row" className="text-secondary">

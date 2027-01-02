@@ -135,6 +135,32 @@ test('an auditor sees the numbers of thirty days beside those before, and a pres
   await context.close()
 })
 
+test('a name of 200 characters leaves the button beside it in sight, and no two dates under the bars touch', async ({ browser, bench }) => {
+  const context = await browser.newContext({ ...WIDE, viewport: { width: 1280, height: 900 } })
+  const { page } = await open(bench, context, AREA)
+  const dates = await chart(page, 'times').locator('button > span:last-child').evaluateAll((spans) => spans.filter((span) => span.textContent !== '').map((span) => {
+    const words = document.createRange()
+    words.selectNodeContents(span)
+    return [words.getBoundingClientRect().left, words.getBoundingClientRect().right] as const
+  }))
+  expect(dates.length).toBeGreaterThan(4)
+  for (const [at, [left]] of dates.entries()) if (at > 0) expect(left - dates[at - 1]![1]).toBeGreaterThan(4)
+
+  const long = `Ada ${'Donaudampfschifffahrtsgesellschaftskapitänsmützenabzeichenfabrik_ohne_eine_einzige_Lücke'.repeat(2)} Okoro`
+  await page.route(/\/changes\/looks/, async (route) => {
+    const response = await route.fetch()
+    return route.fulfill({ response, body: (await response.text()).replaceAll('Ada Okoro', long) })
+  })
+  await page.reload()
+  const line = looks(page).getByRole('row').filter({ hasText: 'Omar Pahl' })
+  await expect(line).toContainText(long)
+  const table = (await looks(page).getByRole('table').locator('..').boundingBox())!
+  const button = (await line.getByRole('button', { name: /^Seen …/ }).boundingBox())!
+  expect(button.x + button.width).toBeLessThanOrEqual(table.x + table.width)
+  await fits(page)
+  await context.close()
+})
+
 test('worth a look: each line says why, one person has seen it with a note, and whoever wrote it takes it back', async ({ browser, bench }) => {
   const [context, other] = [await browser.newContext(WIDE), await browser.newContext(WIDE)]
   const { page } = await open(bench, context, AREA)
@@ -248,6 +274,18 @@ test('the paper: who made it, when, for which area, time and filters, and every 
   await context.close()
 })
 
+test('the paper says that the Runtime does not answer, and is there as soon as it does', async ({ browser, bench }) => {
+  const context = await browser.newContext(WIDE)
+  const { page } = await open(bench, context, AREA)
+  await page.route(/\/api\/v1\/.*\/changes/, (route) => route.abort('connectionrefused'))
+  await page.goto(`${bench.address}/areas/${AREA}/changes/print`)
+  await expect(main(page)).toContainText('Nothing came yet. It goes on when the Runtime answers.')
+  await expect(main(page).getByRole('button', { name: 'Print or save as PDF' })).toBeDisabled()
+  await page.unroute(/\/api\/v1\/.*\/changes/)
+  await expect(main(page).locator('[data-paper]')).toContainText('Nobody has changed or taken out a line.', { timeout: 45_000 })
+  await context.close()
+})
+
 test('on a phone, in German and in the dark, everything is there and has room', async ({ browser, bench, browserName }) => {
   await fill(bench, SMALL)
   const context = await browser.newContext({ ...phone(browserName), locale: 'de-DE', colorScheme: 'dark', reducedMotion: 'reduce' })
@@ -278,6 +316,6 @@ test('an area without the part has the page as it was', async ({ browser, bench 
   await expect(main(page).locator('[data-overview]')).toHaveCount(0)
   await expect(main(page).getByRole('link', { name: 'Save as PDF' })).toHaveCount(0)
   await page.goto(`${bench.address}/areas/atelier/changes/print`)
-  await expect(main(page)).toContainText('This does not exist, or you may not see it.')
+  await expect(main(page).getByRole('heading', { level: 1, name: 'There is no such page' })).toBeVisible()
   await context.close()
 })

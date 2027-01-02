@@ -17,10 +17,12 @@ import {
   checkHostLines,
   hostFault,
   hostsOf,
+  ANDROID_PRESET,
   BUILD_PRESETS,
   CONTAINER_PRESETS,
   EDITOR_PRESET,
   mergeHosts,
+  missingHosts,
   NETWORK_PRESETS,
   networkControls,
   presetListed,
@@ -121,7 +123,7 @@ describe('presets to build code', () => {
   test('name hosts that can be listed and that no workspace reaches without them', () => {
     expect(BUILD_PRESETS.map(preset => preset.id)).toEqual(['java', 'dotnet', 'go', 'rust', 'php', 'ruby', 'conda', 'browsers'])
     expect(CONTAINER_PRESETS.map(preset => preset.id)).toEqual(['docker-hub', 'ghcr', 'mcr', 'debian'])
-    for (const preset of [...BUILD_PRESETS, ...CONTAINER_PRESETS, EDITOR_PRESET]) {
+    for (const preset of [...BUILD_PRESETS, ...CONTAINER_PRESETS, EDITOR_PRESET, ANDROID_PRESET]) {
       for (const host of preset.hosts) {
         expect(hostFault(host)).toBeUndefined()
         expect(BUILT_IN_HOSTS).not.toContain(host)
@@ -129,6 +131,12 @@ describe('presets to build code', () => {
       expect(checkHostLines(addPreset('', preset)).filter(entry => entry.fault)).toEqual([])
     }
   })
+})
+
+test('missingHosts: what a list does not let through, a wildcard included', () => {
+  expect(missingHosts(ANDROID_PRESET, [])).toEqual(['dl.google.com', 'maven.google.com'])
+  expect(missingHosts(ANDROID_PRESET, ['google.com', 'maven.google.com'])).toEqual(['dl.google.com'])
+  expect(missingHosts(ANDROID_PRESET, ['*.google.com'])).toEqual([])
 })
 
 describe('who sees and changes the list (D11, PLT-04)', () => {

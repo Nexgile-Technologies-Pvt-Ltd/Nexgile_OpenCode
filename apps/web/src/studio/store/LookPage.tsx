@@ -16,6 +16,7 @@ import { written } from '@nexgile/agent-spec/signs'
 import { memberAllows, type StudioComparison, type StudioMapKind, type StudioStoreEntry, type StudioStoreSummary, type StudioStoreVersion } from '@nexgile/platform-client'
 import type { Finding } from '@nexgile/agent-picture'
 import { workflowsOf } from '@nexgile/agent-picture/files'
+import { usePageSearch } from '@nexgile/ui/page-search'
 import { formatDateTime, formatList, formatNumber } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { Notice } from '../../pages/page-parts'
@@ -32,7 +33,8 @@ import { WorkflowCanvas } from '../canvas/WorkflowCanvas'
 import { stepTitles } from '../changes/comparison'
 import { InWords, talkOf } from '../changes/InWords'
 import { FOCUS, LINK, Problem } from '../changes/parts'
-import { useRead } from '../changes/use-read'
+import { useRead, useReadBack } from '../changes/use-read'
+import { useGap } from '../gaps'
 import type { StudioClient } from '../home-store'
 import { CARD, SECTION_TITLE, STUDIO_PAGE, SUMMARY } from '../layout'
 import { Says } from '../ontology/EntryView'
@@ -72,6 +74,8 @@ export function Part({ name, title, children }: { name: string; title: string; c
  */
 function Fold({ name, title, about, isWanted = false, children }: { name: string; title: string; about?: string | undefined; isWanted?: boolean; children(): ReactNode }) {
   const [isOpen, setIsOpen] = useState(isWanted)
+  // the browser opens a fold by itself when its search finds something in it
+  const isSearched = usePageSearch()
   const fold = useRef<HTMLDetailsElement>(null)
   useEffect(() => {
     if (!isWanted) return
@@ -82,7 +86,7 @@ function Fold({ name, title, about, isWanted = false, children }: { name: string
   return (
     <details ref={fold} open={isOpen} onToggle={(event) => setIsOpen(event.currentTarget.open)} className="min-w-0 scroll-mt-4" data-store-fold={name}>
       <summary className={SUMMARY}><span dir="auto" className="min-w-0 wrap-anywhere">{title}{about && <bdi className="ms-2 font-normal text-secondary">{about}</bdi>}</span></summary>
-      {isOpen && <div className="min-w-0 px-1 pt-3 pb-1 text-label-sm">{children()}</div>}
+      {(isOpen || isSearched) && <div className="min-w-0 px-1 pt-3 pb-1 text-label-sm">{children()}</div>}
     </details>
   )
 }
@@ -141,7 +145,7 @@ function Talk({ agents }: { agents: readonly AgentPackage['agents'][string][] })
   )
 }
 
-const MAP_PARTS = [['rules', 'rule'], ['actions', 'action'], ['reads', 'read'], ['objects', 'object'], ['numbers', 'number'], ['examples', 'example'], ['links', 'link']] as const satisfies readonly (readonly [keyof PackageModel, StudioMapKind])[]
+const MAP_PARTS = [['rules', 'rule'], ['actions', 'action'], ['reads', 'read'], ['objects', 'object'], ['numbers', 'number'], ['examples', 'example'], ['links', 'link'], ['things', 'thing'], ['matches', 'match'], ['words', 'word']] as const satisfies readonly (readonly [keyof PackageModel, StudioMapKind])[]
 
 /** What is in the package, in words. A file that can not be read stands among the files. */
 export function Inside({ opened: { files, read }, wantedFile }: { opened: Opened; wantedFile: string | null }) {
@@ -328,7 +332,8 @@ export function Look({ client, one, opened, hrefOf, onChanged, change = null, ma
 function ToOthers({ entryId }: { entryId: string }) {
   const { t } = useTranslation()
   const { orgId, slug } = useCurrentOrg()
-  if (!useSetFlag('studio.given_projects', orgId)) return null
+  const [hasLibrary, goesToOthers] = [useGap('lib', orgId), useSetFlag('studio.given_projects', orgId)]
+  if (!hasLibrary || !goesToOthers) return null
   return (
     <Part name="to-others" title={t('studio.gift.card.title')}>
       <p className="text-label-sm">{t('studio.gift.fromEntry')}</p>
@@ -354,7 +359,8 @@ function Ready({ id, client }: { id: ReadyId; client: StudioClient }) {
   // Those for one industry stand behind the switch (LIB-4)
   if (one.industry && more === 'off') return <NotFoundPage />
   if (error !== null) return <div className={LOADING}><Problem error={error} onRetry={again} /></div>
-  if (!value || (one.industry && more === 'wait')) return <LoadingRows className={LOADING} label={t('studio.store.loadingOne')} />
+  // what there is to change stands above the flow, and nobody knows yet whether it is shown
+  if (!value || (more === 'wait' && (one.industry || value.change !== null))) return <LoadingRows className={LOADING} label={t('studio.store.loadingOne')} />
   return <Look client={client} one={one} opened={value.opened} hrefOf={hrefOf} onChanged={again} change={more === 'on' ? value.change : null} />
 }
 
@@ -372,7 +378,7 @@ export function EntryPage({ entryId, client = platform }: { entryId: string; cli
     const { files } = await client.call('studio.store.package', { params: { orgId, entryId, number: version.number } }, { signal })
     return { entry, version, opened: await openFiles(new Map(files.map(({ path, content }) => [path, bytesOfWords(content)]))) }
   }, [client, orgId, entryId, asked])
-  const { value, error, reading, again } = useRead(read)
+  const { value, error, reading, again } = useReadBack(read)
   const one = useMemo(() => value && versionOnShelf(value.entry, value.version), [value])
   const hrefOf = useCallback((place: Place) => studioStoreEntryPath(slug, entryId, { version: asked, from, ...place }), [slug, entryId, asked, from])
   const off = useWhileOn(error, orgId)

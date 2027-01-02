@@ -5,7 +5,7 @@
  * Approvals tab of a project's settings.
  */
 import { describe, expect, test } from 'bun:test'
-import { DEFAULT_APPROVAL_POLICY, SpecApprovals, type ApprovalPolicy, type ApprovalStep, type ApprovalTemplate, type SpecApprovalStepStatus, type SpecPhaseApproval, type SpecPhaseStatus, VersionCompare } from '@nexgile/platform-client'
+import { APPROVAL_LIMITS, DEFAULT_APPROVAL_POLICY, SpecApprovals, type ApprovalPolicy, type ApprovalStep, type ApprovalTemplate, type SpecApprovalStepStatus, type SpecPhaseApproval, type SpecPhaseStatus, VersionCompare } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { ApprovalsHistory, PolicySummary } from '../ApprovalsPanel'
 import { ApprovalsSettingsView, templateProblem } from '../ApprovalsSettings'
@@ -13,7 +13,7 @@ import { ApproveSummary } from '../ApproveDialog'
 import { ChangesList } from '../ChangesSinceApproval'
 import { approvalProblem, approverNames, completesPhase, nextToWrite, standingRefusal, stepsOf, stepsToApprove, stepWords, textChangeShows, waitingOf, type NameWords } from '../model'
 import { draftOf, shortOf, type PolicyCandidate } from '../policy-draft'
-import { PolicyFields, type PolicyFieldsProps } from '../PolicyFields'
+import { PeopleNotRead, PolicyFields, type PolicyFieldsProps } from '../PolicyFields'
 import { WorkflowBar } from '../WorkflowBar'
 
 const id = (n: number) => `01a2273d-97a2-7000-9e62-${String(n).padStart(12, '0')}`
@@ -305,6 +305,12 @@ describe('the Approvals panel with steps', () => {
     expect(text).not.toContain('requirements.md')
   })
 
+  test('a history that is as long as one answer says that older ones are in the audit log', () => {
+    const of = (count: number) => textOf(render(<ApprovalsHistory approvals={view({}, { history: { approvals: Array.from({ length: count }, (_, i) => approval(i + 1)), reopens: [], reviewRequests: [] } })} now={NOW} />))
+    expect(of(APPROVAL_LIMITS.historyListed - 1)).not.toContain('Older ones')
+    expect(of(APPROVAL_LIMITS.historyListed)).toContain('The newest 200 approvals, reopenings and returns are listed here. Older ones are kept in the audit log.')
+  })
+
   test('IMP-1: an approval says how many entries of its impact report nobody had looked at, with a way to the report', () => {
     const value = view({}, { history: { approvals: [approval(1, { impact: { open: 2, isOld: true } }), approval(2, { impact: { open: 0, isOld: false } }), approval(3)], reopens: [], reviewRequests: [] } })
     const html = render(<ApprovalsHistory approvals={value} now={NOW} impactHref={(approvalId) => `/impact?approval=${approvalId}`} />)
@@ -328,6 +334,21 @@ describe('the fields of a policy', () => {
     const html = render(<PolicyFields draft={nameless} onChange={() => undefined} candidates={people} phases={['requirements', 'design', 'tasks']} short={[]} stepsAllowed peopleHint="" />)
     expect(textOf(html)).toContain('Something is missing in the settings of Design.')
     expect(textOf(fields(POLICY))).not.toContain('Something is missing')
+  })
+
+  test('people who cannot be read: whoever is named stays named, and nobody is called gone', () => {
+    const named = { ...draftOf(POLICY), rule: { ...draftOf(POLICY).rule, steps: null, approvers: [LENA] } }
+    const draw = (candidates: PolicyCandidate[] | null, notRead: string | null) => render(
+      <PeopleNotRead.Provider value={notRead}>
+        <PolicyFields draft={named} onChange={() => undefined} candidates={candidates} phases={['requirements', 'design', 'tasks']} short={[]} stepsAllowed peopleHint="" />
+      </PeopleNotRead.Provider>,
+    )
+    const unread = textOf(draw(null, 'The people could not be read.'))
+    expect(unread).toContain('The people could not be read.')
+    expect(unread).not.toContain(en('specs.approvals.policy.loadingPeople'))
+    expect(unread).not.toContain(en('specs.approvals.policy.nobodyToName'))
+    expect(textOf(draw(null, null))).toContain(en('specs.approvals.policy.loadingPeople'))
+    expect(textOf(draw(people, null))).toContain('Lena Legal')
   })
 
   test('the line for what is wrong with a name is there before it says anything, so that no button moves under the pointer', () => {

@@ -29,7 +29,7 @@ The page knows what it can find out by itself and asks only the rest (`GET …/r
 
 | | It says | It asks |
 | --- | --- | --- |
-| Code | the repository, when there is one | which of them, when there are several. The code of an [old system](old-systems.md) is not ticked |
+| Code | the repository, when there is one, and which one is no longer in its Git connection. When nothing else is there to read, it does not start and says how to go on | which of them, when there are several. The code of an [old system](old-systems.md) is not ticked |
 | Documents of Knowledge | what cannot be read, and why; what the project says of itself, for a product without code | which of them it leaves out |
 | Tickets that are copied ([Jira](jira.md), [Azure Boards](azure-boards.md), [GitHub and GitLab](github-gitlab-issues.md)) | how many of each tracker. The agents look up those that belong to a page | nothing |
 | Language | the one in which all of it is written, that of the [project's documents](templates.md) | when the files, or what people wrote for the product, are in another one: whether to write in that (**Write in German**), from whoever runs the project only |
@@ -46,6 +46,9 @@ and with what is attached to it, and a source of Knowledge with every file that 
 
 **After a run** the page shows it. **Go on with what is new** plans the next one, which looks for what changed since then; **Go on with what is left** goes on after a run that ended early. What
 you typed stays in this tab until you send it, also when you sign in again.
+
+**Somebody else starts a run while the form is open,** also in the moment of your own press: only one goes on at a time, so the page shows theirs. Above it stands who started
+it, and that what you chose does not count for it. It is kept for the next run. If you had typed what the run may cost and theirs has no budget, it names your amount and where to set it.
 
 **Take over first what you want to keep.** A run knows the pages of the project only. When pages of an earlier run still wait for somebody, the start says how many and leads
 to them: a new run writes them once more, and they cost the same again.
@@ -150,7 +153,7 @@ strong the model is and where the sources differ on its right; on a phone they s
 
 A change shows at once and is stored behind it. One that did not arrive stays on the page with **Try again**, nothing is approved until
 then, and who leaves the page is asked first. One that somebody else was faster with is shown beside the tree as it is now, with **Do it
-anyway**. When the amount is too small for everything, the page names the features that it is enough for, offers to write these first, or the
+anyway**. When they did the very same, nothing is said: the tree is as you want it. That holds for **Pause** and **Continue** of a run too. When the amount is too small for everything, the page names the features that it is enough for, offers to write these first, or the
 amount that is enough. Whoever may only read sees the same page without buttons, and who can approve it. Once it is approved, the tree
 stays in the page of the run under **The tree that was approved**.
 

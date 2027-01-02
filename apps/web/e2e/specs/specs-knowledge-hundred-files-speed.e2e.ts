@@ -13,7 +13,7 @@ import { DESK, homeOf, knowledgeShop, md } from './support/knowledge-shop.ts'
 import { openedIn, openingLine, watchOpening } from './support/page-opens.ts'
 import { clientOf, expect, openShown, test } from './support/specs-fixtures.ts'
 import { largePdf } from './support/large-pdf.ts'
-import { onDevelopmentServer } from '../support/perf.ts'
+import { isDevelopmentVersion } from '../support/perf.ts'
 
 const MB = 1024 * 1024
 const PASSES = 20
@@ -44,7 +44,7 @@ const p95 = (numbers: readonly number[]) => numbers.toSorted((a, b) => a - b)[Ma
 // before the 400 MB, which the server goes on reading when their test is over
 test('Knowledge with 1,000 files, and the list with those that were just added, are there within a second', async ({ page, browser, browserName, specsTeam }) => {
   test.skip(browserName !== 'chromium', 'the budget is measured in Chromium')
-  test.skip(await onDevelopmentServer(page), 'measured with the built app: run it against `cloud:dev --web=dist`')
+  test.skip(await isDevelopmentVersion(page), 'measured with the built app: run it against `cloud:dev --web=dist`')
   test.setTimeout(600_000)
   const team = await specsTeam(browser, [])
   const shop = await knowledgeShop(team)
@@ -81,7 +81,7 @@ test('Knowledge with 1,000 files, and the list with those that were just added, 
 
 test('100 files with 400 MB are all there, and the page needs less than 300 MB for it', async ({ page, browser, browserName, specsTeam }, info) => {
   test.skip(browserName !== 'chromium' || process.platform !== 'linux', 'the memory of the page is read from Chromium and the system')
-  test.skip(await onDevelopmentServer(page), 'measured with the built app: run it against `cloud:dev --web=dist`')
+  test.skip(await isDevelopmentVersion(page), 'measured with the built app: run it against `cloud:dev --web=dist`')
   test.setTimeout(900_000)
   const team = await specsTeam(browser, [])
   const shop = await knowledgeShop(team)

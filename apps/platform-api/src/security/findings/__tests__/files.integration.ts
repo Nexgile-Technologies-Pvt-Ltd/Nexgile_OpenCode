@@ -186,6 +186,11 @@ describe('the list as a file', () => {
     expect((await file('format=csv')).text).toContain('Größe 🧨')
     const exported = [...(await f.w.t.admin`select details from audit_events where org_id = ${f.org} and action = 'security.findings_exported' order by id desc limit 2`)].map((r) => r.details)
     expect(exported).toEqual([{ format: 'csv', findings: 2, repositories: 1 }, { format: 'csv', findings: 1, repositories: 1 }])
+    // a person gets times that the spreadsheet can sort, by their own clock
+    const here = (await file('format=csv&timeZone=Asia/Kolkata')).text
+    expect(here).toContain(',First seen (Asia/Kolkata),Open since (Asia/Kolkata),Repaired on (Asia/Kolkata),Why,')
+    expect(here).toMatch(/,\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,,/)
+    expect(here).not.toMatch(/,\d{4}-\d\d-\d\dT/)
   })
 
   test('an empty list is a file too', async () => {

@@ -51,3 +51,9 @@ test('days in the forms of two languages', () => {
   expect([...daysIn('Stand: 1. Februar 2026, gültig ab 01.07.2026')].sort()).toEqual(['2026-02-01', '2026-07-01'])
   expect([...daysIn('03/04/2026, 31.02.2026, version 1.2.3, may 2026')]).toEqual([])
 })
+test('days in other languages', () => {
+  expect([...daysIn('En vigueur depuis le 1er avril 2026, mis à jour le 3 août 2026')].sort()).toEqual(['2026-04-01', '2026-08-03'])
+  expect([...daysIn('Vigente desde el 1 de abril de 2026; em vigor desde 1º de maio de 2026; in vigore dal 2 giugno 2026')].sort()).toEqual(['2026-04-01', '2026-05-01', '2026-06-02'])
+  expect([...daysIn('2026年4月1日施行、2026 年 5 月 2 日、2026년 6월 3일')].sort()).toEqual(['2026-04-01', '2026-05-02', '2026-06-03'])
+  expect([...daysIn('2026年4月, 4月1日, 2026年2月30日')]).toEqual([])
+})

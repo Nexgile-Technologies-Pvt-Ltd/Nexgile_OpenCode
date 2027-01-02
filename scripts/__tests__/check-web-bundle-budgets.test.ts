@@ -64,11 +64,27 @@ describe('checkWebBundleBudgets', () => {
   })
 })
 
+describe('the lists of the company map (PRV-6)', () => {
+  const budgets = { ...BUDGETS, mapPagesInitialJsGzipKb: { EntriesPage: 125, QualityPage: 225 } }
+  it('each has its own line, and the one that got too large fails alone', () => {
+    const checks = checkWebBundleBudgets(report({ mapPages: { EntriesPage: { js: sizes(60, 1900 * KB, 560 * KB) }, QualityPage: { js: sizes(70, 500 * KB, 190 * KB) } } }), budgets)
+    expect(checks.slice(4).map(c => [c.id, c.name, c.actual, c.budget, c.ok])).toEqual([
+      ['mapPagesInitialJsGzipKb.EntriesPage', 'Company map, EntriesPage, initial JS, gzip (60 files beside the shell)', 560, 125, false],
+      ['mapPagesInitialJsGzipKb.QualityPage', 'Company map, QualityPage, initial JS, gzip (70 files beside the shell)', 190, 225, true],
+    ])
+  })
+  it('a page that is not found in the build fails, because nobody measured it', () => {
+    expect(checkWebBundleBudgets(report({ mapPages: { QualityPage: { js: sizes(0, 0, 0) } } }), budgets).slice(4).map(c => c.ok)).toEqual([false, false])
+  })
+})
+
 describe('apps/web/quality/budgets.json', () => {
   const file = JSON.parse(readFileSync(join(import.meta.dir, '../../apps/web/quality/budgets.json'), 'utf-8'))
 
   it('holds the issue\'s budgets (the locale chunk at start 160 KB, with the strings split: docs/quality.md), and no accessibility targets', () => {
-    expect(file.bundle).toEqual(BUDGETS)
+    const { mapPagesInitialJsGzipKb, ...first } = file.bundle
+    expect(first).toEqual(BUDGETS)
+    expect(mapPagesInitialJsGzipKb).toEqual({ EntriesPage: 125, 'open-entry': 330, NumberAtWork: 240, LeadingFields: 210, MatchOfEntry: 280, DraftsPage: 210, QualityPage: 225, SourcesPage: 170 })
     expect(file.runtime).toEqual({ signInReadyMs: 3000, workspaceComposerReadyMs: 10000, keystrokeToPaintMs: 50 })
     expect(file.accessibility).toBeUndefined()
   })

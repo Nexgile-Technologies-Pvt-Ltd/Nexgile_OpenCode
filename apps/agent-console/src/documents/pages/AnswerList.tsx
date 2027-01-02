@@ -40,7 +40,7 @@ function OneAnswer({ area, answer: { package: name, agent, field, values, said, 
       </h2>
       <p className="mb-3 text-label break-words text-secondary">
         {t('documents.answers.of', { agent, package: name })} · {t('documents.answers.by', { who: visible(by.name ?? by.id), at: momentIn(language, Date.parse(at)) })} ·{' '}
-        <Link to={areaPath(area, 'runs', run)} className="underline underline-offset-2">
+        <Link to={areaPath(area, 'runs', run)} aria-describedby={id} className="underline underline-offset-2">
           {t('documents.answers.run')}
         </Link>
       </p>
@@ -57,7 +57,7 @@ function OneAnswer({ area, answer: { package: name, agent, field, values, said, 
       {draft && (
         <div className="mt-3">
           <p className="mb-2 max-w-prose text-label">{t('documents.answers.draft', { path: draft.path })}</p>
-          <Button onClick={(event) => save(draft, event)}>{t('documents.answers.save')}</Button>
+          <Button aria-describedby={id} onClick={(event) => save(draft, event)}>{t('documents.answers.save')}</Button>
         </div>
       )}
     </section>

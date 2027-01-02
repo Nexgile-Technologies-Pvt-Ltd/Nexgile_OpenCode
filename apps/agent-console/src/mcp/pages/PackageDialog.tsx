@@ -55,7 +55,7 @@ export function PackageDialog({ title, about, ask, first, close }: PackageDialog
   const written = typeof got === 'object' ? got?.text ?? null : null
   return (
     <dialog ref={dialog} aria-labelledby={`${id}-title`} onClose={close} className="m-auto w-[calc(100%-2rem)] max-w-2xl overflow-hidden rounded-xl border border-subtle bg-floating p-0 text-foreground shadow-elev-3">
-      <div className="flex max-h-[calc(100dvh-3rem-2px)] flex-col">
+      <div className="flex max-h-[calc(var(--seen,100dvh)-3rem-2px)] flex-col">
         <h2 id={`${id}-title`} className="shrink-0 border-b border-subtle px-4 py-4 text-title wrap-anywhere sm:px-6">
           {title}
         </h2>

@@ -86,6 +86,20 @@ describe('the chats of a thread elsewhere', () => {
     isSame()
   })
 
+  it('another run of the workspace, whose disk has an older text of a row, asks for all of it and does not add the new rows to the old text', () => {
+    say(message('1', 'half of'))
+    tell()
+    there.all.get('a')!.messages[0] = message('1', 'half of it, and the rest')
+    tell()
+    heard = new HeardChats(here, 'ws')
+    here.all.get('a')!.messages[0] = message('1', 'half of')
+    say(message('2'))
+    tell()
+    expect(here.all.get('a')!.messages.map(m => m.id)).toEqual(['1'])
+    tell()
+    isSame()
+  })
+
   it('a chat that was cut back is cut back, and an old message that changed is found when all are compared', () => {
     say(...Array.from({ length: 60 }, (_, n) => message(String(n))))
     tell()

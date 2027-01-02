@@ -41,9 +41,7 @@ import { useLook } from './use-look.ts'
 import { WhenFields } from './WhenFields.tsx'
 
 /** Loaded for a workflow that has something to choose: most have nothing. */
-const CHOOSE = { path: 'schedules/choose', load: async () => (await withLateTexts(import('../../choices/pages/ChooseForLater.tsx'), 'choices', 'chosen', 'connect.kind', 'inbox.problem', 'starts.form')).ChooseForLater }
-
-export const SCHEDULE_HEADING = 'schedule-heading'
+const CHOOSE = { path: 'schedules/choose', load: async () => (await withLateTexts(import('../../choices/pages/ChooseForLater.tsx'), 'choices', 'chosen', 'connect.kind', 'starts.form')).ChooseForLater }
 
 interface Edit {
   draft: ScheduleDraft
@@ -58,7 +56,7 @@ const inputOfWorkflow = (all: readonly Workflow[], id: string): ObjectData => (a
 type Wrong = ReadonlyMap<string, ReactNode>
 const NONE: Wrong = new Map()
 
-interface ScheduleFormProps {
+export interface ScheduleFormProps {
   area: AreaOfMe
   me: { id: string }
   choices: Choices
@@ -339,6 +337,7 @@ export function ScheduleForm({ area, me, choices, one, isNewCall = false, beside
               refresh()
               onSaved(became.current === 'waits' ? 'schedules.said.waits' : one ? 'schedules.said.kept' : 'schedules.said.made', one?.schedule.id ?? idOf(name))
             }}
+            stays={one !== null}
           >
             {draft.call && <p className="font-mono text-mono-ui wrap-anywhere">{`${draft.call.method} ${visible(wholeAddress(address, draft.call.path.trim()))}`}</p>}
             <Summary draft={draft} choices={choices} lines={found.lines} tryAgain={found.value?.tryAgain ?? ofPackage?.tryAgain ?? (saved.tries.times > 0 ? { times: 0 } : null)} safe={safe} setting={forSending.setting} />

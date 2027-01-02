@@ -164,6 +164,17 @@ describe('what a request may say', () => {
     expect((await call(owner, 'GET', 'repositories')).body.repositories.find((r: { repositoryId: string }) => r.repositoryId === id)).toMatchObject({ isOn: true, forks: false })
   })
 
+  test('as many names as a form takes, each as long as it may be, are kept in Chinese too (#2215)', async () => {
+    const { owner } = people().A
+    const names = (count: number) => Array.from({ length: count }, (_, at) => `${'审'.repeat(197)}${String(at).padStart(3, '0')}`)
+    const most = { branches: names(50), authors: names(100), authorsNot: names(100), pathsNot: names(100) }
+    const id = world.repoId[REPO]!
+    const { version } = (await call(owner, 'GET', 'repositories')).body.repositories.find((r: { repositoryId: string }) => r.repositoryId === id)
+    const saved = await call(owner, 'PUT', `repositories/${id}`, { isOn: true, ...most, version })
+    expect([saved.status, saved.body]).toEqual([200, expect.objectContaining(most)])
+    expect((await call(owner, 'PUT', `repositories/${id}`, { isOn: true, branches: [], authors: [], authorsNot: [], pathsNot: [], version: saved.body.version })).status).toBe(200)
+  })
+
   test('the repository is found by its name in whatever letters, and one that is unknown, or a pull request without a review, is answered as such', async () => {
     const { viewer } = people().A
     const named = await get(viewer, { repository: REPO.toUpperCase(), number: pr })

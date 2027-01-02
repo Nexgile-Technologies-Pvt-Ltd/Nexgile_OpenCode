@@ -1,6 +1,8 @@
 /** Whether the record of what people changed is as it was written (SEE-6). The Runtime reads it as a whole for the answer. */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { useState } from 'react'
 import { ApiError } from '../../api/client.ts'
+import { inWords } from '../../i18n/in-words.ts'
 import type { TextKey, Texts } from '../../i18n/index.ts'
 import { type Shown, useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -24,7 +26,7 @@ export const useSeal = (area: string) => useAnswer('changes.seal', { params: { a
 
 /** `today, 09:40`, for the middle of a sentence. */
 function untilIn(language: Texts['language'], at: string, timeZone: string): string {
-  const words = sinceIn(language, Date.parse(at), Date.now(), timeZone)
+  const words = sinceIn(language, Date.parse(at), serverNow(), timeZone)
   return words.charAt(0).toLocaleLowerCase(language) + words.slice(1)
 }
 
@@ -39,7 +41,7 @@ export function sealWords(texts: Texts, seal: Seal, timeZone: string, until: str
   const moment = (at: string): string => momentIn(language, Date.parse(at), timeZone)
   if (broken) {
     return {
-      state: 'bad', title: t(PLACES[broken.what], { number: numberIn(texts, broken.number) }),
+      state: 'bad', title: inWords(t, PLACES, broken.what, { number: numberIn(texts, broken.number) }),
       lines: [t(WHYS[broken.why] ?? 'changes.over.seal.why.changed'), ...(broken.at === null ? [] : [t('changes.over.seal.of', { at: moment(broken.at) })]), t('changes.over.seal.next')],
     }
   }

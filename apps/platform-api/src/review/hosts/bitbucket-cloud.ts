@@ -14,7 +14,8 @@ import { messageOf, objectOf } from '../../modules/git/bitbucket/api.ts'
 import { CLOUD_SCOPES } from '../../modules/git/bitbucket/cloud.ts'
 import type { BitbucketHostClient } from '../../specs/repo-sync/bitbucket-host-client.ts'
 import { HostRequestError } from '../../specs/repo-sync/host-error-types.ts'
-import { ApprovalRefused } from '../host.ts'
+import { personOf } from '../../specs/repo-sync/request-to-read.ts'
+import { ApprovalRefused, commitOrNone, PUSH_PAGES, type BranchPush } from '../host.ts'
 import { besideOf, bitbucketBuild, FILES_MAX, headMoved, OVERTAKEN } from './bitbucket.ts'
 import { changedFileOf, isRefused, spanOf, type Talk, type TalkComment, type TalkHost, type ToWrite } from './connected.ts'
 
@@ -199,6 +200,25 @@ export function bitbucketCloudTalks(client: BitbucketHostClient): TalkHost {
         return { ref: us.accountId!, commit: headSha }
       },
       take: (number) => unapprove(number),
+      /**
+       * https://developer.atlassian.com/cloud/bitbucket/rest/api-group-pullrequests/#api-repositories-workspace-repo-slug-pullrequests-pull-request-id-activity-get: each `update` says who
+       * made it and the commit then. What was pushed before the opening is of whoever opened it: Bitbucket tells of no earlier push.
+       */
+      async pushes({ number }) {
+        const all = await client.pages('pull_requests.activity', at(number, '/activity?pagelen=50'), PUSH_PAGES * 100, { scope: SCOPE })
+        if (!all || all.more) return null
+        const updates = all.items.flatMap((a) => (a.update === undefined ? [] : [obj(a.update)])).map((u) => ({ u, at: Date.parse(String(u.date)) })).sort((a, b) => a.at - b.at)
+        const found: BranchPush[] = []
+        for (const { u } of updates) {
+          const [after, before] = [commitOrNone(obj(obj(u.source).commit).hash), found.at(-1)?.after ?? null]
+          // another title, or another branch to go into: no push
+          if (after === null || after === before) continue
+          const who = obj(u.author)
+          const by = personOf(who.uuid, who.nickname, who.display_name)
+          found.push({ before, after, by: by && { ...by, isProgram: who.type !== undefined && who.type !== 'user' } })
+        }
+        return found.reverse()
+      },
     },
     showCheck: (which, state, url) => bitbucketBuild(client, which, state, url),
   }

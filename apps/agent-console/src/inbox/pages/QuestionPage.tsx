@@ -10,21 +10,24 @@ import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { Page } from '../../ui/Page.tsx'
 import { visible } from '../../ui/outside.ts'
+import { roleName } from '../../ui/role-name.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { Sentences } from '../../sentences/pages/Sentences.tsx'
 import { isAskedOfSentences, wordsOfQuestion } from '../own-question.ts'
+import { NOT_REACHED } from '../not-reached.ts'
 import { oftenFor } from '../often.ts'
-import { roleName, type Question } from '../words.ts'
+import type { Question } from '../words.ts'
 import { AnswerForm } from './AnswerForm.tsx'
 import { Answered, Connect } from './Answered.tsx'
 import { AskedText } from './AskedText.tsx'
 import { ASKED_OUTSIDE } from '../asked-outside.ts'
 import type { AskedOutsideProps } from './AskedOutside.tsx'
 import type { HereOnComputerProps } from './HereOnComputer.tsx'
+import type { NotReachedProps } from './NotReached.tsx'
 import { CaseLine, TrueValues, Until, Ways, type InboxPlace } from './parts.tsx'
 
 /** With the texts that only the computer of an agent needs. */
-const HERE_ON_COMPUTER = { path: 'inbox/hands', load: async () => (await withLateTexts(import('./HereOnComputer.tsx'), 'computers', 'plans', 'runs.fact', 'runs.problem', 'runs.story', 'runs.value')).HereOnComputer }
+const HERE_ON_COMPUTER = { path: 'inbox/hands', load: async () => (await withLateTexts(import('./HereOnComputer.tsx'), 'computers', 'plans', 'runs.asker', 'runs.fact', 'runs.problem', 'runs.story', 'runs.value')).HereOnComputer }
 
 export function QuestionPage({ place, id }: { place: InboxPlace; id: string }) {
   const texts = useTexts()
@@ -57,10 +60,11 @@ export function QuestionPage({ place, id }: { place: InboxPlace; id: string }) {
             <CaseLine area={place.area} run={view.run} />
             {view.state === 'open' && (
               <p>
-                <Until until={view.until} times={times} now={now} />
+                <Until until={view.until} times={times} now={now} clock={view.clock} />
               </p>
             )}
           </div>
+          {view.notReached.length > 0 && <OpenPage<NotReachedProps> page={NOT_REACHED} isQuiet area={place.area} people={view.notReached} />}
           {view.run.isTest && <Notice>{t('runs.head.test')}</Notice>}
           {view.state === 'answered' && view.values === 'shown' && <Answered view={view} fields={words!.fields} times={times} />}
           {view.state === 'open' && view.you.why !== null && view.you.why !== 'closed' && <Notice>{t(`inbox.problem.${view.you.why}`)}</Notice>}

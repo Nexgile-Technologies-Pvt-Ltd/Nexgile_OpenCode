@@ -53,7 +53,7 @@ export async function putBack(tx: OrgTx, id: string): Promise<void> {
 /** The commit the last look at the connection was at; undefined when the connection is gone. `lock`: until the look's changes are in. */
 export async function lookedAt(tx: OrgTx, repositoryId: string, lock = false): Promise<string | null | undefined> {
   const rows = await tx.named('specs.new_code.looked_at')<{ commit: string | null }>`
-    select new_code_commit as commit from spec_project_repositories where org_id = ${tx.orgId} and id = ${repositoryId} ${lock ? tx.fragment`for update` : tx.fragment``}`
+    select new_code_commit as commit from spec_project_repositories where org_id = ${tx.orgId} and id = ${repositoryId} ${lock ? tx.fragment`for no key update` : tx.fragment``}`
   return rows[0]?.commit
 }
 
@@ -117,7 +117,7 @@ export function uncoveredNow(rows: readonly StoredFolder[], project: Pick<Projec
 export async function noticesOf(tx: OrgTx, projectId: string, lock = false): Promise<NewCodeSettings | null> {
   const rows = await tx.named('specs.new_code.settings')<{ weekly: boolean; files: number | null; days: number | null }>`
     select new_code_weekly as weekly, new_code_alert_files as files, new_code_alert_days as days from spec_projects
-    where org_id = ${tx.orgId} and id = ${projectId} ${lock ? tx.fragment`for update` : tx.fragment``}`
+    where org_id = ${tx.orgId} and id = ${projectId} ${lock ? tx.fragment`for no key update` : tx.fragment``}`
   const row = rows[0]
   return row ? { weekly: row.weekly, alert: row.files === null || row.days === null ? null : { files: row.files, days: row.days } } : null
 }

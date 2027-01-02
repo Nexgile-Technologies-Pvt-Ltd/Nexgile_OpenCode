@@ -24,10 +24,12 @@
  */
 
 import { TOOL_SCRIPT_SERVER } from '../tool-script/names.ts';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from '../../utils/guarded-fs.ts';
 import { createHash } from 'node:crypto';
-import { join, resolve } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 import { expandPath } from '../../utils/paths.ts';
+import { withPlainPaths } from '../../utils/file-place.ts';
+import { filesHandedOver, foldersHandedOver, placesOf } from './handed-over.ts';
 import { DEFAULT_CONFIG_DIR_NAME, resolveConfigDir } from '../../config/paths.ts';
 import {
   detectConfigFileType,
@@ -53,11 +55,13 @@ import {
   matchesAllowedWritePath,
   type PermissionMode,
 } from '../mode-manager.ts';
+import { apiCallOf, apiSourceOf } from '../../sources/api-call.ts';
 import { evaluateApiEndpointPolicy, evaluateMcpToolPolicy } from '../source-policy.ts';
 import { permissionsConfigCache, type PermissionsContext } from '../permissions-config.ts';
+import { commandShellOf } from '../command-shell.ts';
 import { asksNobody, readCommandsOf } from '../session-limits.ts';
 import type { PrerequisiteCheckResult } from './prerequisite-manager.ts';
-import { getBashRememberKey, getFileWriteRememberKey, getNetworkCommandHosts, type PermissionRemember } from './permission-remember.ts';
+import { getBashRememberKey, getFileWriteRememberKey, getNetworkCommandDomains, type PermissionRemember } from './permission-remember.ts';
 import { rewriteBashWithRtk } from './rtk-rewrite.ts';
 import { withHookEnv } from '../../hooks/env-file.ts';
 import { withoutVariables } from '../extra-env.ts';
@@ -80,7 +84,7 @@ import { checkToolAgainstAgentIgnore } from './ignore-guard.ts';
 import { shellPathArguments } from './shell-path-arguments.ts';
 import { readScopeRefusal } from './read-scope.ts';
 import { helperToolRefusal } from './helper-tools.ts';
-import { isComputerUseToolName } from '../../computer-use/types.ts';
+import { isComputerUseToolName, isPhoneToolName } from '../../computer-use/types.ts';
 import { isDevServerToolName } from '../../dev-servers/types.ts';
 import { devServerStartCommand } from '../../dev-servers/tool.ts';
 import { isFolderTrusted, mayFolderBeTrusted } from '../../config/trusted-folders.ts';
@@ -91,11 +95,13 @@ import {
   folderScopeRememberKey,
   getFolderScopeViolation,
 } from './folder-scope.ts';
+import { gitProgramOfCommand } from './git-programs.ts';
 import { checkSpecWriteGate } from '../../specs/workflow-store.ts';
 import { evaluateAgentToolPolicy, getSessionAgentToolPolicy } from '../../custom-agents/tool-policy.ts';
 import { evaluateSessionModeToolUse, getSessionMode } from '../../modes/policy.ts';
 import { browserAskPrompt, browserCommandRefusal } from '../../modes/browser-modes.ts';
 import { browserCommandNames, normalizeBrowserCommand } from '../browser-tool-runtime.ts';
+import { computerApprovalPrompt, computerCommand, isDecidedForComputer } from './computer-approval.ts';
 import { delegationApprovalPrompt, delegationToolKind } from './delegation-approval.ts';
 import { getDelegationAutoApprovals } from '../../config/storage/preferences.ts';
 import { isManualPermissionMode } from '../mode-types.ts';
@@ -103,7 +109,7 @@ import { isArbitraryExecutionShellRule } from '../auto-mode/index.ts';
 import type { GuardedModeRisk } from './guarded-mode.ts';
 import { isPathInside, normalizeFolderPath } from '../../config/trusted-folders.ts';
 import { shellWordToPath } from './folder-scope.ts';
-import { threadMergeRefusal } from '../../threads/pr-watch.ts';
+import { threadMergeRefusal, threadToolMergeRefusal } from './thread-merge.ts';
 import { getSessionAsHelper, getSessionReadScope, getSessionScopedToolCallbacks, getThreadApprovals, getThreadFolderAccess, getThreadMergeGrant, isDelegatedTurnCapReached, isThreadSession, sessionTriesOut } from '../session-scoped-tool-callback-registry.ts';
 import { TURN_CAP_TOOL_REFUSAL } from '../../modes/delegated-agent.ts';
 import { threadApprovalRules, threadBackgroundRefusal } from './thread-approval-rules.ts';
@@ -115,9 +121,12 @@ import { getSessionPath } from '../../sessions/storage.ts';
 import { skillSwitchKey } from '../../projects/tools.ts';
 import { CLOUD_PATH_REFUSAL, cloudFileToolRefusal } from './cloud-path-guard.ts';
 import { engineFolderRefusal } from './engine-folder-guard.ts';
+import { asEditOfFile, isSaveInEditor } from '../editor/index.ts';
+import { agentScriptCommand, agentScriptsRunApart, isTransformDataToolName } from '../../sandbox/script-launch.ts';
 import { appRecordsRefusal, ownerSettingsRefusal } from './owner-settings-guard.ts';
 import { sharedChatRefusal } from './shared-chat-guard.ts';
-import { personToolRefusal } from './person-rights.ts';
+import { personToolRefusal, rightsOfNow, type PersonCall } from './person-rights.ts';
+import { parseMcpPromptCommand } from '../../slash-commands/mcp-prompts.ts';
 import { approvalByRules, approvalWords, refusedByRules, type RuledCall } from './rule-checks.ts';
 
 // ============================================================
@@ -871,9 +880,17 @@ export function projectSkillOffReason(slug: string): string {
 }
 
 export function runPreToolUseChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
-  const result = checked(ctx);
+  // Every check below reads the path that the tool opens, and what was judged is what runs
+  const input = withPlainPaths(ctx.toolName, ctx.input, ctx.workingDirectory ?? ctx.workspaceRootPath);
+  const result = asJudged(checked({ ...ctx, input }), input === ctx.input ? null : input);
   // AUT-6: an agent that looks into an alarm never stands still because of a question that nobody reads at night
   return result.type === 'prompt' && asksNobody(ctx.sessionId) ? { type: 'block', reason: NOBODY_IS_ASKED } : result;
+}
+
+/** An answer that lets a call run, with the call as it was judged where the model wrote it in another way (`input`; null: it did not). */
+export function asJudged(result: PreToolUseCheckResult, input: Record<string, unknown> | null): PreToolUseCheckResult {
+  if (input && result.type === 'allow') return { ...result, type: 'modify', input };
+  return input && result.type === 'prompt' && !result.modifiedInput ? { ...result, modifiedInput: input } : result;
 }
 
 /** For the agent. What it could not look at belongs into its report. */
@@ -882,7 +899,9 @@ export const NOBODY_IS_ASKED = 'Refused: this is not known to only read, and nob
 function checked(ctx: PreToolUseInput): PreToolUseCheckResult {
   if (isDevServerToolName(ctx.toolName)) return checkDevServerCall(ctx);
   if (isRunJourneysToolName(ctx.toolName)) return checkRunJourneysCall(ctx);
-  const result = askedByRules(ctx, runChecks(ctx));
+  if (isSaveInEditor(ctx.toolName)) return checkSaveInEditorCall(ctx);
+  const own = withHandedOver(askedByRules(ctx, runChecks(ctx)), ctx);
+  const result = isTransformDataToolName(ctx.toolName) && !agentScriptsRunApart() ? checkScriptCall(ctx, own) : own;
   // #342: a thread in auto mode asks the person what it would ask in a chat (Needs you, Approve or
   // Deny); it is no longer refused at once.
   if (result.type !== 'prompt' || result.promptType === 'admin_approval') return result;
@@ -890,8 +909,43 @@ function checked(ctx: PreToolUseInput): PreToolUseCheckResult {
 }
 
 function ruledCall({ toolName, input, sessionId, workspaceRootPath }: PreToolUseInput): RuledCall {
-  const [, slug = '', ...tool] = toolName.startsWith('mcp__') ? toolName.split('__') : [];
-  return { toolName, input, sessionId, workspaceRootPath, ...(tool.length > 0 && !BUILT_IN_MCP_SERVERS.has(slug) ? { source: { slug, tool: tool.join('__') } } : {}) };
+  const source = askedSource(toolName, input);
+  return { toolName, input, sessionId, workspaceRootPath, ...(source ? { source } : {}) };
+}
+
+/** The app's own tools that ask a connected source for what it has to read, its prompts or its tools. */
+const ASK_A_SOURCE: ReadonlySet<string> = new Set(['source_list_resources', 'source_read_resource', 'source_list_prompts', 'source_get_prompt', 'source_test']);
+
+/** The connected source that a call goes to, by a tool of its own or by one of the app or the engine, with the name of the tool; null for any other call. */
+function askedSource(toolName: string, input: Record<string, unknown>): { slug: string; tool: string } | null {
+  const named = (slug: unknown, tool: string) => (typeof slug === 'string' && slug.trim() ? { slug: slug.trim(), tool } : null);
+  if (toolName === 'ReadMcpResourceTool' || toolName === 'ListMcpResourcesTool') return named(input.server, toolName);
+  const [, server = '', ...rest] = toolName.startsWith('mcp__') ? toolName.split('__') : [];
+  const tool = rest.join('__');
+  if (rest.length > 0 && !BUILT_IN_MCP_SERVERS.has(server)) return { slug: server, tool };
+  if (server !== 'session') return null;
+  if (ASK_A_SOURCE.has(tool)) return named(input.sourceSlug, tool);
+  // A prompt of a source has the name of a command
+  const prompt = tool === 'run_slash_command' && typeof input.name === 'string' ? parseMcpPromptCommand(`/${input.name.trim().replace(/^\//, '')}`) : null;
+  return prompt && { slug: prompt.sourceSlug, tool: 'source_get_prompt' };
+}
+
+/** What a call does, as far as the rights of a person go. */
+function personCall(toolName: string, input: Record<string, unknown>): PersonCall {
+  const source = askedSource(toolName, input);
+  return source ? { source: source.slug, tool: source.tool, input } : { command: input.command };
+}
+
+/** To wait for before `runPreToolUseChecks`: what a person may do is asked at this moment where the call cannot be taken back. Undefined: nothing to wait for. */
+export const beforeToolChecks = (toolName: string, input: Record<string, unknown>): Promise<void> | undefined => rightsOfNow(personCall(toolName, input));
+
+/**
+ * Why a call that somebody has just allowed does not run after all. They can have thought about it for hours, and the rights of whoever the turn works for
+ * and the sets of rules of the chat hold at the moment in which it runs.
+ */
+export async function refusedMeanwhile(ctx: PreToolUseInput): Promise<string | undefined> {
+  await beforeToolChecks(ctx.toolName, ctx.input);
+  return personToolRefusal(ctx.sessionId, personCall(ctx.toolName, ctx.input)) ?? refusedByRules(ruledCall(ctx));
 }
 
 /** A folder without a permissions.json. */
@@ -913,6 +967,52 @@ function askedByRules(ctx: PreToolUseInput, result: PreToolUseCheckResult): PreT
   if (result.type === 'prompt') return { ...result, description: `${why} · ${result.description}`, alwaysAsk: 'rules', remember: undefined, denyRule: undefined };
   const asked = forceHookPermissionPrompt(result, ctx.toolName, ctx.input, why) as Extract<PreToolUseCheckResult, { type: 'prompt' }>;
   return { ...asked, description: `${why} · ${asked.command}`, alwaysAsk: 'rules' };
+}
+
+/**
+ * A call that hands over files or a folder (`handed-over.ts`) runs where each of them may be read, and asks where reading it asks. One question for
+ * all of them; only the question about a single one can be remembered.
+ */
+function withHandedOver(result: PreToolUseCheckResult, ctx: PreToolUseInput): PreToolUseCheckResult {
+  if (result.type === 'block' || result.type === 'source_activation_needed') return result;
+  const [files, folders] = [filesHandedOver(ctx.toolName, ctx.input, ctx.sessionId) ?? [], foldersHandedOver(ctx.toolName, ctx.input)];
+  if (files.length + folders.length === 0) return result;
+  const own = getSessionPath(ctx.workspaceRootPath, ctx.sessionId);
+  const places = (paths: readonly string[]) => paths.flatMap(path => placesOf(path, [own, ctx.workingDirectory ?? ctx.workspaceRootPath])
+    .filter(place => isAbsolute(path) || existsSync(place)));
+  const judged = [
+    ...places(files).map(path => ({ path, answer: runPreToolUseChecks({ ...ctx, toolName: 'Read', input: { file_path: path } }) })),
+    ...places(folders).map(path => ({ path, answer: checkFolderOfAgent(path, ctx) })),
+  ];
+  const refused = judged.find(({ answer }) => answer.type === 'block');
+  if (refused?.answer.type === 'block') return { ...refused.answer, reason: `${refused.path}: ${refused.answer.reason}` };
+  const asked = [...new Map(judged.flatMap(({ path, answer }) => (answer.type === 'prompt' ? [[path, answer] as const] : []))).entries()];
+  if (asked.length === 0) return result;
+  const first = asked[0]![1];
+  return {
+    type: 'prompt',
+    promptType: 'file_write',
+    description: [...(result.type === 'prompt' ? [result.description] : []), ...asked.map(([, answer]) => answer.description)].join(' · '),
+    command: `${ctx.toolName.replace(/^mcp__session__/, '')}: ${asked.map(([path]) => path).join(', ')}`,
+    remember: asked.length === 1 && result.type !== 'prompt' ? first.remember : undefined,
+    alwaysAsk: (result.type === 'prompt' ? result.alwaysAsk : undefined) ?? first.alwaysAsk,
+  };
+}
+
+/** The folder of an agent that is started: it reads and changes what is in there without a question, as this chat does in its own. */
+function checkFolderOfAgent(path: string, ctx: PreToolUseInput): PreToolUseCheckResult {
+  const file = { file_path: join(path, 'file') };
+  const read = runPreToolUseChecks({ ...ctx, toolName: 'Read', input: file });
+  if (read.type === 'block') return read;
+  const violation = getFolderScopeViolation('Write', file, {
+    workingDirectory: ctx.workingDirectory,
+    additionalDirectories: ctx.additionalDirectories,
+    workspaceRootPath: ctx.workspaceRootPath,
+    allowedWritePaths: permissionsConfigCache.getMergedConfig({ workspaceRootPath: ctx.workspaceRootPath, activeSourceSlugs: ctx.activeSourceSlugs }).allowedWritePaths ?? [],
+  });
+  if (!violation || ctx.permissionManager.isCommandWhitelisted(folderScopeRememberKey(violation))) return { type: 'allow' };
+  if (!canAskPerson(ctx)) return { type: 'block', reason: folderScopeBlockReason(violation, PERMISSION_MODE_CONFIG[getPermissionModeDiagnostics(ctx.sessionId).permissionMode].displayName) };
+  return { type: 'prompt', promptType: 'file_write', description: folderScopePromptDescription(violation, 'an agent is to work there'), command: path, remember: { kind: 'command', key: folderScopeRememberKey(violation) } };
 }
 
 /**
@@ -1013,7 +1113,7 @@ function fileOperands(words: readonly string[]): string[] | undefined {
 }
 
 /** One `s` command with ordinary flags; `w`/`e` flags write a file or run a command. */
-const SED_SUBSTITUTION = /^s(.)(?:\\.|(?!\1).)*\1(?:\\.|(?!\1).)*\1[gGiIpPmM0-9]*$/s;
+const SED_SUBSTITUTION = /^s(.)(?:\\.|(?!\1)[^\\])*\1(?:\\.|(?!\1)[^\\])*\1[gGiIpPmM0-9]*$/s;
 
 /**
  * The files an in-place `sed` edits, when its script only substitutes (`sed -i 's/a/b/g' f`).
@@ -1068,16 +1168,15 @@ export function forceHookPermissionPrompt(result: PreToolUseCheckResult, toolNam
 function rulePromptType(toolName: string): 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' {
   if (toolName === 'Bash' || toolName === 'Monitor') return 'bash';
   if (FILE_WRITE_TOOLS.has(toolName)) return 'file_write';
-  if (toolName.startsWith('api_')) return 'api_mutation';
-  return 'mcp_mutation';
+  return apiSourceOf(toolName) === null ? 'mcp_mutation' : 'api_mutation';
 }
 
 function ruleCallDetail(toolName: string, input: Record<string, unknown>): string {
   if (typeof input.command === 'string') return input.command;
   const path = input.file_path ?? input.notebook_path;
   if (typeof path === 'string') return `${toolName}: ${path}`;
-  if (toolName.startsWith('api_')) return `${String(input.method ?? 'GET').toUpperCase()} ${String(input.path ?? '/')}`;
-  return toolName;
+  const api = apiCallOf(toolName, input);
+  return api ? `${api.source} ${api.method} ${api.path}` : toolName;
 }
 
 /**
@@ -1087,7 +1186,7 @@ function ruleCallDetail(toolName: string, input: Record<string, unknown>): strin
  * started, so they are allowed.
  */
 function checkDevServerCall(ctx: PreToolUseInput): PreToolUseCheckResult {
-  const command = devServerStartCommand(ctx.input);
+  const command = devServerStartCommand(ctx.input, ctx.workingDirectory ?? ctx.workspaceRootPath);
   if (command === null || !command.trim()) return { type: 'allow' };
   const shell = runPreToolUseChecks({ ...ctx, toolName: 'Bash', input: { command, description: `Start a dev server: ${command}` }, devServerStart: true });
   switch (shell.type) {
@@ -1102,6 +1201,34 @@ function checkDevServerCall(ctx: PreToolUseInput): PreToolUseCheckResult {
     default:
       return { type: 'allow' };
   }
+}
+
+/**
+ * `transform_data` where nothing keeps its script apart (`agentScriptsRunApart`): the script can do whatever the person can, so it is judged exactly as that
+ * Bash command, beside what holds for the tool itself (`own`).
+ */
+function checkScriptCall(ctx: PreToolUseInput, own: PreToolUseCheckResult): PreToolUseCheckResult {
+  if (own.type !== 'allow' && own.type !== 'modify' && own.type !== 'prompt') return own;
+  const command = agentScriptCommand(ctx.input);
+  const shell = runPreToolUseChecks({ ...ctx, toolName: 'Bash', input: { command, description: SCRIPT_CALL } });
+  if (shell.type === 'block') return { ...shell, reason: `This computer has no sandbox for scripts, so transform_data counts as the command that it is. ${shell.reason}` };
+  if (shell.type !== 'prompt') return own;
+  return {
+    ...shell,
+    description: shell.alwaysAsk === 'rules' ? shell.description : `${SCRIPT_CALL}: ${command}`,
+    reason: shell.reason ?? 'This computer has no sandbox for scripts, so this one can do whatever you can.',
+    modifiedInput: undefined,
+  };
+}
+
+const SCRIPT_CALL = 'Run a script';
+
+/** `save_in_editor` (CLI-3) writes what the person typed into their file: judged exactly as an edit of that file, so that nothing is saved that may not be edited. */
+function checkSaveInEditorCall(ctx: PreToolUseInput): PreToolUseCheckResult {
+  const edit = runPreToolUseChecks({ ...ctx, toolName: 'Edit', input: asEditOfFile(ctx.input) });
+  if (edit.type === 'block') return edit;
+  if (edit.type === 'prompt') return { ...edit, description: edit.alwaysAsk === 'rules' ? edit.description : `Save in the editor: ${edit.command ?? ''}`, modifiedInput: undefined };
+  return 'byRule' in edit && edit.byRule ? { type: 'allow', byRule: edit.byRule } : { type: 'allow' };
 }
 
 function isRunJourneysToolName(toolName: string): boolean {
@@ -1187,6 +1314,7 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
     workspaceRootPath,
     activeSourceSlugs,
     readCommands: readCommandsOf(sessionId),
+    shell: commandShellOf(ctx.shellProfile),
   };
 
   // Canonical mode source of truth for this session.
@@ -1228,9 +1356,7 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
     return { type: 'block', reason: notForReaders };
   }
   // CTL-3: what whoever the turn works for may not do themselves, in every mode
-  const [, server = '', ...tool] = toolName.startsWith('mcp__') ? toolName.split('__') : [];
-  const isSource = tool.length > 0 && !BUILT_IN_MCP_SERVERS.has(server);
-  const notTheirs = personToolRefusal(sessionId, isSource ? { source: server, tool: tool.join('__'), input } : { command: input.command });
+  const notTheirs = personToolRefusal(sessionId, personCall(toolName, input));
   if (notTheirs) {
     onDebug?.(`Person's rights: blocking ${toolName}`);
     return { type: 'block', reason: notTheirs };
@@ -1254,6 +1380,18 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
     const threadGrant = isThreadSession(sessionId) ? getThreadApprovals(sessionId) : undefined;
     const allRules = threadGrant ? [...rules, ...threadApprovalRules(threadGrant)] : rules;
     ruleDecision = evaluatePermissionRules(toolName, expandToolPaths(toolName, input).input, allRules, ruleContext);
+    // CLI-7: what a chat may not run here it may not have run on the person's own computer either
+    const there = computerCommand(toolName, input);
+    if (there !== null && ruleDecision?.effect !== 'deny') {
+      const asCommand = evaluatePermissionRules('Bash', { command: there }, allRules, ruleContext);
+      if (asCommand?.effect === 'deny') ruleDecision = asCommand;
+    }
+    // What somebody closed of a source is not read through the app's own tools either
+    const source = askedSource(toolName, input);
+    if (source && !toolName.startsWith(`mcp__${source.slug}__`) && ruleDecision?.effect !== 'deny') {
+      const asItsTool = evaluatePermissionRules(`mcp__${source.slug}__${source.tool}`, {}, allRules, ruleContext);
+      if (asItsTool?.effect === 'deny') ruleDecision = asItsTool;
+    }
   } catch (error) {
     onDebug?.(`Permission rules not evaluated: ${error instanceof Error ? error.message : String(error)}`);
   }
@@ -1336,8 +1474,14 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
 
   // ============================================================
   // 1d. THREADS (THR-16): a thread never merges a pull request on its own. `gh pr merge` runs only
-  // within an hour of the person's Merge it on that PR; a merge through `gh api` never does.
+  // within an hour of the person's Merge it on that PR; any other way to merge, on any host, never does.
   // ============================================================
+  const ofSource = isThreadSession(sessionId) ? personCall(toolName, input) : undefined;
+  const toolMergeRefusal = ofSource?.source !== undefined ? threadToolMergeRefusal(ofSource.tool ?? '', input) : undefined;
+  if (toolMergeRefusal) {
+    onDebug?.(`Thread: blocking ${toolName} — ${toolMergeRefusal}`);
+    return { type: 'block', reason: toolMergeRefusal };
+  }
   if (isThreadSession(sessionId) && typeof input.command === 'string') {
     const mergeRefusal = threadMergeRefusal(input.command, getThreadMergeGrant(sessionId), Date.now());
     if (mergeRefusal) {
@@ -1411,6 +1555,18 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
     onDebug?.(`Mode switch / delegation: asking before ${toolName}`);
     return { type: 'prompt', ...delegationPrompt };
   }
+
+  // ============================================================
+  // 1f. THE PERSON'S OWN COMPUTER (CLI-7): a change of a file there asks here, in every mode but Bypass
+  // permissions; a command asks at the computer each time, so it does not ask here once more.
+  // ============================================================
+  const computerPrompt = computerApprovalPrompt(toolName, input, effectivePermissionMode, key => permissionManager.isCommandWhitelisted(key));
+  if (computerPrompt) {
+    onDebug?.(`Own computer: asking before ${toolName}`);
+    return { type: 'prompt', ...computerPrompt };
+  }
+  const isDecided = isDecidedForComputer(toolName);
+  if (isDecided) planPrompt = false;
 
   // ============================================================
   // 2. SOURCE BLOCKING (inactive MCP sources)
@@ -1694,6 +1850,25 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   // Until the session's folder is trusted, shell commands that are not read-only ask,
   // also in Guarded and Execute, and where a saved rule allows them (Ask asks anyway; Explore blocks them at step 1).
   const isShellTool = toolName === 'Bash' || (toolName === 'Monitor' && typeof input.command === 'string');
+  // Reading with Git is not only reading where the folder brought Git settings that start a program: it asks in every mode
+  const gitProgram = isShellTool ? gitProgramOfCommand(String(input.command ?? ''), workingDirectory ?? workspaceRootPath) : null;
+  if (gitProgram) {
+    const command = String(input.command ?? '');
+    const why = `Git would use settings that came with an untrusted folder and can start a program (${gitProgram})`;
+    const rememberKey = getBashRememberKey(command);
+    if (!(rememberKey && permissionManager.isCommandWhitelisted(rememberKey))) {
+      onDebug?.(`${why}: ${command}`);
+      if (effectivePermissionMode === 'safe' && !planAsks) return { type: 'block', reason: withPermissionModeContext(`${why}.`, sessionId, effectivePermissionMode) };
+      return {
+        type: 'prompt',
+        promptType: 'bash',
+        description: `${why} · ${command}`,
+        command,
+        modifiedInput: wasModified ? currentInput : undefined,
+        remember: rememberKey ? { kind: 'command', key: rememberKey } : undefined,
+      };
+    }
+  }
   if (isShellTool && (effectivePermissionMode === 'guarded' || effectivePermissionMode === 'allow-all' || shellRule)
     && workingDirectory && !isFolderTrusted(workingDirectory)) {
     const command = String(input.command ?? '');
@@ -1800,7 +1975,7 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
         remember: { kind: 'command', key: toolName },
       };
     }
-  } else if (isManualPermissionMode(effectivePermissionMode) && !acceptedEdit) {
+  } else if (isManualPermissionMode(effectivePermissionMode) && !acceptedEdit && !isDecided) {
     // Browser steps (Coding Agent `browserApproval`): run unasked in the testing modes; elsewhere a
     // step that acts on the page asks; JavaScript in the page asks in every mode
     const browserPrompt = browserAskPrompt(
@@ -2029,8 +2204,8 @@ export function shouldPromptInAskMode(
       return null;
     }
 
-    // Domain whitelist for a single plain curl/wget call: every host it contacts must be approved.
-    const hosts = getNetworkCommandHosts(command);
+    // Domain whitelist for a single plain curl/wget call: every host it contacts must be approved, for what it does there.
+    const hosts = getNetworkCommandDomains(command);
     if (hosts && hosts.length > 0 && hosts.every(host => permissionManager.isDomainWhitelisted(host))) {
       onDebug?.(`Auto-allowing ${baseCommand} to ${hosts.join(', ')} (domains whitelisted)`);
       return null;
@@ -2083,6 +2258,18 @@ export function shouldPromptInAskMode(
     };
   }
 
+  // --- phone_tool (MCH-8): it runs the project's own app, on a phone of the workspace that holds nothing of a person ---
+  if (isPhoneToolName(toolName)) {
+    if (permissionManager.isCommandWhitelisted(toolName)) return null;
+    const command = Array.isArray(input.command) ? input.command.join(' ') : String(input.command ?? '');
+    return {
+      promptType: 'mcp_mutation',
+      description: `Use the phone of this workspace: ${command}`,
+      command: toolName,
+      remember: { kind: 'command', key: toolName },
+    };
+  }
+
   // --- Computer use: its own per-app prompt (allow / always / deny) is the approval ---
   if (isComputerUseToolName(toolName)) {
     return null;
@@ -2111,6 +2298,31 @@ export function shouldPromptInAskMode(
     return { promptType: 'mcp_mutation', description: `Web search: ${query}`, command: query, remember: { kind: 'command', key: 'WebSearch' } };
   }
 
+  // --- API mutations (`mcp__stripe__api_stripe`): judged by the method and the path, as the person sees them on the card ---
+  const api = apiCallOf(toolName, input);
+  if (api) {
+    // Freestanding policy: GET / allowlisted endpoints (shared with the Pages action bridge)
+    const policy = evaluateApiEndpointPolicy(api.method, api.path, permissionsContext, api.source);
+    if (policy.decision === 'allow') {
+      if (policy.reason === 'endpoint-allowlisted') {
+        onDebug?.(`Auto-allowing API "${api.method} ${api.path}" (whitelisted in permissions.json)`);
+      }
+      return null;
+    }
+    // A yes is about this method, this path and this source
+    const key = `api:${api.source} ${policy.description}`;
+    if (permissionManager.isCommandWhitelisted(key)) {
+      onDebug?.(`Auto-allowing API "${policy.description}" of ${api.source} (previously approved)`);
+      return null;
+    }
+    return {
+      promptType: 'api_mutation',
+      description: `API: ${api.source} ${policy.description}`,
+      command: policy.description,
+      remember: { kind: 'command', key },
+    };
+  }
+
   // --- MCP mutations ---
   if (toolName.startsWith('mcp__')) {
     // Freestanding policy: blocked-in-safe-mode = mutation (shared with the Pages action bridge)
@@ -2131,36 +2343,6 @@ export function shouldPromptInAskMode(
       description: policy.description,
       command: toolName,
       remember: { kind: 'command', key: toolName },
-    };
-  }
-
-  // --- API mutations ---
-  if (toolName.startsWith('api_')) {
-    const method = ((input?.method as string) || 'GET').toUpperCase();
-    const path = input?.path as string | undefined;
-
-    // Freestanding policy: GET / allowlisted endpoints (shared with the Pages action bridge)
-    const policy = evaluateApiEndpointPolicy(method, path, permissionsContext);
-    if (policy.decision === 'allow') {
-      if (policy.reason === 'endpoint-allowlisted') {
-        onDebug?.(`Auto-allowing API "${method} ${path || ''}" (whitelisted in permissions.json)`);
-      }
-      return null;
-    }
-
-    const apiDescription = policy.description;
-
-    // Check session whitelist
-    if (permissionManager.isCommandWhitelisted(apiDescription)) {
-      onDebug?.(`Auto-allowing API "${apiDescription}" (previously approved)`);
-      return null;
-    }
-
-    return {
-      promptType: 'api_mutation',
-      description: `API: ${apiDescription}`,
-      command: apiDescription,
-      remember: { kind: 'command', key: apiDescription },
     };
   }
 

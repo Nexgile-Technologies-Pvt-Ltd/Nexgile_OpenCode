@@ -91,6 +91,16 @@ describe.skipIf(fixture.isMissing)('the one start', () => {
     })
   }, 60_000)
 
+  test('code that is no longer in its Git connection: it says so before the press, and how to go on instead of a run that reads nothing', async () => {
+    await open('/?of=gone', async (page) => {
+      await page.locator('[data-start-known] [data-start-gone]').waitFor()
+      await go(page)
+      expect(await page.locator('[data-start-code] .text-destructive').innerText()).toContain('to go on with the documents alone')
+      expect(await page.evaluate(() => document.activeElement?.hasAttribute('data-start-known'))).toBe(true)
+      expect(await sent(page)).toEqual([])
+    })
+  }, 60_000)
+
   test('for a system that is replaced: a name, the code that has none, and no budget', async () => {
     await open('/?of=several', async (page) => {
       await page.locator('[data-start-for="old"]').click()
@@ -211,14 +221,15 @@ describe.skipIf(fixture.isMissing)('the one start', () => {
       const rows = page.locator('[data-start-read]')
       expect(await rows.count()).toBe(8)
       await page.locator('[data-start-search]').fill('page 3')
-      await rows.nth(2).waitFor({ state: 'detached' })
-      expect(await rows.count()).toBe(2)
+      // 3, 13, 23 and 30
+      await rows.nth(4).waitFor({ state: 'detached' })
+      expect(await rows.count()).toBe(4)
       // the buttons count for what is found
       await page.locator('[data-start-take="none"]').click()
       await page.locator('[data-start-search]').fill('')
       await page.locator('[data-start-all]').click()
       expect(await rows.count()).toBe(30)
-      expect(await page.locator('[data-start-document]').evaluateAll((all) => all.filter((one) => !(one.matches('input') ? (one as HTMLInputElement) : one.querySelector('input')!).checked).length)).toBe(2)
+      expect(await page.locator('[data-start-document]').evaluateAll((all) => all.filter((one) => !(one.matches('input') ? (one as HTMLInputElement) : one.querySelector('input')!).checked).length)).toBe(4)
       await page.waitForFunction(() => document.activeElement?.closest('[data-start-read]') !== null)
       await page.locator('[data-start-search]').fill('nothing like this')
       await page.getByRole('status').filter({ hasText: /./ }).waitFor()

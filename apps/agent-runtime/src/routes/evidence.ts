@@ -6,9 +6,10 @@
 import { hasExceptions, PROOF_IDS, PROOFS_WITH_EXCEPTIONS, type ProofWithExceptions } from '@nexgile/agent-spec/content-rules'
 import { CHANGE_GROUP_IDS, CHANGE_GROUPS, CHANGE_KINDS, evidenceArchive, shownChange, spanOf, wordsAbout } from '@nexgile/agent-runtime/evidence'
 import { dayAfter, dayOf } from '@nexgile/agent-runtime/ledger'
-import { type AreaTx, countProofDays, getArea, listAreaChanges, listExceptions, listRuns, type ProofException } from '@nexgile/agent-runtime/store'
+import { type AreaRow, type AreaTx, countProofDays, getArea, listAreaChanges, listExceptions, listRuns, type ProofException } from '@nexgile/agent-runtime/store'
 import { CSV_LANGUAGES, CSV_SEPARATORS } from '@nexgile/agent-runtime/usage'
 import { z } from 'zod'
+import { download } from '../http/downloads.ts'
 import { Cursor, cursorOf, Day, RunNames, runNames, Time } from '../http/fields.ts'
 import { HttpError } from '../http/errors.ts'
 import { route } from '../http/routes.ts'
@@ -32,14 +33,14 @@ interface AskedTime {
   from: string
   to: string
 }
-async function timeOf(tx: AreaTx, { from, to }: { from?: string | undefined; to?: string | undefined }, now: Date): Promise<AskedTime & { name: string }> {
-  const { timeZone, name } = (await getArea(tx))!
+async function timeOf(tx: AreaTx, { from, to }: { from?: string | undefined; to?: string | undefined }, now: Date): Promise<AskedTime & Pick<AreaRow, 'name' | 'settings'>> {
+  const { timeZone, name, settings } = (await getArea(tx))!
   const last = to ?? dayOf(now, timeZone)
   const first = from ?? `${last.slice(0, 7)}-01`
   const wrong = (field: string, message: string): HttpError => new HttpError('bad_request', `${field} ${message}.`, { fields: [{ field, message }] })
   if (first > last) throw wrong('from', 'is after the last day')
   if (dayAfter(first, MOST_DAYS - 1) < last) throw wrong('from', `is more than ${MOST_DAYS} days before the last day`)
-  return { timeZone, name, from: first, to: last }
+  return { timeZone, name, settings, from: first, to: last }
 }
 
 /** Where a page of exceptions ends: the kind, the event and the run. */
@@ -165,31 +166,17 @@ export const evidenceRoutes = [
       /** What the spreadsheet of the person takes between two cells, by the region of their computer. */
       separator: z.enum(CSV_SEPARATORS).default('comma'),
     }),
-    answer: { own: 'A ZIP archive with README.txt, counts.csv, exceptions.csv, changes.csv, roles.csv, keys.csv, days.csv, requests.csv and SHA256SUMS' },
+    answer: { own: 'A ZIP archive with README.txt, counts.csv, exceptions.csv, changes.csv, roles.csv, keys.csv, days.csv, requests.csv and SHA256SUMS', type: 'application/zip' },
     async handle({ runtime: { store, clock, settings, log }, area, caller, query: { language, separator, ...query } }) {
       const at = clock.now()
-      const { timeZone, name, from, to } = await store.inArea(area, (tx) => timeOf(tx, query, at), 'evidence.time')
+      const { from, to, ...found } = await store.inArea(area, (tx) => timeOf(tx, query, at), 'evidence.time')
       const { origin, path } = settings.address
       const archive = evidenceArchive(store, {
-        area: { id: area, name, timeZone }, from, to, at, by: caller.kind === 'nobody' ? null : caller.name, language, separator,
+        area: { id: area, ...found }, from, to, at, by: caller.kind === 'nobody' ? null : caller.name, language, separator,
         runPage: (run) => `${origin}${path}/areas/${encodeURIComponent(area)}/runs/${encodeURIComponent(run)}`,
       })
       log.info('evidence_saved', { area, from, to, by: caller.kind === 'nobody' ? null : caller.id })
-      return new Response(streamOf(archive), { headers: { 'content-type': 'application/zip', 'content-disposition': `attachment; filename="evidence-${area}-${from}-${to}.zip"` } })
+      return new Response(download(archive), { headers: { 'content-type': 'application/zip', 'content-disposition': `attachment; filename="evidence-${area}-${from}-${to}.zip"` } })
     },
   }),
 ]
-
-/** Each piece is made when somebody takes it. */
-function streamOf(pieces: AsyncGenerator<Uint8Array>): ReadableStream<Uint8Array> {
-  return new ReadableStream({
-    async pull(stream) {
-      const next = await pieces.next()
-      if (next.done) stream.close()
-      else stream.enqueue(next.value)
-    },
-    async cancel() {
-      await pieces.return(undefined)
-    },
-  })
-}

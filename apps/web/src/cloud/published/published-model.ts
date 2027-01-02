@@ -2,14 +2,15 @@
 import type { TFunction } from 'i18next'
 import { PUBLICATION_AUDIENCES, type Publication, type PublicationAudience, type PublicationLook, type PublicationMay, type PublicationNeed, publicationAudiencesWithin } from '@nexgile/platform-client'
 import { formatList, dateTimeFormat, formatNumber, formatRelative } from '../../format'
-import { codeOf, detailString } from '../../shell/errors'
+import { serverNow } from '../../server-clock'
+import { codeOf, detailString, serviceWords } from '../../shell/errors'
 import { KIND_KEYS } from '../../specs/personal-data/model'
 import { agentsProblem, type AgentsProblem } from '../agents/agents-errors'
 
 const sameYear = (a: Date, b: Date): boolean => a.getFullYear() === b.getFullYear()
 
 /** "7 January", with the year when it is another one. */
-export function dayWords(at: string, locale: string, now: Date = new Date()): string {
+export function dayWords(at: string, locale: string, now: Date = new Date(serverNow())): string {
   const day = new Date(at)
   return dateTimeFormat(locale, { day: 'numeric', month: 'long', ...(!sameYear(day, now) && { year: 'numeric' }) }).format(day)
 }
@@ -95,6 +96,9 @@ const PROBLEMS: Record<string, string> = {
 
 /** Why it did not work, in words. */
 export function publishProblem(error: unknown): AgentsProblem {
+  // the disk of the service, not the one of the workspace
+  const ofService = serviceWords(error)
+  if (ofService) return ofService
   const reason = detailString(error, 'reason')
   if (reason !== undefined && Object.hasOwn(PROBLEMS, reason)) return { key: PROBLEMS[reason]! }
   if (codeOf(error) === 'unavailable') return { key: 'cloud.published.problem.noAnswer' }

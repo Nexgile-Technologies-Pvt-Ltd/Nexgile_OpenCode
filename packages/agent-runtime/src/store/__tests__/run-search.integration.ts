@@ -1,8 +1,8 @@
-/** CNS-3: runs are found by the key of the case and by a receipt, also among 100,000; whom they wait for, and what is known of one before its events. */
+/** CNS-3: runs are found by the key of the case and by a number in another system, also among 100,000; whom they wait for, and what is known of one before its events. */
 import { SQL } from 'bun'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import {
-  addAccessKey, addAttempt, addDecision, addQuestion, addRun, addApproval, addStart, appendRunEvent, beginTalk, destroyCaseKey, endApproval, endStep, getRun, getRunFacts, listRuns, listWaitsFor, moveApproval, moveRun, moveStep, namesOfIds, putEventWait, putPage, putPageWait, putPerson, searchRuns, setReleaseState, startStep, takeCase, takePage,
+  addAccessKey, addAttempt, addDecision, addQuestion, addRun, addApproval, addStart, appendRunEvent, beginTalk, destroyCaseKey, endApproval, endStep, getRun, getRunFacts, listRuns, listStartedOf, listWaitsFor, moveApproval, moveRun, moveStep, namesOfIds, putEventWait, putPage, putPageWait, putPerson, searchRuns, setReleaseState, startStep, takeCase, takePage,
   type InboxTimes, type RunSearch, talkBecame, waitForTalk,
 } from '../index.ts'
 import { addTestRelease, createTestStore, type TestStore } from '../testing/index.ts'
@@ -33,7 +33,7 @@ async function run(id: string, key: string, more: { at?: Date; workflow?: string
 }
 const receipt = async (runId: string, text: string): Promise<void> => {
   await t.store.inArea('finance', (tx) => addAttempt(tx, { id: `attempt ${text}`, runId, caseId: 'c', releaseDigest: 'x', requestKey: 'refund/1', action: 'book-refund', key: text, keyFields: [], input: { inline: {} }, inputDigest: 'x', keyIsSent: true, at }))
-  await owner`update action_attempts set receipt = ${text} where id = ${`attempt ${text}`}`
+  await owner`update action_attempts set output = jsonb_build_object('receipt', ${text}::text) where id = ${`attempt ${text}`}`
 }
 const find = (text: string, more: Omit<RunSearch, 'text'> = {}): Promise<string[]> => t.store.inArea('finance', (tx) => searchRuns(tx, { text, ...more }))
 
@@ -64,6 +64,9 @@ describe('a search', () => {
     expect(await find('GRÖSSE')).toEqual([])
     expect(await find('GRÖßE-3')).toEqual(['run-8', 'run-7'])
     expect(await find('größe-31')).toEqual(['run-7'])
+    // copied out of a PDF: the letter in two signs, and a blank of another width
+    expect(await find('gro\u0308ße-31')).toEqual(['run-7'])
+    expect(await find('GRO\u0308ßE\u00a0Ü')).toEqual(['run-5'])
     expect(await find('größe')).toEqual(['run-8', 'run-7', 'run-5'])
     expect(await find('morning')).toEqual(['run-8', 'run-7'])
     expect(await find('morning', { limit: 1 })).toEqual(['run-8'])
@@ -82,8 +85,9 @@ describe('a search', () => {
     expect(await find('100%_off\\')).toEqual(['run-4'])
   })
 
-  test('finds a receipt, but only the whole one, and the id of a run', async () => {
+  test('finds a number of an action, but only the whole one, and the id of a run', async () => {
     expect(await find('R-7')).toEqual(['run-3'])
+    expect(await find(' r\u200b-7 ')).toEqual(['run-3'])
     expect(await find('R-')).toEqual([])
     expect(await find('INV-200')).toEqual(['run-3', 'run-2'])
     expect(await find('run-5')).toEqual(['run-5'])
@@ -238,20 +242,39 @@ test('what is known of a run before its events: its release, how many there are,
   const facts = (id: string) => t.store.inArea('finance', (tx) => getRunFacts(tx, id))
   const release = { version: '1.0.0', digest: expect.stringMatching(/^[0-9a-f]{64}$/), state: 'installed' }
   const children = [{ id: 'child 1', package: 'refunds', workflow: 'refund', subject: null, state: 'running', step: null }, { id: 'child 2', package: 'refunds', workflow: 'letters', subject: 'L-2', state: 'running', step: null }]
-  expect(await facts('mother')).toEqual({ release, events: 0, lastEventAt: null, valuesDeleted: false, recordDeleted: false, children } as never)
+  expect(await facts('mother')).toEqual({ release, events: 0, lastEventAt: null, valuesDeleted: false, recordDeleted: false, children, moreChildren: 0 } as never)
   await t.store.inArea('finance', async (tx) => {
     await appendRunEvent(tx, 'mother', 'start', () => ({ at: minute(5), type: 'run.started', v: 1, actor: { kind: 'system' }, releaseDigest: 'x', digest: 'a'.repeat(64) }))
     await destroyCaseKey(tx, (await getRun(tx, 'mother'))!.caseId, at)
     await setReleaseState(tx, releaseId, 'revoked', 'it books twice')
   })
-  expect(await facts('mother')).toEqual({ release: { ...release, state: 'revoked' }, events: 1, lastEventAt: minute(5), valuesDeleted: true, recordDeleted: false, children } as never)
+  expect(await facts('mother')).toEqual({ release: { ...release, state: 'revoked' }, events: 1, lastEventAt: minute(5), valuesDeleted: true, recordDeleted: false, children, moreChildren: 0 } as never)
   expect(await facts('nobody')).toBeNull()
+})
+
+test('of 5,000 runs that one has started, those that are not done are there first, and it says how many more there are', async () => {
+  await run('crowd', 'crowd')
+  await owner`insert into cases (area_id, id, package, workflow, key, run_id, key_until, created_at)
+    select 'finance', 'of-crowd-' || i, 'refunds', 'refund', 'CROWD-' || i, 'of-crowd-' || i, now(), ${at}::timestamptz + i * interval '1 second' from generate_series(1, 5000) i`
+  await owner`insert into runs (area_id, id, case_id, release_id, package, workflow, state, started_by_kind, started_by, input, created_at, started_at, ended_at, parent_run_id)
+    select area_id, run_id, id, ${releaseId}, 'refunds', 'refund', case when key in ('CROWD-4711', 'CROWD-4999') then 'failed' else 'done' end, 'workflow', 'crowd', '{}', created_at, created_at, created_at, 'crowd' from cases where id like 'of-crowd-%'`
+  const { children, moreChildren } = (await t.store.inArea('finance', (tx) => getRunFacts(tx, 'crowd')))!
+  expect([children.length, moreChildren]).toEqual([200, 4_800])
+  expect(children.slice(0, 4).map(({ id, state }) => [id, state])).toEqual([['of-crowd-4711', 'failed'], ['of-crowd-4999', 'failed'], ['of-crowd-1', 'done'], ['of-crowd-2', 'done']])
+  // the picture of a run leads from each of its steps to the run that it has started, also to the last one
+  expect(await t.store.inArea('finance', (tx) => listStartedOf(tx, 'crowd', ['of-crowd-5000', 'of-crowd-1', 'child 1', 'nobody']))).toEqual(new Set(['of-crowd-1', 'of-crowd-5000']))
+  await owner`delete from run_facts where run_id like 'of-crowd-%'`
+  await owner`delete from runs where parent_run_id = 'crowd'`
+  await owner`delete from cases where id like 'of-crowd-%'`
 })
 
 test('names of people and of access keys, and nothing for those that are gone', async () => {
   await t.store.inArea('finance', (tx) => addAccessKey(tx, { id: 'key-1', name: 'Mailbox', hash: 'h', start: 'nxr_', role: 'operator', by: 'p1', at, endsAt: minute(1) }))
   expect(await t.store.inArea('finance', (tx) => namesOfIds(tx, { people: ['p1', 'gone'], keys: ['key-1', 'gone'] }))).toEqual({ people: { p1: 'Name of p1' }, keys: { 'key-1': 'Mailbox' } })
   expect(await t.store.inArea('finance', (tx) => namesOfIds(tx, {}))).toEqual({ people: {}, keys: {} })
+  // an address can ask for anybody, and no object has a name of its own for these
+  const { people } = await t.store.inArea('finance', (tx) => namesOfIds(tx, { people: ['p1', 'constructor', '__proto__'] }))
+  expect(['p1', 'constructor', '__proto__'].map((id) => people[id] ?? null)).toEqual([expect.any(String), null, null])
 })
 
 test('among 100,000 runs, a page of the list and each search come from an index, in under 100 milliseconds', async () => {
@@ -262,8 +285,8 @@ test('among 100,000 runs, a page of the list and each search come from an index,
   // one of four was started by another run, for an invoice of its own
   await owner`update runs set subject = 'INV-' || i, search_subject = 'inv-' || i from generate_series(4, 100000, 4) i where id = 'many-' || i`
   await owner`alter table action_attempts disable trigger action_attempts_way`
-  await owner`insert into action_attempts (area_id, id, run_id, request_key, action, key, input, input_digest, effect, state, sends, receipt, claimed_at, sent_at, ended_at)
-    select area_id, id, run_id, 'refund/1', 'book-refund', id, '{}', 'x', 'final', 'done', 1, 'RF-' || id, created_at, created_at, created_at from cases where id like 'many-%'`
+  await owner`insert into action_attempts (area_id, id, run_id, request_key, action, key, input, input_digest, effect, state, sends, output, claimed_at, sent_at, ended_at)
+    select area_id, id, run_id, 'refund/1', 'book-refund', id, '{}', 'x', 'final', 'done', 1, jsonb_build_object('receipt', 'RF-' || id, 'customerNumber', 'C-77', 'state', 'booked'), created_at, created_at, created_at from cases where id like 'many-%'`
   await owner`alter table action_attempts enable trigger action_attempts_way`
   // one of two works in the name of a person: nearly half of these for one of them, 200 for Emma, and none for Nora
   await owner`insert into triggers (area_id, id, package, workflow, kind, settings, created_at) values ('finance', 'refunds.refund.desk', 'refunds', 'refund', 'manual', '{}', now())`
@@ -275,7 +298,9 @@ test('among 100,000 runs, a page of the list and each search come from an index,
     'one key': (tx) => searchRuns(tx, { text: 'order-54321' }).then((ids) => ids.length),
     'a beginning that 11 have': (tx) => searchRuns(tx, { text: 'order-1234' }).then((ids) => ids.length),
     'what one is about': (tx) => searchRuns(tx, { text: 'inv-54320' }).then((ids) => ids.length),
-    'a receipt': (tx) => searchRuns(tx, { text: 'RF-many-777' }).then((ids) => ids.length),
+    'a number of an action': (tx) => searchRuns(tx, { text: 'RF-many-777' }).then((ids) => ids.length),
+    'a number that all actions have': (tx) => searchRuns(tx, { text: 'C-77' }).then((ids) => ids.length),
+    'the id of an action': (tx) => searchRuns(tx, { text: 'many-777' }).then((ids) => ids.length),
     'nothing': (tx) => searchRuns(tx, { text: 'order-x' }).then((ids) => ids.length),
     'of one person': (tx) => listRuns(tx, { forPerson: 'emma', limit: 50 }).then((runs) => runs.length),
     'one key of one person': (tx) => searchRuns(tx, { forPerson: 'emma', text: 'order-54500' }).then((ids) => ids.length),
@@ -296,7 +321,7 @@ test('among 100,000 runs, a page of the list and each search come from an index,
     console.log(`[speed] ${name}: ${median.toFixed(1)} ms`)
     expect([name, median < 100]).toEqual([name, true])
   }
-  expect(found).toEqual({ 'the newest 50': 50, 'one key': 1, 'a beginning that 11 have': 11, 'what one is about': 1, 'a receipt': 1, nothing: 0,
+  expect(found).toEqual({ 'the newest 50': 50, 'one key': 1, 'a beginning that 11 have': 11, 'what one is about': 1, 'a number of an action': 1, 'a number that all actions have': 50, 'the id of an action': 1, nothing: 0,
     'of one person': 50, 'one key of one person': 1, 'one key of somebody else': 0, 'open ones of one person': 0, 'one run of one person': 1, 'of a person without a run': 0,
   })
   // nobody starts 50,000 runs by hand. Whoever did still gets their page

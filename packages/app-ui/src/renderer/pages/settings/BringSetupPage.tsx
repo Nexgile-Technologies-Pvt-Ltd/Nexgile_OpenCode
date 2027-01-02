@@ -27,7 +27,7 @@ import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAppShellContext } from '@/context/AppShellContext'
-import { useRightsCheck, useRoleAllows } from '@/host'
+import { useRoleCheck, useRoleAllows } from '@/host'
 import { routes } from '@/lib/navigate'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import { isMac, isWindows } from '@/lib/platform'
@@ -54,7 +54,7 @@ export default function BringSetupPage() {
   const status = React.useRef<HTMLDivElement>(null)
 
   const isOwner = useRoleAllows(RPC_CHANNELS.setupImport.TAKE)
-  const hasRight = useRightsCheck()
+  const hasRight = useRoleCheck()
   const mayTake = React.useCallback((item: SetupItem) => isOwner && hasRight(RPC_CHANNELS.setupImport.TAKE, [workspaceId, workingDirectory, [{ id: item.id }]]), [isOwner, hasRight, workspaceId, workingDirectory])
   const taking = React.useMemo(() => chosen.filter(mayTake), [chosen, mayTake])
   const noteWords = React.useMemo<NoteWords>(() => ({

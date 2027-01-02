@@ -28,13 +28,14 @@
  * Everything here reads only the document's own project, which anyone who can read the document may read (SPC-01's
  * project role gives `specs.document.read`, SAG-02's `knowledge.read` and SAG-05's `feedback.read` alike).
  */
-import type { OrgTx } from '@nexgile/db'
+import type { OrgTx, SqlFragment } from '@nexgile/db'
 import { MENTION_LIMITS, type Backlink, type DocumentMention, type MentionTarget, type MentionTargetKind } from '@nexgile/platform-client'
 import { agentChatHeadingSlugs } from '@nexgile/shared/specs/agent-chat-prompt'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { headingOfHref, parseItemMention, type ItemMentionKind } from '@nexgile/spec-editor/mentions'
 import { designBlockNameKey } from '@nexgile/spec-model/design-blocks'
 import { filesNotSharedWith, ofProject } from '../../knowledge/shared/rule.ts'
+import { beginsWith, holdsWords } from '../../text-search/looked-for.ts'
 import { effectiveAccess, findLiveDocumentProject } from '../authz.ts'
 import { designRoots, documentFilePath } from './export-path.ts'
 import type { FoundLink } from './links.ts'
@@ -166,8 +167,14 @@ interface DocumentLinkRow {
   title: string
   name: string | null
   specSlug: string | null
+  specTitle: string | null
   markdown: string | null
+  /** The document or its spec was deleted. */
+  isGone: boolean
 }
+
+/** A link to a document that is deleted, or closed to the reader: nothing of it but the address, which the text has anyway. */
+const goneDocument = (href: string): DocumentMention => ({ href, target: 'document', ref: null, documentId: null, documentKind: null, documentName: null, specSlug: null, heading: null, title: null, status: null, found: false })
 
 /** Whether the transaction's person has no role on the whole project: only on a part of it, or on this document (SGN-7). */
 async function seesPart(tx: OrgTx, projectId: string): Promise<boolean> {
@@ -213,18 +220,19 @@ export async function documentMentions(tx: OrgTx, documentId: string): Promise<D
     where m.org_id = ${tx.orgId} and m.document_id = ${documentId}
     order by m.position`
   const documents = await tx.named('specs.mentions.documents')<DocumentLinkRow>`
-    select l.href, t.id as "documentId", t.kind, t.title, t.name, s.slug as "specSlug",
-           case when position('#' in l.href) > 0 then t.markdown end as markdown
+    select l.href, t.id as "documentId", t.kind, t.title, t.name, s.slug as "specSlug", s.title as "specTitle",
+           case when position('#' in l.href) > 0 then t.markdown end as markdown,
+           (t.deleted_at is not null or s.deleted_at is not null) as "isGone"
     from spec_document_links l
-    join spec_documents t on t.org_id = l.org_id and t.id = l.target_document_id and t.deleted_at is null
+    join spec_documents t on t.org_id = l.org_id and t.id = l.target_document_id
     left join specs s on s.org_id = t.org_id and s.id = t.spec_id
-    where l.org_id = ${tx.orgId} and l.document_id = ${documentId} and l.kind = 'document' and (t.spec_id is null or s.deleted_at is null)
+    where l.org_id = ${tx.orgId} and l.document_id = ${documentId} and l.kind = 'document'
     order by l.position
     limit ${MENTION_LIMITS.documentChips}`
   const headings = new Map<string, Set<string>>()
   // SRC-8: files that are shared with other projects now, not with this one
   const notShared = await filesNotSharedWith(tx, doc.projectId, items.flatMap((r) => (r.kind === 'knowledge' && r.title === null && UUID.test(r.ref) ? [r.ref] : [])))
-  const part = items.some((r) => r.title === null) && (await seesPart(tx, doc.projectId))
+  const part = (items.some((r) => r.title === null) || documents.some((d) => d.isGone)) && (await seesPart(tx, doc.projectId))
   const out: DocumentMention[] = items.map((r) => ({
     href: r.href,
     target: r.kind,
@@ -244,12 +252,15 @@ export async function documentMentions(tx: OrgTx, documentId: string): Promise<D
     const closed = await tx.named('specs.mentions.closed')<{ href: string }>`
       select l.href from spec_document_links l
       where l.org_id = ${tx.orgId} and l.document_id = ${documentId} and l.kind = 'document' and l.target_document_id is not null
-        and not exists (select 1 from spec_documents t where t.org_id = l.org_id and t.id = l.target_document_id and t.deleted_at is null)
+        and not exists (select 1 from spec_documents t where t.org_id = l.org_id and t.id = l.target_document_id)
       order by l.position limit ${MENTION_LIMITS.documentChips}`
-    for (const { href } of closed)
-      out.push({ href, target: 'document', ref: null, documentId: null, documentKind: null, documentName: null, specSlug: null, heading: null, title: null, status: null, found: false, closed: true })
+    for (const { href } of closed) out.push({ ...goneDocument(href), closed: true })
   }
   for (const d of documents) {
+    if (d.isGone) {
+      out.push({ ...goneDocument(d.href), ...(part ? { closed: true as const } : {}) })
+      continue
+    }
     const heading = headingOfHref(d.href)
     let found = true
     if (heading !== null) {
@@ -270,6 +281,7 @@ export async function documentMentions(tx: OrgTx, documentId: string): Promise<D
       specSlug: d.specSlug,
       heading,
       title: d.title,
+      ...(d.specTitle === null ? {} : { specTitle: d.specTitle }),
       status: null,
       found,
     })
@@ -280,24 +292,14 @@ export async function documentMentions(tx: OrgTx, documentId: string): Promise<D
 // ── the picker ──────────────────────────────────────────────────────────────
 
 /**
- * The LIKE pattern of a query: its words in their order, with anything between them (`late train requirements` finds
- * "Compensation for a late train: Requirements"). `%`, `_` and `\` are taken literally.
- */
-export const likeOf = (q: string): string =>
-  `%${q
-    .replace(/[\\%_]/g, (c) => `\\${c}`)
-    .split(/\s+/)
-    .join('%')}%`
-
-/**
  * What `@` offers for `q` in the project (see the file comment): each kind's best matches, a title that starts with
  * the query first, then the shorter title. A work item, feedback item or theme is also found by its key (`NEX-41`,
  * `41`; a whole key finds its own kind only). `more` names the kinds of which others match too.
  */
 export async function mentionTargets(tx: OrgTx, projectId: string, q: string, kinds: readonly MentionTargetKind[]): Promise<{ items: MentionTarget[]; more: MentionTargetKind[] }> {
   const query = q.trim()
-  const like = likeOf(query)
-  const prefix = `${query.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
+  const has = (text: SqlFragment) => holdsWords(tx, text, query)
+  const begins = (text: SqlFragment) => beginsWith(tx, text, query)
   const byKey = /^(?:([A-Za-z][A-Za-z0-9]{0,5})-)?(\d{1,9})$/.exec(query)
   // one more than is given, to know whether there are others
   const take = MENTION_LIMITS.targetsPerKind + 1
@@ -326,12 +328,12 @@ export async function mentionTargets(tx: OrgTx, projectId: string, q: string, ki
       from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
       where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)
         and d.kind <> 'knowledge'
-        -- the first is the name the picker shows, "<spec>: <document>", so typing what one sees finds it
-        and (concat_ws(': ', s.title, d.title) ilike ${like} or d.name ilike ${like} or s.slug ilike ${like})
+        -- the first is the name the picker shows, "<spec>: <document>", so typing what one sees finds it; its words may stand in any order
+        and ${has(tx.fragment`concat_ws(' ', concat_ws(': ', s.title, d.title), d.name, s.slug)`)}
       -- A project document has no spec, so s.title ilike is null, and so is the "or" when the title of the document
       -- does not start with the query. Null sorts first in desc, ahead of every title that does: the built-in skills
       -- of SSK-3.1 (Review design) came before the Design of a spec, which 8 such skills could push off the list.
-      order by coalesce(d.title ilike ${prefix} or s.title ilike ${prefix}, false) desc, length(coalesce(s.title, d.title)), d.id
+      order by (${begins(tx.fragment`d.title`)} or ${begins(tx.fragment`s.title`)}) desc, length(coalesce(s.title, d.title)), d.id
       limit ${take}`
     for (const r of given('document', rows)) {
       out.push({
@@ -358,25 +360,25 @@ export async function mentionTargets(tx: OrgTx, projectId: string, q: string, ki
       kind === 'work_item'
         ? await tx.named('specs.mentions.targets.work_items')<{ id: string; number: number; title: string; status: string }>`
             select id, number, title, status from work_items
-            where org_id = ${tx.orgId} and project_id = ${projectId} and (title ilike ${like} or number::text = ${digits ?? ''})
-            order by (number::text = ${digits ?? ''}) desc, (title ilike ${prefix}) desc, number desc limit ${take}`
+            where org_id = ${tx.orgId} and project_id = ${projectId} and (${has(tx.fragment`title`)} or number::text = ${digits ?? ''})
+            order by (number::text = ${digits ?? ''}) desc, ${begins(tx.fragment`title`)} desc, number desc limit ${take}`
         : kind === 'feedback'
           ? await tx.named('specs.mentions.targets.feedback')<{ id: string; number: number; title: string; status: string }>`
               select id, number, title, status from feedback_items
-              where org_id = ${tx.orgId} and project_id = ${projectId} and (title ilike ${like} or number::text = ${digits ?? ''})
-              order by (number::text = ${digits ?? ''}) desc, (title ilike ${prefix}) desc, number desc limit ${take}`
+              where org_id = ${tx.orgId} and project_id = ${projectId} and (${has(tx.fragment`title`)} or number::text = ${digits ?? ''})
+              order by (number::text = ${digits ?? ''}) desc, ${begins(tx.fragment`title`)} desc, number desc limit ${take}`
           : await tx.named('specs.mentions.targets.themes')<{ id: string; number: number; title: string; status: string }>`
               select id, number, title, status from feedback_themes
-              where org_id = ${tx.orgId} and project_id = ${projectId} and (title ilike ${like} or number::text = ${digits ?? ''})
-              order by (number::text = ${digits ?? ''}) desc, (title ilike ${prefix}) desc, number desc limit ${take}`
+              where org_id = ${tx.orgId} and project_id = ${projectId} and (${has(tx.fragment`title`)} or number::text = ${digits ?? ''})
+              order by (number::text = ${digits ?? ''}) desc, ${begins(tx.fragment`title`)} desc, number desc limit ${take}`
     for (const r of given(kind, rows)) out.push(item(kind, `${prefixes[kind]}-${r.number}`, r.title, r.status, r.id))
   }
   if (want.has('work_item')) await keyed('work_item')
   if (want.has('knowledge')) {
     const rows = await tx.named('specs.mentions.targets.knowledge')<{ id: string; name: string; status: string; ofOrganisation: boolean }>`
       select f.id, f.name, f.status, f.project_id is null as "ofOrganisation" from knowledge_files f
-      where f.org_id = ${tx.orgId} and ${ofProject(tx, projectId)} and f.status <> 'deleted' and f.name ilike ${like}
-      order by (f.name ilike ${prefix}) desc, (f.project_id is null), length(f.name), f.id limit ${take}`
+      where f.org_id = ${tx.orgId} and ${ofProject(tx, projectId)} and f.status <> 'deleted' and ${has(tx.fragment`f.name`)}
+      order by ${begins(tx.fragment`f.name`)} desc, (f.project_id is null), length(f.name), f.id limit ${take}`
     for (const r of given('knowledge', rows)) out.push({ ...item('knowledge', r.id, r.name, r.status, r.id), ...(r.ofOrganisation ? { ofOrganisation: true as const } : {}) })
   }
   if (want.has('feedback')) await keyed('feedback')
@@ -389,10 +391,10 @@ export async function mentionTargets(tx: OrgTx, projectId: string, q: string, ki
         from spec_design_components c
         join spec_documents d on d.org_id = c.org_id and d.id = c.document_id and d.deleted_at is null
         left join specs s on s.org_id = d.org_id and s.id = d.spec_id
-        where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and (d.spec_id is null or s.deleted_at is null) and c.name ilike ${like}
+        where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and (d.spec_id is null or s.deleted_at is null) and ${has(tx.fragment`c.name`)}
         order by c.name_key, (d.spec_id is not null), d.name, d.id, c.position
       ) n
-      order by (name ilike ${prefix}) desc, length(name), name_key limit ${take}`
+      order by ${begins(tx.fragment`name`)} desc, length(name), name_key limit ${take}`
     for (const r of given('component', rows)) out.push({ ...item('component', r.name, r.name, r.kind), specTitle: r.title.slice(0, 200) })
   }
   return { items: out, more }

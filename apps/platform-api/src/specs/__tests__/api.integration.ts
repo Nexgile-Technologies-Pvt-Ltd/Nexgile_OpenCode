@@ -10,15 +10,17 @@ import { createHash } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { OrgTx } from '@nexgile/db'
 import { DEFAULT_APPROVAL_POLICY, DOCX_CONTENT_TYPE } from '@nexgile/platform-client'
 import { createSpec as createDesktopSpec, getSpecDir, getSpecWorkflow } from '@nexgile/shared/specs'
 import { SPEC_DOC_FILE_NAMES, type SpecDocKind } from '@nexgile/spec-model/types'
 import type { DesignLevel, SpecFlow } from '@nexgile/spec-model/flows'
 import { importExport } from '../../../test/helpers/code-imports.ts'
+import { answeredOrWaiting } from '../../../test/helpers/at-once.ts'
 import { shareAiConnection } from '../../../test/helpers/ai-connection.ts'
 import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { specsActionsOf, type SpecsAction, type SpecsRole } from '../authz.ts'
-import { archiveProject, connectRepository, createProject, createSpec, deleteSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext, type SpecsLimits } from '../store.ts'
+import { archiveProject, connectRepository, createProject, createSpec, deleteSpec, DEFAULT_SPECS_LIMITS, getProject, getSpecRow, putMember, type SpecsContext, type SpecsLimits } from '../store.ts'
 import { createApprovalTemplate } from '../approval-templates.ts'
 import { FLAGS } from '../../flags/registry.ts'
 import { changeFlag } from '../../flags/store.ts'
@@ -40,6 +42,7 @@ import { commentsEnv, createThread, setThreadStatus } from '../comments.ts'
 import { approvalsEnv, approvePhaseOf, updatePolicyOf } from '../approvals.ts'
 import { addDependency, addLink, cancelWorkItem, createWorkItem } from '../work-items/service.ts'
 import { addContext } from '../work-items/context.ts'
+import { readItem } from '../work-items/records.ts'
 import { createPhase, createView } from '../work-items/views.ts'
 import { writeDocumentVersion } from '../collab/versions.ts'
 import type { Tracer } from '../../observability/tracing.ts'
@@ -1773,7 +1776,7 @@ function expectedStatus(route: RouteCase, caller: Caller): number {
 
 describe('the permission matrix over HTTP', () => {
   test('every specs route is in the matrix', async () => {
-    const { SPECS_PAGE_TAKE_ROUTES, SPECS_SENT_PAGE_ROUTES, SPECS_DEPTH_ROUTES, SPECS_SEVERAL_ANSWERS_ROUTES, SPECS_REQUIREMENT_CASE_ROUTES, SPECS_SUMMARY_ROUTES, SPECS_DRAWING_ROUTES, SPECS_FEEDBACK_MAIL_ROUTES, SPECS_OFFER_ROUTES, SPECS_SKILL_PROPOSAL_ROUTES, SPECS_FEEDBACK_SENDER_ROUTES, SPECS_FEEDBACK_ALARM_ROUTES, SPECS_AUTOMATION_OVERVIEW_ROUTES, SPECS_AUTOMATION_OFFER_ROUTES, SPECS_OLD_SYSTEM_ROUTES, SPECS_CODE_SORTS_ROUTES, SPECS_PAST_WORK_ROUTES, SPECS_RULE_REASONS_ROUTES, SPECS_RULE_VERDICT_ROUTES, SPECS_RULE_SAMPLE_ROUTES, SPECS_WORD_CHANGE_ROUTES, SPECS_VALUE_CHANGE_ROUTES, SPECS_OUTSIDE_ACTION_ROUTES, SPECS_OLD_SYSTEM_FILE_ROUTES, SPECS_AUTOMATION_NOTE_ROUTES, SPECS_THEME_VERDICT_ROUTES, SPECS_THEME_ANSWER_ROUTES, SPECS_CONTENTS_ROUTES, KNOWLEDGE_THREAD_ROUTES, KNOWLEDGE_MAIL_ROUTES, KNOWLEDGE_SHARED_ROUTES, GUEST_ROUTES, KNOWLEDGE_REMOVAL_ROUTES, ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_PAGES_TO_TAKE_ROUTES, SPECS_AREA_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_COMPARISON_ROUTES, SPECS_CONTROL_ROUTES, SPECS_CLOSING_ROUTES, SPECS_RETIREMENT_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_FORK_ROUTES, SPECS_MEASUREMENT_ROUTES, SPECS_RESULT_ROUTES, SPECS_PLATFORM_ROUTES, SPECS_SHARED_REQUIREMENT_ROUTES, SPECS_TEST_DATA_ROUTES, SPECS_SIGNATURE_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PRODUCT_MERGE_ROUTES, SPECS_PROGRAMME_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PARITY_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_RECOVERY_ROUTES, SPECS_RECOVERY_TREE_ROUTES, SPECS_RECOVERY_REPORT_ROUTES, SPECS_RECOVERY_WORK_ROUTES, SPECS_RECHECK_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_RULE_TESTS_ROUTES, SPECS_AI_TEST_ROUTES, SPECS_TESTS_ROUTES, SPECS_LINE_TEST_ROUTES, SPECS_THEME_CASES_ROUTES, SPECS_SYSTEMS_ROUTES, SPECS_TICKET_LEVELS_ROUTES, SPECS_TICKET_FIELDS_ROUTES, SPECS_PARITY_RUN_ROUTES, SPECS_TOPIC_ROUTES, SPECS_PLACE_ROUTES, SPECS_PROGRAMME_RELEASE_ROUTES, SPECS_QUESTION_SET_ROUTES, SPECS_GOALS_ROUTES, SPECS_SCOPE_ROUTES, SPECS_VARIANT_ROUTES, SPECS_OLD_SPECS_ROUTES } = await import('@nexgile/platform-client')
+    const { SPECS_MAP_WORD_ROUTES, SPECS_PAGE_TAKE_ROUTES, SPECS_SENT_PAGE_ROUTES, SPECS_DEPTH_ROUTES, SPECS_SEVERAL_ANSWERS_ROUTES, SPECS_REQUIREMENT_CASE_ROUTES, SPECS_SUMMARY_ROUTES, SPECS_DRAWING_ROUTES, SPECS_FEEDBACK_MAIL_ROUTES, SPECS_OFFER_ROUTES, SPECS_SKILL_PROPOSAL_ROUTES, SPECS_FEEDBACK_SENDER_ROUTES, SPECS_FEEDBACK_ALARM_ROUTES, SPECS_AUTOMATION_OVERVIEW_ROUTES, SPECS_AUTOMATION_OFFER_ROUTES, SPECS_OLD_SYSTEM_ROUTES, SPECS_CODE_SORTS_ROUTES, SPECS_PAST_WORK_ROUTES, SPECS_RULE_REASONS_ROUTES, SPECS_RULE_VERDICT_ROUTES, SPECS_RULE_SAMPLE_ROUTES, SPECS_WORD_CHANGE_ROUTES, SPECS_VALUE_CHANGE_ROUTES, SPECS_OUTSIDE_ACTION_ROUTES, SPECS_OLD_SYSTEM_FILE_ROUTES, SPECS_AUTOMATION_NOTE_ROUTES, SPECS_THEME_VERDICT_ROUTES, SPECS_THEME_ANSWER_ROUTES, SPECS_CONTENTS_ROUTES, KNOWLEDGE_THREAD_ROUTES, KNOWLEDGE_MAIL_ROUTES, KNOWLEDGE_SHARED_ROUTES, GUEST_ROUTES, KNOWLEDGE_REMOVAL_ROUTES, ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_PAGES_TO_TAKE_ROUTES, SPECS_AREA_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_COMPARISON_ROUTES, SPECS_CONTROL_ROUTES, SPECS_CLOSING_ROUTES, SPECS_RETIREMENT_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_FORK_ROUTES, SPECS_MEASUREMENT_ROUTES, SPECS_RESULT_ROUTES, SPECS_PLATFORM_ROUTES, SPECS_SHARED_REQUIREMENT_ROUTES, SPECS_TEST_DATA_ROUTES, SPECS_SIGNATURE_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PRODUCT_MERGE_ROUTES, SPECS_PROGRAMME_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PARITY_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_RECOVERY_ROUTES, SPECS_RECOVERY_TREE_ROUTES, SPECS_RECOVERY_REPORT_ROUTES, SPECS_RECOVERY_WORK_ROUTES, SPECS_RECHECK_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_RULE_TESTS_ROUTES, SPECS_AI_TEST_ROUTES, SPECS_TESTS_ROUTES, SPECS_LINE_TEST_ROUTES, SPECS_THEME_CASES_ROUTES, SPECS_SYSTEMS_ROUTES, SPECS_TICKET_LEVELS_ROUTES, SPECS_TICKET_FIELDS_ROUTES, SPECS_PARITY_RUN_ROUTES, SPECS_TOPIC_ROUTES, SPECS_PLACE_ROUTES, SPECS_PROGRAMME_RELEASE_ROUTES, SPECS_QUESTION_SET_ROUTES, SPECS_GOALS_ROUTES, SPECS_SCOPE_ROUTES, SPECS_VARIANT_ROUTES, SPECS_OLD_SPECS_ROUTES } = await import('@nexgile/platform-client')
     // the collaboration socket is a WebSocket route (its refusals are in src/specs/collab/__tests__/collab.integration.ts);
     // SAG-05's feedback routes take PLT-04's feedback.* actions, with their own matrix (src/feedback/__tests__/feedback.integration.ts);
     // SAG-04's automation routes take the automations.* actions, with their own (src/automations/__tests__/automations.integration.ts);
@@ -1867,6 +1870,7 @@ describe('the permission matrix over HTTP', () => {
             !(id in SPECS_FINDING_ROUTES) &&
             // DSI-4: the terms of a project and of its organisation, with their own (src/specs/__tests__/terms.integration.ts)
             !(id in SPECS_TERM_ROUTES) &&
+            !(id in SPECS_MAP_WORD_ROUTES) &&
             // SCP-5: the organisation's entries of the quality targets, with their own (src/specs/__tests__/quality.integration.ts)
             !(id in SPECS_QUALITY_ROUTES) &&
             // SCP-1: the lists of demands, with their own (src/specs/demands/__tests__/demands.integration.ts);
@@ -2037,6 +2041,93 @@ describe('the permission matrix over HTTP', () => {
     // Nearly all of the time makes projects: a route that changes something has a new one for each caller (some 1,500 in all),
     // and a new project gets a copy of each built-in skill. 300 s were no longer enough on a machine with 4 cores.
   }, 900_000)
+
+  // 503 says that something is not there: no Git host is connected in this world
+  const isOurError = ({ status }: Answer) => status >= 500 && status !== 503
+  const changing = Object.entries(MATRIX).filter(([, route]) => route.fresh)
+
+  test('each route that changes something, pressed three times in the same moment by two people: nobody gets an error of ours', async () => {
+    const problems: string[] = []
+    for (const [id, route] of changing) {
+      // the limits of a minute are unused
+      w.clock.now += 61_000
+      const s = await scene(route.fresh!, P.owner)
+      for (const answer of await Promise.all([P.owner, P.admin, P.owner].map((who) => route.call(s, who)))) if (isOurError(answer)) problems.push(`${id}: ${answer.status} (${answer.text.slice(0, 160)})`)
+    }
+    expect(problems).toEqual([])
+  }, 900_000)
+
+  // Different changes of one project at once, chosen by chance: CHANCE_MS=60000 bun test ./<this file> -t 'chosen by chance'. An error names
+  // the routes that ran beside each other; ROUTES='specs.a specs.b' runs just these, again and again. The log of PostgreSQL says "deadlock detected".
+  test.skipIf(!process.env.CHANCE_MS)('fourteen changes of one project in the same moment, chosen by chance: nobody gets an error of ours', async () => {
+    const named = (process.env.ROUTES ?? '').split(' ').filter(Boolean).map((id) => [id, MATRIX[id]!] as const)
+    const some = changing.filter(([id]) => !/^specs\.projects\.(delete|restore|copy)$/.test(id))
+    const problems: string[] = []
+    let rounds = 0
+    for (const until = Date.now() + Number(process.env.CHANCE_MS); Date.now() < until; rounds++) {
+      const picked = named.length > 0 ? named : Array.from({ length: 14 }, () => some[Math.floor(Math.random() * some.length)]!)
+      const fresh: Record<string, unknown> = {}
+      for (const [, route] of picked) for (const [key, value] of Object.entries(route.fresh ?? {})) if (value === true || !(key in fresh)) fresh[key] = value
+      w.clock.now += 61_000
+      // a few of the scenes do not go together
+      const s = await scene(fresh as RouteCase['fresh'] & object, P.owner).catch(() => null)
+      if (!s) continue
+      const answers = await Promise.all(picked.map(async ([id, route], n) => ({ id, answer: await route.call(s, n % 2 === 0 ? P.owner : P.admin).catch(() => null) })))
+      for (const { id, answer } of answers) if (answer && isOurError(answer)) problems.push(`${id}: ${answer.status} (${answer.text.slice(0, 160)}) beside ${picked.map(([other]) => other).join(' ')}`)
+    }
+    console.log(`${rounds} rounds`)
+    expect(problems).toEqual([])
+  }, 3_600_000)
+
+  /** Somebody has the project's row, as whoever makes something in it; `begin` waits for it; then `next` asks for a row that `begin` may not have yet. */
+  async function besideACreation<T>(projectId: string, begin: () => Promise<Answer>, next: (tx: OrgTx) => Promise<T>): Promise<Answer> {
+    let begun: Promise<Answer> | undefined
+    await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        await getProject(tx, projectId, { forUpdate: true })
+        begun = begin()
+        expect(await answeredOrWaiting(w, begun)).toBe('waiting')
+        await next(tx)
+      },
+      { userId: P.owner.userId },
+    )
+    return begun!
+  }
+
+  test('a rule is held while somebody makes a contract of the same spec: both go through', async () => {
+    const s = await scene({ impact: true, ruleChange: true }, P.owner)
+    const held = await besideACreation(s.projectId, () => MATRIX['specs.impact.hold']!.call(s, P.admin), (tx) => createContract(tx, sctx, { userId: P.owner.userId, source: 'person' }, s.specId, { name: 'orders.yaml', from: 'starter' }))
+    expect(held.status).toBe(201)
+  })
+
+  test('a repository is disconnected while somebody makes a design for it: the design stays, without the repository', async () => {
+    const s = await scene({ repository: true }, P.owner)
+    let made = ''
+    const gone = await besideACreation(s.projectId, () => MATRIX['specs.repositories.disconnect']!.call(s, P.admin), async (tx) => {
+      const design = await createProjectDoc(tx, sctx, { userId: P.owner.userId, source: 'person' }, s.projectId, { kind: 'system_design', name: 'design-parts', title: 'Parts', scope: 'overview' })
+      expect(design.repositoryId).toBe(s.connectionId)
+      made = design.id
+    })
+    expect(gone.status).toBe(204)
+    expect((await w.t.admin`select repository_id from spec_documents where id = ${made}`)[0]).toEqual({ repository_id: null })
+  })
+
+  test('what only names a spec or a work item does not wait for whoever changes it', async () => {
+    const s = await scene({ workItems: true }, P.owner)
+    const [item] = (await w.t.admin`select id from work_items where project_id = ${s.projectId} limit 1`) as [{ id: string }]
+    await w.t.db.withOrg(A, async (tx) => {
+      await getSpecRow(tx, s.specId, { forUpdate: true })
+      await readItem(tx, item.id, { forUpdate: true })
+      // as each foreign key asks for the row that it names
+      const named = w.t.db.withOrg(A, async (other) => {
+        await other.named('test.name_spec')`select 1 from specs where id = ${s.specId} for key share`
+        await other.named('test.name_item')`select 1 from work_items where id = ${item.id} for key share`
+        return 'named'
+      })
+      expect(await Promise.race([named, Bun.sleep(4_000).then(() => 'waits')])).toBe('named')
+    })
+  })
 
   test('RPL-9: in the project of a system that was switched off its Owner only reads, with every route; they keep its members, and may archive it', async () => {
     w.clock.now += 3_601_000
@@ -2232,6 +2323,28 @@ describe('project keys', () => {
     expect({ status: locked.status, code: locked.body.error.code }).toEqual({ status: 409, code: 'key_locked' })
     // The same key again is no change, so it is not refused.
     expect((await api(P.owner, 'PATCH', `${org()}/spec-projects/${other.projectId}`, { key: renamed.body.key, name: 'Still here' })).status).toBe(200)
+  })
+
+  test('#2523: two people change the name, the description or the key from the same moment: the second one is told, and nothing is overwritten', async () => {
+    const s = await scene()
+    const change = (who: Parameters<typeof api>[0], body: object) => api(who, 'PATCH', `${org()}/spec-projects/${s.projectId}`, body)
+    const now = async () => (await api(P.owner, 'GET', `${org()}/spec-projects/${s.projectId}`)).body
+    const was = { name: 'Specs demo', description: 'The test project', key: s.key }
+    const [key, other] = [nextKey(), nextKey()]
+    expect((await change(P.owner, { description: 'What Olivia wrote', was: { description: was.description } })).status).toBe(200)
+    const late = await change(P.admin, { name: 'Shop', description: 'What Adam wrote', was })
+    expect([late.status, late.body.error.code, late.body.error.details]).toEqual([409, 'conflict', { reason: 'changed_meanwhile', now: { description: 'What Olivia wrote' } }])
+    expect(await now()).toMatchObject({ name: 'Specs demo', description: 'What Olivia wrote' })
+    // what nobody else changed goes through, and so does a request that comes twice
+    for (let i = 0; i < 2; i++) expect((await change(P.admin, { name: 'Shop', key, was: { name: was.name, key: was.key } })).status).toBe(200)
+    const both = await change(P.owner, { name: 'Till', key: other, was: { name: was.name, key: was.key } })
+    expect([both.status, both.body.error.details.now]).toEqual([409, { name: 'Shop', key }])
+    // emptied meanwhile is another description too
+    expect((await change(P.admin, { description: null, was: { description: 'What Olivia wrote' } })).status).toBe(200)
+    expect((await change(P.owner, { description: 'Once more', was: { description: 'What Olivia wrote' } })).body.error.details.now).toEqual({ description: null })
+    // who does not say what they saw goes on as before
+    expect((await change(P.owner, { description: 'Once more' })).status).toBe(200)
+    expect(await now()).toMatchObject({ name: 'Shop', key, description: 'Once more' })
   })
 
   test('QAL (#1865): the key of before leads to the project, for the same people, until another project has it', async () => {

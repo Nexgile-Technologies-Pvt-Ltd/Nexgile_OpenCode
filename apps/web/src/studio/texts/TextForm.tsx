@@ -15,11 +15,13 @@ export interface TextFormProps {
   busy: boolean
   /** A new version says what is new in it. */
   hasNote: boolean
+  /** What stands there is the newest version: after a new sign-in it is not called unsaved (`shell/kept-typing.ts`). */
+  isStored?: boolean
   /** The buttons, and why the last press did nothing. */
   children: ReactNode
 }
 
-export function TextForm({ value, onChange, onSend, busy, hasNote, children }: TextFormProps) {
+export function TextForm({ value, onChange, onSend, busy, hasNote, isStored = false, children }: TextFormProps) {
   const { t } = useTranslation()
   const id = useId()
   const [missing, setMissing] = useState<ReadonlyArray<(typeof FIELDS)[number]>>([])
@@ -34,7 +36,7 @@ export function TextForm({ value, onChange, onSend, busy, hasNote, children }: T
   const left = L.text - value.body.length
   return (
     <form
-      id={id} noValidate className="flex min-w-0 flex-col gap-4" data-text-form=""
+      id={id} noValidate className="flex min-w-0 flex-col gap-4" data-text-form="" data-is-stored={isStored ? '' : undefined}
       onSubmit={(event) => {
         event.preventDefault()
         if (busy) return

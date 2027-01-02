@@ -57,7 +57,7 @@ export interface Places {
 }
 export const waiting = (): Places['looked'] => {
   const waits = (): LookedPlace => ({ state: 'waits', at: null })
-  return { cases: waits(), memory: waits(), kept: waits(), bases: waits(), channels: waits() }
+  return { cases: waits(), memory: waits(), kept: waits(), bases: waits(), channels: waits(), messages: waits() }
 }
 
 /** What was found, as the page calls it. */
@@ -73,6 +73,8 @@ export type About =
   /** `marked`: what somebody has marked as its answer, when that names the person. */
   | { in: 'question'; base: string; baseTitle: string; question: string; marked: string[] }
   | { in: 'channel'; kind: string; name: string; hasAccount: boolean; at: string }
+  /** What another system has sent, as it came. `address`: where it came to. `arrival`: its line in what arrived there. */
+  | { in: 'message'; address: string; arrival: string | null; at: string }
 
 export interface ShownFind {
   place: FindPlace

@@ -15,9 +15,8 @@
  * What is stored is the canonical tar of the checked files (`packLibraryBundle`: sorted, mode 0644/0755, time 0), so
  * the same files always give the same bytes and SHA-256, whatever tool made the tar that was sent.
  */
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { folderForNow } from '@nexgile/file-readers/folders'
 import { LIBRARY_SCAN_FINDINGS_MAX, type LibraryScanFinding, type LibraryScanLevel, type LibraryScanReport } from '@nexgile/platform-client'
 import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
 import { LibraryBundleError, packLibraryBundle, readLibraryBundle, sha256Hex, unpackLibraryBundle, type LibraryBundleFile } from '@nexgile/shared/skills/library-bundle'
@@ -67,33 +66,38 @@ function checkSecrets(files: readonly LibraryBundleFile[]): void {
 }
 
 /** Step 3: the scan of the files, in a temporary folder that is always removed. */
-export function scanBundle(name: string, files: readonly LibraryBundleFile[], level: LibraryScanLevel, tmpRoot: string = tmpdir()): LibraryScanReport {
-  const dir = mkdtempSync(join(tmpRoot, 'nexgile-skill-scan-'))
+export function scanBundle(name: string, files: readonly LibraryBundleFile[], level: LibraryScanLevel, tmpRoot?: string): LibraryScanReport {
+  const dir = folderForNow('skill-scan', tmpRoot)
   try {
-    const skillDir = join(dir, name)
+    const skillDir = join(dir.path, name)
     unpackLibraryBundle({ files: [...files] }, skillDir)
-    const report = scanPackage(skillDir, { kind: 'skill', name })
-    const counts = { high: 0, medium: 0, low: 0 }
-    for (const [severity, n] of Object.entries(report.counts) as Array<[ScanSeverity, number]>) counts[SEVERITY[severity]] += n
-    const findings: LibraryScanFinding[] = report.findings.slice(0, LIBRARY_SCAN_FINDINGS_MAX).map((f) => ({
-      severity: SEVERITY[f.severity],
-      ruleId: f.rule.slice(0, 100),
-      file: f.file.slice(0, 500),
-      line: f.line ?? 0,
-      reason: f.message.slice(0, 300),
-      // A credential rule's excerpt would be the credential: never kept
-      match: f.rule.startsWith('secret.') || f.category === 'credentials' ? '' : (f.excerpt ?? '').slice(0, MATCH_MAX),
-    }))
-    return {
-      files: report.fileCount,
-      bytes: report.totalBytes,
-      counts,
-      findings,
-      truncated: report.truncated === true || report.findings.length > LIBRARY_SCAN_FINDINGS_MAX,
-      level,
-    }
+    return scanReportOf(skillDir, { kind: 'skill', name }, level)
   } finally {
-    rmSync(dir, { recursive: true, force: true })
+    dir.awayNow()
+  }
+}
+
+/** What the scan finds in a folder, as it is kept and shown. */
+export function scanReportOf(dir: string, about: { kind: 'skill' | 'plugin'; name: string }, level: LibraryScanLevel): LibraryScanReport {
+  const report = scanPackage(dir, about)
+  const counts = { high: 0, medium: 0, low: 0 }
+  for (const [severity, n] of Object.entries(report.counts) as Array<[ScanSeverity, number]>) counts[SEVERITY[severity]] += n
+  const findings: LibraryScanFinding[] = report.findings.slice(0, LIBRARY_SCAN_FINDINGS_MAX).map((f) => ({
+    severity: SEVERITY[f.severity],
+    ruleId: f.rule.slice(0, 100),
+    file: f.file.slice(0, 500),
+    line: f.line ?? 0,
+    reason: f.message.slice(0, 300),
+    // A credential rule's excerpt would be the credential: never kept
+    match: f.rule.startsWith('secret.') || f.category === 'credentials' ? '' : (f.excerpt ?? '').slice(0, MATCH_MAX),
+  }))
+  return {
+    files: report.fileCount,
+    bytes: report.totalBytes,
+    counts,
+    findings,
+    truncated: report.truncated === true || report.findings.length > LIBRARY_SCAN_FINDINGS_MAX,
+    level,
   }
 }
 

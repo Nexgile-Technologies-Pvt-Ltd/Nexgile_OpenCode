@@ -37,6 +37,7 @@ const WITHOUT: Record<string, string> = {
   cowork_thread_files: 'what was sent to a thread: the same',
   cowork_thread_messages: 'messages to a thread: the same',
   cowork_callback_hosts: 'the hosts of callers that hear of threads: an administrator allows them',
+  cowork_closed_doors: 'the ways in for threads that an administrator closed: only Settings, API tokens reads them, which is closed to a guest',
   cowork_thread_callbacks: 'where the changes of a thread are sent: the same as the thread',
   cowork_thread_calls: 'what was sent there: the same',
   api_token_workspaces: 'the workspaces of a service token: an administrator names them',

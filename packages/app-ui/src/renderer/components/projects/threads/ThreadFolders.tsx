@@ -12,7 +12,7 @@ import { FolderCheck, FolderGit2, FolderLock, FolderX } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { WaitsForOthers } from '@/components/WaitsForOthers'
-import { useRightsAllow } from '@/host'
+import { useRoleAllows } from '@/host'
 import { deniedOnlyChange, mayChangeFolder, mayReadFolder } from '@nexgile/shared/threads/folders'
 import type { ProjectChatEntry, ThreadRecord } from '@nexgile/shared/threads/types'
 
@@ -20,7 +20,7 @@ import type { ProjectChatEntry, ThreadRecord } from '@nexgile/shared/threads/typ
 export function ThreadFolderRequest({ thread, workspaceId, projectSlug }: { thread: ThreadRecord; workspaceId: string; projectSlug: string }) {
   const { t } = useTranslation()
   const [busy, setBusy] = useState(false)
-  const mayAnswer = useRightsAllow('threads:answerFolderRequest')
+  const mayAnswer = useRoleAllows('threads:answerFolderRequest')
   const request = thread.folderRequest
   if (!request) return null
   const mayRead = mayReadFolder(thread, request.path)

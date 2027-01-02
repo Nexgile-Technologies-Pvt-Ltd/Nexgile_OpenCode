@@ -26,11 +26,14 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft, ChevronDown, ChevronUp, Maximize2, X, type LucideIcon } from 'lucide-react'
 import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import './side-sheet.css'
+import { dialogAround, queryOf, typedNow } from '../../shell/kept-typing'
 import { guardLeaving, useShellSearch } from '../../shell/router'
+import { TypedOnIt } from '../../shell/WordsToCopy'
 import { DRAWER_WITH_SHEET_MIN_PX, DRAWER_WITH_TEXT_MIN_PX, foldAgentDrawer, unfoldAgentDrawer } from '../agent/chat/drawer-state'
 import type { SpecsProblem } from '../specs-errors'
 import { LeaveDialog } from './LeaveDialog'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from './parts'
+import { useScrollStop } from './scroll-stop'
 import { closeSheet, isPassingOn, openSheet, passTo, SHEET_PARAM, sheetName, sheetOf, sheetOpener, withSheet, type SheetRef } from './sheet-address'
 import { keepSheetWidth, keptSheetWidth, nearestWidth, SHEET_PERCENT, sheetPlace, sheetPx, widthAfter, widthBeside, type SheetPlace, type SheetWidth } from './sheet-width'
 import { roomIn, windowFrom } from './text-scale'
@@ -189,6 +192,7 @@ function Sheet({ sheet, title, beside, actions, before, after, openFull, openFul
   const name = sheetName(sheet)
   const panel = useRef<HTMLElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
+  const body = useScrollStop<HTMLDivElement>()
   const room = useRoom(column)
   const place = room?.place ?? 'beside'
   const [width, setWidth] = useState<SheetWidth>(() => keptSheetWidth() ?? startWidth)
@@ -363,13 +367,13 @@ function Sheet({ sheet, title, beside, actions, before, after, openFull, openFul
         </div>
       </header>
       <p role="status" className="sr-only" data-sheet-said="">{said}</p>
-      <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain" data-sheet-body="">
+      <div ref={body} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent" data-sheet-body="">
         {is === 'ready' ? (
           children
         ) : (
           <div className="p-4">
             {is === 'loading' && <SkeletonRows rows={5} />}
-            {is === 'missing' && <p className="text-label text-muted-foreground" data-sheet-missing="">{t('specs.sheet.missing')}</p>}
+            {is === 'missing' && <Missing key={name} panelId={id} sheet={name} />}
             {typeof is === 'object' && <SpecsProblemNotice problem={is.problem} onRetry={is.onRetry} retrying={is.isRetrying ?? false} />}
           </div>
         )}
@@ -385,6 +389,21 @@ function Sheet({ sheet, title, beside, actions, before, after, openFull, openFul
         />
       )}
     </section>
+  )
+}
+
+/** What it showed is gone, perhaps while this person wrote in it: their words are there to copy. */
+function Missing({ panelId, sheet }: { panelId: string; sheet: string }) {
+  const { t } = useTranslation()
+  // What was there is still drawn while this renders for the first time. A dialog that was opened in it stands at the end of the page
+  const [typed] = useState(() =>
+    typedNow(true, (field) => (document.getElementById(panelId)?.contains(field) || dialogAround(field) !== null) && new URLSearchParams(queryOf(field)).get(SHEET_PARAM) === sheet),
+  )
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="text-label text-muted-foreground" data-sheet-missing="">{t('specs.sheet.missing')}</p>
+      <TypedOnIt typed={typed} why={t('specs.sheet.missingTyped')} />
+    </div>
   )
 }
 
@@ -451,7 +470,7 @@ function WidthEdge({ width, controls, page, onChoose }: { width: SheetWidth; con
       data-sheet-edge=""
       data-print-hide=""
     >
-      <span aria-hidden="true" className="h-10 w-1 rounded-full bg-border group-hover:bg-accent" />
+      <span aria-hidden="true" className="h-10 w-1 rounded-full bg-[color:var(--border-control)] group-hover:bg-accent" />
     </div>
   )
 }

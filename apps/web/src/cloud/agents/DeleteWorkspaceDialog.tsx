@@ -80,7 +80,7 @@ export function DeleteWorkspaceDialog({ workspace, orgId, onDeleted, onClose, cl
     >
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`${id}-name`} className="text-label-sm font-medium">
-          {t('cloud.workspace.delete.typeName')} <span className="break-all font-mono">{workspace.name}</span>
+          {t('cloud.workspace.delete.typeName')} <span translate="no" className="break-all font-mono">{workspace.name}</span>
         </label>
         <input
           id={`${id}-name`}
@@ -94,7 +94,7 @@ export function DeleteWorkspaceDialog({ workspace, orgId, onDeleted, onClose, cl
             setTyped(event.target.value)
             if (problem) setProblem(null)
           }}
-          className="h-9 rounded-md border border-border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="h-9 rounded-md border border-[color:var(--border-control)] bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
         />
       </div>
       {problem && <Notice>{t(problem.key, problem.values)}</Notice>}

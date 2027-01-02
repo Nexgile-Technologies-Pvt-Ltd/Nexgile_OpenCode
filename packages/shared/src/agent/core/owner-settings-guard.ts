@@ -13,14 +13,17 @@
  * checked here: the config folder is read-only for them.
  *
  * What the app writes down of a workstream's threads (`projects/<name>/threads`: what each may spend, who answered what, the goal and its measured values,
- * AUT-7; what people decided about its notes, WIS-7) no file tool changes there, whoever asks: a person does it on a page, where their rights, the limits and the audit log are.
+ * AUT-7; what people decided about its notes, WIS-7) and what they decided about the proposals of a look back (`look-back.json`, WIS-6) no file tool changes,
+ * whoever asks: a person does it on a page, where their rights, the limits and the audit log are.
  */
 
 import { homedir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
 import { resolveConfigDir } from '../../config/paths.ts';
+import { ORG_PLUGINS_DIR } from '../../plugins/paths.ts';
 import { isSandboxForced } from '../../sandbox/settings.ts';
-import { canonical, expandHome } from './cloud-path-guard.ts';
+import { realPlace } from '../../utils/file-place.ts';
+import { expandHome } from './cloud-path-guard.ts';
 
 export const OWNER_SETTINGS_REFUSAL =
   'Only the owner of this workspace can change its sources, permissions, scheduled tasks, hooks, modes, agents, plugins and preferences, and this request does not come from the owner alone. '
@@ -54,12 +57,12 @@ const SETTINGS_TOOLS = new Set(['update_user_preferences']);
  * Folders of the config folder and of the workspace's own folder whose every file is the owner's. An editor may
  * change skills, commands, labels, statuses and workstreams, so those are not here.
  */
-const OWNER_FOLDERS = ['sources', 'permissions', 'hooks', 'modes', 'agents', 'plugins', '.claude-plugin', 'themes', 'org-skills'];
+const OWNER_FOLDERS = ['sources', 'permissions', 'hooks', 'modes', 'agents', 'plugins', '.claude-plugin', 'themes', 'org-skills', ORG_PLUGINS_DIR];
 
 /** Whether a file is one of the workspace's settings that only its owner may change. */
 export function isOwnerSettingsPath(path: string, folders: { configDir: string; workspaceRootPath: string }): boolean {
   const roots = [folders.configDir, folders.workspaceRootPath, join(folders.workspaceRootPath, '.nexgile')];
-  return roots.some(given => [resolve(given), canonical(resolve(given))].some(root =>
+  return roots.some(given => [resolve(given), realPlace(resolve(given))].some(root =>
     // The settings files are kept in the folder itself: config.json, automations.json, permissions.json, hooks.json
     dirname(path) === root || OWNER_FOLDERS.some(name => path === join(root, name) || path.startsWith(join(root, name) + sep))));
 }
@@ -87,18 +90,19 @@ function writtenPaths(toolName: string, input: Record<string, unknown>, { cwd, e
   const raw = field && (input[field] ?? input.path ?? input.file_path);
   if (typeof raw !== 'string' || !raw.trim()) return [];
   const path = resolve(cwd, expandHome(raw.trim(), env.HOME || homedir()));
-  return [path, canonical(path)];
+  return [path, realPlace(path)];
 }
 
 export const APP_RECORDS_REFUSAL =
-  'The app writes down itself what the threads of a workstream do and may spend, its goal with the measured values, and what people decided about notes. No file tool changes that. '
-  + 'Do not try another way: a person changes the goal on the page Goal of the workstream, a budget on the card of its thread, and a note on the page of the memory.';
+  'The app writes down itself what the threads of a workstream do and may spend, its goal with the measured values, what people decided about notes and about proposals for the next time, and what a page is and may do. No file tool changes that. '
+  + 'Do not try another way: a person changes the goal on the page Goal of the workstream, a budget on the card of its thread, a note on the page of the memory, and a proposal in the look back at its chat. You change a page with `update_page`.';
 
-/** Whether a file is one that the app keeps of the threads or the notes of a workstream. */
+/** Whether a file is one that the app keeps of the threads or the notes of a workstream, of the look back at chats, or of a page. */
 function isAppRecord(path: string, workspaceRootPath: string): boolean {
-  return [workspaceRootPath, join(workspaceRootPath, '.nexgile')].some(given => [resolve(given), canonical(resolve(given))].some(root => {
+  return [workspaceRootPath, join(workspaceRootPath, '.nexgile')].some(given => [resolve(given), realPlace(resolve(given))].some(root => {
     const [folder, , inside] = path.startsWith(root + sep) ? path.slice(root.length + 1).split(sep) : [];
-    return folder === 'projects' && inside === 'threads';
+    // what people allowed a page stands in its record, which `create_page` and `update_page` write
+    return (folder === 'artifacts' && (inside === 'page.json' || inside === 'artifact.json')) || (folder === 'projects' && inside === 'threads') || folder === 'look-back.json' || (folder === 'sessions' && inside === 'look-back.json');
   }));
 }
 

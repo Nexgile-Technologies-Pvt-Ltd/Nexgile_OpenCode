@@ -74,6 +74,7 @@ export const OwnUsePlace = z.strictObject({
   title: z.string().max(200).nullable(),
   /** The workstream whose coordinator this is; its own chat is seen by nobody and has no name. */
   coordinatorOf: z.string().max(200).nullable(),
+  /** `name` is null for one that is gone for good, and for one of somebody else, where the person wrote in a chat that was shared with them. */
   workspace: z.strictObject({ id: Id, name: z.string().max(200).nullable(), isGone: z.boolean() }).nullable(),
   /** Where it opens, while the person may open its workspace. */
   opens: z.strictObject({ sessionId: z.string().max(200).nullable(), threadId: z.string().max(200).nullable(), runnerProjectId: z.string().max(200).nullable() }).nullable(),

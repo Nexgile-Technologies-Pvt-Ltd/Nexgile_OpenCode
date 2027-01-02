@@ -1,6 +1,6 @@
 /** Events of a run as the pages tell them: without the values that the reader has no right to, and with the names of the people in them. */
 import type { Actor, NewerEvent, RunEvent } from '@nexgile/agent-runtime/contracts'
-import { type PageEvent, type PageSize, personalFieldsOf, withoutPersonal } from '@nexgile/agent-runtime/record'
+import { hasPersonal, type PageEvent, type PageSize, withoutPersonal } from '@nexgile/agent-runtime/record'
 import { personIn } from '@nexgile/agent-runtime/people'
 import { readName } from '@nexgile/agent-runtime/stops'
 import { eventsThatLeft, namesOfIds, outsidePerson } from '@nexgile/agent-runtime/store'
@@ -30,8 +30,10 @@ const EventView = z.object({
    * - `left`: they left the record after the run, because the terms of a system do not allow to keep them. An event `results.left` says which system
    * - `too_large`: they are too large for a page with other events. Ask for this event alone, with the number before it as `after` and 1 as
    *   `limit`, or take the export
+   * - `lost`: the object store has no bytes for them any more, or other ones. An event of which nothing else is left has the type `newer` too, and
+   *   `fields` is empty. Whoever runs the Runtime can bring the bytes back from a copy
    */
-  values: z.enum(['shown', 'hidden', 'other_person', 'conversation', 'deleted', 'left', 'too_large']),
+  values: z.enum(['shown', 'hidden', 'other_person', 'conversation', 'deleted', 'left', 'too_large', 'lost']),
   /** How large the values are, when they are `too_large`. */
   bytes: z.int().optional(),
 })
@@ -103,12 +105,13 @@ export async function toldOf(runtime: Runtime, { area, runId }: { area: string; 
   // the name of somebody outside the company is a value of the case
   if (seesValues) Object.assign(names.people, await namesOutside(runtime, area, everybody))
   return {
-    events: kept.map(({ number, at, personalDataDeleted, leftOutBytes, ...said }) => {
+    events: kept.map(({ number, at, personalDataDeleted, leftOutBytes, isLost, ...said }) => {
       const { event, actor } = ofPeople(said.event, said.actor)
       // its values are for no page, whatever their size
-      if (event.type === 'newer') return { number, at, actor, event: { type: event.type, v: event.v, wrote: event.wrote, fields: event.fields }, values: 'shown' } as const
-      const isPersonal = personalFieldsOf(event.type, event.v).length > 0
+      if (event.type === 'newer') return { number, at, actor, event: { type: event.type, v: event.v, wrote: event.wrote, fields: event.fields }, values: isLost ? 'lost' : 'shown' } as const
+      const isPersonal = hasPersonal(event)
       const values = personalDataDeleted ? (left.has(number) ? 'left' : 'deleted') : !isPersonal ? 'shown' : isProgram ? (!isOfProgram(event) ? 'hidden' : others?.isIn(event, number) ? 'other_person' : 'shown') : !seesValues ? (own?.isIn(event, number) ? 'shown' : 'hidden') : others?.isIn(event, number) ? (others.isTalk ? 'conversation' : 'other_person') : 'shown'
+      if (values === 'shown' && isLost) return { number, at, actor, event: { ...event }, values: 'lost' } as const
       if (values === 'shown' && leftOutBytes !== undefined) return { number, at, actor, event: { ...event }, values: 'too_large', bytes: leftOutBytes } as const
       return { number, at, actor, event: { ...(values === 'hidden' || values === 'other_person' || values === 'conversation' ? withoutPersonal(event) : event) }, values } as const
     }),

@@ -12,55 +12,49 @@
  * - The project's list follows what the agent and other people change (the project's event stream). Not while a term is
  *   being edited: the list is then read when its form closes. A term that somebody deleted meanwhile becomes a new one
  *   with what was typed.
+ * - USE-5: while the company map is on, each row says what the map says of its word, in a column of its own (`TermBesideMap.tsx`).
  * - While the kill switch `specs.terms` is off the list is shown, and nothing can be changed.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BookA } from 'lucide-react'
-import { type CreateSpecTermBody, memberAllows, type MemberStanding, SPEC_TERM_LIMITS, type SpecProjectDetail, type SpecProjectMember, type SpecTerm, type SpecTermList } from '@nexgile/platform-client'
+import { type CreateSpecTermBody, memberAllows, type MemberStanding, SPEC_TERM_LIMITS, type SpecProjectDetail, type SpecTerm, type SpecTermList, type SpecTermOnMapBody } from '@nexgile/platform-client'
 import { compareWords } from '@nexgile/spec-model/terms'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
-import { useFlag } from '../../shell/flags'
+import { useFlag, useSetFlag } from '../../shell/flags'
+import { OnMap } from '../../shell/on-company-map'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { chatStoreFor } from '../agent/chat/store'
 import { openForQuestion } from '../agent/setup-wanted'
 import { loadStandard, standardOf } from '../checks/id-style'
+import { useChoices } from '../components/choices'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { everyPage, pageAt } from '../every-page'
 import { toldApart } from '../people-order'
 import { projectAllows } from '../permissions'
-import { specsProblem } from '../specs-errors'
+import { specsProblem, unlessGone } from '../specs-errors'
 import { Submitter } from '../submission'
 import { draftWith } from '../tests/draft-with-agent'
 import { forgetProjectTerms } from './project-terms'
-import { INPUT, TermForm, type TermPerson } from './TermForm'
+import { type BesideMap, OnMapDialog, type OnMapAsked, TermBesideMap } from './TermBesideMap'
+import { forgetTermForm, INPUT, TermForm, type TermPerson } from './TermForm'
 import { TermMeanings } from './TermMeanings'
 import { bodyOf, EMPTY_TERM, sameList, shownTerms, TERM_LANGUAGE_KEYS, termProblem, valuesOfTerm, type ShownTerm, type TermProblem, type TermsScope, type TermValues } from './terms-model'
 
 /** Pages of 100 members read for the "Ask" choice. */
 const PEOPLE_PAGES_MAX = 10
 
-/** Whom a term can name: the project's members (empty when they cannot be read; the choice then stays as it is). */
+/** Whom a term can name: the project's members. */
 async function readPeople(client: SpecsClient, orgId: string, projectId: string, unnamed: string): Promise<TermPerson[]> {
-  const members: SpecProjectMember[] = []
-  let cursor: string | undefined
-  try {
-    for (let page = 0; page < PEOPLE_PAGES_MAX; page++) {
-      const answer = await client.call('specs.members.list', { params: { orgId, projectId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
-      members.push(...answer.items.filter((member) => !member.accountDeleted))
-      if (!answer.nextCursor || answer.nextCursor === cursor) break
-      cursor = answer.nextCursor
-    }
-  } catch {
-    // the choices stay as read
-  }
-  return toldApart(members).map((member): TermPerson => ({ id: member.userId, name: member.displayName ?? unnamed })).sort((a, b) => compareWords(a.name, b.name))
+  const members = await everyPage((cursor) => client.call('specs.members.list', { params: { orgId, projectId }, query: pageAt(cursor) }), PEOPLE_PAGES_MAX)
+  return toldApart(members.filter((member) => !member.accountDeleted)).map((member): TermPerson => ({ id: member.userId, name: member.displayName ?? unnamed })).sort((a, b) => compareWords(a.name, b.name))
 }
 
 type Loaded = { status: 'loading' } | { status: 'ready'; list: SpecTermList } | { status: 'error'; error: unknown }
@@ -83,7 +77,7 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
   const projectId = project.id
   const [scope, setScope] = useState<TermsScope>('project')
   const [state, setState] = useState<Loaded>({ status: 'loading' })
-  const [people, setPeople] = useState<readonly TermPerson[]>([])
+  const people = useChoices('people', useCallback(() => readPeople(client, orgId, projectId, t('specs.members.unnamed')), [client, orgId, projectId, t]))
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState<Open | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
@@ -91,6 +85,7 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
   /** A refusal of a row's own button (Agree), by the term. */
   const [rowProblem, setRowProblem] = useState<{ id: string; problem: TermProblem } | null>(null)
   const [deleting, setDeleting] = useState<SpecTerm | null>(null)
+  const [onMap, setOnMap] = useState<OnMapAsked | null>(null)
   const [announcement, setAnnouncement] = useState('')
   /** Where the focus goes after a button that is no longer there (Agree, Edit, Save, Delete): the first of these that is on the page. */
   const [focusOn, setFocusOn] = useState<readonly string[] | null>(null)
@@ -104,6 +99,7 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
   const missed = useRef(false)
   const formHeading = useRef<HTMLHeadingElement>(null)
   const agentOn = [useFlag('specs.agent_chat', orgId), useFlag('specs.agent_writes', orgId)].every(Boolean)
+  const mapOn = useSetFlag('cloud.company_map', orgId)
   const enabled = state.status === 'ready' && state.list.enabled
   const editable = enabled && canEditTerms(scope, org, project)
 
@@ -127,13 +123,6 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
     setState({ status: 'loading' })
     void load()
   }, [load])
-  useEffect(() => {
-    let live = true
-    void readPeople(client, orgId, projectId, t('specs.members.unnamed')).then((read) => live && setPeople(read))
-    return () => {
-      live = false
-    }
-  }, [client, orgId, projectId, t])
   useEffect(() => {
     void loadStandard(orgId, projectId, client)
   }, [client, orgId, projectId])
@@ -182,6 +171,7 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
     show({ kind: 'add', values: { ...EMPTY_TERM, language }, title: null })
   }
 
+  const placeOf = (form: Open) => `term.${scope === 'project' ? projectId : orgId}.${form.kind === 'edit' ? form.from.id : `add.${form.title ?? ''}`}`
   const editing = open?.kind === 'edit'
   /** The agent or somebody else changed the project's terms (or this page did, whose list is then read already). */
   const follow = async () => {
@@ -206,6 +196,7 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
     if (next?.kind === 'edit') setFocusOn(['[data-term-field="term"]'])
   }
   const close = (form: Open) => {
+    forgetTermForm(placeOf(form))
     show(null)
     setFocusOn(form.kind === 'edit' ? [buttonOf('edit', form.from)] : ['[data-term-add]'])
   }
@@ -271,6 +262,20 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
     } finally {
       setBusy(null)
     }
+  }
+
+  /** USE-5: what the map says counts for the term from now on, or the term is offered to the map. */
+  const putOnMap = async ({ do: what, term }: OnMapAsked) => {
+    const body: SpecTermOnMapBody = what === 'take' ? { do: 'take', entry: term.map!.entry, revision: term.revision } : { do: 'propose', revision: term.revision }
+    await (term.scope === 'organisation' ? client.call('specs.orgTerms.onMap', { params: { orgId, termId: term.id }, body }) : client.call('specs.terms.onMap', { params: { orgId, projectId, termId: term.id }, body }))
+    setOnMap(null)
+    await changed(t(what === 'take' ? 'specs.terms.map.taken' : 'specs.terms.map.proposedSaid', { term: term.term }))
+    setFocusOn([buttonOf('edit', term)])
+  }
+  const onMapRefused = (error: unknown): TermProblem => {
+    const found = refused(error)
+    if (found.stale || found.gone) void load()
+    return found
   }
 
   const askAgent = async (from: Element) => {
@@ -339,13 +344,18 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
           {open?.kind === 'add' && editable && (
             <section aria-labelledby={`${id}-add`} className={`${PROJECT_SETTINGS_SECTION} flex flex-col gap-4`}>
               <h3 id={`${id}-add`} ref={formHeading} tabIndex={-1} className="text-label font-semibold outline-none">{open.title ?? t('specs.terms.addTitle')}</h3>
-              <TermForm key={`${open.title}:${open.values.term}`} name="add" initial={open.values} people={people} busy={busy === 'add'} problem={problem} submitLabel={t('specs.terms.save')} onSubmit={(values) => void save(open, values)} onCancel={() => close(open)} />
+              <TermForm key={`${open.title}:${open.values.term}`} name="add" place={placeOf(open)} initial={open.values} org={org} people={people} busy={busy === 'add'} problem={problem} submitLabel={t('specs.terms.save')} onSubmit={(values) => void save(open, values)} onCancel={() => close(open)} />
             </section>
           )}
 
           <p className="text-label-sm text-foreground/70" role="status" data-terms-count={rows.length}>
             {query.trim() ? t('specs.terms.found', { count: rows.length }) : t('specs.terms.count', { count: rows.length })}
           </p>
+          {mapOn && rows.length > 0 && (
+            <div className="@container -mb-3 px-4 text-label-sm text-muted-foreground" aria-hidden="true" data-terms-columns="">
+              <div className={`hidden ${BESIDE_MAP}`}><span>{t('specs.terms.map.word')}</span><span>{t('specs.terms.map.means')}</span><span>{t('specs.terms.map.column')}</span></div>
+            </div>
+          )}
           {rows.length === 0 ? (
             !query.trim() && <ProjectEmpty icon={BookA}><p className="text-label-sm text-muted-foreground" data-terms-none="">{t('specs.terms.none')}</p></ProjectEmpty>
           ) : (
@@ -353,10 +363,13 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
               {rows.map((row) => (
                 <li key={row.term.id} className="flex min-w-0 flex-col gap-3 p-4" data-term-id={row.term.id} data-term-row={row.term.term} data-term-scope={row.term.scope} data-term-state={row.term.state}>
                   {open?.kind === 'edit' && open.from.id === row.term.id && editable ? (
-                    <TermForm name={row.term.term} initial={open.values} people={people} busy={busy === row.term.id} problem={problem} submitLabel={t('specs.terms.save')} onSubmit={(values) => void save(open, values)} onCancel={() => close(open)} />
+                    <TermForm name={row.term.term} place={placeOf(open)} initial={open.values} map={open.from.map} org={org} people={people} busy={busy === row.term.id} problem={problem} submitLabel={t('specs.terms.save')} onSubmit={(values) => void save(open, values)} onCancel={() => close(open)} />
                   ) : (
                     <TermRow
                       row={row}
+                      orgSlug={org.slug}
+                      map={mapOn ? { opens: memberAllows(org, 'company_map.read'), take: editable && row.term.scope === scope, propose: editable && row.term.scope === scope && memberAllows(org, 'company_map.write') } : null}
+                      onMap={setOnMap}
                       scope={scope}
                       editable={editable}
                       busy={busy !== null}
@@ -388,6 +401,7 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
         </>
       )}
 
+      {onMap && <OnMapDialog asked={onMap} onDo={() => putOnMap(onMap)} onRefused={onMapRefused} onClose={() => setOnMap(null)} />}
       {deleting && (
         <ConfirmDialog
           name="delete-term"
@@ -402,13 +416,9 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
           }}
           onClose={() => setDeleting(null)}
           onConfirm={async () => {
-            try {
-              if (deleting.scope === 'organisation') await client.call('specs.orgTerms.delete', { params: { orgId, termId: deleting.id } })
-              else await client.call('specs.terms.delete', { params: { orgId, projectId, termId: deleting.id } })
-            } catch (error) {
-              // already gone: the list is read again
-              if (!specsProblem(error).gone) throw error
-            }
+            await unlessGone(deleting.scope === 'organisation'
+              ? client.call('specs.orgTerms.delete', { params: { orgId, termId: deleting.id } })
+              : client.call('specs.terms.delete', { params: { orgId, projectId, termId: deleting.id } }))
             setDeleting(null)
             await changed(t('specs.terms.deleted', { term: deleting.term }))
             setFocusOn(buttonsAfter(deleting, 'edit'))
@@ -419,8 +429,15 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
   )
 }
 
+/** Word, Means, In the map: beside each other where there is room, and below each other on a phone. */
+const BESIDE_MAP = '@2xl:grid @2xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1.25fr)] @2xl:gap-4'
+
 interface TermRowProps {
   row: ShownTerm
+  orgSlug: string
+  /** USE-5: what they may do about the company map. Null while it is switched off. */
+  map: BesideMap | null
+  onMap(asked: OnMapAsked): void
   scope: TermsScope
   editable: boolean
   busy: boolean
@@ -431,7 +448,7 @@ interface TermRowProps {
   onDefineHere(): void
 }
 
-function TermRow({ row, scope, editable, busy, problem, onAgree, onEdit, onDelete, onDefineHere }: TermRowProps) {
+function TermRow({ row, orgSlug, map, onMap, scope, editable, busy, problem, onAgree, onEdit, onDelete, onDefineHere }: TermRowProps) {
   const { t } = useTranslation()
   const { term, replaced, overrides } = row
   const changeable = editable && term.scope === scope
@@ -443,26 +460,46 @@ function TermRow({ row, scope, editable, busy, problem, onAgree, onEdit, onDelet
         <dd className="min-w-0 wrap-anywhere" dir="auto">{list.join(', ')}</dd>
       </div>
     )
+  const word = (
+    <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+      <span className="min-w-0 text-label font-medium wrap-anywhere" dir="auto">{term.term}</span>
+      {term.state === 'proposed' && badge(t(term.source === 'agent' ? 'specs.terms.proposedByAgent' : 'specs.terms.proposed'), 'bg-info/10')}
+      {term.scope === 'organisation' && scope === 'project' && badge(t('specs.terms.fromOrganisation'))}
+      {overrides && badge(t('specs.terms.overrides'), 'bg-accent/15')}
+      {term.language !== 'en' && badge(t(TERM_LANGUAGE_KEYS[term.language]))}
+    </div>
+  )
+  const means = (
+    <>
+      {term.meaning ? <p className="text-label-sm whitespace-pre-line wrap-anywhere" dir="auto">{term.meaning}</p> : <p className="text-label-sm text-foreground/70">{t('specs.terms.noMeaning')}</p>}
+      <dl className="flex min-w-0 flex-col gap-0.5 text-label-sm">
+        {words(t('specs.terms.row.avoid'), term.avoid)}
+        {words(t('specs.terms.row.exceptions'), term.exceptions)}
+        {words(t('specs.terms.row.allowed'), term.allowed)}
+        {term.codeName && words(t('specs.terms.row.codeName'), [term.codeName])}
+        {term.ownerName && words(t('specs.terms.row.owner'), [term.ownerName])}
+      </dl>
+    </>
+  )
+  const isReplaced = replaced && scope === 'project' && <p className="text-label-sm text-foreground/70">{t('specs.terms.replacedHere')}</p>
   return (
     <>
-      <div className="flex min-w-0 flex-col gap-1.5">
-        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
-          <span className="min-w-0 text-label font-medium wrap-anywhere" dir="auto">{term.term}</span>
-          {term.state === 'proposed' && badge(t(term.source === 'agent' ? 'specs.terms.proposedByAgent' : 'specs.terms.proposed'), 'bg-info/10')}
-          {term.scope === 'organisation' && scope === 'project' && badge(t('specs.terms.fromOrganisation'))}
-          {overrides && badge(t('specs.terms.overrides'), 'bg-accent/15')}
-          {term.language !== 'en' && badge(t(TERM_LANGUAGE_KEYS[term.language]))}
+      {map ? (
+        <div className="@container min-w-0">
+          <div className={`flex min-w-0 flex-col gap-2 ${BESIDE_MAP}`}>
+            {word}
+            <div className="flex min-w-0 flex-col gap-1.5">{means}{isReplaced}</div>
+            <TermBesideMap term={term} may={map} orgSlug={orgSlug} busy={busy} onAsk={onMap} />
+          </div>
         </div>
-        {term.meaning ? <p className="text-label-sm whitespace-pre-line wrap-anywhere" dir="auto">{term.meaning}</p> : <p className="text-label-sm text-foreground/70">{t('specs.terms.noMeaning')}</p>}
-        <dl className="flex min-w-0 flex-col gap-0.5 text-label-sm">
-          {words(t('specs.terms.row.avoid'), term.avoid)}
-          {words(t('specs.terms.row.exceptions'), term.exceptions)}
-          {words(t('specs.terms.row.allowed'), term.allowed)}
-          {term.codeName && words(t('specs.terms.row.codeName'), [term.codeName])}
-          {term.ownerName && words(t('specs.terms.row.owner'), [term.ownerName])}
-        </dl>
-        {replaced && scope === 'project' && <p className="text-label-sm text-foreground/70">{t('specs.terms.replacedHere')}</p>}
-      </div>
+      ) : (
+        <div className="flex min-w-0 flex-col gap-1.5">
+          {word}
+          {means}
+          {term.map && <OnMap map={term.map} orgSlug={orgSlug} />}
+          {isReplaced}
+        </div>
+      )}
       {problem && <SpecsProblemNotice problem={problem} />}
       {(changeable || (editable && scope === 'project' && term.scope === 'organisation' && !replaced)) && (
         <div className="flex flex-wrap gap-2">

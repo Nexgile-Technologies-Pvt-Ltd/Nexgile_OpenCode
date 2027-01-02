@@ -176,6 +176,22 @@ describe('a chat with the bot', () => {
     expect(w.said(MIA).at(-1)).toBe('The question was deleted, so I have stopped.')
   })
 
+  test('the change, and the change after it, come before the question: it is asked once, as it was written last', async () => {
+    await w.link('mia', 'ada')
+    w.talks.answer = null
+    const { channel, ts } = await say('Hello')
+    w.talks.said.length = 0
+    const seconds = Number(ts.split('.')[0])
+    const user = userOf('mia')
+    const [first, number] = [`${seconds + 1}.000200`, (n: number) => `${seconds + 1 + n}.000200`]
+    const change = (n: number, text: string) => ({ subtype: 'message_changed', ts: number(n), message: { type: 'message', user, text, ts: first }, previous_message: { type: 'message', user, text: 'before', ts: first } })
+    for (const event of [change(3, 'Was inv-1003 paid?'), change(2, 'Was inv-1002 paid?'), { user, text: 'Was inv-1001 paid?', ts: first }]) {
+      await take({ body: new TextEncoder().encode(JSON.stringify({ type: 'event_callback', event: { channel, channel_type: 'im', type: 'message', ...event } })) })
+      await later()
+    }
+    expect(w.talks.said.map(({ text }) => text)).toEqual(['Was inv-1003 paid?'])
+  })
+
   test('Slack in German is answered in German, and people whom a question names have names in it', async () => {
     await w.slack.do('slack', 'language', { person: 'mia', locale: 'de-DE' })
     await say('Hallo')

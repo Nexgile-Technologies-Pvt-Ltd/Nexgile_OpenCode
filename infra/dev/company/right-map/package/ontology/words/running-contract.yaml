@@ -1,0 +1,8 @@
+id: running-contract
+title: Running contract
+description: A contract whose first day is there and whose last day is not over. Without a last day it runs until somebody ends it.
+language: en
+state: approved
+source: { kind: document, ref: sales-handbook.md, quote: "A contract runs from its first day to its last one, and without a last day until somebody ends it." }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

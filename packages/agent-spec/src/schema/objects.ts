@@ -1,18 +1,38 @@
 /** `ontology/objects/<id>.yaml`: a thing the company works with, such as an invoice: where it lies, its fields and its key. */
 import { z } from 'zod'
 import { dataSchemaWith } from './data.ts'
-import { entryFields, entryHead } from './entry.ts'
+import { entryFields, entryHead, fromCompanyMap } from './entry.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { columnMeaning, INTEGER_MEANING, QuestionsSchema, TEXT_MEANING } from './questions.ts'
-import { FieldNameSchema, text } from './text.ts'
+import { FieldNameSchema, FieldOfNumberSchema, text } from './text.ts'
+import { didYouMean } from './unknown-field.ts'
+import { CurrencySchema, ExpressionSchema } from './values.ts'
+
+/** How a source writes a day that it does not keep as one. Each puts an earlier day before a later one, so that the source finds the days by its index. */
+export const WRITTEN_DAYS = ['yyyymmdd', 'yyyy-mm-dd'] as const
+export type WrittenDay = (typeof WRITTEN_DAYS)[number]
 
 export const ObjectFieldSchema = dataSchemaWith({
   column: text({ max: PACKAGE_LIMITS.title, lines: 'one' }).describe('The name of this field in its source, such as "KUNNR".').optional(),
   personal: z.boolean().describe('It says something about a person, such as a name or an address.').optional(),
   ignore_changes: z.boolean().describe('It changes all the time and decides nothing, such as the time of the last look.').optional(),
   ...columnMeaning,
-}, { string: TEXT_MEANING, integer: INTEGER_MEANING }).meta({ id: 'ObjectField' })
+}, { string: { ...TEXT_MEANING, currency_field: FieldOfNumberSchema.describe('The field that names the currency of each row: one beside this one, or one of another table with its name in front, such as order.currency for the lines of an order.').optional(),
+  written: z.enum(WRITTEN_DAYS).describe('How the source writes this day, when it does not keep it as a day: "yyyymmdd" for 20261104, as a text or as a whole number, "yyyy-mm-dd" for a text such as 2026-11-04. What is no day there, such as 0 or 00000000, is an empty field. Only with "format: date".').optional(),
+}, integer: INTEGER_MEANING }).meta({ id: 'ObjectField' })
 export type ObjectField = z.infer<typeof ObjectFieldSchema>
+
+/** One currency is worth so much of another one, from a day on. */
+export const RatesSchema = z
+  .strictObject({
+    currency: FieldNameSchema.describe('The field with the currency that is changed, such as USD.'),
+    since: FieldNameSchema.describe('The field with the first day on which the rate holds. It holds until the day of the next one.'),
+    rate: FieldNameSchema.describe('The field with the rate: how much one of this currency is worth in the currency of "into".'),
+    into: CurrencySchema.describe('The currency into which amounts are changed, such as EUR.'),
+    where: ExpressionSchema.describe('Which rows are the ones that count, when the table has others too: kind == "M".').optional(),
+  })
+  .meta({ id: 'Rates' })
+export type Rates = z.infer<typeof RatesSchema>
 
 export const ObjectSchema = z
   .strictObject({
@@ -20,7 +40,9 @@ export const ObjectSchema = z
     table: text({ max: PACKAGE_LIMITS.value, lines: 'one' }).describe('Where it lies in its source, exactly as it is written there: "finance.invoices".').optional(),
     key: z.array(FieldNameSchema).max(PACKAGE_LIMITS.keyParts).describe('The fields that make one of them different from all others. An empty list, [], only for a table that agents are asked about and that has no key.'),
     fields: z.record(FieldNameSchema, ObjectFieldSchema).describe('The fields by name.'),
+    rates: RatesSchema.describe('This is a table of rates. A number that adds up amounts of several currencies names it, and each amount is changed with the rate of its day.').optional(),
     questions: QuestionsSchema.describe('Agents may answer questions out of this table. Without this field they may not.').optional(),
+    ...fromCompanyMap,
     ...entryFields,
   })
   .superRefine((value, ctx) => {
@@ -30,8 +52,16 @@ export const ObjectSchema = z
     if (value.key.length === 0 && value.questions === undefined) ctx.addIssue({ code: 'custom', message: 'This list is empty. Write at least one.', path: ['key'] })
     if (value.questions !== undefined && value.table === undefined) ctx.addIssue({ code: 'custom', message: 'Agents are asked about this object, and nobody knows where it lies. Write the name of its table: "sales.orders".', path: ['table'] })
     for (const [name, field] of Object.entries(value.fields)) meaningProblems(name, field, ctx)
+    for (const part of ['currency', 'since', 'rate'] as const) {
+      const name = value.rates?.[part]
+      if (name === undefined) continue
+      const field = Object.hasOwn(value.fields, name) ? value.fields[name] : undefined
+      const fits = field === undefined || (part === 'rate' ? field.type === 'integer' || (field.type === 'string' && field.format === 'decimal') : field.type === 'string' && (part === 'currency' ? field.format === undefined : field.format === 'date' || field.format === 'date-time'))
+      if (field === undefined) ctx.addIssue({ code: 'custom', message: `There is no field "${name}" in "fields". Name one that holds ${part === 'rate' ? 'a number' : part === 'since' ? 'a day' : 'the currency'}.`, path: ['rates', part] })
+      else if (!fits) ctx.addIssue({ code: 'custom', message: `"${name}" ${part === 'rate' ? 'is no number. Name a field with "type: string" and "format: decimal"' : part === 'since' ? 'holds no day. Name a field with "format: date"' : 'is no text. Name a field that holds the currency, such as USD'}.`, path: ['rates', part] })
+    }
     value.key.forEach((name, index) => {
-      if (!Object.hasOwn(value.fields, name)) ctx.addIssue({ code: 'custom', message: `"${name}" is a part of the key, but there is no such field in "fields".`, path: ['key', index] })
+      if (!Object.hasOwn(value.fields, name)) ctx.addIssue({ code: 'custom', message: `"${name}" is a part of the key, but there is no such field in "fields".${didYouMean(name, Object.keys(value.fields))}`, path: ['key', index] })
       if (value.key.indexOf(name) !== index) ctx.addIssue({ code: 'custom', message: `"${name}" stands here twice.`, path: ['key', index] })
     })
   })
@@ -52,6 +82,7 @@ function meaningProblems(name: string, field: ObjectField, ctx: Report): void {
     })
   }
   if (field.type !== 'string' && field.type !== 'integer') return
+  if (field.type === 'string' && field.written !== undefined && field.format !== 'date') say(`Only a day is written so. Say "format: date" for "${name}", or take "written" out.`, 'written')
   for (const part of ['examples', 'value_words'] as const) {
     if (field[part] === undefined) continue
     if (field.personal === true) say(`"${name}" says something about a person, and its values would stand here for everybody who reads the package. Take "${part}" out.`, part)

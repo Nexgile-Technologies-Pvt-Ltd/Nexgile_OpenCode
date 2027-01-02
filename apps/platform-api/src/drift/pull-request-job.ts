@@ -12,7 +12,7 @@
  * - no work item of a connected project is linked to it (SPC-10's links, or SPC-12's mentions in its title, body
  *   and head branch: SPC-12 may not have linked them yet; one that a person unlinked does not count);
  * - the project's `drift_checks` setting is `off`;
- * - it comes from a fork and the project's `drift_fork_prs` is off.
+ * - it comes from a fork, or from a stranger on a public repository, and the project's `drift_fork_prs` is off.
  *
  * SYNC-6: a GitLab merge request (PLT-06's connection, `prNumber` is its `iid`) is read with the connection's token
  * (`GET /projects/:id/merge_requests/:iid`) and decided the same way, and also skipped when that token cannot write
@@ -38,6 +38,7 @@ import type { JobContext, JobRegistry } from '../jobs/registry.ts'
 import { RetryJobAt } from '../jobs/registry.ts'
 import { GitHubAuthError, GitHubNotFoundError, GitHubRateLimitError } from '../modules/git/github/client.ts'
 import { GitHubInstallationUnavailableError, GitHubTokenRefusedError } from '../modules/git/github/tokens.ts'
+import { lockOrgAgentJobs } from '../specs/agent-jobs/limits.ts'
 import { HOST_NAMES, HostAccessError, HostRateLimitError, HostRequestError, HostScopeError, type ConnectedHost } from '../specs/repo-sync/host-error-types.ts'
 import type { HostProvider } from '../specs/repo-sync/host-errors.ts'
 import { connectedProjects, mentionedItems } from '../specs/github/apply.ts'
@@ -46,6 +47,7 @@ import { uuidArray } from '../specs/work-items/rules.ts'
 import { connectedDriftHost } from './connected-host.ts'
 import type { DriftEnv } from './env.ts'
 import { enqueueGitHubWrite } from './github-writes.ts'
+import { mayBeOfStranger, mayWrite } from './strangers.ts'
 import { maySuggest, readDriftSettings, responsibleOf, type DriftSettingsRow } from './settings.ts'
 import { isUrgentReason, urgentCheckOf, type UrgentReason } from './urgent.ts'
 
@@ -90,6 +92,8 @@ export interface PullRequestData {
   labels: string[]
   /** PRQ-2: the account that opened it, when the host said it. */
   author?: string | null
+  /** Whether that account is a program, such as an App. Only GitHub's answer is read for it. */
+  authorIsProgram?: boolean
 }
 
 /** One linked item of the chosen project. */
@@ -158,6 +162,7 @@ export function pullRequestDataOf(raw: unknown): PullRequestData | null {
     fork: head.repo === null || head.repo?.fork === true || (headRepoId !== undefined && baseRepoId !== undefined && headRepoId !== baseRepoId),
     private: typeof base.repo?.private === 'boolean' ? base.repo.private : null,
     author: typeof p.user?.login === 'string' ? p.user.login : null,
+    authorIsProgram: p.user?.type === 'Bot',
     labels: (Array.isArray(p.labels) ? p.labels : []).map((l: any) => l?.name).filter((l: unknown): l is string => typeof l === 'string'),
   }
 }
@@ -175,6 +180,7 @@ export type PullRequestOutcome =
   | 'no_linked_items'
   | 'turned_off'
   | 'fork'
+  | 'stranger'
   | 'exists'
   | 'responsible_missing'
   | 'hourly_limit'
@@ -262,6 +268,7 @@ async function decide(env: DriftEnv, orgId: string, input: PullRequestJobPayload
   if (repo.provider === 'github' && !tokens) return 'no_app'
 
   let pr: PullRequestData | null
+  let isOfStranger = false
   if (repo.provider !== 'github') {
     const read = await readConnectedPullRequest(env, orgId, { provider: repo.provider, installationId: repo.installationId, repositoryId: input.repositoryId, prNumber: input.prNumber })
     if (typeof read === 'string') return read
@@ -269,9 +276,14 @@ async function decide(env: DriftEnv, orgId: string, input: PullRequestJobPayload
   } else try {
     const token = (await tokens!.installationToken({ orgId, installationId: repo.installationId, repositoryIds: [input.repositoryId], permissionSet: 'drift_check', purpose: 'platform' })).token
     const [owner, name] = repo.fullName.split('/') as [string, string]
-    const res = await env.github.client.request<unknown>({ endpoint: 'drift.pull_request', path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/pulls/${input.prNumber}`, auth: { kind: 'token', token } })
+    const base = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`
+    const res = await env.github.client.request<unknown>({ endpoint: 'drift.pull_request', path: `${base}/pulls/${input.prNumber}`, auth: { kind: 'token', token } })
     env.metrics?.githubRequests.inc({ op: 'read_pull', status: String(res.status) })
     pr = pullRequestDataOf(res.data)
+    // whoever wrote the command, or pressed Re-run there, may write
+    if (pr && input.trigger !== 'command' && input.trigger !== 'rerequested' && pr.state === 'open' && !pr.draft && mayBeOfStranger(pr, repo.private)) {
+      isOfStranger = !(await mayWriteThere(env, token, base, pr.author))
+    }
   } catch (err) {
     if (err instanceof GitHubNotFoundError) return 'not_found'
     if (err instanceof GitHubAuthError || err instanceof GitHubInstallationUnavailableError || err instanceof GitHubTokenRefusedError) return 'access_lost'
@@ -303,6 +315,7 @@ async function decide(env: DriftEnv, orgId: string, input: PullRequestJobPayload
         if (!settings) return 'not_connected'
         if (settings.checks === 'off') return 'turned_off'
         if (prData.fork && (repo.provider !== 'github' || !settings.forkPullRequests)) return 'fork'
+        if (isOfStranger && !settings.forkPullRequests) return 'stranger'
         return completeUrgent(env, tx, { input, projectId: urgent.projectId, settings, pr: prData, reason: urgent.reason, repositoryPrivate })
       }
       const links = await tx.named('drift.pr_linked_items')<{ id: string; projectId: string; key: string; unlinked: boolean; takesBack: boolean }>`
@@ -312,7 +325,7 @@ async function decide(env: DriftEnv, orgId: string, input: PullRequestJobPayload
           join spec_projects p on p.id = w.project_id and p.org_id = w.org_id
           left join specs s on s.id = w.spec_id and s.org_id = w.org_id
         where l.org_id = ${tx.orgId} and l.kind = 'pull_request'
-          and lower(l.ref->>'repo') = lower(${repo.fullName}) and coalesce(l.ref->>'provider', 'github') = ${repo.provider} and l.ref->>'number' = ${String(input.prNumber)}
+          and l.id in (select links_of_pull_request(${repo.fullName}, ${String(input.prNumber)})) and coalesce(l.ref->>'provider', 'github') = ${repo.provider}
           and l.project_id = any(${uuidArray(projectIds)}::uuid[]) and s.deleted_at is null
         order by p.key, w.number`
       const mentioned = (await mentionedItems(tx, mentionedKeys({ title: prData.title, body: prData.body, headRef: prData.headRef }), projects)).items
@@ -328,11 +341,24 @@ async function decide(env: DriftEnv, orgId: string, input: PullRequestJobPayload
       if (!settings) return 'not_connected'
       if (settings.checks === 'off') return 'turned_off'
       if (prData.fork && (repo.provider !== 'github' || !settings.forkPullRequests)) return 'fork'
+      if (isOfStranger && !settings.forkPullRequests) return 'stranger'
       const chosen = [...items.values()].filter((i) => i.projectId === projectId).map((i) => ({ id: i.id, key: i.key }))
       return queueCheck(env, tx, { input, projectId, settings, pr: prData, items: chosen, repositoryPrivate })
     },
     { name: 'drift.pr_decide' },
   )
+}
+
+/** Nobody whom GitHub knows may write. */
+async function mayWriteThere(env: DriftEnv, token: string, base: string, login: string): Promise<boolean> {
+  try {
+    const res = await env.github.client.request<unknown>({ endpoint: 'drift.collaborator_permission', path: `${base}/collaborators/${encodeURIComponent(login)}/permission`, auth: { kind: 'token', token } })
+    env.metrics?.githubRequests.inc({ op: 'read_permission', status: String(res.status) })
+    return mayWrite(res.data)
+  } catch (err) {
+    if (err instanceof GitHubNotFoundError) return false
+    throw err
+  }
 }
 
 async function queueCheck(
@@ -341,6 +367,7 @@ async function queueCheck(
   c: { input: PullRequestJobPayload; projectId: string; settings: DriftSettingsRow; pr: PullRequestData; items: DriftLinkedItem[]; repositoryPrivate: boolean },
 ): Promise<PullRequestOutcome> {
   const { input } = c
+  await lockJobsOf(tx, input)
   await cancelOlderHeads(env, tx, input.repositoryId, input.prNumber, input.headSha)
   const row = await lockCheckOf(tx, input)
   const shown = row ? (row.status === 'stale' ? row.staleFrom : row.status) : null
@@ -398,7 +425,7 @@ async function lockCheckOf(tx: OrgTx, input: Pick<PullRequestJobPayload, 'reposi
   const rows = await tx.named('drift.pr_existing')<ExistingCheck>`
     select id, status, stale_from as "staleFrom", reason, conclusion, job_id as "jobId" from drift_checks
     where org_id = ${tx.orgId} and repository_id = ${input.repositoryId} and pr_number = ${input.prNumber} and head_sha = ${input.headSha}
-    for update`
+    for no key update`
   return rows[0]
 }
 
@@ -412,6 +439,7 @@ async function completeUrgent(
   c: { input: PullRequestJobPayload; projectId: string; settings: DriftSettingsRow; pr: PullRequestData; reason: UrgentReason; repositoryPrivate: boolean },
 ): Promise<PullRequestOutcome> {
   const { input } = c
+  await lockJobsOf(tx, input)
   await cancelOlderHeads(env, tx, input.repositoryId, input.prNumber, input.headSha)
   const conclusion = c.reason === 'urgent_blocked' && c.settings.conclusionOnDifference === 'failure' ? 'failure' : 'neutral'
   const row = await lockCheckOf(tx, input)
@@ -450,6 +478,14 @@ export async function startedInLastHour(tx: OrgTx, repositoryId: string): Promis
     where org_id = ${tx.orgId} and repository_id = ${repositoryId} and created_at > now() - interval '1 hour'
       and (reason is null or reason not in ('hourly_limit', 'responsible_missing', 'urgent_fix', 'urgent_blocked'))`
   return rows[0]?.n ?? 0
+}
+
+/** The agent's jobs of this pull request before its checks, and the line of all jobs: a job that ends holds both, and writes its check next. */
+async function lockJobsOf(tx: OrgTx, { repositoryId, prNumber }: Pick<PullRequestJobPayload, 'repositoryId' | 'prNumber'>): Promise<void> {
+  await tx.named('drift.pr_jobs_lock')`
+    select j.id from agent_jobs j where j.org_id = ${tx.orgId} and j.finished_at is null
+      and j.id in (select d.job_id from drift_checks d where d.org_id = ${tx.orgId} and d.repository_id = ${repositoryId} and d.pr_number = ${prNumber}) order by j.id for no key update`
+  await lockOrgAgentJobs(tx)
 }
 
 /** Older heads' checks still queued or running: `canceled`, their check runs completed `cancelled`, their jobs stopped. */

@@ -18,6 +18,7 @@
  */
 import { forNobody, type OrgTx } from '@nexgile/db'
 import type { Authorizer, ResourceRef } from '../authz/authorize.ts'
+import { isClosed } from '../modules/installation/gate.ts'
 import type { Counter } from '../observability/metrics.ts'
 import { notificationTypeSpec, NOTIFICATION_TYPES, type NotificationPayload, type NotificationType, type NotificationTypeSpec } from './catalogue.ts'
 import { packEncrypted, type EncryptForOrg } from './email-data.ts'
@@ -208,11 +209,12 @@ export function createNotifier(options: NotifierOptions): Notifier {
     return before !== undefined && renews(before)
   }
 
-  /** One outbox row; false when the dedupe key already queued this email. */
+  /** One outbox row; false when the dedupe key already queued this email, and where no email goes out: it would wait for ever, or come all at once on the day on which somebody opens it. */
   async function queueEmail(
     tx: OrgTx,
     e: { type: NotificationType; userId: string | null; address: string; payload: Record<string, unknown>; notificationIds: string[]; sendAfter: Date; digest: boolean; dedupeKey: string | undefined; sensitive: boolean },
   ): Promise<boolean> {
+    if (isClosed('mail')) return false
     const id = Bun.randomUUIDv7()
     const encrypted = e.sensitive ? packEncrypted(await options.encryptForOrg(tx, { label: 'email-outbox', id }, JSON.stringify(e.payload))) : null
     const rows = await tx.named('notifications.outbox_insert')`

@@ -84,7 +84,10 @@ test('the page asks more often while a try works or is about to begin', () => {
   expect(triesSoon([waits('2027-01-12T04:30:00Z')], NOW)).toBe(30_000)
   expect(triesSoon([waits('2027-01-12T03:00:20Z')], NOW)).toBe(5000)
   expect(triesSoon([series({ state: 'runs', tries: [one(2, { state: 'running' })] })], NOW)).toBe(5000)
-  // it has failed, and nobody has looked yet what comes next
-  expect(triesSoon([series({ state: 'runs', tries: [one(2, { state: 'failed' })] })], NOW)).toBe(5000)
+  // it has ended, and nobody has looked yet what comes of it: "Tries are open now" must not stay for half a minute beside a try that is done
+  for (const state of ['done', 'failed', 'canceled', 'overdue'] as const) expect([state, triesSoon([series({ state: 'runs', tries: [one(2, { state })] })], NOW)]).toEqual([state, 5000])
+  // between two attempts of a step it waits for a moment only, and a person lets it wait for longer
+  expect(triesSoon([series({ state: 'runs', tries: [one(2, { state: 'waiting', startedAt: '2027-01-12T02:59:40Z' })] })], NOW)).toBe(5000)
+  expect(triesSoon([series({ state: 'runs', tries: [one(2, { state: 'waiting', startedAt: '2027-01-12T02:57:00Z' })] })], NOW)).toBe(30_000)
   expect(triesSoon([series({ state: 'runs', tries: [one(2, { state: 'waiting' })] })], NOW)).toBe(30_000)
 })

@@ -6,7 +6,8 @@
  * is not changed. Run by `bun run test:platform`.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { authorize, callback, setCookies, startSignIn } from './helpers/sign-in.ts'
+import { startFakeOidcServer } from '../../../packages/server-core/src/account/__tests__/fake-oidc-server.ts'
+import { authorize, callback, me, setCookies, startSignIn } from './helpers/sign-in.ts'
 import { BASE, createOrg, orgsWorld, uniqueEmail, type OrgsWorld, type Person, type WorldApp } from './helpers/two-orgs.ts'
 
 let w: OrgsWorld // the hosted product: PLATFORM_SINGLE_ORG off (the default)
@@ -74,6 +75,12 @@ describe('single-organisation mode: no second organisation', () => {
 })
 
 describe('single-organisation mode: no personal space', () => {
+  test('the web app hears it before it offers either: no space can be started, and the person stands in such an installation', async () => {
+    const person = await w.signIn(uniqueEmail('offer'))
+    const said = async (app: WorldApp) => [(await app.call(person, 'GET', '/api/v1/me/company')).body.mayStart, (await app.call(person, 'GET', '/api/v1/me')).body.isSingleOrg]
+    expect([await said(single), await said(w.app())]).toEqual([[false, true], [true, undefined]])
+  })
+
   test('a signed-in person cannot make a personal space (403 single_org)', async () => {
     const person = await w.signIn(uniqueEmail('member'))
     const res = await single.call(person, 'POST', '/api/v1/me/personal-space', undefined)
@@ -107,6 +114,33 @@ describe('single-organisation mode: a first sign-in needs an invitation', () => 
     const out = await signInOutcome(single, existing.email)
     expect(out.location).not.toContain('error=')
     expect(Object.keys(out.cookies).some((name) => name.includes('session') && out.cookies[name])).toBe(true)
+  })
+})
+
+describe('single-organisation mode: the company takes another sign-in service', () => {
+  test('whoever was here through the one of before is the same person, with their organisation, and nobody else gets in by an address', async () => {
+    const identity = w.app().config.identity
+    const before = w.app({ config: { singleOrg: true, identity: { ...identity, ownSignIn: { issuer: identity.issuer, clientId: identity.clientId! } } } })
+    const [lena, max] = [uniqueEmail('lena'), uniqueEmail('max')]
+    const next = await startFakeOidcServer({ clientId: identity.clientId!, clientSecret: identity.clientSecret!, users: [{ email: lena, sub: '4711' }], license: null, now: () => w.clock.now })
+    try {
+      const now = w.app({ config: { singleOrg: true, identity: { ...identity, issuer: next.issuer, ownSignIn: { issuer: next.issuer, clientId: identity.clientId! } } } })
+      const owner = await w.signIn(uniqueEmail('owner'))
+      const org = await createOrg(w.app(), owner, 'Acme', aSlug())
+      await invite(owner, org.id, lena)
+      const first = await signInOutcome(before, lena)
+      const [row] = await w.t.admin`select id from users where primary_email = ${lena}`
+      await w.t.admin`insert into memberships (org_id, user_id, role) values (${org.id}, ${row.id}, 'editor')`
+
+      const second = await signInOutcome(now, lena)
+      expect([first.location, second.location].map((to) => to.includes('error='))).toEqual([false, false])
+      const seen = await me(BASE, Object.entries(second.cookies).map(([name, value]) => `${name}=${value}`).join('; '), { fetch: now.fetch })
+      expect(seen.body).toMatchObject({ user: { id: row.id, email: lena }, memberships: [{ orgId: org.id, role: 'editor' }] })
+      // somebody whom nobody has invited is refused as before
+      expect((await signInOutcome(now, max)).location).toContain('error=signup_closed')
+    } finally {
+      await next.close()
+    }
   })
 })
 

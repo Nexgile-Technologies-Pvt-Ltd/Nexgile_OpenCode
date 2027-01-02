@@ -28,6 +28,7 @@ import {
 } from '@nexgile/platform-client'
 import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { en, render, textOf } from '../../__tests__/fixtures'
+import { OnlyRead } from '../../components/only-read'
 import { AskAgentView, type AskAgentViewProps } from '../../agent/chat/AskAgentPanel'
 import { PendingCalls, RunConversation, type PendingCallsProps, type RunConversationProps } from '../AgentRunParts'
 import { AutomationForm, type AutomationFormProps } from '../AutomationForm'
@@ -309,29 +310,29 @@ describe('the refusals of a save', () => {
 
 describe('the editor of an agent prompt', () => {
   const none = () => undefined
-  const form = (draft: Partial<AutomationDraft> = {}, over: Partial<AutomationFormProps> = {}) =>
-    render(
-      <AutomationForm
-        draft={{ ...draftOf(null, ANN, 'UTC'), name: 'Review', actionType: 'agent_prompt', ...draft }}
-        onChange={none}
-        fields={[]}
-        canManage
-        canSetRisky={false}
-        runAsName={null}
-        members={[{ userId: ANN, name: 'Ann Editor' }]}
-        specs={[]}
-        repositories={[]}
-        skills={[
-          { name: 'design-writing-rules', title: 'Design writing rules' },
-          { name: 'api-errors', title: 'api-errors' },
-        ]}
-        busy={false}
-        isNew
-        onSubmit={none}
-        onCancel={none}
-        {...over}
-      />,
-    )
+  const shownForm = (draft: Partial<AutomationDraft> = {}, over: Partial<AutomationFormProps> = {}) => (
+    <AutomationForm
+      draft={{ ...draftOf(null, ANN, 'UTC'), name: 'Review', actionType: 'agent_prompt', ...draft }}
+      onChange={none}
+      fields={[]}
+      canManage
+      canSetRisky={false}
+      runAsName={null}
+      members={[{ userId: ANN, name: 'Ann Editor' }]}
+      specs={[]}
+      repositories={[]}
+      skills={[
+        { name: 'design-writing-rules', title: 'Design writing rules' },
+        { name: 'api-errors', title: 'api-errors' },
+      ]}
+      busy={false}
+      isNew
+      onSubmit={none}
+      onCancel={none}
+      {...over}
+    />
+  )
+  const form = (...of: Parameters<typeof shownForm>) => render(shownForm(...of))
 
   test('an Editor can choose it (it is not a risky setting), with its instructions, skill and tool table', () => {
     const html = form()
@@ -450,6 +451,12 @@ describe('the editor of an agent prompt', () => {
     const existing = textOf(form({}, { canManage: false, isNew: false }))
     expect(existing).toContain('You can read this automation.')
     expect(existing).not.toContain('add automations')
+  })
+
+  test('where the system of the project was switched off nobody is named who could change it (RPL-9)', () => {
+    const html = textOf(render(<OnlyRead.Provider value>{shownForm({}, { canManage: false, isNew: false })}</OnlyRead.Provider>))
+    expect(html).toContain('This project can only be read.')
+    expect(html).not.toContain('here change it')
   })
 
   test('names, instructions and skill names are text, never markup', () => {

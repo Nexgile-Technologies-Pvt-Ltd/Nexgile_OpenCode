@@ -25,7 +25,9 @@ single sign-on they cannot use the organisation at all; its owners still can, th
 causes, most likely first:
 
 - the organisation changed something at its identity provider (a rotated SAML certificate or client secret, a removed
-  email attribute, an expired app registration): `signature_invalid`, `token_invalid`, `attribute_missing`;
+  email attribute, an expired app registration): `signature_invalid`, `token_invalid`, `attribute_missing`. After the last day of
+  its client secret (`oidc.clientSecretEndsOn`) every sign-in ends with `token_invalid`; an owner enters a new one at the provider,
+  which stays on ([a new client secret](../cloud/single-sign-on.md#a-new-client-secret));
 - its people are not assigned to the app at the provider, or its plan has no free seat for just-in-time membership:
   `denied`, `seats_full`;
 - the provider is down or unreachable from platform-api: `provider_unavailable` (also in

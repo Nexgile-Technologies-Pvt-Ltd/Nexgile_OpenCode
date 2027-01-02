@@ -47,6 +47,8 @@ export class SendersStore {
   constructor(
     private readonly client: Pick<SpecsClient, 'call'>,
     private readonly params: { orgId: string; projectId: string },
+    /** A change was refused when its page is not open any more; it is kept, and `save` sends it again. */
+    private readonly onUnheard: (sender: FeedbackSender, problem: FeedbackProblem) => void = () => {},
   ) {}
 
   subscribe = (listener: () => void): (() => void) => {
@@ -134,16 +136,23 @@ export class SendersStore {
       if (codeOf(error) === 'name_taken' && sent.name !== undefined) {
         this.settle(senderId, { name: sent.name })
         this.set({ saving: null, takenName: { senderId, name: sent.name } })
+        this.unheard(senderId, senderProblem(error))
         return true
       }
       const problem = senderProblem(error)
       this.set({ saving: null, problem: { ...problem, senderId } })
+      this.unheard(senderId, problem)
       if (problem.gone) {
         this.drafts.delete(senderId)
         void this.refresh()
       }
       return false
     }
+  }
+
+  private unheard(senderId: string, problem: FeedbackProblem): void {
+    const sender = this.read?.find(({ id }) => id === senderId)
+    if (sender && this.listeners.size === 0) this.onUnheard(sender, problem)
   }
 
   private settle(senderId: string, sent: Draft): void {

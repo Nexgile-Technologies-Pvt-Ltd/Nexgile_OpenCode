@@ -61,7 +61,7 @@ describe('what a thread takes along', () => {
     const came = filesIn(there).map(path => path.replace('config/workspaces/cloud/', '@/')).sort()
     expect(came).toEqual([
       '@/projects/shop/INSTRUCTIONS.md', '@/projects/shop/MEMORY.md', '@/projects/shop/assets/plan.md', '@/projects/shop/config.json', '@/projects/shop/threads/chat.jsonl', '@/projects/shop/threads/threads.json',
-      '@/sessions/its-chat/session.jsonl', '@/sources/jira/config.json', 'config/agents/a.md', 'config/config.json', 'config/permissions/default.json', 'config/skills/ours/SKILL.md', 'home/.agents/skills/mine/SKILL.md',
+      '@/sessions/its-chat/session.jsonl', '@/sources/jira/config.json', 'config/agents/a.md', 'config/answer-key.json', 'config/config.json', 'config/permissions/default.json', 'config/skills/ours/SKILL.md', 'home/.agents/skills/mine/SKILL.md',
     ])
     // It is about this machine now
     expect(loadProject(at, 'shop')!.config.workingDirectory).toBe(join(there, 'workspace/shop'))

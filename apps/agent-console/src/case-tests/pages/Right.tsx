@@ -1,4 +1,5 @@
 /** What would have been right in a case: the form for whoever says it, and the same to read for whoever has to agree. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { ReactNode } from 'react'
 import { useTexts } from '../../state/console.tsx'
 import { FIELD } from '../../ui/field.ts'
@@ -6,6 +7,7 @@ import { visible } from '../../ui/outside.ts'
 import { Choices, Field } from '../../ui/PageField.tsx'
 import { mayType, nameOf, placeOf, type RightForm, SAID, type Said, type Wrong } from '../right.ts'
 import { type OpenCase, plainOf, type ShownField } from '../words.ts'
+import type { Level } from './Look.tsx'
 
 const LONGEST_TEXT = 800
 
@@ -147,17 +149,17 @@ function Value({ field, place, value, error, onWrite }: ValueProps) {
 }
 
 /** With which input it was done, in one line: the same action can stand there twice. */
-const shortOf = (fields: readonly ShownField[]): string => fields.map(({ name, value }) => `${visible(plainOf(name))}: ${visible(plainOf(value).replace(/\s+/g, ' '))}`).map((one) => (one.length > 80 ? `${one.slice(0, 80).trimEnd()}…` : one)).slice(0, 4).join(' · ')
+const shortOf = (fields: readonly ShownField[]): string => fields.map(({ name, value }) => `${visible(plainOf(name))}: ${visible(plainOf(value).replace(/\s+/g, ' '))}`).map((one) => (one.length > 80 ? `${startOf(one, 80).trimEnd()}…` : one)).slice(0, 4).join(' · ')
 
 /** The same to read. */
-export function RightSaid({ open: { shown: { end, could, answers }, judges, right } }: { open: OpenCase }) {
+export function RightSaid({ open: { shown: { end, could, answers }, judges, right }, level: Title }: { open: OpenCase; level: Level }) {
   const { t } = useTexts()
   if (right === null) return null
   const titleOf = (id: string): string => visible(could.actions.find((one) => one.id === id)?.title ?? end.actions.find((one) => one.action === id)?.title ?? id)
   const wasDone = (id: string): boolean => end.actions.some(({ action }) => action === id)
   return (
     <div className="space-y-1 text-label">
-      <h3 className="font-semibold">{t('caseTests.right')}</h3>
+      <Title className="font-semibold">{t('caseTests.right')}</Title>
       {right.asItWas && <p>{t('caseTests.said.asItWas')}</p>}
       {right.text !== '' && <p className="whitespace-pre-wrap wrap-anywhere"><bdi>{visible(right.text)}</bdi></p>}
       {!right.asItWas && (

@@ -21,6 +21,7 @@ import { createCapturingLogger } from '../../observability/logger.ts'
 import type { ExportPartContext } from '../../privacy/export-job.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
 import { secondsToNextUtcDay } from '../limits.ts'
+import { whileShut } from '../../../test/helpers/shut-organisation.ts'
 import {
   deleteFeedbackPerson,
   eraseFeedbackSubmitter,
@@ -377,6 +378,15 @@ describe('the public form (A2, A5, A12, A13, A14, C3, C4)', () => {
     expect((await formPost(p, item(5))).status).toBe(201)
   })
 
+  test('while the organisation is suspended, without its own key, or deleted: 404, and nothing is kept', async () => {
+    const p = await project()
+    await whileShut(w.t.admin, A, async (state) => {
+      expect([state, (await call(null, 'GET', formPath(p))).status, (await formPost(p, item(1))).status]).toEqual([state, 404, 404])
+    })
+    expect((await itemsOf(p.id)).length).toBe(0)
+    expect((await formPost(p, item(2))).status).toBe(201)
+  })
+
   test('Rotate link: the old link answers 404 at once, the new one works, the audit row has ids only (A13)', async () => {
     const p = await project()
     expect((await formPost(p, item(1))).status).toBe(201)
@@ -436,6 +446,14 @@ describe('the public form (A2, A5, A12, A13, A14, C3, C4)', () => {
     expect((await itemsOf(p.id)).map((r) => r.title)).toEqual(['Feedback 2'])
     const after = w.deps.metrics.registry.render().match(/feedback_form_rejected_total\{reason="honeypot"\} (\d+)/)?.[1]
     expect(Number(after)).toBe(Number(before) + 1)
+  })
+
+  test('with IPv6 the limit counts the network of a household: another address of it for each post does not go around it', async () => {
+    const p = await project()
+    const statuses: number[] = []
+    for (let i = 1; i <= 6; i++) statuses.push((await formPost(p, item(i), { ip: `2001:db8:7:7:${i}::${i}` })).status)
+    expect(statuses).toEqual([201, 201, 201, 201, 201, 429])
+    expect((await formPost(p, item(7), { ip: '2001:db8:7:8::1' })).status).toBe(201)
   })
 
   test('the 6th post from one address in an hour is 429 with Retry-After; X-Forwarded-For does not change the address (A5, C4)', async () => {
@@ -524,6 +542,18 @@ describe('the public form (A2, A5, A12, A13, A14, C3, C4)', () => {
     // nothing to change: no audit row
     expect((await call(P.admin, 'PATCH', `${org()}/spec-projects/${p.id}/feedback-form`, { allowAnonymous: false })).status).toBe(200)
     expect((await auditRows(w.t.admin, A, 'feedback.form_changed')).filter((r) => r.details.project_id === p.id).length).toBe(2)
+  })
+
+  test('#2523: two people write the words of the form from the same moment: the second one is told, and nothing is overwritten', async () => {
+    const p = await project()
+    const say = (who: Parameters<typeof call>[0], body: object) => call(who, 'PATCH', `${org()}/spec-projects/${p.id}/feedback-form`, body)
+    for (let i = 0; i < 2; i++) expect((await say(P.editor, { intro: ' Tell us more. ', was: { intro: null } })).status).toBe(200)
+    const late = await say(P.admin, { intro: 'Write to us.', allowAnonymous: false, was: { intro: null } })
+    expect([late.status, late.body.error.details]).toEqual([409, { reason: 'changed_meanwhile', now: { intro: 'Tell us more.' } }])
+    expect((await call(P.editor, 'GET', `${org()}/spec-projects/${p.id}/feedback-form`)).body).toMatchObject({ intro: 'Tell us more.', allowAnonymous: true })
+    expect((await say(P.admin, { intro: 'Write to us.', was: { intro: 'Tell us more.' } })).body.intro).toBe('Write to us.')
+    expect((await say(P.editor, { intro: '' })).body.intro).toBeNull()
+    expect((await say(P.editor, { was: { intro: null } })).status).toBe(400)
   })
 })
 
@@ -807,6 +837,24 @@ describe('themes, work items, specs and links (A10)', () => {
     const audit = (await auditRows(w.t.admin, A, 'feedback.theme_updated')).filter((r) => r.target_id === theme.id)
     expect(audit.map((r) => r.details)).toEqual([{ project_id: p.id, number: 1, fields: ['title', 'status'], status: 'shipped' }])
     expect(JSON.stringify(audit)).not.toContain('Speed')
+  })
+
+  test('a theme’s work item and spec: two people who press at one moment make one, and the second is told; whoever sees it may make another one', async () => {
+    const p = await project()
+    const theme = (await call(P.editor, 'POST', `${org()}/spec-projects/${p.id}/themes`, { title: 'At once' })).body.theme
+    const links = async (kind: string) => (await call(P.editor, 'GET', `${org()}/themes/${theme.id}`)).body.theme.links.filter((l: { toKind: string }) => l.toKind === kind).map((l: { id: string }) => l.id) as string[]
+    for (const [path, kind] of [['work-items', 'work_item'], ['specs', 'spec']] as const) {
+      const make = (who: typeof P.editor, body: Record<string, unknown>) => call(who, 'POST', `${org()}/themes/${theme.id}/${path}`, body)
+      const both = await Promise.all([P.editor, P.owner].map((who) => make(who, { seen: [] })))
+      expect(both.map((r) => r.status).sort()).toEqual([201, 409])
+      expect(both.find((r) => r.status === 409)!.body.error).toMatchObject({ code: 'conflict', details: { reason: 'made_meanwhile' } })
+      const shown = await links(kind)
+      expect(shown).toHaveLength(1)
+      expect((await make(P.owner, { seen: shown })).status).toBe(201)
+      // without `seen` (a script of before) a further one is made, as always
+      expect((await make(P.owner, {})).status).toBe(201)
+      expect(await links(kind)).toHaveLength(3)
+    }
   })
 
   test('links: an item to a work item once; another project’s work item 404; removing it', async () => {

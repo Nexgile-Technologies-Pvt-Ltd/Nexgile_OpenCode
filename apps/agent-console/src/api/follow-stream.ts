@@ -3,6 +3,7 @@
  * way holds a stream back or cuts it again and again, it asks about once a second instead. The conversations of employees and the window of
  * visitors (`../window`) follow in the same way.
  */
+import { onWake, steadyNow } from '@nexgile/ui/steady-clock'
 
 /** Of one event: those with a number come once, and in their order. */
 export type Numbered = { type: string; number?: number }
@@ -58,15 +59,26 @@ export function follow<Event extends Numbered>(source: Source<Event>, after: num
 
   /** Reads one stream to its end. False: something on the way holds it back, or it is dead. */
   async function readStream(): Promise<boolean> {
+    // One signal of its own, which hears both. Safari forgets what `AbortSignal.any` makes while the answer is still read: a
+    // stream that is dead, or that nobody follows any more, would stay open there
     const end = new AbortController()
-    let timer = setTimeout(() => end.abort(), firstMs)
+    const close = (): void => end.abort()
+    signal.addEventListener('abort', close)
+    // A computer that has slept has a stream that is dead without a word. What it missed comes with the next one
+    const offWake = onWake(close)
+    let isDead = false
+    const giveUp = (): void => {
+      isDead = true
+      end.abort()
+    }
+    let timer = setTimeout(giveUp, firstMs)
     let hasCome = false
     try {
-      const body = await source.open(last, AbortSignal.any([signal, end.signal]))
+      const body = await source.open(last, end.signal)
       for await (const events of eventsIn<Event>(body)) {
         hasCome = true
         clearTimeout(timer)
-        timer = setTimeout(() => end.abort(), silentMs)
+        timer = setTimeout(giveUp, silentMs)
         take(events)
       }
     } catch (error) {
@@ -74,8 +86,10 @@ export function follow<Event extends Numbered>(source: Source<Event>, after: num
       if (source.means(error) !== 'cut') throw error
     } finally {
       clearTimeout(timer)
+      offWake()
+      signal.removeEventListener('abort', close)
     }
-    return hasCome && !end.signal.aborted
+    return hasCome && !isDead
   }
 
   async function run(): Promise<void> {
@@ -84,21 +98,21 @@ export function follow<Event extends Numbered>(source: Source<Event>, after: num
     let asksSince = 0
     const asks = (): void => {
       cuts = CUTS
-      asksSince = performance.now()
+      asksSince = steadyNow()
     }
     while (!signal.aborted) {
       try {
         if (cuts < CUTS) {
-          const began = performance.now()
+          const began = steadyNow()
           const comesThrough = await readStream()
-          cuts = performance.now() - began < shortMs ? cuts + 1 : 0
+          cuts = steadyNow() - began < shortMs ? cuts + 1 : 0
           if (!comesThrough || cuts === CUTS) asks()
         } else {
           const { events, last: now } = await source.ask(last, signal)
           take(events)
           last = Math.max(last, now)
           // one more try, and no three
-          if (performance.now() - asksSince > streamAgainMs) cuts = CUTS - 1
+          if (steadyNow() - asksSince > streamAgainMs) cuts = CUTS - 1
         }
         failures = 0
         await wait(cuts < CUTS ? againMs / 10 : askEveryMs, signal)

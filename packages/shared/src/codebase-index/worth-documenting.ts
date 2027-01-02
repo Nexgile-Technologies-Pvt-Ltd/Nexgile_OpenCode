@@ -102,10 +102,14 @@ const BUILD_SCRIPTS: readonly RegExp[] = [
  * (`canBeMember`) this says that it can: whoever asks has to know that its content is code.
  */
 export function isWorthDocumenting(path: string): boolean {
-  if (canBeMember(path)) return !isTestPath(path)
+  return isProductCode(path) && !isTestPath(path)
+}
+
+/** The same for a file of which a test is as good as any other: source files, pages and database code, without settings, build files, texts and drawings. */
+export function isProductCode(path: string): boolean {
+  if (canBeMember(path)) return true
   const base = path.slice(path.lastIndexOf('/') + 1).toLowerCase()
   const type = fileTypeOf(base, fileExtension(base))
   if (!type || type.language === 'SVG' || BUILD_SCRIPTS.some(p => p.test(base))) return false
-  const code = type.group === 'source' || type.group === 'page' || DATABASE_CODE.has(type.language)
-  return code && !isTestPath(path)
+  return type.group === 'source' || type.group === 'page' || DATABASE_CODE.has(type.language)
 }

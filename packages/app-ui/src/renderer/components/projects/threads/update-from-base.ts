@@ -13,7 +13,7 @@ export function updateFromBaseText(t: Translate, result: { outcome?: string; det
     case 'merged': return t('threads.chat.updateFromBase.merged', values)
     case 'up_to_date': return t('threads.chat.updateFromBase.upToDate', values)
     case 'conflict': return t('threads.chat.updateFromBase.conflict', values)
-    case 'refused': return result.detail === 'merging' ? t('threads.chat.updateFromBase.refusedMerging', values) : t('threads.chat.updateFromBase.refusedDirty', values)
+    case 'refused': return result.detail === 'asked' ? t('threads.chat.updateFromBase.refusedAsked', values) : result.detail === 'merging' ? t('threads.chat.updateFromBase.refusedMerging', values) : t('threads.chat.updateFromBase.refusedDirty', values)
     default: return t('threads.chat.updateFromBase.failed', values)
   }
 }

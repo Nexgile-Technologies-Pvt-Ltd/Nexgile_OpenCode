@@ -46,9 +46,17 @@ export interface GitLabFindings {
   ran(projectId: number, at: number, ref?: string): void
   /** A job with results. */
   job(projectId: number, name: string, files: Record<string, string> | null, o?: { ref?: string; sha?: string; status?: string }): Job
-  graphql(body: Uint8Array, token: { scopes: readonly string[] }, projectOf: (path: string) => { id: number; fullPath: string } | null, web: (projectId: number) => string): Promise<Response>
+  /** `seen`: the projects that whoever asks sees, with what they may do there (CTL-5). */
+  graphql(body: Uint8Array, token: { scopes: readonly string[] }, seen: readonly SeenProject[], web: (projectId: number) => string): Promise<Response>
   jobs(projectId: number, url: URL): unknown[]
   artifacts(projectId: number, id: number): Response
+}
+
+export interface SeenProject {
+  id: number
+  fullPath: string
+  archived: boolean
+  may: { downloadCode: boolean; pushCode: boolean }
 }
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
@@ -92,7 +100,7 @@ export function createGitLabFindings(): GitLabFindings {
       jobs.unshift(made)
       return made
     },
-    async graphql(body, token, projectOf, web) {
+    async graphql(body, token, seen, web) {
       if (!token.scopes.includes('api') && !token.scopes.includes('read_api')) return json({ errors: [{ message: 'insufficient_scope' }] }, 403)
       const change = (to: (one: FakeVulnerability, input: Record<string, string | undefined>) => void) => ({ input }: { input: Record<string, string | undefined> & { id: string } }) => {
         const one = find(input.id)
@@ -101,18 +109,22 @@ export function createGitLabFindings(): GitLabFindings {
         to(one, input)
         return { clientMutationId: input.clientMutationId ?? null, errors: [], vulnerability: shown(one, web) }
       }
+      const projectJson = (project: SeenProject) => ({
+        id: `gid://gitlab/Project/${project.id}`, fullPath: project.fullPath, archived: project.archived, userPermissions: { ...project.may, readProject: true },
+        vulnerabilities({ state, hasResolution, ...page }: { state?: State[]; hasResolution?: boolean; first?: number; after?: string }) {
+          if (!findings.has.report) return null
+          return pageOf(all.filter((one) => one.projectId === project.id && (!state || state.includes(one.state)) && (hasResolution === undefined || one.gone === hasResolution)).map((one) => shown(one, web)), page)
+        },
+        pipelines: ({ ref, status, ...page }: { ref?: string; status?: string; first?: number }) =>
+          pageOf(runs.filter((run) => run.projectId === project.id && (!ref || run.ref === ref) && (!status || status === 'SUCCESS')).map((run, n) => ({ id: `gid://gitlab/Ci::Pipeline/${n}`, iid: String(n), status: 'SUCCESS', ...run, sha: null })), page),
+      })
       const root: Resolvers = {
+        // 100 in one answer, whatever was asked for, as gitlab.com gives them; archived ones are among them (tried there on 31 December 2026)
+        projects: ({ ids, first, ...page }: { ids?: string[]; first?: number; after?: string }) =>
+          pageOf(seen.filter((p) => !ids || ids.includes(`gid://gitlab/Project/${p.id}`)).map((p) => projectJson(p)), { ...page, first: Math.min(first ?? 100, 100) }),
         project({ fullPath }: { fullPath: string }) {
-          const project = projectOf(fullPath)
-          return project && {
-            id: `gid://gitlab/Project/${project.id}`, fullPath: project.fullPath,
-            vulnerabilities({ state, hasResolution, ...page }: { state?: State[]; hasResolution?: boolean; first?: number; after?: string }) {
-              if (!findings.has.report) return null
-              return pageOf(all.filter((one) => one.projectId === project.id && (!state || state.includes(one.state)) && (hasResolution === undefined || one.gone === hasResolution)).map((one) => shown(one, web)), page)
-            },
-            pipelines: ({ ref, status, ...page }: { ref?: string; status?: string; first?: number }) =>
-              pageOf(runs.filter((run) => run.projectId === project.id && (!ref || run.ref === ref) && (!status || status === 'SUCCESS')).map((run, n) => ({ id: `gid://gitlab/Ci::Pipeline/${n}`, iid: String(n), status: 'SUCCESS', ...run, sha: null })), page),
-          }
+          const project = seen.find((p) => p.fullPath.toLowerCase() === fullPath.toLowerCase())
+          return project ? projectJson(project) : null
         },
         vulnerability({ id }: { id: string }) {
           const one = find(id)

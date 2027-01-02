@@ -1,0 +1,15 @@
+/* The company map on one sheet (GRF-1): `specs/components/print-sheet.css` leaves out the rest of the page. */
+@page company-map {
+  size: A4 landscape;
+  margin: 10mm;
+}
+@media not print {
+  .company-map-sheet { display: none; }
+}
+@media print {
+  [data-print-sheet].company-map-sheet {
+    page: company-map;
+    break-inside: avoid;
+    & > img { display: block; width: 277mm; height: 188mm; object-fit: contain; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  }
+}

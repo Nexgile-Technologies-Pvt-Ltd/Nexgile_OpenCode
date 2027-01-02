@@ -23,6 +23,7 @@ import { createDb, createJobQueue, type JobQueue } from '@nexgile/db'
 import { WorkItemDetail } from '@nexgile/platform-client'
 import { parseSpecMarkdown, readSpecTasks } from '@nexgile/spec-editor'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../../infra/dev/fake-github/server.ts'
+import { answeredOrWaiting } from '../../../../test/helpers/at-once.ts'
 import { githubConfigOf } from '../../../../test/helpers/github.ts'
 import { testFixtures } from '../../../../test/helpers/github-world.ts'
 import { switchOff } from '../../../../test/helpers/switched-off.ts'
@@ -624,6 +625,29 @@ describe('links people removed and keys that do not count', () => {
     await deliver()
     expect(await prLinks(key)).toEqual([])
     expect(await scalar(w.t.admin`select count(*)::int from work_item_links where item_id = ${(await item(key)).id}`)).toBe(1)
+  })
+
+  test('somebody deletes the item at the moment when a person takes its pull request off, or GitHub says that it is merged: they do not wait for each other in a circle', async () => {
+    for (const other of ['person', 'GitHub'] as const) {
+      const key = await newItem(project.nex, `Deleted beside ${other}`, 'ready')
+      const number = await open(REPO.alpha, `${key} first try`)
+      await deliver()
+      const [link] = await prLinks(key)
+      const { id } = await item(key)
+      if (other === 'GitHub') await dev(REPO.alpha, `/${number}/merge`)
+      let answer: Promise<unknown> = Promise.resolve()
+      await w.t.admin.begin(async (tx) => {
+        // the item, and then what goes with it, as a deletion takes them
+        await tx`set local lock_timeout = '500ms'`
+        await tx`select 1 from work_items where id = ${id} for update`
+        answer = other === 'person' ? w.call(P.editor, 'DELETE', `${org()}/work-items/${key}/links/${link!.id}`) : readAndApply(env, A, { repositoryId: repoId.alpha, number, trigger: 'webhook' })
+        expect([other, await answeredOrWaiting(w, answer)]).toEqual([other, 'waiting'])
+        await tx`delete from work_items where id = ${id}`
+      })
+      if (other === 'person') expect(((await answer) as { status: number }).status).toBe(404)
+      else expect(((await answer) as { moved: unknown[] }).moved).toEqual([])
+      await run(READ_JOB)
+    }
   })
 
   test("AC6: a key of a project not connected to the repository, a key in fenced code and a lower-case key in the title link nothing", async () => {

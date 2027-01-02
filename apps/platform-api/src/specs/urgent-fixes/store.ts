@@ -127,9 +127,11 @@ export async function readFix(tx: OrgTx, fixId: string): Promise<UrgentFixRow | 
   return (await fixesOf(tx, tx.fragment`f.id = ${fixId}::uuid`))[0] ?? null
 }
 
-/** The fix with its row locked, or 404. */
+/** The fix with its row locked, or 404. Its work item is held first: whoever deletes the item has it, and then takes it off the fix. */
 export async function lockFix(tx: OrgTx, fixId: string): Promise<UrgentFixRow> {
-  await tx.named('specs.urgent_fixes.lock_row')`select 1 from urgent_fixes where org_id = ${tx.orgId} and id = ${fixId} for update`
+  await tx.named('specs.urgent_fixes.lock_item')`
+    select 1 from work_items where org_id = ${tx.orgId} and id = (select work_item_id from urgent_fixes where org_id = ${tx.orgId} and id = ${fixId}) for no key update`
+  await tx.named('specs.urgent_fixes.lock_row')`select 1 from urgent_fixes where org_id = ${tx.orgId} and id = ${fixId} for no key update`
   const row = await readFix(tx, fixId)
   if (!row) throw new ApiError('not_found')
   return row

@@ -6,7 +6,7 @@ import { type ContentTable, type Contents, contentsOf } from '@nexgile/agent-run
 import type { OrgTx } from '@nexgile/db'
 import { DATA_LIMITS } from '@nexgile/platform-client'
 import { keyOf, type KnownTable, markOf, whatIsSeen } from './seen.ts'
-import type { OpenPlace, DataSessions } from './sessions.ts'
+import type { DataSessions, Turned } from './sessions.ts'
 import type { SystemKind } from './statement/systems.ts'
 import { type Uses, usesOf } from './statement/uses.ts'
 import { type CataloguePlace, type ConnectionRow, type KeptTable, allTables, putStandings, putTables, putTrusted } from './store.ts'
@@ -16,6 +16,8 @@ const NAME = 300
 const DEFINITION = 20_000
 /** With the print of the whole one at its end, so that a change behind the cut is a change too. */
 const definitionOf = (text: string | null): string | null => (text !== null && text.length > DEFINITION ? `${cut(text, DEFINITION - 80)}\n… ${new Bun.CryptoHasher('sha256').update(text).digest('hex')}` : cut(text, DEFINITION))
+/** It was too long to keep, so nobody can read from it how the view is made. */
+export const isCutShort = (definition: string | null): boolean => definition !== null && /\n… [0-9a-f]{64}$/.test(definition)
 /** A longer one is unclear, so where something is hidden, the column is too. */
 const madeOfOf = (text: string | null): string | null => (text !== null && text.length > 5_000 ? '' : text)
 
@@ -32,7 +34,7 @@ async function usesIn(system: SystemKind, { kind, uses, definition }: ContentTab
   return uses && read ? { tables: uses.tables.map(({ schema, name }) => [schema, name]), own: [] } : read
 }
 
-export async function readContents(sessions: Pick<DataSessions, 'asking'>, open: OpenPlace, signal: AbortSignal): Promise<ReadContents> {
+export async function readContents(sessions: Pick<DataSessions, 'asking'>, open: Turned, signal: AbortSignal): Promise<ReadContents> {
   const { system } = open.place
   const found = await contentsOf(system, sessions.asking(open, signal), { mostTables: DATA_LIMITS.tablesKept, mostColumns: DATA_LIMITS.columns })
   const tables: ReadContents['tables'] = []
@@ -41,14 +43,16 @@ export async function readContents(sessions: Pick<DataSessions, 'asking'>, open:
     if (table.schema.length > NAME || table.name.length > NAME || table.schema === '' || table.name === '') continue
     tables.push({
       schema: table.schema, name: table.name, kind: table.kind, about: cut(table.about, 2_000), rows: table.rows !== null && table.rows >= 0 ? table.rows : null,
-      columns: table.columns.map(({ name, type, about, madeOf }) => ({ name, type: type.slice(0, 300), about: cut(about, 2_000), madeOf: madeOfOf(madeOf) })),
+      columns: table.columns.map(({ name, type, named, about, madeOf }) => ({ name, type: type.slice(0, 300), ...(named !== undefined && { named: named.slice(0, 300) }), about: cut(about, 2_000), madeOf: madeOfOf(madeOf) })),
       others: table.others, definition: definitionOf(table.definition), uses: await usesIn(system, table), isPartOf: table.isPartOf,
+      // CMP-3: none at all, where the database did not say its keys. That is not the same as a table without one
+      primaryKey: found.hasKeys ? table.primaryKey : null, references: found.hasKeys ? table.references.slice(0, 200) : null,
     })
   }
   return { ...found, tables }
 }
 
-type Chosen = Pick<ConnectionRow, 'seen' | 'hidden' | 'trustedViews'>
+type Chosen = Pick<ConnectionRow, 'seen' | 'hidden' | 'trustedViews' | 'rowRules'>
 const withStandings = (tables: ReadContents['tables'], chosen: Chosen): KeptTable[] => {
   const standings = whatIsSeen(tables, chosen)
   return tables.map((table) => ({ ...table, ...standings.get(keyOf(table))! }))

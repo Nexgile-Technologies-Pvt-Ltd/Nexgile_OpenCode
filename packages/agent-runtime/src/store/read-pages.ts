@@ -82,7 +82,3 @@ export async function correctPage(tx: AreaTx, { fileId, page, version }: { fileI
     update read_pages set words = ${words}, unsure = ${unsure}, certainty = ${certainty}, content = ${content}, version = version + 1 where area_id = ${tx.area} and file_id = ${fileId} and page = ${page} and state = 'read' and version = ${version} returning page`).length > 0
 }
 
-/** Everything that was read from the files of these runs. */
-export async function forgetReadPages(tx: AreaTx, runIds: readonly string[]): Promise<void> {
-  await sqlOf(tx)`delete from read_pages where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))`
-}

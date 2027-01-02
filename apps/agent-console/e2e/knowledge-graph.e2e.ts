@@ -222,7 +222,7 @@ test('a graph that is there is enough: agents ask it before anybody has read a d
   await other.close()
 })
 
-test('a thousand names that somebody has changed there: the pages stand there within a second, and each of them can be reached', async ({ page, context, bench }) => {
+test('a thousand names that somebody has changed there: the pages stand there within a second, and each of them can be reached', { tag: '@speed' }, async ({ page, context, bench }) => {
   test.setTimeout(180_000)
   const parts = Array.from({ length: 1_000 }, (_, i) => `P-${1_000 + i}`)
   const changes = [[...PLANT, { key: 'big', title: 'The big unit', text: `# The big unit\n\n${parts.map((part) => `Pump ${part} is built into unit BIG.`).join('\n\n')}` }]]

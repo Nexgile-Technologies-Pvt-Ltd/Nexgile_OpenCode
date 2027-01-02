@@ -184,7 +184,9 @@ if exsh "awk '\$2 == \"/\" { print \$4 }' /proc/mounts | grep -Eq '(^|,)ro(,|\$)
 
 tool_ok() { # name, command, expected text in the first line (optional)
   local out
-  if ! out="$(exsh "$2" 2>&1 | head -n 1)"; then fail "$1: $2 failed"; return; fi
+  # the whole answer first: a program that is cut off after its first line ends with an error (rsync says a page)
+  if ! out="$(exsh "$2" 2>&1)"; then fail "$1: $2 failed"; return; fi
+  out="${out%%$'\n'*}"
   if [ -n "${3:-}" ] && [[ "$out" != *"$3"* ]]; then fail "$1: '$out' does not name $3"; return; fi
   pass "$1: $out"
 }
@@ -225,6 +227,11 @@ tool_ok socat "socat -V | grep -m1 'socat version'"
 tool_ok uv "uv --version" "uv 0.10.6"
 tool_ok tini "tini --version"
 tool_ok vim "vim --version"
+# CLI-4: a person's own computer reaches the workspace with SSH. No key of a machine is in the image: every workspace would have the same one.
+tool_ok "the SSH server" "/usr/sbin/sshd -V" "OpenSSH"
+tool_ok tmux "tmux -V"
+tool_ok rsync "rsync --version"
+if exsh '! ls /etc/ssh/ssh_host_* 2> /dev/null'; then pass "the image has no SSH key of a machine"; else fail "the image has an SSH key of a machine"; fi
 # A download's name with letters outside ASCII, and Java sources, need a UTF-8 locale
 tool_ok "UTF-8 locale" "locale charmap" "UTF-8"
 tool_ok bun "bun --version" "1.4.4"
@@ -316,7 +323,7 @@ if [ "$(exsh 'command -v node')" = /usr/local/bin/node ] && pty_line="$(ex node 
 else
   fail "the terminal's PTY host: ${pty_line:-node on PATH is $(exsh 'command -v node')}"
 fi
-# RUN-13: the editor's language servers: Node.js 22, typescript-language-server and TypeScript in the production
+# RUN-13: the editor's language servers: Node.js 24, typescript-language-server and TypeScript in the production
 # install, and Pyright's language server on PATH
 node_version="$(exsh 'node --version')"
 if [[ "$node_version" == v22.* ]]; then pass "Node.js $node_version"; else fail "node --version is '$node_version', not v22"; fi

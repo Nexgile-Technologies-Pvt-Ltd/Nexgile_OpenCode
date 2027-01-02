@@ -60,6 +60,8 @@ export interface WordParts {
   parts?: Record<string, string>
   /** Files to add as they are, by path. */
   files?: Record<string, string | Uint8Array>
+  /** Files that the document leads to: their path in `word/`, by the id and the kind of the relationship (`chunk aFChunk`). */
+  leadsTo?: Record<string, string>
 }
 
 /** What each part's root element is called, and the kind of its relationship. */
@@ -69,7 +71,7 @@ const partKind = (name: string) => {
   return { kind, root }
 }
 
-export function wordFile({ body, parts = {}, files = {} }: WordParts): Uint8Array {
+export function wordFile({ body, parts = {}, files = {}, leadsTo = {} }: WordParts): Uint8Array {
   const xml = (root: string, inside: string) => strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<${root} ${NAMESPACES}>${inside}</${root}>`)
   const all: Record<string, string> = { styles: STYLES, ...parts }
   const packed: Record<string, Uint8Array> = {
@@ -83,7 +85,7 @@ export function wordFile({ body, parts = {}, files = {} }: WordParts): Uint8Arra
     'word/_rels/document.xml.rels': strToU8(
       `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${Object.keys(all)
         .map((name) => `<Relationship Id="${name}" Type="${REL}/${partKind(name).kind}" Target="${name}.xml"/>`)
-        .join('')}</Relationships>`,
+        .join('')}${Object.entries(leadsTo).map(([of, path]) => `<Relationship Id="${of.split(' ')[0]}" Type="${REL}/${of.split(' ')[1]}" Target="${path}"/>`).join('')}</Relationships>`,
     ),
   }
   for (const [name, inside] of Object.entries(all)) packed[`word/${name}.xml`] = xml(partKind(name).root, inside)

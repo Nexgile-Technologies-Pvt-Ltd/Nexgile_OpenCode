@@ -380,10 +380,15 @@ test('WI-7: an Editor links a web address with the keyboard; it shows its title 
   await expect(row.first().locator('[data-item-link-url]')).toContainText('www.figma.com')
   expect((await itemOf(team, made.key)).links.map(l => l.kind === 'external' ? l.ref.url : null)).toEqual(['https://www.figma.com/file/abc?node-id=1'])
 
-  // somebody else took the last one away a moment ago: that is what was wanted, and nothing went wrong
+  // somebody else took the last one away a moment ago: that is what was wanted, and nothing went wrong. It happens while the request is on
+  // its way: done before the click, the page had often heard of it already, and there was no row left to click
   const [left] = (await itemOf(team, made.key)).links
-  await clientOf(team).call('specs.workItems.removeLink', { params: { orgId: team.orgId, key: made.key, linkId: left!.id } })
   team.people[EDITOR]!.consoleGuard.allow(/\/links\/[^/]+$/)
+  await editor.route(/\/links\/[^/]+$/, async route => {
+    expect(route.request().method()).toBe('DELETE')
+    await clientOf(team).call('specs.workItems.removeLink', { params: { orgId: team.orgId, key: made.key, linkId: left!.id } })
+    await route.continue()
+  }, { times: 1 })
   await row.first().locator(UNLINK).click()
   await expect(row).toHaveCount(0)
   await expect(editor.getByRole('alert')).toHaveCount(0)

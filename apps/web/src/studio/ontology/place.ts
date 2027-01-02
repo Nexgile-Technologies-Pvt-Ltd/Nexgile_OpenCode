@@ -1,14 +1,14 @@
 /** What the review of the map shows (ONT-6), as it stands in the address: the filters of the list, and the entry or the page that is open. */
-import {
-  STUDIO_MAP_KINDS, STUDIO_MAP_RISKS, STUDIO_MAP_STATES, STUDIO_TOOL_TEXTS_SHOWN, type StudioMapKey, type StudioMapKind, type StudioMapQuery, type StudioMapRisk, type StudioMapState, type StudioToolTextsSource,
-} from '@nexgile/platform-client'
+import { startOfMaybe } from '@nexgile/agent-spec/cut'
+import { STUDIO_MAP_KINDS, STUDIO_MAP_RISKS, STUDIO_MAP_STATES, STUDIO_TOOL_TEXTS_SHOWN, type StudioMapQuery, type StudioMapRisk, type StudioMapState, type StudioToolTextsSource } from '@nexgile/platform-client'
+import type { MapKey, MapKind } from './map-entry'
 
 export type MapState = 'open' | 'all' | StudioMapState
 export const MAP_STATES: readonly MapState[] = ['open', ...STUDIO_MAP_STATES, 'all']
 
 export interface MapFilters {
   state: MapState
-  kind: StudioMapKind | null
+  kind: MapKind | null
   risk: StudioMapRisk | null
   owner: string | null
   source: string | null
@@ -37,7 +37,7 @@ export interface MapPlace {
   filters: MapFilters
   /** Null: what fits the project. */
   view: MapViewName | null
-  entry: StudioMapKey | null
+  entry: MapKey | null
   page: MapPage | null
   /** The work that a Runtime does for the page of a database, so that a reload finds it again. */
   work: string | null
@@ -45,13 +45,13 @@ export interface MapPlace {
   texts?: TextsPlace
 }
 
-export const keyText = ({ kind, id }: StudioMapKey): string => `${kind}/${id}`
-export const sameKey = (one: StudioMapKey | null, other: StudioMapKey | null): boolean => one?.kind === other?.kind && one?.id === other?.id
+export const keyText = ({ kind, id }: MapKey): string => `${kind}/${id}`
+export const sameKey = (one: MapKey | null, other: MapKey | null): boolean => one?.kind === other?.kind && one?.id === other?.id
 
-/** Where the words stay that somebody wrote about an entry and did not send (`../unsent.ts`). */
-export const unsentAbout = (projectId: string, key: StudioMapKey): string => `map.${projectId}.${keyText(key)}`
+/** Where the words stay that somebody wrote about an entry of this map (`MapCalls.name`) and did not send (`../unsent.ts`). */
+export const unsentAbout = (map: string, key: MapKey): string => `map.${map}.${keyText(key)}`
 
-function keyOf(text: string | null): StudioMapKey | null {
+function keyOf(text: string | null): MapKey | null {
   const [, kind, id] = /^([a-z]+)\/(.+)$/.exec(text ?? '') ?? []
   // a variant has the name of its rule and its own: `refund.austria`
   return kind && id && among(kind, STUDIO_MAP_KINDS) && id.length <= (kind === 'variant' ? 129 : 64) ? { kind, id } : null
@@ -68,9 +68,9 @@ export function placeOf(search: string): MapPlace {
       state: among(state, MAP_STATES) ? state : 'open',
       kind: among(kind, STUDIO_MAP_KINDS) ? kind : null,
       risk: among(risk, STUDIO_MAP_RISKS) ? risk : null,
-      owner: query.get('owner')?.slice(0, 300) || null,
-      source: query.get('source')?.slice(0, 1_100) || null,
-      search: query.get('search')?.slice(0, 200) ?? '',
+      owner: startOfMaybe(query.get('owner'), 300) || null,
+      source: startOfMaybe(query.get('source'), 1_100) || null,
+      search: startOfMaybe(query.get('search'), 200) ?? '',
     },
     view: among(view, MAP_VIEWS) ? view : null,
     entry,
@@ -95,6 +95,6 @@ export function queryOf({ filters, view, entry, page, work, texts }: MapPlace): 
 
 /** The filters as the service takes them. */
 export function askFor({ state, kind, risk, owner, source, search }: MapFilters): StudioMapQuery {
-  return { state, ...(kind && { kind }), ...(risk && { risk }), ...(owner && { owner }), ...(source && { source }), ...(search.trim() && { search: search.trim() }) }
+  return { state, ...(among(kind, STUDIO_MAP_KINDS) && { kind }), ...(risk && { risk }), ...(owner && { owner }), ...(source && { source }), ...(search.trim() && { search: search.trim() }) }
 }
 export const filterCount = ({ kind, risk, owner, source }: MapFilters): number => [kind, risk, owner, source].filter((one) => one !== null).length

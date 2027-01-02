@@ -11,6 +11,7 @@
  */
 import { readFile } from 'node:fs/promises'
 import type { Browser, Page } from '@playwright/test'
+import { savedAt } from '../support/downloads.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
 import { chooseForMember } from '../support/member-row.ts'
@@ -58,7 +59,7 @@ const PAGES: Record<string, string> = {
 /** What a person whose only role is one of the package has: what waits for them and what they took part in. */
 const OF_FINANCE = ['inbox', 'runs', 'starts', 'tools', 'sources', 'pages', 'alerts']
 const NOBODY = 'You have no role here yet'
-const NO_PAGE = 'There is no such page'
+const OTHER_ROLE = 'Your role does not show this page'
 async function expectPages(page: Page, { address, area }: Place, title: (path: string) => string): Promise<void> {
   for (const path of Object.keys(PAGES)) {
     await page.goto(`${address}/areas/${area}/${path}`)
@@ -172,7 +173,7 @@ test('an administrator, finance and an auditor of a large company find what they
       const total = main(adam).getByRole('table').first()
       await expect(total).toBeVisible()
       const [file] = await Promise.all([adam.waitForEvent('download'), main(adam).getByRole('link', { name: 'Save as CSV' }).click()])
-      const rows = (await readFile(await file.path(), 'utf8')).trim().split(/\r?\n/)
+      const rows = (await readFile(await savedAt(file), 'utf8')).trim().split(/\r?\n/)
       expect(rows.length).toBeGreaterThan(1)
       await shot(adam, 'cost')
     })
@@ -182,7 +183,7 @@ test('an administrator, finance and an auditor of a large company find what they
       await Promise.all([
         expectPages(adam, kiel, looks('Kiel')),
         expectPages(victor, kiel, looks('Kiel')),
-        expectPages(mia, kiel, (path) => (OF_FINANCE.includes(path) ? PAGES[path]! : NO_PAGE)),
+        expectPages(mia, kiel, (path) => (OF_FINANCE.includes(path) ? PAGES[path]! : OTHER_ROLE)),
         expectPages(eddie, kiel, () => NOBODY),
       ])
       const abroad = await Promise.all([openConsole(browser, austin, FINANCE), openConsole(browser, austin, EDITOR)])

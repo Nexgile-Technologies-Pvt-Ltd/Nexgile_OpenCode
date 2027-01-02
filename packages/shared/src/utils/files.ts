@@ -1,8 +1,11 @@
-import { existsSync, readFileSync, statSync, writeFileSync, unlinkSync, mkdtempSync, renameSync } from 'fs';
+import { accessSync, chmodSync, constants, existsSync, lstatSync, readFileSync, statSync, writeFileSync, unlinkSync, mkdtempSync, renameSync } from './guarded-fs.ts';
 import { extname, basename, resolve, join, relative, sep } from 'path';
 import { execSync } from 'child_process';
 import { tmpdir } from 'os';
 import { randomBytes } from 'crypto';
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path';
+import { isSandboxForced } from '../sandbox/settings.ts';
+import { realPlace } from './file-place.ts';
 
 /**
  * Strip UTF-8 BOM (Byte Order Mark) from a string.
@@ -34,7 +37,7 @@ export function readJsonFileSync<T = unknown>(filePath: string): T {
  * This prevents partial writes from corrupting the file on crash/interrupt.
  * Uses write-to-temp-then-rename pattern which is atomic on POSIX systems.
  */
-export function atomicWriteFileSync(filePath: string, data: string): void {
+export function atomicWriteFileSync(filePath: string, data: string | Uint8Array): void {
   // Unique temp name per write: a fixed `${filePath}.tmp` lets two concurrent
   // writers to the same target (e.g. a page's refresh script and a host one-shot
   // both regenerating snapshot.json) clobber each other's temp mid-rename,
@@ -47,6 +50,32 @@ export function atomicWriteFileSync(filePath: string, data: string): void {
     // Clean up temp file if rename failed
     try { unlinkSync(tmpPath); } catch {}
     throw error;
+  }
+}
+
+/** Why no file can take the place of another: Windows while a program has it open, a file that is a mount of its own, a folder that takes no new file. */
+const NOT_REPLACED = new Set(['EACCES', 'EBUSY', 'EPERM', 'EROFS', 'EXDEV']);
+
+/**
+ * As `writeFileSync(filePath, data)`, for a file in which the app keeps something: its settings, the scheduled tasks, a sign-in. Whoever reads it has the old one or the
+ * new one, and the old one stays when the disk has no room or the app stops (#2305). It keeps its rights, and a link that somebody made of it stays one; in the
+ * cloud, where a command may have put the link there, the file takes its place. `mode` is for a file that is not there yet.
+ */
+export function saveFileSync(filePath: string, data: string | Uint8Array, mode?: number): void {
+  const isLink = lstatSync(filePath, { throwIfNoEntry: false })?.isSymbolicLink() ?? false;
+  const place = isLink && !isSandboxForced() ? realPlace(filePath) : filePath;
+  const before = isLink && isSandboxForced() ? undefined : statSync(place, { throwIfNoEntry: false });
+  if (before) accessSync(place, constants.W_OK);
+  const next = `${place}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`;
+  try {
+    if (before && !before.isFile()) throw Object.assign(new Error(`EISDIR: illegal operation on a directory, open '${place}'`), { code: 'EISDIR' });
+    writeFileSync(next, data, { flag: 'wx', mode });
+    if (before) chmodSync(next, before.mode & 0o777);
+    renameSync(next, place);
+  } catch (error) {
+    try { unlinkSync(next); } catch { /* it was not made, or is the file now */ }
+    if (!NOT_REPLACED.has(String((error as NodeJS.ErrnoException).code))) throw error;
+    writeFileSync(place, data, { mode });
   }
 }
 
@@ -353,17 +382,17 @@ export function getMimeType(filePath: string): string {
 }
 
 /**
- * Read a file and return attachment info
+ * Read a file and return attachment info. `readFrom`: another path to the same file, when the one that names it is not to be opened again.
  */
-export function readFileAttachment(filePath: string): FileAttachment | null {
+export function readFileAttachment(filePath: string, readFrom: string = resolvePath(filePath)): FileAttachment | null {
   try {
     const resolved = resolvePath(filePath);
 
-    if (!existsSync(resolved)) {
+    if (!existsSync(readFrom)) {
       return null;
     }
 
-    const stats = statSync(resolved);
+    const stats = statSync(readFrom);
 
     if (!stats.isFile()) {
       return null;
@@ -387,32 +416,32 @@ export function readFileAttachment(filePath: string): FileAttachment | null {
 
     if (type === 'image') {
       // Read as base64 for images
-      const buffer = readFileSync(resolved);
+      const buffer = readFileSync(readFrom);
       attachment.base64 = buffer.toString('base64');
     } else if (type === 'text') {
       // Read as text for text files (with size limit)
       if (stats.size > MAX_TEXT_SIZE) {
         // Read only first part of large text files
-        const buffer = readFileSync(resolved);
+        const buffer = readFileSync(readFrom);
         attachment.text = buffer.toString('utf-8').slice(0, MAX_TEXT_SIZE) +
           `\n\n[File truncated - showing first ${MAX_TEXT_SIZE / 1024}KB of ${Math.round(stats.size / 1024)}KB]`;
       } else {
-        attachment.text = readFileSync(resolved, 'utf-8');
+        attachment.text = readFileSync(readFrom, 'utf-8');
       }
     } else if (type === 'pdf') {
       // Read PDF as base64
-      const buffer = readFileSync(resolved);
+      const buffer = readFileSync(readFrom);
       attachment.base64 = buffer.toString('base64');
     } else if (type === 'office') {
       // Read Office files as base64 (will be converted to markdown later)
-      const buffer = readFileSync(resolved);
+      const buffer = readFileSync(readFrom);
       attachment.base64 = buffer.toString('base64');
     } else if (type === 'audio') {
       // Read audio as base64 — backends that recognize 'audio' decide how to
       // forward it (transcription, native audio input, etc). Backends that
       // don't recognize 'audio' fall through to their existing 'unknown'
       // branches so the attachment is at least visible.
-      const buffer = readFileSync(resolved);
+      const buffer = readFileSync(readFrom);
       attachment.base64 = buffer.toString('base64');
     }
 
@@ -579,7 +608,7 @@ function readClipboardWindows(): FileAttachment[] {
         "no_files"
       }
     `;
-    const result = execSync(`powershell -NoProfile -Command "${psScript.replace(/\n/g, ' ')}"`, {
+    const result = execSync(`\"${programOnPath('powershell')}\" -NoProfile -Command "${psScript.replace(/\n/g, ' ')}"`, {
       encoding: 'utf-8',
       stdio: 'pipe',
       timeout: 5000,
@@ -635,7 +664,7 @@ function readClipboardImageDataWindows(): FileAttachment | null {
         "no_image"
       }
     `;
-    const result = execSync(`powershell -NoProfile -Command "${psScript.replace(/\n/g, ' ')}"`, {
+    const result = execSync(`\"${programOnPath('powershell')}\" -NoProfile -Command "${psScript.replace(/\n/g, ' ')}"`, {
       encoding: 'utf-8',
       stdio: 'pipe',
       timeout: 5000,

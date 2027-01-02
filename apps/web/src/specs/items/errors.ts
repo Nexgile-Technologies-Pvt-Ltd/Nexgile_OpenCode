@@ -72,15 +72,6 @@ function detailArray(error: unknown, key: string): string[] {
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []
 }
 
-/** For something that is taken away: somebody else took it away already, and that is what was wanted. Whether the item is there says the next read of it. */
-export async function unlessGone(taken: Promise<unknown>): Promise<void> {
-  try {
-    await taken
-  } catch (error) {
-    if (codeOf(error) !== 'not_found') throw error
-  }
-}
-
 /** WRK-3: somebody changed the words of the line that was ticked, or that a test was linked to. */
 export const isReworded = (error: unknown): boolean => codeOf(error) === 'conflict' && reasonOf(error) === 'reworded'
 
@@ -94,6 +85,11 @@ export function workItemProblem(error: unknown): WorkItemProblem {
   if (code === 'set_in_tracker') {
     const key = detailString(error, 'key')
     return key ? { key: 'specs.workItems.ticket.setInJira', values: { tracker: trackerOfKey(key, detailString(error, 'tracker')), key } } : { key: 'specs.workItems.errors.setInJira' }
+  }
+  // an item that an agent builds is not deleted: the refusal names it, which that of a claim does not
+  if (code === 'run_active') {
+    const item = detailString(error, 'item')
+    if (item) return { key: 'specs.workItems.errors.agentBuilds', values: { item } }
   }
   if (code && Object.hasOwn(WORK_ITEM_CODE_KEYS, code)) return { key: WORK_ITEM_CODE_KEYS[code]!, ...(code === 'version_conflict' ? { conflict: true } : {}) }
   if ((code === 'conflict' || statusOf(error) === 409) && reasonOf(error) === 'has_children') {

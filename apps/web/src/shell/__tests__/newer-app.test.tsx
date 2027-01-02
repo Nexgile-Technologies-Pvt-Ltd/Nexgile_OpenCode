@@ -1,10 +1,10 @@
 /**
  * A page of before an update that meets an answer of today: it says so once, only when the app was updated, and only after an answer
- * that cannot be read. The page itself in a browser: e2e/specs/specs-newer-server.e2e.ts.
+ * that cannot be read. The page itself in a browser: e2e/specs/specs-hard-conditions.e2e.ts and e2e/open-before-a-release.e2e.ts.
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
-import type { PlatformClient } from '@nexgile/platform-client'
+import { ROUTES_NOT_LOADED, type PlatformClient } from '@nexgile/platform-client'
 import { answerNotRead, ASK_AGAIN_MS, closeNewerApp, useNewerApp, type NewerAppDeps } from '../newer-app'
 import { noticingClient, onUnreadAnswer } from '../unread-answers'
 
@@ -70,7 +70,7 @@ describe('an answer that this page cannot read', () => {
 })
 
 describe('the client of the tab', () => {
-  const failing = (code: string) => ({ call: async () => { throw Object.assign(new Error('no'), { code }) }, setCsrfToken() {} }) as unknown as PlatformClient
+  const failing = (code: string, details?: unknown) => ({ call: async () => { throw Object.assign(new Error('no'), { code, details }) }, setCsrfToken() {} }) as unknown as PlatformClient
 
   afterEach(() => onUnreadAnswer(null))
 
@@ -82,6 +82,15 @@ describe('the client of the tab', () => {
     expect(await codeOfCall()).toBe('invalid_response')
     onUnreadAnswer(() => { seen++ })
     expect(await codeOfCall()).toBe('invalid_response')
+    expect(seen).toBe(1)
+  })
+
+  test('notices that the code for a request did not come: after an update it never does, and another try does not help', async () => {
+    let seen = 0
+    onUnreadAnswer(() => { seen++ })
+    await noticingClient(failing('network', { reason: ROUTES_NOT_LOADED })).call('x' as never, {} as never).catch(() => undefined)
+    expect(seen).toBe(1)
+    await noticingClient(failing('network')).call('x' as never, {} as never).catch(() => undefined)
     expect(seen).toBe(1)
   })
 

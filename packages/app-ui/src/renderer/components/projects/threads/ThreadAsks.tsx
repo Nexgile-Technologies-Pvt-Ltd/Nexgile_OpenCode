@@ -17,11 +17,12 @@ import { emptyAtOnce, writtenSince } from '@nexgile/ui/after-sending'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { WaitsForOthers } from '@/components/WaitsForOthers'
-import { useRightsAllow } from '@/host'
+import { useRoleAllows } from '@/host'
 import { useMessageBox } from '@/hooks/useMessageBox'
 import { cn } from '@/lib/utils'
 import type { ThreadAsk, ThreadRecord } from '@nexgile/shared/threads/types'
-import { askCoveredByAllowForThread, threadAskLine, threadAskReason, threadQuestionNow, type ThreadAskAnswer } from '@nexgile/shared/threads/approvals'
+import { askCoveredByAllowForThread, threadAskLine, threadAskReason, threadQuestionNow, valuesBeside, type ThreadAskAnswer } from '@nexgile/shared/threads/approvals'
+import { writtenOut } from '@nexgile/shared/utils/written-out'
 import { FileChangePreview, PermissionArguments } from '@/components/app-shell/input/structured/PermissionPreviews'
 import { TextWithCode } from './TextWithCode'
 
@@ -57,7 +58,7 @@ export function ThreadAsks({ thread, workspaceId, projectSlug, limit, onMore }: 
 function ThreadAskLine({ ask, thread, workspaceId, projectSlug }: { ask: ThreadAsk; thread: ThreadRecord; workspaceId: string; projectSlug: string }) {
   const { t } = useTranslation()
   const [busy, setBusy] = useState(false)
-  const mayAnswer = useRightsAllow('threads:answerAsk')
+  const mayAnswer = useRoleAllows('threads:answerAsk')
   const line = threadAskLine(ask)
   const reason = threadAskReason(ask)
   const answer = async (choice: ThreadAskAnswer) => {
@@ -77,9 +78,9 @@ function ThreadAskLine({ ask, thread, workspaceId, projectSlug }: { ask: ThreadA
           <ShieldQuestion className="size-4 shrink-0 text-info" aria-hidden="true" />
           <span>{t(line.key)}{' '}</span>
         </div>
-        {reason && <p className={cn('break-words', ask.alwaysAsk ? 'text-destructive' : 'text-secondary')} data-testid="thread-ask-reason">{reason}</p>}
-        <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-md bg-background px-2.5 py-2 font-mono text-label-sm text-foreground inset-ring inset-ring-border">{line.whole}</pre>
-        {ask.arguments && <PermissionArguments list={ask.arguments} />}
+        {reason && <p className={cn('break-words', ask.alwaysAsk ? 'text-destructive' : 'text-secondary')} data-testid="thread-ask-reason">{writtenOut(reason)}</p>}
+        <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-md bg-background px-2.5 py-2 font-mono text-label-sm text-foreground inset-ring inset-ring-border">{writtenOut(line.whole)}</pre>
+        <PermissionArguments list={valuesBeside(ask.kind, ask.command, ask.arguments)} />
         {ask.change && <FileChangePreview change={ask.change} />}
       </div>
       {ask.subtask && (
@@ -110,7 +111,7 @@ export function ThreadQuestion({ thread, workspaceId, projectSlug, readOnly }: {
   const [answer, setAnswer] = useState('')
   const { sends, typed, spellCheck } = useMessageBox()
   const [busy, setBusy] = useState(false)
-  const mayAnswer = useRightsAllow('threads:sendToThread')
+  const mayAnswer = useRoleAllows('threads:sendToThread')
   const question = threadQuestionNow(thread)
   if (!question) return null
   const send = async () => {

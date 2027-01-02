@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { toastBottomOver, toastBottomOverDialog } from '../toast-place'
+import { toastBesideButtons, toastBottomOver, toastBottomOverDialog } from '../toast-place'
 
 const box = (left: number, top: number, width: number, height: number) => ({ left, right: left + width, top, bottom: top + height, height })
 const toast = { left: 304, width: 356 }
@@ -20,6 +20,35 @@ describe('where a notice stands in the content card\'s corner', () => {
     expect(toastBottomOver([box(318, 500, 410, 54)], toast, 900)).toBe(16)
     // A chat behind another page has no size
     expect(toastBottomOver([box(0, 0, 0, 0)], toast, 900)).toBe(16)
+  })
+})
+
+describe('where a notice stands with the buttons of a card right above the message box', () => {
+  // A window of 720 px, the box from 592 to 645 and up to 1243 px; the notices stand at 304 and end 8 px above it
+  const corner = { left: 304, width: 356, bottom: 136 }
+  const button = (left: number, top: number, width = 60) => ({ left, right: left + width, top, bottom: top + 28 })
+  const start = button(343, 532)
+
+  test('at the right end of the box, so that Start can be pressed', () => {
+    expect(toastBesideButtons(corner, { right: 1243 }, [start, button(410, 532)], 720)).toEqual({ ...corner, left: 887 })
+  })
+
+  test('in the corner while nothing is there, also when it stood elsewhere before', () => {
+    expect(toastBesideButtons(corner, { right: 1243 }, [], 720, { ...corner, left: 887 })).toEqual(corner)
+    expect(toastBesideButtons(corner, { right: 1243 }, [button(343, 420), button(700, 532)], 720)).toEqual(corner)
+  })
+
+  test('above the button where the chat is narrow, or where both ends have one', () => {
+    const above = { ...corner, bottom: 196 }
+    expect(toastBesideButtons(corner, { right: 690 }, [start, button(630, 532)], 720)).toEqual(above)
+    expect(toastBesideButtons(corner, { right: 1243 }, [start, button(1100, 532)], 720)).toEqual(above)
+    // it stays there when the button at the right goes: a notice that somebody reads does not jump
+    expect(toastBesideButtons(corner, { right: 1243 }, [start], 720, above)).toEqual(above)
+  })
+
+  test('where the fewest are, when no place is free', () => {
+    const row = [300, 250, 200].flatMap(top => [button(343, top + 232), button(410, top + 232)])
+    expect(toastBesideButtons(corner, { right: 1243 }, [...row, button(1100, 532)], 720)).toEqual({ ...corner, left: 887 })
   })
 })
 

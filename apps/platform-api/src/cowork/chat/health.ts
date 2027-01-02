@@ -41,7 +41,7 @@ export async function checksDue(db: Db, now: number, enabled: (orgId: string) =>
     'cowork_chat.due',
     (tx) => tx.named('cowork_chat.checks_due')<{ orgId: string; programId: string }>`
       select p.org_id as "orgId", p.id as "programId" from cowork_chat_programs p join organizations o on o.id = p.org_id
-      where o.deleted_at is null and o.suspended_at is null and p.paused_at is null and p.credential_encrypted is not null and coalesce(p.checked_at, '-infinity') < ${new Date(now - AGAIN_MS)}
+      where o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null and p.paused_at is null and p.credential_encrypted is not null and coalesce(p.checked_at, '-infinity') < ${new Date(now - AGAIN_MS)}
       order by p.checked_at nulls first limit ${MOST}`,
     { name: 'cowork_chat.checks_due' },
   )

@@ -9,12 +9,12 @@ import type { OrgTx } from '@nexgile/db'
 import { PLATFORM_LIMITS as LIMITS, type Platform, type PlatformObjectsQuery, type PlatformReadNote, type PlatformRisk, type PlatformWay, type UpgradeVerdict } from '@nexgile/platform-client'
 import { API_VERSIONS_LEAVING_BELOW, waysOf, wayOf, type FileFacts, type NamedVerdict, type PlatformObject, type ReadRepository } from '@nexgile/shared/platform-inventory'
 import type { z } from 'zod'
-import { likePattern } from '../../automations/test-runs.ts'
 import { ofProject } from '../../knowledge/shared/rule.ts'
 import { unbreakTags } from '../../text-search/breaks.ts'
 import { withHashJoins } from '../hash-joins.ts'
 import { readKey, type TextRead } from '../repo-sync/files-once.ts'
 import { uuidArray } from '../work-items/rules.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 type Json = Record<string, unknown>
 const cut = (text: string, max: number) => (text.length <= max ? text : text.slice(0, max).replace(/[\uD800-\uDBFF]$/, ''))
@@ -376,7 +376,7 @@ export async function findingOf(tx: OrgTx, upgradeId: string, object: { reposito
 /** Holds the upgrade's row, so that what is said and what is compared do not cross; null when it is gone. */
 export async function lockUpgrade(tx: OrgTx, projectId: string, id: string): Promise<{ inventoryId: string | null; state: string } | null> {
   const [row] = await tx.named('specs.platform_upgrades.hold')<{ inventoryId: string | null; state: string }>`
-    select inventory_id as "inventoryId", state from vendor_upgrades where org_id = ${tx.orgId} and project_id = ${projectId} and id = ${id} for update`
+    select inventory_id as "inventoryId", state from vendor_upgrades where org_id = ${tx.orgId} and project_id = ${projectId} and id = ${id} for no key update`
   return row ?? null
 }
 
@@ -496,8 +496,6 @@ async function objectsPage(tx: OrgTx, of: ObjectsOf, risks: ReadonlyMap<string, 
   // what is gone is read from the inventory before
   const [here, there] = isGone ? [of.before!.inventoryId, of.inventoryId] : [of.inventoryId, of.before?.inventoryId ?? null]
   const known = isGone ? of.before!.goneIn : (of.before?.newIn ?? [])
-  const pattern = f.query === undefined ? null : likePattern(f.query)
-  const about = f.about === undefined ? null : likePattern(f.about)
   const table = [...risks].map(([id, risk]) => ({ p: id.split(' ')[0]!, w: id.split(' ')[1]!, rank: RANKS.indexOf(risk) }))
   const from = tx.fragment`
     from vendor_objects o
@@ -514,8 +512,8 @@ async function objectsPage(tx: OrgTx, of: ObjectsOf, risks: ReadonlyMap<string, 
       and (${f.risk === undefined ? null : RANKS.indexOf(f.risk)}::int is null or r.rank = ${f.risk === undefined ? null : RANKS.indexOf(f.risk)}::int)
       and (${f.api !== 'saved'} or (o.platform = 'salesforce' and o.api_version < ${API_VERSIONS_LEAVING_BELOW}))
       and (${f.api !== 'calls'} or exists (select 1 from jsonb_array_elements(o.calls) c where (c ->> 'version')::numeric < ${API_VERSIONS_LEAVING_BELOW}))
-      and (${pattern}::text is null or o.name ilike ${pattern} or o.type ilike ${pattern})
-      and (${about}::text is null or o.name ilike ${about} or o.type ilike ${about} or exists (select 1 from unnest(o.uses) n where n ilike ${about}))
+      and ${holdsWords(tx, tx.fragment`concat_ws(' ', o.name, o.type)`, f.query)}
+      and ${holdsWords(tx, tx.fragment`concat_ws(' ', o.name, o.type, array_to_string(o.uses, ' '))`, f.about)}
       and (${f.list ?? null}::text is null or coalesce(f.verdict, 'not_named') = ${f.list ?? null})
       and (${f.since ?? null}::text is null or s.since = ${f.since ?? null})
       and (${f.outdated === undefined} or f.outdated)

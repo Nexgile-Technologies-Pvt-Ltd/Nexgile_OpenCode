@@ -6,6 +6,7 @@ import { RELEASE_LIMITS, RELEASE_WARNINGS, type CreateReleaseBody, type Release,
 import { codeOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import type { Loaded } from './useFrozenRelease'
+import { holdsWords } from '../../shell/find-words'
 
 // ---- words ----
 
@@ -154,12 +155,10 @@ export function documentGroups(documents: readonly ReleaseDocument[], specs: rea
 
 /** The groups that hold a document whose title, spec or name has the words, each with only those. */
 export function filterGroups(groups: readonly DocumentGroup[], filter: string): DocumentGroup[] {
-  const words = filter.trim().toLowerCase()
-  if (words === '') return [...groups]
-  const has = (text: string | null | undefined) => (text ?? '').toLowerCase().includes(words)
+  if (filter.trim() === '') return [...groups]
   return groups.flatMap((g) => {
-    if (has(g.title)) return [g]
-    const documents = g.documents.filter(({ document: d }) => has(d.title) || has(d.name))
+    if (holdsWords(filter, g.title ?? '')) return [g]
+    const documents = g.documents.filter(({ document: d }) => holdsWords(filter, g.title ?? '', d.title, d.name ?? ''))
     return documents.length > 0 ? [{ ...g, documents }] : []
   })
 }

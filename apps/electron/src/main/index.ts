@@ -10,6 +10,7 @@ loadShellEnv()
 
 import { app, BrowserWindow, dialog, ipcMain, nativeImage, nativeTheme, powerMonitor, session, shell } from 'electron'
 import { applyAppChromiumFeatures } from './chromium-features'
+import { limitPermissionsOfFrames } from './frame-permissions'
 import { randomUUID } from 'crypto'
 import { homedir, userInfo } from 'os'
 import * as Sentry from '@sentry/electron/main'
@@ -119,6 +120,7 @@ import { PageThumbnailer } from './page-thumbnailer'
 import { ArtifactThumbnailer } from './artifact-thumbnailer'
 import { ThumbnailQueue } from './thumbnail-queue'
 import { captureHtmlToJpeg } from './thumbnail-capture'
+import { stopLookBack } from '@nexgile/server-core/handlers/rpc/look-back'
 import { stopMemoryTidy } from '@nexgile/server-core/handlers/rpc/memory-tidy'
 import { notifyArtifactThumbnail, notifyPagePoster, setArtifactRenderChecker, setArtifactThumbnailer, setArtifactVisualExporter } from '@nexgile/server-core/handlers/rpc/artifacts'
 import { registerAllRpcHandlers } from './handlers/index'
@@ -514,6 +516,7 @@ async function createInitialWindows(): Promise<void> {
 }
 
 app.whenReady().then(async () => {
+  limitPermissionsOfFrames(session.defaultSession)
   // Credentials: encrypt with the OS keychain (safeStorage) before anything reads them,
   // and migrate a machine-key credentials file on first launch (issue #10).
   try {
@@ -875,6 +878,7 @@ app.whenReady().then(async () => {
             browserPaneManager: browserPaneManager ?? undefined,
             oauthFlowStore: ofs,
             coworkSpecs: 'account',
+            companyMap: 'account',
             chatsToCloud: 'account',
             localFolders: foldersForTheCloud,
           }
@@ -1321,8 +1325,8 @@ async function performQuitCleanup(): Promise<void> {
   // End a code graph that is being built (its work folder in the repository goes with it), at most 2.5 seconds
   await Promise.race([stopCodeGraphs().catch(() => {}), new Promise(resolve => setTimeout(resolve, 2500))])
 
-  // A look through the notes of a memory, and its question to a model
-  await Promise.race([stopMemoryTidy().catch(() => {}), new Promise(resolve => setTimeout(resolve, 2500))])
+  // A look through the notes of a memory, a look back at a chat, and their questions to a model
+  await Promise.race([Promise.allSettled([stopMemoryTidy(), stopLookBack()]), new Promise(resolve => setTimeout(resolve, 2500))])
 
   // Clean up OAuth flow store (stop periodic cleanup timer)
   if (oauthFlowStore) {

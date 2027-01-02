@@ -91,7 +91,7 @@ export async function addValue(env: BranchEnv, tx: OrgTx, actor: BranchActor, pr
   // the same press twice
   if (same) return viewValues(tx, actor, projectId)
   if (places.some((one) => one.file === file && (one.path.length === 0 || path.length === 0))) throw refuseWay('named_already', 'The whole file and a place in it cannot both be a value of the step. Take the other one away first.')
-  if (places.length >= L.values) throw new ApiError('limit_reached', `A project can have at most ${L.values} values of its steps.`, { details: { limit: 'studio_step_values' } })
+  if (places.length >= L.values) throw new ApiError('limit_reached', `A project can have at most ${L.values} values of its steps.`, { details: { limit: 'studio_step_values', max: L.values } })
   const [said] = await saidBy(tx, branch, [{ id: 'new', file, path, addedBy: null, addedByName: null, addedAt: new Date(0) }])
   if (said!.state === 'missing') throw path.length === 0 || isYaml(file) ? noPlace() : refuseWay('no_such_place', 'Only a file of settings has single values. Take the whole file.')
   if (said!.state === 'secret') throw aSecret()

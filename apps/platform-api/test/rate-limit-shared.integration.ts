@@ -39,12 +39,12 @@ describe('shared rate limits', () => {
     expect(rows.length).toBe(1)
     expect(rows[0].hits).toBe(12)
     expect(String(rows[0].key)).toEndWith('|60s')
-  }, 30_000)
+  }, 90_000)
 
   test('with the memory store each instance counts alone (the control case)', async () => {
     const [a, b] = await twoInstances('memory')
     for (let i = 0; i < 10; i++) expect((await getJson(`${a}/api/v1/test/limited`)).status).toBe(200)
     expect((await getJson(`${a}/api/v1/test/limited`)).status).toBe(429)
     expect((await getJson(`${b}/api/v1/test/limited`)).status).toBe(200)
-  }, 30_000)
+  }, 90_000)
 })

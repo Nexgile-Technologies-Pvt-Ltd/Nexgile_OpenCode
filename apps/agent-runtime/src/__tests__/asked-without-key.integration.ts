@@ -398,6 +398,8 @@ describe('the walls', () => {
     }
     const nothing = Array(5).fill('There is nothing at this address.')
     for (const at of ['/talk/finance/nothing/a2a', '/talk/nowhere/help/a2a', '/talk/sales/help/a2a', '/talk/finance/HELP/a2a', '/talk/finance/%27%20or%201/a2a']) expect({ at, seen: await seen(at) }).toEqual({ at, seen: nothing })
+    // nor is a sign that no database takes, or a percent sign with nothing behind it, a mistake of ours
+    for (const name of ['%00', 'a%00b', '%', '%ZZ']) expect({ name, seen: await seen(`/talk/finance/${name}/a2a`) }).toEqual({ name, seen: Array(5).fill('The path of the request is not valid.') })
     // a page of another website is no program
     const foreign = new Caller()
     for (const { status } of [await foreign.rpc('SendMessage', { message: said('Hello') }, { origin: 'https://evil.example' }), await foreign.http('POST', '/message:send', { message: said('Hello') }, { origin: 'https://evil.example' })]) expect(status).toBe(404)

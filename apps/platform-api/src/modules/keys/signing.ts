@@ -369,8 +369,8 @@ export class SigningKeys extends KeySet<PublicSigningJwk> {
   }
 
   /** A person's runner access token for PLT-08's gateway: 60 seconds, `typ: nexgile-runner-access+jwt`. */
-  async signRunnerToken(issuer: string, subject: RunnerTokenSubject): Promise<string> {
-    const iat = Math.floor(this.now() / 1000)
+  async signRunnerToken(issuer: string, subject: RunnerTokenSubject, now = this.now()): Promise<string> {
+    const iat = Math.floor(now / 1000)
     const claims = RunnerTokenClaims.parse({
       iss: issuer,
       aud: runnerTokenAudience(subject.ws),

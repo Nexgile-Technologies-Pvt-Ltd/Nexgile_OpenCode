@@ -11,18 +11,19 @@ import type { ApprovalRequest, Json } from '../../contracts/index.ts'
 import { type Random, randomFrom } from '../../testing/random.ts'
 import { countInbox, listInbox } from '../../store/index.ts'
 import { InboxClockwork, type Mail, MailDelayed, type Mailer, MailRefused, MOST_TRIES, namesOf } from '../index.ts'
-import { PlainInbox, type PlainPerson, type Shape, type Thing, type Word } from './plain-inbox.ts'
+import { later, PlainInbox, type PlainNotice, type PlainPerson, type Shape, type Thing, type Word } from './plain-inbox.ts'
 import { digestOfText, HOUR, MINUTE, peopleWorld, type PeopleWorld, reasonQuestion, refundRequest } from './world.ts'
 
 const [FIRST = 1, LAST = process.env.ANY_ORDER ? FIRST : 40] = (process.env.ANY_ORDER ?? '').split('-').filter(Boolean).map(Number)
 const STEPS = 60
 const LINK = 'https://agents.example.com/areas/finance/inbox/'
-const WORDS: ReadonlyArray<[Word, RegExp]> = [
+const WORDS: ReadonlyArray<[Word | 'unreached', RegExp]> = [
   ['answered', /^Your question was answered\. The approval still waits for you\.$/],
   ['not_done', /^What you approved was not done\. Its page says why\.$/],
   ['stand_in', /^An? \w+ waits for you as a stand-in\.$/],
   ['remind', /^An? \w+ still waits for you\./],
   ['nobody', /^An? \w+ waits, and too few people can answer it\./],
+  ['unreached', /^An? \w+ waits, and no email reaches enough of the people who can answer it\./],
   ['nobody_else', /^An? \w+ was not answered in time, and no other person stands in\./],
   ['asked', /^An? \w+ waits for you\.$/],
 ]
@@ -38,9 +39,12 @@ const START: PlainPerson[] = [
 
 let w: PeopleWorld
 const sent: Mail[] = []
+/** To whom an email would go, one after the other, in this round. */
+const tried: string[] = []
 let mailAnswers = true
 const mailer: Mailer = {
   async send(mail) {
+    tried.push(mail.to.split('@')[0]!)
     if (!mailAnswers) throw new MailDelayed('451: later', '451')
     if (mail.to === 'nils@acme.test') throw new MailRefused('550: nobody here', '550')
     sent.push(mail)
@@ -71,7 +75,8 @@ class Story {
   private runs = 0
   private asked = 0
 
-  constructor(readonly number: number) {
+  /** `clocks`: what is asked has one of these. */
+  constructor(readonly number: number, private readonly clocks: Array<Shape['clock']> = []) {
     this.random = randomFrom(number)
   }
 
@@ -180,15 +185,15 @@ class Story {
     const { random } = this
     const standIn = random.pick([null, 'head', 'head', 'lead', 'person:cora'])
     return {
-      role: random.pick(['lead', 'lead', 'lead', 'head', 'person:ada', 'gone']), standIn, hours: random.pick([24, 48, 48]), needs: random.pick([1, 1, 2]),
+      role: random.pick(['lead', 'lead', 'lead', 'head', 'person:ada', 'gone']), standIn, hours: random.pick([24, 48, 48]), clock: this.clocks.length > 0 ? random.pick(this.clocks) : undefined, needs: random.pick([1, 1, 2]),
       startedBy: random.pick([[], ['sam'], ['sam'], ['ada'], ['sam', 'ada']]), ownAllowed: random.below(5) === 0, wantedBy: random.pick([[], [], [], ['ben']]),
     }
   }
 
-  private peopleOf({ role, standIn, hours }: Pick<Shape, 'role' | 'standIn' | 'hours'>): ApprovalRequest['people'] {
+  private peopleOf({ role, standIn, hours, clock }: Pick<Shape, 'role' | 'standIn' | 'hours' | 'clock'>): ApprovalRequest['people'] {
     const named = (name: string) => (name.startsWith('person:') ? name : `role:${name}`)
-    const at = (times: number) => new Date(this.now + times * hours * HOUR).toISOString()
-    return { role: named(role), standInRole: standIn && named(standIn), deadline: at(1), end: at(standIn === null ? 1 : 2) }
+    const at = (times: number) => new Date(later(this.now, times * hours * HOUR, clock)).toISOString()
+    return { role: named(role), standInRole: standIn && named(standIn), deadline: at(1), end: at(standIn === null ? 1 : 2), ...(clock && { clock }) }
   }
 
   private asks(near?: Thing): Deed {
@@ -199,7 +204,7 @@ class Story {
     if (random.below(4) === 0) {
       const key = random.pick(['ask/1', 'ask/2'])
       return {
-        says: `${run} asks ${key} of ${shape.role}, then ${shape.standIn}, ${shape.hours} h`,
+        says: `${run} asks ${key} of ${shape.role}, then ${shape.standIn}, ${shape.hours} h${shape.clock ? ` of ${shape.clock}` : ''}`,
         real: async () => {
           const { questionId: id, state } = await w.questions.ask(reasonQuestion(w, run, { requestKey: key, people }))
           return { heard: `${state} ${id}`, id }
@@ -292,7 +297,10 @@ class Story {
   }
 
   private clockwork(mail: boolean): InboxClockwork {
-    return new InboxClockwork({ ...w.deps, clock: { now: w.clock.now, waitUntil: async () => {} } }, { mail: mail ? { mailer, address: 'https://agents.example.com' } : null })
+    const warn = (what: string, about?: Record<string, unknown>) => {
+      if (what === 'people.no_address') tried.push(String(about!.person))
+    }
+    return new InboxClockwork({ ...w.deps, log: { ...w.deps.log, warn }, clock: { now: w.clock.now, waitUntil: async () => {} } }, { mail: mail ? { mailer, address: 'https://agents.example.com' } : null })
   }
 
   // ---- one step
@@ -301,7 +309,9 @@ class Story {
     const { random } = this
     const some = random.below(100)
     if (some < 14) {
-      const ms = random.pick([MINUTE, 11 * MINUTE, 11 * MINUTE, 3 * HOUR, 13 * HOUR, 26 * HOUR])
+      // over a weekend, and over the time of a stand-in with four days of work
+      const long = this.clocks.length > 0 ? [66 * HOUR, 130 * HOUR] : []
+      const ms = random.pick([MINUTE, 11 * MINUTE, 11 * MINUTE, 3 * HOUR, 13 * HOUR, 26 * HOUR, ...long])
       this.told.push(`${step}. ${ms / MINUTE} minutes go by`)
       w.clock.forward(ms)
       this.plain.now = this.now
@@ -391,7 +401,7 @@ class Story {
   private async mails(step: string, answers: boolean): Promise<void> {
     mailAnswers = answers
     this.told.push(`${step}the clockwork looks and sends emails${mailAnswers ? '' : ', and the mail server does not answer'}`)
-    sent.length = 0
+    sent.length = tried.length = 0
     await this.clockwork(true).round()
     this.plain.round()
     if (mailAnswers) {
@@ -416,15 +426,20 @@ class Story {
 
   /** The emails that should go out now, as a person reads them. */
   private shouldSay(): ReturnType<typeof read>[] {
-    return this.plain.mails().map(({ to, lines }) => ({ to, lines: lines.map(({ until, ...line }) => ({ ...line, until: until === null ? null : LONG.format(until) })).sort(byId) })).sort(byPerson)
+    return this.plain.mails(tried).map(({ to, lines }) => ({ to, lines: lines.map(({ until, ...line }) => ({ ...line, until: until === null ? null : LONG.format(until) })).sort(byId) })).sort(byPerson)
   }
 
   /** Whose email was tried before the round gave up is in the tables. That each of them is due, and is tried again at the right time, is not. */
   private async takeTries(): Promise<void> {
     const rows = new Map((await noticesNow()).map((row) => [`${row.about} ${row.word} ${row.person}`, row]))
     const tried = new Set<string>()
-    const due = new Map(this.plain.people.map(({ id }) => [id, this.plain.dueOf(id)]))
-    for (const [person, notices] of due) {
+    const due = new Map<string, PlainNotice[]>()
+    // whoever has no address does not get theirs either way, and the operators may hear of it in the same round
+    const noAddress = this.plain.people.filter(({ mail }) => mail === 'none').map(({ id }) => id)
+    for (const person of [...noAddress, ...noAddress, ...this.plain.people.map(({ id }) => id).filter((id) => !noAddress.includes(id))]) {
+      const notices = this.plain.dueOf(person)
+      due.set(person, [...(due.get(person) ?? []), ...notices])
+      const lost: PlainNotice[] = []
       for (const one of notices) {
         const row = rows.get(`${one.about} ${one.word} ${person}`)!
         if (row.tries === one.tries) continue
@@ -434,7 +449,9 @@ class Story {
         one.state = !this.plain.isNeeded(one) ? 'not_needed' : !hasAddress ? 'no_address' : one.tries >= MOST_TRIES ? 'given_up' : 'waits'
         if (one.state === 'waits') one.nextAt = this.now + 5 * MINUTE * 2 ** (one.tries - 1)
         else one.endedAt = this.now
+        if (one.state === 'no_address') lost.push(one)
       }
+      this.plain.didNotArrive(lost)
     }
     const failed = [...tried].filter((person) => due.get(person)!.some(({ state }) => state === 'waits' || state === 'given_up')).length
     // after three in a row that fail, the others are not tried in this round
@@ -445,12 +462,14 @@ class Story {
   private async end(): Promise<void> {
     w.engine.isDown = false
     this.plain.engineAnswers = true
-    for (let at = 0; at < 20; at++) {
-      w.clock.forward(12 * HOUR)
+    // four days are twelve days of work of eight hours, and two weekends more
+    const [rounds, hours] = this.clocks.length > 0 ? [22, 24] : [20, 12]
+    for (let at = 0; at < rounds; at++) {
+      w.clock.forward(hours * HOUR)
       this.plain.now = this.now
       mailAnswers = true
-      sent.length = 0
-      this.told.push(`end. 12 hours go by, and the clockwork looks and sends emails`)
+      sent.length = tried.length = 0
+      this.told.push(`end. ${hours} hours go by, and the clockwork looks and sends emails`)
       await this.clockwork(true).round()
       this.plain.round()
       expect(sent.map(read).sort(byPerson)).toEqual(this.shouldSay())
@@ -549,7 +568,7 @@ async function eventsNow(runs: string[]): Promise<Array<[string, string[]]>> {
 const LONG = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Berlin', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' })
 
 /** What a person reads in it. */
-function read({ to, text }: Mail): { to: string; lines: Array<{ id: string; word: Word; until: string | null }> } {
+function read({ to, text }: Mail): { to: string; lines: Array<{ id: string; word: Word | 'unreached'; until: string | null }> } {
   const blocks = text.split('\n\n').filter((block) => block.includes(LINK))
   return {
     to: to.split('@')[0]!,
@@ -562,3 +581,4 @@ function read({ to, text }: Mail): { to: string; lines: Array<{ id: string; word
 }
 
 for (let number = FIRST; number <= LAST!; number++) test(`order ${number}`, () => new Story(number).play(), 120_000)
+for (let number = FIRST; number <= LAST!; number++) test(`order ${number}, while people are not always at work`, () => new Story(number, [undefined, 'working_days', 'working_hours']).play(), 120_000)

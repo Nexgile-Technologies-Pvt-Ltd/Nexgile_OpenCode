@@ -4,7 +4,8 @@
  * Split out of storage.ts (issue #90); storage.ts re-exports the public names.
  */
 
-import { existsSync, writeFileSync } from 'fs';
+import { existsSync } from 'fs';
+import { saveFileSync } from '../../utils/files.ts';
 import { join } from 'path';
 import { readJsonFileSync } from '../../utils/files.ts';
 import { CONFIG_DIR } from '../paths.ts';
@@ -135,7 +136,7 @@ export function loadDraftsData(): DraftsData {
 export function saveDraftsData(data: DraftsData): void {
   ensureConfigDir();
   data.updatedAt = Date.now();
-  writeFileSync(DRAFTS_FILE, JSON.stringify(data, null, 2), 'utf-8');
+  saveFileSync(DRAFTS_FILE, JSON.stringify(data, null, 2));
 }
 
 /**

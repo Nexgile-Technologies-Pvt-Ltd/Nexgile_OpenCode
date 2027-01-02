@@ -25,30 +25,38 @@
  *   `listWorkspaces` marks the account Needs sign-in once (`gateway` in cloud-account.json says the grant has them).
  *   **Signed in before SAG-03** likewise lacks `skills:read` and `skills:write`: the first `getSkillsToken` (the
  *   Skills Library's sync, `cloud-library-skills.ts`) marks it Needs sign-in once (`skills` says the sign-in asked).
+ *   **Threads (CLI-2)** and **questions to the company map (USE-2)** are asked for where the cloud offers them (`discoverCloudParts`). A sign-in from
+ *   before stays as it is and only lacks them (`hasThreads`, `hasMap`): the next sign-in with a code asks the person once more, and gives back the
+ *   older one when it is there.
  * - **Sign out** revokes its family (RFC 7009) and, through `onSignOut`, every workspace's `nexgile-specs` source
  *   family, then deletes its credential. `<CONFIG_DIR>/cloud-account.json` keeps the address and the last profile (no
  *   secrets) so Settings shows them offline.
  *
  * Logs (`[cloud-account]`) name the address, steps and HTTP statuses, never a token.
  */
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { saveFileSync } from '@nexgile/shared/utils/files'
 import { dirname, join } from 'node:path'
 import type { StoredCredential } from '@nexgile/shared/credentials'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { cloudApiResource, cloudGatewayResource, cloudMcpResource, NEXGILE_DESKTOP_CLOUD_CLIENT_ID } from '@nexgile/shared/cloud/config'
-import type { CloudCodeSignIn, CloudProfile, CloudWorkspaceList, CloudWorkspaceOrganisation } from '@nexgile/shared/cloud/types'
+import type { CloudCodeSignIn, CloudProfile, CloudTunnel, CloudTunnelTarget, CloudWorkspaceItem, CloudWorkspaceList, CloudWorkspaceOrganisation } from '@nexgile/shared/cloud/types'
+import type { Workspace as PlatformWorkspace } from '@nexgile/platform-client'
 import {
   askForCloudDeviceTokens,
   buildCloudAuthorizationUrl,
   checkCloudCallback,
+  cloudPartsIn,
   CloudOAuthError,
   discoverCloud,
+  discoverCloudParts,
   exchangeCloudCode,
   refreshCloudToken,
   requestCloudDeviceCode,
   revokeCloudToken,
   type CloudAuthorizationServer,
   type CloudDeviceCode,
+  type CloudPart,
   type CloudTokenResponse,
 } from './cloud-oauth'
 
@@ -65,6 +73,8 @@ const EXPIRY_MARGIN_MS = 60_000
 export const GATEWAY_TOKEN_MIN_VALIDITY_MS = 5 * 60_000
 /** Workspaces read per organisation for the Add workspace step (one page of `workspaces.list`). */
 export const CLOUD_WORKSPACES_PAGE = 100
+/** So many pages of an organisation are read at most. */
+const CLOUD_WORKSPACES_PAGES = 20
 
 /** The message a refused callback answer (wrong state or issuer) ends the sign-in with. */
 export const CLOUD_SIGN_IN_MISMATCH = 'The sign-in answer did not match. Try again.'
@@ -96,6 +106,8 @@ export interface CloudCredentialStore {
 export interface CloudCallbackServer {
   url: string
   promise: Promise<{ query: Record<string, string> }>
+  /** The state of the sign-in whose answer is awaited; anything else that arrives is not taken */
+  expectState(state: string): void
   close(): void | Promise<void>
 }
 
@@ -133,6 +145,13 @@ interface SavedCloudAccount {
   gateway?: boolean
   /** The sign-in asked for `skills:read` and `skills:write` (signed in since SAG-03). */
   skills?: boolean
+  /** The sign-in asked for the scopes of threads (CLI-2). */
+  threads?: boolean
+  /**
+   * It may ask the company map (USE-2). False: the sign-in asked for that and did not get it, because no organisation of the person had the map then.
+   * Undefined: nobody asked yet, or a question to the map was tried since, so that the next sign-in asks again.
+   */
+  map?: boolean
   profile?: CloudProfile
   profileAt?: number
 }
@@ -220,6 +239,8 @@ export class NexgileCloudAccount {
   private readonly tokens = new Map<string, { token: string; expiresAt: number }>()
   /** One refresh at a time: each waits for the one before (the refresh token rotates). */
   private refreshChain: Promise<unknown> = Promise.resolve()
+  /** An access token that the cloud refused (`forgetApiToken`) */
+  private refused: string | null = null
   private pending: { cancel: () => void } | null = null
   private _credentials: CloudCredentialStore | undefined
   /** The sign-in with a code that is on its way, or how the last one ended */
@@ -268,7 +289,7 @@ export class NexgileCloudAccount {
       return
     }
     mkdirSync(dirname(path), { recursive: true })
-    writeFileSync(path, JSON.stringify(next, null, 2), { mode: 0o600 })
+    saveFileSync(path, JSON.stringify(next, null, 2), 0o600)
   }
 
   status(): CloudAccountStatus {
@@ -303,10 +324,10 @@ export class NexgileCloudAccount {
 
   /**
    * Signs this computer in to `address`. Already signed in there: nothing to do. Signed in to another address: that
-   * sign-in ends first.
+   * sign-in ends first. `again`: once more, for what the cloud offers now and the sign-in of before did not ask for (USE-2). That one ends only when the new one is there.
    */
-  async signIn(address: string): Promise<CloudSignInResult> {
-    if (this.isSignedInTo(address)) return { state: 'signed_in' }
+  async signIn(address: string, { again = false }: { again?: boolean } = {}): Promise<CloudSignInResult> {
+    if (!again && this.isSignedInTo(address)) return { state: 'signed_in' }
     const current = this.readSaved()
     if (current && current.address !== address) await this.signOut()
     this.pending?.cancel()
@@ -320,14 +341,16 @@ export class NexgileCloudAccount {
     let timer: ReturnType<typeof setTimeout> | undefined
     try {
       const metadata = await this.discovery(address)
+      const parts = await this.offered(address)
       const { generatePKCE, generateState } = await import('@nexgile/shared/auth')
       callback = await (this.opts.createCallbackServer ?? defaultCallbackServer)()
       const redirectUri = `${callback.url}/callback`
       const pkce = generatePKCE()
       const state = generateState()
+      callback.expectState(state)
       const open = this.opts.openUrl ?? (async (url: string) => (await import('@nexgile/shared/utils')).openUrl(url))
       this.log('info', `sign-in to ${address} opened in the browser`)
-      await open(buildCloudAuthorizationUrl({ metadata, address, redirectUri, state, codeChallenge: pkce.codeChallenge }))
+      await open(buildCloudAuthorizationUrl({ metadata, address, redirectUri, state, codeChallenge: pkce.codeChallenge, parts }))
       const timedOut = new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new SignInCancelled('The sign-in timed out. Try again.')), this.opts.signInTimeoutMs ?? CLOUD_SIGN_IN_TIMEOUT_MS)
       })
@@ -345,8 +368,7 @@ export class NexgileCloudAccount {
       ])
       if (this.pending !== mine) throw new SignInCancelled()
       if (!tokens.refresh_token) throw new CloudOAuthError('Nexgile Cloud sent no refresh token.')
-      await this.store(address, tokens, cloudApiResource(address))
-      this.writeSaved({ version: 1, address, issuer: metadata.issuer, signedInAt: new Date(this.now()).toISOString(), gateway: true, skills: true })
+      await this.takeOver(address, metadata, parts, tokens)
       this.log('info', `signed in to ${address}`)
       this.changed()
       return { state: 'signed_in' }
@@ -368,23 +390,26 @@ export class NexgileCloudAccount {
 
   /**
    * Begins a sign-in with a code and answers at once with what the person has to type; `codeSignIn` says how it goes on. Signed in there already:
-   * nothing to do.
+   * nothing to do, unless that sign-in lacks something that the cloud offers now and nobody was asked about: threads (CLI-2), the company map (USE-2).
    */
   async signInWithCode(address: string): Promise<CloudCodeSignIn> {
     if (this.isSignedInTo(address)) {
       // It may have been signed out under Connected apps meanwhile, which only the next request tells
       await this.getProfile(address, { fresh: true }).catch(() => null)
-      if (this.isSignedInTo(address)) return { state: 'signed_in', address }
+      const saved = this.readSaved()
+      if (this.isSignedInTo(address) && saved && (await this.offered(address)).every((part) => saved[part] !== undefined)) return { state: 'signed_in', address }
     }
     this.cancelSignIn()
     let codes: CloudDeviceCode
     let metadata: CloudAuthorizationServer
+    let parts: CloudPart[]
     try {
       // What was read before may be older than the switch of the address
       this.metadata = null
       metadata = await this.discovery(address)
       if (!metadata.device_authorization_endpoint) return { state: 'not_offered', address }
-      codes = await requestCloudDeviceCode({ metadata, address }, this.fetchFn)
+      parts = await this.offered(address)
+      codes = await requestCloudDeviceCode({ metadata, address, parts }, this.fetchFn)
     } catch (error) {
       return this.codeProblem(address, error)
     }
@@ -398,7 +423,7 @@ export class NexgileCloudAccount {
       done: Promise.resolve(),
     }
     this.code = code
-    code.done = this.untilAnswered({ metadata, address, codes, expiresAt, signal: stop.signal })
+    code.done = this.untilAnswered({ metadata, address, codes, expiresAt, parts, signal: stop.signal })
       .catch(error => this.codeProblem(address, error))
       .then(result => {
         code.now = result
@@ -420,7 +445,7 @@ export class NexgileCloudAccount {
     return code.now
   }
 
-  private async untilAnswered(x: { metadata: CloudAuthorizationServer; address: string; codes: CloudDeviceCode; expiresAt: number; signal: AbortSignal }): Promise<CloudCodeSignIn> {
+  private async untilAnswered(x: { metadata: CloudAuthorizationServer; address: string; codes: CloudDeviceCode; expiresAt: number; parts: CloudPart[]; signal: AbortSignal }): Promise<CloudCodeSignIn> {
     const { address, metadata, codes, signal } = x
     let interval = codes.intervalSeconds
     for (;;) {
@@ -450,14 +475,23 @@ export class NexgileCloudAccount {
           this.pending = null
           await this.signOut()
         }
-        await this.store(address, answer.tokens, cloudApiResource(address))
-        this.writeSaved({ version: 1, address, issuer: metadata.issuer, signedInAt: new Date(this.now()).toISOString(), gateway: true, skills: true })
+        await this.takeOver(address, metadata, x.parts, answer.tokens)
         this.changed()
         return { state: 'signed_in', address }
       }
       if (this.now() >= x.expiresAt) return { state: 'expired', address }
       if (answer.wait === 'longer') interval = Math.min(interval + 5, 30)
     }
+  }
+
+  /** A new sign-in takes the place of the one at the same address, which is given back only now: one that nobody finishes takes nothing away. */
+  private async takeOver(address: string, metadata: CloudAuthorizationServer, parts: readonly CloudPart[], tokens: CloudTokenResponse): Promise<void> {
+    const before = this.readSaved()
+    const older = before?.address === address && !before.needsSignIn ? (await this.credentials.get())?.refreshToken : undefined
+    this.tokens.clear()
+    await this.store(address, tokens, cloudApiResource(address))
+    this.writeSaved(this.signedInNow(address, metadata, parts, tokens))
+    if (older && older !== tokens.refresh_token) await revokeCloudToken({ metadata, token: older, tokenTypeHint: 'refresh_token' }, this.fetchFn).catch(() => false)
   }
 
   /** Tokens that nobody waits for any more are given back. */
@@ -512,7 +546,7 @@ export class NexgileCloudAccount {
         throw new CloudNotSignedInError()
       }
       if (resource === cloudApiResource(address)) {
-        const stored = live(credential.value ? { token: credential.value, expiresAt: credential.expiresAt ?? 0 } : undefined)
+        const stored = live(credential.value && credential.value !== this.refused ? { token: credential.value, expiresAt: credential.expiresAt ?? 0 } : undefined)
         if (stored) {
           this.tokens.set(resource, { token: stored, expiresAt: credential.expiresAt ?? 0 })
           return stored
@@ -557,6 +591,68 @@ export class NexgileCloudAccount {
   /** A token HND-06 verifies for `<address>/api` (platform-client calls from the desktop). */
   async getApiToken(address: string): Promise<string> {
     return this.accessToken(address, cloudApiResource(address))
+  }
+
+  /** What the cloud lets our programs work with. One that does not say has nothing of it. */
+  private offered(address: string): Promise<CloudPart[]> {
+    return discoverCloudParts(address, this.fetchFn).catch(() => [])
+  }
+
+  /** What is written down of a sign-in that just ended well. */
+  private signedInNow(address: string, metadata: CloudAuthorizationServer, parts: readonly CloudPart[], tokens: CloudTokenResponse): SavedCloudAccount {
+    return {
+      version: 1, address, issuer: metadata.issuer, signedInAt: new Date(this.now()).toISOString(), gateway: true, skills: true,
+      ...(parts.includes('threads') ? { threads: true } : {}),
+      // An answer that names no scopes gave what was asked for (RFC 6749 §5.1)
+      ...(parts.includes('map') ? { map: tokens.scope === undefined || cloudPartsIn(tokens.scope.split(' ')).includes('map') } : {}),
+    }
+  }
+
+  /** The cloud lets our programs work with threads now (CLI-2). Throws when it does not answer. */
+  async offersThreads(address: string): Promise<boolean> {
+    return (await discoverCloudParts(address, this.fetchFn)).includes('threads')
+  }
+
+  /** The cloud lets our programs ask the company map now (USE-2). Throws when it does not answer. */
+  async offersMap(address: string): Promise<boolean> {
+    return (await discoverCloudParts(address, this.fetchFn)).includes('map')
+  }
+
+  /** This computer's sign-in may ask the company map. In which organisations, the platform says with each call. */
+  hasMap(address: string): boolean {
+    return this.isSignedInTo(address) && this.readSaved()?.map === true
+  }
+
+  /** Somebody wants to ask the map, and the sign-in did not get that: the next one asks for it again, for it may have been switched on since. */
+  wantsMap(address: string): void {
+    const saved = this.readSaved()
+    if (saved?.address !== address || saved.map !== false) return
+    const { map: _map, ...rest } = saved
+    this.writeSaved(rest)
+  }
+
+  /** A `/api` token of a sign-in that may ask the company map (USE-2). */
+  async getMapToken(address: string): Promise<string> {
+    if (!this.hasMap(address)) throw new CloudNotSignedInError('Sign in to Nexgile Cloud again to ask the company map.')
+    return this.getApiToken(address)
+  }
+
+  /** This computer's sign-in asked for them. What the person then allowed, the platform says with each call. */
+  hasThreads(address: string): boolean {
+    return this.isSignedInTo(address) && this.readSaved()?.threads === true
+  }
+
+  /** A `/api` token of a sign-in that asked for threads (CLI-2). */
+  async getThreadsToken(address: string): Promise<string> {
+    if (!this.hasThreads(address)) throw new CloudNotSignedInError('Sign in to Nexgile Cloud again to work with threads there.')
+    return this.getApiToken(address)
+  }
+
+  /** The cloud refused the token before its time: the next call renews it, which says whether the sign-in still counts. */
+  forgetApiToken(address: string): void {
+    const resource = cloudApiResource(address)
+    this.refused = this.tokens.get(resource)?.token ?? null
+    this.tokens.delete(resource)
   }
 
   /** Signed in before HND-05: the grant cannot open cloud workspaces, so the person signs in again (once). */
@@ -611,8 +707,17 @@ export class NexgileCloudAccount {
       const organisations: CloudWorkspaceOrganisation[] = []
       for (const org of profile.organisations) {
         try {
-          const page = await client.call('workspaces.list', { params: { orgId: org.id }, query: { kind: 'interactive', limit: CLOUD_WORKSPACES_PAGE } })
-          const workspaces = page.items.flatMap((w) => (w.myAccess === 'manage' ? [] : [{ id: w.id, name: w.name, state: w.state, role: w.myAccess }]))
+          const workspaces: CloudWorkspaceItem[] = []
+          let cursor: string | null = null
+          for (let pages = 0; pages < CLOUD_WORKSPACES_PAGES && (pages === 0 || cursor); pages++) {
+            const page: { items: PlatformWorkspace[]; nextCursor: string | null } = await client.call('workspaces.list', { params: { orgId: org.id }, query: { kind: 'interactive', limit: CLOUD_WORKSPACES_PAGE, ...(cursor ? { cursor } : {}) } })
+            for (const { id, name, state, myAccess, repositories } of page.items) {
+              if (myAccess === 'manage') continue
+              const names = repositories.flatMap((one) => (one.removed ? [] : [one.fullName]))
+              workspaces.push({ id, name, state, role: myAccess, ...(names.length > 0 && { repositories: names }) })
+            }
+            cursor = page.nextCursor
+          }
           organisations.push({ ...org, workspaces })
         } catch (error) {
           if (error instanceof PlatformApiError && error.status === 401) {
@@ -625,6 +730,31 @@ export class NexgileCloudAccount {
         }
       }
       return { state: 'ok', address, organisations }
+    } catch (error) {
+      if (error instanceof CloudNotSignedInError) return { state: 'needs_sign_in', address, message: error.message }
+      if (isCloudUnreachable(error)) return { state: 'unreachable', address, message: `Could not reach Nexgile Cloud at ${address}.` }
+      throw error
+    }
+  }
+
+  /** A ticket for SSH into a workspace, or for one of its ports, as the person who is signed in (CLI-4, `cloudAccount:openTunnel`). */
+  async openTunnel(address: string, at: { orgId: string; workspaceId: string }, to: CloudTunnelTarget): Promise<CloudTunnel> {
+    try {
+      this.requireGatewayGrant(address)
+      const { createPlatformClient, PlatformApiError } = await import('@nexgile/platform-client')
+      const client = createPlatformClient({ baseUrl: address.replace(/\/+$/, ''), auth: { type: 'token', token: () => this.getApiToken(address) }, fetch: this.fetchFn, clientName: 'nexgile-tunnels' })
+      try {
+        return { state: 'open', address, ...(await client.call('tunnels.open', { params: at, body: { to } })) }
+      } catch (error) {
+        if (!(error instanceof PlatformApiError) || error.code === 'network' || error.code === 'timeout') throw error
+        if (error.status === 401) {
+          this.markNeedsSignIn()
+          return { state: 'needs_sign_in', address }
+        }
+        this.log('warn', `a way into a workspace at ${address} was refused (HTTP ${error.status} ${error.code})`)
+        const reason = (error.details as { reason?: unknown } | undefined)?.reason
+        return { state: 'refused', address, code: error.code, message: error.sentence, ...(typeof reason === 'string' && { reason }) }
+      }
     } catch (error) {
       if (error instanceof CloudNotSignedInError) return { state: 'needs_sign_in', address, message: error.message }
       if (isCloudUnreachable(error)) return { state: 'unreachable', address, message: `Could not reach Nexgile Cloud at ${address}.` }

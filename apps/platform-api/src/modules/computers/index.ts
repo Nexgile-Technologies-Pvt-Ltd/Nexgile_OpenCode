@@ -15,6 +15,7 @@ import type { KeyServices } from '../keys/index.ts'
 import { ComputerHub } from './hub.ts'
 import { CLOSES, ComputerLines, type LinesDeps } from './line.ts'
 import { ComputerService, COMPUTERS_FLAG } from './service.ts'
+import { networkOf } from '../../http/middleware/client-ip.ts'
 
 export { COMPUTERS_FLAG }
 export { computerHandlers } from './handlers.ts'
@@ -61,11 +62,11 @@ export class Computers {
   constructor(o: ComputersOptions) {
     const { config, db, auditSink, logger, keys, now, enabled, timing } = o
     this.metrics = metricsOf(o.registry)
-    this.service = new ComputerService({ db, auditSink, logger, now, enabled })
+    this.service = new ComputerService({ db, auditSink, logger, now, enabled, ssoEnforcementOff: config.sso.enforcementOff })
     this.hub = new ComputerHub({ config, keys, logger, now, ...(timing?.quietMs ? { quietMs: timing.quietMs } : {}) })
     this.lines = new ComputerLines({
       db, service: this.service, hub: this.hub, logger, now, trustProxyHops: config.trustProxyHops, isOutside: o.isOutside, ...(timing ? { timing } : {}),
-      mayKnock: async (clientIp, perMinute) => (await o.rateLimitStore.hit(`computers.line:${clientIp}`, perMinute, 60)).allowed,
+      mayKnock: async (clientIp, perMinute) => (await o.rateLimitStore.hit(`computers.line:${networkOf(clientIp)}`, perMinute, 60)).allowed,
       metrics: { open: (n) => this.metrics.open.set(n), ended: (reason) => this.metrics.ended.inc({ reason }) },
     })
     this.service.closeLine = (row, why) => void this.hub.close(row, COMPUTER_LINE_CLOSED[CLOSES[why]], CLOSES[why])

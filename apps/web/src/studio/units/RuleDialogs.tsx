@@ -5,7 +5,7 @@
 import { useCallback, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plus, X } from 'lucide-react'
-import { SUMMARIES } from '@nexgile/agent-connectors/catalogue'
+import { SYSTEMS } from '@nexgile/agent-connectors/systems'
 import { CONTENT_PLACES } from '@nexgile/agent-spec/content'
 import { written } from '@nexgile/agent-spec/signs'
 import { STUDIO_UNIT_RULE_LIMITS as L, type StudioUnitConnections, type StudioUnitContent } from '@nexgile/platform-client'
@@ -139,7 +139,7 @@ function ConnectionsDialog(props: RuleDialogProps) {
   const { connections } = setOf(now).rules
   const [kind, setKind] = useState<'all' | 'not' | 'only'>(connections ? ('only' in connections ? 'only' : 'not') : 'all')
   const only = onlyOf(above)
-  const all = useMemo(() => SUMMARIES.filter(({ id }) => (only ? only.includes(id) : !above.not.includes(id))).map(({ id, name, short }) => ({ id, name, more: short.en })), [only, above])
+  const all = useMemo(() => SYSTEMS.filter(({ id }) => (only ? only.includes(id) : !above.not.includes(id))).map(({ id, name, short }) => ({ id, name, more: short.en })), [only, above])
   const known = (ids: readonly string[]) => new Set(ids.filter((id) => all.some((one) => one.id === id)))
   const [ticked, setTicked] = useState<ReadonlySet<string>>(() => known(connections ? ('only' in connections ? connections.only : connections.not) : []))
   const [problem, setProblem] = useState<string | null>(null)

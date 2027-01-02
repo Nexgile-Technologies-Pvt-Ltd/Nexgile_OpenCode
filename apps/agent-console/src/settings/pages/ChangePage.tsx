@@ -4,8 +4,9 @@ import type { ConsolePageProps } from '../../pages/index.ts'
 import { timesIn } from '../../runs/times.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useTexts } from '../../state/console.tsx'
+import { AreaClock } from '../../ui/AreaClock.tsx'
 import { Link } from '../../ui/Link.tsx'
-import { KnownPart, Page } from '../../ui/Page.tsx'
+import { KnownPart, MayCome, Page } from '../../ui/Page.tsx'
 import { settingName } from '../words.ts'
 import { Facts } from './ChangeList.tsx'
 import { Differences, Value } from './Differences.tsx'
@@ -20,7 +21,7 @@ export function ChangePage({ area, me, number }: Pick<ConsolePageProps, 'area' |
   const params = { area: area.id, number: Number(number) }
   const [beside, setBeside] = useState<(typeof SIDES)[number]>('before')
   const known = useAnswer('settings.get_change', { params, query: { beside: 'before' } })
-  const { shared, wayBack } = useSettings(area, me, () => void known.refresh())
+  const { shared, wayBack, mayChange, known: settings } = useSettings(area, me, () => void known.refresh())
   const { data } = known
   const setting = data && wayBack(data)
   const waits = data !== undefined && shared.proposals.some((one) => one.name === data.name)
@@ -56,6 +57,7 @@ export function ChangePage({ area, me, number }: Pick<ConsolePageProps, 'area' |
             </h2>
             <div className="text-label">{data.value === null ? t('changes.value.file') : <Value name={data.name} value={data.value} />}</div>
           </section>
+          {mayChange && <MayCome known={settings} />}
           {setting && (
             <div className="mt-6">
               {waits && <p id={waitsId(data.name)} className="mb-2 text-label text-secondary">{t('changes.waits')}</p>}
@@ -69,6 +71,7 @@ export function ChangePage({ area, me, number }: Pick<ConsolePageProps, 'area' |
           {t('changes.toList')}
         </Link>
       </p>
+      <AreaClock timeZone={data?.timeZone} />
     </Page>
   )
 }

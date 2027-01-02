@@ -15,7 +15,7 @@ import type { Network } from '@nexgile/agent-runtime/http'
 import { OutsideTalks, TalkTexts, type TalksElsewhere, talksElsewhere } from '@nexgile/agent-runtime/conversations'
 import type { OrganizationRules } from '@nexgile/agent-runtime/organization-rules'
 import { type AreaSecrets, nameIn, usableAsSecret } from '@nexgile/agent-runtime/secrets'
-import { type AreaTx, getMemoryServices, getSetting, getSettingProposal, knownMemoryOutside, type MemoryServiceTried, noteMemoryServiceTried, type Store } from '@nexgile/agent-runtime/store'
+import { type AreaTx, getMemoryServices, getSetting, getSettingProposal, holdSettings, knownMemoryOutside, type MemoryServiceTried, noteMemoryServiceTried, type Store } from '@nexgile/agent-runtime/store'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { type Forbidden, type OrganizationAbove, whyNotHere, whyNotMachine } from './area-settings/memory-services.ts'
 import { hasFeature } from './features.ts'
@@ -304,10 +304,12 @@ export class MemoryServicePages {
     if (looked.kind !== 'usable') return looked
     const { wanted, usable, isLater } = looked
     if (isLater) return { kind: 'not_good', field: 'key', problem: 'unusable', message: 'A second administrator has to agree before a server gets a secret of the area, and nobody asks it before. Give the key itself to look at its tools.' }
+    const time = AbortSignal.timeout(LOOK_MS)
     try {
       const key = usable ? usable.key : await readServiceKey(secrets, areaId, service, wanted)
-      return { kind: 'offered', ...(await offeredTools(identities.servers, { address: wanted.address!, ...(wanted.place?.header !== undefined && { header: wanted.place.header }), key }, AbortSignal.timeout(LOOK_MS))) }
+      return { kind: 'offered', ...(await offeredTools(identities.servers, { address: wanted.address!, ...(wanted.place?.header !== undefined && { header: wanted.place.header }), key }, time)) }
     } catch (error) {
+      if (time.aborted) return { kind: 'not_good', field: 'address', problem: 'away', message: `The server did not answer within ${LOOK_MS / 1000} seconds.` }
       if (!(error instanceof ServiceProblem)) throw error
       return { kind: 'not_good', field: error.code === 'key' ? 'key' : 'address', problem: error.code, message: error.message }
     }
@@ -403,6 +405,7 @@ export class MemoryServicePages {
       return { kind: answer.kind === 'waits' ? 'waits' : 'given' }
     }
     const isKept = await store.inArea(areaId, async (tx) => {
+      await holdSettings(tx)
       if (!(await getMemoryServices(tx)).some(({ id }) => id === open.row.id)) return false
       await putServiceKey(tx, { keys: settings.encryptionKeys, clock }, { kind: open.row.kind, value: usable.key, actor: { kind: 'person', id: by } })
       return true

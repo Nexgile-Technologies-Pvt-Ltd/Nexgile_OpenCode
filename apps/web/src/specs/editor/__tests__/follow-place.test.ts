@@ -8,7 +8,7 @@ import type { Editor } from '@tiptap/core'
 import { EditorState, type Transaction } from '@tiptap/pm/state'
 import { parseSpecMarkdown, specSchema } from '@nexgile/spec-editor'
 import { searchHighlightKey, searchHighlightPlugin } from '../../search/jump-in-text'
-import { followPlace, PLACE_MARK_MS, PLACE_WAIT_MS, placeOfHash } from '../follow-place'
+import { followPlace, GONE_AFTER_MS, PLACE_MARK_MS, PLACE_WAIT_MS, placeOfHash, tellGonePlace } from '../follow-place'
 
 const schema = specSchema('requirements')
 const docOf = (markdown: string) => schema.nodeFromJSON(parseSpecMarkdown(markdown, 'requirements').doc)
@@ -119,6 +119,38 @@ describe('the part that an address names', () => {
 
   test('nothing of that name, no name, or no address at all', () => {
     for (const hash of ['#REQ-SAV-009', '#', '', 'REQ-SAV-001', '#%E0%A4%A', `#${'a'.repeat(1_001)}`]) expect([hash, wordsAt(DOC, hash)]).toEqual([hash, null])
+  })
+})
+
+describe('a requirement that was taken out since the link was made', () => {
+  const saidOf = (markdown: string, hash: string, { kind = 'requirements', then = '', isStopped = false } = {}) => {
+    const page = anEditor(markdown)
+    const said: Array<[string, boolean]> = []
+    const stop = tellGonePlace(page.editor, { kind, hash, onGone: (p) => said.push([p.number, p.isCriterion]) }, page.timers)
+    page.run(GONE_AFTER_MS - 1)
+    expect(said).toEqual([])
+    if (then) page.load(then)
+    if (isStopped) stop()
+    page.run(1)
+    return said
+  }
+
+  test('its number is said, once the text had the time to arrive', () => {
+    expect(saidOf(DOC, '#REQ-SAV-009')).toEqual([['REQ-SAV-009', false]])
+    expect(saidOf(DOC, '#AC-SAV-002.7')).toEqual([['AC-SAV-002.7', true]])
+    expect(saidOf(NUMBERED, '#9')).toEqual([['9', false]])
+    expect(saidOf(NUMBERED, '#2.5')).toEqual([['2.5', true]])
+    expect(saidOf(NUMBERED, '#1%7E3')).toEqual([['1', false]])
+  })
+
+  test('nothing is said of one that is there, or has arrived meanwhile, after the stop, or of anything else that an address can name', () => {
+    expect(saidOf(DOC, '#REQ-SAV-002')).toEqual([])
+    expect(saidOf(NUMBERED, '#1~2')).toEqual([])
+    expect(saidOf(DOC, '#REQ-SAV-009', { then: DOC.replace('REQ-SAV-002', 'REQ-SAV-009') })).toEqual([])
+    expect(saidOf(DOC, '#REQ-SAV-009', { isStopped: true })).toEqual([])
+    for (const hash of ['', '#', '#words-we-had', '#new-code', '#2-lockout', '#%E0%A4%A']) expect([hash, saidOf(DOC, hash)]).toEqual([hash, []])
+    // the third task of a list is no requirement 3
+    expect(saidOf(DOC, '#9', { kind: 'tasks' })).toEqual([])
   })
 })
 

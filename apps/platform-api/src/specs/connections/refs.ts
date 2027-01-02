@@ -10,7 +10,7 @@
 import { CONNECTION_REF_MAX_CHARS, CONNECTION_STARTS, PULL_REQUEST_HOSTS, type ConnectionKind } from '@nexgile/platform-client'
 import { kindOfAnchorId, parseStableCriterionId, writtenAnchorId } from '@nexgile/spec-model'
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const PULL_REQUEST = /^([a-z_]+)\/([^\s#]{1,512})#([1-9][0-9]{0,8})$/
 
 /** What `of` names. `document` stands for whichever page the document is, a note of the project's knowledge included. */

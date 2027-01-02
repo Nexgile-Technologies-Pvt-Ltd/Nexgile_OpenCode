@@ -4,7 +4,7 @@
  * the refusal says when to try again. SGN-8: whoever stands in for one of them is named beside them, and is told too.
  * RPO-12: whoever owns code that the spec speaks of comes first, with the owner's name; nobody is chosen for the person.
  */
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { APPROVAL_LIMITS, type SpecApprovals } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -15,9 +15,11 @@ import { AddSomebody } from '../components/AddSomebody'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { dayWords } from '../deputies/model'
 import { codeOf } from '../../shell/errors'
+import { someOf } from '../some-of'
 import { STEP_CHANGED, type ApprovalCallTarget } from './ApproveDialog'
 import { NothingLeft } from './NothingLeft'
 import { approvalProblem, approverName, nameOf, type ApprovalProblem, type StepView } from './model'
+import { useStillOpen } from './still-open'
 import { nameWords } from './name-words'
 
 export function RequestReviewDialog({ target, step, isOver = false, approvers, selfId, membersHref, onClose, onDone, onStale }: {
@@ -40,13 +42,8 @@ export function RequestReviewDialog({ target, step, isOver = false, approvers, s
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<ApprovalProblem | null>(null)
   const running = useRef(false)
-  const open = useRef(true)
-  useEffect(() => {
-    open.current = true
-    return () => {
-      open.current = false
-    }
-  }, [])
+  const title = t('specs.approvals.review.title', { file: step.file })
+  const { open, tellLeft } = useStillOpen(target.orgId, step.file, title)
   const words = nameWords(t)
   const owners = useReviewOwners(target.client, target.orgId, target.specId)
   const { owns, withoutPeople } = reviewOwners(owners ?? [])
@@ -63,7 +60,7 @@ export function RequestReviewDialog({ target, step, isOver = false, approvers, s
       await target.client.call('specs.phases.requestReview', { params: { orgId: target.orgId, specId: target.specId, phase: step.phase }, body: { userIds: chosen } })
       if (open.current) onDone()
     } catch (error) {
-      if (!open.current) return
+      if (!open.current) return tellLeft(error)
       setProblem(approvalProblem(error))
       if (STEP_CHANGED.has(codeOf(error))) onStale?.()
     } finally {
@@ -77,7 +74,7 @@ export function RequestReviewDialog({ target, step, isOver = false, approvers, s
     return (
       <SettingsDialog
         name="request-review"
-        title={t('specs.approvals.review.title', { file: step.file })}
+        title={title}
         description={
           <p data-review-nobody={approvers.length === 0 ? 'none' : 'you'}>
             {t(approvers.length === 0 ? 'specs.approvals.review.nobody' : 'specs.approvals.review.onlyYou')}
@@ -94,7 +91,7 @@ export function RequestReviewDialog({ target, step, isOver = false, approvers, s
   return (
     <SettingsDialog
       name="request-review"
-      title={t('specs.approvals.review.title', { file: step.file })}
+      title={title}
       description={<p>{t('specs.approvals.review.description')}</p>}
       busy={busy}
       onClose={onClose}
@@ -122,14 +119,14 @@ export function RequestReviewDialog({ target, step, isOver = false, approvers, s
                     data-review-person={person.userId}
                   />
                   <span>{approverName(person, words)}{person.userId === selfId && <span className="text-foreground/70"> {t('specs.approvals.review.you')}</span>}
-                    {owns.has(person.userId) && <span className="block text-foreground/70 wrap-anywhere" data-review-owns="">{t('specs.codeOwners.review.owns', { owners: owns.get(person.userId)!.join(', ') })}</span>}
+                    {owns.has(person.userId) && <span className="block text-foreground/70 wrap-anywhere" data-review-owns="">{t('specs.codeOwners.review.owns', { owners: someOf(owns.get(person.userId)!, t, 3) })}</span>}
                     {person.deputies?.map((d) => <span key={d.userId} className="block text-foreground/70" data-review-deputy={d.userId}>{t('specs.deputies.review.also', { name: nameOf(d.displayName, words.someone), until: dayWords(d.until, i18n.language || 'en') })}</span>)}
                   </span>
                 </label>
               ))}
             </fieldset>
           )}
-      {withoutPeople.length > 0 && <p className="text-label-sm text-foreground/70 wrap-anywhere" data-review-owners-nobody={withoutPeople.length}>{t('specs.codeOwners.review.nobody', { count: withoutPeople.length, owners: withoutPeople.join(', ') })}</p>}
+      {withoutPeople.length > 0 && <p className="text-label-sm text-foreground/70 wrap-anywhere" data-review-owners-nobody={withoutPeople.length}>{t('specs.codeOwners.review.nobody', { count: withoutPeople.length, owners: someOf(withoutPeople, t) })}</p>}
       {touched && fault && <p id={`${id}-error`} className="text-label-sm text-destructive">{t(fault, { max: APPROVAL_LIMITS.reviewRequestPeople })}</p>}
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>

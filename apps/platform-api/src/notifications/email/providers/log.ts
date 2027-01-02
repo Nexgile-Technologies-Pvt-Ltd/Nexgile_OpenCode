@@ -8,7 +8,7 @@
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Logger } from '../../../observability/logger.ts'
-import { EmailPermanentError, type EmailMessage, type EmailProvider } from '../provider.ts'
+import { BY_A_PROGRAM, EmailPermanentError, type EmailMessage, type EmailProvider } from '../provider.ts'
 
 const KEY = /^[A-Za-z0-9-]{1,100}$/
 
@@ -41,7 +41,7 @@ export function mimeText(msg: EmailMessage, messageId: string, date: Date): stri
     `To: ${headerText(msg.to)}`,
     ...(msg.replyTo ? [`Reply-To: ${headerText(msg.replyTo)}`] : []),
     `Subject: ${headerText(msg.subject)}`,
-    ...Object.entries(msg.headers).map(([k, v]) => `${k}: ${headerText(v)}`),
+    ...Object.entries({ ...BY_A_PROGRAM, ...msg.headers }).map(([k, v]) => `${k}: ${headerText(v)}`),
     'MIME-Version: 1.0',
     `Content-Type: multipart/alternative; boundary="${boundary}"`,
     '',

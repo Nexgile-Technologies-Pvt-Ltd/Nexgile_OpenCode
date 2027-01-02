@@ -1,4 +1,5 @@
-/** Why a person is asked for a yes, what was read before, and whether it can be undone: on the page of the approval and in a conversation. */
+/** Why a person is asked for a yes, and what was read before: on the page of the approval and in a conversation. */
+import { useId } from 'react'
 import { checkIn } from '@nexgile/agent-spec/content'
 import { replacedText } from '../../runs/replaced.ts'
 import type { Times } from '../../runs/times.ts'
@@ -8,22 +9,13 @@ import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
 import { byQuestion, type Before, type Seen as SeenData } from '../earlier.ts'
-import { askerOf, type Now, toolName, type Approval } from '../words.ts'
+import { askerOf } from '../asker.ts'
+import { toolName } from '../tool-name.ts'
+import type { Approval, Now } from '../words.ts'
 import { NowOfOne } from './Now.tsx'
 import { Section } from './parts.tsx'
 import { ProgramSeen } from './ProgramSeen.tsx'
 import { OutsideBox, Values } from './Values.tsx'
-
-/** Its words carry it: the colour and the sign only repeat them. */
-export function Undo({ effect, id }: { effect: Approval['effect']; id?: string }) {
-  const { t } = useTexts()
-  return (
-    <p id={id} className={effect === 'final' ? 'font-semibold text-destructive' : 'font-medium'}>
-      {effect === 'final' && <span aria-hidden>⚠ </span>}
-      {t(`inbox.effect.${effect}`)}
-    </p>
-  )
-}
 
 /** Which rule wants that a person looks, and what a server of the company said about it. */
 export function WhyAsked({ view }: { view: Approval }) {
@@ -102,16 +94,17 @@ function OnBench({ view: { seenOnBench } }: { view: Approval }) {
 
 function Seen({ seen, before, view, times, now }: { seen: SeenData; before: Before[]; view: Approval; times: Times; now: Now | undefined }) {
   const { t } = useTexts()
+  const captionId = useId()
   const { source, at, forPerson, values, question } = seen
   const isCode = source.kind === 'code'
   const name = isCode ? t('inbox.data.code') : source.kind === 'unknown' ? t('inbox.data.unknown') : toolName(view.names, source.kind, source.id)
   const note = [at && !isCode && t('inbox.data.at', { at: times.moment(at) }), forPerson && t('inbox.data.for', { person: visible(forPerson) }), values === 'shown' && t('inbox.fromOutside')].filter(Boolean).join(' · ')
   return (
-    <OutsideBox source={name} note={note}>
+    <OutsideBox source={name} note={note} captionId={captionId}>
       <NowOfOne now={now} receipt={seen.receipt} fields={seen.fields} times={times} />
       {values === 'shown' && !isCode && question !== null && question !== undefined && (
         <details className="mb-2">
-          <summary className="min-h-6 cursor-pointer text-secondary pointer-coarse:min-h-11">{t('inbox.data.question')}</summary>
+          <summary aria-describedby={captionId} className="min-h-6 cursor-pointer text-secondary pointer-coarse:min-h-11">{t('inbox.data.question')}</summary>
           <Values value={question} fields={seen.questionFields} times={times} />
         </details>
       )}

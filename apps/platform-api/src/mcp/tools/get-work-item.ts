@@ -16,7 +16,7 @@ import { effectiveAccess, findLiveProject } from '../../specs/authz.ts'
 import { getRepository, listRepositories, specView } from '../../specs/reads.ts'
 import { getProject, getSpecRow } from '../../specs/store.ts'
 import { contextReader, readContext } from '../../specs/work-items/context.ts'
-import { buildBrief } from '../../specs/work-items/brief.ts'
+import { type BriefOptions, buildBrief } from '../../specs/work-items/brief.ts'
 import { storiesOfItems, type StoryOfItem } from '../../specs/work-items/plan.ts'
 import { acceptanceLines, criterionName, dependenciesOf, itemJson, readItem, readItemsByIds, specInfo, type DependencyView, type WorkItemRow } from '../../specs/work-items/records.ts'
 import { listContracts } from '../../specs/contracts/store.ts'
@@ -24,6 +24,7 @@ import { detailJson } from '../../specs/work-items/routes.ts'
 import { McpToolFailure } from '../errors.ts'
 import type { McpOrganisation } from '../store.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
+import { readsMap } from './list-terms.ts'
 import { statusWord } from './list-work-items.ts'
 import { authorizeAction, canDo, findOne, findVisibleItem, inOrg, itemUrl, organisationsOf, planUrl, requireScope } from './lookup.ts'
 
@@ -41,8 +42,12 @@ const acceptanceMax = WORK_ITEM_LIMITS.acceptanceLines + WORK_ITEM_LIMITS.requir
 
 const dependencyRef = (d: Pick<DependencyView, 'key' | 'title' | 'status' | 'statusName'>) => ({ key: d.key, title: d.title, status: d.status, statusName: d.statusName ?? statusWord(d.status) })
 
+/** What the words of the brief mean goes to whoever may read the company map, as in `list_terms`. */
+const briefFor = async (deps: McpToolDeps, ctx: McpToolContext, tx: OrgTx): Promise<Pick<BriefOptions, 'logger' | 'words'>> =>
+  ({ logger: ctx.log, words: (await readsMap(tx, ctx)) ? { flagEnabled: (key, who) => deps.app.flags.isEnabled(key, who), now: deps.app.now } : undefined })
+
 /** What an agent needs to do every task of the story that is left; null when none is. */
-async function wholeStoryAnswer(ctx: McpToolContext, tx: OrgTx, row: WorkItemRow, story: StoryOfItem): Promise<Pick<Answer, 'brief' | 'acceptance' | 'dependencies'> | null> {
+async function wholeStoryAnswer(deps: McpToolDeps, ctx: McpToolContext, tx: OrgTx, row: WorkItemRow, story: StoryOfItem): Promise<Pick<Answer, 'brief' | 'acceptance' | 'dependencies'> | null> {
   const rows = await readItemsByIds(tx, story.items.map((i) => i.id))
   const items = story.items.flatMap((i) => rows.find((r) => r.id === i.id) ?? [])
   const left = items.filter(isOpen)
@@ -53,7 +58,7 @@ async function wholeStoryAnswer(ctx: McpToolContext, tx: OrgTx, row: WorkItemRow
   const own = new Set(items.map((i) => i.id))
   const waitsFor = new Map<string, DependencyView>()
   for (const item of left) for (const d of (await dependenciesOf(tx, item.id)).waitsFor) if (!own.has(d.id)) waitsFor.set(d.id, d)
-  const brief = await buildBrief(tx, { item: itemJson(first), spec, criteria: about.criteria, waitsFor: [...waitsFor.values()], story: about }, ctx.principal.userId, { logger: ctx.log })
+  const brief = await buildBrief(tx, { item: itemJson(first), spec, criteria: about.criteria, waitsFor: [...waitsFor.values()], story: about }, ctx.principal.userId, await briefFor(deps, ctx, tx))
   return {
     brief,
     acceptance: acceptanceLines({ criteria: about.criteria, acceptance: [] }, about.tasks).map((t) => t.slice(0, 4000)).slice(0, acceptanceMax),
@@ -82,7 +87,7 @@ export async function workItemAnswer(deps: McpToolDeps, ctx: McpToolContext, tx:
   const row = await readItem(tx, itemId)
   const project = row ? await getProject(tx, row.projectId) : null
   if (!row || !project) throw new McpToolFailure('not_found', 'The work item was not found, or you cannot open it.')
-  const detail = await detailJson(tx, row, { brief: { viewerId: ctx.principal.userId, logger: ctx.log } })
+  const detail = await detailJson(tx, row, { brief: { viewerId: ctx.principal.userId, ...(await briefFor(deps, ctx, tx)) } })
   const spec = row.specId ? await getSpecRow(tx, row.specId) : null
   const specDocs = spec ? (await specView(tx, spec)).documents : []
   const contracts = spec ? await listContracts(tx, spec.id) : []
@@ -92,7 +97,7 @@ export async function workItemAnswer(deps: McpToolDeps, ctx: McpToolContext, tx:
   const context = await readContext(tx, await contextReader(tx, ctx.principal.userId, row.projectId), { id: row.id, projectId: row.projectId })
   const key = detail.key
   const story = spec ? (await storiesOfItems(tx, [spec.id])).get(row.id) : undefined
-  const whole = opts.wholeStory && story ? await wholeStoryAnswer(ctx, tx, row, story) : null
+  const whole = opts.wholeStory && story ? await wholeStoryAnswer(deps, ctx, tx, row, story) : null
   const cloud = await cloudAnswer(deps, ctx, tx, org, row, project.key, story)
   return {
     organisation: org.slug,

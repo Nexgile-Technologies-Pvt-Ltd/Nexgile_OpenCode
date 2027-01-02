@@ -156,7 +156,7 @@ export async function readTestAccountsFile(deps: TestAccountsFileDeps, orgId: st
 
 /** Serializes the changes of one project's test accounts (the limit holds, two approvals do not interleave). */
 async function lockProject(tx: OrgTx, projectId: string): Promise<void> {
-  const rows = await tx.named('tests.accounts.lock')`select id from spec_projects where org_id = ${tx.orgId} and id = ${projectId} for update`
+  const rows = await tx.named('tests.accounts.lock')`select id from spec_projects where org_id = ${tx.orgId} and id = ${projectId} for no key update`
   if (rows.length === 0) throw new ApiError('not_found')
 }
 

@@ -9,6 +9,8 @@ export interface LockIdentity {
   startedAt: number
   /** basename of process.execPath at acquire time. Absent in pre-0.11.3 locks. */
   execName?: string
+  /** When the writer started, in clock ticks since the boot (Linux). Absent in locks from before MCH-8. */
+  startTicks?: number
 }
 
 /**
@@ -96,3 +98,10 @@ export function startedAfterLock(lock: LockIdentity, liveStartMs: number | null,
   if (liveStartMs === null || !(lock.startedAt > 0)) return false
   return liveStartMs > lock.startedAt + slackMs
 }
+
+/**
+ * Whether the live process with the lock's PID is another one than the writer, by the very moment at which each of them started. `startedAfterLock` leaves two
+ * seconds open, so a container that was killed within them and started again refused itself (MCH-8). The same moment proves nothing: where each
+ * container has a clock of its own, two of them start alike, so the other checks decide.
+ */
+export const startedAnotherTime = (lock: LockIdentity, liveTicks: number | null): boolean => lock.startTicks !== undefined && liveTicks !== null && liveTicks !== lock.startTicks

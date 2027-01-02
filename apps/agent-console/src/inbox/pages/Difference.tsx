@@ -3,6 +3,7 @@
  * lines around both. A picture stands there as it was and as it is. Colours are never alone: each line has its sign, and whoever listens hears the word.
  */
 import { useState } from 'react'
+import { useMoreLines, usePageSearch } from '@nexgile/ui/page-search'
 import { addressOf, type Answer } from '../../api/client.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -18,7 +19,7 @@ const [FILES, OPEN_LINES] = [50, 400]
 
 export function Difference({ area, approval, files }: { area: string; approval: string; files: readonly OneFile[] }) {
   const { t } = useTexts()
-  const [shown, setShown] = useState(FILES)
+  const [shown, setShown] = useMoreLines(FILES)
   let lines = 0
   return (
     <div className="space-y-2" data-difference>
@@ -36,6 +37,8 @@ export function Difference({ area, approval, files }: { area: string; approval: 
 function FileOf({ file, area, approval, isOpen: isOpenFirst }: { file: OneFile; area: string; approval: string; isOpen: boolean }) {
   const { t } = useTexts()
   const [isOpen, setOpen] = useState(isOpenFirst)
+  // the browser opens a fold by itself when its search finds something in it
+  const isSearched = usePageSearch()
   const { path, from, is, kind, added, removed, hunks } = file
   const name = visible(path)
   return (
@@ -47,7 +50,7 @@ function FileOf({ file, area, approval, isOpen: isOpenFirst }: { file: OneFile; 
         {(kind === 'program' || kind === 'link' || kind === 'other') && <Pill tone="info">{t(`inbox.change.kind.${kind}`)}</Pill>}
         {hunks.length > 0 && <span className="text-secondary tabular-nums">{t('inbox.change.lines', { added, removed })}</span>}
       </summary>
-      {isOpen && (
+      {(isOpen || isSearched) && (
         <div className="border-t border-subtle">
           <WhatIsOther file={file} area={area} approval={approval} />
           {hunks.length > 0 && (

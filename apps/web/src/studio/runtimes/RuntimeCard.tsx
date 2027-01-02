@@ -1,5 +1,5 @@
 /** One connected Runtime: how it is, what runs in its areas, and what Owners and Admins can do with it (STU-12). */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight, ExternalLink, Server } from 'lucide-react'
 import { guideAddress } from '@nexgile/agent-spec/guides'
@@ -10,6 +10,7 @@ import { useShellHash } from '../../shell/router'
 import { LINK } from '../changes/parts'
 import type { StudioClient } from '../home-store'
 import { ShellLink } from '../../shell/ShellLink'
+import { useKeptOpen } from '../kept-place'
 import { studioHostedPath, studioTrialPath } from '../paths'
 import { Belongs, mayOnThing } from '../units/Belongs'
 import type { RuntimeAction } from './dialogs'
@@ -20,22 +21,40 @@ const TONES: Readonly<Record<StudioRuntime['state'], string>> = {
   connected: 'border-success/40 text-success', waiting: 'border-info/50 text-info', silent: 'border-destructive/40 text-destructive', taken_back: 'border-border text-secondary',
 }
 
+/** So many areas stand on the card of a Runtime that has more, so that its buttons are not below hundreds of lines. */
+const FIRST_AREAS = 12
+/** A Runtime tells Studio of no more (`StudioRuntime`). */
+const MOST_AREAS = 200
+
 /** `seesAll`: no package is left out for this person. Others read it in words that are true either way, and so learn of nothing that is shut to them. */
-function Areas({ areas, seesAll }: { areas: StudioRuntime['areas']; seesAll: boolean }) {
+function Areas({ of, areas, seesAll }: { of: string; areas: StudioRuntime['areas']; seesAll: boolean }) {
   const { t } = useTranslation()
+  const [showsAll, setShowsAll] = useKeptOpen(`areas ${of}`)
+  const isLong = areas.length > FIRST_AREAS
   return (
-    <ul role="list" className="flex min-w-0 flex-col gap-2">
-      {areas.map(({ id, isTest, open, active }) => (
-        <li key={id} className="min-w-0 text-label-sm" data-runtime-area={id}>
-          <p className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-            <span className="font-medium wrap-anywhere">{id}</span>
-            {isTest && <span className="rounded border border-border px-1.5 text-secondary">{t('studio.runtimes.areas.forTests')}</span>}
-            <span className="text-secondary">{t('studio.runtimes.areas.open', { count: open, formatted: formatNumber(open) })}</span>
-          </p>
-          <p className="text-secondary wrap-anywhere">{active.length > 0 ? t('studio.runtimes.areas.active', { packages: formatList(active.map((one) => `${one.package} ${one.version}`)) }) : t(seesAll ? 'studio.runtimes.areas.nothingActive' : 'studio.runtimes.areas.nothingActiveSeen')}</p>
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul role="list" className="flex min-w-0 flex-col gap-2">
+        {(isLong && !showsAll ? areas.slice(0, FIRST_AREAS) : areas).map(({ id, isTest, open, active }) => (
+          <li key={id} className="min-w-0 text-label-sm" data-runtime-area={id}>
+            <p className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+              <span className="font-medium wrap-anywhere">{id}</span>
+              {isTest && <span className="rounded border border-border px-1.5 text-secondary">{t('studio.runtimes.areas.forTests')}</span>}
+              <span className="text-secondary">{t('studio.runtimes.areas.open', { count: open, formatted: formatNumber(open) })}</span>
+            </p>
+            <p className="text-secondary wrap-anywhere">{active.length > 0 ? t('studio.runtimes.areas.active', { packages: formatList(active.map((one) => `${one.package} ${one.version}`)) }) : t(seesAll ? 'studio.runtimes.areas.nothingActive' : 'studio.runtimes.areas.nothingActiveSeen')}</p>
+          </li>
+        ))}
+      </ul>
+      {isLong && (
+        <button
+          type="button" aria-expanded={showsAll} onClick={() => setShowsAll(!showsAll)} data-runtime-areas-all=""
+          className="self-start rounded text-label-sm font-medium text-accent outline-none hover:underline focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          {showsAll ? t('studio.runtimes.areas.first', { number: formatNumber(FIRST_AREAS) }) : t('studio.runtimes.areas.all', { number: formatNumber(areas.length) })}
+        </button>
+      )}
+      {areas.length >= MOST_AREAS && <p className="text-label-sm text-secondary" data-runtime-areas-most="">{t('studio.runtimes.areas.most', { number: formatNumber(MOST_AREAS) })}</p>}
+    </>
   )
 }
 
@@ -59,7 +78,7 @@ export function RuntimeCard({ runtime, client, orgId, orgSlug, mayManage: roleMa
   useEffect(() => {
     if (isAsked) heading.current?.focus()
   }, [isAsked])
-  const [showsNumbers, setShowsNumbers] = useState(false)
+  const [showsNumbers, setShowsNumbers] = useKeptOpen(`numbers ${runtime.id}`)
   const { id, name, state, version, codeExpiresAt, pairedAt, clockBehindMs, health, areas, takes } = runtime
   const clock = clockLine(t, clockBehindMs)
   const troubles = troubleLines(t, health?.troubles ?? [])
@@ -102,7 +121,7 @@ export function RuntimeCard({ runtime, client, orgId, orgSlug, mayManage: roleMa
       {hasSaidMore && (
         <div className="flex min-w-0 flex-col gap-2">
           <h3 className="text-label-sm font-semibold">{state === 'connected' ? t('studio.runtimes.areas.title') : t('studio.runtimes.areas.titleLast')}</h3>
-          <Areas areas={areas} seesAll={roleManages} />
+          <Areas of={id} areas={areas} seesAll={roleManages} />
           <p className="text-label-sm text-secondary">{takes.length > 0 ? t('studio.runtimes.takes.some', { what: formatList(takesWords(t, takes)) }) : t('studio.runtimes.takes.nothing')}</p>
           {isPaired && !isTrial && !isHosted && !(takes.includes('tests') && areas.some(({ isTest }) => isTest)) && (
             <p className="text-label-sm text-secondary" data-runtime-no-tests="">

@@ -101,7 +101,9 @@ export async function askRule(call: RuleCall): Promise<ToolOutcome> {
   return rule.decides.way.by === 'person' ? askPerson(call, rule.decides.way.role) : decide(call)
 }
 
-const cannotUse = ({ id }: StepRule, why: string): string => `The rule "${id}" cannot be used. ${why}`
+/** An agent that gets no decision has read what the rule is about, and would make one of its own. */
+const NOT_DECIDED = 'Never decide it yourself: say in your answer that this is not decided.'
+const cannotUse = ({ id }: StepRule, why: string): string => `The rule "${id}" cannot be used. ${why} ${NOT_DECIDED}`
 
 async function decide(call: RuleCall): Promise<ToolOutcome> {
   const { ctx, scope, time, person, rule, key, input } = call
@@ -119,8 +121,8 @@ async function decide(call: RuleCall): Promise<ToolOutcome> {
       if (why !== null) return refused(cannotUse(rule, why)) as unknown as Json
       const result = evaluateRule(rule.decides, input, { id: scope.runId, caseId: scope.caseId, ...time, person })
       const whyNoVariant = await whyNotVariant(call.rules, scope, rule.decides, result)
-      if (whyNoVariant !== null) return refused(whyNoVariant) as unknown as Json
-      if (!result.ok) return refused(`The rule gave no decision (${result.code}). ${result.message}`) as unknown as Json
+      if (whyNoVariant !== null) return refused(`${whyNoVariant} ${NOT_DECIDED}`) as unknown as Json
+      if (!result.ok) return refused(`The rule gave no decision (${result.code}). ${result.message} ${result.code === 'input' ? 'Ask it again when a value that you wrote was wrong. ' : ''}${NOT_DECIDED}`) as unknown as Json
       const { output } = result
       await write(call, ruleDecidedBy(rule.decides, { step: call.step, rule: rule.id }, input, result))
       return { ...told(rule, output), ms: Math.round(performance.now() - started) } as unknown as Json
@@ -173,6 +175,7 @@ async function answerOf(call: RuleCall, role: string): Promise<{ output: JsonObj
           standInRole: null,
           deadline: new Date(asks + ANSWER_MS).toISOString(),
           end: new Date(asks + 2 * ANSWER_MS).toISOString(),
+          ours: true,
         },
       })
       return asked.questionId

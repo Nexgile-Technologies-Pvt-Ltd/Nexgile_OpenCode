@@ -15,7 +15,7 @@ import { serverNow } from '../../server-clock'
 import { SaidHere } from '../changes/parts'
 import type { StudioClient } from '../home-store'
 import { CARD, SECTION_TITLE } from '../layout'
-import { placeName } from './Frame'
+import { placeName, useSeenRules } from './Frame'
 import { LimitDialog, MoreDialog, TakeAwayDialog } from './LimitDialogs'
 import { amountIn, inOrder, isClosed, levelOf, limitsOf, momentIn, nameOf, percentOf, runtimesOf, usedSaid, wholeName, withoutIt, type OneLimit } from './limits-words'
 
@@ -189,8 +189,9 @@ export function LimitsCard({ client, orgId, orgName, rules, onChanged, onRefused
   // the button that had the focus is gone with its limit
   useEffect(() => { if (said === 'away' && isFocusLost()) heading.current?.focus() }, [said, limits.length])
   const change = (deed: Deed | 'new', one: OneLimit | null) => { setSaid(null); setDialog({ deed, one }) }
+  const seen = useSeenRules(rules, dialog !== null)
   const props = dialog && {
-    client, orgId, orgName, now: rules, onRefused, onClose: () => setDialog(null),
+    client, orgId, orgName, ...seen, onRefused, onClose: () => setDialog(null),
     onDone: (next: StudioUnitRules) => {
       setDialog(null)
       setSaid(dialog.deed)
@@ -206,7 +207,7 @@ export function LimitsCard({ client, orgId, orgName, rules, onChanged, onRefused
         </div>
         {writes !== null && <SecondaryButton onClick={() => change('new', null)} className="inline-flex items-center gap-1.5 max-md:h-11" data-limit-new=""><Plus aria-hidden="true" className="size-4 shrink-0" />{t('studio.unit.limits.new.button')}</SecondaryButton>}
       </div>
-      <SaidHere>{said && <p className="text-label-sm" data-limit-said={said}>{t(`studio.unit.limits.said.${said}`)}</p>}</SaidHere>
+      <SaidHere isResult>{said && <p className="text-label-sm" data-limit-said={said}>{t(`studio.unit.limits.said.${said}`)}</p>}</SaidHere>
       {limits.length === 0 && <p className="flex min-w-0 items-start gap-2 text-label-sm" data-limits-none=""><Gauge aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent" /><span className="min-w-0">{t(writes ? 'studio.unit.limits.none.you' : 'studio.unit.limits.none.other')}</span></p>}
       {limits.length > 0 && (
         <div className="@container min-w-0">

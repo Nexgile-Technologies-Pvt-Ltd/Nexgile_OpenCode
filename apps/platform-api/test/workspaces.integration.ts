@@ -30,6 +30,7 @@ import { getWorkspace } from '../src/modules/runners/store.ts'
 import { createCapturingLogger } from '../src/observability/logger.ts'
 import { createHttpMetrics } from '../src/observability/metrics.ts'
 import { guestRows } from './helpers/guests.ts'
+import { ownAnswer } from './helpers/own-rows.ts'
 import { addMember, createOrg, orgsWorld, twoOrgs, uniqueEmail, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from './helpers/two-orgs.ts'
 
 let w: OrgsWorld
@@ -516,6 +517,16 @@ describe('stop, start and crashes', () => {
     expect((await instances(other.id)).length).toBe(1)
   })
 
+  test('a runner that is killed while it starts is replaced at once: who wrote from outside waits for it, and nobody presses Start', async () => {
+    const ws = await newWorkspace()
+    fake.unhealthyNext()
+    expect(await runners.reconciler!.reconcileOne(A(), ws.id)).toBe('poll')
+    fake.kill((await row(ws.id)).provider_ref, 137)
+    w.clock.now += 1_000
+    expect(await runners.reconciler!.reconcileOne(A(), ws.id)).toBe('settled')
+    expect([(await row(ws.id)).state, (await row(ws.id)).restart_count, (await instances(ws.id)).length]).toEqual(['running', 1, 2])
+  })
+
   test('a runner that never becomes healthy ends failed with start_timeout', async () => {
     const ws = await newWorkspace()
     fake.unhealthyNext()
@@ -812,6 +823,32 @@ describe('ensureRunning', () => {
     expect(answer.runnerInstanceId).toBe((await instances(ws.id)).at(-1)?.id)
     expect((await events(ws.id)).some((e) => e.to_state === 'starting' && e.reason === 'connect')).toBe(true)
     await expect(driven.ensureRunning(A(), Bun.randomUUIDv7(), 'connect')).rejects.toMatchObject({ reason: 'not_found' })
+    // one that runs needs no look after it, and is asked for with every message (LST-4)
+    const looks = async () => Number((await w.t.admin`select count(*) as n from jobs where kind = 'runner.reconcile' and payload->>'workspace_id' = ${ws.id}`)[0].n)
+    const before = await looks()
+    for (let n = 0; n < 5; n++) expect((await driven.ensureRunning(A(), ws.id, 'platform_call')).runnerInstanceId).toBe(answer.runnerInstanceId)
+    expect([await driven.wake(A(), ws.id, 'platform_call'), await looks()]).toEqual(['already', before])
+    // one whose runner has died is looked after at once
+    fake.kill((await row(ws.id)).provider_ref)
+    w.clock.now += 1_000
+    expect((await driven.ensureRunning(A(), ws.id, 'platform_call')).runnerInstanceId).not.toBe(answer.runnerInstanceId)
+    await driven.idle()
+  })
+
+  test('`unlessStopped`: one that a person stops stays stopped, from the moment of the stop; one that fell asleep wakes', async () => {
+    const driven = runnerServices(cfg, fake, { inProcess: true })
+    const ws = await newWorkspace()
+    await settle(ws.id)
+    const reports = () => driven.ensureRunning(A(), ws.id, 'platform_call', { unlessStopped: true })
+    const running = await reports()
+    await app.call(ctx.members.A.owner, 'POST', wsPath(A(), ws.id, '/stop'))
+    await expect(reports()).rejects.toMatchObject({ reason: 'not_running' })
+    await settle(ws.id)
+    await expect(reports()).rejects.toMatchObject({ reason: 'not_running' })
+    expect([(await row(ws.id)).state, (await auditOf(A(), 'workspace.started', ws.id)).length]).toEqual(['stopped', 0])
+    await w.t.admin`update workspaces set desired_reason = 'idle', state_reason = 'idle' where id = ${ws.id}`
+    expect((await reports()).runnerInstanceId).not.toBe(running.runnerInstanceId)
+    await driven.idle()
   })
 })
 
@@ -860,6 +897,25 @@ async function notified(workspaceId: string, count: number): Promise<Array<Recor
 }
 
 describe('who may connect (D11)', () => {
+  test('nobody new is let in where an answer stands that only whoever asked may see, and who is in already keeps their place (ACR-5)', async () => {
+    const owner = ctx.members.A.owner
+    const [editor, late] = [await newMember('editor'), await newMember('editor', 'second')]
+    const ws = await newWorkspace(owner)
+    const put = (who: typeof editor, role: string) => app.call(owner, 'PUT', accessPath(A(), ws.id, who.userId), { role })
+    await ownAnswer(w.t.admin, { orgId: A(), workspaceId: ws.id, personId: owner.userId, chatId: 'chat-1', isOwn: false })
+    expect((await put(editor, 'viewer')).status).toBe(200)
+    await ownAnswer(w.t.admin, { orgId: A(), workspaceId: ws.id, personId: owner.userId, chatId: 'chat-1' })
+    const refused = await put(late, 'viewer')
+    expect([refused.status, refused.body.error.details]).toEqual([409, { reason: 'own_rows', table: 'erp.invoices' }])
+    expect(refused.body.error.message).toContain('nobody else is let in. Make a new workspace')
+    expect(await roleFor(A(), ws.id, late.userId)).toBeNull()
+    expect((await auditOf(A(), 'workspace.access_granted', ws.id)).map(({ details }) => details.user_id)).toEqual([editor.userId])
+    // whoever is in reads it already, and can be given more or less
+    expect((await put(editor, 'editor')).status).toBe(200)
+    expect((await app.call(owner, 'DELETE', accessPath(A(), ws.id, editor.userId))).status).toBe(204)
+    expect((await put(editor, 'editor')).status).toBe(409)
+  })
+
   test('the owner adds an editor and a viewer: both get workspace.connect with that role, the list shows all three, and each change is audited and notified', async () => {
     const owner = ctx.members.A.owner
     const editor = await newMember('editor')

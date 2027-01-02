@@ -62,6 +62,8 @@ From then on
   measured against are not looked at again. For the same reason **Waits for you** and the numbers in the menu are empty there, a page shows no
   alert, and the Home of the organisation leaves the project out. What waits is still in its own place, and all of this comes back when the
   system is opened again;
+- **its [automations](automations.md#limits-and-switches) rest**: none starts, and what one was doing is canceled within a minute, as nobody could turn
+  them off there. They go on when the system is opened again;
 - the later dates are planned.
 
 **Open it again** gives everybody their rights back and takes away the later dates that were planned and that nobody has ticked off. It needs the same

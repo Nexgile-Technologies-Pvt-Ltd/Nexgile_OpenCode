@@ -20,6 +20,7 @@ import { copyText } from '../../specs/components/copy-text'
 import { LoadFailed } from '../components/LoadFailed'
 import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsCard } from '../components/SettingsCard'
+import { SettingsGuide } from '../components/SettingsGuide'
 import { SettingsLoading } from '../components/SettingsLoading'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
 import { useLoaded } from '../components/use-loaded'
@@ -32,7 +33,7 @@ export default function LanguagesPage() {
   const org = useCurrentOrg()
   return (
     <SettingsColumn>
-      <SettingsPageHeading title={t('web.languages.page.title')}>{t('web.languages.page.description')}</SettingsPageHeading>
+      <SettingsPageHeading title={t('web.languages.page.title')}>{t('web.languages.page.description')} <SettingsGuide guide="phone-voice-languages" section="the-language-of-the-app" /></SettingsPageHeading>
       {/* Whoever is alone in their space chooses under Account */}
       {!org.personal && <Standard key={org.orgId} orgId={org.orgId} name={org.name} canEdit={memberAllows(org, 'org.update')} />}
       <HowFar />
@@ -113,7 +114,7 @@ function Standard({ orgId, name, canEdit }: { orgId: string; name: string; canEd
                   setProblem(null)
                   setOther(undefined)
                 }}
-                className="h-9 w-full min-w-0 rounded-md border border-border bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                className="h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
                 <option value="">{t('web.languages.standard.none')}</option>
                 <LanguageOptions />
@@ -121,7 +122,7 @@ function Standard({ orgId, name, canEdit }: { orgId: string; name: string; canEd
             </div>
             <PrimaryButton type="submit" className="min-h-9" disabled={busy || !isChanged} aria-disabled={busy || !isChanged}>{t(busy ? 'web.languages.standard.saving' : 'web.languages.standard.save')}</PrimaryButton>
           </div>
-          <p role="status" className="flex items-center gap-2 text-label-sm text-secondary empty:hidden">
+          <p role="status" data-press-result="" className="flex items-center gap-2 text-label-sm text-secondary empty:hidden">
             {done && !isChanged && <><CheckCircle2 aria-hidden="true" className="size-4 text-success" />{t('web.languages.saved')}</>}
           </p>
           {problem && <ProblemNotice problem={problem} />}

@@ -41,7 +41,7 @@ open page as soon as it is saved, with the findings of the check.
 - The form proposes the folder `agents/<title of the project>` and, for a protected branch, a pull request. Repositories on a plain Git server
   and archived ones are in the list and cannot be chosen.
 - With `both_changed`, each place stands there with what it was before and what each side made of it. When several files are concerned, each
-  has its own choice; the choice at the top counts for the others, also for those that do not fit into the answer (more than 20 places).
+  has its own choice; the choice under **What should count?** counts for the others, also for those that do not fit into the answer (more than 20 places).
 - Who may not connect or decide reads who may.
 
 ## What stands in a commit

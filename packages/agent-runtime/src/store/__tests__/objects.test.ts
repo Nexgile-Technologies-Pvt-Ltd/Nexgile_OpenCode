@@ -7,7 +7,7 @@
  *   AGENTS_TEST_AZURE=https://127.0.0.1:10000/devstoreaccount1/<container> AGENTS_TEST_AZURE_TOKEN=<token> bun test …
  */
 import { afterAll, describe, expect, test } from 'bun:test'
-import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
@@ -141,10 +141,10 @@ for (const [name, objects] of stores) {
 
     test('a key cannot leave its place', async () => {
       for (const key of ['', 'a', '/a/b', 'a//b', 'a/../b', 'a/./b', 'a/b/', '../a/b', 'a/b\\c', 'a/.hidden', 'a/b\u0000', 'a/b c', `a/${'x'.repeat(300)}`]) {
-        expect(objects.put(key, bytes('x'))).rejects.toThrow('not a key')
-        expect(objects.get(key)).rejects.toThrow('not a key')
+        await expect(objects.put(key, bytes('x'))).rejects.toThrow('not a key')
+        await expect(objects.get(key)).rejects.toThrow('not a key')
       }
-      for (const prefix of ['', '/', 'a', '../', 'a/../../', 'a//']) expect(objects.deleteUnder(prefix)).rejects.toThrow('prefix')
+      for (const prefix of ['', '/', 'a', '../', 'a/../../', 'a//']) await expect(objects.deleteUnder(prefix)).rejects.toThrow('prefix')
     })
 
     test('100 writers of the same key at once leave one whole value', async () => {
@@ -164,14 +164,41 @@ test('something is written into a folder that is deleted at this moment: both co
   expect(await objects.get('finance/releases/r4/last')).not.toBeNull()
 })
 
-test('a folder holds no half file, and what a stopped program left is not counted as a value', async () => {
+test('a folder holds no half file, what a stopped program left is not counted as a value, and it goes a day later', async () => {
   const root = join(folder, 'halves')
+  const making = join(root, '.making')
+  await mkdir(making, { recursive: true })
+  for (const [name, hours] of [['yesterday', 25], ['today', 23]] as const) {
+    await writeFile(join(making, name), 'half of the file of a customer')
+    const then = new Date(Date.now() - hours * 60 * 60_000)
+    await utimes(join(making, name), then, then)
+  }
   const objects = new FolderObjects(root)
   await objects.put('finance/runs/r1/a', bytes('x'))
   expect(await readdir(join(root, 'finance/runs/r1'))).toEqual(['a'])
-  await writeFile(join(root, 'finance/runs/r1/b.1234.part'), 'half')
+  for (const last = performance.now() + 3_000; (await readdir(making)).length > 1 && performance.now() < last; ) await Bun.sleep(5)
+  expect(await readdir(making)).toEqual(['today'])
+  await writeFile(join(root, 'finance/runs/r1/b.1234.part'), 'half, of an older version')
   expect(await objects.deleteUnder('finance/runs/r1/')).toBe(1)
+  await expect(objects.get('.making/today')).rejects.toThrow('not a key')
 })
+
+test.skipIf(process.platform !== 'linux')('a program that is killed while it writes leaves nothing beside the values', async () => {
+  const root = join(folder, 'killed')
+  const program = `
+    import { FolderObjects } from ${JSON.stringify(join(import.meta.dir, '../objects.ts'))}
+    const objects = new FolderObjects(${JSON.stringify(root)})
+    await objects.put('finance/files/f1/first', new Uint8Array(1))
+    for (let n = 0; ; n++) await objects.put('finance/files/f1/large-' + n, new Uint8Array(30_000_000))
+  `
+  const child = Bun.spawn([process.execPath, '-e', program], { stdout: 'ignore', stderr: 'inherit' })
+  const halves = async (): Promise<string[]> => readdir(join(root, '.making')).catch(() => [])
+  for (const last = performance.now() + 15_000; (await halves()).length === 0 && performance.now() < last; ) await Bun.sleep(1)
+  child.kill('SIGKILL')
+  await child.exited
+  for (const name of await readdir(join(root, 'finance/files/f1'))) expect(name).toMatch(/^first$|^large-\d+$/)
+  expect((await halves()).length).toBeLessThan(2)
+}, 20_000)
 
 test('a value outlives a loss of power: its name and those of the folders that were made for it are on the disk before anybody hears of it', async () => {
   const root = join(folder, 'names')
@@ -197,8 +224,9 @@ test('a folder that cannot be written says so', async () => {
   expect(await codeOf(objects.check())).toBe('unreachable')
 })
 
+const problemOf = async (work: Promise<unknown>) => work.then(() => 'done', (err: unknown) => (err instanceof StoreError ? `${err.code}: ${err.message}` : err))
+
 test('a service that refuses or is down is an error with its code and without the key', async () => {
-  const problemOf = async (work: Promise<unknown>) => work.then(() => 'done', (err: unknown) => (err instanceof StoreError ? `${err.code}: ${err.message}` : err))
   expect(await problemOf(s3({ credentials: asKey('another-key') }).get('finance/runs/r1/a'))).toBe('unreachable: The object store (S3) refused to read: AccessDenied.')
   expect(await problemOf(s3({ credentials: asKey('another-key') }).put('finance/runs/r1/a', bytes('x')))).toBe('unreachable: The object store (S3) refused to write: AccessDenied.')
   // not the same as "nothing is there"
@@ -213,7 +241,14 @@ test('a service that refuses or is down is an error with its code and without th
   } finally {
     isDown = false
   }
-  expect(await problemOf(s3({ endpoint: 'http://127.0.0.1:1' }).check())).toMatch(/^unreachable: The object store \(S3\) cannot be reached \(\w+\)\.$/)
+  expect(await problemOf(s3({ endpoint: 'http://127.0.0.1:1' }).check())).toMatch(/^unreachable: The object store \(S3\) cannot be reached at 127\.0\.0\.1:1 \(\w+\)\.$/)
+})
+
+test('a region that there is not is seen in the address at which the bucket was looked for', async () => {
+  const gone = async (): Promise<Response> => {
+    throw Object.assign(new Error('getaddrinfo'), { code: 'ENOTFOUND' })
+  }
+  expect(await problemOf(s3({ bucket: 'acme', region: 'eu-centrl-1', endpoint: undefined, fetch: gone }).check())).toBe('unreachable: The object store (S3) cannot be reached at acme.s3.eu-centrl-1.amazonaws.com (ENOTFOUND).')
 })
 
 test('the reason stands apart from the message, for the log: a word of the service or of the network, with no address and no key', async () => {
@@ -296,7 +331,7 @@ describe('a service that says nothing', () => {
             const before = asked()
             const began = performance.now()
             const problem = (await work().catch((err: unknown) => err)) as StoreError
-            expect([problem.code, problem.message]).toEqual(['unreachable', `The object store (${['S3', 'Azure Blob Storage'][at]}) cannot be reached (no answer for 0 seconds).`])
+            expect([problem.code, problem.message]).toEqual(['unreachable', expect.stringMatching(new RegExp(`^The object store \\(${['S3', 'Azure Blob Storage'][at]}\\) cannot be reached at 127\\.0\\.0\\.1:\\d+ \\(no answer for 0 seconds\\)\\.$`))])
             expect(asked() - before).toBe(2)
             expect(performance.now() - began).toBeLessThan(3_000)
           }

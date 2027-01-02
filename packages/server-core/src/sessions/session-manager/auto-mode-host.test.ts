@@ -36,6 +36,17 @@ describe('autoModeHistory', () => {
     expect(rendered).not.toContain('(none)')
   })
 
+  it("a thread that the person started from a card: their Start answers a request such as \"propose it first\", and is not the agent's words", () => {
+    const asked = { person: 'Propose three small pull requests for this first.', task: 'Add the discount and open its pull request.' }
+    const pressed = autoModeHistory([brief], { ...asked, started: true })
+    expect(pressed.userTurns.map(turn => turn.from)).toEqual(['agent_instruction', 'user'])
+    expect(pressed.userTurns[1]!.text).toContain('after the request that it came from, and pressed Start on it')
+    const said = autoModeHistory([brief], { ...asked, started: 'Go, but "small"' })
+    expect(said.userTurns[1]!.text).toContain('started it with the words: "Go, but \\"small\\""')
+    // and only then
+    expect(autoModeHistory([brief], asked).userTurns).toHaveLength(1)
+  })
+
   it('a thread the coordinator started on its own: the task, with no root request', () => {
     const history = autoModeHistory([brief], { task: 'Tidy the README.' })
     expect(history.rootRequest).toBeUndefined()

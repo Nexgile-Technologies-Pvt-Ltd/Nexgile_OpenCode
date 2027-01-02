@@ -21,6 +21,7 @@ import { sniffContractFormat } from '@nexgile/spec-model/contracts/source'
 import { starterContract } from '@nexgile/spec-model/contracts/starter'
 import { isPhaseApproved, parseWorkflowState } from '@nexgile/spec-model/flows'
 import { ApiError } from '../../http/errors.ts'
+import { refuseOverwriting } from '../../http/meanwhile.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
 import { apiRenamed } from '../api-callers/store.ts'
 import { notifyRightsChanged } from '../collab/rights.ts'
@@ -154,7 +155,7 @@ async function lockContract(tx: OrgTx, documentId: string, opts: { whileApproved
   const found = await getContract(tx, documentId)
   if (!found) throw notContract()
   const spec = await lockSpecOf(tx, found.specId)
-  await tx.named('specs.contracts.lock')`select 1 from spec_documents where id = ${documentId} and org_id = ${tx.orgId} for update`
+  await tx.named('specs.contracts.lock')`select 1 from spec_documents where id = ${documentId} and org_id = ${tx.orgId} for no key update`
   const row = await getContract(tx, documentId)
   if (!row) throw notContract()
   if (!opts.whileApproved && (spec.designApproved || row.lock === 'approved')) throw locked()
@@ -219,6 +220,8 @@ export async function createContract(tx: OrgTx, ctx: SpecsContext, actor: SpecsC
 export interface UpdateContractInput {
   name?: string
   repository?: { repositoryId: string; path: string } | null
+  /** What the person saw of both: somebody else's name or file is not replaced in silence. */
+  was?: { name?: string; repository?: { repositoryId: string; path: string } | null }
 }
 
 /** Renames a contract, or says which API file of a connected repository it is compared with. */
@@ -227,6 +230,8 @@ export async function updateContract(tx: OrgTx, ctx: SpecsContext, actor: SpecsC
   const renames = input.name !== undefined
   const contract = await lockContract(tx, documentId, { whileApproved: !renames })
   const fields: Array<'name' | 'repository'> = []
+  const file = contract.repositoryId !== null && contract.repositoryPath !== null ? { repositoryId: contract.repositoryId, path: contract.repositoryPath } : null
+  refuseOverwriting<Pick<UpdateContractInput, 'name' | 'repository'>>({ name: contract.name, repository: file }, { name: input.name, repository: input.repository }, input.was)
   if (input.name !== undefined && input.name !== contract.name) {
     if (await documentWasExported(tx, documentId)) throw new ApiError('name_locked')
     fields.push('name')

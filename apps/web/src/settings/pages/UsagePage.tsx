@@ -19,13 +19,15 @@ import { lazy, Suspense, useId, useMemo, useState } from 'react'
 import { CalendarDays, ChartColumn, Download, Gauge, Layers } from 'lucide-react'
 import { serverNow } from '../../server-clock'
 import { SettingsCard } from '../components/SettingsCard'
+import { SettingsGuide } from '../components/SettingsGuide'
 import { ListEmpty } from '../components/SettingsList'
 import { useTranslation } from 'react-i18next'
 import { SettingsLoading } from '../components/SettingsLoading'
+import { builtIn } from '@nexgile/shared/i18n/built-in'
 import { memberAllows, WORKSPACE_KINDS, type UsageSummary, type Workspace } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
-import { useSetFlag } from '../../shell/flags'
+import { useSetFlag, useSetFlags } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { ShellLink } from '../../shell/ShellLink'
 import { BENEFIT_FLAG } from '../../benefit/model'
@@ -59,6 +61,7 @@ import {
   groupKeyWords,
   meterNoteKey,
   shownInSpace,
+  SWITCH_OF_LIMIT,
   usageExportFileName,
   withRest,
   type DailyGroup,
@@ -69,7 +72,7 @@ import { workspaceTitle } from './workspaces-model'
 
 const UsageChart = lazy(() => import('./UsageChart'))
 
-const FIELD = 'h-9 w-full min-w-0 rounded-md border border-border bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
+const FIELD = 'h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
 export default function UsagePage() {
   const { t } = useTranslation()
@@ -78,7 +81,7 @@ export default function UsagePage() {
   const hasBudgets = useSetFlag(BUDGETS_FLAG, org.orgId)
   return (
     <SettingsColumn>
-      <SettingsPageHeading title={t('web.settings.usage.title')}>{t(meters ? 'web.settings.usage.description' : 'web.settings.usage.descriptionMember')}{hasBudgets && <> <ShellLink href={`/account/usage?space=${encodeURIComponent(org.slug)}`} className="text-accent underline underline-offset-2" data-usage-own="">{t('web.budgets.ownUse')}</ShellLink></>}</SettingsPageHeading>
+      <SettingsPageHeading title={t('web.settings.usage.title')}>{t(meters ? 'web.settings.usage.description' : 'web.settings.usage.descriptionMember')}{hasBudgets && <> <ShellLink href={`/account/usage?space=${encodeURIComponent(org.slug)}`} className="text-accent underline underline-offset-2" data-usage-own="">{t('web.budgets.ownUse')}</ShellLink> <SettingsGuide guide="company-control" section="budgets" /></>}</SettingsPageHeading>
       <SinglePeopleShown />
       {meters && <BudgetsCard />}
       <PlanBlock />
@@ -106,6 +109,7 @@ function PlanBlock() {
   const { t, i18n } = useTranslation()
   const org = useCurrentOrg()
   const locale = i18n.language || 'en'
+  const isOn = useSetFlags(org.orgId)
   const { state, reload } = useLoaded(`plan:${org.orgId}`, () => platform.call('plan.get', { params: { orgId: org.orgId } }))
   const id = useId()
   return (
@@ -115,11 +119,11 @@ function PlanBlock() {
       {state.status === 'ready' && (
         <div className="flex flex-col gap-3" data-usage-plan={state.data.plan.id}>
           <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-label-sm">
-            <span className="rounded-full bg-accent-tint px-3 py-1 font-semibold text-accent" data-usage-plan-name="">{state.data.plan.name}</span>
+            <span className="rounded-full bg-accent-tint px-3 py-1 font-semibold text-accent" data-usage-plan-name="">{builtIn(state.data.plan.name)}</span>
             <span className="text-secondary">{t('web.settings.usage.plan.resets', { date: formatShortDateTime(state.data.periodEnd, locale) ?? '' })}</span>
           </p>
           <dl className="grid grid-cols-1 gap-x-8 text-label-sm sm:grid-cols-2 2xl:grid-cols-3">
-            {Object.entries(state.data.limits).filter(([key]) => shownInSpace(key, org.personal)).map(([key, value]) => (
+            {Object.entries(state.data.limits).filter(([key]) => shownInSpace(key, org.personal) && (!SWITCH_OF_LIMIT[key] || isOn(SWITCH_OF_LIMIT[key]))).map(([key, value]) => (
               <div key={key} className="flex justify-between gap-3 border-b border-border py-2.5" data-usage-limit={key}>
                 <dt className="text-secondary">{LIMIT_KEYS[key] ? t(LIMIT_KEYS[key]!) : key}</dt>
                 <dd className="text-right font-medium tabular-nums">{formatLimitValue(key, value, locale) ?? t('web.settings.usage.noLimit')}</dd>
@@ -231,7 +235,7 @@ export function MetersTable({ summary, personal }: { summary: Summary; personal:
                   ) : (
                     <div className="flex flex-wrap items-center gap-2">
                       <div className="relative h-2 w-full max-w-48 rounded-full bg-fill-selected sm:w-24 xl:w-40" aria-hidden="true">
-                        <div className={`h-2 rounded-full ${level === 'reached' ? 'bg-destructive' : level === 'warning' ? 'bg-info' : 'bg-accent'}`} style={{ width: `${barWidth(m.percent)}%` }} />
+                        <div className={`h-2 rounded-full ${level === 'reached' ? 'bg-destructive-mark' : level === 'warning' ? 'bg-info-mark' : 'bg-accent'}`} style={{ width: `${barWidth(m.percent)}%` }} />
                         <span className="absolute -top-0.5 h-3 w-px bg-foreground/60" style={{ left: `${USAGE_WARNING_PERCENT}%` }} />
                       </div>
                       <span className="tabular-nums">{t('web.settings.usage.meters.percentValue', { percent: m.percent })}</span>

@@ -1,7 +1,9 @@
 /** `areas/<area>/quality/rounds`: every round of judging that somebody has asked for, the newest first, with a search by its name. */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { type ConsolePageProps, isHere, maySee } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { AreaClock } from '../../ui/AreaClock.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Link, LinkButton } from '../../ui/Link.tsx'
 import { ListField, ListForm, useIsLong } from '../../ui/ListForm.tsx'
@@ -11,7 +13,7 @@ import { visible } from '../../ui/outside.ts'
 import { KnownPart, Page } from '../../ui/Page.tsx'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { sinceIn } from '../../ui/time.ts'
-import { HIGHEST, scoreIn } from '../words.ts'
+import { HIGHEST, scoreIn } from '../results.ts'
 import { choosePath, roundPath, roundsPath } from './address.ts'
 import { stateText } from './words.ts'
 
@@ -84,7 +86,7 @@ export function Rounds({ area }: ConsolePageProps) {
                   <Cell of="state" className="tabular-nums">{stateText(texts, round)}</Cell>
                   <Cell of="average" className="tabular-nums">{round.average === null ? null : <>{scoreIn(language, round.average)} <span className="text-secondary">{t('quality.card.of', { most: HIGHEST })}</span></>}</Cell>
                   <Cell of="low" className="tabular-nums">{round.judged === 0 ? null : round.low.toLocaleString(language)}</Cell>
-                  <Cell of="by">{round.by.name === null ? t('shell.somebody') : visible(round.by.name)}<span className="block text-secondary">{sinceIn(language, Date.parse(round.askedAt), Date.now(), zone)}</span></Cell>
+                  <Cell of="by">{round.by.name === null ? t('shell.somebody') : visible(round.by.name)}<span className="block text-secondary">{sinceIn(language, Date.parse(round.askedAt), serverNow(), zone)}</span></Cell>
                 </Row>
               ))}
             </Table>
@@ -94,6 +96,7 @@ export function Rounds({ area }: ConsolePageProps) {
             back={before !== '' ? { text: t('rounds.newest'), go: () => address.go(pathOf(kept)) } : null}
             on={data?.next ? { text: t('rounds.older'), go: () => address.go(pathOf({ ...kept, before: data.next! })) } : null}
           />
+          {rounds.length > 0 && <AreaClock timeZone={zone} />}
         </KnownPart>
       </section>
     </Page>

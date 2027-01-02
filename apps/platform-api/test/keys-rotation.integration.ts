@@ -41,6 +41,8 @@ const OLD_ID = kekIdOf(OLD)
 const NEW_ID = kekIdOf(NEW)
 const PUBLIC_URL = 'http://localhost:5182'
 const ORIGIN = new URL(PUBLIC_URL).origin
+/** Until the service answers: 5 seconds on a quiet machine, 30 and more when many test files run beside this one. */
+const STARTS_MS = 90_000
 
 let t: PlatformTestDb
 let oidc: FakeOidcServer
@@ -79,7 +81,7 @@ async function instance(env: Record<string, string> = {}): Promise<{ p: Platform
     ...env,
   })
   procs.push(p)
-  const { publicPort, internalPort } = await p.waitForListening(20_000)
+  const { publicPort, internalPort } = await p.waitForListening(STARTS_MS)
   return { p, base: `http://127.0.0.1:${publicPort}`, internal: `http://127.0.0.1:${internalPort}` }
 }
 
@@ -116,7 +118,7 @@ describe('startup and the signing key on an empty database', () => {
     expect(rows).toHaveLength(1)
     const row = rows[0] as (typeof rows)[number]
     expect(row.kek_id).toBe(OLD_ID)
-    expect(Math.abs(row.active_from.getTime() - started)).toBeLessThan(20_000)
+    expect(row.active_from.getTime()).toBeWithin(started - 1_000, Date.now() + 1_000)
     expect(p.entries().find((e) => e.event === 'signing_key_created')?.kid).toBe(row.kid)
     expect(p.entries().find((e) => e.event === 'keys_ready')).toMatchObject({ key_provider: 'local', master_key_id: OLD_ID })
     const startup = p.entries().find((e) => e.event === 'startup')?.config as Record<string, unknown>
@@ -148,7 +150,7 @@ describe('startup and the signing key on an empty database', () => {
     expect(await t.admin`select 1 from signing_keys`).toHaveLength(1)
     owner = await signIn(base, `keys-owner-${Date.now().toString(36)}@acme.test`)
     for (const x of procs.splice(0)) x.kill('SIGKILL')
-  }, 60_000)
+  }, 240_000)
 })
 
 describe('rotate-master', () => {
@@ -191,7 +193,7 @@ describe('rotate-master', () => {
     expect(String(line?.msg)).toContain(OLD_ID)
     expect(p.lines.join('\n')).not.toContain(NEW_B64)
     expect(p.lines.join('\n')).not.toContain(OLD_B64)
-  }, 30_000)
+  }, 90_000)
 
   test('a new key file that is not PLATFORM_MASTER_KEY is refused before anything changes', async () => {
     const file = join(dir, 'new.key')
@@ -239,7 +241,7 @@ describe('rotate-master', () => {
     const third = await keys(['rotate-master', '--new-key-file', file], env)
     expect(third.code).toBe(0)
     expect(third.out[0]).toBe(`rotate-master: 0 organisation keys and 0 signing keys re-wrapped under ${NEW_ID}`)
-  }, 90_000)
+  }, 240_000)
 
   test('with the old key removed, verify reports 0 failures, every secret decrypts and the process starts', async () => {
     const v = await keys(['verify'], { PLATFORM_MASTER_KEY: NEW_B64 })
@@ -251,7 +253,7 @@ describe('rotate-master', () => {
     const { p } = await instance({ PLATFORM_MASTER_KEY: NEW_B64 })
     expect(p.entries().find((e) => e.event === 'keys_ready')?.master_key_id).toBe(NEW_ID)
     p.kill('SIGKILL')
-  }, 60_000)
+  }, 240_000)
 })
 
 describe('rotate-org', () => {
@@ -342,7 +344,7 @@ describe('rotate-org', () => {
     expect(none.code).toBe(1)
     expect(none.text).toContain('no organisation')
     for (const x of procs.splice(0)) x.kill('SIGKILL')
-  }, 120_000)
+  }, 300_000)
 
   test('rotate-org of another organisation leaves this one alone, and the rotation is per organisation', async () => {
     const env = { PLATFORM_MASTER_KEY: NEW_B64 }
@@ -477,7 +479,7 @@ describe('verify', () => {
     expect(r.err.some((l) => l.includes('secret_decrypt_failed'))).toBe(true)
     await t.admin`update secrets set tag = ${tag} where id = ${target.id}`
     expect((await keys(['verify'], env)).out.at(-1)).toBe('0 failures')
-  }, 30_000)
+  }, 90_000)
 
   test('usage errors exit 2; a database it cannot reach exits 1 without printing the URL', async () => {
     expect((await keys(['rotate-everything'], { PLATFORM_MASTER_KEY: NEW_B64 })).code).toBe(2)

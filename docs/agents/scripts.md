@@ -85,7 +85,7 @@ What the area [hides](content-checks.md) comes to the script as its true value, 
 
 ## What it can use
 
-The standard library of Python 3.12 or of Node.js 22, and for Python the [packages of the box](sealed-box.md#the-packages), such as `pandas` and `numpy`. There is no way to add another one, and no `pip` and `npm`. The check of the package reads every `import` and says what is not there, before the release.
+The standard library of Python 3.12 or of Node.js 24, and for Python the [packages of the box](sealed-box.md#the-packages), such as `pandas` and `numpy`. There is no way to add another one, and no `pip` and `npm`. The check of the package reads every `import` and says what is not there, before the release.
 
 A script cannot reach a system, not even with the standard library: read with a step of the kind `read`, and hand it the values. It leaves no files behind. Its result is what `run` gives.
 

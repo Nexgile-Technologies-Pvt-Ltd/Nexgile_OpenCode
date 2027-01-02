@@ -3,7 +3,8 @@
  * that holds whenever somebody asks. Each place is asked in the way in which its own page tests it, only with this value in the place of the secret.
  * Nothing that is found out here is told to the operators, and no message holds the value.
  */
-import { type Connectors, lookAtSecret } from '@nexgile/agent-runtime/connectors'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { type Connectors, lookAtSecret, SETTINGS_AWAY } from '@nexgile/agent-runtime/connectors'
 import { ChannelProblem } from '@nexgile/agent-runtime/channels'
 import type { Clock, ConnectionTest, ModelFailure } from '@nexgile/agent-runtime/contracts'
 import type { CompanyChecks } from '@nexgile/agent-runtime/company-checks'
@@ -12,6 +13,7 @@ import { areaSignInOf, personSignInOf } from '@nexgile/agent-runtime/connectors'
 import { type AzureTokens, EMBEDDING_ROLE, everyModel, makesPictures, type ModelChoice, type ModelTestsParts, SORTING_ROLE, tryOne, writesTexts } from '@nexgile/agent-runtime/models'
 import { isPlaceName, type OutsidePlaces } from '@nexgile/agent-runtime/outside-places'
 import { type SearchModelTried, tryVectors, trySorting, type VectorModels } from '@nexgile/agent-runtime/search'
+import { isAway } from '@nexgile/agent-runtime/store'
 import { type AreaSecrets, EVENT_SECRET, lookAtEventSecret, type LookState, type PlaceLook, SecretUnreadable, withoutSecret } from '@nexgile/agent-runtime/secrets'
 import type { AreaSettingsNow } from '../area-settings/kinds.ts'
 import type { SecretUse } from '../area-settings/secret-uses.ts'
@@ -45,11 +47,25 @@ export interface SecretTestsOptions {
 /** Somebody waits for all of it. */
 const LONGEST_MS = 40_000
 const AT_ONCE = 8
+/** So often a place is asked while the Runtime itself cannot read what it needs for that, a second after each other. */
+const MOST_TIMES = 5
+
+/** The database of the Runtime or its key service is away for a moment, so nobody has asked the system and it has refused nothing. */
+class NotYet extends Error {
+  override readonly name = 'NotYet'
+}
+const mayPass = (error: unknown): boolean => error instanceof NotYet || isAway(error) || (error instanceof SecretUnreadable && error.code === 'away')
 
 type Look = Omit<PlaceLook, 'id'>
 const said = (state: LookState, message: string | null = null): Look => ({ state, message })
 const works = said('works')
 const cannotTry = (why: string): Look => said('cannot_try', why)
+
+interface Ways {
+  trying: AreaSecrets
+  connectors: Pick<Connectors, 'test'>
+  signal: AbortSignal
+}
 
 export class SecretTests {
   constructor(private readonly options: SecretTestsOptions) {}
@@ -66,7 +82,8 @@ export class SecretTests {
     const work = async (): Promise<void> => {
       for (let use = left.shift(); use; use = left.shift()) {
         const { id } = use
-        const look = await this.one(areaId, use, value, { trying, connectors: ways.connectors, signal }).catch((error: unknown): Look => {
+        const look = await this.patiently(areaId, use, value, { trying, connectors: ways.connectors, signal }).catch((error: unknown): Look => {
+          if (error instanceof NotYet || (error instanceof SecretUnreadable && error.code === 'away')) return said('no_answer', error.message)
           if (error instanceof SecretUnreadable) return said('refused', error.message)
           if (signal.aborted) return said('no_answer', `It gave no answer within ${LONGEST_MS / 1000} seconds.`)
           log.warn('secret_place_not_tried', { area: areaId, place: id, ...errorWords(error) })
@@ -83,7 +100,19 @@ export class SecretTests {
     return uses.map(({ id }) => looks.get(id)!)
   }
 
-  private async one(areaId: string, { of, name, part }: SecretUse, value: string, { trying, connectors, signal }: { trying: AreaSecrets; connectors: Pick<Connectors, 'test'>; signal: AbortSignal }): Promise<Look> {
+  /** A place again, while it is the Runtime that cannot read its own settings. A pipeline would take "refused" for the answer of the system. */
+  private async patiently(areaId: string, use: SecretUse, value: string, ways: Ways): Promise<Look> {
+    for (let times = 1; ; times++) {
+      try {
+        return await this.one(areaId, use, value, ways)
+      } catch (error) {
+        if (!mayPass(error) || times === MOST_TIMES || ways.signal.aborted) throw error
+        await sleep(1_000, undefined, { signal: ways.signal }).catch(() => {})
+      }
+    }
+  }
+
+  private async one(areaId: string, { of, name, part }: SecretUse, value: string, { trying, connectors, signal }: Ways): Promise<Look> {
     const { areaSettings, botWith, checksWith, memory, modelsWith, outsidePlaces, pages } = this.options
     switch (of) {
       case 'connection': case 'mcp': case 'site': case 'other_agent': case 'worker': return this.connection(areaId, name, part, value, connectors, signal)
@@ -135,7 +164,10 @@ export class SecretTests {
     if (!look.ok) return said('refused', look.message)
     if (personSignInOf(connection.settings) || areaSignInOf(connection.settings)) return cannotTry('It is the secret of the client with which people sign in. The next sign-in uses it.')
     const test = await connectors.test({ areaId, connection: name, forPerson: null, byItself: true, signal })
-    return test === null ? cannotTry('Nobody can ask this system in this area now.') : ofTest(test)
+    if (test === null) return cannotTry('Nobody can ask this system in this area now.')
+    const away = [test, ...test.steps].find(({ code }) => code === SETTINGS_AWAY)
+    if (away) throw new NotYet(away.message)
+    return ofTest(test)
   }
 
   /** Asks one model of this connection, as shortly as it can be asked. */

@@ -95,8 +95,9 @@ describe('the models', () => {
   test('are found by every word, and a name with a slash or with <b> is a name like others', () => {
     const all = [model('openai/gpt-oss-120b', { title: 'GPT OSS' }), model('<b>größe</b> 😀'), model('llama-8b')]
     expect(foundIn(all, ' OSS 120 ').map((one) => one.model)).toEqual(['openai/gpt-oss-120b'])
-    expect(foundIn(all, '<b>GRÖSSE').map((one) => one.model)).toEqual([])
-    expect(foundIn(all, '<b>GRÖßE').map((one) => one.model)).toEqual(['<b>größe</b> 😀'])
+    for (const search of ['<b>GRÖßE', '<b>GRÖSSE', '<b>grosse', '<b>gro\u0308ße']) expect(foundIn(all, search).map((one) => one.model)).toEqual(['<b>größe</b> 😀'])
+    expect(foundIn(all, '<b>große<').map((one) => one.model)).toEqual(['<b>größe</b> 😀'])
+    expect(foundIn(all, '<b>große>')).toEqual([])
     expect(foundIn(all, '')).toHaveLength(3)
   })
 

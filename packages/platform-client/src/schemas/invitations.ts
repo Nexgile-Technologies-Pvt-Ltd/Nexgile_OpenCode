@@ -21,6 +21,8 @@ export const Invitation = z.strictObject({
   expiresAt: Timestamp,
   /** Past `expiresAt`: it can no longer be accepted (resend makes a new link). */
   expired: z.boolean(),
+  /** In a list: its newest email did not go out, or came back. The link has to reach the person another way, or the address is wrong. */
+  notArrived: z.literal(true).optional(),
 })
 
 export const InvitationParams = z.strictObject({ orgId: Id, invitationId: Id })
@@ -65,7 +67,8 @@ export const TokenBody = z.strictObject({ token: InvitationToken })
 export const InvitationLookupResponse = z.strictObject({
   orgName: z.string().max(80),
   inviterName: z.string().max(200).nullable(),
-  role: InvitableRoleSchema,
+  /** `owner`: the link of the first owner of an installation for one customer (CTL-10). Accepting it makes the organisation. */
+  role: z.enum([...InvitableRoleSchema.options, 'owner']),
   expiresAt: Timestamp,
   /** The signed-in person's verified email is the invited one. */
   emailMatches: z.boolean(),
@@ -75,12 +78,14 @@ export const InvitationLookupResponse = z.strictObject({
 export const LinkSenderResponse = z.strictObject({
   orgName: z.string().max(80),
   inviterName: z.string().max(200).nullable(),
+  /** CTL-10: the link makes whoever it is for the first owner of this installation. Absent for every other link. */
+  isFirstOwner: z.literal(true).optional(),
 })
 export type LinkSender = z.infer<typeof LinkSenderResponse>
 
 export const AcceptInvitationResponse = z.strictObject({
   orgId: Id,
-  role: InvitableRoleSchema,
+  role: InvitationLookupResponse.shape.role,
 })
 
 export type InvitationSummary = z.infer<typeof Invitation>

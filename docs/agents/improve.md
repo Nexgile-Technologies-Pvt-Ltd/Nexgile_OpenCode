@@ -42,6 +42,7 @@ What a run of a test, a try or another company did is none of it. Whether a mess
 - **What kind of mistake it is**, the model says with one of nine words: the goal is missed, a wrong tool, a wrong value, something that no source says, outdated knowledge, the tone, too slow, too expensive, or something else.
 - **Two groups become one only when they are the same.** The cases are read in several questions, so one mistake can get two names. The model says which names mean the same, and then looks at each pair once more by itself. When it is not sure, they stay two.
 - **The limit of the money holds.** When it is used up, or the model does not answer, the answer says how many cases nobody has looked at.
+- **One case holds up no other one.** When the model says nothing that can be read about 40 cases, or its provider does not take their texts, they are asked in halves until the one case stands alone. It comes into a group that only says what kind of case it is. A model that says nothing that can be read about any case does not work: then nothing is kept, and the next look asks again.
 
 **What leaves the Runtime** is the name of the group, numbers, days, the name of an agent and of a release. For a look that begins by itself it is also the kind, how many cases there were on each day and in each release, the numbers of the newest runs, and how many runs the agent had. A name that holds five words in a row of a case, a number of it, a name, an address or a link is thrown away, whatever the model says. The model is asked once more for other words, and when these say something of a case too, the group gets a name that the program makes. In the record of the area stands who looked, and what it cost: `improve.looked`.
 
@@ -161,13 +162,13 @@ Owners and Admins can add up to 20 chats and addresses that hear of it too, each
 
 ### Report
 
-**Report for a head** says for each month of the last three to 24 how many mistakes were found, how many of them critical, how many were repaired, how many came back, how long it took, and what the looks cost, for all or for one unit or project. **Save as a file** gives the same as a table. A mistake that came back and is repaired again counts as repaired once more, so there can be more repaired than found.
+**Report for a head** says for each month of the last three to 24 how many mistakes were found, how many of them critical, how many were repaired, how many came back, how long it took, and what the looks cost, for all or for one unit or project. **Save as a file** gives the same as a table. A month begins and ends at midnight UTC, wherever the reader is. A mistake that came back and is repaired again counts as repaired once more, so there can be more repaired than found.
 
 **Runs saved** is a guess out of counted runs and says so: the share of runs that went wrong before the repair, of all runs since then, without those that went wrong all the same. The amount beside it is what so many runs cost.
 
 ### For auditors
 
-Whoever has the right to read the [audit log](../cloud/audit-log.md) sees every finding of every project under **For auditors**, also of projects that they may not open: which agent, by its name in the package, how bad, how often, who looks after it, what became of it and when. No sentence of a finding, no note and no word of a case stands there, and none in the file.
+Whoever has the right to read the [audit log](../cloud/audit-log.md) sees every finding of every project under **For auditors**, also of projects that they may not open: which agent, by its name in the package, how bad, how often, who looks after it, what became of it and when. No sentence of a finding, no note and no word of a case stands there, and none in the file. A file has the 50,000 worst and newest at most, and its name says so when there are more: `…-first-50000-of-61234.csv`. Choose a project, a state or how bad they are to get the others.
 
 ## A proposed change
 

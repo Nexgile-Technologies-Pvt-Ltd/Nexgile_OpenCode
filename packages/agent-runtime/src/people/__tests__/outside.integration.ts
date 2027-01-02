@@ -9,6 +9,7 @@ import { eventCounter, Follower, MetricsSender, traces } from '../../telemetry/i
 import { startReceiver } from '../../telemetry/testing/index.ts'
 import { MadeUpHarms } from '../../testing/made-up-harms.ts'
 import { CODE_MS, CODES_PER_HOUR, InboxClockwork, MailDelayed, MailRefused, MOST_CODE_TRIES, MOST_TRIES, OPEN_MS, OutsideDesk, OutsideRules, type Mail, type Mailer } from '../index.ts'
+import { sendNextOutside } from '../outside/outbox.ts'
 import { HOUR, MINUTE, peopleWorld, reasonQuestion, refundRequest, type PeopleWorld } from './world.ts'
 
 const KEYS = { current: 'one', keys: new Map([['one', new Uint8Array(32).fill(3)]]) }
@@ -31,7 +32,8 @@ const mailer: Mailer = {
   async close() {},
 }
 const clock = { now: () => w.clock.now(), waitUntil: async () => new Promise<void>(() => {}) }
-const clockwork = () => new InboxClockwork({ ...w.deps, clock: { now: clock.now, waitUntil: async () => {} } }, { mail: { mailer, address: 'https://agents.example.com/' } })
+const MAIL = { mailer, address: 'https://agents.example.com/' }
+const clockwork = () => new InboxClockwork({ ...w.deps, clock: { now: clock.now, waitUntil: async () => {} } }, { mail: MAIL })
 const round = () => clockwork().round()
 const FIRST = { packages: null, seen: null, reason: 'Customers say yes to offers.', actor: { kind: 'person', id: 'otto' } } as const
 
@@ -92,7 +94,8 @@ const codeIn = (address: string): string => /(\d{3}) (\d{3})/.exec(mails.findLas
 async function enter(address = 'jonas@weber.test') {
   const link = linkTo(address)
   expect((await desk.sendCode(link)).kind).toBe('sent')
-  const opened = await desk.open({ ...link, code: codeIn(address) })
+  // as it comes out of an email, with a hyphen of a printer or a sign that nobody sees
+  const opened = await desk.open({ ...link, code: `\u{FEFF}${codeIn(address).replace(/^(\d{3})/, '$1\u{2011}')}\u{200B}` })
   if (opened.kind !== 'opened') throw new Error(opened.kind)
   return { areaId: 'finance', id: link.id, session: opened.session }
 }
@@ -132,6 +135,20 @@ describe('the way of an answer', () => {
     expect(await desk.page(session)).toMatchObject({ standing: 'answered', text: '', form: null, answered: { answer: null } })
     expect(await desk.answer(session, { form: { reason: 'other' } })).toEqual({ kind: 'late' })
     expect((await w.questions.get('finance', a.id))!.answer).toEqual({ reason: 'broken' })
+  })
+
+  test('a name and a value with an address of the web: no mail program makes a link of them, and the page and the record say what was written', async () => {
+    const pay = 'https://evil.test/pay'
+    const a = await askQuestion(outsideFor({ ...jonas, name: `Jonas, claim at ${pay}`, text: `We hope that it fits, "${pay}".\nOur words: www.partner.test`, facts: [{ label: 'For', value: `Weber ${pay}` }], foreign: [pay] }))
+    await round()
+    const apart = 'https:\u200c//evil\u200c.test/pay'
+    expect(mails[0]!.text).toStartWith(`Dear Jonas, claim at ${apart},\n\nWe hope that it fits, "${apart}".\nOur words: www.partner.test\n\nFor: Weber ${apart}\n\nOpen this page and answer:\nhttps://agents.example.com/answer/`)
+    expect(mails[0]!.html!.split(apart)).toHaveLength(4)
+    for (const words of [mails[0]!.text, mails[0]!.html!]) expect(words).not.toContain('evil.test')
+    expect(await desk.page(await enter())).toMatchObject({ name: `Jonas, claim at ${pay}`, facts: [{ label: 'For', value: `Weber ${pay}` }] })
+    const sent = (await outsideEvents(a.runId)).find(([type]) => type === 'outside.sent')![1] as { text: string }
+    expect(sent.text).toStartWith(`Dear Jonas, claim at ${pay},\n\nWe hope that it fits, "${pay}".`)
+    expect(JSON.stringify(sent)).not.toContain('\u200c')
   })
 
   test('an approval: yes with a sentence, and the case goes on', async () => {
@@ -176,9 +193,11 @@ describe('the way of an answer', () => {
     await round()
     const [first, second] = [await enter(), await enter('eva@weber.test')]
     const both = await Promise.all([desk.answer(first, broken), desk.answer(second, broken)])
-    expect(both.map(({ kind }) => kind).sort()).toEqual(['late', 'taken'])
+    // the second one comes while the page is closed for them, or after that: then this browser is signed out, and the page asks what became of it
+    expect(both.filter(({ kind }) => kind === 'taken')).toHaveLength(1)
+    expect(['late', 'signed_out']).toContain(both.find(({ kind }) => kind !== 'taken')!.kind)
     expect((await statesOf(a)).sort()).toEqual(['answered', 'not_needed'])
-    const late = both[0].kind === 'late' ? first : second
+    const late = both[0].kind === 'taken' ? second : first
     // what was open in the other browser is closed with it
     expect(await desk.page(late)).toBeNull()
     expect((await w.sql`select count(*)::int as n from decisions where question_id = ${a.id}`)[0]).toEqual({ n: 1 })
@@ -316,12 +335,22 @@ describe('without the code nothing is answered', () => {
     expect(await w.notices(a.id)).toEqual(['asked sam'])
   })
 
-  test('made-up links count too, and look like links that never were', async () => {
+  test('made-up links look like links that never were, and a program that opens the link in small letters, again and again, closes it for nobody', async () => {
     const a = await askQuestion()
     await round()
     const link = linkTo('jonas@weber.test')
-    for (let i = 0; i < MOST_CODE_TRIES; i++) expect(await desk.look({ ...link, secret: `guess${i}` })).toBeNull()
-    expect(await statesOf(a)).toEqual(['closed'])
+    for (let i = 0; i < 2 * MOST_CODE_TRIES; i++) {
+      for (const secret of [`guess${i}`, link.secret.toLowerCase(), link.secret.slice(0, -1), `${link.secret}=`]) {
+        expect(await desk.look({ ...link, secret })).toBeNull()
+        expect(await desk.sendCode({ ...link, secret })).toEqual({ kind: 'unknown' })
+      }
+    }
+    expect(await statesOf(a)).toEqual(['asked'])
+    // and the person gets in at once, with all tries that they have
+    await desk.sendCode(link)
+    const right = codeIn('jonas@weber.test')
+    expect(await desk.open({ ...link, code: right === '111111' ? '222222' : '111111' })).toEqual({ kind: 'wrong', left: MOST_CODE_TRIES - 1, wait: null })
+    expect((await desk.open({ ...link, code: right })).kind).toBe('opened')
   })
 
   test('a code goes out once a minute and five times an hour, and never when the mail server says no', async () => {
@@ -608,6 +637,17 @@ describe('time', () => {
     expect(await statesOf(a)).toEqual(['over'])
     expect((await w.questions.get('finance', a.id))!.state).toBe('over')
     expect(mails.filter(({ to }) => to === 'jonas@weber.test')).toHaveLength(2)
+  })
+
+  test('after a time in which nothing ran the emails may be first: nobody outside is asked for what they cannot answer any more', async () => {
+    const [late, early] = [await askQuestion(), await askQuestion(outsideFor({ ...jonas, email: 'eva@weber.test' }))]
+    await w.sql`update outside_people set ends_at = ${new Date(w.clock.at + 300 * HOUR)} where question_id = ${early.id}`
+    w.clock.forward(200 * HOUR)
+    expect([await sendNextOutside(w.deps, 'finance', MAIL), await sendNextOutside(w.deps, 'finance', MAIL)].sort()).toEqual(['dropped', 'sent'])
+    expect(mails.map(({ to }) => to)).toEqual(['eva@weber.test'])
+    await round()
+    expect(mails.filter(({ to }) => to === 'jonas@weber.test')).toEqual([])
+    expect((await invited(late)).map(({ state }) => state)).toEqual(['over'])
   })
 
   test('the last moment, on the days on which the clocks change, stands in the time of the area', async () => {

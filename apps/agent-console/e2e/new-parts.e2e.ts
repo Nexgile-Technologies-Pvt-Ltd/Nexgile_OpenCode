@@ -4,6 +4,7 @@ import { AREA_PART_NAMES, PART_FROM_START } from '@nexgile/agent-spec/parts'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
+import { seen } from './support/opens-in.ts'
 import { phone } from './support/phone.ts'
 import { answerOf, talking } from './support/talk.ts'
 import { walkTo } from './support/walk.ts'
@@ -279,8 +280,13 @@ test('the list is searched and filtered, the address remembers it, and it is mad
   await page.goBack()
   await expect(main(page).getByRole('radio', { name: /^Something is missing/ })).toBeChecked()
   await expect(row(page, 'Questions about runs').getByRole('link', { name: 'Questions about runs' })).toBeFocused()
-  await main(page).getByRole('radio', { name: /^All/ }).check({ force: true })
+  // the link to this page in the navigation shows the whole list again
+  await search.fill('runs')
+  await expect(page).toHaveURL(/search=runs/)
+  await page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'New parts' }).click()
   await expect(rows).toHaveCount(ALL + 1)
+  await expect(search).toHaveValue('')
+  await expect(main(page).getByRole('radio', { name: /^All/ })).toBeChecked()
   await search.focus()
   await walkTo(page, row(page, 'Limits').getByRole('button'))
   await page.keyboard.press('Enter')
@@ -291,6 +297,41 @@ test('the list is searched and filtered, the address remembers it, and it is mad
   await page.goto(`${bench.address}/areas/siding/new-parts/no-such-part?before=abc`)
   await expect(main(page)).toContainText('There is no part with this name.')
   await expect(main(page).getByRole('link', { name: 'All new parts' })).toBeVisible()
+})
+
+test('in a low window a long question begins with its first sentence, and whoever writes at once or has only the keyboard misses nothing', async ({ context, bench }) => {
+  const { page } = await open(bench, context, 'siding')
+  await page.setViewportSize({ width: 1093, height: 500 })
+  const why = dialog(page).getByLabel(WHY)
+  const first = dialog(page).getByText('An agent works in a browser of its own')
+  const long = row(page, 'Computers for agents').getByRole('button')
+  await long.click()
+  await expect(dialog(page)).toContainText('Data can leave your network:')
+  await expect(first).toBeInViewport({ ratio: 1 })
+  await expect(why).toBeFocused()
+  // with the keyboard alone: back to the text, which the arrow keys scroll, and on to the field
+  await page.keyboard.press('Shift+Tab')
+  await expect(why).not.toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+  await expect(first).not.toBeInViewport({ ratio: 1 })
+  await page.keyboard.press('Tab')
+  await expect(why).toBeFocused()
+  await expect(why).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press('Escape')
+  await expect(long).toBeFocused()
+  // whoever knows the question writes at once, and sees it
+  await page.keyboard.press('Enter')
+  await expect(first).toBeInViewport({ ratio: 1 })
+  await page.keyboard.type('We try it')
+  await expect(why).toHaveValue('We try it')
+  await expect(why).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press('Escape')
+  await expect(dialog(page)).toHaveCount(0)
+  // what has room is seen whole
+  await row(page, 'Short tours').getByRole('button').click()
+  await expect(why).toBeFocused()
+  await expect(why).toBeInViewport({ ratio: 1 })
 })
 
 test('who has no right to turn a part sees the page without buttons or not at all', async ({ browser, bench }) => {
@@ -419,7 +460,7 @@ test('an error, an answer after five seconds and an impatient person: what someb
   await expect(history(page).getByRole('listitem').filter({ hasText: 'It is <b>needed</b> 🗓️' })).toHaveCount(1)
 })
 
-test('on a telephone, in German, in the dark and with a thousand changes everything has its place and comes quickly', async ({ browser, browserName, bench }) => {
+test('on a telephone, in German, in the dark and with a thousand changes everything has its place and comes quickly', { tag: '@speed' }, async ({ browser, browserName, bench }) => {
   const area = 'roundhouse'
   const context = await browser.newContext({ ...phone(browserName), locale: 'de-DE', colorScheme: 'dark' })
   const { page, id } = await open(bench, context, area, { name: 'Adam '.repeat(39).trim() })
@@ -453,7 +494,7 @@ test('on a telephone, in German, in the dark and with a thousand changes everyth
     await page.goto(`${bench.address}/areas/${area}/overview`)
     const from = Date.now()
     await page.goto(`${bench.address}/areas/${area}/new-parts`)
-    await changes.getByRole('listitem').first().waitFor()
+    await seen(changes.getByRole('listitem').first())
     took.push(Date.now() - from)
   }
   const p95 = took.sort((one, other) => one - other)[18]!

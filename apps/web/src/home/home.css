@@ -72,12 +72,13 @@ main:has(> .home) { background: color-mix(in srgb, var(--surface-sunken) 65%, va
 .home-box {
   width: 100%;
   padding: 1.125rem var(--home-inset) .875rem;
-  border: 1px solid color-mix(in srgb, var(--accent-text) 23%, var(--border));
+  border: 1px solid var(--border-control);
   border-radius: 1.125rem;
   background: var(--surface-raised);
   box-shadow: 0 6px 20px -12px rgb(18 78 73 / .22);
 }
-.home-box:focus-within { border-color: var(--accent-solid); }
+.home-box:focus-within { border-color: var(--focus-ring); }
+.home-box:has(> textarea:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: -1px; }
 .home-start [data-prompt-hint] { padding-inline: var(--home-inset); }
 @media (forced-colors: active) { .home-box:focus-within { outline: 2px solid Highlight; } }
 .home-box textarea {
@@ -200,7 +201,7 @@ main:has(> .home) { background: color-mix(in srgb, var(--surface-sunken) 65%, va
 .home-spent p { display: flex; justify-content: space-between; gap: .75rem; margin-bottom: .4375rem; font-size: var(--fs-label-sm); line-height: 1.125rem; }
 .home-spent p > :last-child { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .home-spent > div { height: .3125rem; overflow: hidden; border-radius: 999px; background: var(--border); }
-.home-spent > div span { display: block; height: 100%; border-radius: inherit; background: var(--accent-solid); }
+.home-spent > div span { display: block; height: 100%; border-radius: inherit; background: var(--accent-mark); }
 .home-recent li {
   position: relative;
   display: grid;
@@ -217,7 +218,7 @@ main:has(> .home) { background: color-mix(in srgb, var(--surface-sunken) 65%, va
 .home-setup-ways, .home-progress { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
 .home-setup-ways .home-quiet { display: inline-flex; gap: .375rem; align-items: center; text-decoration: none; min-height: 2rem; font-size: .8125rem; }
 .home-setup-ways .home-quiet:hover { background: var(--product-tint); }
-.home-setup-ways button.home-quiet { color: var(--text-secondary); font-weight: 500; }
+.home-setup-ways button.home-quiet { color: var(--text-secondary); font-weight: var(--font-weight-medium, 500); }
 .home-progress { margin-top: .25rem; font-size: .8125rem; color: var(--text-secondary); }
 .home-progress progress {
   appearance: none;
@@ -230,8 +231,8 @@ main:has(> .home) { background: color-mix(in srgb, var(--surface-sunken) 65%, va
   accent-color: var(--accent-solid);
 }
 .home-progress progress::-webkit-progress-bar { background: transparent; }
-.home-progress progress::-webkit-progress-value { background: var(--accent-solid); }
-.home-progress progress::-moz-progress-bar { background: var(--accent-solid); }
+.home-progress progress::-webkit-progress-value { background: var(--accent-mark); }
+.home-progress progress::-moz-progress-bar { background: var(--accent-mark); }
 .home-step-mark { display: grid; width: 2.125rem; height: 2.125rem; flex: none; place-items: center; border-radius: .625rem; background: var(--product-tint); color: var(--accent-text); }
 [data-done] > .home-step-mark { background: var(--accent-solid); color: var(--on-accent); forced-color-adjust: none; }
 .home-setup b { font-size: .9375rem; }

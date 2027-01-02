@@ -1,26 +1,32 @@
 /** What is said about a field that is not there: which one was probably meant, or which ones are possible at this place. */
+import { startOf } from '../cut/index.ts'
+import { editDistance } from '../expr/problem.ts'
 import { nameWritten } from '../signs/index.ts'
 
-function editDistance(a: string, b: string): number {
-  let row = Array.from({ length: b.length + 1 }, (_, index) => index)
-  for (let i = 1; i <= a.length; i++) {
-    const next = [i]
-    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j]! + 1, next[j - 1]! + 1, row[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1))
-    row = next
-  }
-  return row[b.length]!
-}
-
-function nearest(name: string, known: readonly string[]): string | undefined {
+/** The one of `known` that somebody probably meant by a name that is none of them. */
+export function nearest(name: string, known: readonly string[]): string | undefined {
   if (name.length > 60) return undefined
   const plain = (word: string) => word.toLowerCase().replace(/[-_ ]/g, '')
   const same = known.find((word) => plain(word) === plain(name))
   if (same) return same
-  const best = known.map((word) => ({ word, distance: editDistance(name.toLowerCase(), word.toLowerCase()) })).sort((a, b) => a.distance - b.distance)[0]
-  return best && best.distance <= Math.max(1, Math.floor(name.length / 4)) ? best.word : undefined
+  const tooFar = Math.max(1, Math.floor(name.length / 4)) + 1
+  const best = known.map((word) => ({ word, distance: editDistance(name.toLowerCase(), word.toLowerCase(), tooFar) })).sort((a, b) => a.distance - b.distance)[0]
+  return best && best.distance < tooFar ? best.word : undefined
 }
 
-export const shorten = (value: string) => (value.length > 60 ? `${value.slice(0, 57)}...` : value)
+/** ` Did you mean "reason"?`, or nothing. */
+export function didYouMean(name: string, known: readonly string[]): string {
+  const near = nearest(name, known)
+  return near === undefined ? '' : ` Did you mean "${near}"?`
+}
+
+/** The same for what stands in `kind`. */
+export function kindMeant(input: unknown, kinds: readonly string[]): string {
+  const { kind } = input as { kind?: unknown }
+  return typeof kind === 'string' ? didYouMean(kind, kinds) : ''
+}
+
+export const shorten = (value: string) => (value.length > 60 ? `${startOf(value, 57)}...` : value)
 
 /** `known` are the fields that are possible here. A `hint` says more than their list. */
 export function unknownField(name: string, known: readonly string[], hint?: string): string {

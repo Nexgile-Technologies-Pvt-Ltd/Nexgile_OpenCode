@@ -1,6 +1,7 @@
 /**
  * `/o/:orgSlug/settings/new-parts` (RDY-1, docs/agents/new-parts.md#new-parts-of-an-organisation): the 17 groups of new parts of Studio. Everybody in the
- * organisation sees what is on. Its Owners and Admins turn on what Nexgile opened, turn it off, and ask for the rest.
+ * organisation sees what is on. Its Owners and Admins turn on what Nexgile opened, turn it off, and ask for the rest. Below them stands whether all of them
+ * get along (RDY-2).
  */
 import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -22,6 +23,7 @@ import { studioRuntimesPath } from '../paths'
 import { useStore } from '../units/store'
 import { useWhileOn } from '../while-on'
 import { AskDialog, TurnDialog } from './dialogs'
+import { Measured } from './Measured'
 import { partsHere, stateOf } from './part-words'
 import { COLUMNS, PartRow } from './PartRow'
 
@@ -63,7 +65,7 @@ export function OpenParts({ client }: { client: StudioClient }) {
       </div>
       {error !== null && <Problem error={error} reading={reading} onRetry={() => void store.read()} />}
       {!value && error === null && <LoadingRows label={t('studio.parts.reading')} />}
-      <SaidHere>{said && <p className="rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm" data-parts-said="">{said}</p>}</SaidHere>
+      <SaidHere isResult>{said && <p className="rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm" data-parts-said="">{said}</p>}</SaidHere>
       {value?.runtimes === 0 && (
         <Notice tone="info">
           <span data-parts-no-runtime="">{t('studio.parts.noRuntime')}</span> <ShellLink href={studioRuntimesPath(org.slug)} className={`${LINK} underline underline-offset-2`}>{t('studio.parts.connect')}</ShellLink>
@@ -82,6 +84,7 @@ export function OpenParts({ client }: { client: StudioClient }) {
           </div>
         </div>
       )}
+      {value && <Measured />}
       {dialog && open.to === 'turn' && <TurnDialog {...dialog} hasRuntime={value!.runtimes > 0} />}
       {dialog && open.to === 'ask' && <AskDialog {...dialog} />}
     </SettingsColumn>

@@ -134,7 +134,7 @@ export function publicCodeHandlers(deps: AppDeps): Handlers<typeof PUBLIC_CODE_R
     },
     'publicCode.file': {
       authz: READ, rateLimit: FILES, audit: { none: 'public_code.exported is recorded with the number of checks in the file' },
-      async handle(ctx, { query: { separator, ...filter } }) {
+      async handle(ctx, { query: { separator, timeZone, ...filter } }) {
         const open = await openHere(ctx, filter.repositoryId)
         const actor = actorOf(ctx)
         const checks = await inOrg(ctx, 'publicCode.file', async (tx) => {
@@ -144,7 +144,7 @@ export function publicCodeHandlers(deps: AppDeps): Handlers<typeof PUBLIC_CODE_R
         })
         ctx.responseHeaders.set('Cache-Control', 'private, no-store')
         ctx.responseHeaders.set('X-Content-Type-Options', 'nosniff')
-        return { body: checksCsv(checks, { separator }), contentType: 'text/csv; charset=utf-8', fileName: runExportFileName(`public code checks ${new Date(deps.now()).toISOString().slice(0, 10)}`) }
+        return { body: checksCsv(checks, { separator, timeZone }), contentType: 'text/csv; charset=utf-8', fileName: runExportFileName(`public code checks ${new Date(deps.now()).toISOString().slice(0, 10)}`) }
       },
     },
   }

@@ -2,10 +2,12 @@
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DRAWINGS_LIMITS, type DrawingDetail, type DrawingKind } from '@nexgile/platform-client'
+import { DeleteForGood } from '../components/DeleteForGood'
+import { insideDrawing } from '../inside'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
-import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { CardChoice } from '../components/CardChoice'
+import { SpecsNotRead } from '../components/lists-not-read'
 import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/specs-styles'
 import { useSpecsByName, type SpecsClient } from '../hooks/useSpecsProject'
@@ -135,6 +137,7 @@ export function UploadDrawingDialog({ client, orgId, projectId, onClose, onMade 
           </select>
         </Field>
       )}
+      <SpecsNotRead client={client} orgId={orgId} projectId={projectId} />
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )
@@ -224,19 +227,19 @@ export function RenameDrawingDialog({ client, params, title, onClose, onDone }: 
 export function DeleteDrawingDialog({ client, params, drawing, onClose, onDone }: DialogProps & { drawing: DrawingDetail; onDone(): void }) {
   const { t } = useTranslation()
   return (
-    <ConfirmDialog
+    <DeleteForGood
       name="drawing-delete"
-      danger
+      row={drawing}
+      read={() => client.call('specs.drawings.get', { params })}
+      inside={insideDrawing}
       title={t('specs.drawings.delete.title', { title: drawing.title })}
-      description={<p>{t('specs.drawings.delete.text', { count: drawing.versions.length })}</p>}
+      description={(now) => <p>{t('specs.drawings.delete.text', { count: now.versions.length })}</p>}
       confirmLabel={t('specs.drawings.delete.button')}
       busyLabel={t('specs.drawings.deleting')}
       describe={(error) => drawingProblem(error)}
       onClose={onClose}
-      onConfirm={async () => {
-        await client.call('specs.drawings.delete', { params })
-        onDone()
-      }}
+      remove={() => client.call('specs.drawings.delete', { params })}
+      onDeleted={onDone}
     />
   )
 }

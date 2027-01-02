@@ -64,6 +64,14 @@ describe('what a message says', () => {
     expect(words.body).toMatch(/2/)
     expect(words.body).toMatch(/1/)
   })
+
+  test('a name in Arabic keeps its place beside the number behind it, and the line runs from the left (#2509)', () => {
+    const [name, sign] = ['المبيعات', '\u200e']
+    const of = (items: PushItem[]) => pushWords('x', items, 'line', ctx)
+    const answer = { ...item('data.answer'), payload: { ...SAMPLE_PAYLOADS['data.answer'], title: name } }
+    expect(of([answer]).title).toStartWith(`${sign}${name}${sign}: `)
+    expect(of([item('thread.finished'), item('thread.finished', { title: name })]).body).toBe(`${sign}${name}, and 1 more`)
+  })
 })
 
 test('two short answers, or none', () => {

@@ -1,4 +1,5 @@
 /** Preview addresses (SHW-1, docs/cloud/previews.md), made from the installation's settings. */
+import { speaksFor } from '../../languages/index.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import type { UpgradeMeta } from '../../server.ts'
 import { type DoorMeta, type DoorOf, PreviewsDoor } from './door.ts'
@@ -30,6 +31,6 @@ export function previewsDoor(deps: AppDeps, more: Pick<DoorOf, 'recheckMs' | 'an
   const { previews } = deps.config
   if (!previews) return null
   let door = doors.get(deps)
-  if (!door) doors.set(deps, door = new PreviewsDoor({ deps, previews, isOn: (orgId, kind) => deps.flags.isEnabled(flagOf(kind), { orgId }), editors: editorsOf(deps), ...more }))
+  if (!door) doors.set(deps, door = new PreviewsDoor({ deps, previews, isOn: (orgId, kind) => deps.flags.isEnabled(flagOf(kind), { orgId }), speaks: speaksFor(deps.flags), editors: editorsOf(deps), ...more }))
   return door
 }

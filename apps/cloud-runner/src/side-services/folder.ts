@@ -13,8 +13,8 @@ export const RUNNER_SERVICES_FOLDER = '/tmp/.nexgile-services'
 /** Where the image has the programs (infra/runner/databases/build.sh). */
 export const DATABASES_HOME = '/opt/nexgile/databases'
 /**
- * What they keep on the workspace's volume: `data`, and `settings` with what somebody chose. The machine of a thread begins with the
- * settings alone (`THREAD_COPY_KEEPS`): files that a running server writes cannot be copied.
+ * What they keep on the workspace's volume: `data`, and `settings` with what somebody chose. The machine of a thread begins with both
+ * (`THREAD_COPY_KEEPS`): the servers stand still while the volume is copied.
  */
 export const servicesDataFolder = (dataDir: string): string => posix.join(dataDir, 'side-services')
 

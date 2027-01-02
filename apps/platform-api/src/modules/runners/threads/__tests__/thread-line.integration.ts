@@ -215,12 +215,8 @@ describe('what the two say to each other', () => {
       await tell(machine, { wake })
       return heard[0]!.options.wake
     }
-    const sleeps = (reason: string) => x.w.t.admin`update workspaces set desired_state = 'stopped', state = 'stopped', desired_reason = ${reason}, state_reason = ${reason} where id = ${home}`
-    expect([await wakes(false), await wakes(true)]).toEqual([false, true])
-    await sleeps('idle')
-    expect([await wakes(false), await wakes(true)]).toEqual([false, true])
-    await sleeps('api_stop')
-    expect([await wakes(false), await wakes(true)]).toEqual([false, false])
+    // ensureRunning looks at who stopped it at the moment of the start, not before (workspaces.integration.ts)
+    expect([await wakes(false), await wakes(true)]).toEqual([false, 'unless_stopped'])
   })
 
   test('nothing of what they say is in the database or in the log', async () => {

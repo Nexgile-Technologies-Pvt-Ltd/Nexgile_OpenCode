@@ -271,7 +271,7 @@ export const runWorkbenchRoutes = [
     summary: 'One file of that folder. What the rules of the area hide stands in it as a sign, and a file that they let nobody have is refused.',
     params: Run,
     query: z.object({ step: Step, path: z.string().min(1).max(4096) }),
-    answer: { own: 'The bytes of the file as `application/octet-stream`, to be saved under its name' },
+    answer: { own: 'The bytes of the file as `application/octet-stream`, to be saved under its name', type: 'application/octet-stream' },
     async handle(ctx) {
       const { runtime, area, params: { run }, query: { step, path }, request } = ctx
       const answer = await runtime.workbenches.file({ areaId: area, runId: run, step, path }, await watcherOf(ctx, run), request.signal)

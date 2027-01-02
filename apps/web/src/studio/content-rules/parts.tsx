@@ -23,10 +23,11 @@ export interface CardProps {
   edit: (Pick<RulesPage, 'choose' | 'save'> & { orgId: string }) | null
 }
 
-export function Card({ title, name, aside, children }: { title: string; name: string; aside?: ReactNode; children: ReactNode }) {
+/** `isResult`: it shows what came of a press, so it is brought into the window (`@nexgile/ui/answer-in-sight`). */
+export function Card({ title, name, aside, isResult, children }: { title: string; name: string; aside?: ReactNode; isResult?: boolean; children: ReactNode }) {
   const id = useId()
   return (
-    <section aria-labelledby={id} className={CARD} data-rules-card={name}>
+    <section aria-labelledby={id} className={CARD} data-rules-card={name} data-press-result={isResult ? '' : undefined}>
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <h2 id={id} className={`${SECTION_TITLE} min-w-0`}>{title}</h2>
         {aside}

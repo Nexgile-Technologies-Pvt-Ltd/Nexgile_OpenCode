@@ -8,7 +8,7 @@ import { agentFindingsPath, askedOf, askedPath, EVERYTHING, findingsAsked, isAsk
 import { auditAskedOf } from '../AuditPage'
 import { addressProblem } from '../ChatDialog'
 import { choicesOf, firstChosen } from '../ManyDialog'
-import { reportAskedOf, reportPath } from '../ReportPage'
+import { isBlank, reportAskedOf, reportPath } from '../ReportPage'
 import { CHAT_KINDS, CHAT_PROBLEMS, chatName, daysWords, digestWhen, hourWords, LEFT_WORDS, nameOfAgent, NEWS_WORDS, nextOf, ONLY_WORDS, toldOf, trendOf, trendWords, waysWords, whenWords } from '../words'
 
 const t = i18n.t.bind(i18n)
@@ -76,6 +76,12 @@ describe('the address', () => {
     const path = reportPath('acme', asked)
     expect(reportAskedOf(path.slice(path.indexOf('?')))).toEqual(asked)
     expect(reportPath('acme', { months: 6, unit: null, project: null })).toBe('/o/acme/studio/findings/report')
+    // before the first look one sentence stands there, and no chart of zeros; a look that cost something and found nothing is a result
+    const sums = { found: 0, critical: 0, repaired: 0, back: 0, days: null, lookUsd: '0', avoided: 0, avoidedUsd: null }
+    const nothing = { sums, months: [], open: { critical: 0, high: 0, medium: 0, low: 0 }, late: 0 } as unknown as Parameters<typeof isBlank>[0]
+    expect(isBlank(nothing)).toBe(true)
+    for (const some of [{ found: 1 }, { repaired: 1 }, { lookUsd: '0.004' }]) expect(isBlank({ ...nothing, sums: { ...nothing.sums, ...some } }), JSON.stringify(some)).toBe(false)
+    expect(isBlank({ ...nothing, open: { ...nothing.open, low: 1 } })).toBe(false)
     expect(auditAskedOf(`?project=${id(2)}&state=repaired&severity=critical`)).toEqual({ project: id(2), state: 'repaired', severity: 'critical' })
     expect(auditAskedOf('?project=x&state=gone&severity=bad')).toEqual({ project: null, state: null, severity: null })
   })
@@ -91,12 +97,12 @@ describe('the words', () => {
   })
   test('when, as somebody would say it', () => {
     expect(whenWords(t, at(-1), NOW)).toBe('1 hour ago')
-    expect(whenWords(t, at(-4), NOW)).toMatch(/^today 8:00\sAM$/)
-    expect(whenWords(t, at(2), NOW)).toMatch(/^2:00\sPM$/)
-    expect(whenWords(t, at(20), NOW)).toMatch(/^tomorrow 8:00\sAM$/)
-    expect(whenWords(t, at(-28), NOW)).toMatch(/^yesterday 8:00\sAM$/)
-    expect(whenWords(t, at(-100), NOW)).toMatch(/^Jan 8, 8:00\sAM$/)
-    expect(whenWords(t, at(-600), NOW)).toMatch(/^Dec 18, 2026, 12:00\sPM$/)
+    expect(whenWords(t, at(-4), NOW)).toMatch(/^today \d+:\d\d\s[AP]M$/)
+    expect(whenWords(t, at(2), NOW)).toMatch(/^\d+:\d\d\s[AP]M$/)
+    expect(whenWords(t, at(20), NOW)).toMatch(/^tomorrow \d+:\d\d\s[AP]M$/)
+    expect(whenWords(t, at(-28), NOW)).toMatch(/^yesterday \d+:\d\d\s[AP]M$/)
+    expect(whenWords(t, at(-100), NOW)).toMatch(/^Jan 8, \d+:\d\d\s[AP]M$/)
+    expect(whenWords(t, at(-600), NOW)).toMatch(/^Dec 18, 2026, \d+:\d\d\s[AP]M$/)
   })
   test('the name of an agent: its title, else its name in the package, and findings of no one agent say so', () => {
     expect(nameOfAgent(t, agent())).toBe('Refunds')

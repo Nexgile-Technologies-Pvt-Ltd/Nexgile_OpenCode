@@ -9,12 +9,13 @@
  * to show what the turn changed and to put back the parts the user rejects.
  */
 
-import { existsSync } from 'node:fs'
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { existsSync } from '../utils/guarded-fs.ts'
+import { readFile, stat } from '../utils/guarded-fs-promises.ts'
 import { homedir } from 'node:os'
 import { isAbsolute, join, resolve } from 'node:path'
 import { getSessionPath } from '../sessions/storage.ts'
 import { readTextBytes, type TextForm } from '../utils/text-file.ts'
+import { makeProjectFolder, readProjectFile, replaceProjectFile } from '../agent/core/project-files.ts'
 
 /** Tools whose calls change a file named in their input. */
 export const REVIEWABLE_FILE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit'])
@@ -74,7 +75,7 @@ async function snapshotFile(filePath: string): Promise<Pick<FileBaseline, 'exist
     const info = await stat(filePath)
     if (!info.isFile()) return { existed: true, content: null, skipped: 'unreadable' }
     if (info.size > MAX_BASELINE_BYTES) return { existed: true, content: null, skipped: 'too-large' }
-    const read = readTextBytes(await readFile(filePath))
+    const read = readTextBytes(await readProjectFile(filePath))
     if (!read) return { existed: true, content: null, skipped: 'binary' }
     if (!read.exact) return { existed: true, content: null, skipped: 'characters' }
     return { existed: true, content: read.text, ...(read.form.charset !== 'utf-8' || read.form.mark ? { form: read.form } : {}) }
@@ -91,6 +92,8 @@ export interface CaptureFileBaselineOptions {
   toolCallId: string | undefined
   input: Record<string, unknown>
   workingDirectory?: string
+  /** The person's own unsaved text was written to the file since the first snapshot of this call (CLI-3): that is no change of the agent. */
+  isAgain?: boolean
   onDebug?: (message: string) => void
 }
 
@@ -100,7 +103,7 @@ export interface CaptureFileBaselineOptions {
  * Returns the saved baseline, or null when nothing was captured.
  */
 export async function captureFileBaselineForTool(options: CaptureFileBaselineOptions): Promise<FileBaseline | null> {
-  const { workspaceRootPath, sessionId, toolName, toolCallId, input, workingDirectory, onDebug } = options
+  const { workspaceRootPath, sessionId, toolName, toolCallId, input, workingDirectory, isAgain, onDebug } = options
   if (!REVIEWABLE_FILE_TOOLS.has(toolName) || !sessionId || !toolCallId) return null
   try {
     const filePath = resolveToolFilePath(input, workingDirectory)
@@ -109,7 +112,7 @@ export async function captureFileBaselineForTool(options: CaptureFileBaselineOpt
     const dir = getFileBaselinesDir(sessionPath)
     const target = join(dir, toolCallIdToFileName(toolCallId))
     // A retried PreToolUse for the same call must not overwrite the first snapshot.
-    if (existsSync(target)) return await readFileBaseline(sessionPath, toolCallId)
+    if (!isAgain && existsSync(target)) return await readFileBaseline(sessionPath, toolCallId)
     const snapshot = await snapshotFile(filePath)
     const baseline: FileBaseline = {
       version: 1,
@@ -119,8 +122,8 @@ export async function captureFileBaselineForTool(options: CaptureFileBaselineOpt
       ...snapshot,
       capturedAt: Date.now(),
     }
-    await mkdir(dir, { recursive: true })
-    await writeFile(target, JSON.stringify(baseline), 'utf-8')
+    makeProjectFolder(dir)
+    replaceProjectFile(target, JSON.stringify(baseline))
     return baseline
   } catch (error) {
     onDebug?.(`file baseline capture failed for ${toolName} (${toolCallId}): ${error}`)

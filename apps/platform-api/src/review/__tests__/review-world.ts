@@ -21,7 +21,7 @@ import { createRunnerServices, type RunnerServices } from '../../modules/runners
 import { FakeRunnerProvider } from '../../modules/runners/providers/fake.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { forgetRunnerWorkspace } from '../../specs/agent-jobs/runner-workspace.ts'
-import { APPROVAL_JOB } from '../approvals/store.ts'
+import { APPROVAL_JOB, TOGETHER_MS } from '../approvals/store.ts'
 import { APPROVE_FLAG, REVIEW_FLAG, REVIEW_LIMITS, reviewEnv, type ReviewEnv } from '../env.ts'
 import { registerReviewJobs, subscribeApprovalDeliveries, subscribeReviewDeliveries } from '../index.ts'
 import { PULL_REQUEST_JOB } from '../pull-request-job.ts'
@@ -154,6 +154,8 @@ export class ReviewWorld {
         insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at)
         values (${id}, ${this.A}, ${installationId}, 'github', ${String(ext)}, ${name}, 'main', ${isPrivate}, ${`${this.gh.webUrl}/${name}`}, ${`${this.gh.webUrl}/${name}.git`}, ${at})`
     }
+    // on a public repository nobody writes but who was given the right
+    await this.maySay(PUBLIC_REPO, this.gh.state.fixtures.users[0]!.login, 'write')
     await shareAiConnection(w, owner, this.A)
     this.runners = createRunnerServices({ config: w.config, db: w.t.db, logger: w.deps.logger, metrics: w.deps.metrics, auditSink: createAuditSink({ db: w.t.db, env: 'test' }), keys: w.deps.keys, now: () => w.clock.now, provider: this.provider, inProcess: false })
     this.agent()
@@ -293,6 +295,12 @@ export class ReviewWorld {
     return errors
   }
 
+  /** A whole window before the next look of a rule: none comes while a test opens its pull request and prepares what the look is to find. */
+  beforeALook(): void {
+    this.skew += TOGETHER_MS - (this.now() % TOGETHER_MS)
+    this.w.clock.now = Math.max(this.w.clock.now, this.now())
+  }
+
   /** Time goes on until what waits for others to join it is due, such as a look of a rule at a pull request (PRQ-9). */
   async looked(ms = 11_000): Promise<Error[]> {
     const errors = await this.settle()
@@ -328,6 +336,11 @@ export class ReviewWorld {
   }
   async open(files: Record<string, string | null>, more: Record<string, unknown> = {}, repo = REPO): Promise<number> {
     return (await this.dev(repo, { title: 'Add up the orders', body: 'The total of all orders.', head: `change-${++this.branches}`, files, ...more })).number
+  }
+  /** What an account may do in a repository there. */
+  async maySay(repo: string, login: string, role: string): Promise<void> {
+    const res = await fetch(`${this.gh.apiUrl}/_dev/repos/${repo}/collaborators`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ login, role }) })
+    if (!res.ok) throw new Error(`${res.status} ${await res.text()}`)
   }
   /** An event as GitHub sends it, once more or changed. */
   async deliver(event: string, body: string, id: string = crypto.randomUUID(), signature?: string): Promise<number> {

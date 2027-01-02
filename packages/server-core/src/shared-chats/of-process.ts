@@ -5,9 +5,10 @@
  * What a reader writes comes from outside of the workspace (`MessageOutside`): it is no command, it steers no turn that somebody else began, and its turn
  * does what `@nexgile/shared/agent/shared-chat-guard` lists and nothing else.
  */
+import { join } from 'node:path'
 import type { SendMessageOptions } from '@nexgile/shared/protocol'
-import { outsideMessageText } from '@nexgile/shared/threads/outside'
 import { SHARED_CHAT_DOOR } from '@nexgile/shared/threads/shared-chat'
+import { getProjectThreadsPath } from '@nexgile/shared/threads/storage'
 import { threadWaitNow } from '@nexgile/shared/threads/approvals'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
 import { THREAD_WORDS } from '@nexgile/shared/all-work/types'
@@ -15,6 +16,8 @@ import type { SharedChatAsk } from '@nexgile/platform-client'
 import type { ISessionManager } from '../handlers/session-manager-interface'
 import type { ChatReader } from '../sessions/session-manager/shared-chats'
 import { getThreadsService, threadsServiceStarted } from '../threads/service'
+import { PASTED_FILES_DIR } from '../threads/attached-files'
+import { deliverToChat } from '../all-work/deliver'
 import { FoldersInGit } from '../all-work/repository'
 import type { ChatToShare } from './entries.ts'
 
@@ -46,20 +49,7 @@ export function sharedChatsOfProcess(chats: Chats): SharedChatsHere | null {
   /** Waits that a reader has just answered: two who press at once are one answer. Later the thread says that it goes on. */
   const answered = new Map<string, string>()
 
-  /** Into the chat, or by its thread, whose record, budget and rules hold for it as for words in its pane. */
-  function deliver(workspaceId: string, chatId: string, text: string, options: SendMessageOptions): Promise<void> {
-    return new Promise((resolve, reject) => {
-      const send = (words: string, given: SendMessageOptions | undefined): Promise<void> => {
-        const sent = chats.sendMessage(chatId, words, undefined, undefined, given, undefined, undefined, () => resolve())
-        // The turn itself fails in the chat, where it is said; before the message was kept, here
-        sent.then(resolve, reject)
-        return sent
-      }
-      const direct = () => { void send(outsideMessageText(text), options).catch(() => undefined) }
-      if (!threadsServiceStarted()) return direct()
-      getThreadsService().sendFromChat(workspaceId, chatId, text, { options, deliver: send, notSent: reject }).then(isTaken => { if (!isTaken) direct() }, reject)
-    })
-  }
+  const deliver = (workspaceId: string, chatId: string, text: string, options: SendMessageOptions) => deliverToChat(chats, workspaceId, chatId, text, options)
 
   const wordsOf = (id: string, { id: person, name, mayChange }: ChatReader): SendMessageOptions =>
     ({ author: { id: person, name }, outside: { door: SHARED_CHAT_DOOR, id, ...(mayChange ? { mayChange: true as const } : {}) }, sentAs: `shared:${id}` })
@@ -67,7 +57,8 @@ export function sharedChatsOfProcess(chats: Chats): SharedChatsHere | null {
   return {
     async chat(workspaceId, chatId) {
       const found = await chats.chatToShare!(workspaceId, chatId)
-      const thread = found && threadOf(workspaceId, chatId)?.thread
+      const ofThread = found ? threadOf(workspaceId, chatId) : undefined
+      const thread = ofThread?.thread
       // The chats of helpers and of the app's own work are in no list: nobody shares them
       if (!found || (found.isHidden && !thread)) return null
       const { isHidden: _, ...chat } = found
@@ -79,6 +70,7 @@ export function sharedChatsOfProcess(chats: Chats): SharedChatsHere | null {
       return {
         ...chat,
         folder,
+        outsideFolder: ofThread ? join(getProjectThreadsPath(chat.workspaceRoot, ofThread.slug), PASTED_FILES_DIR) : null,
         title: thread?.title || chat.title,
         isWorking: chat.isWorking || !!thread?.running,
         ask: chat.ask ?? waits,

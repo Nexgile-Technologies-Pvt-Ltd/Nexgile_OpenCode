@@ -77,19 +77,28 @@ function partsOf(page: Page): number[] {
   return sent
 }
 /** Lets only so many parts through, so that an upload stands still half way however slow a check beside it is. */
-async function gateParts(context: BrowserContext): Promise<{ let(parts: number): void }> {
+async function gateParts(context: BrowserContext): Promise<{ let(parts: number): void; offline(is: boolean): Promise<void> }> {
   let open = 0
+  let isCut = false
   const gone = new WeakSet<Request>()
   context.on('requestfailed', (request) => gone.add(request))
   await context.route(PART, async (route) => {
-    while (open === 0) {
+    while (open === 0 && !isCut) {
       await new Promise((done) => setTimeout(done, 50))
       if (gone.has(route.request())) return
     }
+    if (isCut) return route.abort('internetdisconnected').catch(() => {})
     open -= 1
     await route.continue().catch(() => {})
   })
-  return { let: (parts) => { open = parts } }
+  return {
+    let: (parts) => { open = parts },
+    // Without a line, a page in Playwright's WebKit cannot read a file of the computer either, which Safari can: there the parts alone do not get through
+    async offline(is) {
+      if (context.browser()?.browserType().name() === 'webkit') isCut = is
+      else await context.setOffline(is)
+    },
+  }
 }
 const arrived = async (page: Page, name: string): Promise<number> => Number(/· part (\d+) of/.exec((await card(page, name).textContent()) ?? '')?.[1] ?? 0) - 1
 
@@ -120,8 +129,9 @@ test.describe('files into a folder of the workspace (SHW-8)', () => {
     const large = made('walkthrough.mp4', 41 * MiB)
     const sent = partsOf(page)
     await addTo(page, 'media', [join(scratch, 'notes.txt'), join(scratch, 'empty.csv'), large.path])
-    await expect(row(page, 'walkthrough.mp4')).toBeVisible({ timeout: 90_000 })
+    // what is done stays there for a few seconds, and the large one may take longer
     await expect(card(page, 'notes.txt')).toContainText(add('addedAs', { name: 'notes (2).txt' }))
+    await expect(row(page, 'walkthrough.mp4')).toBeVisible({ timeout: 90_000 })
     expect(inRunner(workspace.id, `cat '${folder}/notes.txt' '${folder}/notes (2).txt'; wc -c < '${folder}/empty.csv'`)).toBe('was here before\nanother one\n0')
     expect(shaIn(workspace.id, `${folder}/walkthrough.mp4`)).toBe(large.sha256)
     expect(sent.sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6])
@@ -145,7 +155,7 @@ test.describe('files into a folder of the workspace (SHW-8)', () => {
     expect(leftovers(workspace.id)).toBe('')
   })
 
-  test('a large one is paused, loses its line, and goes on after the page was closed; another tab shows it; only what is missing goes again', async ({ page, context, org, fakeGithub, fakeModel, consoleGuard }, testInfo) => {
+  test('a large one is paused, loses its line, and goes on after the page was closed; another tab shows it; only what is missing goes again', async ({ page, context, browserName, org, fakeGithub, fakeModel, consoleGuard }, testInfo) => {
     consoleGuard.allow(/ERR_INTERNET_DISCONNECTED|ERR_FAILED|WebSocket connection|Failed to load resource/)
     const { workspace, folder } = await begin(page, org, { fakeGithub, model: fakeModel, guard: consoleGuard })
     const large = made('film.bin', 160 * MiB)
@@ -177,11 +187,11 @@ test.describe('files into a folder of the workspace (SHW-8)', () => {
     await expect.poll(() => arrived(page, 'film.bin')).toBe(7)
 
     // The line breaks: it says so, comes back by itself, and names what went a second time
-    await context.setOffline(true)
+    await gate.offline(true)
     gate.let(100)
     await expect(card(page, 'film.bin')).toContainText(add('lineGone'), { timeout: 30_000 })
     gate.let(3)
-    await context.setOffline(false)
+    await gate.offline(false)
     await expect(card(page, 'film.bin')).toContainText(/The line was gone for \d+ seconds?\./, { timeout: 60_000 })
     await expect.poll(() => arrived(page, 'film.bin'), { timeout: 60_000 }).toBe(10)
 
@@ -197,6 +207,13 @@ test.describe('files into a folder of the workspace (SHW-8)', () => {
     await openExplorer(second!)
     // A new page shows the folder closed
     for (const shown of [page, second!]) await row(shown, 'media').click()
+    if (browserName === 'webkit') {
+      // Playwright's WebKit refuses to keep a file in the database of a page: the page says that it has none, and goes on with the same file where it was
+      await expect(card(page, 'film.bin')).toContainText(add('needsFile'), { timeout: 60_000 })
+      const chooser = page.waitForEvent('filechooser')
+      await press(page, 'choose', 'film.bin')
+      await (await chooser).setFiles(large.path)
+    }
     await expect(row(page, 'film.bin')).toBeVisible({ timeout: 120_000 })
     await expect(row(second!, 'film.bin')).toBeVisible({ timeout: 60_000 })
     expect(shaIn(workspace.id, `${folder}/film.bin`)).toBe(large.sha256)

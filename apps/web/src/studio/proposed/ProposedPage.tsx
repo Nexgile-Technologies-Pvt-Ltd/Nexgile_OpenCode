@@ -2,11 +2,12 @@
  * The tests that people who work with real cases propose for a project (QUA-3, docs/agents/case-tests.md): those that wait, those that
  * somebody has decided about, and one of them with its file. It is a page of the step Tests and stands behind the switch `studio.gaps.qua`.
  */
-import { useCallback, useEffect, useId, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useId, useRef, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, X } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioCaseTestInfo } from '@nexgile/platform-client'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatDateTime, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { LoadingRows } from '../../shell/LoadingState'
@@ -19,6 +20,7 @@ import { FIELD, LABEL, Section, SUMMARY } from '../tests/parts'
 import type { TestsPlace } from '../tests/place'
 import { useKeptFresh } from '../tests/use-kept'
 import { Proposal } from './Proposal'
+import { useFindInAddress } from '../find-in-address'
 
 /** So many lines at first, and with each press. */
 const PAGE = 50
@@ -55,7 +57,7 @@ function Proposed({ client, params, hrefOf, onMove, onShown, heading, mayEdit }:
     if (isThere) onShown()
   }, [isThere, onShown])
   const id = useId()
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useFindInAddress('find')
   const isWanted = ({ title, runtime, package: name, release }: StudioCaseTestInfo) => holdsWords(search, title, runtime.name, name, release)
   const [open, decided] = [value?.open.filter(isWanted) ?? [], value?.decided.filter(isWanted) ?? []]
   const found = open.length + decided.length
@@ -94,7 +96,7 @@ function Proposed({ client, params, hrefOf, onMove, onShown, heading, mayEdit }:
 
 function Lines({ all, hrefOf, onMove }: { all: readonly StudioCaseTestInfo[] } & Pick<ProposedPageProps, 'hrefOf' | 'onMove'>) {
   const { t } = useTranslation()
-  const [most, setMost] = useState(PAGE)
+  const [most, setMost] = useMoreLines(PAGE)
   // whoever asked for more goes on at the first new line
   const list = useRef<HTMLUListElement>(null)
   useEffect(() => {

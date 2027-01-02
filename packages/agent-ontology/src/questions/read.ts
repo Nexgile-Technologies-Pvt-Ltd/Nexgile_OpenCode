@@ -5,10 +5,14 @@
  */
 import { FIRST_MONDAY, type CheckedColumn, type CheckedKey, type DayPart } from '@nexgile/agent-spec/asked'
 import { parseDay, writeDay, type Expr } from '@nexgile/agent-spec/expr'
+import type { DayRead } from './clock.ts'
 import { by, exactOf, minus, plus, times, written, writtenWith, type Exact } from './exact.ts'
 import { NotWritten } from './write.ts'
 
+/** So many digits an exact number has where the parts of a question are put together. */
+const MOST_DIGITS = 38
 const FIRST = parseDay(FIRST_MONDAY)!
+const asCounted: DayRead = (day) => day
 const pad = (value: number, digits = 2): string => String(value).padStart(digits, '0')
 
 export const lastOf = (path: string): string => path.slice(path.indexOf('.') + 1)
@@ -94,42 +98,43 @@ function wholeIn(cell: string): number {
 }
 
 /** The word of a day or of a part of it: `2026-03`, `2026-Q1`, `2026-W05`. */
-export function partRead(part: DayPart, number: number): string {
+export function partRead(part: DayPart, number: number, dayRead = asCounted): string {
   switch (part) {
     case 'year': return pad(number, 4)
     case 'quarter': return `${pad(Math.floor(number / 4), 4)}-Q${(number % 4) + 1}`
     case 'month': return `${pad(Math.floor(number / 12), 4)}-${pad((number % 12) + 1)}`
     case 'week': {
-      const monday = FIRST + number * 7
+      const monday = dayRead(FIRST + number * 7)
       // the year of a week is that of its Thursday
       const year = Number(writeDay(monday + 3).slice(0, 4))
       const first = parseDay(`${pad(year, 4)}-01-04`)!
       return `${pad(year, 4)}-W${pad(Math.floor((monday - (first - ((((first - FIRST) % 7) + 7) % 7))) / 7) + 1)}`
     }
-    case 'day': return writeDay(FIRST + number)
+    case 'day': return writeDay(dayRead(FIRST + number))
     default: return String(number)
   }
 }
 
-export function keyRead(key: CheckedKey, column: CheckedColumn, cell: string | null): string | null {
+/** `isPart`: a program goes on with it, so nothing is made shorter. */
+export function keyRead(key: CheckedKey, column: CheckedColumn, cell: string | null, isPart = false, dayRead = asCounted): string | null {
   if (cell === null) return null
   switch (key.kind) {
-    case 'part': return partRead(key.part, wholeIn(cell))
+    case 'part': return partRead(key.part, wholeIn(cell), dayRead)
     case 'choice': return key.cases[wholeIn(cell)]?.then ?? key.otherwise
-    case 'number': return numberRead(column, exactOf(cell), column.kind !== 'whole')
+    case 'number': return numberRead(column, exactOf(cell), column.kind !== 'whole', isPart, dayRead)
     default: {
-      if (column.kind === 'text') return cell === '' ? null : cell
+      if (column.kind === 'text') return cell === '' && !isPart ? null : cell
       if (column.kind === 'flag') return wholeIn(cell) === 0 ? 'false' : 'true'
-      if (column.kind === 'time') { const minutes = wholeIn(cell); const day = Math.floor(minutes / 1440); return `${writeDay(FIRST + day)} ${pad(Math.floor((minutes - day * 1440) / 60))}:${pad((minutes - day * 1440) % 60)}` }
-      return numberRead(column, exactOf(cell), false)
+      if (column.kind === 'time') { const minutes = wholeIn(cell); const day = Math.floor(minutes / 1440); return `${writeDay(dayRead(FIRST + day))} ${pad(Math.floor((minutes - day * 1440) / 60))}:${pad((minutes - day * 1440) % 60)}` }
+      return numberRead(column, exactOf(cell), false, isPart, dayRead)
     }
   }
 }
 
 /** More digits than somebody reads come from a division alone. */
-export function numberRead({ digits, kind, unit }: CheckedColumn, value: Exact | null, isDivided: boolean): string | null {
+export function numberRead({ digits, kind, unit }: CheckedColumn, value: Exact | null, isDivided: boolean, isPart = false, dayRead = asCounted): string | null {
   if (value === null) return null
-  if (kind === 'day') return writeDay(FIRST + Number(value.over / value.under))
+  if (kind === 'day') return writeDay(dayRead(FIRST + Number(value.over / value.under)))
   if (digits !== null) return writtenWith(value, digits)
-  return isDivided ? writtenWith(value, /^[A-Z]{3}$/.test(unit ?? '') ? 2 : 4).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '') : written(value, 10)
+  return isDivided ? writtenWith(value, /^[A-Z]{3}$/.test(unit ?? '') ? 2 : 4).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '') : written(value, isPart ? MOST_DIGITS : 10)
 }

@@ -10,6 +10,7 @@ import { dateTimeFormat, formatList, numberFormat, relativeTimeFormat, relativeT
 import { codeOf, detailNumber, detailsOf, detailString, reasonOf } from '../../shell/errors'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
 import { formatDuration } from '../usage-format'
+import { holdsWords } from '../../shell/find-words'
 
 export { environmentName }
 
@@ -234,10 +235,7 @@ export const listedOf = (items: readonly EnvironmentView[], shown: number, chose
   isSearching || items.length <= shown ? items : items.filter((e, index) => index < shown || e.id === chosen?.id)
 
 /** Whether this environment is meant by what somebody typed: its name, its repositories or its folder. */
-export const isFound = (e: EnvironmentView, text: string): boolean => {
-  const all = `${environmentName(e)}\n${repositoriesLine(e)}`.toLowerCase()
-  return text.toLowerCase().split(/\s+/).every(word => all.includes(word))
-}
+export const isFound = (e: EnvironmentView, text: string): boolean => holdsWords(text, environmentName(e), repositoriesLine(e))
 
 export interface EnvironmentProblemWords extends SettingsProblem {
   /** What is wrong in the description, line by line, as the platform read it. */

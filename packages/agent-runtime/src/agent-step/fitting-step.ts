@@ -4,6 +4,7 @@
  * What is found stands in the record, by the names of the topics and never by a word of the text.
  */
 import type { FitBy, OnlyTopics } from '@nexgile/agent-spec/content-rules'
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { AskModel } from '../claims/index.ts'
 import { alwaysGoes, decideFits, type Fits, type Judged, judgeByModel, judgeSense, KINDS_TO_JUDGE, type SaidBefore, senseModel, TALK_FITS, topicsOf, whenForeign, whenOnlyAFile, whenSenseless } from '../content-checks/fit/index.ts'
 import type { Actor, ContentChecks, DurableContext, FitRules, Json, ModelClient, RunEvent, RunRecord, RunScope, TextFits } from '../contracts/index.ts'
@@ -16,8 +17,8 @@ import { RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
 export interface TopicsByMeaning {
   /** Whether the area has a model for the search by meaning. */
   has(areaId: string): boolean | Promise<boolean>
-  /** `problem`: `away` when its model does not answer now, `kept` when the rules of the area keep the text from it, `no_vector` when it can make nothing of it. */
-  judge(of: { areaId: string; forRelease?: string }, topics: OnlyTopics['topics'], before: readonly SaidBefore[], text: string, signal: AbortSignal): Promise<Judged | { problem: 'away' | 'kept' | 'no_vector' }>
+  /** `problem`: `away` when its model does not answer now, `stopped` when a person holds it back, `kept` when the rules of the area keep the text from it, `no_vector` when it can make nothing of it. */
+  judge(of: { areaId: string; forRelease?: string }, topics: OnlyTopics['topics'], before: readonly SaidBefore[], text: string, signal: AbortSignal): Promise<Judged | { problem: 'away' | 'stopped' | 'kept' | 'no_vector' }>
 }
 
 /** What came to the agent, as far as it is looked at here. */
@@ -130,7 +131,7 @@ export async function fitText(of: FittingOf, { onlyTopics: lists, sense: rule }:
     else [fits, by] = [decideFits(judged, lists, places), 'model']
   } else if (hasWords && by === null) without = 'not_set_up'
   if (!isOnlyInFile && fits === null && (by === 'meaning' || (without !== null && first.hasMeaning))) {
-    const judged = await byMeaning(of, topics, before, text.trim() === '' ? beside[0]!.text.slice(0, OF_A_FILE) : text, waits)
+    const judged = await byMeaning(of, topics, before, text.trim() === '' ? startOf(beside[0]!.text, OF_A_FILE) : text, waits)
     if (judged === null) return null
     if ('problem' in judged) without ??= judged.problem === 'away' ? 'model_unavailable' : judged.problem
     else [fits, by] = [decideFits(judged, lists, places), 'meaning']

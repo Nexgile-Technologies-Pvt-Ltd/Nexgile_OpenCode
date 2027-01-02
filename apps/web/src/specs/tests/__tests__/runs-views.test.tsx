@@ -14,6 +14,7 @@ import { CasePickerView, type CasePickerViewProps } from '../CasePicker'
 import { CaseRunsView } from '../CaseRuns'
 import { AddResultForm, ExecutionView, type AddResultFormProps, type ExecutionViewProps } from '../ExecutionPanel'
 import { checkRun, createRunBody, emptyRun } from '../NewTestRunDialog'
+import { NotRecorded, wordsOf } from '../NotRecorded'
 import { NO_EXECUTION_FILTERS, NO_RUN_FILTERS } from '../runs-model'
 import { countsSentence, runActions, runInBar, TestRunView, type TestRunViewProps } from '../TestRunPage'
 import { runsInBar, TestRunsView, type TestRunsViewProps } from '../TestRunsPage'
@@ -464,5 +465,33 @@ describe("a case's runs", () => {
     const names = (items: ReturnType<typeof run>[]) => [...render(<CaseRunsView orgSlug="acme-dev" projectKey="NEX" items={items} status="ready" hasMore={false} loadingMore={false} now={now} onMore={noop} onRetry={noop} />).matchAll(/data-case-run-link="">(.*?)<\/a>/g)].map((m) => textOf(m[1]!))
     expect(names([run(1, 1, '2026-12-10T10:00:00.000Z'), run(2, 2, '2026-12-12T10:00:00.000Z')])).toEqual(['Before the release (created Dec 10, 2026)', 'Before the release (created Dec 12, 2026)'])
     expect(names([run(1, 1, '2026-12-10T10:00:00.000Z', ['DE']), run(2, 1, '2026-12-10T10:00:00.000Z', ['FR'])])).toEqual(['Before the release', 'Before the release'])
+  })
+})
+
+describe('what the run did not take any more', () => {
+  const kept = (extra: Partial<Parameters<typeof NotRecorded>[0]> = {}) => render(<NotRecorded result="fail" comment={'Total is 46\n**not** 41'} bug={null} hasEnded onLogBug={noop} onPutAway={noop} {...extra} />)
+
+  test('the words stay in sight as they were written, with the way to copy them and to log them as a bug', () => {
+    const html = kept()
+    const text = textOf(html)
+    expect(text).toContain(en('specs.tests.execution.notRecorded.ended'))
+    expect(text).toContain(en('specs.tests.execution.notRecorded.still'))
+    expect(html).toContain('Total is 46\n**not** 41')
+    for (const part of ['data-execution-kept-bug', 'data-execution-put-away', 'role="alert"']) expect(html).toContain(part)
+    expect(text).toContain(en('common.copy'))
+  })
+
+  test('a Pass is no bug, nobody is offered what they may not do, and nothing is said of words that were not written', () => {
+    expect(kept({ result: 'pass' })).not.toContain('data-execution-kept-bug')
+    expect(kept({ onLogBug: undefined })).not.toContain('data-execution-kept-bug')
+    const nothing = kept({ comment: ' ', hasEnded: false })
+    expect(nothing).not.toContain('data-execution-kept-words')
+    expect(textOf(nothing)).toContain(en('specs.tests.execution.notRecorded.notYours'))
+    expect(textOf(nothing)).not.toContain(en('specs.tests.execution.notRecorded.still'))
+  })
+
+  test('the words of a bug that was to be filed are among them, the same words once', () => {
+    expect(wordsOf({ comment: 'Broke', bug: { title: 'Total is wrong', description: 'Broke' } })).toBe('Broke\n\nTotal is wrong')
+    expect(wordsOf({ comment: 'Broke', bug: { title: '', description: 'Broke at step 3' } })).toBe('Broke\n\nBroke at step 3')
   })
 })

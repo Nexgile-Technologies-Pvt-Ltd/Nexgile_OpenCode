@@ -2,8 +2,9 @@
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { lostInHighContrast } from '@nexgile/ui/high-contrast'
 import { expectAccessible } from './support/axe.ts'
+import { expectNeverBehindTheBar } from './support/bars.ts'
 import { type Bench, expect, test } from './support/bench.ts'
-import { fits } from './support/fits.ts'
+import { fits, THUMB } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
 import { cutStreams, withStreamsToCut } from './support/streams.ts'
 import { answerOf, invoice, read, talking, type TalkPage } from './support/talk.ts'
@@ -175,6 +176,21 @@ test('two questions with their form at once: the second is answered first, one h
   await expect(main(page).getByText('I have written down what you said: whole, broken.')).toBeVisible()
 })
 
+test('the field for the message lies over nothing that the keyboard comes to, wherever the page stands just now, and nothing moves while somebody writes in it', async ({ bench, context }) => {
+  const { page, card } = await talking(bench, context, `Look at the parcel of ${invoice()} and the parcel of ${invoice()}, please.`, { area: 'talk-five' })
+  const field = page.getByRole('textbox', { name: /^Write to/ })
+  await expect(card('Is the parcel damaged?')).toHaveCount(2)
+  const words = card('Is the parcel damaged?').first().getByLabel(/^In your words/)
+  await expectNeverBehindTheBar(page, words)
+  await words.evaluate((one) => window.scrollBy(0, one.getBoundingClientRect().top - 300))
+  const stands = await page.evaluate(() => window.scrollY)
+  await field.evaluate((one: HTMLElement) => one.focus())
+  await field.pressSequentially('One more thing')
+  await field.press('Shift+Enter')
+  await field.pressSequentially('and another')
+  expect(await page.evaluate(() => window.scrollY)).toBe(stands)
+})
+
 test('when the invoice has changed since the card came, a yes is not sent before the person has seen it, and nothing old is booked', async ({ bench, context, browserName }) => {
   const { page, card, number, title } = await small(bench, context, '33.00', { area: 'talk-six' })
   await read(yes(card(title)))
@@ -243,23 +259,29 @@ test('an answer that is written stops at once, what came until then stays, and t
 })
 
 test('an answer that failed and is tried again while this window has no network is read out when the network is back, once', async ({ bench, context }) => {
+  const ENDS = 'Refunds: We are open until six.'
   await listen(context)
   await withStreamsToCut(context)
-  const talk = await talking(bench, context, `Break once: ${crypto.randomUUID()}`)
+  // what was there before the page is not read out, so the answer that fails comes to a page that stands
+  const talk = await talking(bench, context, 'When do you close?')
+  await expect(main(talk.page).getByText('We are open until six.')).toBeVisible()
+  await talk.write(`Break once: ${crypto.randomUUID()}`)
   const again = (page: Page): Locator => main(page).getByRole('button', { name: 'Try again' })
   const answers = async (): Promise<string[]> => (await heardOn(talk.page)).filter(({ by, text }) => by === 'voice' && text.startsWith('Refunds:')).map(({ text }) => text)
   await expect(again(talk.page)).toBeVisible()
+  // the page shows it first, and says it a moment later
+  await expect.poll(async () => (await answers()).some((text) => text !== ENDS)).toBe(true)
   const heard = await answers()
   await talk.page.route('**/api/**', (route) => route.abort())
   await cutStreams(talk.page)
   const other = await context.newPage()
   await other.goto(talk.page.url())
   await again(other).click()
-  await expect(main(other).getByText('We are open until six.')).toBeVisible()
+  await expect(main(other).getByText('We are open until six.')).toHaveCount(2)
   await expect(again(talk.page)).toBeVisible()
   await talk.page.unroute('**/api/**')
-  await expect(main(talk.page).getByText('We are open until six.')).toBeVisible({ timeout: 20_000 })
-  await expect.poll(answers).toEqual([...heard, 'Refunds: We are open until six.'])
+  await expect(main(talk.page).getByText('We are open until six.')).toHaveCount(2, { timeout: 20_000 })
+  await expect.poll(answers).toEqual([...heard, ENDS])
   // nothing of it a second time when the page looks again
   await talk.write('When do you close?')
   await expect.poll(answers).toHaveLength(heard.length + 2)
@@ -304,7 +326,7 @@ test('on a phone in German, with a finger: the card fits, and a yes is large eno
   const own = card('Book a refund: 19,90 EUR')
   const button = own.getByRole('button', { name: 'Ja, ausführen' })
   await read(button)
-  expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  expect((await button.boundingBox())!.height).toBeGreaterThan(THUMB)
   await own.getByText('Mehr dazu').tap()
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 })
@@ -344,7 +366,7 @@ test('a conversation is there for its person alone, and in no area that has the 
   await others.close()
 })
 
-test('a thousand messages are drawn within a second, and the page stays at its end', async ({ bench, context }) => {
+test('a thousand messages are drawn within a second, and the page stays at its end', { tag: '@speed' }, async ({ bench, context }) => {
   const { page, conversation } = await talking(bench, context, 'Hello')
   await expect(main(page).getByText('We are open until six.')).toBeVisible()
   await page.route(/\/messages\?/, async (route) => {

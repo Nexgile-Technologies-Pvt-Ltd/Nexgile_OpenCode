@@ -36,7 +36,7 @@ import { type Tried, TryWith, usePlaces } from './TryWith.tsx'
 import { useLook } from './use-look.ts'
 
 /** Loaded for a workflow that has something to choose: most have nothing. */
-const CHOOSE = { path: 'addresses/choose', load: async () => (await withLateTexts(import('./ChoicePart.tsx'), 'addresses', 'choices', 'chosen', 'connect.kind', 'inbox.problem', 'starts.form')).ChoicePart }
+const CHOOSE = { path: 'addresses/choose', load: async () => (await withLateTexts(import('./ChoicePart.tsx'), 'addresses', 'choices', 'chosen', 'connect.kind', 'starts.form')).ChoicePart }
 
 export const ADDRESS_HEADING = 'address-heading'
 
@@ -283,6 +283,7 @@ export function AddressForm({ area, me, choices, one, tried, at, refresh, onSave
               refresh()
               onSaved(became.current === 'waits' ? 'addresses.said.waits' : one ? 'addresses.said.kept' : 'addresses.said.made', address?.id ?? idOf(name))
             }}
+            stays={one !== null}
           >
             <p className="text-label wrap-anywhere">{settingWords(texts, { ...(found.value ?? { sign: { form: 'standard' } }), title: undefined })}</p>
             <ul className="list-disc space-y-1 ps-5 text-label">

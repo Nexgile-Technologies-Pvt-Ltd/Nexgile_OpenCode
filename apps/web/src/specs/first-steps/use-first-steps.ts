@@ -1,7 +1,7 @@
 /**
  * HLP-1: the six steps of one project, read once for the entry in the side menu and the drawer, and what the person does with them.
  *
- * - They are read when the person goes to another page and once a minute. While the drawer shows they are read when something changes in
+ * - They are read when the person goes to another page, takes over what an agent wrote, and once a minute. While the drawer shows they are read when something changes in
  *   the project (its live events), and every four seconds, because not everything that ends a step is an event of the project (a file that
  *   was read, a run of Cowork that is over). A tab that nobody sees reads nothing, and reads at once when the person comes back.
  * - Whether the drawer is open is kept in this browser (`menu/menu-choices.ts`), so it is the same on every page, after a reload and in
@@ -22,6 +22,7 @@ import { platform } from '../../shell/platform'
 import { navigateShell, useShellHash } from '../../shell/router'
 import { useSetFlag } from '../../shell/flags'
 import { useSession } from '../../shell/session'
+import { useAppliedProposal } from '../agent/chat/applied'
 import { DRAWER_BESIDE_MIN_PX, DRAWER_WITH_STEPS_MIN_PX, makeRoomForSteps, useAgentDrawer, whenDocumentOpens } from '../agent/chat/drawer-state'
 import { useWorkflowView } from '../agent/chat/GetStarted'
 import { useMayAsk } from '../agent/may-ask'
@@ -115,6 +116,8 @@ export function useFirstSteps(org: CurrentOrg | null, project: SpecProjectDetail
   useEffect(ask, [ask, readsFor, page, isOpen])
   // while only the menu shows how many are done, forty open pages would ask for it after every change of anybody (WLK-4)
   useProjectEvents(orgId, isOpen ? readsFor : null, ask)
+  // #2231: the person's own press is one question: "0 of 6" stood beside the 160 pages that they had just taken over
+  useAppliedProposal(orgId, ask)
   usePeriodicRefresh(ask, isOpen ? SHOWN_MS : HIDDEN_MS)
   const known = answer !== null && answer.projectId === projectId ? answer : null
   const now = known?.now ?? null

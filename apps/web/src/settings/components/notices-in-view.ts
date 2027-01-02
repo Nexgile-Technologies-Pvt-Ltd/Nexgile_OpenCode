@@ -42,7 +42,8 @@ export function keepNoticesInView(body: HTMLElement): () => void {
     pressed = false
   }
   const enter = (event: Event) => {
-    if (!(event.target instanceof HTMLButtonElement)) sent = false
+    // the form itself leads to what the press found wrong
+    if (event.target instanceof HTMLElement && !event.target.matches(`button, ${WRONG}`)) sent = false
   }
   const observer = new MutationObserver((changes) => {
     if (!pressed) return
@@ -56,7 +57,12 @@ export function keepNoticesInView(body: HTMLElement): () => void {
         // Frames are slow on a busy computer: whoever types by now, or went on to another field, is left alone
         if (!pressed || (field && !sent)) return
         const focused = document.activeElement
-        if (body.contains(focused) && focused?.matches(WRONG)) return
+        if (focused instanceof HTMLElement && body.contains(focused) && focused.matches(WRONG)) {
+          // Safari scrolls to the field alone when it gets the focus, and not to what is said under it
+          const words = wordsOf(focused)
+          if (outOfView(words, body)) words.scrollIntoView({ block: 'nearest' })
+          return
+        }
         if (field?.isConnected && field.matches(WRONG)) {
           const words = wordsOf(field)
           if (!outOfView(field, body) && !outOfView(words, body)) return

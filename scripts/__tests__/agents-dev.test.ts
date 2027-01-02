@@ -26,6 +26,7 @@ import {
   DEV_REAL_AREA,
   AGENTS_DEV_USAGE,
   AGENTS_PORTS,
+  addressIn,
   agentsPorts,
   type AgentsPorts,
   BOX_IMAGE,
@@ -245,6 +246,12 @@ describe('the ports', () => {
     expect(() => agentsPorts({ NEXGILE_DEV_AGENT_CONSOLE_PORT: '7000' }, 'NEXGILE_DEV_AGENTS_PG_PORT=7000\n')).toThrow('are both 7000')
     // the made-up warehouses take more than one, and the website and the indexes stand between them
     expect(() => agentsPorts({ NEXGILE_DEV_BUSINESS_PORT: '4171' })).toThrow('NEXGILE_DEV_BUSINESS_PORT is 4171, and NEXGILE_DEV_WAREHOUSES_PORT takes the ports 4160, 4161, 4162, 4163, 4164, 4165, 4171: each part needs ports of its own')
+  })
+
+  test('the address of the Runtime is read from the settings of the start before, so that other ports are no copy of it', () => {
+    const at = (console: number) => addressIn(runtimeSettings({ ...agentsPorts({}), console }, 'client'))
+    expect([at(5182), at(6182)]).toEqual(['http://127.0.0.1:5182', 'http://127.0.0.1:6182'])
+    expect(addressIn('listen: 127.0.0.1:4150\n')).toBeNull()
   })
 
   test('a taken port: one sentence that names the port, the part and the settings for a second clone', () => {
@@ -799,7 +806,7 @@ describe('the settings that the Runtime gets', () => {
     expect(settings.database.url).toBe('postgres://agent_runtime_program@127.0.0.1:5443/agent_runtime')
     expect(settings.database.ownerUrl).toBe('postgres://nexgile@127.0.0.1:5443/agent_runtime')
     expect(settings.objects).toEqual({ kind: 'folder', folder: join(folder, 'agents-objects') })
-    expect(settings.mail).toEqual({ kind: 'folder', folder: join(folder, 'agents-mail') })
+    expect(settings.mail).toEqual({ kind: 'folder', folder: join(folder, 'agents-mail'), replyTo: null })
     // The sign-in service is the one that the command starts
     expect(settings.signIn.issuer).toBe('http://127.0.0.1:4153')
     expect(settings.signIn.clientId).toBe('a-client')
@@ -926,7 +933,12 @@ describe('the settings that the Runtime gets', () => {
   })
 
   test('with --features=files the services that read pages are the made-up ones, under their real names, and no page can go to a cloud', () => {
-    const network = (...features: string[]) => read(runtimeSettings({ ...ports, pageReaders: 4276 }, 'a-client', null, features)).network
+    const readOnce = new Map<string, ReturnType<typeof read>['network']>()
+    const network = (...features: string[]) => {
+      const key = features.join()
+      if (!readOnce.has(key)) readOnce.set(key, read(runtimeSettings({ ...ports, pageReaders: 4276 }, 'a-client', null, features)).network)
+      return readOnce.get(key)!
+    }
     const wayOf = (host: string, ...features: string[]) => network(...features).otherProxies.find(({ hosts }) => hosts.some((one) => host === one || (one.startsWith('.') && host.endsWith(one))))?.proxy
     const [pages, others] = ['http://127.0.0.1:4276', { memory: 'http://127.0.0.1:4173', knowledge: 'http://127.0.0.1:4172', models: 'http://127.0.0.1:4175' }]
     expect(network('files').certificates).toEqual([expect.stringMatching(/agents-page-readers[/\\]authority\.pem$/)])
@@ -1197,11 +1209,12 @@ describe('the guide docs/agents/local-stack.md', () => {
       'belongs to the user with the number',
       'The PostgreSQL of agents:dev was not stopped in order last time',
       'was made by PostgreSQL',
-      'did not answer in 60 seconds',
+      'does not answer yet',
+      'did not answer in 3 minutes',
       'ended with code',
     ]
     for (const words of said) expect(code).toContain(words)
-    for (const words of ['PostgreSQL is not installed', 'PostgreSQL does not run as root, and this machine has no user', 'belongs to the user with the number', 'The PostgreSQL of agents:dev was not stopped in order last time', 'did not answer in 60 seconds']) expect(guide.replaceAll('`', '')).toContain(words.replaceAll('`', ''))
+    for (const words of ['PostgreSQL is not installed', 'PostgreSQL does not run as root, and this machine has no user', 'belongs to the user with the number', 'The PostgreSQL of agents:dev was not stopped in order last time', 'does not answer yet', 'did not answer in 3 minutes']) expect(guide.replaceAll('`', '')).toContain(words.replaceAll('`', ''))
   })
 
   test('what it says about Stockly is what the lists of Stockly say', () => {

@@ -221,6 +221,7 @@ test('FDB-2: four themes are decided in four ways, each once and with its record
   await editor.locator('[data-desk-day]').fill('2020-01-01')
   await editor.locator('[data-desk-not-now-give]').click()
   await expect(editor.getByText(en('specs.feedback.desk.notNow.dayWrong'))).toBeVisible()
+  await expect(editor.locator('[data-desk-day]')).toBeFocused()
   expect(await d.answersOf(pay)).toEqual([])
   await editor.locator('[data-desk-day]').fill(lookAgainOn)
   await editor.locator('[data-desk-not-now-give]').click()
@@ -285,10 +286,19 @@ test('FDB-2: four themes are decided in four ways, each once and with its record
   await expect(decision(editor)).toBeVisible()
   await editor.locator('[data-desk-keep]').click()
   await expect(editor.locator('[data-desk-answers]')).toHaveCount(0)
+  // what is half written in the open tab then is there again when the question is opened again
+  const reasonInTab = tab.locator('[data-desk-not-now] textarea')
+  await tab.locator('[data-desk-again]').click()
+  await answer(tab, 'not_now').click()
+  await reasonInTab.fill('The bank answers next week')
   await editor.locator('[data-desk-again]').click()
   await answer(editor, 'write').click()
   await expect(decision(editor)).toHaveAttribute('data-desk-decision', 'write')
   await expect(decision(tab)).toHaveAttribute('data-desk-decision', 'write', { timeout: 30_000 })
+  await expect(reasonInTab).toHaveCount(0)
+  await tab.locator('[data-desk-again]').click()
+  await answer(tab, 'not_now').click()
+  await expect(reasonInTab).toHaveValue('The bank answers next week')
   await tab.close()
 
   // the record: both decisions with their person and the reason, the newest first
@@ -675,6 +685,10 @@ test('FDB-2: a project without a message says how feedback arrives; the list of 
   await editor.locator('[data-page-bar-menu]').click()
   for (const id of ['data-new-feedback-open', 'data-new-theme-open', 'data-suggest-themes']) await expect(editor.locator(`[${id}]`)).toBeVisible()
   await editor.locator('[data-new-theme-open]').click()
+  // the words come next, and again after a press with nothing in it
+  await expect(editor.locator('[data-theme-form] input[name="title"]')).toBeFocused()
+  await editor.locator('[data-theme-form] button[type="submit"]').click()
+  await expect(editor.locator('[data-theme-form] input[name="title"]')).toBeFocused()
   await editor.locator('[data-theme-form] input[name="title"]').fill('Shapes and letters')
   await editor.locator('[data-theme-form] button[type="submit"]').click()
   await expect(pane(editor, 'THM-1')).toBeVisible()

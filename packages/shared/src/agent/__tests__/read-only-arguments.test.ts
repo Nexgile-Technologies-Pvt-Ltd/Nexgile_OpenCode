@@ -47,15 +47,29 @@ const CHANGING = [
   'git grep --open=./tool x', 'git -C sub branch -D main',
   // Packages and compilers
   'npm audit fix', 'npm audit --fix', 'pnpm audit --fix', 'pip list --log out', 'pip --help --python ./tool list', 'go list -toolexec ./tool ./...', 'go list -mod=mod -m all', 'cargo metadata --config x.toml',
-  'tsc --noEmit --generateTrace out', 'tsc --noEmit false', 'bunx tsc --init --noEmit', 'docker compose config -o out', 'docker compose config --output=out', 'kubectl cluster-info dump --output-directory=out',
+  'tsc --noEmit --generateTrace out', 'tsc --noEmit false', 'bunx tsc --init --noEmit', 'docker compose config -o out', 'docker compose config --output=out',
+  // Another server gets the sign-in of the cluster, and another settings file can name a program
+  'kubectl get pods --kubeconfig x', 'kubectl get pods --server=x', 'kubectl get pods -s x', 'kubectl get pods -sx', 'kubectl get pods -As x', 'kubectl logs x -fs y', 'kubectl describe pod x --kuberc=x', 'kubectl version --kubeconfig=x --help',
+  'kubectl logs x --profile=cpu --profile-output=y', 'kubectl get pods --cache-dir=y', 'kubectl cluster-info dump --output-directory=out',
   // The app's own tools
   'markitdown f.docx -o out.md', 'pdf-tool extract f.pdf -o out.txt', 'doc-diff a b --output out',
   // --help says nothing about what comes before it
   `bash -c 'touch x' --help`, `sh -c "rm x" --help`, 'python tool.py --help', 'python3 -c "print(1)" -h', 'node tool.js --help', './tool --help', 'rm -rf x --help', 'rm x -h', 'touch x -h', 'chown me f -h',
+  // A question for help that first runs something: in a container, a tool of the module, a script of the project
+  'docker compose run web tool --help', 'docker compose exec web tool --help', 'docker container exec web tool --help', 'go tool x --help', 'yarn build --help', 'yarn test --help', 'yarn workspace app build --help', 'yarn workspaces foreach build --help',
+  'pnpm build --help', 'pnpm start --help', 'pnpm recursive exec x --help', 'dotnet tool run x --help',
+  // ruby goes on after it said its version
+  'ruby -v tool.rb', `ruby -v -e 'x'`, 'ruby --version -e x', 'node --version tool.js', 'python3 --version tool.py', 'yarn -v build', 'bun -v run build',
+  // One letter of a long option is enough for GNU programs
+  'sort --o=out in', 'sort --o out in', 'sed --i -n p f', 'sed -n --i=.bak p f', 'date --s=2020-01-01',
+  // Connections and logs
+  'ss -K dst 10.0.0.1', 'ss -tK', 'ss --kill', 'ss --k', 'ss -D out', 'ss -tD out', 'ss --diag=out', 'pip list --local-log out', 'pip list --local-l=out', `yq --security-enable-system-operator '.a = system("x")' f.yaml`,
   'shutdown -h', 'env touch x --help', 'sudo rm x --help', 'npm run build --help', 'docker run image --help', 'make build --help', 'git commit -m x --help',
 ];
 
 const READING = [
+  'ss -tanp', 'ss -f inet -F filter.txt', 'ss --family=inet --no-header', 'ruby -v', 'ruby --version', 'node -v', 'python3 --version', 'java -version', 'sort --r in', 'sort --key=2 in', 'pip list --local',
+  'yarn add --help', 'yarn run --help', 'yarn workspaces --help', 'pnpm install --help', 'docker compose run --help', 'docker compose exec --help', 'go tool --help', 'dotnet tool --help', 'npm exec --help',
   `awk '{print $1}' f`, `awk -F: '$3 > 100 { print $1 }' /etc/passwd`, `awk -F ',' -v min=3 'NR > min && $2 >= 7 { n++ } END { print n, (n > 3) }' f`, `awk 'NR==1, /x>y/ { print FILENAME ": " $0 }' a b`,
   `awk '{ print ($1 > $2) ? "a" : "b" }' f`, `awk '{ printf "%s\\n", $1 / 2 }' f`, `awk '/^[[:space:]]*#/ { next } { total += $2 } END { print total / NR }' f`, `awk 'length > 80 { print FILENAME ":" FNR; } # long > lines' f`,
   `awk '{ if ($1 > 3) print $1; else print "less" > "/dev/stderr" }' f`, `awk '{ a[$1 > 2]++ } END { for (k in a) print k, a[k] }' f`, `awk '$1 ~ /"/ || $2 > 1' f`, `awk "NR>1 {print \\$2}" f`,
@@ -65,6 +79,7 @@ const READING = [
   `sed -n -E 's/[[:space:]]+$//;s|/usr|/opt|gp' f`, `sed -n '1~2d;/x/I,+3{=;p};$!{h;d}' f`, `sed -n 'y/abc/xyz/;p # note\n5q1' f`, 'date', `date -d 'yesterday' +%F`, 'date -u', `date -j -f %Y 2020 +%s`, 'hostname', 'hostname -I', 'ip addr', 'ip addr show eth0', 'ip route get 1.1.1.1', 'ifconfig', 'ifconfig eth0',
   'git branch', 'git branch -a', 'git branch -vv', `git branch --list 'night/*'`, 'git branch --contains HEAD~3', 'git branch -r --sort=-committerdate', 'git branch --show-current', 'git --no-pager branch --merged main',
   'git tag', `git tag -l 'v1.*'`, 'git tag --points-at HEAD', 'git tag -n5', 'git remote -v', 'git remote show origin', 'git remote get-url origin', 'git reflog', 'git reflog show main', 'git ls-remote origin', 'git log --oneline --author x', 'git diff --stat',
+  'kubectl get pods', 'kubectl get pods -A -o wide', 'kubectl logs x -n shop -f --since=1h', 'kubectl describe pod x --context prod', 'kubectl get -fservice.yaml', 'kubectl get pods -lapp=shops', 'kubectl config view',
   'npm audit', 'npm audit --json', 'npm ls --depth 0', 'pip list --outdated', 'go list ./...', 'go list -m all', 'cargo metadata --no-deps', 'tsc --noEmit -p tsconfig.json', 'bunx tsc --noEmit', 'docker compose config', 'docker logs -f x', 'kubectl get pods -o yaml',
   'markitdown f.docx', 'pdf-tool extract f.pdf', 'doc-diff a b',
   'rm --help', 'tar --help', 'python3 --help', 'git commit --help', 'docker compose up --help', 'npm run --help', 'ls -h', 'ls --help', 'du -sh x', 'df -h', 'psql -h',

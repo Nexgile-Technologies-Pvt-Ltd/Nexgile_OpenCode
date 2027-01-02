@@ -327,10 +327,11 @@ export interface StatusEvent {
   sessionId: string
   message: string
   /**
+   * `waiting_for_memory`: the message waits until another chat of this small workspace is through; no message when the wait is over.
    * `waiting_for_tools`: the names of the tool servers the message still waits for; none when the wait is over.
    * `model_at_work`: what the model sends that the chat cannot show yet, `thinking` or `writing`; nothing when it is over
    */
-  statusType?: 'compacting' | 'waiting_for_tools' | 'model_at_work'
+  statusType?: 'compacting' | 'waiting_for_memory' | 'waiting_for_tools' | 'model_at_work'
   /** Timestamp from main process for consistent ordering */
   timestamp?: number
 }
@@ -342,7 +343,8 @@ export interface InfoEvent {
   type: 'info'
   sessionId: string
   message: string
-  statusType?: 'compaction_complete'
+  /** `computer_waits`: a step waits for a yes at the person's own computer (CLI-7); `computer_answered`: it does not any more */
+  statusType?: 'compaction_complete' | 'computer_waits' | 'computer_answered'
   level?: 'info' | 'warning' | 'error' | 'success'
   /** Timestamp from main process for consistent ordering */
   timestamp?: number

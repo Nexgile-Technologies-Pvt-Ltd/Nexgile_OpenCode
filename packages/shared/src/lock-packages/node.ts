@@ -1,7 +1,7 @@
 /** The lock files of npm, pnpm, Yarn and Bun. */
 import { stripJsonComments } from '../keybindings/format.ts'
 import { parseIndented, tableOf, wordOf, type Indented } from './indented.ts'
-import { isObject, listOf, objectOf, packageId, PackageList, textOf, type LockedPackage } from './types.ts'
+import { gitOf, isObject, listOf, objectOf, packageId, PackageList, textOf, type LockedPackage, type NamedPackage } from './types.ts'
 
 const KINDS = ['dependencies', 'optionalDependencies', 'peerDependencies'] as const
 const names = (value: unknown): string[] => Object.keys(objectOf(value))
@@ -12,26 +12,42 @@ function atVersion(text: string): { name: string; version: string } | null {
 }
 
 /** What a `package.json` asks for: each name with the range, and whether it is only for the work on the project. */
-function wishesOf(manifest: string | undefined): Array<{ name: string; range: string; isDev: boolean }> {
-  if (manifest === undefined) return []
-  let json: Record<string, unknown>
-  try {
-    json = objectOf(JSON.parse(manifest))
-  } catch {
-    return []
-  }
+function packageJsonWishes(manifest: string): Array<{ name: string; range: string; isDev: boolean }> {
+  const json: unknown = JSON.parse(manifest)
+  if (!isObject(json)) throw new Error('no package.json')
   return (['dependencies', 'optionalDependencies', 'devDependencies'] as const).flatMap((kind) =>
     Object.entries(objectOf(json[kind])).map(([name, range]) => ({ name, range: textOf(range) ?? '', isDev: kind === 'devDependencies' })))
 }
+/** Of the project, and of each of its workspaces; one that cannot be read asks for nothing. */
+const wishesOf = (manifests: readonly string[]) => manifests.flatMap((manifest) => {
+  try {
+    return packageJsonWishes(manifest)
+  } catch {
+    return []
+  }
+})
+
+/** A `package.json` without a lock file: names, and no versions. */
+export const readPackageJson = (text: string): NamedPackage[] =>
+  packageJsonWishes(text).flatMap(({ name, range, isDev }) => {
+    if (/^(?:file|link|workspace|portal):/.test(range)) return []
+    const alias = /^npm:((?:@[^/]+\/)?[^@]+)(?:@(.*))?$/.exec(range)
+    return [{ name: alias?.[1] ?? name, asks: alias ? (alias[2] ?? '') : range, isDev }]
+  })
 
 // ---- npm ----
 
-export function readNpm(text: string, manifest?: string): LockedPackage[] {
+export function readNpm(text: string, manifests: readonly string[] = []): LockedPackage[] {
   const lock = objectOf(JSON.parse(text))
-  return isObject(lock.packages) ? readNpmPackages(lock.packages) : readNpmTree(objectOf(lock.dependencies), wishesOf(manifest))
+  if (lock.lockfileVersion === undefined && !isObject(lock.packages) && !isObject(lock.dependencies)) throw new Error('no lock file of npm')
+  return isObject(lock.packages) ? readNpmPackages(lock.packages) : readNpmTree(objectOf(lock.dependencies), wishesOf(manifests))
 }
 
 const MODULES = 'node_modules/'
+const gitPart = (address: string | null | undefined): Pick<LockedPackage, 'git'> => {
+  const git = gitOf(address)
+  return git ? { git } : {}
+}
 
 /** Version 2 and 3: every folder of `node_modules` by its path. */
 function readNpmPackages(packages: Record<string, unknown>): LockedPackage[] {
@@ -71,6 +87,7 @@ function readNpmPackages(packages: Record<string, unknown>): LockedPackage[] {
       isDirect: direct.has(`${name}@${version}`),
       isDev: value.dev === true || value.devOptional === true,
       needs: KINDS.flatMap((kind) => names(value[kind])).flatMap((need) => found(path, need)?.id ?? []),
+      ...gitPart(textOf(value.resolved)),
     })
   }
   return list.all()
@@ -89,7 +106,9 @@ function readNpmTree(tree: Record<string, unknown>, wishes: ReturnType<typeof wi
         return version ? [`${need}@${version}`] : []
       })
       const wish = above.length === 0 && wishes.find((one) => one.name === name)
-      list.add(name, value.version, { isDev: value.dev === true, needs, ...(wishes.length > 0 ? { isDirect: Boolean(wish) } : {}) })
+      // Version 1 writes an alias as `npm:real@1.0.0`
+      const real = /^npm:((?:@[^/]+\/)?[^@]+)@(.+)$/.exec(value.version)
+      list.add(real?.[1] ?? name, real?.[2] ?? value.version, { isDev: value.dev === true, needs, ...gitPart(value.version), ...(wishes.length > 0 ? { isDirect: Boolean(wish) } : {}) })
       if (Object.keys(inside).length > 0) walk(inside, scope)
     }
   }
@@ -110,13 +129,21 @@ function pnpmPackage(key: string): { name: string; version: string } | null {
 
 export function readPnpm(text: string): LockedPackage[] {
   const lock = parseIndented(text)
+  if (lock.lockfileVersion === undefined) throw new Error('no lock file of pnpm')
   const list = new PackageList()
+  /** Of a package from Git or from an address, the number that stands inside: by the name with that address. */
+  const numbers = new Map<string, string>()
+  for (const [key, value] of Object.entries(tableOf(lock.packages))) {
+    const [found, version] = [pnpmPackage(key), wordOf(tableOf(value).version)]
+    if (found && version !== null && found.version !== version) numbers.set(packageId(found), `${found.name}@${version}`)
+  }
   /** What a table of dependencies names: `1.0.0(peer@2)`, `/other@1.0.0` or `other@1.0.0` for one under another name, `link:../here` for one of ours. */
   const idOf = (name: string, value: string | Indented): string | null => {
     const version = typeof value === 'string' ? value : wordOf(value.version)
     if (version === null || /^(?:link|file|workspace):/.test(version)) return null
     const other = !/^\d+\.\d+\.\d/.test(version) && /^\/|^@?[^@()]+@/.test(version) && !/^[a-z+]+:\/\//.test(version) ? pnpmPackage(version) : null
-    return packageId(other ?? { name, version: version.replace(/\(.*$/, '').replace(/_.*$/, '') })
+    const id = packageId(other ?? { name, version: version.includes('://') ? version.replace(/\(.*$/, '') : version.replace(/\(.*$/, '').replace(/_.*$/, '') })
+    return numbers.get(id) ?? id
   }
   const direct = new Map<string, boolean>()
   const importers = lock.importers === undefined ? [lock] : Object.values(tableOf(lock.importers)).map(tableOf)
@@ -134,9 +161,10 @@ export function readPnpm(text: string): LockedPackage[] {
       const found = pnpmPackage(key)
       if (!found) continue
       const entry = tableOf(value)
-      const id = packageId(found)
+      const id = numbers.get(packageId(found)) ?? packageId(found)
+      const git = gitOf(found.version)
       const needs = (['dependencies', 'optionalDependencies'] as const).flatMap((kind) => Object.entries(tableOf(entry[kind])).flatMap(([name, version]) => idOf(name, version) ?? []))
-      list.add(found.name, wordOf(entry.version) ?? found.version, { isDirect: direct.has(id), isDev: wordOf(entry.dev) === 'true' || direct.get(id) === true, needs })
+      list.add(found.name, id.slice(found.name.length + 1), { isDirect: direct.has(id), isDev: wordOf(entry.dev) === 'true' || direct.get(id) === true, needs, ...(git ? { git } : {}) })
     }
   }
   const packages = list.all()
@@ -159,12 +187,14 @@ function withDev(packages: LockedPackage[], direct: ReadonlyMap<string, boolean>
 
 // ---- Yarn ----
 
-export function readYarn(text: string, manifest?: string): LockedPackage[] {
-  return /^__metadata:/m.test(text) ? readYarnBerry(text) : readYarnClassic(text, wishesOf(manifest))
+export function readYarn(text: string, manifests: readonly string[] = []): LockedPackage[] {
+  if (/^__metadata:/m.test(text)) return readYarnBerry(text)
+  if (text.trim() !== '' && !/^# yarn lockfile|^(?:"[^"\n]+@[^"\n]+"|[^\s#][^\n]*@[^\n]*):\r?$/m.test(text)) throw new Error('no lock file of Yarn')
+  return readYarnClassic(text, wishesOf(manifests))
 }
 
 function readYarnClassic(text: string, wishes: ReturnType<typeof wishesOf>): LockedPackage[] {
-  interface Entry { keys: string[]; version: string | null; needs: Array<[string, string]> }
+  interface Entry { keys: string[]; version: string | null; resolved: string | null; needs: Array<[string, string]> }
   const entries: Entry[] = []
   let inNeeds = false
   for (const raw of text.split('\n')) {
@@ -172,7 +202,7 @@ function readYarnClassic(text: string, wishes: ReturnType<typeof wishesOf>): Loc
     const line = raw.replace(/\r$/, '')
     if (line === '' || line.startsWith('#')) continue
     if (!line.startsWith(' ')) {
-      entries.push({ keys: line.replace(/:$/, '').split(',').map((key) => key.trim().replace(/^"|"$/g, '')), version: null, needs: [] })
+      entries.push({ keys: line.replace(/:$/, '').split(',').map((key) => key.trim().replace(/^"|"$/g, '')), version: null, resolved: null, needs: [] })
       inNeeds = false
       continue
     }
@@ -184,6 +214,7 @@ function readYarnClassic(text: string, wishes: ReturnType<typeof wishesOf>): Loc
     if (words[1]!.length <= 2) {
       inNeeds = key === 'dependencies' || key === 'optionalDependencies'
       if (key === 'version') entry.version = words[4] ?? null
+      if (key === 'resolved') entry.resolved = words[4] ?? null
     } else if (inNeeds) entry.needs.push([key, words[4] ?? ''])
   }
   /** Under another name: `other@npm:real@^1.0.0`. */
@@ -197,16 +228,16 @@ function readYarnClassic(text: string, wishes: ReturnType<typeof wishesOf>): Loc
     const name = realOf(entry.keys[0]!)?.name
     if (!name || entry.version === null) return []
     for (const key of entry.keys) byKey.set(key, `${name}@${entry.version}`)
-    return [{ name, version: entry.version, needs: entry.needs }]
+    return [{ name, version: entry.version, resolved: entry.resolved, needs: entry.needs }]
   })
   const direct = new Map(wishes.flatMap((wish) => {
     const id = byKey.get(`${wish.name}@${wish.range}`)
     return id ? [[id, wish.isDev] as const] : []
   }))
   const list = new PackageList()
-  for (const { name, version, needs } of known) {
+  for (const { name, version, resolved, needs } of known) {
     const id = `${name}@${version}`
-    list.add(name, version, { needs: needs.flatMap(([need, range]) => byKey.get(`${need}@${range}`) ?? []), ...(direct.size > 0 ? { isDirect: direct.has(id), isDev: direct.get(id) ?? false } : {}) })
+    list.add(name, version, { needs: needs.flatMap(([need, range]) => byKey.get(`${need}@${range}`) ?? []), ...gitPart(resolved), ...(direct.size > 0 ? { isDirect: direct.has(id), isDev: direct.get(id) ?? false } : {}) })
   }
   return list.all({ rootsAreDirect: direct.size === 0 })
 }
@@ -214,7 +245,7 @@ function readYarnClassic(text: string, wishes: ReturnType<typeof wishesOf>): Loc
 function readYarnBerry(text: string): LockedPackage[] {
   const lock = parseIndented(text)
   const byKey = new Map<string, string>()
-  const entries: Array<{ name: string; version: string; entry: Indented; isOurs: boolean }> = []
+  const entries: Array<{ name: string; version: string; from: string; entry: Indented; isOurs: boolean }> = []
   for (const [keys, value] of Object.entries(lock)) {
     const entry = tableOf(value)
     const resolution = wordOf(entry.resolution)
@@ -222,7 +253,7 @@ function readYarnBerry(text: string): LockedPackage[] {
     const real = resolution === null ? null : atVersion(resolution)
     if (!real || version === null) continue
     const isOurs = real.version.startsWith('workspace:')
-    entries.push({ name: real.name, version, entry, isOurs })
+    entries.push({ name: real.name, version, from: real.version, entry, isOurs })
     if (!isOurs) for (const key of keys.split(', ')) byKey.set(key, `${real.name}@${version}`)
   }
   const needsOf = (entry: Indented) => (['dependencies', 'optionalDependencies'] as const).flatMap((kind) => Object.entries(tableOf(entry[kind])).flatMap(([name, range]) => {
@@ -231,7 +262,7 @@ function readYarnBerry(text: string): LockedPackage[] {
   }))
   const direct = new Set(entries.filter((e) => e.isOurs).flatMap((e) => needsOf(e.entry)))
   const list = new PackageList()
-  for (const { name, version, entry, isOurs } of entries) if (!isOurs) list.add(name, version, { isDirect: direct.has(`${name}@${version}`), needs: needsOf(entry) })
+  for (const { name, version, from, entry, isOurs } of entries) if (!isOurs) list.add(name, version, { isDirect: direct.has(`${name}@${version}`), needs: needsOf(entry), ...gitPart(from) })
   return list.all()
 }
 
@@ -240,6 +271,7 @@ function readYarnBerry(text: string): LockedPackage[] {
 export function readBun(text: string): LockedPackage[] {
   // Commas in front of a closing bracket, as Bun writes them
   const lock = objectOf(JSON.parse(withoutLastCommas(stripJsonComments(text))))
+  if (lock.lockfileVersion === undefined) throw new Error('no lock file of Bun')
   const packages = objectOf(lock.packages)
   const idAt = (key: string): string | null => {
     const real = atVersion(textOf(listOf(packages[key])[0]) ?? '')
@@ -270,7 +302,7 @@ export function readBun(text: string): LockedPackage[] {
     const real = id === null ? null : atVersion(id)
     if (!real) continue
     const more = listOf(value).find(isObject) ?? {}
-    list.add(real.name, real.version, { isDirect: direct.has(id!), needs: KINDS.flatMap((kind) => names(more[kind])).flatMap((name) => found(key, name) ?? []) })
+    list.add(real.name, real.version, { isDirect: direct.has(id!), needs: KINDS.flatMap((kind) => names(more[kind])).flatMap((name) => found(key, name) ?? []), ...gitPart(real.version) })
   }
   return withDev(list.all(), direct)
 }

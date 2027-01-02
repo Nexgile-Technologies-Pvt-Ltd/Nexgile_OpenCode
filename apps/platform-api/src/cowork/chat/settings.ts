@@ -13,7 +13,6 @@ import {
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { ConnectionCaller } from '../../knowledge/connections/service.ts'
-import { likePattern } from '../../automations/test-runs.ts'
 import { isArchivedSql } from '../../specs/repo-sync/unread.ts'
 import { addressOfProgram, channelOf, type ChatEnv } from './env.ts'
 import { healthOf, noteHealth } from './health.ts'
@@ -21,6 +20,7 @@ import type { ChatProgramKind } from './kinds.ts'
 import {
   knownRooms, listPrograms, pauseProgram, type ProgramRow, readAccount, readProgram, readRoom, ROOM, ROOM_FROM, type RoomRow, roomSeen, saveRoom, seeRoom, teamNames, unlinkAccount,
 } from './store.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 /** A transaction with the caller's rights checked in it. */
 export type Run = <T>(work: (tx: OrgTx) => Promise<T>) => Promise<T>
@@ -177,15 +177,17 @@ export async function programProblems(tx: OrgTx, id: string): Promise<ChatProble
 
 // ── channels ──────────────────────────────────────────────────────────
 
-async function roomsJson(tx: OrgTx, rows: readonly RoomRow[]): Promise<ChatRoom[]> {
+async function roomsJson(tx: OrgTx, env: Pick<ChatEnv, 'data'>, rows: readonly RoomRow[]): Promise<ChatRoom[]> {
   const ids = [...new Set(rows.flatMap((r) => r.people))]
   const people = await tx.named('cowork_chat.room_people')<{ userId: string; displayName: string | null }>`
     select u.id as "userId", u.display_name as "displayName" from users u join memberships m on m.user_id = u.id and m.org_id = ${tx.orgId} where u.id = any(${`{${ids.join(',')}}`}::uuid[])`
   const of = new Map(people.map((p) => [p.userId, p]))
+  // USE-4: without questions for a number there is nothing to choose
+  const withData = env.data.isOn(tx.orgId)
   return rows.map((r) => ({
     id: r.id, programId: r.programId, name: r.name, isPrivate: r.isPrivate, isThere: r.isThere, isArchived: r.isArchived, isShared: r.isShared,
     repository: r.repositoryId && r.repository ? { id: r.repositoryId, fullName: r.repository } : null, who: r.who, people: r.people.flatMap((id) => of.get(id) ?? []),
-    shows: { reports: r.showsReports, code: r.showsCode, cost: r.showsCost }, version: r.version,
+    shows: { reports: r.showsReports, code: r.showsCode, cost: r.showsCost, ...(withData && { data: r.showsData }) }, version: r.version,
   }))
 }
 
@@ -202,29 +204,28 @@ function partsOf(cursor: string | undefined): [string, string, string] | null {
   throw invalid('query.cursor', 'is not a cursor of this list')
 }
 
-export async function chatRooms(tx: OrgTx, mayChange: boolean, query: Search): Promise<ChatRoomList> {
+export async function chatRooms(tx: OrgTx, env: Pick<ChatEnv, 'data'>, mayChange: boolean, query: Search): Promise<ChatRoomList> {
   const limit = Number(query.limit ?? 25)
-  const like = likePattern(query.q)
   const after = partsOf(query.cursor)
   const name = tx.fragment`lower(coalesce(r.name, ''))`
   const gone = tx.fragment`(not r.is_there or r.is_archived)`
-  const found = tx.fragment`${ROOM_FROM(tx)} where r.org_id = ${tx.orgId} and (${mayChange} or not r.is_private) and (${like}::text is null or r.name ilike ${like}::text or g.full_name ilike ${like}::text)`
+  const found = tx.fragment`${ROOM_FROM(tx)} where r.org_id = ${tx.orgId} and (${mayChange} or not r.is_private) and ${holdsWords(tx, tx.fragment`concat_ws(' ', r.name, g.full_name)`, query.q)}`
   const rows = await tx.named('cowork_chat.rooms')<RoomRow & { cursorName: string }>`
     select ${ROOM(tx)}, ${name} as "cursorName" from ${found} and (${after === null} or (${gone}, ${name}, r.id) > (${after?.[0] === '1'}, ${after?.[1] ?? ''}, ${after?.[2] ?? null}::uuid)) order by ${gone}, ${name}, r.id limit ${limit + 1}`
   const [all] = await tx.named('cowork_chat.rooms_count')<{ n: number }>`select count(*)::int as n from ${found}`
   const shown = rows.slice(0, limit)
   const last = shown.at(-1)
-  return { items: await roomsJson(tx, shown), nextCursor: rows.length > limit && last ? cursorOf([last.isThere && !last.isArchived ? '0' : '1', last.cursorName, last.id]) : null, total: all?.n ?? 0 }
+  return { items: await roomsJson(tx, env, shown), nextCursor: rows.length > limit && last ? cursorOf([last.isThere && !last.isArchived ? '0' : '1', last.cursorName, last.id]) : null, total: all?.n ?? 0 }
 }
 
-export async function chatRoom(tx: OrgTx, id: string): Promise<ChatRoomDetails> {
+export async function chatRoom(tx: OrgTx, env: Pick<ChatEnv, 'data'>, id: string): Promise<ChatRoomDetails> {
   const row = await readRoom(tx, id)
   if (!row) throw notFound()
   const repositories = await tx.named('cowork_chat.room_repositories')<{ id: string; fullName: string }>`
     select r.id, r.full_name as "fullName" from repositories r where r.org_id = ${tx.orgId} and r.removed_at is null and r.provider <> 'import' and (not ${isArchivedSql(tx)} or r.id = ${row.repositoryId}) order by lower(r.full_name), r.id limit ${L.repositories}`
   const people = await tx.named('cowork_chat.room_members')<{ userId: string; displayName: string | null }>`
     select u.id as "userId", u.display_name as "displayName" from memberships m join users u on u.id = m.user_id where m.org_id = ${tx.orgId} order by lower(coalesce(u.display_name, '')), u.id limit ${L.people}`
-  return { item: (await roomsJson(tx, [row]))[0]!, repositories: [...repositories], people: [...people] }
+  return { item: (await roomsJson(tx, env, [row]))[0]!, repositories: [...repositories], people: [...people] }
 }
 
 export async function updateRoom(tx: OrgTx, env: ChatEnv, caller: ConnectionCaller, id: string, body: UpdateChatRoomBody): Promise<ChatRoom> {
@@ -241,17 +242,19 @@ export async function updateRoom(tx: OrgTx, env: ChatEnv, caller: ConnectionCall
     const [{ n } = { n: 0 }] = await tx.named('cowork_chat.members_named')<{ n: number }>`select count(*)::int as n from memberships where org_id = ${tx.orgId} and user_id = any(${`{${people.join(',')}}`}::uuid[])`
     if (n !== people.length) throw invalid('body.people', 'names somebody who is no member')
   }
+  if (shows?.data !== undefined && !env.data.isOn(tx.orgId)) throw invalid('body.shows.data', 'cannot be chosen: nobody asks for numbers in a chat program here')
   const after = {
     who: who ?? row.who, people: people ?? row.people, repositoryId: repositoryId === undefined ? row.repositoryId : repositoryId,
-    showsReports: shows?.reports ?? row.showsReports, showsCode: shows?.code ?? row.showsCode, showsCost: shows?.cost ?? row.showsCost,
+    showsReports: shows?.reports ?? row.showsReports, showsCode: shows?.code ?? row.showsCode, showsCost: shows?.cost ?? row.showsCost, showsData: shows?.data ?? row.showsData,
   }
   if (after.who === 'people' && after.people.length === 0) throw invalid('body.people', 'must name somebody, when only some people may write here')
   await saveRoom(tx, id, after, caller.userId, new Date(env.now()))
   const program = await readProgram(tx, row.programId)
   await record(tx, env, caller, 'cowork_chat.room_changed', { type: 'cowork_chat_room', id }, {
     programId: row.programId, kind: program!.kind, repositoryId: after.repositoryId, who: after.who, showsReports: after.showsReports, showsCode: after.showsCode, showsCost: after.showsCost,
+    ...(env.data.isOn(tx.orgId) && { showsData: after.showsData }),
   })
-  return (await roomsJson(tx, [(await readRoom(tx, id))!]))[0]!
+  return (await roomsJson(tx, env, [(await readRoom(tx, id))!]))[0]!
 }
 
 // ── people ──────────────────────────────────────────────────────────
@@ -259,12 +262,11 @@ export async function updateRoom(tx: OrgTx, env: ChatEnv, caller: ConnectionCall
 /** Members with a link first, then accounts of which nobody knows whose they are. */
 export async function chatPeople(tx: OrgTx, query: Search): Promise<ChatPeopleList> {
   const limit = Number(query.limit ?? 25)
-  const like = likePattern(query.q)
   const after = partsOf(query.cursor)
   const groups = tx.fragment`(
     select coalesce(a.user_id, a.id) as id, a.user_id is null as unknown, min(lower(coalesce(nullif(u.display_name, ''), a.name))) as name, max(u.id::text) as "userId", max(u.display_name) as "displayName"
     from cowork_chat_accounts a left join users u on u.id = a.user_id
-    where a.org_id = ${tx.orgId} and (${like}::text is null or a.name ilike ${like}::text or a.outside_id ilike ${like}::text or u.display_name ilike ${like}::text) group by coalesce(a.user_id, a.id), a.user_id is null) g`
+    where a.org_id = ${tx.orgId} and ${holdsWords(tx, tx.fragment`concat_ws(' ', a.name, a.outside_id, u.display_name)`, query.q)} group by coalesce(a.user_id, a.id), a.user_id is null) g`
   const rows = await tx.named('cowork_chat.people')<{ id: string; unknown: boolean; name: string; userId: string | null; displayName: string | null }>`
     select g.* from ${groups} where ${after === null} or (g.unknown, g.name, g.id) > (${after?.[0] === '1'}, ${after?.[1] ?? ''}, ${after?.[2] ?? null}::uuid) order by g.unknown, g.name, g.id limit ${limit + 1}`
   const [all] = await tx.named('cowork_chat.people_count')<{ n: number }>`select count(*)::int as n from ${groups}`

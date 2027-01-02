@@ -93,6 +93,7 @@ export async function answerTree(env: TreeAskEnv, tx: OrgTx, ctx: SpecsContext, 
   const ask = before?.askId ? await readAsk(tx, run.id, before.askId) : null
   // the same answer once more, from another tab or a second press
   if (before && before.option === option && before.text === text && ask?.state !== 'failed') return run
+  if (body.seen !== undefined && (before?.at ?? null) !== body.seen) throw refused('tree_question_answered', 'Somebody else answered this question meanwhile. Look at that answer, then answer again.')
   const isSo = option === question.recommended && !before?.askId
   const mayChange = features.length === 0 || features.some((f) => f.approvedAt === null)
   const askId = isSo || !mayChange ? null : await askAgent(env, tx, ctx, actor, tree, `${question.text}\n→ ${text}`)

@@ -2,7 +2,7 @@
 name: get-started
 description: "Use when the person starts a new product in a project that has no specs yet, asks how to begin, or says \"continue Get started\": walks the team from the knowledge base and the product documents to the first release's features, their requirements, the design and the work items. For a product that is partly built, partly new, and when they want to change the answers about its areas, asks what happens with each area and says its next step. Asks before each step and writes only suggestions and proposals."
 category: general
-version: 15
+version: 16
 ---
 
 # Get started
@@ -32,6 +32,7 @@ Here the interview is a conversation, with one question on each card. This part 
 - **One question on a card**, never "one card of at most 8 questions": ask the first one, and choose the next when you have read the answer.
 - **Read first, once.** Read the description, the notes, the files of this chat and the pages before the first question, and nothing again between two questions. Then go through what the product documents need: the problem and who has it, who uses it and who decides, what comes in, in which form and how much of it, the main journeys, the rules with their limits and amounts, what happens when somebody is away or something is missing, wrong or late, how success is measured, the constraints, and what it does not do.
 - **Cross out what a source says.** Say it instead, before the first card, each in one sentence with the place it stands in: "Your brief says up to 50 invoices a day (page 2). I take this."
+- **Look at a picture part by part.** Go through a sketch or a screen: each tab, field, button, message, number, colour and mark. What no source explains (a number that nobody says what it counts) is asked when much rests on it; otherwise it stands in your last list as an open question, never left out and never given a meaning of yours.
 - **Then ask the one question that changes the most.** Two sources that say different things come first, then what many criteria depend on (who decides, from which amount, what happens without an answer), then the rest. The next question follows from the answer. For an empty project six to ten are usual, never more than ten.
 - **With a full brief,** one that says the problem, the users, the rules and the limits, ask one or two: where two places disagree, or where something that several pages rest on is not said. What one rule leaves open (a single case, a number of today that nobody measured) is no question then: say it where it belongs in the pages, and in your last list.
 - **Each question** is about one decision, has two to four answers with what speaks for and against each in this product, and one that you recommend. Say in `more` how many are left.

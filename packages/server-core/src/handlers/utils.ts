@@ -1,8 +1,9 @@
-import { basename, dirname, isAbsolute, join, normalize, sep } from 'path'
+import { basename, dirname, isAbsolute, join, normalize, resolve, sep } from 'path'
 import { homedir, tmpdir } from 'os'
-import { realpath } from 'fs/promises'
+import { readlink, realpath } from 'fs/promises'
 import { getWorkspaceByNameOrId, type Workspace } from '@nexgile/shared/config'
 import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
+import { isClosedInCloud } from '@nexgile/shared/agent/cloud-path-guard'
 import type { PlatformServices } from '../runtime/platform'
 
 /**
@@ -68,7 +69,8 @@ export function getWorkspaceAllowedDirs(workspaceId?: string | null): string[] {
 /**
  * Validates that a file path is within allowed directories to prevent path traversal attacks.
  * Allowed directories: user's home directory, /tmp, and any additional dirs passed by the caller
- * (e.g. workspace root, workspace working directory).
+ * (e.g. workspace root, workspace working directory). In the cloud, what the runner keeps in them for itself or for one
+ * person is not theirs to open (`isClosedInCloud`).
  */
 export async function validateFilePath(
   filePath: string,
@@ -91,11 +93,27 @@ export async function validateFilePath(
   // nearest existing folder, so a new file under a link is checked where it would be written.
   const realFilePath = await realPathOf(normalizedPath)
 
+  const judge = await judgeOfPlaces(additionalAllowedDirs)
+  judge(realFilePath)
+  // By the name used as well
+  if (isSensitivePath(normalizedPath)) throw new Error(SENSITIVE)
+
+  // The path as the caller named it: the checks above are on the real file, while callers keep the
+  // name they opened it by (a tab, a project's folder), not a Windows short name or link resolved away.
+  return normalizedPath
+}
+
+const SENSITIVE = 'Access denied: cannot read sensitive files'
+
+/** Judges the real path of a file or a folder: throws for one that is not theirs to open (see `validateFilePath`). */
+export type PlaceJudge = (realPath: string) => void
+
+export async function judgeOfPlaces(additionalAllowedDirs?: string[], { isHomeAllowed = true }: { isHomeAllowed?: boolean } = {}): Promise<PlaceJudge> {
   // Define allowed base directories. Each counts as written and as its real path: an existing
   // file resolves to its real path, while home or temp can be a Windows short name
   // (C:\Users\ADMINI~1\...) or a link (/var -> /private/var).
   const allowedDirs = (await Promise.all([
-    homedir(),
+    isHomeAllowed ? homedir() : '',
     tmpdir(),
     ...(additionalAllowedDirs ?? []),
   ].filter(Boolean).map(async dir => {
@@ -107,36 +125,33 @@ export async function validateFilePath(
     }
   }))).flat()
 
-  // Check if the real path is within an allowed directory (cross-platform; Windows paths ignore case)
-  const comparable = (path: string) => process.platform === 'win32' ? path.toLowerCase() : path
-  const normalizedReal = comparable(normalize(realFilePath))
-  const isAllowed = allowedDirs.some(dir => {
-    const normalizedDir = comparable(dir)
-    return normalizedReal.startsWith(normalizedDir + sep) || normalizedReal === normalizedDir
-  })
-
-  if (!isAllowed) {
-    throw new Error('Access denied: file path is outside allowed directories')
+  return (realPath) => {
+    // Check if the real path is within an allowed directory (cross-platform; Windows paths ignore case)
+    const comparable = (path: string) => process.platform === 'win32' ? path.toLowerCase() : path
+    const normalizedReal = comparable(normalize(realPath))
+    const isAllowed = allowedDirs.some(dir => {
+      const normalizedDir = comparable(dir)
+      return normalizedReal.startsWith(normalizedDir + sep) || normalizedReal === normalizedDir
+    })
+    if (!isAllowed || isClosedInCloud(realPath)) throw new Error('Access denied: file path is outside allowed directories')
+    // Block sensitive files even within allowed directories
+    if (isSensitivePath(realPath)) throw new Error(SENSITIVE)
   }
-
-  // Block sensitive files even within allowed directories (by the name used and by the real file).
-  if (isSensitivePath(realFilePath) || isSensitivePath(normalizedPath)) {
-    throw new Error('Access denied: cannot read sensitive files')
-  }
-
-  // The path as the caller named it: the checks above are on the real file, while callers keep the
-  // name they opened it by (a tab, a project's folder), not a Windows short name or link resolved away.
-  return normalizedPath
 }
 
+const LINKS_FOLLOWED = 40
+
 /** The real path of `path`; for one that doesn't exist, its nearest existing folder's real path plus the rest. */
-async function realPathOf(path: string): Promise<string> {
+export async function realPathOf(path: string, links = 0): Promise<string> {
   try {
     return await realpath(path)
   } catch {
     const parent = dirname(path)
     if (parent === path) return path
-    return join(await realPathOf(parent), basename(path))
+    const at = join(await realPathOf(parent, links), basename(path))
+    // A link to a file that is not there: whoever writes through it makes the file where it leads
+    const to = links < LINKS_FOLLOWED ? await readlink(at).catch(() => null) : null
+    return to === null ? at : realPathOf(resolve(dirname(at), to), links + 1)
   }
 }
 

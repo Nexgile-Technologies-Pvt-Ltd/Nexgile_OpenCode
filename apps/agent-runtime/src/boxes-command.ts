@@ -87,9 +87,9 @@ export const sourcesOver = (network: Partial<Pick<OpenNetwork, 'fetch' | 'isOver
 }
 
 /** Opens the port of the service and begins to try the boxes out. For tests and for `boxes serve`. */
-export function startBoxes(settings: BoxesSettings, env: Record<string, string | undefined>, log: Log = jsonLog(), network?: Pick<OpenNetwork, 'proxyOf' | 'authorities'> & Partial<Pick<OpenNetwork, 'fetch' | 'isOverProxy'>>): { url: string; keeper: BoxKeeper; browser: BoxKeeper | null; stop(): Promise<void> } {
-  const { waitMs, sitesInside, unreachable, listen, key } = settings
-  const sites = { inside: sitesInside, ...(network && { proxyOf: network.proxyOf, authorities: network.authorities }) }
+export function startBoxes(settings: BoxesSettings, env: Record<string, string | undefined>, log: Log = jsonLog(), network?: Pick<OpenNetwork, 'proxyOf' | 'mayCall' | 'authorities'> & Partial<Pick<OpenNetwork, 'fetch' | 'isOverProxy'>>): { url: string; keeper: BoxKeeper; browser: BoxKeeper | null; stop(): Promise<void> } {
+  const { waitMs, sitesInside, unreachable, listen, key, oldKey } = settings
+  const sites = { inside: sitesInside, ...(network && { proxyOf: network.proxyOf, mayCall: network.mayCall, authorities: network.authorities }) }
   const keeperOf = (its: Its & Pick<BoxesSettings, 'most' | 'warm'>, runs: BoxUse): BoxKeeper =>
     new BoxKeeper({ maker: makerOf(settings, its, runs, env), runs, clock: systemClock, limits: its.limits, most: its.most, warm: its.warm, waitMs, sites, places: unreachable, log })
   const keeper = keeperOf(settings, 'programs')
@@ -105,7 +105,7 @@ export function startBoxes(settings: BoxesSettings, env: Record<string, string |
   const benches = shells && { boxes: shells, keeper: new BenchKeeper({ boxes: shells, images: workbenches.images, limits: workbenches.limits, processors: workbenches.processors, fetch: sourcesOver(network ?? {}, sitesInside), log }) }
   let service: ReturnType<typeof serveBoxes>
   try {
-    service = serveBoxes({ keeper, ...(browser && { browser }), ...(computers && { computers }), ...(benches && { benches }), ...(readers && { readers }), key, listen, onError: (error) => log.error('request_failed', errorWords(error)) })
+    service = serveBoxes({ keeper, ...(browser && { browser }), ...(computers && { computers }), ...(benches && { benches }), ...(readers && { readers }), key, oldKey, listen, onError: (error) => log.error('request_failed', errorWords(error)) })
   } catch (error) {
     const code = (error as { code?: unknown }).code
     throw new SettingsError([{ field: 'listen', message: code === 'EADDRINUSE' ? `the port ${listen.port} is taken by another program` : `the program cannot listen there (${String(code ?? 'unknown error')})` }])
@@ -168,9 +168,10 @@ export async function boxesCommand(command: BoxesCommand, output: Output, env: R
       return 1
     }
     const remote = new RemoteBoxes(boxes)
-    const state = await remote.state()
+    const there = await remote.look()
+    const { state } = there
     if (state === null) {
-      output.err(`The service of the sealed boxes does not answer at ${boxes.address}, or does not take the key.`)
+      output.err(there.why === null ? `The service of the sealed boxes does not answer at ${boxes.address}.` : `${there.why} It was asked at ${boxes.address}.`)
       return 1
     }
     if ('program' in command) return await tryProgram(command, remote, state, output, untilStopped())

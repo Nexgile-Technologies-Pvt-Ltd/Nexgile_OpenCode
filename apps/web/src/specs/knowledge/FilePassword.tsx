@@ -3,6 +3,7 @@
  * may change files enter it here (`specs.knowledge.unlock`). It is sent once, and leaves the page's memory with the form;
  * the file is then read with it, and stays locked where it is stored.
  */
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { KNOWLEDGE_PASSWORD_MAX_CHARS, type KnowledgeFile } from '@nexgile/platform-client'
@@ -93,11 +94,7 @@ export function FilePasswordForm({ file, busy, error, onSend, onCancel }: FilePa
         maxLength={KNOWLEDGE_PASSWORD_MAX_CHARS}
         onChange={(event) => setPassword(event.target.value)}
         // the file's password, not the person's: no browser or password manager keeps or fills it
-        autoComplete="off"
-        autoCapitalize="none"
-        spellCheck={false}
-        data-1p-ignore=""
-        data-lpignore="true"
+        {...KEY_FIELD}
         autoFocus
         aria-invalid={error ? true : undefined}
         aria-describedby={`${id}-hint${error ? ` ${id}-error` : ''}`}

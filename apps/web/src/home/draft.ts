@@ -19,15 +19,18 @@ export interface HomeDraft {
   isWhereAsked?: boolean
 }
 
-let waiting: { product: HomeProduct; orgSlug: string; draft: HomeDraft } | null = null
+/** `map`: a question for Ask of the company map (USE-10). */
+type Taker = HomeProduct | 'map'
 
-export function handOver(product: HomeProduct, orgSlug: string, draft: HomeDraft): void {
+let waiting: { product: Taker; orgSlug: string; draft: HomeDraft } | null = null
+
+export function handOver(product: Taker, orgSlug: string, draft: HomeDraft): void {
   const isEmpty = draft.text.trim() === '' && !draft.files?.length && !draft.repository
   waiting = isEmpty ? null : { product, orgSlug, draft }
 }
 
 /** The draft for this product in this organisation, if one is on its way. */
-export function takeDraft(product: HomeProduct, orgSlug: string): HomeDraft | null {
+export function takeDraft(product: Taker, orgSlug: string): HomeDraft | null {
   if (waiting === null || waiting.product !== product || waiting.orgSlug !== orgSlug) return null
   const { draft } = waiting
   waiting = null

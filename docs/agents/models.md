@@ -793,7 +793,21 @@ Every call of the Runtime goes through one network part, which knows the custome
 
 **A cache on the way answers nothing.** A proxy may keep the answer of a business system that says nothing about caches, and give it out for days. The Runtime sends `Cache-Control: no-cache, no-store` with each read, so the look right before a payment sees what is there now. The functions of your own [action workers](workers.md) ask your systems themselves: send the same header there.
 
+**What is no HTTP goes straight.** A proxy passes on no line to a [database](databases.md), to a server for files (SFTP) or to your mail server. The Runtime opens these itself, so your firewall has to let them through to their addresses and ports.
+
 A proxy needs an address with `http://` or `https://`. SOCKS and automatic configuration files (PAC) are not supported. The login is a name with a password (Basic). A proxy that takes only the sign-in of a Windows machine (Negotiate, Kerberos, NTLM) needs a rule that lets the machine of the Runtime through.
+
+**When the network holds a call back,** nothing was sent, and whoever asked says which part of the network it was. A person reads it at the test of a connection, in a run and on the page Problems:
+
+| What it says | Where it is repaired |
+| --- | --- |
+| "… is no host that this Runtime may call" | `network.only` in the settings has a list, and the host is not in it. Add it and start the Runtime again |
+| "The proxy opens no way to … (HTTP 403)" | The proxy does not let this address through. Whoever looks after the proxy adds it to its list |
+| "The proxy on the way to … does not accept the login of the Runtime" | `network.proxyLogin`. Often its password was changed. It is read at the start |
+| "The proxy on the way to … cannot be reached" | The proxy is down, or `network.proxy` has a wrong address. What the Runtime asks for waits and goes on by itself |
+| "The certificate of … is not trusted" | The proxy opens TLS, and its authority is not in `network.certificates`. Or the system has a certificate of its own: add its authority there |
+
+Without encryption (`http://`) a proxy answers such a call in the place of the system. The Runtime takes a 407, and a 403 that says that it comes from a proxy (`X-Squid-Error`, `Proxy-Status`), for the word of the proxy. A 403 that does not say so counts as the answer of the system.
 
 ## For developers
 

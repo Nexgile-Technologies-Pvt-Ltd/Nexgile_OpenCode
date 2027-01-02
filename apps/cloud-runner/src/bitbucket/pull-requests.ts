@@ -136,6 +136,14 @@ export class BitbucketPullRequests implements PullRequestHost<BitbucketRepoRef, 
     return this.of(r).updateDescription(r, number, description)
   }
 
+  retarget(r: BitbucketRepoRef, number: number, target: string): Promise<void> {
+    return this.of(r).setTargetBranch(r, number, target)
+  }
+
+  reopen(r: BitbucketRepoRef, number: number): Promise<void> {
+    return this.of(r).reopen(r, number)
+  }
+
   /** Empty for an access token, whose account has no name that it may read; its comments count as a program's. */
   async viewerLogin(r: BitbucketRepoRef): Promise<string> {
     return (await this.viewers.get(`${r.apiBase} ${r.fullName}`.toLowerCase(), () => this.of(r).viewer(r)))?.login ?? ''

@@ -393,6 +393,44 @@ describe('installSuggestionMarks and the records', () => {
     await records.refresh()
     expect(records.list()).toEqual([])
   })
+
+  test('a first reading that fails is tried again by itself; the second failure says so, and a reading that comes ends it', async () => {
+    let clock = 10_000
+    let isAway = true
+    let told = 0
+    const timers = fakeTimers()
+    const records = createSuggestionRecords({ list: async () => { if (isAway) throw new Error('offline'); return [record('ben1')] }, now: () => clock, setTimer: timers.setTimer })
+    records.subscribe(() => told++)
+    await records.refresh()
+    // lost by chance, perhaps: nothing is said, and the next try is on its way although the document shows no change
+    expect([records.isRead(), records.isUnreadable(), told, timers.pending().length]).toEqual([false, false, 0, 1])
+    clock += RECORDS_MIN_GAP_MS
+    timers.run()
+    await settle()
+    expect([records.isRead(), records.isUnreadable(), told]).toEqual([false, true, 1])
+    isAway = false
+    await records.refresh()
+    expect([records.isRead(), records.isUnreadable(), records.list().length]).toEqual([true, false, 1])
+    // one that fails later leaves what was read
+    isAway = true
+    await records.refresh()
+    await records.refresh()
+    expect([records.isRead(), records.isUnreadable(), records.list().length]).toEqual([true, false, 1])
+  })
+
+  test('a list that never comes is not asked for without end', async () => {
+    let clock = 10_000
+    let reads = 0
+    const timers = fakeTimers()
+    const records = createSuggestionRecords({ list: () => (reads++, Promise.reject(new Error('offline'))), now: () => clock, setTimer: timers.setTimer })
+    await records.refresh()
+    for (let i = 0; i < 20; i++) {
+      clock += 60_000
+      timers.run()
+      await settle()
+    }
+    expect([reads, records.isUnreadable()]).toEqual([1 + RECORDS_RETRIES, true])
+  })
 })
 
 describe('installSuggestionMarks while the person types (SPC-03 AC8)', () => {

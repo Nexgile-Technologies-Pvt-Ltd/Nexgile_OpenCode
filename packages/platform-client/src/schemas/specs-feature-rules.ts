@@ -237,6 +237,8 @@ export const FeatureRuleList = z.strictObject({
   }),
   /** RUL-2: of the rules in the text; null while `specs.rule_certainty` is off. */
   certainty: RuleCertaintyCounts.nullable(),
+  /** #2231: the project has no code, and nobody read or saw any rule of this feature: that no code is named for a rule says nothing here. Absent for any other, while `specs.rule_certainty` is off, and from an older server. */
+  withoutCode: z.literal(true).optional(),
   /** DBR-3.2: what the agent's answer to one **Why?** costs, in US dollars; only for who may ask. */
   whyPrice: AgentPrice.optional(),
 })
@@ -301,6 +303,8 @@ export const UpdateRuleChangeBody = z
     reason: Reason.nullable().optional(),
     /** Accept the agent's proposal. */
     status: z.literal('active').optional(),
+    /** What the person saw of what they change. When somebody else has written something else there since, nothing happens: 409 `changed_meanwhile`, with what stands there `now`. */
+    was: z.strictObject({ action: RuleChangeActionSchema.optional(), reason: z.string().max(FEATURE_RULE_LIMITS.reasonChars * 4).nullable().optional() }).optional(),
   })
   .refine((b) => b.action !== undefined || b.reason !== undefined || b.status !== undefined, { message: 'give at least one of action, reason and status' })
 

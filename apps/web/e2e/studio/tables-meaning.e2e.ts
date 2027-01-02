@@ -182,6 +182,7 @@ test.describe('with a database', () => {
         await page.locator('[data-answer-point="known"]').click()
         await expect(page.locator('[data-known-add]')).toBeFocused()
         await page.keyboard.press('Enter')
+        await expect(page.locator('[data-known-from]')).toBeFocused()
         await page.locator('[data-known-from]').fill('2025-01-01')
         await page.locator('[data-known-to]').fill('2025-12-31')
         await page.locator('[data-known-is]').fill('4,812,330.10 EUR')
@@ -473,8 +474,8 @@ test('200 tables with 5,000 columns, and 1,000 entries: the page is there in a s
   test.info().annotations.push({ type: 'measured', description: says })
   console.log(`tables-meaning: ${says}`)
   if (!(await budgetCounts(page))) return
-  expect(percentile(opened, 0.95)).toBeLessThan(1_000)
-  expect(percentile(searched, 0.95)).toBeLessThan(100)
+  if (await budgetCounts(page)) expect(percentile(opened, 0.95)).toBeLessThan(1_000)
+  if (await budgetCounts(page)) expect(percentile(searched, 0.95)).toBeLessThan(100)
 })
 
 test('a slow answer, a failed one, the switch turned off, and somebody who was faster', async ({ page, org, addMember, consoleGuard }) => {

@@ -2,6 +2,7 @@
  * The fields that a kind of record has in one company: what they are called there, what they hold, and what can be chosen. A change is held
  * against them before it leaves, so that a text is not cut over there, and so that whoever wrote it hears the name of the field.
  */
+import { parseJson } from '@nexgile/agent-spec/json-text'
 import { BadInput, NotAllowed } from '../calls/fill.ts'
 import type { Json, JsonObject } from '../json.ts'
 import { isText } from './common.ts'
@@ -137,6 +138,11 @@ function writtenValue({ name, type, choices = [], most }: RecordField, value: Js
   if (most !== undefined && [...text].length > most) throw bad(`has at most ${most} characters`)
   return text
 }
+/** JSON that somebody has written for a value. A number in it that would be another one over there is refused. Anything that is no JSON throws a `SyntaxError`. */
+export const jsonOfText = (name: string, text: string): Json =>
+  parseJson(text, (digits) => {
+    throw new BadInput(`${name} has the number ${digits} in it, and that is more digits than a number can hold. Write it as a text, in quotes.`)
+  }) as Json
 const withoutZeros = (text: string): string => (text.includes('.') ? text.replace(/\.?0+$/, '') : text)
 /** An amount is a text here, and JSON would round one with many digits. Whether every digit of this one stays. */
 export function isHeldAsNumber(text: string): boolean {

@@ -179,6 +179,12 @@ test('Not a problem: a reason is needed; slow and pressed twice it is sent once;
   await expect(form.getByRole('alert')).toContainText('go through')
   await expect(reason).toHaveValue('The two baskets are counted in different ways on purpose')
   expect(await chipsInText(page)).toEqual(ALL)
+  // while the whole comment is open its card has no form: the reason is there again, in the comment and then on the card
+  await card.locator('[data-finding-open]').click()
+  await threadView(page).locator('[data-finding-dismiss]').click()
+  await expect(threadView(page).getByLabel('Why is it not a problem?')).toHaveValue('The two baskets are counted in different ways on purpose')
+  await threadView(page).locator('[data-comment-close]').click()
+  await expect(reason).toHaveValue('The two baskets are counted in different ways on purpose')
 
   sent = 0
   answer = async (route) => {
@@ -285,7 +291,7 @@ test('two kinds on one line, overlapping passages, a heading, a table, a block o
   })
   await page.reload()
   await openPanel(page, 'comments')
-  await expect(page.locator('[data-findings-none]')).toHaveText(/Nothing that stands in the way of building\.\s*Reviewed on .*2026/, { timeout: 30_000 })
+  await expect(page.locator('[data-findings-none]')).toHaveText(/Nothing that stands in the way of building\.\s*Reviewed on .*20\d\d/, { timeout: 30_000 })
   // The list is read again and again: one of these requests may be under way when the test ends
   await page.unrouteAll({ behavior: 'ignoreErrors' })
 })

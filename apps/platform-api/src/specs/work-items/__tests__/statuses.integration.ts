@@ -403,6 +403,25 @@ describe('the list', () => {
     expect(lost).toEqual([])
   })
 
+  test('the list is made, changed and reset while items are moved, edited and given a status: nobody gets a deadlock', async () => {
+    const items = await Promise.all(Array.from({ length: 12 }, (_, n) => anItem(`Contended ${n}`, {}, P.editor, projectQ)))
+    const answers: number[] = []
+    for (let round = 0; round < 6; round++) {
+      const said = await Promise.all([
+        api(P.admin, 'PUT', statusesOf(projectQ), { statuses: [...builtIn(), ...(round % 2 === 0 ? [{ name: 'Ready for release', category: 'in_review' as const }] : [])] }),
+        ...items.map(async ({ key }, n) => {
+          const { version } = (await api(P.editor, 'GET', item(key))).body
+          if (n % 3 === 0) return api(P.editor, 'POST', `${item(key)}/move`, { version, after: items[(n + 1) % items.length]!.key })
+          return api(P.editor, 'PATCH', item(key), { version, status: round % 2 === 0 ? 'in_review' : 'ready' })
+        }),
+        ...(round === 3 ? [api(P.admin, 'DELETE', statusesOf(projectQ))] : []),
+      ])
+      answers.push(...said.map(({ status }) => status))
+    }
+    expect(answers.filter((status) => ![200, 409].includes(status))).toEqual([])
+    await reset(projectQ)
+  })
+
   test('a deleted status moves its items to the first status left in its category, without a new version; reset', async () => {
     const l = WorkItemStatusList.parse((await replace([...builtIn().map((e) => (e.category === 'in_review' ? { ...e, name: 'QA' } : e)), { name: 'Ready for release', category: 'in_review' }])).body)
     const release = byName(l, 'Ready for release')

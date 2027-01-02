@@ -8,7 +8,7 @@ import { mkdirSync } from 'fs'
 import { dirname } from 'path'
 import { z } from 'zod'
 import { atomicWriteFileSync } from '../../utils/files.ts'
-import { readFileOrEmpty } from '../store.ts'
+import { readKeptFile } from '../store.ts'
 import { TIDY_ANSWERS, TIDY_KINDS, TIDY_LIMITS } from './types.ts'
 
 const personSchema = z.object({ id: z.string().max(100).optional(), name: z.string().max(300) })
@@ -100,10 +100,10 @@ export const newTidyState = (now: number): TidyState => ({
 
 /** As it stands; a new one where there is none. One that cannot be read is refused and never written over: it holds what can be taken back. */
 export function readTidyState(path: string, now: number): TidyState {
-  const text = readFileOrEmpty(path)
-  if (!text.trim()) return newTidyState(now)
   let data: unknown
   try {
+    const text = readKeptFile(path)
+    if (!text.trim()) return newTidyState(now)
     data = JSON.parse(text)
   } catch {
     throw new TidyFileError('What was kept of the last look cannot be read.')

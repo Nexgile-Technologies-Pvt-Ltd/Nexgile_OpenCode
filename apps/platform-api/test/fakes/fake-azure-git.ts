@@ -285,13 +285,24 @@ export function answerGit(c: GitContext, who: GitCaller, request: SourceRequest,
         const status = !who.may(made ? 'CreateBranch' : 'GenericContribute')
           ? made ? 'createBranchPermissionRequired' : 'writePermissionRequired'
           : c.guarded.has(r.name.slice(HEADS.length)) ? 'rejectedByPolicy'
-          : git.setRef(r.name, r.newObjectId === NOWHERE ? null : r.newObjectId, made ? null : r.oldObjectId) ? 'succeeded' : 'staleOldObjectId'
+          : git.setRef(r.name, r.newObjectId === NOWHERE ? null : r.newObjectId, made ? null : r.oldObjectId, who.email ?? who.name) ? 'succeeded' : 'staleOldObjectId'
         return { ...r, repositoryId: null, updateStatus: status, success: status === 'succeeded' }
       }),
     )
   }
 
   if (area === 'pushes' && request.method === 'POST') return push(c, who, input())
+  // PRQ-9: https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pushes/list, read 2026-12-31
+  if (area === 'pushes' && request.method === 'GET' && !id) {
+    const wanted = query.get('searchCriteria.refName') ?? ''
+    const all = git.moves(wanted.slice(HEADS.length))
+    const [skip, top] = [Number(query.get('$skip') ?? 0), Number(query.get('$top') ?? 100)]
+    const identity = (by: string) => ({ displayName: by.split('@')[0], uniqueName: by, id: idOf(by), descriptor: by.includes('@') ? `aad.${idOf(by)}` : `aadsp.${idOf(by)}` })
+    return listOf(all.slice(skip, skip + top).map((m, i) => ({
+      pushId: all.length - skip - i, date: at(m.at), pushedBy: m.by === null ? null : identity(m.by), url: `${c.url}/pushes/${all.length - skip - i}`,
+      ...(query.get('searchCriteria.includeRefUpdates') === 'true' ? { refUpdates: [{ repositoryId: null, name: wanted, oldObjectId: m.before ?? NOWHERE, newObjectId: m.after }] } : {}),
+    })))
+  }
 
   if (area === 'pullrequestquery' && request.method === 'POST') {
     const queries = (input().queries ?? []) as Array<{ type: string; items: string[] }>
@@ -355,7 +366,7 @@ function push(c: GitContext, who: GitCaller, body: Record<string, any>): SourceA
     if (change.changeType !== 'add' && !there) return failed(400, `The path '${change.item.path}' specified in the ${change.changeType} operation does not exist.`, 'InvalidArgumentValueException')
     files[path] = change.changeType === 'delete' ? null : change.newContent!.contentType === 'base64encoded' ? Buffer.from(change.newContent!.content, 'base64') : change.newContent!.content
   }
-  const sha = git.write(branch, files, { message: commit.comment, parent, at: new Date(c.now()), author: { name: who.name, email: 'nexgile@example.test' } })
+  const sha = git.write(branch, files, { message: commit.comment, parent, at: new Date(c.now()), author: { name: who.name, email: 'nexgile@example.test' }, by: who.email ?? who.name })
   if (!sha) return failed(409, `TF401028: The reference '${update.name}' has already been updated by another client, so you cannot update it. Please try again.`, 'GitReferenceStaleException')
   return { status: 201, body: { commits: [{ commitId: sha, treeId: git.entry(sha, '')!.sha, comment: commit.comment, parents: parent ? [parent] : [], url: `${c.url}/commits/${sha}` }], refUpdates: [{ name: update.name, oldObjectId: current ?? NOWHERE, newObjectId: sha, repositoryId: null }], pushId: c.nextId(), date: at(new Date(c.now())), url: `${c.url}/pushes/1` } }
 }
@@ -422,7 +433,7 @@ export function policyConfigurations(c: GitContext, repositoryId: string, refNam
 }
 
 /** PRQ-5: a person is named with every comment. */
-const named = (who: GitCaller): Pick<FakeComment, 'by' | 'at'> => (who.email ? { by: { displayName: who.name, uniqueName: who.email }, at: new Date().toISOString() } : {})
+const named = (who: GitCaller): Pick<FakeComment, 'by' | 'at'> => ({ at: new Date().toISOString(), ...(who.email ? { by: { displayName: who.name, uniqueName: who.email } } : {}) })
 
 /** PRQ-5: where a thread stands in a later iteration: at the same text, the nearest one, or nowhere. */
 function followed(c: GitContext, pr: FakePullRequest, t: FakeThread, wanted: number): FakeThread & { origin?: FakeThread['file'] } {
@@ -497,6 +508,15 @@ function pullRequests(c: GitContext, who: GitCaller, request: SourceRequest, par
     const b = input()
     if (typeof b.description === 'string' && b.description.length > 4_000) return failed(400, 'Invalid argument value. Parameter name: A maximum length of 4000 characters is allowed.', 'InvalidArgumentValueException')
     for (const key of ['title', 'description'] as const) if (typeof b[key] === 'string') pr[key] = b[key]
+    // PRQ-10: an active one goes into another branch, which is one more iteration (`IterationReason.retarget`); an abandoned one is active again
+    if (b.status === 'active' && pr.status === 'abandoned') Object.assign(pr, { status: 'active', closedAt: null })
+    if (typeof b.targetRefName === 'string' && b.targetRefName !== `${HEADS}${pr.target}`) {
+      const target = b.targetRefName.slice(HEADS.length)
+      if (pr.status !== 'active' || !c.git.head(target)) return failed(400, `TF401398: The pull request cannot go into ${b.targetRefName}.`, 'GitPullRequestCannotBeRetargetedException')
+      pr.target = target
+      const head = c.git.head(pr.source)
+      if (head) pr.iterations.push({ head, base: c.git.mergeBase(b.targetRefName, head) ?? head, at: c.now() })
+    }
     if (b.status === 'abandoned') Object.assign(pr, { status: 'abandoned', closedAt: c.now() })
     if (b.status === 'completed') return complete(c, pr, b)
     return { status: 200, body: json(pr) }

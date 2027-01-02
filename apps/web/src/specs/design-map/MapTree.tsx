@@ -6,10 +6,11 @@
  *
  * Long lists are folded behind "Show all", so the last group stays near.
  */
-import { useState, type MouseEvent, type ReactNode } from 'react'
+import { type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircleAlert, FileText, Folder, Map as MapIcon, Scale, SquareDashed, type LucideIcon } from 'lucide-react'
 import type { DesignMap, DesignMapBox, DesignMapDocument, FeatureOfDesigns } from '@nexgile/platform-client'
+import { useKeptOpen } from '../../shell/kept-place'
 import { ShellLink } from '../components/parts'
 import { designDocPath, odditiesPath, specPath } from '../paths'
 import { KIND_ICONS } from './kind-icons'
@@ -85,7 +86,7 @@ export function MapTree({ at, system, current, isWhole, hrefOf, onBox }: MapTree
 
 function Group({ title, rows, id, last }: { title: string; rows: ReactNode[]; id: string; last?: ReactNode }) {
   const { t } = useTranslation()
-  const [isAll, setAll] = useState(false)
+  const [isAll, setAll] = useKeptOpen(`map.${id}`)
   if (rows.length === 0 && !last) return null
   const isLong = rows.length > ROWS + 1
   return (

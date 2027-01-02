@@ -12,7 +12,7 @@ import { Field } from '../../ui/PageField.tsx'
 import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { roleName } from '../words.ts'
 
-export type Person = Pick<Answer<'people.list'>['people'][number], 'id' | 'name' | 'roles'>
+export type Person = Pick<Answer<'people.list'>['people'][number], 'id' | 'name' | 'shownName' | 'roles'>
 type Asked = Answer<'people.roles'>['roles'][number]
 
 /** `reason` of the answer: what a person can do about it stands in the words. */
@@ -51,7 +51,7 @@ export function GiveRole({ area, person, at, refresh, onDone }: DialogProps) {
   const id = useId()
   const [role, setRole] = useState('')
   const [isMissing, setMissing] = useState(false)
-  const name = visible(person.name)
+  const name = visible(person.shownName)
   const byHand = (one: string): boolean => person.roles.some(({ role: has, source }) => has === one && source === 'hand')
   const free = (data?.roles ?? []).filter((one) => !byHand(one.role) && !one.isOfVisitors)
   const chosen = free.find((one) => one.role === role)
@@ -123,7 +123,7 @@ export function TakeRole({ area, person, role, at, refresh, onTaken, onLost, hea
   const texts = useTexts()
   const { t } = texts
   const { client } = useConsole()
-  const values = { name: visible(person.name), role: roleName(texts, role) }
+  const values = { name: visible(person.shownName), role: roleName(texts, role) }
   const one: TakenRole = { id: `${person.id} ${role}`, person, role }
   return (
     <ReasonDialog

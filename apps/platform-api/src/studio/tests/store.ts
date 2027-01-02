@@ -8,10 +8,10 @@
  */
 import type { OrgTx, SqlFragment } from '@nexgile/db'
 import type { StudioCaseRun, StudioCaseState, StudioPerson, StudioSaid, StudioSetOfRuns, StudioSetTests, StudioSetWithRelease, StudioTestCase } from '@nexgile/platform-client'
+import { foldedIn } from '../../text-search/looked-for.ts'
 import { textList, uuidList } from '../lists.ts'
 import { approvesIn } from '../rights.ts'
 import { person } from '../projects/store.ts'
-import { APOSTROPHES } from './search.ts'
 
 type Fields = Record<string, unknown>
 const parsed = (text: string | null): Fields | null => (text === null ? null : (JSON.parse(text) as Fields))
@@ -317,9 +317,9 @@ export interface CaseFilter {
 const casesWithWords = (tx: OrgTx, words: CaseFilter['words']) => (words.length === 0 ? tx.fragment`` : tx.fragment`
   and exists (
     select 1 from (
-      select lower(regexp_replace(normalize(translate(regexp_replace(
+      select ${foldedIn(tx, tx.fragment`regexp_replace(
         concat_ws(chr(10), c.input::text, c.start::text, regexp_replace(c.said::text, '"times":[0-9]+', '', 'g'), c.right_answer::text, to_char(c.day, 'YYYY-MM-DD'), to_json(c.note)::text, (c.run#>'{test,title}')::text, (c.run->'note')::text),
-        '"(?:[^"\\\\]|\\\\.)*":', chr(10), 'g'), ${APOSTROPHES}::text, ''), NFKD), '[\\u0300-\\u036f]', '', 'g')) as text offset 0) as said
+        '"(?:[^"\\\\]|\\\\.)*":', chr(10), 'g')`, '\\"')} as text offset 0) as said
     where not exists (
       select 1 from jsonb_array_elements((${{ words }}::jsonb)->'words') word
       where not exists (select 1 from jsonb_array_elements_text(word) form where position(lower(form) in said.text) > 0 or lower(form) = lower(c.case_id))))`)

@@ -43,7 +43,7 @@ const shot = (page: Page, name: string) => page.screenshot({ path: test.info().o
 /** The card alone: a page this long is not in one picture. Safari's pictures end at 32,767 pixels: of a card with more, what the window shows. */
 const shotOfCard = async (page: Page, name: string) => {
   const isTooLong = ((await card(page).boundingBox())?.height ?? 0) > 30_000
-  await (isTooLong ? page : card(page)).screenshot({ path: test.info().outputPath(`${name}.png`) })
+  await (isTooLong ? page : card(page)).screenshot({ path: test.info().outputPath(`${name}.png`), scale: 'css' })
 }
 async function expectAccessible(page: Page): Promise<void> {
   for (const colorScheme of ['dark', 'light'] as const) {

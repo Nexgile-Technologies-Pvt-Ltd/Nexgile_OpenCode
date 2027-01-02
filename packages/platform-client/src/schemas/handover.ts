@@ -62,6 +62,8 @@ export const HANDOVER_KINDS = [
   'rule_check',
   /** A finding of the page Security (SCN-1). Its title is the name of the repository: not everybody who hands work on may see findings. */
   'code_finding',
+  /** A source of the company map that they are responsible for (CMP-3). */
+  'company_source',
   'security_contact',
   'request_contact',
   'saved_view',
@@ -69,6 +71,11 @@ export const HANDOVER_KINDS = [
   'approval_template',
   'standard',
   'standard_rule',
+  /** What somebody answers for in Studio. `id` of an agent is `<project>:<agent>`; `ref` its project, or the platform on which it runs. */
+  'studio_agent',
+  'studio_outside_agent',
+  'studio_skill',
+  'studio_decision_table',
   'studio_test_set',
   'knowledge_file',
   'connection',

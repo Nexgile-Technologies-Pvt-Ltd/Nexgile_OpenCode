@@ -13,6 +13,7 @@ import { queryTerms } from '@nexgile/shared/codebase-index'
 import type { CodeUse } from '@nexgile/shared/protocol'
 import type { Asker, HostedCodeSearch, KnownRepository, NotSearched, NotSearchedWhy } from '../../code-index/hosted/search/service.ts'
 import type { OwnTexts } from '../../modules/message-rules/own-texts.ts'
+import { wordsStandIn } from '../../text-search/looked-for.ts'
 
 export interface Reach {
   /** Passages of one search, names, uses and files of one list, lines of one piece of a file. */
@@ -346,8 +347,8 @@ export class CodeTools {
     },
 
     list_repositories: async (args) => {
-      const contains = optionalWord(args, 'contains')?.toLowerCase()
-      const found = contains ? this.o.repositories.filter((r) => r.fullName.toLowerCase().includes(contains)) : this.o.repositories
+      const contains = optionalWord(args, 'contains')
+      const found = this.o.repositories.filter((r) => wordsStandIn(contains, r.fullName))
       if (found.length === 0) return 'No repository has this in its name.'
       // A name is said only after the Git host said a moment ago that the person may open it
       const { named } = await this.o.code.known(this.o.who, found.slice(0, 100).map((r) => r.id), 100)
@@ -367,7 +368,7 @@ export class CodeTools {
     const name = wordOf(args, 'repository')
     const repository = this.repositoryNamed(name)
     if (!repository) {
-      const like = this.o.repositories.filter((r) => r.fullName.toLowerCase().includes(name.toLowerCase())).slice(0, 10).map((r) => this.nameOf(r.id))
+      const like = this.o.repositories.filter((r) => wordsStandIn(name, r.fullName)).slice(0, 10).map((r) => this.nameOf(r.id))
       throw new Wrong(`There is no repository ${name} that this chat can look into.${like.length > 0 ? ` There is: ${like.join(', ')}` : ''}`)
     }
     if (repository.why) throw new Wrong(`${this.nameOf(repository.id)} cannot be searched now: ${WHY[repository.why]}.`)

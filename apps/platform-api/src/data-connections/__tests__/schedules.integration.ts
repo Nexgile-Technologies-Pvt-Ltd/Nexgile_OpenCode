@@ -2,9 +2,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { SqlFailure } from '@nexgile/agent-runtime/connectors/sql/alone'
 import { type DataAnswerLook, type DataConnection, DATA_PAGE_LIMITS, type DataPage, type DataSchedule, type DataScheduleBody } from '@nexgile/platform-client'
+import { whileShut } from '../../../test/helpers/shut-organisation.ts'
 import { addMember, type Person } from '../../../test/helpers/two-orgs.ts'
+import { type JobContext, JobRegistry } from '../../jobs/registry.ts'
 import { CLOCK_JOB, LATER_MS } from '../clock.ts'
 import type { DataEnv } from '../env.ts'
+import { registerDataJobs } from '../jobs.ts'
 import { type DataWorld, dataWorld, openShop } from './data-world.ts'
 
 let x: DataWorld
@@ -64,6 +67,7 @@ const now = async (id: string, who: Person = x.P.editor, of = page): Promise<Dat
 const to = async (iso: string, moreMs = 0): Promise<void> => {
   x.w.clock.now = Date.parse(iso) + moreMs
   await x.w.t.admin`update user_sessions set idle_expires_at = '2028-01-01', absolute_expires_at = '2028-01-01'`
+  await x.halfAMinute()
 }
 /** What the workers do until nothing is left. Answers how many questions they had. */
 async function work(env: DataEnv = x.env): Promise<number> {
@@ -162,6 +166,19 @@ describe('when there is no answer', () => {
     expect((await told()).map(({ type }) => type)).toEqual(['data.answer_missing', 'data.answer'])
     expect(await runs(one.id)).toEqual(['sent'])
   })
+  test('whichever of its two ways is asked first, it says what the database said, and not that the other one was not asked', async () => {
+    for (const later of [0, 1]) {
+      const one = await order()
+      await to(MONDAY, later * 7 * 86_400_000)
+      const env = away()
+      let nth = 0
+      const turns = new Proxy(env.turns, { get: (target, key) => (key === 'take' ? async (...wants: Parameters<DataEnv['turns']['take']>) => { if (nth++ === later) await Bun.sleep(700); return target.take(...wants) } : typeof Reflect.get(target, key) === 'function' ? Reflect.get(target, key).bind(target) : Reflect.get(target, key)) })
+      expect(await work({ ...env, turns })).toBe(1)
+      expect(nth).toBe(2)
+      expect((await now(one.id)).runs[0]).toMatchObject({ state: 'waiting', reason: 'away', message: 'The database did not answer.' })
+      await x.w.t.admin`delete from data_schedules`
+    }
+  })
   test('of a database that stays away, it is left out after some hours and never comes into the next time', async () => {
     const one = await order()
     await to(MONDAY)
@@ -237,6 +254,21 @@ describe('the rights are those of the moment', () => {
     const { page: on } = await x.call(colleague, 'PATCH', at(page.id, `/schedules/${one.id}`), { expectedVersion: stopped.version, isPaused: false }, 200)
     expect(on.mySchedules[0]).toMatchObject({ paused: null, nextAt: '2027-01-18T07:00:00.000Z' })
   })
+  test('for somebody whose last day is over no database is asked', async () => {
+    page = await kept(colleague)
+    const one = await order({}, colleague)
+    await x.w.t.admin`update memberships set ends_at = now() - interval '1 minute' where org_id = ${x.A} and user_id = ${colleague.userId}`
+    try {
+      await to(MONDAY)
+      const before = (await x.w.t.admin`select count(*)::int as n from data_questions`)[0]!.n
+      await work()
+      expect((await x.w.t.admin`select count(*)::int as n from data_questions`)[0]!.n).toBe(before)
+      expect((await told()).map(({ payload }) => [payload.why, payload.title, payload.message])).toEqual([['no_right', '', null]])
+    } finally {
+      await x.w.t.admin`update memberships set ends_at = null where org_id = ${x.A} and user_id = ${colleague.userId}`
+    }
+    expect(await now(one.id, colleague)).toMatchObject({ paused: 'no_right', runs: [{ state: 'failed', reason: 'no_right' }] })
+  })
   test('a database that is closed for them, a table that is hidden, and somebody who left the organisation get no number', async () => {
     page = await kept(colleague)
     await order({}, colleague)
@@ -302,6 +334,25 @@ describe('the rights are those of the moment', () => {
     await work()
     expect(await runs(one.id)).toEqual(['left_out: late'])
     expect(await told()).toEqual([])
+  })
+  test('of an organisation that is suspended, deleted or without its own key nothing is asked and nothing is sent, also not what was ordered a moment before; then it goes on', async () => {
+    const one = await order()
+    await to(MONDAY)
+    const asked = async () => (await x.w.t.admin`select count(*)::int as n from data_questions`)[0]!.n as number
+    const before = await asked()
+    await whileShut(x.w.t.admin, x.A, async () => {
+      expect(await work()).toBe(0)
+    })
+    const registry = new JobRegistry()
+    registerDataJobs(registry, () => x.env)
+    await x.due()
+    const [job] = (await x.w.t.admin`update jobs set status = 'done', finished_at = now() where kind = ${CLOCK_JOB} and status = 'queued' returning id, payload`) as Array<{ id: string; payload: Record<string, unknown> }>
+    const run = () => registry.get(CLOCK_JOB)!.handler(job!.payload, { jobId: job!.id, kind: CLOCK_JOB, orgId: x.A, attempt: 1, maxAttempts: 3, log: x.w.deps.logger, signal: new AbortController().signal, db: x.w.t.db, now: () => new Date(x.w.clock.now) } as JobContext)
+    await whileShut(x.w.t.admin, x.A, run)
+    expect([await asked(), await told(), await mails()]).toEqual([before, [], []])
+    expect(await runs(one.id)).toEqual(['waiting'])
+    await run()
+    expect([await asked(), (await told()).map(({ type }) => type), await runs(one.id)]).toEqual([before + 2, ['data.answer'], ['sent']])
   })
 })
 
@@ -403,4 +454,73 @@ test('four workers beside each other ask and say everything once', async () => {
   await Promise.all(jobs.flatMap(({ payload }) => Array.from({ length: 4 }, () => askByTheClock(x.env, x.A, payload.runId, new AbortController().signal))))
   expect([(await told()).length, (await said()).length, await runs(a.id), await runs(b.id)]).toEqual([1, 1, ['sent'], ['sent']])
   expect((await x.audits(sales.id)).filter(({ action, details }) => action === 'data.answer_sent' && [a.id, b.id].includes(details.schedule as string))).toHaveLength(2)
+})
+
+// ACR-5 (#2460)
+describe('a page about rows of which each person sees their own', () => {
+  const [north, south] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+  const join = (group: string) => x.w.t.admin`insert into org_group_members (org_id, group_id, user_id) values (${x.A}, ${group}, ${x.P.editor.userId})`
+  const leave = (group: string) => x.w.t.admin`delete from org_group_members where group_id = ${group} and user_id = ${x.P.editor.userId}`
+  let deals: DataConnection
+  const rows = (sees: 'own' | 'all') => ({ rows: { by: 'column' as const, tables: [{ schema: 'sales', name: 'deals', sees, column: sees === 'own' ? 'team' : null, is: sees === 'own' ? ('groups' as const) : null, field: null }] } })
+  const keep = async (statement = 'select count(*) as n from sales.deals'): Promise<DataPage> => (await x.call(x.P.editor, 'POST', at(), { id: Bun.randomUUIDv7(), title: 'Deals', look: { ...LOOK, because: 'one table' }, asked: (await x.ask(deals.id, statement)).id, checked: null }, 200)).page
+
+  beforeAll(async () => {
+    await shop.admin.query(`create table sales.deals (id int primary key, team text); insert into sales.deals select n, case when n <= 10 then 'North' else 'South' end from generate_series(1, 30) n; grant select on sales.deals to ${shop.reader}; analyze sales.deals`)
+    for (const [id, name] of [[north, 'North'], [south, 'South']] as const) await x.w.t.admin`insert into org_groups (id, org_id, name, created_by) values (${id}, ${x.A}, ${name}, ${x.P.admin.userId})`
+    await x.w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values ('cloud.company_map', ${{ enabled: true, percent: 100 }}::jsonb, now(), 'test') on conflict (key) do update set rules = excluded.rules, updated_at = now()`
+    await x.w.deps.flags.refresh()
+    deals = await x.connected(shop.body({ name: 'deals' }), { seen: { schemas: ['sales'], tables: [] }, ...rows('own') })
+  })
+  beforeEach(async () => {
+    await leave(north)
+    await leave(south)
+    await join(north)
+  })
+
+  test('is sent to the person and their chat, and is never ordered for a channel', async () => {
+    const own = await keep()
+    expect(own.kept!.value).toBe('10')
+    const refused = { code: 400, text: expect.stringContaining('cannot be a channel. Each person sees only their own rows of') }
+    expect(await status(x.P.editor, 'POST', at(own.id, '/schedules'), { id: Bun.randomUUIDv7(), when: { days: [1] }, time: '08:00', timeZone: 'Europe/Berlin', goesTo: { to: 'channel', roomId: open }, whenAway: 'later' })).toMatchObject(refused)
+    const [mine, chat] = [await order({}, x.P.editor, own), await order({ goesTo: { to: 'chat', programId: program } }, x.P.editor, own)]
+    expect(await status(x.P.editor, 'PATCH', at(own.id, `/schedules/${mine.id}`), { expectedVersion: 1, goesTo: { to: 'channel', roomId: open } })).toMatchObject(refused)
+    await to(MONDAY)
+    await work()
+    expect([(await now(mine.id, x.P.editor, own)).runs[0]!.state, (await now(chat.id, x.P.editor, own)).runs[0]!.state]).toEqual(['sent', 'sent'])
+    expect((await told()).map(({ payload }) => payload.value)).toEqual(['10'])
+    expect((await said()).map(({ text }) => text)).toEqual([expect.stringContaining('**10** orders')])
+  })
+  test('whose person changes their group while it is due gets the rows of the group that they have then, and never a 0', async () => {
+    const own = await keep()
+    await order({}, x.P.editor, own)
+    await to(MONDAY)
+    await x.due()
+    await leave(north)
+    await join(south)
+    await work()
+    expect((await told()).map(({ payload }) => payload.value)).toEqual(['20'])
+    await to(NEXT_MONDAY)
+    await x.due()
+    await leave(south)
+    await work()
+    expect((await told()).slice(1)).toMatchObject([{ type: 'data.answer_missing', payload: { why: 'failed', message: expect.stringContaining('group') } }])
+  })
+  test('that went to a channel says nothing there any more from the moment on which each person sees their own', async () => {
+    await x.change(deals.id, rows('all'))
+    const everybody = await keep()
+    const one = await order({ goesTo: { to: 'channel', roomId: open } }, x.P.editor, everybody)
+    await to(MONDAY)
+    await work()
+    expect((await said()).map(({ text }) => text)).toEqual([expect.stringContaining('**30** orders')])
+    await to(NEXT_MONDAY)
+    await x.due()
+    await x.change(deals.id, rows('own'))
+    await work()
+    const [, now_] = await said()
+    expect(now_!.text).toContain('Whoever ordered it was told why')
+    expect(now_!.text).not.toMatch(/\d\d/)
+    expect((await told()).at(-1)).toMatchObject({ type: 'data.answer_missing', who: x.P.editor.userId, payload: { message: expect.stringContaining('such as a channel') } })
+    expect((await now(one.id, x.P.editor, everybody)).runs.map(({ state }) => state)).toEqual(expect.arrayContaining(['failed', 'sent']))
+  })
 })

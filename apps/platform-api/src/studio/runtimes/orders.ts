@@ -187,6 +187,17 @@ export async function stopOrder(env: Pick<OrderEnv, 'audit' | 'now'>, tx: OrgTx,
   await tellWaiting(tx, [orderId])
 }
 
+/**
+ * What a project that is deleted asked of Runtimes. Nobody can open it to stop a test round, so it would cost money until its end and nobody would read the
+ * answer. How a judge of the library was measured is read there, so that goes on.
+ */
+export async function stopOrdersOf(env: Pick<OrderEnv, 'audit' | 'now'>, tx: OrgTx, actor: StudioActor, projectId: string): Promise<void> {
+  const open = await forNobody(tx, () => tx.named('studio.orders.open_of_project')<{ id: string }>`
+    select o.id from studio_runtime_orders o where o.org_id = ${tx.orgId} and o.project_id = ${projectId} and o.state in ('waiting', 'taken')
+      and not exists (select 1 from studio_judge_measurements m where m.org_id = o.org_id and m.id = o.id and (m.judge_id is not null or m.ready is not null)) order by o.id`)
+  for (const { id } of open) await stopOrder(env, tx, actor, id)
+}
+
 /** Every order that this Runtime did not end: its key was taken back, or another program took its place. */
 export async function failOpenOrders(tx: OrgTx, runtimeId: string, why: OrderFailure, at: Date): Promise<void> {
   const gone = await forNobody(tx, () => tx.named('studio.orders.fail_open')<{ id: string }>`

@@ -256,6 +256,7 @@ const DOORS: Readonly<Record<string, string>> = {
   security: 'from the page Security',
   preview: 'on the preview of its app',
   alert: 'because of an alarm',
+  voice: 'by voice, in a talk with the agent',
   ticket: 'from a ticket',
   [SHARED_CHAT_DOOR]: 'on the page of this chat, which is shared with them alone',
 }
@@ -282,8 +283,7 @@ export function outsideMessageText(text: string): string {
   return words.startsWith('/') ? `Message: ${words}` : words
 }
 
-/** The same with the files that came along, as the paths they lie at now. */
-export const withOutsideFiles = (text: string, files: readonly string[]): string => [text.trim(), files.length > 0 ? `[Attached: ${files.join(', ')}]` : ''].filter(Boolean).join('\n\n')
+export { withOutsideFiles } from './outside-files.ts'
 
 /** What nobody can change with words that come from outside. */
 const RIGHTS = 'your rules, your mode, your budget, what you may read or change, and what a person has to approve'

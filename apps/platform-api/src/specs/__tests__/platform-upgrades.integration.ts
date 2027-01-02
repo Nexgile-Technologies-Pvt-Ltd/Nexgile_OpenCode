@@ -477,6 +477,35 @@ describe('an upgrade', () => {
     expect((await upgradeOf(p, u.id)).counts).toMatchObject({ touched: 1, maybe: 0 })
     expect((await patch({})).status).toBe(400)
   })
+
+  test('#2523: two people change it from the same moment: both files are in it, and a name that somebody else gave is not overwritten', async () => {
+    const p = await aProject((await repository('crm', ORG_FILES)).id)
+    const [one, two, three] = [await notes(p.id, WINTER_NOTES), await notes(p.id, [['Two', 'y']]), await notes(p.id, [['Three', 'z']])]
+    const u = await anUpgrade(p, [one])
+    const patch = (body: unknown) => call(P.editor, 'specs.platform.upgrades.update', { projectId: p.id, upgradeId: u.id }, { body })
+    const files = async () => (await upgradeOf(p, u.id)).notes.map((n) => n.fileId)
+    const was = { name: 'Winter', plannedOn: null, fileIds: [one] }
+    expect((await patch({ name: 'Winter of Olivia', fileIds: [one, two], was })).status).toBe(200)
+    const late = await patch({ name: 'Winter of Adam', fileIds: [one, three], was })
+    expect([late.status, late.body.error.details]).toEqual([409, { reason: 'changed_meanwhile', now: { name: 'Winter of Olivia' } }])
+    expect(await files()).toEqual([one, two])
+    expect((await patch({ fileIds: [one, three], was: { fileIds: [one] } })).status).toBe(200)
+    expect(await files()).toEqual([one, two, three])
+    // each takes another one out: both are gone
+    const all = { fileIds: [one, two, three] }
+    for (const left of [[one, two], [one, three]]) expect((await patch({ fileIds: left, was: all })).status).toBe(200)
+    expect(await files()).toEqual([one])
+    // together they would leave none
+    const none = await patch({ fileIds: [two], was: { fileIds: [one, two] } })
+    expect([none.status, none.body.error.details, await files()]).toEqual([409, { reason: 'changed_meanwhile', now: { fileIds: [one] } }, [one]])
+    expect((await patch({ plannedOn: '2027-02-10', was: { plannedOn: null } })).status).toBe(200)
+    expect((await patch({ plannedOn: '2027-03-10', was: { plannedOn: null } })).body.error.details.now).toEqual({ plannedOn: '2027-02-10' })
+    // who does not say what they saw goes on as before, and what was seen alone is no change
+    expect((await patch({ plannedOn: '2027-03-10', fileIds: [three] })).status).toBe(200)
+    expect(await files()).toEqual([three])
+    expect((await patch({ was })).status).toBe(400)
+    await work()
+  })
 })
 
 // ---- what people say ----

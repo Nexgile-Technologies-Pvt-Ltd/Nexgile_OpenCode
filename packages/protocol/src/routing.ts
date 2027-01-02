@@ -338,7 +338,20 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.screen.FRAME_ACK,
   RPC_CHANNELS.screen.INPUT,
   RPC_CHANNELS.screen.STATE_CHANGED,
+  RPC_CHANNELS.screen.THREAD_STATE_CHANGED,
   RPC_CHANNELS.screen.FRAME,
+  // The phones of a cloud workspace (MCH-8): served by the runner only
+  RPC_CHANNELS.phone.STATE,
+  RPC_CHANNELS.phone.START,
+  RPC_CHANNELS.phone.STOP,
+  RPC_CHANNELS.phone.TAKEOVER,
+  RPC_CHANNELS.phone.DO,
+  RPC_CHANNELS.phone.WATCH,
+  RPC_CHANNELS.phone.UNWATCH,
+  RPC_CHANNELS.phone.FRAME_ACK,
+  RPC_CHANNELS.phone.INPUT,
+  RPC_CHANNELS.phone.STATE_CHANGED,
+  RPC_CHANNELS.phone.FRAME,
   // Docker and the system packages of a cloud workspace (MCH-5): served by the runner only
   RPC_CHANNELS.containers.STATE,
   RPC_CHANNELS.containers.SET_ON,
@@ -495,6 +508,8 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.cloudAccount.SIGN_IN,
   RPC_CHANNELS.cloudAccount.SIGN_IN_WITH_CODE,
   RPC_CHANNELS.cloudAccount.WAIT_FOR_CODE,
+  RPC_CHANNELS.cloudAccount.OPEN_TUNNEL,
+  RPC_CHANNELS.cloudAccount.COMPANY_MAP,
   RPC_CHANNELS.cloudAccount.ADD_WORKSPACE,
   RPC_CHANNELS.cloudAccount.GET_GATEWAY_TOKEN,
 
@@ -512,6 +527,7 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
 
   // localFolders — folders of this computer for the person's own chats in the cloud (CLI-7)
   RPC_CHANNELS.localFolders.GET_STATE,
+  RPC_CHANNELS.localFolders.GET_CALLS,
   RPC_CHANNELS.localFolders.GET_PLACES,
   RPC_CHANNELS.localFolders.LOOK,
   RPC_CHANNELS.localFolders.SHARE,
@@ -530,6 +546,8 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.terminalProgram.SHELL,
   RPC_CHANNELS.terminalProgram.HAND_OVER,
   RPC_CHANNELS.terminalProgram.FOLDER_PARTS,
+  RPC_CHANNELS.terminalProgram.CLOUD_THREADS,
+  RPC_CHANNELS.terminalProgram.CLOUD_MAP,
 
   // chatToComputer — a chat of a cloud workspace comes into a folder of this computer, with this computer's Nexgile Cloud account (CLI-6)
   RPC_CHANNELS.chatToComputer.GET_OVERVIEW,
@@ -614,6 +632,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.sessions.FILES_CHANGED,
   RPC_CHANNELS.sessions.SEARCH_CONTENT,
   RPC_CHANNELS.sessions.EXPORT,
+  RPC_CHANNELS.sessions.GET_COPY,
   RPC_CHANNELS.sessions.IMPORT,
   RPC_CHANNELS.sessions.EXPORT_REMOTE_TRANSFER,
   RPC_CHANNELS.sessions.IMPORT_REMOTE_TRANSFER,
@@ -854,6 +873,8 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.plugins.CHECK_UPDATES,
   RPC_CHANNELS.plugins.UPDATE,
   RPC_CHANNELS.plugins.APPROVE_REVIEW,
+  RPC_CHANNELS.plugins.LIST_OF_ORGANIZATION,
+  RPC_CHANNELS.plugins.INSTALL_FROM_ORGANIZATION,
   RPC_CHANNELS.plugins.CHANGED,
   RPC_CHANNELS.plugins.COMMAND_FILES_CHANGED,
   // specs — the project's .nexgile/specs/ folder (per-workspace)
@@ -1014,6 +1035,14 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.memory.UNDO_TIDY,
   RPC_CHANNELS.memory.SET_TIDY,
   RPC_CHANNELS.memory.TIDY_CHANGED,
+  RPC_CHANNELS.lookBack.GET,
+  RPC_CHANNELS.lookBack.MAKE,
+  RPC_CHANNELS.lookBack.ANSWER,
+  RPC_CHANNELS.lookBack.UNDO,
+  RPC_CHANNELS.lookBack.GET_WORKSTREAM,
+  RPC_CHANNELS.lookBack.GET_STATE,
+  RPC_CHANNELS.lookBack.SET,
+  RPC_CHANNELS.lookBack.CHANGED,
   // hooks — hook files (.nexgile/hooks, global hooks) resolved on the workspace's server
   RPC_CHANNELS.hooks.LIST,
   RPC_CHANNELS.hooks.GET,
@@ -1102,11 +1131,13 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.threads.SET_GOAL,
   RPC_CHANNELS.threads.ACT_ON_GOAL,
   RPC_CHANNELS.threads.TRY_GOAL,
+  RPC_CHANNELS.threads.FIND_GOAL_NUMBERS,
   RPC_CHANNELS.threads.RUN_INSIGHTS,
   RPC_CHANNELS.threads.USE_INSIGHTS_CHANGE,
   RPC_CHANNELS.threads.REMEMBER_INSIGHTS,
   RPC_CHANNELS.threads.PR_ACTION,
   RPC_CHANNELS.threads.SET_PR_SWITCH,
+  RPC_CHANNELS.threads.STACK_ACTION,
   RPC_CHANNELS.threads.GET_PR_JOB_LOG,
   RPC_CHANNELS.threads.GET_PR_TEXT,
   RPC_CHANNELS.threads.GET_WAKE_LINK,
@@ -1296,8 +1327,10 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.publications.MAKE,
   RPC_CHANNELS.publications.PIECE,
 
-  // allWork — CLI-8: a person's answer from the list of all work, on the cloud runner, for platform-api's all-work service
+  // allWork — CLI-8: a person's answer from the list of all work, and what somebody who talks with the agent says to one of them (EVR-4), on the cloud
+  // runner, for platform-api's all-work service
   RPC_CHANNELS.allWork.ANSWER,
+  RPC_CHANNELS.allWork.TELL,
 
   // sharedChats — SHW-4: a chat that is shared alone, on the cloud runner, for platform-api's shared-chats service
   RPC_CHANNELS.sharedChats.FOLLOW,

@@ -38,6 +38,7 @@ import { FITS, IS_THERE, RULE_OF, WITHOUT_RULE } from './rule-rows.ts'
 import { caseRulesOn, requireRuleCases, requireRuleTests, ruleTestsOn } from './rule-tests.ts'
 import { clientRefOf, type TestsActor, type TestsEnv } from './service.ts'
 import { uuidArray } from './store.ts'
+import { holdsWords } from '../text-search/looked-for.ts'
 
 const L = TEST_RULE_LIMITS
 const cut = (text: string, max: number) => {
@@ -119,12 +120,7 @@ export async function ruleLinks(tx: OrgTx, projectId: string, documentId: string
 /** The rules of a project's features that say what holds (`HOLDS`), with all of the words in their text, their id, their requirement (its id and title) or the title of their feature. */
 export async function findRules(tx: OrgTx, projectId: string, q: string, at: Date): Promise<FoundTestRules> {
   await syncProjectRules(tx, projectId, at)
-  const words = [...new Set(q.toLowerCase().split(/\s+/).filter(Boolean))].slice(0, 10)
-  let has = tx.fragment``
-  for (const word of words) {
-    const like = `%${word.replace(/[\\%_]/g, '\\$&')}%`
-    has = tx.fragment`${has} and (f.text ilike ${like} or f.ref ilike ${like} or d.title ilike ${like} or t.text ilike ${like} or t.ref ilike ${like})`
-  }
+  const has = tx.fragment`and ${holdsWords(tx, tx.fragment`concat_ws(' ', f.ref, f.text, d.title, t.ref, t.text)`, q)}`
   const rows = await tx.named('tests.rules_found')<Omit<LinkRow, 'id' | 'status' | 'reason' | 'createdAt' | 'limit' | 'side' | 'changed'>>`
     select f.id as "ruleId", f.document_id as "documentId", d.title as feature, d.name as "featureName", f.ref, f.text, false as gone
     from feature_rules f join spec_documents d on d.org_id = f.org_id and d.id = f.document_id and d.deleted_at is null and d.retired_at is null and d.kind = 'feature'
@@ -172,7 +168,7 @@ export async function decideRuleLinks(tx: OrgTx, env: TestsEnv, actor: TestsActo
     select l.id, l.case_id as "caseId", f.ref, f.text
     from test_case_rules l ${RULE_OF(tx)} join test_cases c on c.org_id = l.org_id and c.id = l.case_id and c.deleted_at is null
     where l.org_id = ${tx.orgId} and l.project_id = ${projectId} and l.id = any(${uuidArray(wanted)}::uuid[]) and l.status = 'proposed' and ${IS_THERE(tx)}
-    order by l.id for update of l`
+    order by l.id for no key update of l`
   if (links.length > 0) {
     await setStatus(tx, actor, links.map((l) => l.id), decision === 'accept' ? 'accepted' : 'declined', at)
     if (decision === 'accept') await writeHistory(tx, actor, projectId, links.map((l) => ({ caseId: l.caseId, old: null, new: nameOf(l) })), at)

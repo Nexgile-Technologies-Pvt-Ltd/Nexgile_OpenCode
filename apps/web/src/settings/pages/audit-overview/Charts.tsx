@@ -62,7 +62,7 @@ function Times({ overview, onFilter }: ChartsProps) {
               className={`group flex min-w-6 flex-1 flex-col rounded-sm sm:min-w-0 ${RING}`}
             >
               <span className="flex min-h-0 w-full flex-1 flex-col justify-end">
-                <span className={`block w-full rounded-sm group-hover:bg-accent ${events === most ? 'bg-accent' : 'bg-accent/55'}`} style={{ height: events === 0 ? '1px' : `max(3px, ${(events / most) * 100}%)` }} />
+                <span className={`block w-full rounded-sm group-hover:bg-[color:var(--accent-text)] ${events === most ? 'bg-[color:var(--accent-text)]' : 'bg-accent'}`} style={{ height: events === 0 ? '1px' : `max(3px, ${(events / most) * 100}%)` }} />
               </span>
               <span aria-hidden="true" className="flex h-5 w-full items-end justify-center overflow-visible whitespace-nowrap text-caption text-secondary">{labels[index]}</span>
             </button>

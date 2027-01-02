@@ -89,6 +89,15 @@ export async function keptWith(tx: OrgTx, specId: string, approvalId: string): P
   return row ?? null
 }
 
+/**
+ * The spec of a report, locked when its design was never read: reading it writes that down there (`readDesignFiles`). Before the report, as whoever asks for
+ * another one takes the two: the other way round each waits for the other.
+ */
+export async function holdUnreadSpecOf(tx: OrgTx, id: string): Promise<void> {
+  await tx.named('specs.impact.unread_spec')`
+    select 1 from specs where org_id = ${tx.orgId} and id = (select spec_id from spec_impact_reports where org_id = ${tx.orgId} and id = ${id}) and design_files_at is null for no key update`
+}
+
 /** The report a job works on, locked; null when it is no longer asked for. */
 export async function openReport(tx: OrgTx, id: string): Promise<AskedReport | null> {
   const [row] = await tx.named('specs.impact.open_report')<AskedReport>`

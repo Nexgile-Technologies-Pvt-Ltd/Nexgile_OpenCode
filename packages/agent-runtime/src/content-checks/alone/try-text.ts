@@ -5,6 +5,7 @@
  * What a person or a system gave is looked at twice in a run: when it comes in, and again on its way to the model. So it is here.
  */
 import { type Follow, SEVERITIES, type Severity, TRIED_LIMITS as L, type TriedFind, type TriedGap, type TriedJudged, type TriedText } from '@nexgile/agent-spec/content-rules'
+import { startOf as textStart } from '@nexgile/agent-spec/cut'
 import { placesOfOrders, readingOf } from '@nexgile/agent-spec/orders'
 import { CONTENT_RULES, CONTENT_SHAPES, type ContentAnswer, type ContentGapKind, type ContentPlace, type HarmFinding, type OrderMark } from '../../contracts/index.ts'
 import { CheckAway } from '../check-away.ts'
@@ -222,7 +223,7 @@ function judgedIn(looked: readonly Looked[], { policy, sumOf = (costs) => costs[
       const key = `${question ?? `own/${name}`} ${sentence}`
       const known = rules.get(key)
       if (known) known.places = [...new Set([...known.places, place])]
-      else rules.set(key, { name, question, sets, severity, then: table[severity], sentence: sentence.slice(0, 2_000), words: words && words.slice(0, 2_000), why: reason && reason.slice(0, 2_000), places: [place] })
+      else rules.set(key, { name, question, sets, severity, then: table[severity], sentence: textStart(sentence, 2_000), words: words && textStart(words, 2_000), why: reason && textStart(reason, 2_000), places: [place] })
     }
   }
   const failed = did.find(({ judging }) => judging.without !== null)

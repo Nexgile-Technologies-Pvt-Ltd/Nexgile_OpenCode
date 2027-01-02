@@ -56,6 +56,7 @@ import {
   type BrowserNetwork,
   type BrowserNetworkDecision,
   type ChromiumLauncher,
+  type SharedSignInsPlatform,
 } from '@nexgile/browser-host'
 import { BrowserProxyUsers, devServerRoute, devServerScreen, isDevServerHost, refusalLog } from './dev-server-ports.ts'
 import { addressRefusal, allowListAnswer, DEV_HOST, DEV_HOST_PORTS, GATEWAY_START_ALLOW_LIST, normalizeHostName, parseAllowEntry, type AllowEntry } from './egress-allow-list.ts'
@@ -278,6 +279,8 @@ export interface RunnerBrowserHostOptions {
   memberOf: (sessionId: string) => string | null
   /** CTL-3: why whoever the browser works for has none of its saved sign-ins. */
   signInsRefusal?: (of: { sessionId: string | null; member: string | null }) => string | undefined
+  /** SHW-9: the platform that keeps sign-ins for the whole organisation; none in dev mode. */
+  sharedSignIns?: SharedSignInsPlatform
   /** The project folder whose `.nexgile/browser.json` applies (RUN-10's `setProjectFolderResolver` row). */
   projectFolderOf: (sessionId: string, workspaceId: string | null) => string | null
   /**
@@ -333,6 +336,7 @@ export async function createHeadlessBrowserHost(options: RunnerBrowserHostOption
     ...(executablePath ? { executablePath } : {}),
     memberOf: options.memberOf,
     ...(options.signInsRefusal ? { signInsRefusal: options.signInsRefusal } : {}),
+    ...(options.sharedSignIns ? { sharedSignIns: options.sharedSignIns } : {}),
     projectFolderOf: options.projectFolderOf,
     isPageEditsOff: () => isFeatureDisabled(PAGE_EDITS_FEATURE),
     sitePolicy: await storedSitePolicySource(options.configDir),

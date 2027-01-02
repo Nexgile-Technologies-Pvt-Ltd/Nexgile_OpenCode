@@ -11,6 +11,7 @@ import { decidedWords, isOnlyPlaces, sideWords } from '@nexgile/spec-model/run-r
 import { formatDate } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { PeopleNotRead } from '../components/lists-not-read'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { SheetLink, SideSheet } from '../components/SideSheet'
 import { passTo, type SheetRef } from '../components/sheet-address'
@@ -359,6 +360,7 @@ function Ask({ line, org, projectId, client, store, onSaid }: Pick<LineSheetProp
         </select>
         <SecondaryButton disabled={send.busy || (askedId !== undefined && askedId === personId)} onClick={ask} data-report-ask-send="">{t(send.busy ? `${K}.ask.sending` : `${K}.ask.send`)}</SecondaryButton>
       </div>
+      <PeopleNotRead client={client} orgId={org.orgId} projectId={projectId} />
       <SpecsProblemNotice problem={send.problem} />
     </Section>
   )

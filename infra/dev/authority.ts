@@ -11,10 +11,13 @@ export interface Authority { certificate: string; key: string }
 
 const pemOf = (key: KeyObject): string => key.export({ type: 'pkcs8', format: 'pem' }) as string
 
+/** What a certificate says beside its names; without it that of a made-up system of the local stack. */
+export interface Terms { organization?: string; days?: number; now?: number }
+
 /** Two that one program trusts have names of their own: a program looks for the right one by its name. */
-export function newAuthority(name: string): Authority {
+export function newAuthority(name: string, { organization = ORGANIZATION, days = 730, now = Date.now() }: Terms = {}): Authority {
   const { publicKey, privateKey } = newRsaKeyPair()
-  const certificate = createCertificateDer({ commonName: name, organization: ORGANIZATION, publicKey, signingKey: privateKey, notBefore: new Date(Date.now() - DAY), notAfter: new Date(Date.now() + 730 * DAY), isCa: true })
+  const certificate = createCertificateDer({ commonName: name, organization, publicKey, signingKey: privateKey, notBefore: new Date(now - DAY), notAfter: new Date(now + days * DAY), isCa: true })
   return { certificate: derToPem(certificate), key: pemOf(privateKey) }
 }
 
@@ -33,11 +36,12 @@ export function authorityIn(folder: string, name: string): Authority {
 }
 
 /** What a server with these names shows, signed by the authority; and with these IP addresses, for a program that calls it by one. */
-export function certificateFor(authority: Authority, names: readonly [string, ...string[]], ipAddresses: readonly string[] = []): { cert: string; key: string } {
+export function certificateFor(authority: Authority, names: readonly [string, ...string[]], ipAddresses: readonly string[] = [], { days = 90, now = Date.now() }: Omit<Terms, 'organization'> = {}): { cert: string; key: string } {
   const signingKey = createPrivateKey(authority.key)
   const { publicKey, privateKey } = newRsaKeyPair()
-  const commonName = /^CN=(.+)$/m.exec(new X509Certificate(authority.certificate).subject)![1]!
-  const issuer = { commonName, organization: ORGANIZATION, publicKey: createPublicKey(signingKey) }
-  const certificate = createCertificateDer({ commonName: names[0], organization: ORGANIZATION, publicKey, signingKey, issuer, notBefore: new Date(Date.now() - DAY), notAfter: new Date(Date.now() + 90 * DAY), isCa: false, dnsNames: [...names], ipAddresses: [...ipAddresses] })
+  const { subject } = new X509Certificate(authority.certificate)
+  const [commonName, organization] = [/^CN=(.+)$/m.exec(subject)![1]!, /^O=(.+)$/m.exec(subject)![1]!]
+  const issuer = { commonName, organization, publicKey: createPublicKey(signingKey) }
+  const certificate = createCertificateDer({ commonName: names[0], organization, publicKey, signingKey, issuer, notBefore: new Date(now - DAY), notAfter: new Date(now + days * DAY), isCa: false, dnsNames: [...names], ipAddresses: [...ipAddresses] })
   return { cert: derToPem(certificate), key: pemOf(privateKey) }
 }

@@ -193,9 +193,15 @@ function listAt(lines: readonly string[], from: number, depth: number): [Block, 
   return [{ kind: 'list', items }, at]
 }
 
+const NO_SIGN = (): string => ''
+const wordsIn = (parts: readonly Inline[], source: (number: number) => string): string => parts.map((part) => (part.kind === 'text' || part.kind === 'code' ? part.text : part.kind === 'source' ? source(part.number) : wordsIn(part.inside, source))).join('')
+
+/** `Product, Price`: the heads of a table, which say of which table it is to somebody who does not see it. */
+export const headsOf = (table: Extract<Block, { kind: 'table' }>): string => table.head.map((cell) => wordsIn(cell, NO_SIGN).trim()).filter((words) => words !== '').join(', ')
+
 /** The words alone, as they are read out or taken along. `source`: what stands in the place of the sign of a source. */
-export function wordsOf(text: string, source: (number: number) => string = () => ''): string {
-  const inline = (parts: readonly Inline[]): string => parts.map((part) => (part.kind === 'text' || part.kind === 'code' ? part.text : part.kind === 'source' ? source(part.number) : inline(part.inside))).join('')
+export function wordsOf(text: string, source: (number: number) => string = NO_SIGN): string {
+  const inline = (parts: readonly Inline[]): string => wordsIn(parts, source)
   const block = (one: Block): string => {
     if (one.kind === 'line') return ''
     if (one.kind === 'code') return one.text

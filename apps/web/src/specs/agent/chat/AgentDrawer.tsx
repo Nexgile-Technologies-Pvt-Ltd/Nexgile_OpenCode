@@ -32,6 +32,7 @@ import './agent-drawer.css'
 import { isMac } from '@/lib/platform'
 import { platform } from '../../../shell/platform'
 import { shownText } from '../../editor/shown-text'
+import { useSetFlag } from '../../../shell/flags'
 import { useKnownSession } from '../../../shell/session'
 import type { AgentChat } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
@@ -62,8 +63,10 @@ import {
   type AgentProject,
   type AgentTarget,
 } from './drawer-state'
+import { draftToAskAgain } from './model'
 import { offersStarters } from './SpecStarters'
 import { chatStoreFor, type ChatClient, type ChatStore } from './store'
+import { keepSetupInSight } from './setup-in-sight'
 import { contextSkillCategories } from './skill-menu'
 import type { SkillCategoryName } from '@nexgile/platform-client'
 
@@ -332,6 +335,8 @@ function Chat(props: AskAgentProps) {
 function AgentDrawer({ project, client }: { project: AgentProject; client: ChatClient }) {
   const { t } = useTranslation()
   const s = useAgentDrawer()
+  // the four starts and the suggested skills of a new chat are longer than the drawer: its box is in sight from the start, as beside a document
+  const isInDepth = useSetFlag('specs.full_depth', project.orgId)
   const store = useMemo(() => chatStoreFor(client, { orgId: project.orgId, projectId: project.projectId }), [client, project.orgId, project.projectId])
   // each time it opens, the list is read again (a chat started in another tab, or deleted there); a store made just
   // now is reading it already
@@ -375,7 +380,9 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
     }
     if (node || !was || typeof document === 'undefined' || document.activeElement !== was) return
     queueMicrotask(() => {
-      if (aside.current?.isConnected && isFocusLost()) aside.current.querySelector<HTMLElement>('[data-agent-drawer-title]')?.focus()
+      if (!aside.current?.isConnected || !isFocusLost()) return
+      aside.current.querySelector<HTMLElement>('[data-agent-drawer-title]')?.focus()
+      keepSetupInSight()
     })
   }, [])
   const titleId = useId()
@@ -395,7 +402,10 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
     const asked = hasFingers() ? aside.current?.querySelector<HTMLElement>('[data-course-question]') : null
     if (asked) asked.focus({ preventScroll: true })
     else if (box) box.focus()
-    else aside.current?.querySelector<HTMLElement>('[data-agent-drawer-title]')?.focus()
+    else {
+      aside.current?.querySelector<HTMLElement>('[data-agent-drawer-title]')?.focus()
+      return keepSetupInSight()
+    }
   }, [s.focusRequest, isHidden])
 
   // AGT-6: Start agent chat on a work item: a new chat (its first question carries the item)
@@ -404,7 +414,7 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
     handledNewChat = s.newChatRequest
     begun.add(store)
     const question = s.newChatQuestion
-    void store.open(null).then(() => question && store.setDraft(question))
+    void store.open(null).then(() => question && store.setDraft(draftToAskAgain(question, store.snapshot().draft)))
   }, [s.newChatRequest, s.newChatQuestion, store])
 
   // Escape inside the drawer closes it (not one in a dialog the drawer opened, which closes the dialog)
@@ -484,7 +494,7 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
           starters={project.canWrite === true && offersStarters(looking?.context)}
           models={pick}
           tabs={tabs}
-          layout={s.seat === null ? 'stack' : 'dock'}
+          layout={s.seat === null && !isInDepth ? 'stack' : 'dock'}
           canDownload={typeof client.download === 'function'}
           {...(onCiteHere ? { onCiteHere } : {})}
         />

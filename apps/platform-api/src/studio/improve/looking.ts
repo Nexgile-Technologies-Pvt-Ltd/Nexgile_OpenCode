@@ -10,6 +10,7 @@ import { ApiError } from '../../http/errors.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { openProject, type StudioActor } from '../projects/service.ts'
+import { dueWhereOn } from '../../jobs/whose-turn.ts'
 import { knownTo } from './findings.ts'
 import { findFinding, NAME_LABEL, putProposed } from './findings-store.ts'
 import { open } from './sealed.ts'
@@ -88,6 +89,7 @@ async function lookAfter(env: ImproveEnv, tx: OrgTx, id: string): Promise<Round>
 }
 
 async function proposeAgain(tx: OrgTx, { projectId, runtimeId, area }: db.WatchRow, groupId: string): Promise<void> {
+  await takeTurns(tx, projectId)
   const [finding] = await tx.named('studio.watches.change_of')<{ id: string }>`
     select id from studio_findings where org_id = ${tx.orgId} and project_id = ${projectId} and runtime_id = ${runtimeId} and area = ${area} and group_id = ${groupId} and joined_into is null`
   if (finding) await putProposed(tx, finding.id, null)
@@ -122,6 +124,8 @@ async function propose(env: ImproveEnv, tx: OrgTx, watch: db.WatchRow): Promise<
   const { id, projectId, runtimeId, area, proposeFrom } = watch
   if (proposeFrom === null || (await db.hasOpenChange(tx, id))) return false
   const from: StudioSeverity[] = STUDIO_SEVERITIES.slice(0, STUDIO_SEVERITIES.indexOf(proposeFrom) + 1)
+  // before a finding, as the answer of a look does it: the look that comes after this takes its turn too
+  await takeTurns(tx, projectId)
   const wanted = await db.wantsChange(tx, watch, from, TRIES)
   if (!wanted || (await db.openByItself(tx, runtimeId)) >= AT_ONCE) return false
   const usd = mostOf(watch, OF_A_CHANGE)
@@ -147,7 +151,7 @@ export interface LookAroundDeps {
   signal?: AbortSignal
 }
 export async function lookAround(all: Db, { env, enabled, logger, signal }: LookAroundDeps): Promise<Round & { failed: number }> {
-  const due = (await all.system('studio.improve', (tx) => db.dueWatches(tx, new Date(env.now()), IN_A_ROUND), { name: 'studio.improve.due' })).filter(({ orgId }) => enabled(orgId))
+  const due = await dueWhereOn(IN_A_ROUND, enabled, (without, limit) => all.system('studio.improve', (tx) => db.dueWatches(tx, new Date(env.now()), limit, without), { name: 'studio.improve.due' }))
   const sum = { looks: 0, changes: 0, failed: 0 }
   for (const { orgId, id } of due) {
     if (signal?.aborted) break

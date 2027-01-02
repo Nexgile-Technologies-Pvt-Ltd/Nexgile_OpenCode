@@ -1,7 +1,7 @@
 /** GitHub, in the cloud and as a server of the company. https://docs.github.com/en/rest */
 import type { CheckOfServer, CommentOfServer, Json, PullRequest } from '../../../contracts/index.ts'
 import { type Api, at, type Given, parted, recordIn, textAt } from './api.ts'
-import { endOfLog, type Host, MOST_READ } from './host.ts'
+import { endOfLog, type Host, MOST_READ, newestOf, NOT_READ } from './host.ts'
 
 const NO_RED = new Set(['success', 'neutral', 'skipped'])
 const stateOf = (run: Given): CheckOfServer['state'] => {
@@ -50,31 +50,33 @@ export const github: Host = {
   open: async (api, repository, { branch, into, title, text }) => pullOf(recordIn(await api.post(`/repos/${parted(repository)}/pulls`, { title, head: branch, base: into, body: text }), api.system.name)),
   async checks(api, repository, { commit }) {
     const base = `/repos/${parted(repository)}/commits/${commit}`
-    const runs = await api.pages(`${base}/check-runs`, { filter: 'latest' }, 300, (answer) => at(answer, 'check_runs'))
+    const runs = await api.every(`${base}/check-runs`, { filter: 'latest' }, { of: (answer) => at(answer, 'check_runs') })
     // the older way to say how a commit is, which other services still use. An account without this right sees none
-    const told = at((await api.getIfThere(`${base}/status`, { per_page: 100 })) ?? undefined, 'statuses')
+    const told = await api.every(`${base}/status`, {}, { of: (answer) => at(answer, 'statuses'), mayBeAway: true })
     let read = 0
     const checks: CheckOfServer[] = []
     for (const run of runs) {
       const state = stateOf(run)
-      checks.push({ name: textAt(run, 'name'), state, address: textAt(run, 'html_url'), words: state === 'red' && read++ < MOST_READ ? await whyRed(api, repository, run) : '' })
+      checks.push({ name: textAt(run, 'name'), state, address: textAt(run, 'html_url'), words: state !== 'red' ? '' : read++ < MOST_READ ? await whyRed(api, repository, run) : NOT_READ })
     }
     const states: Readonly<Record<string, CheckOfServer['state']>> = { success: 'green', pending: 'running' }
-    return [...checks, ...(Array.isArray(told) ? told : []).map((one) => ({ name: textAt(one, 'context'), state: states[textAt(one, 'state')] ?? 'red', address: textAt(one, 'target_url'), words: textAt(one, 'description') }))]
+    return [...checks, ...told.map((one) => ({ name: textAt(one, 'context'), state: states[textAt(one, 'state')] ?? 'red', address: textAt(one, 'target_url'), words: textAt(one, 'description') }))]
   },
   async comments(api, repository, number, most) {
     const base = `/repos/${parted(repository)}`
     const [lines, page, reviews] = await Promise.all([
-      api.pages(`${base}/pulls/${number}/comments`, {}, most),
-      api.pages(`${base}/issues/${number}/comments`, {}, most),
-      api.pages(`${base}/pulls/${number}/reviews`, {}, most),
+      // only these can be asked for the newest first. The others come the oldest first, so they are read from the end
+      api.pages(`${base}/pulls/${number}/comments`, { sort: 'created', direction: 'desc' }, most + 1),
+      api.newest(`${base}/issues/${number}/comments`, {}, most + 1),
+      // most of them have no text of their own
+      api.newest(`${base}/pulls/${number}/reviews`, {}),
     ])
     const of = (one: Given, id: string, when: string): CommentOfServer => ({ id, author: textAt(one, 'user', 'login'), text: textAt(one, 'body'), file: textAt(one, 'path'), line: numberAt(at(one, 'line') ?? at(one, 'original_line')), at: textAt(one, when), is_done: false })
-    return [
-      ...lines.map((one) => of(one, `line:${textAt(one, 'id')}`, 'created_at')),
-      ...page.map((one) => of(one, `page:${textAt(one, 'id')}`, 'created_at')),
-      ...reviews.filter((one) => textAt(one, 'body') !== '').map((one) => of(one, `review:${textAt(one, 'id')}`, 'submitted_at')),
-    ].sort((a, b) => a.at.localeCompare(b.at)).slice(-most)
+    return newestOf([
+      ...lines.toReversed().map((one) => of(one, `line:${textAt(one, 'id')}`, 'created_at')),
+      ...page.entries.map((one) => of(one, `page:${textAt(one, 'id')}`, 'created_at')),
+      ...reviews.entries.filter((one) => textAt(one, 'body') !== '').map((one) => of(one, `review:${textAt(one, 'id')}`, 'submitted_at')),
+    ], most, page.isAll && reviews.isAll)
   },
   async answer(api, repository, number, { text, to }) {
     const [, kind, id] = COMMENT.exec(to ?? '') ?? []

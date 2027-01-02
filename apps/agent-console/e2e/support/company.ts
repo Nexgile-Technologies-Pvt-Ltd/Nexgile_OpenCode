@@ -36,7 +36,7 @@ interface World {
   /** What somebody types into the page Channels, and the help site. Null without a help desk. */
   helpDesk: { bot: { appId: string; tenant: string; secret: string }; website: string } | null
   /** What somebody types into the pages of a shop for lamps, its website, and the way there for a browser. Null without it. */
-  lampShop: { proxy: string; website: string; signIns: Record<'orders' | 'wiki' | 'office' | 'docs', Record<string, string>> } | null
+  lampShop: { proxy: string; website: string; plainWebsite: string; signIns: Record<'orders' | 'wiki' | 'office' | 'docs', Record<string, string>> } | null
   /** The area in which people work. */
   area: string
   commandLine: string

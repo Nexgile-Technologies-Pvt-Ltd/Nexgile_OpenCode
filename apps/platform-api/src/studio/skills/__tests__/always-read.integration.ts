@@ -8,6 +8,7 @@ import { bytesOfWords, readPackage, valueOfFile } from '@nexgile/agent-spec/file
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { ORG_ROLES, STUDIO_SKILL_LIMITS, StudioPackage, StudioProject, type StudioProjectCreate, StudioTextList } from '@nexgile/platform-client'
 import { auditRows } from '../../../../test/helpers/audit-rows.ts'
+import { oneAfterTheOther } from '../../../../test/helpers/at-once.ts'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { byHand, errorOf, LETTERS, skillsWorld, textOf, type SkillsWorld } from './skills-world.ts'
 
@@ -150,6 +151,15 @@ describe('texts for new projects', () => {
     expect(errorOf(taken)).toMatchObject({ code: 'limit_reached', details: { limit: 'studio_always_read' } })
     const later = made(await make({ files, texts: [{ textId: writing, version: 1, read: 'when_needed' }] }))
     expect(listsIn(await filesIn(later.id))).toEqual({ always: names, skills: expect.arrayContaining(['how-we-write']) })
+  })
+
+  test('come while somebody closes a unit, or takes me out: neither stops the other', async () => {
+    const { writing } = await library()
+    const orgId = s.c.orgA.id
+    const files = await ready()
+    const start = () => make({ files, texts: [{ textId: writing, version: 1, read: 'always' }] })
+    made(await oneAfterTheOther(s.w, (tx) => tx`select pg_advisory_xact_lock(hashtextextended(${`org-units:${orgId}`}, 0))`, start, (tx) => tx`update studio_texts set unit_id = null where org_id = ${orgId}`))
+    made(await oneAfterTheOther(s.w, (tx) => tx`select 1 from memberships where org_id = ${orgId} for update`, start, (tx) => tx`update studio_texts set owner_id = null where org_id = ${orgId}`))
   })
 
   test('come with the first version, all their files, and all agents read them as it was proposed', async () => {

@@ -226,7 +226,7 @@ export function PartCard({ area, base, bases = [], question, version, part, plac
         <OutsideText text={text} />
       </p>
       {isLong && (
-        <button type="button" aria-expanded={isWhole} onClick={() => setWhole(!isWhole)} className="min-h-6 text-label font-medium underline underline-offset-2 pointer-coarse:min-h-11">
+        <button type="button" aria-expanded={isWhole} aria-describedby={id} onClick={() => setWhole(!isWhole)} className="min-h-6 text-label font-medium underline underline-offset-2 pointer-coarse:min-h-11">
           {t(isWhole ? 'bases.test.less' : 'bases.test.whole')}
         </button>
       )}

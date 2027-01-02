@@ -1,0 +1,14 @@
+id: order-line
+title: Line of an order
+description: One line of an order, from the order to the parcel.
+in:
+  # the order 0045000123 and its line 000010 become 45000123-10
+  erp: { object: order-line, key: [order_no, line_no], join: "-", zeros: none, by_field: { order_no: { strip: "00", zeros: none } } }
+  # de/45000123-10 (urgent) becomes 45000123-10
+  parcels: { source: freight, object: parcel, key: ref, after: "/", before: "(", strip_end: "!" }
+leading: erp
+leads: { country: erp }
+state: approved
+source: { kind: person, ref: The head of the warehouse }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

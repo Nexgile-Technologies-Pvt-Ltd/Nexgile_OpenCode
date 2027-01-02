@@ -2,7 +2,7 @@
  * The table of all agents (LIB-1): what each one may do, who answers for it, where it works and how it is. On a narrow page each row is a card
  * with the same parts, and the words of the columns stand before them.
  */
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
+import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { FileWarning, FolderClosed } from 'lucide-react'
@@ -123,17 +123,25 @@ interface Column {
   cell(item: StudioRegistryItem): ReactNode
 }
 
-function Row({ item, orgSlug, chosen, onChoose, columns }: Pick<RowsProps, 'orgSlug' | 'chosen' | 'onChoose'> & { item: StudioRegistryItem; columns: readonly Column[] }) {
+interface RowProps extends Pick<RowsProps, 'orgSlug' | 'onChoose'> {
+  item: StudioRegistryItem
+  /** Null: this person changes nothing. */
+  isChosen: boolean | null
+  columns: readonly Column[]
+}
+
+/** A list can have a thousand of them. To choose one draws this one again, and not the others: on a slow computer that took half a second. */
+const Row = memo(function Row({ item, orgSlug, isChosen, onChoose, columns }: RowProps) {
   const { t } = useTranslation()
   const key = keyOfItem(item)
   const name = nameOfItem(item)
   const isOwn = item.kind === 'own'
   const about = isOwn ? item.agent.description : null
   return (
-    <tr role="row" className={`grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-3 border-t border-border px-3 py-3 first:border-t-0 @min-[56rem]:table-row @min-[56rem]:px-0 ${chosen?.has(key) ? 'bg-accent-tint' : 'hover:bg-sunken'}`} data-registry-row={key} data-row-state={item.state}>
-      {chosen && (
+    <tr role="row" className={`grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-3 border-t border-border px-3 py-3 first:border-t-0 @min-[56rem]:table-row @min-[56rem]:px-0 ${isChosen ? 'bg-accent-tint' : 'hover:bg-sunken'}`} data-registry-row={key} data-row-state={item.state}>
+      {isChosen !== null && (
         <td role="cell" style={{ gridRow: `span ${columns.length + 1}` }} className="align-top @min-[56rem]:table-cell @min-[56rem]:py-3 @min-[56rem]:ps-3">
-          {!item.onlyLooks && <label className="grid size-6 place-items-center max-sm:size-8"><input type="checkbox" checked={chosen.has(key)} onChange={(event) => onChoose([key], event.target.checked)} aria-label={t('studio.registry.choose', { agent: name })} className="size-4" data-choose-agent="" /></label>}
+          {!item.onlyLooks && <label className="grid size-6 place-items-center max-sm:size-8"><input type="checkbox" checked={isChosen} onChange={(event) => onChoose([key], event.target.checked)} aria-label={t('studio.registry.choose', { agent: name })} className="size-4" data-choose-agent="" /></label>}
         </td>
       )}
       <th role="rowheader" scope="row" className="col-start-2 min-w-0 pb-1 text-start align-top font-normal @min-[56rem]:table-cell @min-[56rem]:px-2.5 @min-[56rem]:py-3">
@@ -153,7 +161,7 @@ function Row({ item, orgSlug, chosen, onChoose, columns }: Pick<RowsProps, 'orgS
       {columns.map(({ key: column, label, cell }) => <Cell key={column} label={label} column={column}>{cell(item)}</Cell>)}
     </tr>
   )
-}
+})
 
 /** The usual columns, for whoever has chosen no others. */
 function usualColumns(t: TFunction, now: number, showsFolder: boolean): Column[] {
@@ -216,7 +224,7 @@ const FIRST = { box: 2.75, agent: 13 }
 
 export function Rows({ items, chosen, onChoose, orgSlug, now, showsFolder, chosenColumns: wanted, said }: RowsProps) {
   const { t } = useTranslation()
-  const columns = wanted ? chosenColumns(t, now, wanted, said, orgSlug) : usualColumns(t, now, showsFolder)
+  const columns = useMemo(() => (wanted ? chosenColumns(t, now, wanted, said, orgSlug) : usualColumns(t, now, showsFolder)), [t, now, wanted, said, orgSlug, showsFolder])
   const box = useRef<HTMLInputElement>(null)
   const keys = items.filter(({ onlyLooks }) => !onlyLooks).map(keyOfItem)
   const count = keys.filter((key) => chosen?.has(key)).length
@@ -244,7 +252,7 @@ export function Rows({ items, chosen, onChoose, orgSlug, now, showsFolder, chose
               {[{ key: 'agent', label: t('studio.registry.column.agent'), width: wanted ? '@min-[56rem]:w-(--column)' : '', rem: FIRST.agent }, ...columns].map(({ key, label, width, rem }: Omit<Column, 'cell'>) => <th key={key} style={wanted ? ({ '--column': `${rem}rem` } as CSSProperties) : undefined} role="columnheader" scope="col" className={`sr-only text-start font-medium @min-[56rem]:not-sr-only @min-[56rem]:table-cell @min-[56rem]:border-b @min-[56rem]:border-border @min-[56rem]:px-2.5 @min-[56rem]:py-2 ${width}`}>{label}</th>)}
             </tr>
           </thead>
-          <tbody role="rowgroup" className="block min-w-0 @min-[56rem]:table-row-group">{items.map((item) => <Row key={keyOfItem(item)} item={item} chosen={chosen} onChoose={onChoose} orgSlug={orgSlug} columns={columns} />)}</tbody>
+          <tbody role="rowgroup" className="block min-w-0 @min-[56rem]:table-row-group">{items.map((item) => <Row key={keyOfItem(item)} item={item} isChosen={chosen && chosen.has(keyOfItem(item))} onChoose={onChoose} orgSlug={orgSlug} columns={columns} />)}</tbody>
         </table>
       </div>
       {hasMore && <span aria-hidden="true" className="pointer-events-none absolute inset-y-px end-px w-8 rounded-e-xl bg-linear-to-l from-raised to-transparent rtl:bg-linear-to-r" data-more-columns="" />}

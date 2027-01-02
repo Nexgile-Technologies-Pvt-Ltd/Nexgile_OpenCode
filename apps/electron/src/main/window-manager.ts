@@ -1,4 +1,5 @@
-import { BrowserWindow, clipboard, shell, nativeTheme, Menu, app } from 'electron'
+import { BrowserWindow, clipboard, nativeTheme, Menu, app } from 'electron'
+import { openAddress } from './open-outside'
 import { i18n } from '@nexgile/shared/i18n'
 import { windowLog } from './logger'
 import { buildContextMenuTemplate } from './context-menu'
@@ -166,7 +167,8 @@ export class WindowManager {
       return
     }
 
-    void shell.openExternal(url).catch((error) => {
+    // A page that is previewed can lead here with any click in it, so the address of another program is asked about first
+    void openAddress(url, { window: sourceWindow ?? null }).catch((error) => {
       windowLog.warn(`[url-safety] Failed to open external URL from ${context}: ${error instanceof Error ? error.message : String(error)}`)
     })
   }

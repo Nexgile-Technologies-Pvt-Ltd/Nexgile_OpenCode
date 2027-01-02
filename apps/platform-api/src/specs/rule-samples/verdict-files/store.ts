@@ -146,6 +146,10 @@ export async function holdFile(tx: OrgTx, fileId: string, until: Date | null, no
     update rule_sample_files set busy_until = ${until} where org_id = ${tx.orgId} and id = ${fileId} and (${until === null} or busy_until is null or busy_until <= ${now}) returning id`
   return rows.length > 0
 }
+/** Whether the file is still held until this very moment, so by the same server, and nobody else gets it while this transaction writes. */
+export async function isHeldUntil(tx: OrgTx, fileId: string, until: Date): Promise<boolean> {
+  return (await tx.named('specs.verdict_files.still_held')`select 1 from rule_sample_files where org_id = ${tx.orgId} and id = ${fileId} and busy_until = ${until} for share`).length > 0
+}
 export async function holdOn(tx: OrgTx, fileId: string, until: Date): Promise<void> {
   await tx.named('specs.verdict_files.hold_on')`update rule_sample_files set busy_until = ${until} where org_id = ${tx.orgId} and id = ${fileId}`
 }
@@ -165,8 +169,17 @@ export interface NewOutsideGrade {
   checkId: string | null
 }
 
+/**
+ * The answers to a sample, one after the other in the order of `writeChecksOfGrades`: of two files of the same experts one is still written at its
+ * rules while the other one takes the place of its answers.
+ */
+async function lockGrades(tx: OrgTx, sampleId: string): Promise<void> {
+  await tx.named('specs.verdict_files.lock_grades')`select 1 from rule_sample_grades where org_id = ${tx.orgId} and sample_id = ${sampleId} order by id for no key update`
+}
+
 /** Keeps the answers of a file; those that the same people gave before stay, and do not count any more. */
 export async function writeOutsideGrades(tx: OrgTx, file: Pick<FileRecord, 'id' | 'projectId' | 'sampleId'>, grades: readonly NewOutsideGrade[], isLate: boolean, at: Date): Promise<void> {
+  await lockGrades(tx, file.sampleId)
   for (let i = 0; i < grades.length; i += AT_ONCE) {
     const rows = { v: grades.slice(i, i + AT_ONCE).map((g) => ({ ...g, key: expertKey(g.expert) })) }
     await tx.named('specs.verdict_files.grades_replace')`
@@ -186,6 +199,7 @@ export async function writeOutsideGrades(tx: OrgTx, file: Pick<FileRecord, 'id' 
  * anything changed.
  */
 export async function takeGradesBack(tx: OrgTx, file: Pick<FileRecord, 'id' | 'sampleId'>, at: Date): Promise<boolean> {
+  await lockGrades(tx, file.sampleId)
   const gone = await tx.named('specs.verdict_files.grades_back')<{ sampleRuleId: string; key: string }>`
     update rule_sample_grades set replaced_at = ${at} where org_id = ${tx.orgId} and file_id = ${file.id} and replaced_at is null returning sample_rule_id as "sampleRuleId", expert_key as key`
   if (gone.length === 0) return false
@@ -199,7 +213,7 @@ export async function takeGradesBack(tx: OrgTx, file: Pick<FileRecord, 'id' | 's
   return true
 }
 
-/** Answers that came after the end of a sample count once it is graded again. */
+/** Answers that came after the end of a sample count once it is graded again. The caller holds them (`takeGradesBack`). */
 export async function countLateGrades(tx: OrgTx, sampleId: string): Promise<void> {
   await tx.named('specs.verdict_files.late_counts')`update rule_sample_grades set late = false where org_id = ${tx.orgId} and sample_id = ${sampleId} and late`
 }
@@ -274,6 +288,13 @@ export async function writeDone(tx: OrgTx, rows: readonly RowDone[]): Promise<vo
   await tx.named('specs.verdict_files.done')`
     update rule_sample_file_rows r set effect = w.effect, check_id = w."checkId", point = w.point, made_point = w."madePoint"
     from jsonb_to_recordset((${{ v: rows }}::jsonb) -> 'v') as w(id uuid, effect text, "checkId" uuid, point int, "madePoint" boolean) where r.org_id = ${tx.orgId} and r.id = w.id`
+}
+/** The checks that the answers of one feature became, all at once. */
+export async function writeChecksOfGrades(tx: OrgTx, grades: ReadonlyArray<{ id: string; checkId: string | null }>): Promise<void> {
+  await tx.named('specs.verdict_files.grade_checks')`
+    with held as (select id from rule_sample_grades where org_id = ${tx.orgId} and id = any(${uuidArray(grades.map((g) => g.id))}::uuid[]) order by id for no key update)
+    update rule_sample_grades g set check_id = w."checkId" from held, jsonb_to_recordset((${{ v: grades }}::jsonb) -> 'v') as w(id uuid, "checkId" uuid)
+    where g.org_id = ${tx.orgId} and g.id = held.id and w.id = held.id`
 }
 /** The check that a verdict became, before it says anything there: a program that is killed in between finds it again. */
 export async function writeCheckOfRow(tx: OrgTx, row: Pick<RowToWrite, 'id' | 'gradeId'>, checkId: string): Promise<void> {

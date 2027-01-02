@@ -3,8 +3,11 @@
  * word: somebody pastes three pages, sends them, and nobody reads the end. Here the page says how much was left out,
  * right under the field. One listener for every field of a page; a field that handles the paste by itself (files,
  * a link) is left alone.
+ *
+ * In the same way it says what came along with a key and was left out: behind the dots nobody sees that it is gone.
  */
-import { textForField } from './one-line-paste'
+import { keyForField, textForField } from './one-line-paste'
+import type { PastedKey } from './pasted-key'
 
 type Field = HTMLInputElement | HTMLTextAreaElement
 
@@ -21,8 +24,8 @@ const EDGE = 8
 /** Long enough to read it twice; the next change of the text takes it away sooner. */
 const SHOWN_MS = 20_000
 
-/** `look`: the classes of the notice, which stand in the page's own files, where its style sheet looks for them. */
-export function installCutPasteNotice(words: (cut: number, max: number) => string, look: string): () => void {
+/** `look`: the classes of the notice, which stand in the page's own files, where its style sheet looks for them. `leftOut`: what came along with a key. */
+export function installCutPasteNotice(words: (cut: number, max: number) => string, look: string, leftOut?: (left: PastedKey['left']) => string): () => void {
   let shown: { field: Field; notice: HTMLElement; timer: ReturnType<typeof setTimeout> } | null = null
 
   function hide() {
@@ -64,7 +67,9 @@ export function installCutPasteNotice(words: (cut: number, max: number) => strin
     if (field.readOnly || field.disabled) return
     const cut = charactersCut(field, textForField(event) ?? event.clipboardData?.getData('text/plain') ?? '')
     // The paste itself changes the field after this event, so the notice comes after it
-    if (cut > 0) setTimeout(() => field.isConnected && show(field, words(cut, field.maxLength)))
+    if (cut > 0) return void setTimeout(() => field.isConnected && show(field, words(cut, field.maxLength)))
+    const left = leftOut ? keyForField(event)?.left : undefined
+    if (left?.length) setTimeout(() => field.isConnected && show(field, leftOut!(left)))
   }
   function changed(event: Event) {
     if (event.target === shown?.field) hide()

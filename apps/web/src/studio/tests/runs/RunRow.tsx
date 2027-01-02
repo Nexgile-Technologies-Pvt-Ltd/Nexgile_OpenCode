@@ -2,6 +2,7 @@
  * One real run in the table of its set (EVA-6): what went in, how it ended, and whether that was right. A press on Right or Wrong, or the keys J and N, says it at once. Somebody
  * who has 300 of them goes on to the next one without waiting for the answer to the last.
  */
+import { latinOf } from '@nexgile/ui/letter-key'
 import { type KeyboardEvent, type MouseEvent, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, Lock } from 'lucide-react'
@@ -116,7 +117,7 @@ export function RunRow({ client, params, one, number, choices, main, mayDecide, 
     setBusy('lock')
     setError(null)
     try {
-      await client.call('studio.tests.lock', { params, body: { cases: [one.id], locked: !one.locked } })
+      await once(['lock', !one.locked], (idempotencyKey) => client.call('studio.tests.lock', { params, body: { cases: [one.id], locked: !one.locked } }, { idempotencyKey }))
       onChanged({ ...one, locked: !one.locked, revision: one.revision + 1 }, t(one.locked ? 'studio.tests.done.oneOpened' : 'studio.tests.done.oneLocked'))
     } catch (caught) {
       setError(caught)
@@ -127,12 +128,12 @@ export function RunRow({ client, params, one, number, choices, main, mayDecide, 
   }
   const keys = (event: KeyboardEvent<HTMLLIElement>) => {
     if (event.altKey || event.ctrlKey || event.metaKey || (event.target as Element).closest(OWN_KEYS)) return
-    const key = event.key.toLowerCase()
-    if (key === 'arrowdown' || key === 'arrowup') {
-      if (onMove(key === 'arrowdown' ? 1 : -1)) event.preventDefault()
-    } else if (mayChange && !event.repeat && !isWriting && (key === 'j' || key === 'n')) {
+    const letter = latinOf(event)
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      if (onMove(event.key === 'ArrowDown' ? 1 : -1)) event.preventDefault()
+    } else if (mayChange && !event.repeat && !isWriting && (letter === 'j' || letter === 'n')) {
       event.preventDefault()
-      if (key === 'j') void (mark === 'right' ? onMove(1) : say('right', true))
+      if (letter === 'j') void (mark === 'right' ? onMove(1) : say('right', true))
       else if (mark === 'wrong') writeRight(focusLater())
       else void say('wrong')
     }
@@ -219,7 +220,7 @@ export function RunRow({ client, params, one, number, choices, main, mayDecide, 
           {run.isCut && <p className="text-label-sm text-secondary" data-run-cut="">{t('studio.tests.runs.isCut')}</p>}
           <AboutRun one={one} note={mark === 'open' && cut(note) === note ? '' : note} codeHref={codeHref} />
           {mayChange && (
-            <div className="flex flex-wrap gap-2">
+            <div role="group" aria-labelledby={`${id}-name`} className="flex flex-wrap gap-2">
               {mark !== 'open' && mark !== 'right' && <SecondaryButton onClick={() => void say('right')} disabled={busy !== null} data-say="right">{t('studio.tests.runs.say.rightAfterAll')}</SecondaryButton>}
               {mark !== 'open' && !isWriting && <SecondaryButton onClick={() => (mark === 'wrong' ? writeRight(focusLater()) : void say('wrong'))} disabled={busy !== null} data-say="wrong">{t(mark === 'wrong' ? 'studio.tests.runs.say.writeAgain' : 'studio.tests.runs.say.wrongAfterAll')}</SecondaryButton>}
               {mark !== 'left out' && <SecondaryButton onClick={() => void say('nobody')} disabled={busy !== null} data-say="nobody">{t('studio.tests.runs.say.leaveOut')}</SecondaryButton>}

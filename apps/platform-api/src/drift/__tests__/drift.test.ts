@@ -13,7 +13,8 @@ import { cancelledOutput, reasonCode, reasonOutput } from '../output.ts'
 import { chooseProject, parsePullRequestJobPayload, PULL_REQUEST_JOB, pullRequestDataOf } from '../pull-request-job.ts'
 import { pullRequestDataOfMergeRequest } from '../connected-host.ts'
 import { DRIFT_MERGE_REQUEST_ACTIONS, DRIFT_PULL_REQUEST_ACTIONS, handleDriftDelivery, mergeRequestHeadOf, pullRequestHeadsOf, repositoryPrivateOf } from '../webhooks.ts'
-import { COMMAND_JOB, driftCommandOf, isDriftCommand, mayWrite, parseCommandJobPayload } from '../command.ts'
+import { COMMAND_JOB, driftCommandOf, isDriftCommand, parseCommandJobPayload } from '../command.ts'
+import { mayBeOfStranger, mayWrite } from '../strangers.ts'
 
 const SHA = 'a'.repeat(40)
 const SHA2 = 'b'.repeat(40)
@@ -73,7 +74,7 @@ describe("the job's view of the pull request", () => {
   })
 
   test('the fields it reads; a missing body is empty', () => {
-    expect(pullRequestDataOf(pr())).toEqual({ number: 5, author: null, state: 'open', draft: false, title: 'NEX-1 Lock', body: '', headRef: 'nex-1', headSha: SHA, baseRef: 'main', fork: false, private: true, labels: [] })
+    expect(pullRequestDataOf(pr())).toEqual({ number: 5, author: null, authorIsProgram: false, state: 'open', draft: false, title: 'NEX-1 Lock', body: '', headRef: 'nex-1', headSha: SHA, baseRef: 'main', fork: false, private: true, labels: [] })
     // IMP-5: its labels, by name
     expect(pullRequestDataOf(pr({ labels: [{ id: 1, name: 'urgent-fix' }, { id: 2 }, null] }))).toMatchObject({ labels: ['urgent-fix'] })
   })
@@ -82,6 +83,21 @@ describe("the job's view of the pull request", () => {
     expect(pullRequestDataOf(pr({ head: { ref: 'x', sha: SHA, repo: { id: 2, fork: false } } }))!.fork).toBe(true)
     expect(pullRequestDataOf(pr({ head: { ref: 'x', sha: SHA, repo: { id: 1, fork: true } } }))!.fork).toBe(true)
     expect(pullRequestDataOf(pr({ head: { ref: 'x', sha: SHA, repo: null } }))!.fork).toBe(true)
+  })
+
+  test('whose right to write has to be asked: a person without a fork, where everybody may read', () => {
+    const of = (more: Record<string, unknown>, isKnownPrivate = false) => mayBeOfStranger(pullRequestDataOf(pr(more))!, isKnownPrivate)
+    const by = (login: string, type: string) => ({ user: { login, type } })
+    const base = (isPrivate?: boolean) => ({ base: { ref: 'main', repo: { id: 1, ...(isPrivate === undefined ? {} : { private: isPrivate }) } } })
+    expect(of({ ...by('somebody', 'User'), ...base(false) })).toBe(true)
+    expect(of({ ...by('somebody', 'User'), ...base(false) }, true)).toBe(true)
+    // the answer does not say it: what we know of the repository counts
+    expect([of({ ...by('somebody', 'User'), ...base() }), of({ ...by('somebody', 'User'), ...base() }, true)]).toEqual([true, false])
+    expect(of({ ...by('somebody', 'User'), ...base(true) })).toBe(false)
+    expect(of({ ...by('updates[bot]', 'Bot'), ...base(false) })).toBe(false)
+    // an account that is gone; and a fork is one anyway
+    expect(of({ user: null, ...base(false) })).toBe(false)
+    expect(of({ ...by('somebody', 'User'), ...base(false), head: { ref: 'x', sha: SHA, repo: null } })).toBe(false)
   })
 
   test('a draft, and answers that are no pull request', () => {

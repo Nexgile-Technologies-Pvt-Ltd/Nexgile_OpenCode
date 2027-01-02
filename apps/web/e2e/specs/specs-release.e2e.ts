@@ -13,6 +13,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
 import { unzipSync } from 'fflate'
+import { savedAt } from '../support/downloads.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { signInAs } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
@@ -156,7 +157,7 @@ test('SCP-4: freeze, read, compare, download and delete a baseline by keyboard; 
   await openShown(viewer, team, releasesUrl(team), row(viewer, NAME))
   const [download] = await Promise.all([viewer.waitForEvent('download'), press(viewer, '[data-release-download]')])
   expect(download.suggestedFilename()).toBe('rel-june-2027.zip')
-  const files = unzipSync(readFileSync(await download.path()))
+  const files = unzipSync(readFileSync(await savedAt(download)))
   const sums = new TextDecoder().decode(files['SHA256SUMS']).trim().split('\n').map((line) => /^([0-9a-f]{64}) [ *](.+)$/.exec(line)!)
   expect(sums.map((m) => m[2]).sort()).toEqual(Object.keys(files).filter((name) => name !== 'SHA256SUMS').sort())
   for (const [, sum, name] of sums) expect(createHash('sha256').update(files[name!]!).digest('hex'), name).toBe(sum!)
@@ -194,7 +195,7 @@ test('SCP-4: freeze, read, compare, download and delete a baseline by keyboard; 
   await expect(list(owner).locator('h2')).toBeFocused()
   await row(owner, 'Version 2.0').locator('[data-release-delete]').press('Enter')
   await press(owner, '[data-release-delete-confirm]')
-  await expect(dialog.getByText(en('specs.releases.delete.reasonMissing'))).toBeVisible()
+  await expect(dialog.getByText(en('specs.releases.delete.reasonMissing')).first()).toBeVisible()
   await expect(dialog.locator('[data-release-delete-reason]')).toBeFocused()
   await owner.keyboard.type('Frozen a day too early')
   await press(owner, '[data-release-delete-confirm]')

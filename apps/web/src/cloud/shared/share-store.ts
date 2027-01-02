@@ -6,6 +6,7 @@
 import type { PlatformClient, SharedChat, SharedChatGiveRequest, SharedChatHides, SharedChatLook, SharedChatRule, SharedChatWhom } from '@nexgile/platform-client'
 import { NOTHING_HIDDEN } from '@nexgile/platform-client'
 import { codeOf, statusOf } from '../../shell/errors'
+import { oneReading, type OneReading } from '../../shell/one-reading'
 
 export const READ_MS = 15_000
 /** A page that comes into sight reads again, but not twice for one step between two windows. */
@@ -35,7 +36,7 @@ const onSightOfPage = (look: () => void) => {
 export class ChatShareStore {
   private readonly known = new Map<string, SharesOfChat | 'refused'>()
   private readonly drafts = new Map<string, SharedChatHides>()
-  private readonly loading = new Map<string, Promise<void>>()
+  private readonly readings = new Map<string, OneReading<void>>()
   private readonly readAt = new Map<string, number>()
   private readonly listeners = new Set<() => void>()
   /** Counts what was written here: an answer that was asked for before it is older than what is known. */
@@ -74,11 +75,15 @@ export class ChatShareStore {
   }
 
   load(chatId: string): Promise<void> {
-    const under = this.loading.get(chatId)
-    if (under) return under
-    const read = this.read(chatId).finally(() => { this.loading.delete(chatId) })
-    this.loading.set(chatId, read)
-    return read
+    return this.readingOf(chatId).share()
+  }
+
+  private readingOf(chatId: string): OneReading<void> {
+    const known = this.readings.get(chatId)
+    if (known) return known
+    const reading = oneReading(() => this.read(chatId))
+    this.readings.set(chatId, reading)
+    return reading
   }
 
   /** Reads the chat while somebody looks at it. */
@@ -87,10 +92,11 @@ export class ChatShareStore {
     const isDue = (after: number) => now() - (this.readAt.get(chatId) ?? -Infinity) >= after
     const look = () => { if (isVisible() && isDue(AGAIN_MS)) void this.load(chatId) }
     look()
+    // Counted from the last time it was read, whoever read it: a look every fifteen seconds would show what was true half a minute ago
     const timer = setInterval(() => {
       const known = this.of(chatId)
-      if ((known === null || (known !== 'refused' && known.share)) && isVisible() && isDue(READ_MS - 1_000)) void this.load(chatId)
-    }, READ_MS)
+      if (isDue(READ_MS) && (known === null || (known !== 'refused' && known.share)) && isVisible()) void this.load(chatId)
+    }, 1_000)
     const off = onSight(look)
     return () => {
       clearInterval(timer)
@@ -121,8 +127,8 @@ export class ChatShareStore {
       const { isOver } = await this.o.client.call('sharedChats.take', { params: { orgId: this.o.orgId, sharedChatId: share.id, personId } })
       return isOver ? null : { ...share, people: share.people.filter(({ id }) => id !== personId) }
     })
-    // the answer does not say how it is now
-    if (this.shareOf(chatId)) await this.load(chatId)
+    // the answer does not say how it is now, and neither does one that is on its way
+    if (this.shareOf(chatId)) await this.readingOf(chatId).anew()
   }
 
   private at(chatId: string) {

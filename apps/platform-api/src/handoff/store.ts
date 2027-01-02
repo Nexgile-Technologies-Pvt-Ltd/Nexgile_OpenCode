@@ -232,6 +232,14 @@ export async function activeRunOfItem(tx: OrgTx, itemId: string): Promise<RunRow
   return rows[0] ? normalise(rows[0]) : null
 }
 
+/** The runs of a project that are not final, oldest first. */
+export async function activeRunsOfProject(tx: OrgTx, projectId: string): Promise<string[]> {
+  const rows = await tx.named('handoff.runs.active_of_project')<{ id: string }>`
+    select id from work_item_runs where org_id = ${tx.orgId} and project_id = ${projectId} and status in ('queued', 'starting', 'running', 'needs_you')
+    order by created_at, id`
+  return rows.map((r) => r.id)
+}
+
 /** The item's runs, newest first. */
 export async function listRunsOfItem(tx: OrgTx, itemId: string, limit: number): Promise<RunRow[]> {
   const rows = await tx.named('handoff.runs.list_of_item')<StoredRun>`

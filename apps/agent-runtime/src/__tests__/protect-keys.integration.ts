@@ -58,7 +58,8 @@ let release: any
 beforeAll(async () => {
   t = await createInstallation()
   const settings = t.settings()
-  program = await t.start({}, { ...settings, areas: settings.areas.map((area) => ({ ...area, features: (area.id === 'finance' ? ['flows', 'connections', 'settings', 'files'] : ['connections', 'settings']) as never })) })
+  // the partner is a host of the settings: nobody asks the name service, which knows it in no network
+  program = await t.start({}, { ...settings, areas: settings.areas.map((area) => ({ ...area, connectionHosts: ['partner.example.com'], features: (area.id === 'finance' ? ['flows', 'connections', 'settings', 'files'] : ['connections', 'settings']) as never })) })
   people = {
     ada: await addPerson(program, 'Ada', { finance: ['administrator'] }), olga: await addPerson(program, 'Olga', { finance: ['operator'] }), ben: await addPerson(program, 'Ben', { finance: ['builder'] }),
     rita: await addPerson(program, 'Rita', { finance: ['auditor'] }), emma: await addPerson(program, 'Emma', { finance: ['employee'] }), nora: await addPerson(program, 'Nora', { sales: ['administrator'] }),

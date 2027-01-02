@@ -11,6 +11,7 @@ import type { Clock } from '../contracts/index.ts'
 import {
   addShelfModel, addVectors, copyVectors, deleteOldVectors, endSearchWork, giveUpSearchWork, holdSearchWork, letGoSearchWork, listShelfModels, listShelfStates, listShelves, missingIndexOf, partsWithoutVector, type SearchWork, setModelUses, settleTroubles, type ShelfState, type Store, takeSearchWork, takeShelf,
 } from '../store/index.ts'
+import { type WhereWaits, whereWaits } from '../waiting/index.ts'
 import type { VectorModels } from './models.ts'
 import { passageVectors } from './passages.ts'
 import { type ShelvedDocument, Shelves } from './shelves.ts'
@@ -83,17 +84,21 @@ export class SearchIndexer {
   private readonly holder = Bun.randomUUIDv7()
   private readonly shelves: Shelves
   private bell = Promise.withResolvers<void>()
+  private readonly where: WhereWaits
   /** Areas whose model did not answer. */
   private readonly paused = new Map<string, Pause>()
   private readonly told = new Map<string, { words: string; at: number }>()
 
   constructor(private readonly parts: SearchIndexerParts) {
     this.shelves = new Shelves(parts)
+    this.where = whereWaits(parts, 'search.where', ['searchWork'])
   }
 
-  /** There is a new release, or there are other settings: look now. */
-  ring(): void {
-    this.paused.clear()
+  /** There is a new release, a new document, or there are other settings: look now, in this area or in all of them. No list says that a shelf is new. */
+  ring(areaId?: string): void {
+    if (areaId === undefined) this.paused.clear()
+    else this.paused.delete(areaId)
+    this.where.lookAgain(areaId)
     this.bell.resolve()
   }
 
@@ -121,7 +126,7 @@ export class SearchIndexer {
     const works = new Ones(signal)
     while (!signal.aborted) {
       this.bell = Promise.withResolvers()
-      for (const areaId of areas()) void looks.run(areaId, () => this.said(areaId, signal, () => this.look(areaId, signal))).then(() => works.run(areaId, () => this.said(areaId, signal, () => this.work(areaId, signal))))
+      for (const areaId of await this.where.among(areas(), (one) => this.paused.has(one))) void looks.run(areaId, () => this.said(areaId, signal, () => this.look(areaId, signal))).then(() => works.run(areaId, () => this.said(areaId, signal, () => this.work(areaId, signal))))
       const over = new AbortController()
       await Promise.race([this.bell.promise, pause(clock, LOOK_EVERY_MS, AbortSignal.any([signal, over.signal])).catch(() => {})])
       over.abort()
@@ -181,7 +186,9 @@ export class SearchIndexer {
     const model = models.of(areaId)?.model
     const paused = this.paused.get(areaId)
     if (!model || (paused?.until ?? 0) > clock.now().getTime()) return
-    if (paused && !(await isStopped(areaId))) {
+    // nobody asks a model that did not answer while the area is stopped, so nobody knows yet that it answers again
+    if (paused && (await isStopped(areaId))) return
+    if (paused) {
       // there may be nothing to read, and still somebody wants to know that it answers again
       try {
         // with the time in it, so that nobody answers it from memory
@@ -227,9 +234,12 @@ export class SearchIndexer {
 
   private wait(areaId: string, model: VectorModel, problem: VectorProblem): void {
     const { clock } = this.parts
-    const times = (this.paused.get(areaId)?.times ?? 0) + 1
+    const before = this.paused.get(areaId)
+    const times = (before?.times ?? 0) + 1
     const wait = problem.retryAfterMs ?? Math.min(PAUSE_MS.most, PAUSE_MS.first * 2 ** (times - 1))
     this.paused.set(areaId, { until: clock.now().getTime() + wait, times, message: problem.message })
+    // a stop can last for days, and its person knows of it
+    if (problem.code === 'stopped' && before?.message === problem.message) return
     this.parts.log.warn('search_model_away', { area: areaId, model: model.name, code: problem.code, why: problem.message, again_in_ms: wait })
   }
 
@@ -364,7 +374,7 @@ export class SearchIndexer {
     const { store, clock, models } = this.parts
     if (!models.of(areaId)) return false
     const until = clock.now().getTime() + mostMs
-    this.ring()
+    this.ring(areaId)
     for (;;) {
       const isReady = await store.inArea(areaId, async (tx) => {
         const shelf = await takeShelf(tx, 'release', digest)

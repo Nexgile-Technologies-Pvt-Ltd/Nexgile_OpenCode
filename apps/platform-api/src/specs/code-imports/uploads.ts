@@ -124,6 +124,12 @@ async function arriving(tx: OrgTx, importId: string, number: number): Promise<{ 
   return { id: version.id, sizeBytes: version.sizeBytes, ref, row: version }
 }
 
+/** For what is stored of a version: the import and the version before the organisation's room, as whoever deletes the import or uploads the next one takes them. */
+const held = (importId: string, versionId: string) => async (tx: OrgTx) => {
+  await getImport(tx, importId, { lock: 'change' })
+  await getVersion(tx, versionId, { lock: true })
+}
+
 /** Takes one part, streamed into storage; the same part again replaces it. Without a transaction: it can take minutes. */
 export async function putPart(env: CodeUploadsEnv, orgId: string, p: PartInput): Promise<CodeUploadPart> {
   const { sizeBytes, ref } = await env.db.withOrg(orgId, (tx) => arriving(tx, p.importId, p.number), { name: 'specs.code_uploads.part' })
@@ -162,7 +168,7 @@ export async function completeUpload(env: CodeUploadsEnv, orgId: string, importI
   const { id, sizeBytes, ref, row } = await env.db.withOrg(orgId, (tx) => arriving(tx, importId, number), { name: 'specs.code_uploads.complete_start' })
   try {
     await env.objects.finishServerUpload(
-      { ...ref, partCount: codeUploadParts(sizeBytes), sizeBytes, sha256: null, fileName: row.fileName, contentType: CODE_UPLOAD_PART_TYPE, createdBy: row.createdBy, ownerRef: `code_import:${importId}` },
+      { ...ref, partCount: codeUploadParts(sizeBytes), sizeBytes, sha256: null, fileName: row.fileName, contentType: CODE_UPLOAD_PART_TYPE, createdBy: row.createdBy, ownerRef: `code_import:${importId}`, lock: held(importId, id) },
       async (tx) => {
         if (!(await versionArrived(tx, id))) throw conflict('not_uploading', 'The upload was stopped.')
         await queueOf(env.db).enqueue({ kind: READ_ARCHIVE_JOB, orgId, payload: { orgId, versionId: id }, dedupeKey: `${READ_ARCHIVE_JOB}:${id}`, maxAttempts: READ_ARCHIVE_ATTEMPTS }, tx)
@@ -227,9 +233,9 @@ export async function readArchiveVersion(env: CodeUploadsEnv, orgId: string, ver
       at: new Date(env.specs.now()),
       keep: async ({ bytes, objects }) => {
         await env.objects.putFromServer(
-          { orgId, class: CODE_IMPORT_PACK_CLASS, fileName: 'files.pack', contentType: 'application/octet-stream', body: bytes, createdBy: version.createdBy, ownerRef: `code_import:${importId}` },
+          { orgId, class: CODE_IMPORT_PACK_CLASS, fileName: 'files.pack', contentType: 'application/octet-stream', body: bytes, createdBy: version.createdBy, ownerRef: `code_import:${importId}`, lock: held(importId, versionId) },
           async (tx, object) => {
-            const now = await getVersion(tx, versionId, { lock: true })
+            const now = await getVersion(tx, versionId)
             if (now?.state !== 'processing') throw new Error('the version is not read any more')
             await insertSegment(tx, importId, number, { objectId: object.id, sizeBytes: bytes.byteLength, files: objects })
           },
@@ -250,7 +256,7 @@ export async function readArchiveVersion(env: CodeUploadsEnv, orgId: string, ver
 
 async function keep(tx: OrgTx, env: CodeUploadsEnv, importId: string, versionId: string, objectId: string, result: ArchiveResult): Promise<boolean> {
   const at = new Date(env.specs.now())
-  const row = await getImport(tx, importId, { lock: true })
+  const row = await getImport(tx, importId, { lock: 'change' })
   const version = await getVersion(tx, versionId, { lock: true })
   if (!row || version?.state !== 'processing') return false
   await env.objects.delete(tx, tx.orgId, objectId)

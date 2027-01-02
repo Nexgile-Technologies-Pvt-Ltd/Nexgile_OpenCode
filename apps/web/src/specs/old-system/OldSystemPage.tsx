@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { Archive, Bot, Coins, Download, Pencil, Plus, Replace, Trash2 } from 'lucide-react'
 import { createIdempotencyKey, type OldSystem, type OldSystemNext, type OldSystemReason, type OldSystemStepName, type OldSystemStepOf, type OldSystemView, type SpecProjectDetail } from '@nexgile/platform-client'
 import { isMac } from '@/lib/platform'
+import { unlessGone } from '../specs-errors'
 import { formatList, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -15,7 +16,7 @@ import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { navigateShell, useShellSearch, useWayFromHere } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { agentShortcutLabel, toggleAgentDrawer, useHasAgent } from '../agent/chat/drawer-state'
 import { useWithoutPrice } from '../agent/without-price'
@@ -184,7 +185,8 @@ function OldSystemHome({ org, project, client }: { org: CurrentOrg; project: Spe
   const { busy, problem: refused, send } = useSendOf(oldSystemProblem, readAgain)
 
   const path = oldSystemPath(org.slug, project.key)
-  const go = useCallback((next: Partial<OldSystemQuery>) => navigateShell(`${path}${oldSystemSearch({ ...readOldSystemQuery(window.location.search), ...next }, window.location.search)}`, { replace: true }), [path])
+  const leadOn = useWayFromHere()
+  const go = useCallback((next: Partial<OldSystemQuery>) => leadOn(`${path}${oldSystemSearch({ ...readOldSystemQuery(window.location.search), ...next }, window.location.search)}`, { replace: true }), [path, leadOn])
   // decided once for each system: a step that ends does not take the page away from who reads it
   const [first, setFirst] = useState<{ of: string; step: OldSystemStepName } | null>(null)
   if (system && first?.of !== system.id) setFirst({ of: system.id, step: stepInFocus(system) })
@@ -353,7 +355,7 @@ function OldSystemHome({ org, project, client }: { org: CurrentOrg; project: Spe
           describe={oldSystemProblem}
           onClose={() => setDialog(null)}
           onConfirm={async () => {
-            await leave(() => client.call('specs.oldSystem.delete', { params: { ...params, systemId: system.id } }))
+            await leave(async () => void (await unlessGone(client.call('specs.oldSystem.delete', { params: { ...params, systemId: system.id } }))))
             setDialog(null)
             if (query.system) go({ system: null, step: null })
             else readAgain()

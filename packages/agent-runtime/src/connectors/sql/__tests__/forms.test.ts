@@ -5,7 +5,7 @@ import { settingsProblem, SqlSettingsSchema } from '../settings.ts'
 import { SYSTEMS } from '../systems.ts'
 
 const PEM = '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----'
-const FILLED: Record<string, unknown> = { host: 'db.acme.test', port: 5000, database: 'orders', user: 'reads', tls: 'verify', ca: PEM, time_zone: 'Europe/Berlin', at_once: 3, person_setting: 'app.person', most_rows: 200, most_seconds: 20, most_megabytes: 500,
+const FILLED: Record<string, unknown> = { host: 'db.acme.test', port: 5000, database: 'orders', user: 'reads', tls: 'verify', ca: PEM, time_zone: 'Europe/Berlin', at_once: 3, person_setting: 'app.person', most_rows: 200, most_seconds: 20, most_megabytes: 500, most_calls: 12, services: '/sap/opu/odata/sap/API_SALES_ORDER_SRV', client: '100', language: 'de',
   account: 'ACME-EU1', warehouse: 'AGENTS', schema: 'SALES', role: 'NEXGILE_READER', token_url: 'https://login.acme.test/oauth2/token', client_id: 'agents', tenant: 'acme.test', sign_in_url: 'https://login.acme.test', service_name: 'MSSQLSvc/sql1.acme.test:1433', scope: 'session:role:READER', warehouse_id: '4b9b953939869799', catalog: 'shop', project: 'acme-sales', dataset: 'shop', location: 'EU' }
 /** What has another meaning there, or a place of its own. */
 const OWN: Record<string, Record<string, unknown>> = {

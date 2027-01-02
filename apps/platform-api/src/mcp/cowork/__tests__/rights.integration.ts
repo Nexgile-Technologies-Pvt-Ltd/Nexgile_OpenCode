@@ -182,6 +182,39 @@ describe('the roles', () => {
     expect(await from(HOME, app, 'get_code_thread', { thread: id })).toBe('in')
   })
 
+  test('where each person sees what they may read at the Git host, the others hear of no repository there and start nothing in it (CTL-5)', async () => {
+    const [kim, lea] = [await newcomer(), await newcomer()]
+    const shared = await T.workspace(kim, [T.repos.app.id], { name: 'Room of Kim', editors: [lea] })
+    const [asKim, asLea] = [await T.signIn(kim), await T.signIn(lea)]
+    const { admin } = T.w.t
+    const rule = async (isOn: boolean) => {
+      await admin`insert into feature_flags (key, rules, updated_at, updated_by) values ('cloud.repository_rights', ${{ enabled: isOn, percent: 100 }}::jsonb, now(), 'ops@nexgile.test') on conflict (key) do update set rules = excluded.rules`
+      await admin`insert into org_git_settings (org_id, repositories_by) values (${T.A}, ${isOn ? 'person' : 'list'}) on conflict (org_id) do update set repositories_by = excluded.repositories_by`
+      await admin`update repositories set private = ${isOn} where id = ${T.repos.app.id}`
+      await T.app.deps.flags.refresh()
+    }
+    await rule(true)
+    try {
+      // what GitHub said of Kim a moment ago; Lea has linked nothing
+      const now = new Date(Math.max(Date.now(), T.w.clock.now) + 1_000)
+      const baseUrl = T.app.deps.rights.gitHubUrl()
+      await admin`insert into repository_rights_looks (org_id, user_id, base_url, account, asked_at, tried_at) values (${T.A}, ${kim.userId}, ${baseUrl}, '1', ${now}, ${now})`
+      await admin`insert into repository_rights (org_id, user_id, repository_id, base_url, can_read, asked_at) values (${T.A}, ${kim.userId}, ${T.repos.app.id}, ${baseUrl}, true, ${now})`
+      expect((await T.use(asKim, 'list_code_workspaces')).answer.workspaces).toMatchObject([{ id: shared, repositories: [T.repos.app.name] }])
+      expect((await T.use(asKim, 'start_code_thread', { task: TASK, repository: 'app' })).answer.thread.id).toBeString()
+      // the door closes her place before anything begins there
+      expect(await T.refused(asLea, 'start_code_thread', { task: TASK, workspace: shared })).toMatchObject({ code: expect.stringMatching(/^(forbidden|not_found)$/) })
+      expect((await T.use(asLea, 'list_code_workspaces')).answer.workspaces).toEqual([])
+      const none = [await T.refused(asLea, 'start_code_thread', { task: TASK, repository: T.repos.app.name }), await T.refused(asLea, 'start_code_thread', { task: TASK, repository: 'no-such-thing' })]
+      expect(none[0]).toEqual(none[1]!)
+      expect(JSON.stringify(none)).not.toContain(T.repos.app.name)
+    } finally {
+      await rule(false)
+      await T.app.deps.rights.settle(T.A)
+    }
+    expect((await T.use(asLea, 'list_code_workspaces')).answer.workspaces.map((w) => w.id)).toEqual([shared])
+  })
+
   test('who loses the workspace, the organisation or the sign-in in the middle hears nothing more, also in a call that waits', async () => {
     const [ida, jon] = [await newcomer(), await newcomer()]
     const ws = await T.workspace(ida, [T.repos.app.id], { editors: [jon] })

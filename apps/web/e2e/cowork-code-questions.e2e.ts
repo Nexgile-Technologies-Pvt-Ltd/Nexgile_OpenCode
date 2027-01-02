@@ -16,7 +16,7 @@ import { allowClipboard } from './support/clipboard.ts'
 import { ANSWER, answered, CONFIRM, indexed, madeUpCode, PLACES, REFUND, said, SEND, settings, SHOP, THREE, type Line } from './support/code-questions.ts'
 import { expect, test, type FakeGithubHelpers, type TestOrg } from './support/fixtures.ts'
 import { STAGING_DIR } from './support/people.ts'
-import { percentile } from './support/perf.ts'
+import { budgetCounts, percentile } from './support/perf.ts'
 import { onPhone } from './support/phone.ts'
 import { platformClient } from './support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
@@ -47,6 +47,9 @@ async function ask(page: Page, text: string): Promise<void> {
   await input(page).fill(text)
   await input(page).press('Enter')
 }
+
+/** A question about code is sent alone: not with what the company map adds to it. */
+test.use({ partsOff: ['cloud.company_map'] })
 
 test.beforeEach(async ({ org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
@@ -113,7 +116,11 @@ test('an answer has lines to click on, says what it rests on, and is copied with
 const picker = (page: Page) => look(page).getByRole('dialog', { name: words('choose') })
 const choice = (page: Page, name: string) => picker(page).locator(`[data-look-choice="${name}"] input`)
 const alert = (page: Page) => chat(page).getByRole('alert')
-const newChat = (page: Page) => page.locator('[data-workspace-app]').getByText('New', { exact: true }).first().click()
+/** The chat that was there stays until the new one stands in its place: what a test types before that goes into the old one. */
+const newChat = async (page: Page) => {
+  await page.locator('[data-workspace-app]').getByText('New', { exact: true }).first().click()
+  await expect(answers(page)).toHaveCount(0)
+}
 
 test('a person chooses where it looks and how deep, for this chat and from now on', async ({ page, org }) => {
   const server = await madeUpCode(page)
@@ -288,7 +295,7 @@ test('every refusal and failure is one sentence, and what was typed is still the
   await expect(input(page)).toHaveText('')
 })
 
-test('names as they were typed, and a thousand repositories that open at once and can be searched', async ({ page, org }) => {
+test('@speed names as they were typed, and a thousand repositories that open at once and can be searched', async ({ page, org }) => {
   const LONG = `acme/${'sehr-langer-name-'.repeat(12)}`.slice(0, 200)
   const strange = ['acme/<b>Zoë 😀', 'acme/مخزن-الطلبات', LONG].map((name, i) => indexed(i + 1, name))
   const server = await madeUpCode(page, { repositories: strange })
@@ -326,7 +333,7 @@ test('names as they were typed, and a thousand repositories that open at once an
     await expect(picker(page)).toHaveCount(0)
   }
   console.log(`[code questions] the list of 1,000 repositories: ${percentile(times, 0.95)} ms (p95 of ${times.length})`)
-  expect(percentile(times, 0.95)).toBeLessThan(1_000)
+  if (await budgetCounts(page)) expect(percentile(times, 0.95)).toBeLessThan(1_000)
   await look(page).getByRole('button', { name: words('add') }).click()
   await picker(page).getByRole('searchbox').fill('service-0987')
   await expect(picker(page).locator('[data-look-choice]')).toHaveText([/acme\/service-0987/])

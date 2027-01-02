@@ -72,7 +72,7 @@ function textType(head: Uint8Array, tail: Uint8Array, name: string, size: number
     const first = /<(?![?!])(?:[\w-]+:)?([\w-]+)/.exec(start.replace(/<!--[\s\S]*?-->/g, ''))?.[1]?.toLowerCase()
     if (first === 'svg') return TYPES.svg
     if (/^<!doctype\s+html/i.test(start) || first === 'html' || first === 'head' || first === 'body' || first === 'script') return TYPES.html
-    if (/^<\?xml\b/i.test(start)) return TYPES.xml
+    if (/^<\?xml\b/i.test(start)) return ofOffice2003(start) ?? TYPES.xml
     if (/<(?:script|iframe|object|embed|meta|link|style|div|p|a|table|img|form)\b/i.test(start)) return TYPES.html
   }
   const lines = start.split(/\r?\n/, 60)
@@ -82,6 +82,14 @@ function textType(head: Uint8Array, tail: Uint8Array, name: string, size: number
   if (named) return named[1]
   if (/^[[{]/.test(start) && size === head.length && isJson(words)) return TYPES.json
   return looksLikeTable(start, size === head.length) ? TYPES.csv : TYPES.text
+}
+
+/** Excel and Word of 2003 could save all of a file as one XML, and programs still write such tables and call them `.xls`. */
+function ofOffice2003(start: string): string | null {
+  const [root = '', name = ''] = /<(?![?!])(?:[\w-]+:)?([\w-]+)[^>]*>?/.exec(start) ?? []
+  if (name === 'Workbook' && root.includes('urn:schemas-microsoft-com:office:spreadsheet')) return TYPES.xls
+  if (name !== 'wordDocument' || !root.includes('http://schemas.microsoft.com/office/word/2003/wordml')) return null
+  return /\bmacrosPresent="(?:yes|1|true|on)"/.test(root) ? TYPES.docm : TYPES.doc
 }
 
 function isJson(words: string): boolean {

@@ -15,6 +15,7 @@ import { browserTimeZone, formatList, formatNumber } from '../../../format'
 import { Notice, SecondaryButton } from '../../../pages/page-parts'
 import { useLoaded } from '../../../settings/components/use-loaded'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
+import { useKeptTurned } from '../../../shell/kept-place'
 import { platform } from '../../../shell/platform'
 import { AtFoot, ChosenBar, CLEAR_OF_FOOT, LetGoButton, RefusedAtFoot, SaidAtFoot } from '../../components/AtFoot'
 import type { OwnInBar } from '../../components/FrameBar'
@@ -26,6 +27,7 @@ import { readChoices, useInAddress, writeChoices } from '../../hooks/useInAddres
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { WithProject } from '../../pages/WithProject'
 import { workItemsPath } from '../../paths'
+import { someOf } from '../../some-of'
 import { KindsNav } from '../../views/KindsNav'
 import { DivideDialog, FeatureDialog, JoinDialog, JoinPhasesDialog, MakeItemsDialog, MoveDialog, RenameDialog, StartDialog, TakeBackDialog } from './dialogs'
 import { isAtWork, ITEM_SHEET, LEFT_OUT_SHEET, mayCorrect, mayStartFirst, PAST_SHOWS, pastWorkProblem, seenOf, SHOW_KEYS, toTakeOver, type PastProblem, type PastShow } from './model'
@@ -86,7 +88,7 @@ function PastWorkView({ org, project, client }: ViewProps) {
   }, [start, past, setAddress])
 
   // ── the phases that are open ────────────────────────────────────────────────
-  const [folds, setFolds] = useState<ReadonlyMap<string, boolean>>(new Map())
+  const [folds, setFolds] = useKeptTurned('phases')
   const phases = past?.phases ?? []
   const last = phases.at(-1)?.id
   const isOpen = (phaseId: string) => folds.get(phaseId) ?? phaseId === last
@@ -189,6 +191,7 @@ function PastWorkView({ org, project, client }: ViewProps) {
   const waiting = past ? toTakeOver(past) : 0
   const hasRead = past !== null && past.reading !== null
   const own: OwnInBar = {
+    waits: state.status === 'loading',
     fact: hasRead && past.works.all > 0 ? t('specs.pastWork.fact', { count: past.works.all, number: formatNumber(past.works.all, { locale }) }) : null,
     action: waiting > 0 && may('takeOver') && {
       id: 'take-over',
@@ -304,7 +307,7 @@ function PastWorkView({ org, project, client }: ViewProps) {
         <MakeItemsDialog {...closing} onStale={readLeft} client={client} params={params} left={left.state.data} onMade={(keys) => {
           setOpen(null)
           readLeft()
-          say(t('specs.pastWork.said.made', { count: keys.length, keys: formatList(keys.slice(0, 5), { locale }) }))
+          say(t('specs.pastWork.said.made', { count: keys.length, keys: someOf(keys, t) }))
         }} />
       )}
     </ProjectFrame>

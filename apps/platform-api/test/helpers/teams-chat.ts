@@ -12,6 +12,8 @@ import type { Account, ChatFake, FakeProblem, Room, Shown, Spot } from './chat-w
 
 type Json = Record<string, any>
 export interface TeamsConversation {
+  /** How many people are in it. */
+  members: number
   id: string
   name: string
   scope: 'personal' | 'groupChat' | 'channel'
@@ -155,6 +157,13 @@ export async function teamsChat(now: () => number, certificate: { pem: string; b
       const id = isClosed ? ((await teams.do('teams', 'channel', { team: name, name: CHANNEL, kind: 'private' })) as { id: string }).id : team.channels.find((one) => one.name === CHANNEL)!.id
       return { id: `${team.id}/${id}`, name: `${name} / ${CHANNEL}`, ...(isClosed && { isClosed }) }
     },
+    async shared(name, people) {
+      const team = (await teams.do('teams', 'team', { name, owner: 'adam', channels: [CHANNEL] })) as { id: string }
+      // the app comes into the team first
+      await post!(await does('install', { person: 'adam', in: `${name}/${CHANNEL}` }))
+      const { id } = (await teams.do('teams', 'channel', { team: name, name: 'together', kind: 'shared', people: people.map((one) => keys.get(one.id)!) })) as { id: string }
+      return { id: `${team.id}/${id}`, name: `${name} / together` }
+    },
     thread: (room, name) => ({ id: `${room.id}/${name}`, room }),
     own(account) {
       const key = keys.get(account.id) ?? account.id
@@ -191,8 +200,8 @@ export async function teamsChat(now: () => number, certificate: { pem: string; b
       }),
     edit: ({ by, key, text }) => does('edit', async () => ({ person: await person(by), id: written.get(key)!, text })),
     erase: ({ by, key }) => does('delete', async () => ({ person: await person(by), id: written.get(key)! })),
-    async moves(account, room, isIn) {
-      const who = await person(account)
+    async moves(account, room, isIn, stranger) {
+      const who = await person(account, stranger === 'guest' || stranger === 'other_company' ? stranger : 'colleague')
       await teams.do('teams', 'join', { person: who, in: channelOf(room), ...(isIn ? {} : { leave: true }) })
       if (isIn) joined.add(`${room.id} ${who}`)
       else joined.delete(`${room.id} ${who}`)

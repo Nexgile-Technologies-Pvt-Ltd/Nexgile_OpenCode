@@ -82,7 +82,8 @@ export interface ThreadsWorld {
   report(outcome: 'finished' | 'blocked' | 'failed' | 'stopped', summary: string, question?: { text: string; suggestions: string[] }): ThreadSays
   workspace(owner: Person, repoIds: string[], o?: { name?: string; editors?: Person[]; viewers?: Person[]; state?: string; lastActiveAt?: Date }): Promise<string>
   /** How many workspaces of the organisation may run at once by its plan. */
-  mayRun(workspaces: number): Promise<void>
+  /** `atAll`: how many it may have, running or not. */
+  mayRun(workspaces: number, atAll?: number): Promise<void>
   repository(name: string, o?: { org?: string; provider?: string; archived?: boolean }): Promise<{ id: string; name: string }>
   /** Who was refused at a door, oldest first and each once: `<door> <asked> <reason>`, and by whom. */
   refusals(): Promise<Array<{ said: string; by: string | null; threadId: string | null }>>
@@ -105,7 +106,7 @@ export async function threadsWorld(tag: string, on?: { w: OrgsWorld; c: TwoOrgCo
     ravi: await w.signIn(`${tag}-ravi-${stamp}@a.test`),
   }
   for (const p of [P.dana, P.ravi]) await addMember(w, A, p, 'editor')
-  const mayRun = async (workspaces: number) => void (await assignPlan({ db: w.t.db, auditSink: w.deps.auditSink }, { org: A, planId: 'default', overrides: { 'runners.running.max': workspaces } as never, operator: 'threads-world' }))
+  const mayRun = async (workspaces: number, atAll?: number) => void (await assignPlan({ db: w.t.db, auditSink: w.deps.auditSink }, { org: A, planId: 'default', overrides: { 'runners.running.max': workspaces, ...(atAll ? { 'workspaces.max': atAll } : {}) } as never, operator: 'threads-world' }))
   await mayRun(1000)
 
   const installations = new Map<string, string>()
@@ -174,10 +175,10 @@ export async function threadsWorld(tag: string, on?: { w: OrgsWorld; c: TwoOrgCo
     }
     return { ok: true, now: now(thread), ...(req.secrets ? { keepsLimits: true } : {}), ...(req.changes ? { hasChanges: true } : {}) }
   })
-  runner.onCall('threads:sendToOutsideThread', (args) => {
+  runner.onCall('threads:sendToOutsideThread', async (args) => {
     const req = args[1] as SendToOutsideThreadRequest
     sends.push(req)
-    const scripted = instead.send?.(req)
+    const scripted = await instead.send?.(req)
     if (scripted) return scripted
     const thread = at.get(req.id)
     if (!thread) return { ok: false, code: 'thread_gone', message: 'The thread was deleted.' }

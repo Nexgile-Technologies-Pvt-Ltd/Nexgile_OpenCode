@@ -17,7 +17,8 @@ import {
   CALLS_LOOKED_AT, type Choices, type DraftField, draftOf, type Expected, expectedOf, firstDraft, type FormPart, type JudgeChoice, judgesIn, KIND_OF, type KindDraft, moneyOf, MORE_PARTS, newName, offerOf, type PartDraft, partsFor, priceOf, type Problems, type QualityDraft, type QualityValue, RUNS_OF_PRICE, valueOf, withJudges, withoutJudge, withPart,
 } from '../form.ts'
 import { nounsOf } from '../kinds.ts'
-import { type AgentScore, HIGHEST, type JudgeOfEntry, keyOf, LOWEST, type OwnValues, type ScaleOfJudge, type UpTo, whyText } from '../words.ts'
+import { HIGHEST, LOWEST } from '../results.ts'
+import { type AgentScore, type JudgeOfEntry, keyOf, type OwnValues, type ScaleOfJudge, type UpTo, whyText } from '../words.ts'
 import { OwnValuesFields } from './OwnValuesFields.tsx'
 import { SeverityFields } from './SeverityFields.tsx'
 
@@ -461,13 +462,15 @@ export interface OneEntryProps {
   name: string
   setting: Setting
   rest: EntrySettings
+  /** The id of the heading of this agent, which tells its buttons from those of the next one. */
+  of: string
 }
 
 /** The judges of each part as they stand there now. */
 const hasOf = ({ samples }: AgentScore): HasJudges => Object.fromEntries(samples.map(({ kind, judges = [] }) => [kind === 'run' ? 'first' : MORE_PARTS.find((part) => KIND_OF[part] === kind)!, judges]))
 
 /** `adding`: judges that fit this agent and do not look at its work yet. Then the button takes them, and the form has them already. */
-export function ChangeEntry({ one, name, setting, rest, choices, adding = [] }: OneEntryProps & { choices: KnownChoices; adding?: readonly JudgeChoice[] }) {
+export function ChangeEntry({ one, name, setting, rest, of, choices, adding = [] }: OneEntryProps & { choices: KnownChoices; adding?: readonly JudgeChoice[] }) {
   const { t, language } = useTexts()
   const { client } = useConsole()
   const { area, refresh, at } = rest
@@ -479,6 +482,7 @@ export function ChangeEntry({ one, name, setting, rest, choices, adding = [] }: 
   return (
     <ReasonDialog
       label={adding.length > 0 ? t('quality.fitting.take', { count: adding.length }) : t('changes.change')}
+      of={of}
       title={t('quality.change.title', { name })}
       confirm={t('changes.change.now')}
       offBecause={sending.offBecause}
@@ -515,7 +519,7 @@ export function ChangeEntry({ one, name, setting, rest, choices, adding = [] }: 
 }
 
 /** Only for one that was made in the Console: what stands in the settings file is taken away there. */
-export function TakeAway({ one, name, setting, rest }: OneEntryProps) {
+export function TakeAway({ one, name, setting, rest, of }: OneEntryProps) {
   const { t } = useTexts()
   const { client } = useConsole()
   const { area, refresh, at } = rest
@@ -523,6 +527,7 @@ export function TakeAway({ one, name, setting, rest }: OneEntryProps) {
   return (
     <ReasonDialog
       label={t('quality.takeAway')}
+      of={of}
       title={t('quality.takeAway.title', { name })}
       confirm={t('quality.takeAway.now')}
       offBecause={sending.offBecause}

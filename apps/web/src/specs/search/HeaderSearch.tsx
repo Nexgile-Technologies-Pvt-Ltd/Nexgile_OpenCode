@@ -49,7 +49,7 @@ function HeaderButton({ projectKey }: { projectKey: string | null }) {
       aria-label={name}
       aria-keyshortcuts={isMac ? 'Meta+Shift+F' : 'Control+Shift+F'}
       title={`${name} (${searchShortcutLabel(isMac)})`}
-      className="grid size-9.5 place-items-center rounded-lg text-muted-foreground hover:bg-foreground/5 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      className="grid size-9.5 place-items-center rounded-lg text-muted-foreground pointer-coarse:h-11 hover:bg-foreground/5 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       data-header-search="button"
     >
       <Search aria-hidden="true" className="size-4.5" />

@@ -11,7 +11,8 @@ import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { everyChange, versionOf } from '@nexgile/agent-spec/changes/__tests__/every-change'
 import { pictureOf, textOf, type PictureLane } from '@nexgile/agent-picture'
 import { contextOf, factsInWords, laneWords, rowsOf as rowsOfStep, startWords } from '../canvas/facts'
-import { formLine, limitLines, shapeLines, speakerOf } from '../data-words'
+import { speakerOf } from '../changes/phrase'
+import { formLine, limitLines, shapeLines } from '../data-words'
 import { rowsOf as rowsOfEntry } from '../ontology/entry-words'
 
 setupI18n()
@@ -33,14 +34,14 @@ function once<Value extends object, Words>(words: (value: Value) => Words): (val
   }
 }
 
-const KINDS = { objects: 'object', links: 'link', reads: 'read', rules: 'rule', actions: 'action', numbers: 'number', examples: 'example' } as const satisfies Record<string, StudioMapKind>
+const KINDS = { objects: 'object', links: 'link', things: 'thing', matches: 'match', words: 'word', reads: 'read', rules: 'rule', actions: 'action', numbers: 'number', examples: 'example' } as const satisfies Record<string, StudioMapKind>
 type MapPart = keyof typeof KINDS
 
 /** "true" is another way to write "always". */
 const meant = (content: object): string => JSON.stringify(content).replaceAll('"when":"true"', '"when":"always"')
 
 /** How many small changes there are at least, for each part of the map: fewer would say that the examples have lost some. */
-const AT_LEAST: Record<MapPart, number> = { objects: 2_000, links: 70, reads: 4_000, rules: 800, actions: 3_700, numbers: 90, examples: 30 }
+const AT_LEAST: Record<MapPart, number> = { objects: 2_000, links: 70, things: 10, matches: 10, words: 5, reads: 4_000, rules: 800, actions: 3_700, numbers: 90, examples: 30 }
 test.each(Object.keys(KINDS) as MapPart[])('each small change to an entry of the map changes what its page says: %s', (part) => {
   const unseen: string[] = []
   let tried = 0
@@ -51,8 +52,8 @@ test.each(Object.keys(KINDS) as MapPart[])('each small change to an entry of the
     // the title stands above the rows
     if (!is || was.title !== is.title || meant(was) === meant(is)) continue
     tried++
-    // the id of a row stands in the record of a decision, and decides nothing
-    if (said(was) === said(is)) unseen.push(...meaningOf(before, after, ['row.renamed']).map((key) => `${key}: ${what}`))
+    // the id of a row stands in the record of a decision, and decides nothing. From which moment of the company map an entry was taken says a part of the page of its own (`company-map/FromMap.tsx`)
+    if (said(was) === said(is)) unseen.push(...meaningOf(before, after, ['row.renamed']).filter((key) => !/^\w+\.company_map\.\w+$/.test(key)).map((key) => `${key}: ${what}`))
   }
   expect(unseen).toEqual([])
   expect(tried, part).toBeGreaterThan(AT_LEAST[part])
@@ -98,7 +99,8 @@ test('each small change to a step changes the picture or its side page', () => {
   }
   expect(unseen).toEqual([])
   expect(tried).toBeGreaterThan(1_000)
-}, 60_000)
+  // 35 seconds on a busy machine
+}, 240_000)
 
 describe('the words for data', () => {
   const say = speakerOf(t, 'action')

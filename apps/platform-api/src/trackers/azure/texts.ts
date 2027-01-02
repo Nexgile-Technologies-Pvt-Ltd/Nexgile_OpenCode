@@ -12,15 +12,21 @@ import { readMarkdown, type Block, type Inline } from '../markdown.ts'
 
 export type TextFormat = 'html' | 'markdown'
 
-const MENTION = /<a\b[^>]*\bdata-vss-mention="version:2\.0[^"]*"[^>]*>\s*@?([\s\S]*?)<\/a>/gi
-const PICTURE = /<img\b[^>]*>/gi
+// A text can have a million characters and come from anybody who may write a ticket, so a tag ends where the next one begins, and a link at the next link
+const LINK = /<a\b([^<>]*)>((?:(?!<a\b)[^])*?)<\/a>/gi
+const PICTURE = /<img\b[^<>]*>/gi
 /** An empty line of their editor. */
-const EMPTY_LINE = /<(div|p)\b[^>]*>(?:\s|&nbsp;|<br\s*\/?>)*<\/\1>/gi
+const EMPTY_LINE = /<(div|p)\b[^<>]*>(?:\s|&nbsp;|<br\s*\/?>)*<\/\1>/gi
 const nameIn = (tag: string): string => /\balt="([^"]*)"/i.exec(tag)?.[1]?.trim() ?? ''
+
+/** The HTML with the words alone of each link to a person: one whose attributes `isPerson` knows. */
+export const withoutPeopleLinks = (html: string, isPerson: RegExp, name = (words: string): string => words): string =>
+  html.replace(LINK, (link, attributes: string, words: string) => (isPerson.test(attributes) ? name(words) : link))
+const MENTION = /\bdata-vss-mention="version:2\.0/i
 
 export function htmlToMarkdown(html: string): string {
   if (html.trim() === '') return ''
-  return convertHtml(html.replace(EMPTY_LINE, '').replace(MENTION, '$1').replace(PICTURE, (tag) => (nameIn(tag) ? `<span>${nameIn(tag)}</span>` : ''))).markdown
+  return convertHtml(withoutPeopleLinks(html.replace(EMPTY_LINE, ''), MENTION, (words) => words.replace(/^\s*@?/, '')).replace(PICTURE, (tag) => (nameIn(tag) ? `<span>${nameIn(tag)}</span>` : '')), { isQuick: true }).markdown
 }
 
 /** Azure DevOps' Markdown is GitHub's, with sizes of pictures and ids of people in it. */
@@ -28,7 +34,7 @@ export const markdownHere = (markdown: string): string =>
   markdown
     .replaceAll('\r\n', '\n')
     .replace(/@<[0-9a-f-]{36}>/gi, '@somebody')
-    .replace(/!\[([^\]\n]*)\]\((?:[^()\n]|\([^()\n]*\))*\)/g, (_all, name: string) => name)
+    .replace(/!\[((?:(?!!\[)[^\]\n])*)\]\((?:[^()\n]|\([^()\n]*\))*\)/g, (_all, name: string) => name)
     .trim()
 
 export const textHere = (value: unknown, format: TextFormat): string => (typeof value !== 'string' ? '' : (format === 'markdown' ? markdownHere : htmlToMarkdown)(value.toWellFormed().replaceAll('\0', '')))

@@ -3,7 +3,7 @@
  * as the build read them, what was not understood and what is not used, and its versions to look at. Its steps, files and log are code of the
  * repository, so only who looks after environments and may open every repository of it sees them (`details` is null for everybody else).
  */
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, Circle, CircleSlash, History, LoaderCircle, Package, Pin, X, type LucideIcon } from 'lucide-react'
 import { isActiveBuild, type EnvironmentBuildDetails, type EnvironmentBuildView, type EnvironmentReading, type EnvironmentView } from '@nexgile/platform-client'
@@ -351,7 +351,7 @@ function Reading({ environment, reading, isOver, onWrite }: { environment: Envir
         </div>
       )}
       {notUnderstood.length > 0 && (
-        <p className="[overflow-wrap:anywhere]" data-build-not-understood=""><span className="font-medium">{t('web.settings.environments.notUnderstood')}</span> {notUnderstood.map(field => `“${field}”`).join(', ')}</p>
+        <p className="[overflow-wrap:anywhere]" data-build-not-understood=""><span className="font-medium">{t('web.settings.environments.notUnderstood')}</span> {notUnderstood.map((field, n) => <Fragment key={field}>{n > 0 && ', '}<code className="font-mono">{field}</code></Fragment>)}</p>
       )}
       {notUsed.length > 0 && (
         <details data-build-not-used="">

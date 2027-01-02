@@ -5,7 +5,8 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { STUDIO_MAP_BLOCKS, STUDIO_MAP_DECISIONS, STUDIO_MAP_KINDS, STUDIO_MAP_REFUSALS, STUDIO_MAP_RISKS, STUDIO_MAP_STATES, type StudioMapKind } from '@nexgile/platform-client'
 import { i18n, setupI18n, SUPPORTED_LANGUAGE_CODES } from '@nexgile/shared/i18n'
-import { fieldLabel, kindWord, ownerWords, rowsOf, sourceWords, valueWords } from '../entry-words'
+import { kindWord, ownerWords, sourceWords } from '../entry-name'
+import { fieldLabel, rowsOf, valueWords } from '../entry-words'
 import { changeLines, withSide } from '../entry-changes'
 import { hasPlace, isUnsavedChange, placeWords, typedAs, valueGroups, withNewValues, withValue, type NewValue } from '../change-values'
 import { conflictOf, mapProblem } from '../map-words'
@@ -26,12 +27,12 @@ const textOf = (lines: ReturnType<typeof changeLines>) => lines.map((line) => (l
 describe('what an entry says', () => {
   test('every field of every example has its label and its words', () => {
     expect(EXAMPLES.length).toBeGreaterThan(28)
-    expect(new Set(EXAMPLES.map(({ kind }) => kind)).size).toBe(8)
+    expect(new Set(EXAMPLES.map(({ kind }) => kind)).size).toBe(10)
     const wrong: string[] = []
     for (const { from, kind, content } of EXAMPLES) {
       const rows = rowsOf(t, kind, content)
-      // nothing of the entry is left out: its name and title stand above the fields
-      const fields = Object.keys(content).filter((name) => name !== 'id' && name !== 'title')
+      // nothing of the entry is left out: its name and title stand above the fields, and that it is a copy of the company map has a part of its own (`company-map/FromMap.tsx`)
+      const fields = Object.keys(content).filter((name) => !['id', 'title', 'company_map'].includes(name))
       // what is different in a variant is one field of its page, and a table with variants has one more
       const names = kind === 'variant' ? ['own', 'values', 'owner'] : kind === 'rule' && (content.table as { variants?: unknown } | undefined)?.variants ? [...fields, 'variants'] : fields
       expect(rows.map(({ field }) => field).sort(), from).toEqual(names.sort())
@@ -87,6 +88,8 @@ describe('what an entry says', () => {
 
   test('who is responsible, where it comes from and what was guessed, in words', () => {
     expect([ownerWords(t, null), ownerWords(t, 'role:finance-lead'), ownerWords(t, 'person:mia@acme.test')]).toEqual(['nobody yet', 'the role finance-lead', 'mia@acme.test'])
+    const [me, other] = ['01a2d209-dce4-74cb-a972-c2546f98831c', '01a2d209-dce4-74cb-a972-c2546f98831d']
+    expect([ownerWords(t, `person:${me}`), textOf(changeLines(t, 'link', { owner: 'role:sales' }, { owner: `person:${other}` }))]).toEqual(['a person who works here', ['Who is responsible: the role sales > a person who works here']])
     expect([sourceWords(t, 'database shop'), sourceWords(t, 'document Handbook 2 of 3.pdf'), sourceWords(t, 'alone'), sourceWords(t, 'dream x')].map((text) => RAW.test(text))).toEqual([false, false, false, false])
     expect([valueWords(t, null), valueWords(t, { a: 1 }), valueWords(t, 'x')].every((text) => text !== '' && !RAW.test(text))).toBe(true)
     expect([fieldLabel(t, 'rule', 'table'), fieldLabel(t, 'object', 'table'), fieldLabel(t, 'object', 'something_new')]).toEqual(['The table that decides', 'Where it lies', 'something_new'])
@@ -125,6 +128,10 @@ describe('what changed', () => {
     const risky = changeLines(t, 'action', action, more)
     expect(risky.map((line) => line.form === 'sentence' && line.risk)).toEqual(['riskier', 'neutral'])
     expect(textOf(risky)[0]).toMatch(/^The limit was raised\. .*9,000\.00.*5,000\.00/)
+  })
+
+  test('another description is said once, whatever the entry is', () => {
+    for (const { from: file, kind, content: one, rule } of EXAMPLES) if (typeof one.description === 'string') expect([file, changeLines(t, kind, one, { ...one, description: 'Said in another way.' }, rule).length]).toEqual([file, 1])
   })
 
   test('every single value of every example that is changed is said, with no gap', () => {

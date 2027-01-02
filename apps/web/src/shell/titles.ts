@@ -14,6 +14,7 @@
  */
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
+import { apart } from './display'
 import { useOptionalCurrentOrg } from './OrgRoute'
 import type { ShellRouteName } from './routes'
 
@@ -62,10 +63,12 @@ export const ROUTE_TITLE_KEYS: Readonly<Record<ShellRouteName | 'notFound', stri
   security: 'web.titles.security',
   incidents: 'web.titles.incidents',
   searches: 'web.titles.searches',
+  attackTests: 'web.titles.attackTests',
   wiki: 'web.titles.wiki',
   dataAnswers: 'web.titles.dataPages',
   pullRequests: 'web.titles.pullRequests',
   allWork: 'web.titles.allWork',
+  talk: 'web.titles.talk',
   published: 'web.titles.published',
   sharedChats: 'web.titles.sharedChats',
   ownComputers: 'web.titles.ownComputers',
@@ -83,6 +86,7 @@ export const ROUTE_TITLE_KEYS: Readonly<Record<ShellRouteName | 'notFound', stri
   orgSettingsHome: null,
   specs: 'web.titles.specs',
   studio: 'web.titles.studio',
+  companyMap: 'web.titles.companyMap',
   oauthConsent: 'web.titles.oauthConsent',
   oauthDevice: 'web.titles.oauthDevice',
   oauthError: 'web.titles.oauthError',
@@ -97,12 +101,16 @@ export const ROUTE_TITLE_KEYS: Readonly<Record<ShellRouteName | 'notFound', stri
   devRunner: null,
   devRunnerCreation: null,
   devPieces: null,
+  devMap: null,
   notFound: 'web.titles.notFound',
 }
 
-/** `<page> · <organisation> · <product>`, without the organisation when there is none. */
+/**
+ * `<page> · <organisation> · <product>`, without the organisation when there is none. Two names in Arabic or Hebrew beside each other, such as a
+ * page's and its project's, would change places in the tab: each of them is held (`apart`).
+ */
 export function shellTitle(page: string, product: string, organisation?: string | null): string {
-  return [page, organisation, product].filter(part => !!part).join(' · ')
+  return [page, organisation, product].filter(part => !!part).join(' · ').split(' · ').map(part => apart(part)).join(' · ')
 }
 
 /** A title's place: a page's own (1) wins over its route's (0); among equals the one that showed last. */

@@ -35,7 +35,7 @@ import { SpecsProblemNotice } from '../components/parts'
 import { keepSheet, useSheet } from '../components/sheet-address'
 import { SPECS_AREA, SPECS_LINK, SPECS_PAGE, SPECS_SELECT } from '../components/specs-styles'
 import { keptPaper } from '../connections/evidence'
-import { fileNameOf } from '../demands/model'
+import { fileNameOf } from '../file-name'
 import { useOneAction } from '../hooks/useOneAction'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/WithProject'
@@ -102,6 +102,9 @@ interface TextOf {
   file(query: Asked & { paper: 'a4' | 'letter' }): Promise<Response>
 }
 
+/** Marks the text once, when it comes: a function of each drawing took the keyboard back here from every other button. */
+const mark = (field: HTMLTextAreaElement | null) => field?.select()
+
 function useTakeAway({ counted, text, file }: Omit<TextOf, 'name'>, period: ResultPeriod) {
   const { t } = useTranslation()
   const { busy, problem, run, setProblem } = useOneAction(specsProblem)
@@ -148,7 +151,7 @@ function useTakeAway({ counted, text, file }: Omit<TextOf, 'name'>, period: Resu
       {byHand !== null && (
         <div className="flex min-w-0 flex-col gap-2" data-results-by-hand="">
           <Notice>{t('specs.results.copyRefused')}</Notice>
-          <textarea readOnly rows={8} value={byHand} aria-label={t('specs.results.copy')} ref={(field) => field?.select()} className={SPECS_AREA} />
+          <textarea readOnly rows={8} value={byHand} aria-label={t('specs.results.copy')} ref={mark} className={SPECS_AREA} />
         </div>
       )}
     </>
@@ -251,7 +254,7 @@ function ProjectResultsView({ org, project, client }: { org: CurrentOrg; project
   const linkOf: CardLink = (name, label) => <SheetLink sheet={{ kind: RESULT_SHEET, id: name }} className={LINK} data-result-open={name}>{label}</SheetLink>
   const title = t('specs.results.title')
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="results" title={title} bar={<PageBar title={title} headingRef={heading} fact={useCountedAt(own)} actions={actions} />}>
+    <ProjectFrame orgSlug={org.slug} project={project} current="results" title={title} bar={<PageBar title={title} headingRef={heading} fact={useCountedAt(own)} actions={actions} waits={own.results === null && own.isCounting} />}>
       <section aria-label={title} aria-busy={own.isCounting} className="@container flex min-w-0 flex-col gap-4" data-results-page={project.key}>
         <PeriodLine name={project.name} view={view} results={own.results} now={now} isRunning={period.end.getTime() > now} onPeriod={(next) => show({ period: next })} />
         {news}
@@ -295,7 +298,7 @@ function OrgResultsView({ org, client }: { org: CurrentOrg; client: ResultsClien
   return (
     <div className={SPECS_PAGE} data-results-page="">
       {/* no frame of a project around it: the bar is as wide as what stands below it */}
-      <div className="min-w-0 [&>.page-bar]:px-0!"><PageBar title={title} headingRef={heading} fact={useCountedAt(all)} actions={actions} /></div>
+      <div className="min-w-0 [&>.page-bar]:px-0!"><PageBar title={title} headingRef={heading} fact={useCountedAt(all)} actions={actions} waits={all.results === null && all.isCounting} /></div>
       <section aria-label={title} aria-busy={all.isCounting} className="@container flex min-w-0 flex-col gap-4">
         <PeriodLine name={t('specs.results.allOf', { org: org.name })} view={view} results={all.results} now={now} isRunning={period.end.getTime() > now} onPeriod={(next) => show({ period: next })} />
         {news}

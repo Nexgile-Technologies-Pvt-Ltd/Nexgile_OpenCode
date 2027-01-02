@@ -3,7 +3,8 @@
  * the terminal finds by itself where `nexgile cloud run --here` belongs.
  *
  * An organisation has its say first, as for each of its routes: membership, suspension, single sign-on and its list of addresses. A repository is
- * told only to somebody who could start a thread in it (choose.ts); nobody learns from the answer that one is there.
+ * told only to somebody who could start a thread in it (choose.ts), and who may read it at the Git host where the organisation goes by that (CTL-5); nobody
+ * learns from the answer that one is there.
  */
 import type { OrgTx } from '@nexgile/db'
 import { COWORK_THREAD_API_LIMITS, type CoworkThreadPlace, TERMINAL_PROGRAM_FLAG } from '@nexgile/platform-client'
@@ -15,6 +16,7 @@ import { runnableWorkspaces } from '../../../handoff/workspaces.ts'
 import type { RequestContext } from '../../../http/context.ts'
 import type { AppDeps } from '../../../http/deps.ts'
 import { OrgStore } from '../../../modules/orgs/store.ts'
+import { isDoorClosed } from '../closed-doors.ts'
 import { START_OUTSIDE_FLAG, type DoorCaller } from '../service.ts'
 
 /** Of a name that many repositories have. */
@@ -59,19 +61,21 @@ export async function placesOf(deps: AppDeps, ctx: RequestContext, remotes: read
   for (const { orgId, slug, name } of all.slice(0, COWORK_THREAD_API_LIMITS.places)) {
     const isOff = principal.kind === 'oauth' && !deps.flags.isEnabled(TERMINAL_PROGRAM_FLAG, { orgId, userId: principal.userId })
     const caller = isOff ? null : await callerIn(orgId)
+    if (caller && remotes.length > 0) await deps.rights.beforeShowing({ orgId, userId: caller.userId })
     const place = await deps.db.withOrg(
       orgId,
       async (tx): Promise<CoworkThreadPlace | null> => {
         const at = { organisation: { id: orgId, slug, name }, repository: null }
         const decision = await decide(tx, principal, 'workspace.list', { orgId }, defaultResourceGrants, { ssoEnforcementOff: deps.config.sso.enforcementOff, addresses: deps.addressLists })
         if (!decision.allow) {
-          if (decision.reason === 'suspended' || decision.reason === 'sso_required' || decision.reason === 'address_refused') return { ...at, refused: decision.reason }
+          if (decision.reason === 'suspended' || decision.reason === 'own_key' || decision.reason === 'sso_required' || decision.reason === 'address_refused') return { ...at, refused: decision.reason }
           return null
         }
         if (isOff || !deps.flags.isEnabled(START_OUTSIDE_FLAG, { orgId, ...(caller ? { userId: caller.userId } : {}) })) return { ...at, refused: 'off' }
         const who = caller && (await standingIn(tx, caller.userId))
         if (!caller || !who || !memberAllows(who, 'cowork.threads.start')) return { ...at, refused: 'rights' }
-        return { ...at, refused: null, repository: await repositoryOf(tx, caller, remotes) }
+        if (await isDoorClosed(tx, caller.door)) return { ...at, refused: 'closed' }
+        return { ...at, refused: null, repository: await deps.rights.shown(tx, caller.userId, () => repositoryOf(tx, caller, remotes)) }
       },
       { name: 'cowork.threads.place' },
     )

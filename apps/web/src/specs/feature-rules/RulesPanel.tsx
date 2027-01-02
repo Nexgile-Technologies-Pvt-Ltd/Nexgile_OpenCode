@@ -75,7 +75,7 @@ function SpecLink({ spec, hrefOf }: { spec: RuleSpec; hrefOf: HrefOf }) {
 function RuleChange({ change, hrefOf }: { change: FeatureRuleChange; hrefOf: HrefOf }) {
   const { t } = useTranslation()
   return (
-    <div className="flex flex-col gap-1 border-l-2 border-accent-solid pl-2" data-rule-change={change.spec.slug} data-change-state={change.state} data-change-action={change.action}>
+    <div className="flex flex-col gap-1 border-l-2 border-accent pl-2" data-rule-change={change.spec.slug} data-change-state={change.state} data-change-action={change.action}>
       <p className="flex flex-wrap items-baseline gap-x-1.5">
         <SpecLink spec={change.spec} hrefOf={hrefOf} />
         <span>{t(changeStateKey(change.state))}</span>
@@ -107,6 +107,8 @@ interface RuleItemProps {
   filter: RuleFilter
   selected: boolean
   marked: boolean
+  /** The project has no code. */
+  withoutCode?: boolean
   tested: boolean
   confirm: ConfirmProps | null
   decisions: RuleDecisions | null
@@ -128,7 +130,7 @@ const CriteriaList = ({ rule, children }: { rule: FeatureRuleView; children: Rea
   </ul>
 )
 
-function RuleItem({ rule, filter, selected, marked, tested, confirm, decisions, place, why, handbook, reason, hrefOf, date, onShow, children }: RuleItemProps) {
+function RuleItem({ rule, filter, selected, marked, withoutCode, tested, confirm, decisions, place, why, handbook, reason, hrefOf, date, onShow, children }: RuleItemProps) {
   const { t } = useTranslation()
   // "What is live today" is the text as it holds: what is planned is left out
   const plans = filter !== 'today' && rule.changes.length > 0
@@ -140,7 +142,7 @@ function RuleItem({ rule, filter, selected, marked, tested, confirm, decisions, 
   return (
     <li
       tabIndex={-1}
-      className={`-mx-2 flex min-w-0 flex-col gap-1.5 rounded-sm border-t border-border px-2 py-2 outline-none first:border-t-0 first:pt-1 focus-visible:ring-2 focus-visible:ring-accent ${selected ? 'bg-foreground/5' : ''}`}
+      className={`-mx-2 flex min-w-0 flex-col gap-1.5 rounded-sm border-t border-border px-2 py-2 outline-none first:border-t-0 first:pt-1 focus-visible:ring-2 focus-visible:ring-accent ${selected ? 'chosen-row bg-foreground/5' : ''}`}
       data-rule={rule.id}
       data-rule-ref={rule.ref ?? ''}
       data-rule-state={rule.state}
@@ -164,7 +166,7 @@ function RuleItem({ rule, filter, selected, marked, tested, confirm, decisions, 
           ))}
         </>
       )}
-      {rule.certainty && ofTheCode === null && <RuleCertaintyState certainty={rule.certainty} marked={marked} isOther={isOtherRule(rule)} date={date} />}
+      {rule.certainty && ofTheCode === null && <RuleCertaintyState certainty={rule.certainty} marked={marked} isOther={isOtherRule(rule)} withoutCode={withoutCode} date={date} />}
       {rule.inText && rule.codeCheck && <RuleCodeState check={rule.codeCheck} place={place} date={date} />}
       {rule.inText && place && handbook && <RuleHandbook rule={rule} name={ruleLabel(rule, 60)} source={handbook} at={place} />}
       {rule.inText && place && <RuleReason row={reason} orgSlug={place.orgSlug} projectKey={place.projectKey} />}
@@ -258,13 +260,13 @@ export function RulesList({ state, filter, selectedRule, locale, hrefOf, onFilte
     { id: 'retired', title: 'specs.rules.group.retired', blocks: inGroup(shown.filter((r) => r.state === 'retired')) },
   ].filter((g) => g.blocks.length > 0)
   const item = (rule: FeatureRuleView, criteria?: ReactNode) => (
-    <RuleItem key={rule.id} rule={rule} filter={filter} selected={rule.id === selectedRule} marked={numbers !== null} tested={tested !== null} confirm={confirm} decisions={decisions} place={place} why={why} handbook={handbook} reason={reasons?.get(rule.id)} hrefOf={hrefOf} date={date} onShow={onShow}>
+    <RuleItem key={rule.id} rule={rule} filter={filter} selected={rule.id === selectedRule} marked={numbers !== null} withoutCode={state.value.withoutCode} tested={tested !== null} confirm={confirm} decisions={decisions} place={place} why={why} handbook={handbook} reason={reasons?.get(rule.id)} hrefOf={hrefOf} date={date} onShow={onShow}>
       {criteria}
     </RuleItem>
   )
   return (
     <section className="flex min-w-0 flex-col gap-3 text-label-sm" data-rules={holding(shown).length} data-rules-filter={filter}>
-      {numbers && <p className="font-medium" data-rules-counts="">{t(countsWords(numbers).key, countsWords(numbers).values)}</p>}
+      {numbers && <p className="font-medium" data-rules-counts="">{t(countsWords(numbers, state.value.withoutCode).key, countsWords(numbers, state.value.withoutCode).values)}</p>}
       {read && <p data-rules-code={`${read.agree}/${read.checked}`}>{t('specs.rules.code.counts', { count: read.checked, agree: read.agree })}</p>}
       {tested && (
         <p data-rules-tested={tested.tested} data-rules-seen={tested.seen}>

@@ -1,7 +1,7 @@
 /** Why something about a search was refused, and why a search waits or stands still, in words. */
 import type { CodeSearchReason, RepositoryCodeSearches } from '@nexgile/platform-client'
 import { agentsProblem } from '../agents/agents-errors'
-import { codeOf, detailString, invalidPaths, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../../shell/errors'
+import { busyWords, codeOf, detailString, invalidPaths, isHandledBySession, lastWords, reasonOf, retryAfterOf, statusOf } from '../../shell/errors'
 
 export interface SearchRefusal {
   key: string
@@ -82,7 +82,8 @@ export function searchRefusal(error: unknown): SearchRefusal {
   if (code === 'forbidden' || status === 403) return { key: 'web.searches.refused.notAllowed' }
   if (code === 'not_found' || status === 404) return { key: 'web.searches.refused.gone', isOld: true }
   if (code === 'rate_limited' || status === 429) return { key: 'web.common.rateLimited', values: { seconds: retryAfterOf(error) } }
-  if (code === 'network' || code === 'timeout' || code === 'unavailable') return { key: 'cloud.common.offline' }
-  const requestId = requestIdOf(error)
-  return requestId ? { key: 'web.common.unexpectedWithId', values: { requestId } } : { key: 'web.common.unexpected' }
+  if (code === 'network' || code === 'timeout') return { key: 'cloud.common.offline' }
+  const busy = busyWords(error)
+  if (busy) return busy
+  return lastWords(error)
 }

@@ -676,6 +676,14 @@ def test_durations(value: str | timedelta, text: str) -> None:
     assert duration_text(value) == text
 
 
+def test_hours_of_work_are_written_in_hours() -> None:
+    # a day of work has not 24 hours, so a package that counts hours of work has no days
+    assert duration_text(timedelta(days=2), "working_hours") == "48h"
+    assert duration_text(timedelta(days=2), "working_days") == "2d"
+    asked = computing.asked(role("lead"), timedelta(hours=24), give_up=timedelta(minutes=2000), clock="working_hours")
+    assert asked.value == {"to": "role:lead", "deadline": "24h", "give_up": "2000m", "clock": "working_hours"}
+
+
 @pytest.mark.parametrize("value", [timedelta(0), timedelta(seconds=-1), timedelta(milliseconds=1500)])
 def test_what_is_no_duration(value: timedelta) -> None:
     assert "at least one" in says(lambda: duration_text(value))
@@ -1085,6 +1093,12 @@ def test_a_question_about_tables_names_them_and_has_the_same_form_in_every_packa
     assert list(value["input"]["properties"]) == ["query"]
     assert list(value["output"]["properties"]) == ["columns", "rows", "more", "facts"]
     assert value["output"]["required"] == ["columns", "rows"]
+    # one question over several sources names the other connections, and the things whose parts lie there
+    company = ask_tables(
+        "ask-company", connection="crm", about=[], things=["customer"], across=["erp"], limit=50, source=source("person", "Mia"), owner=role("head"),
+        valid_from="2027-01-01",
+    )  # fmt: skip
+    assert cast(Any, company.value)["call"] == {"question": [], "across": ["erp"], "things": ["customer"], "limit": 50}
     # the package takes the table along that the read names
     built = build(agent_package("small", version="1.0.0", description="Small.", owner=role("head"), parts=[read]))
     assert "ontology/objects/order.yaml" in built.files

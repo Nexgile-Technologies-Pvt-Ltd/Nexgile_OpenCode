@@ -71,7 +71,7 @@ async function everything({ runtime: { store, record, settings } }: Program): Pr
   const [at, id] = [new Date(), Bun.randomUUIDv7()]
   await store.inArea('finance', (tx) => putSecret(tx, { name: 'desk-key', source: 'stored', ...sealSecret(settings.encryptionKeys, ['secret', 'finance', 'desk-key'], 'the password of the desk'), by: 'otto', at }))
   await store.asAdministrator(async (tx) => {
-    await putPerson(tx, { id: 'ada', issuer: 'https://id.example.com', subject: 's-1', email: 'ada@example.test', name: 'Ada', at })
+    await putPerson(tx, { id: 'ada', issuer: 'https://sign-in.example.com', subject: 's-1', email: 'ada@example.test', name: 'Ada', at })
     await addSignIn(tx, { id, personId: 'ada', tokenHash: id.replaceAll('-', '').padEnd(64, '0'), groups: [], refreshToken: seal(settings.encryptionKeys, refreshPlace(id), 'the refresh token'), at, endsAt: new Date(at.getTime() + 3_600_000) })
   })
 }

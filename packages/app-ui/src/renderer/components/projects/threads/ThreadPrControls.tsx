@@ -12,15 +12,17 @@ import { toast } from 'sonner'
 import { Info_Badge } from '@/components/info'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
-import { usePullRequestReview, useRightsAllow, useRightsCheck } from '@/host'
+import { usePullRequestReview, useRoleAllows, useRoleCheck } from '@/host'
 import type { ProjectChatEntry, ThreadPr, ThreadRecord } from '@nexgile/shared/threads/types'
 import { threadState } from '@nexgile/shared/threads/state'
 import { requestHostName, threadPrButtonKeys, threadPrButtons, threadPrLabelKeys, threadPrStatusKeys, type ThreadPrButton } from '@nexgile/shared/threads/pull-requests'
+import type { StackHold } from '@nexgile/shared/threads/stacks'
 import { THREAD_PR_BADGE_KEYS, isPrWatched, threadPrBadge, type ThreadPrBadge } from '@nexgile/shared/threads/pr-watch'
 import { FailedJobs } from './FailedJobs'
 import { PrText } from './PrText'
 import { prNewsText } from './pr-news-text'
 import { PrCardName } from './PrCardName'
+import { StackLine } from './StackCard'
 import { cleanError } from './thread-pr-action'
 
 type BadgeColor = 'success' | 'warning' | 'destructive' | 'default' | 'muted'
@@ -49,14 +51,14 @@ export function ThreadPrBadgeView({ pr }: { pr: Pick<ThreadPr, 'number' | 'state
   )
 }
 
-/** THR-15: the buttons a thread's PR shows now (`threadPrButtons`); one runs at a time. */
-export function ThreadPrButtons({ thread, onAction }: { thread: ThreadRecord; onAction: (action: ThreadPrButton) => void | Promise<void> }) {
+/** THR-15: the buttons a thread's PR shows now (`threadPrButtons`); one runs at a time. PRQ-10: `hold`: nobody merges a part of a stack before the one below it. */
+export function ThreadPrButtons({ thread, hold, onAction }: { thread: ThreadRecord; hold?: StackHold; onAction: (action: ThreadPrButton) => void | Promise<void> }) {
   const { t } = useTranslation()
   const [busy, setBusy] = useState<ThreadPrButton | null>(null)
-  const allows = useRightsCheck()
+  const allows = useRoleCheck()
   const buttons = threadPrButtons({ state: threadState(thread), pr: thread.pr, branch: thread.branch, pushed: thread.pushed })
     // CTL-3: "Merge it" is there for whoever may merge
-    .filter(action => allows('threads:prAction', [undefined, undefined, thread.id, action]))
+    .filter(action => !(hold && action === 'merge_it') && allows('threads:prAction', [undefined, undefined, thread.id, action]))
   if (buttons.length === 0) return null
   const run = (action: ThreadPrButton) => {
     setBusy(action)
@@ -90,9 +92,9 @@ export function ThreadPrButtons({ thread, onAction }: { thread: ThreadRecord; on
 export function PrCardSwitches({ workspaceId, projectSlug, thread }: { workspaceId: string; projectSlug: string; thread: ThreadRecord }) {
   const { t } = useTranslation()
   const [busy, setBusy] = useState(false)
-  const mayWatch = useRightsAllow('threads:setPrSwitch', [undefined, undefined, thread.id, 'watch', true])
-  const mayMerge = useRightsAllow('threads:setPrSwitch', [undefined, undefined, thread.id, 'mergeWhenReady', true])
-  const mayStopMerge = useRightsAllow('threads:setPrSwitch', [undefined, undefined, thread.id, 'mergeWhenReady', false])
+  const mayWatch = useRoleAllows('threads:setPrSwitch', [undefined, undefined, thread.id, 'watch', true])
+  const mayMerge = useRoleAllows('threads:setPrSwitch', [undefined, undefined, thread.id, 'mergeWhenReady', true])
+  const mayStopMerge = useRoleAllows('threads:setPrSwitch', [undefined, undefined, thread.id, 'mergeWhenReady', false])
   if (!isPrWatched(thread)) return null
   const pr = thread.pr
   const set = async (name: 'watch' | 'mergeWhenReady', on: boolean) => {
@@ -141,9 +143,13 @@ const canChange = (pr: Pick<ThreadPr, 'state'>): boolean => pr.state === 'open' 
  * switches come from the thread's record as it is now, so the card follows the PR each time it is read.
  * In the cloud it also shows what the automatic review found (PRQ-1). While checks fail it names the failed jobs (PRQ-8). **Show text** reads what the PR says (PRQ-11).
  */
-export function PrCard({ entry, thread, workspaceId, projectSlug, onAction }: {
+export function PrCard({ entry, thread, stack, hold, workspaceId, projectSlug, onOpen, onAction }: {
   entry: Extract<ProjectChatEntry, { kind: 'pr_card' }>
   thread?: ThreadRecord
+  /** PRQ-10: the stack that it is a part of, and why it may not be merged yet. */
+  stack?: readonly ThreadRecord[]
+  hold?: StackHold
+  onOpen: (threadId: string) => void
   workspaceId: string
   projectSlug: string
   onAction: (action: ThreadPrButton) => void | Promise<void>
@@ -182,6 +188,7 @@ export function PrCard({ entry, thread, workspaceId, projectSlug, onAction }: {
       {/* THR-13: a thread across several repositories names each PR's repository. */}
       {pr?.repo && !!thread?.repos?.length && <div className="truncate text-label-sm text-tertiary">{t('threads.pr.inRepo', { repo: pr.repo })}</div>}
       {pr && <div className="text-label-sm text-secondary" data-testid="pr-card-status">{threadPrStatusKeys(pr).map(key => t(key)).join(' · ')}</div>}
+      {thread && pr && <StackLine thread={thread} parts={stack} hold={canChange(pr) ? hold : undefined} onOpen={onOpen} />}
       {pr && <FailedJobs pr={pr} read={job => window.electronAPI.threads.getPrJobLog(workspaceId, projectSlug, entry.threadId, job)} />}
       {pr && <PrText pr={pr} read={() => window.electronAPI.threads.getPrText(workspaceId, projectSlug, entry.threadId, { number: pr.number })} />}
       {entry.by === 'person' && <div className="text-label-sm text-tertiary">{t('threads.pr.openedByYou')}</div>}
@@ -189,7 +196,7 @@ export function PrCard({ entry, thread, workspaceId, projectSlug, onAction }: {
       {!thread && <div className="text-label-sm text-tertiary">{t('threads.pr.gone')}</div>}
       {Review && pr && <Review url={entry.url} isOpen={canChange(pr)} />}
       {thread && pr && <PrCardSwitches workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} />}
-      {thread && pr && <ThreadPrButtons thread={thread} onAction={onAction} />}
+      {thread && pr && <ThreadPrButtons thread={thread} hold={hold} onAction={onAction} />}
     </li>
   )
 }

@@ -10,6 +10,7 @@ import { ChevronDown } from 'lucide-react'
 import type { SpecProjectDetail, WorkEpics, WorkItemDetail } from '@nexgile/platform-client'
 import { nameProps } from '../../shell/display'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { useKeptLines } from '../../shell/kept-place'
 import { platform } from '../../shell/platform'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { sheetName, useSheet } from '../components/sheet-address'
@@ -72,7 +73,7 @@ export function EpicRow({ epic, place, open, onToggle, children }: { epic: Epic;
 function ItemBeside({ org, project, client, list, onChanged }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; list: RefObject<HTMLElement | null>; onChanged(): void }) {
   const sheet = useSheet()
   const open = sheet?.kind === 'item' ? sheet.id : null
-  const memories = useItemMemories()
+  const memories = useItemMemories(org)
   const { lookups, reload } = useItemLookups(client, org.orgId, project)
   const keys = useItemsShown(list, open !== null)
   const neighbours = useNeighbours(keys, open)
@@ -108,7 +109,7 @@ function Epics({ org, project, client }: { org: CurrentOrg; project: SpecProject
   const id = useId()
   const place = { orgSlug: org.slug, projectKey: project.key }
   const [state, setState] = useState<EpicsState>({ status: 'loading' })
-  const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
+  const [open, setOpen] = useKeptLines('epics')
   const [seen, setSeen] = useState(0)
   const round = useRef(0)
   const load = useCallback(async (quiet: boolean) => {

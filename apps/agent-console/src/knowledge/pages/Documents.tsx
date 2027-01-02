@@ -20,6 +20,7 @@ import { Pill } from '../../ui/Pill.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { useKeptBar } from '../../ui/use-kept-bar.ts'
+import { useSaw } from '../../ui/use-saw.ts'
 import { basePath, documentPath } from '../address.ts'
 import { systemCalled, systemOfDocument } from '../systems.ts'
 import { useBaseDesk } from '../use-base-desk.ts'
@@ -208,6 +209,7 @@ function Chosen({ area, base, looked, isLooking, list, at, chosen, onChosen, ref
   const id = useId()
   const sent = useRef<{ version: number; names: readonly string[]; count: number }>({ version: 0, names: [], count: 0 })
   const { documents, count, version } = list
+  const saw = useSaw(version)
   const { may } = base
   const isChosen = (name: string): boolean => chosen === 'every' || chosen.has(name)
   const isPageChosen = documents.every(({ name }) => isChosen(name))
@@ -260,7 +262,7 @@ function Chosen({ area, base, looked, isLooking, list, at, chosen, onChosen, ref
               {kindWord(t, document.kind)} <span className="text-secondary">{sizeOf(language, document.bytes)}</span>
             </Cell>
             <Cell of="since" className="@xl:whitespace-nowrap">{t('bases.version.short', { version: document.version })}</Cell>
-            {may.change && <Cell of="readers" className="@xl:min-w-48">{document.readers ? <Pill tone="info">{t('bases.readers.some', { readers: document.readers.map((one) => (one.startsWith('person:') ? t('bases.reader.onePerson') : readerName(texts, one))).join(', ') })}</Pill> : document.isReadAsThere ? <Pill>{t('bases.readers.there', { system: systemCalled(systemOfDocument(document.name) ?? '').short })}</Pill> : t('bases.readers.all')}</Cell>}
+            {may.change && <Cell of="readers" className="@xl:min-w-48">{document.readers ? <Pill tone="info" hasName>{t('bases.readers.some', { readers: document.readers.map((one) => (one.startsWith('person:') ? t('bases.reader.onePerson') : readerName(texts, one))).join(', ') })}</Pill> : document.isReadAsThere ? <Pill>{t('bases.readers.there', { system: systemCalled(systemOfDocument(document.name) ?? '').short })}</Pill> : t('bases.readers.all')}</Cell>}
           </Row>
         ))}
       </Table>
@@ -287,13 +289,13 @@ function Chosen({ area, base, looked, isLooking, list, at, chosen, onChosen, ref
             title={t('bases.takeOut.title', { count: number })}
             confirm={t('bases.takeOut.go')}
             reasonLabel={null}
-            onOpen={() => (sent.current = { version, names: chosen === 'every' ? [] : [...chosen], count: number })}
+            onOpen={saw.open}
             send={() =>
-              client(
-                'knowledge_bases.change',
-                { params: { area: area.id, base: base.id }, query: { wait: 15 }, body: { seen: version, ...(chosen === 'every' ? { removeAll: { ...(search !== '' && { search }), ...(kind !== '' && { kind }), ...(only !== '' && { only }) } } : { remove: [...chosen] }) } },
-                { timeoutMs: 60_000 },
-              )
+              saw.send((seen) => {
+                sent.current = { version: seen, names: chosen === 'every' ? [] : [...chosen], count: number }
+                const body = { seen, ...(chosen === 'every' ? { removeAll: { ...(search !== '' && { search }), ...(kind !== '' && { kind }), ...(only !== '' && { only }) } } : { remove: [...chosen] }) }
+                return client('knowledge_bases.change', { params: { area: area.id, base: base.id }, query: { wait: 15 }, body }, { timeoutMs: 60_000 })
+              })
             }
             failed={(failure) => <Refused failure={failure} />}
             refresh={() => void refresh()}

@@ -1,10 +1,7 @@
 /** What the pages of the inbox say about an approval, in the words of the person. */
 import { calculate, moneyIn } from '@nexgile/agent-spec/values'
 import type { Answer } from '../api/client.ts'
-import { kindName } from '../files/words.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
-import { nameIn } from '../runs/types.ts'
-import { sizeOf } from '../ui/size.ts'
 import { visible } from '../ui/outside.ts'
 
 export type Approval = Answer<'approvals.get'>
@@ -16,57 +13,6 @@ export type Unknown = Answer<'unknown_results.get'>
 export type Entry = Answer<'inbox.list'>['entries'][number]
 type Limit = Approval['limits'][number]
 
-const ROLES: Record<string, TextKey> = { builder: 'role.builder', approver: 'role.approver', operator: 'role.operator', auditor: 'role.auditor', administrator: 'role.administrator' }
-
-/** A role of the Runtime by its name, and one of a package, such as `finance-lead`, read as words. */
-export function roleName({ t }: Texts, role: string): string {
-  // what somebody wants for themselves alone asks them, and no role (#2104). A stand-in reads this sentence
-  if (role.startsWith('person:')) return t('inbox.role.person')
-  const id = role.replace(/^role:/, '')
-  return t('runs.quoted', { text: Object.hasOwn(ROLES, id) ? t(ROLES[id]!) : id.replaceAll('-', ' ') })
-}
-
-export const toolName = ({ tools }: PackageNames, kind: string, id: string): string => visible(nameIn(tools, `${kind}:${id}`) ?? id)
-
-/** `given by Mia`, `made by a program of the agent "analyst"`, `written by the agent "clerk"`, `made by a model for the agent "clerk", and marked as such`, `written by the workflow from the template "claim.docx"`. `agentOf`: how an agent is called, where its title is known. */
-export const fromWhom = ({ t }: Pick<Texts, 't'>, { givenBy, madeBy, version }: Pick<Approval['files'][number], 'givenBy' | 'madeBy' | 'version'>, agentOf: (id: string) => string = (id) => t('runs.quoted', { text: visible(id) })): string => {
-  if (madeBy === null) return t('inbox.files.by', { who: visible(givenBy ?? '') || t('inbox.somebody') })
-  const { agent, template, drawn } = madeBy
-  // a copy of the server from before says nothing of pictures while the installation is updated
-  if (drawn && agent !== null) return t('inbox.files.drawnFor', { agent: agentOf(agent) })
-  // only what the Runtime has written has a version. What a program of the agent has made has none
-  if (agent !== null && version === null) return t('inbox.files.madeBy', { agent: agentOf(agent) })
-  const who = agent === null ? t('inbox.files.written') : t('inbox.files.writtenBy', { agent: agentOf(agent) })
-  return template === null ? who : t('inbox.files.writtenFrom', { who, template: t('runs.quoted', { text: visible(template) }) })
-}
-
-/** What files stand above them: those with which the run began, or also some that an agent or the workflow has made. */
-export const titleOfFiles = ({ t }: Pick<Texts, 't'>, files: Approval['files']): string => t(files.some(({ madeBy }) => madeBy !== null) ? 'inbox.files.ofCase' : 'inbox.files')
-
-/** `PDF · 1.8 MB · given by Mia · nobody looked for viruses in it`: what a person knows of a file before opening it. */
-export const aboutFile = ({ t, language }: Texts, { type, size, lookedBy, ...from }: Approval['files'][number], agents: PackageNames['agents'] = {}): string =>
-  [
-    kindName(t, type),
-    sizeOf(language, size),
-    fromWhom({ t }, from, (id) => t('runs.quoted', { text: visible(nameIn(agents, id) ?? id) })),
-    lookedBy === null ? t('inbox.files.notLooked') : t('inbox.files.clean', { program: visible(lookedBy) }),
-  ].join(' · ')
-
-/** `action:book-refund`, `rule:who-approves`, `computer:fetch`, `workbench:repair`, `content-check`, `calculation-check`, `documents-check`, `taken-back-check`, `company-check`, `system-check`: who wanted that a person looks. */
-export function askerOf({ t }: Texts, askedBy: string, names: PackageNames): string {
-  if (askedBy === 'content-check') return t('inbox.why.content')
-  if (askedBy === 'documents-check') return t('inbox.why.documents')
-  if (askedBy === 'taken-back-check') return t('inbox.why.takenBack')
-  if (askedBy === 'calculation-check') return t('inbox.why.calculated')
-  if (askedBy === 'company-check') return t('inbox.why.company')
-  if (askedBy === 'system-check') return t('inbox.why.system')
-  const [kind = '', id = ''] = askedBy.split(/:(.*)/s)
-  if (kind === 'computer') return t('inbox.why.computer')
-  if (kind === 'workbench') return t('inbox.why.workbench')
-  if (kind === 'action') return t('inbox.why.action', { action: toolName(names, 'action', id) })
-  return t('inbox.why.rule', { rule: visible(nameIn(names.rules, id || kind)?.title ?? (id || kind)) })
-}
-
 export interface LimitWords {
   /** `At most EUR 5,000.00 a day, for this agent` */
   limit: string
@@ -76,7 +22,6 @@ export interface LimitWords {
   /** The limit does not leave what the action takes. */
   isShort: boolean
 }
-
 
 export function limitWords({ t, language }: Texts, { name, per, max, takes, left, currency }: Limit): LimitWords {
   const amount = (value: string): string => (currency === null ? t('inbox.limit.times', { count: Number(value) }) : moneyIn(language, { value, currency }))

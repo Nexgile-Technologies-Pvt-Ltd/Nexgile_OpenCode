@@ -11,7 +11,8 @@ import { EVERY_TIMES_MS, keyOfModel, PARTS_OF_HUNDRED } from '../model-times.ts'
 type Asked = Pick<Answer<'runs.times'>['calls'][number], 'model'>
 /** A run asks a few, and a list of roles has a few more. */
 const MOST = 8
-const CELL = 'px-3 py-2'
+/** In a narrow window the three numbers need the room beside them. */
+const CELL = 'px-3 py-2 max-[24rem]:px-1.5'
 
 export function WeekOfModels({ area, asked }: { area: AreaOfMe; asked: readonly Asked[] }) {
   // how the models do is for those who look after the area
@@ -33,18 +34,18 @@ function Week({ area, asked }: { area: string; asked: readonly Asked[] }) {
       <table className="mt-1 w-full border-collapse">
         <thead className="bg-transparent text-secondary">
           <tr>
-            <th scope="col" className={`${CELL} ps-4 text-start font-normal`}>{t('times.models.firstWord')}</th>
+            <th scope="col" className={`${CELL} ps-4 max-[24rem]:ps-3 text-start font-normal`}>{t('times.models.firstWord')}</th>
             {PARTS_OF_HUNDRED.map((part) => (
-              <th key={part} scope="col" className={`${CELL} text-end font-normal last:pe-4`}>{t(`times.models.${part}`)}</th>
+              <th key={part} scope="col" className={`${CELL} text-end font-normal last:pe-4 max-[24rem]:last:pe-3`}>{t(`times.models.${part}`)}</th>
             ))}
           </tr>
         </thead>
         <tbody>
           {models.map((one) => (
             <tr key={keyOfModel(one)}>
-              <th scope="row" className={`${CELL} ps-4 text-start font-normal wrap-anywhere`}>{visible(isTwice(one.model) ? `${one.model} (${one.connection})` : one.model)}</th>
+              <th scope="row" className={`${CELL} ps-4 max-[24rem]:ps-3 text-start font-normal wrap-anywhere`}>{visible(isTwice(one.model) ? `${one.model} (${one.connection})` : one.model)}</th>
               {PARTS_OF_HUNDRED.map((part) => (
-                <td key={part} className={`${CELL} text-end whitespace-nowrap tabular-nums last:pe-4`}>{lengthIn(language, one.firstWord![part])}</td>
+                <td key={part} className={`${CELL} text-end whitespace-nowrap tabular-nums last:pe-4 max-[24rem]:last:pe-3`}>{lengthIn(language, one.firstWord![part])}</td>
               ))}
             </tr>
           ))}

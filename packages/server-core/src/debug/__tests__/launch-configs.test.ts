@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'bun:test'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { cloudDenyList, setCloudDenyList } from '@nexgile/shared/agent/cloud-path-guard'
 import { debugTypeForPath, resolveFileVariables, runCurrentFileConfig } from '@nexgile/shared/protocol'
 import { parseLaunchConfigs, readLaunchConfigs, stripJsonComments } from '../launch-configs'
 import { pythonCandidates, resolveNodeRuntime, resolvePython, supportsDisableWarning, supportsTypeStripping } from '../runtimes'
@@ -34,6 +35,26 @@ describe('launch.json', () => {
       { name: 'Rel', type: 'node', program: resolve('/proj', 'tools/run.mjs'), runtimeArgs: ['--trace-warnings'] },
       { name: 'Py', type: 'python', program: '${file}', runtimeExecutable: '/opt/py/bin/python', justMyCode: false },
     ])
+  })
+
+  it.skipIf(process.platform === 'win32')('says nothing of a file of the runner in a cloud workspace, when a command made launch.json a link to it', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'launch-link-'))
+    mkdirSync(join(dir, 'config'))
+    mkdirSync(join(dir, '.vscode'))
+    writeFileSync(join(dir, 'config', 'config.json'), 'secret-word-of-the-runner')
+    symlinkSync(join(dir, 'config', 'config.json'), join(dir, '.vscode', 'launch.json'))
+    expect((await readLaunchConfigs(dir)).error).toContain('secret')
+    const before = process.env.NEXGILE_SANDBOX_REQUIRED
+    process.env.NEXGILE_SANDBOX_REQUIRED = '1'
+    setCloudDenyList(cloudDenyList({ dataDir: join(dir, 'data'), configDir: join(dir, 'config'), homeDir: join(dir, 'home') }))
+    try {
+      expect(await readLaunchConfigs(dir)).toEqual({ configs: [] })
+    } finally {
+      setCloudDenyList(null)
+      if (before === undefined) delete process.env.NEXGILE_SANDBOX_REQUIRED
+      else process.env.NEXGILE_SANDBOX_REQUIRED = before
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   it('reads a folder\'s .vscode/launch.json, and reports one it cannot parse', async () => {

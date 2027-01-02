@@ -1,6 +1,6 @@
 /** The database glue of platform-api without PostgreSQL: metrics and log events, 503 mapping, startup errors (audit rows: src/audit/__tests__). */
 import { describe, expect, test } from 'bun:test'
-import { DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError, type Db } from '@nexgile/db'
+import { DbDeadlockError, DbNewShapeError, DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError, type Db } from '@nexgile/db'
 import { HEALTH_ROUTES } from '@nexgile/platform-client'
 import { createDbMetrics, createDbObserver, MigrationsMissingError, notConnectedDb, registerDatabaseReadiness, reportVectorSupport, NAMED_QUERIES, NAMED_QUERY_MS, SLOW_QUERY_MS } from '../database.ts'
 import { toolErrorOf } from '../mcp/errors.ts'
@@ -120,6 +120,22 @@ describe('database errors in requests', () => {
     expect(app.logs().find((e) => e.event === 'db_statement_timeout')).toMatchObject({ query: 'things.slow_report' })
   })
 
+  test('a change that the database ended because it and another one waited for each other answers 503: the next try goes through', async () => {
+    const app = appThrowing(new DbDeadlockError('things.insert', { errno: '40P01', where: 'while updating tuple (0,1) in relation "things"' }))
+    const res = await post(app)
+    expect([res.status, res.headers.get('retry-after')]).toEqual([503, '1'])
+    expect(app.logs().find((e) => e.event === 'db_deadlock')).toMatchObject({ level: 'warn', query: 'things.insert', route: 'things.create', waited_at: 'while updating tuple (0,1) in relation "things"' })
+    expect(app.logs().some((e) => e.event === 'request_failed')).toBe(false)
+  })
+
+  test('a table that got a column during an update answers 503: nothing was written, and the next try goes through', async () => {
+    const app = appThrowing(new DbNewShapeError('things.insert', { errno: '0A000' }))
+    const res = await post(app)
+    expect([res.status, res.headers.get('retry-after')]).toEqual([503, '1'])
+    expect(app.logs().find((e) => e.event === 'db_new_shape')).toMatchObject({ level: 'warn', query: 'things.insert', route: 'things.create' })
+    expect(app.logs().some((e) => e.event === 'request_failed')).toBe(false)
+  })
+
   test('a lost connection answers 503 with db_unavailable', async () => {
     const app = appThrowing(new DbUnavailableError('connection', 'The database connection failed', 'things.insert'))
     expect((await post(app)).status).toBe(503)
@@ -139,14 +155,23 @@ describe('database errors in requests', () => {
     expect(files.logs().find((e) => e.event === 'storage_unavailable')).toMatchObject({ level: 'warn', op: 'put', code: 'ENOSPC' })
   })
 
-  test('a text with U+0000, which PostgreSQL cannot keep, is a 400 of the request and not a 500 (#1123)', async () => {
-    for (const errno of ['22021', '22P05']) {
-      const refused = Object.assign(new Error('invalid byte sequence for encoding "UTF8": 0x00'), { errno })
+  test('a database that takes no changes answers 503 with a reason, so that a page can say that everything can still be read', async () => {
+    const cause = Object.assign(new Error('cannot execute INSERT in a read-only transaction'), { errno: '25006' })
+    const app = appThrowing(new DbUnavailableError('connection', 'The database takes no changes now', 'things.insert', { cause }))
+    const res = await post(app)
+    expect([res.status, res.headers.get('retry-after')]).toEqual([503, '5'])
+    expect(await res.json()).toMatchObject({ error: { code: 'unavailable', message: 'Nothing can be changed or saved at the moment. Everything can still be read. Try again shortly.', details: { reason: 'no_changes' } } })
+    expect(app.logs().find((e) => String(e.event).startsWith('db_'))).toMatchObject({ event: 'db_no_changes', level: 'warn', query: 'things.insert', route: 'things.create' })
+  })
+
+  test('a text with U+0000 and a day in the year 0, which PostgreSQL cannot keep, are a 400 of the request and not a 500 (#1123, #2215)', async () => {
+    for (const [errno, message] of [['22021', 'invalid byte sequence for encoding "UTF8": 0x00'], ['22P05', 'unsupported Unicode escape sequence'], ['22008', 'date/time field value out of range: "0000-01-01"'], ['22007', 'invalid input syntax for type date: "x"'], ['22009', 'time zone displacement out of range: "+275760-09-13T00:00:00.000Z"']] as const) {
+      const refused = Object.assign(new Error(message), { errno })
       const app = appThrowing(refused)
       const res = await post(app)
       expect([res.status, ((await res.json()) as { error: { code: string } }).error.code]).toEqual([400, 'validation_failed'])
       expect(app.logs().some((e) => e.event === 'request_failed')).toBe(false)
-      expect(app.logs().find((e) => e.event === 'text_not_storable')).toMatchObject({ level: 'warn', route: 'things.create' })
+      expect(app.logs().find((e) => e.event === 'value_not_storable')).toMatchObject({ level: 'warn', route: 'things.create', state: errno })
       expect(toolErrorOf(refused)?.structuredContent).toMatchObject({ code: 'invalid_input' })
     }
   })
@@ -233,6 +258,8 @@ describe('fakes and startup errors', () => {
   test('a missing migration names the files and the command', () => {
     expect(new MigrationsMissingError(['0002_next.sql']).message).toBe('The database is missing 1 migration of this release (0002_next.sql): run bun run db:migrate')
     expect(new MigrationsMissingError(['0002_a.sql', '0003_b.sql']).message).toBe('The database is missing 2 migrations of this release (0002_a.sql, 0003_b.sql): run bun run db:migrate')
+    const all = Array.from({ length: 851 }, (_, at) => `${String(at + 1).padStart(4, '0')}_x.sql`)
+    expect(new MigrationsMissingError(all).message).toBe('The database is missing 851 migrations of this release (0001_x.sql, 0002_x.sql … 0851_x.sql): run bun run db:migrate')
   })
 })
 

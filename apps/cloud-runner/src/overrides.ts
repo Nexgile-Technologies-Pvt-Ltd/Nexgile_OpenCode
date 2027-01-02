@@ -13,8 +13,9 @@
  * - the other path channels (`CONFINED_PATH_CHANNELS`: files and folders by path, Git in a folder, the
  *   composer's `#folder`, Library copies, and the folder whose `.nexgile` settings are read or written)
  *   accept only paths whose real path is inside the workspace's folders (`getWorkbenchAllowedDirs`: its
- *   root, working folder and its sessions' folders) or the temporary folder, then call core's handler,
- *   which applies its own checks too. A refused path throws "Access denied" like core's own check does.
+ *   root, working folder and its sessions' folders) or the temporary folder, and there nothing that the agent's
+ *   file tools may not read either (`isClosedInCloud`: the secrets and sign-ins of one person), then call core's
+ *   handler, which applies its own checks too. A refused path throws "Access denied" like core's own check does.
  *   The folder picker (`folderPickerOverride`) also shows the way down to those folders.
  *
  * The composer's `#url` (`chatContext:resolve` with `provider: 'url'`) is resolved by the runner and
@@ -46,10 +47,11 @@
 import { tmpdir, homedir } from 'node:os'
 import { realpath } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path'
-import type { HandlerDeps } from '@nexgile/server-core/handlers'
+import { type HandlerDeps, realPathOf } from '@nexgile/server-core/handlers'
 import { getEditorFileDirs, getWorkbenchAllowedDirs } from '@nexgile/server-core/handlers/rpc/workbench'
 import { WORKSPACE_UPLOADS_DIR } from '@nexgile/server-core/handlers/rpc/files-upload'
 import type { RequestContext } from '@nexgile/server-core/transport'
+import { isClosedInCloud } from '@nexgile/shared/agent/cloud-path-guard'
 import { checkoutFolderOf, getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
 import { parseTaskYaml } from '@nexgile/shared/tasks'
@@ -77,14 +79,6 @@ async function realOrNull(path: string): Promise<string | null> {
   } catch {
     return null
   }
-}
-
-/** The real path of a file that may not exist yet: its nearest existing folder's, plus the rest. */
-async function realPathOf(path: string): Promise<string> {
-  const real = await realOrNull(path)
-  if (real) return real
-  const parent = dirname(path)
-  return parent === path ? path : join(await realPathOf(parent), basename(path))
 }
 
 function pathRefused(ctx: RequestContext, channel: string): void {
@@ -239,6 +233,10 @@ export const CONFINED_PATH_CHANNELS: Readonly<Record<string, PathsOf>> = {
   [RPC_CHANNELS.skills.CREATE]: field(1, 'workingDirectory'),
   [RPC_CHANNELS.skills.DELETE_AT]: field(1, 'workingDirectory'),
   [RPC_CHANNELS.skills.SET_MODES]: field(1, 'workingDirectory'),
+  [RPC_CHANNELS.skills.MARKETPLACE_SEARCH]: field(1, 'workingDirectory'),
+  [RPC_CHANNELS.skills.MARKETPLACE_INSTALL]: field(1, 'workingDirectory'),
+  [RPC_CHANNELS.skills.MARKETPLACE_UPDATE]: field(1, 'workingDirectory'),
+  [RPC_CHANNELS.skills.MARKETPLACE_UNINSTALL]: field(1, 'workingDirectory'),
   [RPC_CHANNELS.skills.MARKETPLACE_DETAIL]: arg(1),
   [RPC_CHANNELS.skills.MARKETPLACE_INSTALLED]: field(1, 'workingDirectory'),
   [RPC_CHANNELS.specs.LIST]: arg(1),
@@ -291,7 +289,7 @@ export const CONFINED_PATH_CHANNELS: Readonly<Record<string, PathsOf>> = {
   [RPC_CHANNELS.artifacts.IMPORT_SHARED]: field(1, 'path'),
 }
 
-/** Whether every path is inside the workspace's folders or the temporary folder. */
+/** Whether every path is inside the workspace's folders or the temporary folder, and none is or holds what the runner keeps to itself. */
 export async function insideWorkspaceFolders(paths: unknown[], allowedDirs: string[]): Promise<boolean> {
   const allowed = (await Promise.all([...allowedDirs, tmpdir()].filter(Boolean).map(dir => realOrNull(normalize(dir))))).filter((d): d is string => !!d)
   for (const value of paths) {
@@ -300,7 +298,7 @@ export async function insideWorkspaceFolders(paths: unknown[], allowedDirs: stri
     const expanded = value === '~' || value.startsWith('~/') ? join(homedir(), value.slice(1)) : value
     if (!isAbsolute(expanded)) return false
     const real = await realPathOf(normalize(expanded))
-    if (!allowed.some(dir => isInside(real, dir))) return false
+    if (!allowed.some(dir => isInside(real, dir)) || isClosedInCloud(real)) return false
   }
   return true
 }
@@ -538,6 +536,8 @@ export const WORKING_FOLDER_CHANNELS: Readonly<Record<string, PathsOf>> = {
   // DOR-1: and so does a thread from outside the app
   [RPC_CHANNELS.threads.START_OUTSIDE_THREAD]: args => folderValue(record(args[1]).folder),
   [RPC_CHANNELS.projects.UPDATE]: args => folderValue(record(args[2]).workingDirectory),
+  // The chat that writes the plan of a task works there
+  [RPC_CHANNELS.tasks.GENERATE]: args => folderValue(record(args[1]).cwd),
   [RPC_CHANNELS.workspace.SETTINGS_UPDATE]: args => (args[1] === 'workingDirectory' ? folderValue(args[2]) : []),
   // A task's `cwd` (task.yaml); a file that does not parse is refused by core's own validation
   [RPC_CHANNELS.tasks.CREATE]: args => {

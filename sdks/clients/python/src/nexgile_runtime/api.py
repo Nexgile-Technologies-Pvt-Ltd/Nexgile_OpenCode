@@ -44,11 +44,13 @@ channels.app_file GET /api/v1/areas/{area}/channels/{channel}/app-file
 people.list GET /api/v1/areas/{area}/people
 people.roles GET /api/v1/areas/{area}/roles
 people.role_times GET /api/v1/areas/{area}/role-times
+people.leavers GET /api/v1/areas/{area}/people-who-left
 access_keys.list GET /api/v1/areas/{area}/access-keys
 identities.list GET /api/v1/areas/{area}/identities
 agents.list GET /api/v1/areas/{area}/agents
 agents.get GET /api/v1/areas/{area}/agents/{package}/{agent}
 costs.list GET /api/v1/areas/{area}/costs
+costs.beside_runs GET /api/v1/areas/{area}/costs/beside-runs
 budgets.list GET /api/v1/areas/{area}/budgets
 alerts.list GET /api/v1/areas/{area}/alerts
 alerts.told GET /api/v1/areas/{area}/told-alerts
@@ -91,6 +93,7 @@ releases.install POST /api/v1/areas/{area}/releases
 releases.get GET /api/v1/areas/{area}/releases/{release}
 releases.report GET /api/v1/areas/{area}/releases/{release}/report
 releases.changes GET /api/v1/areas/{area}/releases/{release}/changes
+releases.stands_still GET /api/v1/areas/{area}/releases/{release}/stands-still
 releases.activate POST /api/v1/areas/{area}/releases/{release}/activate
 releases.retire POST /api/v1/areas/{area}/releases/{release}/retire
 releases.delete POST /api/v1/areas/{area}/releases/{release}/delete
@@ -111,7 +114,11 @@ runs.stop_tries POST /api/v1/areas/{area}/runs/{run}/tries/stop
 troubles.list GET /api/v1/areas/{area}/troubles
 stops.list GET /api/v1/areas/{area}/stops
 stops.set POST /api/v1/areas/{area}/stops
+stops.until PUT /api/v1/areas/{area}/stops/{stop}/until
 stops.lift DELETE /api/v1/areas/{area}/stops/{stop}
+planned_pauses.list GET /api/v1/areas/{area}/planned-pauses
+planned_pauses.add POST /api/v1/areas/{area}/planned-pauses
+planned_pauses.delete DELETE /api/v1/areas/{area}/planned-pauses/{plan}
 recovery.get GET /api/v1/areas/{area}/recovery
 organization_rules.get GET /api/v1/areas/{area}/organization-rules
 evidence.get GET /api/v1/areas/{area}/evidence
@@ -158,6 +165,8 @@ knowledge_bases.days GET /api/v1/areas/{area}/knowledge-bases/{base}/days
 knowledge_bases.read_again POST /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
 knowledge_bases.stop_rebuild DELETE /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
 knowledge_bases.search POST /api/v1/areas/{area}/knowledge-bases/{base}/search
+knowledge_records.view GET /api/v1/areas/{area}/knowledge-bases/{base}/records
+knowledge_records.remove DELETE /api/v1/areas/{area}/knowledge-bases/{base}/records/{kind}
 knowledge_bases.scans GET /api/v1/areas/{area}/knowledge-bases/{base}/scans
 knowledge_bases.document_place GET /api/v1/areas/{area}/knowledge-bases/{base}/document/place
 knowledge_facts.differences GET /api/v1/areas/{area}/knowledge-bases/{base}/graph/differences
@@ -324,6 +333,12 @@ runs.export GET /api/v1/areas/{area}/runs/{run}/export
 runs.numbers GET /api/v1/areas/{area}/runs/numbers
 runs.uses GET /api/v1/areas/{area}/runs/uses
 runs.choices GET /api/v1/areas/{area}/runs/choices
+rechecks.list GET /api/v1/areas/{area}/rechecks
+rechecks.of_run GET /api/v1/areas/{area}/runs/{run}/rechecks
+rechecks.get GET /api/v1/areas/{area}/rechecks/{recheck}
+rechecks.runs GET /api/v1/areas/{area}/rechecks/{recheck}/runs
+rechecks.look_more GET /api/v1/areas/{area}/rechecks/{recheck}/more
+rechecks.file GET /api/v1/areas/{area}/rechecks/{recheck}/file
 runs.rows GET /api/v1/areas/{area}/runs/rows
 run_files.list GET /api/v1/areas/{area}/run-files
 run_files.make POST /api/v1/areas/{area}/run-files
@@ -334,6 +349,7 @@ runs.picture GET /api/v1/areas/{area}/runs/{run}/picture
 runs.step_input GET /api/v1/areas/{area}/runs/{run}/step-input
 runs.times GET /api/v1/areas/{area}/runs/{run}/times
 models.times GET /api/v1/areas/{area}/models/times
+actions.find GET /api/v1/areas/{area}/actions
 runs.decision GET /api/v1/areas/{area}/runs/{run}/decision
 runs.decision_page GET /api/v1/areas/{area}/runs/{run}/decision/page
 outside_rules.get GET /api/v1/areas/{area}/outside
@@ -382,9 +398,10 @@ class MeAreasClasses(TypedDict):
 
 
 class _MeAreas(TypedDict, total=False):
-    features: list[Literal["a2a", "alerts", "answer_sources", "budgets", "changes_overview", "channels", "chat", "computers", "connections", "event_addresses", "files", "flows", "hosted", "knowledge", "knowledge_facts", "mcp", "memory", "model_choice", "models", "organization_rules", "outside_index", "programs", "public_agents", "quality", "questions", "run_questions", "runs", "schedules", "sealed_box", "settings", "signs", "tours", "usage", "web", "workbench"] | str]
+    features: list[Literal["a2a", "across", "alerts", "answer_sources", "app_sources", "budgets", "changes_overview", "channels", "chat", "computers", "connections", "event_addresses", "files", "flows", "hosted", "knowledge", "knowledge_facts", "mcp", "memory", "model_choice", "models", "organization_rules", "outside_index", "programs", "public_agents", "quality", "questions", "run_questions", "runs", "schedules", "sealed_box", "settings", "signs", "tours", "usage", "web", "workbench"] | str]
     classes: list[MeAreasClasses]
     isCheck: Any
+    isForTests: Any
 
 
 class MeAreas(_MeAreas):
@@ -620,7 +637,7 @@ class MemoryFound(TypedDict):
 
     entries: list[MemoryHit]
     more: bool
-    without: Literal["no_model", "not_ready", "away", "late", "kept", "no_vector", "only_codes", "too_many", "service_away"] | str | None
+    without: Literal["no_model", "not_ready", "away", "stopped", "late", "kept", "no_vector", "only_codes", "too_many", "service_away"] | str | None
 
 
 class MemoryVersion(TypedDict):
@@ -877,6 +894,7 @@ class StartForm(TypedDict):
     examples: list[StartFormExamples]
     connections: list[StartFormConnections]
     classes: list[StartFormClasses]
+    realSystems: list[str]
 
 
 class _StartRequestWebhook(TypedDict, total=False):
@@ -1228,7 +1246,7 @@ class RunRowWaitsForPages(TypedDict):
 class RunRowWaitsFor(TypedDict):
     """Of `runs.list`."""
 
-    about: Literal["approval", "question", "event", "time", "worker", "agent", "connection", "file"] | str
+    about: Literal["approval", "question", "event", "time", "worker", "agent", "connection", "file", "stop"] | str
     id: str
     role: str | None
     people: list[str]
@@ -1329,7 +1347,7 @@ class RunInfoWaitsForPages(TypedDict):
 class RunInfoWaitsFor(TypedDict):
     """Of `runs.get`."""
 
-    about: Literal["approval", "question", "event", "time", "worker", "agent", "connection", "file"] | str
+    about: Literal["approval", "question", "event", "time", "worker", "agent", "connection", "file", "stop"] | str
     id: str
     role: str | None
     people: list[str]
@@ -1521,6 +1539,7 @@ class RunInfoNamesOthers(TypedDict):
 
 
 class _RunInfoNames(TypedDict, total=False):
+    connections: dict[str, str]
     others: dict[str, RunInfoNamesOthers]
 
 
@@ -1609,10 +1628,12 @@ class RunInfoBudget(_RunInfoBudgetAlways, _RunInfoBudget):
 
 class _RunInfo(TypedDict, total=False):
     connections: list[RunInfoConnections]
+    moreChildren: int
     others: RunInfoOthers
     hasTries: bool
     throughKey: RunInfoThroughKey
     searches: dict[str, str]
+    bases: dict[str, str]
     knowledge: list[RunInfoKnowledge]
     facts: RunInfoFacts | None
     budget: RunInfoBudget | None

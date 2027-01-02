@@ -15,7 +15,7 @@
  * `bun ingest-worker.ts <content type> hide '<json>'` prints the file with the chosen values hidden instead (exit 3 for
  * one whose values cannot be), and `… examples` a few values of each kind, partly covered. DRD-8: `… picture <key>`
  * prints the picture of the file with that key (exit 5 when there is none). DRD-11: `… attachments` prints the files
- * attached to a saved email (`attached-files.ts`). DRD-13: `… <characters> password` (or `… parts <number> password`) reads a
+ * attached to a saved email or a PDF (`attached-files.ts`). DRD-13: `… <characters> password` (or `… parts <number> password`) reads a
  * file with a password, which comes before the bytes on stdin (`password-frame.ts`); a locked file ends with an exit code that says why it is locked.
  *
  * The parent (`extractor.ts`, in platform-api or in the extract service) starts it with only PATH and TMPDIR in its
@@ -32,8 +32,7 @@
  * HTML.
  */
 import { coveredExamples, findPersonalData, scanPersonalData, type PersonalDataFinding } from '@nexgile/shared/personal-data'
-import { KNOWLEDGE_ATTACHMENTS, packFiles } from './attached-files.ts'
-import { isMessageType } from '@nexgile/file-readers/file-types'
+import { KNOWLEDGE_ATTACHMENTS, packFiles, readAttached } from './attached-files.ts'
 import { FileLocked } from '@nexgile/file-readers/locked'
 import { PAGE_KEY } from '@nexgile/file-readers/pictures'
 import { openFile, readableFile } from '@nexgile/file-readers/read-file'
@@ -120,8 +119,7 @@ async function main(): Promise<void> {
       return
     }
     if (process.argv[3] === 'attachments') {
-      if (!isMessageType(given)) throw new Error('no message')
-      await Bun.write(Bun.stdout, packFiles(await (await import('@nexgile/file-readers/message-parts')).attachedFiles(file, given, KNOWLEDGE_ATTACHMENTS)))
+      await Bun.write(Bun.stdout, packFiles(await readAttached(file, given)))
       return
     }
     const { bytes, contentType } = await readableFile(file, given, password)

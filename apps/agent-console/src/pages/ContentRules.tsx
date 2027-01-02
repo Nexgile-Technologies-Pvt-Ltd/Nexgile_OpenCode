@@ -3,6 +3,7 @@ import { countIn, guardPath, msIn } from '../guard/numbers.ts'
 import { JudgedRules } from '../rules/pages/JudgedRules.tsx'
 import { useAnswer, useTexts } from '../state/console.tsx'
 import { Link } from '../ui/Link.tsx'
+import { MayCome } from '../ui/Page.tsx'
 import { CloudChecks } from './CloudChecks.tsx'
 import { ClassRules } from '../classes/ClassRules.tsx'
 import { FitRules } from './FitRules.tsx'
@@ -136,8 +137,9 @@ export function ContentRules({ area, me, content, refresh }: Props) {
 /** What programs with a model of their own have asked today (GRD-6, docs/agents/checks-for-programs.md). */
 function OfPrograms({ area }: Pick<Props, 'area'>) {
   const { t, language } = useTexts()
-  const { data } = useAnswer('guard.use', { params: { area: area.id }, query: {} }, { every: 60_000 })
-  if (!data) return null
+  const known = useAnswer('guard.use', { params: { area: area.id }, query: {} }, { every: 60_000 })
+  const { data } = known
+  if (!data) return <MayCome known={known} />
   const { calls, found, middleMs } = data.total
   return (
     <section aria-labelledby="of-programs" className="mt-4">

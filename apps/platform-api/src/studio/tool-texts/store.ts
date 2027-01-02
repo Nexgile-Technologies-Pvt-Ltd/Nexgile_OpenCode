@@ -2,8 +2,10 @@
 import type { Measured, TextProposal, CallTexts } from '@nexgile/agent-ontology/better-texts'
 import type { OrgTx } from '@nexgile/db'
 import type { StudioAnswerError, StudioPerson, StudioToolTextsKey, StudioToolTextsSource } from '@nexgile/platform-client'
-import { textList } from '../lists.ts'
+import { uuidList } from '../lists.ts'
 import { person } from '../projects/store.ts'
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export interface RoundRow {
   id: string
@@ -75,9 +77,11 @@ export async function setMeasure(tx: OrgTx, id: string, measure: readonly Measur
   await tx.named('studio.tool_texts.measure')`update studio_tool_text_rounds set measure = ${JSON.stringify(measure)}::text::json, measured_at = ${at} where org_id = ${tx.orgId} and id = ${id}`
 }
 
-export async function peopleOf(tx: OrgTx, ids: readonly string[]): Promise<StudioPerson[]> {
+/** A text that came with a package can name somebody by other words than an id of this organisation: nobody here is that person. */
+export async function peopleOf(tx: OrgTx, named: readonly string[]): Promise<StudioPerson[]> {
+  const ids = named.filter((id) => UUID.test(id))
   if (ids.length === 0) return []
-  const rows = await tx.named('studio.tool_texts.people')<{ id: string; name: string | null }>`select id, display_name as name from users where id::text = any(${textList(tx, ids)}) order by display_name nulls last, id`
+  const rows = await tx.named('studio.tool_texts.people')<{ id: string; name: string | null }>`select id, display_name as name from users where id = any(${uuidList(tx, ids)}) order by display_name nulls last, id`
   return rows.map(({ id, name }) => person(id, name)!)
 }
 

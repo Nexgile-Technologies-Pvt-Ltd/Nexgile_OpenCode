@@ -23,7 +23,7 @@ export interface HooksPart {
 export const shortOf = (address: string): string => address.replace(/^https:\/\//, '')
 
 /** Why nobody took it, for a person. One that this page does not know yet is shown by its name. */
-const CODES = ['timeout', 'connection', 'certificate', 'handshake', 'no_such_host', 'host_inside', 'host_never', 'secret'] as const
+const CODES = ['timeout', 'connection', 'certificate', 'handshake', 'proxy', 'host_refused', 'no_such_host', 'host_inside', 'host_never', 'secret'] as const
 const codeWords = ({ t }: Pick<Texts, 't'>, code: string | null): string => {
   const known = CODES.find((one) => one === code)
   return known ? t(`programs.code.${known}`) : (code ?? '')

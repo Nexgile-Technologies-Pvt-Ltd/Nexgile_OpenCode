@@ -86,7 +86,7 @@ describe('what is sent', () => {
   test('the host says which files are hidden from whom, and how an answer may stand in the file', async () => {
     const heard: unknown[] = []
     const typing = service({
-      hidden: { isHidden: async (_, path, person) => (heard.push(['hidden', path.slice(root.length + 1), person]), path.endsWith('b.ts')) },
+      hidden: { isHidden: async (_, path, person) => (heard.push(['hidden', path.slice(root.length + 1).replaceAll('\\', '/'), person]), path.endsWith('b.ts')) },
       settle: async (text, around) => (heard.push(['settle', around]), text.replace('[sign]', 'items')),
     })
     respond = async () => ({ text: '<insert>sumOf([sign])</insert>', costUsd: 0 })

@@ -3,6 +3,7 @@
  * is not taken. It goes on while its person is on another page of the Console (`knowledge/adding.ts`).
  */
 import { useEffect, useRef, useState } from 'react'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import type { ClassFieldProps } from '../../classes/ClassField.tsx'
 import type { NamedClass } from '../../classes/words.ts'
 import { limitOf, problemOfFile } from '../../files/sending-words.ts'
@@ -33,6 +34,8 @@ function useDropped(onDrop: (choice: Choice) => void): boolean {
     const over = (event: globalThis.DragEvent): void => {
       if (!hasFiles(event)) return
       event.preventDefault()
+      // for whoever drags it, `ui/writing.ts` says elsewhere that nothing takes it
+      event.dataTransfer!.dropEffect = 'copy'
       setOver(true)
     }
     const left = (event: globalThis.DragEvent): void => {
@@ -129,7 +132,7 @@ const ORDER: ReadonlyArray<AddedFile['state']> = ['refused', 'unreadable', 'brok
 export function AddingCard({ desk, adding, needsApproval }: { desk: BaseDesk; adding: Adding; needsApproval: boolean }) {
   const texts = useTexts()
   const { t, language } = texts
-  const [most, setMost] = useState(FIRST_ROWS)
+  const [most, setMost] = useMoreLines(FIRST_ROWS)
   const { files, count, leftOut, lost, same, toRead, error, isOver } = adding
   const isWrong = count.refused + count.unreadable
   const given = count.reads + count.added + count.unreadable

@@ -2,18 +2,21 @@
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CODE_SORT_LIMITS, createIdempotencyKey, OLD_SYSTEM_LIMITS, type CodeSort, type OldSystem, type OldSystemView } from '@nexgile/platform-client'
+import { amountText } from '../typed-numbers'
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { useWithoutPrice, WithoutPrice } from '../agent/without-price'
 import { SpecsProblemNotice } from '../components/parts'
+import { BothChanged } from '../components/SavedMeanwhile'
 import { SPECS_FIELD } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useSendOf } from '../hooks/use-send'
 import { budgetFault, budgetOffered } from '../old-specs/model'
 import { describedBy, Field } from '../parity/parts'
 import { aboutCost, amountOf, usd } from '../recovery/model'
-import { autoFault, nameFault, oldSystemProblem, wholeWords } from './model'
+import { useOpened, writtenMeanwhile } from '../../shell/opened'
+import { autoFault, nameFault, oldSystemProblem, repositoryChoices, wholeWords } from './model'
 import type { ProjectParams } from './useOldSystem'
 
 /** Names a system and says which repositories it is in: a new one, or `system`, which then is changed. */
@@ -33,8 +36,10 @@ export function SystemDialog({ client, params, system, free, name: first, onClos
   const { busy, problem, send } = useSendOf(oldSystemProblem, onStale)
   const [name, setName] = useState(first)
   const own = system?.repositories ?? []
-  // somebody else may have taken one meanwhile: what can be chosen is what there is now
-  const choices = [...own, ...free.filter((r) => !own.some((one) => one.id === r.id))].toSorted((a, b) => a.fullName.localeCompare(b.fullName))
+  const { opened, theirs, heard } = useOpened(() => ({ name: first, repositoryIds: own.map((r) => r.id) }))
+  // somebody else may have taken one meanwhile: what can be chosen is what there is now, and what was sent without an answer
+  const [asked, setAsked] = useState<OldSystemView['free']>([])
+  const choices = repositoryChoices(own, free, busy || (problem && !problem.stale) ? asked : [])
   const [left, setLeft] = useState<ReadonlySet<string>>(() => new Set(system ? free.map((r) => r.id) : []))
   const chosen = choices.filter((r) => !left.has(r.id)).map((r) => r.id)
   const [touched, setTouched] = useState(false)
@@ -53,7 +58,23 @@ export function SystemDialog({ client, params, system, free, name: first, onClos
     if (nameFault(name)) return void document.getElementById(id)?.focus()
     if (chosen.length === 0 || tooMany) return void document.getElementById(`${id}-repositories`)?.focus()
     const body = { name: name.trim(), repositoryIds: chosen }
-    void send(async () => onSaved(system ? await client.call('specs.oldSystem.update', { params: { ...params, systemId: system.id }, body }) : await client.call('specs.oldSystem.create', { params, body }, keyOf(body))))
+    setAsked(choices.filter((r) => chosen.includes(r.id)))
+    void send(async () => {
+      if (!system) return onSaved(await client.call('specs.oldSystem.create', { params, body }, keyOf(body)))
+      // only what this person changed: what somebody else changed meanwhile stays
+      const isSame = chosen.length === opened.repositoryIds.length && chosen.every((one) => opened.repositoryIds.includes(one))
+      const change = { ...(body.name !== opened.name && { name: body.name }), ...(!isSame && { repositoryIds: chosen }) }
+      if (Object.keys(change).length === 0) return onClose()
+      try {
+        onSaved(await client.call('specs.oldSystem.update', { params: { ...params, systemId: system.id }, body: { ...change, was: opened } }))
+      } catch (error) {
+        heard(error)
+        // together it would be none, or too many: the list shows what is in it now, and the person chooses again
+        const now = (writtenMeanwhile(error) as { repositoryIds?: string[] } | null)?.repositoryIds
+        if (now) setLeft((before) => new Set([...before].filter((one) => !now.includes(one))))
+        throw error
+      }
+    })
   }
   return (
     <SettingsDialog
@@ -97,6 +118,7 @@ export function SystemDialog({ client, params, system, free, name: first, onClos
         {(noneChosen || tooMany) && <p id={`${id}-none`} className="text-label-sm text-destructive">{tooMany ? t('specs.oldSystem.repositories.tooMany', { max: formatNumber(OLD_SYSTEM_LIMITS.repositories) }) : t('specs.oldSystem.repositories.none')}</p>}
       </fieldset>
       <SpecsProblemNotice problem={problem} />
+      {theirs?.name !== undefined && <BothChanged fields={[[t('specs.oldSystem.name.label'), theirs.name]]} />}
     </SettingsDialog>
   )
 }
@@ -171,7 +193,7 @@ export function AutoDialog({ client, params, system, onClose, onStale, onSaved }
   const { auto } = system
   const isUnpriced = useWithoutPrice(params.projectId)
   const [on, setOn] = useState(true)
-  const [typed, setTyped] = useState(() => (auto ? String(auto.budgetUsd) : ''))
+  const [typed, setTyped] = useState(() => (auto ? amountText(auto.budgetUsd) : ''))
   const [touched, setTouched] = useState(false)
   const shown = touched && on && autoFault(typed) ? t('specs.recovery.budget.wrong', { min: usd(OLD_SYSTEM_LIMITS.autoMinUsd), max: usd(OLD_SYSTEM_LIMITS.autoMaxUsd) }) : null
   return (

@@ -26,6 +26,7 @@ import { navigateShell, useShellSearch } from '../../shell/router'
 import { LoadFailed } from '../components/LoadFailed'
 import type { PagedListSnapshot } from '../components/paged-list'
 import { SettingsCard } from '../components/SettingsCard'
+import { SettingsGuide } from '../components/SettingsGuide'
 import { ListCount, ListEmpty } from '../components/SettingsList'
 import { SettingsTableSkeleton } from '../components/SettingsLoading'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
@@ -150,7 +151,7 @@ export default function EnvironmentsPage() {
   return (
     <SettingsColumn>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <SettingsPageHeading title={t('web.settings.environments.title')}>{t('web.settings.environments.description')}</SettingsPageHeading>
+        <SettingsPageHeading title={t('web.settings.environments.title')}>{t('web.settings.environments.description')} <SettingsGuide guide="workspace-machines" section="built-ahead" /></SettingsPageHeading>
         {mayManage && answer?.supported && (
           <div className="flex flex-wrap gap-2 max-sm:w-full">
             {mayWrite && (

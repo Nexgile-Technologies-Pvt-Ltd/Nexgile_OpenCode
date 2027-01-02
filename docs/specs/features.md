@@ -56,7 +56,7 @@ The Features page is a calm list (EAS-1, `apps/web/src/specs/features/in-depth/`
   with others below it stands for all of them, so a closed branch says what is in it. Its work is **being built** as soon as one of them is, **built**
   when all are, and **partly built** in between; a page without a requirement that only holds others together has no work of its own.
 - **The sentence above the list** says how many features there are, how many are complete and how many flags wait for a decision. Each part is a filter.
-- **Only with something open** shows the pages that have a case without an answer. **Filter** has: with flags to decide, not complete, not built yet,
+- **Only with something open**, there as soon as a page has a case without an answer, shows these pages. **Filter** has: with flags to decide, not complete, not built yet,
   without a test, mine (the ones you look after). "Something open", "flags", "built" and "test" ask the page itself, "complete" what its row says. A
   feature that only stands above a hit stays in sight, grey. **Find a feature** also takes the letters of its numbers (`BAS`, `REQ-BAS`).
 - **Views:** Tree, A to Z, Last changed, and **Open first**, the tree with the most open cases and flags first. View, words and filters are in the address.
@@ -625,24 +625,22 @@ The features a project had before the tree came were put in the order of their t
 
 ### On the page
 
-The Features page and the left side of a feature's page show the same tree (DOC-2.2):
+The Features page and the left side of a feature's page show the same tree (DOC-2.2).
+The page has the [views, the search and the filters of its own](#what-there-is-and-what-is-open): **A to Z**, **Last changed**, **Open first** and **Find a
+feature**; the specs of a feature stand below it once **Changes below each feature** is chosen under **Show**; and the buttons that move a feature, its unread
+comments and its waiting suggestions are under **Details**. Dragging and the keys are the same, and **Space** opens the details.
 
-- **Views.** **Tree** shows the features under their parents. **A-Z** lists every feature at one level by title, and
-  **Recently edited** lists them with the last edited first. Each feature keeps its specs under it in every view.
-- **Filter by title** narrows all three views to the features whose title holds the text, in any case and in any
-  script ("ｗａｌｌｅｔ" finds "Wallet"). In Tree, the features above a match stay so that you can see where it is.
-  The view and the filter are kept in the page's address, so a reload, Back or a shared link keeps them.
-- **Unread comments.** A feature or spec with a comment thread you have not read shows a dot with the number of such
-  threads. It is yours alone: the others see their own. Opening the thread clears it.
-- **Moving a feature** (Editors and above, in the Tree view):
+- **Unread comments.** A feature or spec with a comment thread you have not read shows the number of such
+  threads under **Details**. It is yours alone: the others see their own. Opening the thread clears it.
+- **Moving a feature** (Editors and above, in the tree):
   - drag the feature onto another one: onto its middle to put it under it, onto its top or bottom edge to put it
     before or after it;
   - or select it and press **Alt** with an arrow: Up and Down move it before or after the feature beside it, Right
     puts it last under the feature above it, Left takes it out to just after its parent;
-  - or use the **Up**, **Down**, **In** and **Out** buttons above the tree, which do the same.
-  With a filter on, Up and Down pass over the features the filter hides. Each move shows at once and says where the
-  feature went ("Saved cards moved under Checkout: level 2, 1 of 1."). A move that cannot be made says why under the
-  view and filter, for example "A feature cannot go under itself or one of its own sub-features." If the server
+  - or use the **Up**, **Down**, **In** and **Out** buttons under **Details**, which do the same.
+  With a search or a filter on, Up and Down pass over the features that it hides. Each move shows at once and says where the
+  feature went ("Saved cards moved under Checkout: level 2, 1 of 1."). A move that cannot be made says why in the same
+  place, for example "A feature cannot go under itself or one of its own sub-features." If the server
   refuses a move (someone else changed the tree meanwhile), the feature goes back and the sentence says so.
 - **Keys.** The tree is one stop of the Tab key. Up and Down go through the rows, Home and End to the first and last,
   Right opens a closed feature and then goes to its first row, Left closes an open one and then goes to its parent,

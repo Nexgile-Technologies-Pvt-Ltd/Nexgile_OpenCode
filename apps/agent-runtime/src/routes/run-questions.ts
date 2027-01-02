@@ -151,7 +151,7 @@ export const runQuestionRoutes = [
       const done = await runtime.runQuestions.ask({ areaId: area, personId, id, text, filter, seesAll: seesAllRuns(caller, area) })
       if (done === 'busy') throw new HttpError('conflict', 'Your last question is not answered yet. Wait for the answer, or stop it.', { reason: 'busy' })
       if (done === 'taken') throw new HttpError('conflict', 'Another question has this id. Send this one with a new id.', { reason: 'id_taken' })
-      if (done === 'too_many') throw new HttpError('too_many', `You have asked ${MOST_QUESTIONS} questions today. Tomorrow you can ask again.`)
+      if (done === 'too_many') throw new HttpError('too_many', `You have asked ${MOST_QUESTIONS} questions today. Tomorrow you can ask again.`, { reason: 'day_over' })
       return { id }
     },
   }),

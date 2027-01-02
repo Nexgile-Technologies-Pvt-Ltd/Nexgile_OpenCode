@@ -14,8 +14,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
 import type { SpecAgentJobRequest, SpecAgentJobResult } from '@nexgile/spec-model'
+import { FEEDBACK_GROUPING_MAX_THEMES } from '@nexgile/shared/specs/feedback-grouping'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../test/helpers/fake-runner-calls.ts'
 import { shareAiConnection } from '../../../test/helpers/ai-connection.ts'
+import { manyLike } from '../../../test/helpers/many-rows.ts'
 import { addMember, orgsWorld, twoOrgs, uniqueEmail, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { createAuditSink } from '../../audit/sink.ts'
 import type { SpecsAgentConfig } from '../../config.ts'
@@ -414,6 +416,23 @@ describe('Suggest themes over 30 new items', () => {
 })
 
 // ── C6: single decisions, stale, a new theme once ───────────────────────────
+
+describe('a project with more open themes than a prompt holds', () => {
+  test('the agent gets those that the new items may belong to, however long ago they changed, and hears of the others', async () => {
+    const projectId = await newProject()
+    const invoices = await newTheme(projectId, 'Paying by invoice', 'Companies that want a bill instead of a card')
+    await manyLike(w.t.admin, 'feedback_themes', invoices.id, FEEDBACK_GROUPING_MAX_THEMES + 20, { number: '100 + n', title: "'Colours of part ' || n", description: "'How the shop looks there'", updated_at: "t.updated_at + interval '1 day'" })
+    const [item] = (await newItems(projectId, [{ title: 'Pay on invoice', body: 'We are a company and cannot pay by card.' }])) as [MadeItem]
+    script = () => ({ reply: fenced({ assignments: [{ item: item.key, theme: invoices.key }], newThemes: [] }) })
+    const jobId = await suggested(P.editor, projectId)
+    await dispatchAll()
+    const { prompt } = requestOf(jobId)!
+    expect(prompt).toContain('Paying by invoice')
+    expect(prompt).toContain('The project has 21 more open themes that share fewer words with these items.')
+    expect(prompt.match(/Colours of part/g)).toHaveLength(FEEDBACK_GROUPING_MAX_THEMES - 1)
+    expect((await jobRow(jobId))!).toMatchObject({ status: 'succeeded', suggestionCount: 1, skippedCount: 0 })
+  })
+})
 
 describe('deciding one proposal', () => {
   test('accept makes the new theme once for every proposal naming it; reject; decided twice; stale after triage', async () => {

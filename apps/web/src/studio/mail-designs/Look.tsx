@@ -4,8 +4,10 @@ import { useTranslation } from 'react-i18next'
 import { bytesOfBase64, type CleanHtml, MAIL_DESIGN_LIMITS as L, type MailDesign, NEEDED_PLACES } from '@nexgile/agent-spec/mail-designs'
 import { MAIL_LANGUAGES, type MailLanguage } from '@nexgile/agent-spec/schema'
 import { STUDIO_MAIL_DESIGN_LIMITS } from '@nexgile/platform-client'
+import { UNREADABLE } from '@nexgile/ui/typed-number'
 import { formatLanguageName, formatNumber } from '../../format'
 import { SecondaryButton, TextField } from '../../pages/page-parts'
+import { NumberField } from '../../shell/NumberInput'
 import { ShellLink } from '../../shell/ShellLink'
 import { FOCUS, LINK, SaidHere } from '../changes/parts'
 import { Card } from '../content-rules/parts'
@@ -91,7 +93,7 @@ function Looks({ design, set, wrong }: { design: MailDesign; set: SetDesign; wro
     set?.({ texts: Object.fromEntries(MAIL_LANGUAGES.flatMap((one) => { const now = one === language ? words : texts[one]; return now ? [[one, now]] : [] })) })
   return (
     <>
-      <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] gap-3">
+      <div className="grid min-w-0 gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(9.5rem, 1fr))' }}>
         <ColourField name="header" label={t('studio.mailDesigns.simple.headerColour')} value={colours.header} problem={wrongAt(wrong, 'colours.header')} onChange={set && ((header) => set({ colours: { ...colours, header } }))} />
         <ColourField name="button" label={t('studio.mailDesigns.simple.buttonColour')} value={colours.button} problem={wrongAt(wrong, 'colours.button')} onChange={set && ((button) => set({ colours: { ...colours, button } }))} />
       </div>
@@ -140,7 +142,7 @@ function OnePicture({ name, label, design, set, problem }: { name: string; label
     <div className="flex min-w-0 flex-col gap-2" data-design-picture={name}>
       <Labelled id={id} label={label} {...(isLogo && { hint: t('studio.mailDesigns.picture.hint') })} problem={said}>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          {picture && <img src={addressOfPicture(picture)} alt="" className="h-9 max-w-32 rounded border border-border object-contain p-1" style={{ backgroundColor: design.colours.header }} />}
+          {picture && <img src={addressOfPicture(picture)} alt="" className="h-9 max-w-32 rounded border border-border object-contain p-1 forced-color-adjust-none" style={{ backgroundColor: design.colours.header }} />}
           <input {...saidOf(id, isLogo, said)} type="file" accept={CHOSEN_TYPES} disabled={!set} onChange={(event) => { void choose(event.target.files?.[0]); event.target.value = '' }} className={`min-w-0 flex-1 basis-40 text-label-sm file:me-2 file:h-8 file:rounded-md file:border file:border-solid file:border-border file:bg-background file:px-3 file:text-label-sm file:font-medium ${FOCUS}`} />
           {picture && set && <SecondaryButton className={SMALL} aria-label={t('studio.mailDesigns.picture.removeName', { name: label })} onClick={() => { setWhy(null); put(undefined) }}>{t('studio.mailDesigns.picture.remove')}</SecondaryButton>}
         </div>
@@ -148,7 +150,7 @@ function OnePicture({ name, label, design, set, problem }: { name: string; label
       {picture && (
         <div className="grid min-w-0 grid-cols-[1fr_6rem] gap-3">
           <TextField id={`${id}-alt`} label={t('studio.mailDesigns.picture.alt')} value={picture.alt} maxLength={L.header} autoComplete="off" disabled={!set} onChange={(event) => put({ ...picture, alt: event.target.value })} />
-          <TextField id={`${id}-width`} type="number" min={16} max={600} label={t('studio.mailDesigns.picture.width')} value={String(picture.width)} disabled={!set} onChange={(event) => put({ ...picture, width: Number(event.target.value) })} />
+          <NumberField id={`${id}-width`} isWhole least={16} most={600} label={t('studio.mailDesigns.picture.width')} value={picture.width} disabled={!set} onChange={(width) => put({ ...picture, width: width ?? UNREADABLE })} />
         </div>
       )}
     </div>

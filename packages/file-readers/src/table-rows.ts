@@ -10,7 +10,7 @@ import type { FileBytes } from './bytes.ts'
 import { csvTable } from './csv.ts'
 import { linesIn, openText } from './text-pieces.ts'
 import { eachElement, rowNumber } from './xlsx-sheets.ts'
-import { allLines, areaOf, isOn, openWorkbook, type WorkbookParts } from './xlsx-workbook.ts'
+import { allLines, areaOf, isOn, openWorkbook, type WorkbookParts, withOwnResult } from './xlsx-workbook.ts'
 
 export type SheetCell =
   | { kind: 'text'; text: string }
@@ -73,7 +73,7 @@ function rowsOfSheet(bytes: FileBytes, workbook: WorkbookParts, textsOf: () => s
     let column = -1
     for (const stored of storedCells(xml)) {
       column = stored.ref ? columnIndex(stored.ref.replace(/[^A-Za-z]/g, '')) : column + 1
-      const cell = column < 0 ? null : cellOf(stored, workbook, strings)
+      const cell = column < 0 ? null : cellOf(withOwnResult(stored, workbook), workbook, strings)
       if (cell) cells.set(column, cell)
     }
     if (lasting.size > 0) goOn(cells)
@@ -108,6 +108,12 @@ function* plainPieces(pieces: Iterable<string>): Generator<string> {
   }
 }
 
+/**
+ * Whoever writes a table for a spreadsheet puts a `'` before a cell that the spreadsheet would calculate, or make a number or a day of: `'+49 30 1234`,
+ * `'-12.50`, `'004711`, `'3-4`, `'MAR-1`. It does not belong to the value. In `'t Hof`, `'90s` and `'-5 °C' is cold` it does.
+ */
+const PROTECTED = /^'(?![^']*'(?:$|[\s.,;:!?)]))(?=[\t\r\n]|\s*[=+\-@＝＋－＠]|[(.$€£¥]?\s?\d[\d.,:/'’ \-]*\)?\s?(?:[%$€£¥]|CHF|EUR|USD)?$|\d+e\d+$|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[- ]?\d{1,4}$)/i
+
 function rowsOfText(rows: Iterable<string[]>, onRow: (row: SheetRow) => void): void {
   // the line with which Excel names the sign between the cells is no row, and Excel does not count it either
   let number = 0
@@ -115,7 +121,7 @@ function rowsOfText(rows: Iterable<string[]>, onRow: (row: SheetRow) => void): v
     number += 1
     // a program writes a sign for every cell of its table, also behind the last one that holds something
     const width = fields.findLastIndex((field) => field.trim() !== '') + 1
-    if (width > 0) onRow({ number, cells: new Map(fields.flatMap((field, column): Array<[number, SheetCell]> => (field.trim() === '' ? [] : [[column, { kind: 'text', text: field }]]))), width })
+    if (width > 0) onRow({ number, cells: new Map(fields.flatMap((field, column): Array<[number, SheetCell]> => (field.trim() === '' ? [] : [[column, { kind: 'text', text: field.replace(PROTECTED, '') }]]))), width })
   }
 }
 

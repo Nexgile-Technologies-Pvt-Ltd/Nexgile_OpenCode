@@ -1,7 +1,8 @@
 /** When a schedule starts: the lines that the Runtime keeps, the fields of the form, and the words of the page. */
 import { describe, expect, test } from 'bun:test'
 import { textsOf } from '../../i18n/all.ts'
-import { cityOf, dayName, linesOf, USUAL_WHEN, type When, whenOf, whenWords } from '../when.ts'
+import { dayName } from '../days.ts'
+import { cityOf, linesOf, USUAL_WHEN, type When, whenOf, whenWords } from '../when.ts'
 
 const [en, de] = [textsOf('en'), textsOf('de')]
 const when = (part: Partial<When>): When => ({ ...USUAL_WHEN, ...part })

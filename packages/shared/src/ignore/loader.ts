@@ -5,7 +5,8 @@
  * and file mentions.
  */
 
-import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, statSync } from '../utils/guarded-fs.ts';
+import { saveFileSync } from '../utils/files.ts';
 import { homedir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
 import { CONFIG_DIR } from '../config/paths.ts';
@@ -219,6 +220,6 @@ export function writeGlobalIgnoreFile(content: string): void {
   const path = getGlobalIgnoreFile();
   mkdirSync(dirname(path), { recursive: true });
   const text = content.length > 0 && !content.endsWith('\n') ? `${content}\n` : content;
-  writeFileSync(path, text, 'utf-8');
+  saveFileSync(path, text);
   forgetIgnoreFile(path);
 }

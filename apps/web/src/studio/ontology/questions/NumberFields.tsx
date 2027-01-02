@@ -1,7 +1,8 @@
 /** The form of a number with one meaning (DAT-4): out of which rows it is worked out and how, what people call it, and an answer that is known to be right. */
-import { useState } from 'react'
-import { useTranslation } from 'react-i18next'
+import { useCallback, useRef, useState, type ReactNode } from 'react'
 import type { StudioAsked } from '@nexgile/platform-client'
+import { serverNow } from '../../../server-clock'
+import { useMapText } from '../map-text'
 import { FIELD } from '../parts'
 import { formulaText, SIMPLE_FORMULAS, simpleFormula, type SimpleFormula } from './conditions'
 import { AmountField, comparable, ConditionField, fieldsOf, INPUT, itemsOf, Labelled, textOf, TEXT_BUTTON, withField, WordsField, type Fields } from './form-parts'
@@ -11,10 +12,12 @@ export interface NumberFieldsProps extends AskedFieldsProps {
   asked: Pick<StudioAsked, 'tables'> | null
   /** The columns of the table as the map says them. Null: they are on their way, or there is no such table. */
   fields: unknown
+  /** Another way to choose the rows than out of this list: a map of a whole company has too many tables for one. */
+  table?: ReactNode
 }
 
-export function NumberFields({ content, disabled, onChange, asked, fields }: NumberFieldsProps) {
-  const { t } = useTranslation()
+export function NumberFields({ content, disabled, onChange, asked, fields, table }: NumberFieldsProps) {
+  const t = useMapText()
   const { object, formula, where, unit, day, also, known } = content
   const tables = asked?.tables ?? []
   const columns = Object.entries(fieldsOf(fields)).map(([name, value]) => ({ name, ...columnOf(value) }))
@@ -32,22 +35,27 @@ export function NumberFields({ content, disabled, onChange, asked, fields }: Num
   const hasAnswer = known !== undefined
   const setAnswer = (name: string, value: unknown) => set('known', withField(answer, name, value))
   const conditionColumns = comparable(fields)
+  // the button that somebody has just pressed is gone, so they go on in the first field that came for it
+  const isAdded = useRef(false)
+  const arrive = useCallback((input: HTMLInputElement | null) => { if (input && isAdded.current) { isAdded.current = false; input.focus() } }, [])
   return (
     <div className="flex min-w-0 flex-col gap-4" data-number-fields="">
       <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-        <Labelled label={t('studio.map.questions.number.table')} group="object">
-          {(ids) => (
-            <select {...ids} value={textOf(object)} disabled={disabled} onChange={({ target }) => set('object', target.value)} className={INPUT} data-number-table="">
-              {!tables.some(({ id }) => id === object) && <option value={textOf(object)}>{textOf(object) || t('studio.map.questions.form.choose')}</option>}
-              {tables.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
-            </select>
-          )}
-        </Labelled>
+        {table ?? (
+          <Labelled label={t('studio.map.questions.number.table')} group="object">
+            {(ids) => (
+              <select {...ids} value={textOf(object)} disabled={disabled} onChange={({ target }) => set('object', target.value)} className={INPUT} data-number-table="">
+                {!tables.some(({ id }) => id === object) && <option value={textOf(object)}>{textOf(object) || t('studio.map.questions.form.choose')}</option>}
+                {tables.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
+              </select>
+            )}
+          </Labelled>
+        )}
         <Labelled group="unit" label={t('studio.form.label.unit')} hint={t('studio.map.questions.form.unitHint')}>{(ids) => <input {...ids} type="text" dir="auto" maxLength={40} value={textOf(unit)} disabled={disabled} onChange={({ target }) => set('unit', target.value || undefined)} className={INPUT} data-number-unit="" />}</Labelled>
       </div>
       <div className="flex min-w-0 flex-col gap-2" data-change-group="formula">
         {isOwn ? (
-          <Labelled label={t('studio.form.label.formula')} hint={t('studio.map.questions.form.formulaHint')}>{(ids) => <input {...ids} type="text" dir="ltr" spellCheck={false} value={textOf(formula)} disabled={disabled} onChange={({ target }) => { setAsText(true); set('formula', target.value) }} className={`${INPUT} font-mono text-label-sm`} data-number-formula-text="" />}</Labelled>
+          <Labelled label={t('studio.form.label.formula')} hint={t(content.thing === undefined ? 'studio.map.questions.form.formulaHint' : 'studio.map.questions.form.formulaOfThing')}>{(ids) => <input {...ids} type="text" dir="ltr" spellCheck={false} value={textOf(formula)} disabled={disabled} onChange={({ target }) => { setAsText(true); set('formula', target.value) }} className={`${INPUT} font-mono text-label-sm`} data-number-formula-text="" />}</Labelled>
         ) : (
           <fieldset className="grid min-w-0 gap-4 sm:grid-cols-2">
             <legend className="sr-only">{t('studio.form.label.formula')}</legend>
@@ -88,14 +96,14 @@ export function NumberFields({ content, disabled, onChange, asked, fields }: Num
         {hasAnswer ? (
           <>
             <div className="grid min-w-0 gap-3 sm:grid-cols-3">
-              <Labelled label={t('studio.map.questions.form.knownFrom')}>{(ids) => <input {...ids} type="date" value={textOf(answer.from)} disabled={disabled} onChange={({ target }) => setAnswer('from', target.value || undefined)} className={INPUT} data-known-from="" />}</Labelled>
+              <Labelled label={t('studio.map.questions.form.knownFrom')}>{(ids) => <input {...ids} ref={arrive} type="date" value={textOf(answer.from)} disabled={disabled} onChange={({ target }) => setAnswer('from', target.value || undefined)} className={INPUT} data-known-from="" />}</Labelled>
               <Labelled label={t('studio.map.questions.form.knownTo')}>{(ids) => <input {...ids} type="date" value={textOf(answer.to)} disabled={disabled} onChange={({ target }) => setAnswer('to', target.value || undefined)} className={INPUT} data-known-to="" />}</Labelled>
               <AmountField label={t('studio.form.label.known_is')} hint={t('studio.map.questions.form.isHint')} value={typeof answer.is === 'number' ? String(answer.is) : textOf(answer.is)} disabled={disabled} onChange={(amount) => setAnswer('is', amount)} />
             </div>
             {textOf(answer.where) !== '' && <ConditionField name="known" label={t('studio.map.questions.form.onlyWhere')} value={textOf(answer.where)} columns={conditionColumns} disabled={disabled} onChange={(next) => setAnswer('where', next || undefined)} />}
             <button type="button" disabled={disabled} onClick={() => set('known', undefined)} className={TEXT_BUTTON}>{t('studio.map.questions.form.removeKnown')}</button>
           </>
-        ) : <button type="button" disabled={disabled} onClick={() => set('known', { ...lastYear(textOf(day) !== ''), is: '' })} className={TEXT_BUTTON} data-known-add="" data-answer-here="">{t('studio.map.questions.form.addKnown')}</button>}
+        ) : <button type="button" disabled={disabled} onClick={() => { isAdded.current = true; set('known', { ...lastYear(textOf(day) !== ''), is: '' }) }} className={TEXT_BUTTON} data-known-add="" data-answer-here="">{t('studio.map.questions.form.addKnown')}</button>}
       </fieldset>
     </div>
   )
@@ -103,7 +111,7 @@ export function NumberFields({ content, disabled, onChange, asked, fields }: Num
 
 /** Of a time that is over: the last whole year, where the number knows on which day a row counts. */
 function lastYear(hasDay: boolean): { from?: string; to?: string } {
-  const year = new Date().getFullYear() - 1
+  const year = new Date(serverNow()).getFullYear() - 1
   return hasDay ? { from: `${year}-01-01`, to: `${year}-12-31` } : {}
 }
 

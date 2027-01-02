@@ -10,6 +10,7 @@ import { ySyncPluginKey } from '@tiptap/y-tiptap'
 import { SPECS_ROLES, type SpecsRole } from '@nexgile/platform-client'
 import { N, SPEC_DOCUMENT_KINDS, specSchema } from '@nexgile/spec-editor'
 import { ALLOWED, en, i18n, render, textOf } from '../../__tests__/fixtures'
+import { PageCasesProvider } from '../../depth/use-page-cases'
 import { closeAlert, closedAlerts, resetClosedAlerts } from '../closed-alerts'
 import { ALERTS_SHOWN, DocumentAlerts, type DocumentAlert } from '../DocumentAlerts'
 import { DocumentMenu, DocumentMenuContext, menuGroups, type DocumentMenuEntry } from '../document-menu'
@@ -145,6 +146,15 @@ describe('a place', () => {
     expect([...html.matchAll(/data-document-action="([^"]+)"/g)].map((match) => match[1])).toEqual(['x.first', 'x.second'])
   })
 
+  test('while the cases of the page are on their way, its buttons keep their place: their marks may push one of them into the menu', () => {
+    const client = { call: () => new Promise<never>(() => {}) }
+    const within = (kind: 'requirements' | 'tasks') => {
+      const here = { ...ctx(), kind, guest: true as const }
+      return render(<PageCasesProvider client={client} ctx={here} editor={null}><DocumentPageBar bar={{ title: 'Basket' }} ctx={here} /></PageCasesProvider>)
+    }
+    expect([within('requirements'), within('tasks')].map((html) => html.includes('data-answer-waits="beside"'))).toEqual([true, false])
+  })
+
   test('an action at selected text needs selected text', () => {
     const at = { id: 'x.at', labelKey: 'a', place: 'selection' as const, visible: () => true, run: () => undefined }
     expect(actionsAt([at], 'selection', ctx(), report)).toEqual([at])
@@ -213,6 +223,20 @@ describe('what waits for the person', () => {
     expect(ALERTS_SHOWN).toBe(2)
     expect(html).toContain('data-document-alerts-more="2"')
     expect(textOf(html)).toContain(en('specs.frame.moreAlerts', { count: 2 }))
+  })
+
+  test('while one of them still asks whether it has a card, what stands below waits for it, and is told when it knows', () => {
+    const list = new PageList<DocumentAlert>()
+    const waits = () => render(<DocumentAlerts tab="agent" list={list} />).includes('data-answer-waits=""')
+    let told = 0
+    list.subscribe(() => void told++)
+    list.give('one', [], true)
+    list.give('two', [alert('light', 10)])
+    expect([waits(), list.list().length, told]).toEqual([true, 1, 2])
+    list.give('one', [], true)
+    expect(told).toBe(2)
+    list.give('one', [])
+    expect([waits(), list.list().length, told]).toEqual([false, 1, 3])
   })
 
   test('a card that somebody closed stays closed in this browser, for this person; a storage that fails loses nothing else', () => {

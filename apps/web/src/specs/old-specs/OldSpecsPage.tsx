@@ -15,7 +15,7 @@ import { formatDate, formatNumber } from '../../format'
 import { PrimaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { wayFromHere, useShellSearch } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -122,7 +122,10 @@ function Plans({ org, project, client }: { org: CurrentOrg; project: SpecProject
   useProjectEvents(org.orgId, project.id, readAgain)
   const { busy, problem, send } = useSendOf(oldSpecsProblem, readAgain)
   const hrefOf = (id: string) => oldSpecsPlanPath(at.orgSlug, at.projectKey, id)
-  const choose = (place: Pick<OldSpecPlace, 'kind' | 'id'>) => void send(async () => navigateShell(hrefOf((await client.call('specs.oldSpecs.create', { params, body: { place } })).id)))
+  const choose = (place: Pick<OldSpecPlace, 'kind' | 'id'>) => void send(async () => {
+    const leadOn = wayFromHere()
+    leadOn(hrefOf((await client.call('specs.oldSpecs.create', { params, body: { place } })).id))
+  })
 
   if (!data) return unread ? <SpecsProblemNotice problem={unread} onRetry={readAgain} /> : <SkeletonRows rows={5} label={t('specs.oldSpecs.loading')} />
   const { plans, places, enabled, mayRun } = data

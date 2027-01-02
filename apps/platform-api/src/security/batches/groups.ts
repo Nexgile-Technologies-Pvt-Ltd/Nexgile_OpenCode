@@ -35,6 +35,8 @@ export interface Groupable {
   dependency: { ecosystem: string; name: string; version: string } | null
   /** Versions without this weakness, as the sources say them. */
   fixes: readonly string[]
+  /** Its numbers: `CVE-2026-1234`, `GHSA-…`. */
+  advisories?: readonly string[]
   seenBy: readonly SeenBy[]
 }
 
@@ -145,6 +147,22 @@ export function groupsOf(open: readonly Groupable[], { from, most }: Chosen): { 
   }
   return { groups: [...groups, ...rules.sort(byWeight((one) => one.key))], noFix: noFix.sort(byWeight((one) => `${one.repository.fullName}:${one.name}`)) }
 }
+
+/**
+ * One package of many repositories (SCN-4): a pull request for each of them, whatever step it is, and also where nobody knows a version without the weakness. The
+ * worst come first, then by name.
+ */
+export function groupOfPackage(key: string, rows: readonly Groupable[]): Group {
+  const { raised, noFix } = packagesOf(rows)
+  const pieces = [...Map.groupBy([...raised, ...noFix], ({ repository }) => repository.id).values()].map((packages): Piece => {
+    const findings = packages.flatMap((one) => one.findings).slice(0, MOST_FINDINGS)
+    return { repository: packages[0]!.repository, packages, findings, worst: worstOf(findings) }
+  }).sort(byWeight((one) => one.repository.fullName)).slice(0, FINDING_SOURCE_LIMITS.repositoriesAtOnce)
+  const findings = pieces.flatMap((one) => one.findings)
+  return { key, what: 'packages', area: null, kind: null, rule: null, pieces, findings, worst: worstOf(findings) }
+}
+/** What the table of pull requests takes for one. */
+const MOST_FINDINGS = 500
 
 /** What is closed, by the name of whoever found it, the most first. */
 export function closesOf(findings: readonly Groupable[]): SeenBy[] {

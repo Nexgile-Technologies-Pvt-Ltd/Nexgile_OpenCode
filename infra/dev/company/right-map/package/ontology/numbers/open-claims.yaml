@@ -1,0 +1,12 @@
+id: open-claims
+title: Open claims
+description: Claims that Support has not closed yet.
+object: claim-letter
+formula: count_different(claim_no)
+where: is_missing(closed_at)
+unit: claims
+known: { is: "1451" }
+state: approved
+source: { kind: document, ref: sales-handbook.md, quote: It is open until Support has closed it. }
+owner: role:support-head
+valid: { from: 2027-01-01, until: null }

@@ -4,6 +4,7 @@
  * Microsoft has no call that copies a sheet, so "make-sheet" reads the one it is like and writes what is in it: values, formulas and formats of
  * numbers. Colours, charts and merged cells stay behind, and the answer says so.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput, ChangedThere, NotYet } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { each, textsIn } from '../asking.ts'
@@ -227,7 +228,7 @@ const shownSheet: Show = async (parts): Promise<ShownBefore> => {
   // the try before this one has deleted it
   if (isText(known?.sheet) && placeIn(await sheetsOf(book), known.sheet) < 0) return { parts: [] }
   const { sheet, used, seen, state } = await goingSheet(book, input)
-  const rows = seen.slice(0, ROWS_SHOWN).map((row) => row.slice(0, COLUMNS_SHOWN).map((one) => one.held.text.slice(0, 200)).join(' | '))
+  const rows = seen.slice(0, ROWS_SHOWN).map((row) => row.slice(0, COLUMNS_SHOWN).map((one) => startOf(one.held.text, 200)).join(' | '))
   const rest = used === null ? 0 : heightOf(used) - rows.length
   return {
     parts: [{ title: used === null ? sheet : addressOf(used), text: used === null ? '' : [...rows, ...(rest > 0 ? ['…'] : [])].join('\n'), raw: { state } }],

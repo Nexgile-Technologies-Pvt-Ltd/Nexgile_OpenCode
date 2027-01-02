@@ -13,7 +13,7 @@ import type { Json } from '../contracts/json.ts'
 import { keyedDigests } from '../ledger/keyed-digest.ts'
 import type { RuntimeKeys } from '../record/index.ts'
 import {
-  type AreaTx, classesOfCases, classesOfDocuments, classesOfFiles, classesOfRuns, classesOfShelves, classOfRun, type ClassSaid, type ClassSource, documentsBehindCase, documentsToClass, documentsWithNames, findClassPrint, holdDocumentClass, getPersonInArea, hiding, listTalkers, putClassPrints, raiseClass, readDocumentParts, setDocumentClass, sha256, takeMemoryBack,
+  type AreaTx, classesOfCases, classesOfDocuments, classesOfFiles, classesOfRuns, classesOfShelves, classOfRun, type ClassPrint, type ClassSaid, type ClassSource, documentsBehindCase, documentsToClass, documentsWithNames, findClassPrint, holdDocumentClass, getPersonInArea, hiding, listTalkers, putClassPrints, raiseClass, readDocumentParts, setDocumentClass, sha256, takeMemoryBack,
   type Store,
 } from '../store/index.ts'
 import { printsOf, textsIn } from './prints.ts'
@@ -165,7 +165,7 @@ export class ClassDesk {
   }
   private async partIn(areaId: string, value: Json): Promise<{ class: InformationClass } | null> {
     const prints = this.digestsOf(printsOf(textsIn(value)))
-    return prints.length === 0 ? null : this.options.store.inArea(areaId, (tx) => findClassPrint(tx, prints), 'classes.part')
+    return prints.length === 0 ? null : this.options.store.inArea(areaId, (tx) => findClassPrint(tx, digestsIn(prints)), 'classes.part')
   }
 
   /** The work at hand has got something of these documents, so its case has their class before anybody hands it on. Without a run nothing happens: a person looks at them. */
@@ -236,7 +236,7 @@ export class ClassDesk {
     const prints = this.digestsOf(printsOf(textsIn(value)))
     if (found === null && prints.length === 0) return null
     return this.options.store.inArea(areaId, async (tx) => {
-      const part = await findClassPrint(tx, prints)
+      const part = await findClassPrint(tx, digestsIn(prints))
       if (part) await this.raiseIn(tx, caseId, { class: part.class, source: 'document', mark: `part ${part.sourceId}`, sourceId: part.sourceId, runId })
       // what is said here is a digest of the whole value: when two people have said that it does not count, the same value does not count again
       if (found) await this.raiseIn(tx, caseId, { class: found, source: 'text', mark: `text ${sha256(JSON.stringify(value))}`, runId })
@@ -253,7 +253,7 @@ export class ClassDesk {
     if (rules.length === 0) return null
     const bytes = this.digestsOf([`bytes ${digest}`])
     const prints = this.digestsOf(printsOf(texts ?? []))
-    const part = await this.options.store.inArea(areaId, (tx) => findClassPrint(tx, [...bytes, ...prints]), 'classes.file')
+    const part = await this.options.store.inArea(areaId, (tx) => findClassPrint(tx, digestsIn([...bytes, ...prints])), 'classes.file')
     const marked = texts && classOfValue(texts, rules)
     const to = highestClass([marked, part?.class, stated]) ?? (texts === null ? highestNamed(rules) : null)
     return to && { class: to, rank: rankOfClass(to), from: to === marked ? 'text' : to === part?.class ? 'copy' : stated ? 'person' : 'not_read', prints: restrictedClasses(rules).includes(to) ? [...bytes, ...prints] : bytes }
@@ -281,7 +281,7 @@ export class ClassDesk {
       if (now === null) return
       const texts = (await readDocumentParts(tx, id)).map(({ text }) => text)
       const prints = this.digestsOf(printsOf(texts))
-      const part = await findClassPrint(tx, prints)
+      const part = await findClassPrint(tx, digestsIn(prints))
       const to = highestClass([now.class, classInDocument(fields, texts), part?.class])
       await setDocumentClass(tx, id, to)
       // also one without 12 words has something, which says that it was done
@@ -309,10 +309,11 @@ export class ClassDesk {
   }
 
   /** Under each key of the Runtime. New ones are written with all of them, so that a text is known again after the first key is another one. */
-  private digestsOf(prints: readonly string[]): string[] {
-    return prints.flatMap((print) => this.digests(print).map(({ digest }) => digest.slice(0, 32)))
+  private digestsOf(prints: readonly string[]): ClassPrint[] {
+    return prints.flatMap((print) => this.digests(print).map(({ key, digest }) => ({ key, print: digest.slice(0, 32) })))
   }
 }
+const digestsIn = (prints: readonly ClassPrint[]): string[] => prints.map(({ print }) => print)
 
 /** A case without a class counts as `unmarked` of the rules, so it goes where that one goes. */
 function withUnmarked(rules: readonly ClassRules[], classes: readonly InformationClass[]): Array<InformationClass | null> {

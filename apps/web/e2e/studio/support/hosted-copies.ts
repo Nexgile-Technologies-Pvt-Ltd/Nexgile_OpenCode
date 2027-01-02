@@ -64,8 +64,9 @@ export async function answerCopies(page: Page, orgId: string, first: Partial<Ans
       const [of, find, after] = [url.searchParams.get('of') as StudioHostedHistoryOf, (url.searchParams.get('find') ?? '').toLowerCase(), Number(url.searchParams.get('after') ?? 0)]
       const none = { copies: [], restores: [], updates: [], exports: [] }
       const all: ReadonlyArray<{ id: string }> = { copies: now.copiesList, restores: now.restores, updates: now.updates, exports: now.exports }[of]
-      // the service looks for the day of a copy, not for the one on which it went
-      const found = all.filter((one) => JSON.stringify({ ...one, deletedAt: null }).toLowerCase().includes(find))
+      // the service looks for each day that a line shows, by the clock and in the words of the page: it has to be told which
+      if (!url.searchParams.get('timeZone') || !url.searchParams.get('language')) return route.fulfill({ status: 400, json: { error: { code: 'validation_failed', message: 'x', requestId: 'req_e2e' } } })
+      const found = all.filter((one) => JSON.stringify(one).toLowerCase().includes(find))
       return route.fulfill({ json: { ...none, [of]: found.slice(after, after + PAGE), next: after + PAGE < found.length ? String(after + PAGE) : null, total: found.length } })
     }
     return route.fallback()

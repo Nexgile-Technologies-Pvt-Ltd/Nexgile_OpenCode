@@ -5,8 +5,8 @@
  * `<config>/mode-prompts.json` (see `@nexgile/shared/modes/custom-modes-store`).
  */
 
-import { existsSync } from 'fs'
-import { readFile } from 'fs/promises'
+import { existsSync } from '@nexgile/shared/utils/guarded-fs'
+import { readFile } from '@nexgile/shared/utils/guarded-fs-promises'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { pushTyped, requestClientOpenFileDialog, type RpcServer } from '@nexgile/server-core/transport'

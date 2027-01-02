@@ -10,7 +10,7 @@ import { designProblem, firstHtml, OPTIONAL_PLACES, placesList } from '../words'
 setupI18n()
 const t = i18n.t.bind(i18n)
 const design: MailDesign = { colours: { header: '#0b3d2e', button: '#1f7a4d' }, texts: { en: { header: 'Acme Purchasing', footer: '' } } }
-const logo = { type: 'image/png', data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkqPpfDwAECQHfYyI2ZQAAAABJRU5ErkJggg==', alt: 'Acme', width: 40 } as const
+const logo = { type: 'image/png', data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mOQr/L9DwADiAHmw1tgUgAAAABJRU5ErkJggg==', alt: 'Acme', width: 40 } as const
 
 describe('a name out of what a person wrote', () => {
   test('is one that a package can hold: small letters without their marks, digits, and one line between them', () => {
@@ -73,6 +73,9 @@ describe('why a step did not go through', () => {
       const said = words({ code: 'conflict', status: 409, details: { reason } })
       expect([reason, /^studio\.|\{\{/.test(said), said.length > 20]).toEqual([reason, false, true])
     }
+  })
+  test('an installation that sends no email says so (CTL-10)', () => {
+    expect(words({ code: 'conflict', status: 409, details: { reason: 'no_mail' } })).toBe('This installation sends no email, so there is no test.')
   })
   test('a limit says its number, and what is not known stays what it is', () => {
     expect(words({ code: 'limit_reached', status: 422, details: { limit: 'studio_mail_designs', max: 100 } })).toContain('100')

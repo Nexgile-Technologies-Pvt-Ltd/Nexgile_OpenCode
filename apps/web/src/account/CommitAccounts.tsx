@@ -1,7 +1,7 @@
 /**
  * PRQ-6, on `/account/git-accounts`: the person's account at each Git server of one organisation that puts its people's names on
  * commits. It says what is kept of them there and why, with a button to link, to link again (the server takes their access no
- * more, or their organisation there wants its own sign-in first) and to unlink. Under it their own key for signing (PRQ-7, `OwnSigningKey.tsx`).
+ * more, or their organisation there wants its own sign-in first) and to unlink. The same account says what they may read, where each person sees that (CTL-5). Under it their own key for signing (PRQ-7, `OwnSigningKey.tsx`).
  */
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -15,6 +15,7 @@ import { SettingsCard } from '../settings/components/SettingsCard'
 import { isHandledBySession } from '../shell/errors'
 import { platform } from '../shell/platform'
 import { spaceName } from '../shell/spaces'
+import { useStillHere } from '../shell/use-still-here'
 import { OwnSigningKey } from './OwnSigningKey'
 import { gitAccountsProblem, placeStateOf, safeLinkUrl, startAccountLink, unlinkAccount, type GitAccountsProblem, type PlaceState } from './git-account-links'
 
@@ -36,16 +37,19 @@ export function CommitAccounts({ org, onStart, onUnlinked, onStale }: {
   const { t } = useTranslation()
   const id = useId()
   const [goingTo, setGoingTo] = useState<string | null>(null)
+  const stillHere = useStillHere()
   const [unlinking, setUnlinking] = useState<PersonGitPlace | null>(null)
   const [problem, setProblem] = useState<GitAccountsProblem | null>(null)
 
   async function link(place: PersonGitPlace) {
     if (goingTo !== null) return
+    const isHere = stillHere()
     setGoingTo(place.baseUrl)
     setProblem(null)
     onStart()
     try {
       const url = safeLinkUrl(await startAccountLink(platform, org, place))
+      if (!isHere()) return setGoingTo(null)
       if (!url) throw new Error('not an address')
       window.location.assign(url)
     } catch (error) {
@@ -59,10 +63,11 @@ export function CommitAccounts({ org, onStart, onUnlinked, onStale }: {
       <SettingsCard
         id={`${id}-title`}
         icon={GitCommitHorizontal}
-        title={t('web.account.gitAccounts.commits.heading', { name: spaceName(org, t) })}
+        title={t(org.repositoriesByPerson ? 'web.account.gitAccounts.rights.heading' : 'web.account.gitAccounts.commits.heading', { name: spaceName(org, t) })}
         subtitle={
           <div className="flex flex-col gap-1">
-            <p>{t(org.identity === 'person' ? 'web.account.gitAccounts.commits.person' : 'web.account.gitAccounts.commits.beside')}</p>
+            {org.repositoriesByPerson && <p data-account-for="rights">{t('web.account.gitAccounts.rights.about')}</p>}
+            {(org.identity !== 'bot' || !org.repositoriesByPerson) && <p data-account-for="commits">{t(org.identity === 'person' ? 'web.account.gitAccounts.commits.person' : org.repositoriesByPerson ? 'web.account.gitAccounts.rights.beside' : 'web.account.gitAccounts.commits.beside')}</p>}
             {org.required && <p>{t('web.account.gitAccounts.commits.required')}</p>}
           </div>
         }
@@ -86,7 +91,12 @@ export function CommitAccounts({ org, onStart, onUnlinked, onStale }: {
           name="unlink-git-account"
           danger
           title={t('web.account.gitAccounts.commits.unlinkTitle', { login: unlinking.person?.login, host: unlinking.host })}
-          description={<p>{t(org.identity === 'person' ? 'web.account.gitAccounts.commits.unlinkBody' : 'web.account.gitAccounts.commits.unlinkBodyName')}</p>}
+          description={
+            <>
+              {org.identity !== 'bot' && <p>{t(org.identity === 'person' ? 'web.account.gitAccounts.commits.unlinkBody' : 'web.account.gitAccounts.commits.unlinkBodyName')}</p>}
+              {org.repositoriesByPerson && <p>{t('web.account.gitAccounts.rights.unlinkBody')}</p>}
+            </>
+          }
           confirmLabel={t('web.account.gitAccounts.unlink')}
           busyLabel={t('web.account.gitAccounts.unlinking')}
           onClose={() => setUnlinking(null)}
@@ -123,7 +133,7 @@ function Place({ org, place, going, onLink, onUnlink }: { org: PersonGitOrganisa
           </p>
         )}
         {person && state === 'works' && <p className="break-words font-mono text-label-sm text-secondary" data-commit-author="" dir="auto">{`${person.name} <${person.email}>`}</p>}
-        {state !== 'works' && <p className="text-foreground/80">{t(state === 'link' && person && !place.accountId ? 'web.account.gitAccounts.commits.onceMore' : STATE_KEYS[state], { host })}</p>}
+        {state !== 'works' && <p className="text-foreground/80">{t(state === 'link' && person && !place.accountId ? (org.repositoriesByPerson ? 'web.account.gitAccounts.rights.onceMore' : 'web.account.gitAccounts.commits.onceMore') : STATE_KEYS[state], { host })}</p>}
       </div>
       <div className="flex flex-wrap gap-2">
         {(state === 'link' || state === 'again' || state === 'sso') && (

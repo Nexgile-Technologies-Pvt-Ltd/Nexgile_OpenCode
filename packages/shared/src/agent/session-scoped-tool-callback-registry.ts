@@ -16,6 +16,8 @@ import type { BrowserPaneFns } from './browser-tools.ts';
 import type { ComputerUseFns } from '../computer-use/types.ts';
 import type { ComputerUseModelSupport } from '../computer-use/tool.ts';
 import type { DevServerFns } from '../dev-servers/types.ts';
+import type { EditorFiles } from './editor/files.ts';
+import type { EditorTerminals } from './editor/terminals.ts';
 import type { BrowserModelVision } from './browser-screenshot-result.ts';
 import type { SessionReadScope } from './core/read-scope.ts';
 import type { AuthRequest } from '@nexgile/session-tools-core';
@@ -86,6 +88,13 @@ export interface SessionScopedToolCallbacks {
    */
   devServerFns?: DevServerFns;
 
+  /** The files of the editor that this chat is used from (CLI-3), as long as one is there. */
+  editorFilesFn?: () => EditorFiles | null;
+  /** Its terminals, where it shows the commands of the agent. */
+  editorTerminalsFn?: () => EditorTerminals | null;
+  /** That editor saves a file as the person typed it (`save_in_editor`). */
+  saveInEditorFn?: (path: string) => Promise<string>;
+
   /** Set labels on a session (defaults to current). */
   setSessionLabelsFn?: (sessionId: string | undefined, labels: string[]) => void | Promise<void>;
   /** Set status on a session (defaults to current). */
@@ -120,10 +129,14 @@ export interface SessionScopedToolCallbacks {
   repositoryWikiFn?: (args: Record<string, unknown>) => Promise<string>;
   /** The organisation's databases (`database_*`, WIS-4) */
   databasesFn?: (tool: string, args: Record<string, unknown>) => Promise<string>;
+  /** The tools `computer_*` (CLI-7): folders of the person's own computer. Gives the text for the model. */
+  computersFn?: (tool: string, args: Record<string, unknown>) => Promise<string>;
   /** Fetch a file kept in Git LFS (`fetch_large_file`, RPO-11) */
   fetchLargeFileFn?: (path: string) => Promise<string>;
   /** Pictures of a 3D model (`look_at_3d_model`, SHW-8) */
   lookAt3dModelFn?: (args: import('@nexgile/session-tools-core').LookAt3dModelToolArgs) => Promise<import('@nexgile/session-tools-core').ToolPictures>;
+  /** The phones of a cloud workspace (`phone_tool`, MCH-8) */
+  phoneToolFn?: (args: import('./phone-tool.ts').PhoneToolCall) => Promise<import('@nexgile/session-tools-core').ToolPictures>;
   /** batch_start_workers (MSH-09): a /batch plan's workers, each in its own worktree */
   startBatchWorkersFn?: (input: { units: Array<{ title: string; brief: string; branch?: string }> }) => Promise<import('@nexgile/session-tools-core').BatchStartWorkersToolResult>;
   /** Rerun saved journeys per environment (BRW-09 `run_journeys`) */
@@ -538,6 +551,8 @@ export function getThreadBranches(sessionId: string): import('../threads/approva
 export interface ThreadReviewRequest {
   person?: string;
   task: string;
+  /** The person started it from a card, after their message: with Start (`true`), or in these words. The app records that, no agent can. */
+  started?: true | string;
   /** What the person wrote to the thread before its chat started (its record's `personSaid`). */
   personSaid?: readonly string[];
   /** How the project's threads land their work, as the person set it (`landingForReviewer`) */

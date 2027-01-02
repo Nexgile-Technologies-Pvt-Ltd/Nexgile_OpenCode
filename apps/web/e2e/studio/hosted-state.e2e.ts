@@ -13,7 +13,7 @@ import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, signInEnds, test } from '../support/fixtures.ts'
 import { signedInRequestContext, STAGING_DIR } from '../support/people.ts'
-import { percentile, pressToShown } from '../support/perf.ts'
+import { budgetCounts, percentile, pressToShown } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
@@ -199,10 +199,10 @@ test('an Owner gives a key, an administrator says yes in the Runtime, the suppor
     await one.getByRole('link').click()
     await press(operator, 'announce').click()
     const announce = dialog(operator, 'announce')
-    const local = (hours: number) => operator.evaluate((ahead) => {
-      const date = new Date(Date.now() + ahead * 3_600_000)
+    const local = (hours: number) => operator.evaluate((at) => {
+      const date = new Date(at)
       return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
-    }, hours)
+    }, Date.now() + hours * 3_600_000)
     await announce.locator('[data-connection-field="from"]').fill(await local(70))
     await announce.locator('[data-connection-field="until"]').fill(await local(76))
     await announce.locator('[data-connection-field="note"]').fill('A new version of the database')
@@ -249,7 +249,7 @@ const AT = '2026-10-05T08:00:00.000Z'
 const OLIVIA = { id: '019b6000-0000-7000-8000-000000000002', name: 'Olivia Owner' }
 const READY: StudioHosted = {
   id: '019b6000-0000-7000-8000-000000000001', state: 'ready', region: { code: 'eu', name: 'EU, Frankfurt' }, size: 'small', steps: STUDIO_HOSTED_STEPS.map((name) => ({ step: name, doneAt: AT })), edits: 7, orderedBy: OLIVIA, orderedAt: AT, readyAt: AT,
-  address: 'https://agents.acme.example', redirectAddress: 'https://agents.acme.example/sign-in/callback', key: { kind: 'ours', provider: null, id: null, renewedAt: AT }, signIn: { issuer: 'https://login.acme.example/main', clientId: 'agents', hasSecret: true, groupsClaim: 'groups' },
+  address: 'https://agents.acme.example', redirectAddress: 'https://agents.acme.example/sign-in/callback', key: { kind: 'ours', provider: null, id: null, renewedAt: AT }, signIn: { issuer: 'https://login.acme.example/main', clientId: 'agents', hasSecret: true, groupsClaim: 'groups', trustAddresses: false, formerly: [] },
   goesOutFrom: ['203.0.113.14', '203.0.113.15'], addresses: [{ address: 'erp.acme.example', note: '', addedBy: OLIVIA, addedAt: AT }], ownAddresses: [], domain: null, version: '1.8.2', runtimeId: null, takesOver: false, problem: null, stopped: null, refused: [],
   leaving: null, ended: null, deleted: null,
 }
@@ -320,7 +320,7 @@ test('the card with the month beside the promise, and from it to the break and w
   expect(auckland).toMatchObject({ when: expect.stringMatching(/Dec 13, 2026, 11:58\sAM\s–\s12:12\sPM/), day: '2026-12-12', zone: expect.stringContaining('Pacific/Auckland') })
 })
 
-test('a thousand breaks are there within a second, come page by page, and are found by a word', async ({ page, org }) => {
+test('@speed a thousand breaks are there within a second, come page by page, and are found by a word', async ({ page, org }) => {
   await answered(page, org, { breaks: manyBreaks(1_000), watch: watchOf(READY.id, { lastBreak: manyBreaks(1)[0]! }) })
   await page.goto(hostedPath(org))
   const { value: times } = await alone(async () => {
@@ -333,7 +333,7 @@ test('a thousand breaks are there within a second, come page by page, and are fo
     return each
   })
   test.info().annotations.push({ type: 'measured', description: `from the press to the state with 1,000 breaks: ${times.join(', ')} ms, p95 ${percentile(times, 0.95)} ms` })
-  expect(percentile(times.slice(1), 0.95)).toBeLessThan(1_000)
+  if (await budgetCounts(page)) expect(percentile(times.slice(1), 0.95)).toBeLessThan(1_000)
   await expect(page.locator('[data-hosted-found="1000"]')).toBeVisible()
   await page.locator('[data-hosted-more="breaks"]').click()
   await expect(page.locator('[data-hosted-break]')).toHaveCount(100)

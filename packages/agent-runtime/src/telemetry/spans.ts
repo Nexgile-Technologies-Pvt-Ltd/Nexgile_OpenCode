@@ -269,6 +269,21 @@ export async function spanOf(run: RunOfEvent, end: RunEventRow, { areaId, salt, 
         hasOutput: true,
       })
     }
+    case 'database.put_together': {
+      const { requestKey = '', sources = [], ms = 0, together, code = null } = saidOf<'database.put_together'>(end)
+      return make({
+        id: ids.part(runId, 'across', `${requestKey}:${end.number}`),
+        parent: ids.part(runId, 'action', requestKey),
+        name: 'question over sources',
+        kind: 'client',
+        start: null,
+        began: new Date(end.at.getTime() - ms),
+        took: ms,
+        error: code,
+        // a source that had nothing to be asked for was not asked
+        attributes: { [OUR.result]: code === null ? 'done' : 'no_answer', [OUR.acrossSources]: new Set(sources.flatMap(({ connection, times }) => (times > 0 ? [connection] : []))).size, [OUR.acrossTogether]: inSeconds(together?.ms) },
+      })
+    }
     case 'approval.decided': {
       const { approvalId = '', requestKey = '', result } = saidOf<'approval.decided'>(end)
       const start = await before((event) => isType(event, 'approval.asked') && saidOf<'approval.asked'>(event).approvalId === approvalId)

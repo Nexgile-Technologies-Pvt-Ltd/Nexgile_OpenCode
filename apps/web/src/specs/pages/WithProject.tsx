@@ -20,7 +20,7 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { ProjectFrame } from '../components/ProjectFrame'
 import { RightsNote } from '../components/RightsNote'
 import { documentLoading, ProjectPlaceholder, PublishFrame, type DocumentLoadingProps } from '../components/project-frame-context'
-import { knownStandard, loadStandard } from '../checks/id-style'
+import { standardChanged } from '../checks/id-style'
 import { SPECS_PAGE } from '../components/SpecsScreen'
 import { useChangedSettings } from '../hooks/use-changed-settings'
 import { browser, keepAsking, REOPENS_MS } from '../hooks/use-comes-back'
@@ -96,9 +96,12 @@ export function WithProject({ projectKey, client = platform, render }: { project
   const rights = useOwnRights({ orgId: org.orgId, project: state.status === 'ready' ? state.project : null, look, replace, isLiveText })
   useProjectAccess(org.orgId, state.status === 'ready' && !isLiveText ? state.project.id : null, () => void rights.check())
   const projectId = state.status === 'ready' ? state.project.id : null
+  const { isHeld, hasWords } = rights
+  const shownRights = state.status === 'ready' ? state.project.allowed.join() : ''
+  const hold = useMemo(() => ({ isHeld, hasWords, shown: shownRights }), [isHeld, hasWords, shownRights])
   // what is inserted and checked in a document goes by the writing standard as it is now, also when a colleague changes it meanwhile
   useChangedSettings(org.orgId, projectId, ['specs.writing_standard.updated'], () => {
-    if (projectId && knownStandard(projectId)) void loadStandard(org.orgId, projectId, client)
+    if (projectId) standardChanged(org.orgId, projectId, client)
   })
   // Guests and people with access to part of the project can only open certain pages.
   const inDepth = useFlagOffByDefault('specs.full_depth', org.orgId)
@@ -163,7 +166,7 @@ export function WithProject({ projectKey, client = platform, render }: { project
   return (
     <PageHomeContext.Provider value={home}>
       <OpenPagesContext.Provider value={pages}>
-        <RightsHold.Provider value={rights.isHeld}>
+        <RightsHold.Provider value={hold}>
           {render(org, state.project, { reload: () => (isLiveText && rights.hasWords() ? rights.renew(false) : reload()), replace })}
         </RightsHold.Provider>
         <RightsNote rights={rights} />

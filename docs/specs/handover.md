@@ -42,6 +42,7 @@ whole step, with counts and never with titles.
 | Absences they stand in for | the deputy of somebody who is away, until the last day ([deputies.md](deputies.md)). Owners and admins of the organisation give them on: the new deputy has the rest of the days, in the same projects |
 | Demands, terms, feedback themes, bugs, test cases, test runs, tests to run | the person named on it, while something is to do |
 | Security findings of the code | who looks after it, while it is open. The list says only its repository |
+| Sources of the company map | who is responsible for one ([company-map-sources.md](../cloud/company-map-sources.md)). It goes to somebody who may ask questions about the databases |
 | Urgent fixes | who owes the spec |
 | Parity checks | who checks the element |
 | Steps of a switch-over | who does the step, until the switch-over is done ([switch-over.md](switch-over.md)) |
@@ -54,9 +55,16 @@ whole step, with counts and never with titles.
 | Shared views | who made it (a private view stays private and goes with its person) |
 | Automations | the person it runs as |
 | Approval templates, company standards and their rules | the person they name. A template goes to nobody who may only view in the organisation: their step could never be done |
-| Sets of settled cases in Studio | who says who was right ([test-sets.md](../agents/test-sets.md)). They go to an owner or admin of the organisation. Those of a project in the bin are not listed |
+| Agents in Studio, and agents of other platforms | who answers for one ([agents-list.md](../agents/agents-list.md)). An agent for which a role of the organisation answers waits for nobody. An agent of a project in the bin is not listed |
+| Skills and decision tables in Studio | who answers for one ([skills.md](../agents/skills.md), [decision-tables.md](../agents/decision-tables.md)) |
+| Sets of settled cases in Studio | who says who was right ([test-sets.md](../agents/test-sets.md)). They go to somebody who may approve in the project of the set. Those of a project in the bin are not listed |
 | Connections: document systems, Jira, AI providers, Git | who set it up |
 | Workspaces | the owner |
+
+What somebody answers for in Studio is listed from every project and unit, also from a [private project](../agents/project-members.md) that
+is shut to whoever passes things on: otherwise it would belong to nobody, and nobody would know. Owners and Admins read the name of the
+thing and the title of its project, as on Studio's page "One person", and see nothing else of it. Somebody who passes things on without
+looking after people in Studio reads the names of what they can open, and of the rest only how many there are.
 
 **Private chats are never listed, never counted and never passed on.** Nobody else may read them, so nobody is told that
 there are any. What a person wrote, such as comments and approvals, stays theirs: it is a record, not a task.

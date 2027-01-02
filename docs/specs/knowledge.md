@@ -97,7 +97,8 @@ With more than five files it opens **the list of the files that are being added*
 - **Before anything is sent** the page looks at every file. One that is empty, too large, of another type or here already is named, and is not sent.
   When there is not enough room for all of them, you decide once: the first ones that fit, or none.
 - **The list** says how many files are ready, being read, waiting, or need you, about how long it takes, and what was read of each file:
-  84 pages, 12 slides, 48 minutes. Files that need you stand beside it, those with the same reason together: enter a password, decide about personal data for all
+  84 pages, 12 slides, 48 minutes. It also says which one is **a new version of the file with this name**; of two files added together with the same
+  name and folder, the first is **replaced by a later file with the same name**, and stays under its **versions**. Files that need you stand beside it, those with the same reason together: enter a password, decide about personal data for all
   of them at once, try them all again, or leave them out.
 - **Go on working** meanwhile. Other pages of the app can be opened in the same tab, and a message says when all files are read. Keep the tab
   open until everything is sent: your browser asks before it closes it. What was sent stays, and is read also when no page is open.
@@ -464,7 +465,7 @@ script pushes, are always stored here.
 | Button | What happens |
 | --- | --- |
 | **Keep only the text** | After one more question the copies are deleted, also those of earlier versions. The text of every version stays, so nothing is read again and nobody finds less. |
-| **Copy the files again** | The next sync, which starts now, reads every file once more and stores it. It is refused when the copies would not fit. A file that did not change is not converted again. |
+| **Copy the files again** | The next sync reads every file once more and stores it. It starts now, or as soon as the one that is at work has ended. It is refused when the copies would not fit. A file that did not change is not converted again. |
 
 An export of the organisation's data holds the files that are stored here. It says how many are not in it because they stay at
 their source.
@@ -929,6 +930,12 @@ the project's `Decision log` note.
   ([below](#how-drawings-and-pictures-are-read)).
 - **The numbers Word works out itself**, such as `3.2.1` before a heading or a paragraph of a list, stand in the text as Word
   shows them, so a requirement can be found and quoted by its number.
+- **Forms**: a box that is ticked is `☒`, one that is not is `☐`, and a list shows the entry that somebody chose.
+- **Templates that a program filled**: a field that shows data beside the document reads as Word shows it, with the data, also when
+  nobody has opened the file in Word since.
+- **A web page or another document that a program put into the text** for Word to take in, as report programs do, is read in its
+  place. One that is not read, such as RTF, is named in the note about attached files.
+- **A chart** is its title and a table of its numbers, after the paragraph it hangs on ([below](#how-charts-are-read)).
 - Headings, lists, links, fields and footnotes are read as text. A picture is read as its description, with a mark that
   nobody read the picture itself.
 
@@ -945,8 +952,8 @@ the project's `Decision log` note.
 - **A hidden slide** is read too, marked `(hidden slide)`, and the file names it ([below](#what-a-file-says-about-itself)).
   A box that somebody hid on its slide is left out, and the file says so.
 - **Footers, and words behind every slide** such as "DRAFT", stand once at the top. Slide numbers and dates that PowerPoint
-  fills in are left out. A picture is read as its description, with a mark that nobody read the picture itself. Charts are
-  not read.
+  fills in are left out. A picture is read as its description, with a mark that nobody read the picture itself.
+- **A chart** is its title and a table of its numbers ([below](#how-charts-are-read)).
 - **The arrows between boxes** follow the slide's text as steps ([below](#how-drawings-and-pictures-are-read)).
 
 ## How an Excel file is read
@@ -966,7 +973,8 @@ the project's `Decision log` note.
 - **Values read as Excel shows them**: `5%`, `€1,234.50`, `14:30`. A date is always `2026-07-01`, whatever its format, and
   `2026-07` where the format shows no day. A negative number always has its minus sign, also where Excel shows it in
   brackets or in red. A long number has no exponent, and text such as `007` keeps its zeros. A formula shows the result
-  Excel stored in the table, or `(not calculated)` when the file has none.
+  Excel stored in the table, or `(not calculated)` when the file has none. Programs that write such a file without Excel often
+  put a 0 in its place, and that is shown as `(not calculated)` too: open the file in Excel and save it, and the results are there.
 - **Formulas** follow the tables of their sheet under "Formulas on this sheet", with the headings of what they work with:
   `C2:C41 (Fee) = IF(D2>1000,D2*0.02,15), with D (Order value)`. A formula that was filled down a column stands once, as it
   is in the first cell. A formula that points to one cell names the words beside it as well: `Rates!B2 (Refund fee / Value)`.
@@ -982,7 +990,8 @@ the project's `Decision log` note.
   [Reply: Agreed]`. The names of the people who wrote them are left out.
 - **An empty sheet** says "This sheet is empty.". It never stops the rest of the file from being read.
 - **What is drawn on a sheet** follows its tables under "Drawn on this sheet": the words of text boxes, the arrows as steps,
-  and a mark for each picture ([below](#how-drawings-and-pictures-are-read)). Charts are not read.
+  a mark for each picture ([below](#how-drawings-and-pictures-are-read)), and for each chart which cells it shows
+  ([below](#how-charts-are-read)). A sheet that is only a chart has a section of its own.
 - **At most 100,000 filled cells** are read, and no more text than any other file may have. The text of a larger workbook
   ends with the row where reading stopped, and the file says so ([below](#what-a-file-says-about-itself)).
 
@@ -995,6 +1004,20 @@ order in which the page draws them.
   first column of a table is found, and `2026   12   500` is not one number. The table itself is not drawn: each row is a line, and the
   chip of an answer marks that row.
 - **A small digit** above or below the line stays in it: `10²`, `H₂O`, `the shop¹`.
+- **Struck-through text** is read as `~~2 days~~ (removed)`, as in a Word file, so also what a Word file printed with its open changes
+  would take out, and words that somebody crossed out with the tools of a PDF program.
+- **The answers of a form** stand behind their questions: `Supplier: [filled in: Example Ltd]`. A box that is ticked is `☒` before its words,
+  one that is not is `☐`, and `[empty]` stands where nobody has written anything, so that an open question is not taken for an answer.
+  A password is read as `****`. A form that only programs of Adobe show, whose page says "Please wait...", is not read: print it as a PDF first.
+- **What somebody put on a page later** stands at its place: typed words as `[added: 14 days]`, a stamp as `[stamp: APPROVED]`, and what is drawn
+  with a pen, such as a signature, as `[drawn by hand]`. A digital signature is `[signed: …]` with the words that the page shows for it. Nobody has
+  checked whether it is valid, and the agent is told so.
+- **Comments** stand behind the words they are about, with their replies: `[Comment on "within 2 days": Legal says 5] [Reply: Agreed]`. The names
+  of the people who wrote them are left out.
+- **Files that are attached to the PDF** become files beside it, as with [an email](#how-a-saved-email-is-read): `Tender - prices.xlsx` for
+  `prices.xlsx` in `Tender.pdf`. This holds for files of the whole PDF, such as a collection that a program of Adobe has saved as one PDF, and for a paper
+  clip on a page, which reads `[attached file: prices.xlsx]` at its place. Together they may have 100 MB. Files in a PDF with a password stay in it.
+- **Fields and comments that the page does not show** are left out, and the file says how many there are.
 - **A number that a narrow column broke**, `REQ-` and `001` below it, is one again. The bullets of a list are `•`.
 - **Arabic and Hebrew** are read from right to left, also where the file draws them from left to right.
 - **Pages that are scans** are read by [text recognition](#scanned-pages), and pictures are marked at the end of their page.
@@ -1033,13 +1056,21 @@ whom, the date and time (UTC), the names of the attached files, and what was wri
 - **What is not here is named.** A file of a type that Knowledge does not read, one for which there was no room, and any
   after the 50th stay out, and the email [says so](#what-a-file-says-about-itself). Pictures that stand in the text, such
   as a logo in a signature, do not count as attached.
-- **A new version of the email** brings new versions of the files that changed. A file that is no longer attached stays.
+- **A new version of the email** brings new versions of the files that changed. A file that is no longer attached stays: delete it, or say which file
+  counts instead, when it no longer holds.
 - **Deleting the email** leaves the files that were attached to it, without the line that names it. Delete them too when
   they should go.
 - **Personal data.** An email nearly always holds addresses of people. When the organisation's rules ask about email
   addresses, as they do at first, each email waits for a decision; values cannot be hidden in it. An organisation that
   stores many emails may want to allow email addresses ([personal-data.md](personal-data.md)).
 - An Outlook email that was written in rich text only is read from its plain text, without its tables.
+- **What a mail program packs around an email is opened.** Of an email with a digital signature you get the text and the files, and the
+  signature itself is not counted as a file. `winmail.dat`, which Outlook sends to other programs, gives the files that are in it. Nobody
+  checks here whether a signature is right.
+- **An encrypted email** says that it is encrypted, and nothing else of it can be read. Save it again without the encryption, and add that
+  file.
+- **An invitation** says the day, the time with its time zone, and the place: **Meeting** and **Where** under the date of the email. One that
+  was called off says that too. A whole calendar as a file (`.ics`) is not read.
 - To send an email in without saving it, [forward it](#emails-that-you-forward).
 
 ### Emails that you forward
@@ -1084,6 +1115,8 @@ there to a project. Nothing comes by itself: no channel is copied, and only the 
 
 - **What the file holds**: every message in order with its time, and a link back to the thread. People are named by their initials, also
   where somebody mentions them. Files in a message are named and not copied. A quote that only repeats another message is left out.
+  So is an answer of the bot with [a number out of a database](../cloud/chat-programs.md#ask-for-a-number): who saves the thread, and who reads the
+  file, may not have the right to see it. Ask for the number again instead.
 - **It counts as a conversation** ([how much a source counts](#how-much-a-source-counts)): what somebody said that day. Agents quote it
   as that, with its date, never as a rule. When it holds a decision that counts, write the decision down in a document, or give the
   source another level.
@@ -1116,7 +1149,8 @@ address that the form shows, the app that you download there, and [the guide](co
 **A transcript** that Teams, Zoom or another program wrote (`.vtt` or `.srt`) is a file like any other. Its text says who spoke
 and when: `Marta Lindqvist (00:12:31): How long may a customer keep a hired scaffold?` A search result names the time, so
 that you find the place in the recording. Short turns stand together, up to two minutes, so that an answer is found with its
-question. After nobody has spoken for 10 seconds, the words that follow get a time of their own.
+question. After nobody has spoken for 10 seconds, the words that follow get a time of their own. A transcript that
+another program changed on the way, with doubled or missing empty lines or with `→` between the times, is read in the same way.
 
 The transcripts of Teams, Zoom and Google Meet can also [come by themselves](meetings-arrive.md) (KNW-6), of the meetings that you choose.
 
@@ -1166,6 +1200,8 @@ line stands below its text. For every other file the button is in its menu.
 - **A page that is not there** becomes a draft with its title in the folder that the card names, and what it says is a suggestion in it.
 - **Several lines that say the same** of what was decided, such as a rule and the design of the feature, each get a card with the same words of the
   meeting, so that none of them keeps the old value.
+- **Something new** stands below the requirement that the card names. When it names none, it is a further criterion of the requirement that says
+  what happens on the same occasion ("when an invoice is changed after the first approval"), and else a requirement of its own. On a page whose rules are lines, it is one more line.
 - **The opposite of what a page says** is never a quiet change. It becomes a comment on that line with both places, and people decide
   which one holds ([comments.md](comments.md)). A decision whose people named the old rule, or said that it changes
   ("so far it gets one file each night"), is a change and no contradiction.
@@ -1279,8 +1315,29 @@ password**; the file is then read with it and becomes Ready, or the row says tha
   ([below](#what-a-file-says-about-itself)). Icons (shown smaller than 100 pixels) and further copies of the same picture,
   such as a logo on each slide, are left out. The same holds for the pictures on the pages of a PDF, which are looked for
   in at most 10 seconds. People and the agent can say what a picture shows ([below](#describe-the-pictures-in-a-file)).
-- **Not read**: charts, drawings that a PDF holds as lines, older Visio files (`.vsd`), and arrows in a Word file between
+- **Not read**: drawings that a PDF holds as lines, older Visio files (`.vsd`), and arrows in a Word file between
   shapes that hang on different paragraphs.
+
+## How charts are read
+
+A chart that Word, Excel or PowerPoint has drawn keeps its numbers in the file, and they are its text:
+
+```text
+Chart "Fees by region" (bars; EUR thousand):
+
+| Region | 2025 | 2026 |
+| --- | --- | --- |
+| North | 1,200.50 | 1,310.00 |
+| South | 840.00 | 905.50 |
+```
+
+- Behind the title stand its kind and what its axes say. Numbers, percentages and days look as in the chart.
+- Names in two rows, such as the year and its quarters, are one: `2026, Q1`. A chart of points has a table for each series.
+- **On a sheet** the cells have the numbers already, so the chart says which ones it shows: `Chart "Fees" (bars) shows Fee =
+  Fees!$B$2:$B$9 by Fees!$A$2:$A$9`. Where the cells stand in another workbook, the numbers of the chart are its text.
+- **The first 500 points** of a chart are read, and the text says how many there are.
+- **Not read**: a word that somebody wrote onto the chart by hand, the line of a trend, a chart that stands in the file as a
+  picture or belongs to another program, and the charts on the pages of a PDF.
 
 ## Describe the pictures in a file
 
@@ -1338,9 +1395,10 @@ Confluence's storage format. Nothing is loaded for it from the network, and none
 - **A guess can be wrong** in a file with only a few such letters. Code pages of DOS and of mainframes (EBCDIC) are not
   recognized: save such a file as UTF-8 first.
 - **A CSV file** (`.csv`) is a table, like a sheet of [an Excel file](#how-an-excel-file-is-read): with its headings, the
-  number of each row, a new table after an empty row, and at most 100,000 filled cells. Commas, semicolons and tabs are
-  recognized as separators, and Excel's own first line `sep=;`. A value in quotes may hold separators and line breaks;
-  its lines are read as one, with ` / ` between them. A file without a separator is read as plain text.
+  number of each row, a new table after an empty row, and at most 100,000 filled cells. Commas, semicolons, tabs and
+  vertical bars are recognized as separators, and Excel's own first line `sep=;`. A value in quotes may hold separators and line
+  breaks; its lines are read as one, with ` / ` between them. A quote in such a value is doubled (`""`), or has a backslash before it, as
+  databases write it. A file without a separator is read as plain text.
 - **Plain text and Markdown** (`.txt`, `.md`) are read as they are. A file that is no text, such as a picture named
   `.txt`, [fails](#refused-and-failed-files).
 
@@ -1476,7 +1534,7 @@ to a chat with the agent, show the same words.
 | A person corrected text that was read from pictures (1). | The note names the pages. Search and the agent use the corrected text. | Nothing. |
 | Pages corrected in the version before were read anew in this one (1). | Corrections belong to one version of a file. | Open the preview, compare these pages and correct them again where it matters. |
 | Part of this file is missing (2). | These pages of a PDF, or parts of a Word file or a text, are damaged, took over a minute to read, or come after the 10 million characters that are kept of one file. The note names them (`page 7`, `pages 801 to 900`). | Open the file at these pages. When they matter, save them as a file of their own and upload it. |
-| This file has struck-through text (3). | A Word file, a presentation or a web page has that many passages with a line through them. | Nothing, when they are meant as removed. If one still holds, take the line away and upload the file again. |
+| This file has struck-through text (3). | A Word file, a presentation, a PDF or a web page has that many passages with a line through them. | Nothing, when they are meant as removed. If one still holds, take the line away and upload the file again. |
 | This file has open changes (2). | A Word file has that many tracked changes that nobody accepted or rejected yet. | Settle them in Word and upload the file again. Until then search and the agent read both texts, marked. |
 | This file has comments (3). | A Word file has that many comments, a workbook that many notes and comments on cells, or a presentation that many on its slides; replies do not count. | Nothing, when they may be read. Otherwise take out the settled ones and upload the file again. |
 | This workbook has hidden sheets (2). | Excel hides that many sheets; the note names them. | Nothing, when they may be read. If they are out of date, delete them and upload the file again. |
@@ -1489,7 +1547,11 @@ to a chat with the agent, show the same words.
 | This file has more rows than can be read. The rest was left out. | A workbook or a CSV file has more than 100,000 filled cells, or more text than a file may have. The note names the row where reading stopped, for each sheet. | Split the file, or upload the part that matters as a file of its own. |
 | This workbook has more formulas than can be read. Some were left out. | It has more than 2,000 different formulas and rules for what can be entered, or more text than a file may have. The note names the sheets where some are missing. Their results are read. | Upload the sheets whose rules matter as a file of their own. |
 | This file has pictures that were not read (2). | A Word, PowerPoint, Excel, Visio or draw.io file or a PDF holds that many pictures; the note says where. | Open the pictures to describe them ([above](#describe-the-pictures-in-a-file)), or write what matters into the file as text. |
-| Files attached to this email are not here (2). | They are of a type that is not read, there was no room for them, or there are more than 50. The note names them. | Save what matters from the email and upload it. |
+| This file is a form with answers (12). | That many fields of a PDF form have an answer or a tick. Each stands in the text behind its question. | Nothing. |
+| This file has digital signatures (1). | A PDF was signed with a program. Nobody has checked here whether a signature is valid. | When that matters, open the file in a program for PDFs. |
+| Somebody has put words, stamps or drawings on the pages of this file later (3). | They are not part of the PDF as it was written; the text marks each. | When a drawing matters, write down what it says and upload the file again. |
+| Files are attached to this PDF (2). | The note names them. What they say is not in the text of the PDF: each is a file of its own beside it. | Nothing. |
+| Files attached to this one are not here (2). | An email or a PDF had them with it. They are of a type that is not read, there was no room for them, or there are more than 50. The note names them. | Save what matters from it and upload that. |
 | This file could not be read again after an improvement. Its earlier text is still used. | Nexgile got better at reading files and read this one again, which failed. Search and the agent use the text of before. | Check that the file opens, and upload it again. |
 | Part of this file could not be read. | A newer version of Nexgile wrote a note this page does not know yet. | Open the file and check that nothing important is missing. Reload the page. |
 

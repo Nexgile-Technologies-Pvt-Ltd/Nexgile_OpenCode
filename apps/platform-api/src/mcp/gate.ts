@@ -23,6 +23,7 @@ import type { AppEnv } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError, toErrorResponse } from '../http/errors.ts'
 import { CORS_EXPOSED_HEADERS } from '../http/middleware/security-headers.ts'
+import { networkOf } from '../http/middleware/client-ip.ts'
 
 export const MCP_ROUTE_ID = 'mcp.post'
 /** Requests a minute from one address, before the token is looked at (step 2.3): of all the coding agents in an office. Each person and token has a limit of its own. */
@@ -64,7 +65,7 @@ export function mcpGate(deps: Pick<AppDeps, 'config' | 'rateLimitStore' | 'flags
     }
     if (cors) c.set('corsByModule', true)
     try {
-      const ip = await deps.rateLimitStore.hit(`mcp|ip:${c.get('clientIp')}`, MCP_REQUESTS_PER_IP_PER_MINUTE, 60)
+      const ip = await deps.rateLimitStore.hit(`mcp|ip:${networkOf(c.get('clientIp'))}`, MCP_REQUESTS_PER_IP_PER_MINUTE, 60)
       if (!ip.allowed) {
         const retryAfter = Math.max(1, Math.ceil((ip.resetAt - deps.now()) / 1000))
         c.get('log').warn('Rate limit reached', { event: 'rate_limited', route: MCP_ROUTE_ID, reason: 'ip', retry_after_s: retryAfter })

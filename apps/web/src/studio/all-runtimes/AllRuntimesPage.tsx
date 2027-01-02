@@ -3,11 +3,13 @@
  * what waits for a person, and who answers for it. The numbers are what each Runtime told; nothing of a case is here. The days and the words of
  * the search stand in the address. A number that a Runtime does not tell has its reason in its place.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, ChartColumn, Download, Search, Server } from 'lucide-react'
 import { memberAllows, type PlatformClient, STUDIO_ALL_RUNTIMES_DAYS, STUDIO_ALL_RUNTIMES_LIMITS as L, type StudioAllRuntimes } from '@nexgile/platform-client'
-import { formatDay, formatNumber } from '../../format'
+import { LookFor } from '@nexgile/ui/look-for'
+import { browserTimeZone, formatDay, formatNumber } from '../../format'
 import { HEADER_ACTION, PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
@@ -22,7 +24,7 @@ import { navigateShell, useShellSearch } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { useShellTitle } from '../../shell/titles'
 import { useTypedSearch } from '../../shell/use-typed-search'
-import { fileNameOf } from '../../specs/demands/model'
+import { fileNameOf } from '../../specs/file-name'
 import { spreadsheetQuery } from '../../specs/spreadsheet'
 import { MoreButton, Problem } from '../changes/parts'
 import { useRead } from '../changes/use-read'
@@ -37,6 +39,7 @@ import { Lines } from './Lines'
 import { MondayEmail, MondaySaid, useMondayEmail } from './MondayEmail'
 import { Sums } from './Sums'
 import { lacks, linesWith } from './words'
+import { useKeptMost } from '../kept-place'
 
 /** `download`: the file with all lines. */
 export type AllRuntimesClient = StudioClient & Pick<PlatformClient, 'download'>
@@ -56,7 +59,7 @@ const SEARCH_FROM = 8
 export function askedOf(query: string): Asked {
   const params = new URLSearchParams(query)
   const days = Number(params.get('days'))
-  return { days: (STUDIO_ALL_RUNTIMES_DAYS as readonly number[]).includes(days) ? days : DAYS, search: (params.get('search') ?? '').slice(0, 200) }
+  return { days: (STUDIO_ALL_RUNTIMES_DAYS as readonly number[]).includes(days) ? days : DAYS, search: startOf(params.get('search') ?? '', 200) }
 }
 export const askedPath = (orgSlug: string, { days, search }: Asked): string => studioAllRuntimesPath(orgSlug, { days: days === DAYS ? undefined : String(days), search: search || undefined })
 
@@ -89,11 +92,10 @@ export function AllRuntimesView({ client, orgId, orgSlug, seesAll, asked, onAske
   const hasRegistry = useFlagOffByDefault('studio.gaps.lib', orgId) === 'on'
   const hasRules = useFlagOffByDefault('studio.gaps.saf', orgId) === 'on'
   const found = useMemo(() => linesWith(page?.lines ?? [], asked.search), [page, asked.search])
-  const [most, setMost] = useState({ of: asked.search, lines: SHOWN })
-  const shown = most.of === asked.search ? most.lines : SHOWN
+  const [shown, setShown] = useKeptMost('all-runtimes', SHOWN, asked.search)
   const isNone = page !== null && page.lines.length === 0
   const save = () => void csv.run('csv', async () => {
-    const res = await client.download('studio.allRuntimes.csv', { params: { orgId }, query: { days: asked.days, ...spreadsheetQuery() } })
+    const res = await client.download('studio.allRuntimes.csv', { params: { orgId }, query: { days: asked.days, timeZone: browserTimeZone() ?? 'UTC', ...spreadsheetQuery() } })
     saveBlobAs(await res.blob(), fileNameOf(res.headers.get('content-disposition'), 'runtimes.csv'))
   })
   return (
@@ -140,7 +142,7 @@ export function AllRuntimesView({ client, orgId, orgSlug, seesAll, asked, onAske
               {page.lines.length >= SEARCH_FROM || asked.search ? (
                 <div className="flex w-full min-w-0 flex-col gap-1 sm:w-80">
                   <label htmlFor={`${id}-search`} className={LABEL}>{t('studio.allRuntimes.search')}</label>
-                  <span className="relative flex min-w-0"><Search aria-hidden="true" className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-secondary" /><input id={`${id}-search`} type="search" value={words} maxLength={200} onChange={({ target }) => setWords(target.value)} className={`${FIELD} h-9 w-full ps-8`} data-lines-search="" /></span>
+                  <span className="relative flex min-w-0"><Search aria-hidden="true" className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-secondary" /><LookFor id={`${id}-search`} value={words} maxLength={200} onLook={setWords} className={`${FIELD} h-9 w-full ps-8`} data-lines-search="" /></span>
                 </div>
               ) : <span />}
               <p role="status" className="text-label-sm text-secondary" data-lines-found={found.length}>
@@ -151,9 +153,10 @@ export function AllRuntimesView({ client, orgId, orgSlug, seesAll, asked, onAske
               ? <p className="text-label" data-lines-none="">{t('studio.allRuntimes.foundNone')}</p>
               : <Lines lines={found.slice(0, shown)} orgSlug={orgSlug} now={now} hasUnits={hasUnits} days={asked.days} from={page.from} />}
             {found.some(({ runtime }) => runtime.console !== null) && <p className="text-label-sm text-secondary" data-lines-console="">{t('studio.allRuntimes.toConsole')}</p>}
-            {found.length > shown && <MoreButton reading={false} onMore={() => setMost({ of: asked.search, lines: shown + SHOWN })} className="self-center" data-lines-more="">{t('studio.allRuntimes.showMore')}</MoreButton>}
+            {found.length > shown && <MoreButton reading={false} onMore={() => setShown(shown + SHOWN)} className="self-center" data-lines-more="">{t('studio.allRuntimes.showMore')}</MoreButton>}
             <ul role="list" className="flex min-w-0 flex-col gap-0.5 text-label-sm text-secondary" data-lines-notes="">
               <li>{t('studio.allRuntimes.note.days', { from: formatDay(page.from) })}</li>
+              <li>{t('studio.allRuntimes.note.tests')}</li>
               <li>{t('studio.allRuntimes.note.marks', { percent: L.manyFailed, quality: L.lowQuality })}</li>
               {!seesAll && <li data-note="seen">{t('studio.allRuntimes.note.seen')}</li>}
               {lacks(page.lines, 'not_known') && <li data-note="not_known">{t('studio.allRuntimes.note.notKnown')}</li>}

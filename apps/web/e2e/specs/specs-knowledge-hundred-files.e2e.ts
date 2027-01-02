@@ -15,6 +15,7 @@ import { pressUntilFocused } from '../support/keys.ts'
 import { en } from '../support/session-checks.ts'
 import { signInPath } from '../support/people.ts'
 import { sideways } from '../support/sideways.ts'
+import { isStorage } from '../support/storage.ts'
 import { holds } from '../support/waits.ts'
 import { barTitle, DESK, dialogOf, fixture, homeOf, knowledgeShop, md, READ_MS, rowOf, type KnowledgeShop } from './support/knowledge-shop.ts'
 import { largePdf } from './support/large-pdf.ts'
@@ -99,7 +100,7 @@ async function dropFromDisk(page: Page, over: Locator, paths: readonly string[])
 /** What the storage gets: each file takes so long; `fails` decides which do not arrive. */
 async function storeTakes(page: Page, ms: number, fails: () => boolean = () => false): Promise<string[]> {
   const sent: string[] = []
-  await page.route((url) => url.searchParams.has('X-Amz-Signature'), async (route) => {
+  await page.route(isStorage, async (route) => {
     if (route.request().method() !== 'PUT') return route.fallback()
     await new Promise((resolve) => setTimeout(resolve, ms))
     if (fails()) return route.abort('connectionreset').catch(() => undefined)
@@ -198,6 +199,9 @@ test('a folder with 90 files in 7 folders: the person goes on working, drops 30 
     await chooseFolder(page, folder)
     await expect(page.locator('[data-knowledge-adding-same]')).toHaveAttribute('data-knowledge-adding-same', '89', { timeout: 30_000 })
     await expect(countOf(page, 'done')).toContainText('2', { timeout: READ_MS })
+    // which of the two took the place of one that was here
+    await expect(page.locator('[data-knowledge-adding-also]')).toHaveText(en('specs.knowledge.adding.state.newVersion'))
+    await expect(entries(page, 'done').filter({ has: page.locator('[data-knowledge-adding-also]') })).toContainText('Rule 3')
     expect(await here(shop)).toEqual([...all, 'Old handbook/2 Chapter/Rule 99.md'].sort())
     const { items } = await clientOf(team).call('specs.knowledge.project.list', { params: shop.params, query: { limit: 100, query: 'Rule 3' } })
     expect(items.filter((f) => /^Rule 3( \(\d\))?\.md$/.test(f.name)).map((f) => f.currentVersion).sort()).toEqual([1, 1, 1, 1, 1, 1, 2])

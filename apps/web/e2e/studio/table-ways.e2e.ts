@@ -201,6 +201,8 @@ test('what is more important is said and changed with the keyboard alone', async
   await page.locator('[data-order-add="now"]').click()
   expect(await values()).toEqual(['later', 'today', 'now'])
   await checked(page)
+  // nothing has the focus: Safari gives it to no button that a mouse pressed
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
   await page.keyboard.press('Control+s')
   await saved(page, 2)
   expect(await ruleOf(page, org, project, 'delay-level')).toMatch(/order: \{ level: \[ ?later, today, now ?\] \}/)

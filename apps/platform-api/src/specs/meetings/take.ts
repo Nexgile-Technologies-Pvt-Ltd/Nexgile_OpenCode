@@ -39,7 +39,7 @@ import { createWrittenSuggestion, type SuggestionActor } from '../suggestions.ts
 import { projectWritingStandard } from '../templates.ts'
 import { createWorkItem } from '../work-items/service.ts'
 import { listPhases, updatePhase } from '../work-items/views.ts'
-import { outsideHeading, pageEdit, rangeOfStatement, type PageStyle } from './edits.ts'
+import { outsideHeading, pageEdit, placeOfNew, rangeOfStatement, type PageStyle } from './edits.ts'
 import type { MeetingsEnv } from './env.ts'
 import { isDeep } from './needs.ts'
 import { pageNamed, pageText, type PageText } from './places.ts'
@@ -285,7 +285,9 @@ async function suggestionIn(press: Press, tx: OrgTx, page: PageText, point: Poin
   const standard = await projectWritingStandard(tx, projectId)
   const isNew = point.kind === 'add' || point.kind === 'page'
   const isOutside = isNew && outsideHeading(page.statements, point.at) !== undefined
-  const ruleId = isNew && page.kind === 'feature' && !isOutside ? await newRuleId(press, page) : null
+  // a line or a requirement of a feature takes a number of its own; a criterion counts on in its requirement
+  const place = isNew && page.kind === 'feature' && !isOutside ? placeOfNew(page.markdown, point.at, first.text) : null
+  const ruleId = place === 'line' || place === 'requirement' ? await newRuleId(press, page) : null
 
   let why: MeetingPointProblem | null = null
   let isTogether = false
@@ -306,7 +308,7 @@ async function suggestionIn(press: Press, tx: OrgTx, page: PageText, point: Poin
       return edit.write
     },
     // what is taken out keeps no source: the note says where it was decided, without the name of the file, which not everybody may open
-    ...(point.kind === 'remove' || isOutside || (page.kind === 'feature' && ruleId === null && (isNew || point.at?.startsWith('#'))) ? { note: first.questionId === null ? `Decided in a meeting${saidAt(first)}.` : 'Asked and answered after a meeting.' } : {}),
+    ...(point.kind === 'remove' || isOutside || (page.kind === 'feature' && ruleId === null && (isNew ? place === 'line' : point.at?.startsWith('#'))) ? { note: first.questionId === null ? `Decided in a meeting${saidAt(first)}.` : 'Asked and answered after a meeting.' } : {}),
     sources,
   })
   if ('skipped' in made) throw new NotTaken(why ?? 'changed')

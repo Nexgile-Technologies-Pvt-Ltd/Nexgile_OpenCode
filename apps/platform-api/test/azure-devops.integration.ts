@@ -176,9 +176,10 @@ describe('connecting an organisation', () => {
 
   test('a client secret with the day it ends, and the organisation by its name alone', async () => {
     const s = await setup()
-    const r = await create(s, bySecret(s, { expiresAt: '2027-06-30T23:59:59.999Z' }), { baseUrl: ' contoso ' })
+    const expiresAt = `${new Date(w.clock.now + 180 * DAY).toISOString().slice(0, 10)}T23:59:59.999Z`
+    const r = await create(s, bySecret(s, { expiresAt }), { baseUrl: ' contoso ' })
     expect(r.status).toBe(201)
-    expect(r.body.installation.connection).toMatchObject({ baseUrl: 'https://dev.azure.com/contoso', signIn: 'client_secret', tenant: 'fabrikam.onmicrosoft.com', clientId: s.clientId, tokenExpiresAt: '2027-06-30T23:59:59.999Z' })
+    expect(r.body.installation.connection).toMatchObject({ baseUrl: 'https://dev.azure.com/contoso', signIn: 'client_secret', tenant: 'fabrikam.onmicrosoft.com', clientId: s.clientId, tokenExpiresAt: expiresAt })
     expect(await credentialRow(r.body.installation.id)).toMatchObject({ sign_in: 'client_secret', tenant: 'fabrikam.onmicrosoft.com' })
   })
 

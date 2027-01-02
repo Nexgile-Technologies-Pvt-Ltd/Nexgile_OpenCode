@@ -58,6 +58,10 @@ export interface SystemClient {
   clientSecret?: string
   /** What the place said when Nexgile registered itself. */
   method?: string
+  /** The address to which people come back, as Nexgile registered itself with it. Left out: somebody entered this client, or it is older than this field. */
+  redirect?: string
+  /** As what Nexgile was known there when it had another address. Whoever signed in then goes on with it. */
+  before?: SystemClient[]
 }
 
 export interface PersonTokens {
@@ -66,6 +70,8 @@ export interface PersonTokens {
   refresh: string | null
   /** Null: the place did not say. */
   expiresAt: Date | null
+  /** The id of the client that got them: no other one can renew them. Left out: they are older than this field. */
+  client?: string
 }
 /** `scope`: the rights that were given, in the place's words; null: it did not say. `idToken`: who signed in, where the place says it so. */
 export type NewTokens = PersonTokens & { scope: string | null; idToken: string | null }
@@ -103,6 +109,7 @@ export const guarded =
   async (url: string | URL, init: RequestInit = {}): Promise<Response> => {
     const rules = rulesOf(options, url)
     const res = await safeFetch(String(url), {
+      out: 'sources',
       ...rules,
       method: (init.method ?? 'GET') as 'GET' | 'POST',
       headers: Object.fromEntries(new Headers(init.headers)),
@@ -126,6 +133,7 @@ const isAddress = (address: unknown, development?: string, isDevelopment?: (url:
 async function refusalOf(address: string, options: OAuthRules, signal: AbortSignal): Promise<ReturnType<typeof extractWWWAuthenticateParams>> {
   const rules = rulesOf(options, address)
   const res = await safeFetch(address, {
+    out: 'sources',
     ...rules,
     method: 'POST',
     headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
@@ -196,11 +204,35 @@ export async function registerThere(signIn: SystemSignIn, redirect: string, opti
       ...(signIn.scope ? { scope: signIn.scope } : {}),
       fetchFn: guarded(options, signal),
     })
-    return { clientId: made.client_id, ...(made.client_secret ? { clientSecret: made.client_secret } : {}), ...(made.token_endpoint_auth_method ? { method: made.token_endpoint_auth_method } : {}) }
+    return { clientId: made.client_id, ...(made.client_secret ? { clientSecret: made.client_secret } : {}), ...(made.token_endpoint_auth_method ? { method: made.token_endpoint_auth_method } : {}), redirect }
   } catch (err) {
     if (err instanceof OAuthError) throw needed()
     throw asProblem(err)
   }
+}
+
+/** So many addresses of before are remembered. */
+const MOST_BEFORE = 4
+/**
+ * A client that Nexgile registered itself, when Nexgile has another address now: the place sends nobody back to an address that it does not know, so no person could sign in there any more. Nexgile registers
+ * itself once more, and what it was known as stays for the people who have signed in. Null: the client is good as it is.
+ */
+export async function registerAgain(signIn: SystemSignIn, client: SystemClient, redirect: string, options: OAuthRules, signal: AbortSignal): Promise<SystemClient | null> {
+  if (client.redirect === redirect) return null
+  try {
+    const { before = [], ...was } = client
+    return { ...(await registerThere(signIn, redirect, options, signal)), before: [was, ...before].slice(0, MOST_BEFORE) }
+  } catch (err) {
+    // it is older than the field, so it may well be known with this address
+    if (client.redirect === undefined && err instanceof ConnectionProblem) return null
+    throw err
+  }
+}
+
+/** The client that got these tokens. Those without a name of it are from when there was one client, the oldest. */
+export function clientOfTokens(client: SystemClient, got: string | undefined): SystemClient {
+  const all = [client, ...(client.before ?? [])]
+  return got === undefined ? all.at(-1)! : (all.find(({ clientId }) => clientId === got) ?? client)
 }
 
 /** The address that the person's browser opens, and the secret that proves later that it was us who asked. */
@@ -239,7 +271,7 @@ export async function endSignIn(signIn: SystemSignIn, client: SystemClient, give
       ...(signIn.resource ? { resource: new URL(signIn.resource) } : {}),
       fetchFn: guarded(options, signal),
     })
-    return { ...tokensOf(tokens, null, now), scope: tokens.scope ?? null, idToken: tokens.id_token ?? null }
+    return { ...tokensOf(tokens, null, now), client: client.clientId, scope: tokens.scope ?? null, idToken: tokens.id_token ?? null }
   } catch (err) {
     throw asProblem(err)
   }
@@ -255,7 +287,7 @@ export async function renewTokens(signIn: SystemSignIn, client: SystemClient, re
       ...(signIn.resource ? { resource: new URL(signIn.resource) } : {}),
       fetchFn: guarded(options, signal),
     })
-    return tokensOf(tokens, refresh, now)
+    return { ...tokensOf(tokens, refresh, now), client: client.clientId }
   } catch (err) {
     throw asProblem(err)
   }

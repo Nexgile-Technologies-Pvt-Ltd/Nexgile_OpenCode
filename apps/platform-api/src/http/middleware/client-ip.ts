@@ -30,6 +30,18 @@ export function resolveClientIp(socketIp: string | undefined, forwardedFor: stri
   return normalizeIp(entries[index]) ?? socket
 }
 
+/**
+ * What a limit counts by: one address of version 4, or the first half of one of version 6. All of that belongs to one household or one company,
+ * which could take another of its 2^64 addresses for each try. The full address stays for the access line and the audit rows. `parts`: how many of the
+ * eight parts of an address of version 6 count; whoever rents a computer gets all networks below the first three for nothing.
+ */
+export function networkOf(clientIp: string, parts = 4): string {
+  if (isIP(clientIp) !== 6) return clientIp
+  const [front, back] = new URL(`http://[${clientIp.replace(/%.*/, '')}]`).hostname.slice(1, -1).split('::').map((half) => half.split(':').filter((part) => part !== '')) as [string[], string[]?]
+  const all = back === undefined ? front : [...front, ...Array<string>(8 - front.length - back.length).fill('0'), ...back]
+  return `${all.slice(0, parts).join(':')}::`
+}
+
 export function clientIpMiddleware(trustProxyHops: number): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     c.set('clientIp', resolveClientIp(c.env?.socketIp, c.req.header('x-forwarded-for'), trustProxyHops))

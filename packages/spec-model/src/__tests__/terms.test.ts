@@ -111,6 +111,21 @@ describe('words the list says not to use', () => {
     expect(replacementFor('payment provider', 'PSP', 'en', 'PSP')).toBe('Payment provider');
   });
 
+  test('the plural of a word that ends in a hiss, and of one that has no ending, is made and found', () => {
+    for (const [right, many, one, after] of [
+      ['address', 'locations', 'location', 'addresses'],
+      ['process', 'Flows', 'flow', 'Processes'],
+      ['status', 'states', 'state', 'statuses'],
+      ['analysis', 'checks', 'check', 'analyses'],
+      ['child account', 'sub accounts', 'sub account', 'child accounts'],
+      ['child', 'KIDS', 'kid', 'CHILDREN'],
+      // these are many already
+      ['goods', 'wares', 'ware', 'goods'],
+      ['customers', 'clients', 'client', 'customers'],
+    ] as const) expect(replacementFor(right, many, 'en', one)).toBe(after);
+    expect(found('Two children, the analyses of both, and the criteria. A specimen, two omens.', [term({ term: 'x', avoid: ['child', 'analysis', 'criterion', 'man'] })])).toEqual(['children', 'analyses', 'criteria']);
+  });
+
   test('a word with marks of its own is found as it is written', () => {
     const net = term({ term: 'the runtime', avoid: ['.NET', 'C#', 'T&C'] });
     expect(found('Uses .NET, c# and the T&C. Net profit, C sharp, C++ and T & C are fine.', [net])).toEqual(['.NET', 'c#', 'T&C']);
@@ -428,5 +443,27 @@ describe('a language without spaces between its words', () => {
     const entries = terminologyEntries('## 术语\n\n- **顾客**：在商城下单的人。\n- **成团：**人数已满。\n团长：发起的人\n\n## 需求\n\n- 其他：不是术语\n');
     expect(entries.map((e) => [e.term, e.meaning])).toEqual([['顾客', '在商城下单的人。'], ['成团', '人数已满。'], ['团长', '发起的人']]);
     expect(termMeaningDifferences('## 术语表\n\n- **顾客**：付过款的人\n', [guke]).map((d) => d.meaning)).toEqual(['付过款的人']);
+  });
+});
+
+describe('glossary.md with the company map (USE-5)', () => {
+  const MAP = {
+    words: [{ title: 'Active customer', meaning: 'An order | in 90 days.', also: ['active buyer'], avoid: ['live account'] }],
+    numbers: [{ title: 'Turnover', meaning: '', worked: 'Worked out as sum(amount), over order, in EUR.', also: [], avoid: [] }],
+    links: [{ from: 'Order', says: 'was placed by', to: 'Customer', many: 'from' as const }],
+  };
+  test('each part has a table of its own, behind the terms', () => {
+    const text = glossaryMarkdown([customer], MAP)!;
+    expect(text.split('\n').filter((line) => line.startsWith('#'))).toEqual(['# Glossary', '## Words of the company map', '## Numbers of the company map', '## How things belong together']);
+    expect(text).toContain('| Active customer | An order \\| in 90 days. | active buyer | live account |');
+    expect(text).toContain('| Turnover |  | Worked out as sum(amount), over order, in EUR. |  |  |');
+    expect(text).toContain('| Order | was placed by | Customer | many to one |');
+    expect(text.startsWith(glossaryMarkdown([customer])!.trimEnd())).toBe(true);
+    expect(isExportedGlossary(text)).toBe(true);
+  });
+  test('a part without a line is not there, and nothing at all is no file', () => {
+    expect(glossaryMarkdown([], { words: MAP.words, numbers: [], links: [] })).not.toMatch(/Numbers|belong|\| Term/);
+    expect(glossaryMarkdown([], { words: [], numbers: [], links: [] })).toBeNull();
+    expect(glossaryMarkdown([customer], { words: [], numbers: [], links: [] })).toBe(glossaryMarkdown([customer]));
   });
 });

@@ -188,6 +188,19 @@ describe('the answer', () => {
     expect(read([{ ...change, at: '7.7' }]).points.map((p) => [p.what, p.at])).toEqual([['add', null]]);
   });
 
+  test('another name for a requirement comes with the decision that it tells, and is no criterion of its own', () => {
+    const pages = [{ title: 'Change', folder: [], statements: [{ id: 'REQ-CHG-001', text: 'Keep the approval valid when an invoice changes', isHeading: true }, { id: 'AC-CHG-001.1', text: 'WHEN an invoice is changed THEN THE system SHALL keep its approval valid.' }] }];
+    const name = { what: 'change', page: 'P1', at: 'REQ-CHG-001', text: 'Start the approval again when an invoice changes', short: 's', quote: HIGHER };
+    const rule = { ...name, at: 'AC-CHG-001.1', text: 'WHEN an invoice is changed THEN THE system SHALL start its approval again.' };
+    const got = (...points: object[]) => read(points, { pages }).points.map((p) => [p.what, p.at, p.text]);
+    expect(got(name, rule)).toEqual([['change', 'AC-CHG-001.1', rule.text]]);
+    expect(got(rule, name)).toEqual([['change', 'AC-CHG-001.1', rule.text]]);
+    // alone nothing else says it; a criterion and other words are something new below it
+    expect(got(name)).toEqual([['add', 'REQ-CHG-001', name.text]]);
+    const [criterion, other] = [{ ...name, text: 'WHEN an invoice changes THEN THE system SHALL keep the approval in the record.' }, { ...name, text: 'Finance looks at each one' }];
+    expect(got(rule, criterion, other).map(([what, , text]) => [what, text])).toEqual([['change', rule.text], ['add', criterion.text], ['add', other.text]]);
+  });
+
   test('a heading is named by its mark, without it, or by its words; words that are no heading name nothing', () => {
     const pages = [{ title: 'Approve', folder: [], statements: [{ id: '#rules', text: 'Rules', isHeading: true }, { id: '#not-part-of-this', text: 'Not part of this', isHeading: true }, { id: 'REQ-APR-001', text: 'Two people approve' }] }];
     const at = (n: string) => read([{ what: 'add', page: 'P1', at: n, text: 'The higher number counts', short: 's', quote: HIGHER }], { pages }).points[0]!.at;

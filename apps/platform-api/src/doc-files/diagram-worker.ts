@@ -13,7 +13,7 @@ import { withPlainColours } from './svg-colours.ts'
 
 declare const self: Worker
 
-const COLOURS = { bg: '#ffffff', fg: '#1f2937', line: '#6b7280', accent: '#374151', muted: '#4b5563', surface: '#f9fafb', border: '#9ca3af' } as const
+const COLOURS = { bg: '#ffffff', fg: '#1f2937', line: '#6b7280', accent: '#374151', muted: '#4b5563', surface: '#f9fafb', border: '#7b828d' } as const
 const FONTS = ['sans', 'sansBold', 'arabic', 'japanese', 'chinese', 'emoji'] as const satisfies readonly FontFile[]
 /** Pixels drawn for one of the diagram's own, so it stays sharp in print. */
 const SCALE = 2

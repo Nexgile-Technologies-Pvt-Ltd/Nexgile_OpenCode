@@ -2,11 +2,12 @@
  * Goes through what both branches changed, one place after the other (BLD-9): where it is, what each of the two says, and whose words stand there from now on. Nothing is chosen
  * before a person chooses it, and what they leave open stays open.
  */
-import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { changedWords, describeChanges } from '@nexgile/agent-spec/changes'
 import { bytesOfWords, readPackage, type PackageFiles } from '@nexgile/agent-spec/files'
 import type { StudioPromotionConflict, StudioPromotionDecision, StudioPromotionSide } from '@nexgile/platform-client'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -18,7 +19,7 @@ import { placesOf } from '../changes/places'
 import { useRead } from '../changes/use-read'
 import { besideOf, decisionOf, keyOf, placeOf, shownOf, stepOf, withDecision, type Around, type Shown } from './decide'
 
-const StepPicture = lazy(() => import('./StepPicture'))
+const StepPicture = lazyPart(() => import('./StepPicture'))
 
 const SIDES = ['theirs', 'mine'] as const
 export type SideNames = Readonly<Record<StudioPromotionSide, string>>
@@ -224,7 +225,7 @@ export function GoThrough({ conflicts, total, names, around, files, decisions, t
   const next = () => (isLast ? onClose() : setAt(at + 1))
   return (
     <SettingsDialog
-      name="go-through" title={t('studio.promotions.through.title')} description={<p>{t('studio.promotions.through.about')}</p>} wide="xl" scrollBody onClose={onClose} onSubmit={next}
+      name="go-through" title={t('studio.promotions.through.title')} description={<p>{t('studio.promotions.through.about')}</p>} wide="xl" scrollBody steady onClose={onClose} onSubmit={next}
       actions={<>
         <span className="me-auto text-label-sm text-secondary" data-through-at={at + 1}>{t('studio.promotions.through.at', { at: formatNumber(at + 1), all: formatNumber(total) })}</span>
         {at > 0 && <SecondaryButton onClick={() => setAt(at - 1)} data-through-back="">{t('studio.promotions.through.back')}</SecondaryButton>}

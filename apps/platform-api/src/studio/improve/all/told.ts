@@ -4,7 +4,7 @@
  * agents, stands in `studio_finding_choices`.
  */
 import type { OrgTx } from '@nexgile/db'
-import type {  StudioFindingNews, StudioFindingsTold, StudioToldFixed, StudioToldSet, StudioToldWays } from '@nexgile/platform-client'
+import type {  StudioFindingNews, StudioFindingsTold, StudioToldFix, StudioToldSet, StudioToldWays } from '@nexgile/platform-client'
 import type { AuditSink } from '../../../audit/sink.ts'
 import { type Who } from '../../../authz/own-roles.ts'
 import { memberAllows } from '../../../authz/policy.ts'
@@ -70,24 +70,28 @@ export async function setTold(env: ToldEnv, tx: OrgTx, actor: Person, who: Who, 
   return { told: await toldPage(tx, actor.userId, who), isEmailOn: changed.some(({ channel, enabled }) => channel === 'email' && enabled) }
 }
 
-/** What everybody hears whom it is for, whatever they have chosen. Turned off here, each person's own choice holds again. */
-export async function fixTold(env: ToldEnv, tx: OrgTx, actor: Person, who: Who, set: StudioToldFixed): Promise<StudioFindingsTold> {
+/**
+ * What everybody hears whom it is for, whatever they have chosen. Turned off here, each person's own choice holds again. `was`: what the person saw. What
+ * they left as it was stays as it is now, so two people who change different ones at the same time keep both.
+ */
+export async function fixTold(env: ToldEnv, tx: OrgTx, actor: Person, who: Who, { was, ...set }: StudioToldFix): Promise<StudioFindingsTold> {
   const now = new Date(env.now())
   await tx.named('studio.findings.rules_lock')`select pg_advisory_xact_lock(hashtextextended(${`studio-finding-rules:${tx.orgId}`}, 0))`
   const { fixed: before } = await toldPage(tx, actor.userId, who)
+  const wanted = (news: StudioFindingNews, way: keyof StudioToldWays): boolean => (was && was[news][way] === set[news][way] ? before : set)[news][way]
   let isChanged = false
   for (const news of NEWS) {
     for (const [way, channel] of WAYS) {
-      if (before[news][way] === set[news][way]) continue
+      if (before[news][way] === wanted(news, way)) continue
       isChanged = true
-      if (set[news][way]) await tx.named('studio.findings.rule_put')`insert into notification_rules (org_id, type, channel, set_by, set_at) values (${tx.orgId}, ${TYPES[news]}, ${channel}, ${actor.userId}, ${now}) on conflict do nothing`
+      if (wanted(news, way)) await tx.named('studio.findings.rule_put')`insert into notification_rules (org_id, type, channel, set_by, set_at) values (${tx.orgId}, ${TYPES[news]}, ${channel}, ${actor.userId}, ${now}) on conflict do nothing`
       else await tx.named('studio.findings.rule_delete')`delete from notification_rules where org_id = ${tx.orgId} and type = ${TYPES[news]} and channel = ${channel}`
     }
   }
   if (isChanged) {
     await env.audit.record({
       action: 'studio.findings.told_fixed', orgId: tx.orgId, actor: actor.audit, target: { type: 'organization', id: tx.orgId }, outcome: 'success', ...actor.meta,
-      details: { fixed: NEWS.flatMap((news) => WAYS.filter(([way]) => set[news][way]).map(([, channel]) => `${news}:${channel}` as const)) },
+      details: { fixed: NEWS.flatMap((news) => WAYS.filter(([way]) => wanted(news, way)).map(([, channel]) => `${news}:${channel}` as const)) },
     }, tx)
   }
   return toldPage(tx, actor.userId, who)

@@ -172,18 +172,18 @@ async function takes(tx: OrgTx, labelIds: readonly string[], told: number | unde
 /** The sources that left files out for a label, or had their contents taken, list everything again, soon. */
 async function bringBack(tx: OrgTx, now: Date): Promise<void> {
   const rows = await tx.named('knowledge.labels.bring_back')<{ id: string }>`
-    update knowledge_sources s set change_marker = null
+    select s.id from knowledge_sources s
     where s.org_id = ${tx.orgId} and s.connection_id is not null
       and (exists (select 1 from knowledge_sync_items i where i.org_id = s.org_id and i.source_id = s.id and i.error_code = 'label_no_copy')
         or exists (select 1 from knowledge_files f where f.org_id = s.org_id and f.source_id = s.id and f.status = 'refused' and f.refused_reason = ${LABEL_REASON}))
-    returning s.id`
-  for (const { id } of rows) await syncSoon(tx, id, now)
+    order by s.id`
+  for (const { id } of rows) await syncSoon(tx, id, now, { all: true })
 }
 
 /** What counts as a label of a Confluence page changed: its sources look at their pages again, soon. */
 async function confluenceSoon(tx: OrgTx, now: Date): Promise<void> {
   const rows = await tx.named('knowledge.labels.confluence_sources')<{ id: string }>`
-    select id from knowledge_sources where org_id = ${tx.orgId} and kind in ('confluence_cloud', 'confluence_datacenter') and state = 'active'`
+    select id from knowledge_sources where org_id = ${tx.orgId} and kind in ('confluence_cloud', 'confluence_datacenter') and state = 'active' order by id`
   for (const { id } of rows) await syncSoon(tx, id, now)
 }
 

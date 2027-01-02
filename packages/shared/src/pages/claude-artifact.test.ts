@@ -125,6 +125,13 @@ describe('runClaudeArtifactPublish', () => {
     expect(seen.prompt).not.toContain('"action":"read"');
   });
 
+  test('publishes nothing when it was stopped before it began', async () => {
+    const seen: { options?: Options; prompt?: string } = {};
+    const query = fakeQuery(() => [init(['Artifact']), success], seen);
+    await runClaudeArtifactPublish(request, { ...base, signal: AbortSignal.abort(), query }).catch(() => undefined);
+    expect(seen.options?.abortController?.signal.aborted ?? true).toBe(true);
+  });
+
   test('updates an existing artifact: read first, then publish to the same url', async () => {
     const seen: { prompt?: string } = {};
     await runClaudeArtifactPublish({ ...request, existingUrl: 'https://claude.ai/artifact/abc' }, {

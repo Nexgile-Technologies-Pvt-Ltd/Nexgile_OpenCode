@@ -65,7 +65,8 @@ function holdsWords({ holds }: PageTake, t: T): string {
   ].join(', ')
 }
 
-export function TakeBar({ many, place }: { many: ManyPages; place: PagePlace }) {
+/** `mayTake`: false for who may only read by now: what was pressed before is still told, without a button. */
+export function TakeBar({ many, place, mayTake = true }: { many: ManyPages; place: PagePlace; mayTake?: boolean }) {
   const { t } = useTranslation()
   const { take, busy, problem } = many
   const box = useRef<HTMLDivElement>(null)
@@ -92,7 +93,7 @@ export function TakeBar({ many, place }: { many: ManyPages; place: PagePlace }) 
   const done = take.state === 'working' ? all - counts.waiting : counts.back + counts.stays
   const total = take.state === 'working' ? all : all - counts.flagged - counts.failed
   const Icon = isAtWork ? Info : isGood ? CircleCheck : TriangleAlert
-  const until = take.undoUntil
+  const until = mayTake ? take.undoUntil : null
   return (
     <div ref={box} className={`@container flex min-w-0 flex-col gap-2.5 rounded-lg border px-4 py-3 ${isGood ? 'border-accent/40 bg-accent/10' : 'border-border bg-raised'}`} data-take-bar={take.state} data-take={take.id}>
       <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
@@ -123,7 +124,7 @@ export function TakeBar({ many, place }: { many: ManyPages; place: PagePlace }) 
       {!isAtWork && (
         <>
           <Named what="failed" title={t('specs.takeOver.all.failed', n(counts.failed))} pages={of('failed')} place={place} words={(p) => problemWords(p, t)}>
-            {take.state === 'done' && (
+            {take.state === 'done' && mayTake && (
               <SecondaryButton className="min-h-8 px-2.5 py-1 text-label-sm pointer-coarse:min-h-11" disabled={busy !== null} onClick={() => void many.again()} data-take-again="">
                 {t(busy === 'again' ? 'specs.takeOver.all.tryingAgain' : 'specs.takeOver.all.tryAgain')}
               </SecondaryButton>

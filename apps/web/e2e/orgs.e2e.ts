@@ -11,7 +11,7 @@ import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test } from './support/fixtures.ts'
 import { ConsoleGuard } from './support/guards.ts'
 import { pressUntilFocused } from './support/keys.ts'
-import { recordOrg, signedInRequestContext } from './support/people.ts'
+import { orgsGoneElsewhere, recordOrg, signedInRequestContext } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
 import { en, expectCsrfOnEveryCall, recordUnsafeApiCalls } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
@@ -216,6 +216,36 @@ test('beside a long organisation name the switcher still shows the role of each 
   expect(cutOff).toEqual([])
 })
 
+test('a person in forty organisations sees the one where they work when the menu opens, and the account and "Sign out" below the list', async ({ page, org, signInAs }) => {
+  // the server gives them by name: the test's own one stands in the middle
+  await page.route('**/api/v1/me', async route => {
+    const answer = await route.fetch()
+    const me = await answer.json() as { memberships: Array<{ orgId: string; slug: string; name: string }> }
+    const own = me.memberships.find(({ slug }) => slug === org.slug)
+    if (!own) return await route.fulfill({ response: answer })
+    const others = Array.from({ length: 39 }, (_, at) => ({ ...own, orgId: crypto.randomUUID(), slug: `customer-${at + 1}`, name: `Customer ${String(at + 1).padStart(2, '0')}` }))
+    await route.fulfill({ response: answer, json: { ...me, memberships: [...others.slice(0, 20), own, ...others.slice(20)] } })
+  })
+  await signInAs(page, org.owner.email, `/o/${org.slug}/agents`)
+  await page.getByRole('button', { name: `Organisation: ${org.name}, Owner` }).click()
+  const menu = page.getByRole('menu')
+  await expect(menu.locator('[data-org-slug^="customer-"]')).toHaveCount(39)
+  await expect(menu.locator(`[data-org-slug="${org.slug}"]`)).toBeInViewport()
+  await expect(menu.getByRole('menuitem', { name: en('web.orgs.switcher.account') })).toBeInViewport()
+  await expect(menu.getByRole('menuitem', { name: en('web.signOut.action') })).toBeInViewport()
+  // on a laptop whose window is low the list gives way, and not what stands below it
+  await page.keyboard.press('Escape')
+  await page.setViewportSize({ width: 1093, height: 620 })
+  await page.getByRole('button', { name: `Organisation: ${org.name}, Owner` }).click()
+  await expect(menu.locator(`[data-org-slug="${org.slug}"]`)).toBeInViewport()
+  await expect(menu.getByRole('menuitem', { name: en('web.signOut.action') })).toBeInViewport()
+  // whoever knows the name types it
+  await page.keyboard.type('Customer 37')
+  const typed = menu.locator('[data-org-slug="customer-37"]')
+  await expect(typed).toBeFocused()
+  await expect(typed).toBeInViewport()
+})
+
 test('the short addresses of an organisation lead on: its own to its first page, its settings to the first of theirs', async ({ page, org, signInAs }) => {
   await signInAs(page, 'owner@acme.test', `/o/${org.slug}`)
   await expect(page).toHaveURL(`${stack.web}/o/${org.slug}/home`)
@@ -233,7 +263,7 @@ test('an organisation the person is not in shows the not-found page, the same as
   // A browser of the viewer's own (the test's page is the owner's, who made the organisation)
   const context = await browser.newContext()
   const page = await context.newPage()
-  const guard = new ConsoleGuard().attach(page)
+  const guard = new ConsoleGuard(orgsGoneElsewhere).attach(page)
   await signInAs(page, 'viewer@acme.test', `/o/${org.slug}/agents`)
   await expect(page.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') })).toBeVisible()
   const notMember = await page.locator('main').innerText()

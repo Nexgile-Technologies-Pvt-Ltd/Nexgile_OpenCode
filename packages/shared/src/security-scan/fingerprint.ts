@@ -125,7 +125,7 @@ function shortened(value: string): string {
 const KEY_BEGINS = /-----BEGIN [A-Z ]*PRIVATE KEY/;
 const KEY_ENDS = /-----END [A-Z ]*PRIVATE KEY/;
 /** A line that is nothing but a long piece of base64: the middle of a key whose first line stands outside of the window. */
-const ONLY_BASE64 = /^[\s"'`+]*[A-Za-z0-9+/]{40,}={0,2}(?:\\n)?["'`+,;\s]*$/;
+const ONLY_BASE64 = /^[\s"'`+]*(?![\s"'`+])[A-Za-z0-9+/]{40,}(?:(?:={1,2}(?:\\n)?|\\n|["'`,;\s])["'`+,;\s]*)?$/;
 
 /** `maskSecrets` for the lines of a file, as many as before. The lines of a private key, which show nothing alone, go too. */
 export function maskSecretLines(lines: readonly string[]): string[] {

@@ -1,0 +1,18 @@
+id: plant
+title: Plants
+description: The places in which we make our goods.
+table: dbo.T001W
+key: [werks]
+fields:
+  werks: { type: string, title: Number of the plant, description: 'Four signs, such as 1000.', column: WERKS, agents_may: [show, join] }
+  name: { type: string, title: Name, column: NAME1, agents_may: [show, group] }
+  country: { type: string, title: Country, column: LAND1, agents_may: [show, group] }
+questions:
+  connection: erp
+  rows:
+    - { who: role:sales-de, where: country == "DE" }
+    - { who: role:finance-lead, all: true }
+state: approved
+source: { kind: database, ref: erp, place: dbo.T001W }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

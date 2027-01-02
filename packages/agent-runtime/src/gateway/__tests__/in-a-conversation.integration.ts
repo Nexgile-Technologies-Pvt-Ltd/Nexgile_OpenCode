@@ -9,6 +9,7 @@ import { work } from './world.ts'
 const FILES: Record<string, () => Promise<unknown>> = {
   accounts: () => import('./accounts.integration.ts'),
   'after-restore': () => import('./after-restore.integration.ts'),
+  answers: () => import('./answers.integration.ts'),
   'asked-back': () => import('./asked-back.integration.ts'),
   attempts: () => import('./attempts.integration.ts'),
   'each-moment': () => import('./each-moment.integration.ts'),
@@ -29,6 +30,7 @@ const FILES: Record<string, () => Promise<unknown>> = {
   'person-access': () => import('./person-access.integration.ts'),
   pinned: () => import('./pinned.integration.ts'),
   'rows-read': () => import('./rows-read.integration.ts'),
+  'several-sources': () => import('./several-sources.integration.ts'),
   shared: () => import('./shared.integration.ts'),
   'sign-ins': () => import('./sign-ins.integration.ts'),
   steps: () => import('./steps.integration.ts'),
@@ -42,8 +44,8 @@ const FILES: Record<string, () => Promise<unknown>> = {
   web: () => import('./web.integration.ts'),
   workers: () => import('./workers.integration.ts'),
 }
-/** Those that have no run of an agent, one whose runs are all talks, one that makes both itself, one that only measures, and one whose runs wait for a repair, which no conversation does. */
-const NOT_HERE = ['any-order', 'any-order-workers', 'asked', 'in-a-conversation', 'of-person', 'repairs', 'speed']
+/** Those that have no run of an agent, those whose runs are all talks (`asked-world.ts`), one that makes both itself, one that only measures, and one whose runs wait for a repair, which no conversation does. */
+const NOT_HERE = ['across', 'any-order', 'any-order-workers', 'asked', 'document-records', 'document-records-later', 'in-a-conversation', 'of-person', 'records-around', 'repairs', 'speed']
 
 test('every test of the gateway is here', () => {
   const files = readdirSync(import.meta.dir).flatMap((name) => /^(.+)\.integration\.ts$/.exec(name)?.[1] ?? [])

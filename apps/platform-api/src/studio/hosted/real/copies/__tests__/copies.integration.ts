@@ -493,8 +493,17 @@ test('the history: each list with the newest first, searched, and a page of it a
     next = page.next
   }
   expect(seen.size).toBe(1_001)
+  // a day finds what was made then and what was deleted then, because a line shows both: 29 and 25 of them in this month
   const found = (await all.call('GET', '/copies/history?of=copies&find=2020-02-')).body
-  expect([found.total, found.next]).toEqual([29, null])
+  expect([found.total, found.copies.length, found.next === null]).toEqual([29 + 25, C.list, false])
+  const ofDay = (await all.call('GET', '/copies/history?of=copies&find=2020-03-01')).body
+  expect([ofDay.total, ofDay.next, ofDay.copies.map(({ beganAt, deletedAt }: { beganAt: string; deletedAt: string }) => [beganAt.slice(0, 10), deletedAt.slice(0, 10)])]).toEqual([2, null, [['2020-03-01', '2020-04-05'], ['2020-01-26', '2020-03-01']]])
+  // at 3 o'clock in the morning in London it is still the day before in Los Angeles: a day is that of the clock on the page
+  const there = (await all.call('GET', '/copies/history?of=copies&find=2020-03-01&timeZone=America/Los_Angeles')).body
+  expect(there.copies.map(({ beganAt, deletedAt }: { beganAt: string; deletedAt: string }) => [beganAt.slice(0, 10), deletedAt.slice(0, 10)])).toEqual([['2020-03-02', '2020-04-06'], ['2020-01-27', '2020-03-02']])
+  // the words of the page find a line, and those of the database do not
+  const totalOf = async (words: string) => (await all.call('GET', `/copies/history?of=copies&find=${encodeURIComponent(words)}`)).body.total
+  expect([await totalOf('the one of the DAY'), await totalOf('daily'), await totalOf('deleted'), await totalOf('before an update')]).toEqual([1_001, 0, 1_000, 0])
   expect((await all.call('GET', '/copies/history?of=copies&find=%25')).body.total).toBe(0)
   expect((await all.call('GET', '/copies/history?of=restores')).body.restores).toMatchObject([{ kind: 'tried' }])
   expect((await all.call('GET', '/copies/history?of=copies&after=x')).status).toBe(400)

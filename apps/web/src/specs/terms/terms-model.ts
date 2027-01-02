@@ -4,8 +4,9 @@
  */
 import { SPEC_TERM_LIMITS, type CreateSpecTermBody, type SpecTerm, type SpecTermLanguage, type SpecTermList, type SpecTermState, type SpecTermWord } from '@nexgile/platform-client'
 import { hasWords, termKey, termLanguageOf } from '@nexgile/spec-model/terms'
-import { codeOf, invalidFields } from '../../shell/errors'
+import { codeOf, invalidFields, reasonOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { holdsWords } from '../../shell/find-words'
 
 /** Whose list the tab shows: this project's (with the organisation's under it), or the organisation's own. */
 export type TermsScope = 'project' | 'organisation'
@@ -103,10 +104,17 @@ export interface TermProblem extends Omit<SpecsProblem, 'field'> {
   stale?: boolean
 }
 
+const MAP_CONFLICTS: Readonly<Record<string, string>> = { not_on_map: 'specs.terms.errors.notOnMap', on_map: 'specs.terms.errors.onMap', not_taken: 'specs.terms.errors.notTaken' }
+
 export function termProblem(error: unknown): TermProblem {
   const code = codeOf(error)
   if (code === 'name_taken') return { key: 'specs.terms.errors.taken', term: 'term' }
   if (code === 'stale_revision') return { key: 'specs.terms.errors.stale', stale: true }
+  // somebody took its meaning over into the company map while the form was open
+  if (reasonOf(error) === 'in_company_map') return { key: 'specs.terms.errors.inMap', term: 'meaning', stale: true }
+  // USE-5: the map changed since the list was read
+  const reason = reasonOf(error) ?? ''
+  if (code === 'conflict' && Object.hasOwn(MAP_CONFLICTS, reason)) return { key: MAP_CONFLICTS[reason]!, stale: true }
   if (code === 'limit_reached') return { key: 'specs.terms.errors.full', values: { max: SPEC_TERM_LIMITS.perList } }
   if (code === 'validation_failed') {
     const fields = invalidFields(error)
@@ -124,7 +132,7 @@ export const sameWord = (a: Pick<SpecTerm, 'term' | 'language'>, b: Pick<SpecTer
 
 /** Whether a list read again says the same: nobody changed, added or deleted a term. */
 export function sameList(a: SpecTermList, b: SpecTermList): boolean {
-  const said = (list: SpecTermList) => list.items.map((item) => `${item.id}:${item.revision}:${item.ownerName ?? ''}`).join('\n')
+  const said = (list: SpecTermList) => list.items.map((item) => `${item.id}:${item.revision}:${item.ownerName ?? ''}:${item.map ? JSON.stringify(item.map) : ''}`).join('\n')
   return a.enabled === b.enabled && said(a) === said(b)
 }
 
@@ -140,8 +148,7 @@ export interface ShownTerm {
 export function shownTerms(items: readonly SpecTerm[], query: string): ShownTerm[] {
   const own = items.filter((item) => item.scope === 'project')
   const base = items.filter((item) => item.scope === 'organisation')
-  const wanted = query.normalize('NFC').trim().toLowerCase()
-  const matches = (item: SpecTerm) => !wanted || [item.term, item.meaning, item.codeName ?? '', ...item.allowed, ...item.avoid].some((text) => text.normalize('NFC').toLowerCase().includes(wanted))
+  const matches = (item: SpecTerm) => holdsWords(query, item.term, item.meaning, item.codeName ?? '', ...item.allowed, ...item.avoid)
   return items
     .filter(matches)
     .map((term) => ({

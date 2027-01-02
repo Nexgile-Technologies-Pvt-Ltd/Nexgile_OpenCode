@@ -42,7 +42,7 @@ function open(): Spending {
   })
   meter = new UsageMeter({ configDir: dir, enqueue: (more) => events.push(...more), spending: made.metered })
   made.setEngine({
-    sessionIds: () => ['chat-1', 'chat-2'], has: (id) => id.startsWith('chat-'), connectionOf: () => 'org-models', modelOf: () => 'm',
+    sessionIds: () => ['chat-1', 'chat-2'], has: (id) => id.startsWith('chat-'), connectionOf: () => 'org-models', modelOf: () => 'm', newChatConnection: () => 'org-models',
     spendingOf: () => ({ payer, work: 'chat' }), isWorking: (id) => working.has(id),
     hasRoom: async (id) => !full.has(id), stopAtBudget: (id, end) => stopped.push([id, end]), budgetsChanged: () => changes++, look: () => {},
   })
@@ -193,6 +193,23 @@ describe('before a turn', () => {
     expect(await spending.before('chat-1')).not.toHaveProperty('person')
   })
 
+  it('of a run of an automation is asked before it has a chat, for whoever the automation works for, and with the model that it takes', async () => {
+    const run = { automationId: 'nightly_1' }
+    platform.amount = 0
+    spending.onHeartbeat(undefined)
+    expect(await spending.beforeRun(run)).toBeNull()
+    expect(platform.asked).toEqual([])
+    on()
+    expect(await spending.beforeRun(run)).toMatchObject({ scope: 'person', resetsAt: END.resetsAt })
+    expect(platform.asked.at(-1)!.purses[0]).toMatchObject({ payer: 'automation:nightly_1', work: 'automation' })
+    // whose budget it is knows the platform alone
+    expect(await spending.beforeRun({ ...run, connection: 'org-models', model: 'm' })).not.toHaveProperty('person')
+    expect(await spending.beforeRun({ ...run, model: 'small' })).toBeNull()
+    platform.amount = 1_000_000
+    on(2)
+    expect(await spending.beforeRun(run)).toBeNull()
+  })
+
   it('what the turn before it used and no report took counts for whoever that one was for', async () => {
     on()
     await use(1_000)
@@ -211,6 +228,24 @@ describe('before a turn', () => {
     expect(changes).toBe(2)
     spending.onHeartbeat(undefined)
     expect(changes).toBe(3)
+  })
+
+  it('after a start what waits asks once, also when a report brought the version of the change before the first heartbeat', async () => {
+    on(1)
+    await use(1_000)
+    const killed = spending
+    // Raised while no runner was there; the report of what the last one left is answered with the new version
+    platform.version = 2
+    changes = 0
+    spending = open()
+    spending.settled()
+    await spending.before('chat-1')
+    expect(changes).toBe(0)
+    on(2)
+    expect(changes).toBe(1)
+    on(2)
+    expect(changes).toBe(1)
+    await killed.stop()
   })
 })
 

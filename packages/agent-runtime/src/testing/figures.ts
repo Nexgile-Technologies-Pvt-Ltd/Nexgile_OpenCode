@@ -5,7 +5,7 @@
 import type { SqlEngine } from '@nexgile/agent-ontology/from-sql'
 import { clockAt, momentOf, parseDay, writeDay } from '@nexgile/agent-spec/expr'
 import { readPackage } from '@nexgile/agent-spec/files'
-import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import type { AgentPackage, BusinessObject } from '@nexgile/agent-spec/schema'
 import { exampleFiles } from '../releases/testing/index.ts'
 
 export type FigureValue = string | number | boolean | null
@@ -115,6 +115,8 @@ const TYPES: Record<SqlEngine, Types> = {
   redshift: { ...POSTGRES, amount: 'decimal(14, 2)', weight: 'decimal(9, 3)' },
   snowflake: { ...POSTGRES, amount: 'number(14, 2)', weight: 'number(9, 3)', count: 'number(9)', instant: 'timestamp_tz(9)', local: 'timestamp_ntz(9)' },
 }
+/** A backslash in a text begins another sign there. */
+const BACKSLASH_BEGINS: readonly SqlEngine[] = ['mysql', 'mariadb', 'snowflake', 'redshift']
 const HAS_YES: readonly SqlEngine[] = ['postgresql', 'snowflake', 'databricks', 'bigquery', 'redshift']
 /** The columns whose times have no zone in the database. */
 const LOCAL: ReadonlySet<string> = new Set(['opened', 'closed'])
@@ -122,39 +124,41 @@ const LOCAL: ReadonlySet<string> = new Set(['opened', 'closed'])
 /** What makes the tables and fills them. `place`: where a table lies, with its quotes. */
 export function figureStatements(engine: SqlEngine, rows: FigureRows, place: (table: FigureTable) => string, quoted: (name: string) => string, tables: readonly FigureTable[] = FIGURE_TABLES): string[] {
   const { objects } = figureMap()
+  return tables.flatMap((table) => tableStatements(engine, objects[table]!.fields, rows[table], place(table), quoted))
+}
+/** One table with the fields of an object. `place`: where it lies, with its quotes. */
+export function tableStatements(engine: SqlEngine, fields: BusinessObject['fields'], rows: readonly FigureRow[], place: string, quoted: (name: string) => string): string[] {
   const types = TYPES[engine]
-  return tables.flatMap((table) => {
-    const { fields } = objects[table]!
-    const names = Object.keys(fields)
-    const typeOf = (name: string): string => {
-      const { type, format } = fields[name] as { type: string; format?: string }
-      if (type === 'integer') return types.count
-      if (type === 'boolean') return types.yes
-      if (format === 'decimal') return name === 'weight' ? types.weight : types.amount
-      return format === 'date' ? types.day : format === 'date-time' ? (LOCAL.has(name) ? types.local : types.instant) : types.text(80)
-    }
-    const cell = (name: string, value: FigureValue): string => {
-      if (value === null) return 'null'
-      const { type, format } = fields[name] as { type: string; format?: string }
-      if (type === 'boolean') return HAS_YES.includes(engine) ? String(value) : value === true ? '1' : '0'
-      if (type === 'integer' || format === 'decimal') return String(value)
-      if (format === 'date') return engine === 'sqlserver' ? `'${value}'` : `date '${value}'`
-      if (format === 'date-time') return timeIn(engine, String(value).replace('T', ' ').replace('Z', ''), LOCAL.has(name))
-      const text = String(value)
-      if (engine === 'databricks' || engine === 'bigquery') return `'${text.replaceAll('\\', '\\\\').replaceAll("'", "\\'")}'`
-      const own = `'${text.replaceAll("'", "''")}'`
-      return engine === 'sqlserver' ? `N${own}` : own
-    }
-    const columns = names.map((name) => quoted(columnIn(engine, fields[name]!.column ?? name)))
-    const lines = rows[table].map((row) => names.map((name) => cell(name, row[name]!)).join(', '))
-    const into = `insert into ${place(table)} (${columns.join(', ')})`
-    const fill: string[] = []
-    for (let at = 0; at < lines.length; at += 100) {
-      const some = lines.slice(at, at + 100)
-      fill.push(engine === 'oracle' ? `${into} ${some.map((line) => `select ${line} from dual`).join(' union all ')}` : `${into} values ${some.map((line) => `(${line})`).join(', ')}`)
-    }
-    return [`create table ${place(table)} (${names.map((name, at) => `${columns[at]} ${typeOf(name)}`).join(', ')})`, ...fill]
-  })
+  const names = Object.keys(fields)
+  const typeOf = (name: string): string => {
+    const { type, format } = fields[name] as { type: string; format?: string }
+    if (type === 'integer') return types.count
+    if (type === 'boolean') return types.yes
+    // a rate has more digits than an amount
+    if (format === 'decimal') return name === 'weight' ? types.weight : name === 'euros' ? types.amount.replace('14, 2', '18, 6') : types.amount
+    return format === 'date' ? types.day : format === 'date-time' ? (LOCAL.has(name) ? types.local : types.instant) : types.text(80)
+  }
+  const cell = (name: string, value: FigureValue): string => {
+    if (value === null) return 'null'
+    const { type, format } = fields[name] as { type: string; format?: string }
+    if (type === 'boolean') return HAS_YES.includes(engine) ? String(value) : value === true ? '1' : '0'
+    if (type === 'integer' || format === 'decimal') return String(value)
+    if (format === 'date') return engine === 'sqlserver' ? `'${value}'` : `date '${value}'`
+    if (format === 'date-time') return timeIn(engine, String(value).replace('T', ' ').replace('Z', ''), LOCAL.has(name))
+    const text = String(value)
+    if (engine === 'databricks' || engine === 'bigquery') return `'${text.replaceAll('\\', '\\\\').replaceAll("'", "\\'")}'`
+    const own = `'${(BACKSLASH_BEGINS.includes(engine) ? text.replaceAll('\\', '\\\\') : text).replaceAll("'", "''")}'`
+    return engine === 'sqlserver' ? `N${own}` : own
+  }
+  const columns = names.map((name) => quoted(columnIn(engine, fields[name]!.column ?? name)))
+  const lines = rows.map((row) => names.map((name) => cell(name, row[name]!)).join(', '))
+  const into = `insert into ${place} (${columns.join(', ')})`
+  const fill: string[] = []
+  for (let at = 0; at < lines.length; at += 100) {
+    const some = lines.slice(at, at + 100)
+    fill.push(engine === 'oracle' ? `${into} ${some.map((line) => `select ${line} from dual`).join(' union all ')}` : `${into} values ${some.map((line) => `(${line})`).join(', ')}`)
+  }
+  return [`create table ${place} (${names.map((name, at) => `${columns[at]} ${typeOf(name)}`).join(', ')})`, ...fill]
 }
 /** Oracle and Snowflake keep a name in big letters when nobody puts it in quotes, and so do the people who make tables there. */
 export const columnIn = (engine: SqlEngine, column: string): string => (engine === 'oracle' || engine === 'snowflake' ? column.toUpperCase() : column)

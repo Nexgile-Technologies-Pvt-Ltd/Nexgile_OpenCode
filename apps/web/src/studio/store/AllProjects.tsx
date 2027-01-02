@@ -2,11 +2,13 @@
  * The app store with every project in one list (LIB-4, `studio.gaps.lib`): a search in the words of people, the industry, the area of work and who made them. Each card says what the project
  * does and how many tests it has; "Use it" and "Look inside" are on it. What waits for a decision, and what was taken out, stand below as before.
  */
-import { useDeferredValue, useEffect, useId, useMemo, useState, type ReactNode } from 'react'
+import { useDeferredValue, useEffect, useId, useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Search } from 'lucide-react'
 import { INDUSTRIES } from '@nexgile/agent-spec/app-store'
 import { STUDIO_STORE_AREAS, type StudioStoreArea } from '@nexgile/platform-client'
+import { LookFor } from '@nexgile/ui/look-for'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatNumber } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { SecondaryButton } from '../../pages/page-parts'
@@ -19,8 +21,7 @@ import { useShellTitle } from '../../shell/titles'
 import { useTypedSearch } from '../../shell/use-typed-search'
 import { Problem } from '../changes/parts'
 import type { StudioClient } from '../home-store'
-import { SECTION_TITLE, STUDIO_PAGE, SUMMARY } from '../layout'
-import { FIELD } from '../ontology/parts'
+import { FILTER_FIELD, SECTION_TITLE, STUDIO_PAGE, SUMMARY } from '../layout'
 import { studioPath } from '../paths'
 import { GiveCard } from './others/GiveCard'
 import { OthersShelf } from './others/OthersShelf'
@@ -54,7 +55,7 @@ function Find({ wanted, onWanted, found, all, hasOthers }: { wanted: Wanted; onW
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-3">
         <div className="relative min-w-0 flex-1 basis-64 sm:max-w-sm">
           <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-secondary" />
-          <input id={id} type="search" dir="auto" maxLength={200} value={words} aria-label={t('studio.store.find.what')} placeholder={t('studio.store.find.what')} onChange={(event) => setWords(event.target.value)} className={`${FIELD} h-10 w-full ps-9 text-label-sm`} data-find-store="" />
+          <LookFor id={id} dir="auto" maxLength={200} value={words} aria-label={t('studio.store.find.what')} placeholder={t('studio.store.find.what')} onLook={setWords} className={`${FILTER_FIELD} h-10 w-full ps-9 text-label-sm`} data-find-store="" />
         </div>
         <div role="group" aria-label={t('studio.store.find.industry')} className="flex min-w-0 flex-wrap items-center gap-2">
           {[null, ...INDUSTRIES].map((industry) => {
@@ -66,13 +67,13 @@ function Find({ wanted, onWanted, found, all, hasOthers }: { wanted: Wanted; onW
             )
           })}
         </div>
-        <select aria-label={t('studio.store.find.from')} value={wanted.whose} onChange={(event) => onWanted({ whose: event.target.value as StoreFrom })} className={`${FIELD} ms-auto h-10 max-w-full text-label-sm max-sm:w-full`} data-store-from="">
+        <select aria-label={t('studio.store.find.from')} value={wanted.whose} onChange={(event) => onWanted({ whose: event.target.value as StoreFrom })} className={`${FILTER_FIELD} ms-auto h-10 max-w-full text-label-sm max-sm:w-full`} data-store-from="">
           {STORE_FROM.filter((whose) => whose !== 'others' || hasOthers).map((whose) => <option key={whose} value={whose}>{t(FROM[whose])}</option>)}
         </select>
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 text-label-sm">
         <label className="flex min-w-0 items-center gap-2"><span className="shrink-0 font-medium">{t('studio.store.find.area')}</span>
-          <select value={wanted.area ?? ''} onChange={(event) => onWanted({ area: (event.target.value || null) as StudioStoreArea | null })} className={`${FIELD} h-9 min-w-0 text-label-sm max-sm:h-10`} data-store-area-filter="">
+          <select value={wanted.area ?? ''} onChange={(event) => onWanted({ area: (event.target.value || null) as StudioStoreArea | null })} className={`${FILTER_FIELD} h-9 min-w-0 text-label-sm max-sm:h-10`} data-store-area-filter="">
             <option value="">{t('studio.store.find.all')}</option>
             {STUDIO_STORE_AREAS.map((area) => <option key={area} value={area}>{t(AREAS[area].label)}</option>)}
           </select>
@@ -109,10 +110,10 @@ export function AllProjects({ client, words, entries, ready, wanted: asked, onWa
   const { list, isNear } = useMemo(() => findBest(all, late, ({ key, area, industry }) => [words?.[key], t(AREAS[area].label), industry && t(INDUSTRY_WORDS[industry].label)].filter(Boolean).join(' ')), [all, late, words, t])
   const isOwnList = late.whose !== 'others'
   const shelf = useGivenShelf(client, orgId, hasOthers && (late.whose === 'everybody' || late.whose === 'others') ? late : null)
-  const [most, setMost] = useState(MOST_CARDS)
+  const [most, setMost] = useMoreLines(MOST_CARDS)
   // Another search begins at the top again
   const question = JSON.stringify(late)
-  useEffect(() => setMost(MOST_CARDS), [question])
+  useEffect(() => setMost(MOST_CARDS), [question, setMost])
   const card = (one: OnShelf) => <ProjectCard key={`${one.key} ${'entry' in one.from ? one.from.version.number : ''}`} client={client} one={one} orgSlug={orgSlug} mayUse={mayPutIn} />
   return (
     <div className={STUDIO_PAGE} data-studio-store="all" data-ready={entries && words && ready[0]?.summary ? '' : undefined}>

@@ -9,9 +9,11 @@ import { readOut } from '@nexgile/agent-spec/answer-text'
 import { talkNamesPerson } from '@nexgile/agent-spec/changes'
 import type { ReadResult } from '@nexgile/agent-spec/files'
 import { type SheetWords, titleOrKind } from '@nexgile/agent-picture/sheets/card'
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { TrySource } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_TRY_LIMITS, type StudioNewTry, type StudioRuntime, type StudioTry, type StudioTryMessageFile } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import { Notice, SecondaryButton } from '../../../pages/page-parts'
 import { usePeriodicRefresh } from '../../../settings/components/use-periodic-refresh'
 import { reasonOf } from '../../../shell/errors'
@@ -27,7 +29,6 @@ import { Segments } from '../../judges/parts'
 import { usePress, useStillAt } from '../../meanwhile'
 import { useKeptBar } from '../../kept-bar'
 import { activeLanguage } from '../../../format'
-import { lazyPage } from '../../../specs/components/lazy-page'
 import { PageCatch } from '../../../specs/components/PageCatch'
 import { useMedia } from '../../../specs/hooks/use-media'
 import { useOnce } from '../../once'
@@ -211,7 +212,7 @@ export function ChatPage({ client, params, orgSlug, chatId, begin, withAgent, ta
     shownChat.current = chatId
   }, [chatId, onMove])
   useEffect(() => { if (isReady) onArrived() }, [isReady, chatId, onArrived])
-  const title = isNew ? null : chat ? (chat.turns[0]!.text.replace(/\s+/g, ' ').trim().slice(0, STUDIO_TRY_LIMITS.chatTitle) || t('studio.try.chat.list.onlyFile')) : undefined
+  const title = isNew ? null : chat ? (startOf(chat.turns[0]!.text.replace(/\s+/g, ' ').trim(), STUDIO_TRY_LIMITS.chatTitle) || t('studio.try.chat.list.onlyFile')) : undefined
   useNameInTitle(title === null ? t('studio.try.chat.new') : title === undefined && error !== null ? null : title)
 
   // --- What stands beside the conversation ------------------------------------------------------------------------------------------------------
@@ -376,7 +377,7 @@ export function ChatPage({ client, params, orgSlug, chatId, begin, withAgent, ta
           </>
         )}
         {mayTalk && (
-          <div ref={barRef} data-kept-bar="" className="sticky bottom-0 z-10 -mx-4 flex min-w-0 flex-col gap-2 bg-background px-4 pt-1 pb-2 sm:-mx-8 sm:px-8 min-[70rem]:static min-[70rem]:mx-0 min-[70rem]:px-0 min-[70rem]:pb-0" data-chat-below="">
+          <div ref={barRef} data-kept-bar="" className="kept-bar sticky bottom-0 z-10 -mx-4 flex min-w-0 flex-col gap-2 bg-background px-4 pt-1 pb-2 sm:-mx-8 sm:px-8 min-[70rem]:static min-[70rem]:mx-0 min-[70rem]:px-0 min-[70rem]:pb-0" data-chat-below="">
             {talker && inTheWay === null && (
               <div className={`min-w-0 flex-wrap items-center gap-2 text-label-sm sm:flex ${isNew ? 'flex' : 'hidden'}`} role="group" aria-label={t('studio.try.chat.proposals')}>
                 <span aria-hidden="true" className="text-secondary">{t('studio.try.chat.proposals')}</span>
@@ -480,7 +481,7 @@ export function ChatPage({ client, params, orgSlug, chatId, begin, withAgent, ta
 }
 
 /** The pane with its charts and tables: most people who try an agent never open it. */
-const SheetPanel = lazyPage(() => import('./SheetPanel').then((module) => ({ default: module.SheetPanel })))
+const SheetPanel = lazyPart(() => import('./SheetPanel').then((module) => ({ default: module.SheetPanel })))
 const PART = 'text-label font-semibold'
 
 /** What goes to the agent with the next message beside its words: the sheet that is open, and what the person has changed by hand. */
@@ -508,7 +509,7 @@ function useAnnounced(columns: ReadonlyArray<{ title: string; last: TurnOfModel 
     if (isOpenTry(one)) seenOpen.current.add(one.id)
     else if (seenOpen.current.has(one.id) && seen) over.push({ title, one, text: readOut(answerIn(seen).text) })
   }
-  return over.map(({ title, one, text }) => t(one.state === 'done' ? 'studio.try.chat.said' : 'studio.try.chat.saidNothing', { model: title, text: text.slice(0, 500) })).join(' ')
+  return over.map(({ title, one, text }) => t(one.state === 'done' ? 'studio.try.chat.said' : 'studio.try.chat.saidNothing', { model: title, text: startOf(text, 500) })).join(' ')
 }
 
 /** No agent of the project says who may talk with it. */

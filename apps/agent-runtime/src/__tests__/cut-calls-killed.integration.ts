@@ -133,6 +133,8 @@ test(`two programs are killed ${KILLS} times while an operator ends runs: no cal
       const number = runs.push('') - 1
       const { run } = (await ask(people[number % people.length]!, 'POST', '/conversations', { package: 'helpdesk', agent: 'refunds', text: `message ${number}` })) as { run: string }
       runs[number] = run
+      // two of three stops come while the vendor answers, also on a machine on which a call begins late; the others at any moment
+      for (let waited = 0; number % 3 !== 0 && !heard.has(number) && waited < 30_000; waited += 25) await Bun.sleep(25)
       await Bun.sleep(random(1_200))
       await ask(otto, 'POST', '/stops', { covers: 'run', id: run, form: 'end', reason: 'Not needed any more.' })
     }

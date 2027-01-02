@@ -23,7 +23,7 @@ import { recordDeparture } from '../handover/service.ts'
 import { registerOnMemberRemoved } from '../modules/orgs/hooks.ts'
 import { createSpecsNotifier } from '../notifications/producers.ts'
 import type { SpecsEventContext } from './activity.ts'
-import { forgetApprover, withdrawStaleApprovals } from './approvals.ts'
+import { forgetApprover, holdSpecsOfLeaver, withdrawStaleApprovals } from './approvals.ts'
 import { combineRoles, lowerRole, type SpecsRole, writesWorkItems } from './authz.ts'
 import { areasOn } from './areas/reach.ts'
 import { peopleWithParts } from './areas/store.ts'
@@ -127,6 +127,7 @@ export async function endRole(deps: AppDeps, ctx: RequestContext, projectId: str
   const at = new Date(deps.now())
   const still = await rememberLeft(deps, tx, projectId, userId, at, null)
   await end()
+  await holdSpecsOfLeaver(tx, userId, projectId)
   const writes = writesWorkItems(still)
   // SPC-10: and is unassigned from their open work items there (history source `system`, no notification)
   if (!writes) await unassignRemovedMember(tx, workItemsContext(deps, ctx), projectId, userId)

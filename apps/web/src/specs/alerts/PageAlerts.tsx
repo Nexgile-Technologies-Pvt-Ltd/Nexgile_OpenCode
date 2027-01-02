@@ -13,7 +13,7 @@ import { useContext, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { PAGE_ALERT_REASONS, type AnswerPageAlertBody, type PageAlert, type PageAlertKind, type PageAlerts as Alerts } from '@nexgile/platform-client'
-import { codeOf, reasonOf } from '../../shell/errors'
+import { codeOf, reasonOf, serviceWords } from '../../shell/errors'
 import { flagsStore } from '../../shell/flags'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -67,8 +67,13 @@ interface Answers {
   tell(kind: PageAlertKind): Promise<void>
 }
 
-function useAnswers(client: AlertsClient, { orgId, documentId }: SpecDocumentContext, { set, refresh }: OpenAlerts): Answers {
+function useAnswers(client: AlertsClient, { orgId, documentId }: SpecDocumentContext, { state, set, refresh }: OpenAlerts): Answers {
   const [problem, setProblem] = useState<AlertProblem | null>(null)
+  // once what it was about is settled, it is not said at the next one of its kind
+  const isOver = problem !== null && state.status === 'ready' && ![...state.data.items, ...state.data.hidden].some(({ kind }) => kind === problem.kind) && !state.data.missing.includes(problem.kind)
+  useEffect(() => {
+    if (isOver) setProblem(null)
+  }, [isOver])
   const params = (kind: PageAlertKind) => ({ orgId, documentId, kind })
   const press = async (kind: PageAlertKind, action: () => Promise<Alerts>) => {
     setProblem(null)
@@ -78,6 +83,8 @@ function useAnswers(client: AlertsClient, { orgId, documentId }: SpecDocumentCon
       // it was settled by somebody meanwhile: the card goes with the next answer
       if (reasonOf(error) === 'alert_gone') return refresh()
       if (reasonOf(error) === 'nobody_to_tell') return setProblem({ kind, key: 'specs.alerts.nobodyToTell' })
+      const ofService = serviceWords(error)
+      if (ofService) return setProblem({ kind, ...ofService })
       if (codeOf(error) === 'unavailable') return setProblem({ kind, key: 'specs.alerts.notSaved' })
       const { key, values, silent } = specsProblem(error)
       if (!silent) setProblem({ kind, key, ...(values ? { values } : {}) })
@@ -148,7 +155,7 @@ function useCards(ctx: SpecDocumentContext, alerts: OpenAlerts, { problem, say, 
       main: { label: t('specs.alerts.readAgain'), onPress: reload },
     },
     isGone && { id: 'page-alert-gone', weight: 1, kind: 'info', isLine: true, title: '', text: t('specs.alerts.settled'), main: { label: t('specs.frame.closeMessage'), onPress: () => setGoneClosed(asked) } },
-  ])
+  ], state.status === 'loading')
 }
 
 /** The alert that the address names: the panel is open for it, over the text of a phone too. */

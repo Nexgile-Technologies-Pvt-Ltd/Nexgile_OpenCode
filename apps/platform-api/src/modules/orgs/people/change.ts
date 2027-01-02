@@ -11,6 +11,7 @@ import { AuthzRefusal } from '../../../authz/authorize.ts'
 import type { AppDeps } from '../../../http/deps.ts'
 import { ApiError } from '../../../http/errors.ts'
 import { invitationEmailGoesOut } from '../../../notifications/email/invitation-limit.ts'
+import { isClosed } from '../../installation/gate.ts'
 import { invitationQuota, sendInvitation } from '../send-invitation.ts'
 import type { Actor, OrgStore } from '../store.ts'
 import { aboutPeople, findPeople, readPeople, type PersonRow } from './store.ts'
@@ -106,7 +107,8 @@ export async function changePeople(tx: OrgTx, changing: Changing): Promise<Peopl
   for (const { id, role } of people) {
     const person = found.get(id)
     let why = judge(changing, person, role, room, now)
-    // an address that got its three mails today, or whose mail came back: the link that it has stays good
+    // the link that they have stays good: in an installation without email, and for an address that got its three mails today or whose mail came back
+    if (!why && doing.does === 'remind' && isClosed('mail')) why = 'no_mail'
     if (!why && doing.does === 'remind' && !(await invitationEmailGoesOut(deps.db, person!.invitation!.email, now))) why = 'too_many_emails'
     if (!why && !look) {
       await tx.named('orgs.people_begin')`savepoint one_person`

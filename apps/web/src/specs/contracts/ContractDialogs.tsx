@@ -4,14 +4,18 @@
  * compared with, and delete it. Values stay after a failure; a new contract is sent with one `Idempotency-Key` per
  * submission (`Submitter`), so a double click or a retry makes one.
  */
-import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { CreateContractBody, SpecContract, SpecProjectRepository, UpdateContractBody } from '@nexgile/platform-client'
 import { contractNameFor, sniffContractFormat, type ContractFormat } from '@nexgile/spec-model/contracts/files'
+import { unlessGone } from '../specs-errors'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { useOpened } from '../../shell/opened'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { NotRead, useChoices, type Choices } from '../components/choices'
 import { SpecsProblemNotice } from '../components/parts'
+import { BothChanged, useOpenedWith } from '../components/SavedMeanwhile'
 import { hostedRepositories } from '../database/model'
 import { allRepositories } from '../every-page'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -38,21 +42,9 @@ function useOpen(): { readonly current: boolean } {
   return open
 }
 
-/** The project's connected repositories, those that left their installation without; null while they are read. */
-function useRepositories(client: SpecsClient, orgId: string, projectId: string): SpecProjectRepository[] | null {
-  const [repositories, setRepositories] = useState<SpecProjectRepository[] | null>(null)
-  useEffect(() => {
-    let live = true
-    allRepositories(client, { orgId, projectId }).then(
-      (items) => live && setRepositories(hostedRepositories(items).filter((r) => !r.removed)),
-      () => live && setRepositories([]),
-    )
-    return () => {
-      live = false
-    }
-  }, [client, orgId, projectId])
-  return repositories
-}
+/** The project's connected repositories, those that left their installation without. */
+const useRepositories = (client: SpecsClient, orgId: string, projectId: string): Choices<SpecProjectRepository> =>
+  useChoices('repositories', useCallback(async () => hostedRepositories(await allRepositories(client, { orgId, projectId })).filter((r) => !r.removed), [client, orgId, projectId]))
 
 function Field({ id, label, hint, error, children }: { id: string; label: string; hint?: string; error: string | null; children(attrs: { id: string; 'aria-invalid'?: true; 'aria-describedby'?: string }): ReactNode }) {
   const described = [hint ? `${id}-hint` : null, error ? `${id}-error` : null].filter(Boolean).join(' ')
@@ -125,7 +117,8 @@ export function AddContractDialog({ client, orgId, projectId, spec, taken, onClo
   const { t } = useTranslation()
   const id = useId()
   const open = useOpen()
-  const repositories = useRepositories(client, orgId, projectId)
+  const choices = useRepositories(client, orgId, projectId)
+  const repositories = choices.items
   const [way, setWay] = useState<Way>('file')
   const [format, setFormat] = useState<ContractFormat>('openapi')
   const [name, setName] = useState('')
@@ -249,6 +242,7 @@ export function AddContractDialog({ client, orgId, projectId, spec, taken, onClo
               </span>
             </label>
           ))}
+          <NotRead choices={choices} />
         </fieldset>
         {way === 'file' && (
           <>
@@ -368,35 +362,48 @@ function ContractForm({ name, title, description, submitLabel, busyLabel, disabl
   )
 }
 
+/** Saves the name or the file. What somebody else wrote there meanwhile is not replaced: `heard` takes what stands there now, and the form shows it. */
+async function changeContract({ client, orgId, contract }: Pick<ContractDialogProps, 'client' | 'orgId' | 'contract'>, body: UpdateContractBody, heard: (error: unknown) => boolean): Promise<SpecContract> {
+  try {
+    return await client.call('specs.contracts.update', { params: { orgId, documentId: contract.id }, body })
+  } catch (error) {
+    heard(error)
+    throw error
+  }
+}
+
 export function RenameContractDialog({ client, orgId, contract, onClose, onChanged }: ContractDialogProps & { onChanged(contract: SpecContract): void }) {
   const { t } = useTranslation()
   const id = useId()
   const [name, setName] = useState(contract.name)
   const fault = nameFault(name)
-  const update = (body: UpdateContractBody) => client.call('specs.contracts.update', { params: { orgId, documentId: contract.id }, body })
+  const { opened, theirs, heard } = useOpened({ name: contract.name })
   return (
     <ContractForm
       name="rename-contract"
       title={t('specs.contracts.rename.title')}
       submitLabel={t('specs.contracts.rename.submit')}
       busyLabel={t('specs.contracts.saving')}
-      disabled={name.trim() === contract.name}
+      disabled={name.trim() === opened.name}
       faults={fault !== null}
-      send={async () => onChanged(await update({ name: name.trim() }))}
+      send={() => changeContract({ client, orgId, contract }, { name: name.trim(), was: opened }, heard).then(onChanged)}
       onClose={onClose}
     >
       {({ busy, touched, problem, clear }) => (
-        <NameField
-          id={`${id}-name`}
-          value={name}
-          error={touched && fault ? t(fault) : wordsOfProblem(problem, 'name', t)}
-          busy={busy}
-          autoFocus
-          onChange={(next) => {
-            setName(next)
-            clear()
-          }}
-        />
+        <>
+          <NameField
+            id={`${id}-name`}
+            value={name}
+            error={touched && fault ? t(fault) : wordsOfProblem(problem, 'name', t)}
+            busy={busy}
+            autoFocus
+            onChange={(next) => {
+              setName(next)
+              clear()
+            }}
+          />
+          {theirs?.name !== undefined && <BothChanged fields={[[t('specs.contracts.name.label'), theirs.name]]} />}
+        </>
       )}
     </ContractForm>
   )
@@ -406,8 +413,10 @@ export function RenameContractDialog({ client, orgId, contract, onClose, onChang
 export function RepositoryFileDialog({ client, orgId, contract, onClose, onChanged }: ContractDialogProps & { onChanged(contract: SpecContract): void }) {
   const { t } = useTranslation()
   const id = useId()
-  const repositories = useRepositories(client, orgId, contract.projectId)
+  const choices = useRepositories(client, orgId, contract.projectId)
+  const repositories = choices.items
   const [file, setFile] = useState<RepositoryFileValue>({ repositoryId: contract.repository?.repositoryId ?? '', path: contract.repository?.path ?? '' })
+  const { opened, theirs, heard } = useOpened({ repository: contract.repository })
   const repositoryId = file.repositoryId || repositories?.[0]?.id || ''
   const empty = file.path.trim() === ''
   const fault = empty ? null : pathFault(file.path)
@@ -421,12 +430,14 @@ export function RepositoryFileDialog({ client, orgId, contract, onClose, onChang
       busyLabel={t('specs.contracts.saving')}
       disabled={repositories === null || none || (empty && contract.repository === null)}
       faults={fault !== null}
-      send={async () => onChanged(await client.call('specs.contracts.update', { params: { orgId, documentId: contract.id }, body: { repository: empty ? null : { repositoryId, path: file.path.trim() } } }))}
+      send={() => changeContract({ client, orgId, contract }, { repository: empty ? null : { repositoryId, path: file.path.trim() }, was: opened }, heard).then(onChanged)}
       onClose={onClose}
     >
       {({ busy, touched, problem, clear }) =>
         none ? (
           <Notice tone="info">{t('specs.contracts.path.noRepository')}</Notice>
+        ) : choices.problem ? (
+          <NotRead choices={choices} />
         ) : (
           <>
             <RepositoryFileFields
@@ -441,6 +452,7 @@ export function RepositoryFileDialog({ client, orgId, contract, onClose, onChang
               }}
             />
             {contract.repository && <p className="text-label-sm text-foreground/70">{t('specs.contracts.path.emptyHint')}</p>}
+            {theirs?.repository !== undefined && <BothChanged fields={[[t('specs.contracts.path.label'), theirs.repository?.path ?? '']]} />}
           </>
         )
       }
@@ -450,13 +462,15 @@ export function RepositoryFileDialog({ client, orgId, contract, onClose, onChang
 
 /**
  * The whole text from a file. The version before it stays in the History, so it can be taken back; `revision` is the
- * one the page shows, so a change someone made meanwhile is never lost (409 `stale_revision`: `onStale` reads it again).
+ * one the page showed when the dialog opened, so a change someone made meanwhile is never lost (409 `stale_revision`:
+ * `onStale` reads it again, and the next press replaces that one).
  */
 export function ReplaceContractDialog({ client, orgId, contract, onClose, onReplaced, onStale }: ContractDialogProps & { onReplaced(changed: boolean): void; onStale(): void }) {
   const { t } = useTranslation()
   const id = useId()
   const [picked, setPicked] = useState<{ name: string; text: string } | null>(null)
   const [fault, setFault] = useState<{ key: string; values?: Record<string, number> } | null>(null)
+  const opened = useOpenedWith(contract.revision)
   return (
     <ContractForm
       name="replace-contract"
@@ -467,7 +481,7 @@ export function ReplaceContractDialog({ client, orgId, contract, onClose, onRepl
       faults={picked === null}
       send={async () => {
         try {
-          const done = await client.call('specs.contracts.replace', { params: { orgId, documentId: contract.id }, body: { text: picked!.text, revision: contract.revision } })
+          const done = await opened.send((revision) => client.call('specs.contracts.replace', { params: { orgId, documentId: contract.id }, body: { text: picked!.text, revision } }))
           onReplaced(done.beforeVersionId !== null)
         } catch (error) {
           if (contractProblem(error).stale) onStale()
@@ -527,7 +541,7 @@ export function DeleteContractDialog({ client, orgId, contract, onClose, onDelet
         return problem
       }}
       onConfirm={async () => {
-        await client.call('specs.contracts.delete', { params: { orgId, documentId: contract.id } })
+        await unlessGone(client.call('specs.contracts.delete', { params: { orgId, documentId: contract.id } }))
         onDeleted()
       }}
       onClose={onClose}

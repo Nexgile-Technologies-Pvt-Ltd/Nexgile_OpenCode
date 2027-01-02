@@ -40,12 +40,27 @@ const card = (more: Partial<DataAnswerCard> = {}): DataAnswerCard => ({
 const plain = (text: string) => text.replaceAll('\\', '')
 
 describe('what a chat reads', () => {
+  test('says it when the number was counted beside the company map, as the page does', () => {
+    const outside = 'Counted in two ways, and both say the same. Not out of the company map: this was counted with a statement of its own.'
+    expect(plain(answerInChat('Customers', card({ outsideMap: true }), 'Europe/Berlin'))).toEndWith(outside)
+    expect(plain(answerInChat('Customers', card(), 'Europe/Berlin'))).not.toContain('company map')
+  })
   test('is the number with its change, its time and whether two ways agree, and never the statement', () => {
     const said = plain(answerInChat('Active customers last week', card(), 'Europe/Berlin'))
     expect(said).toBe('**Active customers last week**\n\n**2,847** customers, 11% less than 2026-W52\n\n2026-W53 · asked 4 Jan 2027, 08:00 (Europe/Berlin)\n\nCounted in two ways, and both say the same.')
     expect(said).not.toContain('select')
+    // ACR-5
+    expect(plain(answerInChat('t', card({ ownRows: true }), 'UTC'))).toContain('\n\nOnly the rows that you may see.\n\nCounted in two ways')
+    expect([card(), card({ ownRows: true })].map((one) => payloadOf(one).ownRows)).toEqual([undefined, true])
     expect(plain(answerInChat('t', card({ value: '12.5', unit: 'EUR', change: null, period: null, check: { state: 'differs', statement: null, value: '13', how: null, because: null } }), 'UTC'))).toContain('**€12.50**\n\nasked 4 Jan 2027, 07:00 (UTC)\n\nCounted in two ways that differ: the second one gives €13.')
+    // with the name of the other system, when it was counted there (#2461)
+    const elsewhere = (state: 'same' | 'differs', value: string) => plain(answerInChat('t', card({ check: { state, statement: null, value, how: null, because: null, sources: ['CRM', 'Support'] } }), 'UTC'))
+    expect([elsewhere('same', '2847').includes('Counted in two ways, and the second one, in CRM and Support, says the same.'), elsewhere('differs', '2901').includes('Counted in two ways that differ: the second one, in CRM and Support, gives 2,901.')]).toEqual([true, true])
     expect(plain(answerInChat('t', card({ check: { state: 'none', statement: null, value: null, how: null, because: null } }), 'UTC'))).toContain('Counted in one way only.')
+    // USE-3: the company map has checked its formula, so it is not called one that was counted in one way, as its card does not call it that
+    const ofMap = card({ checkedNumber: 'turnover', check: { state: 'none', statement: null, value: null, how: null, because: null } })
+    expect(plain(answerInChat('t', ofMap, 'UTC'))).toEndWith('\n\nA checked number of the company map.')
+    expect([payloadOf(ofMap).isChecked, 'isChecked' in payloadOf(card({ check: ofMap.check })), 'isChecked' in payloadOf(card({ checkedNumber: 'turnover' }))]).toEqual([true, false, false])
   })
   test('of several rows is the first ten of them', () => {
     const points = { labels: Array.from({ length: 12 }, (_, n) => `Land ${n}`), series: [{ name: '', values: Array.from({ length: 12 }, (_, n) => (n === 1 ? null : String(n * 1000))) }], isCut: false }
@@ -55,6 +70,14 @@ describe('what a chat reads', () => {
     expect(payloadOf(card({ kind: 'rows', value: null, change: null, points }))).toMatchObject({ value: null, moreRows: 2, rows: Array.from({ length: 10 }, () => ({})) })
   })
   test('cannot name everybody, link somewhere or draw something with a text from a database', () => {
+    const withRates = card({ says: ['Amounts in USD were changed into EUR with the rates of "Rates".', '"Average order" has no number in 2 of these 4 lines, because nothing is there that counts. Say so, and do not write 0.', 'Something *new* of <!here>.'] })
+    expect(answerInChat('t', withRates, 'UTC')).toContain('Amounts in USD were changed into EUR with the rates of “Rates”\\.\n“Average order” has no number in 2 of 4 rows, because nothing is there that counts\\.\nSomething \\*new\\* of ')
+    expect(answerInChat('t', withRates, 'UTC')).not.toContain('<!here>')
+    // a line whose value is empty in the source, by itself and among several parts
+    const [east, none] = [{ name: '', values: ['10', '14'] }, { name: 'open', values: ['1', '2'] }]
+    const rowsIn = (series: Array<typeof east>) => payloadOf(card({ kind: 'rows', value: null, change: null, points: { labels: ['East', ''], isCut: false, series } })).rows.map(({ label }) => label)
+    expect([rowsIn([east!]), rowsIn([none!, east!])]).toEqual([['East', '(empty)'], ['East, open', '(empty), open', 'East, (empty)', '(empty), (empty)']])
+    expect([payloadOf(withRates).says, 'says' in payloadOf(card())]).toEqual([withRates.says, false])
     const said = answerInChat('@channel <!here> [free](https://bad.example.com) **x**\n# y', card({ change: { percent: 1, value: '1', label: '<@U123> `code`' }, period: '@everyone', unit: '*units*' }), 'UTC')
     for (const bad of ['@channel', '<!here>', '[free](', '<@U123>', '`code`', '@everyone', '*units*\n', '\n# y']) expect(said.replace(/\\./g, '')).not.toContain(bad)
   })

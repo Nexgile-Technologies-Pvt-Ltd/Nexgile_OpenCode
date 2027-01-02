@@ -23,7 +23,7 @@ export function driveOf(drive: Record<string, unknown>): FoundDrive | null {
   const { id, name, capabilities } = drive
   if (typeof id !== 'string' || id === '') return null
   const may = (capabilities && typeof capabilities === 'object' ? capabilities : {}) as Record<string, unknown>
-  const text = typeof name === 'string' ? name.replace(/\p{Cc}/gu, ' ').trim().slice(0, 255) : ''
+  const text = typeof name === 'string' ? name.replace(/\p{Cc}/gu, ' ').trim().slice(0, 255).replace(/[\ud800-\udbff]$/, '') : ''
   return { ref: driveAddress(id), id, name: text || null, access: may.canListChildren === false || may.canDownload === false ? 'none' : 'read', writable: WRITES.some((right) => may[right] === true), ...(WRITES.slice(-2).some((right) => may[right] === true) ? { tooStrong: true } : {}) }
 }
 
@@ -44,7 +44,7 @@ export function googleReasonOf(res: Pick<SystemAnswer, 'json'>): string | null {
     return null
   }
   for (const list of [error?.errors, error?.details]) {
-    for (const entry of Array.isArray(list) ? (list as Array<{ reason?: unknown } | null>) : []) if (typeof entry?.reason === 'string' && entry.reason !== '') return entry.reason.slice(0, 100)
+    for (const entry of Array.isArray(list) ? (list as Array<{ reason?: unknown } | null>) : []) if (typeof entry?.reason === 'string' && entry.reason !== '') return entry.reason.slice(0, 100).replace(/[\ud800-\udbff]$/, '')
   }
   return null
 }

@@ -8,40 +8,51 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { STUDIO_UNSENT_PREFIX } from '../security/clear-browser-data'
 import { sessionStore } from '../shell/session'
+import { isInPageOnly, steadyStorage } from '../shell/steady-storage'
 
+/** A browser that keeps nothing, or has no room for so much: then the page itself has it until it is loaded again. */
+const ofTab = steadyStorage('session')
 const nameOf = (place: string) => `${STUDIO_UNSENT_PREFIX}${sessionStore.snapshot().session?.user.id ?? ''}.${place}`
 
 /** Null: nothing is kept there. `isOne`: a tab that is open since an older version of the page may have kept it in another form. */
 export function unsentOf<T>(place: string, isOne: (kept: unknown) => kept is T): T | null {
   try {
-    const kept: unknown = JSON.parse(window.sessionStorage.getItem(nameOf(place)) ?? 'null')
+    const kept: unknown = JSON.parse(ofTab.getItem(nameOf(place)) ?? 'null')
     return isOne(kept) ? kept : null
   } catch {
     return null
   }
 }
 
-/** Null: there is nothing to keep any more. */
-export function keepUnsent(place: string, what: unknown): void {
-  try {
-    // What stood there goes first: when the new words find no room, the old ones must not come back in their place
-    window.sessionStorage.removeItem(nameOf(place))
-    if (what !== null) window.sessionStorage.setItem(nameOf(place), JSON.stringify(what))
-  } catch {
-    // A browser that keeps nothing: the words are in the page only
-  }
+/** Null: there is nothing to keep any more. False: a reload loses it, because this browser keeps nothing or has no room for so much. */
+export function isKeptUnsent(place: string, what: unknown): boolean {
+  const name = nameOf(place)
+  // What stood there goes first: when the new words find no room, the old ones must not come back in their place after a reload
+  ofTab.removeItem(name)
+  if (what !== null) ofTab.setItem(name, JSON.stringify(what))
+  return !isInPageOnly('session', name)
 }
+export const keepUnsent = (place: string, what: unknown): void => void isKeptUnsent(place, what)
 
 export const isText = (kept: unknown): kept is string => typeof kept === 'string'
 export const isGroup = (kept: unknown): kept is Record<string, unknown> => typeof kept === 'object' && kept !== null && !Array.isArray(kept)
 /** Each field with what was typed into it. */
 export const isTyped = (kept: unknown): kept is Record<string, string> => isGroup(kept) && Object.values(kept).every(isText)
 
+const isNewText = (kept: unknown): kept is { was: string; is: string } => isGroup(kept) && isText(kept.was) && isText(kept.is)
+/** What is kept of one text. A text that changes another one comes back only as long as that one is the same, as the fields of a form below. */
+export function unsentTextOf(place: string, was = ''): string | null {
+  const whole = unsentOf(place, isText)
+  if (was === '' || whole !== null) return whole
+  const kept = unsentOf(place, isNewText)
+  return kept?.was === was ? kept.is : null
+}
+
 /** One text. The component that uses it has the same name as its `key`. `was`: what the form shows before anybody types, which is not kept. */
 export function useUnsentText(place: string, was = ''): [text: string, setText: (text: string) => void] {
-  const [text, setText] = useState(() => unsentOf(place, isText) ?? was)
+  const [text, setText] = useState(() => unsentTextOf(place, was) ?? was)
   const change = useCallback((next: string) => {
-    keepUnsent(place, next === was ? null : next)
+    keepUnsent(place, next === was ? null : was === '' ? next : { was, is: next })
     setText(next)
   }, [place, was])
   return [text, change]

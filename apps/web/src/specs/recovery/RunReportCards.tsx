@@ -16,6 +16,7 @@ import { useKnownSession } from '../../shell/session'
 import { GET_STARTED_SOURCE } from '../agent/chat/get-started'
 import { FirstWeek, FirstWeekSaid, switchOnFirstWeek, useFirstWeek, type FirstWeekAnswer } from '../automations/FirstWeek'
 import { about as aboutMoney } from '../automations/offers-model'
+import { PeopleNotRead } from '../components/lists-not-read'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD, SPECS_LINK } from '../components/specs-styles'
 import { useSendOf } from '../hooks/use-send'
@@ -228,6 +229,7 @@ function QuestionsDialog({ lines, me, org, project, client, store, onSaid, onClo
         ))}
       </ul>
       {isTouched && asks.length === 0 && <p role="alert" className="text-label-sm text-destructive">{t(`${K}.questions.choose`)}</p>}
+      <PeopleNotRead client={client} orgId={org.orgId} projectId={project.id} />
       <SpecsProblemNotice problem={send.problem} />
     </SettingsDialog>
   )

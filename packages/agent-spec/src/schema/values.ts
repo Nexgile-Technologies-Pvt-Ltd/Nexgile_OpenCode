@@ -5,16 +5,21 @@
  * comes back as `5000`. An expression is only a text with a length here; packages/agent-spec/src/expr gives it its meaning (PKG-3).
  */
 import { z } from 'zod'
+import { startOf } from '../cut/index.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { DECIMAL_PATTERN, TIME_PATTERN } from './patterns.ts'
 import { textProblem } from './text.ts'
 
 export { DECIMAL_PATTERN, TIME_PATTERN } from './patterns.ts'
 
+/** As many as a number of JavaScript holds, whichever they are. */
+const EXACT_DIGITS = 15
 /** A number as the text that should have been written: 0.1 becomes "0.10". Null when it cannot be said. */
 export function decimalSuggestion(value: number): string | null {
   if (!Number.isFinite(value)) return null
   const [whole, fraction = ''] = String(value).split('.')
+  // somebody has written `1234567890123456.78`, and this is what is left of it: to suggest it would be to suggest another amount
+  if (`${whole}${fraction}`.replace(/^-?0*/, '').length > EXACT_DIGITS) return null
   const suggestion = `${whole}.${fraction.padEnd(2, '0')}`
   return DECIMAL_PATTERN.test(suggestion) ? suggestion : null
 }
@@ -47,9 +52,16 @@ function decimal(options: { positive: boolean }) {
 export const DecimalSchema = decimal({ positive: false })
 export const PositiveDecimalSchema = decimal({ positive: true })
 
+const SIGNS_OF_MONEY: Readonly<Record<string, string>> = { '€': 'EUR', EURO: 'EUR', EUROS: 'EUR', $: 'USD', US$: 'USD', '£': 'GBP' }
+function currencyMeant(written: string): string {
+  const letters = written.trim().toUpperCase()
+  const meant = Object.hasOwn(SIGNS_OF_MONEY, letters) ? SIGNS_OF_MONEY[letters] : /^[A-Z]{3}$/.test(letters) ? letters : undefined
+  return meant === undefined ? 'For example "EUR".' : `Did you mean "${meant}"?`
+}
+
 export const CurrencySchema = z
   .string()
-  .regex(/^[A-Z]{3}$/, { error: 'A currency has three capital letters, as in ISO 4217. For example "EUR".' })
+  .regex(/^[A-Z]{3}$/, { error: ({ input }) => `A currency has three capital letters, as in ISO 4217. ${currencyMeant(String(input))}` })
   .describe('The currency, with three capital letters: EUR, USD.')
 
 export const MoneySchema = z.strictObject({
@@ -68,19 +80,26 @@ export function durationMs(value: string): number | null {
   return Number(match[1]) * UNIT_MS[match[2] as keyof typeof UNIT_MS]
 }
 
-/** For a question to a person: it ends later than its deadline, or the stand-in is never asked. */
-export const giveUpAfterDeadline = (value: { deadline: string; give_up?: string }, ctx: z.core.$RefinementCtx<unknown>) => {
+/** For a question to a person: it ends later than its deadline, or the stand-in is never asked. And its times are ones of its clock. */
+export const giveUpAfterDeadline = (value: TimesOfAnswer, ctx: z.core.$RefinementCtx<unknown>) => {
+  hoursOfWork(value, ctx)
   const [deadline, giveUp] = [durationMs(value.deadline), value.give_up === undefined ? null : durationMs(value.give_up)]
   if (deadline !== null && giveUp !== null && giveUp <= deadline) ctx.addIssue({ code: 'custom', message: `This has to be longer than the deadline (${value.deadline}).`, path: ['give_up'] })
 }
 
 /** The latest moment for something: a time of the day, or how long after its beginning. */
 export const TIME_OR_DURATION_PATTERN = /^(?:(?:[01][0-9]|2[0-3]):[0-5][0-9]|[1-9][0-9]{0,6}[smhd])$/
+/** "2 hours" and "30 min" are clear to everybody, and the format has one way to write them. */
+function durationMeant(written: string): string {
+  const [, number, unit] = /^\s*(\d{1,7})\s*(s|secs?|seconds?|m|mins?|minutes?|h|hrs?|hours?|d|days?)\.?\s*$/i.exec(written) ?? []
+  const meant = number === undefined ? null : `${Number(number)}${unit![0]!.toLowerCase()}`
+  return meant === null || durationMs(meant) === null ? 'For example "48h".' : `Did you mean "${meant}"?`
+}
 export const DurationSchema = z
   .string({ error: (issue) => (typeof issue.input === 'number' ? `Say the unit too: "${issue.input}m" for minutes, "${issue.input}h" for hours, "${issue.input}d" for days.` : undefined) })
   .superRefine((value, ctx) => {
     const ms = durationMs(value)
-    if (ms === null) ctx.addIssue({ code: 'custom', message: 'Write a whole number and s, m, h or d (seconds, minutes, hours, days). For example "48h".' })
+    if (ms === null) ctx.addIssue({ code: 'custom', message: `Write a whole number and s, m, h or d (seconds, minutes, hours, days). ${durationMeant(value)}` })
     else if (ms > PACKAGE_LIMITS.days * UNIT_MS.d) ctx.addIssue({ code: 'custom', message: `A duration is at most ${PACKAGE_LIMITS.days} days.` })
   })
   .meta({ pattern: DURATION_PATTERN.source })
@@ -95,6 +114,30 @@ export const AnswerTimeSchema = DurationSchema.superRefine((value, ctx) => {
   const ms = durationMs(value)
   if (ms !== null && (ms < UNIT_MS.m || ms > PACKAGE_LIMITS.answerDays * UNIT_MS.d)) ctx.addIssue({ code: 'custom', message: `A person has between one minute ("1m") and ${PACKAGE_LIMITS.answerDays} days ("${PACKAGE_LIMITS.answerDays}d") for an answer.` })
 })
+
+/** Which part of the time counts for an answer. When people work says the area (`work-times`). */
+export const ANSWER_CLOCKS = ['working_days', 'working_hours'] as const
+export type AnswerClock = (typeof ANSWER_CLOCKS)[number]
+export const AnswerClockSchema = z
+  .enum(ANSWER_CLOCKS, { error: 'Write "working_days" or "working_hours". Without this field all of the time counts, also nights and weekends.' })
+  .describe('Which part of the time counts for the times here: "working_days" leaves out the days on which nobody works in the area, and "working_hours" the nights too, so "16h" are two days of eight hours. Without it all of the time counts, also nights and weekends.')
+
+interface TimesOfAnswer {
+  clock?: AnswerClock | undefined
+  deadline: string
+  give_up?: string | undefined
+  outside?: { remind?: string | undefined; end?: string | undefined } | undefined
+}
+/** A day of work has no 24 hours: whoever writes "2d" of working hours means two days, and would get six. */
+export function hoursOfWork({ clock, deadline, give_up, outside }: TimesOfAnswer, ctx: z.core.$RefinementCtx<unknown>): void {
+  if (clock !== 'working_hours') return
+  for (const [path, value] of [[['deadline'], deadline], [['give_up'], give_up], [['outside', 'remind'], outside?.remind], [['outside', 'end'], outside?.end]] as const) {
+    const ms = value === undefined ? null : durationMs(value)
+    if (ms === null) continue
+    if (value!.endsWith('d')) ctx.addIssue({ code: 'custom', message: `With "clock: working_hours" write hours, because a day of work has not 24 of them: "${Number.parseInt(value!, 10) * 8}h" ${value === '1d' ? 'is one day' : `are ${value!.slice(0, -1)} days`} of eight hours. Or write "clock: working_days".`, path: [...path] })
+    else if (ms > PACKAGE_LIMITS.answerWorkHours * UNIT_MS.h) ctx.addIssue({ code: 'custom', message: `A person has at most ${PACKAGE_LIMITS.answerWorkHours} hours of work for an answer.`, path: [...path] })
+  }
+}
 
 const DATE_PATTERN = /^([0-9]{4})-([0-9]{2})-([0-9]{2})$/
 
@@ -121,6 +164,9 @@ export const DateSchema = z
     if (problem) ctx.addIssue({ code: 'custom', message: problem })
   })
   .meta({ format: 'date' })
+/** `90 days`, `12 months`: a length of time that ends with some day. */
+export const LENGTH_OF_TIME = /^([1-9]\d{0,3}) (day|week|month|quarter|year)s?$/
+export const LengthOfTimeSchema = z.string().regex(LENGTH_OF_TIME, 'Write a whole number and one of day, week, month, quarter and year: "90 days" or "12 months".')
 
 const ZONE_PATTERN = /(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$/
 
@@ -160,7 +206,7 @@ export function isTimeZone(value: string): boolean {
 export const TimeZoneSchema = z
   .string()
   .superRefine((value, ctx) => {
-    if (!isTimeZone(value)) ctx.addIssue({ code: 'custom', message: `"${value.slice(0, 60)}" is not a known time zone. Write its place, for example "Europe/Berlin", or "UTC".` })
+    if (!isTimeZone(value)) ctx.addIssue({ code: 'custom', message: `"${startOf(value, 60)}" is not a known time zone. Write its place, for example "Europe/Berlin", or "UTC".` })
   })
   .describe('The time zone, by its place: Europe/Berlin.')
 

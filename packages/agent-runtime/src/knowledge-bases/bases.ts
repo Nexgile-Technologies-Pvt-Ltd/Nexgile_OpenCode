@@ -15,7 +15,7 @@ import { addAreaEvent } from '../record/index.ts'
 import { type OutsideIndex, type OutsideOfBases, USUAL_SETTINGS } from '../search/index.ts'
 import {
   deleteSource, erasePage, leaveRemovedOut, listSources, sourcesOfDocuments,
-  addBase, addChange, addRemovalOf, type AreaTx, baseOfFile, countReadBefore, countScans, type BaseDocumentRow, type BaseNow, type BaseRow, type BaseSettings, type ChangeRow, compareEditions, countBaseDocuments, countRoles, deleteBase, type Differences, type DocumentFilter, documentOfFile, documentIds, eraseDocument, type FileGiver, type FileRow, getArea, getBase, getBaseDocument,
+  addBase, addChange, addRemovalOf, lockBases, type AreaTx, baseOfFile, countReadBefore, countScans, type BaseDocumentRow, type BaseNow, type BaseRow, type BaseSettings, type ChangeRow, compareEditions, countBaseDocuments, countRoles, deleteBase, type Differences, type DocumentFilter, documentOfFile, documentIds, eraseDocument, type FileGiver, type FileRow, getArea, getBase, getBaseDocument,
   forgetUnreadable, getChange, getFile, getVersion, hasBaseFor, lastOf, letAnswer, listBaseDocuments, listBases, listChanges, listUnreadable, listVersions, listWorse, sizeOfReadable, forgetMarksOf, hiddenThere, type MadeBy, makeVersionLike, type NewBaseSettings, type NewItem, pageOf, readDocumentParts, readersOf, refuseWaiting, setBase, setReaders, type Store, type UnreadableRow, type VersionRow, wantPagesAgain, withdrawApproval, type Worse,
 } from '../store/index.ts'
 import { splitHead } from './head.ts'
@@ -166,10 +166,10 @@ export class KnowledgeBases {
     }, 'bases.list')
   }
 
-  /** In which of these bases this one can test a search. */
-  async testedBy(areaId: string, asker: Asker, ids: readonly string[]): Promise<Set<string>> {
+  /** In which of these bases this one can test a search, with their titles. */
+  async testedBy(areaId: string, asker: Asker, ids: readonly string[]): Promise<Map<string, string>> {
     const rows = await this.parts.store.inArea(areaId, (tx) => listBases(tx, [...new Set(ids)]), 'bases.tested')
-    return new Set(rows.flatMap((row) => (((may) => may.search || may.change)(rightsOf(row, asker)) ? [row.id] : [])))
+    return new Map(rows.flatMap((row) => (((may) => may.search || may.change)(rightsOf(row, asker)) ? [[row.id, row.title] as const] : [])))
   }
 
   /** Whether there is a base for somebody with these roles, or one can be for them: whoever sees all of them sees that there is none yet. */
@@ -196,7 +196,10 @@ export class KnowledgeBases {
 
   /** `withoutDays`: the field by whose day the documents should count, when none of them has one in the newest version. For whoever changes the base. */
   async get(areaId: string, asker: Asker, id: string): Promise<BaseView & { withoutDays: string | null }> {
-    const users = await this.parts.usersOf(areaId)
+    return this.withUsers(areaId, asker, id, await this.parts.usersOf(areaId))
+  }
+
+  private withUsers(areaId: string, asker: Asker, id: string, users: ReadonlyMap<string, BaseUser[]>): Promise<BaseView & { withoutDays: string | null }> {
     return this.parts.store.inArea(areaId, async (tx) => {
       const { may } = await baseFor(tx, asker, id, 'see')
       const rows = await listBases(tx, [id])
@@ -229,12 +232,15 @@ export class KnowledgeBases {
   async make(areaId: string, asker: Asker, { id, ...settings }: NewBaseSettings & { id: string }): Promise<BaseView> {
     if (!mayMake(asker)) throw new BaseRefused('not_allowed', 'This needs the role administrator or builder in this area.')
     const { store, clock } = this.parts
+    // what the answer needs of the object store comes first: where that is away, nobody hears "not done" about a base that is there, and "the name is taken" when they ask again
+    const users = await this.parts.usersOf(areaId)
     await store.inArea(areaId, async (tx) => {
+      await lockBases(tx)
       if ((await listBases(tx)).length >= MOST_BASES) throw new BaseRefused('too_many', `This area has ${MOST_BASES} knowledge bases, and there can be no more.`)
       if (!(await addBase(tx, { ...settings, id, madeBy: madeByOf(asker), settings: USUAL_SETTINGS }, clock.now()))) throw new BaseRefused('exists', `There is a knowledge base with the name "${id}" already. Choose another one.`)
       await addAreaEvent(tx, clock, { type: 'base.made', v: 1, actor: actorOf(madeByOf(asker)), details: { base: id, ...saidOf({ ...settings, writers: settings.writers ?? [], labels: settings.labels ?? [], examples: settings.examples ?? [], reading: settings.reading ?? null }) } })
     }, 'bases.make')
-    return this.get(areaId, asker, id)
+    return this.withUsers(areaId, asker, id, users)
   }
 
   /**
@@ -582,14 +588,15 @@ export class KnowledgeBases {
     return { row, edition }
   }
 
-  /** Who may read this document from now on, in every version. Null: whoever may search in the base. */
-  async setReaders(areaId: string, asker: Asker, id: string, name: string, readers: readonly string[] | null): Promise<void> {
+  /** Who may read this document from now on, in every version. Null: whoever may search in the base. `was`: who could, when somebody last looked; another change since then is not overwritten. */
+  async setReaders(areaId: string, asker: Asker, id: string, name: string, readers: readonly string[] | null, was?: readonly string[] | null): Promise<void> {
     const { store, clock } = this.parts
     await store.inArea(areaId, async (tx) => {
       const { base } = await baseFor(tx, asker, id, 'change', { holds: true })
       const isHidden = await this.isHidden(tx, base, asker, name)
       const now = (await readersOf(tx, base.shelf, [name])).get(name)
       if (!isHidden && now !== undefined && isFromThere(now)) throw new BaseRefused('rights_there', 'This document has the rights of the system that it comes from. Change there who may read it.')
+      if (!isHidden && now !== undefined && was !== undefined && !isSameReaders(now, was) && !isSameReaders(now, readers)) throw new BaseRefused('changed', 'Somebody else has changed meanwhile who may read this document. Look at it again.')
       if (isHidden || !(await setReaders(tx, base.shelf, name, readers))) throw new BaseRefused('not_there', 'There is no such document in this knowledge base.')
       await addAreaEvent(tx, clock, { type: 'base.readers_changed', v: 1, actor: actorOf(madeByOf(asker)), details: { base: id, documents: 1, readers: readers === null ? null : [...readers] } })
     }, 'bases.readers')
@@ -714,12 +721,16 @@ export class KnowledgeBases {
     }, 'bases.withdraw')
   }
 
-  /** Nothing of what waits ever answers. The next change builds on what answers now. */
-  async refuse(areaId: string, asker: Asker, id: string, note: string): Promise<VersionRow> {
+  /**
+   * Nothing of what waits ever answers. The next change builds on what answers now. `seen`: the newest version that the owner has looked at. What came
+   * after it, nobody refuses without having read it.
+   */
+  async refuse(areaId: string, asker: Asker, id: string, note: string, { seen }: { seen?: number } = {}): Promise<VersionRow> {
     const { store, clock } = this.parts
     const next = await store.inArea(areaId, async (tx) => {
       const { base } = await baseFor(tx, asker, id, 'approve', { holds: true })
       if (base.latest === base.inUse) throw new BaseRefused('not_waiting', 'No version of this knowledge base waits for you.')
+      if (seen !== undefined && seen !== base.latest) throw new BaseRefused('changed', `Version ${base.latest} waits by now, and you have looked at version ${seen}. Look at it once more, and then refuse it.`)
       const at = clock.now()
       const inUse = await getVersion(tx, id, base.inUse)
       const count = await refuseWaiting(tx, base, { by: asker.id, at, note })
@@ -778,6 +789,7 @@ const NO_NUMBERS = { added: null, changed: null, removed: null, documents: null,
 /** As many as a list gives when nobody says how many, and at the most. */
 const mostOf = (limit = 50): number => Math.min(limit, 200)
 const namedIn = (rows: ReadonlyArray<Pick<VersionRow, 'named'>>): string[] => rows.flatMap(({ named }) => named.map(({ name }) => name))
+const isSameReaders = (one: readonly string[] | null, other: readonly string[] | null): boolean => JSON.stringify(one?.toSorted() ?? null) === JSON.stringify(other?.toSorted() ?? null)
 const notForYou = () => new BaseRefused('not_there', 'There is no such document in this version, or it is not for you.')
 
 /** Whose the files are that this one hands in for a base. */

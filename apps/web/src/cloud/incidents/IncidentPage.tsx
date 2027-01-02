@@ -1,9 +1,10 @@
 /** One incident: what was found out about it, what happened when, and beside it how the agent is set up and what it told the team. */
-import { useCallback, useId, useState } from 'react'
+import { useCallback, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Send } from 'lucide-react'
 import { INCIDENT_LIMITS, type Incident, type IncidentAgents, type IncidentMessage } from '@nexgile/platform-client'
 import { written } from '@nexgile/agent-spec/signs'
+import { focusSoon } from '@nexgile/ui/focus-soon'
 import { formatDateTime, formatDollars, formatNumber } from '../../format'
 import { PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
@@ -63,13 +64,13 @@ function WriteToThread({ client, orgId, incident, onChanged }: { client: Inciden
       {incident.question && <p className="px-1 text-label wrap-anywhere" data-question=""><strong className="font-semibold">{t('web.incidents.write.asks')}</strong> <bdi>{written(incident.question)}</bdi></p>}
       <div className="flex min-w-0 items-end gap-2">
         <label htmlFor={id} className="sr-only">{t('web.incidents.write.label')}</label>
-        <textarea id={id} value={text} rows={Math.min(6, text.split('\n').length)} maxLength={INCIDENT_LIMITS.message} readOnly={busy} placeholder={t('web.incidents.write.label')} dir="auto"
+        <textarea id={id} value={text} enterKeyHint="send" rows={Math.min(6, text.split('\n').length)} maxLength={INCIDENT_LIMITS.message} readOnly={busy} placeholder={t('web.incidents.write.label')} dir="auto"
           onChange={({ target }) => { setText(target.value); setSent(false); clear() }}
           onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); send() } }}
           className={`${FIELD} min-h-10 w-full resize-none px-3 py-2`} data-message="" />
         <button type="submit" disabled={busy || text.trim() === ''} aria-label={t('web.incidents.write.send')} title={t('web.incidents.write.send')} className="grid size-10 shrink-0 place-items-center rounded-md text-accent outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40 pointer-coarse:size-11" data-send=""><Send aria-hidden="true" className="size-4" /></button>
       </div>
-      <p role="status" className="px-1 text-label-sm text-secondary" data-message-sent={isSent}>{isSent ? t('web.incidents.write.sent') : ''}</p>
+      <p role="status" data-press-result="" className="px-1 text-label-sm text-secondary" data-message-sent={isSent}>{isSent ? t('web.incidents.write.sent') : ''}</p>
       <Refused error={error} />
     </form>
   )
@@ -102,13 +103,15 @@ function Alarms({ incident, orgSlug }: { incident: Incident; orgSlug: string }) 
   const { t } = useTranslation()
   const id = useId()
   const more = incident.alarms - incident.alarmList.length
+  // somebody deleted them in Specs
+  if (incident.alarmList.length === 0) return null
   return (
     <section className={`${CARD} flex flex-col gap-2 p-4 sm:p-5`} aria-labelledby={id} data-alarms={incident.alarms}>
       <h2 id={id} className={HEADING}>{t('web.incidents.alarmList.title')}</h2>
       <ul role="list" className="flex max-h-96 min-w-0 flex-col divide-y divide-border overflow-y-auto text-label-sm" {...(incident.alarmList.length > 6 && { tabIndex: 0 })}>
         {incident.alarmList.map((alarm) => (
           <li key={alarm.itemId} className="flex min-w-0 flex-col gap-0.5 py-2" data-alarm={alarm.key}>
-            <span className="min-w-0 wrap-anywhere"><ShellLink href={feedbackItemPath(orgSlug, incident.project.key, alarm.key)} className={LINK}><span className="font-mono">{alarm.key}</span> <bdi>{written(alarm.title)}</bdi></ShellLink></span>
+            <span className="min-w-0 wrap-anywhere"><ShellLink href={feedbackItemPath(orgSlug, incident.project.key, alarm.key)} className={`${LINK} inline-block py-1`}><span className="font-mono">{alarm.key}</span> <bdi>{written(alarm.title)}</bdi></ShellLink></span>
             <span className="flex flex-wrap gap-x-3 text-secondary">
               <span>{t(alarm.state === 'firing' ? 'web.incidents.goesOn' : 'web.incidents.over')}</span>
               <span>{t('web.incidents.alarms', { count: alarm.times, n: formatNumber(alarm.times) })}</span>
@@ -125,12 +128,14 @@ function Alarms({ incident, orgSlug }: { incident: Incident; orgSlug: string }) 
 export function IncidentPage({ client, orgId, orgSlug, id, agents }: { client: IncidentsClient; orgId: string; orgSlug: string; id: string; agents: Read<IncidentAgents> }) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
+  const draftTitle = useRef<HTMLHeadingElement>(null)
   const read = useIncident(client, orgId, id)
   const incident = read.isOther ? null : read.value
   const [look, repair, make] = [useStep(), useStep(), useStep()]
   const [again, put] = [read.again, read.put]
   const works = incident !== null && isAtWork(incident)
-  const refresh = useCallback(() => again(), [again])
+  const agentsAgain = agents.again
+  const refresh = useCallback(() => { again(); agentsAgain() }, [again, agentsAgain])
   usePeriodicRefresh(refresh, works ? REFRESH_WORKS_MS : REFRESH_MS)
   const back = <ShellLink href={incidentsPath(orgSlug)} className={PROJECT_BACK} data-all-incidents=""><ArrowLeft aria-hidden="true" className="size-4 rtl:-scale-x-100" />{t('web.incidents.title')}</ShellLink>
   if (!incident) {
@@ -148,6 +153,8 @@ export function IncidentPage({ client, orgId, orgSlug, id, agents }: { client: I
   const { report, thread } = incident
   const asks = (step: typeof look, route: 'incidents.look' | 'incidents.repair' | 'incidents.draft.make') => () => step.run(async () => {
     put(await client.call(route, { params }))
+    // its button is gone, and the draft stands below all that happened
+    if (route === 'incidents.draft.make') focusSoon(() => draftTitle.current)
   })
   return (
     <>
@@ -178,7 +185,7 @@ export function IncidentPage({ client, orgId, orgSlug, id, agents }: { client: I
           </section>
           <TimeLine incident={incident} action={mayDraft && <SecondaryButton className={SMALL_BUTTON} onClick={asks(make, 'incidents.draft.make')} disabled={make.busy} data-make-draft="">{t('web.incidents.draft.make')}</SecondaryButton>} />
           <Refused error={make.error} />
-          {incident.draft && <Draft client={client} orgId={orgId} incident={incident} onChanged={(after) => (after ? put(after) : again())} />}
+          {incident.draft && <Draft client={client} orgId={orgId} incident={incident} title={draftTitle} onChanged={(after) => (after ? put(after) : again())} />}
           {incident.mayTell && <WriteToThread client={client} orgId={orgId} incident={incident} onChanged={put} />}
         </div>
         <aside className="flex min-w-0 flex-col gap-4" aria-label={t('web.incidents.beside')}>

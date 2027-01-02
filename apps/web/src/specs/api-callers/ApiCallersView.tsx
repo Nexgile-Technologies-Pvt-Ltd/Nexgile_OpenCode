@@ -6,6 +6,8 @@
  * Everybody who reads the contract reads it. Editors have the code looked at, import a log, add callers by hand and take
  * them out. Nothing is asked of the code before somebody asks for it.
  */
+import { useKeptLines, useKeptMost, useKeptOpen } from '../../shell/kept-place'
+import { unlessGone } from '../specs-errors'
 import { SPECS_LIST } from '../components/specs-styles'
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -96,7 +98,7 @@ export function ApiCallersView({ client, orgId, contract }: ApiCallersViewProps)
           danger
           describe={callersProblem}
           onConfirm={async () => {
-            await client.call('specs.apiCallers.deleteLog', { params: { ...params, logId: open.log.id } })
+            await unlessGone(client.call('specs.apiCallers.deleteLog', { params: { ...params, logId: open.log.id } }))
             changed('specs.apiCallers.logs.removed')
           }}
           onClose={close}
@@ -112,7 +114,7 @@ export function ApiCallersView({ client, orgId, contract }: ApiCallersViewProps)
           danger
           describe={callersProblem}
           onConfirm={async () => {
-            await client.call('specs.apiCallers.remove', { params: { ...params, callerId: open.caller.id } })
+            await unlessGone(client.call('specs.apiCallers.remove', { params: { ...params, callerId: open.caller.id } }))
             changed('specs.apiCallers.byHand.removed')
           }}
           onClose={close}
@@ -143,7 +145,7 @@ export function Callers({ callers, asking, problem, said, onLook, onOpen }: Call
     <section className="flex min-w-0 flex-col gap-6" aria-label={t('specs.apiCallers.label')} data-api-callers={isEmpty ? 'empty' : 'known'}>
       <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.apiCallers.intro')}</p>
       <SpecsProblemNotice problem={problem && { ...problem, field: undefined }} />
-      <div role="status" className="empty:hidden" data-api-callers-said={said ?? ''}>{said && <Notice tone="info">{t(said)}</Notice>}</div>
+      <div role="status" data-press-result="" className="empty:hidden" data-api-callers-said={said ?? ''}>{said && <Notice tone="info">{t(said)}</Notice>}</div>
       <CodeLook callers={callers} asking={asking} onLook={onLook} />
       <Logs callers={callers} onOpen={onOpen} />
       {!callers.isReadable && <Notice tone="info"><span data-api-callers-unreadable="">{t('specs.apiCallers.unreadable')}</span></Notice>}
@@ -224,7 +226,7 @@ function CodeLook({ callers, asking, onLook }: Pick<CallersProps, 'callers' | 'a
 function Logs({ callers, onOpen }: Pick<CallersProps, 'callers' | 'onOpen'>) {
   const { t } = useTranslation()
   const { logs, period, mayEdit } = callers
-  const [all, setAll] = useState(false)
+  const [all, setAll] = useKeptOpen('api-logs')
   const shown = all ? logs : logs.slice(0, 5)
   return (
     <section className="flex min-w-0 flex-col gap-3" aria-labelledby="api-callers-logs" data-api-callers-logs={logs.length}>
@@ -265,8 +267,8 @@ function Routes({ callers, onOpen }: Pick<CallersProps, 'callers' | 'onOpen'>) {
   const { t } = useTranslation()
   const id = useId()
   const [{ calls: filter, route: query }, setShown] = useChoicesInAddress<{ calls: CallersFilter; route: string }>(ALL_ROUTES, { calls: CALLERS_FILTERS })
-  const [limit, setLimit] = useState(ROUTES_SHOWN)
-  const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set())
+  const [limit, setLimit] = useKeptMost('api-callers', ROUTES_SHOWN)
+  const [opened, setOpened] = useKeptLines('api-routes')
   const counts = filterCounts(callers.routes)
   const found = shownRoutes(callers.routes, filter, query)
   const shown = found.slice(0, limit)
@@ -297,7 +299,7 @@ function Routes({ callers, onOpen }: Pick<CallersProps, 'callers' | 'onOpen'>) {
           {shown.map(({ route, at }) => <RouteRow key={route.id} route={route} at={at} callers={callers} isOpen={opened.has(route.id)} onToggle={() => toggle(route.id)} onOpen={onOpen} />)}
         </ul>
       )}
-      {found.length > shown.length && <SecondaryButton className="self-start" onClick={() => setLimit((n) => n + ROUTES_SHOWN)} data-api-callers-more="">{t('specs.apiCallers.moreRoutes', { count: Math.min(ROUTES_SHOWN, found.length - shown.length) })}</SecondaryButton>}
+      {found.length > shown.length && <SecondaryButton className="self-start" onClick={() => setLimit(limit + ROUTES_SHOWN)} data-api-callers-more="">{t('specs.apiCallers.moreRoutes', { count: Math.min(ROUTES_SHOWN, found.length - shown.length) })}</SecondaryButton>}
       {callers.moreRoutes > 0 && <p className={HINT}>{t('specs.apiCallers.notListed', { count: callers.moreRoutes, routes: formatNumber(callers.moreRoutes) })}</p>}
       {callers.moreInside + callers.moreOutside > 0 && <p className={HINT} data-api-callers-cut-list="">{t('specs.apiCallers.callersNotListed', { count: callers.moreInside + callers.moreOutside, callers: formatNumber(callers.moreInside + callers.moreOutside) })}</p>}
     </section>
@@ -351,7 +353,7 @@ function RouteRow({ route, at, callers, isOpen, onToggle, onOpen }: { route: Api
 
 function RouteCallers({ route, at, callers, onOpen }: { route: ApiCallerRoute; at: number; callers: ApiCallers; onOpen: CallersProps['onOpen'] }) {
   const { t } = useTranslation()
-  const [all, setAll] = useState(false)
+  const [all, setAll] = useKeptOpen(`api-route.${route.id}`)
   const inside = callsAt(callers.inside, at)
   const outside = outsideAt(callers.outside, at)
   const total = inside.reduce((n, r) => n + r.calls.length, 0) + outside.length

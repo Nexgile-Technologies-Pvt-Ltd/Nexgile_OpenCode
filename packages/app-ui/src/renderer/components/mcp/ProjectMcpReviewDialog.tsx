@@ -20,6 +20,7 @@ import { useRegisterModal } from '@/context/ModalContext'
 import { useHostCapabilities, useRoleAllows } from '@/host'
 import { useMcpApprovedEnvVars } from '@/hooks/useMcpApprovedEnvVars'
 import { isEnvVarApproved } from '@nexgile/shared/config/mcp-env-expansion'
+import { writtenOut } from '@nexgile/shared/utils/written-out'
 import type { ProjectMcpReview } from '../../../shared/types'
 
 interface ProjectMcpReviewDialogProps {
@@ -92,7 +93,7 @@ export default function ProjectMcpReviewDialog({ workspaceId, review, onDecided,
                   {server.kind === 'local' ? t('mcpInstall.localRuns') : t('mcpInstall.remoteConnects')}
                 </div>
                 <code className="mt-1 block break-all font-mono text-mono-ui text-foreground" data-testid="project-mcp-target">
-                  {server.kind === 'local' ? [server.command, ...(server.args ?? [])].join(' ') : server.url}
+                  {writtenOut((server.kind === 'local' ? [server.command, ...(server.args ?? [])].join(' ') : server.url) ?? '')}
                 </code>
                 {server.kind === 'local' && !!server.envNames?.length && (
                   <p className="mt-1 text-label-sm text-muted-foreground">{t('mcpInstall.env', { names: server.envNames.join(', ') })}</p>

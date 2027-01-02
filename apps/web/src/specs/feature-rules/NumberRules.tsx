@@ -45,7 +45,7 @@ export function NumberRulesView({ count, busy, made, problem, onNumber }: Number
       <SecondaryButton onClick={() => !busy && onNumber()} aria-disabled={busy || undefined} data-rules-number="">
         {t(busy ? 'specs.rules.number.busy' : 'specs.rules.number.action')}
       </SecondaryButton>
-      <p role="status" className={said ? '' : 'sr-only'} data-rules-numbered={made?.numbered}>
+      <p role="status" data-press-result="" className={said ? '' : 'sr-only'} data-rules-numbered={made?.numbered}>
         {said ? t(said.key, said.values) : ''}
       </p>
       {problem && !problem.silent && <Notice tone="error">{t(problem.key, problem.values)}</Notice>}

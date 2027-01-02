@@ -21,7 +21,7 @@ import { en } from '../support/session-checks.ts'
 import { rawZip } from './support/as-file.ts'
 import { makeProject, projectPath, type TextFile } from './support/projects.ts'
 import { filesOf } from './support/releases.ts'
-import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
+import { expectNoSidewaysScroll, leaveStudio, openNotice, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
@@ -171,7 +171,12 @@ test('taken in, looked at, approved by somebody else, used in two projects, and 
   await as(browser, second, async (theirs) => {
     await theirs.goto(`/o/${org.slug}/studio`)
     await expect(theirs.locator('[data-skills-wait="1"]')).toBeVisible()
-    await openSkill(theirs, org, id)
+    // nobody has to look whether something waits: it says so, and leads there
+    const told = await openNotice(theirs, org, 'Refund letters')
+    await expect(told).toContainText('put version 1 of this skill into the library')
+    await shot(theirs, 'told')
+    await told.locator('[data-inbox-link]').click()
+    await expect(theirs).toHaveURL(new RegExp(`/skills/${id}$`))
     await expect(theirs.locator('[data-skill-decide="yes"]')).toBeVisible()
     await shot(theirs, 'to-approve')
     await expectAccessible(theirs)
@@ -185,6 +190,9 @@ test('taken in, looked at, approved by somebody else, used in two projects, and 
     await expect(theirs.locator('[data-skill-said]')).toHaveText(words('studio.skills.decide.approved', { version: '1' }))
     await expect(theirs.locator('[data-version-state="open"]').first()).toBeVisible()
   })
+
+  // and whoever wrote it hears what became of it
+  await expect(await openNotice(page, org, 'Refund letters')).toContainText('approved version 1 of this skill')
 
   for (const project of [leaveProject, other]) await takeInto(page, org, project)
   const has = await skillIn(page, org, leaveProject)
@@ -225,7 +233,8 @@ test('taken in, looked at, approved by somebody else, used in two projects, and 
   expect((await skillIn(page, org, leaveProject))['SKILL.md']).toContain('Never promise a date.')
   expect((await skillIn(page, org, other))['SKILL.md']).not.toContain('Never promise a date.')
 
-  for (const width of [1280, 390, 320]) {
+  // at 1024 the list stands beside a skill, and at 700 a table still has its columns: there is the least room
+  for (const width of [1280, 1024, 700, 390, 320]) {
     await page.setViewportSize({ width, height: 900 })
     for (const rest of ['', `/${id}`, `/${id}/change`, '/new']) {
       await page.goto(skillsPath(org, rest))

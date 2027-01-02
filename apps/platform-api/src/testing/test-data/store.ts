@@ -79,7 +79,7 @@ export interface TableRow {
 export async function readSet(tx: OrgTx, id: string, { lock = false }: { lock?: boolean } = {}): Promise<SetRow | null> {
   if (!UUID.test(id)) return null
   const rows = lock
-    ? await tx.named('test_data.lock')<{ id: string }>`select id from test_data_sets where org_id = ${tx.orgId} and id = ${id} for update`
+    ? await tx.named('test_data.lock')<{ id: string }>`select id from test_data_sets where org_id = ${tx.orgId} and id = ${id} for no key update`
     : [{ id }]
   if (rows.length === 0) return null
   const [row] = await tx.named('test_data.set')<SetRow>`

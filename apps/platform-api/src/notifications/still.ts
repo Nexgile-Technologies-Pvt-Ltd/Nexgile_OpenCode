@@ -95,12 +95,32 @@ const GONE: Partial<Record<NotificationType, Look>> = {
     const [open] = await tx.named('notifications.still_skill')`select 1 from library_skill_versions where org_id = ${tx.orgId} and skill_id = ${skillId}::uuid and version = ${version} and review = 'pending'`
     return open ? null : 'reviewed'
   }),
+  'plugins.version.waits': look('plugins.version.waits', async (tx, { pluginId }) => {
+    const [open] = await tx.named('notifications.still_plugin')`select 1 from org_plugins where org_id = ${tx.orgId} and id = ${pluginId}::uuid and newest > coalesce(used, 0) and standing is distinct from 'forbidden'`
+    return open ? null : 'reviewed'
+  }),
   'studio.release.waits': look('studio.release.waits', async (tx, { releaseId }) => {
     const [open] = await tx.named('notifications.still_release')`select 1 from studio_releases where org_id = ${tx.orgId} and id = ${releaseId}::uuid and state in ('asked', 'approved')`
     return open ? null : 'reviewed'
   }),
   'studio.promotion.waits': look('studio.promotion.waits', async (tx, { promotionId }) => {
     const [open] = await tx.named('notifications.still_promotion')`select 1 from studio_promotions where org_id = ${tx.orgId} and id = ${promotionId}::uuid and state in ('asked', 'open')`
+    return open ? null : 'reviewed'
+  }),
+  // somebody has decided about its newest version, or taken it back (#2215)
+  'studio.library.waits': look('studio.library.waits', async (tx, { what, id }) => {
+    const [open] = what === 'skill'
+      ? await tx.named('notifications.still_kept')`select 1 from studio_text_versions where org_id = ${tx.orgId} and text_id = ${id}::uuid and state = 'waits' and version = (select max(version) from studio_text_versions where org_id = ${tx.orgId} and text_id = ${id}::uuid)`
+      : what === 'table'
+        ? await tx.named('notifications.still_kept')`select 1 from studio_decision_table_versions where org_id = ${tx.orgId} and table_id = ${id}::uuid and state = 'waits' and version = (select max(version) from studio_decision_table_versions where org_id = ${tx.orgId} and table_id = ${id}::uuid)`
+        : await tx.named('notifications.still_kept')`select 1 from studio_store_versions where org_id = ${tx.orgId} and entry_id = ${id}::uuid and state = 'waiting'`
+    return open ? null : 'reviewed'
+  }),
+  'studio.proposal.waits': look('studio.proposal.waits', async (tx, { what, at, projectId }) => {
+    const [open] = what === 'set'
+      ? await tx.named('notifications.still_proposal')`select 1 from studio_test_sets where org_id = ${tx.orgId} and project_id = ${projectId}::uuid and id::text = ${at} and asked_at is not null`
+      : await tx.named('notifications.still_proposal')`
+        select 1 from studio_judges j cross join lateral (select v.state from studio_judge_versions v where v.org_id = j.org_id and v.judge_id = j.id order by v.version desc limit 1) n where j.org_id = ${tx.orgId} and j.name = ${at} and n.state = 'waits'`
     return open ? null : 'reviewed'
   }),
   'studio.rules.waits': look('studio.rules.waits', async (tx, { number }) => {

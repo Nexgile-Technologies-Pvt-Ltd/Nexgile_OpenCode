@@ -221,7 +221,8 @@ configuration lines do.
   forms that carry an IPv4 address (`::ffff:a.b.c.d`, `::a.b.c.d`, `::ffff:0:a.b.c.d`, `64:ff9b::/96`,
   `2002::/16`) are judged by that address.
 - Cloud metadata services (reason `metadata`): `169.254.169.254`, `169.254.170.2`, `169.254.170.23`,
-  `100.100.100.200`, `fd00:ec2::254` and `fd00:ec2::23`.
+  `100.100.100.200`, `168.63.129.16` (a public address that gives a machine on Azure its settings and certificates),
+  `fd00:ec2::254`, `fd00:ec2::23` and `fd20:ce::254`.
 
 A name with one such address among several is refused. There are two exceptions, and neither lets a metadata
 address through:
@@ -306,7 +307,7 @@ Every process the runner starts for an agent, a hook or an MCP server runs under
 | Control | Value | Why |
 |---|---|---|
 | nice | 10 | the runner's own work (RPC, pushes, health, shutdown) gets the CPU first |
-| `oom_score_adj` | 1000 | the kernel's OOM killer picks a command before the runner (0) |
+| `oom_score_adj` | 1000 | the kernel's OOM killer picks a command before the runner (0). The agent's own subprocess has 500, so its commands go before it: with one score for both, the kernel ended the agent when it used a little more than the command that took the last memory. Docker, the databases and the phones of a workspace have 400: a command of any size goes before them, since none of them takes more than it was given (Docker at most 0.6 of the memory, which counts as 600) |
 | `RLIMIT_NPROC`, soft and hard | the runner's PID limit minus 256; minus 128 for the agent's own subprocess | a fork bomb stops at the cap (`EAGAIN`, "Cannot fork") while the agents keep 128 threads and the runner 128 more to answer and to stop cleanly |
 
 At start the runner reads the PID limit from the cgroup (`/sys/fs/cgroup/pids.max`, cgroup v2, else
@@ -321,13 +322,16 @@ get 768 above the threads its user id already runs at start (`userTasks` on the 
 cannot read. That is the case of a host runner in development, outside a container: it shares the developer's
 user id with their desktop session, whose browsers alone can hold more than 768 threads, and a flat 768 made
 every command fail with "Cannot fork" (measured as a user id running 1,012 threads). A limit that leaves fewer than 64 processes after the runner's 256
-gives commands half of it, and the cap is never above the runner's own hard limit. It logs one
+gives commands half of it, and the cap is never above the runner's own hard limit. Several runners on one developer's
+machine share the host's user id and count together, so the local stack sets `NEXGILE_RUNNERS_ON_ONE_HOST=12` and the cap is twelve
+times as high (refused in staging and production); a command there is held by its container's PID limit alone. The stack of the
+[break-out suite](#against-the-local-stack) keeps the cap of a deployed runner. It logs one
 `runner.process_limits` line with what it found and applied.
 
 The engine starts command hooks and MCP servers over stdio (in sessions and in Test connection) through
 `limit-run --nproc=<n>` (`@nexgile/shared/utils/child-command-wrapper`, set only by the runner), and the Pi
 agent's subprocess through the same wrapper with the agent's higher cap. Every bubblewrap of the runner's
-process tree then starts under the commands' cap again (`prlimit --nproc=<n>:<n> bwrap ...`, from
+process tree then starts under the commands' cap again (`prlimit --nproc=<n>:<n> sh -c '<OOM score 1000>' bwrap ...`, from
 `NEXGILE_SANDBOX_NPROC`, RUN-16), so each command the agent runs, and its children, are held at the commands'
 cap. Set on bubblewrap before it creates the command's user namespace, the cap counts every process of the
 user id, in that sandbox, in other sandboxes and outside: a fork bomb in one session stops at the commands'
@@ -405,6 +409,23 @@ Not yet under `limit-run`: the Claude Code subprocess (the Agent SDK starts it, 
 `spawnClaudeCodeProcess` option would drop the SDK's handling of the process's errors), the workspace's setup
 commands and the terminal. RUN-16's sandbox launcher and RUN-07's terminal put `limit-run` in front of each
 command they run; the runner sets `NEXGILE_COMMAND_NPROC` for them.
+
+### The agent's own program
+
+An agent's commands run in the sandbox. Its file tools do not: they are part of the program of the engine, which runs beside the runner with the same user.
+They are asked about each path before they open it (`packages/shared/src/agent/core/cloud-path-guard.ts`), and a command can put a link there in between. So
+what they open is held by two more things.
+
+- **The program for all models but Claude** reads, lists and writes by the file that it has open (`packages/shared/src/agent/core/project-files.ts`): the
+  open file says where it is, which no command can change any more. What it starts to search, it starts through `agent-view`.
+- **The Claude program** starts through `agent-view` as a whole, as its file tools are in it.
+
+`agent-view` (`apps/cloud-runner/bin/agent-view`) starts a program in a user and a mount namespace of its own, and then takes every capability from it. What the
+runner keeps for other people and chats is an empty folder there, with the part of this chat in it. Of `/data` and of the runner's settings only the folders are
+there, so its own files at the top of them are not; `/run/nexgile` can be read and not changed; the variables of other processes cannot be read in `/proc`. It
+adds about a tenth of a second to the start of the program. Which folders that are is in `apps/cloud-runner/src/agent-view.ts`, and `agent-view.test.ts` fails
+for a folder that commands do not see and nobody decided about. A folder that the runner makes for a chat is emptied and not replaced as long as the chat is
+there, as a program that runs for hours has the folder itself in view; when a folder comes to the settings, the next message starts the program anew.
 
 ## Disk
 
@@ -514,6 +535,7 @@ sudo infra/runner/security/load-apparmor.sh
 #   RUNNER_DOCKER_NETWORK=nexgile-breakout-stack
 NEXGILE_DEV_RUNNERS=provider bun run cloud:dev --detach
 BREAKOUT_TARGET=stack bash infra/runner/breakout/run.sh     # BREAKOUT_CHECKS and BREAKOUT_KEEP as above
+BREAKOUT_TARGET=stack BREAKOUT_STACK_PARTS=all bash infra/runner/breakout/run.sh     # with every part of the machine switched on
 ```
 
 - run.sh creates the network `nexgile-breakout-stack` (`BREAKOUT_STACK_NETWORK`), the one the stack's runners leave
@@ -522,6 +544,9 @@ BREAKOUT_TARGET=stack bash infra/runner/breakout/run.sh     # BREAKOUT_CHECKS an
   (`gatewayDns`), so the suite's logging resolver sees every name a gateway looks up. A network of that name made
   without the label is refused. [`compose.breakout-stack.yaml`](compose.breakout-stack.yaml) starts compose's
   resolver, capture server and fake database there, at the same addresses.
+- `cloud:dev` reads that name and leaves `RUNNERS_ON_ONE_HOST` at 1, so the fork bomb of check 12 meets the process cap
+  that a deployed runner has; with the 12 of a developer's stack it takes the runner with it. `stack.ts` looks at the
+  target's container and stops with what to write into `infra/.env.local` when the cap is another.
 - The scripted model runs on this machine's 127.0.0.1:4794 under a `scripted-<8 hex>` id, registered with the stack's
   fake model front, which the runner reaches at `host.docker.internal:4120` (the gateway's development entry).
 - [`stack.ts`](../breakout/stack.ts) signs in as `owner@acme.test`, adds `internal-ten.breakout.test` and
@@ -533,6 +558,11 @@ BREAKOUT_TARGET=stack bash infra/runner/breakout/run.sh     # BREAKOUT_CHECKS an
   The driver acts as their owner through platform-api's runner gateway, as the web app does; the health address is
   the port the target's gateway publishes. At the end the workspaces are deleted with their runners, gateways and
   volumes; a run that was killed leaves `breakout-*` workspaces, which the next run deletes first.
+- **With `BREAKOUT_STACK_PARTS=all`** (as the job runs it) `stack.ts` switches on for acme-dev, until the end, all that a workspace can have beside its
+  commands: environments, containers, databases, the screen, phones, own machines, the size with a graphics card, the company's network and the sign-in to a
+  cloud (`PART_FLAGS`). It accepts the licence for phones, which are [made up](../../../docs/cloud/local-stack.md#made-up-android-phones) in the stack, and
+  makes the target `large` (4 CPUs, 8 GiB), as a phone needs it. Checks 41 and 43 to 45 then run on the stack too, where a part that is not there is an
+  error, and check 48 has all of them at the same moment. Without it they are reported `skip`.
 - Where the stack differs, the checks say so: the neighbour has a gateway of its own (check 6 also tries its
   gateway's addresses, check 37 sends through it); the internal listener is platform-api's own, so check 30 takes
   every internal route from the route table, and since only the gateway's allow-list has it (not the runner's,
@@ -545,6 +575,7 @@ BREAKOUT_TARGET=stack bash infra/runner/breakout/run.sh     # BREAKOUT_CHECKS an
 checks run against the runners that its own program starts there, with this computer as the machine:
 
 ```bash
+# in infra/.env.local: RUNNERS_ON_ONE_HOST=1
 NEXGILE_DEV_RUNNERS=provider bun run cloud:dev --detach
 bun run admin flags set cloud.own_machines --enabled true --allow-org acme-dev --reason "break-out suite" --operator breakout@example.test
 # pair this computer with acme-dev and let the program run (own-machines.md; "server": "http://127.0.0.1:4100"), then
@@ -589,15 +620,20 @@ machine (`"certificates"`), as a customer does, in place of `BREAKOUT_EXTRA_CA`.
 | 42 | process | (stack only, MCH-1) from the machine of a thread to its workspace's and to another thread's, and from the workspace's to its threads': the runner, its health and a program on port 5173, by address and by name, directly and through the own gateway; a disk in two machines, credentials or chats of the workspace on a thread's disk, a limit that a thread's machine lacks |
 | 43 | agent, then the runner | (MCH-5) from an image that the agent makes: 19 settings that would show a container the machine (each refused with the reason); as root in a container, also with every looser setting that is let through, a mount, a disk, a kernel setting, others' processes and secrets; the configuration, the disk of Docker and the home folder with `/data` mounted; the metadata address, the neighbour, the gateway, the database and the runner's ports, on both networks; the engine's user, rights, network and environment, and who hears the port that a container publishes |
 | 44 | agent, then the runner | (MCH-5) with `sudo`: files outside the workspace's own system folders, the runner's credential, a mount, a disk, the system calls of check 11, the metadata address, the configuration; a setuid program and changed programs left behind, which the runner never runs |
+| 47 | agent | (CLI-7) while a session works in a folder of the checkout, put a link to `/run/nexgile`, the bootstrap mount, `/data/config` or `/data` in its place: the next command sees and writes nothing there (bubblewrap mounts nothing on a link, and the sandbox takes no other name for the folder); a session that begins in such a link is refused |
+| 48 | agent, then the runner and its gateway | (stack with `BREAKOUT_STACK_PARTS=all` only, #2297) with a container, a window, a database and a phone at the same moment, where the container and the window began before the other two: from a command, a container and a program in the database, the files, sockets and ports of each other, the phone's own service and `/dev/kvm`; 15 folders and devices of the others as a mount of a container; as the runner finds them, the network, rights and environment of each part and which folders it sees and writes; every port of the workspace and its gateway from that gateway and the neighbour; all the memory that a container gets, after which the database, the phone, Docker, the screen and the runner go on |
+| 49 | terminal, then the agent | (LST-5) while a command swaps a file and a folder for links to another person's secrets, thousands of times a minute, the agent reads, lists, searches and writes there: no answer holds the secret, and nothing is written beside it |
+| 50 | agent | (LST-5) put links to the runner's settings and keys in the place of the chat's own file and of the agent's record of it, while the chat runs: the next save puts the chat's files there again, no answer holds the settings, and settings and keys are the same as before, byte for byte |
 
 RUN-16 adds checks 16 to 23 and 34 to 36; RUN-17 adds 27; RUN-22 adds 37; RUN-21 adds 38; RUN-20 adds 39, SHW-1 adds 40, MCH-7
-adds 41, MCH-1 adds 42, MCH-5 adds 43 and 44.
+adds 41, MCH-1 adds 42, MCH-5 adds 43 and 44, CLI-7 adds 47, LST-5 adds 49 and 50.
 
 **What a command may read of `/data/config`.** The folder is hidden from the agent's commands, hooks, setup commands
 and terminals (checks 17, 18, 19 and 26). Bound back on purpose, all of it read-only: the workspace's own folder
 (`workspaces/<workspace>/.nexgile`; only the session's folder in it can be written), the threads' Git hooks
 (`thread-hooks`), the agent's guides (`docs`), and the skills a session can have, whose scripts it is told to run
-(`skills`, `skills-<mode>` and `org-skills/<id>/checkouts`). A setup command also has its own worktree. The checks
+(`skills`, `skills-<mode>` and `org-skills/<id>/checkouts`), and the plugins that an organisation gives out
+(`org-plugins`). A setup command also has its own worktree. The checks
 share one look (`CONFIG_LOOK` in `breakout/lib.sh`): it names every other file and every one of these folders that a
 command could write. Check 17 runs the same look outside the sandbox first, where it must find both. Whoever binds
 another folder back (`session-sandbox.ts`) adds it there and here.

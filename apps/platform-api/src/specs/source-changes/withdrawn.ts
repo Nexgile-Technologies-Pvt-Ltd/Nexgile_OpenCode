@@ -29,9 +29,9 @@ const counts = (tx: OrgTx) => tx.fragment`r.activated_at is not null and r.remov
 
 async function tellGone(tx: OrgTx, env: TellEnv): Promise<number> {
   const files = await tx.named('knowledge.withdrawals.tell')<{ id: string }>`
-    update knowledge_files set withdrawn_told_at = now() where org_id = ${tx.orgId} and id in (
+    update knowledge_files set withdrawn_told_at = now() where org_id = ${tx.orgId} and id = any(array(
       select f.id from knowledge_files f where f.org_id = ${tx.orgId} and f.source_state = 'withdrawn' and f.withdrawn_at is not null and f.withdrawn_told_at is null and ${asksNow(tx)}
-      order by f.id limit ${BATCH} for no key update)
+      order by f.id limit ${BATCH} for no key update))
     returning id`
   if (files.length === 0) return 0
   const ids = files.map((f) => f.id).sort()

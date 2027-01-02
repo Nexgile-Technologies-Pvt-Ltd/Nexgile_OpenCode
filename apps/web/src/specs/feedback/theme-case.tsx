@@ -31,10 +31,13 @@ import {
   type ThemeDetail,
 } from '@nexgile/platform-client'
 import { Check, Copy, Scale } from 'lucide-react'
+import { unlessGone } from '../specs-errors'
+import { numberField } from '../typed-numbers'
 import { formatDate, formatDateTime, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../components/parts'
 import { SPECS_HEADING, SPECS_HEADING_ICON, SPECS_PANEL } from '../components/specs-styles'
+import { sendUnlessSo } from '../hooks/already-so'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { compareCasesPath, feedbackPath } from '../paths'
 import { requestTitle } from '../tests/draft-with-agent'
@@ -210,7 +213,8 @@ export function ThemeCaseSection(props: ThemeCaseSectionProps) {
             const found = fieldsOf(draft)
             if ('problem' in found) return setProblem(found.problem)
             const updatedAt = over !== undefined ? over : (base?.updatedAt ?? null)
-            void send(async () => (await client.call('specs.themeCases.save', { params, body: { state: draft.state, ...found.fields, updatedAt } })).case)
+            const asked = { state: draft.state, ...found.fields }
+            void send(() => sendUnlessSo<ThemeCaseDetail>(asked, async () => (await client.call('specs.themeCases.save', { params, body: { ...asked, updatedAt } })).case, async (current) => current as ThemeCaseDetail))
           }}
           onReload={() => {
             close()
@@ -258,7 +262,7 @@ export function ThemeCaseSection(props: ThemeCaseSectionProps) {
                   {t('specs.cases.draftWithAgent')}
                 </SecondaryButton>
               )}
-              {canRemove && <RemoveCase busy={busy} onRemove={() => void send(async () => client.call('specs.themeCases.remove', { params }).then(() => null))} />}
+              {canRemove && <RemoveCase busy={busy} onRemove={() => void send(async () => unlessGone(client.call('specs.themeCases.remove', { params })).then(() => null))} />}
             </div>
           )}
           {write && mode === 'read' && c?.state === 'yes' && <p className="text-label-sm text-foreground/70">{t('specs.cases.createSpecHint')}</p>}
@@ -428,7 +432,7 @@ function CaseForm({ initial, busy, problem, onSave, onCancel, onReload }: { init
         <div className="flex flex-wrap items-end gap-2">
           <div className="flex w-32 flex-col gap-1">
             <label htmlFor={`${id}-${field}-amount`} className="text-label-sm font-medium">{field === 'people' ? t(CASE_FIELD_KEYS.people) : t('specs.cases.number.amount')}</label>
-            <input id={`${id}-${field}-amount`} type="number" inputMode={field === 'people' ? 'numeric' : 'decimal'} min={0} step={field === 'people' ? 1 : 'any'} value={n.amount} onChange={(event) => change({ amount: event.target.value })} className={INPUT} {...errorProps(id, shown, field)} />
+            <input id={`${id}-${field}-amount`} {...numberField(n.amount, (amount) => change({ amount }), { isWhole: field === 'people', most: THEME_CASE_LIMITS.amount })} className={INPUT} {...errorProps(id, shown, field)} />
           </div>
           {field !== 'people' && (
             <div className="flex w-44 max-w-full flex-col gap-1">

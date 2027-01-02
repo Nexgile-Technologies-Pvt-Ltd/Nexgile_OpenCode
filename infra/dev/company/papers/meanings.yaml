@@ -1,0 +1,37 @@
+# The 30 meanings that stand in the two papers that are valid (PRV-1, #2476). Whoever reads a paper and drafts entries from it is measured with this list.
+#
+#   id         of this list
+#   of         what it belongs to in the right map: kind/id
+#   paper      the file
+#   sentence   the words of the paper, exactly. In a table it is one cell
+#   old        what an old paper says about the same, and where. The newer paper counts
+- { id: customer, of: thing/customer, paper: sales-handbook.md, sentence: A customer is a company that has bought from us at least once and has not left us., old: { paper: old/sales-handbook-2023.md, sentence: A customer is a company with an account in the CRM. } }
+- { id: number-in-the-erp, of: thing/customer, paper: sales-handbook.md, sentence: In the ERP the same customer has the same number with zeros in front and without the C. }
+- { id: number-in-the-warehouse, of: thing/customer, paper: sales-handbook.md, sentence: 'The warehouse writes the country and the number with zeros in front, such as DE0004711 or FR0000815.' }
+- { id: typed-in-twice, of: thing/customer, paper: sales-handbook.md, sentence: The account that counts is the one that the other one names in the field "merged into". }
+- { id: has-left, of: word/has-left, paper: sales-handbook.md, sentence: A customer has left us as soon as the CRM has a date of leaving. }
+- { id: tests, of: thing/customer, paper: sales-handbook.md, sentence: Accounts that are marked as a test in the CRM are our own and count nowhere. }
+- { id: active, of: number/active-customers, paper: sales-handbook.md, sentence: A customer is active when the last order is at most 90 days old., old: { paper: old/sales-handbook-2023.md, sentence: A customer is active when there was an order within the last twelve months. } }
+- { id: new-customer, of: number/new-customers, paper: sales-handbook.md, sentence: A new customer of a year is one whose very first order lies in this year. }
+- { id: key-account, of: word/key-account, paper: sales-handbook.md, sentence: Key accounts are marked in the CRM by the lead of sales., old: { paper: old/sales-handbook-2023.md, sentence: 'Key accounts are all customers who buy for more than 250,000 euros a year.' } }
+- { id: crm-leads, of: thing/customer, paper: sales-handbook.md, sentence: 'For the name, the region, the branch and the mark of a key account, the CRM is right.' }
+- { id: erp-leads, of: thing/customer, paper: sales-handbook.md, sentence: 'For the country and the credit limit, the ERP is right, because the invoices go there.' }
+- { id: contract-runs, of: word/running-contract, paper: sales-handbook.md, sentence: 'A contract runs from its first day to its last one, and without a last day until somebody ends it.' }
+- { id: on-time, of: number/orders-on-time, paper: sales-handbook.md, sentence: An order is on time when it left our house on the promised day or before., old: { paper: old/sales-handbook-2023.md, sentence: An order is on time when the customer has it at most three days after the promised day. } }
+- { id: lost-parcel, of: number/lost-parcels, paper: sales-handbook.md, sentence: A parcel is lost when it left us more than 30 days ago and has not arrived. }
+- { id: paid-back-on-time, of: number/returns-paid-back-on-time, paper: sales-handbook.md, sentence: Returns are paid back within 5 days after they arrived with us., old: { paper: old/returns-2022.md, sentence: Money for a return is paid back within 14 days after the customer has sent it. } }
+- { id: claim, of: number/claims, paper: sales-handbook.md, sentence: We count the claim and not the letters., old: { paper: old/sales-handbook-2023.md, sentence: Every letter of a client is a claim. } }
+- { id: open-claim, of: number/open-claims, paper: sales-handbook.md, sentence: It is open until Support has closed it. }
+- { id: time-to-close, of: number/hours-to-close, paper: sales-handbook.md, sentence: 'How long a claim took is the time from the first letter until it was closed, in hours.' }
+- { id: stars, of: number/stars, paper: sales-handbook.md, sentence: Claims without stars do not count in the average. }
+- { id: open-opportunity, of: number/open-opportunities, paper: sales-handbook.md, sentence: An opportunity is open as long as it is neither won nor lost. }
+- { id: turnover, of: number/turnover, paper: glossary-of-finance.md, sentence: 'The net amount of all orders that were not cancelled, without tax and without the orders of our test accounts.' }
+- { id: day-of-turnover, of: number/turnover, paper: glossary-of-finance.md, sentence: 'Turnover belongs to the day on which the order was placed, by the clock of Berlin, and not to the day of the invoice' }
+- { id: dollars, of: number/turnover, paper: glossary-of-finance.md, sentence: An amount in dollars is turned into euros with the rate of the month in which the order was placed }
+- { id: margin, of: number/margin, paper: glossary-of-finance.md, sentence: Turnover less the standard cost of all pieces of the order. }
+- { id: overdue, of: number/overdue, paper: glossary-of-finance.md, sentence: An invoice is overdue when its due day is over and it is not paid. }
+- { id: days-to-pay, of: number/days-to-pay, paper: glossary-of-finance.md, sentence: The days from the date of an invoice until it was paid. }
+- { id: credit-limit, of: word/credit-limit, paper: glossary-of-finance.md, sentence: We compare it with all open invoices of this customer together }
+- { id: target, of: number/target, paper: glossary-of-finance.md, sentence: 'The turnover that was planned for a region and a month, in euros.' }
+- { id: stock, of: number/stock, paper: glossary-of-finance.md, sentence: 'The pieces of a product at all three sites together: Hamburg, Lyon and Poznan.' }
+- { id: old-number, of: thing/customer, paper: glossary-of-finance.md, sentence: All orders under the old number belong to the new one. }

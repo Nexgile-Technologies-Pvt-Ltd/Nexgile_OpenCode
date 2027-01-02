@@ -1,8 +1,9 @@
 /**
  * Whether audit rows exist (PLT-14): jobs that must write a row once (`api_token.expired`) ask here, PLT-18's
  * just-in-time membership asks whether someone else removed a person, and its alert signal how many sign-ins failed
- * lately, and the project home's checklist (ACC-4) whether a coding agent worked on a project, so no module outside
- * src/audit/ queries `audit_events` itself (the module-boundary test).
+ * lately, the project home's checklist (ACC-4) whether a coding agent worked on a project, and a comment at a shared
+ * app (SHW-2) whether it has its row, so no module outside src/audit/ queries `audit_events` itself (the
+ * module-boundary test).
  */
 import type { OrgTx, Tx } from '@nexgile/db'
 import type { AuditAction } from './catalogue.ts'
@@ -49,14 +50,26 @@ export async function recentCount(tx: OrgTx, action: AuditAction, seconds: numbe
 /**
  * True when a coding agent worked on the project: a successful `mcp.tool_called` row whose `details.projectId` is it
  * (ACC-4's checklist step). The calls of the product's own agent (`INTERNAL_AGENT_CLIENT_ID`: Ask the agent, drafting)
- * are such rows too and do not count: nobody connected anything for them. `action`, `outcome` and the client are written
- * in the text, not bound, so that the planner takes 0349's partial index.
+ * are such rows too and do not count: nobody connected anything for them. The function asks (0851), because no index finds
+ * a word inside `details` for the platform's own login.
  */
 export async function codingAgentWorkedOn(tx: OrgTx, projectId: string): Promise<boolean> {
-  const [row] = await tx.named('audit.coding_agent_worked_on')<{ worked: boolean }>`
-    select exists (
-      select 1 from audit_events
-      where org_id = ${tx.orgId} and action = 'mcp.tool_called' and outcome = 'success' and (details ->> 'clientId') is distinct from 'nexgile-specs-agent'
-        and details ->> 'projectId' = ${projectId}::text) as worked`
+  const [row] = await tx.named('audit.coding_agent_worked_on')<{ worked: boolean }>`select coding_agent_worked_on(${projectId}::text) as worked`
   return row?.worked === true
+}
+
+/** Whether this comment at a shared app is in the log already: who writes it holds a lock on the comment, so that two at once write one line. */
+export async function isCommentRecorded(tx: OrgTx, previewId: string, commentId: string): Promise<boolean> {
+  const rows = await tx.named('previews.comment_written')`
+    select 1 from audit_events
+    where org_id = ${tx.orgId} and length(target_id) <= 200 and target_id = ${previewId} and action = 'preview.commented' and details ->> 'comment_id' = ${commentId} limit 1`
+  return rows.length > 0
+}
+
+/** Whether the last change of who hears that a hosted agent is down gave its address a secret of its own, for an answer that got lost and is asked for again. */
+export async function wasLastTellingNew(tx: OrgTx, hostedId: string): Promise<boolean> {
+  const [told] = await tx.named('studio.hosted.told_anew')<{ isNew: boolean | null }>`
+    select (details->>'signsAnew')::boolean as "isNew" from audit_events
+    where org_id = ${tx.orgId} and target_type = 'studio_hosted' and target_id = ${hostedId} and action = 'studio.hosted.told_changed' order by occurred_at desc limit 1`
+  return told?.isNew === true
 }

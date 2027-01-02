@@ -5,6 +5,7 @@
  */
 import { readPublicKey } from '@nexgile/agent-spec/release'
 import { pairingCodeIn, STUDIO_LINK_LIMITS, StudioLinkReleases } from '@nexgile/agent-spec/studio-link'
+import { eachOf } from '@nexgile/agent-runtime/clock'
 import { getStudioLink, getStudioReleases, listReleases, ROLES } from '@nexgile/agent-runtime/store'
 import { leaveStudio, pairRuntime, StudioAway, StudioRefused } from '@nexgile/agent-runtime/studio-link'
 import { ASK_DAYS } from '@nexgile/agent-runtime/studio-trust'
@@ -17,8 +18,7 @@ import type { Runtime } from '../runtime.ts'
 import { codeStays } from '../studio-command.ts'
 import { isStudioOnPages } from '../studio-trust-part.ts'
 import { VERSION } from '../version.ts'
-import { administersAll } from './organization-rules.ts'
-import { namesIn, personOf } from './people.ts'
+import { administersAll, namesIn, personOf } from './people.ts'
 
 const PairingCode = z.string().max(200).transform((text, ctx): string => {
   const code = pairingCodeIn(text)
@@ -44,6 +44,8 @@ const StudioPage = z.object({
     /** Why Studio does not hear this Runtime any more, such as `runtime_unknown`. Then a new code connects it again. */
     refused: z.string().nullable(),
     clockBehindMs: z.int(),
+    /** Of a Runtime with very many areas Studio hears of the first ones in its settings: of how many, and whether this is one of them. */
+    areas: z.object({ all: z.int(), told: z.int(), isThisOne: z.boolean() }),
   }).nullable(),
   /** The keys that count here, and those that somebody took back. */
   keys: z.array(z.object({
@@ -80,12 +82,29 @@ function assertDecides(runtime: Runtime, caller: Caller): void {
   if (!administersAll(runtime, caller)) throw new HttpError('forbidden', 'This holds in every area of this Runtime, so it needs the role administrator in all of them.', { reason: 'not_every_area' })
 }
 
-/** What is active in the areas of the caller, by the id of each key that has signed it. */
+const AT_ONCE = 200
+/** Areas that are read at the same time: one after the other, whoever has two hundred of them waits for seconds, and the others who ask the database meanwhile need their connections. */
+const AREAS_AT_ONCE = 4
+
+/** What is active in the areas of the caller, by the id of each key that has signed it: all of it, because somebody who takes a key away looks here for what stands still then. */
 async function activeByKey({ store, settings }: Runtime, caller: Caller): Promise<Map<string, z.output<typeof StudioPage>['keys'][number]['active']>> {
   const found = new Map<string, z.output<typeof StudioPage>['keys'][number]['active']>()
   if (caller.kind !== 'person') return found
-  for (const { id: areaId, name: areaName } of settings.areas.filter(({ id }) => caller.areas.has(id))) {
-    for (const { package: name, version, keyIds, openRuns } of await store.inArea(areaId, (tx) => listReleases(tx, { isActive: true, limit: 200 }), 'studio.active')) {
+  const mine = settings.areas.filter(({ id }) => caller.areas.has(id))
+  const active = new Map<string, Awaited<ReturnType<typeof listReleases>>>()
+  await eachOf(mine, AREAS_AT_ONCE, async ({ id: areaId }) => {
+    active.set(areaId, await store.inArea(areaId, async (tx) => {
+      const all: Awaited<ReturnType<typeof listReleases>> = []
+      for (;;) {
+        const last = all.at(-1)
+        const page = await listReleases(tx, { isActive: true, limit: AT_ONCE, ...(last && { before: last }) })
+        all.push(...page)
+        if (page.length < AT_ONCE) return all
+      }
+    }, 'studio.active'))
+  })
+  for (const { id: areaId, name: areaName } of mine) {
+    for (const { package: name, version, keyIds, openRuns } of active.get(areaId)!) {
       for (const id of keyIds) found.set(id, [...(found.get(id) ?? []), { area: { id: areaId, name: areaName }, package: name, version, openRuns }])
     }
   }
@@ -115,7 +134,7 @@ async function pageFor(runtime: Runtime, area: string, caller: Caller): Promise<
   const offered = link ? await keysOfStudio(list) : []
   return {
     address: settings.studio!.address,
-    connection: link && { name: link.name, organization: link.organization, connectedAt: link.pairedAt, connectedBy: link.pairedBy, heardAt: link.heardAt, refused: link.refused, clockBehindMs: link.clockBehindMs },
+    connection: link && { name: link.name, organization: link.organization, connectedAt: link.pairedAt, connectedBy: link.pairedBy, heardAt: link.heardAt, refused: link.refused, clockBehindMs: link.clockBehindMs, areas: { all: settings.areas.length, told: Math.min(settings.areas.length, STUDIO_LINK_LIMITS.areas), isThisOne: settings.areas.findIndex(({ id }) => id === area) < STUDIO_LINK_LIMITS.areas } },
     keys: [
       ...[...inFile].map(([id, { name, state, valid_until: until }]) => ({ id, name, from: 'file' as const, state: state === 'revoked' ? ('revoked' as const) : until !== undefined && Date.parse(until) <= now ? ('ended' as const) : ('active' as const), until: until ?? null, asked: null, agreed: null, takenBack: null, active: active.get(id) ?? [] })),
       ...ofPage.map(({ signingKey: id, name, asked, agreed, ended }) => ({ id, name, from: 'page' as const, state: ended === null ? ('active' as const) : ('revoked' as const), until: null, asked: step(asked), agreed: step(agreed), takenBack: ended === 'lines_missing' ? null : ended && step(ended), active: ended === null ? (active.get(id) ?? []) : [] })),
@@ -161,7 +180,7 @@ export const studioPageRoutes = [
         if (err instanceof StudioRefused && err.code === 'code_invalid') throw new HttpError('bad_request', `Studio does not take this code. It is wrong, was used, or is older than ${STUDIO_LINK_LIMITS.codeMinutes} minutes. Make a new one in Studio.`, { reason: 'code_invalid' })
         if (err instanceof StudioRefused && err.code === 'studio_off') throw new HttpError('conflict', 'Studio is turned off there at the moment. The code can be used later, while it is fresh.', { reason: 'studio_off' })
         if (err instanceof StudioRefused) throw new HttpError('conflict', `Studio refused it (${err.code}). Is this version of the Runtime too old for it?`, { reason: 'refused' })
-        if (err instanceof StudioAway) throw new HttpError('unavailable', `Studio cannot be reached at ${address} (${err.code}).`, { reason: codeStays(err) ? 'studio_away' : 'answer_lost', headers: { 'retry-after': '15' } })
+        if (err instanceof StudioAway) throw new HttpError('unavailable', `Studio cannot be reached at ${address} (${err.saidCode}).`, { reason: codeStays(err) ? 'studio_away' : 'answer_lost', headers: { 'retry-after': '15' } })
         throw err
       })
       if (result.kind === 'there_is_one') throw new HttpError('conflict', `This Runtime is connected already, with ${JSON.stringify(result.link.organization)}. A Runtime belongs to one organisation.`, { reason: 'there_is_one' })

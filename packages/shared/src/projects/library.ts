@@ -26,21 +26,11 @@
  */
 
 import { createHash, randomUUID } from 'crypto';
-import {
-  closeSync,
-  copyFileSync,
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  openSync,
-  readdirSync,
-  readSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-  type Dirent,
-} from 'fs';
+import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, renameSync, rmSync, writeFileSync, type Dirent } from '../utils/guarded-fs.ts';
 import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } from 'path';
+import { isClosedInCloud } from '../agent/core/cloud-path-guard.ts';
+import { copyProjectFile, type IsClosed } from '../agent/core/project-files.ts';
+import { realPlace } from '../utils/file-place.ts';
 import { atomicWriteFileSync, getMimeType, readJsonFileSync } from '../utils/files.ts';
 import { ensureProjectAssetsDir, getProjectAssetsPath, getProjectPath, projectExists } from './storage.ts';
 import {
@@ -282,7 +272,7 @@ function copyName(source: string): string {
 function copyOver(source: string, target: string): void {
   const temporary = join(dirname(target), `.replacing-${randomUUID()}`);
   try {
-    copyFileSync(source, temporary);
+    copyProjectFile(source, temporary);
     renameSync(temporary, target);
   } catch (error) {
     rmSync(temporary, { force: true });
@@ -360,6 +350,7 @@ function addVersion(
   item: LibraryItem,
   source: string,
   meta: NewVersion,
+  isClosed?: IsClosed,
 ): { added: boolean } {
   const copy = join(dir, item.name);
   const versions = versionsOf(item, copy);
@@ -371,7 +362,7 @@ function addVersion(
   }
   const size = lstatSync(source).size;
   const temporary = join(dir, `.replacing-${randomUUID()}`);
-  copyFileSync(source, temporary);
+  copyProjectFile(source, temporary, isClosed);
   try {
     if (last && existsSync(copy)) {
       const kept = versionFile(workspaceRootPath, projectSlug, item, last.n);
@@ -481,7 +472,7 @@ export function restoreProjectLibraryVersion(
   if (!existsSync(source)) throw new LibraryError('unknownVersion', `Version ${n} of ${item.name} is no longer kept.`);
   // Restoring reads its source from the versions folder, which addVersion may prune: copy it aside first.
   const aside = join(dir, `.restoring-${randomUUID()}`);
-  copyFileSync(source, aside);
+  copyProjectFile(source, aside);
   try {
     item.versions = versions;
     const { added } = addVersion(workspaceRootPath, projectSlug, dir, item, aside, { restoredFrom: chosen.n });
@@ -565,7 +556,7 @@ function copyPick(folder: string, pick: FolderPick, target: string): void {
   try {
     for (const file of pick.files) {
       mkdirSync(dirname(join(target, file.relative)), { recursive: true });
-      copyFileSync(join(folder, file.relative), join(target, file.relative));
+      copyProjectFile(join(folder, file.relative), join(target, file.relative));
     }
   } catch (error) {
     rmSync(target, { recursive: true, force: true });
@@ -741,7 +732,7 @@ export function addProjectLibraryFiles(
   for (const file of files) {
     try {
       const name = freeName(dir, copyName(file.path));
-      copyFileSync(file.path, join(dir, name));
+      copyProjectFile(file.path, join(dir, name));
       const item: LibraryItem = {
         id: newId(), name, kind: 'file', origin: 'added',
         ...originalOf(workspaceRootPath, file), copiedAt: Date.now(),
@@ -799,7 +790,7 @@ function copyFolderCopy(folder: string, target: string): void {
   try {
     for (const file of listFolderCopy(folder)) {
       mkdirSync(dirname(join(target, file.relative)), { recursive: true });
-      copyFileSync(join(folder, file.relative), join(target, file.relative));
+      copyProjectFile(join(folder, file.relative), join(target, file.relative));
     }
   } catch (error) {
     rmSync(target, { recursive: true, force: true });
@@ -829,7 +820,7 @@ export function copyProjectLibrary(workspaceRootPath: string, sourceSlug: string
     const from = join(sourceDir, item.name);
     const name = freeName(dir, item.name);
     if (item.kind === 'folder') copyFolderCopy(from, join(dir, name));
-    else copyFileSync(from, join(dir, name));
+    else copyProjectFile(from, join(dir, name));
     // ART-03: the current version only; the source project keeps its history.
     const { versions: _history, ...current } = item;
     library.items.push({ ...current, id: newId(), name, copiedAt: copiedAt + copied });
@@ -1050,6 +1041,8 @@ export interface ThreadDeliveriesInput {
   files: readonly string[];
   /** THR-14: the folders the files may lie in (default: `where` alone). */
   roots?: readonly string[];
+  /** One of `roots` that holds what the thread's own browser kept. In a cloud workspace it lies among what the app keeps to itself, and no command writes there. */
+  browser?: string;
   /** THR-14: the files it takes (others are skipped), and why one is not taken. */
   accept?: { pattern: RegExp; reason: string };
   /** The thread's session: what it already saved to the Library (`project_library_save`) is not copied again. */
@@ -1102,6 +1095,8 @@ export function saveThreadDeliveriesToLibrary(
   const kept: { file: string; item: LibraryItem }[] = [];
   const skipped: { file: string; reason: string }[] = [];
   if (files.length === 0) return { copied, files: kept, skipped };
+  const browser = input.browser && realPlace(resolve(input.browser));
+  const isClosed: IsClosed = (place) => !(browser && inside(browser, place)) && isClosedInCloud(place);
   const { dir, library } = settled(workspaceRootPath, projectSlug);
   for (const file of files) {
     const there = library.items.find((item) => item.kind === 'file' && join(dir, item.name) === file);
@@ -1151,7 +1146,7 @@ export function saveThreadDeliveriesToLibrary(
         copiedAt: Date.now(),
       };
       item.threadTitle = input.threadTitle;
-      addVersion(workspaceRootPath, projectSlug, dir, item, file, { threadId: input.threadId });
+      addVersion(workspaceRootPath, projectSlug, dir, item, file, { threadId: input.threadId }, isClosed);
       if (!earlier) library.items.push(item);
       copied.push(item);
       kept.push({ file, item });

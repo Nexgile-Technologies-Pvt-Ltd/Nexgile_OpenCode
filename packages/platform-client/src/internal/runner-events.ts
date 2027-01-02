@@ -8,7 +8,7 @@
  * `browser_project_file.*`); HND-02 `work_item_thread.changed`; CWK-2 `work_item_thread.steps`;
  * CWK-4 `work_item_thread.tried`; DOR-1 `outside_thread.changed`; SHW-1 `session.deleted`;
  * AUT-1 `task_start.changed`; PRQ-6 `session.committed`; AUT-5 `task_limits.reached` and `task_limits.changed`; AUT-4 `task_event.seen`;
- * AUT-7 `workstream_goal.changed`; CLI-9 `setup.taken`, `setup.keys_saved` and `setup.commands_allowed`; AUT-8 `workstream.news`; MCH-5
+ * AUT-7 `workstream_goal.changed`; USE-6 `workstream_goal.number`; WIS-6 `look_back.changed`; CLI-9 `setup.taken`, `setup.keys_saved` and `setup.commands_allowed`; AUT-8 `workstream.news`; MCH-5
  * `containers.used` and `containers.changed`; CTL-13 `message_rule.hit`, and `side_service.changed` (MCH-6);
  * LST-3 `work.refused`.
  *
@@ -26,6 +26,7 @@ import { ACTS_THAT_NEED_A_RIGHT, RULES_THAT_REFUSE } from '../schemas/rule-sets.
 import { COMMIT_NAMES } from '../schemas/git-commits.ts'
 import { CLOUD_RUN_STEP_MODELS_MAX, MODEL_KINDS, MODEL_REPLACED_WHY, ModelNameSaid, RUN_MODEL_ROLES } from '../schemas/model-words.ts'
 import { OrgConnectionWorkspaceSlug } from './ai-settings.ts'
+import { WorkstreamGoalNumberData } from './data-numbers.ts'
 import { CodeMeasurement } from '../schemas/code-findings.ts'
 import { UsageSpendFields } from './spend.ts'
 import { TASK_LIMITED_BY, TASK_RUN_STATES } from '../schemas/task-starts.ts'
@@ -438,7 +439,7 @@ export const WorkstreamGoalChangedData = z.strictObject({
   projectId: z.string().min(1).max(100),
   goalId: z.string().min(1).max(100),
   change: z.enum(['set', 'changed', 'paused', 'resumed', 'ended', 'counted', 'round']),
-  measure: z.enum(['command', 'check', 'source']),
+  measure: z.enum(['command', 'check', 'source', 'map']),
   target: z.number().finite(),
   weeklyUsd: z.number().min(0).finite(),
 })
@@ -512,6 +513,16 @@ export const WorkstreamNewsData = z.strictObject({
   ]),
 })
 export type WorkstreamNewsData = z.infer<typeof WorkstreamNewsData>
+
+/**
+ * WIS-6: a person took a proposal of a look back over, said no to it or took it back, or turned the look back at every chat on or off. `target`: where the
+ * proposal goes to. The event's `userId` is the person. No words of the proposal. Audit row `workspace.look_back_changed`.
+ */
+export const LookBackChangedData = z.strictObject({
+  change: z.enum(['taken', 'declined', 'undone', 'on_for_all', 'off_for_all']),
+  target: z.enum(['workstream', 'folder', 'memory', 'skill', 'rule', 'service', 'packages', 'ask']).optional(),
+  sessionId: z.string().min(1).max(200).optional(),
+})
 
 /**
  * MCH-5: what Docker and the system packages of the workspace used since the last such event: at a start when there is something new, every ten
@@ -615,7 +626,10 @@ export const RUNNER_EVENT_TYPES = {
   'task_limits.reached': TaskLimitsReachedData,
   'task_limits.changed': TaskLimitsChangedData,
   'workstream_goal.changed': WorkstreamGoalChangedData,
+  // #2470: how a goal stands that numbers of the company map measure; the event's `userId` is whoever set it
+  'workstream_goal.number': WorkstreamGoalNumberData,
   'workstream.news': WorkstreamNewsData,
+  'look_back.changed': LookBackChangedData,
   'containers.used': ContainersUsedData,
   'containers.changed': ContainersChangedData,
   'side_service.changed': SideServiceChangedData,

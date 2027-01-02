@@ -10,7 +10,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { Db } from '@nexgile/db'
 import { encodeWorkItemCursor, SavedView, WORK_ITEM_PRIORITIES, WORK_ITEM_STATUSES, WorkItemGroups, WorkItemPhase, WorkItemQueryPage, type CreateWorkItemBody } from '@nexgile/platform-client'
-import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
+import { answeredOrWaiting } from '../../../../test/helpers/at-once.ts'
+import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 import { dbAuthorizer } from '../../../authz/authorize.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { moveWorkItem } from '../bulk.ts'
@@ -488,6 +489,41 @@ describe('move (AC7, AC12)', () => {
     expect((await api(P.commenter, 'POST', `${org()}/work-items/${i1.key}/move`, { version: 1, after: i5.key })).status).toBe(403)
   })
 
+  test('ten items of a project without an order yet are moved at the same moment, and others changed together: each finds its place, nobody gets a deadlock', async () => {
+    const p = await aProject()
+    const made = await seed(p.id, Array.from({ length: 14 }, () => ({})))
+    const [last, ...together] = made.slice(-4).reverse()
+    const [moved, bulk] = await Promise.all([
+      Promise.all(made.slice(0, 10).map((it) => api(P.editor, 'POST', `${org()}/work-items/${it.key}/move`, { version: 1, after: last!.key }))),
+      api(P.owner, 'PATCH', `${org()}/spec-projects/${p.id}/work-items/bulk`, { items: [made[0]!, ...together].map(({ key }) => ({ key, version: 1 })), set: { priority: 'high' } }),
+    ])
+    // the first item is in both: whoever comes second is told that it changed
+    const [first, ...rest] = moved
+    expect(rest.map(({ status }) => status)).toEqual(Array(9).fill(200))
+    expect([first!.status, bulk.status].sort()).toEqual([200, 409])
+    const all = await order(p.id)
+    expect([...all].sort((x, y) => x - y)).toEqual(made.map(({ number }) => number))
+    expect(new Set(all.slice(all.indexOf(last!.number) + 1))).toEqual(new Set(made.slice(first!.status === 200 ? 0 : 1, 10).map(({ number }) => number)))
+  })
+
+  test('somebody waits to move an item while the first move gives every item a place: neither ends as a deadlock', async () => {
+    const p = await aProject()
+    const [one, two, three] = await seed(p.id, [{}, {}, {}])
+    let second: Promise<Answer> | undefined
+    await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        await tx.named('test.hold_order')`select pg_advisory_xact_lock(hashtextextended(${`work_item_order:${p.id}`}, 0))`
+        second = api(P.owner, 'POST', `${org()}/work-items/${two!.key}/move`, { version: 1, after: three!.key })
+        await answeredOrWaiting(w, second)
+        await moveWorkItem(tx, wctx, as(P.editor), one!.id, { version: 1, after: three!.key })
+      },
+      { userId: P.editor.userId },
+    )
+    expect((await second!).status).toBe(200)
+    expect(await order(p.id)).toEqual([3, 2, 1])
+  })
+
   test('1,000 random moves keep the order a list model gives, every key at most 64 characters; moves to one place spread the keys', async () => {
     const p = await aProject()
     const made = await seed(p.id, Array.from({ length: 30 }, () => ({})))
@@ -594,6 +630,23 @@ describe('saved views (AC3, AC15)', () => {
     expect([changed.status, changed.body.query.label, changed.body.layout]).toEqual([200, names('語', 50), { collapsed: names('語', 200) }])
   })
 
+  test('#2523: the owner and an admin save a shared view from the same moment: the second one is told, and nothing is overwritten', async () => {
+    const p = await aProject()
+    const made = (await api(P.editor, 'POST', `${org()}/spec-projects/${p.id}/views`, { name: 'Board', kind: 'board', query: { priority: ['high'], q: 'card' }, layout: { zoom: 'month', groupBy: 'priority' }, shared: true })).body
+    const save = (who: Parameters<typeof api>[0], body: object) => api(who, 'PATCH', `${org()}/views/${made.id}`, body)
+    const was = { query: made.query, layout: made.layout }
+    for (let i = 0; i < 2; i++) expect((await save(P.editor, { query: { priority: ['urgent'] }, layout: made.layout, was })).status).toBe(200)
+    const late = await save(P.owner, { query: { q: 'bank' }, layout: made.layout, was })
+    expect([late.status, late.body.error.details]).toEqual([409, { reason: 'changed_meanwhile', now: { query: { priority: ['urgent'] } } }])
+    // the same settings in another order are the same settings
+    const now = (await save(P.owner, { query: { q: 'bank' }, layout: { zoom: 'week' }, was: { query: { priority: ['urgent'] }, layout: { groupBy: 'priority', zoom: 'month' } } })).body
+    expect([now.query, now.layout]).toEqual([{ q: 'bank' }, { zoom: 'week' }])
+    expect((await save(P.owner, { name: 'Ours', was: { name: 'Board' } })).status).toBe(200)
+    expect((await save(P.editor, { name: 'Mine', was: { name: 'Board' } })).body.error.details.now).toEqual({ name: 'Ours' })
+    expect((await save(P.editor, { name: 'Mine' })).status).toBe(200)
+    expect((await save(P.editor, { was })).status).toBe(400)
+  })
+
   test('a stored query that no longer parses is answered outdated, never refused; saving a query fixes it', async () => {
     const p = await aProject()
     const views = `${org()}/spec-projects/${p.id}/views`
@@ -645,6 +698,8 @@ describe('phases', () => {
     const ids: string[] = []
     for (const name of ['Discovery', 'Build', 'Launch']) ids.push((await api(P.editor, 'POST', phases, { name })).body.id)
     expect((await api(P.editor, 'POST', phases, { name: 'build' })).body.error).toMatchObject({ code: 'conflict', details: { reason: 'phase_name_taken' } })
+    // the same to the eye: a letter that nobody sees, a wide one
+    for (const name of ['Bu\u200bild', 'Ｂuild']) expect((await api(P.editor, 'POST', phases, { name })).body.error).toMatchObject({ details: { reason: 'phase_name_taken' } })
     expect((await api(P.viewer, 'POST', phases, { name: 'Viewers cannot' })).status).toBe(403)
     const first = await api(P.editor, 'POST', phases, { name: 'Research', position: 0 }, { 'idempotency-key': `phase-${p.key}` })
     expect(first.status).toBe(201)

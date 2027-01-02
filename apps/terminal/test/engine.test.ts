@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { ENGINE_PROTOCOL, engineDir, readEndpoint } from '@nexgile/server-core/bootstrap/engine-endpoint'
 import type { LlmConnectionWithStatus } from '@nexgile/shared/config/llm-connections'
 import { findConfigPlace } from '../src/engine/config-dir'
-import { choicesOf, findModel, keysInEnv, useKeyOfEnv } from '../src/engine/models'
+import { choicesOf, findModel, keysInEnv, offered, useKeyOfEnv } from '../src/engine/models'
 import { engineEnv, installedLib, openEngine, proxyOf } from '../src/engine/start'
 import type { EngineApi } from '../src/engine/connection'
 import { serverOf } from '../src/commands/mcp'
@@ -110,6 +110,14 @@ describe('models', () => {
     expect(findModel(choices, 'secret')).toEqual({ found: null, near: [] })
   })
 
+  it('are only those that the organisation allows', () => {
+    const [one, , three] = connections as [LlmConnectionWithStatus, LlmConnectionWithStatus, LlmConnectionWithStatus]
+    const left = (connection: LlmConnectionWithStatus, allowedModels?: string[]) => choicesOf([{ ...offered(connection, { allowedModels }), isAuthenticated: true }]).map((choice) => choice.model)
+    expect(left(one)).toEqual(['made-up-pro', 'made-up-flash'])
+    expect(left(one, ['*flash'])).toEqual(['made-up-flash'])
+    expect(left({ ...three, models: undefined, defaultModel: 'secret' } as LlmConnectionWithStatus, ['made-up-pro'])).toEqual([])
+  })
+
   it('take a key from the environment once, and again only when it is another one', async () => {
     const saved: string[] = []
     let known: LlmConnectionWithStatus[] = []
@@ -166,7 +174,7 @@ describe('sources, pages and the doctor', () => {
   })
 
   it('opens nothing but pages of the web, whatever a source names', async () => {
-    for (const url of ['file:///etc/passwd', 'vscode://open?x', 'javascript:1']) expect(openPage(url)).rejects.toThrow('Only pages of the web are opened.')
+    for (const url of ['file:///etc/passwd', 'vscode://open?x', 'javascript:1']) await expect(openPage(url)).rejects.toThrow('Only pages of the web are opened.')
   })
 
   it('opens a page only where the person sits', () => {

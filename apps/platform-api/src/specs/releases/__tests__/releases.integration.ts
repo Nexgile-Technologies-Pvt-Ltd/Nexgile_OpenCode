@@ -12,6 +12,7 @@ import { attachmentUrl, RELEASE_LIMITS, ReleaseAnswer, ReleaseCheck, ReleasePage
 import { sqlState, type OrgTx } from '@nexgile/db'
 import { yjsAdapter } from '@nexgile/spec-editor'
 import * as Y from 'yjs'
+import { whileHeld } from '../../../../test/helpers/at-once.ts'
 import { auditRows } from '../../../../test/helpers/audit-rows.ts'
 import { eraseOrgAudit } from '../../../audit/erase.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
@@ -357,6 +358,14 @@ describe('one moment', () => {
     const release = await freeze(p)
     expect(release.counts!.documents).toBe(3)
     expect(['through', '40P01']).toContain((await other) as string)
+  })
+
+  test('whoever has one of its pages and then names the release, as a design whose code comes with it does: both go through', async () => {
+    const p = await project()
+    const s = await spec(p, 'Said at once')
+    const plan = (await call(P.admin, 'POST', releasesPath(p), { name: 'At once', kind: 'release' })).body.release as Release
+    const res = await whileHeld(w, s.documents.requirements!, () => call(P.admin, 'POST', `${releasePath(plan.id)}/freeze`, { version: 1 }), (theirs) => theirs`select 1 from spec_releases where id = ${plan.id} for key share`)
+    expect([res.status, res.body.release?.state]).toEqual([200, 'frozen'])
   })
 })
 

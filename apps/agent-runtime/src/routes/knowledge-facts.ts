@@ -5,7 +5,7 @@
 import { NEO4J } from '@nexgile/agent-runtime/connectors/fact-graph'
 import { addressOfPart } from '@nexgile/agent-runtime/knowledge-bases'
 import { type AroundThing, BY_HAND, type FactAnswer, FACT_LIMITS, FactMapSchema, type FactRefusal, FactsRefused, type FactsView, KindSchema, LinkKindSchema, PATH_LIMITS, type ReadStep } from '@nexgile/agent-runtime/knowledge-facts'
-import type { FactReadingRow, FactRow, ThingRow } from '@nexgile/agent-runtime/store'
+import { type FactReadingRow, type FactRow, type ThingRow, unsaveableIn } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { hasFeature } from '../features.ts'
 import { HttpError, type HttpErrorCode } from '../http/errors.ts'
@@ -36,11 +36,13 @@ export const cursor = <T>(schema: z.ZodType<T>) =>
   z.string().max(2_000).transform((text, ctx): T => {
     try {
       const read = schema.safeParse(JSON.parse(Buffer.from(text, 'base64url').toString('utf8')))
-      if (read.success) return read.data
+      if (read.success && !unsaveableIn(read.data)) return read.data
     } catch {}
     ctx.addIssue({ code: 'custom', message: 'is not the "next" of a page before' })
     return z.NEVER
   })
+/** A whole number as the database has it in such a place. */
+const Place = z.int().min(0).max(2_147_483_647)
 export const nextOf = (at: object | null): string | null => at && Buffer.from(JSON.stringify(at)).toString('base64url')
 
 export const Number = z.string().regex(/^[1-9]\d{0,17}$/, 'is not the number of something in this list')
@@ -263,8 +265,9 @@ export const knowledgeFactRoutes = [
     feature,
     summary: 'The documents of which facts wait for a person, the ones with the most first.',
     params: BasePath,
-    query: z.object({ /** `next` of the page before. */ after: cursor(z.strictObject({ count: z.int(), document: z.uuid() })).optional(), limit: limit(50, 200) }),
+    query: z.object({ /** `next` of the page before. */ after: cursor(z.strictObject({ count: Place, document: z.uuid() })).optional(), limit: limit(50, 200) }),
     answer: z.object({ documents: z.array(z.object({ document: z.string(), name: z.string(), title: z.string(), /** The source that has brought it. */ source: z.string().nullable(), count: z.int() })), next: z.string().nullable() }),
+    errors: ['conflict'],
     async handle(ctx) {
       const { groups, next } = await asked(ctx.runtime.facts.waiting(...at(ctx), { after: ctx.query.after ?? null, limit: ctx.query.limit }))
       return { documents: groups.map(({ document, name, title, source, count }) => ({ document, name, title, source, count })), next: nextOf(next) }
@@ -278,8 +281,9 @@ export const knowledgeFactRoutes = [
     feature,
     summary: 'The facts of one document in the order in which they stand there: those that wait for a person, or others.',
     params: BasePath.extend({ /** As `knowledge_facts.waiting` names it. */ document: z.uuid() }),
-    query: z.object({ state: State.default('draft'), after: cursor(z.strictObject({ part: z.int(), id: Number })).optional(), limit: limit(50, 200) }),
+    query: z.object({ state: State.default('draft'), after: cursor(z.strictObject({ part: Place, id: Number })).optional(), limit: limit(50, 200) }),
     answer: z.object({ facts: z.array(Fact), next: z.string().nullable() }),
+    errors: ['conflict'],
     async handle(ctx) {
       const { facts, next } = await asked(ctx.runtime.facts.ofDocument(...at(ctx), ctx.params.document, { states: [ctx.query.state], after: ctx.query.after ?? null, limit: ctx.query.limit }))
       return { facts: await factsOf(ctx, facts), next: nextOf(next) }
@@ -295,6 +299,7 @@ export const knowledgeFactRoutes = [
     params: BasePath,
     body: z.strictObject({ facts: z.array(Number).min(1).max(FACT_LIMITS.decided), /** What the caller has seen. A fact that somebody else has decided by now stays as it is. */ was: State.exclude(['gone']), /** `draft`: they wait for a person again. */ is: State.exclude(['gone']) }).refine(({ was, is }) => was !== is, { path: ['is'], message: 'is what they are already' }),
     answer: z.object({ changed: z.int() }),
+    errors: ['conflict'],
     handle: (ctx) => asked(ctx.runtime.facts.decide(...at(ctx), ctx.body.facts, { was: ctx.body.was, is: ctx.body.is })),
   }),
   route({
@@ -307,6 +312,7 @@ export const knowledgeFactRoutes = [
     params: BasePath,
     query: z.object({ /** The beginning of a name, or a name as another document writes it. */ search: Search.optional(), kind: z.string().max(63).optional(), after: cursor(z.strictObject({ key: z.string(), id: Number })).optional(), limit: limit(50, 200) }),
     answer: z.object({ things: z.array(Thing), next: z.string().nullable() }),
+    errors: ['conflict'],
     async handle(ctx) {
       const { search, kind, after, limit: most } = ctx.query
       const { things, next } = await asked(ctx.runtime.facts.things(...at(ctx), { ...(search !== undefined && { find: search }), kind: kind ?? null, after: after ?? null, limit: most }))
@@ -323,8 +329,9 @@ export const knowledgeFactRoutes = [
     params: BasePath.extend({ thing: Number }),
     query: z.object({ /** The most facts of each link. */ each: limit(FACT_LIMITS.around, 100) }),
     answer: z.object({ thing: Thing, facts: z.array(Fact), counts: z.array(z.object({ link: z.string(), isBack: z.boolean(), count: z.int() })), /** So many facts about it wait for a person. */ drafts: z.int(), /** Sources of which nobody can say now who may read their documents. */ notAsked: NotAsked }),
+    errors: ['conflict'],
     async handle(ctx) {
-      const { thing, facts, ...rest }: AroundThing = await asked(ctx.runtime.facts.around(...at(ctx), ctx.params.thing, { each: ctx.query.each }))
+      const { thing, facts, kindTitle: _, ...rest }: AroundThing = await asked(ctx.runtime.facts.around(...at(ctx), ctx.params.thing, { each: ctx.query.each }))
       return { ...rest, thing: thingOf(thing), facts: await factsOf(ctx, facts) }
     },
   }),
@@ -344,6 +351,7 @@ export const knowledgeFactRoutes = [
       count: z.int(),
       next: z.string().nullable(),
     }),
+    errors: ['conflict'],
     async handle(ctx) {
       const { pairs, count, next } = await asked(ctx.runtime.facts.pairs(...at(ctx), { state: ctx.query.state, after: ctx.query.after ?? null, limit: ctx.query.limit }))
       const maker = await makersIn(ctx.runtime, ctx.area, pairs.map(({ decidedBy }) => (decidedBy === null ? null : { kind: 'person', id: decidedBy })))
@@ -400,6 +408,7 @@ export const knowledgeFactRoutes = [
       /** Something of the graph of the customer that is asked together with the facts can be missing. `away`: it does not answer. `kept`: the rules of the area keep a name here. */
       missing: z.enum(['away', 'kept']).nullable(),
     }),
+    errors: ['conflict'],
     async handle(ctx) {
       const { facts, path, ...answer }: FactAnswer & { version: number } = await asked(ctx.runtime.facts.ask(...at(ctx), ctx.body.question, { limit: ctx.body.limit, signal: ctx.request.signal }))
       const shown = await allFactsOf(ctx, facts)

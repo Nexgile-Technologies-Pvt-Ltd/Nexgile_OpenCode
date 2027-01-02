@@ -105,7 +105,7 @@ describe('startup refusals', () => {
   })
 
   test('bad rate limit rules', () => {
-    for (const rule of [[], { key: 'planet', limit: 1, windowSeconds: 1 }, { key: 'ip', limit: 0, windowSeconds: 60 }, { key: 'ip', limit: 1.5, windowSeconds: 60 }, { key: 'ip', limit: 1, windowSeconds: 0 }, { key: 'ip', limit: 1, windowSeconds: 90_000 }]) {
+    for (const rule of [[], { key: 'planet', limit: 1, windowSeconds: 1 }, { key: 'ip', limit: 0, windowSeconds: 60 }, { key: 'ip', limit: 1.5, windowSeconds: 60 }, { key: 'ip', limit: 1, windowSeconds: 0 }, { key: 'ip', limit: 9, windowSeconds: 1, eachAddress: 2 }, { key: 'global', limit: 9, windowSeconds: 1, eachAddress: 9 }, { key: 'ip', limit: 1, windowSeconds: 90_000 }]) {
       expect(bindError({ 'things.make': postRoute }, { 'things.make': sessionHandler({ rateLimit: rule as never }) }).message).toContain('things.make')
     }
   })
@@ -600,6 +600,25 @@ describe('request timeout', () => {
     const res = await wakes(2).request('/api/v1/things', { method: 'POST', body: '{"name":"a"}', headers: { 'Content-Type': 'application/json' } })
     expect(res.status).toBe(201)
     expect(() => wakes(111)).toThrow('answerSeconds must be a whole number from 1 to 110')
+  })
+
+  test('a route with more time than the others keeps its connection for as long, and the others keep to the usual silence', async () => {
+    const silence = async (answerSeconds?: number): Promise<number[]> => {
+      const allowed: number[] = []
+      const t = buildTestApp({
+        config: { requestTimeoutMs: 30_000 },
+        routes: { 'things.create': { ...thingsCreate, ...(answerSeconds !== undefined && { answerSeconds }) } },
+        handlers: { 'things.create': publicHandler({ handle: async () => ({ ok: true, name: 'there' }) }) },
+      })
+      const asks = new Request('http://localhost:8080/api/v1/things', { method: 'POST', body: '{"name":"a"}', headers: { 'Content-Type': 'application/json' } })
+      const res = await t.publicApp.app.fetch(asks, { socketIp: '127.0.0.1', allowSilence: (seconds: number) => void allowed.push(seconds) })
+      expect(res.status).toBe(201)
+      return allowed
+    }
+    expect(await silence(110)).toEqual([120])
+    expect(await silence(50)).toEqual([60])
+    // it ends before the server would close
+    expect([await silence(30), await silence(5), await silence()]).toEqual([[], [], []])
   })
 
   test('a rawBody route with timeoutSeconds: 2 is not cut at 200 ms', async () => {

@@ -91,6 +91,8 @@ The file has the settings of the connection as they stand in the [settings of an
 
 In DynamoDB, the policy of the login that reads has to name the tables of the check too: `table/nexgile_check_*`.
 
+**In [Salesforce, SAP, ServiceNow and Dynamics 365](app-sources.md) nothing is ever made**, so there is no second login and no script. The check reads what is there already: in Salesforce the users, in Dynamics 365 the users too, in ServiceNow the groups of people. `--schema` names another object, and in SAP it has to, because each company has its own services: `--schema API_SALES_ORDER_SRV.A_SalesOrder`. It counts, reads some hundred records, looks for one by a value, and holds the numbers against each other. That takes about 25 calls.
+
 **It begins when you say so.** When the check makes something, you type the name of the place. When it only reads, one `y` is enough. A login that may write is named as a mistake of the setup. The check goes on and writes nothing with it.
 
 **The report** has the types, how long a value is, numbers and times. It never has a value, a text, the name of a table of yours or the address. [When it ends early](#when-it-ends-early), the same holds as for a ready connection.
@@ -102,6 +104,7 @@ In DynamoDB, the policy of the login that reads has to name the tables of the ch
 |---|---|---|---|---|---|---|
 | BigQuery | database | a made-up copy | 31 December 2026 | it has none | 26 | 1 |
 | Databricks | database | a made-up copy | 31 December 2026 | 17.3.2 | 28 | 1 |
+| Dynamics 365 | database | a made-up copy | 1 January 2027 | 9.2 | 7 | 9 |
 | DynamoDB | database | a made-up copy | 31 December 2026 | it has none | 19 | 5 |
 | MariaDB | database | the program itself | 31 December 2026 | 10.6.28 | 26 | 2 |
 | MongoDB | database | the program itself | 31 December 2026 | 4.4.30 | 24 | 5 |
@@ -109,7 +112,10 @@ In DynamoDB, the policy of the login that reads has to name the tables of the ch
 | Oracle | database | the program itself | 31 December 2026 | 23.26.4.0.0 | 27 | 0 |
 | PostgreSQL | database | the program itself | 31 December 2026 | 16.16 | 39 | 0 |
 | Redshift | database | a made-up copy | 31 December 2026 | 1.0.127393 | 27 | 1 |
+| SAP | database | a made-up copy | 1 January 2027 | 2 | 6 | 10 |
 | SQL Server | database | the program itself | 31 December 2026 | 16.0.4335.5 | 34 | 0 |
+| Salesforce | database | a made-up copy | 1 January 2027 | 69.0 | 7 | 9 |
+| ServiceNow | database | a made-up copy | 1 January 2027 | it has none | 7 | 9 |
 | Snowflake | database | a made-up copy | 31 December 2026 | 9.38.1 | 25 | 1 |
 | ArangoDB | index | the program itself | 31 December 2026 | 3.12.15 | 11 | 6 |
 | Azure AI Search | index | a made-up copy | 31 December 2026 | it has none | 11 | 6 |
@@ -205,7 +211,7 @@ An administrator of the area opens the page of the connection, of the model or o
 
 | What | What it does without more | What somebody can allow |
 | --- | --- | --- |
-| A database or a warehouse | It signs in, reads its version, and looks that the login can only read. A login that may write is named as a mistake of the setup, and the check goes on without writing | The page shows a script that an administrator of the database runs once. It makes one schema with tables of the check. With its name, the check also reads each type, 100,000 rows, times in two zones, an answer that is too large, and rows that only one person may see. A second script takes the schema away |
+| A database or a warehouse. A [system that is no database](app-sources.md) has no script, and only what is there is read | It signs in, reads its version, and looks that the login can only read. A login that may write is named as a mistake of the setup, and the check goes on without writing | The page shows a script that an administrator of the database runs once. It makes one schema with tables of the check. With its name, the check also reads each type, 100,000 rows, times in two zones, an answer that is too large, and rows that only one person may see. A second script takes the schema away |
 | An index | It signs in, looks for the index and its fields, and reads some parts | **"Make an index of its own"**, only in an area for tests (`forTests: true`), with a store that is there for tests (`test: true`, or the tick **The store is there for tests** on the page of the index) and that the Runtime may write to. Whoever allows it types the address of the store. The check makes its own index, fills it with 10,000 parts and takes it away. It never writes to an index that is in use |
 | A model | It answers, calls a tool, answers in a shape, streams and reads a picture, each with a few words, and compares our count of tokens with the one of its maker | **"Also ask what costs more"**: its longest text, one that is too long, and questions until it takes no more |
 | A check of texts | Each rule has to find a made-up text, and to let through one that only sounds like it, in English and in German. The service is asked in the way that the area has set | Nothing |

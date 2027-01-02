@@ -4,9 +4,11 @@ import type { Channel } from '@nexgile/agent-runtime/chat'
 import type { AuditSink } from '../../audit/sink.ts'
 import type { DecryptForOrg, EncryptForOrg } from '../../notifications/email-data.ts'
 import type { AppDeps } from '../../http/deps.ts'
+import type { RepositoryRights } from '../../modules/repository-rights/service.ts'
 import type { RunnerCallDeps } from '../../modules/runners/call-runner.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { START_OUTSIDE_FLAG } from '../threads/service.ts'
+import type { ChatData } from './data/env.ts'
 import type { ChatProgramKind, KindDeps } from './kinds.ts'
 import { credentialOf, type ProgramRow } from './store.ts'
 
@@ -17,6 +19,8 @@ export interface ChatEnv {
   db: Db
   audit: AuditSink
   now: () => number
+  /** Waits without giving the work away. Tests do not wait. */
+  sleep?: (ms: number) => Promise<void>
   logger: Logger
   publicUrl: string
   /** Its own switch, and that of all threads from outside. */
@@ -28,6 +32,10 @@ export interface ChatEnv {
   encryptForOrg: EncryptForOrg
   decryptForOrg: DecryptForOrg
   runnerCalls: Pick<RunnerCallDeps, 'callRunner'>
+  /** CTL-5: which repositories the person of a message may read. */
+  rights: Pick<RepositoryRights, 'beforeShowing' | 'shown' | 'isUnread'>
+  /** USE-4: questions for a number of the organisation. */
+  data: ChatData
   /** `cowork_chat_events_total{kind,result}`, `cowork_chat_messages_total{kind,result}` */
   heard: { inc(labels: { kind: string; result: string }): void }
   said: { inc(labels: { kind: string; result: string }): void }

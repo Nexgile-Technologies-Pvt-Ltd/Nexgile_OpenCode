@@ -1,0 +1,26 @@
+/// So many euros for one of the currency, by month.
+table Rates
+
+	column Month
+		dataType: dateTime
+		summarizeBy: none
+		sourceColumn: GDATU
+
+	column Currency
+		dataType: string
+		summarizeBy: none
+		sourceColumn: FCURR
+
+	column Rate
+		dataType: decimal
+		summarizeBy: none
+		sourceColumn: UKURS
+
+	partition Rates = m
+		mode: import
+		source =
+				let
+					Source = Sql.Database(Server, Database),
+					Rows = Source{[Schema="dbo",Item="TCURR"]}[Data]
+				in
+					Rows

@@ -17,11 +17,12 @@ export function WeightCell({ weight }: { weight: WeightNow }) {
   )
 }
 
-export function WeightLines({ weight, isSaid, timeZone }: { weight: WeightNow; isSaid: boolean; timeZone: string }) {
+/** `of`: the id of the heading of the entry. */
+export function WeightLines({ weight, isSaid, timeZone, of }: { weight: WeightNow; isSaid: boolean; timeZone: string; of: string }) {
   const texts = useTexts()
   return (
     <details className="mt-1 text-label">
-      <summary className="cursor-pointer underline-offset-2 hover:underline">
+      <summary aria-describedby={of} className="cursor-pointer underline-offset-2 hover:underline">
         {texts.t('memories.weight.today')} <WeightCell weight={weight} />
       </summary>
       <ul className="mt-1 list-disc space-y-0.5 ps-5 text-secondary">
@@ -42,6 +43,8 @@ export interface Said {
 const isSame = (one: Said, other: Said): boolean => one.kind === other.kind && one.importance === other.importance && one.fades === other.fades
 
 export interface SetKindProps {
+  /** The id of the heading of the entry. */
+  of: string
   /** `3.2`, as the card names it. */
   entry: string
   version: number
@@ -53,7 +56,7 @@ export interface SetKindProps {
   refresh(): void
 }
 
-export function SetKind({ entry, version, now, kinds, send, at, refresh }: SetKindProps) {
+export function SetKind({ of, entry, version, now, kinds, send, at, refresh }: SetKindProps) {
   const texts = useTexts()
   const { t } = texts
   /** What the person had before them when they opened it, and what they choose. */
@@ -66,6 +69,7 @@ export function SetKind({ entry, version, now, kinds, send, at, refresh }: SetKi
   return (
     <ReasonDialog
       label={t('memories.set')}
+      of={of}
       title={t('memories.set.title', { entry })}
       confirm={t('memory.correct.now')}
       confirmLook="main"

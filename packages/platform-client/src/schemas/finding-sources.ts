@@ -50,6 +50,8 @@ export const FINDING_SOURCE_LIMITS = {
   /** Starts that are shown, and pull requests of one. */
   batches: 20,
   pieces: 100,
+  /** Pull requests of one start that repairs one package in many repositories (SCN-4). */
+  repositoriesAtOnce: 500,
 } as const
 const L = FINDING_SOURCE_LIMITS
 
@@ -213,7 +215,7 @@ export const RepairBatchPiece = z.strictObject({
   n: z.number().int().positive(),
   repository: RepositoryRef,
   state: z.enum(BATCH_PIECE_STATES),
-  packages: z.array(z.strictObject({ name: z.string().max(300), from: z.array(z.string().max(200)).max(20), to: z.string().max(200) })).max(L.packages),
+  packages: z.array(z.strictObject({ name: z.string().max(300), from: z.array(z.string().max(200)).max(20), to: z.string().max(200).nullable() })).max(L.packages),
   findings: z.number().int().positive(),
   closes: Closes,
   pullRequest: z.strictObject({ number: z.number().int().positive(), url: z.string().max(2_048) }).nullable(),
@@ -221,7 +223,7 @@ export const RepairBatchPiece = z.strictObject({
   link: z.string().max(2_048).nullable(),
   /** Why it was left out: a word. */
   why: z.enum(['no_right', 'no_repository', 'not_open', 'limit', 'refused', 'stopped', 'failing']).nullable(),
-  /** What the thread said at its end, when it changed nothing. */
+  /** What the thread asks, and what it waits for; at its end what it said, when it changed nothing. */
   said: z.string().max(2_000).nullable(),
 })
 export const RepairBatch = z.strictObject({
@@ -238,7 +240,7 @@ export const RepairBatch = z.strictObject({
   isStopped: z.boolean(),
   /** Why the next one does not begin now: so many are open already, or a limit of the organisation. */
   heldBy: z.enum(['open', 'limit', 'refused']).nullable(),
-  pieces: z.array(RepairBatchPiece).max(L.pieces),
+  pieces: z.array(RepairBatchPiece).max(L.repositoriesAtOnce),
   mayStop: z.boolean(),
 })
 export const RepairBatches = z.strictObject({ items: z.array(RepairBatch).max(L.batches) })

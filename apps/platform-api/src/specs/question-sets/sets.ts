@@ -126,7 +126,7 @@ async function insertPerson(tx: OrgTx, setId: string, p: Person, by: { askedBy: 
 const detail = async (tx: OrgTx, set: Pick<SetRow, 'id' | 'projectId'>, now: Date): Promise<QuestionSet> => (await setDetail(tx, set.projectId, set.id, now))!
 
 async function lockedSet(tx: OrgTx, projectId: string, setId: string): Promise<SetRow> {
-  const set = await lockSet(tx, setId, projectId)
+  const set = await lockSet(tx, setId, projectId, { guests: true })
   if (!set) throw new ApiError('not_found')
   return set
 }
@@ -411,5 +411,6 @@ export async function remindPerson(tx: OrgTx, env: QuestionSetsEnv, actor: Specs
   if (person.remindedAt && dayOf(person.remindedAt.getTime()) === dayOf(now.getTime())) throw conflict('reminded_today')
   if (person.outside) await requireOutside(tx, env, project, actor)
   await remindOne(tx, env, actor, set, person, now)
+  await recordSet(tx, env, actor, set, 'reminded', { outside: person.outside })
   return detail(tx, set, now)
 }

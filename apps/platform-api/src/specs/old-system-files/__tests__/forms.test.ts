@@ -262,3 +262,16 @@ test('the files hold no time of their own: whoever makes them tomorrow gets the 
     expect(files).toBeGreaterThan(3)
   }
 })
+
+test('a person with a name in Arabic keeps their place beside the day in every form, and nothing holds it in the data for other programs (#2509)', () => {
+  const [name, sign] = ['كريم', '\u200e']
+  const d = data(1, { rules: [rule(0, A, { ref: 'REQ-1', text: name, state: 'confirmed', confirmed: { by: name, at: '2026-12-01T10:00:00.000Z' }, otherwise: [{ by: name, at: '2026-12-02T09:30:00.000Z', right: null, codeWrong: false }] })], differences: [] })
+  inAll(d, `${name}${sign}, 2026-12-02 09:30 UTC: `)
+  // the table has a column for the name and one for the time
+  for (const form of [read(d).pages, read(d).pdf]) expect(form).toContain(`${name}${sign}, 2026-12-01 10:00 UTC`)
+  // a cell of the table takes its direction from its first letter, and a cell with the name alone is as somebody typed it
+  const cells = workbookOf(d, t).sheets.flatMap((s) => s.rows.flat()).filter((cell) => typeof cell === 'string')
+  expect(cells.some((cell) => cell.startsWith(`${sign}${name}${sign}, 2026-12-02`))).toBe(true)
+  expect(cells).toContain(name)
+  expect(JSON.stringify(d)).not.toContain(sign)
+})

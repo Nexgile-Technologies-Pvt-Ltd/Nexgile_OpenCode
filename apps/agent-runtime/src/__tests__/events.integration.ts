@@ -143,7 +143,9 @@ test('an event for a run that waits reaches its step once, and who tells it hear
   // The same name for another event is another event
   expect(await tell('G-1', '1')).toMatchObject({ status: 200, body: { heard: 1 } })
   await until('the end of the run', async () => (await run(body.runId)).state === 'done')
-  expect(await tell('G-1', '1')).toMatchObject({ status: 200, body: { heard: 0 } })
+  // who sends it again got no answer, and hears the same: "nobody waited" would let them send it for ever
+  expect(await tell('G-1', '1')).toMatchObject({ status: 200, body: { heard: 1 } })
+  expect(await tell('G-1', '2')).toMatchObject({ status: 200, body: { heard: 0 } })
   // once, and with the key of the shop: the record says who let this run go on
   expect([...(await t.owner`select actor_kind as kind, details from area_events where type = 'event.told'`)]).toEqual([{ kind: 'access_key', details: { event: 'parcel-came', count: 1, runs: [{ run: body.runId, step: 'parcel' }] } }])
   // What the area hides, and what the step does not ask for, is not kept

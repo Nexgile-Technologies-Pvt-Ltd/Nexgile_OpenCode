@@ -124,9 +124,12 @@ export function AutomationsHome({ org, project, client }: { org: CurrentOrg; pro
   usePeriodicRefresh(() => {
     if (!busyRef.current) void load()
   }, AUTOMATIONS_REFRESH_MS)
-  // the overview says what the reader may do here
-  useOwnRoleChange(org.orgId, project.id, () => void load())
   const recommended = useRecommended(client, org.orgId, project.id, load)
+  // the overview says what the reader may do here, and so does the list of what can be added
+  useOwnRoleChange(org.orgId, project.id, () => {
+    void load()
+    void recommended.reload()
+  })
   useEffect(() => {
     let live = true
     allRepositories(client, scope).then(
@@ -256,6 +259,7 @@ export function AutomationsHome({ org, project, client }: { org: CurrentOrg; pro
           title={t('specs.automations.list.label')}
           headingRef={heading}
           fact={t('specs.automations.home.fact')}
+          waits={state.status === 'loading'}
           actions={[
             { id: 'agent', label: t('specs.agent.drawer.button'), icon: Bot, shortcut: agentShortcutLabel(isMac), expanded: drawer.open, controls: AGENT_DRAWER_ID, data: { 'data-agent-drawer-toggle': '' }, onSelect: (from) => toggleAgentDrawer({ from }) },
             ready?.overview.canManage === true && { id: 'new', label: t('specs.automations.new'), icon: Plus, primary: !isBare, href: automationPath(org.slug, project.key, null), data: { 'data-automation-new': '' } },

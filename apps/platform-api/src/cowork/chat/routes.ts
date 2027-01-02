@@ -121,14 +121,14 @@ export function chatProgramHandlers(deps: AppDeps, env: ChatEnv): Handlers<typeo
       ...read,
       handle: (ctx, { params, query }) => {
         on(params.orgId)
-        return chatRooms(orgScope(ctx).tx, mayChange(ctx), query)
+        return chatRooms(orgScope(ctx).tx, env, mayChange(ctx), query)
       },
     },
     'chatPrograms.readRoom': {
       authz: manage, rateLimit: READS, audit: null,
       handle: (ctx, { params }) => {
         on(params.orgId)
-        return chatRoom(orgScope(ctx).tx, params.roomId)
+        return chatRoom(orgScope(ctx).tx, env, params.roomId)
       },
     },
     'chatPrograms.updateRoom': {
@@ -206,7 +206,7 @@ export function chatProgramHandlers(deps: AppDeps, env: ChatEnv): Handlers<typeo
     'chatPrograms.hear': {
       // anyone may call it: the proof of the chat program is checked before anything is done
       authz: async () => 'allow' as const,
-      rateLimit: { key: 'global', limit: 200, windowSeconds: 1 },
+      rateLimit: { key: 'global', limit: 200, windowSeconds: 1, eachAddress: 20 },
       audit: { none: 'what comes of an event is written down where it happens: cowork_thread.requested, cowork_thread.message_sent, cowork_chat.*' },
       async handle(ctx, { params, bodyStream }) {
         const { programId } = params

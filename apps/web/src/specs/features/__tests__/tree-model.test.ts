@@ -132,14 +132,14 @@ describe('the keyboard model', () => {
 
   test('with a filter the moves pass over the siblings the tree hides (found in the hand test: Alt+Up seemed to do nothing)', () => {
     // "search" shows Search alone; blank is no filter
-    const shown = shownInTree(TREE, 'search', 'en')
+    const shown = shownInTree(TREE, 'search')
     expect([...(shown ?? [])]).toEqual([ID(5)])
-    expect(shownInTree(TREE, '  ', 'en')).toBeNull()
+    expect(shownInTree(TREE, '  ')).toBeNull()
     // Search is first of what shows: Alt+Up is refused instead of moving it above a hidden Checkout
     expect(keyMove(TREE, ID(5), 'ArrowUp', shown)).toEqual({ ok: false, featureId: ID(5), reason: 'first' })
     expect(keyMove(TREE, ID(5), 'ArrowUp')).toEqual({ ok: true, featureId: ID(5), body: { parentId: null, before: ID(1) } })
     // "card" shows Checkout > Saved cards > Card token; Payments is hidden, so Saved cards is also last
-    const cards = shownInTree(TREE, 'card', 'en')
+    const cards = shownInTree(TREE, 'card')
     expect(keyMove(TREE, ID(2), 'ArrowDown', cards)).toEqual({ ok: false, featureId: ID(2), reason: 'last' })
     const rows = visibleRows(TREE, opts({ filter: 'card' }))
     expect(treeKey(rows, F(2), press('ArrowDown', { altKey: true }), { view: 'tree', mayMove: true, nodes: TREE, shown: cards })).toEqual({ type: 'move', plan: { ok: false, featureId: ID(2), reason: 'last' } })
@@ -183,7 +183,7 @@ describe('drops and the tree after a move', () => {
     const deep = [node(1, 'A', null, 1), node(2, 'B', 1, 2), node(3, 'C', 2, 3), node(4, 'D', 3, 4), node(6, 'F', null, 1), node(7, 'G', 6, 2)]
     expect(dropMove(deep, ID(6), ID(4), 'inside')).toMatchObject({ ok: false, reason: 'tooDeep' })
     expect(dropMove(deep, ID(6), ID(4), 'after')).toMatchObject({ ok: true })
-    expect(dropMove(deep, ID(9), ID(4), 'after')).toMatchObject({ ok: false, reason: 'notInTree' })
+    expect(dropMove(deep, ID(9), ID(4), 'after')).toMatchObject({ ok: false, reason: 'gone' })
     expect(heightOf(deep, ID(1))).toBe(4)
   })
 

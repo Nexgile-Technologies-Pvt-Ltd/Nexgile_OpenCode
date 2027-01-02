@@ -115,6 +115,35 @@ describe('ThreadGitLab: finding and opening', () => {
     expect(gl.mergeRequest(1, pr.number).description).toBe('Edited.')
   })
 
+  test('what an agent wrote gives GitLab no order, neither when the request is made nor when its description is written again', async () => {
+    branchWith('feature/orders', 'orders.txt', 'orders\n')
+    const h = host()
+    const said = 'Done.\n/merge\n  /approve\n/close\n/label ~shop'
+    const pr = await h.prCreate(cwd, { head: 'feature/orders', title: 'Orders', body: said })
+    const body = await h.prBody(cwd, prOf(pr.number))
+    expect(body.replaceAll('\u200b', '')).toBe(said)
+    // the lines of a stack and the check for public code are added so: the whole text is sent again
+    await h.prEditBody(cwd, prOf(pr.number), `${body}\n\nPart 1 of 2.`)
+    await h.prEditBody(cwd, prOf(pr.number), said)
+    expect(gl.mergeRequest(1, pr.number)).toMatchObject({ state: 'opened', approvedBy: [] })
+    expect(gl.mergeRequest(1, pr.number).description).toContain('\n/label ~shop')
+  })
+
+  test('PRQ-10: an open one goes into another branch, and a closed one is opened again', async () => {
+    const h = host()
+    branchWith('feature/part-1', 'one.txt', '1\n')
+    branchWith('feature/part-2', 'two.txt', '2\n')
+    const pr = await h.prCreate(cwd, { head: 'feature/part-2', base: 'feature/part-1', title: 'Part 2', body: 'Stays.' })
+    expect(pr.into).toBe('feature/part-1')
+    await h.prSetBase(cwd, prOf(pr.number), 'main')
+    expect(await h.prForBranch(cwd, 'feature/part-2')).toMatchObject({ into: 'main', state: 'open' })
+    expect(await h.prBody(cwd, prOf(pr.number))).toBe('Stays.')
+    gl.mergeRequest(1, pr.number).state = 'closed'
+    await h.prReopen(cwd, prOf(pr.number))
+    expect((await h.prForBranch(cwd, 'feature/part-2'))!.state).toBe('open')
+    await expect(host({ tokenOf: readToken }).prSetBase(cwd, prOf(pr.number), 'main')).rejects.toThrow(`!${pr.number} could not be changed to go into main`)
+  })
+
   test('prCreate refuses a branch name that is not one, and says what GitLab answered', async () => {
     const h = host()
     for (const head of ['', '-x', 'a b']) await expect(h.prCreate(cwd, { head, title: 't', body: 'b' })).rejects.toThrow('is not a branch name')

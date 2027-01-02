@@ -362,12 +362,15 @@ export const DEV_SERVICES: DevService[] = [
     disabledBy: flags => (flags.noWeb ? '--no-web' : null),
     // --web=dist: the production build served by WEB-10's web:serve (apps/web/scripts/serve-dist.ts, the
     // app and the frames site, with the headers of their _headers.json), so security tests see what a
-    // deployment sends.
+    // deployment sends. --web=tests: the same server with the development version of the app in a few files. The browser
+    // tests take half of the time with it: every test opens a browser that has nothing yet, and Vite then gives it
+    // thousands of files, one by one.
     variant: (ctx) => {
-      if (ctx.flags.web !== 'dist') return null
+      if (ctx.flags.web === 'dev') return null
       const scripts = rootScripts(ctx.paths.repoRoot)
-      if (!scripts['web:build'] || !scripts['web:serve']) return { kind: 'skip', reason: 'skipped (--web=dist added by WEB-10)' }
-      return { kind: 'command', cwd: ctx.paths.repoRoot, command: ['sh', '-c', 'bun run web:build && exec bun run web:serve'], startTimeoutMs: WEB_DIST_START_TIMEOUT_MS }
+      if (!scripts['web:build'] || !scripts['web:serve']) return { kind: 'skip', reason: `skipped (--web=${ctx.flags.web} added by WEB-10)` }
+      const command = ctx.flags.web === 'tests' ? 'bun run web:build:tests && exec bun run web:serve --tests' : 'bun run web:build && exec bun run web:serve'
+      return { kind: 'command', cwd: ctx.paths.repoRoot, command: ['sh', '-c', command], startTimeoutMs: WEB_DIST_START_TIMEOUT_MS }
     },
   },
   {

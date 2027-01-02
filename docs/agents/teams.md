@@ -33,7 +33,7 @@ budget: { money: { amount: "2.00", currency: USD } }
 - **`at_once`** says how many helpers work side by side, also those of the helpers: one limit for the whole team. Those that can change something work one after the other.
 - **A helper can have helpers too**, and so can a helper of [another package](other-packages.md). A team has at most three levels, with the
   supervisor itself, and nobody asks over others for itself. A team with more than one level needs the part `flows` in the area
-  (`features: [flows]`).
+  ([turn it on](new-parts.md#turn-a-part-on-and-off) on the page **New parts**, or `features: [flows]` in the settings file).
 
 The whole package is in `packages/agent-spec/fixtures/v1/credit`. In TypeScript, a team is written with the entries themselves:
 

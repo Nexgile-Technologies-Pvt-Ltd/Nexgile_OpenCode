@@ -4,6 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { PlatformApiError } from '@nexgile/platform-client'
+import { apart } from '../../../shell/display'
 import { agentsProblem, QUOTA_OTHER_KEY, quotaProblem } from '../agents-errors'
 
 function apiError(status: number, code: string, details?: unknown, extra: { retryAfterSeconds?: number; requestId?: string } = {}) {
@@ -27,6 +28,13 @@ describe('agentsProblem', () => {
     expect(agentsProblem(apiError(403, 'feature_disabled', { flag: 'cloud.runner.wake' }), { onWorkspace: true })).toEqual({ key: 'web.flags.disabled' })
     expect(agentsProblem(apiError(403, 'forbidden'))).toEqual({ key: 'cloud.common.notAllowed' })
     expect(agentsProblem(apiError(403, 'not_member'))).toEqual({ key: 'cloud.common.notAllowed' })
+  })
+
+  test('403 repository_rights (CTL-5): closed for this person, and at which Git host, which may have an odd name', () => {
+    const at = (host: string) => apiError(403, 'forbidden', { reason: 'repository_rights', closed: { why: 'no_access', provider: 'gitlab', baseUrl: 'https://git.example', host } })
+    expect(agentsProblem(at('git.example'), { onWorkspace: true })).toEqual({ key: 'cloud.rights.closedHere', values: { host: apart('git.example') } })
+    expect(agentsProblem(at('a\u202eb')).values!.host).toBe(apart('a\u202eb'))
+    expect(agentsProblem(apiError(403, 'forbidden', { reason: 'repository_rights' }))).toEqual({ key: 'cloud.common.notAllowed' })
   })
 
   test('403 workspace_suspended (OPS-13) on a start says the workspace is suspended, not that the person may not', () => {

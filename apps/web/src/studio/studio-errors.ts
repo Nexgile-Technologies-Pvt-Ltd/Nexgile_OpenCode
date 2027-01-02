@@ -2,9 +2,12 @@
  * The words for a failed call of Studio (STU-1): by the code and the status, never the English `message` (PLT-01), with the
  * request's id for what nobody expected.
  */
-import type { StudioLocked } from '@nexgile/platform-client'
+import { startOf } from '@nexgile/agent-spec/cut'
+import { ANSWERED_ON_THE_WAY, type StudioLocked } from '@nexgile/platform-client'
 import { written } from '@nexgile/agent-spec/signs'
-import { codeOf, detailNumber, detailsOf, detailString, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../shell/errors'
+import { isLoadFailure } from '@nexgile/ui/lazy-part'
+import { codeOf, detailNumber, detailsOf, detailString, isHandledBySession, lastWords, reasonOf, retryAfterOf, serviceWords, statusOf, wasDoneUnread } from '../shell/errors'
+import { writtenMeanwhile } from './opened'
 
 export interface StudioProblem {
   key: string
@@ -34,6 +37,9 @@ const LIMITS: Readonly<Record<string, string>> = {
   comparison: 'studio.changes.note.tooLarge',
   studio_locks: 'studio.locks.refused.limit',
   studio_branches: 'studio.branches.errors.limit',
+  studio_ways: 'studio.ways.refused.limit',
+  studio_step_values: 'studio.ways.refused.valueLimit',
+  studio_tool_texts_calls: 'studio.map.texts.refused.limit',
 }
 
 /** What a unit of the organisation keeps from happening (ORG-3), by the reason. */
@@ -47,6 +53,9 @@ export const unitProblem = (error: unknown): StudioProblem | null => {
   return key === undefined ? null : { key }
 }
 
+/** Nobody answered, or nobody can read the answer. What was asked for may have been done: only what is there now says whether. */
+export const isUnanswered = (error: unknown): boolean => ['network', 'timeout'].includes(codeOf(error) ?? '') || wasDoneUnread(error)
+
 /** The service was not there or had too much to do. The same can work a moment later. */
 export const isPassing = (error: unknown): boolean => {
   const [code, status] = [codeOf(error), statusOf(error)]
@@ -56,10 +65,24 @@ export const isPassing = (error: unknown): boolean => {
 /** The lock that keeps a project, or a file of it, as it is (ORG-4). Null: something else was refused. */
 export const lockedOf = (error: unknown): StudioLocked | null => (reasonOf(error) === 'locked' ? (detailsOf(error) as unknown as StudioLocked) : null)
 
-/** For what deletes: when it is not there any more, because the answer to an earlier press got lost or somebody else was faster, it is done. */
-export const untilGone = (deleting: Promise<unknown>): Promise<void> =>
-  deleting.then(() => {}, (error: unknown) => {
+/**
+ * For what deletes: when it is not there any more, because the answer to an earlier press got lost or somebody else was faster, it is done. `read`: for a
+ * dialog about the thing itself, which would say that somebody else deleted it. When nobody answers, it looks at once whether the thing is still there.
+ */
+export const untilGone = (deleting: Promise<unknown>, read?: () => Promise<unknown>): Promise<void> =>
+  deleting.catch(async (error: unknown) => {
+    if (read && isUnanswered(error)) await read()
+    throw error
+  }).then(() => {}, (error: unknown) => {
     if (codeOf(error) !== 'not_found') throw error
+  })
+
+/** For what deletes in one of several ways: what somebody else has deleted meanwhile may have gone another way, so only an answer that got lost is looked after. */
+export const untilGoneIfLost = <T>(deleting: Promise<T>, read: () => Promise<unknown>): Promise<T | undefined> =>
+  deleting.catch(async (error: unknown) => {
+    const isGone = isUnanswered(error) && (await read().then(() => false, (one: unknown) => codeOf(one) === 'not_found'))
+    if (!isGone) throw error
+    return undefined
   })
 
 /**
@@ -72,8 +95,13 @@ export const unlessSo = <T>(sent: Promise<T>, isSo: () => Promise<boolean>): Pro
     return undefined
   })
 
+/** So much of what somebody else has written stands in the sentence about it. */
+const WORDS_SHOWN = 200
+
 export function studioProblem(error: unknown): StudioProblem {
   if (isHandledBySession(error)) return { key: 'web.common.unexpected', silent: true }
+  // the code of a part of the page did not come: a file of it is read there, or made
+  if (isLoadFailure(error)) return { key: 'crash.partNotLoaded' }
   const code = codeOf(error)
   const status = statusOf(error)
   if (code === 'feature_disabled') return { key: 'web.flags.disabled', switchedOff: true }
@@ -87,14 +115,23 @@ export function studioProblem(error: unknown): StudioProblem {
   if (locked) return { key: locked.path === '' ? 'studio.locks.refused.project' : 'studio.locks.refused.part', values: { part: locked.path, reason: written(locked.reason) } }
   if (reasonOf(error) === 'locked_already') return { key: 'studio.locks.refused.already' }
   if (reasonOf(error) === 'protected' && detailString(error, 'branch')) return { key: 'studio.branches.errors.protected', values: { name: detailString(error, 'branch')! } }
+  const theirs = writtenMeanwhile(error)
+  if (theirs) {
+    const words = Object.values(theirs).find((one) => typeof one === 'string' && one !== '') as string | undefined
+    return words === undefined ? { key: 'studio.errors.changedMeanwhile' } : { key: 'studio.errors.changedMeanwhileTo', values: { words: written(words.length > WORDS_SHOWN ? `${startOf(words, WORDS_SHOWN)}…` : words) } }
+  }
   if (reasonOf(error) === 'no_font') return { key: 'studio.errors.noFont' }
   if (reasonOf(error) === 'has_releases') return { key: 'studio.errors.hasReleases' }
   if (code === 'not_found' || status === 404) return { key: 'studio.errors.gone' }
   const limit = code === 'limit_reached' ? LIMITS[detailString(error, 'limit') ?? ''] : undefined
-  if (limit) return { key: limit, values: { max: detailNumber(error, 'max') ?? '' } }
+  const max = detailNumber(error, 'max')
+  if (limit) return { key: limit, values: { max: max ?? '' } }
+  if (code === 'limit_reached' && max !== undefined) return { key: 'studio.errors.full', values: { max } }
+  if (reasonOf(error) === ANSWERED_ON_THE_WAY) return { key: 'studio.errors.onTheWay' }
   if (code === 'network' || code === 'timeout') return { key: 'cloud.common.offline' }
   // the service said so itself, or what stands before it while it starts again
+  const ofService = serviceWords(error)
+  if (ofService) return ofService
   if (code === 'unavailable' || status === 502 || status === 503 || status === 504) return { key: 'cloud.errors.unavailable' }
-  const requestId = requestIdOf(error)
-  return requestId ? { key: 'web.common.unexpectedWithId', values: { requestId } } : { key: 'web.common.unexpected' }
+  return lastWords(error)
 }

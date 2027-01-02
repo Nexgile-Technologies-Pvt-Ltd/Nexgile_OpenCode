@@ -15,6 +15,7 @@ import { codeIdentity, type DifferencePlaceKey } from '@nexgile/spec-model/diffe
 import type { z } from 'zod'
 import { ApiError } from '../../http/errors.ts'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 type Fragment = ReturnType<OrgTx['fragment']>
 
@@ -129,10 +130,14 @@ export const waitsForSql = (tx: OrgTx, people: readonly string[] | Fragment): Fr
   return tx.fragment`coalesce(${firstSql(tx)} = any(${ids}) or exists (select 1 from drift_difference_asks a where a.org_id = d.org_id and a.difference_id = d.id and a.user_id = any(${ids})), false)`
 }
 
-/** One difference of a project by its number. `lock`: its row locked until the transaction ends. */
+/**
+ * One difference of a project by its number. `lock`: its row locked until the transaction ends. Who needs more than that takes, before it, the
+ * agent's job, the documents and the work items that it will change: a document that is saved, and an item that goes away, come to their
+ * differences next, and two that take these in another order wait for each other.
+ */
 export async function readDifference(tx: OrgTx, projectId: string, number: number, opts: { lock?: boolean } = {}): Promise<DifferenceRow | null> {
   const [row] = await tx.named('drift.differences.one')<DifferenceRow>`
-    select ${COLUMNS(tx)} from drift_differences d where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.number = ${number} ${opts.lock ? tx.fragment`for update` : tx.fragment``}`
+    select ${COLUMNS(tx)} from drift_differences d where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.number = ${number} ${opts.lock ? tx.fragment`for no key update` : tx.fragment``}`
   return row ?? null
 }
 
@@ -140,7 +145,7 @@ export async function readDifference(tx: OrgTx, projectId: string, number: numbe
 export async function readRows(tx: OrgTx, ids: readonly string[], opts: { lock?: boolean } = {}): Promise<Map<string, DifferenceRow>> {
   if (ids.length === 0) return new Map()
   const rows = await tx.named('drift.differences.by_id')<DifferenceRow>`
-    select ${COLUMNS(tx)} from drift_differences d where d.org_id = ${tx.orgId} and d.id = any(${uuidArray(ids)}::uuid[]) order by d.id ${opts.lock ? tx.fragment`for update` : tx.fragment``}`
+    select ${COLUMNS(tx)} from drift_differences d where d.org_id = ${tx.orgId} and d.id = any(${uuidArray(ids)}::uuid[]) order by d.id ${opts.lock ? tx.fragment`for no key update` : tx.fragment``}`
   return new Map(rows.map((r) => [r.id, r]))
 }
 export const lockRows = (tx: OrgTx, ids: readonly string[]): Promise<Map<string, DifferenceRow>> => readRows(tx, ids, { lock: true })
@@ -325,12 +330,11 @@ export interface DifferenceSearch {
 }
 /** Only in what the reader sees of it: a side in another part of the project is in no row they read, and code that they may not open is left out here. */
 const saysSql = (tx: OrgTx, { words, repositories }: DifferenceSearch): Fragment => {
-  const likes = [...new Set(words.split(/\s+/).filter(Boolean))].map((word) => `%${word.replace(/[\\%_]/g, '\\$&')}%`)
-  return tx.fragment`concat_ws(' ', d.question, '#' || d.number, (
+  return holdsWords(tx, tx.fragment`concat_ws(' ', d.question, '#' || d.number, (
     select string_agg(concat_ws(' ', x.value, x.says, x.anchor, x.anchor_text, x.path, t.title, t.name, s.title), ' ') from drift_difference_places x
       left join spec_documents t on t.org_id = x.org_id and t.id = x.document_id and t.deleted_at is null left join specs s on s.org_id = t.org_id and s.id = t.spec_id and s.deleted_at is null
     where x.org_id = d.org_id and x.difference_id = d.id and (x.kind <> 'code' or ${repositories === null ? tx.fragment`true` : tx.fragment`x.repository_id = any(array(select v::uuid from jsonb_array_elements_text((${{ v: [...repositories] }}::jsonb) -> 'v') as v))`})
-  )) ilike all (${textArray(tx, likes)})`
+  ))`, words)
 }
 
 interface ListFilter extends DifferenceFilter {

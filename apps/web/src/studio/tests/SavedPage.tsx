@@ -2,6 +2,7 @@
  * A test set that was saved as a file is taken in again (EVA-6): choose it, look at what it would change, keep it. Nothing is stored before the last step. The page packs the file itself, so that a set of
  * 10,000 cases goes over a slow line. Into a set, or as a new one.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { packed } from '@nexgile/agent-spec/make-tests'
@@ -17,7 +18,7 @@ import type { StudioClient } from '../home-store'
 import { usePress, type TakeFocus } from '../meanwhile'
 import { useOnce } from '../once'
 import { useNameInTitle } from '../project/title'
-import { FIELD, LABEL, Refused, Section, SUMMARY } from './parts'
+import { FIELD, LABEL, NotLooked, Refused, Section, SUMMARY } from './parts'
 import { testsProblem } from './problems'
 import { replacedKind } from './runs/Replaced'
 
@@ -101,7 +102,7 @@ export function SavedPage({ client, params, heading, tests, set, first, onShown,
       // a small file that was chosen after a large one is read before it
       if (mine !== turn.current) return
       setFile(next)
-      if (title === '') setTitle(chosen.name.replace(/\.[^.]*$/, '').slice(0, STUDIO_TESTS_LIMITS.title))
+      if (title === '') setTitle(startOf(chosen.name.replace(/\.[^.]*$/, ''), STUDIO_TESTS_LIMITS.title))
       await look(next)
     } catch {
       if (mine !== turn.current) return
@@ -158,7 +159,7 @@ export function SavedPage({ client, params, heading, tests, set, first, onShown,
         </div>
         {refused && <Notice>{refused}</Notice>}
         <SaidHere>{busy === 'file' && <p className="text-secondary">{t('studio.tests.file.reading')}</p>}</SaidHere>
-        {!looked && <Refused error={error} />}
+        {!looked && <NotLooked error={error} onRetry={() => { if (file) void look(file) }} />}
       </Section>
       {looked && (
         <Section title={t('studio.tests.saved.changes')} name="saved-changes" heading={answer}>
@@ -237,7 +238,7 @@ function Changes({ of: { first, changed } }: { of: StudioSavedLooked }) {
         <tbody>
           {rows.map(({ place, id, column, was, now }) => (
             <tr key={`${id}.${column}`} className="border-b border-border align-top last:border-0">
-              <td className="px-2 py-1 tabular-nums">{formatNumber(place)}</td><td dir="auto" className="px-2 py-1 wrap-anywhere">{column}</td>
+              <th scope="row" className="px-2 py-1 tabular-nums text-start font-normal">{formatNumber(place)}</th><th scope="row" dir="auto" className="px-2 py-1 wrap-anywhere text-start font-normal">{column}</th>
               {[was, now].map((cell, at) => <td key={at} dir="auto" className="min-w-32 whitespace-pre-line px-2 py-1 wrap-anywhere">{cell === '' ? <span className="text-secondary">{t('studio.tests.value.empty')}</span> : written(cell)}</td>)}
             </tr>
           ))}

@@ -46,7 +46,7 @@ export function KeyCard({ area, one, at, refresh }: CardProps) {
   const drop = async (): Promise<void> => {
     setState('busy')
     try {
-      await client('secrets.drop', { params: { area: area.id, secret: one.name } })
+      await client('secrets.drop', { params: { area: area.id, secret: one.name }, query: { ...(next && { id: next.id }) } })
       await again()
       setState('dropped')
       focusOn(toHeading)
@@ -108,7 +108,7 @@ export function KeyCard({ area, one, at, refresh }: CardProps) {
           </div>
         )}
       </KnownPart>
-      <Said when={state} className="text-label font-medium empty:hidden">
+      <Said isResult when={state} className="text-label font-medium empty:hidden">
         {typeof state === 'string' && state !== 'idle' && state !== 'busy' && t(`secrets.key.said.${state}`)}
       </Said>
       <div role="alert" className="empty:hidden">
@@ -123,7 +123,7 @@ const takeWords = (t: T, locks: boolean, signs: boolean, keepHours: number): str
   [...(locks ? [t('secrets.key.take.locks')] : []), ...(signs ? [keepHours === 0 ? t('secrets.key.take.signs.not') : t('secrets.key.take.signs', { time: keepWords(t, keepHours) })] : [])].join(' ')
 
 const Fact = ({ name, children }: { name: string; children: ReactNode }) => (
-  <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,5fr)] gap-3">
+  <div className="grid grid-cols-[minmax(6rem,2fr)_minmax(0,5fr)] gap-3">
     <dt className="text-secondary">{name}</dt>
     <dd className="min-w-0 wrap-anywhere">{children}</dd>
   </div>

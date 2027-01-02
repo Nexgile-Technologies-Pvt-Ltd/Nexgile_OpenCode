@@ -132,6 +132,7 @@ export function after(name: string): string {
 }
 
 async function unpack({ folder, bin, place, keys, base, signal, onFar }: RestoreOf, { bytes }: About): Promise<void> {
+  signal.throwIfAborted()
   const child = Bun.spawn([programIn(bin, 'sh'), '-c', 'umask 077 && mkdir "$1" "$2" && tar -x -f - -C "$1" && : > "$1/recovery.signal"', 'sh', join(folder, HALF), join(folder, IN)], {
     stdin: 'pipe', stdout: 'ignore', stderr: 'pipe', env: { PATH: process.env.PATH ?? '', LANG: 'C.UTF-8' },
   })

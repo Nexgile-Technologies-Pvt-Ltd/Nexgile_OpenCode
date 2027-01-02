@@ -1,9 +1,11 @@
 /** What the page and the panel about the databases of an organisation say about states, names and sizes, and why something was refused (WIS-4). */
-import { DATA_SYSTEM_TITLES, type DataConnection, type DataHidden, type DataQuestion, type DataReason, type DataShown, type DataTableName } from '@nexgile/platform-client'
+import { DATA_SYSTEM_TITLES, isDataApp, type DataConnection, type DataHidden, type DataLoad, type DataQuestion, type DataReason, type DataShown, type DataTableName } from '@nexgile/platform-client'
+import { builtIn } from '@nexgile/shared/i18n/built-in'
 import type { TFunction } from 'i18next'
-import { activeLanguage, formatList, formatNumber, numberFormat } from '../../format'
+import { activeLanguage, dateTimeFormat, formatDateTime, formatList, formatNumber, numberFormat } from '../../format'
+import { serverNow } from '../../server-clock'
 import type { SettingsProblem } from '../../settings/settings-errors'
-import { codeOf, detailNumber, invalidPaths, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../../shell/errors'
+import { busyWords, codeOf, detailNumber, invalidPaths, isHandledBySession, lastWords, reasonOf, retryAfterOf, statusOf } from '../../shell/errors'
 
 /** The part of the address that says which database is open. */
 export const DATABASE_PART = 'connection'
@@ -14,14 +16,39 @@ export interface Said {
 }
 
 /** How a connection is, in a few words. */
-export function stateOf({ state, isChecking }: Pick<DataConnection, 'state' | 'isChecking'>): Said {
+export function stateOf({ state, isChecking, confirmed }: Pick<DataConnection, 'state' | 'isChecking' | 'confirmed'>): Said {
   if (state === 'paused') return { key: 'web.data.state.paused', tone: 'quiet' }
+  if (state === 'confirm') return { key: 'web.data.state.confirm', tone: 'warn' }
   if (state === 'checking' || (isChecking && state === 'failing')) return { key: 'web.data.state.checking', tone: 'busy' }
   if (state === 'failing') return { key: 'web.data.state.failing', tone: 'bad' }
-  return state === 'choose' ? { key: 'web.data.state.choose', tone: 'warn' } : { key: 'web.data.state.ready', tone: 'good' }
+  if (state === 'choose') return { key: 'web.data.state.choose', tone: 'warn' }
+  // a person said it here, where the system does not tell it
+  return { key: confirmed ? 'web.data.state.confirmed' : 'web.data.state.ready', tone: 'good' }
 }
 
-const OVER: ReadonlySet<DataReason> = new Set(['bytes', 'day', 'no_estimate'])
+const ANSWERS_IN = /^The server answers in (\d+) ms\.$/
+const CAN_READ = /^It can read ([\d,]+) tables and views\.$/
+/** A line of the check. It is kept in English, as the platform cannot know who reads it; what a server said itself stays as it is. */
+export function checkWords(line: string, t: TFunction): string {
+  const ms = ANSWERS_IN.exec(line)?.[1]
+  if (ms !== undefined) return t('web.data.check.says.answers', { time: formatNumber(Number(ms)) })
+  const count = Number(CAN_READ.exec(line)?.[1]?.replaceAll(',', '') ?? NaN)
+  return Number.isNaN(count) ? builtIn(line) : t('web.data.check.says.tables', { count, number: formatNumber(count) })
+}
+
+const isSameDay = (one: Date, other: Date): boolean => one.toDateString() === other.toDateString()
+/** "10:12" today, and with the day before. */
+export function whenOf(at: string, now: number = serverNow()): string {
+  const date = new Date(at)
+  return isSameDay(date, new Date(now)) ? dateTimeFormat(activeLanguage(), { hour: '2-digit', minute: '2-digit' }).format(date) : formatDateTime(date)
+}
+/** ACR-9: how it answers now, in a sentence. Null: as usual. */
+export function loadWords({ away, slow }: Pick<DataLoad, 'away' | 'slow'>, t: TFunction): string | null {
+  if (away) return t('web.data.budget.away', { time: whenOf(away.since) })
+  return slow && t('web.data.budget.slow', { times: formatNumber(slow.times), count: slow.atOnce, number: formatNumber(slow.atOnce) })
+}
+
+const OVER: ReadonlySet<DataReason> = new Set(['bytes', 'day', 'no_estimate', 'calls'])
 /** What became of a question. */
 export function endOf({ state, reason }: Pick<DataQuestion, 'state' | 'reason'>): Said {
   if (state === 'ok') return { key: 'web.data.end.ok', tone: 'good' }
@@ -39,7 +66,11 @@ export function sizeOf(bytes: number): string {
 }
 
 /** Nobody has connected a real account of these yet (#2294). The others were tried with real servers. */
-export const TRIED_WITH_MADE_UP: ReadonlySet<DataConnection['system']> = new Set(['snowflake', 'bigquery', 'databricks', 'redshift'])
+export const TRIED_WITH_MADE_UP: ReadonlySet<DataConnection['system']> = new Set(['snowflake', 'bigquery', 'databricks', 'redshift', 'salesforce', 'sap', 'servicenow', 'dynamics'])
+const OF_DATABASE = { seen: 'web.data.facts.seen', hidden: 'web.data.facts.hidden', nothingHidden: 'web.data.facts.nothingHidden' } as const
+const OF_APP = { seen: 'web.data.facts.seenApp', hidden: 'web.data.facts.hiddenApp', nothingHidden: 'web.data.facts.nothingHiddenApp' } as const
+/** In a system that is no database a table is called an object, and a column a field (ACR-8). */
+export const wordsOf = ({ system }: Pick<DataConnection, 'system'>) => (isDataApp(system) ? OF_APP : OF_DATABASE)
 export const systemTitle = ({ system }: Pick<DataConnection, 'system'>): string => DATA_SYSTEM_TITLES[system]
 export const tableTitle = ({ schema, name }: DataTableName): string => `${schema}.${name}`
 
@@ -67,6 +98,7 @@ export const listOf = (names: readonly string[]): string => formatList(names)
 /** Fields whose words about a mistake are their own (`web.data.wrong.<name>`). */
 const WRONG: ReadonlySet<string> = new Set([
   'relaySystemId', 'host', 'port', 'ca', 'project', 'location', 'warehouse_id', 'account', 'token_url', 'sign_in_url', 'tenant', 'region', 'cluster', 'workgroup', 'role', 'key', 'private_key', 'certificate', 'access_key_id', 'secret_access_key',
+  'services', 'client', 'language', 'time_zone',
 ])
 export const wrongKey = (field: string): string => (WRONG.has(field) ? `web.data.wrong.${field}` : 'web.data.wrong.other')
 
@@ -79,10 +111,15 @@ export interface DataProblem extends SettingsProblem {
   wrong?: Record<string, string>
 }
 const CONFLICTS: Readonly<Record<string, DataProblem>> = {
+  // the text of a note that stands in the company map is changed there (CMP-6)
+  in_company_map: { key: 'web.data.refused.inMap', isOld: true },
   name_taken: { key: 'web.data.refused.nameTaken', wrong: { name: 'web.data.refused.nameTaken' } },
   version_conflict: { key: 'web.data.refused.changed', isOld: true },
   paused: { key: 'web.data.refused.paused', isOld: true },
 }
+
+/** What somebody else saved is not on the page yet: another press on Save would be refused in the same words. */
+export const isBehind = (refused: unknown, version: number): boolean => (detailNumber(refused, 'currentVersion') ?? 0) > version
 
 /** Why it was refused, and what to do. */
 export function dataProblem(error: unknown): DataProblem {
@@ -100,7 +137,8 @@ export function dataProblem(error: unknown): DataProblem {
   if (code === 'forbidden' || status === 403) return { key: 'web.data.refused.notAllowed', notAllowed: true }
   if (code === 'not_found' || status === 404) return { key: 'web.data.refused.gone', gone: true, isOld: true }
   if (code === 'rate_limited' || status === 429) return { key: 'web.common.rateLimited', values: { seconds: retryAfterOf(error) }, retryAfterSeconds: retryAfterOf(error) }
-  if (code === 'network' || code === 'timeout' || code === 'unavailable') return { key: 'cloud.common.offline' }
-  const requestId = requestIdOf(error)
-  return requestId ? { key: 'web.common.unexpectedWithId', values: { requestId } } : { key: 'web.common.unexpected' }
+  if (code === 'network' || code === 'timeout') return { key: 'cloud.common.offline' }
+  const busy = busyWords(error)
+  if (busy) return busy
+  return lastWords(error)
 }

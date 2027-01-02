@@ -8,7 +8,7 @@ import { Tester } from './Tester.tsx'
 export function TryPage({ area }: { area: AreaOfMe }) {
   const { t } = useTexts()
   return (
-    <Page title={t('memory.title')}>
+    <Page title={t('memory.title')} open={t('keeps.parts.try')}>
       <MemoryTabs area={area} shown="try" />
       <div className="max-w-4xl">
         <p className="mb-4 max-w-prose text-secondary">{t('memoryTry.explained')}</p>

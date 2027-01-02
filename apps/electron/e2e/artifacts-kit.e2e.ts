@@ -172,7 +172,8 @@ test('artifact kit: charts, maths, diagrams, code and fonts offline; licences li
   // The app goes dark: the page follows it (ART-12 sets the frame's prefers-color-scheme from the app)
   await app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'dark' })
   await expect(window.locator('iframe[title="Bakery week"]')).toHaveAttribute('data-theme', 'dark')
-  await expect.poll(() => frame.locator('body').evaluate(el => getComputedStyle(el).backgroundColor)).toBe('rgb(27, 25, 21)')
+  // the page is loaded again meanwhile: the browser's own wait goes on over that
+  await expect(frame.locator('body')).toHaveCSS('background-color', 'rgb(27, 25, 21)')
   await window.waitForTimeout(400)
   await window.screenshot({ path: test.info().outputPath('kit-page-dark.png') })
   await app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'light' })

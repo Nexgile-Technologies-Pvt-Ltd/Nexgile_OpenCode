@@ -27,3 +27,5 @@ data "nexgile_git" "this" {}
 - `details` (Any) What the platform says besides, and nobody can set.
 - `id` (String) The id at the platform.
 - `organization_id` (String) The id of the organisation.
+- `repositories` (Object) Which repositories a person sees.
+  - `by` (String) The ones of the list for everybody, or for each person what they may read at the Git server.

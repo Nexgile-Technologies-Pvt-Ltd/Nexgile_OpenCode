@@ -59,6 +59,7 @@ import { DEPTH_MAX } from './depth.ts'
 import { countOf, type HarmCounts } from './harm/find-harms.ts'
 import { classOfValue } from '@nexgile/agent-spec/classes'
 import type { HiddenAs } from '@nexgile/agent-spec/content-rules'
+import { startOf as textStart } from '@nexgile/agent-spec/cut'
 import { type HarmPolicy, holdsForHarm, looksForHarm, stricterHarm } from './harm/rules.ts'
 import type { CaseRef, HiddenValues, ValueToHide } from './hidden-values.ts'
 import { type MeaningFinder, MeaningsAway } from './meaning/finder.ts'
@@ -72,7 +73,7 @@ import type { OutsideCheck, OutsideCheckAnswer, OutsideCheckRequest } from './ou
 import { type ContentPolicy, kindsNotKept, movesDays } from './policy.ts'
 import { Readable } from './readable.ts'
 import { settledOfAnswer } from './settled-answer.ts'
-import { putValues, type SignPlace, signsIn, withoutForeignSigns, withoutShown, withShown } from './signs.ts'
+import { putValues, type SignPlace, signsIn, withoutForeignSigns, withoutShown, withSameLetters, withShown } from './signs.ts'
 import { holdsOpened, openedIn, openedOf, SAYS_SOMETHING, withMoreFound, withSignsOf } from './opened.ts'
 import { standsIn } from './stands-in.ts'
 import { placesOfWords, saysEnough } from './words-there.ts'
@@ -331,7 +332,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
     if (all.length === 0) return
     if (!meanings) throw new Error('Nothing here finds names and addresses, and the area asks for it.')
     const others = noNames ? all.map(({ toRead }) => respelled(toRead!.reading.read)) : []
-    const found = await findByMeaning(meanings, all.map(({ toRead }) => toRead!.words + toRead!.reading.read), asked, { others: others.map((other) => other ?? ''), noNames: noNames !== null, signal })
+    const found = await findByMeaning(meanings, all.map(({ toRead }) => withSameLetters(toRead!.words + toRead!.reading.read)), asked, { others: others.map((other) => withSameLetters(other ?? '')), noNames: noNames !== null, signal })
     for (const [i, one] of all.entries()) {
       const { words, reading } = one.toRead!
       const whole = words + reading.read
@@ -536,7 +537,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
       for (const [key, item] of Object.entries(node)) {
         // a name of a field that holds a value itself must not stand in a path, which the record keeps
         const clean = take(path)
-        yield* walk(item, pointer(path, clean ? key.slice(0, 80) : '*'), depth + 1)
+        yield* walk(item, pointer(path, clean ? textStart(key, 80) : '*'), depth + 1)
       }
     }
     await inTurns(walk(value, '', 0), turns)

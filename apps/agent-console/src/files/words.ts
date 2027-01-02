@@ -1,5 +1,6 @@
 /** Files in words: what a file is called by what is in it, and what was read in a picture. */
 import { type KindWord, wordOfType } from '@nexgile/agent-spec/file-kinds'
+import { inWords } from '../i18n/in-words.ts'
 import { type Language, type TextKey, type Texts } from '../i18n/index.ts'
 import type { IconName } from '../ui/Icon.tsx'
 import type { FileOfCase } from './recognised.ts'
@@ -11,7 +12,7 @@ const KINDS: Record<KindWord, TextKey> = {
 
 /** `PDF` for `application/pdf`, in the language of the person. */
 export const kindName = (t: Texts['t'], type: string): string => t(KINDS[wordOfType(type)])
-export const kindWord = (t: Texts['t'], kind: KindWord): string => t(KINDS[kind])
+export const kindWord = (t: Texts['t'], kind: KindWord): string => inWords(t, KINDS, kind)
 
 /** The drawing beside its name. */
 export const iconOf = (type: string | null): IconName => {

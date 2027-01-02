@@ -1,4 +1,5 @@
 /** What the address of the page Alerts asks for, so that "back" and a link come to the same: `?open=runs-fail`, `?new`, and what somebody looks for in the list of what was told. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { CallInput } from '../api/client.ts'
 import { areaPath } from '../state/address.ts'
 
@@ -27,7 +28,7 @@ const isState = (state: string): state is (typeof STATES)[number] => (STATES as 
 export function toldAsked(address: URLSearchParams): AskedTold {
   const read = (name: string): string => address.get(name)?.trim() ?? ''
   const alert = read('alert')
-  return { search: read('search').slice(0, 200), alert: /^[a-z0-9][a-z0-9-]{0,63}$/.test(alert) ? alert : '', state: isState(read('state')) ? read('state') : '', after: read('after') }
+  return { search: startOf(read('search'), 200), alert: /^[a-z0-9][a-z0-9-]{0,63}$/.test(alert) ? alert : '', state: isState(read('state')) ? read('state') : '', after: read('after') }
 }
 export function pathToTold(area: string, asked: Partial<AskedTold> = {}): string {
   const text = new URLSearchParams(Object.entries({ ...EVERYTHING, ...asked }).filter(([, value]) => value !== '')).toString()

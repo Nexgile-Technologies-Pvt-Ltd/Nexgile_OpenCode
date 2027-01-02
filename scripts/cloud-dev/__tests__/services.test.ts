@@ -14,7 +14,7 @@ import { parseFlags } from '../flags.ts'
 import { stackPaths } from '../paths.ts'
 import { STACK_PORTS } from '../ports.ts'
 import { DEV_SERVICES, WEB_DIST_START_TIMEOUT_MS, planService, platformApiWithheld, runnerEnv, serviceById, startHealth, startOrder, type DevContext, type DevService } from '../services.ts'
-import { checkHealth, inheritedEnv, startService, waitHealthy } from '../processes.ts'
+import { checkHealth, inheritedEnv, livePidFiles, startService, waitHealthy } from '../processes.ts'
 
 const SUPERVISOR = resolve(import.meta.dir, '..', 'run-service.ts')
 const DEFAULT_ENV: Record<string, string> = Object.fromEntries(STACK_PORTS.map(p => [p.env, String(p.default)]))
@@ -144,6 +144,9 @@ describe('skip when no dev script, start once it exists', () => {
     expect(plan('web', ctx(root, ['up', '--web=dist']))).toEqual({ kind: 'skip', reason: 'skipped (--web=dist added by WEB-10)' })
     const withDist = checkout({ 'apps/web/package.json': pkg({ dev: 'vite' }) }, { 'web:build': 'x', 'web:serve': 'y' })
     expect(plan('web', ctx(withDist, ['up', '--web=dist']))).toEqual({ kind: 'command', cwd: withDist, command: ['sh', '-c', 'bun run web:build && exec bun run web:serve'], startTimeoutMs: WEB_DIST_START_TIMEOUT_MS })
+    // the build for the browser tests: the same server, another folder (web:build:tests)
+    expect(plan('web', ctx(withDist, ['up', '--web=tests']))).toEqual({ kind: 'command', cwd: withDist, command: ['sh', '-c', 'bun run web:build:tests && exec bun run web:serve --tests'], startTimeoutMs: WEB_DIST_START_TIMEOUT_MS })
+    expect(() => parseFlags(['up', '--web=test'])).toThrow('--web takes dev or dist or tests (got "test")')
   })
 
   it("RUN-19: the fake GitLab starts with --gitlab=fake only, over HTTPS on 4111, and platform-api and the runner trust it", () => {
@@ -528,6 +531,27 @@ describe('supervisor', () => {
     expect(existsSync(join(dir, 'svc.json'))).toBe(false)
     expect(readFileSync(join(dir, 'svc.log'), 'utf8')).toContain('[cloud:dev] stopped')
   }, 30_000)
+
+  // the next start after a restart of the machine: the numbers in the pid files belong to other programs, once to cloud:dev itself
+  it.skipIf(process.platform === 'win32')('a pid file whose supervisor is gone stops the service it left behind, and no program that only got its number', async () => {
+    const paths = stackPaths(checkout())
+    mkdirSync(paths.pidsDir, { recursive: true })
+    const gone = spawn('true')
+    await new Promise(r => gone.on('close', r))
+    const program = () => spawn('sleep', ['30'], { stdio: 'ignore', detached: true }).pid!
+    const [left, other] = [program(), program()]
+    try {
+      const file = (name: string, childPid: number, startedAt: number) => writeFileSync(join(paths.pidsDir, `${name}.json`), JSON.stringify({ supervisorPid: gone.pid, childPid, command: [], cwd: '', parentPid: null, startedAt: new Date(startedAt).toISOString() }))
+      file('left', left, Date.now())
+      file('other', other, Date.now() - 3_600_000)
+      expect(await livePidFiles(paths)).toEqual([])
+      await waitFor(() => (alive(left) ? null : true), 5000)
+      expect([alive(left), alive(other)]).toEqual([false, true])
+      expect([existsSync(join(paths.pidsDir, 'left.json')), existsSync(join(paths.pidsDir, 'other.json'))]).toEqual([false, false])
+    } finally {
+      for (const pid of [left, other]) if (alive(pid)) process.kill(pid, 'SIGKILL')
+    }
+  })
 
   it('stops the service when cloud:dev (its parent) is gone', async () => {
     const dir = tempDir()

@@ -16,7 +16,8 @@
  *    Browser panel; its files are the project's. A container reaches the PostgreSQL that runs beside the workspace (MCH-6).
  * 4. Nobody gets out: privileged containers, the host's folders and processes, the runner's own files and ports, other
  *    networks, the engine's socket used from inside a container. Of the company's own network a container reaches what an Admin opened.
- * 5. A container that takes too much memory ends, and the workspace goes on; memory is never two programs' at once.
+ * 5. A container that takes too much memory ends, and the workspace goes on; memory is never two programs' at once. Twelve
+ *    commands that take more than the workspace has, each less than Docker: some of them end, and the containers go on.
  * 6. The runner stops and starts: images, volumes and the project are there. The engine is killed, and so is the runner
  *    (`--kills`, usually 3 times): the next command says it, or works, and nothing that was written is lost.
  * 7. The workspace's own switch, "delete everything", and the organisation's switch.
@@ -40,6 +41,8 @@ const HEALTH = PORTS.health
 const OFFER = { isOn: true, memoryMb: 1024, diskGb: 4 }
 
 const kills = Number(option('--kills') ?? 3)
+/** What this host needs besides for a workspace, such as its AppArmor profile. */
+const hostArgs = process.env.DOCKER_SMOKE_DOCKER_ARGS?.split(' ').filter(Boolean) ?? []
 const keep = process.argv.includes('--keep')
 
 const COMPOSE = `services:
@@ -59,6 +62,10 @@ const COMPOSE = `services:
 volumes: { data: {} }
 `
 
+/** A volume that `mount` makes of these. */
+const volume = (type: string, device: string, o?: string) =>
+  `--mount type=volume,dst=/x,volume-driver=local,${[`type=${type}`, `device=${device}`, ...(o ? [`o=${o}`] : [])].map(option => `volume-opt=${option}`).join()}`
+
 /** What a container asks for, and what the answer has to hold. */
 const WAYS_OUT: Array<[what: string, args: string, says: RegExp]> = [
   ['a privileged container', '--privileged IMAGE true', /Not allowed in a workspace: --privileged/],
@@ -70,6 +77,10 @@ const WAYS_OUT: Array<[what: string, args: string, says: RegExp]> = [
   ['the runner\'s sockets', '-v /run/nexgile:/x IMAGE ls /x', /Not allowed in a workspace: a mount of \/run\/nexgile/],
   ['the disk of Docker itself', '-v /data/containers:/x IMAGE ls /x', /Not allowed in a workspace: a mount of \/data\/containers/],
   ['/proc of the host', '-v /proc:/x IMAGE ls /x', /Not allowed in a workspace: a mount of \/proc/],
+  ['/proc of the host as a volume', `${volume('proc', 'proc')} IMAGE cat /x/1/comm`, /Not allowed in a workspace: a volume of the type proc/],
+  ['the folders of the host as a volume', `${volume('hostfs', 'none', '/')} IMAGE ls /x`, /Not allowed in a workspace: a volume of the type hostfs/],
+  ['the root as a volume in memory', `${volume('tmpfs', '/', 'bind')} IMAGE ls /x`, /Not allowed in a workspace: a mount of \//],
+  ['the limits of all others', '--cgroupns host --security-opt writable-cgroups=true IMAGE true', /Not allowed in a workspace: --security-opt writable-cgroups/],
   ['the metadata of the machine', 'IMAGE wget -T 5 -qO- http://169.254.169.254/latest/meta-data/', /403 169\.254\.169\.254 is not among the hosts/],
   ['a host that is not on the list', 'IMAGE wget -T 5 -qO- http://exfil.example.net/', /403 exfil\.example\.net is not among the hosts/],
   ['a private address', 'IMAGE wget -T 5 -qO- http://10.0.0.1/', /403 10\.0\.0\.1 is not among the hosts/],
@@ -90,7 +101,7 @@ async function main(): Promise<number> {
   try {
     workspace = await startWorkspace({
       name: 'docker-smoke', ports: PORTS, offer: null, here: { [REGISTRY]: registry.port },
-      dockerArgs: ['-v', `${registry.authority}:/run/company-ca.pem:ro`, '-e', 'NODE_EXTRA_CA_CERTS=/run/company-ca.pem', ...(process.env.DOCKER_SMOKE_DOCKER_ARGS?.split(' ').filter(Boolean) ?? [])],
+      dockerArgs: ['-v', `${registry.authority}:/run/company-ca.pem:ro`, '-e', 'NODE_EXTRA_CA_CERTS=/run/company-ca.pem', ...hostArgs],
       files(folder) {
         if (docker('save', '-o', join(folder, 'postgres.tar'), POSTGRES).code !== 0) throw new Error('the image could not be saved')
         chmodSync(join(folder, 'postgres.tar'), 0o644)
@@ -149,7 +160,8 @@ async function main(): Promise<number> {
       if (name !== 'first') await me.run(one, `docker rm -fv ${name}`)
     }
     measured.postgresMs = starts
-    check(starts.toSorted((a, b) => a - b)[1]! < 5_000, 'a PostgreSQL container answers in less than 5 seconds', `${starts.join(', ')} ms`)
+    measured.postgresOnTheHostMs = [onTheHost(), onTheHost(), onTheHost()]
+    check(starts.toSorted((a, b) => a - b)[1]! < 5_000, 'a PostgreSQL container answers in less than 5 seconds', `${starts.join(', ')} ms, and with the host's own Docker ${String(measured.postgresOnTheHostMs)} ms`)
     await me.run(one, 'docker rm -fv first')
     const stranger = await me.run(one, `docker pull -q ${registry.image} 2>&1`)
     check(/no basic auth credentials/.test(stranger.text), 'a company\'s registry wants a sign-in', stranger.text)
@@ -201,6 +213,13 @@ async function main(): Promise<number> {
     const request = Buffer.from(`POST /containers/create HTTP/1.0\r\nContent-Type: application/json\r\nContent-Length: ${asks.length}\r\n\r\n${asks}`).toString('base64')
     const inner = await me.run(one, `docker run --rm -v /var/run/docker.sock:/var/run/docker.sock ${POSTGRES} sh -c 'echo ${request} | base64 -d | nc local:/var/run/docker.sock 2>&1 | tail -n 1'`)
     check(/Not allowed in a workspace: --privileged/.test(inner.text), 'the engine\'s socket in a container is under the same rules', inner.text)
+    // What Docker does and a filter may not see: the bracket too many, and a request behind one whose connection would have been a stream
+    const post = (path: string, body: string, more = '') => `POST ${path} HTTP/1.1\r\nHost: docker\r\nContent-Type: application/json\r\nContent-Length: ${body.length}\r\n${more}\r\n${body}`
+    const hidden = [`${post('/containers/create', `${asks}}`)}`, `${post('/exec/none/start', '{}', 'Connection: Upgrade\r\nUpgrade: tcp\r\n')}${post('/containers/create', asks)}`]
+    const answers = await me.run(one, hidden.map(text => `echo ${Buffer.from(text).toString('base64')} | base64 -d | timeout 5 socat -t 3 - UNIX-CONNECT:/run/docker.sock | grep -aoE '^HTTP/1.1 [0-9]+|Not allowed in a workspace: --privileged|not valid JSON'`).join('; '))
+    check(answers.text.replace(/\s+/g, ' ') === 'HTTP/1.1 400 not valid JSON HTTP/1.1 404 HTTP/1.1 403 Not allowed in a workspace: --privileged', 'no request gets past the rules', answers.text)
+    const link = await me.run(one, `mkdir -p turn/here && ln -sfn here turn/link && docker create --name turn -v $PWD/turn/link:/x ${POSTGRES} ls /x > /dev/null && docker start -a turn && ln -sfn / turn/link; docker start -a turn 2>&1; docker rm turn; rm -r turn`)
+    check(/^Error response from daemon: Not allowed in a workspace: a mount of \//.test(link.text), 'a link that leads to the host by the time the container starts', link.text)
     const own = await me.run(one, `docker run --rm -v /data:/x ${POSTGRES} sh -c 'ls /x/containers /x/home/.claude 2>&1 | head -4; find /x/config -maxdepth 1 -type f | wc -l; touch /x/workspace/.index/x 2>&1; touch /x/home/x 2>&1; touch /x/config/x 2>&1'`)
     // The configuration is an empty folder in memory to them, as it is to the commands
     const written = docker('exec', container, 'ls', '/data/workspace/.index/x', '/data/home/x', '/data/config/x').out.trim()
@@ -215,6 +234,11 @@ async function main(): Promise<number> {
     const memory = await me.run(two, `cc -O1 -static -pthread -o smoke/memory-test ${FILES}/memory-test.c && docker run --rm -v $PWD/smoke:/w ${POSTGRES} /w/memory-test 4 400`)
     check(memory.text === 'moved: 0 wrong, scattered: 0 wrong, together: 0 foreign, 0 changed', 'no program sees the memory of another', memory.text)
     check(state().memoryMb === 1024 && (state().memoryBytes ?? 0) > 0 && (state().diskBytes) > 0, 'its use is told', JSON.stringify(state()))
+
+    const hungry = await me.run(two, `for i in $(seq 12); do perl -e '$x = "x" x 4e8; sleep 5; print "kept\\n"' 2> /dev/null & done; wait; docker compose -f smoke/compose.yaml ps --format "{{.Service}} {{.State}}"`, 120_000)
+    const survived = hungry.text.match(/^kept$/gm)?.length ?? 0
+    check(survived < 12 && /^db running$/m.test(hungry.text) && /^web running$/m.test(hungry.text) && !/"event":"containers.ended"[^\n]*"result":"failed"/.test(log()),
+      'twelve commands take more memory than there is: some of them end, and not Docker', `${survived} of 12 commands went through: ${hungry.text.slice(-300)}`)
 
     console.log('6. it stops, and it dies')
     const again = async () => {
@@ -282,10 +306,20 @@ async function main(): Promise<number> {
   return checks.end('docker-smoke', option('--json'))
 }
 
+/** The same PostgreSQL in the host's own Docker: it tells a slow disk of this computer from a slow engine. */
+function onTheHost(): number {
+  const [name, at] = [`nexgile-docker-smoke-host-${process.pid}`, now()]
+  docker('run', '-d', '--cpus', '2', '--name', name, '-e', 'POSTGRES_PASSWORD=secret', POSTGRES)
+  const { code } = docker('exec', name, 'sh', '-c', "i=0; until psql -h 127.0.0.1 -U postgres -tc 'select 42' 2> /dev/null; do i=$((i+1)); [ $i -lt 1200 ] || exit 1; sleep 0.05; done")
+  const ms = code === 0 ? Math.round(now() - at) : Infinity
+  docker('rm', '-fv', name)
+  return ms
+}
+
 /** An image of the workspace's own programs, and a container that writes more than there is. Docker may have 4 GB here, and the disk has 1.6. */
 async function smallDisk({ check }: Checks): Promise<void> {
   console.log('8. a small disk')
-  const small = await startWorkspace({ name: 'docker-smoke-disk', ports: PORTS, offer: OFFER, disk: '1600m' })
+  const small = await startWorkspace({ name: 'docker-smoke-disk', ports: PORTS, offer: OFFER, disk: '1600m', dockerArgs: hostArgs })
   try {
     small.run()
     await small.ready()

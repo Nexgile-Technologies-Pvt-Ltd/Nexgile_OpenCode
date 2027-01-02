@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { changesBetween } from '../changes.ts'
-import { compareArchives, createArchiveComparison, type ReleaseFile } from '../compare.ts'
+import { compareArchives, type Comparison, createArchiveComparison, keepComparisons, type ReleaseFile } from '../compare.ts'
 import { refundFiles } from '../testing/index.ts'
 
 const ACTION = 'ontology/actions/book-refund.yaml'
@@ -95,5 +95,80 @@ describe('a comparison that does not end', () => {
     setTimeout(() => gone.abort(new Error('gone')), 200)
     expect(await first.catch((error: Error) => error.message)).toBe('gone')
     expect(await second).toBe('unreadable')
+  })
+})
+
+describe('the same comparison for everybody who asks', () => {
+  const nothing: ReleaseFile = { archive: new Uint8Array(3), isDraft: false }
+  const same: Comparison = { total: { riskier: 0, unclear: 0, neutral: 0, safer: 0 }, changes: [] }
+  /** Comparisons that end when the test says so. */
+  function held(most?: number) {
+    const begun: Array<{ end(said: Comparison): void; fail(why: Error): void; signal: AbortSignal }> = []
+    const compare = keepComparisons((_, __, signal) => {
+      const { promise, resolve, reject } = Promise.withResolvers<Comparison>()
+      signal!.addEventListener('abort', () => reject(signal!.reason))
+      begun.push({ end: resolve, fail: reject, signal: signal! })
+      return promise
+    }, most)
+    return { begun, ask: (key: string, signal?: AbortSignal) => compare(key, nothing, nothing, signal) }
+  }
+
+  test('is made once: for those who ask while it is made, and for those who ask later', async () => {
+    const { begun, ask } = held()
+    const all = [ask('a b'), ask('a b'), ask('b a')]
+    expect(begun).toHaveLength(2)
+    begun[0]!.end(same)
+    begun[1]!.end('unreadable')
+    expect(await Promise.all(all)).toEqual([same, same, 'unreadable'])
+    expect([await ask('a b'), await ask('b a')]).toEqual([same, 'unreadable'])
+    expect(begun).toHaveLength(2)
+  })
+
+  test('goes on when one of them leaves, and ends when the last one has left', async () => {
+    const { begun, ask } = held()
+    const [one, two] = [new AbortController(), new AbortController()]
+    const asked = [ask('a b', one.signal), ask('a b', two.signal)].map((answer) => answer.catch((error: Error) => error.message))
+    one.abort(new Error('the first has left'))
+    expect(await asked[0]!).toBe('the first has left')
+    expect(begun[0]!.signal.aborted).toBe(false)
+    two.abort(new Error('the second too'))
+    expect(await asked[1]!).toBe('the second too')
+    expect(begun[0]!.signal.aborted).toBe(true)
+    // whoever comes then does not wait for the one that was ended
+    const next = ask('a b')
+    begun[1]!.end(same)
+    expect(await next).toEqual(same)
+    await expect(ask('a b', one.signal)).rejects.toThrow('the first has left')
+  })
+
+  test('is tried anew when it took too long or went wrong', async () => {
+    const { begun, ask } = held()
+    const first = ask('a b')
+    begun[0]!.end('too_large')
+    expect(await first).toBe('too_large')
+    const second = ask('a b').catch((error: Error) => error.message)
+    begun[1]!.fail(new Error('no process'))
+    expect(await second).toBe('no process')
+    const third = ask('a b')
+    begun[2]!.end(same)
+    expect(await third).toEqual(same)
+  })
+
+  test('only the last ones are kept, and those that somebody asks for stay', async () => {
+    const { begun, ask } = held(2)
+    const make = async (key: string) => {
+      const answer = ask(key)
+      begun.at(-1)!.end(same)
+      await answer
+    }
+    await make('a')
+    await make('b')
+    await ask('a')
+    await make('c')
+    await ask('a')
+    await ask('c')
+    expect(begun).toHaveLength(3)
+    await make('b')
+    expect(begun).toHaveLength(4)
   })
 })

@@ -23,12 +23,13 @@
  * BRN-4: when the organisation turned on "Agents read only repositories the person can open on the Git host", a person
  * who may read only some of the project's repositories gets a second agent workspace of the project, made by
  * `createAgentWorkspace` with an `accessKey` (`workspaces.spec_access_key`, the SHA-256 of the sorted repository ids it
- * holds, modules/git/person-access.ts): it holds only those repositories, and everyone who may read the same ones shares
+ * holds, modules/repository-rights/person-access.ts): it holds only those repositories, and everyone who may read the same ones shares
  * it. It is never `spec_projects.agent_workspace_id` and never follows the project's repositories (another set is
  * another key). `retireAccessWorkspaces` deletes them when the setting is turned off.
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { IDLE_STOP_MINUTES_DEFAULT, IdleStopMinutes, isAgentWorkspace, PLAIN_RESOURCE_CLASS_NAMES, PROJECT_REPOSITORIES_MAX, TimeZone, WORKSPACE_REPOSITORIES_MAX, WorkspaceName, type ResourceClassName, type WorkspaceKind } from '@nexgile/platform-client'
+import { mustNotBeHalted } from '../../authz/halted.ts'
 import { z } from 'zod'
 import type { AuditSink } from '../../audit/sink.ts'
 import { isOwnerRow } from '../../authz/own-roles.ts'
@@ -45,7 +46,7 @@ import type { Line } from './line/line.ts'
 import type { MachineRunners } from './machines.ts'
 import type { RunnerProvider } from './provider.ts'
 import { OWN_MACHINES_PROVIDER } from './providers/own-machines.ts'
-import { countRunning, countWorkspaces, getWorkspace, insertEvent, insertWorkspace, lockOrgLimits, lockRepositoryRows, lockWorkspace, orgSuspended, repositoriesOf, setDesiredState, type WorkspaceRow } from './store.ts'
+import { countRunning, countWorkspaces, getWorkspace, insertEvent, insertWorkspace, lockOrgLimits, lockRepositoryRows, lockWorkspace, repositoriesOf, setDesiredState, type WorkspaceRow } from './store.ts'
 import { createWorkspaceDeletionRequest, type DeletionSource } from '../../privacy/requests.ts'
 
 /** The actor of these functions' audit rows and events. */
@@ -110,6 +111,11 @@ export interface AgentWorkspaceDeps {
 
 export const ownerNotMember = () => new ApiError('conflict', "The spec project's owner is not a member of the organisation.", { details: { reason: 'owner_not_member' } })
 
+/** 503 where nothing runs an agent's workspace: neither our cloud nor machines of the organisation. */
+export function requirePlace(deps: Pick<AgentWorkspaceDeps, 'provider' | 'machines'>, orgId: string): void {
+  if (!deps.provider && !deps.machines?.isOnlyPlace(orgId)) throw runnerProviderNotConfigured()
+}
+
 function parse(input: AgentWorkspaceInput) {
   const parsed = AgentWorkspaceInput.safeParse(input)
   if (!parsed.success) {
@@ -123,12 +129,11 @@ function parse(input: AgentWorkspaceInput) {
  * Create the project agent workspace of a spec project, or return the one it already has (a retry, or two calls at
  * once: the organisation's limit lock orders them). Repositories as for `POST …/workspaces` (404 for one the
  * organisation does not have, 409 `repository_removed`); 402 at the workspace or concurrent-runner limit; 409
- * `owner_not_member` when the owner is not a member; 503 without a runner provider. It starts like any new workspace.
+ * `owner_not_member` when the owner is not a member; 503 where nothing can run it. It starts like any new workspace.
  */
 export async function createAgentWorkspace(deps: AgentWorkspaceDeps, input: AgentWorkspaceInput): Promise<WorkspaceRow> {
   const v = parse(input)
-  if (!deps.provider) throw runnerProviderNotConfigured()
-  const provider = deps.provider
+  requirePlace(deps, v.orgId)
   const repositoryIds = v.repositoryIds.map((r) => r.toLowerCase())
   const readingIds = (v.readingRepositoryIds ?? []).map((r) => r.toLowerCase()).filter((id) => !repositoryIds.includes(id))
   const allIds = [...repositoryIds, ...readingIds]
@@ -148,7 +153,7 @@ export async function createAgentWorkspace(deps: AgentWorkspaceDeps, input: Agen
       if (allIds.some((rid) => !found.has(rid))) throw new ApiError('not_found', 'A repository of this workspace was not found.')
       const removed = allIds.find((rid) => found.get(rid)?.removed)
       if (removed) throw new ApiError('conflict', 'A repository of this workspace is no longer reachable.', { details: { reason: 'repository_removed', repositoryId: removed } })
-      const id = await insertNew(deps, provider, tx, {
+      const id = await insertNew(deps, tx, {
         name: v.name ?? (accessKey ? AGENT_ACCESS_WORKSPACE_NAME : AGENT_WORKSPACE_DEFAULT_NAME),
         ownerUserId: v.ownerUserId,
         kind: 'specs_agent',
@@ -171,18 +176,19 @@ export async function createAgentWorkspace(deps: AgentWorkspaceDeps, input: Agen
 type NewAgentWorkspace = { kind: Exclude<WorkspaceKind, 'interactive'> } & Pick<Parameters<typeof insertWorkspace>[1], 'name' | 'ownerUserId' | 'specProjectId' | 'resourceClass' | 'idleStopMinutes' | 'timeZone' | 'repositoryIds'>
 
 /** The row of a new agent workspace, which starts at once when there is room. `repositories`: all that it will hold. The caller holds the organisation's limit lock. */
-export async function insertNew(deps: AgentWorkspaceDeps, provider: RunnerProvider, tx: OrgTx, ws: NewAgentWorkspace, repositories: readonly string[]): Promise<string> {
+export async function insertNew(deps: AgentWorkspaceDeps, tx: OrgTx, ws: NewAgentWorkspace, repositories: readonly string[]): Promise<string> {
   // An organisation an operator suspended runs nothing (OPS-13; read under the limit lock a suspension takes).
-  if (await orgSuspended(tx)) throw new ApiError('org_suspended')
-  // MCH-10: the pool to which a rule sends the repositories. There it is made without a machine, and its first work asks for one.
-  const poolId = (await deps.machines?.poolForAgent(tx, repositories)) ?? null
-  const starts = poolId === null && (!deps.line.isOn(tx.orgId) || (await deps.line.hasRoom(tx)))
+  await mustNotBeHalted(tx)
+  // MCH-10: on machines of the organisation it is made without one, and its first work asks for it.
+  const place = (await deps.machines?.placeForAgent(tx, repositories)) ?? 'cloud'
+  const poolId = place === 'cloud' ? null : place.poolId
+  const starts = place === 'cloud' && (!deps.line.isOn(tx.orgId) || (await deps.line.hasRoom(tx)))
   await deps.quota.beforeCreate(tx, ws.resourceClass, starts)
   // A new workspace starts at once: the environment's cap too (OPS-13).
   if (starts) await checkCapacity(tx, deps.config.maxRunningRunners, deps.capacityRejected)
   const id = Bun.randomUUIDv7()
   const at = new Date(deps.now())
-  await insertWorkspace(tx, { ...ws, id, provider: poolId ? OWN_MACHINES_PROVIDER : provider.name, ownMachinePoolId: poolId, ownerAccess: false, desiredReason: 'created', at, initiallyStopped: !starts })
+  await insertWorkspace(tx, { ...ws, id, provider: poolId ? OWN_MACHINES_PROVIDER : place === 'cloud' ? deps.provider!.name : 'unassigned', ownMachinePoolId: poolId, ownerAccess: false, desiredReason: 'created', at, initiallyStopped: !starts })
   await insertEvent(tx, id, null, starts ? 'pending' : 'stopped', 'created', AGENT_WORKSPACE_ACTOR, at)
   await deps.auditSink.record(
     {
@@ -213,8 +219,7 @@ export async function firstOwner(tx: OrgTx): Promise<string> {
  */
 export async function createStudioWorkspace(deps: AgentWorkspaceDeps, orgId: string): Promise<WorkspaceRow> {
   if (!Uuid.safeParse(orgId).success) throw new TypeError('createStudioWorkspace: orgId must be a UUID')
-  if (!deps.provider) throw runnerProviderNotConfigured()
-  const provider = deps.provider
+  requirePlace(deps, orgId)
   const { ws, created, ownerLeft } = await deps.db.withOrg(
     orgId,
     async (tx) => {
@@ -226,7 +231,7 @@ export async function createStudioWorkspace(deps: AgentWorkspaceDeps, orgId: str
         from workspaces w where w.org_id = ${tx.orgId} and w.kind = 'studio_agent' and w.desired_state <> 'deleted' and w.state <> 'deleted'
         order by w.created_at limit 1`
       if (existing) return { ws: (await getWorkspace(tx, existing.id)) as WorkspaceRow, created: false, ownerLeft: existing.ownerLeft ? ownerUserId : null }
-      const id = await insertNew(deps, provider, tx, {
+      const id = await insertNew(deps, tx, {
         name: STUDIO_WORKSPACE_NAME, ownerUserId, kind: 'studio_agent', specProjectId: null, resourceClass: 'small', idleStopMinutes: IDLE_STOP_MINUTES_DEFAULT, timeZone: 'UTC', repositoryIds: [],
       }, [])
       return { ws: (await getWorkspace(tx, id)) as WorkspaceRow, created: true, ownerLeft: null }

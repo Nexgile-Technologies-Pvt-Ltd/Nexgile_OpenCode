@@ -4,7 +4,7 @@ import { type AreaOfMe, maySee } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useNow, useTexts } from '../../state/console.tsx'
 import { EndOfTries, OpenTries, type TriesDone } from '../../tries/pages/Tries.tsx'
-import { triesSoon } from '../../tries/soon.ts'
+import { isAtWork as works, triesSoon } from '../../tries/soon.ts'
 import { Link } from '../../ui/Link.tsx'
 import { ListPages } from '../../ui/ListPages.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -37,7 +37,7 @@ interface LastCallsProps {
   onDone(done: TriesDone): void
 }
 
-const isAtWork = ({ run }: Start): boolean => run !== null && ['queued', 'running'].includes(run.state)
+const isAtWork = ({ run, at }: Start): boolean => works(run?.state, run?.startedAt ?? at)
 
 export function LastCalls({ area, id, schedule, timeZone, changes, buttons, onDone }: LastCallsProps) {
   const { t } = useTexts()

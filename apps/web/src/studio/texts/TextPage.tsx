@@ -24,6 +24,7 @@ import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { CARD, SECTION_TITLE, STUDIO_PAGE } from '../layout'
 import { usePress } from '../meanwhile'
+import { MoreNotSeen, WhoKeeps } from '../not-seen'
 import { useOnce } from '../once'
 import { studioProjectPath, studioTextPath, studioTextsPath } from '../paths'
 import { useStep } from '../release/parts'
@@ -36,6 +37,7 @@ import { EMPTY, fieldsOf, isSame, keptOf, placeOf, type Fields } from './fields'
 import { Refused, VersionMark } from './parts'
 import { textProblem } from './text-words'
 import { TextForm } from './TextForm'
+import { useEntryTitle } from '../project/title'
 
 const Words = ({ children }: { children: string }) => <pre dir="auto" tabIndex={0} className={`max-h-[32rem] min-w-0 overflow-auto rounded-lg border border-border bg-sunken p-3 font-mono text-label-sm whitespace-pre-wrap wrap-anywhere ${FOCUS}`} data-text-words="">{written(children)}</pre>
 
@@ -81,7 +83,7 @@ function Change({ client, now, onWritten }: { client: StudioClient; now: StudioT
     }
   })
   return (
-    <TextForm value={fields} onChange={change} onSend={(sent) => send(sent, isBehind ? version : base)} busy={busy !== null} hasNote>
+    <TextForm value={fields} onChange={change} onSend={(sent) => send(sent, isBehind ? version : base)} busy={busy !== null} hasNote isStored={isSame(fields, newest) && fields.note === ''}>
       {isBehind && (
         <Notice tone="info">
           <p data-text-behind={version}>{t('studio.texts.behind', { version, name: now.text.writtenBy?.name ?? t('studio.changes.maker.nobody') })}</p>
@@ -92,18 +94,18 @@ function Change({ client, now, onWritten }: { client: StudioClient; now: StudioT
       <div className="flex min-w-0 flex-wrap items-center gap-3">
         <PrimaryButton type="submit" disabled={busy !== null} data-text-save="">{isBehind ? t('studio.texts.saveOver', { version: version + 1 }) : t('studio.texts.save', { version: version + 1 })}</PrimaryButton>
         {(isBehind || !isSame(fields, newest)) && <SecondaryButton onClick={() => { start(now); setSaid(null) }} disabled={busy !== null} data-text-undo="">{t('studio.texts.undo')}</SecondaryButton>}
-        <SaidHere>{said && <p className="text-label-sm" data-text-said="">{said}</p>}</SaidHere>
+        <SaidHere isResult>{said && <p className="text-label-sm" data-text-said="">{said}</p>}</SaidHere>
       </div>
     </TextForm>
   )
 }
 
-function Uses({ now: { text, uses }, orgSlug }: { now: StudioText; orgSlug: string }) {
+function Uses({ now: { text, uses, unseen }, orgSlug }: { now: StudioText; orgSlug: string }) {
   const { t } = useTranslation()
   return (
     <section aria-labelledby="text-uses" className={CARD} data-text-uses={uses.length}>
       <h2 id="text-uses" className={SECTION_TITLE}>{t('studio.texts.uses')}</h2>
-      <p className="text-label-sm text-secondary">{uses.length === 0 ? t('studio.texts.usesNone') : t('studio.texts.usesAbout')}</p>
+      {(uses.length > 0 || unseen === 0) && <p className="text-label-sm text-secondary">{uses.length === 0 ? t('studio.texts.usesNone') : t('studio.texts.usesAbout')}</p>}
       {uses.length > 0 && (
         <ul role="list" className="flex max-h-96 min-w-0 flex-col divide-y divide-border overflow-y-auto">
           {uses.map((use) => (
@@ -114,6 +116,7 @@ function Uses({ now: { text, uses }, orgSlug }: { now: StudioText; orgSlug: stri
           ))}
         </ul>
       )}
+      <MoreNotSeen unseen={unseen} seen={uses.length} />
     </section>
   )
 }
@@ -154,13 +157,13 @@ function OpenText({ textId, client }: { textId: string; client: StudioClient }) 
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const heading = usePageHeadingFocus()
-  useShellTitle('studio.texts.title')
   const press = usePress()
   const params = { orgId: org.orgId, textId }
   const read = useCallback((signal: AbortSignal) => client.call('studio.texts.get', { params: { orgId: org.orgId, textId } }, { signal }), [client, org.orgId, textId])
   const { value, error, reading, again } = useRead(read)
   /** What the last save answered: newer than what was read. */
   const [after, setAfter] = useState<StudioText | null>(null)
+  useEntryTitle((after ?? value)?.text.title, t('studio.texts.title'))
   const [isDeleting, setIsDeleting] = useState(false)
   const off = useWhileOn(error, org.orgId)
   if (off) return off
@@ -198,14 +201,17 @@ function OpenText({ textId, client }: { textId: string; client: StudioClient }) 
       )}
       {isDeleting && now && (
         <ConfirmDialog
-          name="studio-delete-text" title={t('studio.texts.removeTitle', { name: written(now.text.title) })} description={now.uses.length === 0 ? t('studio.texts.removeText') : t('studio.texts.removeUsed', { count: now.uses.length, number: formatNumber(now.uses.length) })}
+          name="studio-delete-text" title={t('studio.texts.removeTitle', { name: written(now.text.title) })} description={<WhoKeeps text={now} />}
           confirmLabel={t('studio.texts.removeButton')} busyLabel={t('studio.texts.removing')} danger describe={(caught) => textProblem(t, caught)} onClose={() => setIsDeleting(false)}
-          onConfirm={() => press().watch((async () => {
-            await untilGone(client.call('studio.texts.delete', { params }))
-            keepUnsent(placeOf(textId), null)
-            setIsDeleting(false)
-            navigateShell(studioTextsPath(org.slug))
-          })())}
+          onConfirm={() => {
+            const now = press()
+            return now.watch((async () => {
+              await untilGone(client.call('studio.texts.delete', { params }))
+              keepUnsent(placeOf(textId), null)
+              setIsDeleting(false)
+              now.go(studioTextsPath(org.slug))
+            })())
+          }}
         />
       )}
     </div>

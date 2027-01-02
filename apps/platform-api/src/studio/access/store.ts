@@ -2,6 +2,7 @@
  * Who may see and change a project of Studio, in the database (ORG-1; migration 0445_studio_project_access.sql). The rules are in service.ts
  * and groups.ts. Every function runs in the caller's organisation transaction, where a person finds only projects that are not shut to them.
  */
+import { lookedForIn } from '@nexgile/agent-spec/signs'
 import type { OrgTx } from '@nexgile/db'
 import { memberAllows, type MemberStanding, type OrgRole, STUDIO_ACCESS_LIMITS as L, STUDIO_PROJECT_RIGHTS, type StudioAccessEntry, type StudioAccessWho, type StudioProjectAccessKind, type StudioProjectRight, type StudioShutProject } from '@nexgile/platform-client'
 import { memberMay, standingAcross } from '../../authz/own-roles.ts'
@@ -21,7 +22,6 @@ export interface Who {
 }
 
 export const column = (tx: OrgTx, kind: WhoKind) => (kind === 'person' ? tx.fragment`user_id` : kind === 'group' ? tx.fragment`group_id` : tx.fragment`directory_group_id`)
-export const like = (q: string): string => `%${q.replace(/[\\%_]/g, '\\$&')}%`
 
 // ── who has a right ──────────────────────────────────────────────────────────
 
@@ -234,9 +234,9 @@ interface FoundRow<R> {
 /** The people of the organisation whose name or address has the words. */
 export const peopleWho = (tx: OrgTx, q: string) => tx.fragment`
   from memberships m join users u on u.id = m.user_id
-  where m.org_id = ${tx.orgId} and (m.ends_at is null or m.ends_at > now()) and u.deleted_at is null and (u.display_name ilike ${like(q)} or u.primary_email::text ilike ${like(q)})`
+  where m.org_id = ${tx.orgId} and (m.ends_at is null or m.ends_at > now()) and u.deleted_at is null and (u.display_name ~ ${lookedForIn(q)} or u.primary_email::text ~ ${lookedForIn(q)})`
 /** What begins with the words first, then by name. */
-export const nearest = (tx: OrgTx, name: ReturnType<OrgTx['fragment']>, email: ReturnType<OrgTx['fragment']>, q: string) => tx.fragment`(${name} ilike ${like(q).slice(1)} or ${email} ilike ${like(q).slice(1)}) desc, lower(${name})`
+export const nearest = (tx: OrgTx, name: ReturnType<OrgTx['fragment']>, email: ReturnType<OrgTx['fragment']>, q: string) => tx.fragment`(${name} ~ ${`^${lookedForIn(q)}`} or ${email} ~ ${`^${lookedForIn(q)}`}) desc, lower(${name})`
 
 type Part = ReturnType<OrgTx['fragment']>
 /** What a person or group may in a project by an entry of its own, for `findWho`. */
@@ -245,14 +245,14 @@ export const mayInProject = (tx: OrgTx, projectId: string) => (kind: WhoKind, id
 
 /** People and groups whose name or address holds the words, those that begin with them first. `mayOf`: what each may already. */
 export async function findWho<R extends string = StudioProjectRight>(tx: OrgTx, mayOf: (kind: WhoKind, id: Part) => Part, q: string): Promise<Array<{ who: StudioAccessWho; may: R | null }>> {
-  const words = like(q)
+  const words = lookedForIn(q)
   const rows = await tx.named('studio.access.find')<FoundRow<R>>`
     select * from (
       select 'group' as kind, g.id, g.name::text as name, null as email, null as role, ${peopleOfGroup(tx, tx.fragment`g.id`)} as people, ${mayOf('group', tx.fragment`g.id`)} as may
-      from org_groups g where g.org_id = ${tx.orgId} and g.name::text ilike ${words}
+      from org_groups g where g.org_id = ${tx.orgId} and g.name::text ~ ${words}
       union all
       select 'directory', d.id, d.display_name::text, null, null, ${peopleOfDirectoryGroup(tx, tx.fragment`d.id`)}, ${mayOf('directory', tx.fragment`d.id`)}
-      from org_directory_groups d where d.org_id = ${tx.orgId} and d.display_name::text ilike ${words}
+      from org_directory_groups d where d.org_id = ${tx.orgId} and d.display_name::text ~ ${words}
       union all
       select 'person', u.id, coalesce(nullif(trim(u.display_name), ''), u.primary_email::text), u.primary_email::text, m.role, 1, ${mayOf('person', tx.fragment`u.id`)}
       ${peopleWho(tx, q)}
@@ -288,7 +288,7 @@ interface ShutRow {
 
 /** The projects that are shut to `userId`, by title. Runs for nobody (`forNobody`), because `userId` does not see them. */
 export async function listShut(tx: OrgTx, userId: string, { q, offset }: { q: string; offset: number }, since: Date): Promise<{ projects: StudioShutProject[]; total: number }> {
-  const of = tx.fragment`p.org_id = ${tx.orgId} and p.branch_of is null and p.access = 'people' and (p.deleted_at is null or p.deleted_at >= ${since}) and p.title ilike ${like(q)}
+  const of = tx.fragment`p.org_id = ${tx.orgId} and p.branch_of is null and p.access = 'people' and (p.deleted_at is null or p.deleted_at >= ${since}) and p.title ~ ${lookedForIn(q)}
     and p.id not in (select r.project_id from studio_project_rights(${tx.orgId}, ${userId}) r)`
   const rows = await tx.named('studio.access.shut')<ShutRow>`
     select p.id, p.title, p.created_at as "createdAt", p.updated_at as "updatedAt", p.deleted_at as "deletedAt", count(*) over ()::int as total,

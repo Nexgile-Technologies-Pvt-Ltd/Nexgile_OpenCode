@@ -136,10 +136,10 @@ export function askGit(remote: GitRemote, service: 'git-upload-pack' | 'git-rece
 export const helloOf = (remote: GitRemote, version: 0 | 2): Promise<Uint8Array> =>
   callGit(remote, '/info/refs?service=git-upload-pack', 'application/x-git-upload-pack-advertisement', { method: 'GET', headers: version === 2 ? { 'git-protocol': 'version=2' } : {}, timeoutMs: 20_000, maxBytes: REFS_MAX_BYTES })
 
-async function callGit(remote: GitRemote, path: string, answers: string, call: SafeFetchOptions): Promise<Uint8Array> {
+async function callGit(remote: GitRemote, path: string, answers: string, call: Omit<SafeFetchOptions, 'out'>): Promise<Uint8Array> {
   let res: SafeResponse
   try {
-    res = await safeFetch(`${remote.cloneUrl.replace(/\/+$/, '')}${path}`, { ...remote.rules, ...call, headers: { ...whoAsks(remote), accept: answers, ...call.headers } })
+    res = await safeFetch(`${remote.cloneUrl.replace(/\/+$/, '')}${path}`, { out: 'git_host', ...remote.rules, ...call, headers: { ...whoAsks(remote), accept: answers, ...call.headers } })
   } catch (err) {
     if (!(err instanceof SafeFetchError)) throw err
     if (err.reason === 'too_large') throw new GitFetchError('too_large', 'The answer of the Git server is too large to read.')

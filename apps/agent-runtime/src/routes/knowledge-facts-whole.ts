@@ -5,10 +5,10 @@
 import { CONFIRMED } from '@nexgile/agent-runtime/store'
 import { FactId, type NamedThing, PICTURE_LIMITS, SAVED_FORMATS, savedAsGraphMl, savedAsJson, type WholeFilter, WHOLE_LIMITS } from '@nexgile/agent-runtime/knowledge-facts'
 import { z } from 'zod'
+import { download } from '../http/downloads.ts'
 import { Day, Search } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import { savedAs } from '../inbox/given-file.ts'
-import { asBody } from './area-files.ts'
 import { asked, at, cursor, Fact, FACTS_PATH, factsOf, nextOf, NotAsked, Number as FactNumber } from './knowledge-facts.ts'
 import { BasePath, limit, who } from './knowledge-bases.ts'
 
@@ -198,12 +198,12 @@ export const wholeFactRoutes = [
     summary: 'All these facts and their things as a file for other programs. That somebody has taken it stands in the record of the area.',
     params: BasePath,
     query: z.object({ ...Filter, format: z.enum(SAVED_FORMATS).default('json') }),
-    answer: { own: 'A file. As JSON: `kinds`, `links`, `facts` with the words of the documents, and `things` with every name of each. As GraphML: a node for each thing and an edge for each fact.' },
+    answer: { own: 'A file. As JSON: `kinds`, `links`, `facts` with the words of the documents, and `things` with every name of each. As GraphML: a node for each thing and an edge for each fact.', type: ['application/json', 'application/graphml+xml'] },
     async handle(ctx) {
       const { format, ...filter } = ctx.query
       const saved = await asked(ctx.runtime.facts.whole.save(...at(ctx), filterOf(filter), format))
       const [body, type] = format === 'json' ? [savedAsJson(saved), 'application/json'] : [savedAsGraphMl(saved), 'application/graphml+xml; charset=utf-8']
-      return new Response(asBody(body), { headers: { ...savedAs(`facts-${saved.base.id}-v${saved.version}.${format}`), 'content-type': type } })
+      return new Response(download(body), { headers: { ...savedAs(`facts-${saved.base.id}-v${saved.version}.${format}`), 'content-type': type } })
     },
   }),
 ]

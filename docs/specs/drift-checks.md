@@ -103,7 +103,9 @@ A pull request gets a check when it is opened, reopened, marked ready for review
   by hand;
 - the project's **Check linked pull requests** is on (the default);
 - it is not a draft and not closed;
-- it does not come from a fork, unless **Check pull requests from forks** is on.
+- it does not come from a fork, unless **Check pull requests from forks** is on. On a public repository at GitHub the same
+  holds for one without a fork whose author may not write there. Somebody who may write starts the check with
+  `/nexgile drift`.
 
 A pull request that names items of several projects is checked against the project with the most named items. Each
 new commit gets its own check; the check of the older commit is cancelled ("A newer commit is checked instead").

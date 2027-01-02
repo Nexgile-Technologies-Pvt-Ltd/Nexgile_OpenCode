@@ -36,7 +36,7 @@ import { yjsAdapter } from './adapter.ts'
 import { backoffDelay } from './backoff.ts'
 import { noteUnsent, removedText, typedBlocks, type UnsentFrom } from './typed-text.ts'
 
-export const COLLAB_MESSAGE = { sync: 0, awareness: 1, access: 2, queryAwareness: 3 } as const
+export const COLLAB_MESSAGE = { sync: 0, awareness: 1, access: 2, queryAwareness: 3, stored: 4 } as const
 export const COLLAB_CLOSE = {
   ticket: 4401,
   accessLost: 4403,
@@ -119,6 +119,8 @@ export interface CollabProvider {
    */
   access(): 'write' | 'read'
   pendingUpdates(): number
+  /** The server has what was typed and cannot store it at the moment: it holds it, and nobody may be told that it is saved. */
+  isStoredLate(): boolean
   unsentText(): string | null
   /** The blocks this person typed in while offline that somebody else took away meanwhile, as they read here. */
   removedText(): string | null
@@ -240,6 +242,8 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
   let access: 'write' | 'read' = 'read'
   let readReason: CollabReadOnlyReason | null = null
   let synced = false
+  /** The server holds what was typed here and cannot store it yet. */
+  let storedLate = false
   /** Step 2 went out on this connection: later edits go as updates. */
   let ready = false
   let pending = 0
@@ -387,6 +391,7 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
   const closeSocket = () => {
     const s = socket
     socket = null
+    storedLate = false
     synced = false
     ready = false
     if (s) {
@@ -430,7 +435,7 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
     }
     closeSocket()
     detach(doc)
-    removeAwarenessStates(awareness, [doc.clientID], 'restart')
+    removeAwarenessStates(awareness, [awareness.clientID], 'restart')
     const old = persistence
     persistence = null
     if (old) {
@@ -480,6 +485,13 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
     }
     if (type === COLLAB_MESSAGE.awareness) {
       applyAwarenessUpdate(awareness, decoding.readVarUint8Array(d), provider)
+      return
+    }
+    if (type === COLLAB_MESSAGE.stored) {
+      const isLate = decoding.readVarUint(d) === 0
+      if (isLate === storedLate) return
+      storedLate = isLate
+      opts.onStatus?.(status)
       return
     }
     if (type === COLLAB_MESSAGE.access) {
@@ -572,7 +584,7 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
         if (s.readyState !== OPEN) return
         setStatus('connected')
         s.send(syncFrame(SYNC_STEP1, Y.encodeStateVector(doc)))
-        if (awareness.getLocalState() !== null) s.send(awarenessFrame(encodeAwarenessUpdate(awareness, [doc.clientID])))
+        if (awareness.getLocalState() !== null) s.send(awarenessFrame(encodeAwarenessUpdate(awareness, [awareness.clientID])))
       })
     s.onmessage = (ev) => {
       const raw = ev.data
@@ -594,10 +606,11 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
     s.onclose = (ev) => inTurn(() => {
       if (socket !== s) return
       socket = null
+      storedLate = false
       synced = false
       ready = false
       // remote cursors go with the connection
-      const others = [...awareness.getStates().keys()].filter((id) => id !== doc.clientID)
+      const others = [...awareness.getStates().keys()].filter((id) => id !== awareness.clientID)
       if (others.length > 0) removeAwarenessStates(awareness, others, provider)
       onClose(ev.code)
     })
@@ -658,6 +671,7 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
     readOnlyReason: () => readReason,
     access: () => access,
     pendingUpdates: () => pending,
+    isStoredLate: () => storedLate,
     unsentText: () => unsent,
     removedText: () => removed,
     oldestUnsentAt: () => oldestUnsentAt,

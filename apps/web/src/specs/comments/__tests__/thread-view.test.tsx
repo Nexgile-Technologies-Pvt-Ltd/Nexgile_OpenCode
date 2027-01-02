@@ -5,13 +5,15 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
-import type { SpecComment, SpecCommentThread, ThreadQuestion } from '@nexgile/platform-client'
+import { PlatformApiError, type SpecComment, type SpecCommentThread, type ThreadQuestion } from '@nexgile/platform-client'
 import { render, textOf } from '../../__tests__/fixtures'
 import { CommentMarkdown } from '../markdown'
 import { parseCommentInline, parseCommentMarkdown } from '../read-markdown'
-import { commentAuthor, commentBadge } from '../model'
+import { commentAuthor, commentBadge, type UnreadPeople } from '../model'
+import { notRead } from '../../not-read'
 import { NewCommentPopover } from '../NewCommentPopover'
 import { DeleteAsk, ThreadView, type ThreadViewProps } from '../ThreadView'
+import { AskSomebody } from '../walk/AskSomebody'
 import type { Offers } from '../useOffers'
 import { ANA, BEN, comment, DOCUMENT, memoryDrafts, t, thread } from './fixtures'
 
@@ -430,6 +432,19 @@ describe('a new comment', () => {
     expect(textOf(form(true, true))).toContain('Guests of this document do not see this comment or its answers.')
     // the box that was ticked before a reload stays to be cleared, also when the last guest has left
     expect(form(false, true)).toContain('data-new-comment-audience="members"')
+  })
+
+  test('where the people could not be read it says so, and not that nobody reads along; whom to ask is not for ever on its way', () => {
+    const error = new PlatformApiError({ status: 500, code: 'internal', message: 'x', requestId: 'r' })
+    const unread: UnreadPeople = { error, problem: notRead('audience', error), again: noop }
+    const sentence = 'Whom you can mention here, and whether guests read it, could not be read. Retry'
+    expect(textOf(render(createElement(NewCommentPopover, { documentId: DOCUMENT, draft: { anchor: { type: 'document' }, quote: '' }, people: [], drafts: memoryDrafts(), busy: false, error: null, guestsRead: false, unread, membersOnly: false, onMembersOnly: noop, onPost: async () => true, onCancel: noop, onRetry: noop })))).toContain(sentence)
+    expect(textOf(render(createElement(ThreadView, props({ unread }))))).toContain(sentence)
+    // who only reads the thread mentions nobody
+    expect(textOf(render(createElement(ThreadView, props({ unread, canComment: false }))))).not.toContain(sentence)
+    const ask = (of?: UnreadPeople) => render(createElement(AskSomebody, { place: 'comment.ask.test', people: [], unread: of, userId: ANA, isBusy: false, onAsk: async () => null, onCancel: noop }))
+    expect(ask(unread)).toContain('data-people-again')
+    expect(ask()).not.toContain('data-people-again')
   })
 })
 

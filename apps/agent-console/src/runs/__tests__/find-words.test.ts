@@ -57,6 +57,9 @@ test('a filter is one line with the names of what has an id, and what nobody kno
   expect(said(filter, de)).toContain('Letzte 7 Tage · Read an invoice')
   expect(said({ package: 'gone', tool: 'old-tool', who: 'p9', release: 'r9', startedBy: 'schedule' }, en, undefined)).toBe('At any time · old-tool · r9 · Somebody who is not known any more · A schedule')
   expect(said({ package: 'bookings' })).toBe('At any time · Bookings')
+  // questions over several sources (#2471)
+  expect(said({ has: 'sources_refused' })).toBe('At any time · Several sources, without an answer')
+  expect(said({ has: 'sources,-sources_unmatched' }, de)).toBe('Jederzeit · Läufe mit: Mehreren Quellen und ohne vieles, das keinen Partner fand')
   // what a rule for texts has found: how bad it was, and which rule
   expect(said({ severity: 'high,critical', rule: 'rule/promises-return\nown/Discounts, large ones' })).toBe('At any time · Severity of a find: high or critical · Found by the rule: Promises a return or Discounts, large ones')
   expect(said({ severity: 'low', not: 'severity', rule: 'value/iban' }, de)).toContain('IBAN')

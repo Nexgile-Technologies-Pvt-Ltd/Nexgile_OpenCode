@@ -108,7 +108,7 @@ test('RPL-1.2: people start a plan, pair, decide with a second person and undo; 
   await ana.keyboard.press('Enter')
   await expect(ana.locator('[data-parity-name]')).toBeFocused()
   await ana.keyboard.press('Enter')
-  await expect(ana.getByText(en('specs.parity.form.nameMissing'))).toBeVisible()
+  await expect(ana.getByText(en('specs.parity.form.nameMissing')).first()).toBeVisible()
   await expect(ana.locator('[data-parity-name]')).toBeFocused()
   await ana.keyboard.type('Alt nach neu')
   await ana.keyboard.press('Enter')

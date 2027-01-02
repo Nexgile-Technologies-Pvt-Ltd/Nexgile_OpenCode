@@ -2,9 +2,11 @@
  * What a workflow keeps from one run for the next one (#2084). The row of a value is held while somebody changes it, so runs that change it at
  * the same moment do it one after the other. A step of a run that comes twice finds what it has done, and does nothing more.
  */
+import { lookedForIn } from '@nexgile/agent-spec/signs'
 import type { InformationClass } from '@nexgile/agent-spec/classes'
 import type { Json } from '../contracts/index.ts'
 import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
+import { type Titled, titledRows } from './titled.ts'
 
 export interface KeptOwner {
   package: string
@@ -190,6 +192,8 @@ export interface KeptSearch {
   text?: string | null
   /** The key itself, as whoever knows it writes it: the digests of a hidden one too. */
   keys?: readonly string[]
+  /** What has a title in which the words stand. */
+  titled?: readonly Titled[]
   package?: string | null
   workflow?: string | null
   /** After the last one of the page before. */
@@ -197,17 +201,18 @@ export interface KeptSearch {
   limit?: number
 }
 
-const pattern = (text: string): string => `%${text.replace(/[\\%_]/g, (sign) => `\\${sign}`)}%`
-
 /** What is kept now, without what tries keep, the one that changed last first. */
-export async function listKept(tx: AreaTx, now: Date, { text = null, keys = [], package: name = null, workflow = null, after = null, limit }: KeptSearch = {}): Promise<KeptRow[]> {
-  const like = text === null || text === '' ? null : pattern(text)
+export async function listKept(tx: AreaTx, now: Date, { text = null, keys = [], titled = [], package: name = null, workflow = null, after = null, limit }: KeptSearch = {}): Promise<KeptRow[]> {
+  const looked = text === null || text === '' ? null : lookedForIn(text)
+  // as it stands in JSON, with a sign before each quotation mark
+  const inValue = looked === null ? null : lookedForIn(JSON.stringify(text).slice(1, -1))
   return all(await sqlOf(tx)<KeptRow>`
     select id, package, workflow, name, key, value, entries, version, changed_at as "changedAt", until, class from kept_values
     where area_id = ${tx.area} and try_case = '' and until > ${now} and (value is not null or entries > 0)
       and (${name}::text is null or package = ${name}) and (${workflow}::text is null or workflow = ${workflow})
-      and (${like}::text is null or name ilike ${like} or workflow ilike ${like} or value::text ilike ${like} or (key ilike ${like} and key !~ '^(hidden|sha256):')
-        or key in (select jsonb_array_elements_text(${listOf(keys)}::text::jsonb)))
+      and (${looked}::text is null or name ~ ${looked} or workflow ~ ${looked} or value::text ~ ${inValue} or (key ~ ${looked} and key !~ '^(hidden|sha256):')
+        or key in (select jsonb_array_elements_text(${listOf(keys)}::text::jsonb))
+        or (package, workflow) in (select n.package, n.id from ${titledRows(tx, titled)} where n."of" = 'workflow'))
       and (${after?.id ?? null}::text is null or (changed_at, id) < (${after?.changedAt ?? null}::timestamptz, ${after?.id ?? null}::text))
     order by changed_at desc, id desc limit ${pageSize(limit)}`)
 }
@@ -247,16 +252,6 @@ export async function deleteOldKept(tx: AreaTx, before: Date): Promise<number> {
     select count(*)::int as count from gone`)!.count
   const values = await sql`delete from kept_values where area_id = ${tx.area} and until <= ${before} returning id`
   return entries + values.length
-}
-
-/** The record of these runs goes, and with it what the history of a value says about them. What is kept now stays: the next run needs it. */
-export async function forgetKeptChanges(tx: AreaTx, runIds: readonly string[]): Promise<void> {
-  await sqlOf(tx)`delete from kept_changes where area_id = ${tx.area} and run_id = any(array(select jsonb_array_elements_text(${listOf(runIds)}::text::jsonb)))`
-}
-
-/** What a try has kept goes with its case. */
-export async function forgetKeptOfTry(tx: AreaTx, caseId: string): Promise<void> {
-  await sqlOf(tx)`delete from kept_values where area_id = ${tx.area} and try_case = ${caseId}`
 }
 
 /** What a try has kept, with who changed it, the newest first, and which steps have put something into a long list. */

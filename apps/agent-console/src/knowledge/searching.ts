@@ -1,4 +1,5 @@
 /** How a knowledge base is searched, as a person writes it: what is wrong in it, and what of it is sent. The Runtime says no to the same (`packages/agent-runtime/src/search/settings.ts`). */
+import { clearOf, isUnclear } from '@nexgile/agent-spec/answers'
 import type { Answer } from '../api/client.ts'
 import type { TextKey } from '../i18n/index.ts'
 import { ageOf, type WrittenAge, type WrongAge, writtenAge, wrongAge } from './age.ts'
@@ -34,14 +35,14 @@ export const MOST_CONDITIONS = 10
 export const NEW_CONDITION: WrittenCondition = { field: '', is: 'equals', values: '', today: false, orEmpty: false }
 
 export const writtenOf = ({ limit, draftUsd, length, shared, where, age, ...rest }: Settings): WrittenSettings => ({
-  ...rest, age: writtenAge(age), limit: String(limit), draftUsd: String(draftUsd), length: String(length), shared: String(shared),
+  ...rest, age: writtenAge(age), limit: String(limit), draftUsd: clearOf(String(draftUsd)), length: String(length), shared: String(shared),
   where: where.map(({ values, ...one }) => ({ ...one, values: listOf(values) })),
 })
 
 /** A whole number, else null. */
 const whole = (text: string): number | null => (/^\d{1,6}$/.test(text.trim()) ? Number(text) : null)
-/** `1,5` is one and a half too, as it is written in German. */
-export const money = (text: string): number | null => (/^\d{1,5}([.,]\d{1,4})?$/.test(text.trim()) ? Number(text.trim().replace(',', '.')) : null)
+/** `1,5` is one and a half too, as it is written in German. Null: it is no amount, or one that can be read in two ways, such as `1.500`. */
+export const money = (text: string): number | null => (!isUnclear(text.trim()) && /^\d{1,5}([.,]\d{1,4})?$/.test(text.trim()) ? Number(text.trim().replace(',', '.')) : null)
 
 const HAS_ORDER = /^(-?\d{1,30}(\.\d{1,30})?|\d{4}-\d{2}-\d{2}([T ].*)?)$/i
 
@@ -72,7 +73,7 @@ export function wrongSettings({ limit, draft, draftUsd, length, shared, where, a
     ...((parts === null || parts < 1 || parts > 50) && { limit: 'bases.how.wrong.limit' }),
     ...(wrongInAge && { age: wrongInAge }),
     // the money of drafts that nobody makes is asked for only once they are wanted
-    ...(draft && (usd === null || usd < 0.01 || usd > 1_000) && { draftUsd: 'bases.how.wrong.usd' }),
+    ...(draft && (usd === null || usd < 0.01 || usd > 1_000) && { draftUsd: isUnclear(draftUsd.trim()) ? 'inbox.field.unclear' : 'bases.how.wrong.usd' }),
     ...((letters === null || letters < 200 || letters > 4_000) && { length: 'bases.how.wrong.length' }),
     ...((again === null || (letters !== null && again > letters / 2)) && { shared: 'bases.how.wrong.shared' }),
     ...(wrong && { where: wrong }),
@@ -96,6 +97,10 @@ export function changedIn(before: Settings, written: WrittenSettings): Partial<S
   const now = settingsOf(written, before)
   return Object.fromEntries(differentIn(before, now).map((name) => [name, now[name]]))
 }
+
+/** The fields in which somebody has written something else since then. */
+export const writtenSince = (then: WrittenSettings, now: WrittenSettings): Partial<WrittenSettings> =>
+  Object.fromEntries(Object.entries(now).filter(([name, value]) => JSON.stringify(value) !== JSON.stringify(then[name as keyof WrittenSettings])))
 
 /** Then all documents are read once more. */
 export const needsReading = (changed: Partial<Settings>): boolean => changed.length !== undefined || changed.shared !== undefined

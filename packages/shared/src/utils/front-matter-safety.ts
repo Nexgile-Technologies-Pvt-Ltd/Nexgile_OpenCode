@@ -9,8 +9,9 @@
  * holds the runner's own credentials, and trust must never run code that RUN-09's sandbox does not see.
  */
 import { createRequire } from 'node:module'
+import { SCRIPT_FRONT_MATTER_REFUSED } from '@nexgile/session-tools-core/front-matter'
 
-export const SCRIPT_FRONT_MATTER_REFUSED = 'JavaScript front matter is not read here; write the front matter as YAML'
+export { SCRIPT_FRONT_MATTER_REFUSED }
 
 let refused = false
 

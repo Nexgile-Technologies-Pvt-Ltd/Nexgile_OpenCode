@@ -4,10 +4,13 @@ import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import type { StudioMadeBy, StudioVersion } from '@nexgile/platform-client'
 import { LoadingStatus } from '../../shell/LoadingState'
+import { OtherAccount } from '../../shell/OtherAccount'
+import { useShellPath } from '../../shell/router'
 import { formatDateTime } from '../../format'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { focusLater, useShown, type TakeFocus } from '../meanwhile'
 import { studioProblem } from '../studio-errors'
+import { useKeptAnswer, type Answer } from './use-read'
 
 export const LINK = 'text-label-sm font-medium text-accent rounded-sm hover:text-foreground focus-visible:ring-2 focus-visible:ring-accent'
 export const FOCUS = 'outline-none focus-visible:ring-2 focus-visible:ring-accent'
@@ -27,24 +30,50 @@ export const makerWords = (t: TFunction, { madeBy, author }: StudioVersion): str
 /** "Olivia Owner, by hand, in version 7 on 25 December 2026, 14:05" */
 export const makerLine = (t: TFunction, version: StudioVersion): string => t('studio.changes.maker.line', { who: makerWords(t, version), version: version.version, time: formatDateTime(version.at) })
 
-/** What could not be read. Why stands here until it can be read: a notice that goes away would leave a button without a word. */
-export function Problem({ error, onRetry, reading = false }: { error: unknown; onRetry(): void; reading?: boolean }) {
+/**
+ * What could not be read. Why stands here until it can be read: a notice that goes away would leave a button without a word.
+ * `isPage`: it is all that the address of this page is about. When it is not there for this person, a colleague may have sent the link, so the page says whom to
+ * ask and as whom they are signed in. `beside`: what stands beside the button.
+ */
+export function Problem({ error, onRetry, reading = false, isPage = false, beside }: { error: unknown; onRetry(): void; reading?: boolean; isPage?: boolean; beside?: ReactNode }) {
   const { t } = useTranslation()
+  const path = useShellPath()
   const problem = studioProblem(error)
   if (problem.silent) return null
+  const isNotTheirs = isPage && problem.key === 'studio.errors.gone'
   return (
     <div className="flex flex-col items-start gap-2" data-studio-problem={problem.key}>
-      <Notice>{t(problem.key, problem.values)}</Notice>
-      <SecondaryButton onClick={onRetry} disabled={reading}>{t('common.retry')}</SecondaryButton>
+      <Notice>{isNotTheirs ? t('web.shell.notFound.description') : t(problem.key, problem.values)}</Notice>
+      <div className="flex flex-wrap items-center gap-3">
+        <SecondaryButton onClick={onRetry} disabled={reading}>{t('common.retry')}</SecondaryButton>
+        {beside}
+      </div>
+      {isNotTheirs && <OtherAccount path={path} isInPage />}
     </div>
   )
 }
 
 /**
+ * In the place of a field whose choices could not be read. Without it nobody knows that there is something to choose, and the form sends what the person
+ * never saw. Nothing while it is read and when it was read.
+ */
+export function FieldMissing({ label, answer }: { label: string; answer: Pick<Answer<unknown>, 'error' | 'reading' | 'again'> }) {
+  // While it is read again, why it is missing stays
+  const { error } = useKeptAnswer({ value: null, error: answer.error, reading: answer.reading })
+  if (error === null || studioProblem(error).silent) return null
+  return <div className="flex min-w-0 flex-col gap-1" data-field-missing=""><p className="text-label-sm font-medium">{label}</p><Problem error={error} reading={answer.reading} onRetry={answer.again} /></div>
+}
+
+/**
  * The place of a message that comes later: what is saved, what an answer brought. It is on the page before its first message, and while it is
  * empty it is only out of sight (`sr-only`), not away (`hidden`). Many screen readers pass over a place that comes together with its words.
+ *
+ * `isResult`: it says what came of a press, so it is also brought into the window (`@nexgile/ui/answer-in-sight`). Not for what changes by itself
+ * or while somebody types, such as how many a search finds.
  */
-export const SaidHere = ({ children }: { children: ReactNode }) => <div role="status" className="min-w-0 empty:sr-only">{children}</div>
+export const SaidHere = ({ isResult, children }: { isResult?: boolean; children: ReactNode }) => (
+  <div role="status" data-press-result={isResult ? '' : undefined} className="min-w-0 empty:sr-only">{children}</div>
+)
 
 export const Reading = ({ text }: { text: string }) => <LoadingStatus>{text}</LoadingStatus>
 

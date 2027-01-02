@@ -76,11 +76,12 @@ test('a question beside a step: written, answered, closed, opened again, deleted
   await expect(card(page, id).locator('[data-note-answers="1"]')).toBeVisible()
   await shot(page, 'answered')
   await expectNoSeriousViolations(page)
-  await page.locator('[data-note-close]').click()
+  // the button turns into "Open it again" under the pointer: a double click closes it all the same, and the next one opens it
+  await page.locator('[data-note-close]').dblclick()
   await expect(page.locator('[data-note-closed]')).toBeVisible()
   await openCount(page, 0)
   await shot(page, 'closed')
-  await page.locator('[data-note-open-again]').click()
+  await page.locator('[data-note-open-again]').dblclick()
   await openCount(page, 1)
   await page.locator('[data-note-delete]').click()
   await expect(cards(page)).toHaveCount(0)
@@ -393,6 +394,34 @@ test('a viewer reads the notes and changes none, and with the switch off nobody 
   await page.goto(`/o/${org.slug}/studio`)
   await expect(page.getByText('Refund a customer').first()).toBeVisible()
   await expect(page.locator('[data-project-notes]')).toHaveCount(0)
+})
+
+test('while a change is saved, nothing of the picture moves, also with all that the bar above it can have', async ({ page, org }) => {
+  await setGaps(page.request, org, 'opn', true)
+  const project = await makeProject(page.request, org, 'Refund a customer', withNotes(note('first', { step: 'read-letter' }), note('second', { step: 'invoice' })))
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.goto(projectPath(org, project))
+  await expect(cards(page)).toHaveCount(2)
+  await page.route((url) => url.pathname.endsWith(`/projects/${project.id}/versions`), async (route) => {
+    if (route.request().method() === 'POST') await new Promise((done) => setTimeout(done, 1_000))
+    await route.continue()
+  })
+  // each frame: where the note is that nobody touches, and what the bar says
+  await card(page, 'first').evaluate((first) => {
+    const seen = ((window as unknown as { seen: Array<[string, number]> }).seen = [])
+    const look = () => {
+      seen.push([document.querySelector('[data-save-state]')!.getAttribute('data-save-state')!, Math.round(first.getBoundingClientRect().y)] as never)
+      requestAnimationFrame(look)
+    }
+    look()
+  })
+  await card(page, 'second').focus()
+  await page.keyboard.press('Alt+ArrowDown')
+  await expect(page.locator('[data-save-state="saving"]')).toBeVisible({ timeout: 20_000 })
+  await isSaved(page)
+  const seen = await page.evaluate(() => (window as unknown as { seen: Array<[string, number]> }).seen)
+  expect([...new Set(seen.map(([state]) => state))]).toEqual(expect.arrayContaining(['saved', 'saving']))
+  expect([...new Set(seen.map(([, y]) => y))]).toHaveLength(1)
 })
 
 test('what was typed is still there after the page was closed, loaded again, and when nothing can be saved for a moment', async ({ page, org, consoleGuard }) => {

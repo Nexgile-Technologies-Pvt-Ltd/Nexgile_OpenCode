@@ -122,7 +122,9 @@ route's answers carry `Deprecation`, `Sunset` and `Link` headers, and we tell th
 ## The reference
 
 The full list of routes, with their fields, is the API's OpenAPI document at `/api/v1/openapi.json` on the app's
-address. Load it in any OpenAPI viewer, or generate a client from it.
+address. Load it in any OpenAPI viewer, or generate a client from it. `?groups=threads` gives only the routes of
+threads, `&version=3.0` the older version of OpenAPI, and `&words=open` a file whose client goes on when a later version
+answers with a new state.
 
 ## When something goes wrong
 

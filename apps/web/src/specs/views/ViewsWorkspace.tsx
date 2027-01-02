@@ -23,13 +23,16 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExtern
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { ListTodo } from 'lucide-react'
-import { ViewLayout, type MoveWorkItemBody, type SavedView, type SpecProjectDetail, type WorkItemDetail, type WorkItemListItem, type WorkItemPhase } from '@nexgile/platform-client'
+import { ViewLayout, type MoveWorkItemBody, type SavedView, type SpecProjectDetail, type UpdateSavedViewBody, type WorkItemDetail, type WorkItemListItem, type WorkItemPhase } from '@nexgile/platform-client'
 import { subscribeProjectEvents } from '@nexgile/spec-editor/collab/events'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useFlag, useFlagOffByDefault } from '../../shell/flags'
+import { writtenMeanwhile } from '../../shell/opened'
+import { dropSecondClick } from '../../settings/components/second-click'
 import { takeAhead } from '../../shell/read-ahead'
 import { currentPath, navigateShell, onEveryMove } from '../../shell/router'
 import { FoundSaid } from '../components/FoundSaid'
@@ -47,7 +50,6 @@ import { NextItem, saysNext } from '../items/next/NextItem'
 import { nextOfPhase } from '../items/next/next-words'
 import { useNextAnswer, useNextRun } from '../items/next/use-next'
 import type { ItemLookups } from '../items/use-item-lookups'
-import { detailString } from '../../shell/errors'
 import { useConfirmDone } from '../items/DoneWaitsDialog'
 import { itemRights } from '../items/model'
 import { useModelWords } from '../model-words/use-model-words'
@@ -55,7 +57,7 @@ import { seesLess } from '../permissions'
 import { checkOf, cloudRunPath, epicsPath, workItemsPath, withCheck } from '../paths'
 import type { ItemFeature } from '../items/NewWorkItem'
 import type { ProjectPerson } from '../project-people'
-import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { specsProblem, unlessGone, type SpecsProblem } from '../specs-errors'
 import { onProjectEvent } from '../versions/store'
 import { CheckAgainstCode } from '../agent/CheckPanel'
 import { ExportCsvProblem, mayExport, useCsvExport, type ExportClient } from './ExportCsv'
@@ -65,6 +67,7 @@ import { BulkBar } from './BulkBar'
 import { addToChat, addToChatShown } from '../agent/chat/add-to-chat'
 import { refOfItem } from '../agent/chat/references'
 import type { CellActions, ItemChange, TableLookups } from './cells'
+import { failureWords, tellUnheard } from './failure-words'
 import { FiltersBar, type ContextTargetsSource } from './FiltersBar'
 import { BOARD_FOLDED, BOARD_PAGE, boardColumns, boardField, CARD_FIELDS, cardsInOrder, doneColumns, foldedColumns, lanesOf } from './model/board-model'
 import { createLiveBatcher, eventKind } from './model/live'
@@ -75,7 +78,7 @@ import { hasOwnQuery, layoutOf, openSaved, otherLook, savedFoldsOf, viewChanged 
 import { keepFolds, readingOrder, type ListGroup } from './model/by-phase'
 import { NONE, rowsOf, withProjectRows, type Section, type Stray } from './model/sections'
 import { clickRow, headerState, NO_SELECTION, selectedInOrder, toggleAll, type Selection } from './model/selection'
-import { TableStore, type MoveTarget, type TableClient, type TableSnapshot } from './model/table-store'
+import { TableStore, type MoveTarget, type TableClient, type TableSnapshot, type WriteFailure } from './model/table-store'
 import { ListView } from './ListView'
 import { askedFor, dayToShow, isFolded, mayHavePast, narrows, phasesFor, phasesToDraw, withoutFilters } from './model/from-past'
 import { MoveToPhaseDialog } from './MoveToPhaseDialog'
@@ -120,10 +123,11 @@ export interface ViewsStores {
 }
 
 export function storesFor(client: TableClient, scope: { orgId: string; projectId: string | null }, kind: ViewKind): ViewsStores {
-  if (kind === 'board') return { main: new TableStore(client, scope, { pageSize: BOARD_PAGE, firstSections: BOARD_FIRST_COLUMNS, keepsPlace: false }), unscheduled: null }
-  if (kind === 'roadmap') return { main: new TableStore(client, scope, { readAll: true, keepsPlace: false }), unscheduled: new TableStore(client, scope, { pageSize: UNSCHEDULED_PAGE, keepsPlace: false }) }
+  const onUnheard = (failure: WriteFailure) => tellUnheard(scope.orgId, failure)
+  if (kind === 'board') return { main: new TableStore(client, scope, { pageSize: BOARD_PAGE, firstSections: BOARD_FIRST_COLUMNS, keepsPlace: false, onUnheard }), unscheduled: null }
+  if (kind === 'roadmap') return { main: new TableStore(client, scope, { readAll: true, keepsPlace: false, onUnheard }), unscheduled: new TableStore(client, scope, { pageSize: UNSCHEDULED_PAGE, keepsPlace: false, onUnheard }) }
   const { projectId } = scope
-  return { main: new TableStore(client, scope, projectId ? { phaseGroups: () => takeAhead(client, 'phaseGroups', projectId) } : {}), unscheduled: null }
+  return { main: new TableStore(client, scope, { onUnheard, ...(projectId ? { phaseGroups: () => takeAhead(client, 'phaseGroups', projectId) } : {}) }), unscheduled: null }
 }
 
 /** The tab and the heading of each kind of view. */
@@ -174,6 +178,13 @@ export interface ViewsWorkspaceProps {
   today?: string
 }
 
+/** The focus goes to an item: its button on the board, its bar or its line on the roadmap, its title in the table and in the list. */
+function focusItem(key: string): void {
+  const its = CSS.escape(key)
+  const found = document.querySelector<HTMLElement>(`[data-move-to="${its}"], [data-roadmap-bar="${its}"], [data-unscheduled="${its}"] a, [data-work-item-row="${its}"] [data-work-item-title]`)
+  ;(found?.closest<HTMLElement>('[data-grid-cell], [data-list-stop]') ?? found)?.focus()
+}
+
 function currentSearch(): string {
   return typeof window === 'undefined' ? '' : window.location.search
 }
@@ -211,14 +222,6 @@ function implicitView(state: ViewState, kind: ViewKind, myWork: boolean): string
   // work from before that is unfolded is no filter
   const bare = !narrows(state.filters) && sameQuery({ ...state, filters: {} }, EMPTY_VIEW_STATE) && !state.group && !state.lanes && !state.zoom
   return bare ? DEFAULT_BUILT_IN[kind] : ''
-}
-
-/** Why a change was refused; one of many items at once also says which item it was, because none of them was changed. */
-export function refusalWords(error: unknown, t: (key: string, values?: Record<string, unknown>) => string): string {
-  const p = workItemProblem(error)
-  const problem = t(p.key, p.values)
-  const key = detailString(error, 'item')
-  return key ? t('specs.views.errors.bulkItem', { key, problem }) : problem
 }
 
 export function ViewsWorkspace(props: ViewsWorkspaceProps) {
@@ -393,7 +396,10 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
     void loadViews()
   }, [loadViews])
 
+  /** The view as this person opened it, saved it last, or was told that it is now: what they replace when they save their changes. */
+  const seenView = useRef<SavedView | null>(null)
   const openView = useCallback((view: SavedView) => {
+    seenView.current = view
     if (!myWork && project && view.kind !== kind) {
       navigateShell(`${workItemsPath(org.slug, project.key, view.kind)}?view=${encodeURIComponent(view.id)}`)
       return
@@ -436,6 +442,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
   }, [views, pending, isLayoutMissing, base, openView, columnsOf, kind, state.view, state.look, state.group])
 
   const open = views?.find((v) => v.id === state.view) ?? null
+  if (open && seenView.current?.id !== open.id) seenView.current = open
   const changed = open ? viewChanged(open, state, columns, fallbackColumns) : false
 
   const viewCall = async (run: () => Promise<unknown>): Promise<boolean> => {
@@ -445,7 +452,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
       await run()
       return true
     } catch (error) {
-      setViewProblem(specsProblem(error))
+      setViewProblem(writtenMeanwhile(error) ? { key: 'specs.views.savedMeanwhile' } : specsProblem(error))
       return false
     } finally {
       setViewBusy(false)
@@ -463,24 +470,29 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
       setStateRaw((s) => ({ ...s, view: made.id }))
       setOutdatedId(null)
     })
-  const onSaveChanges = () =>
-    open &&
-    void viewCall(async () => {
-      await client.call('specs.views.update', { params: { orgId: org.orgId, viewId: open.id }, body: { query: savedQueryOf(state), layout: layout() } })
-      setOutdatedId(null)
-      await loadViews()
-    })
-  const onFix = () =>
-    open &&
-    void viewCall(async () => {
-      await client.call('specs.views.update', { params: { orgId: org.orgId, viewId: open.id }, body: { query: savedQueryOf(state) } })
-      setOutdatedId(null)
-      await loadViews()
-    })
+  const saveView = async (view: SavedView, body: Pick<UpdateSavedViewBody, 'query' | 'layout'>) => {
+    const { query, layout } = seenView.current ?? view
+    try {
+      seenView.current = await client.call('specs.views.update', { params: { orgId: org.orgId, viewId: view.id }, body: { ...body, was: { query, layout } } })
+    } catch (error) {
+      const now = writtenMeanwhile(error)
+      if (now) {
+        dropSecondClick(window)
+        seenView.current = { ...view, query, layout, ...now }
+        // to open the view again shows what somebody else saved
+        await loadViews()
+      }
+      throw error
+    }
+    setOutdatedId(null)
+    await loadViews()
+  }
+  const onSaveChanges = () => open && void viewCall(() => saveView(open, { query: savedQueryOf(state), layout: layout() }))
+  const onFix = () => open && void viewCall(() => saveView(open, { query: savedQueryOf(state) }))
   const onDelete = () =>
     open
       ? viewCall(async () => {
-          await client.call('specs.views.delete', { params: { orgId: org.orgId, viewId: open.id } })
+          await unlessGone(client.call('specs.views.delete', { params: { orgId: org.orgId, viewId: open.id } }))
           setState(base(null))
           setOutdatedId(null)
           await loadViews()
@@ -537,6 +549,11 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
   const statusesUnread = !myWork && lookups.statuses === null && (kind === 'board' ? field === 'status' : kind === 'table' && group === 'status')
   const phasesUnread = asList && state.group === 'phase' && !phasesRead
   const waiting = !!pending || statusesUnread || phasesUnread
+  // without the project's phases each item of one would stand under "Deleted phase" for a moment, and then move to its own
+  const chartIsRead = snap.status !== 'loading' && !(project !== null && roadLanes === 'phase' && !phasesRead && !phasesFailed)
+  /** At first the lanes come with what stands in them: empty ones would grow under the hand. With another filter they stay, and empty until it is read. */
+  const [hasLanes, setHasLanes] = useState(chartIsRead)
+  if (chartIsRead && !hasLanes) setHasLanes(true)
   const inTurnOf = useRef<(item: WorkItemListItem, seen: number | undefined, save: (seen: number | undefined) => Promise<boolean>) => Promise<boolean>>((_, seen, save) => save(seen))
   const phasesTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const { onPhasesChanged } = props
@@ -699,7 +716,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [store, side, more])
   // A change in the row and one beside the list are the same person's: they go one after the other, and neither is a conflict of the other
-  const memories = useItemMemories()
+  const memories = useItemMemories(org)
   useEffect(() => {
     for (const s of [store, side]) if (s) s.onStored = (key, named, stored) => {
       memories.of(key).turns.stored(named, stored)
@@ -858,12 +875,18 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
 
   const failing = snap.failure ? store : sideSnap.failure ? side : null
   const failure = snap.failure ?? sideSnap.failure
-  const failureWords = (): string => {
-    if (!failure) return ''
-    if (failure.kind === 'notSaved') return t('specs.views.errors.notSaved')
-    if (failure.kind === 'conflict') return failure.keys.length > 1 || snap.bulkBusy ? t('specs.views.errors.bulkStale', { keys: failure.keys.join(', ') }) : t('specs.views.errors.conflict', { key: failure.keys[0] ?? '' })
-    return refusalWords(failure.error, t)
+  // "Try again" and "Close" go away with their line: whoever pressed one goes on at the item that it was about
+  const wasAbout = useRef<string | null>(null)
+  const goingOn = (act: () => void) => () => {
+    wasAbout.current = failure?.keys[0] ?? null
+    act()
   }
+  useEffect(() => {
+    const key = wasAbout.current
+    if (key === null || failure) return
+    wasAbout.current = null
+    if (isFocusLost()) focusItem(key)
+  }, [failure])
   const choices = myWork ? MY_WORK_CHOICES : TABLE_COLUMNS
   const itemCount = kind === 'table' ? baseRows.filter((r) => r.kind === 'item').length : snap.sections.reduce((n, s) => n + s.items.length, 0)
   const empty =
@@ -980,6 +1003,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
         myWork={myWork}
         people={lookups.people}
         phases={lookups.phases}
+        phasesUnread={phasesFailed || !phasesRead}
         columns={columns}
         choices={choices}
         onToggleColumn={(c) => setColumns((cols) => toggleColumn(cols, c))}
@@ -993,10 +1017,10 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
       {failure && (
         // in sight also far down in a long list, where the change was made
         <div className="sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-md bg-background" data-views-failure={failure.kind}>
-          <Notice>{failureWords()}</Notice>
-          {failure.retry && <PrimaryButton onClick={failure.retry} data-views-retry="">{t('specs.views.tryAgain')}</PrimaryButton>}
-          {failure.withChildren && <PrimaryButton onClick={failure.withChildren} data-views-cancel-children="">{t('specs.workItems.page.cancelWithChildren')}</PrimaryButton>}
-          <SecondaryButton onClick={() => failing?.dismissFailure()} data-views-dismiss="">{t('specs.views.dismiss')}</SecondaryButton>
+          <Notice>{failureWords(failure, snap.bulkBusy, t)}</Notice>
+          {failure.retry && <PrimaryButton onClick={goingOn(failure.retry)} data-views-retry="">{t('specs.views.tryAgain')}</PrimaryButton>}
+          {failure.withChildren && <PrimaryButton onClick={goingOn(failure.withChildren)} data-views-cancel-children="">{t('specs.workItems.page.cancelWithChildren')}</PrimaryButton>}
+          <SecondaryButton onClick={goingOn(() => failing?.dismissFailure())} data-views-dismiss="">{t('specs.views.dismiss')}</SecondaryButton>
         </div>
       )}
       <ItemSheet
@@ -1020,7 +1044,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
           }
         }}
       />
-      {(snap.status === 'loading' || waiting) && kind !== 'roadmap' && <SkeletonRows rows={6} label={t('specs.workItems.list.loading')} />}
+      {(kind === 'roadmap' ? !hasLanes && snap.status !== 'error' : snap.status === 'loading' || waiting) && <SkeletonRows rows={6} label={t('specs.workItems.list.loading')} />}
       {snap.status === 'error' && !waiting && <SpecsProblemNotice problem={workItemProblem(snap.error)} onRetry={() => void store.refresh()} />}
       {phasesFailed && (
         <div className="flex flex-wrap items-center gap-2" data-phases-failed="">
@@ -1126,18 +1150,18 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
           onMove={onMove}
         />
       )}
-      {kind === 'roadmap' && !waiting && snap.status !== 'error' && (
-        <div aria-busy={snap.status === 'loading' || undefined} data-roadmap-loading={snap.status === 'loading' ? '' : undefined}>
+      {kind === 'roadmap' && hasLanes && !waiting && snap.status !== 'error' && (
+        <div aria-busy={chartIsRead ? undefined : true} data-roadmap-loading={chartIsRead ? undefined : ''}>
           <RoadmapView
             label={title}
             zoom={zoom}
             lanes={roadLanes}
             window={roadWindow}
             today={today}
-            items={chart}
-            loading={snap.status === 'loading'}
+            items={chartIsRead ? chart : []}
+            loading={!chartIsRead}
             cutOff={snap.cutOff}
-            unscheduled={unscheduled}
+            unscheduled={chartIsRead ? unscheduled : null}
             phases={phases}
             specs={lookups.specs}
             people={lookups.people}

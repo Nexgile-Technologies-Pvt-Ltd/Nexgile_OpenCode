@@ -5,6 +5,7 @@ import { hasFeature } from '../features.ts'
 import { isProgramKey } from '../http/caller.ts'
 import type { Runtime } from '../runtime.ts'
 import { MAY_START, rolesOf } from '../runs/may-see.ts'
+import { isSaidForTests } from '../said-for-tests.ts'
 import { CARD_PATH, type CardPlace, cardOf, type Offered, openToOf, type SignedCard } from './card.ts'
 import { AskedError } from './protocol.ts'
 import type { Asker } from './who.ts'
@@ -93,7 +94,7 @@ export const canCallBack = async ({ settings, store }: Pick<Runtime, 'settings' 
 export type CardParts = Pick<Runtime, 'settings' | 'asked' | 'signIn' | 'store'>
 async function placeOf(runtime: CardParts, area: string, address: string): Promise<CardPlace> {
   const service = await runtime.signIn?.service.forPrograms()
-  return { url: urlOf(runtime.settings, area, address), area, signIns: { program: service?.tokenUrl ? { tokenUrl: service.tokenUrl, scopes: service.scopes } : null, person: service?.describedAt ?? null }, hasKeysOfPeople: hasFeature(runtime.settings, area, 'programs'), canCallBack: await canCallBack(runtime, area) }
+  return { url: urlOf(runtime.settings, area, address), area, isForTests: isSaidForTests(runtime.settings, area), signIns: { program: service?.tokenUrl ? { tokenUrl: service.tokenUrl, scopes: service.scopes } : null, person: service?.describedAt ?? null }, hasKeysOfPeople: hasFeature(runtime.settings, area, 'programs'), canCallBack: await canCallBack(runtime, area) }
 }
 
 export const signedCardOf = async (runtime: CardParts, area: string, address: string, offered: Offered, how: { isLong: boolean }): Promise<SignedCard> =>

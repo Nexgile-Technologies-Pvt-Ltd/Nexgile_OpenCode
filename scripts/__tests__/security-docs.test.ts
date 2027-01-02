@@ -38,7 +38,8 @@ export const DOC_PATHS: Record<keyof SecurityDocs, string> = {
  * The plan's issue IDs (tracking issue #367): every prefix runs from 01 to this number. Issues added after the plan
  * (PLT-19 #568, PLT-20 #569, RUN-20 to RUN-22, OPS-17) count: the threat model names PLT-20's key providers. SRC is the
  * plan of #850: the relay (SRC-10, #913) is a component of its own. MCH is the epic #2297 of the plan #2293: machines of a customer
- * (MCH-9, #2334) are one, too, and the sign-in to a customer's cloud (MCH-13, #2338) is a threat of its own. CTL is the epic #2303 of the same plan: people sign in to a source themselves (CTL-7, #2387). Their numbers have one digit.
+ * (MCH-9, #2334) are one, too, and the sign-in to a customer's cloud (MCH-13, #2338) is a threat of its own. CTL is the epic #2303 of the same plan: people sign in to a source themselves (CTL-7, #2387).
+ * CLI is the epic #2302 there: SSH and ports from people's own computers (CLI-4, #2373). Their numbers have one digit.
  */
 export const PLAN_ISSUES: Record<string, number> = {
   FND: 8,
@@ -53,6 +54,7 @@ export const PLAN_ISSUES: Record<string, number> = {
   SRC: 17,
   MCH: 13,
   CTL: 14,
+  CLI: 11,
 }
 
 const PLAN_ID = new RegExp(`\\b(${Object.keys(PLAN_ISSUES).join('|')})-(\\d{1,2})\\b`, 'g')

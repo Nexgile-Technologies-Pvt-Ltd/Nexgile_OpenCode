@@ -30,6 +30,7 @@ import {
   type ThemeStatus,
   type WorkItemLabel,
 } from '@nexgile/platform-client'
+import { formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
@@ -64,7 +65,7 @@ import {
 import { FeedbackNav, FeedbackProblemNotice, LabelledSelect, SELECT, TEXTAREA, ThemeStatusBadge } from './parts'
 import { ALARMS_REFRESH_MS } from './alarm-model'
 import { CaseStateBadge } from './theme-case'
-import { featureOptions, ThemeFieldsLine, useThemeChoices, type ThemeChoices } from './theme-fields'
+import { featureOptions, ThemeChoicesNotRead, ThemeFieldsLine, useThemeChoices, type ThemeChoices } from './theme-fields'
 
 type T = (key: string, values?: Record<string, unknown>) => string
 
@@ -79,6 +80,8 @@ export interface ThemesViewProps {
   orgSlug: string
   projectKey: string
   themes: readonly Theme[] | null
+  /** So many more match than are listed. */
+  more?: number
   status: ThemeStatus | null
   /** The order: by number (the default), most quotes or most items first, or by one of FB-2's fields. */
   sort?: ThemeSort
@@ -95,7 +98,7 @@ export interface ThemesViewProps {
   onRetry(): void
 }
 
-export function ThemesView({ orgSlug, projectKey, themes, status, sort = 'number', problem, created, newTheme, filters, choices, labels = [], onFilters, onStatus, onSort, onRetry }: ThemesViewProps) {
+export function ThemesView({ orgSlug, projectKey, themes, more = 0, status, sort = 'number', problem, created, newTheme, filters, choices, labels = [], onFilters, onStatus, onSort, onRetry }: ThemesViewProps) {
   const { t } = useTranslation()
   const id = useId()
   const f: ThemeFilters = { ...(filters ?? NO_THEME_FILTERS), status, sort }
@@ -133,7 +136,7 @@ export function ThemesView({ orgSlug, projectKey, themes, status, sort = 'number
         <option value="">{t('specs.feedback.filters.any')}</option>
         <option value="me">{t('specs.feedback.themes.filter.me')}</option>
         {(choices?.people ?? []).map((p) => <option key={p.userId} value={p.userId}>{p.displayName || t('specs.feedback.themes.field.unnamedMember')}</option>)}
-        {!assigneeKnown && f.assignee && <option value={f.assignee}>{t('specs.feedback.themes.field.formerMember')}</option>}
+        {!assigneeKnown && f.assignee && <option value={f.assignee}>{t(choices?.unread?.people ? 'specs.views.filters.unread' : 'specs.feedback.themes.field.formerMember')}</option>}
         <option value="none">{t('specs.feedback.themes.field.unassigned')}</option>
       </LabelledSelect>
       <LabelledSelect id={`${id}-label`} label={t('specs.feedback.themes.field.label')} value={f.label ?? ''} onChange={(event) => set({ label: event.target.value || null })} data-filter="theme-label">
@@ -161,6 +164,8 @@ export function ThemesView({ orgSlug, projectKey, themes, status, sort = 'number
       >
         <FeedbackNav orgSlug={orgSlug} projectKey={projectKey} current="themes" />
       </FilterFold>
+      <ThemeChoicesNotRead choices={choices} />
+      {themes !== null && more > 0 && <p className="text-label-sm text-foreground/70" data-themes-more={more}>{t('specs.feedback.themes.more', { count: more, number: formatNumber(more) })}</p>}
       {themes === null ? (
         problem ? <FeedbackProblemNotice problem={problem} onRetry={onRetry} /> : <SkeletonRows rows={3} label={t('specs.feedback.themes.loading')} />
       ) : themes.length === 0 ? (
@@ -209,11 +214,16 @@ export function ThemeForm({ initial, submitLabel, busy, problem, onSubmit, onCan
       noValidate
       className="flex flex-col gap-3 rounded-lg border border-border p-4"
       aria-busy={busy}
-      onSubmit={(event: FormEvent) => {
+      onSubmit={(event: FormEvent<HTMLFormElement>) => {
         event.preventDefault()
         const values = { title, description: description.trim() ? description : null }
         const found = checkThemeFields(values)
-        if (found.length > 0) return setLocal(fieldProblem(found[0]!))
+        if (found.length > 0) {
+          const first = fieldProblem(found[0]!)
+          setLocal(first)
+          event.currentTarget.querySelector<HTMLElement>(`[name="${first.field}"]`)?.focus()
+          return
+        }
         setLocal(null)
         onSubmit(values, {
           ...(values.title !== opened?.title ? { title: values.title } : {}),
@@ -222,7 +232,7 @@ export function ThemeForm({ initial, submitLabel, busy, problem, onSubmit, onCan
       }}
       data-theme-form=""
     >
-      <TextField id={`${id}-title`} name="title" label={t('specs.feedback.themes.titleField')} hint={t('specs.feedback.themes.titleHint')} autoComplete="off" maxLength={FEEDBACK_LIMITS.themeTitleChars + 50} value={title} error={fieldError('title')} onChange={(event) => setTitle(event.target.value)} />
+      <TextField autoFocus id={`${id}-title`} name="title" label={t('specs.feedback.themes.titleField')} hint={t('specs.feedback.themes.titleHint')} autoComplete="off" maxLength={FEEDBACK_LIMITS.themeTitleChars + 50} value={title} error={fieldError('title')} onChange={(event) => setTitle(event.target.value)} />
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`${id}-description`} className="text-label-sm font-medium">{t('specs.feedback.themes.descriptionField')}</label>
         <textarea
@@ -261,6 +271,7 @@ function ThemesController({ org, project, client }: { org: CurrentOrg; project: 
   const [filters, setFilters] = useInAddress(themeFiltersOfSearch, searchOfThemeFilters)
   const { status, sort } = filters
   const [themes, setThemes] = useState<readonly Theme[] | null>(null)
+  const [more, setMore] = useState(0)
   const [labels, setLabels] = useState<readonly WorkItemLabel[]>([])
   const choices = useThemeChoices(client, org.orgId, project.id)
   const [problem, setProblem] = useState<FeedbackProblem | null>(null)
@@ -278,6 +289,7 @@ function ThemesController({ org, project, client }: { org: CurrentOrg; project: 
       const answer = await client.call('specs.themes.list', { params: { orgId: org.orgId, projectId: project.id }, query: themesQueryOf(filters) })
       if (n !== read.current) return
       setThemes(answer.items)
+      setMore(answer.more ?? 0)
       setLabels(answer.labels)
       setProblem(null)
     } catch (error) {
@@ -320,6 +332,7 @@ function ThemesController({ org, project, client }: { org: CurrentOrg; project: 
         orgSlug={org.slug}
         projectKey={project.key}
         themes={themes}
+        more={more}
         status={status}
         sort={sort}
         problem={problem}

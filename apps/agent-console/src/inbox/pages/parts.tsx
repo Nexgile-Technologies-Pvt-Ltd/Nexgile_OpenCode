@@ -1,4 +1,5 @@
 /** Small parts that the pages of the inbox share. */
+import type { Answer } from '../../api/client.ts'
 import { useId, type ReactNode } from 'react'
 import { areaPath } from '../../state/address.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
@@ -37,10 +38,11 @@ export function TrueValues({ kinds }: { kinds: Approval['trueValues'] }) {
   return <p className="text-label text-secondary">{texts.t('inbox.trueValues', { kinds: kindsInWords(texts, kinds) })}</p>
 }
 
-export function Section({ title, children }: { title: string; children: ReactNode }) {
+/** `also`: the ids of what tells it apart from another one with this title, for whoever listens. */
+export function Section({ title, also = '', children }: { title: string; also?: string; children: ReactNode }) {
   const id = useId()
   return (
-    <section aria-labelledby={id}>
+    <section aria-labelledby={`${id} ${also}`.trim()}>
       <h2 id={id} className="mb-2 text-label-lg font-semibold">
         {title}
       </h2>
@@ -70,11 +72,16 @@ export function CaseLine({ area, run }: Pick<InboxPlace, 'area'> & { run: Approv
   )
 }
 
-/** `Until 27 Dec 2026, 10:02 (in 2 days)` */
-export function Until({ until, times, now }: { until: string; times: Times; now: number }) {
+/** `Until 27 Dec 2026, 10:02 (in 2 days)`. `clock`: which part of the time has counted, where not every hour does. */
+export function Until({ until, times, now, clock = null }: { until: string; times: Times; now: number; clock?: Answer<'questions.get'>['clock'] }) {
   const { t, language } = useTexts()
   const at = Date.parse(until)
-  return <time dateTime={until}>{t('inbox.until', { at: times.moment(until), ahead: aheadIn(language, at - now) })}</time>
+  return (
+    <>
+      <time dateTime={until}>{t('inbox.until', { at: times.moment(until), ahead: aheadIn(language, at - now) })}</time>
+      {clock !== null && <span className="text-secondary"> {t(`inbox.clock.${clock}`)}</span>}
+    </>
+  )
 }
 
 export interface SendingNoticeProps {

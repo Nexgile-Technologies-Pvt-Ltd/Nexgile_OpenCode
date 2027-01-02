@@ -21,9 +21,11 @@
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { resolveScriptRuntime } from '@nexgile/session-tools-core';
 import type { PageConfig, PageDataSnapshot } from '@nexgile/core';
+import { launchWorkspaceScript } from '../sandbox/script-launch.ts';
+import { bunStartFlags } from '../utils/bun-start-flags.ts';
 import { createLogger } from '../utils/debug.ts';
 import {
   getPageSnapshotPath,
@@ -278,7 +280,6 @@ export async function applyPageDataPatch(
 ): Promise<Omit<PageDataWriteResult, 'pageSlug'>> {
   return applyDataPatchAt(
     {
-      cwd: workspaceRootPath,
       dbPath: getPageStorePath(workspaceRootPath, pageSlug),
       snapshotPath: getPageSnapshotPath(workspaceRootPath, pageSlug),
     },
@@ -292,7 +293,7 @@ export async function applyPageDataPatch(
  * `snapshotPath` (the engine behind page data and ART-13's artifact data).
  */
 export async function applyDataPatchAt(
-  target: { cwd: string; dbPath: string; snapshotPath: string },
+  target: { dbPath: string; snapshotPath: string },
   patch: PageDataPatch,
   options?: { maxPointsPerSeries?: number },
 ): Promise<Omit<PageDataWriteResult, 'pageSlug'>> {
@@ -314,21 +315,27 @@ export async function applyDataPatchAt(
   const startTime = Date.now();
   const tempDir = mkdtempSync(join(tmpdir(), 'craft-page-data-'));
   const scriptPath = join(tempDir, 'apply-patch.ts');
+  let launch: Awaited<ReturnType<typeof launchWorkspaceScript>> = null;
   try {
     writeFileSync(scriptPath, script, 'utf-8');
+    // In a folder of its own: Bun runs what the bunfig.toml of the folder names that it starts in, and an agent writes in the workspace's
+    const args = [...bunStartFlags(runtime.command), ...runtime.argsPrefix, scriptPath];
+    const env = buildWriterEnv();
+    // A page's own script writes to the same folder. Over a link that it left there this program would write anywhere
+    launch = await launchWorkspaceScript({ command: runtime.command, args, env, cwd: tempDir, writable: [...new Set([dirname(target.dbPath), dirname(target.snapshotPath)])], network: 'blocked' });
 
     const output = await new Promise<string>((resolve, reject) => {
-      const child = spawn(runtime.command, [...runtime.argsPrefix, scriptPath], {
-        cwd: target.cwd,
-        env: buildWriterEnv(),
+      const child = spawn(launch?.command ?? runtime.command, launch?.args ?? args, {
+        cwd: tempDir,
+        env: launch?.env ?? env,
         stdio: ['ignore', 'pipe', 'pipe'],
       });
 
       let stdout = '';
       let stderr = '';
       let timedOut = false;
-      child.stdout?.on('data', (chunk: Buffer) => { stdout += chunk.toString('utf-8'); });
-      child.stderr?.on('data', (chunk: Buffer) => { stderr += chunk.toString('utf-8'); });
+      child.stdout?.setEncoding('utf8').on('data', (text: string) => { stdout += text; });
+      child.stderr?.setEncoding('utf8').on('data', (text: string) => { stderr += text; });
 
       const termTimer = setTimeout(() => {
         timedOut = true;
@@ -378,6 +385,7 @@ export async function applyDataPatchAt(
     }
     throw new Error('Page data writer produced no result line');
   } finally {
+    launch?.release();
     try { rmSync(tempDir, { recursive: true, force: true }); } catch { /* best effort */ }
   }
 }

@@ -119,6 +119,14 @@ describe('openUrl: the e2e browser seam (DSK-06)', () => {
     expect(calls.openedPackage).toEqual(['https://example.com/'])
   })
 
+  it('opens only pages of the web: a sign-in\'s address comes from the server that one signs in to', async () => {
+    for (const electron of ['packaged', 'none'] as const) {
+      const { deps, calls } = fakeDeps({ NEXGILE_E2E: '1', NEXGILE_E2E_BROWSER: script }, { electron })
+      for (const url of ['file:///tmp/a.desktop', 'search-ms:query=a', 'obsidian://a', 'javascript:1', '/tmp/a', '-a', '']) await expect(openUrlWith(url, deps)).rejects.toThrow('Only pages of the web')
+      expect(calls).toEqual({ spawned: [], openedExternal: [], openedPackage: [] })
+    }
+  })
+
   it('e2eBrowserScript accepts .js and .ts, in either case, and trims the variable', () => {
     const js = join(dir, 'browser.JS')
     writeFileSync(js, '')

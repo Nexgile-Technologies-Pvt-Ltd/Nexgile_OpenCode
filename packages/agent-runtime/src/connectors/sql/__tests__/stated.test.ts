@@ -42,6 +42,10 @@ describe('what MySQL and MariaDB would read', () => {
   test('is the whole table when it goes through it, and the rows that it looks for when it has an index', () => {
     expect(mysqlBytes([line('t0', 'ALL', 100_000)], of)).toBe(80 * MB)
     expect(mysqlBytes([line('t0', 'range', 1000)], of)).toBe(0.8 * MB)
+    // the first 21 rows of an index, and those of which one in ten fits. A whole index is as large as its table here
+    expect(mysqlBytes([line('t0', 'index', 21)], of)).toBe(21 * 800)
+    expect(mysqlBytes([line('t0', 'index', 21, { filtered: 10 })], of)).toBe(210 * 800)
+    expect(mysqlBytes([line('t0', 'index', 100_000, { filtered: 10 })], of)).toBe(80 * MB)
   })
   test('counts a table that is looked up once for each row that is left of the ones before, up to the whole table', () => {
     expect(mysqlBytes([line('t0', 'range', 1000, { filtered: 10 }), line('t1', 'eq_ref', 1)], of)).toBe(0.8 * MB + 100 * 2000)

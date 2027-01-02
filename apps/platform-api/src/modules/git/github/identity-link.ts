@@ -132,7 +132,7 @@ export async function completeLink(git: GitServices, ctx: RequestContext, query:
       throw err
     }
     try {
-      await git.db.withUser(
+      const isAnother = await git.db.withUser(
         userId,
         async (tx) => {
           const before = await tx.named('git.identities.before')<{ hostUserId: string }>`
@@ -147,9 +147,12 @@ export async function completeLink(git: GitServices, ctx: RequestContext, query:
               updated_at = excluded.updated_at`
           const relinked = before.length > 0 && before[0]!.hostUserId !== String(account.id)
           await git.auditSink.record({ action: 'user.git_identity_linked', orgId: null, ...audit, outcome: 'success', details: { provider: 'github', relinked } }, tx)
+          return relinked
         },
         { name: 'git.identities.link' },
       )
+      // CTL-5: what GitHub said of another account before is none of this one's
+      await git.rights?.loginLinked(userId, isAnother)
     } catch (err) {
       // the GitHub account is another person's (the unique index holds across rows row-level security hides)
       if (sqlState(err) === '23505' || sqlState((err as { cause?: unknown }).cause) === '23505') throw new LinkRefusal('already_linked', 'the GitHub account is linked to another person')

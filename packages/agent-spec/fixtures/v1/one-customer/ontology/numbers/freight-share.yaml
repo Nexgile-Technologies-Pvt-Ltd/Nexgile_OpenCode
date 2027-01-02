@@ -1,0 +1,12 @@
+id: freight-share
+title: Share of the freight
+description: Freight cost out of the turnover. Each of the two is worked out in its own system first.
+thing: customer
+formula: freight_cost * 100 / turnover
+unit: '%'
+also: [freight ratio]
+known: { from: 2026-10-01, to: 2026-12-31, is: "2.5" }
+state: approved
+source: { kind: person, ref: The head of finance }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

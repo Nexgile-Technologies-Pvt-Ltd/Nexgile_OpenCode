@@ -3,6 +3,7 @@
  * holds: a workflow is started by hand, an agent is talked with, and a tool is called at its address for programs. What goes out and what comes back is shown as
  * a program would see it.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { CodeWay, ExampleFile } from '@nexgile/agent-spec/program-code'
 import { bytesOf, CHOICES_HEADER, choicesText } from '@nexgile/agent-spec/program-code'
 import { ApiError, type CallInput, type Client, type OpenStream, addressOf } from '../api/client.ts'
@@ -66,7 +67,7 @@ export interface TryPlace {
 const MOST_OF_LINE = 600
 const lineOf = (event: string, data: unknown): Line => {
   const text = JSON.stringify(data) ?? 'null'
-  return { event, data: text.length > MOST_OF_LINE ? `${text.slice(0, MOST_OF_LINE)}…` : text }
+  return { event, data: text.length > MOST_OF_LINE ? `${startOf(text, MOST_OF_LINE)}…` : text }
 }
 const OVER: ReadonlySet<string> = new Set(['done', 'failed', 'canceled', 'overdue'])
 

@@ -309,6 +309,23 @@ describe('three models', () => {
     expect(answer.text).not.toContain('S1')
   })
 
+  test('with more files than are measured, the one that the search finds is there wherever it stands in the alphabet, and the others are counted', async () => {
+    const p = await newProject()
+    const words = (n: number) => `How the warehouse counts its shelves, part ${n}.`
+    for (let n = 0; n < 1_050; n += 1) await addKnowledgeFile(w.t.admin, { orgId: A, projectId: p.id, name: `a-${String(n).padStart(4, '0')}.md`, createdBy: P.owner.userId, chunks: [{ path: [], text: words(n) }] })
+    await addKnowledgeFile(w.t.admin, { orgId: A, projectId: p.id, name: 'zz-vouchers.md', createdBy: P.owner.userId, chunks: [{ path: [], text: 'A voucher is paid out as a refund only when the shop closes.' }] })
+    // a file without a word is none that was left out
+    await addKnowledgeFile(w.t.admin, { orgId: A, projectId: p.id, name: 'empty.md', createdBy: P.owner.userId, chunks: [] })
+    const { detail } = await whole(p)
+    const [{ prompt }] = asked('answer') as [SpecAgentJobRequest]
+    expect(prompt).toContain('only when the shop closes')
+    expect(prompt).toContain(HANDBOOK)
+    expect(detail.sources).toContain('zz-vouchers.md')
+    // the page, the handbook and the one that was found are there; 1,050 files are not
+    expect(detail.sourcesLeftOut).toBe(1_050)
+    expect(prompt).toContain("1050 more of the project's documents did not fit here")
+  })
+
   test('the next answer of the chat knows what the models said, and the risks', async () => {
     const p = await newProject()
     const { chatId } = await whole(p)
@@ -742,6 +759,21 @@ describe('what is said before', () => {
       expect((await jobOf(answer.several!.id)).maxCost).toBeCloseTo(large.mostUsd, 3)
     } finally {
       await w.t.admin`update org_ai_connections set preset_id = ${server!.preset} where org_id = ${A} and slug = ${slug}`
+    }
+  })
+
+  test('a connection with a key alone, as most are made, has the models that are known of its provider', async () => {
+    const [server] = (await w.t.admin`select preset_id as preset, provider_type as provider, base_url as url from org_ai_connections where org_id = ${A} and slug = ${slug}`) as Array<{ preset: string; provider: string; url: string | null }>
+    try {
+      await w.t.admin`update org_ai_connections set preset_id = 'deepseek', provider_type = 'pi', base_url = null, models = '[]'::jsonb, default_model = null where org_id = ${A} and slug = ${slug}`
+      await w.t.admin`update org_ai_policies set model_words = null, allowed_models = null where org_id = ${A}`
+      const said = good(SeveralAnswersOffer, await offer(await newProject()))
+      expect(said.hindrance).toBeNull()
+      expect(said.models.filter((m) => m.isAsked).length).toBeGreaterThan(1)
+      for (const { model } of said.models) expect(model).toMatch(/^deepseek-/)
+      expect(said.costUsd).toBeGreaterThan(0)
+    } finally {
+      await w.t.admin`update org_ai_connections set preset_id = ${server!.preset}, provider_type = ${server!.provider}, base_url = ${server!.url} where org_id = ${A} and slug = ${slug}`
     }
   })
 

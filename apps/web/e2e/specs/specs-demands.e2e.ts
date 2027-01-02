@@ -19,6 +19,7 @@ import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
 import { DEMAND_LIMITS, type Demand, type DemandList } from '@nexgile/platform-client'
 import { strFromU8, unzipSync } from 'fflate'
+import { savedAt } from '../support/downloads.ts'
 import { excelFile, formula } from '../../../../packages/file-readers/src/testing/excel-file.ts'
 import { tenderExcel } from '../../../platform-api/src/specs/demands/__tests__/tender-file.ts'
 import { setFlag } from '../support/admin.ts'
@@ -220,7 +221,7 @@ test("a tender of 300 demands: read, 100 changed at once and taken back, and the
   const [filled] = await Promise.all([page.waitForEvent('download'), box.locator('[data-export-fill]').click()])
   // Some of Playwright's builds of WebKit save a file with `_` for each space (#823)
   expect(filled.suggestedFilename()).toMatch(/^Annex[ _]A\b/)
-  const parts = unzipSync(readFileSync(await filled.path()))
+  const parts = unzipSync(readFileSync(await savedAt(filled)))
   const sheet = strFromU8(parts['xl/worksheets/sheet1.xml']!)
   expect(sheet).toContain('Yes, on one page.')
   expect(sheet).toContain('日本語')
@@ -228,7 +229,7 @@ test("a tender of 300 demands: read, 100 changed at once and taken back, and the
   expect(sheet).toContain('=HYPERLINK(')
   expect(sheet).not.toMatch(/<f[ >]/)
   const [csv] = await Promise.all([page.waitForEvent('download'), box.locator('[data-export-csv]').click()])
-  const text = readFileSync(await csv.path(), 'utf8')
+  const text = readFileSync(await savedAt(csv), 'utf8')
   expect(text).toContain('REQ-601')
   expect(text).not.toMatch(/(^|[,"\n])[=+@]/)
   await expect(box.locator('[data-export-said]')).toContainText('.csv')
@@ -430,6 +431,25 @@ test('two people answer one demand: nothing is overwritten without asking', asyn
   await expect(dialog(editor)).toHaveCount(0)
 })
 
+test('what somebody else changes of an open demand stands in it by itself, and who saves something else is asked nothing', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const at = await setUp(team, { [EDITOR]: 'editor' })
+  const editor = team.people[EDITOR]!.page
+  const query = `&demand=${at.demands[0]!.id}`
+  await openList(page, team, at, query)
+  await openList(editor, team, at, query)
+  await field(editor, 'answer').fill('From Eddie')
+  await field(page, 'due').fill('2027-06-30')
+  await dialog(page).locator('[data-demand-save]').click()
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(field(editor, 'due')).toHaveValue('2027-06-30')
+  await expect(field(editor, 'answer')).toHaveValue('From Eddie')
+  await dialog(editor).locator('[data-demand-save]').click()
+  await expect(dialog(editor)).toHaveCount(0)
+  expect((await listed(team, at.target.project.id, at.list.id))[0]).toMatchObject({ answer: 'From Eddie', dueOn: '2027-06-30' })
+})
+
 test('a Viewer reads and exports, another project does not have the list, and the switch off leaves it readable', async ({ page, browser, specsTeam }) => {
   test.setTimeout(120_000)
   const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])
@@ -446,7 +466,7 @@ test('a Viewer reads and exports, another project does not have the list, and th
   await viewer.keyboard.press('Escape')
   await pressTool(viewer, '[data-demands-export]')
   const [filled] = await Promise.all([viewer.waitForEvent('download'), dialog(viewer, 'export-demands').locator('[data-export-fill]').click()])
-  expect(strFromU8(unzipSync(readFileSync(await filled.path()))['xl/worksheets/sheet1.xml']!)).toContain('<f>1*2</f>')
+  expect(strFromU8(unzipSync(readFileSync(await savedAt(filled)))['xl/worksheets/sheet1.xml']!)).toContain('<f>1*2</f>')
   await openShown(viewer, team, demandsPath(team, 'OTH', `?list=${at.list.id}`), viewer.locator('[data-demand-list-gone]'))
 
   await setFlag('specs.demands', '--deny-org', team.orgSlug)

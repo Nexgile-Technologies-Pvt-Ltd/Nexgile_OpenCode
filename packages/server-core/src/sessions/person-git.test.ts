@@ -156,6 +156,27 @@ describe('commits in the name of the person who works', () => {
     expect(said).toEqual([])
   })
 
+  it('a push of our bot that waits for an account has a card of its own, settled by the account and by nothing else (CTL-5)', async () => {
+    const BOT: ActingAt = { ...AT, as: 'bot', why: null }
+    tell({ ...ask, isBots: true }, 'needed')
+    expect(cards().map(message => message.gitAccount)).toMatchObject([{ needs: 'not_linked', isBots: true, status: 'waiting' }])
+    at = [BOT]
+    await beginTurnGit.call(sm, managed)
+    expect([cards()[0]!.gitAccount!.status, turnGitNote(managed)]).toEqual(['waiting', null])
+    tell({ ...ask, isBots: true }, 'there')
+    expect(cards()[0]!.gitAccount!.status).toBe('linked')
+    expect(said).toEqual([expect.stringContaining('Pushes work again where they may push themselves')])
+    // from before a restart of the runner
+    tell({ ...ask, isBots: true }, 'needed')
+    at = [{ ...BOT, hasAccount: true }]
+    await beginTurnGit.call(sm, managed)
+    expect(cards().map(message => message.gitAccount!.status)).toEqual(['linked', 'linked'])
+    // what waits for a name is not settled by a bot's turn
+    tell(ask, 'needed')
+    await beginTurnGit.call(sm, managed)
+    expect(cards().at(-1)!.gitAccount!.status).toBe('waiting')
+  })
+
   it('the turn that goes on by itself works for the same person', () => {
     noteTurnPersons(managed, [])
     expect([...managed.turnPersons!]).toEqual(['olivia'])

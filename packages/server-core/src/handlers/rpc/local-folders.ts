@@ -9,18 +9,20 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { getCredentialManager } from '@nexgile/shared/credentials'
-import { type FolderPlaces, type LocalFoldersState, NO_LOCAL_FOLDERS, type ShareFoldersResult } from '@nexgile/shared/local-folders'
+import { type FolderCall, type FolderPlaces, type LocalFoldersState, NO_LOCAL_FOLDERS, type ShareFoldersResult } from '@nexgile/shared/local-folders'
 import { getManagedSettings, onManagedSettingsChanged } from '@nexgile/shared/managed-settings'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { sensitivePaths } from '@nexgile/shared/sandbox'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { NexgileCloudAccount } from '../../cloud/cloud-account'
 import { LocalFolders } from '../../local-folders/bridge'
+import { programPlaces } from '../../local-folders/paths'
 import { ruleOf } from '../../local-folders/rules'
 import type { HandlerDeps } from '../handler-deps'
 
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.localFolders.GET_STATE,
+  RPC_CHANNELS.localFolders.GET_CALLS,
   RPC_CHANNELS.localFolders.GET_PLACES,
   RPC_CHANNELS.localFolders.LOOK,
   RPC_CHANNELS.localFolders.SHARE,
@@ -52,7 +54,7 @@ export function makeLocalFolders(server: RpcServer, deps: HandlerDeps, account: 
       set: value => getCredentialManager().set(SECRET, { value }),
       delete: async () => { await getCredentialManager().delete(SECRET) },
     },
-    places: () => sensitivePaths(homedir(), process.platform, CONFIG_DIR),
+    places: () => [...sensitivePaths(homedir(), process.platform, CONFIG_DIR), ...programPlaces(homedir(), process.platform)],
     ruleOf,
     isManagedOff: () => getManagedSettings().allowCloudFolders === false,
     changed: state => {
@@ -69,6 +71,7 @@ export function makeLocalFolders(server: RpcServer, deps: HandlerDeps, account: 
 
 export function registerLocalFoldersHandlers(server: RpcServer, folders: LocalFolders | null): void {
   server.handle(RPC_CHANNELS.localFolders.GET_STATE, async (): Promise<LocalFoldersState> => folders?.state() ?? NO_LOCAL_FOLDERS)
+  server.handle(RPC_CHANNELS.localFolders.GET_CALLS, async (): Promise<FolderCall[]> => folders?.allCalls() ?? [])
   server.handle(RPC_CHANNELS.localFolders.GET_PLACES, async (): Promise<FolderPlaces> => (await folders?.places()) ?? { state: 'signed_out' })
   server.handle(RPC_CHANNELS.localFolders.LOOK, async (_ctx, path: unknown) => (await folders?.look(Path.parse(path))) ?? { why: 'failed' as const })
   server.handle(RPC_CHANNELS.localFolders.SHARE, async (_ctx, request: unknown): Promise<ShareFoldersResult> => (await folders?.share(Request.parse(request))) ?? { ok: false, why: 'failed' })

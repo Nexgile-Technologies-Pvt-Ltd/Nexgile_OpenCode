@@ -63,6 +63,8 @@
  *   that this page did not follow from its start, `readSteps(messageId)` reads them (`specs.agentChats.steps`). While the
  *   stream is broken for longer than a moment, or the browser is offline, `connectingAgain` says so; a stream that brings
  *   nothing for a minute (the platform sends a sign of life every 25 s) is broken too, and is opened again.
+ * - A tab that nobody sees gives its stream back after three seconds, and goes on where it was as soon as somebody looks at it: a browser
+ *   opens six connections to a server that speaks HTTP/1.1, for all its tabs together, so six answers in six tabs left none for a seventh.
  * - LIV-6: `readMemory()` reads how much of the open chat its agent still knows (`memory`), once for each state of the chat;
  *   the view asks for it. `goOn(chatId)` has the platform make a chat that goes on from that one and opens it:
  *   its first answer, the summary, streams like any other. `correctSummary(text)` changes it before the first question,
@@ -72,15 +74,19 @@
  */
 import { AGENT_CHAT_LIMITS, createIdempotencyKey, type AgentChat, type AgentChatAttachment, type AgentChatContext, type AgentChatDelivery, type AgentChatHelperEvent, type AgentChatMemory, type AgentChatMessage, type AgentChatMessageContext, type AgentChatModelChoice, type AgentChatProposal, type AgentChatStep, type AgentChatStepEvent, type AgentChatTask, type AgentChatTodoEvent, type AgentWrittenPage, type ApplyAgentChatProposalBody, type DepthCheck, type KnowledgeReadingNote, type ModelWord, type PlatformClient, type UpdateAgentChatBody } from '@nexgile/platform-client'
 import { writtenSince } from '@nexgile/ui/after-sending'
+import { outOfItsPlace } from '@nexgile/ui/from-right'
 import { hashInWorker } from '../../../host/files/hash'
 import { xhrPut, type PutOptions, type UploadFile } from '../../../host/files/signed-request'
+import { restUnseen, SIGHT_OF_TAB } from '../../../notifications/out-of-sight'
 import { readSse, type SseEvent } from '../../../notifications/sse'
+import { streamWay, type StreamWay } from '../../../notifications/stream-way'
 import { codeOf, detailNumber, detailString, statusOf } from '../../../shell/errors'
 import { flagsStore } from '../../../shell/flags'
 import { shrunkPicture } from '../../taken/shrink'
 import { keepsWords } from '../../../shell/new-build'
 import { saveBlobAs } from '../../../settings/audit-export'
 import { knowledgeContentTypeOf } from '../../knowledge/model'
+import { unlessGone } from '../../specs-errors'
 import type { AgentProblem } from '../model'
 import { noteAgentRefusal } from '../readiness'
 import { announceAppliedProposal } from './applied'
@@ -241,6 +247,8 @@ export interface ChatStoreOptions {
   kept?: Partial<ChatState>
   newKey?: () => string
   setTimer?: (fn: () => void, ms: number) => unknown
+  /** Whether streams come through to this browser. */
+  way?: StreamWay
   clearTimer?: (handle: unknown) => void
   /** AGT-4.3: files may be attached (the kill switch's answer): a chat's unsent files are read when it opens. */
   filesOn?: () => boolean
@@ -259,6 +267,8 @@ export interface ChatStoreOptions {
   save?: (blob: Blob, fileName: string) => void
   /** AGT-5: whether the person can see the page now (tests); the browser tab's visibility by default. */
   visible?: () => boolean
+  /** Calls when the page comes into view or goes out of it (tests); `visibilitychange` by default. */
+  onSight?: (then: () => void) => () => void
   /** LIV-2: where `online` and `offline` are said (tests); the window by default. */
   network?: Pick<EventTarget, 'addEventListener' | 'removeEventListener'> | null
   /** The person's other tabs (`tabs.ts`); absent: none. */
@@ -479,6 +489,7 @@ function fileNotice(refused: FileRefusal, name: string): AgentProblem {
 }
 
 export function createChatStore(o: ChatStoreOptions): ChatStore {
+  const way = o.way ?? streamWay
   const setTimer = o.setTimer ?? ((fn, ms) => setTimeout(fn, ms))
   const clearTimer = o.clearTimer ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>))
   const newKey = o.newKey ?? createIdempotencyKey
@@ -536,7 +547,12 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
   let memoryWait = MEMORY_RETRY_MS
   // AGT-5: the views that show the store now, the list's own reads, and the chats this page marked read
   let viewers = 0
-  const visible = o.visible ?? (() => typeof document === 'undefined' || document.visibilityState !== 'hidden')
+  const visible = o.visible ?? SIGHT_OF_TAB.isSeen
+  /** A tab that nobody sees holds no stream. */
+  const rest = restUnseen(
+    { sleep: () => closeStream(), wake: () => void (state.chatId && connect(state.chatId)) },
+    { sight: { isSeen: visible, onChange: o.onSight ?? SIGHT_OF_TAB.onChange }, setTimer, clearTimer },
+  )
   const viewing = () => viewers > 0 && visible()
   let listPoll: unknown = null
   let listGen = 0
@@ -803,27 +819,42 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
 
   const connect = (chatId: string) => {
     const answer = streamingAnswer(state.messages)
-    if (stopped || stream || !answer) return
+    if (stopped || stream || rest.isAsleep() || !answer) return
     const abort = new AbortController()
     stream = { chatId, abort }
-    /** LIV-2: the stream brought something: it is alive for the next minute. */
+    let hasCome = false
+    /** LIV-2: the stream brought something: it is alive for the next minute. The first thing comes at once, or something on the way holds it back. */
     const alive = () => {
       if (abort.signal.aborted) return
       if (silence !== null) clearTimer(silence)
       silence = setTimer(() => {
         silence = null
-        if (stream?.abort === abort) openAgain(chatId)
-      }, STREAM_SILENCE_MS)
+        if (stream?.abort !== abort) return
+        if (!hasCome) way.held()
+        openAgain(chatId)
+      }, hasCome ? STREAM_SILENCE_MS : way.times.greetedMs)
     }
     void (async () => {
       let gone = false
       try {
+        if (way.isHeld()) {
+          await look(chatId, abort.signal)
+          if (stream?.abort !== abort) return
+          stream = null
+          retry = setTimer(() => {
+            retry = null
+            connect(chatId)
+          }, way.times.askEveryMs)
+          return
+        }
         alive()
         const res = await o.client.events('specs.agentChats.events', { params: { orgId: o.orgId, chatId } }, { signal: abort.signal, lastEventId: lastEventId ?? `${answer.id}:${answer.seq}` })
         if (abort.signal.aborted) return
         delay = RECONNECT_MS
         connected()
         const onData = () => {
+          hasCome = true
+          way.free()
           alive()
           // the browser may say that it is offline while the platform is reached all the same
           connected()
@@ -831,6 +862,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         if (res.body) await readSse(res.body, { onEvent: (e) => onEvent(chatId, e), onData }, abort.signal)
       } catch (error) {
         if (abort.signal.aborted) return
+        way.free()
         const problem = openProblem(error)
         // the chat (or access to it) is gone, or the session ended: nothing more to read
         gone = problem.key === 'specs.agent.chat.errors.chatGone' || problem.key === 'specs.agent.errors.forbidden' || problem.silent === true
@@ -853,6 +885,26 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
     })()
   }
 
+  /** How the answer is now, where no stream comes through. What happens beside its text comes with its end. */
+  const look = async (chatId: string, signal: AbortSignal) => {
+    const { messages } = await o.client.call('specs.agentChats.get', { params: { orgId: o.orgId, chatId } })
+    if (stopped || signal.aborted || state.chatId !== chatId) return
+    connected()
+    delay = RECONNECT_MS
+    lastEventId = null
+    if (messages.length !== state.messages.length || messages.some(({ id }, at) => id !== state.messages[at]?.id)) {
+      // sent from another tab
+      await open(chatId)
+      return
+    }
+    for (const message of messages) {
+      const known = state.messages.find(({ id }) => id === message.id)
+      if (known?.status !== 'streaming') continue
+      if (message.status !== 'streaming') onEvent(chatId, { event: 'done', data: JSON.stringify({ message }), id: null })
+      else if (message.seq > known.seq) replaceMessage(message)
+    }
+  }
+
   /** LIV-2: gives the stream up and opens it again at once. */
   const openAgain = (chatId: string) => {
     stopWaitingForStream()
@@ -867,6 +919,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
   }
   // a stream that was open when the network went may never say that it ended
   const onOnline = () => {
+    deleteTakenOff()
     if (!stopped && state.chatId && state.connectingAgain && streamingAnswer(state.messages)) openAgain(state.chatId)
   }
   network?.addEventListener('offline', onOffline)
@@ -896,6 +949,15 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       () => undefined,
       () => undefined,
     )
+  /** Files that were taken off the question while there was no network, with their chats: they go when it is back, or they would come back with the chat. */
+  const takenOff = new Map<string, string>()
+  const deleteTakenOff = () => {
+    for (const [attachmentId, chatId] of takenOff)
+      void o.client.call('specs.agentChats.deleteAttachment', { params: { orgId: o.orgId, chatId, attachmentId } }).then(
+        () => takenOff.delete(attachmentId),
+        (error: unknown) => void (codeOf(error) !== 'network' && takenOff.delete(attachmentId)),
+      )
+  }
 
   /** The platform's state of a chat's files, over what the box knows of them. */
   const mergeFiles = (chatId: string, rows: readonly AgentChatAttachment[]) => {
@@ -1331,8 +1393,9 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       if (!stopped && state.chatId !== null && !state.busy && !state.opening) await openWithProblem(state.chatId)
     },
 
+    // what a button writes here is a sentence of ours with names in it: a name in Arabic is held in its place for the eyes only (names-in-place.ts)
     setDraft(text) {
-      set({ draft: text })
+      set({ draft: outOfItsPlace(text) })
     },
 
     chooseSkill(skill) {
@@ -1340,7 +1403,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
     },
 
     setTask(next) {
-      task = next
+      task = next && { ...next, request: outOfItsPlace(next.request) }
     },
 
     setPlanFirst(on) {
@@ -1413,7 +1476,8 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       }
     },
 
-    async ask(text, about) {
+    async ask(asked, about) {
+      const text = outOfItsPlace(asked)
       const chatId = state.chatId
       if (!chatId || state.busy || stopped) return false
       const waits = streamingAnswer(state.messages) !== null
@@ -1529,7 +1593,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       if (state.busy || stopped) return false
       set({ busy: true, problem: null })
       try {
-        await o.client.call('specs.agentChats.delete', { params: { orgId: o.orgId, chatId } })
+        await unlessGone(o.client.call('specs.agentChats.delete', { params: { orgId: o.orgId, chatId } }))
         if (stopped) return false
         // its files went with it (the platform deleted them)
         for (const f of filesOf(chatId)) aborts.get(f.key)?.abort()
@@ -1677,6 +1741,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       } catch (error) {
         // gone already (refused, swept, or the chat deleted): nothing to undo; sent meanwhile: it stays with the chat
         if (stopped || codeOf(error) === 'not_found' || statusOf(error) === 404 || detailString(error, 'reason') === 'attachment_sent') return
+        if (codeOf(error) === 'network') return void takenOff.set(file.attachmentId, file.chatId)
         set({ problem: problemOf(error, chatProblem, 'question') })
       }
     },
@@ -1853,6 +1918,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       network?.removeEventListener('focus', onFocus)
       network?.removeEventListener('offline', onOffline)
       network?.removeEventListener('online', onOnline)
+      rest.stop()
       closeStream()
       for (const a of aborts.values()) a.abort()
       aborts.clear()

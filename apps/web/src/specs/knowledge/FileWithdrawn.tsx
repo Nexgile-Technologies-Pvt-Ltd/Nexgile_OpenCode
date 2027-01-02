@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next'
 import { KNOWLEDGE_WITHDRAWAL_NOTE_MAX_CHARS, type KnowledgeFile, type KnowledgeMarkWithdrawnBody, type KnowledgeReasonByHand, type KnowledgeWithdrawnMark } from '@nexgile/platform-client'
 import { formatDate } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { useOpened, type Opened } from '../../shell/opened'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import { rowLine } from './useRowForm'
 import { asksLater, WITHDRAWN_CHOICES, withdrawnReasonKey } from './withdrawn-model'
@@ -38,11 +39,14 @@ export function WithdrawnReason({ mark }: { mark: KnowledgeWithdrawnMark }) {
 
 const LINK = 'rounded-sm underline underline-offset-2 disabled:opacity-60'
 
+/** What was said of the file when a person began to say it themselves. */
+export type SeenWithdrawal = Opened<NonNullable<KnowledgeMarkWithdrawnBody['was']>>
+
 export interface FileWithdrawnProps {
   file: Pick<KnowledgeFile, 'name' | 'withdrawn' | 'source'>
   busy: boolean
   /** Saves it; answers why that failed, or null. Absent for people who may not change files, and while this is switched off. */
-  onSet?(body: KnowledgeMarkWithdrawnBody): Promise<string | null>
+  onSet?(body: KnowledgeMarkWithdrawnBody, seen?: SeenWithdrawal): Promise<string | null>
 }
 
 export function FileWithdrawn({ file, busy, onSet }: FileWithdrawnProps) {
@@ -61,10 +65,10 @@ export function FileWithdrawn({ file, busy, onSet }: FileWithdrawnProps) {
   const maySet = file.source === null ? onSet : undefined
   if (!withdrawn && !maySet) return null
 
-  const save = async (body: KnowledgeMarkWithdrawnBody) => {
+  const save = async (body: KnowledgeMarkWithdrawnBody, seen?: SeenWithdrawal) => {
     if (!maySet || busy) return
     setError(null)
-    const problem = await maySet(body)
+    const problem = await maySet(body, seen)
     setError(problem)
     if (problem) return
     setOpen(false)
@@ -114,7 +118,7 @@ export function FileWithdrawn({ file, busy, onSet }: FileWithdrawnProps) {
             setOpen(false)
             setAnswered(true)
           }}
-          onSave={(withdrawal) => void save({ withdrawn: withdrawal })}
+          onSave={(withdrawal, seen) => void save({ withdrawn: withdrawal, was: seen.opened }, seen)}
         />
       )}
     </div>
@@ -125,7 +129,7 @@ export interface WithdrawFormProps {
   name: string
   busy: boolean
   error: string | null
-  onSave(withdrawn: NonNullable<KnowledgeMarkWithdrawnBody['withdrawn']>): void
+  onSave(withdrawn: NonNullable<KnowledgeMarkWithdrawnBody['withdrawn']>, seen: SeenWithdrawal): void
   onCancel(): void
 }
 
@@ -134,6 +138,8 @@ export function WithdrawForm({ name, busy, error, onSave, onCancel }: WithdrawFo
   const id = useId()
   const [reason, setReason] = useState<KnowledgeReasonByHand>(WITHDRAWN_CHOICES[0]!.reason)
   const [note, setNote] = useState('')
+  // the form is there for a file that counts
+  const seen: SeenWithdrawal = useOpened({ withdrawn: null })
   const used = note.trim().length
   const over = used > KNOWLEDGE_WITHDRAWAL_NOTE_MAX_CHARS
   return (
@@ -142,7 +148,7 @@ export function WithdrawForm({ name, busy, error, onSave, onCancel }: WithdrawFo
       aria-label={t('specs.knowledge.withdrawn.markOf', { name })}
       onSubmit={(event) => {
         event.preventDefault()
-        if (!busy && !over) onSave({ reason, ...(used > 0 ? { note: note.trim() } : {}) })
+        if (!busy && !over) onSave({ reason, ...(used > 0 ? { note: note.trim() } : {}) }, seen)
       }}
       onKeyDown={(event) => {
         if (event.key !== 'Escape') return

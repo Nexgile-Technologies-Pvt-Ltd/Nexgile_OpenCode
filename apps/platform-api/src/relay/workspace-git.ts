@@ -7,6 +7,7 @@
  * - **Who asks** is the runner of a workspace: the token is the one that opens the imports of the workspace (code-imports/token.ts). It
  *   says organisation and workspace; which repositories it opens is read from the rows for each request.
  * - **What it may ask** is what the relay would do: `readGitRequest` reads the request here as there, so a no costs no way to the relay.
+ * - **Text gives no orders.** GitLab does what a line such as `/merge` says; from a workspace it is only text (`withoutOrders`).
  * - **Nothing is kept here.** A clone passes through as the reader takes it (git-stream.ts), and a push waits in object storage only until
  *   the relay fetched it.
  *
@@ -14,6 +15,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { RELAY_LIMITS } from '@nexgile/platform-client'
+import { withoutDecidingActions } from '@nexgile/shared/threads/quick-actions'
 import type { Context, Hono } from 'hono'
 import type { PlatformConfig } from '../config.ts'
 import type { AppEnv } from '../http/context.ts'
@@ -23,6 +25,7 @@ import { readImportToken, runnersApiBase } from '../specs/code-imports/token.ts'
 import { GitRelayError } from './git-errors.ts'
 import { bodyStays, clonePathOf, readGitRequest, type GitRequest, type GitRequestMethod } from './git-requests.ts'
 import { gitRefusal, withLastWord } from './git-wire.ts'
+import { networkOf } from '../http/middleware/client-ip.ts'
 
 export const GIT_RELAY_PATH = '/api/v1/git-relay'
 export const GIT_RELAY_ROUTE_ID = 'git.relay'
@@ -107,7 +110,7 @@ async function answered(deps: AppDeps, c: Context<AppEnv>): Promise<Response> {
     deps.metrics.rateLimitRefusals.inc({ route: GIT_RELAY_ROUTE_ID })
     return no(429, 'Too many requests to the relay. Try again in a minute.', { 'Retry-After': String(Math.max(1, Math.ceil((hit.resetAt - deps.now()) / 1000))) })
   }
-  const flooded = await tooMany(`ip:${c.get('clientIp')}`, GIT_RELAY_PER_ADDRESS_MINUTE)
+  const flooded = await tooMany(`ip:${networkOf(c.get('clientIp'))}`, GIT_RELAY_PER_ADDRESS_MINUTE)
   if (flooded) return flooded
 
   const token = tokenIn(raw.headers)
@@ -138,6 +141,7 @@ async function answered(deps: AppDeps, c: Context<AppEnv>): Promise<Response> {
     body = await shortBody(body as ReadableStream<Uint8Array>, longest)
     if (!body) return no(413, new GitRelayError('too_long').message)
     if (!bodyStays(raw.headers.get('content-type') ?? undefined, body)) return no(403, new GitRelayError('request_not_allowed').message)
+    if (server.kind === 'gitlab') body = withoutOrders(body)
   }
 
   c.env?.allowSilence?.(SILENCE_SECONDS)
@@ -157,6 +161,17 @@ async function answered(deps: AppDeps, c: Context<AppEnv>): Promise<Response> {
     if (!(err instanceof GitRelayError)) throw err
     return no(err.status, err.message, err.status === 503 ? { 'Retry-After': '30' } : {})
   }
+}
+
+/**
+ * A note or a description from a workspace, where GitLab takes a line such as `/approve` or `/merge` as an order: the line says the same, and orders
+ * nothing. The path alone does not tell it (`request.approves`). What goes on is what was read here, and not bytes that somebody else may read otherwise.
+ */
+function withoutOrders(body: Uint8Array): Uint8Array {
+  if (body.byteLength === 0) return body
+  const sent = JSON.parse(new TextDecoder().decode(body)) as Record<string, unknown>
+  for (const key of ['body', 'description']) if (typeof sent[key] === 'string') sent[key] = withoutDecidingActions(sent[key])
+  return new TextEncoder().encode(JSON.stringify(sent))
 }
 
 /** The bytes of a body; null when there are more than `max`. */

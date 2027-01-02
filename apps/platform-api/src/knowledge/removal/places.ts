@@ -40,6 +40,8 @@ interface Scan {
 /** Leaves out the files `f` of Studio that are no text: a picture says nothing that can be compared. */
 const areWords = (tx: OrgTx) => tx.fragment`not starts_with(f.content, ${NOT_A_TEXT})`
 
+const inMap = ({ words, isOld, ...row }: ScanRow & { words: string; isOld: boolean }): ScanRow => ({ ...row, text: isOld ? null : (JSON.parse(words) as unknown), old: isOld ? (JSON.parse(words) as unknown) : null })
+
 export const SCANS: readonly Scan[] = [
   {
     kind: 'document',
@@ -554,6 +556,37 @@ export const SCANS: readonly Scan[] = [
           from studio_tool_text_rounds r where r.org_id = p.org_id and r.project_id = p.id) as texts
       from studio_projects p where p.org_id = ${tx.orgId} and p.id > ${after}::uuid order by p.id limit ${limit}`
     ).map(({ map, out, texts, ...row }) => ({ ...row, text: [row.text, (map ?? []).map((entry): unknown => JSON.parse(entry))], old: [row.old, [...(out ?? []), ...(texts ?? [])].map((entry): unknown => JSON.parse(entry))] })),
+  },
+  {
+    // CMP-1: an entry of the company map can have a sentence of a document. Its key is a word, so its place in the order is made out of that. The content is JSON that can hold what
+    // `jsonb` does not take, so it comes as text. One that was taken out is kept, so that nobody finds it again as new
+    kind: 'company_map',
+    tables: ['company_map_entries'],
+    rows: 200,
+    read: async (tx, after, limit) => (await tx.named('knowledge.places.company_map')<ScanRow & { words: string; isOld: boolean }>`
+      select e.place::text as id, ${tx.orgId}::text as object, null::uuid as "projectId", null::uuid as "documentId", e.words, e."isOld" from (
+        select md5(coalesce(e.kind, '') || '/' || coalesce(e.entry_id, ''))::uuid as place, json_build_array(e.content, e.about, e.area)::text as words, e.state = 'removed' as "isOld" from company_map_entries e where e.org_id = ${tx.orgId}) e
+      where e.place > ${after}::uuid order by e.place limit ${limit}`).map(inMap),
+  },
+  {
+    // what counted, in every version of it
+    kind: 'company_map',
+    tables: ['company_map_texts'],
+    rows: 200,
+    read: async (tx, after, limit) => (await tx.named('knowledge.places.company_map_texts')<ScanRow & { words: string; isOld: boolean }>`
+      select t.place::text as id, ${tx.orgId}::text as object, null::uuid as "projectId", null::uuid as "documentId", t.words, t."isOld" from (
+        select md5(coalesce(t.kind, '') || '/' || coalesce(t.entry_id, '') || '/' || coalesce(t.from_version, 0))::uuid as place, json_build_array(t.content, t.about, t.area)::text as words, t.to_version is not null as "isOld"
+        from company_map_texts t where t.org_id = ${tx.orgId}) t
+      where t.place > ${after}::uuid order by t.place limit ${limit}`).map(inMap),
+  },
+  {
+    // why somebody decided so
+    kind: 'company_map',
+    tables: ['company_map_decisions'],
+    rows: 500,
+    read: (tx, after, limit) => tx.named('knowledge.places.company_map_decisions')<ScanRow>`
+      select d.id::text as id, ${tx.orgId}::text as object, null::uuid as "projectId", null::uuid as "documentId", null as text, d.note as old
+      from company_map_decisions d where d.org_id = ${tx.orgId} and d.id > ${after}::uuid order by d.id limit ${limit}`,
   },
   {
     // #1775: what is in the app store is a copy, and stays when the project that it comes from changes

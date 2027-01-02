@@ -7,6 +7,7 @@ import type { Browsed, WebBrowser, WebConnectorOptions } from '@nexgile/agent-ru
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { likeness, wordsOf } from '@nexgile/agent-runtime/documents'
 import type { Fetch } from '@nexgile/agent-runtime/http'
+import { startOf } from '@nexgile/agent-spec/cut'
 import { type AgentPackage, isOfSites, type TestPage } from '@nexgile/agent-spec/schema'
 import { ComputersOfTest } from './computers.ts'
 import { FaultsOfReads, htmlOf, type Shelf } from './documents.ts'
@@ -120,7 +121,7 @@ async function answered(pages: readonly TestPage[], request: Request): Promise<J
     const sites = [...words.matchAll(/(?<!NOT )site:(\S+)/g)].map(([, site]) => site!)
     const finds = FINDS[kind as keyof typeof FINDS]
     const results = found(pages.filter(({ is }) => is === finds), { query: words.replace(/(?:OR |NOT )?site:\S+/g, ' '), most: Number(searchParams.get('count')), ...(sites.length > 0 && { sites }) }).map(({ title, address, text, changed_at: at, by, picture, length }) => ({
-      url: address, title, description: plain(text).slice(0, 500), page_age: at ?? null, ...(by && { profile: { name: by }, video: { creator: by, duration: length ?? null } }), ...(picture && { properties: { url: picture } }),
+      url: address, title, description: startOf(plain(text), 500), page_age: at ?? null, ...(by && { profile: { name: by }, video: { creator: by, duration: length ?? null } }), ...(picture && { properties: { url: picture } }),
     }))
     return finds === undefined ? { web: { results } } : { results }
   }
@@ -129,10 +130,10 @@ async function answered(pages: readonly TestPage[], request: Request): Promise<J
   const [allowed, others] = [domains.filter((name) => !name.startsWith('-')), domains.filter((name) => name.startsWith('-')).map((name) => name.slice(1))]
   const hits = found(pages.filter(({ is }) => is === undefined), { query: query ?? input!.replace(/<\/?question>/g, ''), most, sites: sites ?? (allowed.length > 0 ? allowed : undefined), never: never ?? others })
   // both services say the same, each in its own words
-  const results = hits.map(({ title, address, text, changed_at: at }) => ({ title, url: address, content: plain(text).slice(0, 500), snippet: plain(text).slice(0, 500), published_date: at ?? null, date: at ?? null }))
+  const results = hits.map(({ title, address, text, changed_at: at }) => ({ title, url: address, content: startOf(plain(text), 500), snippet: startOf(plain(text), 500), published_date: at ?? null, date: at ?? null }))
   if (input === undefined) return { results }
   // the answer is the first sentence of the pages that fit best
-  const said = hits.slice(0, 2).map(({ text }, at) => `${/^.*?[.!?](?=\s|$)/.exec(plain(text))?.[0].slice(0, -1) ?? plain(text).slice(0, 200)} [${at + 1}].`).join(' ')
+  const said = hits.slice(0, 2).map(({ text }, at) => `${/^.*?[.!?](?=\s|$)/.exec(plain(text))?.[0].slice(0, -1) ?? startOf(plain(text), 200)} [${at + 1}].`).join(' ')
   return { status: 'completed', output: [{ type: 'search_results', results: results.map((one, at) => ({ id: at + 1, ...one })) }, { type: 'message', content: [{ type: 'output_text', text: said || 'I did not find it.' }] }] }
 }
 

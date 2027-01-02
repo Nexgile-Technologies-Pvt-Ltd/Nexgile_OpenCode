@@ -14,8 +14,9 @@
  */
 
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '../utils/guarded-fs.ts'
 import { dirname, join } from 'node:path'
+import { readProjectText } from '../agent/core/project-files.ts'
 import { resolveConfigDir } from '../config/paths.ts'
 import { normalizeServerEntry } from '../mcp-config/parse.ts'
 import { projectMcpApprovalKey } from '../mcp-config/project-files.ts'
@@ -96,7 +97,7 @@ export function skillMcpDefinitionHash(name: string, entry: PluginMcpServerEntry
 export function readSkillMcpFile(skillDir: string): SkillMcpFile | undefined {
   let raw: string
   try {
-    raw = readFileSync(join(skillDir, SKILL_MCP_FILE), 'utf8')
+    raw = readProjectText(join(skillDir, SKILL_MCP_FILE))
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code
     return code === 'ENOENT' || code === 'ENOTDIR' ? undefined : { servers: [], problem: `it cannot be read (${code})` }

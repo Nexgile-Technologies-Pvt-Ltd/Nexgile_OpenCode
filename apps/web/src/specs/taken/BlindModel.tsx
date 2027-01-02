@@ -4,6 +4,7 @@ import { EyeOff } from 'lucide-react'
 import { MODEL_WORD_OF_KIND, modelKindFor, type AgentChatModelChoice, type ModelWork } from '@nexgile/platform-client'
 import type { ModelOffer } from '../agent/chat/ChatModelChoice'
 import { SecondaryButton } from '../../pages/page-parts'
+import { FirstChoices } from '../components/FoundMore'
 
 const OFFERED = 3
 
@@ -30,11 +31,11 @@ export function BlindModel({ blind, disabled, onChoose }: { blind: NonNullable<R
       </p>
       {others.length > 0 && (
         <div className="flex min-w-0 max-w-full flex-wrap gap-1.5">
-          {others.slice(0, OFFERED).map((choice) => (
+          <FirstChoices items={others} most={OFFERED} disabled={disabled}>{(choice) => (
             <SecondaryButton key={`${choice.connection}/${choice.model}`} className="h-7 max-w-full px-2 text-label-sm" disabled={disabled} onClick={() => onChoose(choice)} data-chat-blind-use={choice.model}>
               <span className="min-w-0 truncate">{t('specs.taken.blind.use', { model: choice.model })}</span>
             </SecondaryButton>
-          ))}
+          )}</FirstChoices>
         </div>
       )}
     </div>

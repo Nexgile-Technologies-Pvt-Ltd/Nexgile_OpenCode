@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { ChevronDown, Send } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { cn } from '../../lib/utils'
 import { IslandContentView, type IslandMorphTarget } from './Island'
 import {
   DropdownMenu,
@@ -155,7 +156,7 @@ export function IslandFollowUpContentView({
           <div className="pl-[4px] text-sm font-medium">{title}</div>
         </div>
 
-        <div className="relative rounded-[8px] px-0 py-1">
+        <div className={cn('relative rounded-[8px] px-0 py-1', !isViewMode && 'inset-ring inset-ring-[var(--border-control)] has-[:focus-visible]:inset-ring-2 has-[:focus-visible]:inset-ring-focus')}>
           <textarea
             ref={measureTextareaRef}
             aria-hidden="true"
@@ -163,7 +164,7 @@ export function IslandFollowUpContentView({
             readOnly
             rows={isViewMode ? 1 : 2}
             value={text}
-            className="pointer-events-none absolute left-0 right-0 top-1 resize-none overflow-hidden bg-transparent text-sm leading-5 opacity-0 pl-[4px]"
+            className={cn('pointer-events-none absolute left-0 right-0 top-1 resize-none overflow-hidden bg-transparent text-sm leading-5 opacity-0', isViewMode ? 'pl-[4px]' : 'px-2')}
           />
 
           <textarea
@@ -171,6 +172,7 @@ export function IslandFollowUpContentView({
             value={text}
             readOnly={isViewMode}
             tabIndex={isViewMode ? -1 : 0}
+            enterKeyHint={sendMessageKey === 'enter' ? 'send' : 'enter'}
             onChange={(event) => {
               if (isViewMode) return
               changeText(event.target.value)
@@ -213,7 +215,7 @@ export function IslandFollowUpContentView({
             placeholder={placeholder}
             rows={isViewMode ? 1 : 2}
             style={{ height: inputHeight, overflowY: inputOverflow ? 'auto' : 'hidden' }}
-            className="relative w-full resize-none bg-transparent outline-none text-sm leading-5 select-text pl-[4px]"
+            className={cn('relative w-full resize-none bg-transparent outline-none text-sm leading-5 select-text', isViewMode ? 'pl-[4px]' : 'px-2')}
           />
         </div>
 

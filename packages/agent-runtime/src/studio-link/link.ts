@@ -4,6 +4,7 @@
  * to be ready. When Studio is away, it tries again, and what it did not tell is told later.
  */
 import { TOLD_REQUESTS_OF_A_DAY } from '@nexgile/agent-spec/content-rules'
+import { startOf } from '@nexgile/agent-spec/cut'
 import { digestOfDesigns, readOrder, STUDIO_LINK_DAY_NUMBERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_PROOF_DAYS, STUDIO_LINK_PROOFS_MOST, STUDIO_LINK_VERSION, StudioLinkArea, type StudioLinkAreaNow, StudioLinkAsk, type StudioLinkJudge, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAnswer, type StudioLinkAreaBudget, type StudioLinkCase, type StudioLinkCaseSet, type StudioLinkDay, type StudioLinkDayNumber, type StudioLinkNews, type StudioLinkNumber, type StudioLinkOrderKind, type StudioLinkProofDay, type StudioLinkProofs, type StudioLinkRelease, type StudioLinkTestsTaken, type StudioLinkTestsWanted, StudioLinkReleases, type StudioLinkContentRules, type StudioLinkLimitNow, StudioLinkModelFacts, type StudioLinkTakes, type SystemWithFields, takesOrder, type OrderProgress, type StudioLinkPrograms } from '@nexgile/agent-spec/studio-link'
 import { AtOnce, pause } from '../clock/index.ts'
 import type { Clock, Json } from '../contracts/index.ts'
@@ -17,14 +18,15 @@ import { StudioAway, type StudioClient, StudioRefused } from './client.ts'
 import { acceptedOrder, answerWith, failure, HeardTalk, OrderFailed, type OrderInput, OrderLeft, type OrderRunners, takesOf } from './orders.ts'
 import { clientOf } from './pairing.ts'
 import { type AreaProofs, type FactsNow, type SetsHeld, typesAsked } from './proofs.ts'
+import { type SourcesOfAreas, SourceTeller } from './sources.ts'
 import { type UseOfArea, UseTeller } from './use.ts'
 
 /** What the log says. No field has a text of Studio or of a run in it. */
 export type StudioSaying =
   | { event: 'studio_connected'; runtime: string }
-  | { event: 'studio_away'; code: string; awaySeconds: number }
+  | { event: 'studio_away'; code: string; awaySeconds: number; request?: string }
   | { event: 'studio_back'; awaySeconds: number }
-  | { event: 'studio_refused'; code: string }
+  | { event: 'studio_refused'; code: string; request?: string }
   | { event: 'studio_clock_wrong'; behindSeconds: number }
   | { event: 'studio_releases'; releases: number }
   | { event: 'studio_rules'; sets: number; budgets: number; limits: number }
@@ -69,6 +71,8 @@ export interface StudioLinkOptions {
   limits?(): Promise<StudioLinkLimitNow[]>
   /** What an area lets Studio know of the use of its agents, as the settings say it now (SEE-4). Left out: no area tells anything of it. */
   useOf?(area: string): UseOfArea
+  /** The databases of the areas that let Studio know them, as the settings say it now (CMP-3). Left out: no area tells of any. */
+  sources?: SourcesOfAreas
   /** The numbers that the settings keep back from Studio. */
   keepsBack?: readonly StudioLinkNumber[]
   /** The address of the Console. Null: the settings do not let Studio know it. */
@@ -129,6 +133,8 @@ const LOOK_DAYS = 30
 const PROOFS_EVERY_MS = 60 * MINUTE
 /** A setting that breaks a rule of a set stands in Studio within a minute: so often somebody looks. */
 const FACTS_EVERY_MS = 15 * SECOND
+/** So does a database that does not answer any more. */
+const SOURCES_EVERY_MS = 15 * SECOND
 /** They come without a package. */
 const ABOUT_NO_DRAFT: ReadonlySet<string> = new Set(['judge', 'tables', 'fields', 'text', 'classify', 'groups'] satisfies StudioLinkOrderKind[])
 /** What the messages take as the code of a trouble or the name of a part. */
@@ -161,6 +167,7 @@ export class StudioLink {
     this.keptBack = new Set(options.keepsBack)
     this.keptOfDays = STUDIO_LINK_DAY_NUMBERS.filter((number) => this.keptBack.has(number))
     const { store, areas, useOf } = options
+    this.sources = options.sources ? new SourceTeller({ sources: options.sources, clock: options.clock, onError: (err) => this.sourcesFailed(err) }) : null
     this.use = useOf ? new UseTeller({ store, areas: areas.slice(0, L.areas).map(({ id }) => id), useOf: (area) => useOf(area), keepsBack: this.keptBack }) : null
   }
 
@@ -174,7 +181,7 @@ export class StudioLink {
     }
     const heard = [this.options.contentRules?.onChange(again), this.options.trust?.onChange(again)]
     this.stopHearing = () => heard.forEach((stop) => stop?.())
-    this.loops = Promise.all([this.askAgainAndAgain(), this.tellAgainAndAgain(teller), this.giveAgainAndAgain(teller), this.lookAgainAndAgain(teller)])
+    this.loops = Promise.all([this.askAgainAndAgain(), this.tellAgainAndAgain(teller), this.giveAgainAndAgain(teller), this.lookAgainAndAgain(teller), this.sourcesAgainAndAgain(teller)])
   }
 
   /** Takes no new order. What is at work may answer until `deadline`; after it, another program goes on with it. */
@@ -249,7 +256,7 @@ export class StudioLink {
         if (err instanceof StudioRefused) {
           isThere = false
           restMs = REFUSED_WAIT_MS
-          await this.isRefused(err.code)
+          await this.isRefused(err)
         } else if (err instanceof StudioAway && isLong && ++cuts >= CUTS) {
           cuts = 0
           shortSince = now()
@@ -259,7 +266,7 @@ export class StudioLink {
           restMs = wait
           wait = Math.min(wait * 2, LONGEST_WAIT_MS)
           // the first time a long question can have been cut, and the short one after it says more
-          if (err instanceof StudioAway) isLong || this.isAway(err.code)
+          if (err instanceof StudioAway) isLong || this.isAway(err)
           else this.options.onError(err)
         }
       }
@@ -409,7 +416,7 @@ export class StudioLink {
     return {
       holds: held && { number: held.version.number, digest: held.version.digest },
       heard: row.contentRules?.digest ?? null, takes, problem: offered?.problem ?? null,
-      notHeld: [...everywhere, ...here].slice(0, 100).map(({ what, why, area }) => ({ what: what.slice(0, 300), why, ...(area !== undefined && { area }) })),
+      notHeld: [...everywhere, ...here].slice(0, 100).map(({ what, why, area }) => ({ what: startOf(what, 300), why, ...(area !== undefined && { area }) })),
     }
   }
 
@@ -607,7 +614,7 @@ export class StudioLink {
       told.push({
         id, waiting: waiting && { runs: waiting.runs, since: waiting.since?.toISOString() ?? null }, budget: (!this.keptBack.has('budget') && (await budgetOf?.(id))) || null,
         ...(await this.judgesOf(id)), ...forPrograms,
-        ...(this.use && { use: this.use.tells(id) }),
+        ...(this.use && { use: this.use.tells(id) }), ...(this.sources && { sources: this.sources.tells(id) }),
         ...(held && { proofs: await this.proofsOf(id, typesAsked(held.sets), now) }), ...(held && (await this.factsOf(id, held, facts))),
       })
     }
@@ -836,6 +843,42 @@ export class StudioLink {
   private readonly use: UseTeller | null
   private useUnknownAt = Number.NEGATIVE_INFINITY
 
+  /** Tells of the databases of the areas that let Studio know them. A Studio that is older than this message is asked again after an hour. */
+  async tellSources(): Promise<void> {
+    const now = this.options.clock.now().getTime()
+    const link = this.sources && Math.abs(now - this.sourcesUnknownAt) >= SAY_AGAIN_MS ? await this.open() : null
+    if (!this.sources || !link || link.row.refused !== null) return
+    try {
+      await this.sources.tell(link.client, link.row.publicKey, this.over.signal)
+    } catch (err) {
+      if (!(err instanceof StudioRefused && err.code === 'not_found')) throw err
+      this.sourcesUnknownAt = now
+    }
+  }
+  private readonly sources: SourceTeller | null
+  private sourcesUnknownAt = Number.NEGATIVE_INFINITY
+
+  /** That a database went away stands in Studio within a minute, and one that is slow to say what is in it holds nobody up. */
+  private async sourcesAgainAndAgain(teller: { readonly isTaken: boolean }): Promise<void> {
+    if (!this.sources) return
+    const { clock } = this.options
+    const { signal } = this.over
+    while (!signal.aborted) {
+      try {
+        if (teller.isTaken) await this.tellSources()
+      } catch (err) {
+        this.sourcesFailed(err)
+      }
+      await pause(clock, SOURCES_EVERY_MS, signal).catch(() => {})
+    }
+    await this.sources.settled()
+  }
+  /** The questions say whether Studio is there, and what it does not want. */
+  private sourcesFailed(err: unknown): void {
+    if (this.over.signal.aborted || err instanceof StudioAway || (err instanceof StudioRefused && err.code !== 'bad_request')) return
+    this.options.onError(err)
+  }
+
   private async tellAgainAndAgain(teller: { readonly isTaken: boolean }): Promise<void> {
     const { clock, onError } = this.options
     const { signal } = this.over
@@ -930,12 +973,12 @@ export class StudioLink {
   }
   private leftOutAt = Number.NEGATIVE_INFINITY
 
-  private isAway(code: string): void {
+  private isAway({ code, request }: StudioAway): void {
     const now = this.options.clock.now()
     const away = (this.said.away ??= { since: now, at: Number.NEGATIVE_INFINITY })
     if (Math.abs(now.getTime() - away.at) < SAY_AGAIN_MS) return
     away.at = now.getTime()
-    this.options.say({ event: 'studio_away', code, awaySeconds: secondsFrom(away.since, now) })
+    this.options.say({ event: 'studio_away', code, awaySeconds: secondsFrom(away.since, now), ...(request !== null && { request }) })
   }
 
   private async isBack({ row, client }: { row: StudioLinkRow; client: StudioClient }): Promise<void> {
@@ -953,14 +996,14 @@ export class StudioLink {
     this.said.isClockWrong = isClockWrong
   }
 
-  private async isRefused(code: string): Promise<void> {
+  private async isRefused({ code, request }: StudioRefused): Promise<void> {
     const { say, store } = this.options
     const link = this.known
     if (link) await store.asAdministrator((tx) => noteStudioAnswer(tx, link.row.publicKey, { refused: code, clockBehindMs: link.client.clockBehindMs }), 'studio.refused').catch(this.options.onError)
     this.said.away = null
     if (this.said.refused === code) return
     this.said.refused = code
-    say({ event: 'studio_refused', code })
+    say({ event: 'studio_refused', code, ...(request !== null && { request }) })
     // Studio is turned off there: nobody here can do anything about it
     if (code !== 'studio_off') await this.trouble('studio.refused', `Studio does not hear this Runtime any more (${code}). ${code === 'runtime_unknown' ? 'Its key was taken back there, or it was removed. Agents work on. To connect it again, make a new code in Studio and run "studio pair".' : 'Agents work on. Run "studio status" on the server.'}`)
   }

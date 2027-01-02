@@ -4,15 +4,16 @@ import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import * as yaml from 'js-yaml'
 import { checkWorkflow } from '../ci/workflow-rules'
+import { expectAllConsoleTests } from './support/console-parts'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
 const FILE = '.github/workflows/agents-e2e.yml'
 const text = readFileSync(join(ROOT, FILE), 'utf8')
-interface Step { name?: string; run?: string; if?: string; with?: Record<string, string> }
+interface Step { name?: string; run?: string; env?: Record<string, string>; if?: string; with?: Record<string, string> }
 interface Workflow {
   on: { schedule: Array<{ cron: string }>; workflow_dispatch: { inputs: { browser: { options: string[]; default: string } } } }
   concurrency: Record<string, unknown>
-  jobs: { console: { name: string; strategy: { 'fail-fast': boolean; 'max-parallel': number; matrix: { browser: string; part: number[] } }; steps: Step[] } }
+  jobs: { console: { name: string; strategy: { 'fail-fast': boolean; 'max-parallel': number; matrix: { browser: string; part: Array<number | string> } }; steps: Step[] } }
 }
 const workflow = yaml.load(text) as Workflow
 const { name, strategy, steps } = workflow.jobs.console
@@ -29,11 +30,13 @@ describe('agents-e2e.yml', () => {
     expect(checkWorkflow({ path: FILE, text })).toEqual([])
   })
 
-  test('each job runs its part, and together they are all tests', () => {
+  test('each job runs its part, and together they are all tests: those that measure a page run alone', () => {
     const { part } = strategy.matrix
-    expect(part).toEqual(part.map((_, at) => at + 1))
-    expect(name).toBe(`Agents end-to-end, Console (\${{ matrix.browser }} \${{ matrix.part }}/${part.length})`)
-    expect(steps.find((step) => step.run?.includes('test:e2e'))!.run).toEndWith(`test:e2e --project=\${{ matrix.browser }} --shard=\${{ matrix.part }}/${part.length}`)
+    expect(name).toBe('Agents end-to-end, Console (${{ matrix.browser }} ${{ matrix.part }})')
+    const { run, env } = steps.find((step) => step.run?.includes('test:e2e'))!
+    expect(env).toMatchObject({ BROWSER: '${{ matrix.browser }}', PART: '${{ matrix.part }}' })
+    expectAllConsoleTests(part, run!)
+    expect(run!.match(/--project="\$BROWSER"/g)).toHaveLength(2)
     // two jobs with one name of a file would take each other's place
     expect(steps.find((step) => step.if === 'failure()')!.with!.name).toContain('${{ matrix.browser }}-${{ matrix.part }}-')
     expect(strategy['fail-fast']).toBe(false)

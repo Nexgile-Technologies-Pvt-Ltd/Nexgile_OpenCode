@@ -19,6 +19,7 @@ as before, and tells its numbers when the line is back.
 | for each day of the calendar of an area [whose people let Studio know the use](all-runtimes.md#what-a-runtime-tells-for-it): the runs, errors, talks, costs and times by agent, workflow, release, model and cost centre; and by person only where two administrators of the area agreed to it | |
 | for each day, area and agent: in how many runs it worked, how many of them failed, what its models cost, how many of them a judge scored and the sum of the scores | |
 | for each area: how many runs wait for a person and since when, and what is left of its budget | |
+| for each area whose settings say [`tellsSources`](#the-databases-of-an-area): how its databases are called, their kind of system, whether they answer, digests by which the same one is known again, and the names of their tables and columns with types, comments, keys and a rough number of rows | the secret of the organisation for these digests, and whose tables it wants to know anew |
 | which of these numbers its settings [keep back](all-runtimes.md#what-a-runtime-tells-and-what-it-keeps-back) | |
 | the address of its Console, only when its settings say [`studio.tellsConsole`](#what-the-administrator-of-the-runtime-decides) | |
 | with that address, for each area in which [programs](programs.md) can do something: whether they can talk, send files and ask over A2A there, and the ids and addresses of the workflows and agents that are [open for them](asked-by-others.md) | |
@@ -43,6 +44,26 @@ A test that somebody made of a case says what happened, without the data of a pe
 area [switches that off](case-tests.md#switch-it-off). And the name of the colleague who changed a setting last goes with the numbers of the settings, only
 where the area says [`tellsWhoChanged`](area-settings.md#which-settings). For whom agents worked goes to Studio only where two administrators of the area have
 said so with [`tellsUse: people`](all-runtimes.md#what-a-runtime-tells-for-it), or its settings file does.
+
+### The databases of an area
+
+A company that has the [company map](../cloud/company-map-sources.md) sees all its systems in one list, whoever reaches them. A Runtime tells of its databases only for an area that allows it: two administrators of the area on the page of its settings in the Console, under **Studio may know the databases of this area**, or the settings file:
+
+```yaml
+areas:
+  finance:
+    tellsSources: true
+```
+
+- **Studio gets** how each connection of the kind `sql` is called in the area, its kind of system, and whether it is ready, does not answer, is being checked or was stopped. Of one that answers also the names of its
+  schemas, tables and columns with their types and comments, the keys, where they lead, and how many rows a table has as the database believes. Up to 500 databases and 50,000 tables of one Runtime.
+- **It never gets** an address, a port, the name of the database, an account, a password, the words of an error, or a row. Why a database does not answer stands in the Console alone.
+- **How the same database is known again:** the Runtime makes digests of the kind of system, the machine and the database under a secret that the organisation has for itself. It gets this secret from Studio, over its signed
+  line, and keeps it in its memory alone. Whoever has only the digests cannot find an address by trying.
+- **How often the databases are asked:** each about every 30 seconds whether it is there, over the connections that reads use. One that refused the account is asked again after 15 minutes, or when an administrator has tested
+  the connection, so that no account is locked. A warehouse in the cloud is not woken up for it: what its last test found holds. The names of the tables are read once a day.
+- **Nobody in Studio can ask such a database this way.** The list says that a way is there. What goes this way is decided in the Runtime.
+- **Switch it off** on the same page, which one administrator can do, or in the file. What Studio had of the area is deleted with the next message, within a minute. Where the file says `false`, no page can allow it.
 
 **With which keys the organisation signs** comes with the list of the releases: name, public key, and since when another one signs. That Studio says so does not make a key count. [Two people of the Runtime](#the-page-studio) decide it, or its settings file.
 
@@ -78,7 +99,7 @@ Runtime in the last five minutes, and with 1 when not, so a monitor can run it. 
 A new code for a Runtime that is connected already replaces it: when a program uses the code, the one before is refused.
 
 **Taking a key back** works at once, also for a request that is open at that moment. The Runtime goes on working in its network, and
-Studio hears nothing of it any more. The numbers that it told stay until the Runtime is removed.
+Studio hears nothing of it any more. The numbers that it told stay until the Runtime is removed. **Remove** then deletes what Studio has from it: its numbers, the findings with what people wrote to them, tries, test rounds and attempts at a better version, in all projects. The question says how many there are, and which [ways](ways.md) have a step that brings releases to its areas (`GET …/studio/runtimes/:runtimeId/delete`).
 
 A Runtime belongs to one organisation. On Studio's side every pairing has its own key, so the same Runtime could be paired with a second
 organisation; each of the two knows only its own half.
@@ -312,6 +333,19 @@ for a person who asks for it, in an area for tests:
 certificate authority are those of [`network`](models.md#proxy-and-certificates). Some proxies cut requests that stay open for 25 seconds. The
 Runtime notices, and asks shortly every 10 seconds from then on.
 
+## A Runtime that is older than Studio
+
+Studio changes every day, and a company updates its Runtime when it has time for it. So a Runtime is nearly always older than the Studio that it is connected with. Everything
+that it knew before goes on:
+
+| What Studio has that came later than the Runtime | What happens |
+| --- | --- |
+| A new kind of order, such as a round of made-up people | Studio does not send it. The page says that this Runtime is too old for it |
+| A version of a project that says something new: a field, a kind of step, a judge that is a program | The Runtime refuses the version and says what it does not know. Studio holds its own check beside that: when it finds no mistake there, the try, the tests or the change say "This Runtime is older than Studio, and version 7 says something that came later", with the file and the field. Update the Runtime, or take that part out |
+| A release with such a version | The Runtime does not install it. Its page says that the release was made for a newer Runtime, with the file and the field. What is active there stays active |
+| A kind of [rule about content](content-rules.md) | The rules that it knows hold. Studio says for each Runtime [which ones do not](content-rules.md#in-studio) |
+| A field beside an order, a list or an answer | The Runtime leaves it out, and does the rest as it always did |
+
 ## When something is wrong
 
 Agents work on in each of these cases. The log has a line for each, and what an operator has to do stands among the
@@ -323,6 +357,7 @@ Agents work on in each of these cases. The log has a line for each, and what an 
 | `studio_away` with `certificate` | The certificate is not trusted here: a proxy that looks into HTTPS? Name its authority in `network.certificates` |
 | `studio_away` with `not_studio` | Something else answered, such as a sign-in page of the network |
 | `studio_clock_wrong`, "The clock of this server is 10 minutes behind …" | The connection works all the same, because the Runtime signs with Studio's time. But the record, deadlines and schedules follow the [clock of the database](runtime.md#one-time-for-all-runtimes), which says about the same as that of the server: put both right. The page in Studio shows the same. The Runtime goes on at once when somebody does, however wrong the clock was |
+| `studio_hears_of_some_areas`, and a sentence on [the page **Studio**](#the-page-studio) | Studio takes 200 areas of one Runtime, and this one has more. It hears of the first 200 in the settings file; the page says in each area whether it is one of them. The others work as before, and releases from Studio can be installed there. Put the areas that Studio has to see at the beginning of `areas`, or give some of them a Runtime of their own |
 | `studio_numbers_left_out` | Studio keeps the numbers of 1,000 packages in areas for each day and Runtime, and of 5,000 agents, and there were more that day. The others are missing in Studio, and complete here |
 | `studio_cost_counts` | `studio.keepsBack` holds back the cost, but a [unit](units.md#in-a-runtime) of this Runtime has a budget, so the cost goes to Studio all the same: it counts for the budget. Who looks at the numbers sees "Kept back" |
 | `studio_rule_unknown` | A [unit](units.md#in-a-runtime) asks the content checks for something that this version does not know, with its name. The rest of the rules hold. Bring the Runtime up to date |

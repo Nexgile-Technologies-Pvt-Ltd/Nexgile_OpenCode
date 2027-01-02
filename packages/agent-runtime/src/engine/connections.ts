@@ -12,8 +12,11 @@
 import type { Duplex } from 'node:stream'
 import { letGoSql } from '@nexgile/db/src/let-go.ts'
 import { COPY_LOOK_MS } from '@nexgile/db/src/pool.ts'
-import { Client, DatabaseError, Pool, type PoolClient, type QueryResult } from 'pg'
+import { PoolGate } from '@nexgile/db/src/pool-gate.ts'
+import { Client, DatabaseError, Pool, type PoolClient, type PoolConfig, type QueryResult } from 'pg'
+import { forWhom } from '../clock/for-whom.ts'
 import { atMost, hangUp, QUIET_MS } from '../store/ear.ts'
+import { fromOwnLine } from './outage.ts'
 import type { CompleteSettings } from './settings.ts'
 
 const ANSWER_MS = 5_000
@@ -56,6 +59,53 @@ const cut = (lines: readonly Line[], why: string, code: string): void => {
   for (const { client } of lines) insidesOf(client).connection.stream.destroy(Object.assign(new Error(why), { code }))
 }
 
+/**
+ * Says of each error of its connections that it is one of them: whoever has asked the engine hears then that the database is away.
+ *
+ * With more questions than connections, each of those for whom runs are at work has its turns: the library asks a hundred times for a run, so without this
+ * one run that begins beside thousands would wait behind all of them, a hundred times.
+ */
+class OwnPool extends Pool {
+  private readonly gate: PoolGate
+
+  constructor(config: PoolConfig & { max: number; connectionTimeoutMillis: number }) {
+    super(config)
+    this.gate = new PoolGate(config.max, config.connectionTimeoutMillis)
+  }
+
+  override connect(): Promise<PoolClient>
+  override connect(then: (err: Error | undefined, client: PoolClient | undefined, done: (release?: unknown) => void) => void): void
+  override connect(then?: (err: Error | undefined, client: PoolClient | undefined, done: (release?: unknown) => void) => void): Promise<PoolClient> | void {
+    const client = this.inTurn()
+    if (!then) return client
+    client.then(
+      (client) => then(undefined, client, (err) => client.release(err as Error | boolean | undefined)),
+      (err: Error) => then(err, undefined, () => {}),
+    )
+  }
+
+  private async inTurn(): Promise<PoolClient> {
+    const free = await this.gate.acquire('the engine', forWhom()).catch((err: unknown) => {
+      const late = new Error('timeout exceeded when trying to connect', { cause: err })
+      fromOwnLine(late)
+      throw late
+    })
+    try {
+      const client = await super.connect()
+      const release = client.release.bind(client)
+      client.release = (err) => {
+        free()
+        release(err)
+      }
+      return client
+    } catch (err) {
+      free()
+      fromOwnLine(err)
+      throw err
+    }
+  }
+}
+
 export class Connections {
   private readonly pools: Pool[] = []
   private readonly lines = new Set<Line>()
@@ -69,14 +119,14 @@ export class Connections {
 
   pool(max: number): Pool {
     const { databaseUrl, role } = this.settings
-    const pool = new Pool({ connectionString: databaseUrl, max, application_name: 'agent-engine', connectionTimeoutMillis: 10_000, keepAlive: true, keepAliveInitialDelayMillis: QUIET_MS })
+    const pool = new OwnPool({ connectionString: databaseUrl, max, application_name: 'agent-engine', connectionTimeoutMillis: 10_000, keepAlive: true, keepAliveInitialDelayMillis: QUIET_MS })
     pool.on('error', () => {})
     pool.on('connect', (client) => {
       const line: Line = { client, session: null, asked: null, askedAt: 0, bytes: 0, heardAt: performance.now(), openedAt: performance.now(), isCopy: false }
       this.lines.add(line)
       client.on('end', () => this.lines.delete(line))
       // Whoever holds a connection that breaks hears of it from their query. Without a listener the event itself would end the process
-      client.on('error', () => {})
+      client.on('error', fromOwnLine)
       // Before the first statement of each connection: also a login that owns the tables works with the rights of the program
       // And with its own settings, whatever those of the customer's server are: who waited for a row goes on with what is in it now instead
       // of failing, and times come in the one form that the driver reads. Of every other form it makes null. And what is confirmed is on the

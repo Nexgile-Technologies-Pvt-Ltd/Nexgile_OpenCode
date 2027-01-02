@@ -1,9 +1,10 @@
 /** All files of an area (#2028): an operator finds old ones, deletes them with a reason and keeps others for a legal case, and an administrator says for how long they stay. */
 import { readFileSync } from 'node:fs'
 import type { BrowserContext, Download, Locator, Page } from '@playwright/test'
+import { inItsPlace } from '@nexgile/ui/from-right'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
-import { fits } from './support/fits.ts'
+import { fits, THUMB } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
 import { settled } from './support/settled.ts'
 import { signInEnds } from './support/sign-in-ends.ts'
@@ -229,7 +230,7 @@ test('a file of an open case, one that two cases have, one that is still being d
   await expectAccessible(page)
 })
 
-test('a thousand files are there in a second, are searched and leafed through, and two of them and the list come as files', async ({ context, bench }) => {
+test('a thousand files are there in a second, are searched and leafed through, and two of them and the list come as files', { tag: '@speed' }, async ({ context, bench }) => {
   test.slow()
   const { page } = await open(bench, context, 'cubby', { cases: [{ key: 'evil', daysAgo: 1, files: [{ name: '=HYPERLINK(1).txt' }] }, { key: 'receipt', daysAgo: 2, files: [{ name: 'receipt.txt' }] }], many: 998 })
   await expect(list(page).getByRole('rowheader')).toHaveCount(50)
@@ -291,11 +292,11 @@ test('on a phone in German, and at twice the size: nothing moves sideways, a lon
     await expect(list(page)).toContainText(LONG)
     await expect(list(page).locator('b')).toHaveCount(0)
     await expect(list(page)).toContainText('12 Tage')
-    await page.getByRole('checkbox', { name: `Auswählen: ${LONG}` }).tap()
+    await page.getByRole('checkbox', { name: `Auswählen: ${inItsPlace(LONG)}` }).tap()
     await expect(page.getByRole('heading', { name: '1 Datei ausgewählt' })).toBeVisible()
     await fits(page)
     await expectAccessible(page)
-    for (const one of await page.getByRole('main').getByRole('button').all()) expect((await one.boundingBox())!.height, await one.innerText()).toBeGreaterThanOrEqual(44)
+    for (const one of await page.getByRole('main').getByRole('button').all()) expect((await one.boundingBox())!.height, await one.innerText()).toBeGreaterThan(THUMB)
     await page.getByRole('button', { name: 'Jetzt löschen' }).tap()
     await expect(page.getByRole('dialog')).toContainText(LONG)
     await fits(page)
@@ -495,7 +496,7 @@ test('how large files can be: an administrator says it, a start then has a limit
   await expect(kinds.getByRole('row', { name: 'Scan' })).toContainText('100 MB, 500 pages')
   await expect(kinds.getByRole('row', { name: 'ZIP' })).toContainText('100 MB, 1 GB inside')
   await expectAccessible(page)
-  await page.getByRole('region', { name: 'Kinds and sizes' }).screenshot({ path: test.info().outputPath('kinds.png'), scale: 'css' })
+  if (process.env.PICTURES) await page.getByRole('region', { name: 'Kinds and sizes' }).screenshot({ path: `${process.env.PICTURES}/files-kinds.png`, scale: 'css' })
   const kept = await ask(bench, context, 'sideboard', 'GET', 'files-space')
   expect((await kept.json()).sizes).toEqual({ file: 100 * 1024 * 1024, start: 300 * 1024 * 1024 })
   await page.goto(`${bench.address}/areas/sideboard/changes`)

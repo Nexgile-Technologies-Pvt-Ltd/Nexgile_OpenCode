@@ -5,6 +5,7 @@
  * Mail programs know little of today's HTML: Outlook on Windows draws with Word, some leave out every style that is not beside its text, some turn all colours
  * around on a dark screen. So a table holds the width, colours stand beside the text and as attributes, and the button is a cell with a colour.
  */
+import { inMailWidth, MAIL_FONT, mailButton } from '../mails/form.ts'
 import type { MailLanguage } from '../schema/asks.ts'
 import { type CleanHtml, cleanMailHtml, escapedText, escapedValue, isElement, type MailNode, sheetText, styleText } from './clean.ts'
 import { type Colour, contrastOf, INK, readableOn, readColour, WHITE, wordsOn, writeColour } from './colours.ts'
@@ -29,7 +30,6 @@ export interface DesignedWords {
 /** Where the pictures of the design are: inside the email (`cid:`), or as data in the preview. Null: they are left out, and their words stand there. */
 export type PictureAt = (name: string, picture: DesignPicture) => string | null
 
-const FONT = "system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
 const NIGHT: Colour = [31, 41, 55]
 const NIGHT_PAGE: Colour = [17, 24, 39]
 const NIGHT_WORDS: Colour = [243, 244, 246]
@@ -74,8 +74,7 @@ function drawPlace(place: MailPlace, drawing: Drawing): string {
       if (words.button === null) return ''
       const colour = readColour(design.colours.button)!
       const [ground, letters] = [writeColour(colour), writeColour(wordsOn(colour))]
-      // the cell has the room around the words, because Outlook gives a link none. Other programs give it to the link, so that all of it can be pressed
-      return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px;border-collapse:separate"><tr><td class="nx-button" align="center" bgcolor="${ground}" style="background-color:${ground};border-radius:8px;mso-padding-alt:13px 22px"><a href="${escapedValue(words.button.link)}" target="_blank" dir="auto" style="display:inline-block;padding:13px 22px;font-family:${FONT};font-size:16px;line-height:1.3;font-weight:600;letter-spacing:0;text-transform:none;color:${letters};text-decoration:none">${escapedText(words.button.words)}</a></td></tr></table>`
+      return mailButton({ link: escapedValue(words.button.link), words: escapedText(words.button.words), ground, letters })
     }
     case 'no':
       if (words.no === null) return ''
@@ -93,9 +92,6 @@ function page({ language, title }: DesignedWords, { style, hasDark, body, ground
   const scheme = hasDark ? 'light dark' : 'light'
   return `<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="${scheme}"><meta name="supported-color-schemes" content="${scheme}"><title>${escapedText(title)}</title><style>:root{color-scheme:${scheme}}${style}</style></head><body class="nx-page" style="margin:0;padding:0;background-color:${ground}">${body}</body></html>`
 }
-/** Outlook on Windows knows no `max-width`, so a table around it says how wide it is. Nobody else reads this. */
-const inWidth = (width: number, inside: string): string => `<!--[if mso]><table role="presentation" align="center" width="${width}" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->${inside}<!--[if mso]></td></tr></table><![endif]-->`
-
 /** Our own form, in the colours of the design. */
 function drawForm(drawing: Drawing): string {
   const { words, design } = drawing
@@ -108,7 +104,7 @@ function drawForm(drawing: Drawing): string {
   const head = logo === '' && name === '' ? '' : `<tr><td class="nx-band" bgcolor="${writeColour(band)}" style="background-color:${writeColour(band)};color:${letters};padding:18px 24px;border-radius:12px 12px 0 0">${logo}${logo !== '' && name !== '' ? '&nbsp;&nbsp;' : ''}${name}</td></tr>`
   const foot = footer === '' ? '' : `<tr><td class="nx-foot nx-quiet" dir="auto" style="padding:16px 24px;border-top:1px solid #dde2e8;color:${writeColour(QUIET)};font-size:13px;line-height:1.5;overflow-wrap:anywhere">${at('footer')}</td></tr>`
   const main = `<tr><td class="nx-main" style="padding:24px 24px 16px"><h1 dir="auto" style="margin:0 0 16px;font-size:20px;line-height:1.35;font-weight:600;overflow-wrap:anywhere">${at('title')}</h1>${at('text')}${at('facts')}${at('button')}${at('no')}${at('who')}${at('address')}</td></tr>`
-  const card = `<table class="nx-card" role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="background-color:#ffffff;color:${writeColour(INK)};border-radius:12px;border-collapse:separate;font-family:${FONT};font-size:16px;line-height:1.5">${head}${main}${foot}</table>`
+  const card = `<table class="nx-card" role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="background-color:#ffffff;color:${writeColour(INK)};border-radius:12px;border-collapse:separate;font-family:${MAIL_FONT};font-size:16px;line-height:1.5">${head}${main}${foot}</table>`
   const button = readColour(design.colours.button)!
   const night = [
     `.nx-page,.nx-around{background-color:${writeColour(NIGHT_PAGE)}!important}`, `.nx-card{background-color:${writeColour(NIGHT)}!important;color:${writeColour(NIGHT_WORDS)}!important}`,
@@ -117,7 +113,7 @@ function drawForm(drawing: Drawing): string {
     ...(contrastOf(button, NIGHT) < 3 ? [`.nx-button{border:1px solid ${writeColour(readableOn(button, NIGHT, 3))}!important}`] : []),
   ]
   const style = `@media (prefers-color-scheme:dark){${night.join('')}}@media (max-width:480px){.nx-around{padding:12px 8px!important}.nx-main{padding:20px 16px 12px!important}.nx-band{padding:16px!important}.nx-foot{padding:14px 16px!important}}`
-  const body = `<table class="nx-around" role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${writeColour(PAGE)}" style="background-color:${writeColour(PAGE)};padding:24px 16px"><tr><td align="center">${inWidth(600, `<div style="max-width:600px;margin:0 auto;text-align:left">${card}</div>`)}</td></tr></table>`
+  const body = `<table class="nx-around" role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${writeColour(PAGE)}" style="background-color:${writeColour(PAGE)};padding:24px 16px"><tr><td align="center">${inMailWidth(600, card)}</td></tr></table>`
   return page(words, { style, hasDark: true, body, ground: writeColour(PAGE) })
 }
 
@@ -190,7 +186,7 @@ function drawOwn(drawing: Drawing, { nodes, rules, hasDark }: CleanHtml): string
   }
   // a selector has a tag, a class, or both of one element
   const own = sheetText(rules.flatMap(fittingRules), (tag, className) => `${tag === null ? '' : `.${classOfTag(tag)}`}${className === null ? '' : `.${classOfName(className)}`}`)
-  const body = `<div style="color:${writeColour(INK)};font-family:${FONT};font-size:16px;line-height:1.5;overflow-wrap:anywhere">${nodes.map(draw).join('')}</div>`
+  const body = `<div style="color:${writeColour(INK)};font-family:${MAIL_FONT};font-size:16px;line-height:1.5;overflow-wrap:anywhere">${nodes.map(draw).join('')}</div>`
   const style = [...(own === '' ? [] : [own]), ...[...widths].map((width) => `@media (max-width:${roomFor(width)}px){.nx-w${width}{${styleText(FITS)}}}`)].join('\n')
   return page(words, { style, hasDark, body, ground: '#ffffff' })
 }

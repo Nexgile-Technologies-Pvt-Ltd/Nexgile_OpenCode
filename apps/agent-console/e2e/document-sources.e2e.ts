@@ -1,5 +1,6 @@
 /** Places in SharePoint, Google Drive, Confluence and Notion that a knowledge base reads with their rights (KBS-8, #2001), on the tab "Sources". */
 import type { BrowserContext, Locator, Page } from '@playwright/test'
+import { inItsPlace } from '@nexgile/ui/from-right'
 import { expectAccessible } from './support/axe.ts'
 import { madeBase } from './support/bases.ts'
 import { type Bench, expect, test } from './support/bench.ts'
@@ -302,7 +303,7 @@ test('long and strange names stay whole, also on a phone, in German and in the d
     await page.setViewportSize({ width, height: 800 })
     await fits(page)
   }
-  await expect(main(page)).toContainText(`Chosen: IT Service / ${library.name} / ${strange}`)
+  await expect(main(page)).toContainText(`Chosen: IT Service / ${library.name} / ${inItsPlace(strange)}`)
   await button(page, 'Add and read it').click()
   await expect(rows(page)).toContainText('1 file', { timeout: 30_000 })
   const [{ id }] = (await base.get('/sources')).sources
@@ -334,7 +335,7 @@ test('an area without an account in any system says how somebody connects one', 
   await expectAccessible(page)
 })
 
-test('with 1,000 folders in one library, and 1,000 files in a source, the tree and the report are there within a second', async ({ page, context, bench }) => {
+test('with 1,000 folders in one library, and 1,000 files in a source, the tree and the report are there within a second', { tag: '@speed' }, async ({ page, context, bench }) => {
   test.setTimeout(240_000)
   await asAdministrator(bench, context, 'admin@acme.test')
   const base = await documentBase(bench, context)

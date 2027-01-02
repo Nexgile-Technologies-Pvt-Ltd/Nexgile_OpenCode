@@ -19,6 +19,7 @@ import { asReader, createJobQueue, type Db, type JobQueue, type OrgTx } from '@n
 import { DOCUMENT_FILE_LIMITS, DOCX_CONTENT_TYPE, PDF_CONTENT_TYPE, SPEC_ZIP_MEDIA_TYPE, type DocumentFileFailure, type DocumentFilePart, type DocumentFileStatus, type SpecDocumentFile } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import type { JobContext } from '../../jobs/registry.ts'
+import { inPlace } from '../../languages/in-place.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import type { SpecsNotifier } from '../../notifications/producers.ts'
 import { recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
@@ -227,14 +228,15 @@ export async function makeFile(env: DocumentFilesEnv, orgId: string, fileId: str
 
 async function make(env: DocumentFilesEnv, orgId: string, row: FileRow, signal: AbortSignal): Promise<void> {
   const collect: CollectEnv = { db: env.db, objects: env.objects, check: env.check, publicUrl: env.publicUrl, now: env.now, personScope: env.personScope, decisions: env.decisions }
+  const t = inPlace(translator())
   await inMakerFolder(async (folder) => {
     const collected = isParity(row.request)
-      ? await collectParityFile(collect, orgId, row.requestedBy, row.projectId, row.request, folder, translator())
+      ? await collectParityFile(collect, orgId, row.requestedBy, row.projectId, row.request, folder, t)
       : isCutover(row.request)
-        ? await collectCutoverFile(collect, orgId, row.requestedBy, row.projectId, row.request, folder, translator())
+        ? await collectCutoverFile(collect, orgId, row.requestedBy, row.projectId, row.request, folder, t)
         : isReport(row.request)
-          ? await collectReportFile(collect, orgId, row.requestedBy, row.projectId, row.request, folder, translator())
-          : await collectFile(collect, orgId, row.requestedBy, row.projectId, row.request, folder, translator())
+          ? await collectReportFile(collect, orgId, row.requestedBy, row.projectId, row.request, folder, t)
+          : await collectFile(collect, orgId, row.requestedBy, row.projectId, row.request, folder, t)
     const volumes = collected.volumes?.map((volume) => join(folder, volume))
     for (const own of volumes ?? [folder]) {
       await addTemplate(env, orgId, own)

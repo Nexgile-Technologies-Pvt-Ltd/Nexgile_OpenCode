@@ -17,7 +17,7 @@ import { bytesOf } from '../../host/files/file-gone'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION } from '../components/ProjectSettingsParts'
 import { DOCUMENT_FILES_FLAG } from '../doc-files/model'
-import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { specsProblem, unlessGone, type SpecsProblem } from '../specs-errors'
 
 const REFUSAL_KEYS: Record<WordTemplateRefusal, string> = {
   not_word: 'specs.docFiles.template.refused.notWord',
@@ -155,7 +155,7 @@ export function WordTemplateSettings({ org, client }: { org: MemberStanding & Pi
                   autoFocus
                   onClick={() =>
                     void change('remove', async () => {
-                      await client.call('specs.wordTemplate.delete', { params: { orgId: org.orgId } })
+                      await unlessGone(client.call('specs.wordTemplate.delete', { params: { orgId: org.orgId } }))
                       return null
                     })
                   }

@@ -38,11 +38,13 @@ import {
   GitBranchPlus,
   FolderPlus,
   UserPlus,
+  Footprints,
 } from 'lucide-react'
 import { useSetAtom } from 'jotai'
 import { useThreadsEnabled } from '@/hooks/useThreadsSettings'
 import { useCanGoToCloud, useOpenChatToCloud } from '@/hooks/useChatsToCloud'
 import { useCanShareChat, useOpenChatShare } from '@/hooks/useChatShare'
+import { useCanLookBack, useOpenLookBack } from '@/hooks/useLookBackPane'
 import { useAskedToComputer, useAskToComputer } from '@/hooks/useChatsToComputer'
 import { continueChatAsProjectRequestAtom, moveChatToThreadRequestAtom } from '@/atoms/project-page'
 import { useMenuComponents } from '@/components/ui/menu-context'
@@ -55,6 +57,7 @@ import type { SessionMeta } from '@/atoms/sessions'
 import { getSessionStatus, hasUnreadMeta, hasMessagesMeta } from '@/utils/session'
 import { SendCraftyHereMenuItem } from '@/components/crafty/SendCraftyHereMenuItem'
 import { useSessionMenuActions } from '@/hooks/useSessionMenuActions'
+import { useMayChangeChat, useRoleAllows } from '@/host'
 import { openChatInWorkbench } from '@/atoms/workbench'
 import { OpenInVsCodeItem } from '@/components/files/OpenInVsCode'
 
@@ -120,6 +123,11 @@ export function SessionMenu({
   const currentSessionStatus = getSessionStatus(item)
   const _hasMessages = hasMessagesMeta(item)
   const _hasUnread = hasUnreadMeta(item)
+  // Whoever only looks at the workspace keeps what reads the chat: the rest would be refused
+  const mayChange = useMayChangeChat()
+  const mayMark = useRoleAllows('sessions:command', [undefined, { type: 'markUnread' }])
+  const mayDelete = useRoleAllows('sessions:delete')
+  const mayMove = useRoleAllows('threads:moveChatToThread')
 
   const actions = useSessionMenuActions({ item, onLabelsChange })
   // THR-11: Move This Chat to a Thread (a sub-task cannot move: move the chat that started it).
@@ -132,6 +140,8 @@ export function SessionMenu({
   const askToComputer = useAskToComputer()
   const canShare = useCanShareChat(item)
   const openShare = useOpenChatShare()
+  const canLookBack = useCanLookBack(item)
+  const openLookBack = useOpenLookBack()
 
   // Get menu components from context (works with both DropdownMenu and ContextMenu)
   const { MenuItem, Separator, Sub, SubTrigger, SubContent } = useMenuComponents()
@@ -169,149 +179,169 @@ export function SessionMenu({
         </MenuItem>
       )}
 
+      {/* Where its time and money went, and what to take over for the next time (WIS-6) */}
+      {canLookBack && (
+        <MenuItem onClick={() => openLookBack(sessionId)} data-testid="session-menu-look-back">
+          <Footprints className="h-3.5 w-3.5" />
+          <span className="flex-1">{t('lookBack.title')}</span>
+        </MenuItem>
+      )}
+
       {/* Crafty (macOS, when switched on): its questions land in this session */}
       <SendCraftyHereMenuItem sessionId={sessionId} workspaceId={item.workspaceId} isArchived={isArchived} />
 
       <Separator />
 
-      {/* Status submenu - includes all statuses plus Flag/Unflag at the bottom */}
-      <Sub>
-        <SubTrigger className="pr-2">
-          <span style={{ color: getStateColor(currentSessionStatus, sessionStatuses) ?? 'var(--foreground)' }}>
-            {(() => {
-              const icon = getStateIcon(currentSessionStatus, sessionStatuses)
-              return React.isValidElement(icon)
-                ? React.cloneElement(icon as React.ReactElement<{ bare?: boolean }>, { bare: true })
-                : icon
-            })()}
-          </span>
-          <span className="flex-1">{t("sessionMenu.status")}</span>
-        </SubTrigger>
-        <SubContent>
-          <StatusMenuItems
-            sessionStatuses={sessionStatuses}
-            activeStateId={currentSessionStatus}
-            onSelect={onSessionStatusChange}
-            menu={{ MenuItem }}
-          />
-        </SubContent>
-      </Sub>
-
-      {/* Labels submenu - hierarchical label tree with nested sub-menus and toggle checkmarks */}
-      {labels.length > 0 && (
-        <Sub>
-          <SubTrigger className="pr-2">
-            <Tag className="h-3.5 w-3.5" />
-            <span className="flex-1">{t("sessionMenu.labels")}</span>
-            {actions.appliedLabelIds.size > 0 && (
-              <span className="text-[0.625rem] text-muted-foreground tabular-nums -mr-2.5">
-                {actions.appliedLabelIds.size}
+      {mayChange && (
+        <>
+          {/* Status submenu - includes all statuses plus Flag/Unflag at the bottom */}
+          <Sub>
+            <SubTrigger className="pr-2">
+              <span style={{ color: getStateColor(currentSessionStatus, sessionStatuses) ?? 'var(--foreground)' }}>
+                {(() => {
+                  const icon = getStateIcon(currentSessionStatus, sessionStatuses)
+                  return React.isValidElement(icon)
+                    ? React.cloneElement(icon as React.ReactElement<{ bare?: boolean }>, { bare: true })
+                    : icon
+                })()}
               </span>
-            )}
-          </SubTrigger>
-          <SubContent>
-            <LabelMenuItems
-              labels={labels}
-              appliedLabelIds={actions.appliedLabelIds}
-              onToggle={actions.toggleLabel}
-              menu={{ MenuItem, Separator, Sub, SubTrigger, SubContent }}
-            />
-          </SubContent>
-        </Sub>
+              <span className="flex-1">{t("sessionMenu.status")}</span>
+            </SubTrigger>
+            <SubContent>
+              <StatusMenuItems
+                sessionStatuses={sessionStatuses}
+                activeStateId={currentSessionStatus}
+                onSelect={onSessionStatusChange}
+                menu={{ MenuItem }}
+              />
+            </SubContent>
+          </Sub>
+
+          {/* Labels submenu - hierarchical label tree with nested sub-menus and toggle checkmarks */}
+          {labels.length > 0 && (
+            <Sub>
+              <SubTrigger className="pr-2">
+                <Tag className="h-3.5 w-3.5" />
+                <span className="flex-1">{t("sessionMenu.labels")}</span>
+                {actions.appliedLabelIds.size > 0 && (
+                  <span className="text-[0.625rem] text-muted-foreground tabular-nums -mr-2.5">
+                    {actions.appliedLabelIds.size}
+                  </span>
+                )}
+              </SubTrigger>
+              <SubContent>
+                <LabelMenuItems
+                  labels={labels}
+                  appliedLabelIds={actions.appliedLabelIds}
+                  onToggle={actions.toggleLabel}
+                  menu={{ MenuItem, Separator, Sub, SubTrigger, SubContent }}
+                />
+              </SubContent>
+            </Sub>
+          )}
+
+          {/* Projects submenu - workspace projects + "No project" to clear binding */}
+          {projects.length > 0 && onSetProjectId && (
+            <Sub>
+              <SubTrigger className="pr-2">
+                <FolderKanban className="h-3.5 w-3.5" />
+                <span className="flex-1">{t("sessionMenu.projects")}</span>
+              </SubTrigger>
+              <SubContent>
+                <ProjectMenuItems
+                  projects={projects}
+                  activeProjectId={item.projectId ?? null}
+                  onSelect={onSetProjectId}
+                  menu={{ MenuItem, Separator }}
+                />
+              </SubContent>
+            </Sub>
+          )}
+        </>
       )}
 
-      {/* Projects submenu - workspace projects + "No project" to clear binding */}
-      {projects.length > 0 && onSetProjectId && (
-        <Sub>
-          <SubTrigger className="pr-2">
-            <FolderKanban className="h-3.5 w-3.5" />
-            <span className="flex-1">{t("sessionMenu.projects")}</span>
-          </SubTrigger>
-          <SubContent>
-            <ProjectMenuItems
-              projects={projects}
-              activeProjectId={item.projectId ?? null}
-              onSelect={onSetProjectId}
-              menu={{ MenuItem, Separator }}
-            />
-          </SubContent>
-        </Sub>
-      )}
-
-      {threadsEnabled && !item.parentSessionId && (
+      {threadsEnabled && mayMove && !item.parentSessionId && (
         <MenuItem onClick={() => requestMove({ sessionId })} data-testid="session-menu-move-to-thread">
           <GitBranchPlus className="h-3.5 w-3.5" />
           <span className="flex-1">{t("threads.move.menu")}</span>
         </MenuItem>
       )}
       {/* THR-24: Continue as project… (a new project, or one that picks up this chat) */}
-      {threadsEnabled && !item.parentSessionId && (
+      {threadsEnabled && mayMove && !item.parentSessionId && (
         <MenuItem onClick={() => requestContinue({ sessionId, title: item.name })} data-testid="session-menu-continue-as-project">
           <FolderPlus className="h-3.5 w-3.5" />
           <span className="flex-1">{t("threads.continueChat.menu")}</span>
         </MenuItem>
       )}
 
-      {/* Memory on/off for this session (CW-44) */}
-      <MenuItem
-        onClick={() => { void actions.toggleMemory() }}
-        role="menuitemcheckbox"
-        aria-checked={actions.memoryEnabled}
-      >
-        <Brain className="h-3.5 w-3.5" />
-        <span className="flex-1">{t("sessionMenu.memory")}</span>
-        {actions.memoryEnabled && <Check className="h-3.5 w-3.5" />}
-      </MenuItem>
+      {mayChange && (
+        <>
+          {/* Memory on/off for this session (CW-44) */}
+          <MenuItem
+            onClick={() => { void actions.toggleMemory() }}
+            role="menuitemcheckbox"
+            aria-checked={actions.memoryEnabled}
+          >
+            <Brain className="h-3.5 w-3.5" />
+            <span className="flex-1">{t("sessionMenu.memory")}</span>
+            {actions.memoryEnabled && <Check className="h-3.5 w-3.5" />}
+          </MenuItem>
 
-      {/* Flag/Unflag */}
-      {!isFlagged ? (
-        <MenuItem onClick={onFlag}>
-          <Flag className="h-3.5 w-3.5 text-info" />
-          <span className="flex-1">{t("sessionMenu.flag")}</span>
-        </MenuItem>
-      ) : (
-        <MenuItem onClick={onUnflag}>
-          <FlagOff className="h-3.5 w-3.5" />
-          <span className="flex-1">{t("sessionMenu.unflag")}</span>
-        </MenuItem>
-      )}
+          {/* Flag/Unflag */}
+          {!isFlagged ? (
+            <MenuItem onClick={onFlag}>
+              <Flag className="h-3.5 w-3.5 text-info" />
+              <span className="flex-1">{t("sessionMenu.flag")}</span>
+            </MenuItem>
+          ) : (
+            <MenuItem onClick={onUnflag}>
+              <FlagOff className="h-3.5 w-3.5" />
+              <span className="flex-1">{t("sessionMenu.unflag")}</span>
+            </MenuItem>
+          )}
 
-      {/* Archive/Unarchive */}
-      {!isArchived ? (
-        <MenuItem onClick={onArchive}>
-          <Archive className="h-3.5 w-3.5" />
-          <span className="flex-1">{t("sessionMenu.archive")}</span>
-        </MenuItem>
-      ) : (
-        <MenuItem onClick={onUnarchive}>
-          <ArchiveRestore className="h-3.5 w-3.5" />
-          <span className="flex-1">{t("sessionMenu.unarchive")}</span>
-        </MenuItem>
+          {/* Archive/Unarchive */}
+          {!isArchived ? (
+            <MenuItem onClick={onArchive}>
+              <Archive className="h-3.5 w-3.5" />
+              <span className="flex-1">{t("sessionMenu.archive")}</span>
+            </MenuItem>
+          ) : (
+            <MenuItem onClick={onUnarchive}>
+              <ArchiveRestore className="h-3.5 w-3.5" />
+              <span className="flex-1">{t("sessionMenu.unarchive")}</span>
+            </MenuItem>
+          )}
+        </>
       )}
 
       {/* Mark as Unread - only show if session has been read */}
-      {!_hasUnread && _hasMessages && (
+      {mayMark && !_hasUnread && _hasMessages && (
         <MenuItem onClick={onMarkUnread}>
           <MailOpen className="h-3.5 w-3.5" />
           <span className="flex-1">{t("sessionMenu.markAsUnread")}</span>
         </MenuItem>
       )}
 
-      <Separator />
+      {mayChange && (
+        <>
+          <Separator />
 
-      {/* Rename */}
-      <MenuItem onClick={onRename}>
-        <Pencil className="h-3.5 w-3.5" />
-        <span className="flex-1">{t("common.rename")}</span>
-      </MenuItem>
+          {/* Rename */}
+          <MenuItem onClick={onRename}>
+            <Pencil className="h-3.5 w-3.5" />
+            <span className="flex-1">{t("common.rename")}</span>
+          </MenuItem>
 
-      {/* Regenerate Title - AI-generate based on recent messages */}
-      <MenuItem onClick={actions.refreshTitle}>
-        <RefreshCw className="h-3.5 w-3.5" />
-        <span className="flex-1">{t("sessionMenu.regenerateTitle")}</span>
-      </MenuItem>
+          {/* Regenerate Title - AI-generate based on recent messages */}
+          <MenuItem onClick={actions.refreshTitle}>
+            <RefreshCw className="h-3.5 w-3.5" />
+            <span className="flex-1">{t("sessionMenu.regenerateTitle")}</span>
+          </MenuItem>
 
-      <Separator />
+          <Separator />
+        </>
+      )}
 
       {/* Open in New Panel */}
       <MenuItem onClick={actions.openInNewPanel}>
@@ -353,13 +383,17 @@ export function SessionMenu({
         withIcons
       />
 
-      <Separator />
+      {mayDelete && (
+        <>
+          <Separator />
 
-      {/* Delete */}
-      <MenuItem onClick={onDelete} variant="destructive">
-        <Trash2 className="h-3.5 w-3.5" />
-        <span className="flex-1">{t("common.delete")}</span>
-      </MenuItem>
+          {/* Delete */}
+          <MenuItem onClick={onDelete} variant="destructive">
+            <Trash2 className="h-3.5 w-3.5" />
+            <span className="flex-1">{t("common.delete")}</span>
+          </MenuItem>
+        </>
+      )}
     </>
   )
 }

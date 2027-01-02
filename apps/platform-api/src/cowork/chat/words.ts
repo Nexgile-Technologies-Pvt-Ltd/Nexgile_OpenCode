@@ -11,8 +11,9 @@ import { plain } from '@nexgile/agent-runtime/chat'
 import type { CoworkThreadPullRequest, CoworkThreadQuestion } from '@nexgile/platform-client'
 import type { OutsideAsk } from '@nexgile/shared/threads/outside-asks'
 import type { ThreadRow } from '../threads/store.ts'
-import { whyFailed } from '../threads/words.ts'
+import { whyFailed, whyStopped } from '../threads/words.ts'
 import { BUDGET_IS_USED } from '../../modules/usage/budget-gate.ts'
+import { type DataContents, dataMessage, noteMessage } from './data/words.ts'
 import type { RoomRow } from './store.ts'
 import { isOfWorkstream, type WorkstreamContent, type WorkstreamContents, workstreamMessage, type WordTools } from './workstreams/words.ts'
 
@@ -47,6 +48,8 @@ export interface ShownThread {
   since: string
   endedAt: string | null
   spentUsd: number
+  /** Its AI model has no price. */
+  costUnknown?: true
   report: string | null
   errorCode: ThreadRow['errorCode']
   stoppedBy: string | null
@@ -76,6 +79,7 @@ export function shownOf(row: ThreadRow, more: { since: Date; isDefault: boolean;
     since: more.since.toISOString(),
     endedAt: row.endedAt?.toISOString() ?? null,
     spentUsd: row.spentUsd,
+    ...(row.costKnown ? {} : { costUnknown: true as const }),
     report: row.report,
     errorCode: row.errorCode,
     stoppedBy: row.stoppedByName,
@@ -87,7 +91,7 @@ export function shownOf(row: ThreadRow, more: { since: Date; isDefault: boolean;
 }
 
 /** What each kind of message is made of (`cowork_chat_messages.content`). */
-export interface Contents extends WorkstreamContents {
+export interface Contents extends WorkstreamContents, DataContents {
   /** Words of ours, once. */
   say: { text: string; buttons?: Button[] }
   /** Changes while the thread works. `conversationId`: for its button. */
@@ -138,10 +142,12 @@ function lasted(from: string, to: Date): string {
 const ofWorkstream = (name: string | undefined): string => (name === undefined ? '' : ` · ${said(name)}`)
 const begins = (sentence: string): string => sentence.slice(0, 1).toUpperCase() + sentence.slice(1)
 const usd = (n: number): string => `${n.toFixed(2)} US dollars`
+/** Less than a cent is not nothing. */
+const costOf = (t: ShownThread): string => (t.costUnknown ? 'cost not known' : t.spentUsd > 0 && t.spentUsd < 0.01 ? 'less than 0.01 US dollars' : usd(t.spentUsd))
 
 /** Blocks of code are left out where a place shows none, also one that the end of a cut text left open. Words between single marks stay: names of files stand there. */
 export function withoutCode(text: string): string {
-  return text.replace(/^([ \t>]*)(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^[ \t>]*\2[`~]*[ \t]*$|$(?![\s\S]))/gm, '$1_(Code is in the app.)_')
+  return text.replace(/^([ \t>]*)(`{3,}(?!`)|~{3,}(?!~))[^\n]*\n[\s\S]*?(?:^[ \t>]*\2[`~]*[ \t]*$|$(?![\s\S]))/gm, '$1_(Code is in the app.)_')
 }
 
 const openIn = (link: string, isMain = false): Button => ({ label: 'Open in Cowork', link, ...(isMain ? { isMain } : {}) })
@@ -166,7 +172,7 @@ export function threadLine(t: ShownThread, shows: Shows, now: Date): string {
   const where = t.repository && !shows.isShared ? `Repository **${said(t.repository)}**${t.isDefault ? ', the default of this channel' : ''}.` : ''
   const what = t.state === 'working' && t.isPaused ? 'The AI model does not answer now. The work goes on by itself as soon as it does.' : t.step && !isOver && !shows.isShared ? `Step ${t.step.n} of ${t.step.of}: ${said(t.step.text)}.` : ''
   const time = begins(lasted(t.since, isOver && t.endedAt ? new Date(t.endedAt) : now))
-  return [where, what, `${time}${shows.cost ? `, ${usd(t.spentUsd)}` : ''}.`].filter(Boolean).join(' ')
+  return [where, what, `${time}${shows.cost ? `, ${costOf(t)}` : ''}.`].filter(Boolean).join(' ')
 }
 
 /** Of a place in which the chat program gives the bot only what names it. */
@@ -257,6 +263,12 @@ function inApp({ by, text, link }: Contents['app'], shows: Shows): Message {
 
 // ── the end ──────────────────────────────────────────────────────────
 
+function stoppedWords(t: ShownThread): string {
+  if (t.stoppedBy) return `${said(t.stoppedBy, 100)} stopped it.`
+  const why = whyStopped(t.errorCode)
+  return why ? `It was stopped: ${why}.` : 'It was stopped.'
+}
+
 function endMessage({ thread: t, files, report }: Contents['end'], shows: Shows, now: Date): Message {
   const of = ofWorkstream(t.of)
   if (shows.isShared) return { text: lines(`**${WORD[t.state]}: ${said(t.title)}**${of}`, 'What came of it is in the app only, because another company reads this channel too.'), agent: SPEAKER, buttons: [openIn(t.link)] }
@@ -266,8 +278,8 @@ function endMessage({ thread: t, files, report }: Contents['end'], shows: Shows,
     ...(pr ? [{ label: `Open pull request #${pr.number}`, link: pr.url, isMain: true }] : []),
     t.state === 'finished' && files && files.count > 0 ? { label: 'Review changes', link: t.link.includes('&thread=') ? `${t.link}&show=changes` : t.link } : openIn(t.link),
   ]
-  const numbers = [files && files.count > 0 && `${files.count}${files.more ? ' or more' : ''} ${files.count === 1 && !files.more ? 'file' : 'files'} changed`, t.endedAt && lasted(t.since, new Date(t.endedAt)), shows.cost && usd(t.spentUsd)].filter(Boolean).join(', ')
-  if (t.state === 'stopped') return { text: lines(`**Stopped: ${said(t.title)}**${of}`, t.stoppedBy ? `${said(t.stoppedBy, 100)} stopped it.` : 'It was stopped.', left), agent: SPEAKER, buttons }
+  const numbers = [files && files.count > 0 && `${files.count}${files.more ? ' or more' : ''} ${files.count === 1 && !files.more ? 'file' : 'files'} changed`, t.endedAt && lasted(t.since, new Date(t.endedAt)), shows.cost && costOf(t)].filter(Boolean).join(', ')
+  if (t.state === 'stopped') return { text: lines(`**Stopped: ${said(t.title)}**${of}`, stoppedWords(t), left), agent: SPEAKER, buttons }
   if (t.state === 'failed') return { text: lines(`**Failed: ${said(t.title)}**${of}`, `It could not be finished: ${whyFailed(t.errorCode)}. The app says more.`, left), agent: SPEAKER, buttons }
   const checks = pr && pr.state !== 'closed' ? CHECKS[pr.checks] : ''
   const whole = (report ?? t.report ?? '').trim()
@@ -298,6 +310,11 @@ export function messageOf(any: AnyContent, o: { id: string; shows: Shows; now: D
       return inApp(content, o.shows)
     case 'end':
       return endMessage(content, o.shows, o.now)
+    // an answer is made once, by whoever counted it (data/work.ts), and nobody here knows what it says
+    case 'data':
+      return dataMessage(content, { id: o.id, agent: SPEAKER }) ?? { text: 'Ask once more to see this again.', agent: SPEAKER, isOnlyThere: true }
+    case 'data_note':
+      return noteMessage(content, { id: o.id, agent: SPEAKER })
     case 'repository': {
       const { options, more, chosen } = content
       if (chosen) return { text: `Repository **${said(chosen.name)}**, chosen by ${said(chosen.by, 100)}.`, agent: SPEAKER }
@@ -338,6 +355,7 @@ export const WORDS = {
   no_member: 'I cannot start work for you: you are no member of the organisation any more, or your account is switched off.',
   viewer: 'Your role in the organisation lets you read, and start nothing. Ask an administrator.',
   room_who: 'In this channel I take work only from some people. An administrator decides who they are, in the settings under "Chat programs".',
+  no_workspace: 'I cannot start this: you work in no workspace with this repository, and can have no new one made. Ask the owner of a workspace for a place in it.',
   not_there: 'I cannot pass this on: you may not work in the workspace of this thread.',
   not_answer: 'You cannot answer this: only people who may do so in the app can.',
   in_app: 'This is answered in the app only.',
@@ -373,7 +391,8 @@ export const WORDS = {
   budget: `I cannot start now: ${BUDGET_IS_USED}`,
   too_many_waiting: 'Too many messages wait for this thread already. Write this one again when it has answered.',
   too_long: 'This is too long for me. Write it shorter, or start the work in the app.',
-  help: (room: boolean, onlyNamed = false) =>
+  /** `asks`: a question for a number is answered here too (USE-4). */
+  help: (room: boolean, onlyNamed = false, asks = false) =>
     [
       `Give me a task${room ? ' by naming me' : ''}, such as "Repair the total of orders with a voucher". ${onlyNamed ? 'What you write below it with my name in it' : 'Everything that you write here after it'} goes to the same thread. I understand too:`,
       '• status: how the thread stands',
@@ -382,6 +401,7 @@ export const WORDS = {
       ...(room ? ['• repo default owner/name: the repository of this channel'] : []),
       '• new: begins something new in this conversation',
       '• link, unlink: connects your account, or ends that',
+      ...(asks ? [`Ask me for a number too, such as "turnover of December", and I answer at once${room ? ', with what everybody in this channel may see' : ''}. When I take a question for a task, write "data:" before it, and "task:" the other way round.`] : []),
       'Files and pictures go along: at most 5, each at most 5 MB. I never merge a pull request.',
     ].join('\n'),
 } as const
@@ -411,7 +431,7 @@ const NAME = /^[\w.-]+(?:\/[\w.-]+){1,5}$/
 
 /** A command stands alone in its message: "stop the timer when the page closes" is a task. */
 export function commandIn(text: string): Command | null {
-  const words = text.trim().replace(/^\//, '').replace(/[.!?]+$/, '').split(/\s+/)
+  const words = text.trim().replace(/^\//, '').replace(/(?<![.!?])[.!?]+$/, '').split(/\s+/)
   const [first = '', second = '', third = '', ...rest] = words
   const name = SIMPLE.get(first.toLowerCase())
   if (!name) return null

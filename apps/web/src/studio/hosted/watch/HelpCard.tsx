@@ -12,6 +12,7 @@ import { ShellLink } from '../../../shell/ShellLink'
 import { LINK, SaidHere } from '../../changes/parts'
 import type { StudioClient } from '../../home-store'
 import { CARD, SECTION_TITLE } from '../../layout'
+import { useOnce } from '../../once'
 import { studioHostedStatePath } from '../../paths'
 import { FIELD } from '../../release/parts'
 import { Refused, useHostedForm } from '../real/form'
@@ -58,7 +59,7 @@ export function HelpCard({ client, orgId, orgSlug, watch, mayGive, address, onWa
             <tbody>
               {doors.map((door) => (
                 <tr key={door.id} className="border-b border-border align-top last:border-b-0" data-hosted-door={door.id} data-door-state={door.state}>
-                  <td className="py-2 pe-3 wrap-anywhere"><span dir="auto" className="block font-medium">{door.person.name}</span><span dir="auto" className="block text-secondary">{door.reason}</span></td>
+                  <th scope="row" className="py-2 pe-3 wrap-anywhere text-start font-normal"><span dir="auto" className="block font-medium">{door.person.name}</span><span dir="auto" className="block text-secondary">{door.reason}</span></th>
                   <td dir="auto" className="py-2 pe-3 wrap-anywhere">{seesOf(t, door, names)}</td>
                   <td className="py-2 wrap-anywhere">
                     {untilOf(t, door)}
@@ -111,10 +112,12 @@ export function checkGive(fields: Readonly<Record<GiveField, string>>): FieldPro
 
 function GiveDialog({ client, orgId, watch, onWatch, onClose }: Pick<HelpCardProps, 'client' | 'orgId' | 'watch' | 'onWatch'> & { onClose(): void }) {
   const { t } = useTranslation()
+  const once = useOnce()
   const { fields, id, parts, problems, busy, error, under, submit, forget } = useHostedForm<GiveField>({
     place: `hosted.help.${watch.hostedId}`, was: FIELDS, check: checkGive, of: PATHS, words: watchProblem,
     async send({ person, reason, hours, withTexts, areas }) {
-      onWatch(await client.call('studio.hosted.askHelp', { params: { orgId }, body: { person: person.trim(), reason: reason.trim(), hours: Number(hours), withTexts: withTexts === 'yes', areas: withTexts === 'yes' ? areasOf(areas) : [] } }))
+      const body = { person: person.trim(), reason: reason.trim(), hours: Number(hours), withTexts: withTexts === 'yes', areas: withTexts === 'yes' ? areasOf(areas) : [] }
+      onWatch(await once(body, (idempotencyKey) => client.call('studio.hosted.askHelp', { params: { orgId }, body }, { idempotencyKey })))
       onClose()
     },
   })

@@ -109,12 +109,12 @@ export function toldOfRooms(envelope: Json, bot: string, { hearsPrograms = false
       // nobody has heard of it before: it is a task from now on
       if (callsBot(wordIn(now.text), bot) && !callsBot(wordIn(before.text), bot)) return written(now, { writtenAt: timeOf(changedAt) })
       const about = `${channel}/${wordIn(now.ts)}`
-      return written(now, { kind: 'changed', key: `${about}:${changedAt}`, about, writtenAt: timeOf(changedAt) })
+      return written(now, { kind: 'changed', key: `${about}:${changedAt}`, about, writtenAt: timeOf(changedAt), saidAt: timeOf(wordIn(now.ts)), ...(callsBot(wordIn(now.text), bot) && { isCall: true }) })
     }
     case 'message_deleted': {
       const [before, ts] = [objectIn(said.previous_message), wordIn(said.deleted_ts)]
       const about = `${channel}/${ts}`
-      return isBot(before) || before.user === bot ? NOTHING : written({ ...before, ts, text: '', files: [] }, { kind: 'deleted', key: `${about}:deleted`, about, writtenAt: timeOf(wordIn(said.ts) || at) })
+      return isBot(before) || before.user === bot ? NOTHING : written({ ...before, ts, text: '', files: [] }, { kind: 'deleted', key: `${about}:deleted`, about, writtenAt: timeOf(wordIn(said.ts) || at), ...(callsBot(wordIn(before.text), bot) && { isCall: true }) })
     }
     default: return NOTHING
   }

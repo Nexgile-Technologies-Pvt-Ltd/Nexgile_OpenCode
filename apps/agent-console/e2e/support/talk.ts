@@ -21,13 +21,17 @@ export const invoice = (): string => `INV-${crypto.randomUUID().slice(0, 8)}`
 export async function talking(bench: Bench, context: BrowserContext, text: string, { area = 'talk-one', name = 'Mia', roles = ['employee'], invoices = {}, email }: { area?: string; name?: string; roles?: string[]; invoices?: Record<string, string>; email?: string } = {}): Promise<TalkPage> {
   // the agent that is asked about tables has areas of its own (`figures-desk.ts` there)
   const isOfTables = area.startsWith('figures-')
+  // the one that asks several sources for one question too (`lamps-desk.ts`)
+  const isOfSources = area.startsWith('lamps-')
+  // and the one that knows the customers in its contracts (`papers-desk.ts`)
+  const isOfPapers = area.startsWith('papers-')
   // and so has the one whose every sentence rests on a source (`sources-desk.ts`)
   // the one that puts something beside the conversation has them too: what its model says, a test says itself (`sheets-desk.ts`)
   const isOfSheets = area.startsWith('sheet-')
-  await (isOfSheets ? bench.tell('sheets', { area }) : isOfTables ? bench.tell('figures', { area }) : area.startsWith('cited-') ? bench.tell('citedAnswers', { area }) : bench.tell('helpDesk', { area, invoices }))
+  await (isOfSheets ? bench.tell('sheets', { area }) : isOfTables ? bench.tell('figures', { area }) : isOfSources ? bench.tell('lamps', { area }) : isOfPapers ? bench.tell('papers', { area }) : area.startsWith('cited-') ? bench.tell('citedAnswers', { area }) : bench.tell('helpDesk', { area, invoices }))
   const { id } = await bench.signInAs(context, name, { [area]: roles })
   const api = `${bench.address}/api/v1/areas/${area}`
-  const begun = await context.request.post(`${api}/conversations`, { headers: { origin: new URL(bench.address).origin }, data: { ...(isOfTables ? { package: 'figures', agent: 'figures' } : isOfSheets ? { package: 'turnover', agent: 'turnover' } : { package: 'helpdesk', agent: 'refunds' }), text } })
+  const begun = await context.request.post(`${api}/conversations`, { headers: { origin: new URL(bench.address).origin }, data: { ...(isOfTables ? { package: 'figures', agent: 'figures' } : isOfSources ? { package: 'lumina-lamps', agent: 'lamps' } : isOfPapers ? { package: 'customer-papers', agent: 'papers' } : isOfSheets ? { package: 'turnover', agent: 'turnover' } : { package: 'helpdesk', agent: 'refunds' }), text } })
   if (!begun.ok()) throw new Error(`conversations: ${begun.status()} ${await begun.text()}`)
   const { conversation } = await begun.json()
   const page = await context.newPage()
@@ -66,7 +70,7 @@ export async function answerOf({ get, conversation }: Pick<TalkPage, 'get' | 'co
   return messages.find((one: { role: string; turn: number }) => one.role === 'agent' && one.turn === turn)
 }
 
-/** A page takes no yes in the first moment after its button came (src/inbox/use-send.ts). */
+/** A page takes no yes in the first moment after its button came (src/ui/too-soon.ts). */
 export async function read(button: Locator): Promise<void> {
   await expect(button).toBeVisible()
   await button.page().waitForTimeout(800)

@@ -54,7 +54,7 @@ export async function startDueReadings(deps: ReadersDeps, ctx: Pick<JobContext, 
     'knowledge.readers',
     (tx) => tx.named('knowledge.readers.due')<{ orgId: string; id: string }>`
       select s.org_id as "orgId", s.id from knowledge_sources s join organizations o on o.id = s.org_id
-      where s.readers_next_at <= now() and o.deleted_at is null and o.suspended_at is null order by s.readers_next_at limit ${DUE_BATCH}`,
+      where s.readers_next_at <= now() and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null order by s.readers_next_at limit ${DUE_BATCH}`,
     { name: 'knowledge.readers.due' },
   )
   let started = 0
@@ -125,23 +125,26 @@ async function endReading(tx: OrgTx, sourceId: string, lease: string): Promise<v
 export function createReadingHandler(deps: ReadersDeps, options: { runMs?: number } = {}) {
   const runMs = options.runMs ?? RUN_MS
 
-  /** Asks for these files, and for each alone after one of them failed. Answers why the source is left alone now. */
-  async function readSome(db: Db, reader: SourceReader, source: AskedSource, files: readonly FileAsked[], signal: AbortSignal, seen: { read: number; changed: number; misses: number }): Promise<ConnectorError | null> {
+  /** Asks for these files, and for each alone after one of them failed. Answers why the source is left alone now; `lost`: it is not this run's any more. */
+  async function readSome(db: Db, reader: SourceReader, source: AskedSource & { lease: string }, files: readonly FileAsked[], signal: AbortSignal, seen: { read: number; changed: number; misses: number }): Promise<ConnectorError | 'lost' | null> {
     const ask = async (some: readonly FileAsked[]) => {
       const found = await whoReads(db, reader, source, some, AbortSignal.any([signal, AbortSignal.timeout(CALL_TIMEOUT_MS)]))
-      const kept = await keepReaders({ ...deps, db }, source, some, found)
+      const kept = await keepReaders({ ...deps, db }, source, some, found, { lease: source.lease })
+      if (!kept) return null
       seen.read += kept.read
       seen.changed += kept.changed
       if (found.files.size > 0) seen.misses = 0
       return found
     }
     const found = await ask(files)
+    if (!found) return 'lost'
     if (!found.stopped) return null
     if (found.stopped.code !== 'unavailable') return found.stopped
     for (const file of files) {
       if (found.files.has(file.externalId)) continue
       if (signal.aborted) return found.stopped
       const alone = await ask([file])
+      if (!alone) return 'lost'
       if (alone.stopped && alone.stopped.code !== 'unavailable') return alone.stopped
       if (alone.stopped && ++seen.misses >= MISSES_IN_A_ROW) return alone.stopped
     }
@@ -178,8 +181,9 @@ export function createReadingHandler(deps: ReadersDeps, options: { runMs?: numbe
             if (err instanceof ConnectorError) return err
             throw err
           }
-          return readSome(ctx.db, reader, next, next.files, ctx.signal, seen)
+          return readSome(ctx.db, reader, { ...next, lease }, next.files, ctx.signal, seen)
         })())
+      if (stopped === 'lost') return over('lost')
       if (stopped) {
         // a time that the source asked for is on the source
         await inOrg('waits', async (tx) => {

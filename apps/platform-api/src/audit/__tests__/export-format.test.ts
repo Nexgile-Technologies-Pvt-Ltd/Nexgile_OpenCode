@@ -47,7 +47,7 @@ function sealedRows(n: number, seed = 7, overrides: (i: number) => Partial<Chain
       ...overrides(i),
     }
     const hash = rowHash(row, i, prev)
-    out.push({ ...row, seq_text: String(i), hash, display_name: i % 5 === 1 ? 'Ada Lovelace' : null })
+    out.push({ ...row, seq_text: String(i), hash, display_name: i % 5 === 1 ? 'Ada Lovelace' : null, target_name: null })
     prev = hash
   }
   return out
@@ -192,8 +192,8 @@ describe('JSON Lines export', () => {
 
 describe('CSV export', () => {
   test('the column line is exactly the columns of the format', () => {
-    expect(csvHeaderLine()).toBe('seq,timestamp,actor_type,actor_id,actor_name,action,target_type,target_id,outcome,ip,user_agent,request_id,details,chain_seq,chain_hash\n')
-    expect(CSV_COLUMNS).toHaveLength(15)
+    expect(csvHeaderLine()).toBe('seq,timestamp,actor_type,actor_id,actor_name,action,target_type,target_id,outcome,ip,user_agent,request_id,details,chain_seq,chain_hash,target_name\n')
+    expect(CSV_COLUMNS).toHaveLength(16)
   })
 
   test('a details value starting with = appears as \'= in the cell (and + - @ tab CR the same, at any depth and in keys)', () => {
@@ -222,24 +222,30 @@ describe('CSV export', () => {
     expect(at('chain_seq')).toBe('1')
     expect(at('chain_hash')).toBe(row!.hash)
     expect(at('actor_name')).toBe('Ada Lovelace')
+    // what the target was called, as somebody wrote it
+    expect(at('target_name')).toBe('')
+    expect(parseCsvLine(csvEventLine(1, { ...row!, target_name: '=Refund, letters' })).at(-1)).toBe(`'=Refund, letters`)
   })
 
   test('for the spreadsheet of a person: the mark by which Excel knows UTF-8, its separator, CRLF, and no text that becomes a day', () => {
     const [row] = sealedRows(1, 1, () => ({ target_id: '5.1', request_id: 'a;b', ip: '10.0.0.1', user_agent: '=1+1', details: { text: '1,5' } }))
+    // its times by the clock of that person, and the head says whose clock it is
+    expect(csvHeaderLine('comma', 'Asia/Kolkata')).toStartWith('\uFEFFseq,timestamp (Asia/Kolkata),actor_type,')
+    expect(csvEventLine(1, { ...row!, ts: '2027-01-01T20:00:00.123456Z' }, 'comma', 'Asia/Kolkata')).toStartWith('1,2027-01-02 01:30:00,')
     const line = (separator: 'comma' | 'semicolon' | 'semicolon_point') => csvEventLine(1, { ...row!, display_name: 'Zoë; Müller' }, separator)
     expect([csvHeaderLine('semicolon').slice(0, 15), csvHeaderLine('comma').slice(0, 15), csvHeaderLine('comma').slice(-2)]).toEqual(['\uFEFFseq;timestamp;', '\uFEFFseq,timestamp,', '\r\n'])
     expect(line('semicolon')).toContain(`;"Zoë; Müller";org.updated;organization;'5.1;success;10.0.0.1;'=1+1;"a;b";"{""text"":""1,5""}";1;`)
     expect(line('semicolon_point')).toContain(';organization;5.1;success;')
     expect(line('comma')).toContain(`,Zoë; Müller,org.updated,organization,5.1,success,10.0.0.1,'=1+1,a;b,"{""text"":""1,5""}",1,`)
-    expect(line('comma')).toEndWith(`${row!.hash}\r\n`)
+    expect(line('comma')).toEndWith(`${row!.hash},\r\n`)
   })
 
-  test('empty values give empty cells; every line has 15 cells and ends with a newline', () => {
+  test('empty values give empty cells; every line has 16 cells and ends with a newline', () => {
     const rows = sealedRows(30)
     for (const [i, row] of rows.entries()) {
       const line = csvEventLine(i + 1, row)
       expect(line.endsWith('\n')).toBe(true)
-      expect(parseCsvLine(line)).toHaveLength(15)
+      expect(parseCsvLine(line)).toHaveLength(16)
     }
     const cells = parseCsvLine(csvEventLine(4, rows[3]!))
     expect(cells[CSV_COLUMNS.indexOf('target_type')]).toBe('')

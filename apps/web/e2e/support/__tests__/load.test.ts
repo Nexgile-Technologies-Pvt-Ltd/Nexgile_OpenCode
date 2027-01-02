@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'bun:test'
 import { EventEmitter } from 'node:events'
 import type { Page } from '@playwright/test'
-import { againWhenRescued, CUT_IMPORT, gotoReady, holdRescue, loadUntilShown, NETWORK_CHANGED, NOT_STARTED, rescueCutLoads } from '../load.ts'
+import { againWhenRescued, CUT_IMPORT, gotoReady, holdRescue, loadUntilShown, NETWORK_CHANGED, NOT_STARTED, rescueCutLoads, rescueOwnWindow, SAYS_OFFLINE } from '../load.ts'
 
 const failed = (url: string, errorText: string, type = 'script') => ({ url: () => url, failure: () => ({ errorText }), resourceType: () => type })
 
@@ -61,6 +61,17 @@ describe('gotoReady', () => {
     expect(visited).toEqual(['/inbox', '/inbox'])
     expect(lines).toEqual([`[web-e2e] /inbox: 2 request(s) failed with ${NETWORK_CHANGED} (http://localhost:5180/src/main.tsx), so it loads again`])
     expect(emitter.listenerCount('requestfailed')).toBe(0)
+  })
+
+  it('does first what has to come before another load, and nothing of it before the first one', async () => {
+    const order: string[] = []
+    const { page, visited } = standIn([
+      p => { order.push('first'); p.emit('requestfailed', failed('http://localhost:5180/src/main.tsx', NETWORK_CHANGED)) },
+      () => { order.push('second') },
+    ])
+    await gotoReady(page, '/api/v1/auth/sign-in', async () => {}, { log, beforeAgain: async () => { order.push('leaves') } })
+    expect(order).toEqual(['first', 'leaves', 'second'])
+    expect(visited).toHaveLength(2)
   })
 
   it("loads again when Safari's engine has no answer for the page; one that was answered may take longer, and another browser waits", async () => {
@@ -195,7 +206,8 @@ describe('gotoReady', () => {
     const cutModule = (p: EventEmitter) => { p.emit('requestfailed', failed('http://localhost:5180/assets/AccountLayout-BDlM2LzR.js', NETWORK_CHANGED)) }
     const goneModule = (p: EventEmitter) => { p.emit('requestfailed', failed('http://localhost:5180/assets/ProfileTab-B-NALWWW.js', 'net::ERR_SOCKET_NOT_CONNECTED')) }
     const cutAnswer = (p: EventEmitter) => { p.emit('requestfailed', failed('http://localhost:5180/api/v1/me', NETWORK_CHANGED, 'fetch')) }
-    for (const [loads, visits] of [[[cutModule], 2], [[cutModule, cutModule, cutModule, cutModule], 3], [[cutAnswer], 1], [[goneModule], 2]] as const) {
+    const cutStyles = (p: EventEmitter) => { p.emit('requestfailed', failed('http://localhost:5180/assets/ProfileTab-B-NALWWW.css', NETWORK_CHANGED, 'stylesheet')) }
+    for (const [loads, visits] of [[[cutModule], 2], [[cutModule, cutModule, cutModule, cutModule], 3], [[cutAnswer], 1], [[goneModule], 2], [[cutStyles], 2]] as const) {
       const { page, emitter, visited } = standIn([...loads])
       const allowed: RegExp[] = []
       const stop = rescueCutLoads(page, { guard: { allow: (pattern: RegExp) => { allowed.push(pattern) } }, log })
@@ -292,8 +304,12 @@ describe('loadUntilShown', () => {
     expect(state.reloads).toBe(1)
   })
 
-  it('after a cut load, a reload that the browser\'s own load ends is not the end: the page shows, or loads once more', async () => {
-    const ended = () => { throw new Error('page.reload: net::ERR_ABORTED; maybe frame was detached?') }
+  it.each([
+    'page.reload: net::ERR_ABORTED; maybe frame was detached?',
+    // the page of the browser's own load took the place of the one that should load again
+    'page.reload: Protocol error (Page.reload): Not attached to an active page',
+  ])('after a cut load, a reload that the browser\'s own load ends is not the end: the page shows, or loads once more (%s)', async (message) => {
+    const ended = () => { throw new Error(message) }
     const cut = async () => { throw new Error(`page.goto: ${NETWORK_CHANGED} at http://localhost:5180/w`) }
     const shown = page([(_, s) => { s.shown = true; ended() }])
     await loadUntilShown(shown.page, cut, shown.ready, fast)
@@ -302,7 +318,7 @@ describe('loadUntilShown', () => {
     await loadUntilShown(blank.page, cut, blank.ready, fast)
     expect(blank.state.reloads).toBe(2)
     // the first load has no such excuse
-    await expect(loadUntilShown(page().page, async () => ended(), page().ready, fast)).rejects.toThrow('net::ERR_ABORTED')
+    await expect(loadUntilShown(page().page, async () => ended(), page().ready, fast)).rejects.toThrow(message)
   })
 
   it('gives up after four reloads, naming the page, the check and the last cut', async () => {
@@ -338,8 +354,10 @@ describe('loadUntilShown', () => {
 describe('rescueCutLoads', () => {
   const MAIN = { name: 'main' }
   const IFRAME = { name: 'preview' }
-  const request = (url: string, options: { errorText?: string; type?: string; frame?: object | 'none' } = {}) => ({
+  const request = (url: string, options: { errorText?: string; type?: string; frame?: object | 'none'; method?: string } = {}) => ({
     url: () => url,
+    method: () => options.method ?? 'GET',
+    isNavigationRequest: () => options.type === 'document',
     failure: () => ({ errorText: options.errorText ?? NETWORK_CHANGED }),
     resourceType: () => options.type ?? 'script',
     frame: () => {
@@ -350,13 +368,14 @@ describe('rescueCutLoads', () => {
   const settle = () => new Promise(resolve => setTimeout(resolve, 80))
   const fast = { settleMs: 20, log }
 
-  function page(state: { started: boolean } = { started: false }) {
+  function page(state: { started: boolean; offline?: boolean } = { started: false }) {
     const emitter = new EventEmitter()
     const seen = { reloads: 0, looks: 0, url: 'http://localhost:5180/o/acme/specs' }
     const p = Object.assign(emitter, {
       url: () => seen.url,
       mainFrame: () => MAIN,
       async evaluate(script: string) {
+        if (script === SAYS_OFFLINE) return state.offline === true
         expect(script).toBe(NOT_STARTED)
         seen.looks++
         return !state.started
@@ -372,6 +391,86 @@ describe('rescueCutLoads', () => {
     const allowed: RegExp[] = []
     return { allowed, allow: (pattern: RegExp) => { allowed.push(pattern) } }
   }
+
+  it('watches each page once: a window of the test is left to whoever watches it already, and the last one with a guard counts', async () => {
+    const { page: p, emitter, seen } = page()
+    const cut = async () => {
+      emitter.emit('requestfailed', request('http://localhost:5180/shell/org-switch.ts'))
+      await settle()
+    }
+    rescueOwnWindow(p, fast)
+    await cut()
+    expect(seen.reloads).toBe(1)
+    const own = guard()
+    const stop = rescueCutLoads(p, { ...fast, guard: own })
+    rescueOwnWindow(p, fast)
+    await cut()
+    expect(seen.reloads).toBe(2)
+    expect(own.allowed).toEqual([CUT_IMPORT])
+    expect(emitter.listenerCount('requestfailed')).toBe(1)
+    stop()
+    await cut()
+    expect(seen.reloads).toBe(2)
+    rescueOwnWindow(p, fast)
+    await cut()
+    expect(seen.reloads).toBe(3)
+  })
+
+  it('a page that got no answer is known by its words: those of a list, and those of Retry in place of the whole page', () => {
+    const says = (innerText: string): boolean => new Function('document', `return ${SAYS_OFFLINE}`)({ body: { innerText } }) as boolean
+    expect(says("Chats\nCan't reach the server. Check your connection and try again.")).toBe(true)
+    expect(says('Could not connect\nThe cloud service did not answer. Check your connection and try again.\nRetry')).toBe(true)
+    expect(says('Could not connect\nThe cloud service did not answer. Check your connection and try again. Reference: 01a2')).toBe(true)
+    expect(says('Chats\nNo chats yet')).toBe(false)
+  })
+
+  it('loads a page again that says it cannot reach the server, when a read that nothing answered yet was cut each of the three times', async () => {
+    const { page: p, emitter, seen, state } = page({ started: true, offline: true })
+    const stop = rescueCutLoads(p, fast)
+    const api = 'http://localhost:5180/api/v1/orgs/acme/wikis?limit=50'
+    const cut = async (times: number, options: Parameters<typeof request>[1] = {}, url = api) => {
+      for (let n = 0; n < times; n++) emitter.emit('requestfailed', request(url, { type: 'fetch', ...options }))
+      await settle()
+    }
+    lines.length = 0
+    await cut(2)
+    expect(seen.reloads).toBe(0)
+    await cut(1)
+    expect(seen.reloads).toBe(1)
+    expect(lines).toEqual([`[web-e2e] ${seen.url}: the app got no answer, ${api} failed 3 times with ${NETWORK_CHANGED}, so it loads again`])
+    emitter.emit('request', request(seen.url, { type: 'document' }))
+    emitter.emit('framenavigated', MAIN)
+    // a new document counts from the start; what the page does not say, what changes something, another address and another failure are not for this
+    state.offline = false
+    await cut(3)
+    state.offline = true
+    await cut(3, { method: 'POST' }, `${api}&post`)
+    await cut(3, {}, 'http://localhost:5180/assets/words.json')
+    await cut(3, { errorText: 'net::ERR_FAILED' }, `${api}&failed`)
+    expect(seen.reloads).toBe(1)
+    // answered once, also before the page went to another address of its own: somebody may be writing in it
+    emitter.emit('request', request(seen.url, { type: 'document' }))
+    emitter.emit('response', { url: () => api, request: () => request(api, { type: 'fetch' }) })
+    emitter.emit('framenavigated', MAIN)
+    await cut(3)
+    expect(seen.reloads).toBe(1)
+    emitter.emit('request', request(seen.url, { type: 'document' }))
+    await cut(3)
+    expect(seen.reloads).toBe(2)
+    // a file of the app without which it cannot even ask: as often, and only while the page says so
+    const part = 'http://localhost:5180/assets/all-routes-a.js'
+    emitter.emit('request', request(seen.url, { type: 'document' }))
+    await cut(2, { type: 'script' }, part)
+    expect(seen.reloads).toBe(2)
+    await cut(3, { type: 'script' }, part)
+    expect(seen.reloads).toBe(3)
+    expect(lines.at(-1)).toBe(`[web-e2e] ${seen.url}: the app got no answer, ${part} failed 3 times with ${NETWORK_CHANGED}, so it loads again`)
+    state.offline = false
+    await cut(3, { type: 'script' }, part)
+    expect(seen.reloads).toBe(3)
+    stop()
+    expect(['request', 'response', 'requestfailed'].map((name) => emitter.listenerCount(name))).toEqual([0, 0, 0])
+  })
 
   it('does a press and its check again when the page was loaded anew meanwhile, and only then', async () => {
     const { page: p, emitter } = page()
@@ -442,6 +541,24 @@ describe('rescueCutLoads', () => {
       emitter.emit('console', message)
       await settle()
       expect(seen.reloads).toBe(reloads)
+      stop()
+    }
+  })
+
+  it('the same when it was the style sheet of a part that was cut: a built app asks for it before the module, and the part does not open', async () => {
+    const sheet = 'http://localhost:5180/assets/renderer-DHLWiugA.css'
+    const threw = { type: () => 'error', text: () => `Error: Unable to preload CSS for ${sheet}\n    at HTMLLinkElement.r (http://localhost:5180/assets/preload-helper-CcJL2XWe.js:1:1290)` }
+    for (const leaves of [false, true]) {
+      const { page: p, emitter, seen } = page({ started: true })
+      const g = guard()
+      const stop = rescueCutLoads(p, { ...fast, guard: g })
+      emitter.emit('requestfailed', request(sheet, { type: 'stylesheet' }))
+      emitter.emit('console', threw)
+      // the test opens the next page before this one is loaded again: its error is still in the console
+      if (leaves) emitter.emit('framenavigated', MAIN)
+      await settle()
+      expect(seen.reloads).toBe(leaves ? 0 : 1)
+      expect(g.allowed).toEqual([CUT_IMPORT])
       stop()
     }
   })

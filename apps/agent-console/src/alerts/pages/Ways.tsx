@@ -111,9 +111,10 @@ function EmailFields({ kind, way, roles, wrong, change }: FieldsOfWay & { kind: 
 /** That a secret is kept, with the way to give another one. */
 function Kept({ label, given, more, replace }: { label: string; given: string | null; more: string; replace(): void }) {
   const { t } = useTexts()
+  const id = useId()
   return (
-    <div>
-      <h4 className="mb-1 text-label font-medium">{label}</h4>
+    <div role="group" aria-labelledby={id}>
+      <p id={id} className="mb-1 text-label font-medium">{label}</p>
       <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 rounded-lg border bg-paper py-1 ps-3 pe-1">
         <p className="min-w-0 py-1 text-label break-words">
           <span aria-hidden="true">•••••••• </span>
@@ -180,7 +181,7 @@ export function WebhookFields({ way, given, wrong, change }: FieldsOfWay & { giv
         <Kept label={label} given={given} more={t('alerts.form.newSecret')} replace={() => change({ secret: newSecret(), isReplacing: true }, 'secret')} />
       ) : (
         <div data-field={at('secret')}>
-          <h4 className="mb-1 text-label font-medium">{label}</h4>
+          <p className="mb-1 text-label font-medium">{label}</p>
           {way.secret === '' ? (
             // the alert waited for a second administrator, who agreed: what was made for it before that is not kept
             <>

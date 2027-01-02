@@ -1,0 +1,16 @@
+id: product-name
+title: Names of products
+description: "The name of each product in German and in English. Choose one language, or each product counts twice."
+table: dbo.MAKT
+key: [product_no, language]
+fields:
+  product_no: { type: string, title: Product number, column: MATNR, agents_may: [show, join] }
+  language: { type: string, title: Language, column: SPRAS, enum: [D, E], agents_may: [show, group] }
+  name: { type: string, title: Name, column: MAKTX, agents_may: [show, group] }
+questions:
+  connection: erp
+  rows: [{ who: role:staff, all: true }]
+state: approved
+source: { kind: database, ref: erp, place: dbo.MAKT }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

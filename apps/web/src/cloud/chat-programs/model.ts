@@ -60,11 +60,12 @@ export const problemKeyOf = ({ code }: Pick<ChatProblem, 'code'>): string => (Ob
 // ── channels ──────────────────────────────────────────────────────────
 
 /** "Reports, no code, no cost": what is not shown is said too, because that is what somebody looks for. */
-export const showsText = ({ shows: { reports, code, cost }, isShared }: Pick<ChatRoom, 'shows' | 'isShared'>, t: Translate, list: (items: string[]) => string): string =>
+export const showsText = ({ shows: { reports, code, cost, data }, isShared }: Pick<ChatRoom, 'shows' | 'isShared'>, t: Translate, list: (items: string[]) => string): string =>
   isShared ? t('web.chatPrograms.shows.onlyState') : list([
     t(reports ? 'web.chatPrograms.shows.reports' : 'web.chatPrograms.shows.noReports'),
     t(code ? 'web.chatPrograms.shows.withCode' : 'web.chatPrograms.shows.noCode'),
     t(cost ? 'web.chatPrograms.shows.withCost' : 'web.chatPrograms.shows.noCost'),
+    ...(data === undefined ? [] : [t(data ? 'web.chatPrograms.shows.withData' : 'web.chatPrograms.shows.noData')]),
   ])
 
 export function whoText({ who, people }: Pick<ChatRoom, 'who' | 'people'>, t: Translate): string {
@@ -91,7 +92,7 @@ export const draftOf = (room: ChatRoom): RoomDraft => ({ repositoryId: room.repo
 export function changeOf(room: ChatRoom, draft: RoomDraft): UpdateChatRoomBody | null {
   const was = draftOf(room)
   const same = (a: readonly string[], b: readonly string[]) => [...a].sort().join(' ') === [...b].sort().join(' ')
-  const shows = Object.fromEntries((['reports', 'code', 'cost'] as const).filter((one) => was.shows[one] !== draft.shows[one]).map((one) => [one, draft.shows[one]]))
+  const shows = Object.fromEntries((['reports', 'code', 'cost', 'data'] as const).filter((one) => was.shows[one] !== draft.shows[one]).map((one) => [one, draft.shows[one]]))
   const body = {
     ...(was.repositoryId !== draft.repositoryId && { repositoryId: draft.repositoryId }),
     ...(was.who !== draft.who && { who: draft.who }),

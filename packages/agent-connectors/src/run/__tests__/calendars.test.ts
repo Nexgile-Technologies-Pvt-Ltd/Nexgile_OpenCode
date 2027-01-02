@@ -18,9 +18,9 @@ describe('free times', () => {
     expect((await askedTimes({ people: ['a@acme.test'], minutes: 5, from: '2027-03-22T08:00:00Z', until: '2027-03-22T12:00:00Z', dayFrom: '10:00' }, async () => 'Europe/Berlin', { calendars: 3, who: 'x' })).open).toEqual([[at('2027-03-22T09:00:00Z'), at('2027-03-22T12:00:00Z')]])
   })
   test('of more calendars, or of more days, than a system looks at are refused with its name', async () => {
-    expect(asked({ people: ['a', 'b', 'c', 'd'].map((name) => `${name}@acme.test`) })).rejects.toThrow('These are 4 calendars, and this calendar looks at 3 at once.')
-    expect(asked({ until: '2027-07-22T12:00:00Z' })).rejects.toThrow('This is a longer time than this calendar looks at: take at most 90 days.')
-    expect(asked({ people: [] })).rejects.toThrow('Say for whom.')
+    await expect(asked({ people: ['a', 'b', 'c', 'd'].map((name) => `${name}@acme.test`) })).rejects.toThrow('These are 4 calendars, and this calendar looks at 3 at once.')
+    await expect(asked({ until: '2027-07-22T12:00:00Z' })).rejects.toThrow('This is a longer time than this calendar looks at: take at most 90 days.')
+    await expect(asked({ people: [] })).rejects.toThrow('Say for whom.')
   })
 })
 

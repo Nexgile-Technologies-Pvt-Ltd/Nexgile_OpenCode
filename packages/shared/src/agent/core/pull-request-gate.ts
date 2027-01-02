@@ -7,7 +7,7 @@
  * was opened in a way that it does not see is looked at afterwards (packages/server-core/src/threads/pr-watcher.ts).
  */
 import type { PreToolUseCheckResult } from './pre-tool-use.ts'
-import { opensPullRequest, OPENS_PULL_REQUEST_TOOL, pushes } from './rule-checks.ts'
+import { apiTouchesPullRequest, opensPullRequest, OPENS_PULL_REQUEST_TOOL, pushes } from './rule-checks.ts'
 
 export interface GatedCall {
   sessionId: string
@@ -36,7 +36,7 @@ export function gatedCall(toolName: string, input: Record<string, unknown>): Pic
     return opensPullRequest(command) ? { what: 'opens', command } : pushes(command) ? { what: 'pushes', command } : null
   }
   const [, , ...tool] = toolName.startsWith('mcp__') ? toolName.split('__') : []
-  return tool.length > 0 && OPENS_PULL_REQUEST_TOOL.test(tool.join('__')) ? { what: 'opens', command: '' } : null
+  return (tool.length > 0 && OPENS_PULL_REQUEST_TOOL.test(tool.join('__'))) || apiTouchesPullRequest(toolName, input) ? { what: 'opens', command: '' } : null
 }
 
 /** `result`, or a refusal in its place. Without a gate, or for any other call, it is `result` itself and nobody waits. */

@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { deactivatePerson, giveRole, putPerson, setOfferCallers } from '@nexgile/agent-runtime/store'
 import { workflow } from '@nexgile/agent-runtime/triggers/testing'
 import type { JWTPayload } from 'jose'
+import { ALL_ON } from './all-parts.ts'
 import { ASKED, type AskedWorld, askedWorld, callerKey, serve } from './asked-world.ts'
 import { addPerson, call, NOBODY, type TestCaller } from './callers.ts'
 import { until } from './test-runs.ts'
@@ -207,7 +208,9 @@ describe('in the name of a person', () => {
     const alone = await send(as(await service.token()), 'counter', message({ order: 'C-1' }))
     expect([alone.status, alone.error.message]).toEqual([403, '"Take back an order" is only started by people. Come with a token of the sign-in service that was made for a person.'])
     expect((await send(await forPerson(sam), 'counter', message({ order: 'C-1' }))).result.task.status.state).toBe('TASK_STATE_COMPLETED')
-    expect((await call(w.program, NOBODY, 'GET', '/a2a/finance/counter/.well-known/agent-card.json')).body.securityRequirements).toEqual([{ schemes: { person: { list: ['agents.ask'] } } }])
+    // with the part "For programs" a key that a person made is a way too
+    const ways = [...(ALL_ON ? [{ schemes: { key: { list: ['ask'] } } }] : []), { schemes: { person: { list: ['agents.ask'] } } }]
+    expect((await call(w.program, NOBODY, 'GET', '/a2a/finance/counter/.well-known/agent-card.json')).body.securityRequirements).toEqual(ways)
   })
 
   test('nobody sees the tasks of another person, nor the program those of a person', async () => {
@@ -346,6 +349,32 @@ describe('in the name of a person', () => {
     expect(await comesIn(known)).toBe(200)
     expect((await comesIn(await service.personToken('eve-at-the-api', 'shop', { tid: 'other', oid: '0E1E', scp: 'agents.ask' })) as unknown[])[0]).toBe(403)
   })
+})
+
+test('the same sign-in service at another address: its programs and its people are known by the numbers of before', async () => {
+  const signIn = w.program.runtime.settings.signIn!
+  const { issuer } = signIn
+  const token = await service.personToken(sam.id, 'before')
+  expect(((await comesIn(token)) as unknown[])[0]).toBe(401)
+  // the program was added, and Sam was here last, while the service had its address of before
+  signIn.issuer = 'https://login.before.example.com'
+  expect((await addClient('before')).status).toBe(201)
+  await w.program.runtime.store.asAdministrator((tx) => putPerson(tx, { id: 'sara', issuer: signIn.issuer, subject: 'sara', email: null, name: 'Sara', at: new Date() }))
+  signIn.issuer = issuer
+  const sara = await service.personToken('sara', 'shop')
+  const ofSara = async () => (await call(w.program, as(sara), 'GET', '/a2a/finance/agents')).status
+  try {
+    expect([((await comesIn(token)) as unknown[])[0], await ofSara()]).toEqual([401, 403])
+    // found by the address, people have other numbers now, and so have programs
+    signIn.formerly = [{ issuer: 'https://login.before.example.com', people: 'address', until: new Date(Date.now() + 86_400_000) }]
+    expect(((await comesIn(token)) as unknown[])[0]).toBe(401)
+    signIn.formerly = [{ issuer: 'https://login.before.example.com', people: 'number' }]
+    // it is known, and no administrator has let it ask this agent
+    expect(await comesIn(token)).toEqual([403, 'This program may not ask this agent. An administrator of the area can allow it.'])
+    expect(await ofSara()).toBe(200)
+  } finally {
+    signIn.formerly = null
+  }
 })
 
 describe('the sign-in service', () => {

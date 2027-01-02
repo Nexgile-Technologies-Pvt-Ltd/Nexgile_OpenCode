@@ -14,6 +14,7 @@ import { CannotSignIn } from '../cannot-sign-in.ts'
 import type { Journals } from '../journal.ts'
 import { freeName, sayLeft, shownAs, stopper, things } from '../screen.ts'
 import type { Terminal } from '../terminal.ts'
+import { isApp } from '../../../packages/agent-runtime/src/connectors/sql/settings.ts'
 import { DATABASES, prepareDatabase, scriptFor, titleOfDatabase } from './databases.ts'
 import { INDEXES, prepareIndex, titleOfIndex } from './indexes.ts'
 import { CLOUD_CHECKS, prepareCloudCheck, titleOfCheck } from './cloud-checks.ts'
@@ -199,6 +200,7 @@ function writeTried(tried: Tried, repository: string, terminal: Terminal): void 
 }
 
 function writeScript(kind: ProofKind, system: string, given: Pick<Asked['options'], 'settings' | 'reader' | 'schema'>, folder: string, terminal: Terminal): number {
+  if (kind === 'database' && isApp(system)) throw new CannotSignIn('Nothing is ever made there, so there is no script. Name an object whose records the check may read with "--schema".')
   if (kind !== 'database' || system === 'mongodb' || system === 'dynamodb') throw new CannotSignIn('Only a database with SQL has a script. For the others, name a second login with "--setup".')
   const { name, make, drop } = scriptFor(system, given)
   const text = (all: readonly string[]) => `${all.map((one) => `${one.trimEnd().replace(/;$/, '')};`).join('\n\n')}\n`

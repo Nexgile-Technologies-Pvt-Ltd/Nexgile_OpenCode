@@ -1,5 +1,6 @@
 /** Two cards: where code of the area runs now and where its browsers do, and what leaves the network with each place. An administrator connects a place outside here, with a reason (APP-4, docs/agents/outside-places.md). */
 import { type ReactNode, useId, useMemo } from 'react'
+import { inWords } from '../../i18n/in-words.ts'
 import { withLateTexts } from '../../i18n/index.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
@@ -12,7 +13,7 @@ import { momentIn } from '../../ui/time.ts'
 import type { State } from '../standing.ts'
 import { DOES, type Does, LEAVES, type Own, ownDoes, type Place, placeDoes, type Runs, TONES, type Where } from '../where.ts'
 
-const FORM = { path: 'boxes/place', load: async () => (await withLateTexts(import('./PlaceForm.tsx'), 'agents.stop', 'alerts', 'budgets', 'changes', 'inbox.problem', 'memoryService', 'places', 'reads', 'secrets', 'setting')).PlaceButtons }
+const FORM = { path: 'boxes/place', load: async () => (await withLateTexts(import('./PlaceForm.tsx'), 'agents.stop', 'alerts', 'budgets', 'changes', 'memoryService', 'places', 'reads', 'secrets', 'setting')).PlaceButtons }
 
 interface WhereItRunsProps {
   area: AreaOfMe
@@ -68,7 +69,7 @@ function Card({ area, me, known, runs, own, places, timeZone, canChange, walls, 
             <Line
               key={place.id} data={place.id} name={place.title} does={placeDoes(place, own)} why={place.forbiddenBy === null ? place.now?.state?.why ?? null : null}
               about={<>{t('places.yours')}{place.now?.region && <>{' · '}<span className="whitespace-nowrap">{place.now.region}</span></>}</>}
-              leaves={<Pill tone="info">{t(LEAVES[place.leaves])}</Pill>}
+              leaves={<Pill tone="info">{inWords(t, LEAVES, place.leaves)}</Pill>}
             />
           ))}
         </Table>
@@ -105,7 +106,7 @@ function Line({ data, name, about, does, why, leaves }: LineProps) {
         )}
       </RowName>
       <Cell of="state">
-        <Pill tone={TONES[does]}>{t(DOES[does])}</Pill>
+        <Pill tone={TONES[does]}>{inWords(t, DOES, does)}</Pill>
       </Cell>
       <Cell of="leaves">{leaves}</Cell>
     </Row>

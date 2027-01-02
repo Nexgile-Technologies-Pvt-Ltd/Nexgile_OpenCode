@@ -56,7 +56,10 @@ export function talksOf({ conversations, files: desk, linkTo }: TalksOptions): T
       }
       if (message.state === 'answered') return { kind: 'done', answer, ...needsThem }
       if (message.state === 'stopped') return { kind: 'stopped', answer }
-      if (message.state === 'failed') return { kind: 'done', answer: { ...answer, text: (message.problem ?? problemOfAnswer(null)).message, unsourced: [], sources: [], files: [], beside: [] }, ...needsThem }
+      if (message.state === 'failed') {
+        const { code, message: text } = message.problem ?? problemOfAnswer(null)
+        return { kind: 'done', answer: { ...answer, text, failed: { code, run: message.runId }, unsourced: [], sources: [], files: [], beside: [] }, ...needsThem }
+      }
       return { kind: 'works', answer, ...needsThem, ...(message.state === 'waits' && { waits: 'for_person' }), ...(message.state === 'held' && { waits: 'held' }) }
     },
     async stop(areaId, { personId, conversation, turn }) {

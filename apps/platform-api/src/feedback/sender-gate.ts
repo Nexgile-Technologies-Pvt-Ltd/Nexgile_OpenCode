@@ -20,6 +20,7 @@ import type { AppDeps } from '../http/deps.ts'
 import { SENDER_FLOOD } from './limits.ts'
 import { hitLimit } from './public-form.ts'
 import { openSender, orgOfSenderKey, senderRefused } from './senders.ts'
+import { networkOf } from '../http/middleware/client-ip.ts'
 
 /** What a browser says as the address of a page, and never `null` or an extension. */
 const WEB_ORIGIN = /^https?:\/\/[^/?#@\s\\*]+$/i
@@ -49,7 +50,7 @@ export function feedbackSenderGate(deps: Pick<AppDeps, 'config' | 'db' | 'rateLi
     if (!m) return next()
     c.set('routeId', m[2] ? 'specs.feedback.sendFile' : 'specs.feedback.send')
     c.set('corsByModule', true)
-    await hitLimit(deps, 'sender_flood', SENDER_FLOOD, `ip:${c.get('clientIp')}`)
+    await hitLimit(deps, 'sender_flood', SENDER_FLOOD, `ip:${networkOf(c.get('clientIp'))}`)
     const origin = c.req.header('origin')
     const allowed = origin !== undefined && (await allows(m[1]!, origin, m[2] === undefined))
     if (c.req.method === 'OPTIONS') {

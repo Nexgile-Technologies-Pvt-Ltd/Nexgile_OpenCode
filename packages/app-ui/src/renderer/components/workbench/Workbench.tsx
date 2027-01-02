@@ -58,6 +58,7 @@ import { debugKeyFor, useBreakpointPersistence } from './debug-store'
 import { useWorkbenchRoot } from './use-workbench-root'
 import { useLanguageClientRoot } from './language-client'
 import { useActionRegistry, type ActionId } from '@/actions'
+import { useRoleAllows } from '@/host'
 import { Spinner } from '@nexgile/ui'
 
 export type ChatTabStatus = 'working' | 'attention' | 'unread' | 'idle'
@@ -434,6 +435,8 @@ export default function Workbench() {
   const toggleEditorPosition = useSetAtom(toggleEditorPositionAtom)
   const moveLabel = t(editorPosition === 'left' ? 'menu.moveEditorRight' : 'menu.moveEditorLeft')
 
+  // In a workspace of several people a file that is picked is copied into it
+  const mayOpenFile = useRoleAllows('file:openDialog')
   const handleOpenFile = React.useCallback(async () => {
     try {
       const paths = await window.electronAPI.openFileDialog()
@@ -457,15 +460,17 @@ export default function Workbench() {
       >
         <span className={cn('min-w-0 truncate text-sm font-medium text-foreground/80 px-1', HEADER_HIDE_BELOW['6rem'])}>{t('workbench.title')}</span>
         <div className="flex-1" />
-        <button
-          type="button"
-          aria-label={t('workbench.openFile')}
-          title={t('workbench.openFile')}
-          className={cn('titlebar-no-drag p-1 rounded hover:bg-fill-hover text-muted-foreground', HEADER_HIDE_BELOW['6rem'])}
-          onClick={() => { void handleOpenFile() }}
-        >
-          <FolderOpen className="h-3.5 w-3.5" />
-        </button>
+        {mayOpenFile && (
+          <button
+            type="button"
+            aria-label={t('workbench.openFile')}
+            title={t('workbench.openFile')}
+            className={cn('titlebar-no-drag p-1 rounded hover:bg-fill-hover text-muted-foreground', HEADER_HIDE_BELOW['6rem'])}
+            onClick={() => { void handleOpenFile() }}
+          >
+            <FolderOpen className="h-3.5 w-3.5" />
+          </button>
+        )}
         <button
           type="button"
           aria-label={moveLabel}
@@ -481,7 +486,7 @@ export default function Workbench() {
           // The row's 22px buttons
           className="size-[22px] rounded text-muted-foreground"
           items={[
-            { key: 'open', icon: <FolderOpen className="h-3.5 w-3.5" />, label: t('workbench.openFile'), onSelect: () => { void handleOpenFile() } },
+            ...(mayOpenFile ? [{ key: 'open', icon: <FolderOpen className="h-3.5 w-3.5" />, label: t('workbench.openFile'), onSelect: () => { void handleOpenFile() } }] : []),
             { key: 'move', icon: <ArrowLeftRight className="h-3.5 w-3.5" />, label: moveLabel, onSelect: () => toggleEditorPosition() },
           ]}
         />

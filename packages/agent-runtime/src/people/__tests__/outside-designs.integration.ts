@@ -5,6 +5,7 @@ import type { MailDesigns } from '../../mail-designs/index.ts'
 import { designFile, FRONT, GREEN, mailDesigns, RED } from '../../mail-designs/testing/index.ts'
 import { newRulesKey } from '../../organization-rules/testing/index.ts'
 import { MailRefused } from '../index.ts'
+import { inRow } from '../../store/index.ts'
 import { asks, outsideWorld, type OutsideWorld, supplier, suppliers } from './outside-world.ts'
 import { HOUR, refundRequest } from './world.ts'
 
@@ -168,7 +169,7 @@ describe('the page behind the button', () => {
 
 describe('an email to people of the area', () => {
   /** Two people have the role, so the approval of each call is asked of both. */
-  const inside = async (mail?: { subject: string; text: string; design?: string }): Promise<string> => {
+  const inside = async (mail?: { subject: string; text: string; design?: string; foreign?: string[] }): Promise<string> => {
     const runId = await o.w.newRun()
     return (await o.w.approvals.ask(refundRequest(o.w, runId, { ...(mail && { mail: { kinds: [], ...mail } }) }))).approvalId
   }
@@ -208,6 +209,25 @@ describe('an email to people of the area', () => {
     // a text of a case is a text, and never HTML
     expect(own!.html).toContain('Refund &lt;b&gt;4711&lt;/b&gt;')
     expect(own!.html).not.toContain('<b>4711</b>')
+    await o.clean()
+    // when the object store has lost these words, the person still hears that something waits, and gets everything else
+    await o.clean()
+    const before = inRow.mostBytes
+    inRow.mostBytes = 40
+    try {
+      await inside({ subject: 'Refund 4711', text: 'Please look at it.' })
+    } finally {
+      inRow.mostBytes = before
+    }
+    await o.w.t.store.objects.deleteUnder('finance/runs/')
+    const without = await later()
+    expect(without).toHaveLength(2)
+    for (const { text } of without) expect([text.includes('An approval waits for you.'), text.includes('4711')]).toEqual([true, false])
+    await o.clean()
+    // nor does an address in it become a link
+    await inside({ subject: 'Refund 4711', text: 'For Ada, www.evil.test: see www.partner.test.', foreign: ['www.evil.test:'] })
+    const [typed] = await later()
+    for (const words of [typed!.text, typed!.html!]) expect(words).toContain('For Ada, www\u200c.evil\u200c.test: see www.partner.test.')
     await o.clean()
     const ids = [await inside({ subject: 'One', text: 'First.', design: 'claims' }), await inside({ subject: 'Two', text: 'Second.', design: 'claims' })]
     const [both] = await later()

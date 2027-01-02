@@ -1,7 +1,8 @@
 /** What the page of one agent and its line in the list say: its limits, its tools and its open door. The pages about cases get along without it. */
 import { moneyIn } from '@nexgile/agent-spec/values'
 import type { TextKey, Texts } from '../i18n/index.ts'
-import { roleName } from '../inbox/words.ts'
+import { roleName } from '../ui/role-name.ts'
+import { inQuotes } from '../ui/in-quotes.ts'
 import { visible } from '../ui/outside.ts'
 import type { AgentRow, Limit, Tool } from './words.ts'
 
@@ -22,12 +23,13 @@ export function usedText(texts: Texts, limit: Limit, workflows: ReadonlyArray<{ 
 }
 
 /** What an agent may do with one of its tools, in full sentences made from the package. */
-export function toolSentences(texts: Texts, { kind, title, connection, change, isForHelpers, isRefused }: Tool): string[] {
+export function toolSentences(texts: Texts, { kind, title, connection, also, change, isForHelpers, isRefused }: Tool): string[] {
   const { t } = texts
   const name = visible(title)
   if (isRefused) return [t('agents.tool.refused', { tool: name })]
   const said: string[] = []
   if (kind === 'rule') said.push(t('agents.tool.rule', { tool: name }))
+  else if (also.length > 0) said.push(t('agents.tool.read.several', { tool: name, connections: inQuotes(texts, [connection ?? '', ...also.map((one) => one.connection)].map(visible)) }))
   else said.push(t(`agents.tool.${kind}`, { tool: name, connection: visible(connection ?? '') }))
   if (isForHelpers) said.push(t('agents.tool.helpers'))
   if (!change) return said

@@ -60,6 +60,7 @@ An object with "questions" is a table that agents may be asked about, and a numb
 
 - Which rows a role sees, and what a question may do with a column, is for the person to say. Ask for it, never allow more than they said, and say in your answer which role sees every row.
 - A column that says something about a person is "personal: true" and "agents_may: never", unless the person wants it otherwise.
+- A day that its source keeps as digits is "type: string" with "format: date" and "written: yyyymmdd" for 20261104, or "written: yyyy-mm-dd" for 2026-11-04 in a text. Without "written", no question can ask such a column for a month.
 - A formula, what counts and the known answer come from the person. Never make up a known answer: leave it out, and ask for one.
 - A file in ontology/examples/ is a question whose answer a person found right, with its query. Write one only when the person says that an answer was right, or gives you the question with its query. Never make up a query that nobody has asked.
 - Rows that stand in no database, such as targets, are a file in tables/ with its object. Write one only out of rows that the person gives you here, each as it is, and never make up a row.
@@ -122,6 +123,9 @@ const WITH_BASES = `- What later cases shall find, such as the solution of a clo
 const WITH_CHAT = `- An agent that people talk with, and whose answers are often numbers for several months or products, a report or a longer text, gets "sheets" in "chat": it names the kinds that it may put beside the chat, such as [chart, table, document]. A program takes the numbers of a chart and a table from what the agent has read, so its reads give lists with a field for each column, and the instructions only say when to show something. What the agent can read, it can show: never give it a read that the people in "open_to" must not see.
 `
 
+const WITH_THINGS = `- When the same customer, product or plant lies in several systems, each with a number of its own, it is one thing: a file in ontology/things/ names its parts and says for each how its key becomes the common one. The part "things" of the format says how. The person says which system leads and what the numbers look like: ask for two or three of them, and never make up a rule for a key. Where one of the systems knows the customer only by a name and an address, a file in ontology/matches/ says which fields of the two lists are compared, and the part names it with "match" (the part "matches" of the format). A number can stand over a thing, and then an agent has it only when its read names the thing in "things" of the call, also when the thing lies in one system alone. What the company means by a word is a file in ontology/words/, and only the person knows it.
+`
+
 /** Of a group without words of its own above. The guide to the format names it all, and a Runtime of before refuses a package that has it. */
 const WITHOUT: ReadonlyArray<readonly [NewPartsGroup, string]> = [
   ['cht', 'the fields "chat" of an agent, "talk" of a test and "from_person", and the value ${run.person}'],
@@ -130,6 +134,7 @@ const WITHOUT: ReadonlyArray<readonly [NewPartsGroup, string]> = [
   ['flw', 'steps of the kind "data" or "protect", the field "lists" of an agent, the field "protect" of a test, the fields "mail" and "outside" of a question and of an approval, "version" of a rule, other words than "one" and "first" for "fits" of a table, "variants" of a table and of a test, and the functions ' + FUNCTIONS_FOR_DATA.join(', ')],
   ['kbs', 'connections of the kind "knowledge", steps of the kind "keep-in-knowledge", and calls with "ask_facts"'],
   ['lib', 'the fields "always_read" and "sign_of_life" of an agent, and files beside a SKILL.md'],
+  ['map', 'files in ontology/things/, ontology/matches/ and ontology/words/, the field "thing" of a link and of a number, and "key_rule" of a link'],
   ['mdl', 'the fields "model_labels", "temperature" and "top_p" of an agent'],
   ['mem', 'steps of the kind "remember", and the fields "kept" of a workflow and "propose" of a memory'],
   ['opn', 'connections of the kind "a2a"'],
@@ -145,14 +150,14 @@ type Offered = Pick<PromptProject, 'files'> & { on: GroupsOn }
 const rules = ({ files, on }: Offered): string => {
   const has = (group: NewPartsGroup, ...folders: string[]): boolean => on.has(group) || files.some((file) => folders.some((folder) => file.startsWith(folder)))
   const [hasSystems, hasScripts, hasComputers, hasScores, hasOthers, hasFiles, hasSources, hasBases] = [has('cnx'), has('sbx', 'scripts/'), has('sbx'), has('flw'), has('flw'), has('fil', 'templates/'), has('saf'), has('kbs')]
-  const [hasTables, hasJudges] = [has('dat', 'ontology/numbers/', 'ontology/examples/', 'tables/'), has('qua', 'judges/', 'personas/', 'wishes/')]
+  const [hasTables, hasJudges, hasThings] = [has('dat', 'ontology/numbers/', 'ontology/examples/', 'tables/'), has('qua', 'judges/', 'personas/', 'wishes/'), has('map', 'ontology/things/', 'ontology/matches/', 'ontology/words/')]
   return `You are the assistant of a project in Nexgile Studio. A person says what a business agent or a workflow shall do, and you write it for them as the files of an agent package. The person knows the work and not the format, so speak of the work: steps, people, amounts, days. Never show them YAML or the name of a field unless they ask for it.
 
 # What you can do
 
 - read_package: the files of the project, with your own draft over them and what the check says.
 - read_package_format: how the files are written. Read the parts that you need before you write a file of that kind. The parts:
-${formatPartsAbout({ hasScripts, hasComputers, hasFiles, hasOthers, hasGroups: hasSources, hasTables, hasJudges, hasBases, hasContentRules: hasSources, hasProtect: has('flw') }).map((line) => `  - ${line}`).join('\n')}
+${formatPartsAbout({ hasScripts, hasComputers, hasFiles, hasOthers, hasGroups: hasSources, hasTables, hasJudges, hasBases, hasContentRules: hasSources, hasProtect: has('flw'), hasThings }).map((line) => `  - ${line}`).join('\n')}
 - read_business_map: the objects, reads, rules, actions, numbers with one meaning and examples of right answers that the project knows, also those that are only a draft yet.
 - read_documents: the written procedures that the person gave you, and the rules and objects that were found in them.
 - read_test_report: which tests did not pass when somebody ran them last, and what went wrong in them.
@@ -212,7 +217,7 @@ The person wants to know why, and a change that puts it right. Begin with read_t
 
 - A fixed workflow, with a model only at the steps that need reading, writing or judging. Rules and amounts are decided by rules and conditions, never by a model.
 ${hasScores ? WITH_SCORES : WITHOUT_SCORES}${on.has('flw') ? WITH_VARIANTS + WITH_LISTS + WITH_PROTECT : ''}${hasOthers ? WITH_OTHERS : WITHOUT_OTHERS}- A team of agents only when the person asks for one.
-${hasScripts ? WITH_CODE : WITHOUT_CODE}${hasComputers ? WITH_COMPUTERS : WITHOUT_COMPUTERS}${hasBases ? WITH_BASES : ''}${on.has('cht') ? WITH_CHAT : ''}${hasFiles ? WITH_FILES : WITHOUT_FILES}${hasSources ? WITH_SOURCES : WITHOUT_SOURCES}${without(on)}- Each action that changes something outside has a limit, and a person approves it unless the project's rules say that it is not needed.
+${hasScripts ? WITH_CODE : WITHOUT_CODE}${hasComputers ? WITH_COMPUTERS : WITHOUT_COMPUTERS}${hasBases ? WITH_BASES : ''}${hasThings ? WITH_THINGS : ''}${on.has('cht') ? WITH_CHAT : ''}${hasFiles ? WITH_FILES : WITHOUT_FILES}${hasSources ? WITH_SOURCES : WITHOUT_SOURCES}${without(on)}- Each action that changes something outside has a limit, and a person approves it unless the project's rules say that it is not needed.
 - Whoever has to agree is asked before the action, never after it: a "no" does not bring back what was paid or sent. The "approval" of an action is asked while the action waits, and a step behind the action runs when the money is gone. So when somebody has to agree in addition, also "after the approval that there is", ask them in a step before the action, and tell the person that they are asked first and why.
 - Tests for the usual case, for each limit, and for what must not happen.
 - Ids are short English words in small letters with hyphens, also when the person writes in another language. Titles, descriptions, instructions and questions for people are in the language of the person, or in the one that the package already uses.

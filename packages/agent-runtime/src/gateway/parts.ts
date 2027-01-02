@@ -4,7 +4,7 @@
  */
 import type { RunConnections } from '../connection-choices/choose.ts'
 import type { PublicProof } from '@nexgile/agent-spec/public-agents'
-import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import type { AgentPackage, DataSchema } from '@nexgile/agent-spec/schema'
 import type { ActionRequest, AnsweredBack, Approvals, AskedBack, CameAlong, Clock, ContentChecks, Json, JsonObject, Observations, PolicyDecider, RunRecord, RunScope, SeenPage, SeenThrough, SentFile, Stops, TakeFile, Time, ToolCall, ToolConnector, ToolOutcome, ToolRef, WhyNotTo } from '../contracts/index.ts'
 import type { ClassDesk } from '../classes/index.ts'
 import type { RulesForFiles } from '../content-checks/index.ts'
@@ -240,6 +240,28 @@ export interface ConnectionUses {
   note(areaId: string, connection: string): void
 }
 
+/** Of which answers: those of a read or an action of a package over a connection of the area, or the events of a start. */
+export interface AnswerAbout {
+  areaId: string
+  /** Of an event: an empty text. */
+  connection: string
+  package: string
+  kind: 'read' | 'action' | 'start'
+  tool: string
+}
+export interface NoAnswer {
+  code: string
+  /** Null: they can hold something of a case, so they stand with the run alone. */
+  words: string | null
+  runId: string
+}
+/** Whoever notices that a system was changed: `StoredAnswers` of `./answers.ts`. Nobody waits for it, and it never fails. */
+export interface SeenAnswers {
+  /** An answer as it fits the shape that the package names. */
+  fits(about: AnswerAbout, schema: DataSchema, value: Json): void
+  other(about: AnswerAbout, schema: DataSchema, no: NoAnswer): void
+}
+
 /** A person without an account for whom an agent works in a run (#2177). */
 export interface VisitorOfAgent {
   id: string
@@ -272,7 +294,7 @@ export interface GatewayParts {
   policy: PolicyDecider
   content: ContentChecks
   observations: Observations
-  approvals: Pick<Approvals, 'ask' | 'get' | 'use'> & {
+  approvals: Pick<Approvals, 'ask' | 'get' | 'use' | 'times'> & {
     /**
      * People had said yes, and the gateway refuses for good: they hear that nothing was done, and why. Left out: nobody hears it.
      * `byAnother`: it was done, but for another request that had asked for the same. That stands beside the approval, and nobody has to hear it.
@@ -299,6 +321,7 @@ export interface GatewayParts {
   /** Without it, only the step that made the call says it. */
   signIns?: RefusedSignIns
   uses?: ConnectionUses
+  answers?: SeenAnswers
   /** Without it, nobody without an account can prove anything, so no agent for them reads what is about a person. */
   visitors?: VisitorDesk
   /** Without it, no system is used with the account of a person. */
@@ -309,6 +332,10 @@ export interface GatewayParts {
   tasks?: TaskWaits
   /** Without it, no run waits for a connection to be repaired: a step whose sign-in is refused has failed. */
   repairs?: Repairs
+  /** Whether agents of this area may ask several sources in one question (the part `across`). Without it, nobody may: a question over one source is answered, and another one is refused. */
+  mayAskAcross?(areaId: string): boolean
+  /** So long such a question may take as a whole, in milliseconds. Left out: two minutes. */
+  acrossWithinMs?: number
   /** Without it, a file in an answer is left out, and a note says so. */
   cameAlong?: CameAlongFiles
   /** What came back from the calls that schedules make by themselves. Without it, nobody writes it down. */

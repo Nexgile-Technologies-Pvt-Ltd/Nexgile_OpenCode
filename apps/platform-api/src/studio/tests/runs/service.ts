@@ -13,6 +13,7 @@ import { ApiError } from '../../../http/errors.ts'
 import { refuseChange } from '../../branches/check.ts'
 import { projectOf } from '../../case-tests/store.ts'
 import { holdProject, openProject, saveVersion, type StudioActor, type StudioEnv } from '../../projects/service.ts'
+import { type TellEnv, tellSetDecided, tellSetWaits } from '../../second-person.ts'
 import { runTests } from '../run.ts'
 import { knownSet, oneSet, record, setTitle, textsOf, tooLarge, withoutTests } from '../shared.ts'
 import { countCases, countSets, deciders, insertCases, type NewCase, type SetRow, storedBytes, touchSet } from '../store.ts'
@@ -136,14 +137,17 @@ export async function changeOf(tx: OrgTx, projectId: string, setId: string, { us
   }
 }
 
-export async function askForSet(env: StudioEnv, tx: OrgTx, actor: Person, projectId: string, setId: string, as: StudioSetPart): Promise<StudioTestSet> {
-  await holdProject(tx, projectId)
+export async function askForSet(env: StudioEnv & TellEnv, tx: OrgTx, actor: Person, projectId: string, setId: string, as: StudioSetPart): Promise<StudioTestSet> {
+  const project = await holdProject(tx, projectId)
   const set = await setOfRuns(tx, projectId, setId)
+  // a request that was sent a second time
+  if (set.asked?.by?.id === actor.userId && set.asked.for === as) return oneSet(tx, projectId, setId)
   if (set.asked) throw conflict('asked', 'Somebody has proposed this already. It waits for a person who accepts it.')
   const { decided } = (await oneSet(tx, projectId, setId)).runs!.counts
   if (decided === 0) throw conflict('nothing_decided', 'No case of this set is ready for the project. Say of some of them whether their end was right.')
   await setAsked(tx, setId, { for: as, userId: actor.userId, at: new Date(env.now()) })
   await record(env, tx, actor, 'studio.tests.set_asked', projectId, { setId, as, cases: decided })
+  await tellSetWaits(env, tx, actor.userId, { projectId, name: project.title }, { id: setId, title: set.title, last: set.answered?.at ?? null })
   return oneSet(tx, projectId, setId)
 }
 
@@ -165,7 +169,7 @@ async function askedNow(tx: OrgTx, projectId: string, setId: string): Promise<Se
   return set
 }
 
-export async function acceptSet(env: StudioEnv, tx: OrgTx, actor: Person, projectId: string, setId: string, seen: string): Promise<StudioTestSet> {
+export async function acceptSet(env: StudioEnv & TellEnv, tx: OrgTx, actor: Person, projectId: string, setId: string, seen: string): Promise<StudioTestSet> {
   const project = await holdProject(tx, projectId)
   const set = await askedNow(tx, projectId, setId)
   if (!(await isOwnToAccept(tx, projectId, set, actor.userId))) throw new ApiError('forbidden', 'You have proposed this yourself. Somebody else who may decide in this project has to accept it.', { details: { reason: 'own_change' } })
@@ -191,13 +195,18 @@ export async function acceptSet(env: StudioEnv, tx: OrgTx, actor: Person, projec
   await takeRuns(tx, setId, taken)
   await setAnswered(tx, setId, { how: 'accepted', userId: actor.userId, at: new Date(env.now()), cases: taken.length, version })
   await record(env, tx, actor, 'studio.tests.set_accepted', projectId, { setId, as: asked.for, cases: taken.length, version, askedBy: asked.by?.id ?? null })
+  await tellSetDecided(env, tx, actor.userId, { projectId, name: project.title }, { id: setId, title: set.title, by: asked.by?.id ?? null, at: asked.at }, 'approved')
   return oneSet(tx, projectId, setId)
 }
 
-export async function declineSet(env: StudioEnv, tx: OrgTx, actor: Person, projectId: string, setId: string): Promise<StudioTestSet> {
-  await holdProject(tx, projectId)
+export async function declineSet(env: StudioEnv & TellEnv, tx: OrgTx, actor: Person, projectId: string, setId: string): Promise<StudioTestSet> {
+  const project = await holdProject(tx, projectId)
+  const { asked, answered } = await setOfRuns(tx, projectId, setId)
+  // the same: nothing waits any more, because this person has declined it
+  if (!asked && answered?.how === 'declined' && answered.by?.id === actor.userId) return oneSet(tx, projectId, setId)
   const set = await askedNow(tx, projectId, setId)
   await setAnswered(tx, setId, { how: 'declined', userId: actor.userId, at: new Date(env.now()), cases: 0, version: null })
   await record(env, tx, actor, 'studio.tests.set_declined', projectId, { setId, askedBy: set.asked!.by?.id ?? null })
+  await tellSetDecided(env, tx, actor.userId, { projectId, name: project.title }, { id: setId, title: set.title, by: set.asked!.by?.id ?? null, at: set.asked!.at }, 'refused')
   return oneSet(tx, projectId, setId)
 }

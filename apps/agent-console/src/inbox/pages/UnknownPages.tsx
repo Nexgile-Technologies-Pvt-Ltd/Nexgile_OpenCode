@@ -17,7 +17,8 @@ import type { Times } from '../../runs/times.ts'
 import { placeOf } from '../../runs/words.ts'
 import { nameIn } from '../../runs/types.ts'
 import { isBlocked, useSend } from '../use-send.ts'
-import { toolName, type Unknown } from '../words.ts'
+import { toolName } from '../tool-name.ts'
+import type { Unknown } from '../words.ts'
 import { Sentences, useNeeded } from './SayNo.tsx'
 import { CaseLine, Section, SendingNotice, type InboxPlace } from './parts.tsx'
 import { LongText, OutsideBox, Quote, Values } from './Values.tsx'
@@ -32,6 +33,7 @@ function UnknownList({ place }: { place: InboxPlace }) {
   const { t } = useTexts()
   const known = useAnswer('unknown_results.list', { params: { area: place.area.id } }, { every: EVERY_MS })
   const results = known.data?.results ?? []
+  const more = (known.data?.total ?? 0) - results.length
   const times = useTimes(results[0]?.since, results.at(-1)?.since)
   return (
     <Page title={t('inbox.unknown.title')} known={known}>
@@ -53,6 +55,7 @@ function UnknownList({ place }: { place: InboxPlace }) {
           ))}
         </ul>
       )}
+      {more > 0 && <p className="mt-3 max-w-prose">{t('inbox.unknown.further', { count: more })}</p>}
       <p className="mt-6">
         <Link to={areaPath(place.area.id, 'inbox')} className="underline underline-offset-2">
           {t('inbox.toList')}

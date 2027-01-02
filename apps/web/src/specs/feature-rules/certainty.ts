@@ -14,6 +14,8 @@ export interface CertaintyWords {
   word: string
   /** The state in the Rules tab, and what a screen reader hears at the mark. */
   sentence: string
+  /** Nothing in the text: the mark of its sources says it, or there is nothing to say. */
+  unmarked?: true
 }
 
 export const CERTAINTY_WORDS: Readonly<Record<RuleCertainty, CertaintyWords>> = {
@@ -28,7 +30,11 @@ export const CERTAINTY_WORDS: Readonly<Record<RuleCertainty, CertaintyWords>> = 
 const REWORDED: CertaintyWords = { symbol: '○', word: 'specs.rules.certainty.reworded', sentence: 'specs.rules.certainty.rewordedSentence' }
 
 /** DPH-4: a file, a ticket or a person says it, and no code is named: "no code named" alone would read as if nobody had asked for it. */
-export const TOLD: CertaintyWords = { symbol: '◆', word: 'specs.rules.certainty.told', sentence: 'specs.rules.certainty.toldSentence' }
+export const TOLD: CertaintyWords = { symbol: '◆', word: 'specs.rules.certainty.told', sentence: 'specs.rules.certainty.toldSentence', unmarked: true }
+
+/** #2231: the same two in a project that has no code: that none is named says nothing there. */
+const TOLD_WITHOUT_CODE: CertaintyWords = { ...TOLD, sentence: 'specs.rules.certainty.toldNewSentence' }
+const NOTHING_NAMED: CertaintyWords = { symbol: '○', word: 'specs.rules.certainty.without', sentence: 'specs.rules.certainty.withoutNewSentence', unmarked: true }
 
 /** DPH-4: the agent named no source for it. Nobody looked for it in the code: "not read in the code" would send the reader there. */
 const UNNAMED: CertaintyWords = { ...CERTAINTY_WORDS.concluded, sentence: 'specs.rules.certainty.concludedUnnamedSentence' }
@@ -39,9 +45,12 @@ const FURTHER: CertaintyWords = { ...CERTAINTY_WORDS.concluded, sentence: 'specs
 /** QAL-2: it was read in the code, and the code does something else today: "read" beside such a rule was taken for "so it is". */
 const READ_EARLIER: CertaintyWords = { symbol: '○', word: 'specs.rules.certainty.readEarlier', sentence: 'specs.rules.certainty.readEarlierSentence' }
 
-/** `isOther`: whether the code does something else today, as far as the project knows (`isOtherRule`). */
-export const certaintyWordsOf = ({ state, evidence, reason }: Pick<FeatureRuleCertainty, 'state' | 'evidence'> & Partial<Pick<FeatureRuleCertainty, 'reason'>>, isOther = false): CertaintyWords =>
-  state === 'concluded' && reason && isNoSourceNamed(reason) ? UNNAMED : state === 'concluded' && evidence.told && evidence.pieces === 0 ? FURTHER : state === 'without_evidence' && evidence.earlierWording > 0 ? REWORDED : state === 'without_evidence' && evidence.told ? TOLD : state === 'read' && isOther ? READ_EARLIER : CERTAINTY_WORDS[state]
+/** `isOther`: whether the code does something else today, as far as the project knows (`isOtherRule`). `withoutCode`: the project has none (`FeatureRuleList.withoutCode`). */
+export function certaintyWordsOf({ state, evidence, reason }: Pick<FeatureRuleCertainty, 'state' | 'evidence'> & Partial<Pick<FeatureRuleCertainty, 'reason'>>, isOther = false, withoutCode = false): CertaintyWords {
+  if (state === 'concluded') return reason && isNoSourceNamed(reason) ? UNNAMED : evidence.told && evidence.pieces === 0 ? FURTHER : withoutCode ? UNNAMED : CERTAINTY_WORDS.concluded
+  if (state === 'without_evidence') return evidence.earlierWording > 0 ? REWORDED : evidence.told ? (withoutCode ? TOLD_WITHOUT_CODE : TOLD) : withoutCode ? NOTHING_NAMED : CERTAINTY_WORDS.without_evidence
+  return state === 'read' && isOther ? READ_EARLIER : CERTAINTY_WORDS[state]
+}
 
 /** Why a rule was concluded, or what was seen of it. DPH-4: that no source was named is said in the reader's language, and not in the document's. */
 export const reasonWords = ({ state, reason }: Pick<FeatureRuleCertainty, 'state' | 'reason'>): Words | null =>
@@ -50,10 +59,13 @@ export const reasonWords = ({ state, reason }: Pick<FeatureRuleCertainty, 'state
 /** Whether something is known that speaks against the rule being what the code does today: a difference, an answer that the code is wrong, new words that wait, changed lines. */
 export const isOtherRule = (rule: Pick<FeatureRuleView, 'codeToday' | 'codeWrong'>): boolean => (rule.codeToday ?? []).some(isOtherToday) || Boolean(rule.codeWrong)
 
-/** "42 rules: 30 read, 9 concluded, 3 confirmed", and how many were only seen on a screen (DBR-10) or have nothing to show, when there are any. */
-export const countsWords = (c: RuleCertaintyCounts): Words => ({
-  key:
-    c.observed > 0
+/** "42 rules: 30 read, 9 concluded, 3 confirmed", and how many were only seen on a screen (DBR-10) or have nothing to show, when there are any. Without code: "11 rules: 8 concluded, 2 confirmed, 1 neither". */
+export const countsWords = (c: RuleCertaintyCounts, withoutCode = false): Words => ({
+  key: withoutCode
+    ? c.withoutEvidence > 0
+      ? 'specs.rules.certainty.countsNewWithout'
+      : 'specs.rules.certainty.countsNew'
+    : c.observed > 0
       ? c.withoutEvidence > 0
         ? 'specs.rules.certainty.countsObservedWithout'
         : 'specs.rules.certainty.countsObserved'

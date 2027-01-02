@@ -2,7 +2,7 @@
 // The app cannot read here, press here or send in the visitor's name. What the page tells, the place and a picture, is shown before it is sent.
 (() => {
   'use strict'
-  const { preview, most, bytes } = JSON.parse(document.documentElement.dataset.nexgile)
+  const { preview, most, bytes, words: texts } = JSON.parse(document.documentElement.dataset.nexgile)
   const here = location.origin
   const [token, isRenewal] = [location.hash.slice(1).split('&')[0], location.hash.endsWith('&renew=1')]
   history.replaceState(null, '', location.pathname)
@@ -36,8 +36,9 @@
     }
   })()
   by('who').textContent = claims.name ?? ''
-  const to = claims.to === 'chat' ? 'the chat' : 'the thread'
-  send.textContent = `Send to ${to}`
+  const isChat = claims.to === 'chat'
+  const sendText = isChat ? texts.sendChat : texts.sendThread
+  send.textContent = sendText
 
   const size = () => tell('height', { height: document.body.scrollHeight + 2 })
   new ResizeObserver(size).observe(document.body)
@@ -86,8 +87,8 @@
       say('')
     }
     form.classList.remove('sent')
-    const words = place.text ? `\u201c${place.text.length > 60 ? `${place.text.slice(0, 59)}\u2026` : place.text}\u201d` : ''
-    by('about').textContent = place.selector ? `About ${words || `the element ${place.tag}`}` : 'About the whole page'
+    const words = place.text.length > 60 ? `${place.text.slice(0, 59)}\u2026` : place.text
+    by('about').textContent = place.selector ? (words ? texts.about.replace('{{what}}', () => words) : texts.aboutElement.replace('{{tag}}', () => place.tag)) : texts.aboutWhole
     by('pictured').hidden = true
     shot.hidden = true
     text.focus()
@@ -105,7 +106,7 @@
   }
 
   function hint() {
-    by('hint').textContent = withPicture.checked && picture !== null ? 'with the place and a picture' : 'with the place'
+    by('hint').textContent = withPicture.checked && picture !== null ? texts.withPicture : texts.withPlace
   }
 
   // ── sending ──────────────────────────────────────────────────────────────────
@@ -134,7 +135,7 @@
     if (state === 'sending' || state === 'sent') return
     const words = text.value.trim()
     if (words === '') {
-      say('Write what you want to say first.')
+      say(texts.empty)
       text.setAttribute('aria-invalid', 'true')
       text.focus()
       return
@@ -142,7 +143,7 @@
     text.removeAttribute('aria-invalid')
     state = 'sending'
     send.setAttribute('aria-disabled', 'true')
-    send.textContent = 'Sending\u2026'
+    send.textContent = texts.sending
     say('')
     const body = JSON.stringify({ id, text: words, place, picture: withPicture.checked ? picture : null })
     const until = Date.now() + 180_000
@@ -150,7 +151,7 @@
     const failed = (sentence, link) => {
       state = 'writing'
       send.removeAttribute('aria-disabled')
-      send.textContent = 'Try again'
+      send.textContent = texts.again
       say(sentence, link)
     }
     for (;;) {
@@ -160,7 +161,7 @@
         answer = await ask(body)
         json = await answer.json().catch(() => ({}))
       } catch {
-        return failed('Your comment could not be sent. Look at your connection, then try again.')
+        return failed(texts.noLine)
       }
       if (answer.ok) return sent(json.state)
       if (answer.status === 401 && !hasRenewed) {
@@ -171,24 +172,24 @@
           continue
         }
         const link = document.createElement('a')
-        Object.assign(link, { href: preview.signIn, target: '_blank', rel: 'noopener', textContent: 'Sign in again' })
-        return failed('You are signed out, or this preview ended. What you wrote stays here.', link)
+        Object.assign(link, { href: preview.signIn, target: '_blank', rel: 'noopener', textContent: texts.signIn })
+        return failed(texts.signedOut, link)
       }
       if (answer.status === 503 && json.error?.code === 'workspace_starting' && Date.now() < until) {
-        say('The workspace starts. Your comment is sent as soon as it runs.')
+        say(texts.starts)
         await wait(4_000)
         continue
       }
-      return failed(json.error?.message ?? 'Your comment could not be sent. Try again in a moment.')
+      return failed(json.error?.message ?? texts.failed)
     }
   }
 
   function sent(how) {
     state = 'sent'
     send.removeAttribute('aria-disabled')
-    send.textContent = `Send to ${to}`
+    send.textContent = sendText
     form.classList.add('sent')
-    say(how === 'queued' ? `Your comment waits in ${to} and is read next.` : `Your comment is in ${to}.`)
+    say(how === 'queued' ? (isChat ? texts.waitsChat : texts.waitsThread) : isChat ? texts.inChat : texts.inThread)
     by('close').focus()
     size()
   }

@@ -1,28 +1,33 @@
 /** The business map in code: objects, links, numbers, examples, reads, rules and actions (`ontology/` of a package). */
 import { FIELDS_OF_FILE, type FileField } from '@nexgile/agent-spec/expr'
-import type { GitAction, GitRead } from '@nexgile/agent-spec/schema'
-import { dataOf, list, objectOf, optional, text, type Day, type DecimalText, type Described, type Duration, type Fields, type FieldSpec, type HoldsOf, type Shape } from './data.ts'
-import { approvedOf, CIRCLE, DescriptionError, fieldsOf, headOf, inWords, isGroup, makeEntry, needs, only, said, sourceOf, titleOf, type Compiler, type Entry, type EntryFields, type Money, type Person, type Ref, type Role, type Sha256, type SourceSpec } from './entry.ts'
+import type { GitAction, GitRead, WrittenDay } from '@nexgile/agent-spec/schema'
+import { dataOf, list, objectOf, optional, text, type AnswerClock, type Day, type DecimalText, type Described, type Duration, type Fields, type FieldSpec, type HoldsOf, type Shape } from './data.ts'
+import { approvedOf, CIRCLE, DescriptionError, fieldsOf, headOf, inWords, isGroup, makeEntry, needs, only, said, sourceOf, titleOf, type Compiler, type CopyFields, type Entry, type EntryFields, type Money, type Person, type Ref, type Role, type Sha256, type SourceSpec } from './entry.ts'
+import { missingOf, readingOf, shapeOfThing, THING_FIELDS, type KeyReading, type MissingPartners, type ThingEntry } from './things.ts'
 import { askingOf, type MailSpec, type OutsideSpec } from './asks.ts'
-import { conditionText, describing, expressionText, isExpr, ofRows, passedOn, pathOf, root, rowOf, runRoot, schemaOfValue, templateText, touch, type AnyExpr, type BooleanExpr, type Condition, type DateExpr, type DecimalExpr, type ExprOf, type FixedOf, type IntegerExpr, type ObjectExpr, type ReferenceText, type RunExpr, type TextExpr, type TimeExpr, type UnknownExpr, type ValueFor } from './expr.ts'
+import { conditionText, describing, expressionText, isExpr, numberNamed, ofRows, passedOn, pathOf, root, rowOf, rowOfTable, runRoot, schemaOfValue, templateText, touch, type AnyExpr, type BooleanExpr, type Condition, type DateExpr, type DecimalExpr, type ExprOf, type FixedOf, type IntegerExpr, type ObjectExpr, type ReferenceText, type RunExpr, type TextExpr, type TimeExpr, type UnknownExpr, type ValueFor } from './expr.ts'
 
 const ENTRY_FIELDS = ['title', 'description', 'state', 'source', 'owner', 'valid', 'approved'] as const
+/** Of the kinds that a project can take from the company map. */
+const COPY_FIELDS = ['companyMap', ...ENTRY_FIELDS] as const
 
 /** The names that the kit takes for each thing of the format. A test compares them with the schema, field by field. */
 export const MAP_FIELDS = {
-  object: ['table', 'key', 'fields', 'columns', 'personal', 'ignoreChanges', 'questions', ...ENTRY_FIELDS],
+  object: ['table', 'key', 'fields', 'columns', 'personal', 'ignoreChanges', 'written', 'rates', 'questions', ...COPY_FIELDS],
+  ratesOfObject: ['currency', 'since', 'rate', 'into', 'where'],
   questions: ['connection', 'also', 'columns', 'rows', 'timeZone'],
   asked: ['agentsMay', 'also', 'examples', 'valueWords'],
   valueWord: ['word', 'values'],
   roleRows: ['who', 'where', 'all'],
-  link: ['from', 'to', 'many', 'when', ...ENTRY_FIELDS],
-  linkEnd: ['object', 'fields'],
+  link: ['from', 'to', 'many', 'when', 'missing', ...COPY_FIELDS],
+  linkEnd: ['object', 'thing', 'fields', 'keyRule'],
   linkWhen: ['field', 'equals'],
-  number: ['object', 'formula', 'where', 'unit', 'day', 'also', 'known', ...ENTRY_FIELDS],
+  number: ['object', 'thing', 'formula', 'where', 'unit', 'rates', 'day', 'looksBack', 'also', 'known', ...COPY_FIELDS],
+  ratesOfNumber: ['object', 'day'],
   known: ['from', 'to', 'where', 'is'],
   example: ['question', 'also', 'query', ...ENTRY_FIELDS],
   read: ['object', 'connection', 'call', 'use', 'needsAll', 'input', 'output', ...ENTRY_FIELDS],
-  askTables: ['connection', 'about', 'givenTables', 'limit', 'person', 'behind', ...ENTRY_FIELDS],
+  askTables: ['connection', 'about', 'things', 'across', 'givenTables', 'limit', 'person', 'behind', ...ENTRY_FIELDS],
   rule: ['input', 'output', 'expressions', 'table', 'decidedBy', 'version', ...ENTRY_FIELDS],
   table: ['fits', 'order', 'rows', 'otherwise', 'variants'],
   row: ['id', 'when', 'then', 'note'],
@@ -39,7 +44,7 @@ export const MAP_FIELDS = {
   sumLimit: ['sumOf', 'max', 'per', 'for'],
   countLimit: ['countOf', 'max', 'per', 'for'],
   noLimit: ['max', 'reason'],
-  approval: ['when', 'by', 'people', 'deadline', 'standIn', 'giveUp', 'own', 'together', 'mail', 'outside'],
+  approval: ['when', 'by', 'people', 'deadline', 'standIn', 'giveUp', 'clock', 'own', 'together', 'mail', 'outside'],
   noApproval: ['when', 'reason'],
   together: ['maxAmount', 'reason'],
   httpCall: ['method', 'path', 'query', 'headers', 'as', 'body', 'xml', 'soap', 'answer', 'isError'],
@@ -54,8 +59,8 @@ export const MAP_FIELDS = {
   tableCall: ['table', 'columns', 'where', 'person', 'order', 'limit', 'wholeTable', 'behind'],
   condition: ['column', 'is', 'value'],
   queryCall: ['query', 'person', 'limit', 'behind'],
-  questionCall: ['question', 'givenTables', 'person', 'limit', 'behind'],
-  searchCall: ['search', 'by', 'where', 'age', 'limit', 'finds', 'since', 'until', 'country', 'language'],
+  questionCall: ['question', 'things', 'across', 'givenTables', 'person', 'limit', 'behind'],
+  searchCall: ['search', 'by', 'where', 'age', 'limit', 'finds', 'since', 'until', 'country', 'language', 'things', 'across', 'about'],
   documentCondition: ['field', 'is', 'value', 'case', 'today', 'orEmpty'],
   searchAge: ['counts', 'halfAfterDays', 'neverBelow', 'day', 'field'],
   factsCall: ['facts', 'to', 'steps', 'limit'],
@@ -121,7 +126,21 @@ export interface QuestionsSpec<F extends Shape> {
   timeZone?: string
 }
 
-export interface ObjectSpec<F extends Shape> extends EntryFields {
+/** In a table of rates: one currency is worth so much of another one, from a day on. */
+export interface RatesSpec<F extends Shape> {
+  /** The field with the currency that is changed, such as USD. */
+  currency: keyof F & string
+  /** The field with the first day on which the rate holds. It holds until the day of the next one. */
+  since: keyof F & string
+  /** The field with the rate: how much one of this currency is worth in the currency of "into". */
+  rate: keyof F & string
+  /** The currency into which amounts are changed, such as EUR. */
+  into: string
+  /** Which rows are the ones that count, when the table has others too: `({ row }) => row.kind.is('M')`. */
+  where?: Condition | ((values: { row: ObjectExpr<F> }) => Condition)
+}
+
+export interface ObjectSpec<F extends Shape> extends EntryFields, CopyFields {
   /** Where it lies in its source, exactly as it is written there: "finance.invoices". Of a table that came as a file: what `tableFile()` gave, or its id. */
   table?: string | Ref<Entry<'tables'>>
   /** The fields that make one of them different from all others. */
@@ -134,6 +153,10 @@ export interface ObjectSpec<F extends Shape> extends EntryFields {
   personal?: readonly (keyof F & string)[] | { readonly [Name in keyof F]?: boolean }
   /** The fields that change all the time and decide nothing, such as the time of the last look: a list, or for each field true or false. */
   ignoreChanges?: readonly (keyof F & string)[] | { readonly [Name in keyof F]?: boolean }
+  /** For a day that the source does not keep as one, how it stands there: "yyyymmdd" for 20261104, as a text or as a whole number, "yyyy-mm-dd" for a text such as 2026-11-04. What is no day there is empty. */
+  written?: { readonly [Name in keyof F]?: WrittenDay }
+  /** This is a table of rates. A number that adds up amounts of several currencies names it, and each amount is changed with the rate of its day. */
+  rates?: RatesSpec<F>
   /** Agents may answer questions in plain language out of its table: whose rows, which columns, and what people call them. */
   questions?: QuestionsSpec<F>
 }
@@ -180,8 +203,12 @@ export function object<const F extends Shape>(id: string, spec: ObjectSpec<F>): 
       Array.isArray(given) ? given.map((name: string) => [name, true]) : Object.entries(given ?? {}).filter((mark): mark is [string, boolean] => mark[1] !== undefined)
     for (const [name, mark] of marks(spec.personal)) known(name, 'personal').personal = mark
     for (const [name, mark] of marks(spec.ignoreChanges)) known(name, 'ignoreChanges').ignore_changes = mark
+    for (const [name, way] of Object.entries(spec.written ?? {})) if (way !== undefined) known(name, 'written').written = way
+    const { rates } = spec
+    if (rates) { only(rates, '"rates"', MAP_FIELDS.ratesOfObject); needs(rates, 'currency', 'since', 'rate', 'into') }
+    const changing = rates && said({ currency: rates.currency, since: rates.since, rate: rates.rate, into: rates.into, where: rates.where === undefined ? undefined : ofRow(rates.where, spec.fields, `the object "${id}"`, 'rates.where') })
     const questions = spec.questions && questionsOf(spec.questions, spec.fields, `the object "${id}"`, (name) => known(name, 'questions.columns'))
-    return { ...headOf(id, spec), ...said({ table: spec.table === undefined || typeof spec.table === 'string' ? spec.table : compiler.use(spec.table, 'table', 'tables').id }), key: [...spec.key], fields, ...said({ questions }), ...fieldsOf(spec) }
+    return { ...headOf(id, spec), ...said({ table: spec.table === undefined || typeof spec.table === 'string' ? spec.table : compiler.use(spec.table, 'table', 'tables').id }), key: [...spec.key], fields, ...said({ rates: changing, questions }), ...fieldsOf(spec) }
   })
 }
 
@@ -209,9 +236,9 @@ function questionsOf<F extends Shape>(spec: QuestionsSpec<F>, shape: F, of: stri
 }
 
 /** A condition about one row, as a text of the format. */
-function ofRow(given: unknown, shape: Shape, of: string, where: string): string {
+function ofRow(given: unknown, shape: Shape, of: string, where: string, more: object = {}): string {
   if (typeof given !== 'function') return conditionText(given, where)
-  const values = { row: rowOf(shape, of), person: root('person', { id: 'text', email: 'text' }, 'the person who asks') }
+  const values = { ...more, row: rowOf(shape, of), person: root('person', { id: 'text', email: 'text' }, 'the person who asks') }
   return conditionText(describing(() => (given as (values: object) => unknown)(values), (value) => conditionText(value, where)), where)
 }
 
@@ -220,16 +247,29 @@ export interface LinkEnd<F extends Shape = Shape> {
   object: Ref<ObjectEntry<F>>
   /** Its fields that are equal to those of the other side, in the same order. */
   fields: readonly (keyof F & string)[]
+  thing?: never
+  /** How these fields become the common key, when the other side is a thing. */
+  keyRule?: KeyReading<keyof F & string>
 }
-export interface LinkSpec<From extends Shape, To extends Shape> extends EntryFields {
+/** A side that is a thing: the link goes across the sources in which it lies. */
+export interface ThingEnd {
+  thing: Ref<ThingEntry>
+  /** Its fields, by the names that the thing gives them. Without them, its common key is meant. */
+  fields?: readonly string[]
+  object?: never
+  keyRule?: KeyReading
+}
+export interface LinkSpec<From extends Shape, To extends Shape> extends EntryFields, CopyFields {
   /** The object that holds the reference, such as the invoice with the number of its customer. */
-  from: LinkEnd<From>
+  from: LinkEnd<From> | ThingEnd
   /** The object that is meant, such as the customer. */
-  to: LinkEnd<To>
+  to: LinkEnd<To> | ThingEnd
   /** Which side can have several for one of the other: many invoices ("from") for one customer. */
   many: 'from' | 'to' | 'both' | 'none'
   /** The link holds only when this field of the side "from" has this value. */
   when?: { field: keyof From & string; equals: string | boolean | number }
+  /** What an answer does when rows of one side have no partner on the other, where the two lie in different sources. */
+  missing?: MissingPartners
 }
 
 /**
@@ -240,6 +280,12 @@ export interface LinkSpec<From extends Shape, To extends Shape> extends EntryFie
  *   from: { object: invoice, fields: ['customerId'] }, to: { object: customer, fields: ['id'] }, many: 'from',
  *   state: 'draft', source: { kind: 'database', ref: 'finance', foundBy: { method: 'key' } }, owner: role('finance-head'), valid: { from: '2026-01-01', until: null },
  * })
+ *
+ * @example
+ * export const invoiceOfCustomer = link('invoice-of-customer', {
+ *   from: { object: invoice, fields: ['customerId'], keyRule: { zeros: 'none' } }, to: { thing: oneCustomer }, many: 'from',
+ *   state: 'draft', source: { kind: 'person', ref: 'The head of sales' }, owner: role('sales-head'), valid: { from: '2027-01-01', until: null },
+ * })
  */
 export function link<const From extends Shape, const To extends Shape>(id: string, spec: LinkSpec<From, To>): Entry<'links'> {
   return makeEntry('links', id, {}, (compiler) => {
@@ -247,11 +293,16 @@ export function link<const From extends Shape, const To extends Shape>(id: strin
     only(spec, 'A link', MAP_FIELDS.link)
     const end = (side: 'from' | 'to') => {
       only(spec[side], `The side "${side}" of a link`, MAP_FIELDS.linkEnd)
+      const { object, thing, fields, keyRule } = spec[side]
+      if (object && thing) throw new DescriptionError(`The side "${side}" of a link names an object or a thing, and not both.`)
+      if (keyRule) only(keyRule, `"keyRule" of the side "${side}"`, THING_FIELDS.keyReading)
+      const key_rule = keyRule && readingOf(keyRule, `the side "${side}"`)
+      if (thing) return said({ thing: compiler.use(thing, `${side}.thing`, 'things').id, fields: fields && [...fields], key_rule })
       needs(spec[side], 'fields')
-      return { object: compiler.use(spec[side].object as Ref<ObjectEntry>, `${side}.object`, 'objects').id, fields: [...spec[side].fields] }
+      return said({ object: compiler.use(object as Ref<ObjectEntry>, `${side}.object`, 'objects').id, fields: [...fields!], key_rule })
     }
     if (spec.when) only(spec.when, '"when" of a link', MAP_FIELDS.linkWhen)
-    return { ...headOf(id, spec), from: end('from'), to: end('to'), many: spec.many, ...said({ when: spec.when && { ...spec.when } }), ...fieldsOf(spec) }
+    return { ...headOf(id, spec), from: end('from'), to: end('to'), many: spec.many, ...said({ when: spec.when && { ...spec.when }, missing: missingOf(spec.missing, 'a link') }), ...fieldsOf(spec) }
   })
 }
 
@@ -281,9 +332,10 @@ const FORMULA_WORDS: FormulaWords = {
 }
 
 type RowCondition<F extends Shape> = Condition | ((values: { row: ObjectExpr<F> }) => Condition)
-export interface NumberSpec<F extends Shape> extends EntryFields {
+export interface NumberSpec<F extends Shape> extends EntryFields, CopyFields {
   /** The object over whose rows it is worked out. It has "questions". */
   object: Ref<ObjectEntry<F>>
+  thing?: never
   /** How it is worked out: `({ row, sum }) => sum(row.net_amount)`, or the formula as a text. */
   formula: string | ((values: { row: ObjectExpr<F> } & FormulaWords) => Amount | string)
   /** Which rows count, always. Without it, every row counts. */
@@ -298,6 +350,38 @@ export interface NumberSpec<F extends Shape> extends EntryFields {
   known?: { from?: Day; to?: Day; where?: RowCondition<F>; is: DecimalText }
 }
 
+/** A row of a thing: its fields come from several sources, by the names that the thing gives them. */
+type ThingRow = { readonly [field: string]: any }
+/** A row of another table that one of the thing leads to: `({ rowOf, sum }) => { const line = rowOf(orderLine); return sum(line.pieces.times(line.cost)) }`. */
+type OtherRows = { rowOf(table: Ref<ObjectEntry> | Ref<ThingEntry>): ThingRow }
+type ThingCondition = Condition | ((values: { row: ThingRow } & OtherRows) => Condition)
+/** Another number of the map: `({ of }) => of(claims).times(1000).by(of(orders))`. Each is worked out in its own source first. */
+type NumberWord = { of(number: Ref<NumberEntry>): DecimalExpr }
+/** A number over a thing, whose rows lie in several sources. */
+/** So many days, weeks, months, quarters or years: "90 days". */
+export type LengthOfTime = `${number} ${'day' | 'week' | 'month' | 'quarter' | 'year'}${'s' | ''}`
+export interface ThingNumberSpec extends Omit<NumberSpec<Shape>, 'object' | 'thing' | 'formula' | 'where' | 'day' | 'known'> {
+  /** The thing over which it is worked out. */
+  thing: Ref<ThingEntry>
+  object?: never
+  /** How it is worked out: `({ row, sum }) => sum(row.credit_limit)`, or the formula as a text. */
+  formula: string | ((values: { row: ThingRow } & OtherRows & FormulaWords & NumberWord) => Amount | string)
+  /** Which of them count, always. */
+  where?: ThingCondition
+  /** The table of rates with which amounts of other currencies are changed before they are added up, and the day whose rate counts: without one, `day`. */
+  rates?: { object: Ref<ObjectEntry>; day?: string }
+  /** The field that says on which day one counts, such as "ordered_on", or "order.ordered_on" when it is one of another table. */
+  day?: string
+  /** It counts over the time that ends with the day somebody asks for, that day too: "90 days" or "12 months" for the customers who have ordered in them. Needs `day`. */
+  looksBack?: LengthOfTime
+  /** One answer that somebody knows to be right, of a time that is over. */
+  known?: { from?: Day; to?: Day; where?: ThingCondition; is: DecimalText }
+}
+export interface NumberEntry extends Entry<'numbers'> {
+  // named again and first, as in `ObjectEntry`
+  readonly part: 'numbers'
+}
+
 /**
  * A number that means one thing for the whole company, such as turnover.
  *
@@ -308,21 +392,35 @@ export interface NumberSpec<F extends Shape> extends EntryFields {
  *   state: 'approved', source: { kind: 'person', ref: 'The head of finance' }, owner: role('finance-head'), valid: { from: '2026-01-01', until: null },
  * })
  */
-export function number<const F extends Shape>(id: string, spec: NumberSpec<F>): Entry<'numbers'> {
+export function number(id: string, spec: ThingNumberSpec): NumberEntry
+export function number<const F extends Shape>(id: string, spec: NumberSpec<F>): NumberEntry
+export function number<const F extends Shape>(id: string, spec: NumberSpec<F> | ThingNumberSpec): NumberEntry {
   return makeEntry('numbers', id, {}, (compiler) => {
-    needs(spec, 'object', 'formula')
+    needs(spec, 'formula')
     only(spec, 'A number', MAP_FIELDS.number)
-    const object = compiler.use(spec.object, 'object', 'objects')
-    const of = `the object "${object.id}"`
+    if ((spec.object === undefined) === (spec.thing === undefined)) throw new DescriptionError(spec.thing ? 'A number goes over the rows of an object or over a thing, and not both.' : '"object" is missing: the business object over whose rows the number is worked out. Or write "thing" for one that lies in several sources.')
+    const thing = spec.thing && compiler.use(spec.thing, 'thing', 'things')
+    const object = thing ? { id: undefined, fields: shapeOfThing(thing, compiler) } : compiler.use(spec.object!, 'object', 'objects')
+    const of = thing ? `the thing "${thing.id}"` : `the object "${object.id}"`
     const { formula, known } = spec
-    const text = typeof formula !== 'function' ? expressionText(formula, 'formula') : describing(() => expressionText(formula({ row: rowOf(object.fields, of), ...FORMULA_WORDS }), 'formula'), () => {})
-    const where = (given: unknown, at: string) => (given === undefined ? undefined : ofRow(given, object.fields, of, at))
+    const { rates } = spec as ThingNumberSpec
+    if (rates) { only(rates, '"rates"', MAP_FIELDS.ratesOfNumber); needs(rates, 'object') }
+    const otherRows = (at: string): OtherRows => ({
+      rowOf: (table) => {
+        const isThing = (typeof table === 'function' ? table() : table)?.part === 'things'
+        const other = isThing ? compiler.use(table as Ref<ThingEntry>, at, 'things') : compiler.use(table as Ref<ObjectEntry>, at, 'objects')
+        return rowOfTable(other.id, isThing ? shapeOfThing(other as ThingEntry, compiler) : (other as ObjectEntry).fields, `the ${isThing ? 'thing' : 'object'} "${other.id}"`) as ThingRow
+      },
+    })
+    const ofOther: NumberWord & OtherRows = { of: (other) => numberNamed(compiler.use(other, 'formula', 'numbers').id), ...otherRows('formula') }
+    const text = typeof formula !== 'function' ? expressionText(formula, 'formula') : describing(() => expressionText((formula as (values: object) => unknown)({ row: rowOf(object.fields, of), ...FORMULA_WORDS, ...(thing && ofOther) }), 'formula'), () => {})
+    const where = (given: unknown, at: string) => (given === undefined ? undefined : ofRow(given, object.fields, of, at, thing && otherRows(at)))
     if (known) only(known, '"known"', MAP_FIELDS.known)
     return {
       ...headOf(id, spec),
-      object: object.id,
+      ...said({ object: object.id, thing: thing?.id }),
       formula: text,
-      ...said({ where: where(spec.where, 'where'), unit: spec.unit, day: spec.day, also: spec.also && [...spec.also], known: known && said({ from: known.from, to: known.to, where: where(known.where, 'known.where'), is: known.is }) }),
+      ...said({ where: where(spec.where, 'where'), unit: spec.unit, rates: rates && said({ object: compiler.use(rates.object, 'rates.object', 'objects').id, day: rates.day }), day: spec.day, looks_back: (spec as ThingNumberSpec).looksBack, also: spec.also && [...spec.also], known: known && said({ from: known.from, to: known.to, where: where(known.where, 'known.where'), is: known.is }) }),
       ...fieldsOf(spec),
     }
   })
@@ -498,6 +596,10 @@ interface QueryCall {
 interface QuestionCall {
   /** The business objects that a question can be about. Each of them says in "questions" which rows a role sees. `[]` beside `givenTables`. */
   question: readonly Ref<ObjectEntry>[]
+  /** The things that a question can be about, with the numbers over them. They can lie in `connection` alone. Of each one the parts come along that lie in the connections of this read. */
+  things?: readonly Ref<ThingEntry>[]
+  /** The other connections that one question may ask, by their names. Without it a question goes to one database. */
+  across?: readonly string[]
   /** The CSV, Excel and JSON files that somebody adds to a conversation can be asked too, by that person alone. Only with a connection of the kind "tables". */
   givenTables?: true
   /** The database has rules about rows of its own, and they hold beside those of the business map. */
@@ -568,6 +670,15 @@ interface SearchCall extends SearchedOnTheWeb {
   limit?: number
   /** Only for the web: what is looked for. 'pages', when nothing is written. Not every search finds news, pictures and videos. */
   finds?: 'pages' | 'news' | 'pictures' | 'videos'
+  /**
+   * Only for a knowledge base: the things of several sources that the documents may be about, such as [customer]. Each part of a document that is
+   * found then says which ones it names, with the key in the source that leads. Only what the person may see there is said.
+   */
+  things?: readonly Ref<ThingEntry>[]
+  /** The connections that lead one of `things`: the source in which the record lies. */
+  across?: readonly string[]
+  /** Only the documents about one thing: its key or its name, a text or a field of the input. */
+  about?: string | AnyExpr
 }
 /** A question to the web that a service on the internet answers itself, with its sources. Its answer is a text of a stranger. */
 interface AskWebCall extends SearchedOnTheWeb {
@@ -714,7 +825,8 @@ const textsOf = (values: object, where: string): Record<string, string> =>
 const ofTheWeb = (call: Record<string, unknown>): Record<string, string> =>
   Object.fromEntries((['since', 'until', 'country', 'language'] as const).flatMap((name) => (call[name] === undefined ? [] : [[name, templateText(call[name], `call.${name}`)]])))
 
-function callOf(given: unknown, input: Fields, of: string, kind: 'read' | 'action'): Record<string, unknown> {
+/** `compiler`: only a read has things of the map in its call, and they come into the package with it. */
+function callOf(given: unknown, input: Fields, of: string, kind: 'read' | 'action', compiler?: Compiler): Record<string, unknown> {
   const call = typeof given === 'function' ? describing(() => (given as (values: object) => unknown)({ input: root('input', input, `the input of ${of}`), output: root('output', undefined, `the answer to ${of}`) }), touch) : given
   if (!isGroup(call)) throw new DescriptionError(`"call" says how the system is ${kind === 'read' ? 'read' : 'called'}: { method: 'GET', path: '/invoices/{invoiceId}' }, or a function that gets the input and gives that.`)
   const sent = (value: unknown, where: string) => (value === undefined ? undefined : passedOn(value, where))
@@ -783,7 +895,8 @@ function callOf(given: unknown, input: Fields, of: string, kind: 'read' | 'actio
     })
     const { halfAfterDays, neverBelow, ...age } = (call.age ?? {}) as SearchAge
     if (call.age !== undefined) only(call.age as object, 'call.age', MAP_FIELDS.searchAge)
-    return said({ search: templateText(call.search, 'call.search'), by: call.by, where, age: call.age === undefined ? undefined : said({ ...age, half_after_days: halfAfterDays, never_below: neverBelow }), limit: call.limit, finds: call.finds, ...ofTheWeb(call) })
+    return said({ search: templateText(call.search, 'call.search'), by: call.by, where, age: call.age === undefined ? undefined : said({ ...age, half_after_days: halfAfterDays, never_below: neverBelow }), limit: call.limit, finds: call.finds, across: call.across,
+      things: call.things === undefined ? undefined : thingsIn(call.things, compiler!), about: call.about === undefined ? undefined : templateText(call.about, 'call.about'), ...ofTheWeb(call) })
   }
   if ('askWeb' in call) {
     only(call, 'A call with "askWeb"', MAP_FIELDS.askWebCall)
@@ -814,7 +927,18 @@ function callOf(given: unknown, input: Fields, of: string, kind: 'read' | 'actio
 function questionOf(call: QuestionCall, compiler: Compiler, place = 'call.question'): Record<string, unknown> {
   only(call, 'A call with "question"', MAP_FIELDS.questionCall)
   if (!Array.isArray(call.question)) throw new DescriptionError(`"${place}" is a list of business objects, such as [order, customer].`)
-  return said({ question: (call.question as Ref<ObjectEntry>[]).map((object, index) => compiler.use(object, `${place}[${index}]`, 'objects').id), given_tables: call.givenTables, person: call.person, limit: call.limit, behind: call.behind })
+  if (call.things !== undefined && !Array.isArray(call.things)) throw new DescriptionError('"things" is a list of things that lie in several sources, such as [customer].')
+  return said({
+    question: (call.question as Ref<ObjectEntry>[]).map((object, index) => compiler.use(object, `${place}[${index}]`, 'objects').id),
+    things: call.things?.map((thing, index) => compiler.use(thing, `${place === 'about' ? '' : 'call.'}things[${index}]`, 'things').id), across: call.across && [...call.across],
+    given_tables: call.givenTables, person: call.person, limit: call.limit, behind: call.behind,
+  })
+}
+
+/** The things of a search. */
+function thingsIn(things: unknown, compiler: Compiler): string[] {
+  if (!Array.isArray(things)) throw new DescriptionError('"things" is a list of things that lie in several sources, such as [customer].')
+  return (things as Ref<ThingEntry>[]).map((thing, index) => compiler.use(thing, `call.things[${index}]`, 'things').id)
 }
 
 // --- Reads --------------------------------------------------------------------------------------------------------------------------------
@@ -864,7 +988,7 @@ export function read<const I extends Shape, const O extends FieldSpec>(id: strin
     only(spec, 'A read', MAP_FIELDS.read)
     const object = spec.object === undefined ? undefined : compiler.use(spec.object, 'object', 'objects').id
     const { call } = spec
-    const asks = isGroup(call) && 'question' in call ? questionOf(call as unknown as QuestionCall, compiler) : callOf(call, spec.input, `the read "${id}"`, 'read')
+    const asks = isGroup(call) && 'question' in call ? questionOf(call as unknown as QuestionCall, compiler) : callOf(call, spec.input, `the read "${id}"`, 'read', compiler)
     return { ...headOf(id, spec), ...said({ object }), connection: spec.connection, call: asks, ...said({ use: spec.use, needs_all: spec.needsAll }), input: objectOf(spec.input), output: dataOf(spec.output), ...fieldsOf(spec) }
   })
 }
@@ -874,7 +998,7 @@ const QUERY = { query: text({ minLength: 1, maxLength: 10_000 }) }
 const ANSWER = { columns: list({ title: 'text', kind: 'text', unit: optional('text'), number: optional('text'), how: optional('text') }), rows: list(list(text({ nullable: true }))), more: optional('boolean'), facts: optional(list('text')) } as const
 
 export interface AskTablesSpec extends EntryFields, Omit<QuestionCall, 'question'> {
-  /** A name of the connections of the package. All the tables are in this one database. */
+  /** A name of the connections of the package. All the tables are in this one database, unless `across` names others. */
   connection: string
   /** The business objects that a question can be about. Each of them says in "questions" which columns agents may use, and which rows a role sees. */
   about: readonly Ref<ObjectEntry>[]
@@ -895,8 +1019,8 @@ export function askTables(id: string, spec: AskTablesSpec): ReadEntry<typeof QUE
   return makeEntry('reads', id, { input: QUERY, output: ANSWER }, (compiler) => {
     needs(spec, 'connection', 'about', 'limit')
     only(spec, 'A question about tables', MAP_FIELDS.askTables)
-    const { connection, about, givenTables, limit, person, behind, ...entry } = spec
-    return { ...headOf(id, entry), connection, call: questionOf({ question: about, givenTables, person, limit, behind } as QuestionCall, compiler, 'about'), input: objectOf(QUERY), output: dataOf(ANSWER), ...fieldsOf(entry) }
+    const { connection, about, things, across, givenTables, limit, person, behind, ...entry } = spec
+    return { ...headOf(id, entry), connection, call: questionOf({ question: about, things, across, givenTables, person, limit, behind } as QuestionCall, compiler, 'about'), input: objectOf(QUERY), output: dataOf(ANSWER), ...fieldsOf(entry) }
   })
 }
 
@@ -1208,6 +1332,8 @@ export interface NeededApproval<I extends Shape> {
   standIn: Role
   /** After this time the step fails. Twice the deadline when nothing is written. No answer is never a yes. */
   giveUp?: Duration
+  /** Which part of the time counts for these times: only working days, or only working hours. All of it when nothing is written. */
+  clock?: AnswerClock
   /** A person may approve what they started themselves, for this reason. With `only`, nobody else is asked about it, or reads it, before the deadline. It does not go together with two people. */
   own?: { reason: string; only?: true }
   /** Several equal ones up to this amount may be decided together. */
@@ -1373,6 +1499,7 @@ function approvalOf(approval: unknown, known: () => object): unknown {
     deadline: approval.deadline,
     stand_in: approval.standIn,
     give_up: approval.giveUp,
+    clock: approval.clock,
     own: approval.own,
     together: together && said({ max_amount: together.maxAmount && { ...together.maxAmount }, reason: together.reason }),
     ...askingOf(approval, false, known),

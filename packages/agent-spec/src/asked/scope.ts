@@ -5,9 +5,14 @@ import { isNever, rightsOf } from '../meanings/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import type { ColumnRight } from '../schema/questions.ts'
 import { sameWord } from '../schema/questions.ts'
-import { openColumns, queryName, type Askable, type AskableLink, type AskableNumber, type AskableTable } from './askable.ts'
-import type { AskedJoin, AskedTableName } from './parse.ts'
+import { type CommonKey, namesOfKey } from './things.ts'
+import { openColumns, queryName, type Askable, type AskableAcross, type AskableLink, type AskableNumber, type AskableTable } from './askable.ts'
+import type { CheckedTable } from './check.ts'
+import { TODAY } from './days.ts'
+import { namesElsewhere, sayNames } from './names.ts'
+import type { AskedTableName } from './parse.ts'
 import { QueryError } from './problem.ts'
+import { whomItCounts } from './whom.ts'
 
 export interface UsedTable {
   /** Its name in the query that the program writes. Nothing that the model wrote stands there. */
@@ -16,6 +21,8 @@ export interface UsedTable {
   called: string
   table: AskableTable
   isOptional: boolean
+  /** It came along with a column that stands in front of it (`beside.ts`), so a name alone is never one of its columns. */
+  isBeside?: true
 }
 export interface UsedColumn {
   used: UsedTable
@@ -32,14 +39,20 @@ export interface JoinedBy {
   other: UsedTable
   isManyOwn: boolean
   isManyOther: boolean
+  /** Of a thing: what the two sides have in common. */
+  keys?: { own: CommonKey; other: CommonKey }
+  /** Who refers to the other side should find it there: the order its customer, and not the customer an order. */
+  finds: 'own' | 'other'
 }
+/** What a question over several sources has to know of a link beside its columns. */
+export const partnerOf = ({ isAcross }: Pick<Askable, 'isAcross'>, { link, finds }: JoinedBy): Pick<NonNullable<CheckedTable['on']>, 'finds' | 'link' | 'missing'> => (isAcross ? { finds, link: link.id, ...(link.missing && { missing: link.missing }) } : {})
 
 const wordOf = (text: string): string => sameWord(text).replace(/[\s-]+/g, '_')
 const listOf = (names: readonly string[], most = 40): string => (names.length > most ? `${names.slice(0, most).join(', ')} and ${names.length - most} more` : names.join(', '))
 const fail = (code: ConstructorParameters<typeof QueryError>[0], message: string, { from, to }: Spot): never => { throw new QueryError(code, message, from, to) }
 
 /** What a name can be, the exact one first, and the other words that people use after it. */
-function found<T>(name: string, all: readonly T[], ways: ReadonlyArray<(one: T) => readonly string[]>): T[] {
+export function found<T>(name: string, all: readonly T[], ways: ReadonlyArray<(one: T) => readonly string[]>): T[] {
   const wanted = wordOf(name)
   for (const way of ways) {
     const hits = all.filter((one) => way(one).some((word) => wordOf(word) === wanted))
@@ -48,13 +61,21 @@ function found<T>(name: string, all: readonly T[], ways: ReadonlyArray<(one: T) 
   return []
 }
 
+/** Whether a thing brings this table together with others. */
+const isPartOf = (table: AskableTable, { thing }: AskableTable): boolean => thing?.parts.some((part) => part.table.id === table.id) ?? false
+
 export class Scope {
   readonly used: UsedTable[] = []
   readonly joins = new Map<UsedTable, JoinedBy>()
   readonly askable: Askable
+  /** Nobody reads the lines, and only how many there are is wanted: there a line may also stand for a number of a customer, which the map lets nobody group by because each has a line of its own. */
+  isCounted = false
+  /** So many tables of the query have a name already. */
+  private readonly before: number
 
-  constructor(askable: Askable) {
+  constructor(askable: Askable, before = 0) {
     this.askable = askable
+    this.before = before
   }
 
   tableNamed({ name, from, to }: Pick<AskedTableName, 'name'> & Spot): AskableTable {
@@ -66,32 +87,38 @@ export class Scope {
     return fail('unknown_table', `There is no table "${name}". ${near === null ? '' : `Did you mean ${near}? `}The tables are ${listOf(tables.map((one) => one.name))}.`, { from, to })
   }
 
-  add(asked: AskedTableName, isOptional = false): UsedTable {
+  add(asked: AskedTableName & { isBeside?: true }, isOptional = false): UsedTable {
     const table = this.tableNamed(asked)
     const called = asked.as ?? asked.name
     if (this.used.some((one) => wordOf(one.called) === wordOf(called))) fail('two_meanings', `Two tables are called "${called}" here. Give each of them a name of its own: FROM ${table.name} AS a.`, asked)
     if (table.seen === null) fail('no_rows', `The person who asks may see no row of "${table.name}". Say so, and do not look for another way.`, asked)
-    const used = { as: `t${this.used.length}`, called, table, isOptional }
+    const used: UsedTable = { as: `t${this.before + this.used.length}`, called, table, isOptional, ...(asked.isBeside && { isBeside: true }) }
     this.used.push(used)
     return used
   }
 
   /** The link along which the new table belongs to one before it. `pairs`: what stands in ON, as columns that are equal. */
-  link(own: UsedTable, pairs: Array<readonly [UsedColumn, UsedColumn]> | null, spot: AskedJoin): JoinedBy {
+  link(own: UsedTable, pairs: ReadonlyArray<readonly [UsedColumn, UsedColumn]> | null, spot: Spot): JoinedBy {
     const others = this.used.filter((one) => one !== own)
     const ways = others.flatMap((other) => this.askable.links.flatMap((link): JoinedBy[] => {
       const sides = [[link.from, link.to, true], [link.to, link.from, false]] as const
       return sides.flatMap(([mine, theirs, isFrom]): JoinedBy[] => {
         if (mine.table !== own.table.id || theirs.table !== other.table.id) return []
         const [isManyFrom, isManyTo] = [link.many === 'from' || link.many === 'both', link.many === 'to' || link.many === 'both']
-        return [{ link, other, pairs: mine.fields.map((field, at) => [field, theirs.fields[at]!] as const), isManyOwn: isFrom ? isManyFrom : isManyTo, isManyOther: isFrom ? isManyTo : isManyFrom }]
+        return [{ link, other, pairs: mine.fields.map((field, at) => [field, theirs.fields[at]!] as const), isManyOwn: isFrom ? isManyFrom : isManyTo, isManyOther: isFrom ? isManyTo : isManyFrom, finds: isFrom === (link.many === 'to') ? 'own' : 'other', ...(link.keys && { keys: isFrom ? { own: link.keys.from, other: link.keys.to } : { own: link.keys.to, other: link.keys.from } }) }]
       })
     }))
     const written = (way: JoinedBy) => way.pairs.map(([mine, theirs]) => `${own.called}.${mine} = ${way.other.called}.${theirs}`).join(' AND ')
-    const fitting = pairs === null ? ways : ways.filter((way) => way.pairs.length === pairs.length && way.pairs.every(([mine, theirs]) => pairs.some((pair) => {
-      const [a, b] = pair[0].used === own ? pair : [pair[1], pair[0]]
-      return a.used === own && a.name === mine && b.used === way.other && b.name === theirs
-    })))
+    // of a thing that several sources have, the number in any of them names it
+    const named = ({ table }: UsedTable, names: readonly string[]): Array<readonly string[]> => {
+      const all = table.thing ? [table.key, ...namesOfKey(table)].filter((other) => other.length === names.length) : []
+      return all.some((other) => other.every((name, at) => name === names[at])) ? [names, ...all] : [names]
+    }
+    const fitting = pairs === null ? ways : ways.filter((way) => way.pairs.length === pairs.length
+      && named(own, way.pairs.map(([mine]) => mine)).some((mine) => named(way.other, way.pairs.map(([, theirs]) => theirs)).some((theirs) => mine.every((name, at) => pairs.some((pair) => {
+        const [a, b] = pair[0].used === own ? pair : [pair[1], pair[0]]
+        return a.used === own && a.name === name && b.used === way.other && b.name === theirs[at]
+      })))))
     if (fitting.length === 1 || (fitting.length > 1 && pairs !== null)) {
       const way = fitting[0]!
       for (const [used, name] of way.pairs.flatMap(([mine, theirs]) => [[own, mine], [way.other, theirs]] as const)) {
@@ -99,18 +126,56 @@ export class Scope {
       }
       return way
     }
+    for (const { table, called } of others) {
+      const [whole, part] = isPartOf(own.table, table) ? [table.name, own.called] : isPartOf(table, own.table) ? [own.table.name, called] : []
+      if (whole !== undefined) return fail('unknown_link', `${whole} is made of ${part} and other tables, so a row of ${whole} has the columns of ${part} already. Leave ${part} out, and take its columns from ${whole}.${pairs === null || ways.length === 0 ? '' : ` To look for rows of ${part} that belong to no ${whole}, write NOT EXISTS with ${written(ways[0]!)}.`}`, spot)
+    }
     if (fitting.length > 1) return fail('two_meanings', `There are several links between these tables. Say which one is meant with ON: ${fitting.map(written).join(', or ')}.`, spot)
     const known = ways.length > 0 ? `Known is ${[...new Set(ways.map(written))].join(', or ')}.` : `${own.table.name} has a link to ${listOf(this.partnersOf(own.table)) || 'no other table'}.`
-    return fail('unknown_link', `No link of the map brings ${own.called} together with ${others.map((one) => one.called).join(' or ')} in this way. ${known}`, spot)
+    return fail('unknown_link', `No link of the map brings ${own.called} together with ${others.map((one) => one.called).join(' or ')} in this way. ${pairs === null ? known : (this.between(pairs) ?? known)}`, spot)
+  }
+  /** `claim.order_ref = parcel.order_no`: each of them names the order, and the map has a link from both to it, but none from one to the other. */
+  private between(pairs: ReadonlyArray<readonly [UsedColumn, UsedColumn]>): string | null {
+    const [pair, ...more] = pairs
+    if (!pair || more.length > 0) return null
+    const leadsTo = ({ used, name }: UsedColumn) => this.askable.links.flatMap(({ from, to, when }) => (when !== null ? [] : [[from, to], [to, from]] as const).flatMap(([mine, theirs]) => (mine.table === used.table.id && mine.fields.length === 1 && mine.fields[0] === name ? [{ table: theirs.table, field: theirs.fields[0]! }] : [])))
+    const [one, other] = pair.map(leadsTo) as [ReturnType<typeof leadsTo>, ReturnType<typeof leadsTo>]
+    const all = one.filter(({ table, field }) => other.some((to) => to.table === table && to.field === field)).flatMap(({ table: id, field }) => this.askable.tables.filter((table) => table.id === id && table.seen !== null).map((table) => ({ table, field })))
+    // the customer, and not the table of one source that is a part of it
+    const both = all.find(({ table }) => table.thing) ?? all[0]
+    if (!both) return null
+    const { table } = both
+    if (pair[0].used.table === pair[1].used.table) {
+      const { name, called } = { name: pair[0].used.table.name, called: pair[0].used.called }
+      return `Both are rows of ${name}, and no link leads from one of them to another. Begin with what both lead to: FROM ${table.name}, with one EXISTS for each of them: EXISTS (SELECT 1 FROM ${name}${called === name ? '' : ` ${called}`} WHERE ${called}.${pair[0].name} = ${table.name}.${both.field} AND …).`
+    }
+    const [mine, theirs] = pair.map(({ used, name }) => `${used.called}.${name}`) as [string, string]
+    const here = this.used.find((used) => used.table === table)?.called
+    return `Both lead to ${table.name}. ${here === undefined ? `Bring it in between: JOIN ${table.name} ON ${table.name}.${both.field} = ${mine}, and then ${table.name}.${both.field} = ${theirs}` : `Write ${here}.${both.field} = ${mine} and ${here}.${both.field} = ${theirs}`} in place of ${mine} = ${theirs}.`
   }
   private partnersOf(table: AskableTable): string[] {
     return [...new Set(this.askable.links.flatMap(({ from, to }) => (from.table === table.id ? [to.table] : to.table === table.id ? [from.table] : [])))].map(queryName)
   }
 
-  usedNamed(name: string, spot: Spot): UsedTable {
+  /** The tables that stand inside of EXISTS, by what they are called there. */
+  readonly inside = new Map<string, string>()
+  /** Those that the query names itself: a column without a table in front of it is one of these. */
+  get named(): UsedTable[] { return this.used.filter(({ isBeside }) => isBeside !== true) }
+
+  private usedIfAny(name: string): UsedTable | undefined {
     const wanted = wordOf(name)
-    const hit = this.used.find((one) => wordOf(one.called) === wanted) ?? this.only(this.used.filter((one) => [one.table.name, one.table.title, ...one.table.also].some((word) => wordOf(word) === wanted)))
-    return hit ?? fail('unknown_table', `"${name}" is no table of this query. It has ${this.used.map((one) => one.called).join(', ')}.`, spot)
+    return this.used.find((one) => wordOf(one.called) === wanted) ?? this.only(this.used.filter((one) => [one.table.name, one.table.title, ...one.table.also].some((word) => wordOf(word) === wanted)))
+  }
+  /** Whether a table of this query has this name there. Behind `FROM order a` that is "a", and "order" is the one around it, if there is one. */
+  isCalled(name: string): boolean { return this.used.some((one) => wordOf(one.called) === wordOf(name)) }
+  /** Whether this name, with its table in front or not, is one of this query. */
+  has(table: string | null, name: string): boolean {
+    return table === null ? this.columnsNamed(name, this.named).length > 0 : this.usedIfAny(table) !== undefined
+  }
+  usedNamed(name: string, spot: Spot): UsedTable {
+    const inside = this.inside.get(wordOf(name))
+    if (inside !== undefined && !this.usedIfAny(name)) fail('unknown_table', `"${name}" stands inside of EXISTS alone, where its rows only choose, and nothing outside can name it. For a count, a sum or an average of them, as in HAVING avg(${name}.…) < 3, bring ${inside} in with JOIN and leave the EXISTS out.`, spot)
+    return this.usedIfAny(name) ?? fail('unknown_table', `"${name}" is no table of this query. It has ${this.used.map((one) => one.called).join(', ')}.${this.askable.tables.some((one) => wordOf(one.name) === wordOf(name)) ? ` Bring ${name} in with JOIN.` : ''}`, spot)
   }
   private only<T>(all: readonly T[]): T | undefined {
     return all.length === 1 ? all[0] : undefined
@@ -125,7 +190,7 @@ export class Scope {
 
   /** Null: no column has this name. */
   columnIfAny(table: string | null, name: string, spot: Spot): UsedColumn | null {
-    const hits = this.columnsNamed(name, table === null ? this.used : [this.usedNamed(table, spot)])
+    const hits = this.columnsNamed(name, table === null ? this.named : [this.usedNamed(table, spot)])
     if (hits.length > 1) fail('two_meanings', `"${name}" can be ${hits.map((one) => `${one.used.called}.${one.name}`).join(' or ')}. Write the table in front of it.`, spot)
     const [hit] = hits
     // the sentence says nothing that the list of the columns does not say
@@ -136,27 +201,40 @@ export class Scope {
   column(table: string | null, name: string, spot: Spot & { isQuoted?: boolean }): UsedColumn {
     const hit = this.columnIfAny(table, name, spot)
     if (hit) return hit
-    const number = table === null ? this.numberNamed(name) : null
-    if (number) return fail('not_allowed', `"${number.name}" is a number of the company and no column: it is worked out over the rows already. Write it alone, as in SELECT ${number.name} FROM ${queryName(number.table)}, and never inside of sum() or another function. A condition over it stands in HAVING.`, spot)
-    const tables = table === null ? this.used : [this.usedNamed(table, spot)]
+    const number = table === null ? (this.numberNamed(name) ?? this.acrossNamed(name)) : null
+    if (number) return fail('not_allowed', `"${number.name}" is a number of the company and no column: it is worked out over the rows already. Write it alone, as in SELECT ${number.name}${number.table === null ? '' : ` FROM ${queryName(number.table)}`}, and never inside of sum() or another function. It is worked out for each line of GROUP BY, as in GROUP BY name HAVING ${number.name} > 1000. A condition over it stands in HAVING.${this.whom(number)}`, spot)
+    const tables = table === null ? this.named : [this.usedNamed(table, spot)]
     const near = closest(name, tables.flatMap((one) => openColumns(one.table)))
     const elsewhere = this.askable.tables.filter((one) => !tables.some((used) => used.table === one) && openColumns(one).some((column) => wordOf(column) === wordOf(name)))
     return fail('unknown_field', [
-      `There is no column "${name}" in ${tables.map((one) => one.called).join(' or ')}.${spot.isQuoted ? ' A text stands in single quotes, and a name in double ones.' : ''}`,
+      `There is no column "${name}" in ${tables.map((one) => one.called).join(' or ')}.${spot.isQuoted ? ' A text stands in single quotes, and a name in double ones.' : ''}${TODAY.has(wordOf(name)) ? ' The day of today is today().' : ''}`,
       ...(near === null ? [] : [`Did you mean ${near}?`]),
       ...(elsewhere.length > 0 ? [`${elsewhere.map((one) => one.name).join(' and ')} has one.`] : []),
+      ...elsewhere.flatMap((whole) => tables.filter(({ table }) => isPartOf(table, whole)).map(({ called }) => `${whole.name} is made of ${called} and other tables: ask ${whole.name} in place of ${called}.`)),
       ...tables.map((one) => `${one.called} has ${listOf(openColumns(one.table))}.`),
     ].join(' '), spot)
   }
 
+  /** For whoever writes the number in the place of those that it counts. */
+  private whom(number: AskableNumber | AskableAcross): string {
+    // inside of EXISTS there is no place for another one
+    const those = this.before > 0 ? null : whomItCounts(this.askable, number, this.used.map(({ table }) => table))
+    return those === null ? '' : ` To take only those ${those.isThem ? 'that it counts' : 'for whom it is not 0'}, write this condition in WHERE in its place${this.used.some(({ table }) => table === those.whom) ? '' : `, with ${those.whom.name} in FROM or JOIN`}: ${those.condition}.`
+  }
   numberNamed(name: string): AskableNumber | null {
     const hits = found(name, this.askable.numbers, [(one) => [one.name, one.id], (one) => [one.title, ...one.also]])
     return hits.length === 1 ? hits[0]! : null
   }
 
+  /** One that is made of several sources. */
+  acrossNamed(name: string): AskableAcross | null {
+    const hits = found(name, this.askable.overThings?.numbers ?? [], [(one) => [one.name, one.id], (one) => [one.title, ...one.also]])
+    return hits.length === 1 ? hits[0]! : null
+  }
+
   may(column: UsedColumn, right: ColumnRight, spot: Spot): UsedColumn {
     const rights = rightsOf(column.field)
-    if (rights.includes(right)) return column
+    if (rights.includes(right) || (right === 'group' && this.isCounted && rights.includes('show'))) return column
     const { name } = column
     const can = rights.map((one) => CAN[one]).join(' and ')
     const what = { show: `The single values of "${name}" may not be shown`, group: `Nothing may be grouped by "${name}"`, add_up: `"${name}" may not be added up: a sum of it means nothing`, join: `Tables may not be brought together by "${name}"` }[right]
@@ -167,12 +245,17 @@ export class Scope {
   private insteadOf({ used, name }: UsedColumn): string {
     const groups = (table: AskableTable, called: string): string => listOf(openColumns(table).filter((one) => rightsOf(table.fields[one]).includes('group')).map((one) => `${called}.${one}`))
     const isKeyOf = (table: AskableTable, fields: readonly string[]): boolean => table.key.length === 1 && fields.length === 1 && fields[0] === table.key[0]
+    const names = namesElsewhere(this.askable, used.table, name)
+    if (names) return ` Write ${sayNames(names, used.called, name)}`
     if (isKeyOf(used.table, [name])) return groups(used.table, used.called) === '' ? '' : ` Group by another column of it: ${groups(used.table, used.called)}.`
     const ways = this.askable.links.flatMap(({ from, to }) => ([[from, to], [to, from]] as const).flatMap(([mine, theirs]) => {
       const table = mine.table === used.table.id && mine.fields.length === 1 && mine.fields[0] === name ? this.askable.tables.find(({ id }) => id === theirs.table) : undefined
       return table === undefined || !isKeyOf(table, theirs.fields) || groups(table, table.name) === '' ? [] : [`JOIN ${table.name} ON ${used.called}.${name} = ${table.name}.${theirs.fields[0]!}, and group by ${groups(table, table.name)}`]
     }))
-    return ways.length === 0 ? '' : ` Write ${ways.join('; or ')}.`
+    if (ways.length > 0) return ` Write ${ways.join('; or ')}.`
+    const field = used.table.fields[name]!
+    // the limit of a customer, beside what they owe: the same in all rows of a group
+    return field.type === 'integer' || (field.type === 'string' && field.format === 'decimal') ? ` Leave it out of GROUP BY. When all rows of a group have the same one, write max(${used.called}.${name}), also in HAVING.` : ''
   }
 }
 

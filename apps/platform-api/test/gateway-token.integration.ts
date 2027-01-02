@@ -360,7 +360,7 @@ describe('a token connection', () => {
 })
 
 describe("the desktop's /api token (HND-05 step 7)", () => {
-  test('with workspaces:connect it lists the workspaces (myAccess tells which it may open); without it, 403 naming the scopes', async () => {
+  test('with workspaces:connect it lists the workspaces (myAccess tells which it may open); without it, 403 naming the scope that it can have', async () => {
     const person = await newEditor()
     const wsId = await runningWorkspace([[person, 'editor']])
     const withScope = await tokenFor(person, { resource: '/api', scopes: ['specs:read', 'workspaces:connect'] })
@@ -371,7 +371,8 @@ describe("the desktop's /api token (HND-05 step 7)", () => {
     const without = await tokenFor(other, { resource: '/api', scopes: ['specs:read'] })
     const refused = await w.call(null, 'GET', `/api/v1/orgs/${A()}/workspaces`, undefined, { authorization: `Bearer ${without.token}` })
     expect([refused.status, refused.body.error.code]).toEqual([403, 'forbidden'])
-    expect(refused.body.error.details.requiredScopes).toEqual(['workspaces:read', 'workspaces:connect'])
+    // `workspaces:read` reaches the route too, but only a token of the organisation can have it, so a program is not told to ask for it
+    expect(refused.body.error.details.requiredScopes).toEqual(['workspaces:connect'])
   })
 })
 

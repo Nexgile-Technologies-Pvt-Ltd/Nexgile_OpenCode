@@ -1,9 +1,11 @@
 /** What the account, the card of a chat and the page of a source show alike of a person's own sign-in there (CTL-7). */
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PersonSignIn } from '@nexgile/platform-client'
-import { formatDateTime, formatLongDay, formatRelative } from '../../format'
+import { dayHere, formatDateTime, formatLongDay, formatRelative } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { ProblemNotice } from '../../settings/components/ProblemNotice'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import type { SettingsProblem } from '../../settings/settings-errors'
@@ -12,7 +14,7 @@ import { ENDINGS } from './message'
 import { isSecretPart, partLabel, sourceProblem } from './model'
 import type { OwnSignInSaid } from './use-own-sign-in'
 
-const day = (at: string): string => formatLongDay(at, new Date().toISOString())
+const day = (at: string): string => formatLongDay(at, dayHere(serverNow()))
 
 /** Not while the page waits for the address of the window, or signs out. */
 export const isBusy = (said: OwnSignInSaid | null): boolean => said?.at === 'opening' || said?.at === 'leaving'
@@ -70,9 +72,9 @@ export function OwnSignInNotes({ said, onStartOver }: { said: OwnSignInSaid | nu
   const { t } = useTranslation()
   if (!said || isBusy(said)) return null
   if (said.at === 'failed') return <ProblemNotice inline problem={said.problem} />
-  if (said.at === 'ended') return <div data-own-sign-in-ended={said.result}><Notice tone={said.result === 'ok' ? 'info' : 'error'}>{t(ENDINGS[said.result].text)}</Notice></div>
+  if (said.at === 'ended') return <div data-press-result="" data-own-sign-in-ended={said.result}><Notice tone={said.result === 'ok' ? 'info' : 'error'}>{t(ENDINGS[said.result].text)}</Notice></div>
   return (
-    <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border bg-raised px-3 py-2 text-label-sm" data-own-sign-in-waits={said.at}>
+    <div role="status" data-press-result="" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border bg-raised px-3 py-2 text-label-sm" data-own-sign-in-waits={said.at}>
       <span className="min-w-0 flex-1 basis-56">{t(said.at === 'blocked' ? 'web.systemSignIn.blocked' : 'web.systemSignIn.waiting')}</span>
       {said.at === 'blocked'
         ? <a href={said.url} target="_blank" rel="noopener" className={`inline-flex items-center font-medium text-accent underline underline-offset-2 ${THUMB}`}>{t('web.systemSignIn.continue')}</a>
@@ -143,7 +145,7 @@ export function KeyDialog({ name, parts, onKey, onClose }: { name: string; parts
           spellCheck={false}
           // password managers offer to keep what a password field holds, as that of this page
           data-1p-ignore=""
-          data-lpignore="true"
+          data-lpignore="true" {...(isSecretPart(part) && KEY_FIELD)}
           maxLength={8000}
           error={problem?.part === part ? words : null}
           onChange={(event) => setTyped((now) => ({ ...now, [part]: event.target.value }))}

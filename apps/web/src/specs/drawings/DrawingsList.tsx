@@ -5,7 +5,7 @@ import { FileUp, MousePointerClick, Presentation, Sparkles } from 'lucide-react'
 import type { Drawing, DrawingList as Drawings } from '@nexgile/platform-client'
 import { formatDate, formatNumber } from '../../format'
 import { Notice } from '../../pages/page-parts'
-import { navigateShell } from '../../shell/router'
+import { useWayFromHere } from '../../shell/router'
 import type { RowWords } from '../components/ListRow'
 import { EmptyWays } from '../components/EmptyWays'
 import { PageBar } from '../components/PageBar'
@@ -28,6 +28,7 @@ export function DrawingsList({ client, orgId, orgSlug, project, read, reload, he
   reload(quiet: boolean): Promise<void>
   headingRef?: Ref<HTMLHeadingElement>
 }) {
+  const leadOn = useWayFromHere()
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const agentOn = useDrawingAgent(orgId)
@@ -83,7 +84,7 @@ export function DrawingsList({ client, orgId, orgSlug, project, read, reload, he
           onMade={(drawing) => {
             setUploading(false)
             void reload(true)
-            navigateShell(drawingPath(orgSlug, project.key, drawing.id))
+            leadOn(drawingPath(orgSlug, project.key, drawing.id))
           }}
         />
       )}

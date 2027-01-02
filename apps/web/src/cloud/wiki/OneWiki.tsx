@@ -13,7 +13,7 @@ import { usePeriodicRefresh } from '../../settings/components/use-periodic-refre
 import { LoadingRows } from '../../shell/LoadingState'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { isBusyElsewhere } from '../../shell/page-heading'
-import { navigateShell, onLinkWithin } from '../../shell/router'
+import { wayFromHere, onLinkWithin } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { useShellTitle } from '../../shell/titles'
 import { useTypedSearch } from '../../shell/use-typed-search'
@@ -93,10 +93,12 @@ export function OneWiki({ client, repositoryId, page: named, isWrongAddress, onO
 
   // the page that somebody opened gets the focus once it is there, and the part that the address names is brought into sight
   const shown = useRef<string | null>(null)
+  // its text can be there before the wiki around it, and is drawn only with it
+  const drawn = wiki ? page : null
   const goTo = useCallback((isAgain: boolean) => {
-    if (!page) return
+    if (!drawn) return
     const anchor = anchorOf(window.location.hash)
-    const place = `${page.slug}#${anchor}`
+    const place = `${drawn.slug}#${anchor}`
     if (!isAgain && shown.current === place) return
     const isFirst = shown.current === null
     shown.current = place
@@ -106,7 +108,7 @@ export function OneWiki({ client, repositoryId, page: named, isWrongAddress, onO
     focused?.focus({ preventScroll: true })
     if (target) target.scrollIntoView({ block: 'start' })
     else if (!isFirst) heading.current?.scrollIntoView({ block: 'center' })
-  }, [page])
+  }, [drawn])
   useLayoutEffect(() => goTo(false), [goTo, hash])
   useEffect(() => onLinkWithin(() => goTo(true)), [goTo])
 
@@ -193,9 +195,10 @@ export function OneWiki({ client, repositoryId, page: named, isWrongAddress, onO
           danger name="wiki-delete" title={t('web.wiki.delete.title', { repository: shortName(wiki.repository.fullName) })} description={<p>{t('web.wiki.delete.about')}</p>} confirmLabel={t('web.wiki.delete.button')} busyLabel={t('web.wiki.delete.busy')} describe={wikiRefusal}
           onClose={() => setDialog(null)}
           onConfirm={async () => {
+            const leadOn = wayFromHere()
             read.put((await client.call('wiki.delete', { params })).wiki)
             setDialog(null)
-            navigateShell(wikiPath(slug, repositoryId), { replace: true })
+            leadOn(wikiPath(slug, repositoryId), { replace: true })
             setSaid(t('web.wiki.delete.done'))
           }}
         />

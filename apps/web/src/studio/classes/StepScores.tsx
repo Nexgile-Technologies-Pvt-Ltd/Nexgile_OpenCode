@@ -10,6 +10,7 @@ import { ENOUGH_CASES } from '@nexgile/agent-spec/scores'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioClassCase, StudioClassList, StudioClassMeasurement } from '@nexgile/platform-client'
 import { focusSoon } from '@nexgile/ui/focus-soon'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatDateTime, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -64,7 +65,7 @@ export function StepScores({ client, params: { orgId, projectId }, orgSlug, of: 
   const { value, error, again } = useKeptFresh(read)
   const [dialog, setDialog] = useState<'add' | 'measure' | 'empty' | { one: string; isRow: boolean } | null>(null)
   const [which, setWhich] = useState<Which>('all')
-  const [most, setMost] = useState(PAGE)
+  const [most, setMost] = useMoreLines(PAGE)
   const { busy, error: refused, run } = useStep(again, classesProblem)
   const once = useOnce()
   const measurement = value?.measurement ?? null
@@ -179,9 +180,9 @@ export function StepScores({ client, params: { orgId, projectId }, orgSlug, of: 
               <tbody>
                 {shown.slice(0, most).map((one) => (
                   <tr key={one.id} className="border-b border-border align-top last:border-0" data-case={one.id}>
-                    <td className="min-w-0 py-2 pe-2">
+                    <th scope="row" className="min-w-0 py-2 pe-2 text-start font-normal">
                       <button type="button" onClick={() => setDialog({ one: one.id, isRow: true })} dir="auto" className={`${LINK} line-clamp-2 text-start wrap-anywhere`} data-open-case={one.id}>{written(one.excerpt)}</button>
-                    </td>
+                    </th>
                     <td dir="auto" className="py-2 pe-2 wrap-anywhere" data-case-class={one.class ?? ''}>{one.class === null ? t('studio.judges.people.notMarked') : isMarked(step, one) ? classTitle(step, one.class) : t('studio.classes.cases.goneClass', { class: one.class })}</td>
                     <td className="py-2 tabular-nums" data-case-said={one.said?.class ?? ''}><Said one={one} /></td>
                   </tr>

@@ -15,11 +15,11 @@ import type { PullRequestExplanation, PullRequestReviewAnswer } from '@nexgile/p
 import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, signedInRequestContext, signInAs, test, type TestOrg } from './support/fixtures.ts'
-import { unlinkGithub } from './support/git-accounts.ts'
+import { GITHUB_ACCOUNTS, unlinkGithub } from './support/git-accounts.ts'
 import { fakeGitlabAnswers, fakeGitlabRequest } from './support/gitlab.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
-import { AFTER, connectShops, fillShop, openChange, readPage, setPullRequests, shareExplainer, TITLE, type Shop } from './support/pull-requests.ts'
+import { AFTER, connectShops, fillShop, letPeopleWriteAsThemselves, linkMyGithub, openChange, readPage, setPullRequests, shareExplainer, TITLE, type Shop } from './support/pull-requests.ts'
 import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
 import { expectNoSidewaysScroll } from './studio/support/studio.ts'
@@ -30,8 +30,7 @@ test.beforeEach(async ({ page, org }) => {
 })
 test.afterEach(async ({ page, org }) => {
   await page.goto('about:blank').catch(() => {})
-  await signInAs(page, org.owner.email, '/account')
-  await unlinkGithub(page)
+  await signInAs(page, org.owner.email, '/unsubscribe')
   await setPullRequests(page.request, org, false)
 })
 
@@ -178,85 +177,169 @@ test('from nothing to the change of a colleague that is read in its order, and a
   await expect(page.locator('[data-nothing]')).toBeVisible({ timeout: 40_000 })
 })
 
-test('what waits for me, what is mine and what agents opened, over three repositories on two hosts', async ({ page, org, fakeGithub, consoleGuard }) => {
-  test.slow()
-  consoleGuard.allow(/status of 404/)
-  await page.setViewportSize({ width: 1280, height: 800 })
-  await linkGithub(page)
-  const [shop, tools] = await connectShops(org, fakeGithub, ['hello-world', 'specs-demo'])
-  const mine = await openChange(fakeGithub, shop!, { title: 'My own change', author: ME, files: { 'a.md': 'mine\n' } })
-  const waits = await openChange(fakeGithub, shop!, { title: 'Please look at the voucher', author: 'acme-editor', files: { 'b.md': 'b\n' } })
-  await fakeGithub.changePullRequest(shop!.fullName, waits, 'ask', { reviewers: [ME] })
-  const other = await openChange(fakeGithub, tools!, { title: 'Tidy the tools', author: 'acme-editor', draft: true, files: { 'c.md': 'c\n' } })
-  const failing = await openChange(fakeGithub, tools!, { title: 'Look at this too', author: 'acme-admin', files: { 'd.md': 'd\n', 'e.md': 'e\n' } })
-  await fakeGithub.changePullRequest(tools!.fullName, failing, 'ask', { reviewers: [ME] })
-  await fakeGithub.changePullRequest(tools!.fullName, failing, 'checks', { conclusion: 'failure' })
-  const hasGitLab = await fakeGitlabAnswers()
-  const project = `acme/platform/shop-${randomBytes(4).toString('hex')}`
-  if (hasGitLab) {
-    const order = async (command: string, body: Record<string, unknown>) => expect((await fakeGitlabRequest('POST', `/_dev/${command}`, { body })).status, command).toBe(200)
-    const token = `glpat-${randomBytes(16).toString('hex')}`
-    await order('project', { project })
-    await order('token', { token, project })
-    await order('commit', { project, branch: 'invoice', from: 'main', files: { 'src/invoice.ts': 'export const vat = 0.19\n' } })
-    await order('merge_request', { project, source: 'invoice', title: 'The VAT of an invoice', author: 'riley' })
-    await platformClient(page.request).call('git.connections.create', { params: { orgId: org.id }, body: { provider: 'gitlab', baseUrl: stack.fakeGitlab, token, label: 'Our GitLab' } })
-  }
-  const all = hasGitLab ? 5 : 4
+test.describe('with the account of the person at GitHub', () => {
+  test.use({ hasForItself: GITHUB_ACCOUNTS })
+  // the organisation's own ending, and its sign-in, come after this one
+  test.afterEach(async ({ page, org }) => {
+    await signInAs(page, org.owner.email, '/unsubscribe')
+    await unlinkGithub(page)
+  })
 
-  await page.goto(pathOf(org))
-  await expect(entries(page)).toHaveCount(all, { timeout: 60_000 })
-  await view(page, 'waits').click()
-  await expect(page).toHaveURL(/view=waits/)
-  await expect(entries(page)).toHaveCount(2)
-  await expect(entry(page, shop!, waits)).toContainText(words('waits'))
-  await expect(entry(page, tools!, failing)).toContainText(words('checks.failing'))
-  if (hasGitLab) await expect(page.locator('[data-unknown-at]')).toContainText(words('account.unknown', { host: 'GitLab' }))
-  await inBothThemes(page, 'waits')
-  await view(page, 'mine').click()
-  await expect(entries(page)).toHaveCount(1)
-  await expect(entry(page, shop!, mine)).toContainText(words('by.me'))
-  await view(page, 'agents').click()
-  await expect(page.locator('[data-nothing]')).toHaveText(words('nothing.view'))
+  test('what waits for me, what is mine and what agents opened, over three repositories on two hosts', async ({ page, org, fakeGithub, consoleGuard }) => {
+    test.slow()
+    consoleGuard.allow(/status of 404/)
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await linkGithub(page)
+    const [shop, tools] = await connectShops(org, fakeGithub, ['hello-world', 'specs-demo'])
+    const mine = await openChange(fakeGithub, shop!, { title: 'My own change', author: ME, files: { 'a.md': 'mine\n' } })
+    const waits = await openChange(fakeGithub, shop!, { title: 'Please look at the voucher', author: 'acme-editor', files: { 'b.md': 'b\n' } })
+    await fakeGithub.changePullRequest(shop!.fullName, waits, 'ask', { reviewers: [ME] })
+    const other = await openChange(fakeGithub, tools!, { title: 'Tidy the tools', author: 'acme-editor', draft: true, files: { 'c.md': 'c\n' } })
+    const failing = await openChange(fakeGithub, tools!, { title: 'Look at this too', author: 'acme-admin', files: { 'd.md': 'd\n', 'e.md': 'e\n' } })
+    await fakeGithub.changePullRequest(tools!.fullName, failing, 'ask', { reviewers: [ME] })
+    await fakeGithub.changePullRequest(tools!.fullName, failing, 'checks', { conclusion: 'failure' })
+    const hasGitLab = await fakeGitlabAnswers()
+    const project = `acme/platform/shop-${randomBytes(4).toString('hex')}`
+    if (hasGitLab) {
+      const order = async (command: string, body: Record<string, unknown>) => expect((await fakeGitlabRequest('POST', `/_dev/${command}`, { body })).status, command).toBe(200)
+      const token = `glpat-${randomBytes(16).toString('hex')}`
+      await order('project', { project })
+      await order('token', { token, project })
+      await order('commit', { project, branch: 'invoice', from: 'main', files: { 'src/invoice.ts': 'export const vat = 0.19\n' } })
+      await order('merge_request', { project, source: 'invoice', title: 'The VAT of an invoice', author: 'riley' })
+      await platformClient(page.request).call('git.connections.create', { params: { orgId: org.id }, body: { provider: 'gitlab', baseUrl: stack.fakeGitlab, token, label: 'Our GitLab' } })
+    }
+    const all = hasGitLab ? 5 : 4
 
-  // one filter after the other; Back goes to the list as it was before the page
-  await view(page, 'open').click()
-  await page.locator('[data-filter="checks"]').selectOption('failing')
-  await expect(entries(page)).toHaveCount(1)
-  await page.locator('[data-filter="repository"]').selectOption(shop!.id)
-  await expect(page.locator('[data-nothing]')).toContainText(words('nothing.found'))
-  await page.locator('[data-all]').click()
-  await expect(entries(page)).toHaveCount(all)
-  await page.locator('[data-filter="repository"]').selectOption(tools!.id)
-  await expect(entries(page)).toHaveCount(2)
-  await expect(entry(page, tools!, other)).toContainText(words('state.draft'))
-  await page.locator('[data-filter="sort"]').selectOption('size')
-  await expect(entries(page).first()).toHaveAttribute('data-pull-request', `${tools!.fullName}#${other}`)
-  await entry(page, tools!, failing).getByRole('link').click()
-  await expect(page.locator('[data-one-pull-request][data-ready]')).toBeVisible()
-  await expect(page.locator('[data-all-pull-requests]')).toHaveText(words('page.backWaiting_other', { number: 2 }))
-  await page.goBack()
-  await expect(page.locator('[data-filter="repository"]')).toHaveValue(tools!.id)
-  await expect(entries(page)).toHaveCount(2)
-
-  // words of a title, and the address at the Git host
-  await page.goto(pathOf(org))
-  await page.locator('[data-find]').fill('voucher')
-  await expect(entries(page)).toHaveCount(1)
-  const { url } = await readPage(page.request, org, tools!.id, other)
-  await page.locator('[data-find]').fill(url)
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('Tidy the tools')
-  await expect(page).toHaveURL(new RegExp(`/${tools!.id}/${other}$`))
-  await page.goto(pathOf(org, `?at=${encodeURIComponent('https://github.com/nobody/nothing/pull/1')}`))
-  await expect(page.locator('[data-not-found]')).toContainText(words('sought.about'))
-
-  if (hasGitLab) {
     await page.goto(pathOf(org))
-    await page.locator(`[data-pull-request^="${project}"]`).getByRole('link').click()
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('The VAT of an invoice !1')
-    await expect(page.locator('[data-at-host]')).toHaveText(words('atHost', { host: 'GitLab' }))
-    await expect(row(page, 'src/invoice.ts', 1)).toContainText('vat = 0.19')
-  }
+    await expect(entries(page)).toHaveCount(all, { timeout: 60_000 })
+    await view(page, 'waits').click()
+    await expect(page).toHaveURL(/view=waits/)
+    await expect(entries(page)).toHaveCount(2)
+    await expect(entry(page, shop!, waits)).toContainText(words('waits'))
+    await expect(entry(page, tools!, failing)).toContainText(words('checks.failing'))
+    if (hasGitLab) await expect(page.locator('[data-unknown-at]')).toContainText(words('account.unknown', { host: 'GitLab' }))
+    await inBothThemes(page, 'waits')
+    await view(page, 'mine').click()
+    await expect(entries(page)).toHaveCount(1)
+    await expect(entry(page, shop!, mine)).toContainText(words('by.me'))
+    await view(page, 'agents').click()
+    await expect(page.locator('[data-nothing]')).toHaveText(words('nothing.view'))
+
+    // one filter after the other; Back goes to the list as it was before the page
+    await view(page, 'open').click()
+    await page.locator('[data-filter="checks"]').selectOption('failing')
+    await expect(entries(page)).toHaveCount(1)
+    await page.locator('[data-filter="repository"]').selectOption(shop!.id)
+    await expect(page.locator('[data-nothing]')).toContainText(words('nothing.found'))
+    await page.locator('[data-all]').click()
+    await expect(entries(page)).toHaveCount(all)
+    await page.locator('[data-filter="repository"]').selectOption(tools!.id)
+    await expect(entries(page)).toHaveCount(2)
+    await expect(entry(page, tools!, other)).toContainText(words('state.draft'))
+    await page.locator('[data-filter="sort"]').selectOption('size')
+    await expect(entries(page).first()).toHaveAttribute('data-pull-request', `${tools!.fullName}#${other}`)
+    await entry(page, tools!, failing).getByRole('link').click()
+    await expect(page.locator('[data-one-pull-request][data-ready]')).toBeVisible()
+    await expect(page.locator('[data-all-pull-requests]')).toHaveText(words('page.backWaiting_other', { number: 2 }))
+    await page.goBack()
+    await expect(page.locator('[data-filter="repository"]')).toHaveValue(tools!.id)
+    await expect(entries(page)).toHaveCount(2)
+
+    // words of a title, and the address at the Git host
+    await page.goto(pathOf(org))
+    await page.locator('[data-find]').fill('voucher')
+    await expect(entries(page)).toHaveCount(1)
+    const { url } = await readPage(page.request, org, tools!.id, other)
+    await page.locator('[data-find]').fill(url)
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Tidy the tools')
+    await expect(page).toHaveURL(new RegExp(`/${tools!.id}/${other}$`))
+    await page.goto(pathOf(org, `?at=${encodeURIComponent('https://github.com/nobody/nothing/pull/1')}`))
+    await expect(page.locator('[data-not-found]')).toContainText(words('sought.about'))
+
+    if (hasGitLab) {
+      await page.goto(pathOf(org))
+      await page.locator(`[data-pull-request^="${project}"]`).getByRole('link').click()
+      await expect(page.getByRole('heading', { level: 1 })).toContainText('The VAT of an invoice !1')
+      await expect(page.locator('[data-at-host]')).toHaveText(words('atHost', { host: 'GitLab' }))
+      await expect(row(page, 'src/invoice.ts', 1)).toContainText('vat = 0.19')
+    }
+  })
+
+  test('what the automatic review found stands beside its lines, and in What to look at', async ({ page, org, fakeGithub }) => {
+    const [shop] = await connectShops(org, fakeGithub)
+    await fillShop(fakeGithub, shop!)
+    const number = await openChange(fakeGithub, shop!)
+    await setFlag('cloud.auto_review', '--allow-org', org.slug)
+    try {
+      const { head } = await readPage(page.request, org, shop!.id, number)
+      const at = new Date().toISOString()
+      const finding = {
+        side: 'new', code: 'const v = await voucherOf(id)', category: 'correctness', reason: 'A voucher that ran out is taken.', failure: 'Somebody pays too little.', suggestion: null, status: 'open', statusAt: at, solvedSha: null, url: null, fix: null,
+      } as const
+      let answer: PullRequestReviewAnswer = {
+        repositoryId: shop!.id, isOn: true,
+        review: {
+          id: randomUUID(), prNumber: number, headSha: head, status: 'completed', step: 'write', reason: null, summary: 'Rounds once.', counts: null, notRead: [], model: null, costUsd: 0.01, maxCostUsd: 1, hostError: null, createdAt: at, finishedAt: at,
+        },
+        findings: [
+          { ...finding, id: randomUUID(), path: 'src/checkout.ts', startLine: null, line: 86, severity: 'must', certainty: 'sure', title: 'The voucher is not checked again' },
+          { ...finding, id: randomUUID(), path: 'src/checkout.ts', startLine: null, line: 5, severity: 'note', certainty: 'likely', title: 'A line that this page does not show' },
+        ],
+      }
+      await page.route('**/api/v1/orgs/*/review/pull-request?**', (route) => route.fulfill({ json: answer }))
+      await page.setViewportSize(WIDE)
+      await openPage(page, org, shop!, number)
+      const card = file(page, 'src/checkout.ts')
+      const under = card.locator('tr[data-new="86"] + tr')
+      await expect(under).toContainText('The voucher is not checked again')
+      await expect(card.locator('table')).not.toContainText('A line that this page does not show')
+      await expect(card).toContainText('A line that this page does not show')
+      await page.locator('[data-look-at]').getByRole('link', { name: 'checkout.ts:86' }).click()
+      await expect(row(page, 'src/checkout.ts', 86)).toHaveAttribute('data-spot', '')
+      await inBothThemes(page, 'findings')
+      // who merges is told of the one that must be fixed, and may merge all the same (#2296)
+      await letPeopleWriteAsThemselves(org, page.request)
+      await linkMyGithub(page, org, 'acme-owner')
+      await openPage(page, org, shop!, number)
+      await page.locator('[data-merge]').click()
+      await expect(page.locator('[data-merge-against] li')).toHaveText([en('web.pullRequests.merge.against.mustBeFixed_one')])
+      await expect(page.locator('[data-merge-now]')).toBeEnabled()
+      await inBothThemes(page, 'findings-merge')
+
+      // that nothing was found, that a limit left it out, and that it is read now are three sentences; a press has it read once more (#2296)
+      const stands = page.locator('[data-review-stands]')
+      const again = page.locator('[data-review-again]')
+      answer = { ...answer, findings: [], review: { ...answer.review!, counts: { must: 0, should: 0, note: 0, solved: 0, dropped: 0, files: 6, filesRead: 5, lines: 40 } } }
+      await openPage(page, org, shop!, number)
+      await expect(stands).toContainText(en('cloud.review.nothing'))
+      await expect(stands).toContainText(head.slice(0, 7))
+      answer = { ...answer, review: { ...answer.review!, status: 'skipped', reason: 'pr_cost_limit', counts: null } }
+      await openPage(page, org, shop!, number)
+      await expect(stands).toContainText(en('cloud.review.why.limitPullRequest'))
+      await expect(stands).not.toContainText(en('cloud.review.nothing'))
+      await inBothThemes(page, 'review-left-out')
+      await page.setViewportSize({ width: 390, height: 844 })
+      await page.locator('[data-show-order]').click()
+      await again.scrollIntoViewIfNeeded()
+      expect((await again.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+      await expectNoSidewaysScroll(page, 'how the review stands at 390 px')
+      await shot(page, 'review-left-out-390')
+      await page.setViewportSize(WIDE)
+      const asked: unknown[] = []
+      await page.route('**/api/v1/orgs/*/review/pull-request/again', (route) => {
+        asked.push(route.request().postDataJSON())
+        answer = { ...answer, review: { ...answer.review!, status: 'queued', reason: null, finishedAt: null } }
+        return route.fulfill({ status: 202, json: { queued: true } })
+      })
+      await again.click()
+      await expect(stands).toContainText(en('cloud.review.now.waits'))
+      await expect(again).toHaveCount(0)
+      expect(asked).toEqual([{ repositoryId: shop!.id, number }])
+    } finally {
+      await setFlag('cloud.auto_review', '--remove-allow-org', org.slug)
+    }
+  })
 })
 
 test('the whole way with the keyboard alone, and on a phone', async ({ page, org, fakeGithub }) => {
@@ -393,52 +476,27 @@ test('without a model the page has everything else and says so in one line; one 
   await expect(explanation(page)).toHaveAttribute('data-explanation', 'written', { timeout: 40_000 })
   await expect(page.locator('[data-what] [data-place]').first()).toBeVisible()
 
+  // a commit that takes away every line it spoke of: the change is explained anew, without a press, and the box is never empty (#2296)
+  const told = await page.locator('[data-what]').innerText()
+  const headNow = async () => (await platformClient(page.request).call('pullRequests.get', { params: { orgId: org.id, repositoryId: shop!.id, number } })).head
+  const before = await headNow()
+  await fakeGithub.pushToPullRequest(shop!.fullName, number, Object.fromEntries(Object.keys(AFTER).map((path) => [path, `// ${path} begins anew\n`])), 'Begin anew')
+  // opened before the host has told of the commit, the page keeps the older one and says that there are newer ones
+  await expect.poll(headNow, { timeout: 60_000 }).not.toBe(before)
+  await openPage(page, org, shop!, number)
+  await expect(page.locator('[data-what]')).toContainText('begins anew', { timeout: 40_000 })
+  await expect(page.locator('[data-what]')).not.toHaveText(told)
+  await expect(page.locator('[data-of-older]')).toHaveCount(0)
+
   // the organisation turns AI off: no card asks for it any more
   await setFlag('cloud.ai', '--deny-org', org.slug)
   try {
     await expect.poll(async () => (await platformClient(page.request).call('flags.org', { params: { orgId: org.id } })).flags['cloud.ai'], { timeout: 30_000 }).toBe(false)
     await openPage(page, org, shop!, number)
-    await expect(row(page, 'src/checkout.ts', 87)).toBeVisible()
+    await expect(row(page, 'src/checkout.ts', 1)).toBeVisible()
     await expect(explanation(page)).toHaveCount(0)
   } finally {
     await setFlag('cloud.ai', '--remove-deny-org', org.slug)
-  }
-})
-
-test('what the automatic review found stands beside its lines, and in What to look at', async ({ page, org, fakeGithub }) => {
-  const [shop] = await connectShops(org, fakeGithub)
-  await fillShop(fakeGithub, shop!)
-  const number = await openChange(fakeGithub, shop!)
-  await setFlag('cloud.auto_review', '--allow-org', org.slug)
-  try {
-    const { head } = await readPage(page.request, org, shop!.id, number)
-    const at = new Date().toISOString()
-    const finding = {
-      side: 'new', code: 'const v = await voucherOf(id)', category: 'correctness', reason: 'A voucher that ran out is taken.', failure: 'Somebody pays too little.', suggestion: null, status: 'open', statusAt: at, solvedSha: null, url: null, fix: null,
-    } as const
-    const answer: PullRequestReviewAnswer = {
-      repositoryId: shop!.id, isOn: true,
-      review: {
-        id: randomUUID(), prNumber: number, headSha: head, status: 'completed', step: 'write', reason: null, summary: 'Rounds once.', counts: null, notRead: [], model: null, costUsd: 0.01, maxCostUsd: 1, hostError: null, createdAt: at, finishedAt: at,
-      },
-      findings: [
-        { ...finding, id: randomUUID(), path: 'src/checkout.ts', startLine: null, line: 86, severity: 'must', certainty: 'sure', title: 'The voucher is not checked again' },
-        { ...finding, id: randomUUID(), path: 'src/checkout.ts', startLine: null, line: 5, severity: 'note', certainty: 'likely', title: 'A line that this page does not show' },
-      ],
-    }
-    await page.route('**/api/v1/orgs/*/review/pull-request?**', (route) => route.fulfill({ json: answer }))
-    await page.setViewportSize(WIDE)
-    await openPage(page, org, shop!, number)
-    const card = file(page, 'src/checkout.ts')
-    const under = card.locator('tr[data-new="86"] + tr')
-    await expect(under).toContainText('The voucher is not checked again')
-    await expect(card.locator('table')).not.toContainText('A line that this page does not show')
-    await expect(card).toContainText('A line that this page does not show')
-    await page.locator('[data-look-at]').getByRole('link', { name: 'checkout.ts:86' }).click()
-    await expect(row(page, 'src/checkout.ts', 86)).toHaveAttribute('data-spot', '')
-    await inBothThemes(page, 'findings')
-  } finally {
-    await setFlag('cloud.auto_review', '--remove-allow-org', org.slug)
   }
 })
 

@@ -50,8 +50,8 @@ export class RetryJobAt extends Error {
 
 /**
  * Places that kinds share, for long work in the background (SRC-5): a worker runs at most `most(concurrency)` of their
- * jobs at a time, and takes them only after every other job that is due, so the rest of its places stay free. Kinds share
- * places by giving the same object.
+ * jobs at a time, and takes them only after every other job that is due, so the rest of its places stay free; where the
+ * others never end, they have one place of eight (LATER_MS of worker.ts). Kinds share places by giving the same object.
  */
 export interface JobPlaces {
   /** Of the worker's PLATFORM_JOBS_CONCURRENCY places. */
@@ -61,6 +61,11 @@ export interface JobPlaces {
    * something that few can have at a time (a converter) then waits in the queue, where whoever comes with one is not behind a hundred.
    */
   isFirst?: boolean
+  /**
+   * LST-4: somebody waits for these as for a job without places of its own, and only their length keeps them to some of the places: of both, those go
+   * first that got nothing for longer. Behind all others they would stand still for as long as a noisy sender keeps the line of those full.
+   */
+  isInTurn?: boolean
 }
 
 export interface JobKindDefinition {
@@ -73,6 +78,11 @@ export interface JobKindDefinition {
   maxAttempts?: number
   /** Absent: the kind takes any free place of the worker. */
   places?: JobPlaces
+  /**
+   * CTL-9: this work is done also for an organisation that took its own key away, because it reads nothing of it: it stops a machine, or deletes. All
+   * other work of such an organisation waits until the key is back.
+   */
+  evenLocked?: true
 }
 
 export class JobRegistry {

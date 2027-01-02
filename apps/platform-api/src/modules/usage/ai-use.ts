@@ -63,7 +63,7 @@ async function countedFor(tx: OrgTx, use: AiUse, now: Date): Promise<Counted> {
   const from = new Date(now.getTime() - OLDEST_REPORT_MS)
   if (use.workspaceId === null) return { userId: use.userId, work: use.work ?? 'chat', from, purseId: null }
   const work = await workIn(tx, use.workspaceId, use.work ?? (use.threadId ? 'thread' : 'chat'))
-  return { userId: await payerIn(tx, use.workspaceId, use.payer ?? use.userId), work, from, purseId: null }
+  return { userId: await payerIn(tx, use.workspaceId, use.payer ?? use.userId, now), work, from, purseId: null }
 }
 
 /** Without `budgets` only the meters are written. */

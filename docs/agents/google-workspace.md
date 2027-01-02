@@ -80,6 +80,8 @@ The Runtime asks Google to tell what is new, and asks again every day, because G
 
 Google leaves out what comes faster than once a second for a mailbox, and sometimes loses a message. The mail is found all the same, within a minute, because the Runtime goes on asking.
 
+**`isAutomatic`** says that a program has written the mail: an answer from somebody who is away, a receipt, a report that a mail did not arrive, a mail to many. It is read from the lines that [RFC 3834](https://www.rfc-editor.org/rfc/rfc3834.html) and other mail programs name for that, such as `Auto-Submitted`. Do not answer such a mail: nobody reads it, and two programs that answer each other [do not stop by themselves](starts.md#runs-in-a-row). A mail of a customer that came through a group or a list is no such mail. It is there since version `"2"` of the start.
+
 ## What the actions do
 
 **Mails.** `only: { send-mail: { to: [example.com], cc: [example.com], bcc: [example.com] } }` holds mails inside the company. An answer names everybody who gets it, so a person who approves it sees that. A mail is made as a draft first and sent then, so it leaves once, also when the program falls in between. Files of a mail go through the same [checks](content-checks.md) as every other file. An agent [opens them](files.md) itself when it needs what is in them.

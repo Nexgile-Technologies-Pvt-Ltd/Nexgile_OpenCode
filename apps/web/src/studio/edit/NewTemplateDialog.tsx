@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import type { KnownSystems } from '@nexgile/agent-spec/apps'
 import type { Command } from '@nexgile/agent-spec/edit'
 import { type PackageFiles, wordsOf } from '@nexgile/agent-spec/files'
-import type { Json, StepPath } from '@nexgile/agent-spec/schema'
+import { filesForTemplates, type Json, type StepPath } from '@nexgile/agent-spec/schema'
 import { starterAt, TEMPLATE_KINDS, type TemplateKind } from '@nexgile/agent-spec/template-places'
 import { whyNoNewFile } from '@nexgile/agent-spec/starters'
 import { STUDIO_PROJECT_LIMITS as L } from '@nexgile/platform-client'
@@ -105,7 +105,7 @@ export function NewTemplateDialog({ files, systems, forWhat, problem, onMake, on
         </div>
       ) : (
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          <input ref={picker} type="file" accept={TEMPLATE_KINDS.map((one) => `.${one}`).join()} hidden tabIndex={-1} onChange={({ target }) => { const [file] = target.files ?? []; target.value = ''; void choose(file) }} />
+          <input ref={picker} type="file" accept={filesForTemplates()} hidden tabIndex={-1} onChange={({ target }) => { const [file] = target.files ?? []; target.value = ''; void choose(file) }} />
           <SecondaryButton onClick={() => picker.current?.click()} data-choose-file="">{t('studio.code.newFile.choose')}</SecondaryButton>
           <p role="status" className="min-w-0 text-label-sm text-secondary wrap-anywhere">{chosen?.words != null && t('studio.code.newFile.chosen', { file: chosen.name })}</p>
           <p role="alert" className="basis-full text-label-sm text-destructive wrap-anywhere empty:hidden">

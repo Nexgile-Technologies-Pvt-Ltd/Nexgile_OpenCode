@@ -4,88 +4,42 @@
  *
  * With `cloud.terminal_program` off there is no such page, no such sign-in, and no word of either.
  */
-import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import type { Page } from '@playwright/test'
 import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test } from './support/fixtures.ts'
 import { freshOwner } from './support/notifications.ts'
 import { ISSUER } from './support/oauth-client.ts'
+import { partsOn } from './support/parts.ts'
 import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
+import { TerminalComputer } from './support/terminal-program.ts'
 
 const SWITCH = 'cloud.terminal_program'
-const PROGRAM = fileURLToPath(new URL('../../terminal/src/main.ts', import.meta.url))
+const THREADS = 'cloud.start_outside'
+const TUNNELS = 'cloud.tunnels'
 const words = (key: string, values?: Record<string, string | number>) => en(`web.oauth.device.${key}`, values)
 const code = (page: Page) => page.getByLabel(words('label'), { exact: true })
 const goOn = (page: Page) => page.locator('[data-oauth-device-continue]')
 const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage: true })
 
 test.use({ orgOwner: freshOwner('terminal') })
-test.afterEach(async ({ org }) => { await setFlag(SWITCH, '--remove-allow-org', org.slug) })
-
-/** The program on a computer without a browser, with a home folder of its own. */
-class Computer {
-  readonly home = mkdtempSync(join(tmpdir(), 'terminal-e2e-'))
-  private readonly children: ChildProcess[] = []
-
-  start(...args: string[]) {
-    const child = spawn('bun', ['run', PROGRAM, ...args], {
-      cwd: this.home,
-      env: { PATH: process.env.PATH, HOME: this.home, USERPROFILE: this.home, TMPDIR: process.env.TMPDIR, NEXGILE_ENGINE_IDLE_MS: '1500', NEXGILE_CREDENTIAL_STORE: 'file', NO_PROXY: '127.0.0.1,localhost' } as NodeJS.ProcessEnv,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    })
-    this.children.push(child)
-    const run = { said: '', out: '', code: new Promise<number | null>((done) => { child.once('close', done) }) }
-    child.stderr.on('data', (data: Buffer) => { run.said += data.toString() })
-    child.stdout.on('data', (data: Buffer) => { run.out += data.toString() })
-    return run
-  }
-
-  /** `nexgile login cloud`, until the code stands there. */
-  async signsIn() {
-    const run = this.start('login', 'cloud', ISSUER)
-    await expect.poll(() => run.said, { timeout: 60_000 }).toContain('Ctrl+C')
-    return { run, code: /^ {4}(\S{4}-\S{4})$/m.exec(run.said)![1]! }
-  }
-
-  async doctor(): Promise<string> {
-    const run = this.start('doctor', '--json')
-    await run.code
-    return (JSON.parse(run.out) as { id: string; what: string }[]).find((one) => one.id === 'cloud')!.what
-  }
-
-  async close(): Promise<void> {
-    for (const child of this.children) child.kill()
-    const here = join(this.home, '.nexgile-opencode', '.nexgile-engine', 'here.json')
-    // Its engine goes by itself, a moment after its last window
-    await expect.poll(() => existsSync(here) && isAlive((JSON.parse(readFileSync(here, 'utf8')) as { pid: number }).pid), { timeout: 20_000 }).toBe(false)
-    rmSync(this.home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
-  }
-}
-
-function isAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch {
-    return false
-  }
-}
+test.afterEach(async ({ org }) => { for (const key of [SWITCH, THREADS, TUNNELS]) await setFlag(key, '--remove-allow-org', org.slug) })
 
 test('switched off: no tab, no page, and no sign-in with a code', async ({ page, signInAs, org, consoleGuard }) => {
-  const server = (await (await fetch(`${stack.web}/.well-known/oauth-authorization-server`)).json()) as { grant_types_supported: string[] }
-  expect(server).not.toHaveProperty('device_authorization_endpoint')
-  expect(server.grant_types_supported).toEqual(['authorization_code', 'refresh_token'])
+  // The sign-in with a code belongs to no organisation: it is there for everybody when one organisation has it (every part on, or a test beside this one),
+  // and only this person's page is not
+  const isOnElsewhere = partsOn().length > 0 || /on for \d+ allowed/.test(await setFlag(SWITCH, '--remove-allow-org', org.slug))
+  if (!isOnElsewhere) {
+    const server = (await (await fetch(`${stack.web}/.well-known/oauth-authorization-server`)).json()) as { grant_types_supported: string[] }
+    expect(server).not.toHaveProperty('device_authorization_endpoint')
+    expect(server.grant_types_supported).toEqual(['authorization_code', 'refresh_token'])
+  }
   await signInAs(page, org.owner.email, '/account')
   await expect(page.locator('[data-account-tab="connected-apps"]')).toBeVisible()
   await expect(page.locator('[data-account-tab="terminal"]')).toHaveCount(0)
   consoleGuard.allow(/status of 404/)
-  for (const path of ['/account/terminal', '/oauth/device?code=WDJB-MJHT']) {
+  for (const path of ['/account/terminal', ...(isOnElsewhere ? [] : ['/oauth/device?code=WDJB-MJHT'])]) {
     await page.goto(path)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(en('web.shell.notFound.title'))
   }
@@ -105,18 +59,37 @@ test('the page says how to get the program and how to sign it in', async ({ page
   await expect(command('install')).toHaveText('irm https://code.nexgile.com/install-terminal.ps1 | iex')
   await page.keyboard.press('ArrowRight')
   await expect(page.locator('[data-terminal-system="linux"]')).toBeFocused()
+  // Threads in the cloud have a switch of their own, and no word about them stands here without it
+  await expect(command('begin')).toBeVisible()
+  await expect(command('cloud')).toHaveCount(0)
+  await setFlag(THREADS, '--allow-org', org.slug)
+  await page.reload()
+  await page.locator('[data-terminal-system="linux"]').click()
+  await expect(command('cloud')).toHaveText(/^nexgile cloud run --here /)
+  // The steps are counted, whichever switch is on
+  const steps = () => page.getByRole('heading', { level: 3 }).filter({ hasText: /^\d+\. / }).allInnerTexts().then(all => all.map(one => Number.parseInt(one)))
+  expect(await steps()).toEqual([1, 2, 3, 4])
+  await setFlag(TUNNELS, '--allow-org', org.slug)
+  await page.reload()
+  await expect(command('ssh-config')).toBeVisible()
+  expect(await steps()).toEqual([1, 2, 3, 4, 5])
   await expectNoSeriousViolations(page)
   await shot(page, 'terminal-page')
   // A phone: the commands scroll inside their boxes, never the page
   await page.setViewportSize({ width: 375, height: 800 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
   await shot(page, 'terminal-page-phone')
+  // The guide opens beside it, and shows the examples for build servers
+  const [guide] = await Promise.all([page.waitForEvent('popup'), page.locator('a[href="/guides/terminal-cloud"]').click()])
+  await expect(guide.getByRole('heading', { level: 1 })).toHaveText('Threads in the cloud from the terminal')
+  await expect(guide.locator('pre').filter({ hasText: 'NEXGILE_TOKEN: ${{ secrets.NEXGILE_TOKEN }}' })).toBeVisible()
+  await guide.close()
 })
 
 test('the program signs in with a code that is typed in the browser, and is signed out under Connected apps', async ({ page, signInAs, org, consoleGuard }) => {
   test.setTimeout(240_000)
   await setFlag(SWITCH, '--allow-org', org.slug)
-  const computer = new Computer()
+  const computer = new TerminalComputer()
   try {
     await signInAs(page, org.owner.email, '/oauth/device')
     const { run, code: shown } = await computer.signsIn()

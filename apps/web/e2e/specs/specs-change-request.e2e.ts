@@ -125,6 +125,9 @@ test.skip(!localStack(), NEEDS_LOCAL_STACK)
 test.use({ actionTimeout: 30_000 })
 test.afterEach(closeGuests)
 
+/** A day so many days from today: a request takes no new date that is over. */
+const day = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)
+
 test('the whole way: a reopen is stopped, the request says what it touches, it is accepted, the phase opens for it, and it is done once that is approved again', async ({ browser, specsTeam }) => {
   test.setTimeout(300_000)
   const team = await specsTeam(browser, [{ email: ADMIN, orgRole: 'admin' }])
@@ -288,7 +291,7 @@ test('a suggestion on an approved document leads to the form with it; the refuse
   await field(owner, 'why').fill('Their law changed.')
   await field(owner, 'effortDays').fill('1')
   await owner.locator('[data-change-date="new"]').check()
-  await owner.locator('[data-change-new-date]').fill('2027-03-01')
+  await owner.locator('[data-change-new-date]').fill(day(60))
   await owner.locator('[data-change-save]').click()
   await expect(requestPage(owner, 'CR-1', 'draft')).toBeVisible()
   // a suggestion says what changes: nothing is missing
@@ -414,7 +417,6 @@ test('a deputy decides while the person who decides is away: they read for whom,
     { idempotencyKey: randomUUID() },
   )
   await clientOf(team).call('specs.changeRequests.settings', { params: at, body: { required: true, templateId: template.id } })
-  const day = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)
   await clientOf(team, team.people[ADMIN]).call('specs.deputies.set', { params: { orgId }, body: { deputyUserId: userIdOf(team, EDITOR), from: day(0), until: day(6), timeZone: 'UTC', projectIds: null } }, { idempotencyKey: randomUUID() })
   const { request } = await draft(team, made, 'Refunds in two days')
   await clientOf(team).call('specs.changeRequests.send', { params: { ...at, number: 1 }, body: { version: request.version } })
@@ -519,10 +521,30 @@ test('an urgent fix opens a phase without a request and is listed beside them; a
 async function outsider(browser: Browser, team: SpecsTeam, made: Shop): Promise<void> {
   const context = await browser.newContext()
   const page = await context.newPage()
-  await signInAs(page, 'owner@globex.test', '/account')
+  await signInAs(page, 'owner@globex.test', '/unsubscribe')
   const answer = await page.request.get(`/api/v1/orgs/${team.orgId}/spec-projects/${made.projectId}/change-requests/1`)
   expect(answer.status()).toBe(404)
   await page.goto(changes(team))
   await expect(page.locator('[data-change-requests]')).toHaveCount(0)
   await context.close()
 }
+
+test('whoever saves a request that a colleague has just sent reads why nothing came of it, and keeps what they typed', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const editor = team.people[EDITOR]!.page
+  const made = await shop(team)
+  const { request } = await draft(team, made, 'Refunds in two days')
+  await openShown(editor, team, changes(team, '/1'), requestPage(editor, 'CR-1', 'draft'))
+  await field(editor, 'title').fill('Refunds in two days, and by card')
+  guardOf(team, editor)!.allow(/status of 409/)
+  // the owner sends the request while what the editor pressed is on its way: the form goes, and with it the line that says why
+  await editor.route(/change-requests\/1$/, async (route) => {
+    if (route.request().method() !== 'GET') await clientOf(team).call('specs.changeRequests.send', { params: { orgId: team.orgId, projectId: made.projectId, number: 1 }, body: { version: request.version } })
+    await route.continue()
+  })
+  await editor.locator('[data-change-save]').click()
+  await expect(editor.locator('[data-change-draft]')).toHaveCount(0)
+  await expect(editor.locator('[data-sonner-toast]')).toContainText(en('specs.changes.errors.notDraft'))
+  await expect(editor.locator('[data-kept-typing]')).toContainText('Refunds in two days, and by card')
+  await expect(requestPage(editor, 'CR-1')).toContainText('Their law changed.')
+})

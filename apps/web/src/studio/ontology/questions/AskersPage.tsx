@@ -2,6 +2,7 @@
  * "Let an agent ask" (docs/agents/questions.md): somebody chooses an agent and the tables that it may ask, and the project gets the read and the policy for it as
  * one new version. Without this page nobody but who knows the files could let an agent ask the tables of a database.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PackageFiles, PackageModel } from '@nexgile/agent-spec/files'
@@ -12,7 +13,7 @@ import { Notice, PrimaryButton, SecondaryButton } from '../../../pages/page-part
 import { ShellLink } from '../../../shell/ShellLink'
 import { placesOf } from '../../changes/both'
 import { LINK, SaidHere } from '../../changes/parts'
-import { today } from '../../edit/new-things'
+import { startsOn } from '../../edit/new-things'
 import type { StudioClient } from '../../home-store'
 import { CARD, SECTION_TITLE } from '../../layout'
 import { usePress } from '../../meanwhile'
@@ -63,7 +64,7 @@ export function AskersPage({ client, params, files, model, version, asked, tryHr
 
   const tables = all.filter((one) => chosen.has(one.id))
   const wanted = tables.map((one) => one.id).join(' ')
-  const made = useMemo(() => (agent ? letAsk(t, { files, model }, agent, wanted.split(' '), today()) : null), [t, files, model, agent, wanted])
+  const made = useMemo(() => (agent ? letAsk(t, { files, model }, agent, wanted.split(' '), startsOn(files)) : null), [t, files, model, agent, wanted])
   /** What changes: also a policy that is missing for tables that it has already. */
   const news = useMemo(() => (made?.ok ? [...made.files].filter(([path, bytes]) => files.get(path) !== bytes) : []), [made, files])
   const waiting = tables.filter((one) => (asked?.tables.find((table) => table.id === one.id)?.state ?? 'approved') !== 'approved').length
@@ -74,7 +75,7 @@ export function AskersPage({ client, params, files, model, version, asked, tryHr
     changed()
     if (!made.ok) return setProblem('tooMany' in made ? t('studio.map.questions.asking.tooMany', { max: formatNumber(made.tooMany) }) : made.problem.message)
     const words = new TextDecoder()
-    const body = { base: version, message: t('studio.map.questions.asking.message', { agent: agent.title }).slice(0, 200), files: news.map(([path, bytes]) => ({ path, content: words.decode(bytes) })), deleted: [] }
+    const body = { base: version, message: startOf(t('studio.map.questions.asking.message', { agent: agent.title }), 200), files: news.map(([path, bytes]) => ({ path, content: words.decode(bytes) })), deleted: [] }
     const now = press()
     setBusy(true)
     try {
@@ -121,7 +122,7 @@ export function AskersPage({ client, params, files, model, version, asked, tryHr
             {waiting > 0 && <p className="text-label-sm text-secondary" data-asking-waits={waiting}>{t('studio.map.questions.asking.waits', { count: waiting, number: formatNumber(waiting) })}</p>}
             <div role="alert">{problem !== null && <Notice><span dir="auto" className="wrap-anywhere" data-not-asking="">{problem}</span></Notice>}</div>
             <Refused error={error} />
-            <SaidHere>
+            <SaidHere isResult>
               {done && (
                 <p className="text-label font-medium" data-asks={done.tables}>
                   {done.tables === 0 ? t('studio.map.questions.asking.stopped', { agent: done.title }) : t('studio.map.questions.asking.done', { count: done.tables, number: formatNumber(done.tables), agent: done.title })}

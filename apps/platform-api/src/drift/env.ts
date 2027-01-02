@@ -90,7 +90,6 @@ export const queueOf = (env: Pick<DriftEnv, 'db' | 'queue'>): JobQueue => env.qu
 /** The env of this process, from the app's deps. */
 export function driftEnv(deps: AppDeps): DriftEnv {
   const m = deps.metrics
-  let bot: Promise<string | null> | null = null
   return {
     db: deps.db,
     logger: deps.logger,
@@ -105,14 +104,7 @@ export function driftEnv(deps: AppDeps): DriftEnv {
     github: {
       client: deps.git.client,
       tokens: deps.git.tokens,
-      botLogin: () =>
-        (bot ??= deps.git
-          .botIdentity()
-          .then((b) => b.login)
-          .catch(() => {
-            bot = null
-            return null
-          })),
+      botLogin: async () => deps.git.botLogin,
     },
     gitlab: gitlabHost(deps),
     azure: azureHost(deps),

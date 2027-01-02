@@ -38,7 +38,9 @@ describe(FILE, () => {
     expect(from.slice(2, -1)).toEqual(['deps AS packages', 'deps AS console', 'deps AS notices'])
     // a package with a program of one processor inside would run on that one only
     expect(text).toContain('--omit=optional')
-    expect(text.match(/--ignore-scripts/g)).toHaveLength(3)
+    expect(text.match(/--ignore-scripts/g)).toHaveLength(4)
+    // the library of DuckDB is such a package, so both are fetched and each image takes its own (#2457)
+    expect(text.match(/^ +bun install(?!.*--omit=optional).*$/gm)!.map((line) => line.trim())).toEqual([expect.stringContaining(`--filter '@nexgile/data-across' --os=linux --cpu=`), expect.stringContaining(`--filter '@nexgile/agent-console'`)])
   })
 })
 
@@ -156,6 +158,14 @@ areas:
     expect(run.stderr).toContain(`across ${files.length} files`)
   }, 300_000)
 
+  test('#2457: it puts the parts of several sources together, and the walls of that stand in a container without rights, a network or a place to write: its own tests, run in the image', () => {
+    const folder = 'packages/data-across/src/join/__tests__'
+    const files = ['closed', 'walls'].map((one) => `./${folder}/${one}.test.ts`)
+    const run = docker('run', '--rm', ...platform, '--read-only', '--tmpfs', '/tmp', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--network', 'none', '--entrypoint', 'bun', '-w', '/app', '-v', `${join(ROOT, folder)}:/app/${folder}:ro`, IMAGE, '--config=/app/program.toml', 'test', '--timeout', '60000', ...files)
+    expect([run.status, run.stderr.split('\n').filter((line) => /^\(fail\)|^error/.test(line))]).toEqual([0, []])
+    expect(run.stderr).toContain(`across ${files.length} files`)
+  }, 300_000)
+
   test('takes over neither code nor settings from the folder that it is started in', () => {
     const other = join(folder, 'other')
     mkdirSync(other)
@@ -255,4 +265,31 @@ areas:
     for (const end = Date.now() + 30_000; health() === 'starting' && Date.now() < end; ) await Bun.sleep(300)
     expect(health()).toBe('healthy')
   }, 60_000)
+
+  test('as OpenShift starts it: a user without a name, with a number that nobody knew, in the group 0 and in that of its files', async () => {
+    const [user, files] = ['1000650000', '1000650000']
+    const asThere = ['--user', `${user}:0`, '--group-add', files]
+    docker('rm', '-f', name)
+    try {
+      // without a folder of its own it stands in the one of the image
+      const [check, tables] = [['check'], ['migrate']].map((args) => program([...asThere, ...withAuthority, '-e', `DATABASE_URL=${url('program')}`, '-e', `NEXGILE_AGENTS_DATABASE_OWNER_URL=${url('owner')}`], ...args!))
+      expect([check!.status, check!.stderr, tables!.status, tables!.stdout]).toEqual([0, '', 0, expect.stringContaining('up to date')])
+
+      // the cluster gives a volume, with all that lies in it, to the group of its files (fsGroup)
+      expect(docker('run', '--rm', ...platform, '--user', '0', '-v', `${name}:/files:nocopy`, '--entrypoint', 'sh', IMAGE, '-c', `chgrp -R ${files} /files && chmod -R g+rwX /files && find /files -type d -exec chmod g+s {} +`).stderr).toBe('')
+      const run = docker('run', '-d', '--name', name, '--health-interval', '1s', ...closed, ...withAuthority, ...asThere, '-v', `${name}:/var/lib/nexgile-agents:nocopy`, '-p', '127.0.0.1::4150', '-e', `DATABASE_URL=${url('program')}`, '-e', `ENCRYPTION_KEY=${key}`, IMAGE)
+      expect([run.status, run.stderr]).toEqual([0, ''])
+      const health = () => docker('inspect', name, '--format', '{{.State.Health.Status}}').stdout.trim()
+      for (const end = Date.now() + 60_000; health() === 'starting' && Date.now() < end; ) await Bun.sleep(300)
+      expect([health(), docker('logs', name).stderr]).toEqual(['healthy', ''])
+      const status = docker('exec', name, 'cat', '/proc/1/status').stdout
+      expect([/^Uid:\s+(\d+)/m.exec(status)![1], /^Gid:\s+(\d+)/m.exec(status)![1]]).toEqual([user, '0'])
+      // ready means that it has written into its folder and read it again
+      const address = `http://${docker('port', name, '4150').stdout.trim().split('\n')[0]}`
+      expect(await (await fetch(`${address}/health/ready`)).json()).toEqual(expect.objectContaining({ ready: true }))
+      expect(docker('diff', name).stdout.trim()).toBe('')
+    } finally {
+      docker('rm', '-f', name)
+    }
+  }, 150_000)
 })

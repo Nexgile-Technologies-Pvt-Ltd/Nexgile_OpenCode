@@ -8,7 +8,7 @@
  * folder, with a stream (`a.txt:b`) or with the name of a device it is refused, also where it would lead to an allowed place.
  */
 import { posix, win32 } from 'node:path'
-import { COMPUTER_LIMITS } from '@nexgile/platform-client'
+import { COMPUTER_LIMITS } from '@nexgile/platform-client/schemas/computers'
 
 export type PathNo = { no: 'outside'; words: string }
 
@@ -82,6 +82,25 @@ export function readAsked(asked: string, folders: readonly string[], platform: N
   // on macOS the folder is written as it was picked, and the rest as it was asked
   return { path: platform === 'darwin' ? folder + spelled(path, platform).slice(spelled(folder, platform).length) : path, folder }
 }
+
+/** Where browsers and mail programs keep the sign-ins, cookies and letters of their person, in the home folder. */
+const PROGRAMS: Partial<Record<NodeJS.Platform, readonly string[]>> = {
+  linux: [
+    '.mozilla', '.config/mozilla', '.librewolf', '.config/google-chrome', '.config/chromium', '.config/microsoft-edge', '.config/BraveSoftware', '.config/opera', '.config/vivaldi',
+    '.thunderbird', '.config/evolution', 'snap/firefox', 'snap/chromium', 'snap/thunderbird', '.var/app',
+  ],
+  darwin: [
+    'Library/Application Support/Google/Chrome', 'Library/Application Support/Chromium', 'Library/Application Support/Microsoft Edge', 'Library/Application Support/BraveSoftware',
+    'Library/Application Support/Firefox', 'Library/Application Support/com.operasoftware.Opera', 'Library/Application Support/Vivaldi', 'Library/Application Support/Arc',
+    'Library/Safari', 'Library/Containers', 'Library/Group Containers', 'Library/Mail', 'Library/Messages', 'Library/Thunderbird',
+  ],
+  win32: [
+    'AppData/Local/Google/Chrome', 'AppData/Local/Chromium', 'AppData/Local/Microsoft/Edge', 'AppData/Local/BraveSoftware', 'AppData/Local/Vivaldi', 'AppData/Roaming/Mozilla',
+    'AppData/Roaming/Opera Software', 'AppData/Roaming/Thunderbird', 'AppData/Local/Packages', 'AppData/Local/Microsoft/Outlook', 'AppData/Local/Microsoft/Credentials',
+    'AppData/Roaming/Microsoft/Credentials', 'AppData/Roaming/Microsoft/Protect',
+  ],
+}
+export const programPlaces = (home: string, platform: NodeJS.Platform): string[] => (PROGRAMS[platform] ?? []).map((one) => pathOf(platform).join(home, one))
 
 export type FolderNo = 'not_absolute' | 'whole_disk' | 'home' | 'private' | 'control'
 

@@ -47,6 +47,9 @@ export const call = (name: string, args: Record<string, unknown> = {}) => ({ jso
 
 export async function mcpWorld(tag: string): Promise<McpWorld> {
   const T = (await apiWorld(tag)) as McpWorld
+  // threads alone: the rights of the company map at the same address have tests of their own (mcp/company-map/__tests__)
+  await T.w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values ('cloud.company_map', ${{ enabled: false }}::jsonb, now(), 'ops@nexgile.test') on conflict (key) do update set rules = excluded.rules`
+  await T.app.deps.flags.reread()
   const registered = await T.app.fetch(`${BASE}/api/v1/oauth/register`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },

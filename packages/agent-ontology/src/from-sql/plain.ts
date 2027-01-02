@@ -4,11 +4,13 @@
  * the same with the means of their own.
  */
 import { asNumber, orNull, SqlFailed, withoutBroken, type SqlConnection, type WhyOf } from './connection.ts'
-import { columnOf, tableKey, type AccountReport, type ColumnDescription, type DatabaseEngine, type DatabaseReader, type Found, type KeyAnswer, type KeyQuestion, type LinkQuestion, type Matches, type NotRead, type RowCount, type SearchAnswer, type SearchQuestion, type TableDescription, type TableListing, type TableName } from './describe.ts'
+import { columnOf, isAppEngine, tableKey, type AccountReport, type ColumnDescription, type AskedEngine, type DatabaseReader, type Found, type KeyAnswer, type KeyQuestion, type LinkQuestion, type Matches, type NotRead, type RowCount, type SearchAnswer, type SearchQuestion, type TableDescription, type TableListing, type TableName } from './describe.ts'
 import { LARGE, ROWS, SEARCHED, VALUES } from './limits.ts'
+import { MASK_ROWS, withMasks } from './masks.ts'
+import { countDays, type DayQuestion } from './written-days.ts'
 
 /** What a query has to know about a column. */
-export type ColumnSort = Pick<ColumnDescription, 'kind' | 'type' | 'maxLength'>
+export type ColumnSort = Pick<ColumnDescription, 'kind' | 'type' | 'maxLength' | 'signs' | 'anyCase'>
 
 /** Some rows of a table, with the alias `f`. */
 export interface PartOfTable {
@@ -48,6 +50,8 @@ export interface PlainSql {
   fromNothing: string
   /** The system knows a query inside of a query only in "where", so values are looked for with a join. */
   joins?: true
+  /** The system can show an account something else in the place of a value, and its catalogue does not say so. */
+  hides?: true
   /** Two texts with different orders of letters, which the system does not compare. */
   areDifferentOrders(error: unknown): boolean
   whyOf: WhyOf
@@ -99,7 +103,7 @@ export async function countsOf(connection: SqlConnection, sql: PlainSql, chosen:
   }
 }
 
-export function plainReader(connection: SqlConnection, name: string, engine: DatabaseEngine, sql: PlainSql, catalogue: Catalogue): DatabaseReader {
+export function plainReader(connection: SqlConnection, name: string, engine: AskedEngine, sql: PlainSql, catalogue: Catalogue): DatabaseReader {
   const known = new Map<string, TableDescription>()
   const about = async (one: TableName): Promise<TableDescription | undefined> => {
     if (!known.has(tableKey(one))) remember(await catalogue.describe([one]))
@@ -127,7 +131,12 @@ export function plainReader(connection: SqlConnection, name: string, engine: Dat
         const columns = known.get(tableKey(view))!.columns
         await connection.query(`select count(*) as ${as('done')}${columns.map((column, index) => `, count(${sql.value(sql.quoted(column.name), column)}) as ${as(`v${index}`)}`).join('')} from (${sql.limited(`select * from ${tableIn(sql, view)}`, 1)}) f`, [])
       }
-      return await withoutBroken(remember(await catalogue.describe(wanted)), (table) => table.kind === 'view', look, catalogue.brokenView)
+      const answer = await withoutBroken(remember(await catalogue.describe(wanted)), (table) => table.kind === 'view', look, catalogue.brokenView)
+      if (!sql.hides) return answer
+      const tables: TableDescription[] = []
+      const masks = (table: TableDescription) => ({ quoted: as, value: (column: ColumnDescription) => sql.value(sql.quoted(column.name), column), rows: (columns: string) => sql.limited(`select ${columns} from ${tableIn(sql, table)}`, MASK_ROWS) })
+      for (const table of answer.tables) tables.push(table.readable ? await withMasks(connection, table, masks(table)) : table)
+      return remember({ ...answer, tables })
     },
 
     async matches({ from, to, when }: LinkQuestion): Promise<Matches | null> {
@@ -208,6 +217,11 @@ export function plainReader(connection: SqlConnection, name: string, engine: Dat
         return rows.length > limit ? null : rows.map((row) => shownAs(row.v, sort)!).sort()
       }, sql.whyOf)
     },
+
+    // the other apps have a type for a day, and what is asked there costs calls
+    ...((!isAppEngine(engine) || engine === 'sap') && {
+      writtenDays: (table: TableDescription, asked: readonly DayQuestion[]) => orNull(() => countDays(connection, engine, asked, (columns) => sql.part({ columns, table, where: null, rows: ROWS, large: largeOf(table) })), sql.whyOf),
+    }),
   }
 }
 

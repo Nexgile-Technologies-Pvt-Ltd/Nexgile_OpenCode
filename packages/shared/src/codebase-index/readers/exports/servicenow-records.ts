@@ -175,7 +175,7 @@ const fieldKey = (table: string, name: string): string => `${table}.${name === '
 /** A program that somebody wrote; '' for an empty one, or the one that a new record starts with. */
 export function ownScript(text: string): string {
   const without = text.replace(/\/\*[^]*?\*\/|\/\/[^\n]*/g, '')
-  const inside = /^\s*\(?\s*function\s*\w*\s*\([^)]*\)\s*\{([^]*)\}\s*\)?\s*(?:\([^)]*\))?\s*;?\s*$/.exec(without)?.[1] ?? without
+  const inside = /^\s*(?:\(\s*)?function\s*(?:\w+\s*)?\([^)]*\)\s*\{([^]*)\}\s*(?:\)\s*)?(?:\([^)]*\)\s*)?(?:;\s*)?$/.exec(without)?.[1] ?? without
   return inside.trim() === '' ? '' : text
 }
 

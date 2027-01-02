@@ -13,23 +13,54 @@ const TEXT = 3
 
 /** Elements inside each other at most, as in browsers; tags that are never closed would nest without an end. */
 const MAX_DEPTH = 512
+/**
+ * Each element costs the writer its depth, because the text inside is written again for each element around it: half a megabyte of `<blockquote>a` took
+ * most of a minute and became 70 MB. So the depths of all elements together have an end where a server reads a text of somebody between the requests of
+ * others (`isQuick`: a mail, a ticket, a message). Thirty thousand elements, ten deep, are under it, and a page with more keeps at least `LEAST_DEPTH`.
+ */
+const ALL_DEPTHS = 300_000
+const LEAST_DEPTH = 16
+/**
+ * The parser looks through all open elements for an end tag that fits none of them: a megabyte of `</h2><dl>` took a minute. So for such a text the open
+ * elements at each tag together have an end too. A page a hundred deep reaches it with its second million of tags; what stands behind that is left out.
+ */
+const ALL_OPEN = 250_000_000
+/** Tags that leave nothing open, or only until the next of their kind. */
+const LEAVE_NOTHING_OPEN: ReadonlySet<string> = new Set('area base body br col dd dt embed head hr html img input li link meta option p param source tbody td tfoot th thead tr track wbr'.split(' '))
+
+function untilTooMuchIsOpen(html: string): string {
+  const open = new Map<string, number>()
+  let depth = 0
+  let all = 0
+  for (const tag of html.matchAll(/<(\/?)([a-z][a-z0-9:-]*)/gi)) {
+    const name = tag[2]!.toLowerCase()
+    const isEnd = tag[1] === '/'
+    const same = open.get(name) ?? 0
+    if (!LEAVE_NOTHING_OPEN.has(name)) {
+      const more = !isEnd ? 1 : same > 0 ? -1 : 0
+      open.set(name, same + more)
+      depth += more
+    }
+    // an end tag that fits nothing costs the most
+    all += isEnd && same === 0 ? 5 * depth : depth
+    if (all > ALL_OPEN) return html.slice(0, tag.index)
+  }
+  return html
+}
 
 /** The page's `body`, or everything there is when it has none (a frameset). */
-export function parseHtml(html: string): HtmlElement {
-  const document = createDocument(html, true)
+export function parseHtml(html: string, { isQuick = false }: { isQuick?: boolean } = {}): HtmlElement {
+  const document = createDocument(isQuick ? untilTooMuchIsOpen(html) : html, true)
   const page = document.body ?? document.documentElement
-  limitDepth(page)
+  limitDepth(page, isQuick ? depthOf(page) : MAX_DEPTH)
   return page
 }
 
-/** What stands deeper than `MAX_DEPTH` follows the element at that depth instead, in the same order. */
-function limitDepth(root: HtmlElement): void {
-  const deep: Array<{ node: HtmlNode; above: HtmlNode }> = []
+/** Calls `visit` for everything inside `root`, in the order of the page, with its depth: 1 for what stands in `root` itself. */
+function walk(root: HtmlElement, visit: (node: HtmlNode, depth: number) => void): void {
   let depth = 1
-  let above: HtmlNode | null = null
   for (let at: HtmlNode | null = root.firstChild; at; ) {
-    if (depth === MAX_DEPTH) above = at
-    else if (depth > MAX_DEPTH) deep.push({ node: at, above: above! })
+    visit(at, depth)
     if (at.firstChild) {
       at = at.firstChild
       depth += 1
@@ -41,6 +72,31 @@ function limitDepth(root: HtmlElement): void {
     }
     at = at?.nextSibling ?? null
   }
+}
+
+/** How deep a page may nest: `MAX_DEPTH`, or as deep as `ALL_DEPTHS` allows. */
+function depthOf(root: HtmlElement): number {
+  const at: number[] = new Array(MAX_DEPTH + 1).fill(0)
+  walk(root, (_, depth) => void (at[Math.min(depth, MAX_DEPTH)]! += 1))
+  let deeper = at.reduce((all, here) => all + here, 0)
+  let all = 0
+  for (let depth = 1; depth <= MAX_DEPTH; depth++) {
+    // one level more costs one for everything that stands at it or deeper
+    all += deeper
+    if (all > ALL_DEPTHS) return Math.max(LEAST_DEPTH, depth - 1)
+    deeper -= at[depth]!
+  }
+  return MAX_DEPTH
+}
+
+/** What stands deeper than `most` follows the element at that depth instead, in the same order. */
+function limitDepth(root: HtmlElement, most: number): void {
+  const deep: Array<{ node: HtmlNode; above: HtmlNode }> = []
+  let above: HtmlNode | null = null
+  walk(root, (node, depth) => {
+    if (depth === most) above = node
+    else if (depth > most) deep.push({ node, above: above! })
+  })
   // the last first, so that a node has no children any more when it moves
   for (const { node, above } of deep.reverse()) above.parentNode!.insertBefore(node, above.nextSibling)
 }

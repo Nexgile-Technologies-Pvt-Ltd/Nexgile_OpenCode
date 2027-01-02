@@ -419,7 +419,7 @@ test('the sign-in ends while somebody writes a set: nothing is stored, and after
   expect((await listed(page, org)).items[0]).toMatchObject({ name: 'Payments', description: about })
 })
 
-test('names of every kind, 200 sets, and one of them at 1,000 places', async ({ page, org }) => {
+test('@speed names of every kind, 200 sets, and one of them at 1,000 places', async ({ page, org }) => {
   test.setTimeout(240_000)
   await ruleSetsOn(org)
   const client = platformClient(page.request)

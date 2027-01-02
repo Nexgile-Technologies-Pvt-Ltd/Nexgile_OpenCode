@@ -30,7 +30,10 @@ export function modelConnected(orgId: string): void {
  * chat, because whoever had one before knows it from there, or has a key of their own in it. `isForNobody`: the caller knows
  * that no connection is there for this person, also where one is for others.
  */
-export function useMissingModel(orgId: string, isFirstChat: boolean, isForNobody = false): MissingModel | null {
+export const useMissingModel = (orgId: string, isFirstChat: boolean, isForNobody = false): MissingModel | null => useModelRead(orgId, isFirstChat, isForNobody) ?? null
+
+/** `useMissingModel` for a page that keeps the place of the note: undefined while nobody knows yet whether one is missing. */
+export function useModelRead(orgId: string, isFirstChat: boolean, isForNobody = false): MissingModel | null | undefined {
   const [read, setRead] = useState(last)
   useEffect(() => {
     if (!isFirstChat) return
@@ -47,7 +50,7 @@ export function useMissingModel(orgId: string, isFirstChat: boolean, isForNobody
       isGone = true
     }
   }, [orgId, isFirstChat, isForNobody])
-  return isFirstChat && read?.orgId === orgId ? read.missing : null
+  return !isFirstChat ? null : read?.orgId === orgId ? read.missing : undefined
 }
 
 /** `onConnect`: the page connects one itself, so nobody leaves it for the settings. */

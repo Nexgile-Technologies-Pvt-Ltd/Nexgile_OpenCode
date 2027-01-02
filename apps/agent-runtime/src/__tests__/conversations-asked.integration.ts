@@ -85,7 +85,7 @@ describe('an action', () => {
     const id = await asksFor(mia, took)
     const page = await windowOn(took)
     await until('the window knows whom it waits for', async () => waitsFor(page).length === 1)
-    expect(waitsFor(page)).toEqual([{ kind: 'approval', id, role: 'employee', said: 0, isStandInAsked: false }])
+    expect(waitsFor(page)).toEqual([{ kind: 'approval', id, role: 'employee', said: 0, isStandInAsked: false, isUnreached: false }])
     const waiting = await now(mia, took)
     expect(partsOf(waiting, 'tool')).toMatchObject([{ tool: { kind: 'read', id: 'get-invoice' }, state: 'read', ms: expect.any(Number) }, { tool: { kind: 'action', id: 'book-refund' }, title: 'Book a refund', state: 'works', id: null }])
     const [card] = partsOf(waiting, 'approval')
@@ -128,8 +128,8 @@ describe('an action', () => {
     await until('the window knows whom it waits for', async () => waitsFor(page).length === 1)
     const waiting = await now(mia, took)
     expect(partsOf(waiting, 'approval')).toMatchObject([{ id, role: 'finance-lead', to: [], amount: null, you: { may: false, why: 'not_asked', sees: 'no_right' } }])
-    // a time can end with these three digits too
-    expect(JSON.stringify(waiting).replace(/T[\d:.]+Z/g, '')).not.toContain('600')
+    // a time and an id can hold these three digits too
+    expect(JSON.stringify(waiting).replace(/T[\d:.]+Z|[0-9a-f-]{32,}/g, '')).not.toContain('600')
     // her inbox has it too, and says the same
     expect((await decide(mia, id, { answer: 'yes' })).body).toMatchObject({ outcome: 'refused', problem: { code: 'not_asked' } })
     const at = performance.now()

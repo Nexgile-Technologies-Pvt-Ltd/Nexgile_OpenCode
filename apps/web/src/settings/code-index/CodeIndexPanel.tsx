@@ -17,6 +17,7 @@ import { apart } from '../../shell/display'
 import { someOf } from '../../specs/some-of'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { ProblemNotice } from '../components/ProblemNotice'
+import { KnowledgeGuide } from '../../cloud/KnowledgeGuide'
 import { SettingsCard } from '../components/SettingsCard'
 import { ListEmpty, ListSearch } from '../components/SettingsList'
 import { SettingsTable } from '../components/SettingsTable'
@@ -154,7 +155,7 @@ export function CodeIndexPanel() {
             {searches && <ListSearch label={t('web.settings.git.codeIndex.search')} value={text} onChange={(next) => { setText(next); setTicked(new Set()) }} />}
             <select
               aria-label={t('web.settings.git.codeIndex.show.label')} value={filter} onChange={(event) => pick(event.target.value as HostedCodeFilter)} data-code-index-show=""
-              className="h-9 min-w-0 max-w-full rounded-md border border-border bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="h-9 min-w-0 max-w-full rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               {filtersOf(settings.counts, filter).map((one) => <option key={one} value={one}>{t(FILTERS[one], { number: formatNumber(countOf(settings.counts, one)) })}</option>)}
             </select>
@@ -210,6 +211,7 @@ export function CodeIndexPanel() {
         )}
         {notice && <Notice tone="info"><span data-code-index-notice="">{notice}</span></Notice>}
         <ProblemNotice problem={problem} inline />
+        <KnowledgeGuide part="code" />
       </SettingsCard>
 
       {removing && (

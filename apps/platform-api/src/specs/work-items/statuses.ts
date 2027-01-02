@@ -113,6 +113,16 @@ async function lockStatuses(tx: OrgTx, projectId: string): Promise<void> {
   await tx.named('specs.work_item_statuses.lock')`select pg_advisory_xact_lock(hashtextextended(${`spec_work_item_statuses:${projectId}`}, 0))`
 }
 
+/**
+ * The items that have none of the project's statuses, or one of `statusIds`, locked by id, as every change of several items locks
+ * them, and before the statuses: whoever gives an item a status has the item and then asks for the status.
+ */
+async function lockItemsOf(tx: OrgTx, projectId: string, statusIds: readonly string[]): Promise<void> {
+  await tx.named('specs.work_item_statuses.lock_items')`
+    select 1 from work_items where org_id = ${tx.orgId} and project_id = ${projectId} and (status_id is null or status_id = any(${uuidArray(statusIds)}::uuid[]))
+    order by id for no key update`
+}
+
 const invalid = (path: string, message: string) => new ApiError('validation_failed', undefined, { details: [{ path, message }] })
 
 /**
@@ -160,6 +170,7 @@ export async function replaceStatuses(tx: OrgTx, c: WorkItemsContext, actor: Wor
   const defaultChanged = current.length === 0 || kept.some((st) => byId.get(st.id as string)?.isDefault !== st.isDefault) || added.some((st) => st.isDefault)
 
   const at = new Date(c.now())
+  await lockItemsOf(tx, projectId, removed.map((s) => s.id))
   const moved = removed.length === 0 ? 0 : ((await tx.named('specs.work_item_statuses.moved')<{ n: number }>`
     select count(*)::int as n from work_items where org_id = ${tx.orgId} and project_id = ${projectId} and status_id = any(${uuidArray(removed.map((s) => s.id))}::uuid[]) and ${ofToday(tx, 'work_items')}`)[0]?.n ?? 0)
   // names and the default are unique: clear them first (the deleted ones too), then write the new ones
@@ -213,6 +224,7 @@ export async function resetStatuses(tx: OrgTx, c: WorkItemsContext, actor: WorkI
   await lockStatuses(tx, projectId)
   const current = await customStatuses(tx, projectId)
   if (current.length === 0) return listStatuses(tx, projectId, current)
+  await lockItemsOf(tx, projectId, current.map((s) => s.id))
   const [{ n }] = (await tx.named('specs.work_item_statuses.reset_items')<{ n: number }>`
     select count(*)::int as n from work_items where org_id = ${tx.orgId} and project_id = ${projectId} and status_id is not null and ${ofToday(tx, 'work_items')}`) as [{ n: number }]
   await tx.named('specs.work_item_statuses.reset')`delete from spec_work_item_statuses where org_id = ${tx.orgId} and project_id = ${projectId}`

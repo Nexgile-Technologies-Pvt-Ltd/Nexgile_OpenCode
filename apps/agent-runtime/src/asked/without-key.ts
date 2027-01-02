@@ -8,8 +8,10 @@
 import { createHash } from 'node:crypto'
 import { withoutOpenSigns } from '@nexgile/agent-runtime/agent-step'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
+import { firstWords, testSentence } from '@nexgile/agent-runtime/for-tests'
 import type { MustSolve, NotTaken, PublicFace, Visit, VisitorFrame, VisitorMessage, VisitRefusal } from '@nexgile/agent-runtime/public-agents'
 import { isSaveable } from '@nexgile/agent-runtime/store'
+import { startOf } from '@nexgile/agent-spec/cut'
 import { hasFeature } from '../features.ts'
 import { errorWords } from '../log.ts'
 import { SAYS } from '../routes/visitors.ts'
@@ -51,16 +53,17 @@ const WORDS = {
 export function visitorsCardOf({ url, version, face }: { url: string; version: string; face: PublicFace }): JsonObject {
   const words = WORDS[face.language]
   const modes = ['text/plain', 'application/json']
+  const name = firstWords(face.isForTests, face.name)
   return {
-    name: face.name,
-    description: [face.greeting, face.data, face.privacy].filter((one) => one !== null).join('\n\n'),
+    name,
+    description: [...testSentence(face.isForTests, face.language, 'agent'), face.greeting, face.data, face.privacy].filter((one) => one !== null).join('\n\n'),
     supportedInterfaces: [{ url, protocolBinding: 'JSONRPC', protocolVersion: VERSION }, { url, protocolBinding: 'HTTP+JSON', protocolVersion: VERSION }],
     version,
     capabilities: { streaming: true, pushNotifications: false, extendedAgentCard: false, extensions: [{ uri: RIDDLE_EXTENSION, description: words.riddle }] },
     defaultInputModes: modes,
     defaultOutputModes: modes,
     skills: [
-      { id: 'talk', name: face.name, description: face.greeting, tags: ['talk'], ...(face.questions.length > 0 && { examples: face.questions }) },
+      { id: 'talk', name, description: face.greeting, tags: ['talk'], ...(face.questions.length > 0 && { examples: face.questions }) },
       ...(face.canHandOver ? [{ id: 'person', name: words.person, description: words.personHow, tags: ['person'], examples: [JSON.stringify({ contact: 'name@example.com', message: words.please })] }] : []),
     ],
   }
@@ -140,7 +143,7 @@ function riddleIn({ metadata }: Message): { text: string; answer: string } | und
   const given = metadata?.[RIDDLE_EXTENSION] as { text?: unknown; answer?: unknown } | null | undefined
   if (given === undefined) return undefined
   if (typeof given?.text !== 'string' || typeof given.answer !== 'string') throw invalid([{ field: `message.metadata["${RIDDLE_EXTENSION}"]`, description: 'has not the texts "text" and "answer"' }])
-  return { text: given.text.slice(0, 300), answer: given.answer.slice(0, 100) }
+  return { text: startOf(given.text, 300), answer: startOf(given.answer, 100) }
 }
 
 // ── one talk ──────────────────────────────────────────────────────────────

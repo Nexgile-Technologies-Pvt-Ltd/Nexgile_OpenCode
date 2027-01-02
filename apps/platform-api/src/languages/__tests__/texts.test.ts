@@ -14,15 +14,22 @@ import { makeTranslator, translatorFor } from '../texts.ts'
 
 const context = (language: AppLanguageCode, over: Partial<RenderContext> = {}): RenderContext => ({
   ...inLanguage(language), publicUrl: SAMPLE_PUBLIC_URL, orgName: SAMPLE_ORG.name, orgSlug: SAMPLE_ORG.slug, personal: false, detail: 'full',
-  preferencesPath: '/account/notifications', unsubscribeUrl: '/unsubscribe#t=1', unsubscribeAllUrl: '/unsubscribe#t=2', ...over,
+  replyTo: null, preferencesPath: '/account/notifications', unsubscribeUrl: '/unsubscribe#t=1', unsubscribeAllUrl: '/unsubscribe#t=2', ...over,
 })
 const TYPES = Object.keys(SAMPLE_PAYLOADS) as NotificationType[]
 
-/** The English texts that have a German one: a text that is new today stays English until the next translation (docs/translations.md). */
-const TRANSLATED = Object.keys(GERMAN).flatMap((key) => {
-  const text = (ENGLISH as Record<string, string>)[key]
-  return text && key.startsWith('web.notifications.') && text.length > 12 && (GERMAN as Record<string, string>)[key] !== text ? [new RegExp(`^${text.split(/\{\{.*?\}\}/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`)] : []
+/** The English texts, and whether they have a German one: a text that is new today stays English until the next translation (docs/translations.md). */
+const TEXTS = Object.entries(ENGLISH as Record<string, string>).flatMap(([key, text]) => {
+  if (!key.startsWith('web.notifications.') || text.length <= 12) return []
+  const words = text.split(/\{\{.*?\}\}/)
+  const german = (GERMAN as Record<string, string>)[key]
+  return [{ looks: new RegExp(`^${words.map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`), length: words.join('').length, isTranslated: german !== undefined && german !== text }]
 })
+/**
+ * Of the texts that a line may be, the one with the most words of its own: "{{name}} … in {{orgName}}" fits many lines that are another text. Behind
+ * the words of a button stands its address, which is no part of its text.
+ */
+const isTranslated = (line: string): boolean => TEXTS.filter(({ looks }) => looks.test(line.replace(/: https?:\/\/\S+$/, ''))).sort((a, b) => b.length - a.length)[0]?.isTranslated ?? false
 
 describe('an email in another language', () => {
   it('is in German from the subject to the last line, for every kind of notification', () => {
@@ -36,15 +43,15 @@ describe('an email in another language', () => {
       const links = (html: string) => [...html.matchAll(/href="([^"]+)"/g)].map(([, href]) => href)
       expect(links(de.html), type).toEqual(links(en.html))
       const values = JSON.stringify(SAMPLE_PAYLOADS[type])
-      for (const line of en.text.split('\n')) if (line.length > 12 && !/^(?:- |-- |\s*https?:)/.test(line) && de.text.split('\n').includes(line) && !values.includes(line) && TRANSLATED.some((text) => text.test(line))) english.push(`${type}: ${line}`)
+      for (const line of en.text.split('\n')) if (line.length > 12 && !/^(?:- |-- |\s*https?:)/.test(line) && de.text.split('\n').includes(line) && !values.includes(line) && isTranslated(line)) english.push(`${type}: ${line}`)
     }
     expect(english).toEqual([])
   })
 
   it('writes its dates and amounts as the language does, and the next English one as before', () => {
-    const german = renderAccountDeleted({ requestedAt: new Date('2027-03-02T10:00:00Z'), hardDeleteAfter: new Date('2027-03-09T10:00:00Z') }, SAMPLE_PUBLIC_URL, 'de')
+    const german = renderAccountDeleted({ requestedAt: new Date('2027-03-02T10:00:00Z'), hardDeleteAfter: new Date('2027-03-09T10:00:00Z') }, { publicUrl: SAMPLE_PUBLIC_URL, replyTo: null }, 'de')
     expect(german.text).toContain('2. März 2027 (UTC)')
-    expect(renderAccountDeleted({ requestedAt: new Date('2027-03-02T10:00:00Z'), hardDeleteAfter: new Date('2027-03-09T10:00:00Z') }, SAMPLE_PUBLIC_URL).text).toContain('2 March 2027 (UTC)')
+    expect(renderAccountDeleted({ requestedAt: new Date('2027-03-02T10:00:00Z'), hardDeleteAfter: new Date('2027-03-09T10:00:00Z') }, { publicUrl: SAMPLE_PUBLIC_URL, replyTo: null }).text).toContain('2 March 2027 (UTC)')
     const guest = { ...SAMPLE_PAYLOADS['guest.invitation_received'], endsOn: '2027-03-12' }
     expect(renderEmail('guest.invitation_received', guest, context('ja')).text).toContain('2027年3月12日')
     expect(renderEmail('guest.invitation_received', guest, context('en')).text).toContain('12 March 2027')

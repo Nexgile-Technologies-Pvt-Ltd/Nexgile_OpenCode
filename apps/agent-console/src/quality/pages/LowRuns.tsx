@@ -13,11 +13,12 @@ import { Link } from '../../ui/Link.tsx'
 import { ListPages } from '../../ui/ListPages.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
-import { shortDayIn } from '../../ui/time.ts'
+import { nearDayIn } from '../../ui/time.ts'
 import { SeverityMark } from '../../ui/SeverityMark.tsx'
 import { useHeard } from '../../ui/Voice.tsx'
 import { nounsOf, type Only, type WorkKind } from '../kinds.ts'
-import { type AgentScore, type CaseTestsAre, hiddenAbove, hiddenText, isLowResult, type JudgedRun, problemText, resultText, worstFirst } from '../words.ts'
+import { isLowResult, problemText, resultText, worstFirst } from '../results.ts'
+import { type AgentScore, type CaseTestsAre, hiddenAbove, hiddenText, type JudgedRun } from '../words.ts'
 import type { ReasonAsked } from './Reasons.tsx'
 import { ToPlace } from './ToPlace.tsx'
 
@@ -174,7 +175,7 @@ function OneRun({ area, run, isAll, tests }: { area: string; run: JudgedRun; isA
                 )}
                 <span className="block text-secondary">
                   {[
-                    shortDayIn(language, run.day),
+                    nearDayIn(language, run.day),
                     ...(run.kind === 'talk' && run.message !== null ? [t('quality.runs.messages', { count: run.message })] : []),
                     ...(run.call && run.call.came !== 'done' ? [t(`quality.came.${run.call.came}`)] : []),
                     ...(run.why === 'sample' ? [] : [t(`quality.runs.because.${run.why}`)]),

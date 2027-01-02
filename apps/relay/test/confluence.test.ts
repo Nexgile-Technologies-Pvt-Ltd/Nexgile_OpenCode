@@ -124,10 +124,10 @@ describe('an order for a page', () => {
     const from = source()
     await all(from)
     expect(await textOf(from, mine)).toContain('How to pay')
-    for (const id of [other, file, `att${file.replace(/\D/g, '')}`, '../user/current', '1?x=1', '']) expect(from.read({ externalId: id, version: null }, never)).rejects.toMatchObject({ code: 'not_found' })
+    for (const id of [other, file, `att${file.replace(/\D/g, '')}`, '../user/current', '1?x=1', '']) await expect(from.read({ externalId: id, version: null }, never)).rejects.toMatchObject({ code: 'not_found' })
     // nor without a list before, as after a restart
     expect(await textOf(source(), mine)).toContain('How to pay')
-    expect(source().read({ externalId: other, version: null }, never)).rejects.toMatchObject({ code: 'not_found' })
+    await expect(source().read({ externalId: other, version: null }, never)).rejects.toMatchObject({ code: 'not_found' })
     const read = RelayReaders.parse(await source().readers({ items: [{ externalId: other, attachedTo: null }, { externalId: mine, attachedTo: null }], groups: [], wide: true }, never))
     expect(read.files.find((f) => f.externalId === mine)).toHaveProperty('layers')
     expect(read.files.find((f) => f.externalId === other)).not.toHaveProperty('layers')

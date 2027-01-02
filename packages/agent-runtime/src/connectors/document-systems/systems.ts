@@ -2,6 +2,7 @@
  * The document systems of an area, opened with the account of a connection: the places to choose from, what a chosen place holds, and who may read it. How each
  * system is read stands in `@nexgile/document-systems`, which Specs has too.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { linkedPages, withPageAddresses } from '@nexgile/document-systems/confluence-pages'
 import { PlacesOfConfluence } from '@nexgile/document-systems/confluence-places'
 import { ConfluenceReader } from '@nexgile/document-systems/confluence-reader'
@@ -193,7 +194,7 @@ function newThenOld(one: SystemSignIn, makeOther: () => SystemSignIn, old: OldSe
   }
 }
 
-const textOf = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value.replace(/\p{Cc}/gu, ' ').trim().slice(0, 255) : null)
+const textOf = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? startOf(value.replace(/\p{Cc}/gu, ' ').trim(), 255) : null)
 
 /** `GET /sites/{host}:/{path}` is the way to a site by its address: https://learn.microsoft.com/graph/api/site-getbypath */
 async function sitesOf(session: SystemSession, places: readonly SystemPlace[]): Promise<SystemPlace[]> {

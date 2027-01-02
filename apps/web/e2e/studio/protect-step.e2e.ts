@@ -1,11 +1,13 @@
 /** A step that encrypts, decrypts, signs or checks a signature (STP-1), made by hand on the canvas and tried there with made-up keys. */
 import { readFile } from 'node:fs/promises'
 import type { Locator, Page } from '@playwright/test'
+import { savedAt } from '../support/downloads.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { filesOf } from './support/code.ts'
+import { loseAnswers } from './support/lost-answers.ts'
 import { example, makeProject, projectPath, type TextFile } from './support/projects.ts'
 import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
 
@@ -136,7 +138,7 @@ test('a whole file with a key pair of OpenPGP: locked, opened and downloaded, an
   await expect(came(form)).toContainText(en('studio.protect.try.openedAgain'))
   const [download] = await Promise.all([page.waitForEvent('download'), form.locator('[data-try-download]').click()])
   expect(download.suggestedFilename()).toBe('march.csv.pgp')
-  const locked = await readFile(await download.path())
+  const locked = await readFile(await savedAt(download))
   expect(locked.length).toBeGreaterThan(200)
   expect(locked.includes('5254,35')).toBe(false)
   // the partner gets the made-up keys, each with the half that it is
@@ -162,6 +164,22 @@ test('the program of a partner gets the made-up key before anything was tried', 
   await form.locator('[data-try-keys] summary').click()
   await expect(form.locator('[data-try-key]').first()).toContainText(/[0-9a-f]{64}/)
   await expect(came(form)).toHaveCount(0)
+})
+
+test('when the made-up key for a partner does not come, the page says so, and brings it with a press', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/ERR_FAILED/)
+  const project = await makeProject(page.request, org, 'Salaries', WHOLE)
+  await page.goto(projectPath(org, project, { workflow: 'take-receipt', step: 'open' }))
+  const form = formOf(page, 'open')
+  const lost = await loseAnswers(page, /\/protect\/try$/)
+  await form.locator('[data-try-from="there"]').check({ timeout: 60_000 })
+  await expect(form.getByRole('alert')).toContainText(en('cloud.common.offline'))
+  await expect(form.locator('[data-try-keys]')).toHaveCount(0)
+  await lost.arrive()
+  await form.locator('[data-studio-problem]').getByRole('button', { name: en('common.retry') }).click()
+  await form.locator('[data-try-keys] summary').click()
+  await expect(form.locator('[data-try-key]').first()).toContainText(/[0-9a-f]{64}/)
+  await expect(form.getByRole('alert')).toHaveCount(0)
 })
 
 test('a signature is made and checked, and a wrong one is named with its reason', async ({ page, org }) => {

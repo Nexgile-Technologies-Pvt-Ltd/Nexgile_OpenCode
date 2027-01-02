@@ -125,7 +125,7 @@ test('RUL-2: read, concluded and confirmed: an agent cannot confirm, a person do
     await expect(ruleOf(editor, 'REQ-REF-003')).toBeFocused()
     await confirmButton(editor, 'REQ-REF-003').focus()
     await editor.keyboard.press('Enter')
-    await expect(ruleOf(editor, 'REQ-REF-003').locator('[data-rule-confirmed="now"]')).toContainText(/^By .+ on .+2026$/, { timeout: 10_000 })
+    await expect(ruleOf(editor, 'REQ-REF-003').locator('[data-rule-confirmed="now"]')).toContainText(/^By .+ on .+20\d\d$/, { timeout: 10_000 })
     await expect(confirmButton(editor, 'REQ-REF-003')).toBeFocused()
     await expect(confirmButton(editor, 'REQ-REF-003')).toHaveText(en('specs.rules.confirm.takeBack'))
     await expect(editor.locator('[data-rules-said]')).toHaveText(en('specs.rules.confirm.done', { rule: `REQ-REF-003 ${MAILS}` }))
@@ -241,6 +241,7 @@ test('RUL-2: somebody else changed the rule meanwhile: nothing is confirmed, and
   await expect(marks(editor)).toHaveCount(0)
   // the next press is right: the page has the words by now
   await confirmButton(editor, 'REQ-REF-002').click()
-  await expect(marks(editor)).toHaveText(['○ no code named', '✓ confirmed'], { timeout: 10_000 })
+  // this project has no code, so nothing is said of it at the rule that nobody confirmed (#2231)
+  await expect(marks(editor)).toHaveText(['✓ confirmed'], { timeout: 10_000 })
   await expect(editor.locator('[data-rule-confirm-problem]')).toHaveCount(0)
 })

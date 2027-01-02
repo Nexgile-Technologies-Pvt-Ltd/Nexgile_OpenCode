@@ -18,6 +18,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
+import { programsOnPath } from '@nexgile/session-tools-core/program-on-path';
 
 const REQUIRED_MIN_VERSION = { major: 0, minor: 23, patch: 0 } as const;
 const SAFE_MIN_VERSION = { major: 0, minor: 44, patch: 0 } as const;
@@ -130,7 +131,7 @@ export function resetRtkPathCache(): void {
 function resolveStatus(): CachedStatus {
   if (cachedStatus !== undefined) return cachedStatus;
 
-  const rtkPath = findRtkOnPath();
+  const rtkPath = programsOnPath('rtk')[0] ?? null;
   if (!rtkPath) {
     cachedStatus = { path: null, version: null, outdated: false, foundPath: null };
     return cachedStatus;
@@ -146,17 +147,6 @@ function resolveStatus(): CachedStatus {
 
   cachedStatus = { path: rtkPath, version, outdated: false, foundPath: rtkPath };
   return cachedStatus;
-}
-
-function findRtkOnPath(): string | null {
-  const whichCmd = process.platform === 'win32' ? 'where' : 'which';
-  try {
-    const result = execFileSync(whichCmd, ['rtk'], { encoding: 'utf-8', timeout: 2000 }).trim();
-    // `where` returns multiple lines on Windows — take the first.
-    return result.split('\n')[0]?.trim() || null;
-  } catch {
-    return null;
-  }
 }
 
 function readRtkVersion(rtkPath: string): string | null {

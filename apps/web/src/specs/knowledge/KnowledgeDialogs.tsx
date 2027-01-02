@@ -5,8 +5,10 @@ import { KNOWLEDGE_FOLDER_NAME_MAX_CHARS, knowledgeNameProblem, type KnowledgeFi
 import { DangerButton, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { codeOf } from '../../shell/errors'
+import { useOpened } from '../../shell/opened'
 import { SpecsProblemNotice } from '../components/parts'
 import { useSending } from '../contents/useSending'
+import { changedTo } from '../meanwhile'
 import type { SpecsProblem } from '../specs-errors'
 import { folderNameKey, folderPath } from './folders-model'
 import { knowledgeProblem } from './model'
@@ -122,11 +124,11 @@ export function PageDialog({ path, isPrivate = false, save, onClose }: { path: r
   )
 }
 
-export function FileNameDialog({ file, save, onClose }: { file: Pick<KnowledgeFile, 'name' | 'kind'>; save(name: string): Promise<SpecsProblem | void>; onClose(): void }) {
+export function FileNameDialog({ file, save, onClose }: { file: Pick<KnowledgeFile, 'name' | 'kind'>; save(name: string, was: { name: string }): Promise<SpecsProblem | void>; onClose(): void }) {
   const { t } = useTranslation()
   // the name that stood here when the dialog opened: saving it unchanged never takes back what somebody else called the file meanwhile
-  const [opened] = useState(file)
-  const { stem, ending } = nameParts(opened)
+  const { opened, heard } = useOpened({ name: file.name })
+  const [{ stem, ending }] = useState(() => nameParts(file))
   return (
     <NameDialog
       name="knowledge-rename"
@@ -138,7 +140,13 @@ export function FileNameDialog({ file, save, onClose }: { file: Pick<KnowledgeFi
       check={(typed) => nameOf(typed, ending)}
       invalid={() => t('specs.knowledge.rename.nameInvalid')}
       save={async (name) => {
-        if (name !== opened.name) await save(name)
+        if (name === opened.name) return
+        try {
+          return await save(name, opened)
+        } catch (error) {
+          if (!heard(error)) throw error
+          return { ...changedTo(error, 'name')!, field: 'name' }
+        }
       }}
       onClose={onClose}
     />

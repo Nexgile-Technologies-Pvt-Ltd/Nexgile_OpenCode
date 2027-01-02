@@ -6,6 +6,7 @@
  * POST /internal/v1/runner/person-git/push   runner.personGitPush   600 an hour per runner instance
  * POST /internal/v1/runner/person-git/pull   runner.personGitPull   120 an hour per runner instance
  * POST /internal/v1/runner/person-git/read   runner.personGitRead   600 an hour per runner instance
+ * POST /internal/v1/runner/person-git/bot    runner.personGitBot    600 an hour per runner instance
  *
  * The workspace and the organisation come from the runner's credential, never from the request. The person whom it names counts only
  * while they are in the workspace (workspace.ts); the machine of a thread (MCH-1) is the workspace's. No answer and no log line holds what a person allowed at a Git server.
@@ -19,11 +20,13 @@ import type { HandlerDef } from '../../../http/bind-routes.ts'
 import type { RequestContext } from '../../../http/context.ts'
 import type { AppDeps } from '../../../http/deps.ts'
 import { ApiError } from '../../../http/errors.ts'
+import { openedByChat } from '../../../pull-requests/chats.ts'
 import { runnerPrincipal, runnerRoute } from '../../runners/control-handlers.ts'
 import { HostAway } from './hosts.ts'
 import { openPull } from './pulls.ts'
 import { rulesOf } from '../connections.ts'
 import { signAccess } from './access.ts'
+import { mustMayWrite, repositoryOfBot, writersOf } from './bot-writes.ts'
 import { workAt } from './guard.ts'
 import { accountNeeded, PersonRefusal } from './words.ts'
 import { personGitOf, repositoryFor, repositoryToRead, type PersonRepository, type Worker } from './workspace.ts'
@@ -36,6 +39,7 @@ export function personGitRunnerHandlers(deps: AppDeps): {
   'runner.personGitPush': HandlerDef<Routes['runner.personGitPush']>
   'runner.personGitPull': HandlerDef<Routes['runner.personGitPull']>
   'runner.personGitRead': HandlerDef<Routes['runner.personGitRead']>
+  'runner.personGitBot': HandlerDef<Routes['runner.personGitBot']>
 } {
   const { personGit: people, db } = deps
   const workerOf = (ctx: RequestContext, userId: string): Worker => {
@@ -98,11 +102,34 @@ export function personGitRunnerHandlers(deps: AppDeps): {
         return { username: PERSON_PUSH_USER, ...(await signAccess(deps.keys, deps.config.publicUrl, 'read', { ...place, repositoryId: repository.id }, deps.now())) }
       },
     },
+    'runner.personGitBot': {
+      authz: runnerRoute,
+      rateLimit: { key: 'runner', limit: 600, windowSeconds: 3600 },
+      audit: { none: 'it opens our own address only: each push there is audited as git.bot_push, and a refusal here leaves no push to audit' },
+      async handle(ctx, { body }): Promise<RunnerPersonPush> {
+        const { orgId, homeWorkspaceId: workspaceId } = runnerPrincipal(ctx)
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        const place = { orgId, workspaceId }
+        const asked = [...new Set(body.for.map((id) => id.toLowerCase()))]
+        const found = await db.withOrg(orgId, async (tx) => {
+          const writers = await writersOf(tx, place, asked)
+          const repository = writers && (await repositoryOfBot(people, tx, place, body.repositoryId.toLowerCase()))
+          return repository && { writers: writers!, repository }
+        }, { name: 'git.bot.runner_place' })
+        if (!found) throw new ApiError('not_found', 'Somebody whose work this is may do no work in this workspace, or the repository is not in it any more. Nothing was pushed.', { details: { reason: 'not_here' } })
+        try {
+          await mustMayWrite(deps, orgId, found.writers, found.repository, asked)
+        } catch (err) {
+          throw inOurWords(err)
+        }
+        return { username: PERSON_PUSH_USER, ...(await signAccess(deps.keys, deps.config.publicUrl, 'bot', { ...place, repositoryId: found.repository.id, for: asked }, deps.now())) }
+      },
+    },
     'runner.personGitPull': {
       authz: runnerRoute,
       rateLimit: { key: 'runner', limit: 120, windowSeconds: 3600 },
       audit: { none: 'the handler writes git.person_pull_request once the Git server opened it' },
-      async handle(ctx, { body: { userId, repositoryId, ...pull } }): Promise<RunnerPersonPull> {
+      async handle(ctx, { body: { userId, repositoryId, isByChat, ...pull } }): Promise<RunnerPersonPull> {
         const who = workerOf(ctx, userId)
         const repository = await placeOf(who, repositoryId)
         let opened: RunnerPersonPull
@@ -113,10 +140,13 @@ export function personGitRunnerHandlers(deps: AppDeps): {
         }
         await db.withOrg(
           who.orgId,
-          (tx) => deps.auditSink.record({
-            action: 'git.person_pull_request', orgId: tx.orgId, actor: { type: 'user', id: who.userId }, target: { type: 'repository', id: repository.id }, outcome: 'success',
-            details: { provider: repository.provider, workspace_id: who.workspaceId, number: opened.number }, requestId: ctx.requestId,
-          }, tx),
+          async (tx) => {
+            if (isByChat) await openedByChat(tx, { workspaceId: who.workspaceId, repositoryId: repository.id, ...pull, ...opened }, new Date(deps.now()))
+            await deps.auditSink.record({
+              action: 'git.person_pull_request', orgId: tx.orgId, actor: { type: 'user', id: who.userId }, target: { type: 'repository', id: repository.id }, outcome: 'success',
+              details: { provider: repository.provider, workspace_id: who.workspaceId, number: opened.number }, requestId: ctx.requestId,
+            }, tx)
+          },
           { userId: who.userId, name: 'git.person.pull_audit' },
         )
         ctx.log.info('Pull request opened in the name of a person', { event: 'git.person_pull_opened', org_id: who.orgId, workspace_id: who.workspaceId, user_id: who.userId, provider: repository.provider })

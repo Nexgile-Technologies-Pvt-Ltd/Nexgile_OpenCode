@@ -21,6 +21,10 @@ export const SECURITY_ORG_COLUMNS = {
   security_source_entries: ['org_id', 'project_id', 'key', 'finding_id', 'number', 'url', 'state', 'said', 'fixed_in', 'first_seen_at', 'last_seen_at', 'wants', 'wants_at', 'written_at', 'refused'],
   security_batches: ['org_id', 'id', 'kind', 'group_key', 'area', 'finding_kind', 'rule', 'note', 'asked_by', 'asked_at', 'stopped_by', 'stopped_at', 'ended_at'],
   security_batch_pieces: ['org_id', 'batch_id', 'n', 'repository_id', 'packages', 'findings', 'state', 'outcome', 'why', 'repair_id', 'changed_at'],
+  security_package_places: ['org_id', 'id', 'repository_id', 'kind', 'ref_type', 'ref_name', 'commit_sha', 'read_at', 'first_read_at', 'problem', 'problem_at', 'is_cut', 'marked_by', 'created_at'],
+  security_package_files: ['org_id', 'id', 'place_id', 'path', 'ecosystem', 'problem', 'is_whole', 'packages', 'owners', 'needs', 'read_at'],
+  security_packages: ['org_id', 'file_id', 'ecosystem', 'name', 'version', 'asks', 'is_direct', 'is_dev', 'through', 'git_commit', 'is_git', 'since_at', 'is_since_least'],
+  security_package_notices: ['org_id', 'advisory_id', 'severity', 'found_at', 'told_at'],
 } as const satisfies Record<string, readonly string[]>
 
 export const SECURITY_PERSONAL_COLUMNS = {

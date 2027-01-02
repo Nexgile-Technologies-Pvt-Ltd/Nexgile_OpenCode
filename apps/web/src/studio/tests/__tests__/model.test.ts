@@ -133,6 +133,7 @@ describe('values', () => {
       ['date', '2027-02-15', '2027-02-15'], ['date', '15.02.2027', '2027-02-15'], ['date', '2027-02-30', undefined], ['boolean', 'true', true], ['boolean', 'yes', undefined], ['array', '[1]', [1]], ['array', '{}', undefined], ['object', '{"a":1}', { a: 1 }], ['object', 'null', undefined], ['object', '{', undefined], ['string', '', ''], ['string', ' x ', ' x '],
     ]
     for (const [type, text, value] of cases) expect(typedValue({ type }, text), `${type} ${text}`).toEqual(value)
+    expect(typedValue({ type: 'array' }, '[1234567890123456789]')).toEqual(['1234567890123456789'])
     for (const [type, , value] of cases) if (value !== undefined) expect(typedValue({ type }, asTyped(value))).toEqual(value)
   })
   test('typed or copied as people write it: read as a cell of a decision table is, and the field shows what was understood', () => {

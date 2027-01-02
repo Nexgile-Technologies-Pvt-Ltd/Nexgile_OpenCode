@@ -15,6 +15,7 @@ import type { Logger } from '../../../observability/logger.ts'
 import { newTellSecret, signed } from '../../hosted/watch/tell.ts'
 import type { StudioActor } from '../../projects/service.ts'
 import { namesOf } from '../../units/store.ts'
+import { dueWhereOn } from '../../../jobs/whose-turn.ts'
 import { isTimeZone, wrongZone } from '../days.ts'
 import { open, seal } from '../sealed.ts'
 import { bodyFor, type ChatMessage, type ChatPlace } from './chat-words.ts'
@@ -46,9 +47,25 @@ async function checkPlace(tx: OrgTx, { unitId, timeZone }: { unitId?: string | n
   if (unitId && (await namesOf(tx, [unitId])).length === 0) throw new ApiError('validation_failed', 'There is no such unit.', { details: [{ path: 'body.unitId', message: 'is no unit of this organisation' }] })
 }
 
-export async function addChat(env: ChatsEnv, tx: OrgTx, actor: Person, { kind, address, ...fields }: StudioChatAdd): Promise<StudioChatAdded> {
+/** For so long the same chat again is a second press, because the answer to the first one never came. */
+const SAME_PRESS_MS = 10 * 60_000
+/** The chat that the same person has just added with the same words. Its secret was shown to nobody else, and it is the same one again. */
+async function justAdded(env: ChatsEnv, tx: OrgTx, { kind, address, name, unitId, tells, atHour, timeZone, isOn }: StudioChatAdd, by: string): Promise<StudioChatAdded | null> {
+  const said = (one: Pick<StudioChatAdd, 'unitId' | 'tells' | 'atHour' | 'timeZone' | 'isOn'>) => JSON.stringify([one.unitId, [...one.tells].sort(), one.atHour, one.timeZone, one.isOn])
+  for (const row of await db.chatsAddedSince(tx, { kind, name, host: new URL(address).host }, by, new Date(env.now() - SAME_PRESS_MS))) {
+    if (said(row) !== said({ unitId, tells, atHour, timeZone, isOn }) || (await open(env, tx, ADDRESS_LABEL, row.id, row.address)) !== address) continue
+    return { chat: chatJson(row), secret: row.secret && (await open<string>(env, tx, SECRET_LABEL, row.id, row.secret)) }
+  }
+  return null
+}
+
+export async function addChat(env: ChatsEnv, tx: OrgTx, actor: Person, chat: StudioChatAdd): Promise<StudioChatAdded> {
+  const { kind, address, ...fields } = chat
   await checkPlace(tx, fields)
-  if ((await db.lockChats(tx)) >= L.chats) throw new ApiError('conflict', `An organisation has at most ${L.chats} chats and addresses for findings. Delete one that nobody reads.`, { details: { reason: 'limit' } })
+  const there = await db.lockChats(tx)
+  const same = await justAdded(env, tx, chat, actor.userId)
+  if (same) return same
+  if (there >= L.chats) throw new ApiError('conflict', `An organisation has at most ${L.chats} chats and addresses for findings. Delete one that nobody reads.`, { details: { reason: 'limit' } })
   const id = Bun.randomUUIDv7()
   const secret = kind === 'webhook' ? newTellSecret() : null
   await db.insertChat(tx, {
@@ -105,6 +122,7 @@ interface Way {
 async function send({ kind, address, secret }: Way, id: string, body: string, now: number, own: ChatRules): Promise<StudioChatProblem | null> {
   try {
     const { status } = await safeFetch(address, {
+      out: 'chat',
       method: 'POST', body, timeoutMs: ANSWERS_WITHIN_MS, readBody: false, headers: secret === null || kind !== 'webhook' ? { 'content-type': 'application/json' } : signed(secret, id, now, body), ...own,
     })
     if (status >= 200 && status < 300) return null
@@ -150,7 +168,7 @@ const SIDE_BY_SIDE = 8
 /** Everything whose time has come. No transaction waits for another company. */
 export async function sendToChats(env: SendEnv & { enabled: (orgId: string) => boolean; logger: Pick<Logger, 'warn'>; signal?: AbortSignal | undefined }, most = 200): Promise<{ sent: number; failed: number }> {
   const out = { sent: 0, failed: 0 }
-  const due = (await env.db.system('studio.improve', (tx) => db.dueSends(tx, new Date(env.now()), most), { name: 'studio.findings.sends_due' })).filter(({ orgId }) => env.enabled(orgId))
+  const due = await dueWhereOn(most, env.enabled, (without, limit) => env.db.system('studio.improve', (tx) => db.dueSends(tx, new Date(env.now()), limit, without), { name: 'studio.findings.sends_due' }))
   const next = async (): Promise<void> => {
     for (let one = due.shift(); one && !env.signal?.aborted; one = due.shift()) {
       try {

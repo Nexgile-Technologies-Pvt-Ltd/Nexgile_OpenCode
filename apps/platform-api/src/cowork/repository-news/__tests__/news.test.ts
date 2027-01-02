@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { REPOSITORY_EVENT_TYPES, triggerFields } from '@nexgile/platform-client'
 import { eventOfRepository } from '../look.ts'
-import { newsOfChecks, newsOfComments, newsOfDeployments, newsOfIssues, newsOfPulls, newsOfReleases, PULLS_SEEN_MAX, type PullsSeen } from '../news.ts'
+import { isOfWriter, newsOfChecks, newsOfComments, newsOfDeployments, newsOfIssues, newsOfPulls, newsOfReleases, PULLS_SEEN_MAX, type PullsSeen } from '../news.ts'
 import type { CheckNow, CommentNow, IssueNow, NewsHost, NewsPerson, PullNow, ReviewNow } from '../shape.ts'
 import { newestOf } from '../try.ts'
 
@@ -21,7 +21,7 @@ const typesOf = (o: Parameters<typeof newsOfPulls>[0]) => newsOfPulls(o).events.
 describe('pull requests', () => {
   test('the first look tells what has a time of its own, and remembers the rest', () => {
     const { events, seen } = newsOfPulls({ pulls: [pull({ isDraft: true })], before: null })
-    expect(events).toEqual([expect.objectContaining({ type: 'pr_opened', key: 'pr_opened:7', at: at(0), title: 'Fix the total', by: mia, isByWriter: true })])
+    expect(events).toEqual([expect.objectContaining({ type: 'pr_opened', key: 'pr_opened:7', at: at(0), title: 'Fix the total', by: mia, isByWriter: 'unless_told' })])
     expect(events[0]!.values).toEqual({ author: 'mia', title: 'Fix the total', text: 'It was wrong', base: 'main', head: 'fix/total', labels: ['bug', 'Shop'], draft: 'yes' })
     expect(events[0]!.fields).toEqual({ title: 'Fix the total', number: 7, author: 'mia', text: 'It was wrong', head: 'fix/total', base: 'main', commit: A, labels: 'bug, Shop', draft: true, link: 'https://git.example/7' })
     expect(seen).toEqual({ 7: { s: A, d: true } })
@@ -45,6 +45,15 @@ describe('pull requests', () => {
     expect(merged.events.map((e) => [e.type, e.key, e.at, e.isByWriter])).toEqual([['pr_opened', 'pr_opened:7', at(0), false], ['pr_merged', 'pr_merged:7', at(20), true]])
     expect(merged.seen).toEqual({})
     expect(typesOf({ pulls: [pull({ state: 'closed', openedAt: null, isDraft: true })], before: before({ 7: { s: B, d: false } }) })).toEqual([])
+  })
+  test('a pull request between two branches of the repository counts as of a writer, unless the host says that whoever asks for it may only read', () => {
+    const of = (more: Partial<PullNow>) => newsOfPulls({ pulls: [pull({ sha: B, isDraft: true, ...more })], before: before({ 7: { s: A, d: false } }) }).events
+    const counts = (more: Partial<PullNow>) => of(more).map((e) => [e.type, ...[true, false, null].map((told) => isOfWriter(e, told))])
+    expect(counts({ author: eve })).toEqual([['pr_opened', true, false, true], ['pr_updated', true, false, true], ['pr_draft', true, false, true]])
+    expect(counts({ author: eve, isFromFork: true })).toEqual([['pr_opened', true, false, false], ['pr_updated', true, false, false], ['pr_draft', true, false, false]])
+    // a program that keeps the versions new pushed the branch itself
+    expect(of({ author: bot }).map((e) => e.isByWriter)).toEqual([true, true, true])
+    expect(of({ author: bot, isFromFork: true }).map((e) => e.isByWriter)).toEqual([false, false, false])
   })
   test('what the branches of our own threads do is no news; the same name in a fork is somebody else', () => {
     const ours = pull({ head: 'nexgile/thread-1', sha: B, isDraft: true, state: 'open' })
@@ -71,6 +80,30 @@ describe('pull requests', () => {
     expect(newsOfPulls({ pulls: [mark('approved')], before: before({}) }).events.map((e) => e.type)).toEqual(['pr_opened'])
     // what was known stays when nobody asks now
     expect(newsOfPulls({ pulls: [pull()], before: before({ 7: { s: A, d: false, r: { 2: 'approved' } } }) }).seen).toEqual({ 7: { s: A, d: false, r: { 2: 'approved' } } })
+  })
+  test('what is kept before tasks are started: what is new is new once more with the same key, and the commits after it are an event of their own', () => {
+    const [C, mark] = ['c'.repeat(40), [review({ id: null, at: null, text: '', said: 'approved' })]]
+    const keys = (o: Parameters<typeof newsOfPulls>[0]) => newsOfPulls(o).events.map((e) => e.key)
+    // nothing is new: nothing has to be kept
+    expect(newsOfPulls({ pulls: [pull({ sha: B })], before: before({ 7: { s: A, d: false } }) }).first).toBeNull()
+    // one that is there for the first time, with a word of somebody
+    const fresh = newsOfPulls({ pulls: [pull({ openedAt: at(11), reviews: mark })], before: before({ 3: { s: A, d: true } }) })
+    expect(fresh.first).toEqual({ 3: { s: A, d: true }, 7: { s: A, d: false, r: {}, f: { r: { '2:approved': A } } } })
+    expect(fresh.seen).toEqual({ 3: { s: A, d: true }, 7: { s: A, d: false, r: { 2: 'approved' } } })
+    const next = newsOfPulls({ pulls: [pull({ openedAt: at(11), reviews: mark, sha: B })], before: before(fresh.first!) })
+    expect(next.events.map((e) => [e.key, e.at])).toEqual([['pr_opened:7', at(11)], [`pr_updated:7:${B}`, new Date(at(11).getTime() + 1)], [`review:7:2:approved:${A}`, at(10)]])
+    expect(next.seen).toEqual({ 3: { s: A, d: true }, 7: { s: B, d: false, r: { 2: 'approved' } } })
+    // it became a draft: the next look, and the one after that, tell of it with the commit of the first one
+    const draft = newsOfPulls({ pulls: [pull({ sha: B, isDraft: true })], before: before({ 7: { s: A, d: false } }) })
+    expect(draft.first).toEqual({ 7: { s: A, d: false, f: { d: B } } })
+    const again = newsOfPulls({ pulls: [pull({ sha: C, isDraft: true })], before: before(draft.first!) })
+    expect(again.events.map((e) => e.key)).toEqual(['pr_opened:7', `pr_updated:7:${C}`, `pr_draft:7:${B}`])
+    expect(keys({ pulls: [pull({ sha: C, isDraft: true })], before: before(again.first!) })).toContain(`pr_draft:7:${B}`)
+    expect(again.seen).toEqual({ 7: { s: C, d: true } })
+    // the very first look: what was there before it is no news afterwards either
+    const very = newsOfPulls({ pulls: [pull({ isDraft: true, reviews: mark })], before: null })
+    expect(very.first).toEqual({ 7: { s: A, d: true, r: { 2: 'approved' } } })
+    expect(keys({ pulls: [pull({ isDraft: true, reviews: mark })], before: before(very.first!) })).toEqual(['pr_opened:7'])
   })
   test('one that the list leaves out stays as it was known, and no more than 500 are kept, the newest', () => {
     const seen = Object.fromEntries(Array.from({ length: PULLS_SEEN_MAX }, (_, i) => [String(i + 1), { s: A, d: false }]))
@@ -99,6 +132,8 @@ describe('the others', () => {
     expect(one({ by: bot }).subject).toBe('ci:main')
     expect(one({ branch: 'fix' }).subject).toBe('ci:fix')
     expect(one({ isOfFork: true }).isByWriter).toBe(false)
+    // everybody can begin it with a comment: then the host is asked, but not about a program, which only who may write lets in
+    expect([one({ isOfAnybody: true }), one({ isOfAnybody: true, by: bot }), one({ isOfAnybody: true, by: bot, isOfFork: true }), one({ isOfAnybody: true, by: null })].map((e) => e.isByWriter)).toEqual([false, true, false, false])
     const without = one({ branch: null, result: 'stopped' })
     expect([without.title, 'branch' in without.values, without.subject]).toEqual([`Tests: was stopped (${A.slice(0, 12)})`, false, `ci:${A.slice(0, 12)}`])
     expect(one({ branch: null, sha: null }).title).toBe('Tests: failed')

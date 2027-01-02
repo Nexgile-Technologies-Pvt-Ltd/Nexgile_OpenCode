@@ -2,6 +2,7 @@
  * "Was that right?" below an answer out of the tables (DAT-6, docs/agents/questions.md). Right: the question and its query wait in the business map for an
  * approval, and later questions like it follow them. Not right: what was wrong goes to whoever answers for the number or the table.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, X } from 'lucide-react'
@@ -32,7 +33,7 @@ type Open = 'right' | 'wrong' | null
 interface Typed { question?: string; what?: string; words?: string }
 const isTyped = (kept: unknown): kept is Typed => isGroup(kept) && Object.values(kept).every(isText)
 const isWhat = (what: string | undefined): what is StudioNotRight => STUDIO_NOT_RIGHT.includes(what as StudioNotRight)
-const CHOSEN = '!border-accent-solid !bg-accent-tint !text-accent'
+const CHOSEN = '!border-accent !bg-accent-tint !text-accent'
 
 export function WasItRight({ of, question, saysAll, numbers, tables, look }: WasItRightProps) {
   const { t } = useTranslation()
@@ -96,7 +97,7 @@ export function WasItRight({ of, question, saysAll, numbers, tables, look }: Was
         <Form key={open} which={open} place={placeOf(desk, of)} question={question} numbers={numbers} tables={tables} isBusy={isBusy} onSend={(what) => void send(what)} onClose={() => close(open)} />
       )}
       {desk.refused?.at === at && <Refused error={desk.refused.error} />}
-      <SaidHere>{mine && <Said mark={mine} desk={desk} />}</SaidHere>
+      <SaidHere isResult>{mine && <Said mark={mine} desk={desk} />}</SaidHere>
       {others.length > 0 && <ul role="list" className="flex min-w-0 flex-col gap-1">{others.map((mark) => <li key={mark.id}><Said mark={mark} desk={desk} /></li>)}</ul>}
       {look === 'card' && !mine && desk.mayEdit && open === null && <p className="text-secondary">{t('studio.try.right.about')}</p>}
     </div>
@@ -135,7 +136,7 @@ function Form({ which, place, question, numbers, tables, isBusy, onSend, onClose
     onClose()
   }
   const { what, words = '' } = typed
-  const says = typed.question ?? question.replace(/\s+/g, ' ').trim().slice(0, STUDIO_ANSWER_LIMITS.question)
+  const says = typed.question ?? startOf(question.replace(/\s+/g, ' ').trim(), STUDIO_ANSWER_LIMITS.question)
   const send = () => {
     if (isBusy) return
     if (which === 'right' ? says.trim() !== '' : isWhat(what)) return onSend(which === 'right' ? { right: true, question: says.trim() } : { right: false, what: what as StudioNotRight, words: words.trim() })

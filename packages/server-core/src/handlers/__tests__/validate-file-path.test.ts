@@ -2,6 +2,7 @@ import { describe, it, expect } from 'bun:test'
 import { homedir, tmpdir } from 'os'
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'fs'
 import { join, sep } from 'path'
+import { setCloudDenyList } from '@nexgile/shared/agent/cloud-path-guard'
 import { validateFilePath } from '../utils'
 
 const home = homedir()
@@ -60,6 +61,15 @@ describe('validateFilePath', () => {
       // A file not written yet is checked where it would be written
       await expect(validateFilePath(join(inside, 'escape', 'new', 'file.txt'))).rejects.toThrow('Access denied')
       expect(await validateFilePath(join(inside, 'alias', 'new', 'file.txt'))).toBe(join(inside, 'alias', 'new', 'file.txt'))
+      // So is a link to a file that is not there: a write through it would make the file (a link to a file needs more rights on Windows)
+      if (sep === '/') {
+        symlinkSync(join(outside, 'new.txt'), join(inside, 'new-outside'))
+        symlinkSync('new-outside', join(inside, 'twice'))
+        symlinkSync(join(inside, 'new.txt'), join(inside, 'new-inside'))
+        symlinkSync(join(inside, 'round'), join(inside, 'round'))
+        for (const name of ['new-outside', 'twice']) await expect(validateFilePath(join(inside, name))).rejects.toThrow('Access denied')
+        for (const name of ['new-inside', 'round']) expect(await validateFilePath(join(inside, name))).toBe(join(inside, name))
+      }
     } finally {
       for (const [key, value] of Object.entries(saved)) {
         if (value === undefined) delete process.env[key]
@@ -134,5 +144,30 @@ describe('validateFilePath', () => {
     // Should not throw even with undefined/empty values in the array
     const result = await validateFilePath(path, ['', undefined as unknown as string])
     expect(result).toContain('test.txt')
+  })
+
+  it('in the cloud, refuses what the runner keeps in the temporary folder, and a folder that holds it', async () => {
+    const dir = mkdtempSync(join(tmp, 'validate-closed-'))
+    const saved = process.env.NEXGILE_SANDBOX_REQUIRED
+    const closed = join(dir, 'of-the-runner')
+    mkdirSync(closed)
+    writeFileSync(join(closed, 'known.json'), '{}')
+    writeFileSync(join(dir, 'open.txt'), 'x')
+    symlinkSync(closed, join(dir, 'link'), 'junction')
+    const paths = [join(closed, 'known.json'), join(closed, 'not-there-yet.json'), closed, join(dir, 'link', 'known.json'), dir]
+    setCloudDenyList([{ path: closed, pathClass: 'run', kind: 'tree' }])
+    try {
+      process.env.NEXGILE_SANDBOX_REQUIRED = '1'
+      for (const path of paths) await expect(validateFilePath(path, [dir])).rejects.toThrow('Access denied')
+      expect(await validateFilePath(join(dir, 'open.txt'))).toBe(join(dir, 'open.txt'))
+      // On the desktop the computer is the person's
+      delete process.env.NEXGILE_SANDBOX_REQUIRED
+      for (const path of paths) expect(await validateFilePath(path)).toBe(path)
+    } finally {
+      setCloudDenyList(null)
+      if (saved === undefined) delete process.env.NEXGILE_SANDBOX_REQUIRED
+      else process.env.NEXGILE_SANDBOX_REQUIRED = saved
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

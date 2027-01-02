@@ -19,7 +19,9 @@ import {
   KnowledgeFolderName,
   KnowledgeName,
   knowledgeNameProblem,
+  CompanyModelName,
   noBidiControls,
+  noUnseenSigns,
   ROUTES,
   WorkItemTitle,
 } from '../src/index.ts'
@@ -65,9 +67,13 @@ describe('bidirectional controls in names (SEC-013)', () => {
       [/^specs\.(scope\.set|goals\.decide|caseStates\.put) /, 'the title of a requirement that is there already, to find it again'],
       [/^specs\.demandLists\.fillWorkbook |^specs\.rehearsals\.create checks/, 'a sheet of the file, or a check of the document, that is looked up'],
       [/ expected\./, 'the settings as the person had them: compared with the stored ones, never stored (specs/__tests__/settings-together.integration.ts)'],
-      [/^specs\.phases\.update was\./, 'the phase as the person had it: compared with the stored one, never stored (work-items/__tests__/views.integration.ts)'],
+      [/^specs\.[\w.]+ was\./, 'what the person saw there: compared with the stored name, never stored (http/meanwhile.ts of platform-api)'],
+      [/^studio\.(groups\.update|projects\.update|runtimes\.rename|tests\.updateSet) was\./, 'what the person saw there: compared with the stored name, never stored (studio/meanwhile.ts)'],
       [/^specs\.projectDocs\.update from\./, 'the title and the name as the page showed them: compared with the stored ones, never stored'],
       [/^studio\.map\.(drafts|checks|compare) /, 'what a program found: a draft that no entry can hold is not taken, and a comparison stores nothing'],
+      [/^companyMap\.(drafts|compare) /, 'what a program found: one with such a sign anywhere is left out and counted, so that the others come in (company-map/__tests__/drafts.integration.ts)'],
+      [/^companyMapModels\.(compare|take) entries/, 'what a model of another program calls its numbers: one with such a sign is left out and counted, as above (company-map/models/__tests__/models.integration.ts)'],
+      [/^companyMapModels\.tables /, 'a table as a model writes its name, to find it in the sources: nothing is stored'],
       [/^studio\.tables\.ask /, 'a table of a database, as the database writes its name, to find it there'],
       [/^chatMoves\.ask folders\[\]\./, "a folder of the person's computer and its Git hosts, as they are named there: the workspace looks for their commits, nothing is stored"],
       [/^pullRequestReview\.repair about\.name$/, 'the name of a check, as the Git host writes it, to find it there'],
@@ -157,3 +163,16 @@ function fieldsOf(schema: Schema, path = '', seen = new Set<Schema>()): Array<[s
       return []
   }
 }
+
+test('a name of the company map has the joiners that its people write, and no other sign that nobody sees', () => {
+  const ALI_REZA = '\u0639\u0644\u06cc\u200c\u0631\u0636\u0627'
+  for (const name of ['Shop', 'Größe', ALI_REZA, '\u0915\u094d\u200d\u0937', '👩‍💻 Team', '👩🏽‍💻', '❤️‍🔥']) {
+    expect([name, noUnseenSigns(name)]).toEqual([name, true])
+    expect(CompanyModelName.safeParse(name).success).toBe(true)
+  }
+  for (const sign of ['\u00ad', '\u200b', '\u200c', '\u200d', '\u200e', '\u202e', '\u2060', '\u2066', '\ufeff'])
+    for (const name of [`Sh${sign}op`, `${ALI_REZA}${sign}a`, `${sign}${ALI_REZA}`]) {
+      expect([name, noUnseenSigns(name)]).toEqual([name, false])
+      expect(CompanyModelName.safeParse(name).success).toBe(name.trim() !== name)
+    }
+})

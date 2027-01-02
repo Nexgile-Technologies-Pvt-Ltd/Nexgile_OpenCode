@@ -46,6 +46,8 @@ export const FIXTURE_MAPS: Readonly<Record<string, FixtureMap>> = {
     parts: [['CUSTSCR1', 'application'], ['Portal', 'service'], ['MONTHAGT', 'job'], ['NIGHTPOL', 'job'], ['YEAREND1', 'job'], ['Db2', 'store'], ['LIFE.POLICY', 'store'], ['File transfer', 'outside']],
     arrows: ['CUSTSCR1 > LIFE.POLICY: -', 'MONTHAGT > File transfer: -', 'MONTHAGT > LIFE.POLICY: -', 'NIGHTPOL > Db2: -', 'NIGHTPOL > LIFE.POLICY: -', 'YEAREND1 > Db2: -'],
   },
+  // a made-up shop with holes for the attack tests: one program that keeps everything in its memory
+  'weak-shop': { parts: [['Weak shop', 'service']], arrows: [] },
   'prototype-demo': { parts: [['Workshop board prototype', 'application']], arrows: [], missing: ['the company that sends the text messages'] },
   // libraries, texts, and things that a platform of another company runs
   'billing-demo': NOTHING_RUNS,

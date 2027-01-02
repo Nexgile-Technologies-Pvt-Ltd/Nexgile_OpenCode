@@ -14,6 +14,7 @@
  *   Reset to built-in asks again and gives the built-in names back, 320 px without horizontal scroll and with axe.
  */
 import type { Page } from '@playwright/test'
+import { sentenceInPlace } from '@nexgile/ui/from-right'
 import type { WorkItemStatusList } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
@@ -185,7 +186,7 @@ test('what is typed stays when the rest of the texts of the app arrive', async (
   await expect(save(page)).toBeEnabled()
   // on a busy computer the shell takes longer than two seconds, which counts as a slow line, and then only the pointer on the link asks
   await page.locator('[data-product-nav]').getByRole('link', { name: en('web.shell.products.agents') }).hover()
-  // The development server has all texts from the start, so there is nothing to wait for
+  // Vite's server has all texts from the start, so there is nothing to wait for
   if ((await page.locator('script[src*="/@vite/client"]').count()) === 0) {
     await expect.poll(() => asked, { timeout: 30_000 }).toBe(1)
     const arrives = page.waitForEvent('requestfinished', (r) => late.test(r.url()))
@@ -316,7 +317,7 @@ test('corner cases: emoji and other scripts, a repeated name, a double click, tw
 
   // A removed status says where its item goes, and moves it there on Save
   await row(page, 'in_review', 1).locator('[data-status-remove]').click()
-  await expect(page.locator('[data-statuses-removed]')).toContainText(en('specs.workItems.statuses.removedMoves_one', { name: 'مراجعة الجودة', count: 1, to: 'Second look' }))
+  await expect(page.locator('[data-statuses-removed]')).toContainText(sentenceInPlace(en('specs.workItems.statuses.removedMoves_one', { name: 'مراجعة الجودة', count: 1, to: 'Second look' }), ['مراجعة الجودة']))
   await expect(page.locator('[data-status-add="in_review"]')).toBeFocused()
   // the last of a category has no Remove
   await expect(row(page, 'in_review', 0).locator('[data-status-remove]')).toHaveCount(0)

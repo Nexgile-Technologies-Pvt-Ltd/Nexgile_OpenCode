@@ -519,8 +519,12 @@ export async function openGrpc(runtime: Runtime, settings: GrpcSettings, { clock
           before = ready
         }
         const timer = setInterval(() => void look(), 5_000)
-        call.on('cancelled', () => clearInterval(timer))
-        closing.addEventListener('abort', () => void look(), { once: true })
+        const last = (): void => void look()
+        closing.addEventListener('abort', last, { once: true })
+        call.on('cancelled', () => {
+          clearInterval(timer)
+          closing.removeEventListener('abort', last)
+        })
         void look()
       }) as grpc.handleServerStreamingCall<Buffer, Buffer>,
     },

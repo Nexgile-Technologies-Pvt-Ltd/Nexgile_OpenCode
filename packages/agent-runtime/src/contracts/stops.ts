@@ -27,6 +27,10 @@ export interface Stop {
   reason: string
   by: string
   at: Time
+  /** When it ends by itself. Left out or null: a person takes it away. Only a `pause` has one. */
+  until?: Time | null
+  /** The id of the plan that it comes from: a system is down as somebody knew before. Left out or null: a person has set it at that moment. */
+  plan?: string | null
 }
 
 /** The signal by which a run hears that a stop is over. Each place has its own: two branches of a run cannot wait for the same name. */

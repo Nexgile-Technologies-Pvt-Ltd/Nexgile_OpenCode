@@ -14,6 +14,7 @@ import { googleGenerativeAIApi } from '@earendil-works/pi-ai/api/google-generati
 import { googleVertexApi } from '@earendil-works/pi-ai/api/google-vertex.lazy'
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy'
 import { openAIResponsesApi } from '@earendil-works/pi-ai/api/openai-responses.lazy'
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { Fetch } from '../http/index.ts'
 import type { Decimal } from '../contracts/index.ts'
 import { type AzureConnection, azureAddress, type AzureTokens, withAzureToken } from './azure.ts'
@@ -413,7 +414,7 @@ function withHeaders(send: Fetch, change: (headers: Headers) => void): typeof fe
 function emailIn(account: string): string | null {
   try {
     const { client_email: email } = JSON.parse(account) as Record<string, unknown>
-    return typeof email === 'string' ? email.slice(0, 200) : null
+    return typeof email === 'string' ? startOf(email, 200) : null
   } catch {
     return null
   }
@@ -434,7 +435,7 @@ function secretsInAccount(account: string): string[] {
 
 type Loose = { [key: string]: Loose | undefined } | undefined
 const loose = (piece: unknown): Loose => (typeof piece === 'object' && piece !== null ? (piece as Loose) : undefined)
-const textOr = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value.slice(0, 200) : null)
+const textOr = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? startOf(value, 200) : null)
 
 /** What is no number of tokens is as if nobody had said it. */
 const told = <Name extends 'thinking' | 'cached'>(name: Name, ...values: unknown[]): { [N in Name]?: number } => {

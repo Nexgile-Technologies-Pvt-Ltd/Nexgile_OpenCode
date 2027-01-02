@@ -4,10 +4,10 @@ import { CATALOGUE } from '../models/catalogue.ts'
 import { OpenPage } from '../shell/OpenPage.tsx'
 import type { ConsolePageProps } from './index.ts'
 
-const ROLES = { path: 'models/roles', load: async () => (await withLateTexts(import('../models/pages/RolesAndProviders.tsx'), 'agents.stop', 'changes', 'connect', 'connect.field', 'inbox.problem', 'models', 'models.goesTo', 'proofs.last')).RolesAndProviders }
+const ROLES = { path: 'models/roles', load: async () => (await withLateTexts(import('../models/pages/RolesAndProviders.tsx'), 'agents.stop', 'changes', 'connect', 'models', 'models.goesTo', 'models.levels', 'models.used', 'proofs.last')).RolesAndProviders }
 const CHOOSE = { path: 'models/choose', load: async () => (await import('../models/pages/Catalogue.tsx')).CataloguePages }
 const ADD = { path: 'models/add', load: async () => (await withLateTexts(import('../models/makers/AddMaker.tsx'), 'changes', 'connect', 'connect.field', 'models', 'models.goesTo', 'models.makers')).AddMaker }
-const OF = { path: 'models/of', load: async () => (await withLateTexts(import('../models/makers/ModelsOf.tsx'), 'changes', 'connect', 'connect.field', 'models', 'models.choose', 'models.goesTo', 'models.makers')).ModelsOf }
+const OF = { path: 'models/of', load: async () => (await withLateTexts(import('../models/makers/ModelsOf.tsx'), 'inbox.field', 'models', 'models.choose', 'models.goesTo', 'models.makers')).ModelsOf }
 const BELOW: Readonly<Record<string, typeof ROLES>> = { [CATALOGUE]: CHOOSE, add: ADD, of: OF }
 
 export function Models(props: ConsolePageProps) {

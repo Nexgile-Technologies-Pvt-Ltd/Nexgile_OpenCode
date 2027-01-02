@@ -5,7 +5,7 @@
 import { wordOfType } from '@nexgile/agent-spec/file-kinds'
 import { type ReactNode, useEffect, useState } from 'react'
 import { addressOf, type Answer } from '../api/client.ts'
-import { roleName } from '../inbox/words.ts'
+import { roleName } from '../ui/role-name.ts'
 import { useTimes } from '../runs/pages/useTimes.ts'
 import { useAnswer, useConsole, useTexts } from '../state/console.tsx'
 import { Button, ButtonLink } from '../ui/Button.tsx'
@@ -28,6 +28,8 @@ export interface WrittenLookProps {
   file: { id: string; name: string; type: string }
   /** What stands at the left of the buttons. */
   title?: ReactNode
+  /** The level of the headings in it. Under an answer and on the page of a question there is none above it but the title of the page. */
+  level?: 'h2' | 'h3'
   /** What else is known about the version that is shown. */
   about?(version: string): ReactNode
   /** Somebody decides about what is done with exactly this version. */
@@ -44,7 +46,7 @@ export interface WrittenLookProps {
   onCounted?(): void
 }
 
-export function WrittenLook({ area, file, title, about, isDecided = false, standsIn = false, version, onVersion, ...paging }: WrittenLookProps) {
+export function WrittenLook({ area, file, title, level = 'h2', about, isDecided = false, standsIn = false, version, onVersion, ...paging }: WrittenLookProps) {
   const texts = useTexts()
   const { t, language } = texts
   const { address } = useConsole()
@@ -136,7 +138,7 @@ export function WrittenLook({ area, file, title, about, isDecided = false, stand
               </div>
             </>
           ) : (
-            <Comparison key={`${id} ${against.id}`} area={area} file={id} other={against.id} />
+            <Comparison key={`${id} ${against.id}`} area={area} file={id} other={against.id} level={level} />
           )}
         </>
       ) : (

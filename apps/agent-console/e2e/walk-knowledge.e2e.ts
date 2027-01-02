@@ -30,7 +30,10 @@ const FILES: Array<[name: string, text: string]> = [
 /** What somebody asks, and what the first part of the answer has to say. One for each place that the base reads. */
 const ASKED = [['Which pump replaces pump P-18?', 'Pump P-20 replaces pump P-18.'], ['Which order waits for unit U-9?', 'Order 4712 waits for unit U-9.'], ['When is there fish in the canteen?', 'On Friday there is fish.']] as const
 const newMail = (who: string): string => `${who}-${crypto.randomUUID().slice(0, 8)}@acme.test`
-const shot = (page: Page, name: string): Promise<unknown> => page.screenshot({ path: test.info().outputPath(`${name}.png`) })
+const shot = async (page: Page, name: string): Promise<void> => {
+  // WebKit puts a style into the page for a picture, which our page refuses: so only for whoever wants to see them
+  if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/walk-knowledge-${name}.png` })
+}
 const said = (page: Page, words: string): Promise<void> => expect(page.getByRole('status').filter({ hasText: words }).first()).toBeAttached({ timeout: 30_000 })
 const usedNow = (page: Page): Locator => main(page).getByRole('region', { name: /Used now$/ })
 

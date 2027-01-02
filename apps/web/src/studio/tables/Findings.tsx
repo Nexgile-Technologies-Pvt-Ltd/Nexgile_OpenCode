@@ -1,11 +1,12 @@
 /** What is said about a decision table beside it (STU-9): cells that are not right, cases without a row, rows that overlap or never decide. */
-import { useState, type ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { CircleCheck } from 'lucide-react'
 import type { Json } from '@nexgile/agent-spec/expr'
 import { givesList, takesAll, type Fits } from '@nexgile/agent-spec/schema'
 import type { BothChanged, CellMistake, Cases, TableColumn, TableDraft, Writing } from '@nexgile/agent-spec/tables'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { SecondaryButton } from '../../pages/page-parts'
 import { FOCUS } from '../changes/parts'
 import { useFirstNew } from '../first-new'
@@ -14,7 +15,7 @@ import type { TableFindings } from './checking'
 import { otherwiseRowOf, textAt } from './edits'
 import type { Place } from './keys'
 import { casesWords, exampleWords, neverWords, numbersOf, rowWords, spellingWords } from './table-words'
-import { ownerWords } from '../ontology/entry-words'
+import { ownerWords } from '../ontology/entry-name'
 import { acrossVariants, variantIn } from './variants/edits'
 import { partWords } from './variants/words'
 
@@ -142,7 +143,7 @@ function Group({ title, name, children }: { title: string; name: string; childre
 
 function List<Item>({ items, children }: { items: readonly Item[]; children(item: Item, index: number): ReactNode }) {
   const { t } = useTranslation()
-  const [shown, setShown] = useState(MOST_SHOWN)
+  const [shown, setShown] = useMoreLines(MOST_SHOWN)
   const [list, goOn] = useFirstNew<HTMLUListElement>()
   return (
     <>
@@ -180,6 +181,7 @@ function WrittenHow({ kind, onWriting }: { kind: 'decimal' | 'days'; onWriting(w
 /** Two people wrote into the same cell, or one took out a row that the other changed. Nothing is saved until this person says what holds. */
 export function BothChangedList({ both, columns, draft, onTheirs, onMine, onGo }: { both: readonly BothChanged[]; columns: readonly TableColumn[]; draft: TableDraft; onTheirs(one: BothChanged): void; onMine(one: BothChanged): void; onGo(place: Place): void }) {
   const { t } = useTranslation()
+  const id = useId()
   const numbers = numbersOf(draft.rows)
   return (
     <List items={both}>
@@ -192,8 +194,8 @@ export function BothChangedList({ both, columns, draft, onTheirs, onMine, onGo }
           : t('studio.tables.both.cell', { row: rowWords(t, numbers, row ?? ''), column: columns[column]?.title ?? t('studio.tables.column.note'), mine: textAt({ columns, draft }, place) || '–', theirs: theirs || '–' })
         return (
           <li key={index} className={ITEM} data-both={`${row}:${column ?? ''}`}>
-            <p dir="auto">{words}</p>
-            <span className="flex flex-wrap gap-2">
+            <p id={`${id}-${index}`} dir="auto">{words}</p>
+            <span role="group" aria-labelledby={`${id}-${index}`} className="flex flex-wrap gap-2">
               <SecondaryButton onClick={() => onTheirs(one)} data-take-theirs="">{t(column === null ? 'studio.tables.both.takeOut' : 'studio.tables.both.takeTheirs')}</SecondaryButton>
               <SecondaryButton onClick={() => onMine(one)} data-keep-mine="">{t(column === null ? 'studio.tables.both.keepRow' : 'studio.tables.both.keepMine')}</SecondaryButton>
               <button type="button" onClick={() => onGo(place)} className={LINK}>{t('studio.tables.both.show')}</button>
@@ -208,6 +210,7 @@ export function BothChangedList({ both, columns, draft, onTheirs, onMine, onGo }
 /** The same for a variant: one of its cells, its name or values, the whole of it, or how the variants are chosen. `draft` is the whole table. */
 function BothInVariant({ one, columns, draft, onTheirs, onMine }: { one: BothChanged; columns: readonly TableColumn[]; draft: TableDraft; onTheirs(one: BothChanged): void; onMine(one: BothChanged): void }) {
   const { t } = useTranslation()
+  const wordsId = useId()
   const { row, column, theirs, variant: id, part: what } = one
   const variant = variantIn(draft, id ?? null)
   const name = partWords(t, draft, id ?? null)
@@ -222,8 +225,8 @@ function BothInVariant({ one, columns, draft, onTheirs, onMine }: { one: BothCha
       : t('studio.tables.variants.both.cell', { variant: name, row: row === 'otherwise' ? t('studio.tables.row.otherwise') : (row ?? ''), column: columns[column!]?.title ?? t('studio.tables.column.note'), mine: quoted(acrossVariants(draft, row ?? '', column!).find(({ part }) => part === id)?.text), theirs: theirs === null ? t('studio.tables.variants.same') : quoted(theirs) })
   return (
     <li className={ITEM} data-both={`${id ?? ''}:${row ?? what ?? ''}:${column ?? ''}`}>
-      <p dir="auto">{words}</p>
-      <span className="flex flex-wrap gap-2">
+      <p id={wordsId} dir="auto">{words}</p>
+      <span role="group" aria-labelledby={wordsId} className="flex flex-wrap gap-2">
         <SecondaryButton onClick={() => onTheirs(one)} data-take-theirs="">{t(isWhole ? 'studio.tables.both.takeOut' : 'studio.tables.both.takeTheirs')}</SecondaryButton>
         <SecondaryButton onClick={() => onMine(one)} data-keep-mine="">{t(isWhole ? 'studio.tables.both.keepRow' : 'studio.tables.both.keepMine')}</SecondaryButton>
       </span>

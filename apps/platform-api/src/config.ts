@@ -20,7 +20,7 @@ import { createPrivateKey, randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { isIP } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join as joinPath, resolve as resolvePath } from 'node:path'
+import { isAbsolute, join as joinPath, resolve as resolvePath } from 'node:path'
 import { z } from 'zod'
 import { searchUrlProblem, SPEC_AGENT_WEB_SEARCH_URL_DEFAULT } from '@nexgile/shared/specs/agent-web'
 import { PLAIN_RESOURCE_CLASS_NAMES, type PlainResourceClassName, WORKSPACE_UPLOAD_MAX_BYTES } from '@nexgile/platform-client'
@@ -33,9 +33,15 @@ import { loadDockerRunnerSecurity } from './modules/runners/providers/docker-sec
 import { loadRunnerPodSecurity } from './modules/runners/providers/hosted-security.ts'
 import type { KubernetesGraphics } from './modules/runners/providers/kubernetes-host.ts'
 import { loadRunnerCa } from './modules/runners/providers/runner-ca.ts'
+import { SWITCHED } from './modules/installation/outgoing.ts'
+import { INSTALLATION_VARIABLES, type InstallationConfig, parseInstallation } from './modules/installation/settings.ts'
 import { type HostedConfig, parseHosted } from './studio/hosted/real/settings.ts'
-import { parsePreviews, type PreviewsConfig } from './modules/previews/settings.ts'
+import { parsePreviews, previewOrigin, type PreviewsConfig } from './modules/previews/settings.ts'
+import { parseAttackTestDomains } from './security/attack-tests/settings.ts'
+import type { MicrosoftMailSettings, MicrosoftProof } from './notifications/email/microsoft.ts'
 import { parseTrials, TRIAL_SECRETS, type TrialsConfig } from './studio/hosted/settings.ts'
+import { TELEMETRY_VARIABLES, telemetryProblems } from './observability/telemetry-settings.ts'
+import { meantBy, slipIn, withoutLineEnd } from './config-slips.ts'
 
 /** The runner image of RUN-02 (`bun run runner:image`), used when neither the setting nor RUNNER_IMAGE names one. */
 export const DEFAULT_RUNNER_IMAGE = 'nexgile/cloud-runner:dev'
@@ -179,7 +185,7 @@ export interface JobsConfig {
 /** Sign-in (PLT-03): the code by email (ADR 0013), the OpenID Connect provider (ADR 0004) and the session limits. */
 export interface IdentityConfig {
   /**
-   * PLATFORM_EMAIL_SIGNIN (default on): people sign in, and sign up, with an 8-digit code sent to their email address
+   * PLATFORM_EMAIL_SIGNIN (default on; off and refused with PLATFORM_SINGLE_ORG=1 in staging and production): people sign in, and sign up, with an 8-digit code sent to their email address
    * (`POST /api/v1/auth/email/start` and `/verify`). Off: those routes answer 404 and only the account server signs
    * people in.
    */
@@ -197,6 +203,8 @@ export interface IdentityConfig {
   sessionMaxDays: number
   /** PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS, lower case; empty allows every domain. */
   allowedEmailDomains: readonly string[]
+  /** With PLATFORM_SINGLE_ORG=1 the sign-in is the company's own, and speaks for the addresses of its people (`modules/identity/own-sign-in.ts`). Absent: the account server of the product. */
+  ownSignIn?: { issuer: string; clientId: string }
   /**
    * PLATFORM_STAFF_EMAIL_DOMAINS, lower case: the company's own email domains. OPS-10's launch status counts an
    * organisation whose owners all have an email on one of them as internal, not external, and people with such an
@@ -245,11 +253,14 @@ export interface PlatformConfig {
   /**
    * PLATFORM_SINGLE_ORG=1 (CTL-10): the installation runs for one organisation only. A second organisation and a
    * personal space cannot be made (403 `single_org`), and a first sign-in makes an account only for someone with an
-   * open invitation into an organisation (members join the one organisation by invitation). The one organisation is
-   * set up when the installation is built. Off (default) is the hosted product, unchanged. Logged `single_org_mode`
+   * open invitation into an organisation (members join the one organisation by invitation) or the link of the first owner
+   * (`bun run admin installation first-owner`), who makes the one organisation with it. In staging and production people
+   * sign in with the company's own sign-in only (PLATFORM_OIDC_*). Off (default) is the hosted product, unchanged. Logged `single_org_mode`
    * at startup.
    */
   singleOrg: boolean
+  /** What an installation for one organisation knows of itself: what may go out of it, and its version (CTL-10). */
+  installation: InstallationConfig
   /** Exact origins allowed for cookie requests and CORS; always holds `publicOrigin`. */
   allowedOrigins: readonly string[]
   trustProxyHops: number
@@ -287,6 +298,8 @@ export interface PlatformConfig {
   storage: StorageConfig
   /** Platform secrets from the environment (PLT-09 `getPlatformSecret`); null when unset. Never logged. */
   platformSecrets: Readonly<Record<PlatformSecretName, string | null>>
+  /** ADVISORIES_URL (SCN-4): where the open database of weaknesses of packages lies as files, one folder for each system of packages (https://google.github.io/osv.dev/data/). Null: no weaknesses are read. */
+  advisoriesUrl: string | null
   /** SOURCES_FAKE_URL (CTL-7): where the made-up sources of a developer's machine answer for people who sign in to them themselves (`infra/dev/fake-oauth-mcp.ts`). */
   sourcesFakeUrl: string | null
   /** CHAT_PROGRAMS_FAKE_URL (DOR-5): where the made-up chat programs of a developer's machine answer (`infra/dev/fake-apps.ts`). */
@@ -348,6 +361,8 @@ export interface PlatformConfig {
   trials: TrialsConfig | null
   /** Addresses for the apps that run in workspaces (SHW-1, PLATFORM_PREVIEWS_*). Null: there are none, whatever the switch says. */
   previews: PreviewsConfig | null
+  /** Domains besides `.test` whose names may be the target of an attack test (SCN-6, PLATFORM_ATTACK_TEST_DOMAINS). None: only `.test`, whatever the switch says. */
+  attackTestDomains: readonly string[]
   /** Runtimes for real work that Nexgile runs (RDY-6, STUDIO_HOSTED_*). Null: there are none, and nothing about them is shown. */
   hosted: HostedConfig | null
   /** Email addresses of the people at Nexgile who check projects before other organisations get them (LIB-4, STUDIO_GIVEN_CHECKERS). None: no organisation gives any, whatever the switch says. */
@@ -434,7 +449,8 @@ export interface SsoConfig {
 export interface DataHostsConfig {
   /**
    * PLATFORM_ALLOW_PRIVATE_DATA_HOSTS (WIS-4): CIDRs whose addresses a database of an organisation may have although they are private, loopback or link-local, for
-   * a company that runs the platform itself. Only there a connection may go without encryption. Empty by default.
+   * a company that runs the platform itself, and every other program that its people connect (CTL-10: documents, tickets, designs, findings). Only there a
+   * connection to a database may go without encryption. Empty by default.
    */
   allowPrivateAddresses: readonly string[]
 }
@@ -526,20 +542,26 @@ export interface FileTransfersConfig {
   uploadMaxMb: number
 }
 
-export const EMAIL_PROVIDERS = ['log', 'memory', 'smtp'] as const
+export const EMAIL_PROVIDERS = ['log', 'memory', 'smtp', 'none'] as const
 export type EmailProviderKind = (typeof EMAIL_PROVIDERS)[number]
 
 /** Email (PLT-12 step 6). */
 export interface EmailConfig {
   /**
    * PLATFORM_EMAIL_PROVIDER: `log` (files in `dir`; the default in development), `memory` (the default in test) or
-   * `smtp` (the default in staging and production, which refuse the other two).
+   * `smtp` (the default in staging and production, which refuse the first two). `none`: an installation for one organisation that has no mail server
+   * (docs/cloud/single-customer.md#without-a-mail-server).
    */
   provider: EmailProviderKind
   /** PLATFORM_SMTP_URL (or `_FILE`): `smtp://` or `smtps://`, with the user name and password in production. Never logged. */
   smtpUrl: string | null
   /** TLS is required for SMTP (staging and production): `smtps://`, or `smtp://` with `?requireTLS=true` (STARTTLS). */
   requireTls: boolean
+  /**
+   * PLATFORM_SMTP_MICROSOFT_TENANT, PLATFORM_SMTP_MICROSOFT_CLIENT_ID and one of PLATFORM_SMTP_MICROSOFT_CLIENT_SECRET, PLATFORM_SMTP_MICROSOFT_CERTIFICATE (each or `_FILE`) and
+   * PLATFORM_SMTP_MICROSOFT_TOKEN_FILE: the application that signs in to a mailbox of Microsoft 365 in place of a password. Never logged.
+   */
+  microsoft: MicrosoftMailSettings | null
   /** PLATFORM_EMAIL_FROM: the sender, `Name <address>` or an address (required in staging and production). */
   from: string
   /** PLATFORM_EMAIL_REPLY_TO. */
@@ -679,6 +701,13 @@ export interface RunnersConfig {
   otlpEndpoint: string | null
   /** RUNNER_LAYERS_URL: a mirror of the programs that a workspace fetches when somebody asks for them (SHW-6, `NEXGILE_RUNNER_LAYERS_URL`); null: from their publishers. */
   layersUrl: string | null
+  /** RUNNER_PHONES_ON_TRIAL (MCH-8, development and test only): what `NEXGILE_RUNNER_PHONES_ON_TRIAL` of each runner is; null: phones only where the machine can run them. */
+  phonesOnTrial: string | null
+  /**
+   * RUNNERS_ON_ONE_HOST (development and test only): how many runners share this machine and one user id, so `NEXGILE_RUNNERS_ON_ONE_HOST` of
+   * each: the kernel counts the processes of all of them against the cap of each one's commands. Default 1.
+   */
+  onOneHost: number
   /** RUNNER_EXTENSION_STORE_URL: the store that the editor in the browser takes its extensions from (SHW-6, `NEXGILE_RUNNER_EXTENSION_STORE_URL`), in the form of Open VSX; null: Open VSX. */
   extensionStoreUrl: string | null
   /**
@@ -847,8 +876,12 @@ export interface DockerRunnerConfig {
    * container gets (providers/docker-security.ts); default this checkout's `infra/runner/security`. An absolute path.
    */
   securityDir: string
+  /** RUNNER_DOCKER_KVM (MCH-8): containers of the larger sizes get this machine's `/dev/kvm`, for phones; default off. */
+  passesKvm: boolean
 }
 
+/** ADVISORIES_URL's default: what the makers of the open database offer for this, without a key (https://google.github.io/osv.dev/data/#data-dumps). */
+export const ADVISORIES_URL_DEFAULT = 'https://osv-vulnerabilities.storage.googleapis.com'
 /** RUNNER_DOCKER_SECURITY_DIR's default: RUN-09's folder in this checkout. */
 export const DEFAULT_RUNNER_DOCKER_SECURITY_DIR = resolvePath(import.meta.dir, '../../../infra/runner/security')
 
@@ -1345,6 +1378,8 @@ export const SECRET_VARIABLES = [
   'GITHUB_APP_WEBHOOK_SECRET',
   'GITHUB_APP_WEBHOOK_SECRET_PREVIOUS',
   'PLATFORM_SMTP_URL',
+  'PLATFORM_SMTP_MICROSOFT_CLIENT_SECRET',
+  'PLATFORM_SMTP_MICROSOFT_CERTIFICATE',
   'PLATFORM_UNSUBSCRIBE_KEY',
   'PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS',
   'PLATFORM_BILLING_FAKE_SECRET',
@@ -1374,6 +1409,7 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_INBOUND_MAIL_DOMAIN',
   'PLATFORM_INBOUND_MAIL_SECRET',
   'PLATFORM_INBOUND_MAIL_SECRET_PREVIOUS',
+  'PLATFORM_ATTACK_TEST_DOMAINS',
   'PLATFORM_PREVIEWS_ADDRESS',
   'PLATFORM_PREVIEWS_DAYS',
   'PLATFORM_MAX_BODY_BYTES',
@@ -1416,6 +1452,11 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_DEFAULT_STORAGE_BYTES_MAX',
   'PLATFORM_EMAIL_PROVIDER',
   'PLATFORM_SMTP_URL',
+  'PLATFORM_SMTP_MICROSOFT_TENANT',
+  'PLATFORM_SMTP_MICROSOFT_CLIENT_ID',
+  'PLATFORM_SMTP_MICROSOFT_CLIENT_SECRET',
+  'PLATFORM_SMTP_MICROSOFT_CERTIFICATE',
+  'PLATFORM_SMTP_MICROSOFT_TOKEN_FILE',
   'PLATFORM_EMAIL_FROM',
   'PLATFORM_EMAIL_REPLY_TO',
   'PLATFORM_EMAIL_DIR',
@@ -1453,6 +1494,7 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_SSO_DNS_SERVERS',
   'PLATFORM_SSO_ENFORCEMENT_OFF',
   'PLATFORM_SINGLE_ORG',
+  ...INSTALLATION_VARIABLES,
   'STUDIO_GIVEN_CHECKERS',
   'PLATFORM_OPERATORS',
   ...SECRET_VARIABLES.filter((name) => name.startsWith('PLATFORM_')).map((name) => `${name}_FILE`),
@@ -1540,7 +1582,7 @@ const EnvSchema = z.object({
   PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS: int(0, 400).default(0),
   PLATFORM_JOBS_POLL_MS: int(10, 600_000).default(1000),
   PLATFORM_JOBS_CONCURRENCY: int(1, 256).default(8),
-  PLATFORM_JOBS_LOCK_SECONDS: int(1, 86_400).default(300),
+  PLATFORM_JOBS_LOCK_SECONDS: int(1, 86_400).default(60),
   PLATFORM_EMAIL_SIGNIN: bool.optional(),
   PLATFORM_OIDC_ISSUER: z.string().max(2048).default(DEFAULT_OIDC_ISSUER),
   PLATFORM_OIDC_CLIENT_ID: z
@@ -1707,6 +1749,8 @@ const EnvSchema = z.object({
   ...KNOWLEDGE_ENV,
   RUNNER_OTLP_ENDPOINT: z.string().max(2048).optional(),
   RUNNER_LAYERS_URL: z.string().max(2048).optional(),
+  RUNNER_PHONES_ON_TRIAL: z.enum(['', 'made-up', 'without-kvm']).optional(),
+  RUNNERS_ON_ONE_HOST: int(1, 64).default(1),
   RUNNER_EXTENSION_STORE_URL: z.string().max(2048).optional(),
   RUNNER_TLS_CA_FILE: z.string().max(4096).optional(),
   OWN_MACHINES_DIR: z.string().max(500).optional(),
@@ -1763,8 +1807,14 @@ const EnvSchema = z.object({
   RUNNER_DOCKER_DEV_GH_CA_FILE: z.string().max(4096).default('../../infra/.data/fake-github/tls/cert.pem'),
   RUNNER_DOCKER_DEV_GITLAB_CA_FILE: z.string().max(4096).default('../../infra/.data/fake-gitlab/tls/cert.pem'),
   RUNNER_DOCKER_SECURITY_DIR: z.string().max(4096).optional(),
+  RUNNER_DOCKER_KVM: bool.default(false),
   PLATFORM_EMAIL_PROVIDER: z.enum(EMAIL_PROVIDERS).optional(),
   PLATFORM_SMTP_URL: z.string().max(2048).optional(),
+  PLATFORM_SMTP_MICROSOFT_TENANT: z.string().max(200).optional(),
+  PLATFORM_SMTP_MICROSOFT_CLIENT_ID: z.string().max(200).optional(),
+  PLATFORM_SMTP_MICROSOFT_CLIENT_SECRET: z.string().max(1000).optional(),
+  PLATFORM_SMTP_MICROSOFT_CERTIFICATE: z.string().max(20_000).optional(),
+  PLATFORM_SMTP_MICROSOFT_TOKEN_FILE: z.string().max(4096).optional(),
   PLATFORM_EMAIL_FROM: z.string().max(320).optional(),
   PLATFORM_EMAIL_REPLY_TO: z.string().max(320).optional(),
   PLATFORM_EMAIL_DIR: z.string().min(1).max(1024).default('./.data/emails'),
@@ -1790,6 +1840,7 @@ const EnvSchema = z.object({
   PLATFORM_ALLOW_PRIVATE_DATA_HOSTS: z.string().max(4096).optional(),
   AZURE_DEVOPS_FAKE_URL: z.string().max(200).optional(),
   BITBUCKET_FAKE_URL: z.string().max(200).optional(),
+  ADVISORIES_URL: z.string().max(2048).optional(),
   SOURCES_FAKE_URL: z.string().max(200).optional(),
   CHAT_PROGRAMS_FAKE_URL: z.string().max(200).optional(),
   CLOUDS_FAKE_URL: z.string().max(200).optional(),
@@ -1797,10 +1848,15 @@ const EnvSchema = z.object({
   OPEN_GIT_FAKE_URL: z.string().max(200).optional(),
   PLATFORM_SSO_DNS_RESOLVER: z.enum(SSO_DNS_RESOLVERS, { message: `must be one of ${SSO_DNS_RESOLVERS.join(', ')}` }).default('system'),
   PLATFORM_SSO_DNS_SERVERS: z.string().max(4096).optional(),
+  PLATFORM_ATTACK_TEST_DOMAINS: z.string().max(4096).optional(),
   STUDIO_GIVEN_CHECKERS: z.string().max(4096).optional(),
   PLATFORM_OPERATORS: z.string().max(4096).optional(),
   PLATFORM_SSO_ENFORCEMENT_OFF: z.enum(['0', '1'], { message: 'must be 0 or 1' }).default('0'),
   PLATFORM_SINGLE_ORG: z.enum(['0', '1'], { message: 'must be 0 or 1' }).default('0'),
+  PLATFORM_OUTGOING_OFF: z.string().max(1000).optional(),
+  PLATFORM_UPDATES_URL: z.string().max(2048).optional(),
+  PLATFORM_INSTALLED_VERSION: z.string().max(40).optional(),
+  PLATFORM_PROXY_RESOLVES: z.enum(['0', '1'], { message: 'must be 0 or 1' }).default('0'),
   OAUTH_ACCESS_TOKEN_TTL_SECONDS: int(60, 86_400).default(3600),
   OAUTH_REFRESH_IDLE_DAYS: int(1, 365).default(30),
   OAUTH_REFRESH_ABSOLUTE_DAYS: int(1, 365).default(90),
@@ -1815,6 +1871,16 @@ const EnvSchema = z.object({
 
 /** Every variable the configuration reads (OPS-13: the limits catalogue checks each limit-like one is listed). */
 export const CONFIG_VARIABLES: readonly string[] = Object.keys(EnvSchema.shape)
+
+const SECRETS: ReadonlySet<string> = new Set(SECRET_VARIABLES)
+/** Not read here but by the telemetry, the error reports and Bun itself. Programs write those of the proxy in both ways. */
+const READ_ELSEWHERE: readonly string[] = [
+  ...TELEMETRY_VARIABLES, 'SENTRY_DSN', 'SENTRY_ENVIRONMENT', 'SENTRY_RELEASE', 'NODE_EXTRA_CA_CERTS', ...['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY'].flatMap((name) => [name, name.toLowerCase()]),
+]
+/** Every setting that this service reads, each once: what somebody can have meant with a name that is none. */
+export const KNOWN_VARIABLES: readonly string[] = [
+  ...new Set([...CONFIG_VARIABLES, ...KNOWN_PLATFORM_VARIABLES, ...KNOWN_STORAGE_VARIABLES, ...SECRET_VARIABLES, ...SECRET_VARIABLES.map((name) => `${name}_FILE`), ...READ_ELSEWHERE]),
+]
 
 /**
  * A container image reference (`name[:tag][@sha256:<64 hex>]`, lower-case name parts). Pinned by digest outside
@@ -1942,6 +2008,8 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
   }
   const layersUrl = placeOf('RUNNER_LAYERS_URL')
   const extensionStoreUrl = placeOf('RUNNER_EXTENSION_STORE_URL')
+  if (e.RUNNER_PHONES_ON_TRIAL && strict) problems.push(`RUNNER_PHONES_ON_TRIAL: refused when NEXGILE_ENV is ${e.NEXGILE_ENV}`)
+  if (e.RUNNERS_ON_ONE_HOST > 1 && strict) problems.push(`RUNNERS_ON_ONE_HOST: refused when NEXGILE_ENV is ${e.NEXGILE_ENV}`)
 
   const egressPrivateAllow = (e.RUNNER_EGRESS_PRIVATE_ALLOW ?? '')
     .split(',')
@@ -2005,6 +2073,8 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
     hourPrices: parseHourPrices(e.RUNNER_HOUR_PRICES_USD, problems),
     otlpEndpoint,
     layersUrl,
+    phonesOnTrial: e.RUNNER_PHONES_ON_TRIAL || null,
+    onOneHost: e.RUNNERS_ON_ONE_HOST,
     extensionStoreUrl,
     tlsCaFile,
     dialProxy,
@@ -2020,6 +2090,7 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
       devGhCaFile,
       devGitLabCaFile,
       securityDir,
+      passesKvm: e.RUNNER_DOCKER_KVM,
     },
   }
 }
@@ -2529,9 +2600,14 @@ const MAILBOX = /^(?:[^\x00-\x1f\x7f<>]{0,200} <[^\s<>@]{1,64}@[A-Za-z0-9.-]{1,2
 
 /** The email section (PLT-12 step 6). */
 function parseEmail(e: z.infer<typeof EnvSchema>, problems: string[], cwd: string): EmailConfig {
+  const isNone = e.PLATFORM_EMAIL_PROVIDER === 'none'
   const strict = e.NEXGILE_ENV === 'staging' || e.NEXGILE_ENV === 'production'
   const provider: EmailProviderKind = e.PLATFORM_EMAIL_PROVIDER ?? (e.NEXGILE_ENV === 'test' ? 'memory' : e.NEXGILE_ENV === 'development' ? 'log' : 'smtp')
-  if (e.NEXGILE_ENV === 'production' && provider !== 'smtp') problems.push(`PLATFORM_EMAIL_PROVIDER: must be smtp in production (${provider} sends nothing)`)
+  if (isNone) {
+    if (e.PLATFORM_SINGLE_ORG !== '1') problems.push('PLATFORM_EMAIL_PROVIDER: only an installation for one organisation can do without email (PLATFORM_SINGLE_ORG=1)')
+    if (signsInWithCodes(e)) problems.push('PLATFORM_EMAIL_PROVIDER: with none nobody gets a code to sign in with: set PLATFORM_EMAIL_SIGNIN=0')
+    if (e.PLATFORM_SMTP_URL !== undefined) problems.push('PLATFORM_SMTP_URL: names a mail server, and PLATFORM_EMAIL_PROVIDER says that there is none')
+  } else if (e.NEXGILE_ENV === 'production' && provider !== 'smtp') problems.push(`PLATFORM_EMAIL_PROVIDER: must be smtp in production (${provider} sends nothing)`)
   let smtpUrl: string | null = null
   if (e.PLATFORM_SMTP_URL !== undefined) {
     let url: URL | null = null
@@ -2547,14 +2623,30 @@ function parseEmail(e: z.infer<typeof EnvSchema>, problems: string[], cwd: strin
       } else smtpUrl = e.PLATFORM_SMTP_URL
     }
   }
+  const microsoft = parseMicrosoftMail(e, smtpUrl, problems)
   if (provider === 'smtp' && e.PLATFORM_SMTP_URL === undefined) problems.push('PLATFORM_SMTP_URL: required with PLATFORM_EMAIL_PROVIDER=smtp')
-  if (strict && e.PLATFORM_EMAIL_FROM === undefined) problems.push(`PLATFORM_EMAIL_FROM: required in ${e.NEXGILE_ENV} (the sender, such as Nexgile <no-reply@example.com>)`)
+  if (strict && !isNone && e.PLATFORM_EMAIL_FROM === undefined) problems.push(`PLATFORM_EMAIL_FROM: required in ${e.NEXGILE_ENV} (the sender, such as Nexgile <no-reply@example.com>)`)
   const from = e.PLATFORM_EMAIL_FROM ?? DEV_EMAIL_FROM
   if (!MAILBOX.test(from)) problems.push('PLATFORM_EMAIL_FROM: must be an address or Name <address> on one line')
   const replyTo = e.PLATFORM_EMAIL_REPLY_TO ?? null
   if (replyTo !== null && !MAILBOX.test(replyTo)) problems.push('PLATFORM_EMAIL_REPLY_TO: must be an address or Name <address> on one line')
   if (strict && e.PLATFORM_EMAIL_MAX_PER_PERSON_HOUR !== EMAILS_PER_PERSON_HOUR) problems.push(`PLATFORM_EMAIL_MAX_PER_PERSON_HOUR: must be ${EMAILS_PER_PERSON_HOUR} in ${e.NEXGILE_ENV} (another number is for a developer's stack)`)
-  return { provider, smtpUrl, requireTls: strict, from, replyTo, dir: resolvePath(cwd, e.PLATFORM_EMAIL_DIR), maxPerMinute: e.PLATFORM_EMAIL_MAX_PER_MINUTE, maxPerPersonHour: e.PLATFORM_EMAIL_MAX_PER_PERSON_HOUR }
+  return { provider, smtpUrl, microsoft, requireTls: strict, from, replyTo, dir: resolvePath(cwd, e.PLATFORM_EMAIL_DIR), maxPerMinute: e.PLATFORM_EMAIL_MAX_PER_MINUTE, maxPerPersonHour: e.PLATFORM_EMAIL_MAX_PER_PERSON_HOUR }
+}
+
+/** PLATFORM_SMTP_MICROSOFT_*: all of it or nothing, and then no password beside it. */
+function parseMicrosoftMail(e: z.infer<typeof EnvSchema>, smtpUrl: string | null, problems: string[]): MicrosoftMailSettings | null {
+  const said = (name: 'TENANT' | 'CLIENT_ID' | 'CLIENT_SECRET' | 'CERTIFICATE' | 'TOKEN_FILE') => e[`PLATFORM_SMTP_MICROSOFT_${name}`]?.trim() || null
+  const [tenant, clientId, secret, certificate, tokenFile] = [said('TENANT'), said('CLIENT_ID'), said('CLIENT_SECRET'), said('CERTIFICATE'), said('TOKEN_FILE')]
+  const proofs = [secret && { secret }, certificate && { certificate }, tokenFile && { tokenFile }].filter((proof) => proof !== null && proof !== '')
+  if (tenant === null && clientId === null && proofs.length === 0) return null
+  if (tenant === null) problems.push('PLATFORM_SMTP_MICROSOFT_TENANT: required with the other settings that begin with PLATFORM_SMTP_MICROSOFT_')
+  if (clientId === null) problems.push('PLATFORM_SMTP_MICROSOFT_CLIENT_ID: required with the other settings that begin with PLATFORM_SMTP_MICROSOFT_')
+  if (proofs.length !== 1) problems.push('PLATFORM_SMTP_MICROSOFT_CLIENT_SECRET: give this, PLATFORM_SMTP_MICROSOFT_CERTIFICATE or PLATFORM_SMTP_MICROSOFT_TOKEN_FILE, and only one of them')
+  if (tokenFile !== null && !isAbsolute(tokenFile)) problems.push('PLATFORM_SMTP_MICROSOFT_TOKEN_FILE: must be an absolute path')
+  const url = smtpUrl === null ? null : new URL(smtpUrl)
+  if (url && (url.username === '' || url.password !== '')) problems.push('PLATFORM_SMTP_URL: with PLATFORM_SMTP_MICROSOFT_TENANT it names the mailbox and no password: smtp://agents%40example.com@smtp.office365.com:587?requireTLS=true')
+  return tenant === null || clientId === null || proofs.length !== 1 ? null : { tenant, clientId, proof: proofs[0] as MicrosoftProof }
 }
 
 const MAIL_DOMAIN = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/
@@ -2575,6 +2667,17 @@ function parseInboundMail(e: z.infer<typeof EnvSchema>, problems: string[]): Inb
     else if (value.length < MIN_EDGE_SECRET_LENGTH) problems.push(`${name}: must be at least ${MIN_EDGE_SECRET_LENGTH} characters`)
   }
   return domain === null || secret === null ? null : { domain, secrets: Object.freeze([secret, ...(previous === null ? [] : [previous])]) }
+}
+
+/** An empty text switches it off, and so do tests that say nothing. Over plain http only on a developer's machine, and never with a key in it. */
+function advisoriesUrlOf(said: string | undefined, env: string, problems: string[]): string | null {
+  const text = (said ?? (env === 'test' ? '' : ADVISORIES_URL_DEFAULT)).trim()
+  if (text === '') return null
+  const url = URL.parse(text)
+  if (!url || (url.protocol !== 'https:' && !(url.protocol === 'http:' && (env === 'development' || env === 'test'))) || url.search || url.hash) problems.push('ADVISORIES_URL: must be an https address without a query (http only in development and test), or empty')
+  else if (url.username || url.password) problems.push('ADVISORIES_URL: must not contain a user name or password')
+  else return url.href.replace(/\/+$/, '')
+  return null
 }
 
 /** The address of a made-up service, for development and tests only; null: the real ones are called. */
@@ -2912,6 +3015,11 @@ export function isLoopbackHost(hostname: string): boolean {
 
 const EMAIL_DOMAIN = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/
 
+/** CTL-10: an installation for one customer has the company's own sign-in and no other way in. */
+const hasOwnSignIn = (e: z.infer<typeof EnvSchema>) => (e.NEXGILE_ENV === 'staging' || e.NEXGILE_ENV === 'production') && e.PLATFORM_SINGLE_ORG === '1'
+/** ADR 0013: the code by email is the built-in sign-in; the account server is one more way where it has a client. */
+const signsInWithCodes = (e: z.infer<typeof EnvSchema>) => e.PLATFORM_EMAIL_SIGNIN ?? !hasOwnSignIn(e)
+
 /** The sign-in section: issuer rules per environment, session limits and the email domain allow list. */
 function parseIdentity(e: z.infer<typeof EnvSchema>, problems: string[]): IdentityConfig {
   const strict = e.NEXGILE_ENV === 'staging' || e.NEXGILE_ENV === 'production'
@@ -2928,8 +3036,10 @@ function parseIdentity(e: z.infer<typeof EnvSchema>, problems: string[]): Identi
     problems.push('PLATFORM_OIDC_ISSUER: not a valid URL')
   }
   const clientId = e.PLATFORM_OIDC_CLIENT_ID ?? null
-  // ADR 0013: the code by email is the built-in sign-in; the account server is one more way where it has a client.
-  const emailSignIn = e.PLATFORM_EMAIL_SIGNIN ?? true
+  const ownSignIn = hasOwnSignIn(e)
+  const emailSignIn = signsInWithCodes(e)
+  if (ownSignIn && emailSignIn) problems.push('PLATFORM_EMAIL_SIGNIN: must be off with PLATFORM_SINGLE_ORG=1: people sign in with the sign-in of their company')
+  if (ownSignIn && issuer === DEFAULT_OIDC_ISSUER) problems.push("PLATFORM_OIDC_ISSUER: required with PLATFORM_SINGLE_ORG=1: the address of the company's own sign-in")
   if (strict && !emailSignIn && !clientId) {
     problems.push(`PLATFORM_OIDC_CLIENT_ID: required in ${e.NEXGILE_ENV} while PLATFORM_EMAIL_SIGNIN is off (the web app's client at the account server): nobody could sign in`)
   }
@@ -2945,6 +3055,7 @@ function parseIdentity(e: z.infer<typeof EnvSchema>, problems: string[]): Identi
     sessionMaxDays: e.PLATFORM_SESSION_MAX_DAYS,
     allowedEmailDomains: emailDomains('PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS', e.PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS, problems),
     staffEmailDomains: emailDomains('PLATFORM_STAFF_EMAIL_DOMAINS', e.PLATFORM_STAFF_EMAIL_DOMAINS, problems),
+    ...(e.PLATFORM_SINGLE_ORG === '1' && clientId && { ownSignIn: { issuer, clientId } }),
   }
 }
 
@@ -2961,13 +3072,15 @@ function emailDomains(name: string, value: string | undefined, problems: string[
 }
 
 /** A postgres:// or postgresql:// URL with a host. */
-function isDatabaseUrl(value: string): boolean {
+function databaseUrlProblem(value: string): string | null {
+  if (!/^postgres(?:ql)?:\/\//i.test(value)) return 'must be a postgres:// URL'
   try {
     const u = new URL(value)
-    return (u.protocol === 'postgres:' || u.protocol === 'postgresql:') && u.hostname !== ''
-  } catch {
-    return false
-  }
+    // what the client reads from it; a % that stands for itself fails only there
+    for (const part of [u.username, u.password, u.pathname]) decodeURIComponent(part)
+    if (u.hostname !== '') return null
+  } catch {}
+  return 'cannot be read as an address; a sign such as / # ? % or @ in the password is written as in every address (%2F %23 %3F %25 %40)'
 }
 
 /** The sslmode values that encrypt the connection; staging and production need one of them. */
@@ -3041,6 +3154,15 @@ function parseOrigin(value: string): string | null {
     return url.origin
   } catch {
     return null
+  }
+}
+
+/** Bun itself says nothing of a file that it cannot use, and each connection to a server of the company then fails. */
+function authorityProblems(path: string): string[] {
+  try {
+    return readFileSync(path, 'utf8').includes('-----BEGIN ') ? [] : ['NODE_EXTRA_CA_CERTS: the file has no certificate in it (PEM, with the line -----BEGIN CERTIFICATE-----)']
+  } catch (error) {
+    return [`NODE_EXTRA_CA_CERTS: cannot read the file (${(error as NodeJS.ErrnoException).code ?? 'unreadable'})`]
   }
 }
 
@@ -3198,24 +3320,69 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const unknown = Object.keys(env)
     .filter((key) => key.startsWith('PLATFORM_') && !KNOWN_PLATFORM_VARIABLES.includes(key))
     .sort()
-  for (const key of unknown) problems.push(`${key} is not a platform-api setting (check the name)`)
+  const inUse = new Set(Object.keys(env))
+  const orWhat = (key: string) => {
+    const meant = meantBy(key, KNOWN_VARIABLES, inUse)
+    return meant ? `; do you mean ${meant}?` : ''
+  }
+  for (const key of unknown) problems.push(`${key} is not a platform-api setting (check the name${orWhat(key)})`)
   for (const key of Object.keys(env).filter((k) => k.startsWith('OBJECT_STORAGE_') && !KNOWN_STORAGE_VARIABLES.includes(k)).sort()) {
-    problems.push(`${key} is not an object storage setting (check the name)`)
+    problems.push(`${key} is not an object storage setting (check the name${orWhat(key)})`)
+  }
+  // the other names are of everybody, so one of those is only told when it is nearly one of ours, and ours is not there
+  for (const key of Object.keys(env).filter((k) => !/^(?:PLATFORM|OBJECT_STORAGE|STUDIO_TRIALS|STUDIO_HOSTED)_/.test(k) && !KNOWN_VARIABLES.includes(k)).sort()) {
+    const meant = meantBy(key, KNOWN_VARIABLES, inUse)
+    if (meant) problems.push(`${key}: platform-api has no setting of this name; do you mean ${meant}?`)
   }
 
+  const isFile = (name: string) => env[`${name}_FILE`] !== undefined
   const resolved = resolveSecretFiles(env, problems)
-  const parsed = EnvSchema.safeParse(resolved)
+  // what nobody can have meant is told at once, and the setting then counts as not set: nothing else is said of it
+  const wrong = new Set<string>()
+  for (const name of KNOWN_VARIABLES) {
+    const value = resolved[name]
+    if (value === undefined) continue
+    // a file has lost its line break already
+    const text = isFile(name) ? value : withoutLineEnd(value, SECRETS.has(name))
+    if (text.trim() === '') {
+      // as an empty one, a secret of nothing but spaces counts as not set; what the others make of it is theirs
+      if (!SECRETS.has(name)) continue
+      if (isFile(name)) problems.push(`${name}_FILE: the file is empty`)
+      delete resolved[name]
+      continue
+    }
+    const slip = slipIn(name, text)
+    if (slip === null) {
+      resolved[name] = text
+      continue
+    }
+    problems.push(isFile(name) ? `${name}_FILE: what the file holds ${slip}` : `${name}: ${slip}`)
+    wrong.add(name)
+    delete resolved[name]
+  }
+  let parsed = EnvSchema.safeParse(resolved)
   if (!parsed.success) {
     for (const issue of parsed.error.issues) {
       problems.push(`${issue.path.join('.') || 'environment'}: ${issue.message}`)
+      const name = String(issue.path[0] ?? '')
+      wrong.add(name)
+      delete resolved[name]
     }
-    throw new ConfigError(problems)
+    // the rest is looked at too, so that whoever sets this up hears everything at once
+    parsed = EnvSchema.safeParse(resolved)
   }
+  // without these two nobody can say what the others have to be
+  if (!parsed.success || wrong.has('NEXGILE_ENV') || wrong.has('NEXGILE_CLOUD')) throw new ConfigError(problems)
+  const toldBefore = problems.length
+  /** All that is wrong, without what only follows from a setting that has been told already. */
+  const allProblems = () => [...problems.slice(0, toldBefore), ...problems.slice(toldBefore).filter((problem) => ![...wrong].some((name) => new RegExp(`\\b${name}\\b`).test(problem)))]
   // PLT-19: NEXGILE_CLOUD fills the settings that are not set, before any section reads them
   const cloudDefaults = applyCloudDefaults(parsed.data, problems)
   const e = cloudDefaults.env
 
   const roles = parseRoles(e.PLATFORM_ROLE, problems)
+  problems.push(...telemetryProblems(resolved))
+  if (resolved.NODE_EXTRA_CA_CERTS) problems.push(...authorityProblems(resolved.NODE_EXTRA_CA_CERTS))
 
   let publicUrl = e.PLATFORM_PUBLIC_URL
   let publicOrigin = ''
@@ -3331,8 +3498,10 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const databaseUrl = e.DATABASE_URL ?? null
   const systemUrl = e.DATABASE_SYSTEM_URL ?? null
   if (!databaseUrl) problems.push('DATABASE_URL: required (a postgres:// URL; see docs/cloud/database.md)')
-  else if (!isDatabaseUrl(databaseUrl)) problems.push('DATABASE_URL: must be a postgres:// URL')
-  if (systemUrl && !isDatabaseUrl(systemUrl)) problems.push('DATABASE_SYSTEM_URL: must be a postgres:// URL')
+  for (const [name, url] of [['DATABASE_URL', databaseUrl], ['DATABASE_SYSTEM_URL', systemUrl]] as const) {
+    const problem = url && databaseUrlProblem(url)
+    if (problem) problems.push(`${name}: ${problem}`)
+  }
   if (strict && !systemUrl) problems.push(`DATABASE_SYSTEM_URL: required in ${e.NEXGILE_ENV} (the nexgile_system role, for Db.system())`)
   if (strict && databaseUrl && systemUrl && databaseUrl === systemUrl) problems.push('DATABASE_SYSTEM_URL: must not be the same as DATABASE_URL')
   problems.push(...checkDatabaseTls(e.NEXGILE_ENV, { DATABASE_URL: databaseUrl, DATABASE_SYSTEM_URL: systemUrl }))
@@ -3340,6 +3509,11 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   if (strict && rateLimitStore !== 'postgres') problems.push(`PLATFORM_RATE_LIMIT_STORE: must be postgres in ${e.NEXGILE_ENV} (instances share the limits)`)
   if (strict && e.PLATFORM_RATE_LIMIT_FACTOR !== 1) problems.push(`PLATFORM_RATE_LIMIT_FACTOR: must be 1 in ${e.NEXGILE_ENV} (it raises every rate limit, for the local stack's end-to-end tests only)`)
   if (strict && e.PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS !== 0) problems.push(`PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS: must not be set in ${e.NEXGILE_ENV} (it moves the deletion and retention clock, for development and tests only)`)
+  // both would open, and the system would give each request to one of the two
+  const isOneHost = e.PLATFORM_HOST === e.PLATFORM_INTERNAL_HOST || ALL_INTERFACES_HOSTS.has(e.PLATFORM_HOST) || ALL_INTERFACES_HOSTS.has(e.PLATFORM_INTERNAL_HOST)
+  if (e.PLATFORM_PORT !== 0 && e.PLATFORM_PORT === e.PLATFORM_INTERNAL_PORT && isOneHost) {
+    problems.push('PLATFORM_INTERNAL_PORT: must not be the same as PLATFORM_PORT (requests from outside would reach the internal listener)')
+  }
   const internalTls = parseInternalTransport(e, problems, process.cwd())
   const identity = parseIdentity(e, problems)
   const keys = parseKeys(e, problems)
@@ -3366,8 +3540,12 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const trials = parseTrials({ env: resolved, nexgileEnv: e.NEXGILE_ENV, publicOrigin, runnersOf: (own) => loadConfig(own).runners }, problems)
   const hosted = parseHosted({ env: resolved, nexgileEnv: e.NEXGILE_ENV, publicOrigin, runnersOf: (own) => loadConfig(own).runners, readFile: (path) => readFileSync(path, 'utf8') }, problems)
   const previews = parsePreviews({ env: resolved, nexgileEnv: e.NEXGILE_ENV, publicOrigin }, problems)
+  const attackTestDomains = parseAttackTestDomains(e.PLATFORM_ATTACK_TEST_DOMAINS, [publicOrigin, previews && previewOrigin(previews, 'x')].flatMap((one) => (one && URL.canParse(one) ? [new URL(one).hostname] : [])), problems)
   const gitHosts = parseGitHosts(e, problems)
   // before the problems are told: one that is found while the answer is put together would be told to nobody
+  const installation = parseInstallation(e, rawEnv, SWITCHED, e.NEXGILE_ENV === 'development' || e.NEXGILE_ENV === 'test', problems, e.PLATFORM_SINGLE_ORG === '1')
+  if (installation.closed.includes('mail') && identity.emailSignIn && !identity.clientId) problems.push('PLATFORM_OUTGOING_OFF: with mail nobody gets a code to sign in with, and there is no other sign-in: set PLATFORM_OIDC_CLIENT_ID, or leave mail open')
+  const advisoriesUrl = advisoriesUrlOf(e.ADVISORIES_URL, e.NEXGILE_ENV, problems)
   const sourcesFakeUrl = fakeUrlOf(e, 'SOURCES_FAKE_URL', 'sources', 4130, problems)
   const chatProgramsFakeUrl = fakeUrlOf(e, 'CHAT_PROGRAMS_FAKE_URL', 'chat programs', 4145, problems)
   const cloudsFakeUrl = fakeUrlOf(e, 'CLOUDS_FAKE_URL', 'clouds', 4146, problems)
@@ -3392,7 +3570,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     problems.push("BACKUP_REGION: a cluster's VolumeSnapshots stay in its region, so the kubernetes provider makes no cross-region copies (copying workspace volumes to the backup region is the cloud's own snapshot copy, not built yet); leave BACKUP_REGION unset")
   }
 
-  if (problems.length > 0) throw new ConfigError(problems)
+  if (problems.length > 0) throw new ConfigError(allProblems())
 
   return {
     env: e.NEXGILE_ENV,
@@ -3409,6 +3587,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     publicUrl,
     publicOrigin,
     singleOrg: e.PLATFORM_SINGLE_ORG === '1',
+    installation,
     allowedOrigins,
     trustProxyHops: e.PLATFORM_TRUST_PROXY_HOPS,
     edgeSecrets,
@@ -3439,6 +3618,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     github,
     storage,
     platformSecrets: Object.freeze(Object.fromEntries(PLATFORM_SECRET_NAMES.map((name) => [name, e[name] ?? null])) as Record<PlatformSecretName, string | null>),
+    advisoriesUrl,
     sourcesFakeUrl,
     chatProgramsFakeUrl,
     cloudsFakeUrl,
@@ -3527,6 +3707,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     hostedModel,
     trials,
     previews,
+    attackTestDomains,
     hosted,
     givenCheckers,
     operators,
@@ -3563,6 +3744,9 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     public_url: config.publicUrl,
     allowed_origins: config.allowedOrigins,
     single_org: config.singleOrg,
+    outgoing_closed: config.installation.closed,
+    updates_url: config.installation.updatesUrl,
+    installed_version: config.installation.version,
     trust_proxy_hops: config.trustProxyHops,
     edge_secret_required: config.edgeSecrets.length > 0,
     edge_secret_rotation: config.edgeSecrets.length > 1,
@@ -3718,6 +3902,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     runner_egress_private_allow: config.runners.egressPrivateAllow,
     // Email: the provider and where it sends, never PLATFORM_SMTP_URL (it holds the password).
     email_provider: config.email.provider,
+    email_signs_in_at_microsoft: config.email.microsoft !== null,
     email_smtp_host: config.email.smtpUrl ? smtpHostOf(config.email.smtpUrl) : null,
     email_from: config.email.from,
     email_dir: config.email.provider === 'log' ? config.email.dir : null,
@@ -3747,6 +3932,8 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     // SHW-1
     previews_address: config.previews?.address.host ?? null,
     previews_days: config.previews?.days ?? null,
+    // SCN-6
+    attack_test_domains: config.attackTestDomains,
     // RDY-6: never a key of a region, or a login
     hosted_for: config.hosted?.for ?? null,
     hosted_regions: config.hosted?.regions.map(({ code, provider, address }) => `${code} ${provider} ${address.host}`) ?? [],

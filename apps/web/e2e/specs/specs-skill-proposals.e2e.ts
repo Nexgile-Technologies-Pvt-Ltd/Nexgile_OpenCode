@@ -309,6 +309,15 @@ test('LRN-5: a skill that was changed since, two proposals for one skill, a reas
   await field.fill('x'.repeat(600))
   expect((await field.inputValue()).length).toBe(500)
   await field.fill('We write as many as it needs. <b>No number.</b>')
+  // the sheet of the same proposal has the reason that was begun on its card
+  await card(page, criteria.id).getByRole('link', { name: en(`${L}where`) }).click()
+  await button(sheet(page), 'reject.open').click()
+  await expect(sheet(page).getByLabel(en(`${L}reject.reason`))).toHaveValue('We write as many as it needs. <b>No number.</b>')
+  await page.keyboard.press('Escape')
+  await expect(sheet(page).locator('[data-proposal-rejecting]')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(sheet(page)).toHaveCount(0)
+  await expect(field).toHaveValue('We write as many as it needs. <b>No number.</b>')
   await button(card(page, criteria.id), 'reject.do').click()
   await expect(card(page, criteria.id).locator('[data-proposal-reason]')).toHaveText('Reason: We write as many as it needs. <b>No number.</b>')
   await expect(box(page).locator('[data-proposals-count]')).toHaveCount(0)
@@ -378,6 +387,13 @@ test('LRN-5: a slow answer shows that it waits and pressing twice does it once; 
   await expect(decided(card(eddie, both!.id)).or(card(eddie, both!.id).getByText(en(`${L}refused.beingDecided`)))).toBeVisible()
   const names = (await s.client.call('specs.skills.list', { params: s.at })).items.map((k) => k.name).filter((n) => n.startsWith('skill-'))
   expect(names.sort()).toEqual(['skill-1', 'skill-2', 'skill-3'])
+
+  // Eddie may only read from now on: no button stays that would be refused, also at what was decided here and before (#2231)
+  const mine = eddie.locator('[data-proposals]').getByRole('button', { name: new RegExp(['accept', 'reject.open', 'goBack', 'try.open'].map((key) => en(`${L}${key}`)).join('|')) })
+  await expect(mine.first()).toBeVisible()
+  await addProjectMember(team, s.project.id, EDDIE, 'viewer')
+  await expect(eddie.locator('[data-rights-note]')).toBeVisible()
+  await expect(mine).toHaveCount(0)
 
   // Go back takes the new skill away again
   await reloadShown(page, team, box(page))

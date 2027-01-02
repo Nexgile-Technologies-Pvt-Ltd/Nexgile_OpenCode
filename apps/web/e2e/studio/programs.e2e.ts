@@ -114,6 +114,8 @@ test('a person makes a token, and a build sends a package with what the page giv
     await expect(page).toHaveURL(new RegExp(`${programsPath(org)}$`))
     await expect(page.getByRole('heading', { level: 1, name: en('studio.programs.title') })).toBeFocused()
     await expect(page.locator('[data-programs-people]')).toHaveCount(12)
+    // An organisation without the company map is not told of it (#2424)
+    await expect(page.locator('[data-programs-people="company_map"]')).toHaveCount(0)
     await shot(page, 'programs-1440')
 
     // read and write are ticked, and a release is asked for by whoever wants it

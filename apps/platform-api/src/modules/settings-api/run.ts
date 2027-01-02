@@ -7,7 +7,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
-import { SETTINGS_KIND_NAMES, SETTINGS_ONE, settingsScopes, type CheckedAnswer, type ManagedSetting, type RouteId, type SettingsItem, type SettingsKind } from '@nexgile/platform-client'
+import { ROUTES, SETTINGS_KIND_NAMES, SETTINGS_ONE, settingsScopes, type CheckedAnswer, type ManagedSetting, type RouteId, type SettingsItem, type SettingsKind } from '@nexgile/platform-client'
 import { settingsKind } from '@nexgile/platform-client/schemas/settings-kinds'
 import { scopesOf } from '../../authz/authorize.ts'
 import { auditActor } from '../../audit/route-hook.ts'
@@ -15,6 +15,7 @@ import { insufficientScope } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
+import { switchedOff } from '../../flags/registry.ts'
 import { gatesOf, NotAsked, type Asking, type PageRoutes } from './call.ts'
 import type { Calls, Found, SettingsDriver } from './driver.ts'
 import { KIND_WORDS } from './kinds/words.ts'
@@ -66,8 +67,18 @@ export class Settings {
   }
 
   /** The switch of what the kind is about. */
-  isOn = (kind: SettingsKind, ctx: RequestContext): boolean => this.deps.flags.firstDisabled(this.gates(kind, ctx), { orgId: ctx.org!.orgId, userId: ctx.principal.kind === 'user' || ctx.principal.kind === 'api_token' ? ctx.principal.userId : null }) === null
-  private gates = (kind: SettingsKind, ctx: RequestContext) => this.drivers[kind].routes.read.flatMap((id) => gatesOf(id, ctx))
+  isOn = (kind: SettingsKind, ctx: RequestContext): boolean => {
+    const who = this.whoOf(ctx)
+    return this.drivers[kind].routes.read.every((id) => switchedOff(this.deps.flags, id, gatesOf(id, ctx), who) === null)
+  }
+  private whoOf = (ctx: RequestContext) => ({ orgId: ctx.org!.orgId, userId: ctx.principal.kind === 'user' || ctx.principal.kind === 'api_token' ? ctx.principal.userId : null })
+
+  /** Whether it is about the company map alone while that is switched off: then nobody is told that there is such a thing (#2424). */
+  isOfMapThatIsOff = ({ routes, starts = [] }: { routes: readonly RouteId[]; starts?: readonly string[] }, ctx: RequestContext): boolean => {
+    const ids = [...routes, ...(Object.keys(ROUTES) as RouteId[]).filter((id) => starts.some((start) => id.startsWith(start)))]
+    return ids.length > 0 && ids.every((id) => gatesOf(id, ctx).includes('cloud.company_map')) && !this.deps.flags.isEnabled('cloud.company_map', this.whoOf(ctx))
+  }
+  isHidden = (kind: SettingsKind, ctx: RequestContext): boolean => this.isOfMapThatIsOff({ routes: this.drivers[kind].routes.read }, ctx)
 
   private named(kind: SettingsKind, ...whats: Array<Doing | 'read'>): RouteId[] {
     const { routes } = this.drivers[kind]
@@ -146,6 +157,8 @@ export class Settings {
     const d = this.drivers[kind]
     return d.twin ? d.twin(c, value) : ((await this.every(kind, c)).find((i) => isTwin(kind, value, i))?.id ?? null)
   }
+
+  private asKept = async (kind: SettingsKind, c: Calls, given: Json, was: Found<Json>): Promise<Json> => (await this.drivers[kind].asKept?.(c, given, was)) ?? given
 
   /** Marks are read and written in the transaction of the change, or, without one, in their own. */
   private withMarks<T>(ctx: RequestContext, tx: OrgTx | undefined, work: (tx: OrgTx) => Promise<T>): Promise<T> {
@@ -244,11 +257,12 @@ export class Settings {
       const was = await this.find(kind, c, id)
       if (!was) throw missing()
       const ifMatch = needsTag(given)
-      const { value, changed } = changedValue(kind, was, body.value)
+      const { value, changed } = changedValue(kind, was, await this.asKept(kind, c, body.value, was))
       // what is asked for is there already: it may be this very request, whose answer did not arrive
       let found = was
+      // and who asks for no change says that it is as they read it
+      if (changed.size > 0 || Object.keys(body.value).length === 0) sameTag(ifMatch, was)
       if (changed.size > 0) {
-        sameTag(ifMatch, was)
         await this.drivers[kind].change!(c, was, value, changed)
         found = await this.again(kind, c, id)
       }
@@ -422,7 +436,7 @@ export class Settings {
       if (one.as) names.set(one.as, typeof made === 'string' ? made : randomUUID())
       return
     }
-    const { value, changed } = changedValue(kind, was!, given)
+    const { value, changed } = changedValue(kind, was!, await this.asKept(kind, c, given, was!))
     if (changed.size === 0) answer.what = 'nothing'
     answer.differences = [...changed].map((field) => difference(info.writeOnly, field, was!.value[field], one.value![field]))
     answer.isTried = isTried || changed.size === 0

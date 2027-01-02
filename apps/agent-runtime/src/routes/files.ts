@@ -6,6 +6,7 @@ import { INFORMATION_CLASSES } from '@nexgile/agent-spec/classes'
 import { z } from 'zod'
 import { hasFeature } from '../features.ts'
 import { type Caller, isProgramKey } from '../http/caller.ts'
+import { whoHears } from '../http/downloads.ts'
 import { HttpError, type HttpErrorCode } from '../http/errors.ts'
 import { Id } from '../http/fields.ts'
 import { route, type RouteContext } from '../http/routes.ts'
@@ -194,7 +195,7 @@ export const fileRoutes = [
     who: { kind: 'any_role', programKey: ['files', 'start'] },
     summary: 'The file itself, to be saved. It is as it was given, and its name says nothing about what is in it. `lookedBy` of files.get says whether somebody has looked for viruses.',
     params: FilePath,
-    answer: { own: 'The bytes of the file, as `application/octet-stream` with its name' },
+    answer: { own: 'The bytes of the file, as `application/octet-stream` with its name', type: 'application/octet-stream' },
     errors: ['conflict'],
     handle: async (ctx) => await fileAnswer(ctx.runtime, ctx.area, await fileOf(ctx, ctx.params.file)),
   }),
@@ -222,6 +223,7 @@ export async function contentOf(runtime: Runtime, area: string, file: FileRow): 
 
 /** As `contentOf`, of one that is read already in this way. */
 export async function streamOf(bytes: AsyncIterable<Uint8Array>): Promise<ReadableStream<Uint8Array> | null> {
+  const told = whoHears()
   const parts = bytes[Symbol.asyncIterator]()
   let next: IteratorResult<Uint8Array>
   try {
@@ -234,7 +236,12 @@ export async function streamOf(bytes: AsyncIterable<Uint8Array>): Promise<Readab
     async pull(controller) {
       if (next.done) return controller.close()
       controller.enqueue(next.value)
-      next = await parts.next()
+      try {
+        next = await parts.next()
+      } catch (err) {
+        told(err)
+        throw err
+      }
     },
     cancel: async () => void (await parts.return?.(undefined)),
   }, { highWaterMark: 0 })

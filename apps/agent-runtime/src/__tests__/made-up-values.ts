@@ -65,6 +65,9 @@ export const FUNCTIONS = ['things', 'looks', 'fails', 'did']
 interface Step { [field: string]: unknown; id: string }
 interface ModelRequest { messages: Array<{ role: string; content?: unknown }>; tools?: Array<{ function: { name: string } }> }
 
+/** What a step "protect" has opened. */
+const OPENED = /\bs\d+o\.output\.value\b/
+
 /** What its commands say and print, what stands in its files and why it wants a package stand in the record, and Lea is asked for the package. */
 const onWorkbench = (id: string, agent: string, text: string): Step => ({
   id, title: id, kind: 'workbench', agent, goal: 'Look at all of it.', with: { text }, workbench: { image: 'general', network: { connection: 'portal', packages: { pypi: ['pandas'] } }, commands: 9, keep: '1d', ask: { to: 'role:shop-lead', deadline: '5d', stand_in: 'role:shop-lead' } },
@@ -91,12 +94,17 @@ class Maker {
     return random.below(3) === 0 ? `${one()} and ${one()}` : one()
   }
 
+  /** What stays when the run is over holds nothing that a step "protect" has opened: a release that keeps such a thing is not installed. */
+  private lasting(text: string, seen: readonly string[]): string {
+    return OPENED.test(text) ? this.text(seen.filter((one) => !OPENED.test(one))) : text
+  }
+
   private step(depth: number, seen: string[]): Step {
     const { random } = this
     this.left--
     const id = `s${++this.count}`
     const gives = (field = 'text') => seen.push(`\${steps.${id}.output.${field}}`)
-    const text = this.text(seen)
+    let text = this.text(seen)
     const kinds = ['read', 'read', 'read', 'act', 'act', 'lost', 'code', 'script', 'script', 'script', 'data', 'data', 'write', 'write', 'rule', 'rule', 'ask', 'wait', 'fails', 'agent', 'agent', 'keep', 'keep', 'find', 'find', 'shelve', 'shelve', 'shelve', 'shelf', 'decide', 'decide', 'sort', 'order', 'better', 'plan', 'plan', 'computer', 'computer', 'workbench', 'workbench', 'seal', 'seal', ...(depth < 3 ? ['choose', 'parallel', 'each', 'repeat'] : []), ...(this.inner > 0 ? ['workflow'] : [])]
     const step: Step = { id, title: id }
     switch (random.pick(kinds)) {
@@ -159,7 +167,7 @@ class Maker {
         break
       case 'keep':
         // the inner workflows run for everybody, so what one run keeps comes to the next one, whoever has started that
-        if (random.below(2) === 0) Object.assign(step, { kind: 'remember', name: 'last', set: text, on_failure: 'continue' })
+        if (random.below(2) === 0) Object.assign(step, { kind: 'remember', name: 'last', set: this.lasting(text, seen), on_failure: 'continue' })
         else {
           Object.assign(step, { kind: 'remember', name: 'last', look: true })
           gives('value')
@@ -173,6 +181,7 @@ class Maker {
       }
       case 'shelve':
         // everybody who may search in the base reads it, so what somebody's own access has read may not come there
+        text = this.lasting(text, seen)
         Object.assign(step, {
           kind: 'keep-in-knowledge', connection: 'shelf', key: `\${input.case}-${id}${seen.includes('${item.text}') ? '-${index}' : ''}`, name: random.pick([text, `${id} of ${text}`, id]), text: `It says ${text}.`, fields: { from: random.pick([id, text]) }, ...random.pick([{ then: 'wait', deadline: '1h' }, { then: 'go_on' }]),
           on_failure: 'continue',

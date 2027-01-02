@@ -37,7 +37,8 @@ const Standing = z.enum(['open', 'answered', 'not_needed', 'taken_back', 'over',
 const WHERE = {
   standing: Standing,
   language: z.enum(MAIL_LANGUAGES),
-  area: z.object({ name: z.string(), timeZone: z.string() }),
+  /** `isForTests`: it is there for tests, and the page says so. */
+  area: z.object({ name: z.string(), timeZone: z.string(), isForTests: z.literal(true).optional() }),
   /** The link is good until then. */
   until: Time.nullable(),
   /** Of the organisation, as in the email (docs/agents/mail-designs.md). Null: the page looks as it always did. */
@@ -279,8 +280,8 @@ export const outsideRoutes = [
     who: STRANGER,
     summary: 'A file that this person may open, or has given themselves.',
     params: FilePath,
-    answer: { own: 'The bytes of the file, as `application/octet-stream` with its name' },
-    errors: ['not_signed_in', 'not_found', 'conflict'],
+    answer: { own: 'The bytes of the file, as `application/octet-stream` with its name', type: 'application/octet-stream' },
+    errors: ['not_signed_in', 'forbidden', 'not_found', 'conflict'],
     async handle(ctx) {
       const { runtime, params: { place, file } } = ctx
       await pageOf(ctx)

@@ -9,13 +9,17 @@
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { AlarmsReceived, FEEDBACK_ALARM_LIMITS, FEEDBACK_ALARM_SECRET, FeedbackAlarmAddressMade, FeedbackAlarmAddressState, FeedbackAnswer, FeedbackPage, type FeedbackItem, type FeedbackSummary } from '@nexgile/platform-client'
+import { answeredOrWaiting } from '../../../../test/helpers/at-once.ts'
 import { auditRows } from '../../../../test/helpers/audit-rows.ts'
 import { BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 import { changeFlag } from '../../../flags/store.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../../specs/store.ts'
 import { feedbackOrgPart } from '../../privacy.ts'
+import { triageItem } from '../../service.ts'
+import { readItem } from '../../store.ts'
 import { newAlarmSecret, orgOfAlarmSecret } from '../address.ts'
 import { example } from './examples.ts'
+import { whileShut } from '../../../../test/helpers/shut-organisation.ts'
 
 setDefaultTimeout(60_000)
 
@@ -272,6 +276,142 @@ describe('the same alarm', () => {
     expect((await read(next!.id)).alarm!.follows).toEqual({ id: old.id, key: 'FB-1' })
     await sent(secret, SHOP)
     expect((await listOf(projectId)).map((i) => i.times)).toEqual([2, 2])
+  })
+
+  // A tool sends again what nobody answered, for instance while this service was started anew, and its next message may be here first.
+  describe('a beginning that comes after its own end', () => {
+    type Say = (state: 'firing' | 'resolved', at: number, run?: string) => Record<string, unknown>
+    /** What the three tools send that say when it happened; `run` names the incident where a tool has one. */
+    const TOOLS: Array<[string, Say]> = [
+      ['pagerduty', (state, at, run = 'P1') => ({ event: { id: `${run}-${state}-${at}`, event_type: state === 'firing' ? 'incident.triggered' : 'incident.resolved', occurred_at: new Date(at).toISOString(), data: { id: run, title: 'Card payments fail', incident_key: 'cards', service: { summary: 'Payment service' } } } })],
+      ['datadog', (state, at) => ({ id: `e-${at}`, date: String(at), last_updated: String(at), event_type: 'query_alert_monitor', title: 'Search answers slowly', alert_title: 'Search answers slowly', alert_id: '9182', alert_scope: 'service:search', alert_transition: state === 'firing' ? 'Triggered' : 'Recovered' })],
+      ['sentry', (state, at, run = '24') => ({ action: state === 'firing' ? 'critical' : 'resolved', data: { description_title: 'Too many failed sign-ins', metric_alert: { id: run, alert_rule: { id: '7', name: 'Too many failed sign-ins' }, date_started: new Date(state === 'firing' ? at : at - MINUTE).toISOString(), date_closed: state === 'firing' ? null : new Date(at).toISOString(), projects: ['sign-in'] } } })],
+    ]
+
+    test.each(TOOLS)('%s: nobody had heard of it: it is stored, and is over as the tool said', async (_, say) => {
+      const { projectId, secret } = await fresh()
+      const began = w.clock.now
+      w.clock.now += 3 * MINUTE
+      const ended = w.clock.now
+      await sent(secret, say('resolved', ended))
+      expect(await listOf(projectId)).toEqual([])
+      w.clock.now += 10 * MINUTE
+      await sent(secret, say('firing', began))
+      const item = await only(projectId)
+      expect(item).toMatchObject({ status: 'done', times: 1, alarm: { state: 'resolved', beganAt: new Date(began).toISOString(), resolvedAt: new Date(ended).toISOString() } })
+
+      // the next one is a new alarm, as long as the tool says that it is from after the end
+      w.clock.now += MINUTE
+      await sent(secret, say('firing', ended + 1, 'another'))
+      expect(await only(projectId)).toMatchObject({ id: item.id, status: 'new', times: 2, alarm: { state: 'firing', resolvedAt: null } })
+    })
+
+    test.each(TOOLS)('%s: the item is over already: counted, and not open again', async (_, say) => {
+      const { projectId, secret } = await fresh()
+      await sent(secret, say('firing', w.clock.now))
+      const between = w.clock.now + MINUTE
+      w.clock.now += 5 * MINUTE
+      await sent(secret, say('resolved', w.clock.now))
+      const over = await only(projectId)
+      w.clock.now += MINUTE
+      await sent(secret, say('firing', between))
+      expect(await only(projectId)).toMatchObject({ times: 2, status: 'done', updatedAt: over.updatedAt, alarm: { state: 'resolved', resolvedAt: over.alarm!.resolvedAt } })
+    })
+
+    test('the second time it came and went, the other way round: it was back, and is over', async () => {
+      const { projectId, secret } = await fresh()
+      const say = TOOLS[1]![1]
+      await sent(secret, say('firing', w.clock.now))
+      w.clock.now += MINUTE
+      await sent(secret, say('resolved', w.clock.now))
+      w.clock.now += HOUR
+      const began = w.clock.now
+      w.clock.now += 5 * MINUTE
+      const ended = w.clock.now
+      await sent(secret, say('resolved', ended))
+      w.clock.now += MINUTE
+      await sent(secret, say('firing', began))
+      expect(await only(projectId)).toMatchObject({ times: 2, status: 'done', alarm: { state: 'resolved', resolvedAt: new Date(ended).toISOString() } })
+    })
+
+    test('a late one ends nothing that began after that end', async () => {
+      const { projectId, secret } = await fresh()
+      const say = TOOLS[1]![1]
+      const began = w.clock.now
+      w.clock.now += MINUTE
+      await sent(secret, say('resolved', w.clock.now))
+      w.clock.now += MINUTE
+      await sent(secret, say('firing', w.clock.now))
+      w.clock.now += MINUTE
+      await sent(secret, say('firing', began))
+      expect(await only(projectId)).toMatchObject({ times: 2, status: 'new', alarm: { state: 'firing', resolvedAt: null } })
+    })
+
+    test('the end of one incident says nothing about another one of the same name', async () => {
+      const { projectId, secret } = await fresh()
+      const say = TOOLS[0]![1]
+      const began = w.clock.now
+      w.clock.now += 3 * MINUTE
+      await sent(secret, say('resolved', w.clock.now, 'P1'))
+      await sent(secret, say('firing', began, 'P2'))
+      expect(await only(projectId)).toMatchObject({ times: 1, status: 'new', alarm: { state: 'firing' } })
+    })
+
+    test('both in one call, and at the same moment: the same', async () => {
+      const say = TOOLS[1]![1]
+      const { projectId, secret } = await fresh()
+      const began = w.clock.now
+      w.clock.now += MINUTE
+      await Promise.all([sent(secret, say('resolved', w.clock.now)), sent(secret, say('firing', began))])
+      expect(await only(projectId)).toMatchObject({ times: 1, status: 'done', alarm: { state: 'resolved' } })
+    })
+
+    test('a tool that does not say when: what fires, fires', async () => {
+      const { projectId, secret } = await fresh()
+      const alert = (status: string) => ({ version: '4', status, alerts: [{ status, labels: { alertname: 'Queue is full' }, startsAt: new Date(began).toISOString(), endsAt: status === 'resolved' ? new Date(began + MINUTE).toISOString() : '0001-01-01T00:00:00Z', fingerprint: 'f1' }] })
+      const began = w.clock.now
+      w.clock.now += 2 * MINUTE
+      await sent(secret, alert('resolved'))
+      await sent(secret, alert('firing'))
+      expect(await only(projectId)).toMatchObject({ status: 'new', alarm: { state: 'firing' } })
+    })
+
+    test('100 ends of two days are kept, as digests', async () => {
+      const { projectId, secret } = await fresh()
+      const say = TOOLS[0]![1]
+      const kept = async () => (await w.t.admin<{ ends: Array<{ r: string; at: number }> }[]>`select ends_heard as ends from feedback_alarm_addresses where project_id = ${projectId}`)[0]!.ends
+      const first = w.clock.now
+      for (let i = 0; i < 103; i++) await sent(secret, say('resolved', first + i, `run-${i}`))
+      expect((await kept()).map((e) => e.at)).toEqual(Array.from({ length: 100 }, (_, i) => first + 3 + i))
+      expect(Object.keys((await kept())[0]!).sort()).toEqual(['at', 'r'])
+      expect((await kept())[0]!.r).toMatch(/^[0-9a-f]{24}$/)
+      w.clock.now += 2 * DAY + MINUTE
+      await sent(secret, say('resolved', w.clock.now, 'later'))
+      expect((await kept()).map((e) => e.at)).toEqual([w.clock.now])
+      expect(await listOf(projectId)).toEqual([])
+    })
+  })
+
+  test('two alarms come again while somebody says that the one is the other: both are counted, nobody gets a deadlock', async () => {
+    const { projectId, secret } = await fresh()
+    const both = { version: '4', status: 'firing', alerts: ['Queue is full', 'Payments are slow'].map((alertname) => ({ status: 'firing', labels: { alertname }, annotations: { summary: alertname }, startsAt: new Date(w.clock.now).toISOString() })) }
+    await sent(secret, both)
+    const [first, second] = (await listOf(projectId)).sort((a, b) => (a.id < b.id ? -1 : 1)) as [FeedbackSummary, FeedbackSummary]
+    let again: Promise<Answer> | undefined
+    await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        // whoever sorts the second has it, and comes to the first a moment later; the alarms take the first and wait for the second
+        await readItem(tx, second.id, { forUpdate: true })
+        again = post(secret, both)
+        expect(await answeredOrWaiting(w, again)).toBe('waiting')
+        await triageItem(tx, { audit: w.deps.auditSink, now: () => w.clock.now }, { userId: P.editor.userId }, second.id, { duplicateOf: first.id, updatedAt: second.updatedAt })
+      },
+      { userId: P.editor.userId },
+    )
+    expect((await again!).status).toBe(200)
+    expect(await read(first.id)).toMatchObject({ times: 2, status: 'new' })
+    expect(await read(second.id)).toMatchObject({ times: 2, status: 'duplicate' })
   })
 
   test('two projects with the same alarm: each has its own', async () => {
@@ -548,6 +688,7 @@ describe('what is refused stores nothing', () => {
     await w.t.admin`update spec_projects set archived_at = now() where id = ${projectId}`
     await refusals(projectId, [['an archived project', () => post(next, SHOP), [404, 'not_found']]])
     await w.t.admin`update spec_projects set archived_at = null where id = ${projectId}`
+    await whileShut(w.t.admin, A, (state) => refusals(projectId, [[state, () => post(next, SHOP), [404, 'not_found']]]))
     await sent(next, SHOP)
 
     expect((await call(P.editor, 'DELETE', pathOf(projectId))).body).toEqual({ deleted: true })

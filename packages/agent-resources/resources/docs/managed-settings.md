@@ -79,7 +79,7 @@ Policies are stored under `HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Nexgile\NexgileC
 | Value | Type |
 |---|---|
 | `DefaultPermissionMode`, `UpdateChannel` | `REG_SZ` |
-| `AllowBypassPermissions` | `REG_DWORD` (0 or 1), or `REG_SZ` (`true` or `false`) |
+| `AllowBypassPermissions`, `AllowCloudFolders` | `REG_DWORD` (0 or 1), or `REG_SZ` (`true` or `false`) |
 | `AppUpdates` | `REG_SZ` (`automatic` or `off`), or `REG_DWORD` (1 or 0) |
 | `AllowedModels`, `AllowedMcpServers`, `TeamSteeringPaths` | a subkey of that name with values `1`, `2`, ... (`REG_SZ` or `REG_EXPAND_SZ`), or a `REG_MULTI_SZ` value |
 | `TeamSteering` | a subkey whose value names are the steering names and whose values are the Markdown text, or a `REG_SZ` / `REG_MULTI_SZ` value |

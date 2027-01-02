@@ -114,8 +114,12 @@ test('A1, A7, A13, A18, C2: the public form and New feedback land in one inbox; 
   await expect(enabled).toHaveAttribute('aria-checked', 'true')
   await expect(owner.locator('[data-form-setting="allowAnonymous"]')).toHaveAttribute('aria-checked', 'true')
   await owner.locator('[data-form-intro]').fill(`Tell us what to fix. ${MARKUP}`)
+  // the sentence stands at the end of the form: in a low window it comes to whoever presses further up
+  const size = owner.viewportSize()!
+  await owner.setViewportSize({ ...size, height: 480 })
   await owner.locator('[data-form-intro-save]').click()
-  await expect(owner.locator('[data-feedback-form-settings]')).toContainText(en('specs.feedback.formSettings.saved'))
+  await expect(owner.locator('[data-feedback-form-settings]').getByText(en('specs.feedback.formSettings.saved'), { exact: true })).toBeInViewport()
+  await owner.setViewportSize(size)
   const link = new URL(await owner.locator('[data-form-link]').inputValue())
   expect(link.pathname).toMatch(new RegExp(`^/f/${team.orgId}/[A-Za-z0-9_-]{43}$`))
   await expectNoSeriousViolations(owner)
@@ -158,6 +162,14 @@ test('A1, A7, A13, A18, C2: the public form and New feedback land in one inbox; 
     await stranger.locator('[data-public-field="body"]').fill(`${MARKUP}\nSecond line ${WORLD}`)
     await stranger.locator('[data-public-field="name"]').fill('Zoë Ñúñez')
     await stranger.locator('[data-public-field="email"]').fill('zoe+feedback@example.com')
+    // on a phone the head of the form is out of sight: a refusal stands above the button that was pressed, and the words stay
+    const window = stranger.viewportSize()!
+    await stranger.setViewportSize({ width: 320, height: 640 })
+    await stranger.route(/\/feedback-forms\//, (route) => route.fulfill({ status: 503, json: { error: { code: 'unavailable', message: 'Not now.', requestId: 'r' } } }), { times: 1 })
+    await stranger.locator('[data-public-form-send]').click()
+    await expect(stranger.locator('[data-public-form-refused] > *')).toBeInViewport()
+    await expect(stranger.locator('[data-public-field="name"]')).toHaveValue('Zoë Ñúñez')
+    await stranger.setViewportSize(window)
     await stranger.locator('[data-public-form-send]').click()
     await expect(stranger.locator('[data-public-form-sent]')).toContainText(en('specs.feedback.public.thanks'))
     await neverRan(stranger)
@@ -170,6 +182,7 @@ test('A1, A7, A13, A18, C2: the public form and New feedback land in one inbox; 
   editor.on('dialog', d => void d.dismiss().then(() => dialogs++))
   await editor.goto(allFeedbackPath(team, project.key))
   await editor.locator('[data-new-feedback-open]').click()
+  await expect(editor.locator('[data-new-feedback] input[name="title"]')).toBeFocused()
   await editor.locator('[data-new-feedback] input[name="title"]').fill('Dark mode please')
   await editor.locator('[data-new-feedback] textarea[name="body"]').fill('My eyes.')
   await editor.locator('[data-new-feedback-send]').click()
@@ -205,7 +218,12 @@ test('A1, A7, A13, A18, C2: the public form and New feedback land in one inbox; 
 
   // A13: Rotate link; the old link is not found from then on
   await owner.goto(formSettings(team, project.key))
-  await owner.locator('[data-form-rotate-start]').click()
+  let rotated = 0
+  owner.on('request', (one) => { if (one.method() === 'POST' && new URL(one.url()).pathname.endsWith('/feedback-form/rotate')) rotated++ })
+  // the question comes up under the pointer: the second half of a double click does not answer it
+  await owner.locator('[data-form-rotate-start]').dblclick()
+  await expect(owner.locator('[data-form-rotate-confirm]')).toBeEnabled()
+  expect(rotated, 'a double click on "Rotate link" rotates nothing').toBe(0)
   await owner.locator('[data-form-rotate-confirm]').click()
   await expect(owner.locator('[data-form-link]')).not.toHaveValue(link.toString())
   const later = await browser.newContext()

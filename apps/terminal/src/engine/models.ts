@@ -1,10 +1,13 @@
 /** The models that the person can use: those of the connections that the app and the program share, and a first one from a key. */
 import type { LlmConnectionWithStatus } from '@nexgile/shared/config/llm-connections'
 import { getModelShortName } from '@nexgile/shared/config/models'
+import { filterAllowedModels } from '@nexgile/shared/managed-settings/match'
+import type { ManagedSettings } from '@nexgile/shared/managed-settings/types'
 import type { EngineApi } from './connection'
 import { createHash } from 'node:crypto'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { overwriteFileSync } from '@nexgile/shared/utils/overwrite'
 
 export interface Provider {
   id: string
@@ -59,6 +62,12 @@ export interface ModelChoice {
 
 export const usable = (connections: LlmConnectionWithStatus[]): LlmConnectionWithStatus[] => connections.filter((one) => one.isAuthenticated)
 
+/** A connection with the models that the organisation allows. The engine refuses the others, so nobody is to choose them. */
+export function offered<T extends LlmConnectionWithStatus>(connection: T, managed: ManagedSettings | undefined): T {
+  if (!managed?.allowedModels) return connection
+  return { ...connection, models: filterAllowedModels(managed, connection.models ?? (connection.defaultModel ? [connection.defaultModel] : [])) }
+}
+
 export function choicesOf(connections: LlmConnectionWithStatus[]): ModelChoice[] {
   return usable(connections).flatMap((connection) => (connection.models ?? (connection.defaultModel ? [connection.defaultModel] : [])).map((one) => {
     const model = typeof one === 'string' ? one : one.id
@@ -99,7 +108,7 @@ export async function useKeyOfEnv(api: EngineApi, configDir: string, env: Record
   }
   if (wanted.length) {
     mkdirSync(join(configDir, 'terminal'), { recursive: true, mode: 0o700 })
-    writeFileSync(file, JSON.stringify(marks), { mode: 0o600 })
+    overwriteFileSync(file, JSON.stringify(marks), { mode: 0o600 })
   }
   return wanted[0] ?? null
 }

@@ -4,12 +4,13 @@
  */
 import { tablesOf, type TableAt } from '@nexgile/agent-ontology/checks'
 import { ConnectionLost, SqlFailed, type DatabaseReader, type TableDescription } from '@nexgile/agent-ontology/from-sql'
-import { NotWritten, pipelineText, QUESTION_SQL, writePipeline, writeQuestion, type QuestionTable } from '@nexgile/agent-ontology/questions'
+import { hiddenIn, type KnownReaches, NotWritten, pipelineText, QUESTION_SQL, reachesOf, saidOfReach, sayWithoutZone, writePipeline, writeQuestion, type KeyEngine, type QuestionTable, type WrittenPipeline } from '@nexgile/agent-ontology/questions'
+import { type CheckedQuestion, everyTableOf } from '@nexgile/agent-spec/asked'
 import type { AskedDatabase, JsonObject } from '../../contracts/index.ts'
 import { questionAnswer } from '../question-answer.ts'
 import type { PipelineQuestion, Question, RawAnswer } from './driver.ts'
 import { onlyFixedReads, SqlFailure } from './failure.ts'
-import type { AskedOperation, AskedTable } from './operation.ts'
+import { type AskedOperation, type AskedTable, keysInWords } from './operation.ts'
 import { isOfDocuments, MOST_MEGABYTES, type SqlSettings } from './settings.ts'
 import type { Allowed } from './stated.ts'
 import { bytesOf } from './warehouse/asked.ts'
@@ -69,7 +70,7 @@ function notDescribed(error: unknown): unknown {
 export function unseenIn({ asks, tables }: AskedOperation, unseen: ReadonlyMap<string, readonly string[]>): string[] {
   const named = new Set([...asks.keys.flatMap((key) => ('field' in key ? [key.field] : [])), ...referencesIn(asks)].map((name) => {
     const [as, ...field] = name.split('.')
-    return `${asks.tables.find((one) => one.as === as)?.id}.${field.join('.')}`
+    return `${everyTableOf(asks).find((one) => one.as === as)?.id}.${field.join('.')}`
   }))
   return tables.flatMap(({ id, fields }) => {
     const missing = Object.entries(fields).filter(([name, { column = name }]) => named.has(`${id}.${name}`) && unseen.get(id)?.includes(column)).map(([name]) => `"${name}"`)
@@ -82,6 +83,24 @@ const referencesIn = (part: unknown): string[] => {
   return root === 'row' && Array.isArray(path) ? [path.join('.')] : Object.values(part).flatMap(referencesIn)
 }
 
+/** What the answer of a question has to say about what the database hides. `said`: in the answer of a system that says it. Rejects an answer that is made of hidden values. */
+export function hidingIn(asked: AskedOperation, described: ReadonlyMap<string, TableDescription>, said?: RawAnswer['hides']): string[] {
+  const { refused, notes } = hiddenIn(asked.asks, tablesIn(asked, described), said)
+  if (refused !== null) throw new SqlFailure('refused', 'values_hidden', refused)
+  return notes
+}
+
+/** What the answer has to say about tables that end before the days of the question: one note for each. `isFile`: no job fills them. It never rejects. */
+export async function endingIn({ asks, tables, asker, person }: Pick<AskedOperation, 'asks' | 'tables' | 'asker' | 'person'>, known: KnownReaches, ask: (small: CheckedQuestion) => Promise<Array<Array<string | null>>>, isFile = false): Promise<string[]> {
+  const reaches = reachesOf(asks).map((reach) => {
+    const { place, fields, zone, seen, given } = tables.find(({ id }) => id === reach.id)!
+    // the rules about rows can name the person, those of the map and those of the database
+    const isPartly = seen.where !== null || person !== undefined
+    return { ...reach, fields, zone: zone ?? 'UTC', key: [place, given, ...(isPartly ? [seen.where, asker] : [])], isPartly }
+  })
+  return (await known.missingOf(reaches, asks.today, ask)).map(({ of, missing }) => saidOfReach(of, missing, { isPartly: of.isPartly, isFile }))
+}
+
 /** Of a question to documents a database has no text, so it goes there in a form of its own. */
 type Made = { question: Extract<Question, { kind: 'query' }>; pipeline?: never; allowed: Allowed | null } | { question?: never; pipeline: PipelineQuestion; allowed: { mostBytes: number } }
 export type MadeQuestion = Made & {
@@ -91,36 +110,53 @@ export type MadeQuestion = Made & {
   lines(rows: ReadonlyArray<ReadonlyArray<string | null>>): Array<Array<string | null>>
   /** How many lines the answer has at the most. */
   limit: number
+  /** What it takes for granted, for whoever reads the answer. */
+  takesForGranted: string[]
+  /** It can be written in a plainer way too, for when this one does not get through or not to the end. */
+  early?: WrittenPipeline['early'] | undefined
 }
 
-export function madeFor({ asks, tables, asker, limit: usual }: AskedOperation, described: ReadonlyMap<string, TableDescription>, settings: SqlSettings): MadeQuestion {
+const tablesIn = ({ asks, tables }: AskedOperation, described: ReadonlyMap<string, TableDescription>, clock = 'UTC'): Map<string, QuestionTable> =>
+  new Map(everyTableOf(asks).map(({ as, id }): [string, QuestionTable] => {
+    const { fields, zone, seen } = tables.find((one) => one.id === id)!
+    return [as, { alias: as, fields, table: described.get(id)!, clocks: { from: clock, to: zone ?? 'UTC' }, seen: seen.where }]
+  }))
+
+export function madeFor(asked: AskedOperation, described: ReadonlyMap<string, TableDescription>, settings: SqlSettings, isPlain = false): MadeQuestion {
+  const { asks, asker, limit: usual, part } = asked
   if (settings.system === 'dynamodb') throw onlyFixedReads('DynamoDB')
   const limit = Math.min(asks.limit, settings.most_rows ?? Infinity)
-  const byAlias = new Map(asks.tables.map(({ as, id }): [string, QuestionTable] => {
-    const { fields, zone, seen } = tables.find((one) => one.id === id)!
-    return [as, { alias: as, fields, table: described.get(id)!, clocks: { from: settings.time_zone ?? 'UTC', to: zone ?? 'UTC' }, seen: seen.where }]
-  }))
+  const byAlias = tablesIn(asked, described, settings.time_zone)
   const mostBytes = mostBytesOf(settings)
-  const asking = { today: asks.today, person: asker, most: Math.min(usual, settings.most_rows ?? Infinity) }
+  const among = part?.among ?? null
+  const usually = { today: asks.today, person: asker, most: Math.min(usual, settings.most_rows ?? Infinity) }
+  // a database of documents has no such engine, and takes the keys as they are
+  const asking = { ...usually, ...(among && { among: { ...among, engine: settings.system as KeyEngine } }) }
   try {
     if (isOfDocuments(settings)) {
-      const { collection, stages, first, others, names, values, read, nothing, brief, way } = writePipeline({ ...asks, limit }, byAlias, asking)
+      const made = writePipeline({ ...asks, limit }, byAlias, asking, { isPlain })
+      const { collection, stages, first, others, names, read, nothing, early } = made
+      const { stages: shown, values, brief, way } = among ? writePipeline({ ...asks, limit }, byAlias, usually, { isPlain }) : made
       return {
         pipeline: { collection, stages, first, others, names },
-        asked: { system: settings.system, sql: pipelineText(collection, stages), values, mostBytes, brief, way },
+        asked: { system: settings.system, sql: `${pipelineText(collection, shown)}${among ? `\n${keysInWords(among)}` : ''}`, values, mostBytes, brief, way },
         allowed: { mostBytes: mostBytes! },
         lines: (rows) => (rows.length === 0 ? [nothing()] : rows.map((cells) => read(cells))).filter((line) => line !== null),
         limit,
+        takesForGranted: [],
+        early,
       }
     }
     const sql = QUESTION_SQL[settings.system]
-    const { parts, values, read } = writeQuestion(sql, { ...asks, limit }, byAlias, asking)
+    const { parts, values, read, shown = { parts, values }, early, withoutZone } = writeQuestion(sql, { ...asks, limit }, byAlias, asking, { isPlain })
     return {
       question: { kind: 'query', parts: parts.map((part) => (typeof part === 'number' ? { parameter: String(part) } : part)), values: new Map(values.map((value, at) => [String(at), value])) },
-      asked: { system: settings.system, sql: parts.map((part) => (typeof part === 'number' ? sql.place(part + 1) : part)).join(''), values, mostBytes },
+      asked: { system: settings.system, sql: shown.parts.map((part) => (typeof part === 'number' ? sql.place(part + 1) : part)).join(''), values: shown.values, mostBytes },
       allowed: mostBytes === null ? null : { mostBytes, tables: new Map([...byAlias].map(([as, { table }]) => [as, { schema: table.schema, name: table.name }])) },
-      lines: (rows) => rows.map((cells) => read(cells)),
+      lines: (rows) => (early?.isOne && rows.length === 0 ? [[null]] : rows).map((cells) => read(cells)),
       limit,
+      takesForGranted: settings.time_zone === undefined ? sayWithoutZone(withoutZone, new Map([...byAlias].map(([as, { fields }]) => [as, { title: everyTableOf(asks).find((one) => one.as === as)!.id, fields }]))) : [],
+      early: early && { isWholeTo: early.isWhole ? null : 0 },
     }
   } catch (error) {
     if (error instanceof NotWritten) throw new SqlFailure('refused', 'bad_query', `This cannot be asked in this database. ${error.message}`)

@@ -127,6 +127,8 @@ const GITLAB_RULES: readonly Rule[] = [
   // whether one account may push, which a repair by a comment needs: one member by the number, never the list
   { method: 'GET', rest: new RegExp(`^/members/all/${N}$`) },
   { method: 'POST', rest: new RegExp(`^/statuses/${SHA}$`) },
+  // who pushed to the branch, which an approval by a rule for certain accounts needs (PRQ-9)
+  { method: 'GET', rest: /^\/events$/ },
   { method: 'POST', rest: new RegExp(`^/merge_requests/${N}/(?:approve|unapprove)$`), approves: true },
 ]
 const BITBUCKET_RULES: readonly Rule[] = [
@@ -136,7 +138,8 @@ const BITBUCKET_RULES: readonly Rule[] = [
   { method: 'POST', rest: /^\/branches$/ },
   { method: 'POST', rest: /^\/pull-requests$/ },
   { method: 'PUT', rest: new RegExp(`^/pull-requests/${N}$`) },
-  { method: 'POST', rest: new RegExp(`^/pull-requests/${N}/merge$`) },
+  // `reopen`: a part of a stack that the server closed with the branch below it (PRQ-10)
+  { method: 'POST', rest: new RegExp(`^/pull-requests/${N}/(?:merge|reopen)$`) },
   { method: 'POST', rest: new RegExp(`^/pull-requests/${N}/comments$`) },
   { method: 'PUT', rest: new RegExp(`^/pull-requests/${N}/comments/${N}$`) },
   { method: 'POST', rest: new RegExp(`^/commits/${SHA}/builds$`) },

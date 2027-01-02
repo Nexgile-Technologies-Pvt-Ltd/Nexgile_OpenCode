@@ -8,7 +8,7 @@ import { useRef } from 'react'
 import type { AgentChatMessageContext, PlatformClient } from '@nexgile/platform-client'
 import { i18n } from '@nexgile/shared/i18n'
 import { flagsStore, useFlag } from '../../shell/flags'
-import { navigateShell } from '../../shell/router'
+import { wayFromHere } from '../../shell/router'
 import { sessionStore } from '../../shell/session'
 import { wordingOfSpace } from '../../shell/space-wording'
 import { askAtOnce, type AskOutcome } from '../agent/ask-at-once'
@@ -44,6 +44,7 @@ const contextOf = (documentId: string | undefined): AgentChatMessageContext => (
 
 /** Opens the summary that is there, or asks the agent for one. Throws a `SaidProblem`. */
 export async function openOrMakeSummary(at: SummaryPlace, of: SummaryOf, from: Element | null): Promise<AskOutcome | 'opened'> {
+  const leadOn = wayFromHere()
   const { orgId, projectId } = at
   const id = of.kind === 'product' ? null : of.id
   const { items, mayMake } = await at.client.call('specs.summaries.list', { params: { orgId, projectId } }).catch((error: unknown) => {
@@ -51,7 +52,7 @@ export async function openOrMakeSummary(at: SummaryPlace, of: SummaryOf, from: E
   })
   const there = items.find(({ about }) => about.kind === of.kind && about.id === id)
   if (there) {
-    navigateShell(projectDocPath(at.orgSlug, at.projectKey, there.name))
+    leadOn(projectDocPath(at.orgSlug, at.projectKey, there.name))
     return 'opened'
   }
   if (!mayMake) throw new SaidProblem({ key: summaryAgentOn(orgId) ? 'specs.summary.errors.forbidden' : 'specs.summary.errors.off' })

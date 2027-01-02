@@ -61,6 +61,7 @@ import { isAbsolute, join } from 'node:path'
 import type { NexgileEnv } from '../../../config.ts'
 import type { Logger } from '../../../observability/logger.ts'
 import { DockerVolumeCopies } from './docker-copies.ts'
+import { NoKvm, type kvmArgs } from './docker-kvm.ts'
 import { checkCopyRef, VolumeCopyError, type VolumeCopies } from '../volume-copies.ts'
 import { RESOURCE_CLASSES, type ManagedRunner, type RunnerPhase, type RunnerProvider, type RunnerSecuritySpec, type RunnerSpec, type RunnerStatus } from '../provider.ts'
 
@@ -628,8 +629,8 @@ export interface DockerRunnerProviderOptions {
   platformUrl: string
   /** RUNNER_DOCKER_BOOTSTRAP_DIR, absolute. */
   bootstrapDir: string
-  /** RUNNER_DOCKER_DEV_GH_CA_FILE, absolute. */
-  devGhCaFile: string
+  /** RUNNER_DOCKER_DEV_GH_CA_FILE, absolute (null: no certificate of a fake GitHub is ever mounted). */
+  devGhCaFile: string | null
   /** RUN-19: RUNNER_DOCKER_DEV_GITLAB_CA_FILE, absolute (none: no fake GitLab certificate is mounted). */
   devGitLabCaFile?: string
   /**
@@ -645,6 +646,8 @@ export interface DockerRunnerProviderOptions {
   hostPlatform?: NodeJS.Platform
   /** MCH-9: on a customer's own machine. */
   onMachine?: DockerOnMachine
+  /** MCH-8: what a workspace gets of this machine's virtualisation, for phones (`kvmArgs`); without it nothing. */
+  kvm?: typeof kvmArgs
 }
 
 export class DockerRunnerProvider implements RunnerProvider {
@@ -664,7 +667,7 @@ export class DockerRunnerProvider implements RunnerProvider {
     if (!REF.test(o.network)) throw new TypeError('docker provider: RUNNER_DOCKER_NETWORK is not a Docker network name')
     for (const [name, p] of [
       ['RUNNER_DOCKER_BOOTSTRAP_DIR', o.bootstrapDir],
-      ['RUNNER_DOCKER_DEV_GH_CA_FILE', o.devGhCaFile],
+      ['RUNNER_DOCKER_DEV_GH_CA_FILE', o.devGhCaFile ?? '/'],
       ['RUNNER_DOCKER_DEV_GITLAB_CA_FILE', o.devGitLabCaFile ?? '/'],
     ] as const) {
       if (!isAbsolute(p) || p.includes(',')) throw new TypeError(`docker provider: ${name} must be an absolute path without a comma`)
@@ -716,7 +719,7 @@ export class DockerRunnerProvider implements RunnerProvider {
 
   /** The certificate file when the development variables apply, else null (missing: logged once). */
   private devGhCa(): string | null {
-    if (this.o.env !== 'development') return null
+    if (this.o.env !== 'development' || !this.o.devGhCaFile) return null
     if (existsSync(this.o.devGhCaFile)) return this.o.devGhCaFile
     if (!this.caMissingLogged) {
       this.caMissingLogged = true
@@ -803,6 +806,7 @@ export class DockerRunnerProvider implements RunnerProvider {
       await this.ensureNetwork()
     }
     const beside = this.o.onMachine?.beside(spec)
+    const extraArgs = [...(beside?.args ?? []), ...this.kvmFor(spec)]
     const args = dockerCreateArgs(spec, {
       network,
       bootstrapFolder: this.writeBootstrap(spec, beside?.files),
@@ -811,7 +815,7 @@ export class DockerRunnerProvider implements RunnerProvider {
       // the machine of a customer has no name in a workspace
       hostPlatform: this.o.onMachine && this.o.env !== 'development' ? null : this.hostPlatform,
       extraEnv: { ...extraEnv, ...beside?.env },
-      ...(beside && { extraArgs: beside.args }),
+      extraArgs,
       viaEgress: egress !== null,
     })
     try {
@@ -822,6 +826,17 @@ export class DockerRunnerProvider implements RunnerProvider {
       throw err
     }
     return { providerRef: name }
+  }
+
+  /** A workspace starts all the same on a machine whose virtualisation is gone: only its phones do not. */
+  private kvmFor(spec: RunnerSpec): string[] {
+    try {
+      return this.o.kvm?.(spec.resourceClass) ?? []
+    } catch (err) {
+      if (!(err instanceof NoKvm)) throw err
+      this.o.logger?.warn(`No phones on this machine: ${err.message}`, { event: 'runner_docker_no_kvm' })
+      return []
+    }
   }
 
   async start(providerRef: string): Promise<void> {

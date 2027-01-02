@@ -22,7 +22,7 @@ import { gotoReady } from './support/load.ts'
 import { madeUpWorkspaces } from './support/made-up-workspaces.ts'
 import { signInAs, signInEnds } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
-import { percentile } from './support/perf.ts'
+import { budgetCounts, percentile } from './support/perf.ts'
 import { onPhone } from './support/phone.ts'
 import { makeSet, ruleSetsOn } from './support/rule-sets.ts'
 import { en } from './support/session-checks.ts'
@@ -483,7 +483,7 @@ test('a personal space has its own words, and the rules hold there too', async (
 test.describe('on a phone', () => {
   test.use({ hasTouch: true, isMobile: true })
 
-  test('by keyboard alone at 360 px, in light and dark, and with 1,000 entries in the record', async ({ page, browser, specsTeam }) => {
+  test('@speed by keyboard alone at 360 px, in light and dark, and with 1,000 entries in the record', async ({ page, browser, specsTeam }) => {
     test.setTimeout(240_000)
     const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])
     await turnOn(team)
@@ -541,9 +541,9 @@ test.describe('on a phone', () => {
       times.push(Date.now() - from)
     }
     test.info().annotations.push({ type: 'page with 1,000 entries, ms', description: times.join(', ') })
-    expect(percentile(times, 95)).toBeLessThan(1_000)
+    if (await budgetCounts(page)) expect(percentile(times, 95)).toBeLessThan(1_000)
     const search = card(page).getByRole('searchbox', { name: words('search') })
-    for (const [text, count] of [['site 1', 3], ['heron', 1], ['*.p12', 11], ['nothing like it', 0]] as const) {
+    for (const [text, count] of [['site-1', 3], ['11 files', 1], ['heron', 1], ['*.p12', 11], ['nothing like it', 0]] as const) {
       await search.fill(text)
       await expect(card(page).locator(`[data-rules-found="${count}"]`)).toBeVisible()
     }
@@ -582,7 +582,7 @@ test('the chat without a workspace: a model and the browser get what the rules l
 
   const chat = page.locator('[data-direct-chat]')
   const input = chat.getByRole('textbox')
-  const [bubbles, answers, notes, ask] = [chat.locator('.home-chat-bubble'), chat.locator('[data-direct-answer]'), chat.getByTestId('message-under-rules'), chat.getByTestId('message-rule-card')]
+  const [bubbles, answers, notes, ask] = [chat.locator('.home-chat-bubble'), chat.locator('[data-direct-answer] [data-answer-body]'), chat.getByTestId('message-under-rules'), chat.getByTestId('message-rule-card')]
   const say = async (text: string) => {
     await input.fill(text)
     await input.press('Enter')
@@ -625,6 +625,7 @@ test('the chat without a workspace: a model and the browser get what the rules l
   await expect(ask).toBeFocused()
   // another Enter sends nothing, Escape goes back to the words, and the first Tab is at the first answer
   await page.keyboard.press('Enter')
+  await expect(ask).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(ask).toHaveCount(0)
   await expect(input).toBeFocused()

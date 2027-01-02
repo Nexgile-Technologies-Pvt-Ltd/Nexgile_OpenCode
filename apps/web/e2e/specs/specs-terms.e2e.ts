@@ -151,6 +151,11 @@ test('the list: add, refuse, change, define an organisation term for the project
     // the owner has the term open meanwhile, and saves after the Editor did
     await page.locator('[data-term-edit="customer"]').click()
     await field(page, 'meaning').fill('Whoever pays.')
+    // looking another word up meanwhile takes nothing of it away
+    await page.locator('[data-terms-query]').fill('no such word')
+    await expect(page.locator('[data-terms-count]')).toHaveAttribute('data-terms-count', '0')
+    await page.locator('[data-terms-query]').fill('')
+    await expect(field(page, 'meaning')).toHaveValue('Whoever pays.')
     await editor.page.locator('[data-term-edit="customer"]').click()
     await field(editor.page, 'allowed').fill('buyer')
     await editor.page.locator('[data-term-save="customer"]').click()
@@ -224,6 +229,14 @@ test('the list: add, refuse, change, define an organisation term for the project
     await addTerm(team, project.id, { term: 'ramp', state: 'proposed' })
     await holds(() => row(page, 'ramp').count(), 0, 1500, 'the new term under the open form')
     await expect(field(page, 'meaning')).toHaveValue('Still being typed.')
+    // a search hides the row with its form: both are there again after it, and Cancel takes the words away for good
+    await page.locator('[data-terms-query]').fill('pallet')
+    await expect(field(page, 'meaning')).toHaveCount(0)
+    await page.locator('[data-terms-query]').fill('')
+    await expect(field(page, 'meaning')).toHaveValue('Still being typed.')
+    await page.locator('[data-term-cancel="customer"]').click()
+    await page.locator('[data-term-edit="customer"]').click()
+    await expect(field(page, 'meaning')).toHaveValue('Whoever pays.')
     await page.locator('[data-term-cancel="customer"]').click()
     await expect(row(page, 'ramp')).toBeVisible()
   })

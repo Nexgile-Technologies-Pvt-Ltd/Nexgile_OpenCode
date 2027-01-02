@@ -6,6 +6,12 @@
 import type { OrgTx } from '@nexgile/db'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { followRememberedAnchors, sourceAnchorsOf } from '@nexgile/spec-model'
+import { sourcesDue } from '../knowledge/version-texts.ts'
+import { followCellsAgain } from './config-tables/store.ts'
+import { askForSources } from './frames/store.ts'
+import { followTargetsAgain } from './measurements/store.ts'
+import { followNamedCode } from './rule-evidence/jobs.ts'
+import { enqueueIfBehind } from './shared-requirements/queue.ts'
 
 type Row = Record<string, unknown> & { id: string }
 
@@ -84,6 +90,30 @@ async function standAgain(tx: OrgTx, rows: ReadonlyArray<{ id: string; anchor: s
     where r.org_id = ${tx.orgId} and r.id = c.id`
 }
 
+/** The files that these sources quote, held before the sources are: whoever follows a file holds it first, too (source-changes/job.ts). */
+async function holdFiles(tx: OrgTx, fileIds: readonly string[]): Promise<void> {
+  await tx.named('specs.sources.hold_files')`select 1 from knowledge_files where org_id = ${tx.orgId} and id = any(${uuidArray(fileIds)}::uuid[]) order by id for no key update`
+}
+
+/**
+ * What changed while these sources did not count, or were not there, was followed by nobody: their files, frames, code and shared requirements are looked at
+ * again by the jobs that follow them, and what an import brought is held against them at once.
+ */
+async function followAgain(tx: OrgTx, documentId: string, sourceIds: readonly string[], fileIds: readonly string[], now: Date): Promise<void> {
+  if (sourceIds.length === 0) return
+  const [of] = await tx.named('specs.sources.project_of')<{ projectId: string }>`select project_id as "projectId" from spec_documents where org_id = ${tx.orgId} and id = ${documentId}`
+  if (!of) return
+  await sourcesDue(tx, fileIds)
+  await askForSources(tx, sourceIds, now)
+  await enqueueIfBehind(tx, sourceIds, now.getTime())
+  await followTargetsAgain(tx, of.projectId, sourceIds, now)
+  await followCellsAgain(tx, of.projectId, sourceIds, now)
+  const code = await tx.named('specs.sources.code_again')<{ repositoryId: string | null; commit: string | null }>`
+    select repository_id as "repositoryId", coalesce(seen_commit_sha, commit_sha) as commit from requirement_source_code
+    where org_id = ${tx.orgId} and source_id = any(${uuidArray(sourceIds)}::uuid[]) and state in ('checked', 'changed', 'gone')`
+  await followNamedCode(tx, of.projectId, code.map((c) => ({ ...c, state: 'checked' })), now.getTime())
+}
+
 /** Whether sources that these suggestions named count now. */
 export async function sourcesCountWith(tx: OrgTx, suggestionIds: readonly string[]): Promise<boolean> {
   if (suggestionIds.length === 0) return false
@@ -98,6 +128,10 @@ export async function sourcesCountWith(tx: OrgTx, suggestionIds: readonly string
  */
 export async function takeSourcesBackInTx(tx: OrgTx, userId: string, taken: ReadonlyArray<{ id: string; decidedAt: Date | null }>, of: TextsOfUndo, now: Date): Promise<void> {
   await tx.readFilesAs('platform', async () => {
+    const quoted = await tx.named('specs.sources.files_of_document')<{ id: string }>`
+      select distinct file_id as id from requirement_sources where org_id = ${tx.orgId} and document_id = ${of.documentId} and file_id is not null and removed_at is not null and removed_by is null`
+    const files = quoted.map((f) => f.id)
+    await holdFiles(tx, files)
     const rows = await tx.named('specs.sources.gave_way')<{ id: string; anchor: string; text: string }>`
       update requirement_sources o set removed_at = null
       from requirement_sources n join jsonb_to_recordset((${{ v: taken.map(({ id, decidedAt }) => ({ id, at: decidedAt?.toISOString() ?? null })) }}::jsonb) -> 'v') as s (id uuid, at timestamptz) on s.id = n.suggestion_id
@@ -109,6 +143,7 @@ export async function takeSourcesBackInTx(tx: OrgTx, userId: string, taken: Read
       update requirement_sources set removed_at = ${now}, removed_by = ${userId}
       where org_id = ${tx.orgId} and document_id = ${of.documentId} and suggestion_id = any(${uuidArray(taken.map((s) => s.id))}::uuid[]) and activated_at is not null and removed_at is null`
     await standAgain(tx, rows, of)
+    await followAgain(tx, of.documentId, rows.map((r) => r.id), files, now)
   })
 }
 
@@ -125,9 +160,16 @@ export interface UndoneSources {
  * The sources of the suggestions `undone` wait with them as before, and those whose place they took count again, at their place in the
  * text of now. One that a person took away since stays away, and one whose file was removed stays gone with its words.
  */
-export async function restoreSourcesInTx(tx: OrgTx, kept: KeptSources, decidedAt: Date, of: UndoneSources): Promise<void> {
+export async function restoreSourcesInTx(tx: OrgTx, kept: KeptSources, decidedAt: Date, of: UndoneSources, now: Date): Promise<void> {
   const theirs = kept.rows.filter(({ row }) => of.undone.has(String(row.suggestion_id)))
   const ids = uuidArray(theirs.map(({ row }) => row.id))
+  const back = kept.replaced.flatMap(({ id, by }) => (by.every((one) => of.undone.has(one)) ? [id] : []))
+  const files = await tx.readFilesAs('platform', async () => {
+    const quoted = await tx.named('specs.sources.files_of')<{ id: string }>`select distinct file_id as id from requirement_sources where org_id = ${tx.orgId} and id = any(${uuidArray(back)}::uuid[]) and file_id is not null`
+    const all = [...new Set([...kept.files, ...quoted.map((f) => f.id)])]
+    await holdFiles(tx, all)
+    return all
+  })
   await tx.named('specs.sources.wait_again')`
     update requirement_sources r set activated_at = null, anchor = c.anchor, anchor_text = c.anchor_text, anchor_gone_at = null, text_changed = false
     from jsonb_to_recordset((${{ v: theirs.map(({ row }) => ({ id: row.id, anchor: row.anchor, anchor_text: row.anchor_text })) }}::jsonb) -> 'v') as c (id uuid, anchor text, anchor_text text)
@@ -145,11 +187,11 @@ export async function restoreSourcesInTx(tx: OrgTx, kept: KeptSources, decidedAt
       if (rows.length > 0) await tx.named('specs.sources.back_part')`insert into ${PARTS[part](tx)} select (jsonb_populate_record(null::${PARTS[part](tx)}, x.row)).* from jsonb_array_elements((${{ v: rows }}::jsonb) -> 'v') as x (row)`
     }
   }
-  const back = kept.replaced.flatMap(({ id, by }) => (by.every((one) => of.undone.has(one)) ? [id] : []))
   const rows = back.length === 0 ? [] : await tx.named('specs.sources.count_again')<{ id: string; anchor: string; text: string }>`
     update requirement_sources set removed_at = null where org_id = ${tx.orgId} and id = any(${uuidArray(back)}::uuid[]) and removed_at = ${decidedAt}
     returning id, anchor, anchor_text as text`
   await standAgain(tx, rows, of)
+  await followAgain(tx, of.documentId, [...theirs.map(({ row }) => row.id), ...rows.map((r) => r.id)], files, now)
   if (kept.turnedDown.length > 0 && kept.rows.every(({ row }) => of.undone.has(String(row.suggestion_id)))) {
     await tx.named('specs.lost_programs.not_turned_down')`
       update lost_program_screens s set turned_down = array(select t from unnest(s.turned_down) t where t <> all(array(select jsonb_array_elements_text(c.seen))) order by 1)

@@ -431,4 +431,5 @@ starts:
       is: { at: event, one_of: [envelope-completed, envelope-declined, envelope-voided] }
       tells_only: true
     # one question about the same envelope in 15 minutes is allowed
+    circle: { of: [{ envelope: envelope }] }
     ask: { every: 15m, behind: 5m, code: envelopes-finished, id: "{envelope}/{state}", time: at, answer: { list: envelopes } }

@@ -4,6 +4,7 @@
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import type { CodePackKind } from '@nexgile/shared/protocol'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 export type HostedState = 'waiting' | 'working' | 'ready' | 'failed' | 'off' | 'over_limit'
 export type HostedStep = 'place' | 'starting' | 'cloning' | 'indexing' | 'writing' | 'storing'
@@ -143,7 +144,6 @@ export async function listIndexes(
   tx: OrgTx,
   o: { scope: HostedScope; limit: number; after?: { fullName: string; id: string } | null; query?: string; /** `wanted`: every state but `off`. */ state?: HostedState | 'wanted'; repositoryId?: string },
 ): Promise<HostedView[]> {
-  const like = o.query === undefined ? null : `%${o.query.toLowerCase().replace(/[\\%_]/g, '\\$&')}%`
   const state = o.state === undefined || o.state === 'wanted' ? null : o.state
   const rows = await tx.named('hosted_code.list')<Omit<HostedView, 'index'> & { commit: string | null; pushedAt: Date | null; builtAt: Date; files: number; filesTotal: number; bytes: string | number; graphBytes: string | number | null }>`
     select r.id as "repositoryId", r.full_name as "fullName", r.provider, r.html_url as "htmlUrl", h.repository_id is not null as "hasRow", ${stateOf(tx, o.scope)} as state, h.choice, h.step,
@@ -153,7 +153,7 @@ export async function listIndexes(
       left join hosted_code_files f on f.org_id = r.org_id and f.repository_id = r.id and f.kind = 'index' and f.object_id is not null
       left join hosted_code_files g on g.org_id = r.org_id and g.repository_id = r.id and g.kind = 'graph' and g.object_id is not null
     where r.org_id = ${tx.orgId} and r.removed_at is null and (${o.repositoryId ?? null}::uuid is null or r.id = ${o.repositoryId ?? null}::uuid)
-      and (${like}::text is null or lower(r.full_name) like ${like}) and (${state}::text is null or ${stateOf(tx, o.scope)} = ${state}) and (${o.state !== 'wanted'} or ${stateOf(tx, o.scope)} <> 'off')
+      and ${holdsWords(tx, tx.fragment`r.full_name`, o.query)} and (${state}::text is null or ${stateOf(tx, o.scope)} = ${state}) and (${o.state !== 'wanted'} or ${stateOf(tx, o.scope)} <> 'off')
       and (${o.after == null} or (r.full_name collate "C", r.id) > (${o.after?.fullName ?? ''} collate "C", ${o.after?.id ?? null}::uuid))
     order by r.full_name collate "C", r.id limit ${o.limit}`
   return rows.map(({ commit, pushedAt, builtAt, files, filesTotal, bytes, graphBytes, ...row }) => ({
@@ -257,9 +257,9 @@ export const orgsToSettle = async (db: Db, since: Date): Promise<string[]> =>
   (await db.system(
     'code_index.hosted',
     (tx) => tx.named('hosted_code.orgs_to_settle')<{ id: string }>`
-      select distinct r.org_id as id from repositories r join organizations o on o.id = r.org_id and o.deleted_at is null and o.suspended_at is null
+      select distinct r.org_id as id from repositories r join organizations o on o.id = r.org_id and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null
         left join hosted_code_indexes h on h.org_id = r.org_id and h.repository_id = r.id where (r.removed_at is null) = (h.repository_id is null)
-      union select p.org_id from own_machine_pools p join organizations o on o.id = p.org_id and o.deleted_at is null and o.suspended_at is null
+      union select p.org_id from own_machine_pools p join organizations o on o.id = p.org_id and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null
         where p.updated_at >= ${since} or p.removed_at >= ${since}`,
     { name: 'hosted_code.orgs_to_settle' },
   )).map((r) => r.id)
@@ -270,7 +270,7 @@ export const orgsWithIndexes = async (db: Db): Promise<{ indexed: string[]; mach
     'code_index.hosted',
     async (tx) => {
       const rows = await tx.named('hosted_code.orgs')<{ id: string; indexed: boolean }>`
-        select distinct h.org_id as id, true as indexed from hosted_code_indexes h join organizations o on o.id = h.org_id and o.deleted_at is null and o.suspended_at is null
+        select distinct h.org_id as id, true as indexed from hosted_code_indexes h join organizations o on o.id = h.org_id and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null
         union all select distinct w.org_id, false from workspaces w where w.kind = 'code_index' and w.desired_state <> 'deleted' and w.state <> 'deleted'`
       return { indexed: rows.filter((r) => r.indexed).map((r) => r.id), machines: rows.filter((r) => !r.indexed).map((r) => r.id) }
     },
@@ -323,7 +323,7 @@ export const dueRows = (db: Db, at: Date, limit = 100): Promise<HostedPlace[]> =
   db.system(
     'code_index.hosted',
     (tx) => tx.named('hosted_code.due')<HostedPlace>`
-      select h.org_id as "orgId", h.repository_id as "repositoryId" from hosted_code_indexes h join organizations o on o.id = h.org_id and o.deleted_at is null and o.suspended_at is null
+      select h.org_id as "orgId", h.repository_id as "repositoryId" from hosted_code_indexes h join organizations o on o.id = h.org_id and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null
       where h.due_at <= ${at} and (h.claimed_until is null or h.claimed_until < ${at}) order by h.due_at limit ${limit}`,
     { name: 'hosted_code.due' },
   )
@@ -411,7 +411,7 @@ export async function hasWork(tx: OrgTx, until: Date): Promise<boolean> {
 /** The one that waits longest is looked at now: a place in the machine is free. */
 export async function callNext(tx: OrgTx, at: Date): Promise<void> {
   await tx.named('hosted_code.next')`
-    update hosted_code_indexes set due_at = ${at} where org_id = ${tx.orgId} and repository_id in (
+    update hosted_code_indexes set due_at = ${at} where org_id = ${tx.orgId} and repository_id = any(array(
       select repository_id from hosted_code_indexes where org_id = ${tx.orgId} and state = 'waiting' and step = 'place' and ask is null and claim is null and due_at > ${at}
-      order by coalesce(wanted_at, changed_at), repository_id limit 1 for update skip locked)`
+      order by coalesce(wanted_at, changed_at), repository_id limit 1 for update skip locked))`
 }

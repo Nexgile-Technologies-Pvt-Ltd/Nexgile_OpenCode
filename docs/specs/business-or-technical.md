@@ -51,6 +51,9 @@ A person can say what any piece is, before the agents or after them, and that co
 the pieces that are called alike, such as `9000-CLOSE-FILES` and `0900-CLOSE-FILES`, or that say the same, and that have another
 kind. The person takes them along, or leaves them. Nothing follows by itself.
 
+Two people can go through the same list. When both answer about one piece at the same moment, the first answer stands. The second person
+reads who said what, and can still say otherwise with another press.
+
 ## What follows from it
 
 A [long recovery run](recovery-runs.md) writes rules only out of the pieces that are about the business, or about both. For the technical ones each area

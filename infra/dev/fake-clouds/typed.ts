@@ -1,5 +1,5 @@
 /**
- * What the made-up clouds hold after somebody copied the text of the page "Cloud sign-in" into them (MCH-13), for tests: the trust policy goes into the role as
+ * What the made-up clouds hold after somebody copied the text of the page "Cloud sign-in" (MCH-13) or of the card "Your own key" (CTL-9) into them, for tests: the trust policy goes into the role as
  * it stands, and the commands run in a real shell, where `gcloud`, `az` and `vault` only write down how they were called. So a quote that is missing in a
  * command, or a word that the clouds do not know, is found. The browser tests use it too, which run in Node.
  */
@@ -54,8 +54,23 @@ export function typedAws(policy: string, { issuer, audience, role, ...rest }: { 
   return { account, providers: [{ issuer, audiences: [audience] }], roles: [{ name, trust: JSON.parse(policy) as AwsAccount['roles'][number]['trust'], allow: rest.allow }], buckets: rest.buckets }
 }
 
+/** The role of the card "Your own key", with both of its policies as they were copied, and the keys that are there. */
+export function typedAwsKey(trust: string, rights: string, { keys, ...to }: { issuer: string; audience: string; role: string; keys: string[] }): AwsAccount {
+  const { Statement } = JSON.parse(rights) as { Statement: Array<{ Effect: string; Action: string[]; Resource: string; Condition: { StringLike: Record<string, string> } }> }
+  const allow = Statement.flatMap(({ Effect, Action, Resource, Condition }) => {
+    if (Effect !== 'Allow') throw new Error('it allows nothing')
+    const context = Object.fromEntries(Object.entries(Condition.StringLike).map(([name, value]) => {
+      if (!name.startsWith('kms:EncryptionContext:')) throw new Error(`KMS knows no condition ${name}`)
+      return [name.slice('kms:EncryptionContext:'.length), value]
+    }))
+    return Action.map((action) => ({ action, resource: Resource, context }))
+  })
+  return { ...typedAws(trust, { ...to, allow, buckets: [] }), keys }
+}
+
 export async function typedGoogle(text: string, { number, buckets }: Pick<GoogleProject, 'number' | 'buckets'>): Promise<GoogleProject> {
   const project: GoogleProject = { number, pools: [], accounts: [], buckets }
+  const keys = new Map<string, string[]>()
   const pools: string[] = []
   for (const call of await typed(text)) {
     if (starts(call, 'gcloud iam workload-identity-pools create ')) pools.push(call.words.at(-1)!)
@@ -76,15 +91,30 @@ export async function typedGoogle(text: string, { number, buckets }: Pick<Google
       const account = project.accounts.find((one) => one.email === email) ?? { email, users: [] }
       if (!project.accounts.includes(account)) project.accounts.push(account)
       account.users.push(must(call, 'member'))
+    } else if (starts(call, 'gcloud kms keys add-iam-policy-binding ')) {
+      if (must(call, 'role') !== 'roles/cloudkms.cryptoKeyEncrypterDecrypter') throw new Error('another role')
+      const name = `projects/${must(call, 'project')}/locations/${must(call, 'location')}/keyRings/${must(call, 'keyring')}/cryptoKeys/${call.words.at(-1)}`
+      keys.set(name, [...(keys.get(name) ?? []), must(call, 'member')])
     } else throw new Error(`nobody knows ${call.words.join(' ')}`)
   }
-  return project
+  return { ...project, ...(keys.size > 0 && { keys: [...keys].map(([name, members]) => ({ name, members })) }) }
 }
 
 export async function typedAzure(text: string, { id, storage }: Pick<AzureTenant, 'id' | 'storage'>): Promise<AzureTenant> {
   const apps: AzureTenant['apps'] = []
   const names = new Set<string>()
+  const keys = new Map<string, string[]>()
   for (const call of await typed(text)) {
+    const isManaged = starts(call, 'az keyvault role assignment create')
+    if (isManaged || starts(call, 'az role assignment create')) {
+      if (must(call, 'role') !== (isManaged ? 'Managed HSM Crypto Service Encryption User' : 'Key Vault Crypto Service Encryption User')) throw new Error('another role')
+      const scope = must(call, 'scope')
+      const [, vault, key] = (isManaged ? /^()\/keys\/([\w-]+)$/ : /^\/subscriptions\/[^/]+\/resourceGroups\/[^/]+\/providers\/Microsoft\.KeyVault\/vaults\/([\w-]+)\/keys\/([\w-]+)$/).exec(scope) ?? []
+      if (!key) throw new Error(`Azure knows no scope ${scope}`)
+      const name = isManaged ? `https://${must(call, 'hsm-name')}.managedhsm.azure.net/keys/${key}` : `https://${vault}.vault.azure.net/keys/${key}`
+      keys.set(name, [...(keys.get(name) ?? []), must(call, 'assignee')])
+      continue
+    }
     if (!starts(call, 'az ad app federated-credential create')) throw new Error(`nobody knows ${call.words.join(' ')}`)
     const client = must(call, 'id')
     const { name, issuer, subject, audiences } = JSON.parse(must(call, 'parameters')) as { name: string; issuer: string; subject: string; audiences: string[] }
@@ -95,7 +125,7 @@ export async function typedAzure(text: string, { id, storage }: Pick<AzureTenant
     app.federated.push({ issuer, subject, audiences })
     if (app.federated.length > 20) throw new Error('Azure takes at most 20 for an application')
   }
-  return { id, apps, storage }
+  return { id, apps, storage, ...(keys.size > 0 && { keys: [...keys].map(([name, clients]) => ({ name, clients })) }) }
 }
 
 export async function typedVault(text: string, { host, policies, secrets }: Pick<VaultServer, 'host' | 'policies' | 'secrets'>): Promise<VaultServer> {

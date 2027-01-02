@@ -135,7 +135,7 @@ export function GitSignInsView({ servers, said, onEdit, onRemove }: { servers: r
             </li>
           ))}
         </ul>
-        <div role="status" className="contents">
+        <div role="status" data-press-result="" className="contents">
           {said && <Notice tone="info">{t(said.kind === 'saved' ? 'web.settings.git.signIns.saved' : 'web.settings.git.signIns.removed', { host: said.host })}</Notice>}
         </div>
       </SettingsCard>

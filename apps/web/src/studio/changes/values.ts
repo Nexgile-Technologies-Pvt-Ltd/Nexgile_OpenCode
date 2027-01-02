@@ -3,7 +3,6 @@
  * for `role:finance-lead`. A value comes from the server as JSON and may be cut there, or come from a newer version of the format, so each
  * phrase reads what it needs, shows "…" for what is missing, and shows a word that it does not know as it is.
  */
-import type { TFunction } from 'i18next'
 import { isInformationClass, nameOfClass } from '@nexgile/agent-spec/classes'
 import { CONTENT_HARMS, CONTENT_PLACES } from '@nexgile/agent-spec/content'
 import type { Json } from '@nexgile/agent-spec/expr'
@@ -11,26 +10,14 @@ import { USUAL_FLOOR } from '@nexgile/agent-spec/documents'
 import { PROTECT_DOES } from '@nexgile/agent-spec/protect'
 import { isScriptLanguage, PACKAGES_FROM, USUAL_BELOW, USUAL_LEAST, USUAL_SCRIPT_LIMITS, type Action, type Limit } from '@nexgile/agent-spec/schema'
 import { describeSchedule } from '@nexgile/shared/automations/schedule-describe'
-import { activeLanguage, dateTimeFormat, formatBytes, formatDateTime, formatLanguageName, formatList, numberFormat } from '../../format'
+import { activeLanguage, dateTimeFormat, formatBytes, formatDateTime, formatLanguageName, formatList, formatPercent, numberFormat } from '../../format'
+import { apart } from '../../shell/display'
 import { questionName, severityWord } from '../content-rules/severity-words'
 import { amountWords, approvalWords, COLUMNS, conditionWords, dayWords, expressionWords, durationWords, fixedCondition, limitWords, numberWords, templateWords, type StepTitles } from '../words'
+import { fieldsOf, has, itemsOf, MISSING, type Phrase, raw, type Speaker, who, wordOf } from './phrase'
 
-/** The language, and what a reference such as `${input.amount}` means where the change is. */
-export interface Speaker {
-  t: TFunction
-  titles: StepTitles
-}
-/** Makes a phrase of one side of a change. */
-export type Phrase = (value: Json | undefined, speaker: Speaker) => string
-
-const MISSING = '…'
-type Fields = { [name: string]: Json | undefined }
-
-const fieldsOf = (value: Json | undefined): Fields => (typeof value === 'object' && value !== null && !Array.isArray(value) ? value : {})
-const itemsOf = (value: Json | undefined): readonly Json[] => (Array.isArray(value) ? value : value === undefined || value === null ? [] : [value])
-/** A text or a number as it is, and anything else as JSON. */
-const raw = (value: Json | undefined): string => (value === undefined ? MISSING : typeof value === 'string' ? value : typeof value === 'object' ? JSON.stringify(value) : String(value))
-const has = (value: Json | undefined): value is Json => value !== undefined && value !== null
+export { sources, who } from './phrase'
+export type { Phrase, Speaker } from './phrase'
 
 // --- Simple ones ------------------------------------------------------------------------------------------------------------------------
 
@@ -85,11 +72,6 @@ export const rowsOfFile = (value: Json | undefined, say: Speaker): string | null
 
 /** A word of the format, such as `final` or `before_effect`. One that this app does not know yet stays as it is. */
 export const word = (group: string): Phrase => (value, say) => (typeof value === 'string' ? wordOf(group, value, say) : raw(value))
-function wordOf(group: string, name: string, say: Speaker, values?: Record<string, string>): string {
-  const key = `studio.changes.word.${group}.${name}`
-  const said = say.t(key, values)
-  return said === key ? name : said
-}
 
 /** What a package asks of a text (SAF-1): what is looked for, where, and what follows. Of a rule of the package that this app does not know, the words of the file. */
 export const textRule: Phrase = (value, say) => {
@@ -153,18 +135,10 @@ const fieldList = (value: Json | undefined, say: Speaker): string => {
   return all.length > 0 ? all.map(([name, field]) => `${name}: ${field === undefined ? MISSING : inner(field, say)}`).join(', ') : say.t('studio.changes.value.none')
 }
 
-/** `role:finance-lead` is "the role finance-lead", and a person has their name. */
 /** Several of them, or one. */
 export const whoAll: Phrase = (value, say) => formatList(itemsOf(value).map((one) => who(one, say)))
 /** "Names of people and Phone numbers": what a step hides. */
 export const contentKinds: Phrase = (value, say) => formatList(itemsOf(value).map((one) => say.t(`studio.unit.contentKind.${raw(one)}`)))
-export const who: Phrase = (value, say) => {
-  if (!has(value)) return say.t('studio.changes.value.nobody')
-  const text = raw(value)
-  if (text === 'outside') return say.t('studio.changes.value.somebodyOutside')
-  if (text.startsWith('role:')) return say.t('studio.changes.value.role', { name: text.slice(5) })
-  return text.startsWith('person:') ? text.slice(7) : text
-}
 /** One person outside the company: the address, with the name for the greeting. */
 export const outsidePerson: Phrase = (value, say) => {
   const { email, name } = fieldsOf(value)
@@ -181,7 +155,7 @@ export const yesAnswer: Phrase = (value, say) => {
 /** One line of an email that says what the question is about. */
 export const mailFact: Phrase = (value, say) => {
   const { label, value: own } = fieldsOf(value)
-  return `${any(label, say)}: ${any(own, say)}`
+  return `${apart(any(label, say))}: ${any(own, say)}`
 }
 /** A tool that people without an account may have, and how they prove first that the result is theirs. */
 export const visitorTool: Phrase = (value, say) => {
@@ -251,6 +225,7 @@ export const proposes: Phrase = (value, say) => {
   return say.t(ask === false ? 'studio.changes.value.proposesAlone' : 'studio.changes.value.proposes', { kinds: formatList(itemsOf(kinds).map((kind) => `“${raw(kind)}”`)) || MISSING })
 }
 /** "0.8" is 80 %. */
+export const percent: Phrase = (value) => (typeof value === 'number' ? formatPercent(value) : raw(value))
 export const share: Phrase = (value) => (has(value) && Number.isFinite(Number(value)) ? numberFormat(activeLanguage(), { style: 'percent', maximumFractionDigits: 0 }).format(Number(value)) : raw(value))
 /** How many sentences of an answer need a source (SAF-5), and what follows when there are fewer. */
 export const sourcesOfAnswer: Phrase = (value, say) => {
@@ -357,7 +332,7 @@ export const callPerson: Phrase = (value, say) => {
 export const where: Phrase = (value, say) => {
   const { column, field, is, value: other, case: ofCase, today, or_empty } = fieldsOf(value)
   const with_ = ofCase !== undefined ? say.t('studio.changes.value.ofCase', { field: raw(ofCase) }) : today === undefined ? (other === undefined ? '' : any(other, say)) : say.t('studio.changes.value.today')
-  const said = `${raw(column ?? field)} ${word('is')(is, say)}${with_ === '' ? '' : ` ${with_}`}`
+  const said = `${apart(raw(column ?? field))} ${word('is')(is, say)}${with_ === '' ? '' : ` ${with_}`}`
   return or_empty === undefined ? said : say.t('studio.changes.value.orEmpty', { condition: said })
 }
 /** How much newer documents count more in a search (KNW-9): "much, by the day it was made", or "after 90 days half as much, never below 0.3". */
@@ -391,15 +366,10 @@ export const formsOfLists: Phrase = (value, say) => {
   const said = (['as', 'input', 'tools', 'knowledge', 'answer'] as const).flatMap((place) => (has(forms[place]) ? [say.t(`studio.changes.value.listsAt.${place}`, { form: word('lists')(forms[place], say) })] : []))
   return said.length > 0 ? formatList(said) : raw(value)
 }
-export const sources: Phrase = (value, say) =>
-  itemsOf(value).map((source) => {
-    const { kind, ref, place } = fieldsOf(source)
-    const said = typeof kind === 'string' ? wordOf('source', kind, say, { name: kind === 'person' ? who(ref ?? MISSING, say) : raw(ref) }) : raw(source)
-    return has(place) ? say.t('studio.changes.value.sourcePlace', { source: said, place: raw(place) }) : said
-  }).join('; ') || say.t('studio.changes.value.none')
+const endOfLink = (value: Json | undefined): string => raw(fieldsOf(value).object ?? fieldsOf(value).thing)
 export const link: Phrase = (value, say) => {
   const { from, to } = fieldsOf(value)
-  return say.t('studio.changes.value.link', { from: raw(fieldsOf(from).object), to: raw(fieldsOf(to).object) })
+  return say.t('studio.changes.value.link', { from: endOfLink(from), to: endOfLink(to) })
 }
 export const linkWhen: Phrase = (value, say) => {
   const { field, equals } = fieldsOf(value)
@@ -409,6 +379,46 @@ export const ruleKind: Phrase = (value, say) => {
   const rule = fieldsOf(value)
   if (has(rule.decided_by)) return say.t('studio.changes.word.rule.decided_by', { name: who(rule.decided_by, say) })
   return 'table' in rule ? say.t('studio.changes.word.rule.table') : say.t('studio.changes.word.rule.expressions')
+}
+
+// --- Things and words ---------------------------------------------------------------------------------------------------------------------
+
+/** What is done with a key, step by step, so that it is the common one (docs/agents/package-format.md#key-rules). Empty: it counts as it stands there. */
+export function keyRuleLines(value: Json | undefined, say: Speaker): string[] {
+  const { capitals, strip, strip_end, after, before, only, zeros, values, join, by_field } = fieldsOf(value)
+  const text = (name: string, given: Json | undefined) => (given === undefined ? [] : [say.t(`studio.words.key.${name}`, { text: raw(given) })])
+  return [
+    ...(capitals === true ? [say.t('studio.words.key.capitals')] : []),
+    ...text('strip', strip), ...text('strip_end', strip_end), ...text('after', after), ...text('before', before),
+    ...(only === 'digits' || only === 'letters_and_digits' ? [say.t(`studio.words.key.only_${only}`)] : only === undefined ? [] : [raw(only)]),
+    ...(zeros === undefined ? [] : [zeros === 'none' ? say.t('studio.words.key.zeros_none') : say.t('studio.words.key.zeros_to', { number: any(zeros, say) })]),
+    ...(values === undefined ? [] : [say.t('studio.words.key.values', { values: keyValues(values, say) })]),
+    ...text('join', join),
+    ...Object.entries(fieldsOf(by_field)).map(([field, rule]) => say.t('studio.words.key.by_field', { field, rule: keyRule(rule, say) })),
+  ]
+}
+/** The rules for single fields of a key. */
+export const rulesOfFields: Phrase = (value, say) => keyRuleLines({ by_field: value ?? null }, say).join(' ')
+export const keyRule: Phrase = (value, say) => keyRuleLines(value, say).join(' ') || say.t('studio.map.say.keyAsItIs')
+export const keyValues: Phrase = (value, say) => formatList(itemsOf(value).map((one) => say.t('studio.changes.value.countsAs', { from: raw(fieldsOf(one).from), to: raw(fieldsOf(one).to) })))
+export const keyZeros: Phrase = (value, say) => (value === 'none' ? say.t('studio.changes.value.zerosOff') : say.t('studio.changes.value.zerosTo', { number: any(value, say) }))
+export const keyOfFields: Phrase = (value, say) => names(Array.isArray(value) ? value : [value ?? null], say)
+export const thingPart: Phrase = (value, say) => {
+  const { object, key, match } = fieldsOf(value)
+  return match === undefined ? say.t('studio.changes.value.thingPart', { object: raw(object), key: keyOfFields(key, say) }) : say.t('studio.changes.value.thingPartMatched', { object: raw(object), match: raw(match) })
+}
+export const partsOfThing: Phrase = (value) => formatList(Object.keys(fieldsOf(fieldsOf(value).in)).map((name) => raw(name)))
+/** What a match compares in its two lists, field by field. */
+export const compared: Phrase = (value, say) => (!Array.isArray(value) ? raw(value) : value.length === 0 ? names(value, say) : value.map((one) => {
+  const { as, from, to } = fieldsOf(one)
+  const key = `studio.map.match.field.${String(as)}`
+  const what = say.t(key)
+  return say.t('studio.map.match.row.compared', { what: what === key ? raw(as) : what, from: names(from, say), to: names(to, say) })
+}).join('; '))
+/** What a word stands for. */
+export const standsFor: Phrase = (value, say) => {
+  const { thing, number } = fieldsOf(value)
+  return thing === undefined ? say.t('studio.changes.value.theNumber', { name: raw(number) }) : say.t('studio.changes.value.theThing', { name: raw(thing) })
 }
 
 /** A condition of a row: a value, one of several, a range, or an expression. */
@@ -443,8 +453,20 @@ export const wordOfValues: Phrase = (value, say) => {
 /** The right answer of a number, for one time. */
 export const known: Phrase = (value, say) => {
   const { from, to, is, where: only } = fieldsOf(value)
+  // a number whose rows have no day has an answer for all of them
+  if (!has(from) && !has(to)) return has(only) ? say.t('studio.changes.value.knownAllWhere', { is: number(is, say), condition: rowsCondition(only, say) }) : say.t('studio.changes.value.knownAll', { is: number(is, say) })
   const said = { is: number(is, say), from: day(from, say), to: day(to, say) }
   return has(only) ? say.t('studio.changes.value.knownWhere', { ...said, condition: rowsCondition(only, say) }) : say.t('studio.changes.value.known', said)
+}
+/** The table of rates that a number names, and by which day a rate counts. */
+export const ratesOfNumber: Phrase = (value, say) => {
+  const { object, day: by } = fieldsOf(value)
+  return has(by) ? say.t('studio.changes.value.ratesOfNumberByDay', { object: raw(object), day: raw(by) }) : say.t('studio.changes.value.ratesOfNumber', { object: raw(object) })
+}
+export const ratesOfObject: Phrase = (value, say) => {
+  const { currency, since, rate, into, where: only } = fieldsOf(value)
+  const said = { currency: raw(currency), since: raw(since), rate: raw(rate), into: raw(into) }
+  return has(only) ? say.t('studio.changes.value.ratesOfObjectWhere', { ...said, condition: rowsCondition(only, say) }) : say.t('studio.changes.value.ratesOfObject', said)
 }
 export const row: Phrase = (value, say) => {
   const { when, then } = fieldsOf(value)
@@ -697,11 +719,11 @@ export const system: Phrase = (value, say) => {
 }
 export const expectedAction: Phrase = (value, say) => {
   const { action, times, with: input } = fieldsOf(value)
-  return `${raw(action)}${given(input, say)}: ${count('times')(times, say)}`
+  return `${apart(raw(action))}${given(input, say)}: ${count('times')(times, say)}`
 }
 export const otherChange: Phrase = (value) => {
   const { connection, place } = fieldsOf(value)
-  return `${raw(connection)}, ${raw(place)}`
+  return `${apart(raw(connection))}, ${raw(place)}`
 }
 
 // --- Judges -----------------------------------------------------------------------------------------------------------------------------

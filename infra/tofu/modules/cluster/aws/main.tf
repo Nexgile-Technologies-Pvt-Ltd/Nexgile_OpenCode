@@ -211,7 +211,7 @@ resource "aws_eks_cluster" "this" {
   role_arn                      = aws_iam_role.cluster.arn
   version                       = var.kubernetes_version
   bootstrap_self_managed_addons = false
-  deletion_protection           = var.env == "production"
+  deletion_protection           = var.env == "production" || startswith(var.env, "cust")
   enabled_cluster_log_types     = local.log_types
 
   # Access entries only (below); whoever creates the cluster gets no rights.

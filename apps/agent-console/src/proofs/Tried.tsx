@@ -6,7 +6,7 @@ import { CopyText } from '../ui/CopyText.tsx'
 import { Link } from '../ui/Link.tsx'
 import { visible } from '../ui/outside.ts'
 import { Cell, Row, RowName, Table } from '../ui/Table.tsx'
-import { shortDayIn } from '../ui/time.ts'
+import { nearDayIn } from '../ui/time.ts'
 import { type ProofKind, proofPath, proofsPath } from './address.ts'
 
 export type AllProofs = Answer<'proofs.list'>
@@ -70,7 +70,7 @@ function TriedTable({ label, rows, wayTo, hasKind = false }: { label: string; ro
   const texts = useTexts()
   const { t, language } = texts
   return (
-    <Table label={label} look="tiny" isInCard columns={[{ id: 'kind', name: t('proofs.tried.column.kind'), className: '@xs:w-1/2' }, { id: 'on', name: t('proofs.tried.column.on') }, { id: 'with', name: t('proofs.tried.column.with') }]}>
+    <Table label={label} look="tiny" isInCard columns={[{ id: 'kind', name: t('proofs.tried.column.kind'), className: '@xs:w-[35%]' }, { id: 'on', name: t('proofs.tried.column.on') }, { id: 'with', name: t('proofs.tried.column.with') }]}>
       {rows.map((one) => {
         const to = wayTo(one)
         return (
@@ -85,7 +85,7 @@ function TriedTable({ label, rows, wayTo, hasKind = false }: { label: string; ro
               )}
               {hasKind && <span className="block text-secondary">{t(`proofs.kind.${one.kind}`)}</span>}
             </RowName>
-            <Cell of="on" className="@xs:whitespace-nowrap">{shortDayIn(language, one.on)}</Cell>
+            <Cell of="on" className="@xs:whitespace-nowrap">{nearDayIn(language, one.on)}</Cell>
             <Cell of="with">{withWords(texts, one)}</Cell>
           </Row>
         )

@@ -37,7 +37,7 @@ describe('a stop', () => {
     expect(await stops.covering(question)).toBeNull()
     const { stop } = await set({})
     expect(await stops.covering(question)).toEqual(stop)
-    expect(stop).toEqual({ stopId: stop.stopId, covers: 'tool', id: 'book-refund', form: 'pause', allowsReserve: false, reason: 'Odd amounts.', by: 'otto', at: clock.now().toISOString() })
+    expect(stop).toEqual({ stopId: stop.stopId, covers: 'tool', id: 'book-refund', form: 'pause', allowsReserve: false, reason: 'Odd amounts.', by: 'otto', at: clock.now().toISOString(), until: null, plan: null })
     expect(await stops.covering({ ...question, areaId: 'sales' })).toBeNull()
     const all = await switches.setForAll({ form: 'end', reason: 'An attack.' }, 'root')
     expect(await stops.covering(question)).toMatchObject({ stopId: all.stopId, covers: 'runtime', id: null, by: 'server:root' })

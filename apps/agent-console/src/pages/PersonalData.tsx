@@ -2,7 +2,9 @@
  * The kinds of personal data of an area, what happens with each of them and where, and the list of what stays readable. Kinds with the same
  * rules stand in one line, and what only goes through stands at the end: an area that hides nothing has one line and not nineteen.
  */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { useState } from 'react'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import type { TextKey } from '../i18n/index.ts'
 import { useTexts } from '../state/console.tsx'
 import { Button } from '../ui/Button.tsx'
@@ -149,9 +151,9 @@ const MORE = 200
 export function StaysReadable({ readable, organization }: Pick<Content, 'readable' | 'organization'>) {
   const { t, language } = useTexts()
   const [search, setSearch] = useState('')
-  const [most, setMost] = useState(FIRST)
-  const words = search.trim().toLocaleLowerCase(language)
-  const found = words === '' ? readable : readable.filter((entry) => entry.toLocaleLowerCase(language).includes(words))
+  const [most, setMost] = useMoreLines(FIRST)
+  const words = lookedFor(search.trim())
+  const found = words === '' ? readable : readable.filter((entry) => lookedFor(entry).includes(words))
   const shown = found.length <= most + 2 ? found : found.slice(0, most)
   return (
     <section aria-labelledby="readable" className="mt-4">

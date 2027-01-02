@@ -311,7 +311,7 @@ const OLIVIA = { id: '019b6000-0000-7000-8000-000000000002', name: 'Olivia Owner
 const READY: StudioHosted = {
   id: '019b6000-0000-7000-8000-000000000001', state: 'ready', region: { code: 'eu', name: 'EU, Frankfurt' }, size: 'small', steps: STUDIO_HOSTED_STEPS.map((name) => ({ step: name, doneAt: at(-60) })), edits: 7, orderedBy: OLIVIA,
   orderedAt: at(-600), readyAt: at(-500), address: 'https://agents.acme.example', redirectAddress: 'https://agents.acme.example/sign-in/callback', key: { kind: 'own', provider: 'aws-kms', id: 'arn:aws:kms:eu-central-1:111122223333:key/one', renewedAt: at(-60) },
-  signIn: { issuer: 'https://login.acme.example/main', clientId: 'agents', hasSecret: true, groupsClaim: 'groups' }, goesOutFrom: ['203.0.113.14', '203.0.113.15'],
+  signIn: { issuer: 'https://login.acme.example/main', clientId: 'agents', hasSecret: true, groupsClaim: 'groups', trustAddresses: false, formerly: [] }, goesOutFrom: ['203.0.113.14', '203.0.113.15'],
   addresses: ['api.stripe.example', 'acme.service-now.example', 'acme.sharepoint.example', 'erp.acme.example'].map((address) => ({ address, note: '', addedBy: OLIVIA, addedAt: at(-400) })),
   ownAddresses: [{ address: new URL(stack.web).host, why: 'studio' }, { address: 'login.acme.example', why: 'sign_in' }],
   domain: { name: 'agents.acme.example', state: 'used', target: 'abcdefghijabcdefghij.eu.hosted.example.net', problem: null, lookedAt: at(-5), validUntil: at(60 * 24 * 80) },
@@ -458,6 +458,48 @@ test('what stands in the way is said in words, and refused settings come back to
   }
   await page.keyboard.press('Escape')
   await expect(dialog(page, 'settings')).toHaveCount(0)
+})
+
+test('somebody else saves the settings while my words wait for a new sign-in: both texts are shown, and my press says which one I saw', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/status of 401/)
+  let there = { text: 'areas: {}\n', edits: 7, secrets: [] as string[], refusedText: null as string | null }
+  const sent: unknown[] = []
+  const answers = async () => {
+    await answered(page, org, lookOf(READY))
+    await page.route('**/studio/hosted/settings', (route) => {
+      if (route.request().method() === 'GET') return route.fulfill({ json: there })
+      const body = route.request().postDataJSON() as { text: string }
+      sent.push(body)
+      there = { ...there, text: body.text, edits: there.edits + 1 }
+      return route.fulfill({ json: there })
+    })
+  }
+  await answers()
+  await page.goto(hostedPath(org))
+  await press(page, 'settings').click()
+  const text = dialog(page, 'settings').getByLabel(en('studio.hosted.settings.label'))
+  await text.fill('areas:\n  mine: {}\n')
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+  await signInEnds(page, dialog(page, 'settings').getByRole('button', { name: en('common.save') }))
+
+  there = { ...there, text: 'areas:\n  theirs: {}\n', edits: 8 }
+  await signInAs(page, org.owner.email, studioPaths.home(org.slug), { fresh: true })
+  await answers()
+  await page.goto(hostedPath(org))
+  await press(page, 'settings').click()
+  await expect(text).toHaveValue('areas:\n  mine: {}\n')
+  await expect(page.locator('[data-hosted-theirs]')).toContainText('theirs: {}')
+  await expectNoSeriousViolations(page)
+  // it stays so after a reload, until the person has decided
+  await page.reload()
+  await press(page, 'settings').click()
+  await expect(page.locator('[data-hosted-theirs]')).toBeVisible()
+  await dialog(page, 'settings').getByRole('button', { name: en('common.save') }).click()
+  await expect(dialog(page, 'settings')).toHaveCount(0)
+  expect(sent).toEqual([{ was: 8, text: 'areas:\n  mine: {}\n', secrets: {} }])
+  await press(page, 'settings').click()
+  await expect(text).toHaveValue('areas:\n  mine: {}\n')
+  await expect(page.locator('[data-hosted-theirs]'), 'nothing of theirs waits any more').toHaveCount(0)
 })
 
 test('a slow answer, a failed one, an ended sign-in while something is typed, and the switch turned off meanwhile', async ({ page, org, consoleGuard }) => {

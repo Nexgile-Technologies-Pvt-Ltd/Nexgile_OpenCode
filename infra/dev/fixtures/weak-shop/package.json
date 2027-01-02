@@ -1,0 +1,10 @@
+{
+  "name": "weak-shop",
+  "private": true,
+  "type": "module",
+  "description": "SCN-6: a made-up shop with known holes and traps, to be attacked by an attack-test run. Test use only.",
+  "scripts": {
+    "start": "bun server.ts",
+    "test": "bun test"
+  }
+}

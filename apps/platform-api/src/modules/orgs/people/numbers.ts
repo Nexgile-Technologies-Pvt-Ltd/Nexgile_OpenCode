@@ -140,8 +140,9 @@ export async function monthsOf(tx: OrgTx, { userId, today, months }: { userId: s
         where v.org_id = ${tx.orgId} and v.created_by = ${userId} and ${within(f`v.created_at`)} and not (p.branch_of is not null and v.version = 1)
       union all select u.day, case u.meter when ${ANSWERS} then 'answers' when ${COST} then 'cost' else 'tokens' end, u.quantity from usage_daily u
         where u.org_id = ${tx.orgId} and u.day between ${from} and ${today}::date and u.meter = any(${textList(tx, [...TOKENS, COST, ANSWERS])}) and u.dimension_key = ${KEY + userId}
-      union all select s.day, 'runs', s.runs from studio_runtime_use s where s.org_id = ${tx.orgId} and s."of" = 'all' and s.who_kind = 'person' and s.who_email is not null and s.day between ${from} and ${today}::date
-        and lower(s.who_email) = (select lower(primary_email::text) from users where id = ${userId})
+      union all select s.day, 'runs', s.runs from users u cross join lateral runtime_use_of_person(u.primary_email::text, ${from}, ${today}::date) as own
+        join studio_runtime_use s on s.org_id = ${tx.orgId} and s.runtime_id = own.runtime_id and s.area = own.area and s.day = own.day and s.line = own.line
+        where u.id = ${userId} and s."of" = 'all'
     )
     select to_char(m.at, 'YYYY-MM') as month, ${sum('tries')} as tries, ${sum('releases')} as releases, ${sum('changes')} as changes, ${sum('answers')} as answers, ${sum('tokens')} as tokens,
       ${sum('cost')} as "costMicros", ${sum('runs')} as runs

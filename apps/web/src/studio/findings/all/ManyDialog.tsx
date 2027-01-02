@@ -11,6 +11,7 @@ import { STUDIO_ALL_FINDINGS_LIMITS as L, type StudioAgentInPlace, type StudioAg
 import { browserTimeZone, formatDollars, formatNumber } from '../../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { SettingsDialog } from '../../../settings/components/SettingsDialog'
+import { apart } from '../../../shell/display'
 import { LoadingRows } from '../../../shell/LoadingState'
 import { holdsWords } from '../../../shell/find-words'
 import { LINK, Problem } from '../../changes/parts'
@@ -18,6 +19,7 @@ import { useRead } from '../../changes/use-read'
 import type { StudioClient } from '../../home-store'
 import { findingsProblem, Refused } from '../problems'
 import { FIELD, Labelled, saidOf } from '../../judges/parts'
+import { useOnce } from '../../once'
 import { useStep } from '../../release/parts'
 import { PROPOSE_FROM, PROPOSES, rhythmKey, rhythms, rhythmWords, type Rhythm } from '../words'
 import { queryOf, type Asked } from './address'
@@ -85,6 +87,7 @@ function Many({ client, orgId, choices, isCut, limits, onClose, onDone }: Omit<M
   const [usd, setUsd] = useState(USD)
   const [from, setFrom] = useState<StudioWatch['proposeFrom']>('high')
   const [set, setSet] = useState<StudioLooksSet | null>(null)
+  const once = useOnce()
   const { busy, error, run } = useStep(undefined, findingsProblem)
   const isBusy = busy !== null
   const limit = limits.find((one) => one.id === limitId)
@@ -109,9 +112,9 @@ function Many({ client, orgId, choices, isCut, limits, onClose, onDone }: Omit<M
   const send = () => {
     if (those.length === 0 || tooMany || wrongUsd) return
     void run('many', async () => {
-      const answer = await client.call('studio.findings.lookAtMany', {
-        params: { orgId, limitId: limit?.id ?? newId }, body: { agents: those.map(refOf), isOn: true, ...rhythm, proposeFrom: from, monthUsd: String(amount), timeZone: browserTimeZone() ?? 'UTC', version: limit?.version ?? 0 },
-      })
+      const params = { orgId, limitId: limit?.id ?? newId }
+      const wish = { agents: those.map(refOf), isOn: true, ...rhythm, proposeFrom: from, monthUsd: String(amount), timeZone: browserTimeZone() ?? 'UTC' }
+      const answer = await once({ params, wish }, (idempotencyKey, body) => client.call('studio.findings.lookAtMany', { params, body }, { idempotencyKey }), { ...wish, version: limit?.version ?? 0 })
       if (answer.left.length === 0) onDone(saidOfSet(answer))
       else setSet(answer)
     })
@@ -119,7 +122,7 @@ function Many({ client, orgId, choices, isCut, limits, onClose, onDone }: Omit<M
   if (set) {
     const nameOf = (left: StudioLooksSet['left'][number]) => {
       const one = choices.find(({ agent, place }) => agent.project.id === left.projectId && agent.agent === left.agent && place.runtime.id === left.runtimeId && place.area === left.area)
-      return one ? `${nameOfAgent(t, one.agent)} · ${written(one.agent.project.title)}` : left.agent
+      return one ? `${apart(nameOfAgent(t, one.agent))} · ${apart(written(one.agent.project.title))}` : left.agent
     }
     const close = () => onDone(saidOfSet(set))
     return (

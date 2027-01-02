@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { currentPhase, flowPhases, isGatedFlow, type SpecWorkflowState } from '@nexgile/shared/specs/flows'
 import { SPEC_DOC_FILE_NAMES, type SpecDocKind } from '@nexgile/shared/specs/types'
+import { useRoleAllows } from '@/host'
 
 type StepState = 'approved' | 'current' | 'locked'
 
@@ -39,6 +40,8 @@ function flowLabelKey(flow: SpecWorkflowState['flow']): string {
 
 export function SpecWorkflowBar({ workflow, docExists, docUnfinished, busy, onApprove, onReopen, onSelect }: SpecWorkflowBarProps) {
   const { t } = useTranslation()
+  const mayApprove = useRoleAllows('specs:approvePhase')
+  const mayReopen = useRoleAllows('specs:reopenPhase')
   const gated = isGatedFlow(workflow.flow)
   const current = currentPhase(workflow)
   const phases = flowPhases(workflow.flow)
@@ -102,7 +105,7 @@ export function SpecWorkflowBar({ workflow, docExists, docUnfinished, busy, onAp
                   {t(state === 'approved' ? 'specs.workflow.approved' : state === 'current' ? 'specs.workflow.current' : 'specs.workflow.locked')}
                 </span>
               </button>
-              {gated && state === 'current' && (
+              {gated && state === 'current' && mayApprove && (
                 <Button
                   type="button"
                   size="sm"
@@ -115,7 +118,7 @@ export function SpecWorkflowBar({ workflow, docExists, docUnfinished, busy, onAp
                   {t('specs.workflow.approveShort')}
                 </Button>
               )}
-              {gated && state === 'approved' && (
+              {gated && state === 'approved' && mayReopen && (
                 <Button
                   type="button"
                   size="icon-sm"

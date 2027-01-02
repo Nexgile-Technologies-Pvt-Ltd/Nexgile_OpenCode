@@ -48,6 +48,19 @@ export function getInputAvailableHeight(
   return Math.max(0, Math.floor((bottom - top) / viewport.cssZoom - reservedHeight))
 }
 
+/** Whether `bounds` stand in something that scrolls as a whole, as the pane of a thread does in a low window. How much of them is in
+ * sight changes with each scroll there, so it is no measure. */
+export function standsInScroller(bounds: HTMLElement): boolean {
+  for (let at = bounds.parentElement; at; at = at.parentElement) {
+    if (at.scrollHeight > at.clientHeight + 1 && /auto|scroll/.test(window.getComputedStyle(at).overflowY)) return true
+  }
+  return false
+}
+
+/** What a message box is told at least where the chat around it scrolls: two thirds of it (getComposerMaxHeight) hold a line of text, a hint of
+ * two lines and the row of buttons. */
+const LEAST_IN_A_SCROLLER = 255
+
 /** Read stable panel and outer-zone geometry. Insets on #root are safe areas;
  * child chat panels are already inside those insets, so do not subtract twice. */
 export function measureInputAvailableHeight(element: HTMLElement): number {
@@ -56,9 +69,11 @@ export function measureInputAvailableHeight(element: HTMLElement): number {
   const rect = bounds?.getBoundingClientRect()
   const style = bounds ? window.getComputedStyle(bounds) : undefined
   const pixels = (value: string | undefined) => Number.parseFloat(value ?? '') || 0
+  // As if all of it were in sight, where it can be scrolled there
+  const from = bounds && rect && standsInScroller(bounds) ? rect.top - viewport.top : 0
   const parentBounds = rect ? {
-    top: rect.top + (pixels(style?.paddingTop) + pixels(style?.borderTopWidth)) * viewport.cssZoom,
-    bottom: rect.bottom - (pixels(style?.paddingBottom) + pixels(style?.borderBottomWidth)) * viewport.cssZoom,
+    top: rect.top - from + (pixels(style?.paddingTop) + pixels(style?.borderTopWidth)) * viewport.cssZoom,
+    bottom: rect.bottom - from - (pixels(style?.paddingBottom) + pixels(style?.borderBottomWidth)) * viewport.cssZoom,
   } : undefined
   const inputRect = element.getBoundingClientRect()
   const zoneRect = element.parentElement?.getBoundingClientRect()
@@ -66,7 +81,10 @@ export function measureInputAvailableHeight(element: HTMLElement): number {
     ? Math.max(0, zoneRect.height - inputRect.height) / viewport.cssZoom
     : 0
   // Keep a small transcript gap in addition to the actual badges/zone padding.
-  return getInputAvailableHeight(viewport, parentBounds, outsideInput + 16)
+  const available = getInputAvailableHeight(viewport, parentBounds, outsideInput + 16)
+  // A chat that scrolls as a whole in a low window shows its message box by scrolling: with the little room left beside its notices, the box
+  // cut the words in it through the middle, and no scrolling brought them back
+  return style && /auto|scroll/.test(style.overflowY) ? Math.max(available, LEAST_IN_A_SCROLLER) : available
 }
 
 type ViewportEventHost = Pick<Window, 'addEventListener' | 'removeEventListener'> & {

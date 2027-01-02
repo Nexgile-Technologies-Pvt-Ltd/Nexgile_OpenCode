@@ -153,7 +153,7 @@ test('of two programs one is at a test, and when it says nothing any more the ot
   await Bun.sleep(900)
   expect(await second.goOn('finance', never)).toBe(false)
   stops.abort(new Error('stops'))
-  expect(going).rejects.toThrow('stops')
+  await expect(going).rejects.toThrow('stops')
   await going.catch(() => {})
   expect(await second.goOn('finance', never)).toBe(true)
   expect(other.pages.toSorted((a, b) => a - b)).toEqual(Array.from({ length: 6 }, (_, i) => pageOfTest(i + 6)).toSorted((a, b) => a - b))

@@ -1,0 +1,11 @@
+id: return
+title: Return
+description: "Goods that came back. The warehouse knows when they arrived, and the ERP when the money was paid back."
+in:
+  warehouse: { object: returned-parcel, key: return_no }
+  erp: { object: refund, key: return_no }
+leading: warehouse
+state: approved
+source: { kind: document, ref: sales-handbook.md, quote: "The day of arrival is the one that the warehouse writes down, and not the day on which the customer sent it." }
+owner: role:logistics-head
+valid: { from: 2027-01-01, until: null }

@@ -1,7 +1,13 @@
 import { describe, expect, test } from 'bun:test'
-import { goalFileSchema, type GoalFile, type GoalRound, type GoalTry, type GoalValue } from '@nexgile/shared/threads/goals'
+import i18n from 'i18next'
+import en from '@nexgile/shared/i18n/locales/en.json'
+import { goalFileSchema, withUnit, type GoalFile, type GoalRound, type GoalTry, type GoalValue } from '@nexgile/shared/threads/goals'
 import type { ProjectChatEntry } from '@nexgile/shared/threads/types'
-import { axisOf, changedMeasure, changeWords, isUnderWay, lastProblem, nearestPoint, plannedRows, plotOf, pointsOf, searchedRows, sofar, stepsOf, triedRows } from '../goal-page-data'
+import { axisOf, changedMeaning, changedMeasure, changeWords, isUnderWay, lastProblem, nearestPoint, plannedRows, plotOf, pointsOf, searchedRows, sofar, stepsOf, triedRows } from '../goal-page-data'
+
+const words = i18n.createInstance()
+await words.init({ lng: 'en', resources: { en: { translation: en } }, keySeparator: false, interpolation: { escapeValue: false } })
+const t = words.t.bind(words) as unknown as Parameters<typeof changeWords>[3]
 
 const WEEK = 7 * 86_400_000
 /** Monday, 5 January 2026, 08:00 in Berlin. */
@@ -70,12 +76,19 @@ describe('the line', () => {
   test('what is said of it: the last value that counts, and how much that is since the first', () => {
     const { goal } = file()
     const points = pointsOf(file({ rounds: [round(1), round(2), round(3)], values: [head(1, 18.4), head(2, 11.2), head(3, 1, undefined, { not: { why: 'guard', guard: 'tests' } })] }))
-    expect(sofar(goal, points)).toEqual({ now: '11.2 min', by: '−7.2 min', isBetter: true })
-    expect(sofar({ ...goal, way: 'over' }, points)).toMatchObject({ isBetter: false })
-    expect(sofar(goal, points.slice(0, 1))).toEqual({ now: '18.4 min', isBetter: false })
-    expect(sofar(goal, [])).toBeNull()
+    expect(sofar(goal, points, t)).toEqual({ now: '11.2 min', by: '−7.2 min', isBetter: true })
+    expect(sofar({ ...goal, way: 'over' }, points, t)).toMatchObject({ isBetter: false })
+    expect(sofar(goal, points.slice(0, 1), t)).toEqual({ now: '18.4 min', isBetter: false })
+    expect(sofar(goal, [], t)).toBeNull()
   })
 })
+
+const wordsOf = ({ value, pr }: { value: number; pr?: { number: number } }): number => (withUnit(value, '').length + (pr ? String(pr.number).length + 1.7 : 0)) * 6.3
+const expectApart = (labels: ReturnType<typeof plotOf>['labels']): void => {
+  for (const a of labels) for (const b of labels) {
+    if (a !== b) expect([a.value, b.value, a.left + wordsOf(a) <= b.left || b.left + wordsOf(b) <= a.left || Math.abs(a.top - b.top) >= 14]).toEqual([a.value, b.value, true])
+  }
+}
 
 describe('the drawing', () => {
   const box = { width: 700, height: 240, left: 36, right: 24, top: 28, bottom: 30 }
@@ -109,9 +122,31 @@ describe('the drawing', () => {
     const points = pointsOf(file({ rounds: Array.from({ length: count }, (_, i) => round(i + 1)), values: Array.from({ length: count }, (_, i) => head(i + 1, 20 - i / 50, undefined, { pr: { number: i + 1, url: 'https://git.test' } })) }))
     const plot = plotOf(points, 10, box)
     expect(plot.labels[0]!.id).toBe('head300')
-    for (const a of plot.labels) for (const b of plot.labels) if (a !== b) expect(Math.abs(a.x - b.x) >= 44 || Math.abs(a.y - b.y) >= 18).toBe(true)
+    expect(plot.labels.length).toBeGreaterThan(5)
+    expectApart(plot.labels)
     for (const [index, one] of plot.steps.entries()) if (index > 0) expect(one.x - plot.steps[index - 1]!.x).toBeGreaterThanOrEqual(72)
     expect([plot.steps[0]!.step, plot.steps.at(-1)!.step]).toEqual([1, 300])
+  })
+  /** Eight weeks as in the picture of the page: 16.1 and 16 stand a week apart, at nearly the same height. */
+  const weeks: ReadonlyArray<[value: number, pr?: number]> = [[18.4], [18.6], [16.1, 204], [16.05], [16, 212], [13.2, 219], [13.2], [11.2, 231]]
+  const eight = pointsOf(file({ rounds: weeks.map((_, i) => round(i + 1)), values: weeks.map(([value, pr], i) => head(i + 1, value, undefined, pr ? { pr: { number: pr, url: `https://git.test/pull/${pr}` } } : {})) }))
+  test.each([320, 332, 390, 480, 700, 1200])('at a width of %p all merged work of eight weeks says its value, and none over another', (width) => {
+    const { labels } = plotOf(eight, 10, { width, height: 240, left: 64, right: 40, top: 28, bottom: 30 })
+    expect(labels.map(({ value, pr }) => [value, pr?.number]).sort()).toEqual([[11.2, 231], [13.2, 219], [16, 212], [16.1, 204], [18.4, undefined]])
+    expectApart(labels)
+    for (const label of labels) {
+      expect(label.left).toBeGreaterThanOrEqual(2)
+      expect(label.left + wordsOf(label)).toBeLessThanOrEqual(width)
+      expect(label.top).toBeLessThan(210)
+    }
+  })
+  test('words stand below their point where the line of the goal would run through them, and right of a line that comes down', () => {
+    const lineOf = (target: number, ...values: number[]) => plotOf(pointsOf(file({ rounds: values.map((_, i) => round(i + 1)), values: values.map((value, i) => head(i + 1, value)) })), target, box).labels
+    const [last, first] = lineOf(13, 20, 8, 12)
+    expect(last!.top).toBe(last!.y + 20)
+    expect(first!.top).toBe(first!.y - 12)
+    const [steep] = plotOf(eight, 10, { width: 320, height: 240, left: 64, right: 40, top: 28, bottom: 30 }).labels
+    expect(steep!.left).toBeCloseTo(Math.min(steep!.x - 6, 318 - wordsOf(steep!)), 5)
   })
   test('the pointer finds the nearest', () => {
     const { points } = plotOf(pointsOf(file({ rounds: [round(1), round(2), round(3)], values: [head(1, 18), head(2, 16), head(3, 12)] })), 10, box)
@@ -120,8 +155,8 @@ describe('the drawing', () => {
 })
 
 describe('what was tried', () => {
-  test.each([[18.1, 16.1, 'min', '−2.0 min'], [11.2, 11.3, 'min', '+0.1 min'], [620, 540, 's', '−80 s'], [81, 92, '%', '+11%'], [0.5, 0.48, '', '−0.02'], [12_500, 11_000, '', '−1,500']])('%p to %p %s is %s', (before, after, unit, words) => {
-    expect(changeWords(before, after, unit)).toBe(words)
+  test.each([[18.1, 16.1, 'min', '−2.0 min'], [11.2, 11.3, 'min', '+0.1 min'], [620, 540, 's', '−80 s'], [81, 92, '%', '+11 points'], [81, 80, '%', '−1 point'], [95, 60.38, '%', '−34.6 points'], [0.5, 0.48, '', '−0.02'], [12_500, 11_000, '', '−1,500']])('%p to %p %s is %s', (before, after, unit, words) => {
+    expect(changeWords(before, after, unit, t)).toBe(words)
   })
   test('the newest first, each with its effect; what is not at its end stands under Planned', () => {
     const rows = triedRows(file({
@@ -130,7 +165,7 @@ describe('what was tried', () => {
         work(1, { verdict: 'changed_measure', before: 18.4, after: 4, files: ['ci/duration.sh'] }), work(2, { verdict: 'nothing', before: 18.4, after: 18.3, takenBack: true }), work(3, { verdict: 'better', before: 18.3, after: 15.4 }),
         work(4, { state: 'none', pr: undefined, commit: undefined }), work(5, { verdict: 'guard', guard: 'the number of tests', before: 15, after: 12 }), work(6, { state: 'waits', commit: undefined }),
       ],
-    }))
+    }), t)
     expect(rows.map(({ step, effect, takenBack }) => [step, effect, takenBack])).toEqual([
       [5, { kind: 'guard', guard: 'the number of tests' }, false], [4, { kind: 'none' }, false], [3, { kind: 'better', by: '−2.9 min' }, false], [2, { kind: 'nothing' }, true], [1, { kind: 'changed_measure' }, false],
     ])
@@ -160,6 +195,14 @@ describe('where it stands', () => {
     expect(changedMeasure(file({ rounds: [round(1), round(2)], values }))).toEqual(['ci/duration.sh'])
     expect(changedMeasure(file({ rounds: [round(1), round(2), round(3)], values: [...values, head(3, 17)] }))).toBeNull()
     expect(changedMeasure(file({ goal: { state: 'over' }, rounds: [round(1), round(2)], values }))).toBeNull()
+    expect(changedMeaning(file({ rounds: [round(1), round(2)], values }))).toBeNull()
+  })
+  test('a number of the company map means something else, until a value counts again (#2470)', () => {
+    const values = [head(1, 90), head(2, 99, undefined, { not: { why: 'changed_meaning', numbers: ['On time'] } })]
+    const now = file({ rounds: [round(1), round(2)], values })
+    expect([changedMeaning(now), changedMeasure(now)]).toEqual([['On time'], null])
+    expect(changedMeaning(file({ rounds: [round(1), round(2), round(3)], values: [...values, head(3, 98)] }))).toBeNull()
+    expect(triedRows(file({ rounds: [round(1)], values, tries: [work(1, { verdict: 'unknown', before: 90, after: 99 })] }), t).map(({ effect }) => effect)).toEqual([{ kind: 'unknown' }])
   })
   test('the last round measured nothing, or one is under way', () => {
     expect(lastProblem(file({ rounds: [round(1), round(2, undefined, { state: 'failed', value: undefined, problem: 'It printed words.' })] }))).toBe('It printed words.')

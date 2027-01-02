@@ -70,10 +70,10 @@ describe('an answer that does not fit', () => {
 
   test('is described by its place and never by its value', () => {
     const schema = { type: 'object', properties: { rows: { type: 'array', items: { type: 'object', properties: { state: { type: 'string', enum: ['open', 'paid'] }, sum: { type: 'string', format: 'decimal' } }, required: ['state'] } } } }
-    expect(problem(schema, { rows: [{ state: 'open' }, { state: 'Secret of Ada' }] })).toBe('The answer of the system does not fit the output that the package names: "rows[1].state" has a value that is not possible there.')
+    expect(problem(schema, { rows: [{ state: 'open' }, { state: 'Secret of Ada' }] })).toBe('The answer of the system does not fit the output that the package names: "rows[1].state" has a value that is not possible there: it is none of "open", "paid", which the package names.')
     expect(problem(schema, { rows: [{}] })).toContain('"rows[0].state" is missing')
     expect(problem(schema, { rows: [{ state: 'open', sum: 'Ada' }] })).not.toContain('Ada')
-    expect(problem(schema, 'Ada')).toBe('The answer of the system does not fit the output that the package names: it is of another kind.')
+    expect(problem(schema, 'Ada')).toBe('The answer of the system does not fit the output that the package names: it is of another kind: the package names a group of fields, and it came as a text.')
   })
 
   test('a schema of another kind is a mistake of the program', () => {

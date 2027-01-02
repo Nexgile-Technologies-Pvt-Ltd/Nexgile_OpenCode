@@ -8,12 +8,16 @@
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { FEEDBACK_QUOTE_LIMITS } from '@nexgile/platform-client'
+import { answeredOrWaiting } from '../../../test/helpers/at-once.ts'
 import { auditRows } from '../../../test/helpers/audit-rows.ts'
 import { addMember, orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
 import type { ExportPartContext } from '../../privacy/export-job.ts'
-import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
+import { createProject, DEFAULT_SPECS_LIMITS, getProject, putMember, removeMember, type SpecsContext } from '../../specs/store.ts'
+import { mergeThemes } from '../agent-changes.ts'
 import { feedbackOrgPart } from '../privacy.ts'
+import { unassignThemesUnlessTriager } from '../service.ts'
+import { readItem, readTheme } from '../store.ts'
 
 setDefaultTimeout(60_000)
 
@@ -349,6 +353,62 @@ describe('sorting themes by quotes or by items', () => {
     expect((await call(P.editor, 'PATCH', `${org()}/themes/${three.id}`, { status: 'planned' })).status).toBe(200)
     expect(await keys('?status=open&sort=quotes')).toEqual([two.key, one.key, none.key])
     expect((await themesOf(P.viewer, p, '?sort=newest')).status).toBe(400)
+  })
+})
+
+describe('several people at the same moment', () => {
+  test('two themes are merged while somebody sorts a message into one of them and quotes it: nobody gets a deadlock', async () => {
+    const p = await project()
+    const body = 'The export is slow'
+    const item = await newItem(p, 'Export', body)
+    const [from, into, third] = [await newTheme(p, 'Export'), await newTheme(p, 'Exports'), await newTheme(p, 'Slow')]
+    const sorted = async (themeId: string) => call(P.editor, 'PATCH', `${org()}/feedback/${item.id}`, { themeId, updatedAt: (await itemOf(P.editor, item.id)).body.item.updatedAt })
+    expect((await sorted(from.id)).status).toBe(200)
+    let sort: ReturnType<typeof call> | undefined
+    await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        // the merge has its themes, and comes to their messages a moment later
+        for (const theme of [from, into].sort((x, y) => (x.id < y.id ? -1 : 1))) await readTheme(tx, theme.id, { forUpdate: true })
+        sort = sorted(into.id)
+        await answeredOrWaiting(w, sort)
+        await mergeThemes(tx, { audit: w.deps.auditSink, now: () => w.clock.now }, { userId: P.owner.userId }, p.id, into.id, [from.id], { stale: true })
+      },
+      { userId: P.owner.userId },
+    )
+    expect((await sort!).status).toBe(200)
+    expect((await itemOf(P.editor, item.id)).body.item.theme.id).toBe(into.id)
+    // and each name of a theme or a message is free while somebody changes it
+    await w.t.db.withOrg(A, async (tx) => {
+      await readTheme(tx, third.id, { forUpdate: true })
+      const quoted = quote(P.editor, third.id, { itemId: item.id, ...at(body, 'slow') })
+      await answeredOrWaiting(w, quoted)
+      await readItem(tx, item.id, { forUpdate: true })
+    })
+    expect((await quotesOf(P.editor, third.id)).body.total).toBe(1)
+  })
+
+  test('a spec, or a work item, is made from a theme while its assignee is taken off the project: both go through', async () => {
+    for (const what of ['specs', 'work-items']) {
+      const p = await project()
+      const theme = await newTheme(p, 'Export')
+      expect((await call(P.editor, 'PATCH', `${org()}/themes/${theme.id}`, { assigneeId: P.editor.userId })).status).toBe(200)
+      let made: ReturnType<typeof call> | undefined
+      await w.t.db.withOrg(
+        A,
+        async (tx) => {
+          // whoever changes the members has the project, and comes to their themes a moment later
+          await getProject(tx, p.id, { forUpdate: true })
+          made = call(P.owner, 'POST', `${org()}/themes/${theme.id}/${what}`, what === 'specs' ? {} : undefined)
+          expect(await answeredOrWaiting(w, made)).toBe('waiting')
+          await removeMember(tx, sctx, { userId: P.owner.userId, source: 'person' }, p.id, P.editor.userId)
+          await unassignThemesUnlessTriager(tx, new Date(w.clock.now), p.id, P.editor.userId)
+        },
+        { userId: P.owner.userId },
+      )
+      expect((await made!).status).toBe(201)
+      expect((await themeOf(P.owner, theme.id)).body.theme.assignee).toBeNull()
+    }
   })
 })
 

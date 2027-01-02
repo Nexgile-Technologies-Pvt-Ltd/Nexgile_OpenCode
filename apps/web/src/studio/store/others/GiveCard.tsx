@@ -46,14 +46,15 @@ export function GiveCard({ client }: { client: StudioClient }) {
         const values = { number: formatNumber(number), title: written(title), name }
         return (
           <div key={project.id} className="flex min-w-0 flex-col gap-2 text-label-sm" data-give-open={state}>
-            <p dir="auto" className="text-secondary wrap-anywhere">{state === 'waiting' ? t('studio.gift.card.waiting', values) : t('studio.gift.card.refused', values)}</p>
+            <p id={`${id}-${project.id}`} dir="auto" className="text-secondary wrap-anywhere">{state === 'waiting' ? t('studio.gift.card.waiting', values) : t('studio.gift.card.refused', values)}</p>
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-              {mayApprove && <SecondaryButton onClick={() => setAsked({ ask: 'takeBack', project, number })} data-give-take-back="">{t('studio.gift.takeBack.button')}</SecondaryButton>}
+              {mayApprove && <SecondaryButton aria-describedby={`${id}-${project.id}`} onClick={() => setAsked({ ask: 'takeBack', project, number })} data-give-take-back="">{t('studio.gift.takeBack.button')}</SecondaryButton>}
               <span dir="auto" className="text-secondary wrap-anywhere">{sentWords(t, project.open!, formatDate(sentAt))}</span>
             </div>
           </div>
         )
       })}
+      {waiting.length > MOST && <p className="text-label-sm text-secondary" data-give-more={waiting.length - MOST}>{t('studio.asFile.more', { count: waiting.length - MOST, number: formatNumber(waiting.length - MOST) })}</p>}
       {giving && (
         <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
           {!giving.allowed && (mayAllow ? <PrimaryButton onClick={() => setAsked({ ask: 'allow' })} data-give-allow="">{t('studio.gift.allow.button')}</PrimaryButton> : <p className="text-label-sm">{t('studio.gift.allow.onlyOwner')}</p>)}

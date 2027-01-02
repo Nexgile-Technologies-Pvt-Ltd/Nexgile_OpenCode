@@ -18,7 +18,6 @@ import { NOT_YET, usedIn, type PlaceCell, type PlaceState } from '@nexgile/spec-
 import type { ProjectVariants, Variant } from '@nexgile/spec-model/variant-marks'
 import { featureRulesFor, hasVariantMarks } from '@nexgile/spec-model/variant-view'
 import { syncProjectRules } from '../feature-rules.ts'
-import { likePattern } from '../../automations/test-runs.ts'
 import { viewerOf } from '../parity/reads.ts'
 import { readPlans, syncPlan } from '../parity/sync.ts'
 import { HOLDS } from '../rule-certainty.ts'
@@ -26,6 +25,7 @@ import { projectVariants, variantCalled } from '../variants/store.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { cellsOf, placeFeatures } from './service.ts'
 import { readPlaces, readStates, readWord, statesInPlace, type PlaceRow } from './store.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 export interface AgentRule {
   ref: string | null
@@ -79,17 +79,15 @@ async function oldItems(tx: OrgTx, projectId: string, planIds: readonly string[]
 
 /** Which features and old items hold every word: in the name, or in a rule this person may read. */
 async function matching(tx: OrgTx, projectId: string, readable: readonly string[], query: string | undefined): Promise<{ docs: Set<string>; items: Set<string> } | null> {
-  const patterns = words(query).map((w) => likePattern(w)!)
-  if (patterns.length === 0) return null
-  const all = { v: patterns }
+  const all = words(query).join(' ')
+  if (all === '') return null
   const docs = await tx.named('specs.places.agent_docs')<{ id: string }>`
     select d.id from spec_documents d where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind = 'feature' and d.spec_id is null and d.deleted_at is null and d.retired_at is null
-      and not exists (select 1 from jsonb_array_elements_text((${all}::jsonb) -> 'v') w(p) where not (d.title ilike w.p or d.name ilike w.p
-        or exists (select 1 from feature_rules r where r.org_id = d.org_id and r.document_id = d.id and r.gone_at is null and (r.text ilike w.p or r.ref ilike w.p))))`
+      and ${holdsWords(tx, tx.fragment`concat_ws(' ', d.title, d.name, (select string_agg(concat_ws(' ', r.ref, r.text), ' ') from feature_rules r where r.org_id = d.org_id and r.document_id = d.id and r.gone_at is null))`, all)}`
   const items = await tx.named('specs.places.agent_items')<{ id: string }>`
     select i.id from parity_items i where i.org_id = ${tx.orgId} and i.project_id = ${projectId} and i.level = 'feature' and i.old_name is not null and i.old_gone is null
-      and not exists (select 1 from jsonb_array_elements_text((${all}::jsonb) -> 'v') w(p) where not (i.old_name ilike w.p
-        or (i.plan_id = any(${uuidArray(readable)}::uuid[]) and exists (select 1 from parity_items r where r.org_id = i.org_id and r.parent_id = i.id and r.level = 'rule' and r.old_gone is null and (r.old_text ilike w.p or r.old_ref ilike w.p)))))`
+      and ${holdsWords(tx, tx.fragment`concat_ws(' ', i.old_name, case when i.plan_id = any(${uuidArray(readable)}::uuid[]) then (
+        select string_agg(concat_ws(' ', r.old_ref, r.old_text), ' ') from parity_items r where r.org_id = i.org_id and r.parent_id = i.id and r.level = 'rule' and r.old_gone is null) end)`, all)}`
   return { docs: new Set(docs.map((d) => d.id)), items: new Set(items.map((i) => i.id)) }
 }
 

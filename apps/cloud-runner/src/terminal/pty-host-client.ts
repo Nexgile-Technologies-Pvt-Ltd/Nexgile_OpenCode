@@ -1,5 +1,5 @@
 /**
- * The runner's side of the PTY host (RUN-07 step 1, `pty-host.mjs`): it starts the Node.js 22 host
+ * The runner's side of the PTY host (RUN-07 step 1, `pty-host.mjs`): it starts the Node.js host
  * when the first terminal needs it and gives TerminalManager a `spawn` whose PTYs live there.
  *
  * - `ready()` starts the host and resolves once node-pty is loaded; it rejects with a clear reason
@@ -23,7 +23,7 @@ export const PTY_HOST_SCRIPT = join(import.meta.dir, 'pty-host.mjs')
 export const PTY_HOST_LOST_EXIT_CODE = -1
 
 export interface PtyHostClientOptions {
-  /** Node.js 22 (default: NEXGILE_PTY_NODE, else /usr/local/bin/node when it exists, else `node` on PATH) */
+  /** Node.js 22 or later (default: NEXGILE_PTY_NODE, else /usr/local/bin/node when it exists, else `node` on PATH) */
   nodePath?: string
   /** Default: pty-host.mjs next to this file */
   hostScript?: string
@@ -56,7 +56,7 @@ export function ptyHostLostNotice(reason: string): string {
   return `\r\n\x1b[0m[The terminal stopped: ${reason}. Restart it to start a new shell.]\r\n`
 }
 
-function defaultNodePath(): string {
+export function defaultNodePath(): string {
   const fromEnv = process.env.NEXGILE_PTY_NODE?.trim()
   if (fromEnv) return fromEnv
   // Not the first `node` on PATH: the Bun image's /usr/local/bun-node-fallback-bin/node is Bun
@@ -240,7 +240,7 @@ export class PtyHostClient {
         }
         if (message.ev === 'ready') {
           if (message.bun) {
-            rejectReady(new Error(`The terminal is not available: ${nodePath} is Bun, and the terminal needs Node.js 22.`))
+            rejectReady(new Error(`The terminal is not available: ${nodePath} is Bun, and the terminal needs Node.js 22 or later.`))
             child.kill('SIGKILL')
             continue
           }

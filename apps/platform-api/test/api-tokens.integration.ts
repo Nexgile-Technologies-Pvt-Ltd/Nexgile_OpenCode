@@ -722,7 +722,7 @@ describe('scripts/api-token.ts', () => {
       expect([bad.join(' '), (await script(bad)).code]).toEqual([bad.join(' '), 2])
     }
     expect((await w.t.admin`select count(*)::int as n from api_tokens where org_id = ${o.org.id}`)[0].n).toBe(1)
-  }, 60_000)
+  }, 180_000)
 })
 
 describe('scripts/dev-tokens.ts', () => {

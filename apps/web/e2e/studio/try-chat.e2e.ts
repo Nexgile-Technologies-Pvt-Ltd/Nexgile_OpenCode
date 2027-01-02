@@ -14,6 +14,7 @@ import type { Browser, Page } from '@playwright/test'
 import { TRY_TOLD } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_TRY_LIMITS } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { pasteElsewhere } from '../support/clipboard.ts'
 import { expect, signInAs, signedInRequestContext, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { budgetCounts, percentile } from '../support/perf.ts'
@@ -135,6 +136,10 @@ test('two models answer the same message, one of them without its source, and a 
   await expect(page.locator('[data-chat-live]')).toContainText('It can be returned within 30 days.')
   await expectAccessible(page)
   await shot(page, 'two-models')
+  // whoever marks the answer and copies it gets one sentence, and the mark of its source in brackets
+  await column(page).getByText('It can be returned').evaluate((words) => getSelection()!.selectAllChildren(words.closest('[data-answer-text]')!))
+  await page.keyboard.press('ControlOrMeta+c')
+  expect((await pasteElsewhere(page)).trim()).toBe('It can be returned within 30 days [1 Returns and refunds, How long].')
 
   // What it rests on, and what no sentence names
   await column(page).locator('[data-source]').click()
@@ -476,7 +481,7 @@ test('two people, a viewer and somebody of another organisation', async ({ page,
   }
 })
 
-test('the conversations so far: the newest first, found by their first message, and 1,000 of them', async ({ page, org }) => {
+test('@speed the conversations so far: the newest first, found by their first message, and 1,000 of them', async ({ page, org }) => {
   test.slow()
   const project = await helpdesk(page, org)
   const runtime = await connect(page, org)

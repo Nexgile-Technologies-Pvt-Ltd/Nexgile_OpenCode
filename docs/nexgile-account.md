@@ -32,6 +32,8 @@ within 10 minutes stops by itself.
 - OpenID Connect Authorization Code flow with PKCE (S256), for a native app: the system browser
   opens the account server's authorize page and redirects back to a loopback address on this
   computer (`http://localhost:<port>/callback`). No hosted relay is involved.
+  Every page in the browser can open that address, so only the answer with this sign-in's own `state`
+  ends the wait. Any other gets a page that says so, and the app goes on waiting.
 - The ID token is checked against the account server's published keys (signature, issuer,
   audience, expiry and the sign-in's nonce) before the app uses anything in it.
 - The access and refresh tokens are stored in the app's encrypted credential store. The account

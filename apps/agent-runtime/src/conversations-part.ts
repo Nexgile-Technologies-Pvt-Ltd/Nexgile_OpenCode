@@ -7,7 +7,9 @@ import type { Clock, ContentChecks } from '@nexgile/agent-runtime/contracts'
 import { Conversations, type ConversationsOptions, LiveTalks, type TalksElsewhere, talksOf } from '@nexgile/agent-runtime/conversations'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import type { Store, WholeRoom } from '@nexgile/agent-runtime/store'
+import { whereWaits } from '@nexgile/agent-runtime/waiting'
 import { choicesNow } from './area-settings/connection-choices.ts'
+import type { DaysOfArea } from './closed-areas.ts'
 import { type ConnectionsNow, headersPassedOn } from './connectors-part.ts'
 import { hasFeature } from './features.ts'
 import type { FileDesk } from './files-part.ts'
@@ -51,17 +53,18 @@ export interface ConversationsBase {
   budgets: BudgetDesk
   room?: WholeRoom | undefined
   outside: TalksElsewhere
+  closedAreas: ReadonlyMap<string, DaysOfArea>
   /** There as soon as somebody asks for an answer once more. */
   runtime(): Runtime
 }
 
-export function createConversations({ settings, areaSettings, connectionsNow, store, releases, content, harm, engine, workflows, line, clock, files, live, budgets, room, outside, log, runtime }: ConversationsBase): { conversations: Conversations; part: Part } {
+export function createConversations({ settings, closedAreas, areaSettings, connectionsNow, store, releases, content, harm, engine, workflows, line, clock, files, live, budgets, room, outside, log, runtime }: ConversationsBase): { conversations: Conversations; part: Part } {
   const areas = new Map(settings.areas.map((area) => [area.id, area]))
   const conversations = new Conversations({
     store, releases, content, harm, keys: settings.encryptionKeys, clock, engine, files, budgets, room, outside, ...line,
     passesOn: headersPassedOn(connectionsNow), choices: choicesNow(settings, areaSettings), looksAtWork: (id) => hasFeature(settings, id, 'quality'),
-    // an area that was closed keeps what it has until its time is over
-    settingsOf: (id) => ({ ...(areas.get(id)?.conversations ?? { releaseDays: CONVERSATION_DAYS, messageDays: null, summaryDays: null }), recordDays: areas.get(id)?.recordDays ?? null, shownToPeople: areaSettings.of(id, 'content').shownToPeople }),
+    // an area that was closed keeps what it has until its time is over, by the days that it had last
+    settingsOf: (id) => ({ ...(areas.get(id)?.conversations ?? { releaseDays: CONVERSATION_DAYS, messageDays: closedAreas.get(id)?.messageDays ?? null, summaryDays: closedAreas.get(id)?.summaryDays ?? null }), recordDays: (areas.get(id) ?? closedAreas.get(id))?.recordDays ?? null, shownToPeople: areaSettings.of(id, 'content').shownToPeople }),
     cancel: (run) => workflows.cancel(run),
     async goOn(area, runId, { person, reason }) {
       const { kind } = await letGoOn(runtime(), area, { runId, by: person, reason })
@@ -69,7 +72,7 @@ export function createConversations({ settings, areaSettings, connectionsNow, st
     },
     isTest: settings.development !== null,
   })
-  return { conversations, part: conversationsPart(() => settings.areas.flatMap(({ id }) => (hasFeature(settings, id, 'chat') ? [id] : [])), (hear) => onParts(areaSettings, hear), conversations, live, clock, log) }
+  return { conversations, part: conversationsPart(() => settings.areas.flatMap(({ id }) => (hasFeature(settings, id, 'chat') ? [id] : [])), (hear) => onParts(areaSettings, hear), { store, conversations, live, clock, log }) }
 }
 
 /** How often the runs of answers are looked for that somebody has stopped and that nobody ends, because their program is gone. */
@@ -78,16 +81,19 @@ const LOOK_MS = 10_000
 const FOLD_EVERY = 6
 
 /** `areas`: those in which people talk with agents now. Until there is one, nothing of this works at all. */
-function conversationsPart(areas: () => readonly string[], onChange: (hear: () => void) => () => void, conversations: Conversations, live: LiveTalks, clock: Clock, log: Log): Part {
+function conversationsPart(areas: () => readonly string[], onChange: (hear: () => void) => () => void, { store, conversations, live, clock, log }: { store: Store; conversations: Conversations; live: LiveTalks; clock: Clock; log: Log }): Part {
   const stopped = new AbortController()
   const { signal } = stopped
   let work = Promise.resolve()
+  const where = whereWaits({ store, clock }, 'conversations.where', ['stoppedAnswers'])
 
   const run = async (): Promise<void> => {
     for (let round = 1; !signal.aborted; round++) {
-      for (const area of areas()) {
+      const all = areas()
+      const waits = new Set(await where.among(all))
+      for (const area of all) {
         try {
-          await conversations.endStopped(area)
+          if (waits.has(area)) await conversations.endStopped(area)
           if (round % FOLD_EVERY === 0) while (!signal.aborted && (await conversations.foldEvents(area)) > 0);
         } catch (error) {
           log.warn('conversations_not_looked_at', { area, ...errorWords(error) })

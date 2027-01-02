@@ -49,15 +49,18 @@ import {
   ArrowDownToLine,
   ArrowUpToLine,
   Send,
+  Laptop,
   SquareCode,
   SquareTerminal,
   Tag,
   Trash2,
   UserPlus,
+  Footprints,
 } from 'lucide-react'
 
 import { useCanGoToCloud, useOpenChatToCloud } from '@/hooks/useChatsToCloud'
 import { useCanShareChat, useOpenChatShare } from '@/hooks/useChatShare'
+import { useCanLookBack, useOpenLookBack } from '@/hooks/useLookBackPane'
 import { useAskedToComputer, useAskToComputer } from '@/hooks/useChatsToComputer'
 import { cn } from '@/lib/utils'
 import {
@@ -85,7 +88,7 @@ import { getSessionStatus, hasUnreadMeta, hasMessagesMeta } from '@/utils/sessio
 import { showFileLabel } from '@/lib/file-place'
 import { statusDisplayLabel } from '@/components/ui/session-status-menu'
 import { useSessionMenuActions } from '@/hooks/useSessionMenuActions'
-import { useHostCapabilities, useWebEditor } from '@/host'
+import { useComputerEditor, useHostCapabilities, useWebEditor, useMayChangeChat, useRoleAllows } from '@/host'
 
 type View = 'root' | 'status' | 'labels'
 
@@ -169,6 +172,8 @@ export function CompactSessionMenu({
   const askToComputer = useAskToComputer()
   const canShare = useCanShareChat(item)
   const openShare = useOpenChatShare()
+  const canLookBack = useCanLookBack(item)
+  const openLookBack = useOpenLookBack()
   const [uncontrolledOpen, setUncontrolledOpen] = React.useState(false)
   const isControlled = controlledOpen !== undefined
   const open = isControlled ? controlledOpen : uncontrolledOpen
@@ -203,7 +208,12 @@ export function CompactSessionMenu({
   const _hasUnread = hasUnreadMeta(item)
 
   const actions = useSessionMenuActions({ item, onLabelsChange })
+  // Whoever only looks at the workspace keeps what reads the chat: the rest would be refused
+  const mayChange = useMayChangeChat()
+  const mayMark = useRoleAllows('sessions:command', [undefined, { type: 'markUnread' }])
+  const mayDelete = useRoleAllows('sessions:delete')
   const webEditor = useWebEditor()
+  const computerEditor = useComputerEditor()
 
   const flatLabelItems = React.useMemo(
     (): LabelMenuItem[] => createLabelMenuItems(labels),
@@ -269,6 +279,8 @@ export function CompactSessionMenu({
               hasMessages={_hasMessages}
               hasUnread={_hasUnread}
               hasTransferTargets={hasTransferTargets}
+              mayChange={mayChange}
+              mayDelete={mayDelete}
               onShowInfo={closeAfter(onShowInfo)}
               onShowBrowser={closeAfter(onShowBrowser)}
               onShowTerminal={closeAfter(onShowTerminal)}
@@ -276,6 +288,7 @@ export function CompactSessionMenu({
               onGoToCloud={canGoToCloud ? closeAfter(() => openToCloud(item.id)) : undefined}
               onGoToComputer={toComputer ? closeAfter(() => askToComputer(toComputer)) : undefined}
               onShare={canShare ? closeAfter(() => openShare(item.id)) : undefined}
+              onLookBack={canLookBack ? closeAfter(() => openLookBack(item.id)) : undefined}
               onOpenStatusSub={() => setView('status')}
               onOpenLabelsSub={() => setView('labels')}
               memoryEnabled={actions.memoryEnabled}
@@ -284,11 +297,12 @@ export function CompactSessionMenu({
               onUnflag={closeAfter(onUnflag)}
               onArchive={closeAfter(onArchive)}
               onUnarchive={closeAfter(onUnarchive)}
-              onMarkUnread={closeAfter(onMarkUnread)}
+              onMarkUnread={mayMark ? closeAfter(onMarkUnread) : undefined}
               onRename={closeAfter(onRename)}
               onRefreshTitle={closeAfter(actions.refreshTitle)}
               onOpenInNewWindow={closeAfter(onOpenInNewWindow)}
               onOpenInVsCode={webEditor && item.workingDirectory ? closeAfter(() => webEditor.open({ folder: item.workingDirectory })) : undefined}
+              onOpenOnComputer={computerEditor && item.workingDirectory ? closeAfter(() => computerEditor.open({ folder: item.workingDirectory })) : undefined}
               onShowInFinder={closeAfter(actions.showInFinder)}
               onCopyPath={closeAfter(actions.copyPath)}
               onExportMarkdown={closeAfter(actions.exportMarkdown)}
@@ -336,6 +350,9 @@ interface RootPaneProps {
   hasMessages: boolean
   hasUnread: boolean
   hasTransferTargets?: boolean
+  /** Whether the person may change the chat (its name, status, labels), and delete it */
+  mayChange: boolean
+  mayDelete: boolean
   onShowInfo?: () => void
   onShowBrowser?: () => void
   onShowTerminal?: () => void
@@ -343,6 +360,7 @@ interface RootPaneProps {
   onGoToCloud?: () => void
   onGoToComputer?: () => void
   onShare?: () => void
+  onLookBack?: () => void
   onOpenStatusSub: () => void
   onOpenLabelsSub: () => void
   memoryEnabled: boolean
@@ -356,6 +374,7 @@ interface RootPaneProps {
   onRefreshTitle?: () => void
   onOpenInNewWindow?: () => void
   onOpenInVsCode?: () => void
+  onOpenOnComputer?: () => void
   onShowInFinder?: () => void
   onCopyPath?: () => void
   onExportMarkdown?: () => void
@@ -374,6 +393,8 @@ function RootPane({
   hasMessages,
   hasUnread,
   hasTransferTargets,
+  mayChange,
+  mayDelete,
   onShowInfo,
   onShowBrowser,
   onShowTerminal,
@@ -381,6 +402,7 @@ function RootPane({
   onGoToCloud,
   onGoToComputer,
   onShare,
+  onLookBack,
   onOpenStatusSub,
   onOpenLabelsSub,
   memoryEnabled,
@@ -394,6 +416,7 @@ function RootPane({
   onRefreshTitle,
   onOpenInNewWindow,
   onOpenInVsCode,
+  onOpenOnComputer,
   onShowInFinder,
   onCopyPath,
   onExportMarkdown,
@@ -425,53 +448,62 @@ function RootPane({
       {onGoToCloud && <Row icon={<ArrowUpToLine className="h-4 w-4" />} label={t('chat.toCloud.title')} onTap={onGoToCloud} />}
       {onGoToComputer && <Row icon={<ArrowDownToLine className="h-4 w-4" />} label={t('chat.toComputer.title')} onTap={onGoToComputer} />}
       {onShare && <Row icon={<UserPlus className="h-4 w-4" />} label={t('chat.share.title')} onTap={onShare} />}
+      {onLookBack && <Row icon={<Footprints className="h-4 w-4" />} label={t('lookBack.title')} onTap={onLookBack} />}
 
-      <Separator />
+      {mayChange && (
+        <>
+          <Separator />
 
-      <Row
-        icon={<span style={statusColor ? { color: statusColor } : undefined}>{statusIconNode}</span>}
-        label={t('sessionMenu.status')}
-        chevron
-        onTap={onOpenStatusSub}
-      />
+          <Row
+            icon={<span style={statusColor ? { color: statusColor } : undefined}>{statusIconNode}</span>}
+            label={t('sessionMenu.status')}
+            chevron
+            onTap={onOpenStatusSub}
+          />
 
-      {hasLabels && (
-        <Row
-          icon={<Tag className="h-4 w-4" />}
-          label={t('sessionMenu.labels')}
-          trailing={labelsCount > 0 ? <CountBadge count={labelsCount} /> : undefined}
-          chevron
-          onTap={onOpenLabelsSub}
-        />
+          {hasLabels && (
+            <Row
+              icon={<Tag className="h-4 w-4" />}
+              label={t('sessionMenu.labels')}
+              trailing={labelsCount > 0 ? <CountBadge count={labelsCount} /> : undefined}
+              chevron
+              onTap={onOpenLabelsSub}
+            />
+          )}
+
+          <Row
+            icon={<Brain className="h-4 w-4" />}
+            label={t('sessionMenu.memory')}
+            trailing={memoryEnabled ? <Check className="h-4 w-4" /> : undefined}
+            onTap={onToggleMemory}
+          />
+
+          {!isFlagged ? (
+            <Row icon={<Flag className="h-4 w-4 text-info" />} label={t('sessionMenu.flag')} onTap={onFlag} />
+          ) : (
+            <Row icon={<FlagOff className="h-4 w-4" />} label={t('sessionMenu.unflag')} onTap={onUnflag} />
+          )}
+
+          {!isArchived ? (
+            <Row icon={<Archive className="h-4 w-4" />} label={t('sessionMenu.archive')} onTap={onArchive} />
+          ) : (
+            <Row icon={<ArchiveRestore className="h-4 w-4" />} label={t('sessionMenu.unarchive')} onTap={onUnarchive} />
+          )}
+        </>
       )}
 
-      <Row
-        icon={<Brain className="h-4 w-4" />}
-        label={t('sessionMenu.memory')}
-        trailing={memoryEnabled ? <Check className="h-4 w-4" /> : undefined}
-        onTap={onToggleMemory}
-      />
-
-      {!isFlagged ? (
-        <Row icon={<Flag className="h-4 w-4 text-info" />} label={t('sessionMenu.flag')} onTap={onFlag} />
-      ) : (
-        <Row icon={<FlagOff className="h-4 w-4" />} label={t('sessionMenu.unflag')} onTap={onUnflag} />
-      )}
-
-      {!isArchived ? (
-        <Row icon={<Archive className="h-4 w-4" />} label={t('sessionMenu.archive')} onTap={onArchive} />
-      ) : (
-        <Row icon={<ArchiveRestore className="h-4 w-4" />} label={t('sessionMenu.unarchive')} onTap={onUnarchive} />
-      )}
-
-      {!hasUnread && hasMessages && (
+      {onMarkUnread && !hasUnread && hasMessages && (
         <Row icon={<MailOpen className="h-4 w-4" />} label={t('sessionMenu.markAsUnread')} onTap={onMarkUnread} />
       )}
 
-      <Separator />
+      {mayChange && (
+        <>
+          <Separator />
 
-      <Row icon={<Pencil className="h-4 w-4" />} label={t('common.rename')} onTap={onRename} />
-      <Row icon={<RefreshCw className="h-4 w-4" />} label={t('sessionMenu.regenerateTitle')} onTap={onRefreshTitle} />
+          <Row icon={<Pencil className="h-4 w-4" />} label={t('common.rename')} onTap={onRename} />
+          <Row icon={<RefreshCw className="h-4 w-4" />} label={t('sessionMenu.regenerateTitle')} onTap={onRefreshTitle} />
+        </>
+      )}
 
       <Separator />
 
@@ -480,6 +512,7 @@ function RootPane({
         <Row icon={<AppWindow className="h-4 w-4" />} label={t('sessionMenu.openInNewWindow')} onTap={onOpenInNewWindow} />
       )}
       {onOpenInVsCode && <Row icon={<SquareCode className="h-4 w-4" />} label={t('workbench.vsCode.openIn')} onTap={onOpenInVsCode} />}
+      {onOpenOnComputer && <Row icon={<Laptop className="h-4 w-4" />} label={t('workbench.vsCode.openOnComputer')} onTap={onOpenOnComputer} />}
       <Row
         icon={<FolderOpen className="h-4 w-4" />}
         label={showFileLabel(t)}
@@ -490,14 +523,18 @@ function RootPane({
       <Row icon={<FileCode className="h-4 w-4" />} label={t('sessionMenu.exportHtml')} onTap={onExportHtml} />
       {canSavePdf && <Row icon={<FileText className="h-4 w-4" />} label={t('sessionMenu.exportPdf')} onTap={onExportPdf} />}
 
-      <Separator />
+      {mayDelete && (
+        <>
+          <Separator />
 
-      <Row
-        icon={<Trash2 className="h-4 w-4" />}
-        label={t('common.delete')}
-        destructive
-        onTap={onDelete}
-      />
+          <Row
+            icon={<Trash2 className="h-4 w-4" />}
+            label={t('common.delete')}
+            destructive
+            onTap={onDelete}
+          />
+        </>
+      )}
     </div>
   )
 }

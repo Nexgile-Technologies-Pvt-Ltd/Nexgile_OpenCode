@@ -5,9 +5,11 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync } from 'fs';
+import { saveFileSync } from '../../utils/files.ts';
 import { join, dirname } from 'path';
 import { getBundledAssetsDir } from '../../utils/paths.ts';
 import { readJsonFileSync } from '../../utils/files.ts';
+import { isFolderName } from '../../utils/folder-name.ts';
 import { CONFIG_DIR } from '../paths.ts';
 import { isValidThemeFile } from '../validators.ts';
 import type { ThemeOverrides, ThemeFile, PresetTheme } from '../theme.ts';
@@ -54,7 +56,7 @@ export function loadAppTheme(): ThemeOverrides | null {
  */
 export function saveAppTheme(theme: ThemeOverrides): void {
   ensureConfigDir();
-  writeFileSync(APP_THEME_FILE, JSON.stringify(theme, null, 2), 'utf-8');
+  saveFileSync(APP_THEME_FILE, JSON.stringify(theme, null, 2));
 }
 
 // ============================================
@@ -244,6 +246,8 @@ export function resolveThemeBackgroundImage(theme: ThemeFile, themePath: string)
  * @param id - Theme ID (filename without .json)
  */
 export function loadPresetTheme(id: string): PresetTheme | null {
+  // The name of one file there: with a path it would read any JSON file of the computer
+  if (!isFolderName(id)) return null;
   const themesDir = getAppThemesDir();
   const path = join(themesDir, `${id}.json`);
 
@@ -275,6 +279,7 @@ export function getPresetThemesDir(): string {
  * @param id - Theme ID to reset
  */
 export function resetPresetTheme(id: string): boolean {
+  if (!isFolderName(id)) return false;
   // Resolve bundled themes directory via shared asset resolver
   const bundledThemesDir = getBundledAssetsDir('themes');
   if (!bundledThemesDir) {

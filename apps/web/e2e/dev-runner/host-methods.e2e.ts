@@ -29,6 +29,7 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { savedAt } from '../support/downloads.ts'
 import { lastUserText, startFakeLlmServer, type FakeLlmServer } from '../../../electron/e2e/support/fake-llm-server'
 import { sendPrompt, transcriptMessage } from '../../../electron/e2e/support/setup'
 import {
@@ -304,6 +305,39 @@ test('deleting a chat asks in the app\'s own dialog, and Cancel keeps it', async
   expectNoErrors(seen)
 })
 
+test('a chat of the list opens when it is let go: whoever has hit the wrong row goes off it, and several are chosen with Ctrl', async ({ page }) => {
+  const seen = watch(page, 'web-02')
+  await openWorkspace(page, llm)
+  const ids: string[] = []
+  for (const words of ['The first one', 'The second one']) {
+    await newChat(page)
+    await sendPrompt(page, words)
+    await expect(transcriptMessage(page, REPLY)).toBeVisible({ timeout: 90_000 })
+    await expect.poll(() => sessionIdOf(page)).not.toBe(ids[0] ?? null)
+    ids.push(sessionIdOf(page)!)
+  }
+  // in a narrow window the list has the page for itself
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('button', { name: 'Back to list' }).click()
+  const row = (id: string) => page.locator(`[data-session-id="${id}"] button.entity-row-btn`).first()
+  // the list has come all the way
+  await row(ids[0]!).hover()
+  const { x, y, width, height } = (await row(ids[0]!).boundingBox())!
+  await page.mouse.move(x + width / 2, y + height / 2)
+  await page.mouse.down()
+  await page.mouse.move(x + width / 2, y + height + 250, { steps: 3 })
+  await page.mouse.up()
+  await holds(() => sessionIdOf(page), ids[1], 500, 'the chat that is open')
+  await row(ids[0]!).click()
+  await expect.poll(() => sessionIdOf(page)).toBe(ids[0]!)
+  // this one and another are chosen together, and not the words between them
+  await page.getByRole('button', { name: 'Back to list' }).click()
+  await row(ids[1]!).click({ modifiers: ['ControlOrMeta'] })
+  for (const id of ids) await expect(row(id)).toHaveClass(/(^| )bg-fill-selected/)
+  expect(await page.evaluate(() => getSelection()?.toString())).toBe('')
+  expectNoErrors(seen)
+})
+
 test('a web link opens one tab with no opener; a javascript: link is blocked', async ({ page, context }) => {
   const seen = watch(page, 'web-02')
   await context.route('https://example.com/**', route => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>Docs</title><h1>Docs</h1>' }))
@@ -353,7 +387,7 @@ test('"Export as Markdown…" is a browser download with the same name and bytes
   const [saved] = await page.evaluate(() => (window as unknown as { __saved: Array<{ defaultFileName: string; content: string }> }).__saved)
   expect(saved, 'the page called saveTextFile').toBeTruthy()
   expect(file.suggestedFilename()).toBe(saved!.defaultFileName)
-  expect(readFileSync((await file.path())!, 'utf8')).toBe(saved!.content)
+  expect(readFileSync(await savedAt(file), 'utf8')).toBe(saved!.content)
   // A download is not on the runner: no "Show in File Manager"
   const exported = toasts(page).filter({ hasText: 'Chat exported' })
   await expect(exported).toBeVisible()

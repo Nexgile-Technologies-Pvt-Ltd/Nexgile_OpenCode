@@ -11,7 +11,8 @@
   min-width: 0;
   container: review-dock / inline-size;
 
-  .frame-foot .contents > & {
+  /* twice its name: it has to win over what `document-frame.css` says of every line there, whichever of the two files is loaded last */
+  .frame-foot .contents > &.review-dock-area {
     position: static;
     padding: .25rem .75rem .625rem;
     border: 0;
@@ -115,7 +116,6 @@
 
 .review-dock-button {
   display: inline-flex;
-  min-width: 0;
   min-height: 1.875rem;
   flex: none;
   align-items: center;
@@ -126,10 +126,12 @@
   border-radius: .5rem;
   background: transparent;
   color: var(--text);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
   text-align: start;
   cursor: pointer;
 
+  /* twice its name, here and elsewhere: the rule for thumbs (thumb.css) has the weight of one class, and either file can be the one loaded last */
+  &.review-dock-button { min-width: 0; }
   & > svg { width: 1rem; height: 1rem; flex: none; }
   &:hover { background: var(--fill-pressed); }
   &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
@@ -219,7 +221,7 @@
 /* A low window, such as one of a laptop at 200 %: one line, so that the change and its card fit above it. The button that leads to the
    next document stands for the place among them. */
 @media (max-height: 30rem) {
-  .review-dock-area { .frame-foot .contents > & { padding: .125rem .375rem .375rem; } }
+  .review-dock-area { .frame-foot .contents > &.review-dock-area { padding: .125rem .375rem .375rem; } }
   .review-dock { padding: .25rem .375rem; }
   .review-dock-row { gap: .25rem .375rem; }
   .review-dock-place { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -234,7 +236,7 @@
 .spec-editor .spec-editor-content .spec-change-framed {
   margin-block-end: 0;
   border-radius: .5rem .5rem 0 0;
-  outline: 2px solid var(--accent-solid);
+  outline: 2px solid var(--focus-ring);
   outline-offset: .375rem;
   clip-path: inset(-100vmax -100vmax 0);
 }
@@ -244,7 +246,7 @@
   box-sizing: border-box;
   margin: .375rem 0 .75rem;
   padding: .5rem;
-  border: 2px solid var(--accent-solid);
+  border: 2px solid var(--focus-ring);
   border-radius: .5rem;
   background: var(--background);
   color: var(--text-secondary);
@@ -265,7 +267,7 @@
     padding: .25rem 0 0;
     border: 0;
     border-radius: 0 0 .5rem .5rem;
-    outline: 2px solid var(--accent-solid);
+    outline: 2px solid var(--focus-ring);
     outline-offset: .375rem;
     clip-path: inset(0 -100vmax -100vmax);
   }

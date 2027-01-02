@@ -21,6 +21,7 @@ import { ConnectionProblem } from '../knowledge/connections/kinds.ts'
 import { openConnection, type ConnectionCaller, type ConnectionDeps } from '../knowledge/connections/service.ts'
 import { problemOf, type ConnectionSession } from '../knowledge/connections/session.ts'
 import { findConnection, type ConnectionRow } from '../knowledge/connections/store.ts'
+import { wordsStandIn } from '../text-search/looked-for.ts'
 import type { TrackerClient, TrackerProjectRef } from './client.ts'
 import { botsOf, forgetComments, readingOf } from './comments.ts'
 import { TrackerError } from './errors.ts'
@@ -95,8 +96,7 @@ export async function trackerChoices(deps: TrackerDeps, orgId: string, connectio
   const [search, start] = [query.search ?? '', query.start ?? 0]
   const { places } = connection.config
   if (places.length > 0) {
-    const wanted = search.toLowerCase()
-    const found = places.flatMap((p) => (p.id && p.access === 'read' ? [{ externalId: p.id, key: p.ref, name: p.name ?? p.ref }] : [])).filter((p) => p.key.toLowerCase().includes(wanted) || p.name.toLowerCase().includes(wanted))
+    const found = places.flatMap((p) => (p.id && p.access === 'read' ? [{ externalId: p.id, key: p.ref, name: p.name ?? p.ref }] : [])).filter((p) => wordsStandIn(search, p.key, p.name))
     const end = start + TRACKER_LIMITS.choices
     return { projects: found.slice(start, end), next: end < found.length ? end : null }
   }

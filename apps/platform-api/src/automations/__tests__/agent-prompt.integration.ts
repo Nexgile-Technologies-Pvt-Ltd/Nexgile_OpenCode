@@ -90,6 +90,7 @@ import { automationActionsOf } from '../actions/env.ts'
 import { registerAutomationActionJobs } from '../actions/index.ts'
 import { RUN_JOB, STOP_JOB, WATCHDOG_JOB } from '../actions/queue.ts'
 import { APPROVING_STALE_MS, STALE_APPROVAL_TEXT } from '../pending-calls.ts'
+import { cancelActiveRuns, lockRun } from '../store.ts'
 import { automationsEnvOf } from '../routes.ts'
 import { registerAutomationJobs, startAutomationTriggers } from '../triggers/index.ts'
 import { DEBOUNCE_JOB, EVENT_JOB } from '../triggers/queue.ts'
@@ -1452,6 +1453,42 @@ describe('pending calls (AUTO-1.2)', () => {
     expect((await reject(run2.runId, call2!)).status).toBe(200)
     await decidedCheck(run2.runId)
     expect(await runRow(run2.runId)).toMatchObject({ status: 'canceled', errorCode: 'chat_deleted' })
+  })
+
+  test('the run ends, or its automation is deleted, while an approved call runs: neither waits for the other, the call is kept as it ran, and of a deleted one the person is told that it was made (#2487)', async () => {
+    for (const other of ['end', 'delete'] as const) {
+      const p = await project()
+      const a = await automation(p.id, { action: agentPrompt() })
+      const run = await started((await runNow(a.id, P.owner)).id)
+      const [callId] = await waiting(run, [['suggest_spec_change', suggestion(p)]])
+      const letItRun = Promise.withResolvers<void>()
+      const held = Promise.withResolvers<void>()
+      // the call waits for its document, so the other change comes while it runs
+      const document = w.t.admin.begin(async (sql) => {
+        await sql`select 1 from spec_documents where id = ${p.designId} for update`
+        held.resolve()
+        await letItRun.promise
+      })
+      await held.promise
+      const answer = approve(run.runId, callId!)
+      await until(async () => (await callsOf(run.runId))[0], (c) => c?.status === 'approving', 10_000, 'the approved call to run')
+      if (other === 'delete') expect((await w.call(P.owner, 'DELETE', `${org()}/automations/${a.id}`)).status).toBe(200)
+      else {
+        await w.t.db.withOrg(A, async (tx) => {
+          await lockRun(tx, run.runId)
+          letItRun.resolve()
+          await Bun.sleep(400)
+          expect(await cancelActiveRuns(tx, new Date(w.clock.now), { runId: run.runId })).toHaveLength(1)
+        })
+      }
+      letItRun.resolve()
+      await document
+      const { status, body } = await answer
+      expect([other, status]).toEqual([other, other === 'end' ? 200 : 404])
+      expect(await suggestionsOf(p.designId)).toHaveLength(1)
+      if (other === 'end') expect((await callsOf(run.runId)).map((c) => c.status)).toEqual(['approved'])
+      else expect(body.error.message).toBe('The automation was deleted while this call ran. The call was made.')
+    }
   })
 
   test('a call waits 7 days at most: its run ends canceled approval_expired with its calls expired; a call past its time answers 409', async () => {

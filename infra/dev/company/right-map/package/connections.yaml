@@ -1,0 +1,6 @@
+connections:
+  crm: { kind: sql, title: The CRM, access: itself }
+  erp: { kind: sql, title: The ERP, access: itself }
+  support: { kind: sql, title: Support, access: itself }
+  warehouse: { kind: sql, title: The warehouse, access: itself }
+  salesforce: { kind: sql, title: Salesforce, access: itself }

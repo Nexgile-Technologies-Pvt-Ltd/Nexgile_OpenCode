@@ -14,6 +14,8 @@ import { SANDBOX_SYSTEMS_ENV, systemsFiles } from "../sandbox/systems.ts";
 import { MANAGED_ANTHROPIC_AUTH_ENV_KEYS } from "../config/llm-connections.ts";
 import { CLAUDE_AUTH_ENV_KEYS } from "./connection-env-keys.ts";
 import { getGitBashPath } from "../config/storage.ts";
+import { DISABLE_FILE_MENTIONS_ENV, withoutOwnFiles } from "./claude-agent/own-files.ts";
+import { withoutOwnPlugins } from "./claude-agent/own-plugins.ts";
 import { assertNoClaudeProviderCredential, directToKeyProxy, upstreamOfKeyProxyUrl } from "./key-broker.ts";
 
 declare const NEXGILE_AGENT_CLI_VERSION: string | undefined;
@@ -240,6 +242,9 @@ export function buildClaudeSubprocessEnv(
         env.CLAUDE_CODE_ENABLE_TODO_TOOLS = '1';
     }
 
+    // Nobody's variable turns it back on (claude-agent/own-files.ts)
+    env[DISABLE_FILE_MENTIONS_ENV] = '1';
+
     // Claude Code 2.1.304 turned tool search on behind a custom ANTHROPIC_BASE_URL: every MCP tool
     // (the session and source tools) goes behind ToolSearch, and the model loads their schemas through
     // `tool_reference` blocks. A gateway that refuses that costs three refused requests per CLI process
@@ -321,11 +326,15 @@ function nativeBinaryName(): string {
     return process.platform === 'win32' ? 'claude.exe' : 'claude';
 }
 
-export function getDefaultOptions(envOverrides?: Record<string, string>, connectionEnv?: Record<string, string>): Partial<Options> {
+/** `workspaceRoot`: where the chat works, whose organisation may say which plugins are used (inside `forChat`). */
+export function getDefaultOptions(envOverrides?: Record<string, string>, connectionEnv?: Record<string, string>, workspaceRoot?: string, cwd?: string): Partial<Options> {
     // Repair corrupted ~/.claude.json before the SDK subprocess reads it
     ensureClaudeConfig();
 
     const env = buildClaudeSubprocessEnv(envOverrides, connectionEnv);
+    const ownPlugins = withoutOwnPlugins(workspaceRoot, cwd);
+    const ownFiles = withoutOwnFiles(cwd);
+    const ruled = { ...ownFiles, ...ownPlugins, settings: { ...ownFiles.settings, ...ownPlugins.settings } };
 
     // If custom path is set (e.g., for Electron packaged build), point the SDK at it.
     // This is the native `claude` binary, not a JS file.
@@ -333,6 +342,7 @@ export function getDefaultOptions(envOverrides?: Record<string, string>, connect
         return {
             pathToClaudeCodeExecutable: customPathToClaudeCodeExecutable,
             env,
+            ...ruled,
         };
     }
 
@@ -343,6 +353,7 @@ export function getDefaultOptions(envOverrides?: Record<string, string>, connect
         return {
             pathToClaudeCodeExecutable: join(baseDir, 'claude-agent-sdk', nativeBinaryName()),
             env,
+            ...ruled,
         };
     }
 
@@ -350,7 +361,7 @@ export function getDefaultOptions(envOverrides?: Record<string, string>, connect
     // node_modules resolution from `sdk.mjs`. The matching platform package
     // (e.g. `@anthropic-ai/claude-agent-sdk-darwin-arm64`) is installed via
     // optionalDependencies.
-    return { env };
+    return { env, ...ruled };
 }
 
 /**
@@ -366,15 +377,11 @@ export function getDefaultOptions(envOverrides?: Record<string, string>, connect
  * - `permissionMode: 'default'` pins the mode. Since SDK 0.3.286 an omitted
  *   mode is no longer forced to `'default'`; Claude Code picks the user's
  *   `permissions.defaultMode` from the settings it loads, else `'auto'`.
- * - `settingSources: ['user']`: the person's own settings, which may hold their sign-in. Nothing
- *   of a project: these queries run in whatever folder the app was started in, and Claude Code
- *   put the CLAUDE.md it found there into every title and summary.
  */
-export function getTextCompletionOptions(envOverrides?: Record<string, string>, connectionEnv?: Record<string, string>): Partial<Options> {
+export function getTextCompletionOptions(envOverrides?: Record<string, string>, connectionEnv?: Record<string, string>, workspaceRoot?: string): Partial<Options> {
     return {
-        ...getDefaultOptions(envOverrides, connectionEnv),
+        ...getDefaultOptions(envOverrides, connectionEnv, workspaceRoot),
         tools: [],
         permissionMode: 'default',
-        settingSources: ['user'],
     };
 }

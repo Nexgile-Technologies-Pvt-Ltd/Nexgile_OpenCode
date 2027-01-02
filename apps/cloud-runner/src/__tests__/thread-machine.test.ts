@@ -1,12 +1,12 @@
 /** MCH-2: the platform's answers as the engine understands them, and who may call what on the machine of a thread. */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import type { HandlerFn, RequestContext, RpcServer } from '@nexgile/server-core/transport'
 import { RESOURCE_CLASS_NAMES } from '@nexgile/platform-client'
 import { THREAD_MACHINE_SIZES } from '@nexgile/shared/threads/machines'
-import { registerThreadLineHandlers, bringGuest, machineLine, workspaceLine } from '../thread-machine.ts'
+import { registerThreadLineHandlers, bringGuest, createHome, machineLine, workspaceLine } from '../thread-machine.ts'
 import { setLogWriters } from '../log.ts'
 
 let restoreLog: () => void
@@ -127,8 +127,13 @@ describe('the machine of a thread asks its workspace', () => {
 
   it('without a thread, nothing runs: no sign-in is asked for, and a message is not known', async () => {
     answer = { status: 200, body: { answer: { kind: 'not_known' } } }
+    // The disk is a copy of the workspace's: what people typed there with SSH does not stay on this machine
+    const typed = join(dir, '.nexgile-ssh', 'people', crypto.randomUUID(), 'own', 'bash_history')
+    mkdirSync(dirname(typed), { recursive: true })
+    writeFileSync(typed, 'export PASSWORD=of-the-shop')
     const guest = await bringGuest({ api, cfg: { dataDir: dir, configDir: join(dir, 'config'), homeDir: join(dir, 'home'), timeScale: 1 }, run: 'run-1', isOver: () => false })
     expect(guest.thread).toBeNull()
+    expect(existsSync(join(dir, '.nexgile-ssh'))).toBe(false)
     await guest.takeSignIns({} as never)
     expect(guest.create({} as never)).toBeUndefined()
     expect(await guest.take({ as: null, message: { kind: 'state' } } as never)).toEqual({ kind: 'not_known' })
@@ -152,5 +157,27 @@ describe('the two channels', () => {
     registerThreadLineHandlers(server, { home: null, guest: { take: async () => 'thread' } })
     expect(await call('machine:home')).toEqual({ kind: 'not_known' })
     expect(await call('machine:thread')).toBe('thread')
+  })
+})
+
+describe('the screen of a thread\'s machine, on its way to the pages', () => {
+  it('comes with the chats of its thread, its picture with the thread, and no page is told that it is the workspace\'s', () => {
+    const pushed: unknown[][] = []
+    const home = createHome({
+      api, cfg: { dataDir: dir, configDir: join(dir, 'config'), timeScale: 1 }, workspaces: {} as never, credentials: {} as never,
+      farThreads: () => ({ placeOf: (id: string) => (id === 'thr_1' ? { workspaceId: 'ws', thread: { id, machine: { id: machine.id } } } : undefined) }) as never,
+      server: () => ({ push: (...args: unknown[]) => { pushed.push(args) } }) as never,
+    })
+    const chats = { sessionIdsOf: () => ['s1', 's2', 's3'], farThreadOf: (id: string) => ({ s1: 'thr_1', s2: 'thr_2', s3: 'thr_1' })[id] }
+    const far = home.far(chats as never)
+    const state = { status: 'ready', size: { width: 1440, height: 900 }, programs: [] }
+    far.push('ws', { channel: 'screen:thread-state-changed', args: [state] }, 'thr_1')
+    far.push('ws', { channel: 'screen:frame', to: 'page-1', args: ['frame'] }, 'thr_1')
+    far.gone!('thr_1')
+    expect(pushed).toEqual([
+      ['screen:thread-state-changed', { to: 'all' }, { ...state, threadId: 'thr_1' }, ['s1', 's3']],
+      ['screen:frame', { to: 'client', clientId: 'page-1' }, 'frame', 'thr_1'],
+      ['screen:thread-state-changed', { to: 'all' }, { ...state, status: 'asleep', threadId: 'thr_1' }, ['s1', 's3']],
+    ])
   })
 })

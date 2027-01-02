@@ -106,7 +106,7 @@ export async function markCase(tx: OrgTx, at: At, id: string, mark: { class: str
 }
 
 export async function deleteCases(tx: OrgTx, at: At, ids: readonly string[]): Promise<number> {
-  return (await tx.named('studio.classes.delete_cases')`delete from studio_class_cases where ${here(tx, at)} and id::text = any(${textArray([...ids])}::text[]) returning 1`).length
+  return (await tx.named('studio.classes.delete_cases')`delete from studio_class_cases where ${here(tx, at)} and id = any(${textArray([...ids])}::uuid[]) returning 1`).length
 }
 
 /** Everything of one step goes to another one. */

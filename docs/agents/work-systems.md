@@ -770,7 +770,7 @@ tasks:
 - **Somebody else was faster.** ClickUp has no versions. A change is refused when anybody has touched the task, or commented on it, since the step has read it.
 - **Lost answers.** A task carries no number of the attempt in ClickUp. Before a new task or comment, the Runtime writes down which ones the account has made already. When the answer gets lost, a further one with the same words, made since then, is the one.
 - **A deleted task** goes to the trash of ClickUp for 30 days, with its subtasks. `isArchived: true` puts it away, and `false` brings it back.
-- **Starts** ask every five minutes: a new task, a changed one, one in another state, a new comment. A changed task starts again whenever the workflow itself changes it, because ClickUp does not say who it was: let the workflow end when there is nothing to do. "A task has another state" needs the ClickApp "Total time in Status", which an administrator switches on.
+- **Starts** ask every five minutes: a new task, a changed one, one in another state, a new comment. A changed task starts again whenever the workflow itself changes it, because ClickUp does not say who it was: let the workflow end when there is nothing to do. After 20 runs [in a row](starts.md#runs-in-a-row), the next one waits for a person. "A task has another state" needs the ClickApp "Total time in Status", which an administrator switches on.
 - **When ClickUp should tell at once**, it takes one request, because no page of ClickUp makes such a webhook. Whoever has the token of the connection sends it once, with the address that the Console shows. The answer holds a `secret`: enter it as `events`.
 
   ```sh

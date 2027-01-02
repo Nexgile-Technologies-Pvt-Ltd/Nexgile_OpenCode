@@ -24,7 +24,7 @@ export function SidePaneEdgeLine({ style }: { style: React.CSSProperties }) {
   return (
     <>
       <div className="pointer-events-none absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2" style={style} />
-      <div className="pointer-events-none absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 bg-foreground/35 opacity-0 group-focus-visible:opacity-100" />
+      <div className="pointer-events-none absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 bg-focus opacity-0 group-focus-visible:opacity-100" />
     </>
   )
 }

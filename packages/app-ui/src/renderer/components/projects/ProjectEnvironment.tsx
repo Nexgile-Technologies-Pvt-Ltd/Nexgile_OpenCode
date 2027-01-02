@@ -14,6 +14,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { ExternalLink, KeyRound, Play, Plus, Square, Terminal, Trash2, Wrench } from 'lucide-react'
 import { toast } from 'sonner'
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { useMarkdownLinks } from '@nexgile/ui'
 import { wasStopped } from '@nexgile/shared/dev-servers/exit-code'
 import type { LoadedProject, ProjectRunKind, ProjectRunStatus } from '@nexgile/shared/projects/types'
@@ -33,6 +34,8 @@ import {
   variableRowProblem,
   type EnvironmentForm,
 } from './project-environment'
+import { unlessTypedOn } from '@/hooks/useTypedOn'
+import { useInOrder } from '@/hooks/useInOrder'
 
 /** Strip Electron's "Error invoking remote method 'x': Error:" prefix. */
 function cleanError(err: unknown): string {
@@ -57,8 +60,14 @@ export function ProjectEnvironmentSection({ workspaceId, project }: SectionProps
 
   // A save elsewhere (or a broadcast) reloads the project: take its saved environment
   const savedKey = JSON.stringify({ v: project.config.environment?.variables, s: project.config.environment?.setupCommand, r: project.config.environment?.runCommand, p: project.config.environment?.basePort })
+  // … but never over what the person typed since the save, or has not saved yet
+  const savedForm = React.useRef(form)
+  const sentForm = React.useRef<EnvironmentForm | null>(null)
   React.useEffect(() => {
-    setForm(environmentFormFromConfig(project.config))
+    const before = savedForm.current
+    const saved = environmentFormFromConfig(project.config)
+    savedForm.current = saved
+    setForm(now => (now === before || now === sentForm.current ? saved : now))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [savedKey])
 
@@ -78,6 +87,7 @@ export function ProjectEnvironmentSection({ workspaceId, project }: SectionProps
 
   const handleSave = async () => {
     setSaving(true)
+    sentForm.current = form
     try {
       await window.electronAPI.saveProjectEnvironment(workspaceId, slug, environmentInputFromForm(form))
       toast.success(t('projectEnvironment.saved'))
@@ -96,8 +106,8 @@ export function ProjectEnvironmentSection({ workspaceId, project }: SectionProps
     try {
       await window.electronAPI.setProjectSecret(workspaceId, slug, secretName.trim(), secretValue)
       toast.success(t('projectEnvironment.secretSaved', { name: secretName.trim() }))
-      setSecretName('')
-      setSecretValue('')
+      setSecretName(unlessTypedOn(secretName, ''))
+      setSecretValue(unlessTypedOn(secretValue, ''))
     } catch (err) {
       toast.error(t('projectEnvironment.secretFailed'), { description: cleanError(err) })
     } finally {
@@ -133,6 +143,7 @@ export function ProjectEnvironmentSection({ workspaceId, project }: SectionProps
                 <li key={row.key}>
                   <div className="flex items-center gap-2">
                     <Input
+                      spellCheck={false}
                       value={row.name}
                       onChange={(e) => updateRow(row.key, { name: e.target.value })}
                       placeholder={t('projectEnvironment.namePlaceholder')}
@@ -142,6 +153,7 @@ export function ProjectEnvironmentSection({ workspaceId, project }: SectionProps
                     />
                     <span className="text-tertiary">=</span>
                     <Input
+                      spellCheck={false}
                       value={row.value}
                       onChange={(e) => updateRow(row.key, { value: e.target.value })}
                       placeholder={t('projectEnvironment.valuePlaceholder')}
@@ -194,6 +206,7 @@ export function ProjectEnvironmentSection({ workspaceId, project }: SectionProps
           )}
           <div className="flex items-center gap-2">
             <Input
+              spellCheck={false}
               value={secretName}
               onChange={(e) => setSecretName(e.target.value)}
               placeholder={t('projectEnvironment.secretNamePlaceholder')}
@@ -203,7 +216,7 @@ export function ProjectEnvironmentSection({ workspaceId, project }: SectionProps
             <span className="text-tertiary">=</span>
             <Input
               type="password"
-              autoComplete="off"
+              {...KEY_FIELD}
               value={secretValue}
               onChange={(e) => setSecretValue(e.target.value)}
               placeholder={t('projectEnvironment.secretValuePlaceholder')}
@@ -226,6 +239,7 @@ export function ProjectEnvironmentSection({ workspaceId, project }: SectionProps
         <label className="block">
           <div className="mb-1.5 text-label font-medium text-foreground">{t('projectEnvironment.setupCommand')}</div>
           <Input
+            spellCheck={false}
             value={form.setupCommand}
             onChange={(e) => setForm(prev => ({ ...prev, setupCommand: e.target.value }))}
             placeholder="bun install"
@@ -237,6 +251,7 @@ export function ProjectEnvironmentSection({ workspaceId, project }: SectionProps
           <label className="block flex-1">
             <div className="mb-1.5 text-label font-medium text-foreground">{t('projectEnvironment.runCommand')}</div>
             <Input
+              spellCheck={false}
               value={form.runCommand}
               onChange={(e) => setForm(prev => ({ ...prev, runCommand: e.target.value }))}
               placeholder="bun run dev"
@@ -279,13 +294,16 @@ export function ProjectRunBar({ workspaceId, project }: SectionProps) {
   const [starting, setStarting] = React.useState<ProjectRunKind | null>(null)
   const [showOutput, setShowOutput] = React.useState(false)
 
+  const begin = useInOrder(`${workspaceId}/${slug}`)
   const refresh = React.useCallback(async () => {
+    const isToShow = begin()
     try {
-      setRuns(await window.electronAPI.getProjectRunStatus(workspaceId, slug))
+      const next = await window.electronAPI.getProjectRunStatus(workspaceId, slug)
+      if (isToShow()) setRuns(next)
     } catch {
       // Keep the last state; the next poll tries again
     }
-  }, [workspaceId, slug])
+  }, [workspaceId, slug, begin])
 
   const anyRunning = runs.some(r => r.running)
   React.useEffect(() => {

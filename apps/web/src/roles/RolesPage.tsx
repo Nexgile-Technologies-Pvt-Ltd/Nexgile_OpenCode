@@ -12,6 +12,7 @@ import type { OwnRoleList, RoleHolder } from '@nexgile/platform-client'
 import { formatNumber } from '../format'
 import { Notice, PrimaryButton } from '../pages/page-parts'
 import { LoadFailed } from '../settings/components/LoadFailed'
+import { SettingsGuide } from '../settings/components/SettingsGuide'
 import { ListSearch } from '../settings/components/SettingsList'
 import { SettingsLoading } from '../settings/components/SettingsLoading'
 import { SettingsColumn, SettingsPageHeading } from '../settings/components/SettingsPageHeading'
@@ -22,12 +23,12 @@ import { apart, nameProps } from '../shell/display'
 import { useSetFlag } from '../shell/flags'
 import { useCurrentOrg } from '../shell/OrgRoute'
 import { platform } from '../shell/platform'
-import { currentPath, navigateShell, useShellSearch } from '../shell/router'
+import { currentPath, useShellSearch, useWayFromHere } from '../shell/router'
 import { sessionStore } from '../shell/session'
 import { useUnsaved } from '../specs/hooks/useUnsaved'
 import { GiveDialog } from './GiveDialog'
 import { HoldersCard, PersonCard } from './HoldersCard'
-import { BUILT_IN_WORDS, holderName, isGone, matches, ROLE_QUERY, ROLES_FLAG, shownRole, type ShownRole } from './model'
+import { BUILT_IN_WORDS, holderName, isGone, matches, ROLE_QUERY, MAP_FLAG, ROLES_FLAG, shownRole, type ShownRole } from './model'
 import { BuiltInCard, OwnRoleCard, type Draft } from './RoleCard'
 import { DeleteDialog, NewRoleDialog, SELECT, TakeDialog } from './RoleDialogs'
 
@@ -62,7 +63,7 @@ function Loaded() {
   return (
     <SettingsColumn>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <SettingsPageHeading title={t('web.roles.title')}>{t('web.roles.description')}</SettingsPageHeading>
+        <SettingsPageHeading title={t('web.roles.title')}>{t('web.roles.description')} <SettingsGuide guide="company-control" section="roles-of-your-own" /></SettingsPageHeading>
         {list && (
           <PrimaryButton className="min-h-9 gap-2 max-sm:w-full" disabled={isFull} aria-describedby={isFull ? fullId : undefined} onClick={() => setOpen({ kind: 'new', from: 'editor' })} data-role-new="">
             <Plus aria-hidden="true" className="size-4" />{t('web.roles.new.open')}
@@ -78,9 +79,11 @@ function Loaded() {
 }
 
 function Roles({ list, isFull, open, onOpen, onList, onReadAgain }: { list: OwnRoleList; isFull: boolean; open: Open | null; onOpen(open: Open | null): void; onList(list: OwnRoleList): void; onReadAgain(): void }) {
+  const leadOn = useWayFromHere()
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const org = useCurrentOrg()
+  const isMapOn = useSetFlag(MAP_FLAG, org.orgId)
   const asked = new URLSearchParams(useShellSearch()).get(ROLE_QUERY)
   const role = shownRole(list, asked)
   const [drafts, setDrafts] = useState<Readonly<Record<string, Draft>>>({})
@@ -106,7 +109,7 @@ function Roles({ list, isFull, open, onOpen, onList, onReadAgain }: { list: OwnR
     const query = new URLSearchParams(window.location.search)
     if (id === null) query.delete(ROLE_QUERY)
     else query.set(ROLE_QUERY, id)
-    navigateShell(currentPath() + (query.size > 0 ? `?${query}` : ''), isDeleted ? { isGone: true } : {})
+    leadOn(currentPath() + (query.size > 0 ? `?${query}` : ''), isDeleted ? { isGone: true } : {})
   }
   const said = useRef<HTMLParagraphElement>(null)
   const isGoneWith = useRef(false)
@@ -135,6 +138,7 @@ function Roles({ list, isFull, open, onOpen, onList, onReadAgain }: { list: OwnR
           <div className="min-w-0">
             {own ? (
               <OwnRoleCard
+                isMapOn={isMapOn}
                 key={own.id}
                 orgId={org.orgId}
                 list={list}
@@ -152,7 +156,7 @@ function Roles({ list, isFull, open, onOpen, onList, onReadAgain }: { list: OwnR
                 onCopy={copy}
                 onDelete={() => onOpen({ kind: 'delete' })}
               />
-            ) : role.kind === 'builtIn' && <BuiltInCard key={role.id} role={role} onCopy={copy} />}
+            ) : role.kind === 'builtIn' && <BuiltInCard key={role.id} role={role} isMapOn={isMapOn} onCopy={copy} />}
           </div>
           <div className="flex min-w-0 flex-col gap-4 @3xl:col-span-2 @4xl:col-span-1">
             <HoldersCard key={role.id} orgId={org.orgId} orgSlug={org.slug} role={role} mine={list.mine} readAgain={readAgain} onGive={() => onOpen({ kind: 'give' })} onTake={holder => onOpen({ kind: 'take', holder })} onPerson={setPerson} onFirst={setFirst} />
@@ -161,7 +165,7 @@ function Roles({ list, isFull, open, onOpen, onList, onReadAgain }: { list: OwnR
         </div>
       </div>
       {open?.kind === 'new' && (
-        <NewRoleDialog orgId={org.orgId} list={list} from={open.from} onClose={() => onOpen(null)} onMade={made => {
+        <NewRoleDialog orgId={org.orgId} isMapOn={isMapOn} list={list} from={open.from} onClose={() => onOpen(null)} onMade={made => {
           onList({ ...list, own: [...list.own, made].sort((a, b) => a.name.localeCompare(b.name, locale)) })
           show(made.id)
           done(t('web.roles.new.made', { role: apart(made.name) }))
@@ -216,7 +220,7 @@ function RoleList({ list, shown, drafts, onShow }: { list: OwnRoleList; shown: S
   }
   return (
     <>
-      <div className="flex flex-col gap-1.5 @3xl:hidden">
+      <div className="flex min-w-0 flex-col gap-1.5 @3xl:hidden">
         <label htmlFor={`${id}-role`} className="text-label-sm font-medium">{t('web.roles.list.choose')}</label>
         <select id={`${id}-role`} value={shown.id} onChange={event => onShow(event.target.value)} className={SELECT} data-role-choose="">
           <optgroup label={t('web.roles.list.builtIn')}>{list.builtIn.map(role => <option key={role.id} value={role.id}>{t(BUILT_IN_WORDS[role.id].name)}</option>)}</optgroup>

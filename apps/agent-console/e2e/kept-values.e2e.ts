@@ -199,7 +199,7 @@ test('an auditor looks and has no buttons, a builder finds there only what is ab
   const builders = await browser.newContext()
   const builder = await open(bench, builders, { path: 'overview', roles: ['builder'] })
   await expect(builder.getByRole('heading', { name: 'New parts' })).toBeVisible()
-  await expect(main(builder)).toContainText('Values of workflows')
+  await expect(main(builder)).toContainText('Workflows keep a number, a text or a list from one run for the next one.')
   await builder.getByRole('link', { name: 'Memory' }).click()
   await expect(builder.getByRole('heading', { level: 1, name: 'What is kept about me' })).toBeVisible()
   await expect(main(builder).getByRole('link', { name: /All entries|Values of workflows/ })).toHaveCount(0)
@@ -210,11 +210,11 @@ test('an auditor looks and has no buttons, a builder finds there only what is ab
   await expect(elsewhere.getByRole('heading', { name: 'Memory', level: 1 })).toBeVisible()
   await expect(elsewhere.getByRole('link', { name: 'Values of workflows' })).toHaveCount(0)
   await elsewhere.goto(`${bench.address}/areas/finance/memory/values`)
-  await expect(elsewhere.getByRole('main').getByRole('alert').or(elsewhere.getByRole('main').getByText(/not found|not there|nothing here/i)).first()).toBeVisible()
+  await expect(elsewhere.getByRole('heading', { level: 1, name: 'There is no such page' })).toBeVisible()
   await others.close()
 })
 
-test('with a thousand values the page is there within a second, in parts, in German and in the dark', async ({ context, bench }) => {
+test('with a thousand values the page is there within a second, in parts, in German and in the dark', { tag: '@speed' }, async ({ context, bench }) => {
   test.setTimeout(90_000)
   await bench.tell('thousandKept', {})
   const page = await open(bench, context, { area: 'archive' })

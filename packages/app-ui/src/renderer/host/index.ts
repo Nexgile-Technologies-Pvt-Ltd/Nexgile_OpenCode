@@ -13,13 +13,13 @@
  */
 import { useSyncExternalStore, type ComponentType } from 'react'
 import type { ElectronAPI } from '../../shared/types'
-import type { AppHost, HostAnswerHandoff, HostCapabilities, HostChatShares, HostComputer, HostDatabases, HostFeatureFlags, HostFeatureKey, HostFileUploads, HostMethodName, HostOrganisation, HostOwnUse, HostPreviews, HostPublishing, HostPullRequestReviewProps, HostRules, HostSourceSignIns, HostTaskStarts, HostThreadMachines, HostWebEditor, WorkspaceAccess } from './types'
+import type { AppHost, HostAnswerHandoff, HostBrowserSignIns, HostCapabilities, HostChatShares, HostComputer, HostComputerEditor, HostDatabases, HostFeatureFlags, HostFeatureKey, HostFileUploads, HostMethodName, HostOrganisation, HostOwnUse, HostPreviews, HostPublishing, HostPullRequestReviewProps, HostRules, HostOwnComputers, HostSourceSignIns, HostTalk, HostTaskStarts, HostThreadMachines, HostWebEditor, WorkspaceAccess } from './types'
 import type { ProviderHostKind } from '@config/provider-availability'
 import type { HostDictation } from '../dictation/source'
 import { callNeeds, mayUseChannel, missingRights } from '@nexgile/shared/protocol/cloud-rights'
 import { setHostFilesPlatform } from '../lib/platform'
 
-export type { AppHost, CrashReporter, FilesPlatform, FileUpload, FileUploadProblem, FileUploadRoom, FileUploadsState, HostAnswerHandoff, HostCapabilities, HostCapabilityFlag, HostComputer, HostDatabases, HostEditorPlace, HostFeatureFlags, HostFeatureKey, HostFileUploads, HostKind, HostLogger, HostMethodName, HostOrganisation, HostOwnStart, HostOwnUse, HostPreviews, HostPublishing, HostPreviewsProps, HostPullRequestReviewProps, HostRules, HostSourceSignIns, HostTaskRun, HostTaskStarts, HostThreadMachines, HostWebEditor, HostWorkspaceMenu, HostWorkspaceMenuItems, WorkspaceAccess, WorkspaceItem } from './types'
+export type { AppHost, CrashReporter, FilesPlatform, FileUpload, FileUploadProblem, FileUploadRoom, FileUploadsState, HostAnswerHandoff, HostBrowserSignIns, HostCapabilities, HostCapabilityFlag, HostComputer, HostComputerEditor, HostDatabases, HostEditorPlace, HostFeatureFlags, HostFeatureKey, HostFileUploads, HostKind, HostLogger, HostMethodName, HostOrganisation, HostOwnStart, HostOwnUse, HostPreviews, HostPublishing, HostPreviewsProps, HostPullRequestReviewProps, HostRules, HostSourceSignIns, HostTalk, HostTaskRun, HostTaskStarts, HostThreadMachines, HostWebEditor, HostWorkspaceMenu, HostWorkspaceMenuItems, WorkspaceAccess, WorkspaceItem } from './types'
 
 let installed: AppHost | null = null
 
@@ -89,6 +89,9 @@ export function useWorkspaceAccess(): WorkspaceAccess {
   return useOfMember(() => getAppHost().workspaceAccess ?? 'owner')
 }
 
+/** Whether the person only looks at this workspace: nothing here does anything there. Read without throwing, as `useRoleAllows`. */
+export const useLooksOnly = (): boolean => useOfMember(() => peekAppHost()?.workspaceAccess === 'viewer')
+
 const ACCESS_RANK: Readonly<Record<WorkspaceAccess, number>> = { viewer: 0, editor: 1, owner: 2 }
 
 /**
@@ -102,6 +105,13 @@ export function useRoleAllows(channel: string, args?: readonly unknown[]): boole
   return useOfMember(() => hostRoleAllows(peekAppHost(), channel, args))
 }
 
+/**
+ * Whether the person may change a chat: its name, status, labels, project, or put it away. "sessions:command" alone would say yes to whoever
+ * may only make one of its other calls, such as a comment.
+ */
+export const useMayChangeChat = (): boolean => useRoleAllows('sessions:command', CHANGE_A_CHAT)
+const CHANGE_A_CHAT = [undefined, { type: 'rename' }] as const
+
 /** `useRoleAllows` for a given host (null: none installed, as on desktop). */
 export function hostRoleAllows(host: Pick<AppHost, 'workspaceAccess' | 'workspaceRights' | 'minRoleOf'> | null, channel: string, args?: readonly unknown[]): boolean {
   const access = host?.workspaceAccess ?? 'owner'
@@ -109,31 +119,19 @@ export function hostRoleAllows(host: Pick<AppHost, 'workspaceAccess' | 'workspac
   // a channel that this computer answers, or one that nobody needs anything for
   if (min === undefined) return true
   if (ACCESS_RANK[access] < ACCESS_RANK[min]) return false
-  return hostRightsAllow(host, channel, args)
-}
-
-/**
- * Only what the organisation's own roles say about the call (CTL-3), for a control that is there for everybody else whatever their role in the
- * workspace: false only for somebody whose own roles lack a right that the call needs. `args` as in `useRoleAllows`.
- */
-export function useRightsAllow(channel: string, args?: readonly unknown[]): boolean {
-  return useOfMember(() => hostRightsAllow(peekAppHost(), channel, args))
-}
-
-/** `useRightsAllow` as a question, for a list of controls that each make another call. */
-export function useRightsCheck(): (channel: string, args?: readonly unknown[]) => boolean {
-  // the page reads its host again when the person's place or rights change (see useOfMember), and this component with it
-  useOfMember(() => peekAppHost()?.workspaceRights?.join())
-  return rightsCheck
-}
-const rightsCheck = (channel: string, args?: readonly unknown[]): boolean => hostRightsAllow(peekAppHost(), channel, args)
-
-/** `useRightsAllow` for a given host. */
-export function hostRightsAllow(host: Pick<AppHost, 'workspaceRights' | 'minRoleOf'> | null, channel: string, args?: readonly unknown[]): boolean {
+  // what the organisation's own roles say about the call (CTL-3)
   const rights = host?.workspaceRights
-  if (rights === undefined || host?.minRoleOf?.(channel) === undefined) return true
+  if (rights === undefined) return true
   return args ? missingRights(callNeeds(channel, args), rights).length === 0 : mayUseChannel(channel, rights)
 }
+
+/** `useRoleAllows` as a question, for a list of controls that each make another call. */
+export function useRoleCheck(): (channel: string, args?: readonly unknown[]) => boolean {
+  // the page reads its host again when the person's place or rights change (see useOfMember), and this component with it
+  useOfMember(() => `${peekAppHost()?.workspaceAccess} ${peekAppHost()?.workspaceRights?.join()}`)
+  return roleCheck
+}
+const roleCheck = (channel: string, args?: readonly unknown[]): boolean => hostRoleAllows(peekAppHost(), channel, args)
 
 /**
  * Where the agent that uses an AI connection runs (WEB-06): the host's `providerHost`, `'desktop'` before a host is
@@ -155,7 +153,7 @@ export function useBrowserPageView(): HostCapabilities['browserPageView'] {
 const ALWAYS_ON: HostFeatureFlags = { useOn: () => true }
 const ALWAYS_OFF: HostFeatureFlags = { useOn: () => false }
 /** New parts: on in the web app only once somebody turned them on, always there on the desktop. */
-export const OFF_UNTIL_SET: ReadonlySet<HostFeatureKey> = new Set(['cloud.prompt_hints', 'cloud.page_edits', 'cloud.code_completion', 'cloud.workstream_goal', 'cloud.memory_tidy'])
+export const OFF_UNTIL_SET: ReadonlySet<HostFeatureKey> = new Set(['cloud.prompt_hints', 'cloud.page_edits', 'cloud.code_completion', 'cloud.workstream_goal', 'cloud.memory_tidy', 'cloud.look_back', 'cloud.personal_secrets'])
 
 /**
  * Whether OPS-16's switch leaves `key` on for the person (WEB-08): the host's `featureFlags`, always on when it gives
@@ -249,6 +247,15 @@ export function useComputerOffered(): boolean {
   return useIsOffered()
 }
 
+/** SHW-9: what asks for how long a sign-in of the browser holds for the whole organisation; undefined on desktop. The host is set once, before the app mounts. */
+export function browserSignInsOfHost(): HostBrowserSignIns | undefined {
+  return peekAppHost()?.browserSignIns
+}
+export function useMayShareSignIns(): boolean {
+  const useMayShare = browserSignInsOfHost()?.useMayShare ?? neverOffered
+  return useMayShare()
+}
+
 /** WIS-4: what stands beside a chat that asks a database; undefined on desktop. The host is set once, before the app mounts. */
 export function databasesOfHost(): HostDatabases | undefined {
   return peekAppHost()?.databases
@@ -257,6 +264,14 @@ export function databasesOfHost(): HostDatabases | undefined {
 export function useDatabasesOffered(): boolean {
   const useIsOffered = databasesOfHost()?.useIsOffered ?? neverOffered
   return useIsOffered()
+}
+
+const noMapSearch = (): null => null
+/** USE-1: finds what the company map has for typed words; null where there is no map, or nothing in it that this person may ask. */
+export function useMapSearch(): ReturnType<HostDatabases['useMapSearch']> {
+  const useSearch = databasesOfHost()?.useMapSearch ?? noMapSearch
+  const find = useSearch()
+  return useDatabasesOffered() ? find : null
 }
 
 /** SHW-4: what draws the sharing of one chat; undefined on desktop. The host is set once, before the app mounts. */
@@ -269,11 +284,24 @@ export function useChatShareOffered(chatId: string | undefined): boolean {
   return useIsOffered(chatId)
 }
 
+/** EVR-4: a talk with the agent; null where it is not offered to this person. */
+export function useTalkOfHost(): HostTalk | null {
+  const talk = peekAppHost()?.talk
+  const useIsOffered = talk?.useIsOffered ?? neverOffered
+  return useIsOffered() && talk ? talk : null
+}
+
 /** SHW-6: the editor in the browser; null where it is not offered to this person. The host is set once, before the app mounts. */
 export function useWebEditor(): HostWebEditor | null {
   const webEditor = peekAppHost()?.webEditor
   const useIsOffered = webEditor?.useIsOffered ?? neverOffered
   return useIsOffered() && webEditor ? webEditor : null
+}
+/** CLI-4: the editor on the person's own computer; null where this person cannot reach the workspace with it. */
+export function useComputerEditor(): HostComputerEditor | null {
+  const computerEditor = peekAppHost()?.computerEditor
+  const useIsOffered = computerEditor?.useIsOffered ?? neverOffered
+  return useIsOffered() && computerEditor ? computerEditor : null
 }
 
 /** SHW-8: adding files from the person's computer to the workspace's folders; undefined on desktop. The host is set once, before the app mounts. */
@@ -350,4 +378,9 @@ function exposeApi(host: AppHost): void {
   // Already set (the desktop preload's read-only property, or an entry that set its own first):
   // keep it. The screens use window.electronAPI, so it must be the host's API.
   host.logger.warn('[app-host] window.electronAPI was already set to another client API; keeping it')
+}
+
+/** CLI-7: what draws the person's own computers in the list of a chat's sources; undefined on desktop. The host is set once, before the app mounts. */
+export function ownComputersOfHost(): HostOwnComputers | undefined {
+  return peekAppHost()?.ownComputers
 }

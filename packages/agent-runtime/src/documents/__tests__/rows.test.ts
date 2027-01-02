@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { type Readable, TYPES } from '@nexgile/agent-spec/file-kinds'
 import type { RowsRead } from '@nexgile/agent-spec/data-step'
+import { writeRows } from '@nexgile/agent-spec/file-templates'
 import type { FileTable } from '@nexgile/agent-spec/schema'
 import { OFFICE_COMMAND } from '@nexgile/file-readers/file-types'
 import { excelFile, formula, inline } from '@nexgile/file-readers/testing/excel-file'
@@ -42,6 +43,18 @@ describe('the rows of a file', () => {
     expect(await rowsOf(TYPES.csv, latin, table)).toEqual({ ok: true, rows: [{ size: 'groß', pieces: 7 }] })
     expect(await rowsOf(TYPES.text, text('Part\tPieces\nP-1\t3\n'), { columns: COLUMNS })).toEqual({ ok: true, rows: [{ part: 'P-1', pieces: 3 }] })
     expect(await rowsOf(TYPES.csv, latin, { ...table, sheet: 2 })).toMatchObject({ ok: false, message: 'The file has no sheet number 2. It shows 1 sheet.' })
+  }, 30_000)
+
+  test('that the Runtime wrote into a file are the same when somebody gives the file back', async () => {
+    const texts = ['+49 30 1234', '- by hand', '=1+1', '@home', '004711', '1,250', '1.250', "'t Hof", "'-5 °C' is cold", 'two\nlines', 'a;b,c "d"', '50 %', '3-4', 'Zoë 🎉', 'true', '-', '1e5']
+    const rows = texts.map((note, index) => ({ note, pieces: index * 1_000 - 2, price: index % 2 ? '-1.125' : '1234.5' }))
+    const fields = (['note', 'pieces', 'price'] as const).map((field) => ({ field, heading: field === 'note' ? '- Note' : field, type: { kind: field === 'note' ? 'text' as const : field === 'pieces' ? 'whole' as const : 'decimal' as const } }))
+    const columns: FileTable['columns'] = { note: { heading: '- Note' }, pieces: { type: 'whole' }, price: { type: 'decimal' } }
+    for (const kind of ['csv', 'xlsx'] as const) for (const language of ['en', 'de', 'de-CH', 'fr']) {
+      const file = writeRows(kind, { name: 'Notes', rows, fields }, { language, timeZone: 'Europe/Berlin' })
+      if (!file.ok) throw new Error(file.message)
+      expect({ kind, language, read: await rowsOf(TYPES[kind], file.bytes, { columns, language: language as 'de' }) }).toEqual({ kind, language, read: { ok: true, rows } })
+    }
   }, 30_000)
 
   test('say with a sentence why there are none, and never with a word of the file', async () => {

@@ -236,6 +236,7 @@ export class BitbucketApi {
     for (let attempt = 1; ; attempt++) {
       await this.ready()
       const res = await safeFetch(`${this.root}${path}`, {
+        out: 'git_host',
         ...rules,
         ...rest,
         method,

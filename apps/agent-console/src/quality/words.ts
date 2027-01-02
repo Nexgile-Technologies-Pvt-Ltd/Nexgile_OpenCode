@@ -1,12 +1,13 @@
 /** What the scores of real work are called on the pages (docs/agents/quality.md). */
-import { rangesOf, rankOf, worseOf } from '@nexgile/agent-spec/severity'
+import { rangesOf, worseOf } from '@nexgile/agent-spec/severity'
 import { daysLater } from '../agents/cost.ts'
 import type { Answer } from '../api/client.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
 import { visible } from '../ui/outside.ts'
 import type { WhyOf } from './form.ts'
 import { nounsOf, type WorkKind } from './kinds.ts'
-import { shortDayIn, weekdayIn } from '../ui/time.ts'
+import { resultText, scoreIn } from './results.ts'
+import { nearDayIn, shortDayIn, weekdayIn } from '../ui/time.ts'
 
 export type AgentScore = Answer<'quality.list'>['agents'][number]
 /** Whether a test can be made out of a run in this area. */
@@ -30,15 +31,7 @@ export const sayValue = ({ t }: Pick<Texts, 't'>, value: OwnValues[string]): str
   typeof value === 'boolean' ? t(value ? 'quality.values.yes' : 'quality.values.no') : !Array.isArray(value) ? String(value)
     : value.length <= MOST_WORDS ? value.join(', ') : t('quality.values.more', { some: value.slice(0, MOST_WORDS).join(', '), count: value.length - MOST_WORDS })
 
-/** All judges are brought to this scale. */
-export const [LOWEST, HIGHEST] = [1, 5]
-
 export const keyOf = ({ package: name, agent }: { package: string; agent: string }): string => `${name}/${agent}`
-
-const MINUS = '\u2212'
-/** `4.6`, and with `isChange` `+0.1` or `−0.5` */
-export const scoreIn = (language: Texts['language'], score: number, { isChange = false } = {}): string =>
-  score.toLocaleString(language, { minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: isChange ? 'exceptZero' : 'auto' }).replace('-', MINUS)
 
 /** With its package where another agent has the same name. */
 export function agentName({ t }: Pick<Texts, 't'>, one: AgentScore, all: readonly AgentScore[]): string {
@@ -74,55 +67,16 @@ export function badgesOf(texts: Texts, { change, critical, warnings, setting }: 
 }
 
 /** `Monday`, and longer ago `12 Dec` */
-const sinceIn = (language: Texts['language'], day: string, today: string): string => (day > daysLater(today, -7) ? weekdayIn(language, day) : shortDayIn(language, day))
+const sinceIn = (language: Texts['language'], day: string, today: string): string => (day > daysLater(today, -7) ? weekdayIn(language, day) : nearDayIn(language, day, today))
 
 /** `Warning sent on 21 Dec: …`. Somebody was told on the morning after the day that has the mark. */
-export function warningText({ t, language }: Texts, warning: Warning, days: readonly ScoreDay[]): string {
+export function warningText({ t, language }: Texts, warning: Warning, days: readonly ScoreDay[], today?: string): string {
   const marked = days.findLast(({ warned }) => warned === warning.why)?.day
   const what = warning.why === 'under'
     ? t('quality.warned.under', { days: warning.days, score: scoreIn(language, warning.average), limit: scoreIn(language, warning.limit) })
     : t('quality.warned.fell', { by: scoreIn(language, warning.average - warning.before, { isChange: true }), version: visible(warning.version) })
   const told = warning.toolTitle === null ? what : t('quality.warned.ofTool', { tool: visible(warning.toolTitle), what })
-  return marked === undefined ? t('quality.warned.now', { what: told }) : t('quality.warned.on', { day: shortDayIn(language, daysLater(marked, 1)), what: told })
-}
-
-/** Why there is no result, or not yet. */
-const PROBLEMS: Readonly<Record<string, TextKey>> = {
-  no_money: 'quality.problem.no_money',
-  judge_away: 'quality.problem.judge_away',
-  no_judge: 'quality.problem.no_judge',
-  no_price: 'quality.problem.no_price',
-  gone: 'quality.problem.gone',
-  refused_by_rules: 'quality.problem.refused_by_rules',
-  no_such_judge: 'quality.problem.no_such_judge',
-  nothing_there: 'quality.problem.nothing_there',
-  nothing_to_judge: 'quality.problem.nothing_to_judge',
-  nobody_knows: 'quality.problem.nobody_knows',
-  not_at_end: 'quality.problem.not_at_end',
-  does_not_fit: 'quality.problem.does_not_fit',
-  judge_is_writer: 'quality.problem.judge_is_writer',
-  judge_too_long: 'quality.problem.judge_too_long',
-  judge_unclear: 'quality.problem.judge_unclear',
-  broken: 'quality.problem.broken',
-  no_box: 'quality.problem.no_box',
-  box_away: 'quality.problem.box_away',
-  code_refused: 'quality.problem.code_refused',
-  code_failed: 'quality.problem.code_failed',
-  code_mark: 'quality.problem.code_mark',
-}
-export const problemText = ({ t }: Pick<Texts, 't'>, code: string | null): string => {
-  if (code === null) return t('quality.problem.none')
-  const key = Object.hasOwn(PROBLEMS, code) ? PROBLEMS[code] : undefined
-  return key ? t(key) : t('quality.problem.other', { code })
-}
-
-/** As the judge says it: `40 %`, `no`, `2 of 5`. */
-export function resultText(texts: Texts, { result, least, most, problem }: Pick<Judgement, 'result' | 'least' | 'most' | 'problem'>): string {
-  const { t, language } = texts
-  if (result === null) return problemText(texts, problem)
-  if (least === 0 && most === 1) return t(result >= 1 ? 'quality.result.yes' : 'quality.result.no')
-  if (least === 0 && most === 100) return new Intl.NumberFormat(language, { style: 'percent', maximumFractionDigits: 0 }).format(result / 100)
-  return t('quality.result.of', { result: result.toLocaleString(language, { maximumFractionDigits: 1 }), most: most.toLocaleString(language) })
+  return marked === undefined ? t('quality.warned.now', { what: told }) : t('quality.warned.on', { day: nearDayIn(language, daysLater(marked, 1), today), what: told })
 }
 
 // --- How bad (EVA-2) --------------------------------------------------------------------------------------------------------------------------
@@ -158,9 +112,6 @@ export function whyText(texts: Texts, { why, what, count }: WhyOf): string {
   return t(`quality.why.${why === 'searches_one' || why === 'searches_many' ? 'searches' : why}`, { what: what === null ? '' : t('runs.quoted', { text: visible(what) }), count })
 }
 
-/** What a judge found comes with the worst first, and of the same kind in the order of the settings. */
-export const worstFirst = <T extends Pick<Judgement, 'severity'>>(judges: readonly T[]): T[] => judges.toSorted((a, b) => rankOf(a.severity) - rankOf(b.severity))
-
 /** `Refunds · 12 calls judged`: so many of this kind, for whoever needs the number in a sentence. */
 export const countOf = (texts: Texts, key: 'quality.card.judged' | 'quality.day.judged', kind: WorkKind, { judged, runs }: { judged: number; runs: number }): string => texts.t(key, { count: judged, runs, ofWorks: nounsOf(texts, kind, runs).ofWorks })
 
@@ -171,7 +122,6 @@ export function newlyCritical({ versions }: Pick<ScoreDays, 'versions'>): { vers
   return newest && before && found.length > 0 ? { version: newest.version, before: before.version, found } : null
 }
 
-export const isLowResult = ({ result, goodFrom }: Pick<Judgement, 'result' | 'goodFrom'>): boolean => result !== null && result < goodFrom
 
 /** Why nothing stands where a judge or a person has said why. Null: it stands there, or there is nothing to say. */
 export function hiddenText({ t }: Pick<Texts, 't'>, { words, message }: Pick<JudgedRun, 'words'> & Partial<Pick<JudgedRun, 'message'>>): string | null {

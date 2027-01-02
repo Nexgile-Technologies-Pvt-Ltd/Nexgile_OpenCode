@@ -9,7 +9,7 @@ import { caseTestsOf } from './case-tests.ts'
 import { BadEvent } from './event-schemas.ts'
 import { opinionsOf } from './judged.ts'
 import { type PersonText, textsIn } from './person-text.ts'
-import { PrivatePartLost } from './private-part.ts'
+import { isLostValue } from './private-part.ts'
 import { openRow, readCaseKey } from './run-record.ts'
 import { sheetsIn, spokenIn, summariesIn } from './talk.ts'
 import { createSealer, type Sealer } from '../content-checks/seal.ts'
@@ -20,7 +20,7 @@ import { openPieces, textsOfPieces } from '../recognition/pieces/kept.ts'
 import { linesOf } from '../recognition/text.ts'
 import { wordsOf } from '../recognition/words.ts'
 import {
-  countRuns, followAreaEvents, type HeldIn, type HeldOfRun, type HeldValue, listHeldEvents, listHeldNotes, listHeldValues, listHiddenValues, listPagePiecesOfRun, listReadPagesOfRun, listRunEvents, listRunsByCase, type RunEventRow, type RunOfCase, type Store, StoreError,
+  countRuns, followAreaEvents, type HeldIn, type HeldOfRun, type HeldValue, listHeldEvents, listHeldNotes, listHeldValues, listHiddenValues, listPagePiecesOfRun, listReadPagesOfRun, listRunEvents, listRunsByCase, type RunEventRow, type RunOfCase, type Store,
 } from '../store/index.ts'
 
 /** Where it stands. `row`: only there, and in no event of the run. */
@@ -29,7 +29,7 @@ export type FoundPlace =
   | { in: 'hidden'; sign: string }
   | { in: 'name'; runId: string }
   | { in: 'event'; runId: string; number: number; type: string }
-  | { in: 'row'; runId: string; what: HeldIn | 'sender' | 'note' | 'title' | 'message' | 'reply' | 'scan' | 'summary' | 'sheet' | 'judge' | 'mark' | 'test'; name: string }
+  | { in: 'row'; runId: string; what: HeldIn | 'sender' | 'note' | 'title' | 'message' | 'reply' | 'scan' | 'summary' | 'sheet' | 'judge' | 'mark' | 'recheck' | 'test'; name: string }
 
 export interface FoundCase {
   areaId: string
@@ -196,7 +196,7 @@ async function lookInto({ store, keys }: FindOptions, areaId: string, run: RunOf
   }
 
   for (const one of await opinionsOf(store, { areaId, runId }, caseKey)) {
-    const [what, name] = one.by === 'judge' ? (['judge', one.title] as const) : (['mark', one.personId] as const)
+    const [what, name] = one.by === 'judge' ? (['judge', one.title] as const) : ([one.by === 'recheck' ? 'recheck' : 'mark', one.personId] as const)
     if (one.text !== null) add(seen, texts, one.text, { in: 'row', runId, what, name })
     else if (one.isLost && caseKey) seen.notRead.push({ ...about(`what ${name} said of the run`), message: 'its bytes are lost' })
   }
@@ -264,7 +264,7 @@ function add(seen: Seen, texts: readonly PersonText[], value: Json, place: Found
 }
 
 /** Also an event that somebody changed in the database, so that it is no event any more: the check of the record names it. */
-const isLost = (err: unknown): err is Error => err instanceof CannotDecrypt || err instanceof PrivatePartLost || err instanceof BadEvent || (err instanceof StoreError && err.code === 'value_lost')
+const isLost = (err: unknown): err is Error => isLostValue(err) || err instanceof CannotDecrypt || err instanceof BadEvent
 const caseKeyOr = (read: () => Promise<Uint8Array | null>): Promise<Uint8Array | null | Error> =>
   read().catch((err: unknown) => {
     if (isLost(err)) return err

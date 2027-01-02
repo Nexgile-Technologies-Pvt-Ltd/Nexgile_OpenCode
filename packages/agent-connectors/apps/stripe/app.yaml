@@ -415,6 +415,7 @@ starts:
       is: { at: type, one_of: [charge.succeeded, charge.captured] }
       # what it holds has the form of the version that the account is set to, so it only says that something is new
       tells_only: true
+    circle: { of: [{ payment: payment }] }
     ask: { every: 5m, code: payments-received, id: "{payment}", time: at, answer: { list: entries } }
 
   refund-failed:
@@ -429,6 +430,7 @@ starts:
     input: { type: object, properties: { currency: *only_currency } }
     output: { type: object, properties: { <<: *refund, at: *at }, required: [refund, currency, amount, state, fields, madeAt, at] }
     event: { <<: *event, is: { at: type, one_of: [refund.failed] } }
+    circle: { of: [{ payment: payment }] }
     ask: { every: 5m, code: refunds-failed, id: "{refund}", time: at, answer: { list: entries } }
 
   dispute-opened:
@@ -454,4 +456,5 @@ starts:
         at: *at
       required: [dispute, payment, currency, amount, reason, at]
     event: { <<: *event, is: { at: type, one_of: [charge.dispute.created] } }
+    circle: { of: [{ payment: payment }] }
     ask: { every: 5m, code: disputes-opened, id: "{dispute}", time: at, answer: { list: entries } }

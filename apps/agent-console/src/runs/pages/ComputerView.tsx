@@ -3,9 +3,10 @@
  * worked and what it has cost. Whoever the step asks takes it over here, does a step with their own hands and gives it back. Below stands every act.
  */
 import { type FormEvent, type MouseEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { usePageSearch } from '@nexgile/ui/page-search'
 import { addressOf, type Answer, ApiError } from '../../api/client.ts'
 import { namesOfRequests } from '../../api/names-of-requests.ts'
-import type { TextKey } from '../../i18n/index.ts'
+import { plainWord, type TextKey, type TextValues } from '../../i18n/index.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useNow, useTexts } from '../../state/console.tsx'
@@ -17,6 +18,7 @@ import { Link } from '../../ui/Link.tsx'
 import { NoAnswer } from '../../ui/NoAnswer.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
+import { Failed as NotRead } from '../../ui/Page.tsx'
 import { Pill, type PillTone } from '../../ui/Pill.tsx'
 import { useHeard } from '../../ui/Voice.tsx'
 import { actsOf, actWords, filesOf, placeOfBrowser, type ShownAct } from '../computer.ts'
@@ -66,7 +68,7 @@ export function ComputerView({ area, run, isGoing, stop, question, ...rest }: Co
   useEffect(() => {
     if (!isGoing) void known.refresh()
   }, [isGoing])
-  if (known.error && !known.data) return <ErrorNotice error={known.error} />
+  if (known.error && !known.data) return <NotRead error={known.error} />
   if (!known.data) return <p className="text-label text-secondary">{t('computers.loads')}</p>
   const computers = known.data.computers.filter((one) => question === undefined || one.question === question)
   // it stands beside what is at work now
@@ -105,7 +107,9 @@ function OneComputer({ computer, area, me, run, isGoing, isHeld, question, event
   const seen = own && isMine && (computer.seen === null || Date.parse(own.at) > Date.parse(computer.seen.at)) ? own : computer.seen
   // the clock goes on between two answers
   const ms = activeMs + (state === 'works' && at !== null ? Math.max(0, now - at) : 0)
-  const [says, tone] = STATES[state]
+  const [says, tone] = Object.hasOwn(STATES, state) ? STATES[state] : [null, 'none' as const]
+  // a newer Runtime may have a state that this page does not know: its own word stands there
+  const inState = (values: TextValues): string => (says === null ? plainWord(state) : t(says, values))
   const clock = clockOf(ms)
   const last = acts[0]
   const doing = last && actWords(last.act.act, last.act.on, last.act.with, words)
@@ -113,14 +117,14 @@ function OneComputer({ computer, area, me, run, isGoing, isHeld, question, event
   const wasMine = useRef(false)
   if (state !== 'works' && state !== 'waits') wasMine.current = isMine
   const isGiven = wasMine.current && !isMine
-  const stateWords = (): string => [t(says, { clock: '', who: visible(takenBy?.name ?? '') }).replace(/[,\s]+$/, ''), ...(state === 'asks' && seen?.asks ? [t('computers.asks', { on: words.quoted(seen.asks.on) })] : [])].join('. ')
+  const stateWords = (): string => [inState({ clock: '', who: visible(takenBy?.name ?? '') }).replace(/[,\s]+$/, ''), ...(state === 'asks' && seen?.asks ? [t('computers.asks', { on: words.quoted(seen.asks.on) })] : [])].join('. ')
   // also when the answer to their press got lost
   useHeard(() => (isMine ? t('computers.taken') : isGiven ? t('computers.given') : stateWords()), { when: isMine ? 'mine' : isGiven ? 'given' : `${state} ${computer.approval ?? computer.question ?? ''}` })
   return (
     <section aria-labelledby={id} data-computer={step}>
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-2">
         <h2 id={id} className="text-title break-words">{visible(title)}</h2>
-        <Pill tone={tone}>{t(says, { clock, who: visible(takenBy?.name ?? t('inbox.somebody')) })}</Pill>
+        <Pill tone={tone}>{inState({ clock, who: visible(takenBy?.name ?? t('inbox.somebody')) })}</Pill>
       </div>
       <ul aria-label={t('computers.limits')} className="mt-2 flex flex-wrap gap-2 text-label">
         {[
@@ -351,7 +355,7 @@ function Keys({ seen, hand, words }: { seen: Seen; hand: Hand; words: Words }) {
         <label htmlFor={id} className="block font-semibold">{t('computers.type')}</label>
         <p id={`${id}-where`} className="mb-2 break-words text-secondary">{where}</p>
         <div className="flex flex-wrap gap-2">
-          <input id={id} type={focus?.isSecret ? 'password' : 'text'} autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={5000} value={text} aria-describedby={`${id}-where`} onChange={(event) => setText(event.target.value)} className={`${FIELD} min-w-0 flex-1 basis-60`} />
+          <input id={id} type={focus?.isSecret ? 'password' : 'text'} autoComplete={focus?.isSecret ? 'new-password' : 'off'} autoCapitalize="none" spellCheck={false} maxLength={5000} value={text} aria-describedby={`${id}-where`} onChange={(event) => setText(event.target.value)} className={`${FIELD} min-w-0 flex-1 basis-60`} />
           <Button type="submit" aria-disabled={hand.isBusy || !focus?.isField}>{t('computers.type.send')}</Button>
         </div>
       </form>
@@ -384,6 +388,8 @@ function Acts({ acts, area, run, words, times }: { acts: readonly ShownAct[]; ar
 function Act({ one: { at, person, act, values }, area, run, words, times }: { one: ShownAct; area: string; run: string; words: Words; times: Times }) {
   const { t } = useTexts()
   const [isShown, setShown] = useState(false)
+  // the browser opens a fold by itself when its search finds something in it
+  const isSearched = usePageSearch()
   const { act: does, on, with: value, end, why, says, page, before, picture, refused } = act
   return (
     <li>
@@ -398,7 +404,7 @@ function Act({ one: { at, person, act, values }, area, run, words, times }: { on
           </span>
           <time dateTime={at} className="text-secondary tabular-nums">{times.time(at)}</time>
         </summary>
-        {isShown && (
+        {(isShown || isSearched) && (
           <div className="space-y-2 border-t border-subtle bg-sunken px-4 py-3 text-label">
             {values !== 'shown' && <p className="text-secondary">{t('computers.notForYou')}</p>}
             {why && <p className="break-words">{visible(why)}</p>}
@@ -406,7 +412,7 @@ function Act({ one: { at, person, act, values }, area, run, words, times }: { on
             {says && <p className="break-words">{visible(says)}</p>}
             {refused.length > 0 && <p className="break-words">{t('computers.refused', { sites: refused.join(', ') })}</p>}
             {page && <p className="wrap-anywhere text-secondary">{[visible(page.title), visible(page.address)].filter((text) => text !== '').join(' · ')}</p>}
-            <div className="grid gap-3 sm:grid-cols-2">
+            {isShown && <div className="grid gap-3 sm:grid-cols-2">
               {([['computers.before', before], ['computers.after', picture]] as const).map(([name, shot]) => shot && (
                 <figure key={name} className="min-w-0">
                   <figcaption className="mb-1 text-secondary">{t(before === null ? 'computers.shown' : name)}</figcaption>
@@ -415,7 +421,7 @@ function Act({ one: { at, person, act, values }, area, run, words, times }: { on
                   </div>
                 </figure>
               ))}
-            </div>
+            </div>}
           </div>
         )}
       </details>

@@ -13,7 +13,7 @@ reaches Studio (403 `feature_disabled`), and none can be made with a right for i
 Tick what the program needs and press **Make a token**: the token shows once, so copy it into the secrets of your build server. Making one needs a
 sign-in of the last 15 minutes: when you are asked for it, the form is open afterwards with what you typed. What your role does not allow cannot be
 ticked. Under it stand [the request and the examples for a build server](build-server.md) with the address of your organisation, and the OpenAPI file
-with every request and an example of it (`/api/v1/openapi.json?area=studio`). **All your tokens** leads to your account page, where you take a token
+with every request and an example of it (`/api/v1/openapi.json?area=studio`), from which [other programs make a client](programs-from-the-api.md). **All your tokens** leads to your account page, where you take a token
 back.
 
 **Libraries for your programs** on the same page is for another kind of program: a shop or an ERP that starts runs in a Runtime and uses what comes out.
@@ -63,6 +63,7 @@ No right opens these routes, not even for the token of an Owner. They answer 401
 | Mark an answer, to see whether a [judge](judges.md) says the same as people do | A judge is measured against people, not against a program |
 | Accept, withdraw or delete something in the app store | Everybody builds on it |
 | Give a project of the app store to other organisations, take it back, or report one of another organisation | It leaves the organisation, and somebody answers for it |
+| Take entries of the [company map](from-company-map.md) into a project, or give some to it | The map shows each person what they may see of it, and a right for Studio says nothing about that |
 | Approve or refuse a version of a [skill](skills.md) | Every project can take it, and somebody has to have looked at it |
 | Connect a Runtime or a repository, bring one branch of a project into another one or bring that back, and choose a side when both were changed. Choose the [way](ways.md) of a project from development to live, and write the values of its steps. Order, change and end a Runtime [hosted by Nexgile](hosted-runtime.md), bring it back to a moment, say when it gets another version, take everything of it along, say where a break of it is told, and let our support look inside | It opens a way to another system |
 | Talk with the assistant, and take what it proposes. Have a model propose [names and descriptions of tools](drafts-from-openapi.md), and take them | It proposes, and a person decides |

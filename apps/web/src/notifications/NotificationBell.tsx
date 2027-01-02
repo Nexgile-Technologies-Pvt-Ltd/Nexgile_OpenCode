@@ -106,6 +106,11 @@ function Bell({ userId, orgId, memberships, variant }: { userId: string; orgId: 
             <span>{t('web.notifications.bell.heading')}</span>
             {count > 0 && <span className="rounded-md bg-accent-tint px-2 py-0.5 text-caption font-medium text-accent">{t('web.notifications.bell.announce', { count })}</span>}
           </DropdownMenuPrimitive.Label>
+          {inbox.emailIsHeldBack && (
+            <StyledDropdownMenuItem className="mb-1 rounded-lg bg-destructive/5 px-2.5 py-2 text-label-sm font-medium text-destructive wrap-anywhere" onSelect={() => navigateShell('/account/notifications')} data-notification-held-back="">
+              {t('web.notifications.bell.heldBack')}
+            </StyledDropdownMenuItem>
+          )}
           {inbox.status === 'error' && items.length === 0 && <p className="rounded-xl bg-sunken px-3 py-4 text-center text-label-sm text-muted-foreground">{t('web.notifications.error.load')}</p>}
           {inbox.status !== 'error' && inbox.status !== 'ready' && <LoadingRows rows={2} label={t('web.notifications.loading')} />}
           {inbox.status === 'ready' && items.length === 0 && (
@@ -129,7 +134,7 @@ function Bell({ userId, orgId, memberships, variant }: { userId: string; orgId: 
                     data-notification-item={item.id}
                     data-unread={unread ? '' : undefined}
                     data-has-link={itemLink(item) ? '' : undefined}
-                    className="mb-1 items-start gap-2.5 rounded-lg px-2.5 py-2 last:mb-0 data-[highlighted]:inset-ring-1 data-[highlighted]:inset-ring-border data-[unread]:bg-accent-tint data-[unread]:data-[highlighted]:inset-ring-accent"
+                    className="mb-1 items-start gap-2.5 rounded-lg px-2.5 py-2 last:mb-0 data-[highlighted]:hover:inset-ring-1 data-[highlighted]:hover:inset-ring-border data-[unread]:bg-accent-tint data-[unread]:data-[highlighted]:hover:inset-ring-accent"
                   >
                     <span aria-hidden="true" className={`mt-1.5 size-2 shrink-0 rounded-full ${unread ? 'bg-accent-solid' : 'bg-transparent'}`} />
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5 wrap-anywhere">

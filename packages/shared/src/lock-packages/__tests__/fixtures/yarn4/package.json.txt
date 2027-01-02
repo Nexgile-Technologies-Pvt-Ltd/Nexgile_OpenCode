@@ -1,0 +1,16 @@
+{
+  "name": "shop-demo",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "packages/*"
+  ],
+  "dependencies": {
+    "express": "4.17.1",
+    "lodash": "4.17.20",
+    "old-ms": "npm:ms@2.0.0"
+  },
+  "devDependencies": {
+    "mkdirp": "0.5.6"
+  }
+}

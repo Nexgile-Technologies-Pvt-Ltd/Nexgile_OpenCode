@@ -13,6 +13,7 @@
  * The page tells the agent drawer nothing about the finding, does not join the home's "Continue where you left off", and
  * reads the finding only when it opens or after a change: every read is a row in the organisation's audit log.
  */
+import { unlessGone } from '../specs-errors'
 import { serverNow } from '../../server-clock'
 import { SPECS_LIST, SPECS_SECTION, SPECS_SIDE as SIDE } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
@@ -35,12 +36,13 @@ import NotFoundPage from '../../shell/NotFoundPage'
 import { useShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { wayFromHere } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { CommentMarkdown } from '../comments/markdown'
 import { PersonPicker, type PeopleLoad } from '../components/PersonPicker'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { sendUnlessSo } from '../hooks/already-so'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { loadOrgPeople, personLabel } from '../org-people'
 import { WithProject } from '../pages/WithProject'
@@ -266,7 +268,7 @@ function Finding({ org, project, findingId, client, onAccessChanged }: { org: Cu
   useShownAs(state.status === 'ready' && state.finding.id === findingId ? state.finding.title : null)
   if (state.status === 'gone') return <NotFoundPage />
   const finding = state.status === 'ready' ? state.finding : null
-  const remove = (userId: string) => client.call('specs.findings.removePerson', { params: { ...params, userId } })
+  const remove = (userId: string) => unlessGone(client.call('specs.findings.removePerson', { params: { ...params, userId } }))
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="security" title={finding ? <span {...nameProps(finding.title, 200)} /> : t('specs.security.title')}>
       <nav aria-label={t('specs.security.page.backLabel')}>
@@ -286,7 +288,7 @@ function Finding({ org, project, findingId, client, onAccessChanged }: { org: Cu
           busy={busy}
           problem={problem}
           said={said}
-          onChange={change => void run(() => client.call('specs.findings.update', { params, body: { ...change, version: finding.version } }), t('specs.security.page.saved'))}
+          onChange={change => void run(() => sendUnlessSo(change, () => client.call('specs.findings.update', { params, body: { ...change, version: finding.version } }), () => client.call('specs.findings.get', { params })), t('specs.security.page.saved'))}
           onAdd={person => run(() => client.call('specs.findings.addPerson', { params: { ...params, userId: person.userId } }), t('specs.security.people.added', { name: person.name }))}
           onRemove={person => {
             if (person.userId === me) setLeaving(true)
@@ -318,8 +320,9 @@ function Finding({ org, project, findingId, client, onAccessChanged }: { org: Cu
           describe={findingProblem}
           onClose={() => setLeaving(false)}
           onConfirm={async () => {
+            const leadOn = wayFromHere()
             await remove(me)
-            navigateShell(securityFindingsPath(org.slug, project.key), { isGone: true })
+            leadOn(securityFindingsPath(org.slug, project.key), { isGone: true })
             onAccessChanged()
           }}
         />

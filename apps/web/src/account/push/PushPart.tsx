@@ -33,7 +33,7 @@ export function PushPart({ id, snap, memberships, types, preferences, rows, save
       <div className="flex min-w-0 flex-col gap-1">
         <div className="flex min-w-0 items-center justify-between gap-3">
           <h2 id={`${id}-push`} className="text-2xl font-semibold tracking-tight">{t('web.notifications.preferences.heading')}</h2>
-          <span role="status" className="text-label-sm font-medium text-accent" data-push-saved={saved ? '' : undefined}>{saved ? t('web.notifications.preferences.saved') : ''}</span>
+          <span role="status" data-press-result="" className="text-label-sm font-medium text-accent" data-push-saved={saved ? '' : undefined}>{saved ? t('web.notifications.preferences.saved') : ''}</span>
         </div>
         <p className="text-label text-secondary">{t('web.notifications.push.intro')}</p>
       </div>

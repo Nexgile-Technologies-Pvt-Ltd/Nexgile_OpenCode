@@ -4,7 +4,7 @@
  * Every file is written whole or not at all (written beside it and put in its place). What is about to be written stands in the record before the first file, so
  * a program that is killed at any moment leaves files that the next look knows: nothing is lost, and nothing is there twice.
  */
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync } from '../utils/guarded-fs.ts';
 import { randomBytes } from 'node:crypto';
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import type { PermissionsConfigFile } from '../agent/mode-types.ts';
@@ -24,6 +24,7 @@ import { editFrontMatter } from './front-matter.ts';
 import { lookAtSetup, shownPath, type Looked, type Plan, type PlannedItem, type SetupContext } from './look.ts';
 import { readSetupRecord, withSetupLock, writeSetupRecord, type SetupRecord } from './record.ts';
 import type { SetupChoice, SetupItem, SetupLook, SetupProblem, SetupSwitchedOff, SetupTaken, SetupTakeResult, SetupWaitingSource } from './types.ts';
+import { copyProjectFile } from '../agent/core/project-files.ts';
 
 export interface TakeOptions {
   /** Whether the person may write this (a cloud workspace asks for a right for each kind) */
@@ -142,7 +143,7 @@ function writeSkill(plan: Extract<Plan, { kind: 'skill' }>): void {
     for (const file of plan.files) {
       const target = join(make, ...file.path.split('/'));
       mkdirSync(dirname(target), { recursive: true });
-      copyFileSync(file.from, target);
+      copyProjectFile(file.from, target);
     }
     atomicWriteFileSync(join(make, 'SKILL.md'), plan.text);
     mkdirSync(dirname(plan.path), { recursive: true });
@@ -172,7 +173,7 @@ function writeEntries(plans: Plan[], context: SetupContext): void {
         if (plan.kind !== 'hook') continue;
         for (const script of plan.scripts) {
           mkdirSync(dirname(script.path), { recursive: true });
-          copyFileSync(script.from, script.path);
+          copyProjectFile(script.from, script.path);
         }
         const entry = { id: plan.id, ...plan.entry, enabled: false };
         const replaced = next.trim() ? replaceHooksJsonEntry(next, plan.id, entry) : null;

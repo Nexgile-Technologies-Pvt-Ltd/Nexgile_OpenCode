@@ -49,6 +49,7 @@ export type {
   MessageOutside,
   MessageReplyRef,
   StoredMessage,
+  StepRecord,
   TurnModelRoute,
   TurnModelTier,
   TokenUsage,

@@ -380,7 +380,7 @@ class Rows {
 
 function idText(column: PlanColumn, table: PlanTable, number: number): string {
   const shape = column.shape ?? `${Array.from(table.name).slice(0, 3).join('').toUpperCase()}-000`;
-  return /0+/.test(shape) ? shape.replace(/0+(?!.*0)/, zeros => String(number).padStart(zeros.length, '0')) : `${shape}${number}`;
+  return /0+/.test(shape) ? shape.replace(/(?<!0)0+(?=[^0]*$)/, zeros => String(number).padStart(zeros.length, '0')) : `${shape}${number}`;
 }
 const textOf = (column: PlanColumn, value: number | string): string => (typeof value === 'string' ? value : column.type === 'date' ? isoOf(value) : numberText(value, decimalsOf(column)));
 

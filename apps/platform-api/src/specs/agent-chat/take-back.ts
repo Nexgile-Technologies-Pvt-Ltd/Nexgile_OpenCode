@@ -41,6 +41,8 @@ export interface CardUndo {
   doneAt: string
   /** The phase that Create made for its items. */
   phase?: { id: string; name: string }
+  /** The phases that Apply made for the items it changed. */
+  phases?: Array<{ id: string; name: string }>
   /** The items that Apply changed. */
   items?: ItemBefore[]
 }
@@ -340,6 +342,7 @@ export async function giveItemsBack(tx: OrgTx, c: WorkItemsContext, actor: WorkI
     await tx.named('specs.agent_chat.take_back_notes')`
       delete from work_item_comments where org_id = ${tx.orgId} and id = any(array(select unnest(${uuidArray(notes)}::uuid[])))`
   }
+  for (const phase of undo.phases ?? []) await emptyPhaseBack(tx, c, actor, phase)
   await together?.send(tx)
   return { gone, stays, versions }
 }

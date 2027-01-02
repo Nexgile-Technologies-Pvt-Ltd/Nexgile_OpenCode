@@ -91,8 +91,9 @@ function codeRef(path: string, workingDirectory: string, isFile: (path: string) 
   const root = resolve(workingDirectory)
   const file = isAbsolute(path) ? resolve(path) : resolve(root, path)
   let place = relative(root, file)
-  // the engine may name a file by where the folder really is
+  // the engine may name a file by where the folder really is, and either of them may be reached through a link
   if (outside(place)) place = relative(realOf(root), file)
+  if (outside(place)) place = relative(realOf(root), realOf(file))
   if (outside(place) || !isFile(file)) return null
   if (place.startsWith(RELEASES_FOLDER)) place = place.slice(RELEASES_FOLDER.length)
   return word(place.split(sep).join('/'))

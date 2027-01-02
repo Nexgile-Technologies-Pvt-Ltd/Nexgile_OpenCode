@@ -26,9 +26,14 @@ const inOrder = (a: MapFeature, b: MapFeature): number => Number(hasOpen(b)) - N
 export function indexOfFeatures(items: readonly MapFeature[]): MapFeatureIndex {
   const on = new Map<string, MapFeature[]>()
   const below = new Map<string, MapFeature[]>()
+  const put = (to: Map<string, MapFeature[]>, key: string, f: MapFeature) => {
+    const list = to.get(key)
+    if (list) list.push(f)
+    else to.set(key, [f])
+  }
   for (const f of items) {
-    for (const { box } of f.boxes) on.set(box, [...(on.get(box) ?? []), f])
-    if (f.parentId !== null) below.set(f.parentId, [...(below.get(f.parentId) ?? []), f])
+    for (const { box } of f.boxes) put(on, box, f)
+    if (f.parentId !== null) put(below, f.parentId, f)
   }
   const index = { items, byId: new Map(items.map((f) => [f.id, f])), on, below }
   return { ...index, nowhere: items.filter((f) => boxesOf(index, f.id).size === 0).sort(inOrder) }

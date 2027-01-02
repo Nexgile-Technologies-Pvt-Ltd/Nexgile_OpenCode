@@ -30,6 +30,11 @@ describe('a time', () => {
   })
 })
 
+test('the title of a card from an area for tests says so, in both languages, and no other does', () => {
+  const titles = ([false, true] as const).map((isTest) => (['en', 'de'] as const).map((language) => new CardWriter(language, 'Europe/Berlin', new Date(), isTest).titled('Pay back 300 EUR')))
+  expect(titles).toEqual([['Pay back 300 EUR', 'Pay back 300 EUR'], ['Test: Pay back 300 EUR', 'Test: Pay back 300 EUR']])
+})
+
 test('an amount in both languages, exactly as it is, however long', () => {
   const fields = fieldsOf({ type: 'object', properties: { amount: { type: 'string', format: 'decimal', currency: 'EUR' }, rate: { type: 'string', format: 'decimal' } } })
   const input = { amount: '12345678901234567.89', rate: '0.1234567890123456789' }

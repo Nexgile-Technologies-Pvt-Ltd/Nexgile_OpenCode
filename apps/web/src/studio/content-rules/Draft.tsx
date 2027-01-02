@@ -7,9 +7,8 @@ import { useTranslation } from 'react-i18next'
 import { written } from '@nexgile/agent-spec/signs'
 import { STUDIO_CONTENT_RULES_LIMITS as L, type StudioContentRulesAt, type StudioContentRulesChange, type StudioContentRulesPage, type StudioContentRulesVersion } from '@nexgile/platform-client'
 import { formatDateTime, formatNumber } from '../../format'
-import { DangerButton, Notice, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
+import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
-import { ToldValue, ToldValues } from '../../settings/components/ToldValues'
 import { settingsPath } from '../../settings/registry'
 import { reasonOf } from '../../shell/errors'
 import { ShellLink } from '../../shell/ShellLink'
@@ -18,8 +17,7 @@ import { toFirstWrong } from '../first-wrong'
 import type { StudioClient } from '../home-store'
 import { studioContentRulesPath, studioRulesTryPath } from '../paths'
 import { FIELD, LABEL, SUMMARY, useStep, WordsField } from '../release/parts'
-import { COMMAND } from '../release/Sign'
-import { saveAs } from '../save-as'
+import { ToSign } from '../release/ToSign'
 import { useKept } from '../tests/use-kept'
 import { useUnsentText } from '../unsent'
 import { Card, Refused, SMALL_BUTTON } from './parts'
@@ -285,8 +283,6 @@ function Review({ client, orgId, page, onDone, onRefused, examples }: StepProps 
   )
 }
 
-const bytesOf = (base64: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(base64), (letter) => letter.charCodeAt(0))
-
 /** The signature: a press when Studio keeps the key by now, or one that somebody made elsewhere. */
 function SignIt({ client, orgId, orgSlug, page, onDone, onRefused }: StepProps) {
   const { t } = useTranslation()
@@ -308,8 +304,7 @@ function SignIt({ client, orgId, orgSlug, page, onDone, onRefused }: StepProps) 
       {isElsewhere ? (
         <>
           <p dir="auto" className="wrap-anywhere">{t('studio.releases.sign.elsewhere', { key: key.name })}</p>
-          <button type="button" onClick={() => saveAs(new Blob([bytesOf(value.toSign)], { type: 'application/octet-stream' }), 'to-sign.bin')} className={`${SECONDARY_BUTTON_CLASS} w-fit`} data-load-to-sign="">{t('studio.releases.sign.load')}</button>
-          <ToldValues><ToldValue name="command" label={t('studio.releases.sign.command')} value={COMMAND} copy /></ToldValues>
+          <ToSign about={`content-rules-${number}`} toSign={value.toSign} />
           <details><summary className={SUMMARY}>{t('studio.releases.sign.statement')}</summary><pre tabIndex={0} className="mt-1 max-h-72 overflow-auto rounded-md border border-border bg-sunken px-3 py-2 font-mono whitespace-pre-wrap wrap-anywhere outline-none focus-visible:ring-2 focus-visible:ring-accent" data-statement="">{value.statement}</pre></details>
           <div className="flex min-w-0 flex-col gap-1">
             <label htmlFor={field} className={LABEL}>{t('studio.releases.sign.signature')}</label>

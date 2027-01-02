@@ -12,3 +12,12 @@ test('no query of Studio makes a list of ids again for every row (#1673): `= any
   }
   expect(again).toEqual([])
 })
+
+test('no query of Studio compares an id as text with a list: then the database reads every row of the organisation, however few ids there are', async () => {
+  const asText: string[] = []
+  for await (const path of new Bun.Glob('**/*.ts').scan({ cwd: STUDIO })) {
+    if (path.includes('__tests__')) continue
+    for (const [found] of (await Bun.file(join(STUDIO, path)).text()).matchAll(/\b(?:\w+\.)?(?:\w+_)?id::text\s+(?:= any|<> all|in)\s*\(/g)) asText.push(`${path}: ${found}`)
+  }
+  expect(asText).toEqual([])
+})

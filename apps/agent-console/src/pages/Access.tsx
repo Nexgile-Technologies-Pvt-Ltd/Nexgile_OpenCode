@@ -1,6 +1,7 @@
-/** Who has which role in the area and had it before (`access/roles`), who answers for its agents, the access keys of programs, and whether the traces hold the values of the cases. */
+/** Who has which role in the area and had it before (`access/roles`), who answers for its agents, when its people work, the access keys of programs, and whether the traces hold the values of the cases. */
 import { WhoAnswers } from '../identities/pages/WhoAnswers.tsx'
 import { Keys } from '../keys/pages/Keys.tsx'
+import { WorkingTime } from '../work-time/pages/WorkingTime.tsx'
 import { People } from '../people/pages/People.tsx'
 import { RolesAsked } from '../people/pages/RolesAsked.tsx'
 import { RoleTimes } from '../people/pages/RoleTimes.tsx'
@@ -26,6 +27,7 @@ function Everything({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>) {
       <People key={`people-${area.id}`} area={area} me={me.id} asked={people} go={(asked) => go({ people: asked })} />
       <RolesAsked key={`roles-${area.id}`} area={area} />
       <WhoAnswers key={`answers-${area.id}`} area={area} me={me.id} />
+      {(area.features?.includes('flows') ?? false) && <WorkingTime key={`time-${area.id}`} area={area} me={me} />}
       <Keys key={area.id} area={area} asked={keys} go={(asked) => go({ keys: asked })} />
       <TraceContent area={area} />
     </Page>

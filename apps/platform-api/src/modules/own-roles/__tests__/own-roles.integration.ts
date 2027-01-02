@@ -10,6 +10,7 @@ import type { Action } from '../../../authz/actions.ts'
 import { decide } from '../../../authz/authorize.ts'
 import { acrossTheirOrganisations, memberMay, memberMayAcross, OWN_ROLES_FLAG, peopleWho, standingIn } from '../../../authz/own-roles.ts'
 import { roleAllows } from '../../../authz/policy.ts'
+import { codeOrgs, isMakerHere } from '../../../signed-link/pairing.ts'
 import { MEMBERSHIP_CHANGED_CHANNEL } from '../../orgs/store.ts'
 import { NOTIFICATIONS_CHANNEL } from '../../../notifications/notify.ts'
 
@@ -171,6 +172,26 @@ describe('what a right opens', () => {
     expect(new Map(rows.map((r) => [r.id, r.ok]))).toEqual(new Map([[A(), true], [B(), false]]))
   })
 
+  test('a code that pairs a Runtime or a relay works as long as an own role lets its maker pair one (LST-5)', async () => {
+    const { viewer } = ctx.members.A
+    for (const [right, action, area] of [['studio.runtimes.manage', 'studio.runtime.manage', 'studio.runtimes'], ['knowledge.connect', 'knowledge.connect', 'relay']] as const) {
+      const works = () => w.t.db.system(area, async (tx) => {
+        await codeOrgs(tx, [{ orgId: A() }])
+        const [row] = await tx.sql<{ ok: boolean }>`select ${isMakerHere(tx, action)} as ok from (select ${A()}::uuid as org_id, ${viewer.userId}::uuid as code_made_by) r`
+        return row!.ok
+      }, { name: 'test' })
+      expect([right, await works()]).toEqual([right, false])
+      const role = await make(`Pairs ${area}`, [right])
+      await give(role, [person(viewer)])
+      expect([right, await works()]).toEqual([right, true])
+      await w.t.admin`update users set disabled_at = now() where id = ${viewer.userId}`
+      expect([right, await works()]).toEqual([right, false])
+      await w.t.admin`update users set disabled_at = null where id = ${viewer.userId}`
+      await w.t.admin`delete from org_roles where id = ${role.id}`
+      expect([right, await works()]).toEqual([right, false])
+    }
+  })
+
   test('/me and the list of members say it: the rights for the pages of the person, the names of the roles for whoever sees the members', async () => {
     const eva = await member('eva')
     await give(await make('Reviewer', ['cowork.comment', 'cowork.approve']), [person(eva)])
@@ -190,6 +211,26 @@ describe('what a right opens', () => {
     expect(items.some((m) => 'email' in m && m.userId !== ctx.members.A.editor.userId)).toBe(false)
     await give(await make('People', ['people.manage']), [person(ctx.members.A.editor)])
     expect(((await app.call(ctx.members.A.editor, 'GET', `/api/v1/orgs/${A()}/members?limit=100`)).body.items as Array<{ email?: string }>).every((m) => typeof m.email === 'string')).toBe(true)
+  })
+
+  test('the list of members is there in a moment, with as many roles as an organisation may have and one for each person', async () => {
+    const role = await make('Reviewer', ['usage.read'])
+    // what the database knows of the table is from before: it takes this organisation for one of many with one role
+    await w.t.admin`with made as (insert into organizations (id, name, slug) select gen_random_uuid(), 'Of many ' || n, 'of-many-' || n from generate_series(1, 60) as n returning id)
+      insert into org_roles (org_id, id, name, rights, known) select made.id, gen_random_uuid(), 'Reviewer', r.rights, r.known from made, org_roles r where r.id = ${role.id}`
+    await w.t.admin`analyze org_roles`
+    await w.t.admin`insert into org_roles (org_id, id, name, rights, known) select org_id, gen_random_uuid(), 'Role ' || n, rights, known from org_roles, generate_series(2, ${OWN_ROLE_LIMITS.roles}) as n where id = ${role.id}`
+    await w.t.admin`with made as (insert into users (id, primary_email, email_verified, display_name) select gen_random_uuid(), 'quick' || n || '@many.test', true, 'Quick ' || n from generate_series(1, 120) as n returning id)
+      insert into memberships (org_id, user_id, role) select ${A()}, id, 'viewer' from made`
+    await w.t.admin`insert into org_role_grants (org_id, id, role_id, user_id) select ${A()}, gen_random_uuid(), ${role.id}, u.id from users u where u.primary_email like 'quick%@many.test'`
+    const began = performance.now()
+    const answer = await app.call(ctx.members.A.admin, 'GET', `/api/v1/orgs/${A()}/members?limit=100&q=quick`)
+    const took = performance.now() - began
+    expect((answer.body.items as Array<{ ownRoles?: string[] }>).map((m) => m.ownRoles)).toEqual(Array.from({ length: 100 }, () => ['Reviewer']))
+    // each role was asked for each person: a second alone, two and a half beside others. Now 20 milliseconds
+    expect(took).toBeLessThan(500)
+    await w.t.admin`delete from users where primary_email like 'quick%@many.test'`
+    await w.t.admin`delete from organizations where slug like 'of-many-%'`
   })
 })
 

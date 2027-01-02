@@ -215,7 +215,7 @@ function buttonArg(raw: string | undefined): BrowserMouseButton | undefined {
 }
 
 /** Every value after each `--flag` (one word each): `--path a --path b`. */
-function repeatedFlag(parts: readonly string[], flag: string): string[] {
+export function repeatedFlag(parts: readonly string[], flag: string): string[] {
   const values: string[] = [];
   for (let index = 0; index < parts.length; index++) {
     if (parts[index]!.toLowerCase() === flag && parts[index + 1] !== undefined) values.push(parts[++index]!);

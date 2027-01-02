@@ -5,13 +5,14 @@
  * - **Not sent** (no line, 500, too many requests): the change stays in the page with **Try again**, under the key of its first try, so
  *   that one whose answer was lost is not made twice.
  * - **Refused**, mostly because somebody else changed the same feature: the page shows the tree as it is now, says what was not done, and
- *   the person can ask for it once more, of the feature as it is by then. What they did after it waits with it.
+ *   the person can ask for it once more, of the feature as it is by then. What they did after it waits with it. When the other person
+ *   did the very same, nothing is left to ask for, and nothing is said.
  */
 import { createIdempotencyKey, type AnswerRecoveryTreeBody, type RecoveryFeature, type RecoveryTree, type RecoveryTreeChange, type RecoveryTreeFeatureChange } from '@nexgile/platform-client'
 import type { ProductTreeRefusal } from '@nexgile/spec-model/product-tree'
 import { codeOf } from '../../shell/errors'
 import type { RecoveryProblem } from './model'
-import { again, askedForNow, changed, treeProblem, withChanges, type SentChange } from './product-tree'
+import { again, askedForNow, changed, isAsAsked, treeProblem, withChanges, type SentChange } from './product-tree'
 
 export interface ProductTreeApi {
   read(): Promise<RecoveryTree>
@@ -131,12 +132,19 @@ export class ProductTreeStore {
         this.take(tree, { isSaving: this.queue.length > 0 })
       } catch (error) {
         const problem = treeProblem(error)
-        const changes = this.queue
         if (isRefused(error)) {
+          const now = problem.stale ? await this.api.read().catch(() => null) : null
+          const changes = this.queue
           this.queue = []
-          this.isReadWanted = true
-          this.set({ features: this.view.tree?.features ?? [], isSaving: false, stuck: { is: 'refused', problem, changes } })
-        } else this.set({ isSaving: false, stuck: { is: 'unsent', problem, changes: [...changes] } })
+          const stuck: Stuck = { is: 'refused', problem, changes }
+          if (now) {
+            this.expected = now.version
+            this.take(now, { isSaving: false, stuck: isAsAsked(now.features, changes) ? null : stuck })
+          } else {
+            this.isReadWanted = true
+            this.set({ features: this.view.tree?.features ?? [], isSaving: false, stuck })
+          }
+        } else this.set({ isSaving: false, stuck: { is: 'unsent', problem, changes: [...this.queue] } })
         return
       }
     }

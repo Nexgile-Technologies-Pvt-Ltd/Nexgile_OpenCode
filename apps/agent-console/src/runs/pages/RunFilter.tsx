@@ -2,6 +2,7 @@
  * The filter above the runs: one button for each thing that can be asked for, which says what is asked for now. It is a list of the browser
  * under the words that everybody sees, so a keyboard, a phone and a screen reader know it.
  */
+import { useListRoom } from '@nexgile/ui/use-list-room'
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { choiceKey } from '../../choices/chosen.ts'
 import type { TextKey } from '../../i18n/index.ts'
@@ -251,6 +252,8 @@ function Adding({ parts, onAdd }: { parts: readonly Part[]; onAdd(part: Part): v
   const id = useId()
   const [isOpen, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
+  const list = useRef<HTMLUListElement>(null)
+  useListRoom(list, isOpen)
   useEffect(() => {
     if (!isOpen) return
     const away = (event: Event): void => {
@@ -271,7 +274,8 @@ function Adding({ parts, onAdd }: { parts: readonly Part[]; onAdd(part: Part): v
         <span aria-hidden>+</span>
         {t('runs.find.add')}
       </button>
-      <ul id={id} hidden={!isOpen} className="absolute start-0 top-full z-20 mt-1 max-h-96 w-56 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-lg border bg-floating py-1 shadow-elev-2">
+      {/* without a place of its own in the row of Tab: Firefox would stop at the list, because it scrolls, and only then at its first entry */}
+      <ul ref={list} id={id} tabIndex={-1} hidden={!isOpen} className="absolute start-0 top-full z-20 mt-1 max-h-96 w-56 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-lg border bg-floating py-1 shadow-elev-2">
         {parts.map((part) => (
           <li key={part}>
             <button type="button" className="block min-h-9 w-full px-3 py-1.5 text-start text-label pointer-coarse:min-h-11 hover:bg-fill-hover" onClick={() => {

@@ -133,11 +133,30 @@ describe('sign in', () => {
       location.searchParams.set('state', 'forged')
       return location
     })
-    const result = await service({ openUrl: browser.openUrl }).signIn()
+    const result = await service({ openUrl: browser.openUrl, signInTimeoutMs: 300 }).signIn()
     expect(result.ok).toBe(false)
-    expect(result.error).toContain('state')
+    expect(result.error).toContain('timed out')
     expect(credentials.value).toBeNull()
     expect(provider.tokenRequests).toHaveLength(0)
+  })
+
+  it('goes on waiting for its own answer when another page opens the address first', async () => {
+    await setUp()
+    const answers: number[] = []
+    const browser = fakeBrowser()
+    const result = await service({
+      openUrl: async (url) => {
+        const address = new URL(new URL(url).searchParams.get('redirect_uri')!)
+        for (const query of ['code=theirs&state=forged', 'code=theirs', 'error=access_denied&state=forged']) {
+          address.search = query
+          answers.push((await fetch(address)).status)
+        }
+        await browser.openUrl(url)
+      },
+    }).signIn()
+    expect(answers).toEqual([400, 400, 400])
+    expect(result.ok).toBe(true)
+    expect(provider.tokenRequests).toHaveLength(1)
   })
 
   it('can be canceled while the browser is open', async () => {

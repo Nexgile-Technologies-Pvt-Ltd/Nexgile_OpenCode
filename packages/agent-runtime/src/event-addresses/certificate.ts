@@ -67,3 +67,17 @@ export function namesIn(certificate: X509Certificate): string[] {
   const own = certificate.subject?.split('\n').flatMap((one) => /^CN=(.+)$/.exec(one)?.[1] ?? []) ?? []
   return [...others, ...own].map((name) => name.toLowerCase())
 }
+
+export interface EndOfSender {
+  /** Its own name, or that of who has issued it. */
+  name: string
+  /** It issues those of others. */
+  isAuthority: boolean
+  begin: Date
+  end: Date
+}
+/** The certificates of a rule that nobody has put a newer one beside: one with the same name that holds longer takes the place of the one before. */
+export function endsOfSenders({ certificates }: Pick<CertificateRule, 'certificates'>): EndOfSender[] {
+  const all = certificates.map(certificateOf).filter((one) => one !== null).map((one): EndOfSender => ({ name: /^CN=(.+)$/m.exec(one.subject ?? '')?.[1] ?? one.serialNumber, isAuthority: one.ca, begin: new Date(one.validFrom), end: new Date(one.validTo) }))
+  return all.filter((one) => !all.some((other) => other.name === one.name && other.end > one.end))
+}

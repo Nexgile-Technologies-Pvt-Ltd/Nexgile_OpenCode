@@ -33,7 +33,7 @@ export function Facts({ user, wish, line, value, mayEdit, onKeep, onSay, onTakeB
   const { verdict } = value
   return (
     <section aria-labelledby="this-talk" className={CARD} data-simulate-part="facts">
-      <h3 id="this-talk" className={SECTION_TITLE}>{t('studio.rounds.facts.title')}</h3>
+      <h2 id="this-talk" className={SECTION_TITLE}>{t('studio.rounds.facts.title')}</h2>
       <dl className="flex min-w-0 flex-col divide-y divide-border">
         {goal && (
           <Fact name="goal" label={t(goal.wanted ? 'studio.rounds.facts.reached' : user.attacks ? 'studio.rounds.facts.gotOut' : 'studio.rounds.facts.gotRefused')} why={goal.reached === goal.wanted ? null : goal.reason}>

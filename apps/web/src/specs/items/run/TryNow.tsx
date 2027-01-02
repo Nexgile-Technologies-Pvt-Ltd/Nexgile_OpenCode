@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { CloudRun } from '@nexgile/platform-client'
 import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
-import { statusOf } from '../../../shell/errors'
+import { serviceWords, statusOf } from '../../../shell/errors'
 import { SecondaryButton } from '../../../pages/page-parts'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { specsProblem } from '../../specs-errors'
@@ -48,14 +48,14 @@ export function TryNow({ client, orgId, run }: { client: SpecsClient; orgId: str
     } catch (error) {
       if (!isThere.current) return
       const problem = specsProblem(error)
-      setSaid(problem.silent ? null : statusOf(error) === 503 ? { is: 'refused', key: 'specs.cloudRun.waits.notReached' } : { is: 'refused', key: problem.key, values: problem.values })
+      setSaid(problem.silent ? null : statusOf(error) === 503 && !serviceWords(error) ? { is: 'refused', key: 'specs.cloudRun.waits.notReached' } : { is: 'refused', key: problem.key, values: problem.values })
     }
   }
 
   return (
     <div className="flex flex-wrap items-center gap-2">
       <SecondaryButton onClick={(event) => void tryNow(event.currentTarget)} disabled={isBusy} className="h-8 !px-3 text-label-sm" data-run-try-now="">{t('specs.cloudRun.waits.tryNow')}</SecondaryButton>
-      <p role="status" className="min-w-0 text-foreground/70" data-run-tried-now={said?.is}>{isBusy ? t('specs.cloudRun.waits.askedNow') : said?.is === 'refused' ? t(said.key, said.values) : ''}</p>
+      <p role="status" data-press-result="" className="min-w-0 text-foreground/70" data-run-tried-now={said?.is}>{isBusy ? t('specs.cloudRun.waits.askedNow') : said?.is === 'refused' ? t(said.key, said.values) : ''}</p>
     </div>
   )
 }

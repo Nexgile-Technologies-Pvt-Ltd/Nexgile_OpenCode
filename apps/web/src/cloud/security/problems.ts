@@ -1,7 +1,7 @@
 /** Why something about findings was refused, in words. */
 import { agentsProblem } from '../agents/agents-errors'
 import type { FindingSourceKind } from '@nexgile/platform-client'
-import { codeOf, detailNumber, detailString, invalidPaths, invalidReasons, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../../shell/errors'
+import { busyWords, codeOf, detailNumber, detailString, invalidPaths, invalidReasons, isHandledBySession, lastWords, reasonOf, retryAfterOf, statusOf } from '../../shell/errors'
 
 export interface SecurityProblem {
   key: string
@@ -19,6 +19,8 @@ const REASONS: Readonly<Record<string, SecurityProblem>> = {
   not_open: { key: 'web.security.problem.notOpen', isOld: true },
   different_branches: { key: 'web.security.problem.differentBranches' },
   different_areas: { key: 'web.security.problem.differentAreas' },
+  // of the packages (SCN-4)
+  not_read: { key: 'web.security.problem.notRead' },
   accept_needs_admin: { key: 'web.security.problem.acceptNeedsAdmin', isOld: true },
   // of the groups and the scanners (SCN-3)
   nothing_left: { key: 'web.security.problem.nothingLeft', isOld: true },
@@ -30,7 +32,7 @@ const REASONS: Readonly<Record<string, SecurityProblem>> = {
   away: { key: 'web.security.problem.scannerAway' },
 }
 /** Limits with words of their own. */
-const LIMITS: Readonly<Record<string, string>> = { finding_sources: 'web.security.problem.tooManyScanners', repair_batches: 'web.security.problem.tooManyGroups' }
+const LIMITS: Readonly<Record<string, string>> = { finding_sources: 'web.security.problem.tooManyScanners', repair_batches: 'web.security.problem.tooManyGroups', marked_versions: 'web.security.problem.tooManyVersions' }
 
 export function securityProblem(error: unknown): SecurityProblem {
   if (isHandledBySession(error)) return { key: 'web.common.unexpected', silent: true }
@@ -51,9 +53,10 @@ export function securityProblem(error: unknown): SecurityProblem {
   if (code === 'forbidden' || status === 403) return { key: 'web.security.problem.notAllowed' }
   if (code === 'not_found' || status === 404) return { key: 'web.security.problem.gone', isOld: true }
   if (code === 'rate_limited' || status === 429) return { key: 'web.common.rateLimited', values: { seconds: retryAfterOf(error) } }
-  if (code === 'network' || code === 'timeout' || code === 'unavailable') return { key: 'cloud.common.offline' }
-  const requestId = requestIdOf(error)
-  return requestId ? { key: 'web.common.unexpectedWithId', values: { requestId } } : { key: 'web.common.unexpected' }
+  if (code === 'network' || code === 'timeout') return { key: 'cloud.common.offline' }
+  const busy = busyWords(error)
+  if (busy) return busy
+  return lastWords(error)
 }
 
 export type ScannerField = 'address' | 'account' | 'key' | 'result'

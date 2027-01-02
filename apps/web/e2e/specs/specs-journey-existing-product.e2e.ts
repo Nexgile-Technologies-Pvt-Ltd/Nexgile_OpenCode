@@ -23,7 +23,7 @@ import { existingProductModel, FEATURES, HANDBOOK, HANDBOOK_TEXT, INTERVIEW, INT
 import { uploadFile } from './support/meeting.ts'
 import { connected, copied, order, ownJira } from './support/own-jira.ts'
 import { storedMarkdown } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, expect, openInbox, openShown, specsPaths, test, userIdOf } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, expect, KEY_IS_FREE, openInbox, openShown, specsPaths, test, userIdOf } from './support/specs-fixtures.ts'
 
 const EDDIE = 'editor@acme.test'
 const MIA = 'member@acme.test'
@@ -55,6 +55,7 @@ test.use({ actionTimeout: 30_000 })
 test('WLK-2: an existing product, from its code through one approval to the report, and every page of it taken over', async ({ browser, specsTeam, fakeGithub, scriptedModel, consoleGuard }) => {
   test.setTimeout(1_500_000)
   consoleGuard.allow(/ERR_NETWORK_CHANGED/)
+  consoleGuard.allow(KEY_IS_FREE)
   const team = await specsTeam(browser, [{ email: EDDIE, orgRole: 'editor' }, { email: MIA, orgRole: 'editor' }, { email: VICTOR, orgRole: 'viewer' }])
   for (const person of Object.values(team.people)) person.consoleGuard.allow(/ERR_NETWORK_CHANGED/)
   await setFlag('specs.full_depth', '--enabled', 'true', '--allow-org', team.orgSlug)

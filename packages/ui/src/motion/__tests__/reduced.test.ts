@@ -43,7 +43,8 @@ it('nobody scrolls in a slide without asking (`slideThere`)', async () => {
   const root = join(import.meta.dir, '../../../../..')
   const found: string[] = []
   for (const app of APPS) {
-    for await (const file of new Bun.Glob('**/*.{ts,tsx,css}').scan({ cwd: join(root, app) })) {
+    for await (const place of new Bun.Glob('**/*.{ts,tsx,css}').scan({ cwd: join(root, app) })) {
+      const file = place.replaceAll('\\', '/')
       if (/(^|\/)__tests__\/|\.test\.tsx?$/.test(file) || file === 'motion/reduced.ts') continue
       const text = await Bun.file(join(root, app, file)).text()
       if (/['"]smooth['"]|scroll-behavior:\s*smooth|\bscroll-smooth\b/.test(text)) found.push(`${app}/${file}`)

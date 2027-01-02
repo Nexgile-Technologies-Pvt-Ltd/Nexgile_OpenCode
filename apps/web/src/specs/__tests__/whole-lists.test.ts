@@ -59,7 +59,6 @@ const FIRST_PAGE_IS_ENOUGH: Readonly<Record<string, string>> = {
   'components/RepositoryPicker.tsx repositories.list': SEARCH,
   'connections/ConnectionDetail.tsx specs.themeAnswers.reports': 'a few of the messages, in the short view of a theme; its page, which the view opens, has all',
   'connections/ConnectionProof.tsx specs.sources.list': 'the sources of one requirement: 50 at most, and a page holds 500',
-  'connections/ConnectionProof.tsx specs.testCases.executions': 'finds the last result among the newest 50',
   'controls/ControlSection.tsx specs.controls.list': ONE,
   'demands/DemandDialog.tsx specs.demands.list': ONE,
   'differences/useOverview.ts specs.differences.overview': ASKS_MORE,
@@ -72,6 +71,7 @@ const FIRST_PAGE_IS_ENOUGH: Readonly<Record<string, string>> = {
   'feedback/desk/FeedbackDeskPage.tsx specs.feedback.list': ONE,
   'feedback/lookups.ts specs.feedback.list': ONE,
   'home/WaitsPage.tsx specs.projects.waits': PASSES_ON,
+  'items/DeleteItemDialog.tsx specs.workItems.comments': 'counts whether somebody wrote one since the dialog opened: with a hundred there already, nobody takes the item for an empty one',
   'items/ItemKeyChoices.tsx specs.workItems.list': SEARCH,
   'items/ItemOnScreen.tsx specs.testCases.list': SEARCH,
   'items/done-waits.ts specs.workItems.list': PASSES_ON,
@@ -84,6 +84,7 @@ const FIRST_PAGE_IS_ENOUGH: Readonly<Record<string, string>> = {
   'knowledge/PlanFromFiles.tsx specs.repositories.list': ONE,
   'knowledge/useFileActions.tsx specs.knowledge.org.list': PASSES_ON,
   'knowledge/useFileActions.tsx specs.knowledge.project.list': PASSES_ON,
+  'merge/dialogs.tsx specs.productMerges.rows': 'finds the row that was just changed by the title of its feature; not found, the page says that somebody changed it',
   'new-change/NewChangePage.tsx specs.repositories.list': ONE,
   'old-system/Pieces.tsx specs.codeSorts.pieces': 'decided one after the other: what is decided leaves the list, and it is read again',
   'open-points/PointsOfDocument.tsx specs.openPoints.list': 'names a few of them; the number comes with the answer, and a link leads to all',
@@ -132,7 +133,7 @@ test('each request for a list that has pages names the page, or says why the fir
     for (const { route, asks } of requestsIn(readFileSync(file, 'utf8'))) {
       if (!paged.has(route)) continue
       requests++
-      if (!/cursor|pageAt\(/i.test(asks)) found.add(`${relative(root, file)} ${route}`)
+      if (!/cursor|pageAt\(/i.test(asks)) found.add(`${relative(root, file).replaceAll('\\', '/')} ${route}`)
     }
   }
   expect(requests).toBeGreaterThan(150)

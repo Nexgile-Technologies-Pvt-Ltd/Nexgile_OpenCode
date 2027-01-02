@@ -11,7 +11,8 @@
  * - A page that nobody took over yet (WHL-4) is a draft of the agent, so the same answer goes into its text at once (waiting-page.ts), with the
  *   decision as what the changed requirement rests on. The job keeps what it wrote in place of what, so that taking the decision back puts the
  *   words of before there again, as long as nobody changed them. Once somebody took the page over, its text is theirs.
- * - A decision that was taken back while the agent worked changes nothing.
+ * - A decision that was taken back while the agent worked changes nothing. That is looked at before its work is written and, in turn
+ *   with whoever decides, once more after it: until then whoever takes it back finds nothing there to take away.
  */
 import type { OrgTx } from '@nexgile/db'
 import { openPointKey, type ChangeReportPageBody } from '@nexgile/platform-client'
@@ -129,6 +130,8 @@ const askedOf = (result: Record<string, unknown> | null): Asked | null => {
   return typeof runId === 'string' && Array.isArray(same) ? { runId, same: same.filter((s) => typeof s === 'string'), pageId: pageId ?? null, wrote: wrote ?? [] } : null
 }
 
+const CALLED_OFF: AgentJobOutcome = { error: 'canceled', status: 'canceled' }
+
 export function reportChangeKind(envOf: () => WeighEnv): AgentJobKind {
   return {
     kind: REPORT_CHANGE_KIND,
@@ -178,33 +181,52 @@ export function reportChangeKind(envOf: () => WeighEnv): AgentJobKind {
       if (!requestedBy) return { error: 'target_gone', detail: 'requester_deleted' }
       const changes = parseReportChange(result.reply, sections)
       if (!changes) return { error: 'no_verdict', detail: 'no_sections_block' }
-      const now = await env.db.withOrg(
-        orgId,
-        async (tx) => {
-          const run = await readRun(tx, runId, { projectId })
-          return run ? (await reportLines(tx, run, requestedBy)).lines.filter((l) => lines.some((o) => o.same === l.same && o.text === l.decided?.text)) : []
-        },
-        { userId: requestedBy, name: 'specs.recovery.report_change_now' },
-      )
+      /** The lines as they are now: those whose decision holds still, and whether another one was decided otherwise. */
+      const linesNow = async (tx: OrgTx) => {
+        const run = await readRun(tx, runId, { projectId })
+        const found = run ? (await reportLines(tx, run, requestedBy)).lines.filter((l) => lines.some((o) => o.same === l.same)) : []
+        const hold = found.filter((l) => lines.some((o) => o.same === l.same && o.text === l.decided?.text))
+        return { hold, isOtherwise: hold.length < found.length }
+      }
+      const { hold: now } = await env.db.withOrg(orgId, linesNow, { userId: requestedBy, name: 'specs.recovery.report_change_now' })
       // taken back, or decided otherwise, while the agent worked: nothing it wrote holds
-      if (now.length < lines.length) return { error: 'canceled', status: 'canceled' }
+      if (now.length < lines.length) return CALLED_OFF
+      /** The decisions are in what it wrote now, and taking one back takes that away. Whoever did it while this was written found nothing yet, so it goes here. */
+      const written = async (outcome: AgentJobOutcome): Promise<AgentJobOutcome> => {
+        const isOtherwise = await env.db.withOrg(
+          orgId,
+          async (tx) => {
+            await lockReport(tx, projectId)
+            const then = await linesNow(tx)
+            await setLineChanges(tx, projectId, then.hold, job.id, new Date(env.now()))
+            return then.isOtherwise
+          },
+          { userId: requestedBy, name: 'specs.recovery.report_change_lines' },
+        )
+        if (!isOtherwise) return outcome
+        await withdrawChange(env, orgId, job.id)
+        // the other decisions that it had written can be asked for again
+        await env.db.withOrg(orgId, (tx) => clearLineChanges(tx, job.id), { name: 'specs.recovery.report_change_clear' })
+        return CALLED_OFF
+      }
       if (changes.length === 0) {
         // the page says it already
         if (page.waits) await env.db.withOrg(orgId, (tx) => markWritten(tx, projectId, page.id, flagsOn(now, page.id)), { userId: requestedBy, name: 'specs.recovery.report_change_there' })
         return { suggestionCount: 0, skippedCount: 0 }
       }
-      if (page.waits) return writeInto(env, job, page, changes.map((c) => ({ before: sections[c.section]!.text, after: c.text })), now)
+      if (page.waits) {
+        const outcome = await writeInto(env, job, page, changes.map((c) => ({ before: sections[c.section]!.text, after: c.text })), now)
+        return 'error' in outcome ? outcome : written(outcome)
+      }
       const { markdown, kind } = page
-      const written = applyPlaceChanges(markdown, changes.map((c) => ({ place: sections[c.section]!, text: c.text })))
+      const changed = applyPlaceChanges(markdown, changes.map((c) => ({ place: sections[c.section]!, text: c.text })))
       // RUL-1: a rule that stays keeps its id, and a new one gets the next
-      const reply = kind === 'feature' && env.flagEnabled('specs.rule_evidence', { orgId }) ? await settledFeatureText(env.db, orgId, page.id, markdown, written, []) : written
+      const reply = kind === 'feature' && env.flagEnabled('specs.rule_evidence', { orgId }) ? await settledFeatureText(env.db, orgId, page.id, markdown, changed, []) : changed
       const plan = planSuggestions({ base: markdown, reply, kind })
       const { of } = sourcesByPart(decisionsAsSource(now, markdown, reply, kind), plan.suggestions.map((s) => s.markdown), kind)
       await withdrawEarlier(env, job, page.id)
       const { outcome } = await writeBlockSuggestions(env, job, result, page.id, { ...plan, suggestions: plan.suggestions.map((s, i) => ({ ...s, ...(of(i) ? { sources: of(i)! } : {}) })) })
-      // the decisions of before are in these suggestions now
-      await env.db.withOrg(orgId, (tx) => setLineChanges(tx, projectId, now, job.id, new Date(env.now())), { userId: requestedBy, name: 'specs.recovery.report_change_lines' })
-      return outcome
+      return written(outcome)
     },
   }
 }

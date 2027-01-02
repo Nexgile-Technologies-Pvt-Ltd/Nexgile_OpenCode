@@ -30,7 +30,7 @@ test.beforeEach(async ({ page, org }) => {
 })
 test.afterEach(async ({ page, org }) => {
   await page.goto('about:blank').catch(() => {})
-  await signInAs(page, org.owner.email, '/account')
+  await signInAs(page, org.owner.email, '/unsubscribe')
   await setPullRequests(page.request, org, false)
 })
 
@@ -206,8 +206,11 @@ test('two tabs, Back and Forward, a press twice; answers that take long or fail,
   })
   await page.reload()
   await expect(page.locator('[data-one-pull-request][data-ready]')).toBeVisible()
-  await file(page, 'src/checkout.ts').scrollIntoViewIfNeeded()
-  await expect(file(page, 'src/checkout.ts')).toContainText(words('difference.reading'))
+  // loaded again, the page goes to the group of its address first
+  await expect(async () => {
+    await file(page, 'src/checkout.ts').scrollIntoViewIfNeeded()
+    await expect(file(page, 'src/checkout.ts')).toContainText(words('difference.reading'), { timeout: 1_000 })
+  }).toPass({ timeout: 15_000 })
   await expect(page.locator('[data-steps]')).toBeVisible()
   await shot(page, 'waits-for-lines')
   mode = 'fail'
@@ -288,7 +291,7 @@ test('a personal space: no word is about an organisation or its other people', a
   }
 })
 
-test('300 files open, are searched and scrolled, and the page does not stand still', async ({ page, org, fakeGithub }) => {
+test('@speed 300 files open, are searched and scrolled, and the page does not stand still', async ({ page, org, fakeGithub }) => {
   test.setTimeout(300_000)
   await page.setViewportSize(WIDE)
   const [shop] = await connectShops(org, fakeGithub)
@@ -383,7 +386,8 @@ test('with 1,000 open pull requests the list stands within a second, and is filt
         await page.locator('[data-back-to-cowork]').click()
         await expect(page.locator('[data-open-pull-requests]')).toBeVisible()
         await since('open', async () => { await page.locator('[data-open-pull-requests]').click(); await expect(entries(page)).toHaveCount(50) })
-        await since('find', async () => { await page.locator('[data-find]').fill(`Change ${n * 77 + 11} of`); await expect(entries(page)).toHaveCount(1) })
+        // each word counts for itself, so the repository and the branch together name one of them
+        await since('find', async () => { await page.locator('[data-find]').fill(`${names[n]} work-${n * 3 + 11}`); await expect(entries(page)).toHaveCount(1) })
         await page.locator('[data-find]').fill('')
         await expect(entries(page)).toHaveCount(50)
         await since('filter', async () => { await page.locator('[data-filter="repository"]').selectOption({ index: n + 1 }); await expect(page.locator('[data-entries][aria-busy]')).toHaveCount(0); await expect(entries(page).first()).toHaveAttribute('data-pull-request', new RegExp(`/${names[n]!}#`)) })

@@ -10,6 +10,7 @@
  */
 import { plainNumber } from '@nexgile/sheet-cells'
 import { decodeText } from './encoding.ts'
+import { asPowerOfTen, hasLostDigits } from './long-numbers.ts'
 import { checkMarkup, checkSize, isMarkup, MOST_PLACES, oldOfficeFault, TableFileFault } from './table-file.ts'
 import { rowsOfWorkbook, TooManyTexts, type SheetCell, type SheetRow } from './table-rows.ts'
 import { openWorkbook } from './xlsx-workbook.ts'
@@ -19,6 +20,10 @@ export interface TableAsText {
   columns: ReadonlyArray<readonly string[]>
   /** With what the reader takes decimals to be written. */
   decimal?: 'point' | 'comma'
+  /** Columns whose numbers are names, such as a version: as they are shown, 1.10 and not 1.1. In small letters. */
+  asShown?: readonly string[]
+  /** A long number whose last digits are gone (`long-numbers.ts`) is written as a power of ten, so that the reader sees it. */
+  marksRounded?: boolean
   /** Rows that are read of a sheet, its heading not counted: one more than the reader takes, so that it says so itself. */
   rows: number
   /** The markup of a sheet, unpacked, and of the workbook's strings. */
@@ -34,7 +39,7 @@ const isZip = (bytes: Uint8Array) => bytes[0] === 0x50 && bytes[1] === 0x4b
 
 const quoted = (cell: string) => (/["\t\r\n]|^\s|\s$/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell)
 
-function textOf(cell: SheetCell, decimal: 'point' | 'comma'): string {
+function textOf(cell: SheetCell, decimal: 'point' | 'comma', { marksRounded = false, isShown = false }: { marksRounded?: boolean; isShown?: boolean } = {}): string {
   switch (cell.kind) {
     case 'text':
       return cell.text
@@ -45,7 +50,8 @@ function textOf(cell: SheetCell, decimal: 'point' | 'comma'): string {
     case 'not_calculated':
       return '#NOT CALCULATED'
     case 'number': {
-      if (cell.time !== undefined) return cell.shown
+      if (cell.time !== undefined || isShown) return cell.shown
+      if (marksRounded && hasLostDigits(cell.exact)) return asPowerOfTen(cell.exact)
       // a key such as 00471, and a share such as 5 %, are what the format makes of the number
       if (/^0\d+$/.test(cell.shown)) return cell.shown
       if (/%$/.test(cell.shown)) return `${withMark(plainNumber(Number(cell.exact) * 100), decimal)}%`
@@ -61,7 +67,7 @@ const MOST_TEXT = 100_000_000
 /** Nothing more is needed of the sheet. */
 class Enough extends Error {}
 
-function workbookText(bytes: Uint8Array, { columns, decimal = 'point', rows, partBytes }: TableAsText): string {
+function workbookText(bytes: Uint8Array, { columns, decimal = 'point', asShown = [], marksRounded = false, rows, partBytes }: TableAsText): string {
   checkMarkup(bytes, partBytes)
   const { sheets, stringsPath } = openWorkbook(bytes)
   if (sheets.length === 0) throw new TableFileFault('unreadable')
@@ -77,12 +83,16 @@ function workbookText(bytes: Uint8Array, { columns, decimal = 'point', rows, par
   }
   let filled: number | null = null
   let found: { sheet: number; heading: number; width: number } | null = null
+  const shownColumns = new Set<number>()
   for (let sheet = 1; sheet <= shown.length && !found; sheet++) {
     let seen = 0
     rowsOf(sheet, ({ number, cells }) => {
       filled ??= sheet
       const titles = new Map([...cells].map(([column, cell]) => [textOf(cell, 'point').slice(0, LONGEST_TITLE).trim().toLowerCase(), column]))
-      if (columns.some((all) => all.every((title) => titles.has(title)))) found = { sheet, heading: number, width: Math.max(...cells.keys()) + 1 }
+      if (columns.some((all) => all.every((title) => titles.has(title)))) {
+        found = { sheet, heading: number, width: Math.max(...cells.keys()) + 1 }
+        for (const title of asShown) if (titles.has(title)) shownColumns.add(titles.get(title)!)
+      }
       if (found || ++seen === ROWS_ABOVE) throw new Enough()
     })
   }
@@ -98,7 +108,7 @@ function workbookText(bytes: Uint8Array, { columns, decimal = 'point', rows, par
     const length = Math.max(width, ...[...cells.keys()].map((column) => column + 1))
     const row = Array.from({ length }, (_, column) => {
       const cell = cells.get(column)
-      return cell ? quoted(textOf(cell, decimal)) : ''
+      return cell ? quoted(textOf(cell, decimal, { marksRounded, isShown: shownColumns.has(column) })) : ''
     })
     for (const text of row) characters += text.length
     if ((places += length) > MOST_PLACES || characters > MOST_TEXT) throw new TableFileFault('too_large')

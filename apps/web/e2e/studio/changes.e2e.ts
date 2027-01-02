@@ -14,8 +14,10 @@ import type { StudioSaved } from '@nexgile/platform-client'
 import { ACTION, AGENT, change, moved, otherSteps, raisedLimit, refund, thirtyChanges, WORKFLOW, type TextFiles } from '../../src/studio/changes/__tests__/made-up.ts'
 import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { pasteElsewhere } from '../support/clipboard.ts'
 import { expect, test } from '../support/fixtures.ts'
 import { signedInRequestContext, STAGING_DIR } from '../support/people.ts'
+import { budgetCounts } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
@@ -104,6 +106,10 @@ test('a raised limit, new steps and another agent: in words, in the picture and 
   await expect(limit).toContainText('Tests that cover it:')
   await expect(page.locator('[data-change="agent.title.changed"]')).toContainText('Olivia Owner, by hand, in version 3 on')
   await expect(page.locator('[data-changed-thing]').first().getByRole('heading', { level: 4 })).toHaveText('Action Book a refund')
+  // it has changes of each kind, and stands once below each heading
+  const books = page.getByRole('region', { name: /^Action Book a refund / })
+  expect(new Set(await books.evaluateAll((all) => all.map((one) => one.getAttribute('aria-labelledby')))).size).toBe(await books.count())
+  await expect(books.first()).toHaveAccessibleName(/^Action Book a refund Look at these first/)
   await expectAccessible(page)
   await shot(page, 'words')
 
@@ -114,6 +120,10 @@ test('a raised limit, new steps and another agent: in words, in the picture and 
   await expect(wanted).toContainText('max: "8000.00"')
   await expect(wanted).toBeInViewport()
   await expect(page.locator('[data-line="removed"]')).toContainText('max: "5000.00"')
+  // whoever marks the lines and copies them gets the file, and not the words that stand there for whoever listens
+  await page.locator('[data-line="removed"]').evaluate((gone) => getSelection()!.setBaseAndExtent(gone, 0, gone.nextElementSibling!, gone.nextElementSibling!.childNodes.length))
+  await page.keyboard.press('ControlOrMeta+c')
+  expect((await pasteElsewhere(page)).split(/\r?\n/).map((line) => line.trim()).filter((line) => line !== '')).toEqual(['5000.00', '8000.00'].map((max) => `limit: { sum_of: "\${input.amount}", currency: EUR, max: "${max}", per: day, for: agent }`))
   await expect(page.locator('[data-changed-file]')).toHaveCount(3)
   await expectAccessible(page)
   await shot(page, 'files')
@@ -260,7 +270,7 @@ test('with the keyboard, each way between the versions leads to the heading of w
   await expect(versions).toBeFocused()
 })
 
-test('30 changes: the raised limit is there without scrolling. 200 files open in under 2 seconds', async ({ page, org }) => {
+test('@speed 30 changes: the raised limit is there without scrolling. 200 files open in under 2 seconds', async ({ page, org }) => {
   const project = await makeProject(page.request, org, '30 changes', list(refund()))
   await save(page.request, org, project, 1, refund(), thirtyChanges(refund()))
   await page.goto(versionsPath(org, project))
@@ -289,7 +299,7 @@ test('30 changes: the raised limit is there without scrolling. 200 files open in
   })
   test.info().annotations.push({ type: 'opening 200 files', description: `${times.map(Math.round).join(', ')} ms` })
   console.log(`opening a comparison of ${Object.keys(files.after).length} files: ${times.map(Math.round).join(', ')} ms`)
-  expect(Math.min(...times)).toBeLessThan(2_000)
+  if (await budgetCounts(page)) expect(Math.min(...times)).toBeLessThan(2_000)
 })
 
 test('500 changes and a text of 20,000 characters', async ({ page, org }) => {

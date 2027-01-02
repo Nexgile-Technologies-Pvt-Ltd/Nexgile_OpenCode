@@ -15,20 +15,25 @@ import { accessSync, chmodSync, constants, existsSync, mkdirSync, mkdtempSync, r
 import { homedir, tmpdir } from 'os';
 import { delimiter, dirname, join, posix, resolve, win32 } from 'path';
 import { CONFIG_DIR } from '../config/paths.ts';
+import { ORG_PLUGINS_DIR } from '../plugins/paths.ts';
 import { hostAllowedByRules, rulesOfSession } from '../rule-sets/in-force.ts';
 import { noteRefusedWork } from '../rule-sets/refused-work.ts';
 import type { HeldRules } from '../rule-sets/join.ts';
-import { buildSandboxPlan, detectSandboxBackend, SANDBOX_INBOUND_SOCKET_NAME, type SandboxBackendInfo, type SandboxBackendKind, type SandboxPlan } from './backends.ts';
+import { buildSandboxPlan, detectSandboxBackend, SANDBOX_INBOUND_SOCKET_NAME, type SandboxBackendInfo, type SandboxBackendKind, type SandboxMount, type SandboxPlan } from './backends.ts';
 import { startEgressProxy, type EgressDecision, type EgressPortRoute, type EgressProxy } from './egress-proxy.ts';
-import { applyForcedSandboxSettings, DOCKER_PORTS_FOLDER, DOCKER_SOCKET_NAME, dockerCommandEnv, egressPortAllowed, isHostAllowed, isSandboxForced, readSandboxSettings, SANDBOX_BASH_ENV_ENV, SANDBOX_DOCKER_ENV, SANDBOX_SCREEN_ENV, SANDBOX_SERVICES_ENV, screenCommandEnv, type SandboxNetworkMode, type SandboxSettings } from './settings.ts';
+import { ANDROID_TOOLS_FOLDER, applyForcedSandboxSettings, DOCKER_PORTS_FOLDER, DOCKER_SOCKET_NAME, dockerCommandEnv, egressPortAllowed, isHostAllowed, isSandboxForced, phoneCommandEnv, readSandboxSettings, SANDBOX_BASH_ENV_ENV, SANDBOX_DOCKER_ENV, SANDBOX_PHONES_ENV, SANDBOX_SCREEN_ENV, SANDBOX_SERVICES_ENV, screenCommandEnv, type SandboxNetworkMode, type SandboxSettings } from './settings.ts';
 import { gitWriteFolders, threadWorktreeTop } from './git-folders.ts';
 import { CARD_FOLDER, cardCommandEnv, cardDevices, SANDBOX_CARD_ENV } from './graphics.ts';
 import { sessionGitPlace, sessionGitPlaces, type SessionGitPlace } from './session-git.ts';
 import { sessionIdentityEnv, sessionIdentityPlace } from './session-identity.ts';
+import { ownSecretsEnv, ownSecretsPlace } from './session-secrets.ts';
+import { engineTempFolder } from './engine-output.ts';
 import { BRIDGE_SCRIPT_SOURCE } from './bridge-script.ts';
+import { ownLocalPorts, ownSystem } from './own-system.ts';
 import { databaseOf } from './side-services.ts';
 import { SandboxSystems } from './systems.ts';
 import { SANDBOX_SYSTEM_ENV, systemTree, type SystemTree } from './system-tree.ts';
+import { WORK_FOLDERS, workFolder } from './work-folders.ts';
 
 export interface SandboxStatus {
   /** The user's setting. */
@@ -84,7 +89,10 @@ export interface WrapSpawnExtra {
   /** RUN-21: `blocked` takes the network away whatever the settings say; nothing here can widen it. */
   network?: 'blocked';
   /** SHW-6: folders that this command sees, and writes, in place of others. Both exist. With bubblewrap only. */
-  mounts?: readonly { source: string; target: string }[];
+  mounts?: readonly SandboxMount[];
+  /** MCH-8: devices for this command alone, and a folder of open ports in the place of Docker's (`LaunchRequest`). */
+  devices?: readonly string[];
+  ports?: string;
 }
 
 /** The folder name an inbound id becomes (RUN-17): `[A-Za-z0-9_-]` only, at most 24 characters. */
@@ -145,6 +153,8 @@ export interface SessionSandboxOptions {
    * have any folder of the workspace.
    */
   docker?: () => string | null;
+  /** The folder of the workspace's phones (MCH-8), or null for commands that get none: `NEXGILE_SANDBOX_PHONES`, as with Docker's. */
+  phones?: () => string | null;
   /**
    * The folder of the databases beside the workspace (MCH-6), or null for commands that get none. As with the screen: read on every
    * command, default `NEXGILE_SANDBOX_SERVICES`, and none for a session without `workspaceRootPath`.
@@ -171,6 +181,11 @@ export interface SessionSandboxOptions {
   /** Whose sign-in to the organisation's cloud accounts the commands get (MCH-13, `session-identity.ts`). Read on every command; null: none. Default: the session's. */
   identityOf?: () => string | null;
   /**
+   * Whose own secrets the commands get, where people have some (CTL-8, `session-secrets.ts`): the session, or a shell of it (`shellOf`). Read on every command.
+   * Default: nobody's, because most of what starts here is no command of the person who asked: a tool server, a hook, a dev server that everybody sees.
+   */
+  ownSecretsOf?: () => string | null;
+  /**
    * More paths hidden from commands, besides `sensitivePaths` (RUN-16: the runner's own files). Read on every
    * command; paths that do not exist are left out. Default: `NEXGILE_SANDBOX_EXTRA_HIDDEN`.
    */
@@ -182,6 +197,8 @@ export interface SessionSandboxOptions {
    * every command. Default: `NEXGILE_SANDBOX_NPROC`; none on the desktop.
    */
   nproc?: () => number | undefined;
+  /** How soon the system ends these commands when the memory is used up (`oom_score_adj`), where there is a cap. Default 1000, the first to go. */
+  oomScore?: number;
   /**
    * Targets the commands' egress proxy reaches itself, whatever the allow-list says (RUN-17's port router: the
    * workspace's dev servers, for a command that asked for them). Only where the proxy is the command's one way out.
@@ -205,6 +222,12 @@ export const SANDBOX_EXTRA_BINDS_ENV = 'NEXGILE_SANDBOX_EXTRA_BINDS';
 export const SANDBOX_NPROC_ENV = 'NEXGILE_SANDBOX_NPROC';
 /** Where `prlimit` (util-linux) is looked for, by path so a command's PATH cannot pick another. */
 export const PRLIMIT_PATHS = ['/usr/bin/prlimit', '/bin/prlimit'] as const;
+/**
+ * Between `prlimit` and bubblewrap: the system ends a command before the agent that runs it when the container's memory is used up
+ * (the runner gives the agent's own process a lower score). Without it an agent that used a little more than its command went first,
+ * and its run with it. Fails closed.
+ */
+const firstToGo = (score = 1000) => ['/bin/sh', '-c', `echo ${score} > /proc/self/oom_score_adj || exit 125; exec "$@"`, 'first-to-go'];
 
 /**
  * `NEXGILE_SANDBOX_NPROC` as a whole number from 1; undefined when unset or empty. Any other value throws
@@ -371,6 +394,8 @@ export function removeAbandonedFolders(root: string): void {
   }
 }
 
+const foldersIn = (root: string): string[] => readdirSync(root, { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => join(root, entry.name));
+
 function processRuns(pid: number): boolean {
   try {
     process.kill(pid, 0);
@@ -378,6 +403,16 @@ function processRuns(pid: number): boolean {
   } catch (error) {
     return (error as NodeJS.ErrnoException).code !== 'ESRCH';
   }
+}
+
+/**
+ * A folder that a sandbox sees in the place of another one is mounted from outside, where a link in its path would be followed: to the runner's own files, for one. So
+ * it must not lie where the sandbox writes, as an earlier command of the same person could have put a link there.
+ */
+function refuseMovableSource(source: string, writable: readonly string[]): void {
+  const path = resolve(source);
+  const around = writable.find((folder) => path === resolve(folder) || path.startsWith(`${resolve(folder)}/`));
+  if (around) throw new Error(`A sandbox cannot mount ${path}: it lies in ${around}, which the sandbox writes to`);
 }
 
 /**
@@ -392,6 +427,17 @@ export function overlapsAny(path: string, paths: readonly string[]): boolean {
     const b = norm(raw);
     return inside(a, b) || inside(b, a);
   });
+}
+
+/** MCH-11: the ports at `localhost` through which the chats of this program go out, each with the limits of its own. */
+const waysOut = new Set<number>();
+
+async function startWayOut(...args: Parameters<typeof startEgressProxy>): Promise<EgressProxy> {
+  const proxy = await startEgressProxy(...args);
+  const { port } = proxy;
+  if (!port) return proxy;
+  waysOut.add(port);
+  return { ...proxy, close: () => proxy.close().finally(() => waysOut.delete(port)) };
 }
 
 export class SessionSandbox {
@@ -422,11 +468,18 @@ export class SessionSandbox {
     const binds = this.options.extraBinds ? this.options.extraBinds() : sandboxExtrasFromEnv().binds;
     const git = this.ownGit();
     const identity = this.identity();
+    const secrets = this.ownSecrets();
     return [
       ...binds.filter(b => b.path && existsSync(b.path) && b.path !== git?.sharedSocket).map(b => ({ path: resolve(b.path), writable: b.writable })),
       ...(git ? [{ path: git.folder, writable: false }] : []),
       ...(identity ? [{ path: identity, writable: false }] : []),
+      ...(secrets ? [{ path: secrets, writable: false }] : []),
     ];
+  }
+
+  private ownSecrets(): string | null {
+    const of = this.options.ownSecretsOf?.() ?? null;
+    return of === null ? null : ownSecretsPlace(of);
   }
 
   private identity(): string | null {
@@ -448,6 +501,12 @@ export class SessionSandbox {
   /** The folder of Docker. Its socket comes and goes, and a command that runs sees it come. */
   private dockerFolder(): string | null {
     const dir = this.options.docker ? this.options.docker() : this.options.workspaceRootPath ? process.env[SANDBOX_DOCKER_ENV] : null;
+    return dir && existsSync(dir) ? resolve(dir) : null;
+  }
+
+  /** The folder of the phones. The ports in it come and go with them. */
+  private phonesFolder(): string | null {
+    const dir = this.options.phones ? this.options.phones() : this.options.workspaceRootPath ? process.env[SANDBOX_PHONES_ENV] : null;
     return dir && existsSync(dir) ? resolve(dir) : null;
   }
 
@@ -490,8 +549,9 @@ export class SessionSandbox {
     if (this.baseDir && existsSync(this.baseDir)) return this.baseDir;
     const safeId = this.options.sessionId.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40) || 'session';
     // Short base path: Unix socket paths are limited to ~100 bytes
-    const root = this.platform === 'win32' ? tmpdir() : (existsSync('/tmp') ? '/tmp' : tmpdir());
-    removeAbandonedFolders(root);
+    const isApart = this.platform === 'linux' && isSandboxForced();
+    const root = this.platform === 'win32' ? tmpdir() : isApart ? workFolder(this.options.sessionId) : (existsSync('/tmp') ? '/tmp' : tmpdir());
+    for (const folder of isApart ? foldersIn(WORK_FOLDERS) : [root]) removeAbandonedFolders(folder);
     this.baseDir = mkdtempSync(join(root, `${FOLDER_PREFIX}${safeId.slice(0, 12)}-`));
     writeFileSync(join(this.baseDir, OWNER_FILE), String(process.pid));
     mkdirSync(join(this.baseDir, 'tmp'), { recursive: true });
@@ -536,7 +596,7 @@ export class SessionSandbox {
     if (!this.proxyStarting) {
       const base = this.ensureBaseDir();
       const listen = backend === 'bwrap' ? { socketPath: join(base, 'bridge', 'egress.sock') } : { port: 0 };
-      this.proxyStarting = startEgressProxy(listen, {
+      this.proxyStarting = startWayOut(listen, {
         ...this.routeOf(this.options.route),
         isAllowed: (host, port) => this.egressAllowed(host, port),
         onDecision: (decision) => {
@@ -579,13 +639,15 @@ export class SessionSandbox {
     const readable = this.options.workspaceRootPath && existsSync(this.options.workspaceRootPath)
       ? [resolve(this.options.workspaceRootPath)]
       : [];
-    for (const path of extra.readable ?? []) if (path && existsSync(path)) readable.push(resolve(path));
+    for (const path of [...(extra.readable ?? []), ...(extra.ports ? [extra.ports] : [])]) if (path && existsSync(path)) readable.push(resolve(path));
     // Bound as they are, after the hidden folders they may sit in (the runner's credential socket, RUN-16)
     for (const bind of this.extraBinds()) (bind.writable ? writable : readable).push(bind.path);
     const screen = this.screenSocketDir();
     if (screen) readable.push(screen);
     const docker = this.dockerFolder();
     if (docker) readable.push(docker);
+    const phones = this.phonesFolder();
+    if (phones) readable.push(phones);
     const services = this.servicesFolder();
     if (services) readable.push(services);
     const system = backend.kind === 'bwrap' ? this.systemTree() : null;
@@ -596,6 +658,7 @@ export class SessionSandbox {
     readable.push(...git.readable, ...this.skillFolders(), ...this.worktreePaths(workingDir));
     const systems = network === 'limited' && backend.kind === 'bwrap' ? this.systems?.forSandbox() : null;
     if (systems) readable.push(systems.shared);
+    for (const { source } of extra.mounts ?? []) refuseMovableSource(source, writable);
     const keep = [...writable, ...readable];
     const hidden = this.hiddenPaths(keep).map(p => ({ path: p, isDirectory: statSync(p).isDirectory() }));
 
@@ -626,6 +689,8 @@ export class SessionSandbox {
         egress = { kind: 'tcp' as const, port: proxy.port! };
       }
     }
+    // MCH-11: on a company's Mac a test finds the server that it started. Not the runner itself, and not the way out of another chat
+    const ownMac = ownSystem(process.env, this.platform) === 'macos' ? { closedPorts: [...new Set([...ownLocalPorts(), ...waysOut])], rules: backend.closedOnOwnMac ?? [] } : undefined;
 
     const plan: SandboxPlan = buildSandboxPlan({
       backend: backend.kind,
@@ -638,14 +703,16 @@ export class SessionSandbox {
       tmpDir: join(base, 'tmp'),
       network,
       egress,
+      ...(ownMac ? { ownMac } : {}),
       runtimeDirs: egress?.kind === 'unix' ? runtimeDirsOf(egress.runtime) : [],
       ...(this.options.interactive ? { interactive: true } : {}),
       ...(inbound ? { inbound: { dir: inbound.dir } } : {}),
       ...(systems ? { systems } : {}),
-      ...(docker ? { dockerPorts: join(docker, DOCKER_PORTS_FOLDER) } : {}),
+      ...(extra.ports ? { dockerPorts: extra.ports } : docker ? { dockerPorts: join(docker, DOCKER_PORTS_FOLDER) } : {}),
+      ...(phones ? { phonePorts: join(phones, DOCKER_PORTS_FOLDER) } : {}),
       ...(services ? { services: { folder: services, database: databaseOf(workingDir, this.options.configDir ?? CONFIG_DIR) } } : {}),
       ...(system ? { system } : {}),
-      ...(card.length > 0 ? { devices: card } : {}),
+      ...(card.length + (extra.devices?.length ?? 0) > 0 ? { devices: [...card, ...(extra.devices ?? [])] } : {}),
       ...(extra.mounts?.length ? { mounts: extra.mounts } : {}),
     });
     const bashEnv = process.env[SANDBOX_BASH_ENV_ENV];
@@ -653,17 +720,19 @@ export class SessionSandbox {
     if (card.length > 0) plan.env = { ...cardCommandEnv(), ...plan.env };
     if (screen && existsSync(join(screen, 'X0'))) plan.env = { ...screenCommandEnv(process.env.HOME), ...plan.env };
     if (docker && existsSync(join(docker, DOCKER_SOCKET_NAME))) plan.env = { ...dockerCommandEnv(process.env.HOME), ...plan.env };
+    if (phones && process.env.HOME && existsSync(join(process.env.HOME, ANDROID_TOOLS_FOLDER))) plan.env = { ...phoneCommandEnv(process.env.HOME), ...plan.env };
     const ownGit = this.ownGit();
     if (ownGit) Object.assign(plan.env, sessionGitPlaces(ownGit.folder));
     const identity = this.identity();
     if (identity) Object.assign(plan.env, sessionIdentityEnv(identity));
+    Object.assign(plan.env, ownSecretsEnv(this.ownSecrets()));
     const inboundSocket = inbound ? { inboundSocket: inbound.socket } : {};
     const nproc = backend.kind === 'bwrap' ? (this.options.nproc ? this.options.nproc() : sandboxNprocFromEnv()) : undefined;
     if (nproc !== undefined) {
       if (!Number.isInteger(nproc) || nproc < 1) throw new SandboxUnavailableError('The process cap for commands must be a whole number from 1.');
       const prlimit = PRLIMIT_PATHS.find(path => existsSync(path));
       if (!prlimit) throw new SandboxUnavailableError(`prlimit is missing (looked in ${PRLIMIT_PATHS.join(', ')}), so the process cap for commands cannot be applied.`);
-      return { file: prlimit, args: [`--nproc=${nproc}:${nproc}`, plan.file, ...plan.args], env: plan.env, sandboxed: true, ...inboundSocket };
+      return { file: prlimit, args: [`--nproc=${nproc}:${nproc}`, ...firstToGo(this.options.oomScore), plan.file, ...plan.args], env: plan.env, sandboxed: true, ...inboundSocket };
     }
     return { ...plan, sandboxed: true, ...inboundSocket };
   }
@@ -674,7 +743,7 @@ export class SessionSandbox {
    */
   getEgressProxyPort(): Promise<number> {
     if (this.disposed) return Promise.reject(new Error('Session sandbox was closed'));
-    this.tcpProxy ??= startEgressProxy({ port: 0 }, {
+    this.tcpProxy ??= startWayOut({ port: 0 }, {
       ...this.routeOf(undefined),
       isAllowed: (host, port) => this.egressAllowed(host, port),
       onDecision: (decision) => {
@@ -693,6 +762,8 @@ export class SessionSandbox {
   pathPolicy(cwd: string): { writable: string[]; hidden: string[]; readable: string[] } {
     const writable = [resolve(cwd), ...this.additionalWritable()];
     if (this.options.sessionPath) writable.push(resolve(this.options.sessionPath));
+    const ofEngine = engineTempFolder(this.options.sessionId);
+    if (ofEngine) writable.push(ofEngine);
     for (const cache of cachePaths(this.home)) if (existsSync(cache)) writable.push(cache);
     const readable: string[] = [];
     for (const bind of this.extraBinds()) {
@@ -701,6 +772,8 @@ export class SessionSandbox {
     }
     const docker = this.dockerFolder();
     if (docker) readable.push(docker);
+    const phones = this.phonesFolder();
+    if (phones) readable.push(phones);
     const services = this.servicesFolder();
     if (services) readable.push(services);
     const git = this.cloudGitPaths(resolve(cwd));
@@ -732,7 +805,8 @@ export class SessionSandbox {
   /**
    * Read-only, the skills that sit in the hidden config folder: a skill's text tells the agent to run the scripts beside
    * it, and its `mcp.json` starts one. These are the global ones (`skills`, `skills-<mode>`) and the checkouts of the
-   * organisation's (`org-skills/<id>/checkouts`: plain files). What else lies in `org-skills` stays hidden.
+   * organisation's (`org-skills/<id>/checkouts`: plain files). What else lies in `org-skills` stays hidden. So are the plugins that an organisation gives out
+   * (`org-plugins`, CTL-14), which nobody changes in here.
    */
   private skillFolders(): string[] {
     const configDir = resolve(this.options.configDir ?? CONFIG_DIR);
@@ -740,6 +814,7 @@ export class SessionSandbox {
     return [
       ...folders(configDir).filter(name => name === 'skills' || name.startsWith('skills-')).map(name => join(configDir, name)),
       ...folders(join(configDir, 'org-skills')).map(id => join(configDir, 'org-skills', id, 'checkouts')).filter(path => existsSync(path)),
+      ...[join(configDir, ORG_PLUGINS_DIR)].filter(path => existsSync(path)),
     ];
   }
 

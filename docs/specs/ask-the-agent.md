@@ -34,12 +34,13 @@ of the panel beside a document. The shortcut and the button put the focus in the
   stands beside the page only in a window that is larger by as much.
 - **Beside a document** it is the tab **Agent** of the [panel](editing.md#the-four-tabs-beside-the-text). There the
   question box stands at the lower end of the panel from the first question on, with the suggested skills of a new chat as small buttons
-  over it: it is in sight whatever the chat holds.
+  over it: it is in sight whatever the chat holds, on every page of the project.
 - **Open from the start** (DOC-7): on screens 1,440 px and wider the drawer stands open beside the page **Requirements** for somebody who
   never opened or closed it in this browser. It takes no focus, and it goes when you leave the page. Close it once, and it stays closed.
 - **Four starts for the specification** (DOC-7): a new chat on the Specs, Product and Design pages, and in their documents, offers
-  **A new product**, **What the existing code does**, **Put the specs in order** and **A change or an addition**
-  ([spec-folders.md](spec-folders.md#the-agent-writes-in-an-organised-way)). One fills the question box and sends nothing.
+  **A new product**, **Write down what the product does**, **Put the specs in order** and **A change or an addition**
+  ([spec-folders.md](spec-folders.md#the-agent-writes-in-an-organised-way)). The second opens [the page of that name](recovery-runs.md#the-start);
+  each of the others fills the question box and sends nothing.
 - It is not on the project's **Agent** page (**All conversations**), which shows the same chats in full. The page and the drawer share them: a
   chat opened on the Agent page is the one the drawer shows on the project's other pages, so you can start a chat
   there and go on with it beside a work item or a document. Both read the list again each time they open, so a chat
@@ -85,6 +86,8 @@ open (AGT-9), and its button becomes two:
 - **The box** keeps its place at the lower end of the drawer from the first question on, with **Cancel** over it: you
   can stop or add something wherever you read. **@** and the paper clip are pictures there, and what Queue and Steer do is said over
   the box as soon as something stands in it. In a window that is lower than 576 px the box follows the text instead.
+  On the project's **Agent** page it stands at the lower end of the window in the same way: an answer that grows does not
+  push it down, and a chat that is longer than the window scrolls with it.
 - **At most 3 messages wait** in a chat. With 3 waiting, **Queue** and **Steer** are turned off and the box says "3 messages are
   waiting. Remove one to queue another."; the server refuses a fourth too.
 - **Remove** takes a waiting message away before it is asked: it is deleted, and its files come back to the box. A
@@ -346,7 +349,8 @@ workspace), each under its connection's name (AGT-7).
 ## Ask several
 
 For a question whose answer is dear to change, such as where data is kept or which system leads, one answer from one model is little. **Ask several**,
-beside the button that sends, has two to four models answer it. It is switched on for your organisation with `specs.several_answers`, and is off until then.
+beside the button that sends, has two to four models answer it.
+Operators can turn it off ([kill switches](../runbooks/kill-switches.md#specsseveral_answers)).
 
 1. **Choose the models.** Three are ticked: strong ones, of different makers where your organisation has them. Beside each stands about what it costs,
    and below what all of it costs, how many times one answer that is, and at which amount it stops. "Nobody can say what it costs" means that nobody
@@ -376,7 +380,8 @@ cost stand under **Details**, so that you read the answers first and the names a
 - **Only you see the page.** It belongs to your chat, is in your personal export, and goes when the chat goes.
 - A file that its label keeps from one of the models is given to none of them. Your own drafts and private notes go to the models only when your
   question points at them.
-- It needs two models: one shared AI connection with two of them, or two connections. With one, the menu says so. Guests ask as usual.
+- It needs two models: one shared AI connection with two of them, or two connections. A connection that was made with a key alone has the models that are
+  known of its provider. With one model, the menu says so. Guests do not have the button and ask as usual.
 - One such question counts as one answer of your day, and what it costs counts toward the agent cost of the organisation.
 
 ## What the agent can see
@@ -497,7 +502,7 @@ it. An owner or admin can turn on **Settings → Git → Limit agents to each pe
 
 What was not read is not in the agent's working folder, its prompt tells it never to guess that code, and the answer
 says so under its text ("Not read for you: octo-org/alpha. Your organisation lets the agent read only the
-repositories you can open on GitHub."), with a link to Git accounts when linking would help. A citation of code in
+repositories you can open at their Git host."), with a link to Git accounts when linking would help. A citation of code in
 a repository the answer did not read is dropped. The project's MCP tools that coding agents use apply the same rule
 to the person whose token they use: `get_code_coverage` leaves those repositories out and says which,
 `get_push_changes` refuses one with `forbidden` (`reason: person_access`).
@@ -785,7 +790,8 @@ only. Each proposal shows under the answer once the answer ends, and nothing hap
   [Duplicate check](skills.md#duplicate-check)): up to 100 items, one row each with its key (a link to the item), its
   title, what happens to it ("goes in Core reading", "leaves its phase", "canceled", "merged into BOOK-7 (Email
   sign-in)") and the agent's reason. **Apply changes** sets the phases and cancels the items as you, all at once; a
-  merge also leaves a note in both items' discussions. An item changed since the proposal ("BOOK-9 changed since this
+  merge also leaves a note in both items' discussions. In a project without phases, or when you ask for more, the plan brings
+  new ones: the card names them, **Apply changes** makes them, and **Take back** removes those that are empty again. An item changed since the proposal ("BOOK-9 changed since this
   proposal, so nothing was changed."), a phase deleted since, an item to merge into canceled since, or a dependency
   that now puts an item before the work it waits for refuses the whole list, and nothing changes: ask the agent again.
   The agent never proposes a phase earlier than an item waits for; [Review current phase](skills.md#review-current-phase)
@@ -975,8 +981,8 @@ home has a line for it in [Waits for you](getting-started.md#waits-for-you), for
 - Your answers become your next message in the chat. The agent reads them as your words, each under the question it
   asked; the card then shows your answers. **Already decided** below the chat lists them: press one to answer it
   differently, and the agent says what changes with it.
-- A card is answered once. Answered in another tab already, it says so and shows what was sent. A question you type in
-  the box instead closes the card unanswered, and the agent reads your question instead.
+- A card is answered once. Answered in another tab already, it says so and shows what was sent. An answer of your own that you were typing
+  here stays below it, as not sent. A question you type in the box instead closes the card unanswered, and the agent reads your question instead.
 - Only you answer your chat's cards, as only you see your chats. Every control works with the keyboard (Tab between
   questions, the arrow keys between options), and each question's options are a group named by the question.
 - The agent asks in its own chats only: an automation's run cannot ask, and leaves its questions as comments on what

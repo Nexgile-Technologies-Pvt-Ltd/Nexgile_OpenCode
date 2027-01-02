@@ -16,6 +16,7 @@ import {
   CaseRules,
   FeatureRuleList,
   ImportedTestResults,
+  OPEN_POINT_TESTS_LISTED,
   OpenPointDetail,
   OpenPointList,
   RULE_TEST_LIMITS,
@@ -27,6 +28,7 @@ import {
   type OpenPoint,
 } from '@nexgile/platform-client'
 import { NO_TABLES, savedTables } from '@nexgile/file-readers/testing/saved-tables'
+import { manyLike } from '../../../test/helpers/many-rows.ts'
 import { authHeaders } from '../../../test/helpers/sign-in.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
@@ -411,6 +413,25 @@ describe('what the old system does', () => {
     await jobs.get(RULE_POINTS_JOB)!.handler({ runId: run.id, executionId: null, userId: P.editor.userId, source: 'person' }, { orgId: A } as JobContext)
     expect(comments(await point(d.point.number))).toEqual([])
     expect((await pointsNow()).filter((p) => p.title.includes('REQ-OLD-012'))).toHaveLength(1)
+  })
+
+  test('a point that more tests reached than it lists says how many older ones there are', async () => {
+    const f = await aFeature(['REQ-MNY-001: The system shall send a reminder after 5 days.'])
+    const c = await aCase([{ ruleId: f.rules['REQ-MNY-001']! }])
+    const run = await aRun([c], { name: 'Old shop, many', system: 'old' })
+    const failed = await record(run, c, 'fail', 'It came after 10 days.')
+    await work()
+    const number = (await pointsNow()).find((p) => p.title.includes('REQ-MNY-001'))!.number
+    expect([(await point(number)).tests?.length, (await point(number)).moreTests]).toEqual([1, undefined])
+    const runs = await manyLike(w.t.admin, 'test_runs', run.id, OPEN_POINT_TESTS_LISTED + 4, { name: "'Night ' || n" })
+    const made = await manyLike(w.t.admin, 'test_executions', failed, runs.length, { run_id: `('{${runs.join(',')}}'::uuid[])[n]` })
+    await w.t.admin`
+      insert into rule_sightings (org_id, project_id, execution_id, rule_id, result, rule_key, seen_at, open_point_id, told)
+      select s.org_id, s.project_id, m.id, s.rule_id, s.result, s.rule_key, s.seen_at + m.n * interval '1 minute', s.open_point_id, s.told
+      from rule_sightings s cross join unnest(${`{${made.join(',')}}`}::uuid[]) with ordinality as m(id, n) where s.execution_id = ${failed}`
+    const d = await point(number)
+    // the newest are there, the first one is among the five that are not
+    expect([d.tests!.length, d.tests![0]!.runName, d.moreTests]).toEqual([OPEN_POINT_TESTS_LISTED, `Night ${runs.length}`, 5])
   })
 
   test('a second case that fails, a result that changes and one taken back are said on the same point', async () => {

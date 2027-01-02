@@ -124,7 +124,7 @@ const JS_RULES: Rule[] = [
   // Exported constants (config objects, registries)
   { re: /^(?:export\s+)(?:const|let|var)\s+([A-Za-z_$][\w$]*)/, kind: 'variable' },
   // Class members: `  async foo(a, b) {`, `  private bar(): void {`, `  static baz = () =>`
-  { re: /^\s+(?:(?:public|private|protected|static|readonly|async|override|abstract|get|set)\s+)*\*?\s*([A-Za-z_$][\w$]*)\s*(?:<[^>]*>)?\s*\([^;]*\)\s*(?::\s*[^={;]+)?\s*\{\s*$/, kind: 'method' },
+  { re: /^\s+(?:(?:public|private|protected|static|readonly|async|override|abstract|get|set)\s+)*(?:\*\s*)?([A-Za-z_$][\w$]*)\s*(?:<[^>]*>\s*)?\([^;]*\)\s*(?::[^={;]+)?\{\s*$/, kind: 'method' },
 ]
 
 const PY_RULES: Rule[] = [
@@ -221,7 +221,7 @@ const GRAPHQL_PROTO_RULES: Rule[] = [
 ]
 
 const MARKDOWN_RULES: Rule[] = [
-  { re: /^#{1,4}\s+(.+?)\s*#*\s*$/, kind: 'heading' },
+  { re: /^#{1,4}\s+(?!\s)(.+?)(?<!\s)\s*(?:(?<!#)#+\s*)?$/, kind: 'heading' },
 ]
 
 const ERLANG_RULES: Rule[] = [

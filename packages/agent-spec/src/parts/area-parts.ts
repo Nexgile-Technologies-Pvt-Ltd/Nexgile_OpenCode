@@ -16,6 +16,15 @@ export const AREA_PARTS = {
     tried: { with: 'program', on: '2026-12-29', how: { en: 'With agents that were made with the kits of the protocol for JavaScript and Python, and with the test tool of the protocol. No agent of another company was asked yet.', de: 'Mit Agenten, die mit den Bausätzen des Protokolls für JavaScript und Python gemacht wurden, und mit dem Testwerkzeug des Protokolls. Ein Agent einer anderen Firma wurde noch nicht gefragt.' } },
     guide: 'other-agents',
   },
+  across: {
+    title: { en: 'Questions across sources', de: 'Fragen über mehrere Quellen' },
+    does: { en: 'An agent asks several sources in one question, such as the customers of one system with the invoices of another. Each source gives its part, and a closed process on this machine puts the parts together and forgets them. Documents of a knowledge base know the same customers and orders.', de: 'Ein Agent fragt mehrere Quellen mit einer Frage, zum Beispiel die Kunden eines Systems zusammen mit den Rechnungen eines anderen. Jede Quelle gibt ihren Teil, und ein geschlossener Prozess auf dieser Maschine setzt die Teile zusammen und vergisst sie. Die Dokumente einer Wissensbasis kennen dieselben Kunden und Aufträge.' },
+    under: ['connections', 'questions'],
+    needs: [{ kind: 'closed_process', must: true, why: { en: 'to put the parts together', de: 'um die Teile zusammenzusetzen' } }],
+    leaves: { to: 'places', what: { en: 'Keys that one source gives, such as the numbers of customers, go to the other sources that an administrator connects. The rows of an answer go to the model of the agent.', de: 'Schlüssel, die eine Quelle gibt, wie Kundennummern, gehen an die anderen Quellen, die jemand mit der Rolle „Verwaltung“ verbindet. Die Zeilen einer Antwort gehen an das Modell des Agenten.' } },
+    tried: { with: 'program', on: '2027-01-01', how: { en: 'With real databases on our own machine. No real model has written such a question yet.', de: 'Mit echten Datenbanken auf unserem eigenen Rechner. Ein echtes Modell hat noch keine solche Frage geschrieben.' } },
+    guide: 'questions-across',
+  },
   alerts: {
     title: { en: 'Alerts', de: 'Warnungen' },
     does: { en: 'Somebody is told by email, in a chat or by a call when agents fail, cost too much, get worse or wait.', de: 'Jemand erfährt es per E-Mail, in einem Chat oder durch einen Aufruf, wenn Agenten scheitern, zu viel kosten, schlechter werden oder warten.' },
@@ -31,6 +40,15 @@ export const AREA_PARTS = {
     leaves: TO_THE_MODELS({ en: 'A sentence and the places it could come from go to the model that the agent has for it.', de: 'Ein Satz und die Stellen, aus denen er kommen könnte, gehen an das Modell, das der Agent dafür hat.' }),
     tried: { with: 'account', on: '2026-12-29', how: { en: 'With two models of a vendor, over a real account.', de: 'Mit zwei Modellen eines Anbieters, über ein echtes Konto.' } },
     guide: 'sources-of-answers',
+  },
+  app_sources: {
+    title: { en: 'Business systems as tables', de: 'Geschäftssysteme als Tabellen' },
+    does: { en: 'Salesforce, SAP, ServiceNow and Dynamics 365 are asked like a database: each object is a table, and nothing in them is changed. Each question says before how many calls it needs, and one that needs too many is refused.', de: 'Salesforce, SAP, ServiceNow und Dynamics 365 werden wie eine Datenbank gefragt: Jedes Objekt ist eine Tabelle, und darin wird nichts geändert. Jede Frage sagt vorher, wie viele Aufrufe sie braucht, und eine mit zu vielen wird abgelehnt.' },
+    under: ['connections'],
+    beside: ['settings', 'questions'],
+    leaves: { to: 'places', what: { en: 'The conditions of a question go to the system that an administrator connects.', de: 'Die Bedingungen einer Frage gehen an das System, das jemand mit der Rolle „Verwaltung“ verbindet.' } },
+    tried: { with: 'made_up', on: '2027-01-01', how: { en: 'With strict made-up copies of the four systems that refuse what the documents of their makers refuse. Not with a real account yet.', de: 'Mit den vier Systemen, streng nachgebaut: Sie lehnen ab, was die Dokumente ihrer Hersteller ablehnen. Noch nicht mit einem echten Konto.' } },
+    guide: 'app-sources',
   },
   budgets: {
     title: { en: 'Limits', de: 'Limits' },
@@ -58,6 +76,7 @@ export const AREA_PARTS = {
   chat: {
     title: { en: 'Chat', de: 'Chat' },
     does: { en: 'People write to an agent and read its answer, beside the cases. An agent may put a chart, a table or a document beside its answer, and employees have pages of their own for it.', de: 'Menschen schreiben einem Agenten und lesen seine Antwort, neben den Fällen. Ein Agent darf ein Diagramm, eine Tabelle oder ein Dokument neben seine Antwort stellen, und für Beschäftigte gibt es eigene Seiten.' },
+    beside: ['settings'],
     leaves: TO_THE_MODELS({ en: 'What people write goes to the model of the agent, as the texts of a case do.', de: 'Was Menschen schreiben, geht an das Modell des Agenten, wie die Texte eines Falls.' }),
     tried: { with: 'account', on: '2026-12-28', how: { en: 'With 20 whole conversations with real models of a vendor.', de: 'Mit 20 ganzen Gesprächen mit echten Modellen eines Anbieters.' } },
     guide: 'conversations',
@@ -65,7 +84,7 @@ export const AREA_PARTS = {
   computers: {
     title: { en: 'Computers for agents', de: 'Computer für Agenten' },
     does: { en: 'An agent works in a browser of its own, on named sites only. People watch it, stop it and say yes before it sends anything.', de: 'Ein Agent arbeitet in einem eigenen Browser, nur auf genannten Seiten. Menschen sehen zu, stoppen ihn und sagen Ja, bevor er etwas sendet.' },
-    beside: ['web', 'files'],
+    beside: ['web', 'files', 'settings'],
     needs: [{ kind: 'computer_box', must: true, why: { en: 'for the browser of the agent, unless an account at Browserbase takes its place', de: 'für den Browser des Agenten, wenn kein Konto bei Browserbase an seine Stelle tritt' } }],
     leaves: { to: 'places', what: { en: 'What the agent types goes to the sites that the area allows. The model of the agent sees the pages. Everything on them goes to Browserbase too, but only after an administrator has connected an account there.', de: 'Was der Agent tippt, geht an die Seiten, die der Bereich erlaubt. Das Modell des Agenten sieht die Seiten.' } },
     tried: { with: 'account', on: '2026-12-29', how: { en: 'With a real model of a vendor, a real browser and real boxes, on made-up sites of ours.', de: 'Mit einem echten Modell eines Anbieters, einem echten Browser und echten Boxen, auf nachgebauten Seiten von uns.' } },
@@ -89,6 +108,7 @@ export const AREA_PARTS = {
   files: {
     title: { en: 'Files', de: 'Dateien' },
     does: { en: 'A run can begin with a file, and agents can write files. Scans are read with their handwriting, formulas, charts and stamps, and a person can put a word right.', de: 'Ein Lauf kann mit einer Datei beginnen, und Agenten können Dateien schreiben. Scans werden mit Handschrift, Formeln, Diagrammen und Stempeln gelesen, und ein Mensch kann ein Wort berichtigen.' },
+    beside: ['settings'],
     needs: [{ kind: 'office', must: false, why: { en: 'for Office files of before 2007', de: 'für Office-Dateien von vor 2007' } }],
     leaves: TO_THE_MODELS({ en: 'What an agent opens goes to its model: the text of a file, and a picture where the model can see. Pages of a scan go to a service of another company only after two administrators have said yes.', de: 'Was ein Agent öffnet, geht an sein Modell: der Text einer Datei und ein Bild, wenn das Modell sehen kann. Seiten eines Scans gehen erst dann an einen Dienst einer anderen Firma, wenn zwei Personen mit der Rolle „Verwaltung“ zugestimmt haben.' }),
     tried: { with: 'program', on: '2026-12-31', how: { en: 'With real files, a real SFTP server, and small models on our own machine that read scans. The virus scanner, and the drives and services in the cloud, were made up.', de: 'Mit echten Dateien, einem echten SFTP-Server und kleinen Modellen auf unserem eigenen Rechner, die Scans lesen. Der Virenscanner sowie die Ablagen und Dienste in der Cloud waren nachgebaut.' } },
@@ -162,6 +182,7 @@ export const AREA_PARTS = {
   organization_rules: {
     title: { en: 'Rules of the organization', de: 'Regeln der Organisation' },
     does: { en: 'A page for the content rules that hold in every area: which version works here, and a way to bring one in from Studio or as a signed file. Where a rule says so, agents speak about their topics alone, texts without sense are stopped, and a model says which sentence is against a rule in words. Your other programs can have a text checked by the same rules. The page “Evidence” says what the record shows for whoever checks the rules of a standard. With the page “Requests of people”, somebody who wants to see, correct or delete their own data gets an answer in time.', de: 'Eine Seite für die Regeln für Inhalte, die in jedem Bereich gelten: welche Version hier arbeitet, und ein Weg, eine aus Studio oder als signierte Datei zu holen. Wo eine Regel es sagt, sprechen Agenten nur über ihre Themen, werden Texte ohne Sinn aufgehalten und sagt ein Modell, welcher Satz gegen eine Regel in Worten verstößt. Ihre anderen Programme können einen Text nach denselben Regeln prüfen lassen. Die Seite „Nachweise“ sagt, was das Protokoll jemandem zeigt, der die Regeln eines Standards prüft. Mit der Seite „Anfragen von Personen“ bekommt rechtzeitig eine Antwort, wer die eigenen Daten sehen, berichtigen oder löschen lassen will.' },
+    beside: ['settings'],
     needs: [{ kind: 'studio', must: false, why: { en: 'to hear of a new version by itself', de: 'um von einer neuen Version von selbst zu erfahren' } }, { kind: 'model', roles: ['judge'], must: false, why: { en: 'for rules in words, and to know the topic of a message well', de: 'für Regeln in Worten, und um das Thema einer Nachricht gut zu erkennen' } }],
     leaves: { to: 'studio', what: { en: 'Studio hears which version works here. With a set of rules for a law or a standard it also hears numbers: what the record of each day holds, how the settings stand, and which requests of people about their data came and were answered. Nothing of a case and no name of a person is in them. A text that a rule in words is about goes to the model of the area that judges.', de: 'Studio erfährt, welche Version hier arbeitet. Mit einem Satz von Regeln für ein Gesetz oder einen Standard erfährt es auch Zahlen: was das Protokoll jedes Tages enthält, wie die Einstellungen stehen und welche Anfragen von Personen zu ihren Daten kamen und beantwortet wurden. Nichts von einem Fall und kein Name ist darin. Ein Text, um den es in einer Regel in Worten geht, geht an das Modell des Bereichs, das bewertet.' } },
     tried: { with: 'program', on: '2026-12-31', how: { en: 'With the real Studio and the real Runtime on one machine.', de: 'Mit dem echten Studio und der echten Runtime auf einem Rechner.' } },
@@ -236,6 +257,7 @@ export const AREA_PARTS = {
   sealed_box: {
     title: { en: 'Sealed box', de: 'Abgeschlossene Box' },
     does: { en: 'Code of an agent runs alone in a closed place, without the network and without secrets.', de: 'Der Code eines Agenten läuft allein an einem geschlossenen Ort, ohne Netzwerk und ohne Geheimnisse.' },
+    beside: ['settings'],
     needs: [{ kind: 'box', must: true, why: { en: 'for the code, unless an account at E2B takes its place', de: 'für den Code, wenn kein Konto bei E2B an ihre Stelle tritt' } }],
     leaves: { to: 'places', what: { en: 'Nothing, until an administrator connects an account at E2B. Then the code runs there, with its files and what it writes.', de: 'Nichts, bis jemand mit der Rolle „Verwaltung“ ein Konto bei E2B verbindet. Dann läuft der Code dort, mit seinen Dateien und dem, was er schreibt.' } },
     tried: { with: 'program', on: '2026-12-28', how: { en: 'With real boxes in containers and in a cluster, and with programs that try to get out.', de: 'Mit echten Boxen in Containern und in einem Cluster und mit Programmen, die herauszukommen versuchen.' } },

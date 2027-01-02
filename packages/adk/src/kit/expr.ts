@@ -1187,6 +1187,16 @@ export function daysBetween(start: Day | DateExpr | TimeExpr, end: Day | DateExp
 }
 
 /**
+ * How many minutes the end is after the start, each of them without its seconds. Below zero when it is before. Hours are `dividedBy(60)` of it.
+ *
+ * @example
+ * when: ({ input }) => minutesBetween(input.askedAt, input.answeredAt).atMost(90)
+ */
+export function minutesBetween(start: string | TimeExpr, end: string | TimeExpr): IntegerExpr {
+  return result({ kind: 'call', name: 'minutes_between', args: [nodeOf(start, 'time'), nodeOf(end, 'time')] }, 'integer')
+}
+
+/**
  * How many working days the end is after the start: Monday to Friday, without the holidays. Below zero when it is before.
  *
  * @example
@@ -1286,6 +1296,10 @@ export function rowOf<F extends Shape>(fields: F, of: string): ObjectExpr<F> {
   return term({ node: { kind: 'ref', path: '', bare: true }, kind: 'object', schema, of, used: true }) as ObjectExpr<F>
 }
 
+/** A row of another table, in a number over a thing. Its columns stand behind the name of the table: `order_line.pieces`. */
+export const rowOfTable = (id: string, fields: Shape, of: string): ObjectExpr<Shape> =>
+  term({ node: { kind: 'ref', path: id.replaceAll('-', '_'), bare: true }, kind: 'object', schema: objectOf(fields), of, used: true }) as ObjectExpr<Shape>
+
 /** What a formula says about all rows: `sum(net_amount, region == "DE")`. */
 export const ofRows = (name: string, kind: 'integer' | 'decimal', value: unknown, only: unknown): never => {
   const inner = value === undefined ? null : innerOf(value)
@@ -1293,6 +1307,9 @@ export const ofRows = (name: string, kind: 'integer' | 'decimal', value: unknown
   if (inner) inner.used = true
   return result({ kind: 'call', name, args: [...(inner ? [inner.node] : []), ...(only === undefined ? [] : [conditionNode(only, `${name}()`)])] }, kind)
 }
+
+/** Another number of the map in a formula, by its name: `1000 * claims / orders`. */
+export const numberNamed = (id: string): DecimalExpr => term({ node: { kind: 'ref', path: id.replaceAll('-', '_'), bare: true }, kind: 'decimal', schema: undefined, of: `the number "${id}"`, used: true }) as never
 
 /** A schema of the format, and not a shape of the kit with a field that is called "type". */
 function isSchema(value: unknown): boolean {

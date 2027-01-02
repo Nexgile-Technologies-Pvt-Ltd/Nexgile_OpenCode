@@ -1,6 +1,7 @@
 import type { SourceDocument } from './documents.ts'
-import type { Json, JsonObject } from './json.ts'
+import type { Json, JsonObject, Time } from './json.ts'
 import type { AskedAsHelper, RunScope, ToolRef } from './scope.ts'
+import type { Stop } from './stops.ts'
 
 /** By the number of an observation: who has seen it. */
 export type SeenBy = Readonly<Record<string, string>>
@@ -54,8 +55,28 @@ export interface ActionRequest extends AskedAsHelper {
    * wait so long, and the yes is for now.
    */
   waitsUntil?: string | null
+  /**
+   * Whoever asks waits for the end of a pause of this tool or its connection that is over before this time, and asks again then; null: of every one
+   * that has an end. So it is no refusal, and the record has none. Left out: nobody waits for it.
+   */
+  waitsForPause?: string | null
   /** Which try of its step this is, from the second one on. The record says then how each of them has failed, and not the first one alone. */
   nth?: number
+}
+
+export interface PauseWithEnd {
+  covers: Stop['covers']
+  id: string | null
+  until: Time
+}
+/** Whether who asks waits for its end, as `ActionRequest.waitsForPause` says. A pause of the run itself or of all its work holds it in any case. */
+export const isWaitedFor = ({ covers, until }: PauseWithEnd, before: ActionRequest['waitsForPause']): boolean =>
+  before !== undefined && (covers === 'tool' || covers === 'connection') && (before === null || new Date(until) < new Date(before))
+
+/** Who has said no, and the words. A model reads them as data. */
+export interface OthersWords {
+  by: 'system' | 'person'
+  words: string
 }
 
 export type ActionResult =
@@ -73,8 +94,11 @@ export type ActionResult =
    * passes by itself: ask again with the same request until then.
    * `isSilent`: with `unavailable`, a check asked the business system, and nobody answered there. The same request can have an answer later,
    * and whoever asks decides for how long to try. Without the two, a check failed in a way that nobody expects to pass.
+   * `pause`: with `stopped`, a pause of this tool, its connection or the area that ends by itself. Whoever has the time waits for it and asks again with the same request.
+   * `said`: `message` begins with these words, and they can quote somebody else: the system that said no, or the person. What stands behind them is
+   * ours. Not there when all of it is ours.
    */
-  | { kind: 'refused'; code: string; message: string; changed?: string[]; isAway?: true; isSilent?: true }
+  | { kind: 'refused'; code: string; message: string; changed?: string[]; isAway?: true; isSilent?: true; pause?: PauseWithEnd; said?: OthersWords }
   /** A person has to approve it first. The answer comes as the signal `approvalSignal(approvalId)`; then ask again with `approvalId`. */
   | { kind: 'waiting'; approvalId: string }
   /**

@@ -5,6 +5,7 @@ import { deletePersonalData } from '@nexgile/agent-runtime/record'
 import { moveRun } from '@nexgile/agent-runtime/store'
 import { pdfFile } from '@nexgile/agent-runtime/testing'
 import { bombFile, zipFile } from '@nexgile/file-readers/testing/archive-file'
+import { FILLED, filledPdf } from '@nexgile/file-readers/testing/filled-pdf'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
@@ -168,6 +169,18 @@ describe('an archive (FIL-3)', () => {
     expect(await listed()).toMatchObject({ hasPictures: true, recognised: { pages: 1, words: 4, unsure: 1, unread: 0 } })
     expect(wordsIn((await say(olga, file, 2, { was: 'l2', now: '12' }, 3)).body)).toEqual(['Pumps | 12', 'Hoses | 4'])
     expect((await get(olga, `/files/${file}/pages`)).body.pages).toEqual([{ page: 3, state: 'read', words: 4, unsure: 0, found: null }])
+  })
+
+  test('and a PDF with files: its own pages, and behind them those of the papers that are attached to it', async () => {
+    const attached = [{ name: 'photo.png', content: await small(30) }, { name: 'factur-x.xml', content: '<Invoice/>' }, { name: 'offer.pdf', content: pdfFile([{ lines: ['one'] }, { lines: ['two'] }]) }]
+    const { file } = await runWith(program, await handIn(program, 'tender.pdf', filledPdf([{ words: [[72, 760, 'Tender']] }, { words: [[72, 760, 'Terms']] }], attached)))
+    const papers = [{ name: '', first: 1, count: 2 }, { name: 'photo.png', first: 3, count: 1 }, { name: 'offer.pdf', first: 4, count: 2 }]
+    for (const _ of [1, 2]) expect((await get(olga, `/files/${file}/pages`)).body).toEqual({ pages: [], count: 5, papers, isAway: false, reading: null })
+    const shown = (page: number) => fetch(`${program.url}${AREA}/files/${file}/pages/${page}/picture`, { headers: olga.headers })
+    expect([await widthOf(await shown(3)), (await shown(1)).status, (await shown(5)).status, (await shown(6)).status]).toEqual([30, 200, 200, 404])
+    // the data of an invoice has no page, so the PDF stays one paper
+    const { file: invoice } = await runWith(program, await handIn(program, 'invoice.pdf', FILLED.invoice()))
+    expect((await get(olga, `/files/${invoice}/pages`)).body).toEqual({ pages: [], count: 1, papers: [], isAway: false, reading: null })
   })
 
   test('without a page, or one that nobody opens: there is nothing to look at', async () => {

@@ -3,10 +3,11 @@
  * (http/safe-fetch.ts): nothing in the network of the platform is called. `PLATFORM_ALLOW_PRIVATE_DATA_HOSTS` names what a single company that runs the
  * platform itself allows beside them, and only there a connection may go without encryption.
  */
-import { lookup } from 'node:dns/promises'
 import { connect as openSocket, isIP, type Socket } from 'node:net'
 import { type Around, SqlFailure } from '@nexgile/agent-runtime/connectors/sql/alone'
-import { blockedRange } from '../http/safe-fetch.ts'
+import { addressesOfName } from '../http/name-addresses.ts'
+import { blockedRange, fetchAt, hasProxy } from '../http/safe-fetch.ts'
+import { leave } from '../modules/installation/gate.ts'
 
 export interface LineRules {
   /** CIDRs. */
@@ -17,11 +18,10 @@ export interface LineRules {
 const ONE_ADDRESS_MS = 5_000
 const MOST_ADDRESSES = 6
 
-const addresses = async (host: string): Promise<readonly string[]> => (await lookup(host, { all: true, verbatim: true })).map(({ address }) => address)
 const no = (code: string, message: string): SqlFailure => new SqlFailure('not_sent', code, message, false)
 
 /** Every address of the machine, or a `SqlFailure`: one that may not be called is enough for a no. */
-export async function addressesOf(named: string, { allowPrivate, resolve = addresses }: LineRules, isPlain: boolean): Promise<readonly string[]> {
+export async function addressesOf(named: string, { allowPrivate, resolve = addressesOfName }: LineRules, isPlain: boolean): Promise<readonly string[]> {
   const host = named.replace(/^\[|\]$/g, '').toLowerCase()
   const found = isIP(host) !== 0 ? [host] : await resolve(host).catch(() => [])
   if (found.length === 0) throw no('not_reachable', `The name of the machine "${host}" is not known.`)
@@ -40,19 +40,17 @@ const isPlainUrl = ({ protocol }: URL): boolean => protocol === 'http:'
 export function lineOf(rules: LineRules, { isPlain }: { isPlain: boolean }): Required<Pick<Around, 'fetch' | 'connect'>> {
   return {
     async fetch(input, init) {
+      leave('sources')
       const url = new URL(typeof input === 'string' || input instanceof URL ? String(input) : input.url)
       if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw no('not_reachable', 'This address is not called.')
       if (isPlainUrl(url) && !isPlain) throw no('not_encrypted', `The address "${url.hostname}" is only called on an encrypted connection.`)
-      const [first] = await addressesOf(url.hostname, rules, isPlainUrl(url))
-      const headers = new Headers(init?.headers)
-      if (isPlainUrl(url)) {
-        // no certificate says who answers, so exactly the address is called that was looked at
-        headers.set('host', url.host)
-        url.hostname = first!.includes(':') ? `[${first}]` : first!
-      }
-      return fetch(url, { ...init, headers, redirect: 'manual' })
+      const found = await addressesOf(url.hostname, rules, isPlainUrl(url))
+      const asked: RequestInit = { ...init, headers: new Headers(init?.headers), redirect: 'manual' }
+      // exactly the addresses are called that were looked at: without encryption no certificate says who answers, and `fetch` would look the name up again
+      return isPlainUrl(url) || !hasProxy() ? fetchAt(found, url, asked) : fetch(url, asked)
     },
     async connect({ host, port }, signal) {
+      leave('sources')
       let last: unknown = no('not_reachable', 'The machine does not answer.')
       const found = await addressesOf(host, rules, isPlain)
       for (const [at, address] of found.entries()) {

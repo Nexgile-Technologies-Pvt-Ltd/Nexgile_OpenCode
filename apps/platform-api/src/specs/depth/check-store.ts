@@ -97,12 +97,12 @@ export async function readCheck(tx: OrgTx, by: By, opts: { lock?: boolean } = {}
   if (opts.lock) {
     const now = await readCheck(tx, by)
     if (!now) return null
-    if (now.messageId !== null) await tx.named('specs.depth_check.hold_answer')`select 1 from spec_agent_chat_messages where org_id = ${tx.orgId} and id = ${now.messageId} for update`
+    if (now.messageId !== null) await tx.named('specs.depth_check.hold_answer')`select 1 from spec_agent_chat_messages where org_id = ${tx.orgId} and id = ${now.messageId} for no key update`
     by = { id: now.id }
   }
   const which = 'id' in by ? tx.fragment`c.id = ${by.id}` : 'jobId' in by ? tx.fragment`c.agent_job_id = ${by.jobId}` : 'messageId' in by ? tx.fragment`c.message_id = ${by.messageId}` : tx.fragment`c.document_id = ${by.documentId}`
   const [row] = await tx.named('specs.depth_check.read')<DepthCheckRow>`
-    select ${CHECK(tx)} from depth_checks c where c.org_id = ${tx.orgId} and ${which} order by c.created_at desc, c.id desc limit 1 ${opts.lock ? tx.fragment`for update` : tx.fragment``}`
+    select ${CHECK(tx)} from depth_checks c where c.org_id = ${tx.orgId} and ${which} order by c.created_at desc, c.id desc limit 1 ${opts.lock ? tx.fragment`for no key update` : tx.fragment``}`
   return row ? rowOf(row) : null
 }
 
@@ -271,7 +271,7 @@ const writeShared = (tx: OrgTx, id: string, runId: string, said: NonNullable<Not
 /** Null: nobody said it, and the next check may. */
 export async function keepShared(tx: OrgTx, check: Pick<DepthCheckRow, 'projectId' | 'runId'>, sourcesSha: string, of: ReadonlyArray<string | null> | null): Promise<void> {
   const [row] = await tx.named('specs.depth_check.sharing')<{ id: string }>`
-    select id from depth_checks where org_id = ${tx.orgId} and project_id = ${check.projectId} and sources_sha = ${sourcesSha} and notes -> 'shared' -> ${check.runId!}::text is not null limit 1 for update`
+    select id from depth_checks where org_id = ${tx.orgId} and project_id = ${check.projectId} and sources_sha = ${sourcesSha} and notes -> 'shared' -> ${check.runId!}::text is not null limit 1 for no key update`
   if (row) await writeShared(tx, row.id, check.runId!, of && { of: [...of] })
 }
 

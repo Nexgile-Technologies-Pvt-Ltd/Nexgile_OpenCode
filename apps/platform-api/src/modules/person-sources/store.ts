@@ -7,9 +7,9 @@ import { createHash } from 'node:crypto'
 import type { OrgTx, SqlFragment, Tx } from '@nexgile/db'
 import type { PersonSourceSignIn } from '@nexgile/platform-client'
 import type { SourceWay } from '@nexgile/platform-client/internal'
-import { like } from '../../specs/demands/store.ts'
 import { mayThereRow } from '../runners/access.ts'
 import type { KeptWay } from './ways.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 export type SourceKind = 'mcp' | 'api'
 export type KeptMode = 'own' | 'both'
@@ -87,7 +87,7 @@ export interface ListedSource extends Omit<SourceRow, 'client'> {
 }
 
 /** What a name or an address has to hold. */
-const matches = (tx: OrgTx, q: string | undefined): SqlFragment => (q ? tx.fragment`and (s.name ilike ${like(q)} or s.address ilike ${like(q)})` : tx.fragment``)
+const matches = (tx: OrgTx, q: string | undefined): SqlFragment => tx.fragment`and ${holdsWords(tx, tx.fragment`concat_ws(' ', s.name, s.address)`, q)}`
 
 const listed = (tx: OrgTx) => tx.fragment`
   ${columns(tx)}, s.set_by as by, u.display_name as "byName", s.set_at as at, lower(s.name) as sort,
@@ -126,7 +126,7 @@ const signInColumns = (tx: OrgTx) => tx.fragment`p.account, p.signed_in_at as "s
 export type PersonShown = SignInShown & { userId: string; name: string; email: string; sort: string }
 
 export async function peopleAt(tx: OrgTx, sourceId: string, { q, limit, after }: { q?: string | undefined; limit: number; after: readonly [string, string] | null }): Promise<{ rows: PersonShown[]; total: number }> {
-  const found = q ? tx.fragment`and (u.display_name ilike ${like(q)} or u.primary_email::text ilike ${like(q)} or p.account ilike ${like(q)})` : tx.fragment``
+  const found = tx.fragment`and ${holdsWords(tx, tx.fragment`concat_ws(' ', u.display_name, u.primary_email, p.account)`, q)}`
   const from = tx.fragment`from person_source_sign_ins p join users u on u.id = p.user_id where p.org_id = ${tx.orgId} and p.source_id = ${sourceId} ${found}`
   const rows = await tx.named('person_sources.people')<PersonShown>`
     select p.user_id as "userId", coalesce(u.display_name, '') as name, coalesce(u.primary_email::text, '') as email, lower(coalesce(u.display_name, '')) as sort, ${signInColumns(tx)} ${from}

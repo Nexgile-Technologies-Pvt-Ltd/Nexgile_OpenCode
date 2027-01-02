@@ -140,6 +140,18 @@ test('weaker walls say for whose code they are, and a service that is away is no
   // it can be allowed and forbidden all the same
   await expect(region(page, MAY)).toBeVisible()
   await expectAccessible(page)
+
+  // one with another key answers, so the page names the key, and nobody looks for a mistake in the network
+  await bench.tell('boxes', { hasOtherKey: true })
+  await page.reload()
+  await expect(saidIn(main(page))).toContainText('The service of the sealed boxes does not take the key of this Runtime.')
+  await expect(saidIn(main(page))).not.toContainText('does not answer')
+  await expect(main(page).getByText('Does not answer', { exact: true })).toHaveCount(0)
+  await expect(region(page, NOW)).toHaveCount(0)
+  await expectAccessible(page)
+  await bench.tell('boxes', {})
+  await page.reload()
+  await expect(region(page, NOW)).toBeVisible()
 })
 
 test('it is there for nobody in an area without the part, and in German it is called so', async ({ page, context, bench }) => {

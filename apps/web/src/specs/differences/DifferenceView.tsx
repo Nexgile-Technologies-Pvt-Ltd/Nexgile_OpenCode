@@ -26,6 +26,7 @@ import { useFlag } from '../../shell/flags'
 import { useSession } from '../../shell/session'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell } from '../../shell/router'
+import { useUnsentText } from '../../studio/unsent'
 import { documentPath } from '../agent/chat/answer-changes'
 import { useMayAsk } from '../agent/may-ask'
 import { ShellLink } from '../components/parts'
@@ -128,13 +129,15 @@ export function DifferenceView(props: DifferenceViewProps) {
     if (isDone) setCowork(start === 'ask' ? { kind: 'asked' } : item ? { kind: 'dialog', item } : null)
   }
   const isWaiting = d.state === 'open' || d.state === 'asked'
+  const isBehind = cowork?.kind === 'dialog'
   useEffect(() => {
-    const to = done.current === 'ask' ? asked.current : done.current === 'answer' && !isWaiting ? result.current : null
+    // Nothing behind the start dialog can have the focus: when it came in the same step as the answer, the focus goes there once it is closed
+    const to = isBehind ? null : done.current === 'ask' ? asked.current : done.current === 'answer' && !isWaiting ? result.current : null
     if (!to) return
     done.current = null
     to.focus({ preventScroll: true })
     to.scrollIntoView({ block: 'nearest' })
-  }, [d, isWaiting])
+  }, [d, isWaiting, isBehind])
 
   const takeBack = () => void run('reopen', () => client.call('specs.differences.reopen', { params }))
   const again = () => run('again', () => client.call('specs.differences.work', { params }))
@@ -443,7 +446,8 @@ type Way = 'not' | 'handOver'
 function OtherWays({ d, t, client, org, project, doing, until, onNot, onHandOver, onLater }: { d: Difference; t: T; doing: string | null; until: string | null; onNot(reason: string, mustStay: MustStay | null): Promise<boolean>; onHandOver(userId: string, words: string): Promise<boolean>; onLater: ((isOff: boolean) => void) | null } & Pick<DifferenceViewProps, 'client' | 'org' | 'project'>) {
   const id = useId()
   const [open, setOpen] = useState<Way | null>(null)
-  const [reason, setReason] = useState('')
+  // there again after another difference, or a look at the page behind the sheet
+  const [reason, setReason] = useUnsentText(`difference.not.${d.id}`)
   const [isTried, setTried] = useState(false)
   const maySayStays = d.may.mustStay
   const [stays, setStays] = useState(NOT_SAID)
@@ -474,7 +478,7 @@ function OtherWays({ d, t, client, org, project, doing, until, onNot, onHandOver
           setTried(true)
           if (reason.trim() === '') return field.current?.focus()
           if (staysFaults) return focusSoon(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]'))
-          if (doing === null) void onNot(reason.trim(), mustStay ? bodyOfStays(stays) : null)
+          if (doing === null) void onNot(reason.trim(), mustStay ? bodyOfStays(stays) : null).then((isStored) => isStored && setReason(''))
         }}
         onKeyDown={(event) => event.key === 'Escape' && (event.preventDefault(), event.stopPropagation(), setOpen(null))}
         data-difference-not=""

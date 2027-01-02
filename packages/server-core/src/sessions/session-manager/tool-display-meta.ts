@@ -96,6 +96,7 @@ export async function resolveToolDisplayMeta(
           'browser_request_takeover': 'Browser',
           'browser_handle_dialog': 'Browser',
           'computer_use': 'Computer',
+          'phone_tool': 'Phone',
           'dev_server': 'Dev server',
           'run_journeys': 'Journeys',
         },

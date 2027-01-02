@@ -1,10 +1,13 @@
 /** HLP-2: the page "Say what you want to build": what it shows of its chat, the words that are kept, and the page somebody writes themselves. */
 import { describe, expect, test } from 'bun:test'
+import type { TFunction } from 'i18next'
 import { AGENT_CHAT_LIMITS, ApplyAgentChatProposalBody, CreateSpecBody, type AgentChatMessage } from '@nexgile/platform-client'
 import { CHANGE_SENTENCES, PAGES_OF_THE_SHOP } from '../../../../../../packages/spec-model/src/__tests__/fixtures/change-sentences'
 import { matchSpecsRoute, startChangePath } from '../../paths'
 import { seesNewChange } from '../../permissions'
 import { ALLOWED, en } from '../../__tests__/fixtures'
+import type { ChatStore } from '../../agent/chat/store'
+import { askForDraft, draftWords } from '../ask-agent'
 import { agreedOf, cardSentence, isThere, valuesOf, type ChangeProposal } from '../change-card'
 import { handOverChange, takeHandedOver } from '../hand-over'
 import { asQuestion, begunChange, CHANGE_TEXT_MAX, changeViewOf, keepWords, ownPage, pageThere, readKept, saidLast, startOfForm, stateKey } from '../new-change'
@@ -230,5 +233,20 @@ describe('words of the page where a spec begins', () => {
     expect([takeHandedOver('p1'), takeHandedOver('p1')]).toEqual([words, null])
     handOverChange('p1', words)
     expect([takeHandedOver('p2'), takeHandedOver('p1')]).toEqual([null, null])
+  })
+})
+
+describe('the request for the first draft that is refused', () => {
+  const t = en as unknown as TFunction
+  const words = draftWords(card(), t)
+  const refused = async (draft: string) => {
+    let now = draft
+    const store = { ask: async () => false, setDraft: (text: string) => { now = text }, setTask: () => {}, snapshot: () => ({ draft: now }) } as unknown as ChatStore
+    for (const _ of [1, 2]) expect(await askForDraft(store, card(), { type: 'spec', id: ID(3), specSlug: 'saved-basket' } as never, t)).toBe(false)
+    return now
+  }
+  test('waits in the box once, above what somebody has begun there', async () => {
+    expect(await refused('')).toBe(words)
+    expect(await refused('Is the limit per day')).toBe(`${words}\n\nIs the limit per day`)
   })
 })

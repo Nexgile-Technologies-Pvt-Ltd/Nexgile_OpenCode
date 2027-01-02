@@ -388,7 +388,7 @@ describe('the upload placeholders of embeds', () => {
 
   function editorWith(w: ReturnType<typeof uploadsWorld>, markdown = '# Requirements\n\nThe login page.\n') {
     const seen: string[] = []
-    const plugin = imageUploadsPlugin({ orgId: ORG, projectId: PROJECT, documentId: DOC, t, deps: w.deps, onMessage: (key) => seen.push(key) })
+    const plugin = imageUploadsPlugin({ orgId: ORG, projectId: PROJECT, documentId: DOC, t, deps: w.deps, onMessage: (key) => seen.push(key), hold: () => () => {} })
     const { editor, view } = fakeEditor(stateOf(markdown, 'requirements', [plugin]))
     Object.assign(view, { dom: { ownerDocument: { createElement: (tag: string) => new FakeElement(tag) } }, editable: true })
     const uploads = imageUploadsOf(view.state)!

@@ -16,17 +16,21 @@ import type { SpecsProblem } from '../specs-errors'
 import { EraseOffer } from './KnowledgeDialogs'
 import { countOf, countsWords, foldersFor, pagesFor, treeProblem, withoutItself, type TreeSpot } from './pages-model'
 import { TYPING_MS } from './use-found-files'
+import { holdsWords } from '../../shell/find-words'
+import { FoundMore } from '../components/FoundMore'
 
 const sameRef = (a: KnowledgeTreeRef | null, b: KnowledgeTreeRef | null): boolean => JSON.stringify(a) === JSON.stringify(b)
 
-/** The pages whose name has these words, once the person stops typing. Null: they are being asked for. */
-function useNamedPages(words: string, find: (words: string) => Promise<readonly KnowledgeFile[]>): { files: readonly KnowledgeFile[] | null; problem: SpecsProblem | null } {
-  const [found, setFound] = useState<{ words: string; files: readonly KnowledgeFile[]; problem: SpecsProblem | null }>({ words: '', files: [], problem: null })
+type FindPages = (words: string) => Promise<{ items: readonly KnowledgeFile[]; nextCursor: string | null }>
+
+/** The first pages whose name has these words, once the person stops typing. Null: they are being asked for. */
+function useNamedPages(words: string, find: FindPages): { files: readonly KnowledgeFile[] | null; isMore: boolean; problem: SpecsProblem | null } {
+  const [found, setFound] = useState<{ words: string; files: readonly KnowledgeFile[]; isMore: boolean; problem: SpecsProblem | null }>({ words: '', files: [], isMore: false, problem: null })
   useEffect(() => {
     if (words === '') return
     let isLatest = true
     const timer = setTimeout(async () => {
-      const next = await find(words).then((files) => ({ words, files, problem: null }), (error: unknown) => ({ words, files: [], problem: treeProblem(error) }))
+      const next = await find(words).then(({ items, nextCursor }) => ({ words, files: items, isMore: nextCursor !== null, problem: null }), (error: unknown) => ({ words, files: [], isMore: false, problem: treeProblem(error) }))
       if (isLatest) setFound(next)
     }, TYPING_MS)
     return () => {
@@ -34,7 +38,7 @@ function useNamedPages(words: string, find: (words: string) => Promise<readonly 
       clearTimeout(timer)
     }
   }, [words, find])
-  return words === '' ? { files: [], problem: null } : found.words === words ? found : { files: null, problem: null }
+  return words === '' ? { files: [], isMore: false, problem: null } : found.words === words ? found : { files: null, isMore: false, problem: null }
 }
 
 /** Another place for something: a folder, or a page. The pages with nothing below them are found by their name. */
@@ -42,7 +46,7 @@ export function MoveKnowledgeDialog({ folders, item, from, findPages, move, onCl
   folders: readonly KnowledgeFolder[]
   item: KnowledgeTreeItem
   from: string | null
-  findPages(words: string): Promise<readonly KnowledgeFile[]>
+  findPages: FindPages
   move(under: KnowledgeTreeRef | null): Promise<void>
   onClose(): void
 }) {
@@ -57,8 +61,7 @@ export function MoveKnowledgeDialog({ folders, item, from, findPages, move, onCl
   const spots = useMemo(() => foldersFor(folders, item), [folders, item])
   const shown = useMemo((): TreeSpot[] => {
     if (words === '') return spots
-    const asked = words.toLowerCase()
-    return [...spots.filter(({ name, path }) => [...path, name].join(' ').toLowerCase().includes(asked)), ...pagesFor(folders, item, named.files ?? [])]
+    return [...spots.filter(({ name, path }) => holdsWords(words, ...path, name)), ...pagesFor(folders, item, named.files ?? [])]
   }, [spots, words, folders, item, named.files])
   const option = (under: KnowledgeTreeRef | null, label: string, level: number, note: string | null, isPage = false) => {
     const Icon = isPage ? FileText : Folder
@@ -92,7 +95,7 @@ export function MoveKnowledgeDialog({ folders, item, from, findPages, move, onCl
         </>
       }
     >
-      <div className="[&_input]:h-9 [&_input]:rounded-md [&_input]:border-border pointer-coarse:[&_input]:h-11">
+      <div className="[&_input]:h-9 [&_input]:rounded-md pointer-coarse:[&_input]:h-11">
         <ListSearch
           aria-label={t('specs.knowledge.pages.move.find')}
           placeholder={t('specs.knowledge.pages.move.find')}
@@ -110,7 +113,8 @@ export function MoveKnowledgeDialog({ folders, item, from, findPages, move, onCl
         {words === '' && option(null, t('specs.knowledge.folders.top'), 1, from === null ? here : null)}
         {shown.map((spot) => option(spot.under, words === '' ? spot.name : [...spot.path, spot.name].join(' / '), words === '' ? spot.level : 1, noteOf(spot), spot.isPage))}
         {named.files === null && <SkeletonRows rows={2} label={t('specs.knowledge.search.searching')} />}
-        {words !== '' && named.files !== null && !named.problem && shown.length === 0 && <p role="status" className="text-label-sm text-muted-foreground">{t('specs.knowledge.tree.nothingFound')}</p>}
+        {words !== '' && named.files !== null && !named.problem && shown.length === 0 && <p role="status" className="text-label-sm text-muted-foreground">{t(named.isMore ? 'specs.sources.add.nothingYet' : 'specs.knowledge.tree.nothingFound')}</p>}
+        <FoundMore count={named.isMore && shown.length > 0 ? shown.length : null} className="text-muted-foreground" />
       </fieldset>
       <SpecsProblemNotice problem={problem ?? named.problem} />
     </SettingsDialog>

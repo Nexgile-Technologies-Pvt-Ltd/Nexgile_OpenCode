@@ -6,7 +6,7 @@
  */
 
 import { Cron } from 'croner'
-import { nextCronTime } from '@nexgile/shared/automations/cron-next'
+import { nextCronTimes } from '@nexgile/shared/automations/cron-next'
 import { hostNow } from '@nexgile/ui/host-clock'
 import i18n from 'i18next'
 
@@ -117,9 +117,7 @@ export function describeCron(cron: string): string {
  */
 export function computeNextRuns(cron: string, count: number = 3, timezone?: string): Date[] {
   try {
-    const runs: Date[] = []
-    for (let next = nextCronTime(cron, timezone, new Date()); next && runs.length < count; next = nextCronTime(cron, timezone, next)) runs.push(next)
-    return runs
+    return nextCronTimes(cron, timezone, new Date(hostNow()), count)
   } catch {
     return []
   }
@@ -156,7 +154,7 @@ export function cronProblem(cron: string): CronProblem | null {
 export function upcomingRuns(
   automation: { enabled: boolean; cron?: string; runAt?: string; timezone?: string },
   count: number = 3,
-  now: number = Date.now(),
+  now: number = hostNow(),
 ): Date[] {
   if (!automation.enabled) return []
   const once = automation.runAt ? Date.parse(automation.runAt) : NaN

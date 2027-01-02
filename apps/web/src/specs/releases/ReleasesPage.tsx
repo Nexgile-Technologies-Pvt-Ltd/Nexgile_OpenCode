@@ -74,7 +74,7 @@ export function ReleaseRow({ orgSlug, projectKey, orgId, release: r, allowed, cl
   }, [isAsked])
   const scope = r.scope.type === 'project' ? null : r.scope.type === 'features' ? t('specs.releases.list.features', { count: r.scope.featureIds.length }) : t('specs.releases.list.specs', { count: r.scope.specIds.length })
   return (
-    <li ref={row} tabIndex={isAsked ? -1 : undefined} className="flex min-w-0 scroll-mt-4 flex-col gap-3 rounded-sm px-4 py-4 outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset sm:px-5 lg:flex-row lg:items-start lg:justify-between" data-release-row={r.id} data-release-state={r.state}>
+    <li ref={row} tabIndex={isAsked ? -1 : undefined} className="flex min-w-0 scroll-mt-4 flex-col gap-3 rounded-sm px-4 py-4 outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset sm:px-5 @2xl:flex-row @2xl:items-start @2xl:justify-between" data-release-row={r.id} data-release-state={r.state}>
       <div className="flex min-w-0 flex-col gap-1.5">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {frozen ? (
@@ -102,7 +102,7 @@ export function ReleaseRow({ orgSlug, projectKey, orgId, release: r, allowed, cl
           </ul>
         )}
       </div>
-      <div className="flex min-w-0 flex-wrap gap-2 lg:shrink-0 lg:justify-end">
+      <div className="flex min-w-0 flex-wrap gap-2 @2xl:shrink-0 @2xl:justify-end">
         {frozen && <ShellLink href={releaseComparePath(orgSlug, projectKey, r.id)} className={SECONDARY_BUTTON_CLASS} aria-label={t('specs.releases.compare.of', { name: r.name })} data-release-compare="">{t('specs.releases.compare.button')}</ShellLink>}
         {frozen && <DownloadRelease orgId={orgId} release={r} client={client} />}
         {!frozen && scopeOn && <ShellLink href={scopePath(orgSlug, projectKey, { type: 'release', id: r.id })} className={SECONDARY_BUTTON_CLASS} aria-label={t('specs.scope.openOf', { name: r.name })} data-release-scope="">{t('specs.scope.title')}</ShellLink>}
@@ -182,6 +182,7 @@ function Releases({ org, project, client }: { org: CurrentOrg; project: SpecProj
 
   const own: OwnInBar = {
     fact: t('specs.releases.fact'),
+    waits: list.status === 'loading',
     action: write && { id: 'new', label: t('specs.releases.new'), icon: Plus, data: { 'data-release-new': '' }, onSelect: () => setDialog({ kind: 'new' }) },
     entries: [write && { id: 'policy', label: t('specs.releases.policy.title'), icon: ShieldCheck, data: { 'data-release-policy-open': '' }, onSelect: () => setDialog({ kind: 'policy' }) }],
   }
@@ -190,14 +191,14 @@ function Releases({ org, project, client }: { org: CurrentOrg; project: SpecProj
     <ProjectFrame orgSlug={org.slug} project={project} current="releases" own={own}>
       <section className="flex min-w-0 flex-col gap-4" aria-labelledby={`${id}-title`} data-releases="">
         <h2 ref={title} tabIndex={-1} id={`${id}-title`} className="sr-only">{t('specs.releases.title')}</h2>
-        <p role="status" className={said ? 'text-label-sm' : 'sr-only'} data-releases-said="">{said}</p>
+        <p role="status" data-press-result="" className={said ? 'text-label-sm' : 'sr-only'} data-releases-said="">{said}</p>
         {list.status === 'loading' && <SkeletonRows rows={3} label={t('specs.releases.loading')} />}
         {list.status === 'error' && <SpecsProblemNotice problem={releaseProblem(list.error)} onRetry={() => void reads.load()} />}
         {list.status === 'ready' && list.items.length === 0 && (
           <ProjectEmpty icon={Package} data-releases-empty=""><p className="text-label-sm text-muted-foreground">{t(write ? 'specs.releases.emptyWriter' : 'specs.releases.empty')}</p></ProjectEmpty>
         )}
         {list.status === 'ready' && list.items.length > 0 && (
-          <ul className={`${SPECS_PANEL} divide-y divide-border`} aria-labelledby={`${id}-title`} data-releases-list="">
+          <ul className={`${SPECS_PANEL} divide-y divide-border @container`} aria-labelledby={`${id}-title`} data-releases-list="">
             {list.items.map((r) => <ReleaseRow key={r.id} orgSlug={org.slug} projectKey={project.key} orgId={org.orgId} release={r} allowed={list.allowed} client={client} onDialog={setDialog} />)}
           </ul>
         )}

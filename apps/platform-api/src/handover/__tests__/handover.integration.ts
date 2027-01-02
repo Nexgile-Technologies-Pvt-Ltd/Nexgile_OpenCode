@@ -13,6 +13,7 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
 import { HANDOVER_KINDS, HandoverPeople, HandoverRequests, HandoverThings, PassOnResult, type HandoverKind, type SpecsRole } from '@nexgile/platform-client'
+import { oneAfterTheOther } from '../../../test/helpers/at-once.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
 import { startAutomationAccessPauses } from '../../automations/access.ts'
@@ -26,6 +27,7 @@ import { JobRegistry, type JobContext } from '../../jobs/registry.ts'
 import { OrgStore } from '../../modules/orgs/store.ts'
 import { stepsFor, type DeletionStepContext } from '../../privacy/deletion-job.ts'
 import { readByOnly } from '../../../test/helpers/knowledge-file.ts'
+import { registerStudioRegistryLeavers } from '../../studio/registry/leavers.ts'
 import { registerHandoverJobs, startHandover } from '../index.ts'
 import { HANDOVER_LEFT_JOB } from '../service.ts'
 import { aChangeRequest, aDeputy, aSpec, aVersion, aWorkItem, everything, followsTicket, type Everything } from './world.ts'
@@ -176,9 +178,14 @@ async function stillNaming(userId: string, all: Everything): Promise<string[]> {
   await look('approval_template', sql`select policy::text || coalesce(steps::text, '') from approval_policy_templates where id = any(${ids('approval_template')}::uuid[])`)
   await look('standard', sql`select owner_id::text from design_standards where id = any(${ids('standard')}::uuid[])`)
   await look('standard_rule', sql`select owner_id::text from design_standard_rules where id = any(${ids('standard_rule')}::uuid[])`)
+  await look('studio_agent', sql`select owner_id::text from studio_registry_notes where project_id::text || ':' || agent = any(${`{${(all.studio_agent ?? []).join(',')}}`}::text[])`)
+  await look('studio_outside_agent', sql`select owner_id::text from studio_registry_outside where id = any(${ids('studio_outside_agent')}::uuid[])`)
+  await look('studio_skill', sql`select owner_id::text from studio_texts where id = any(${ids('studio_skill')}::uuid[])`)
+  await look('studio_decision_table', sql`select owner_id::text from studio_decision_tables where id = any(${ids('studio_decision_table')}::uuid[])`)
   await look('studio_test_set', sql`select owner_id::text from studio_test_sets where id = any(${ids('studio_test_set')}::uuid[])`)
   await look('deputy', sql`select deputy_user_id::text from person_deputies where id = any(${ids('deputy')}::uuid[])`)
   await look('code_finding', sql`select assignee_id::text from security_findings where id = any(${ids('code_finding')}::uuid[])`)
+  await look('company_source', sql`select owner_id::text from company_sources where id = any(${ids('company_source')}::uuid[])`)
   await look('workspace', sql`select owner_user_id::text from workspaces where id = any(${ids('workspace')}::uuid[])`)
   return found
 }
@@ -199,7 +206,7 @@ describe('the list', () => {
     expect(things.groups.find((g) => g.kind === 'parity_check')!.items[0]!.title).toBeNull()
     // the same for a project's Admin, in their project alone
     const inProject = HandoverThings.parse((await call(P.pat, 'GET', projectHand(project.id, kim.userId))).body)
-    const elsewhere: HandoverKind[] = ['project', 'code_finding', 'approval_template', 'standard', 'standard_rule', 'studio_test_set', 'connection', 'workspace', 'deputy']
+    const elsewhere: HandoverKind[] = ['project', 'code_finding', 'company_source', 'approval_template', 'standard', 'standard_rule', 'studio_agent', 'studio_outside_agent', 'studio_skill', 'studio_decision_table', 'studio_test_set', 'connection', 'workspace', 'deputy']
     expect(countsOf(inProject)).toEqual({ ...Object.fromEntries(Object.entries(expected(all)).filter(([k]) => !elsewhere.includes(k as HandoverKind))), term: 1, knowledge_file: 1 })
   })
 
@@ -250,7 +257,7 @@ describe('the list', () => {
   test('what is of an archived project is nobody\'s work', async () => {
     const { kim, project } = await kimWithEverything()
     await w.t.admin`update spec_projects set archived_at = now() where id = ${project.id}`
-    expect(countsOf(await thingsOf(P.owner, kim.userId))).toEqual({ project: 1, term: 1, knowledge_file: 1, code_finding: 1, approval_template: 1, standard: 1, standard_rule: 1, studio_test_set: 1, connection: 3, workspace: 1, deputy: 1 })
+    expect(countsOf(await thingsOf(P.owner, kim.userId))).toEqual({ project: 1, term: 1, knowledge_file: 1, code_finding: 1, company_source: 1, approval_template: 1, standard: 1, standard_rule: 1, studio_agent: 1, studio_outside_agent: 1, studio_skill: 1, studio_decision_table: 1, studio_test_set: 1, connection: 3, workspace: 1, deputy: 1 })
   })
 })
 
@@ -436,6 +443,20 @@ describe('passing on', () => {
     expect(await people_(P.vic, projectHand(project.id))).toEqual([])
   })
 
+  test('features, points and rules to check are passed on while somebody sends rules and reads their pages: both are done', async () => {
+    const { kim, project } = await kimWithEverything()
+    const done = await oneAfterTheOther(
+      w,
+      (theirs) => theirs`select pg_advisory_xact_lock(hashtextextended(${`specs.rule_checks:${A}`}, 0))`,
+      () => pass(P.pat, projectHand(project.id, kim.userId), { groups: everyKindTo(P.dana, ['feature', 'open_point', 'rule_check']) }),
+      async (theirs) => {
+        await theirs`select 1 from spec_documents where project_id = ${project.id} order by id for no key update`
+        await theirs`select 1 from open_points where project_id = ${project.id} order by id for no key update`
+      },
+    )
+    expect([done.passed, done.stayed]).toEqual([3, []])
+  })
+
   test('what the new person may not look after stays, with the reason', async () => {
     const { kim, project, all } = await kimWithEverything()
     const reasons = async (to: Person) => {
@@ -445,14 +466,14 @@ describe('passing on', () => {
     // no role on the project
     const eve = await reasons(P.eve)
     expect(eve).toMatchObject({ spec: '1 no_role', work_item: '2 no_role', approval_step: '2 no_role', automation: '1 no_role', term: '1 no_role', connection: '3 not_org_admin', studio_test_set: '1 not_org_admin', workspace: '1 still_member' })
-    expect(Object.keys(eve).sort()).toEqual(HANDOVER_KINDS.filter((k) => !['project', 'code_finding', 'approval_template', 'standard', 'standard_rule', 'deputy'].includes(k)).sort())
+    expect(Object.keys(eve).sort()).toEqual(HANDOVER_KINDS.filter((k) => !['project', 'code_finding', 'company_source', 'approval_template', 'standard', 'standard_rule', 'studio_agent', 'studio_outside_agent', 'studio_skill', 'studio_decision_table', 'deputy'].includes(k)).sort())
     // Viewer there, and view-only in the organisation
     const reader = await newMember('rita', 'viewer')
     const kim2 = await kimWithEverything()
     await w.t.db.withOrg(A, (tx) => putMember(tx, sctx, { userId: P.owner.userId, source: 'person' }, kim2.project.id, reader.userId, 'viewer'), { userId: P.owner.userId })
     const { stayed } = await pass(P.owner, orgHand(kim2.kim.userId), { groups: everyKindTo(reader) })
     const rita = Object.fromEntries(stayed.map((s) => [s.kind, s.reason]))
-    expect(rita).toMatchObject({ project: 'org_viewer', spec: 'role_too_low', feature: 'role_too_low', work_item: 'role_too_low', approval_step: 'role_too_low', review_request: 'may_not_approve', connection: 'not_org_admin', approval_template: 'org_viewer' })
+    expect(rita).toMatchObject({ project: 'org_viewer', spec: 'role_too_low', feature: 'role_too_low', work_item: 'role_too_low', approval_step: 'role_too_low', review_request: 'may_not_approve', connection: 'not_org_admin', approval_template: 'org_viewer', company_source: 'org_viewer' })
     expect(stayed.find((s) => s.kind === 'work_item')!.project).toEqual(kim2.project)
     // nothing of what stayed changed
     expect(await stillNaming(kim.userId, all)).toContain('work_item')
@@ -504,7 +525,7 @@ describe('passing on', () => {
     expect(Object.keys(countsOf(await thingsOf(P.owner, kim.userId))).sort()).toEqual([...needs].sort())
     // everybody in the project sees how much waits, and since when; whoever may takes it
     const [waiting] = await people_(P.vic, projectHand(project.id))
-    expect(waiting).toEqual({ userId: kim.userId, name: 'Kim Example', count: done.nobody - 9, since: expect.any(String) })
+    expect(waiting).toEqual({ userId: kim.userId, name: 'Kim Example', count: done.nobody - 14, since: expect.any(String) })
     const left = await thingsOf(P.owner, kim.userId, '?left=true')
     expect(left.person).toEqual({ userId: kim.userId, name: 'Kim Example', member: true })
     expect(left.groups.every((g) => g.nobody)).toBe(true)
@@ -619,8 +640,10 @@ describe('a yes first', () => {
 })
 
 /** What waits in a project after everything in it was left: everything but what is of the organisation. */
-const orgWide = new Set<HandoverKind>(['code_finding', 'approval_template', 'standard', 'standard_rule', 'studio_test_set', 'connection', 'workspace', 'deputy'])
+const orgWide = new Set<HandoverKind>(['code_finding', 'company_source', 'approval_template', 'standard', 'standard_rule', 'studio_agent', 'studio_outside_agent', 'studio_skill', 'studio_decision_table', 'studio_test_set', 'connection', 'workspace', 'deputy'])
 const ownProject: HandoverKind = 'project'
+/** That nobody answers for these, Studio tells by itself, those who see them (LIB-1). */
+const TOLD_IN_STUDIO: HandoverKind[] = ['studio_agent', 'studio_outside_agent']
 const ofProject = HANDOVER_KINDS.filter((k) => !orgWide.has(k) && k !== ownProject)
 const inProject = (all: Everything) => sizeOf(all, ofProject) - 2 // one of the two terms and of the two files is the organisation's
 
@@ -800,7 +823,7 @@ describe('somebody leaves', () => {
     const told = (await notices(P.owner, 'handover.left')).slice(before.owner).map((n) => n.payload)
     expect(told.length).toBe(3)
     expect(told).toContainEqual({ projectId: project.id, projectKey: project.key, personName: 'Kim Example', count: inProject(all) })
-    expect(told).toContainEqual({ projectId: null, projectKey: null, personName: 'Kim Example', count: sizeOf(all) - inProject(all) - 1 })
+    expect(told).toContainEqual({ projectId: null, projectKey: null, personName: 'Kim Example', count: sizeOf(all) - inProject(all) - 1 - sizeOf(all, TOLD_IN_STUDIO) })
     expect((await notices(P.pat, 'handover.left')).at(-1)!.payload).toEqual({ projectId: project.id, projectKey: project.key, personName: 'Kim Example', count: inProject(all) })
     expect((await notices(P.dana, 'handover.left')).length).toBe(before.dana)
 
@@ -1164,6 +1187,83 @@ describe('somebody leaves', () => {
     } finally {
       stop()
       stops.push(startHandover(w.deps, w.deps.logger))
+    }
+  })
+})
+
+describe('what somebody answers for in Studio', () => {
+  /** A private project (ORG-1): only these people get in, and no Owner or Admin of the organisation does without a reason. */
+  async function privateProject(title: string, people: ReadonlyArray<[Person, 'manage' | 'change' | 'release']>): Promise<string> {
+    const project = Bun.randomUUIDv7()
+    await w.t.admin`insert into studio_projects (id, org_id, title, version, file_count, size_bytes, stored_bytes, access) values (${project}, ${A}, ${title}, 1, 0, 0, 0, 'people')`
+    for (const [who, may] of people) await w.t.admin`insert into studio_project_people (id, org_id, project_id, user_id, may, how) values (${Bun.randomUUIDv7()}, ${A}, ${project}, ${who.userId}, ${may}, 'added')`
+    return project
+  }
+  const noted = async (project: string, agent: string) =>
+    (await w.t.admin`select owner_id::text as owner, owner_role as role, revision, changed_by::text as by from studio_registry_notes where project_id = ${project} and agent = ${agent}`)[0] as { owner: string | null; role: string | null; revision: number; by: string | null }
+  const itemsOf = (things: HandoverThings) => things.groups.flatMap((g) => g.items.map((i) => [g.kind, i.title, i.ref]))
+
+  async function kimInPrivate() {
+    const [kim, lee] = [await newMember('kim', 'admin'), await newMember('lee', 'admin')]
+    const project = await privateProject('Salaries', [[kim, 'manage'], [lee, 'manage']])
+    const set = Bun.randomUUIDv7()
+    await w.t.admin`insert into studio_registry_notes (org_id, project_id, agent, owner_id, tags, changed_at) values (${A}, ${project}, 'pay-clerk', ${kim.userId}, '{payroll}', now())`
+    await w.t.admin`insert into studio_test_sets (id, org_id, project_id, title, tests_kind, tests_id, owner_id, secret) values (${set}, ${A}, ${project}, 'Overtime', 'rule', 'overtime', ${kim.userId}, ${'s'.repeat(64)})`
+    return { kim, lee, project, set }
+  }
+
+  test('a project that is shut to whoever takes them out: nothing of it is lost, and it goes only to somebody who can do it there', async () => {
+    const { kim, lee, project, set } = await kimInPrivate()
+    const all = [['studio_agent', 'pay-clerk', 'Salaries'], ['studio_test_set', 'Overtime', 'Salaries']]
+    expect((await call(P.owner, 'GET', `${org}/${A}/studio/projects/${project}`)).status).toBe(404)
+    expect(itemsOf(await thingsOf(P.owner, kim.userId))).toEqual(all)
+
+    expect((await call(P.owner, 'DELETE', `${org}/${A}/members/${kim.userId}`)).status).toBe(204)
+    expect(itemsOf(await thingsOf(P.owner, kim.userId))).toEqual(all)
+
+    // whoever answers for an agent is any member, as in the list of agents; who says who was right has to get in
+    const tests = (to: Person) => pass(P.owner, orgHand(kim.userId), { groups: [{ kind: 'studio_test_set', to: to.userId }] })
+    expect(await tests(P.admin)).toMatchObject({ passed: 0, stayed: [{ kind: 'studio_test_set', reason: 'no_role', count: 1, project: null }] })
+    expect(await tests(lee)).toMatchObject({ passed: 1, stayed: [] })
+    expect(await column(w.t.admin`select owner_id::text from studio_test_sets where id = ${set}`)).toEqual([lee.userId])
+    expect(await pass(P.owner, orgHand(kim.userId), { groups: [{ kind: 'studio_agent', to: P.dana.userId }] })).toMatchObject({ passed: 1, stayed: [] })
+    expect(await noted(project, 'pay-clerk')).toMatchObject({ owner: P.dana.userId, by: P.owner.userId })
+    expect(await column(w.t.admin`select tags::text from studio_registry_notes where project_id = ${project}`)).toEqual(['{payroll}'])
+    // with nothing left, they are nobody the organisation knows
+    expect(refusal(await call(P.owner, 'GET', orgHand(kim.userId)))).toEqual([404, 'not_found'])
+  })
+
+  test('the list of agents goes on from it: a change made on an older one is refused, and a role that answers now is somebody', async () => {
+    const { kim, project } = await kimInPrivate()
+    await w.t.admin`insert into studio_registry_notes (org_id, project_id, agent, owner_id, changed_at) values (${A}, ${project}, 'tax-clerk', ${kim.userId}, now())`
+    const was = await noted(project, 'pay-clerk')
+    expect(await pass(P.owner, orgHand(kim.userId), { groups: [{ kind: 'studio_agent', to: null }] })).toMatchObject({ nobody: 2, stayed: [] })
+    expect(await noted(project, 'pay-clerk')).toEqual({ owner: null, role: null, revision: was.revision + 1, by: P.owner.userId })
+    expect(itemsOf(await thingsOf(P.owner, kim.userId, '?left=true'))).toEqual([['studio_agent', 'pay-clerk', 'Salaries'], ['studio_agent', 'tax-clerk', 'Salaries']])
+    await w.t.admin`update studio_registry_notes set owner_role = 'payroll-lead' where project_id = ${project} and agent = 'tax-clerk'`
+    expect(itemsOf(await thingsOf(P.owner, kim.userId, '?left=true'))).toEqual([['studio_agent', 'pay-clerk', 'Salaries']])
+    expect(await pass(P.owner, orgHand(kim.userId), { left: true, groups: [{ kind: 'studio_agent', to: P.dana.userId }] })).toMatchObject({ passed: 1 })
+    expect(await noted(project, 'tax-clerk')).toMatchObject({ owner: null, role: 'payroll-lead' })
+    expect(await noted(project, 'pay-clerk')).toMatchObject({ owner: P.dana.userId, role: null })
+  })
+
+  test('that nobody answers for an agent is told once, by Studio; the rest by what they left', async () => {
+    const stop = registerStudioRegistryLeavers({ notifier: w.deps.notifier, enabled: () => true })
+    try {
+      const { kim, project } = await kimInPrivate()
+      await w.t.admin`insert into studio_texts (id, org_id, name, version, owner_id) values (${Bun.randomUUIDv7()}, ${A}, ${`pay-words-${kim.userId.slice(-6)}`}, 1, ${kim.userId})`
+      await tellOwners()
+      const before = [(await notices(P.owner, 'handover.left')).length, (await notices(P.owner, 'studio.agents.nobody')).length]
+      expect((await call(P.owner, 'DELETE', `${org}/${A}/members/${kim.userId}`)).status).toBe(204)
+      await tellOwners()
+      expect(await noted(project, 'pay-clerk')).toMatchObject({ owner: null })
+      const told = (await notices(P.owner, 'handover.left')).slice(before[0]).map((n) => n.payload)
+      // the skill and the tests
+      expect(told).toEqual([{ projectId: null, projectKey: null, personName: 'Kim Example', count: 2 }])
+      expect((await notices(P.owner, 'studio.agents.nobody')).length).toBeLessThanOrEqual(before[1]! + 1)
+      expect(countsOf(await thingsOf(P.owner, kim.userId))).toEqual({ studio_agent: 1, studio_skill: 1, studio_test_set: 1 })
+    } finally {
+      stop()
     }
   })
 })

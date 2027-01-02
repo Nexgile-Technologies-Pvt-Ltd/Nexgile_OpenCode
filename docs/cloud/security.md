@@ -24,6 +24,7 @@ web app draws all of it on a separate site, the frames origin (`NEXGILE_WEB_PUBL
 | Running its scripts where it should not | A script-free document gets `script-src 'none'` first, written by the frame host before the page | `frame-host.test.ts`, the Markdown block and preview in `frames.e2e.ts` |
 | Being embedded by another site | `frame-ancestors <app origins>` | `frames.e2e.ts` (refused from another origin), `headers.test.ts` |
 | Loading anything from the network | The frame policy: scripts, styles and fonts only from `<frames origin>/kit/`, images and media only `data:`/`blob:`, `frame-src`, `form-action` and `base-uri` `'none'` | `headers.test.ts`, the kit chart in `frames.e2e.ts` |
+| A call between browsers (WebRTC), whose first packet can carry a text to any server, a name looked up in advance, and whatever else no content policy knows | Chrome and Edge: `Connection-Allowlist: (response-origin)` on `frame.html`, which every frame inside it has too. Every browser, and the desktop app: the page finds no `RTCPeerConnection`. In Firefox and Safari, which have no rule for it yet, that makes it hard and not impossible | `security-headers.e2e.ts`, `frame-host.test.ts`, `IsolatedFrame.test.tsx` |
 | Hardware and sensitive features | `Permissions-Policy`: camera, microphone, geolocation, payment, usb and clipboard-read off | `headers.test.ts` |
 | Learning where it is shown | `Referrer-Policy: no-referrer` on `frame.html` and on the frame element | `headers.test.ts`, `IsolatedFrame.test.tsx` |
 
@@ -92,7 +93,7 @@ written to a file.
 |---|---|---|
 | `script-src` | `'self' 'wasm-unsafe-eval'` and the SHA-256 of the one inline script (the theme script in `index.html`, hashed by `apps/web/build/csp-plugin.ts`) | No inline script, no `eval`; WebAssembly for Shiki and Oniguruma, as on the desktop. The web app turns off the three things that compiled code (`apps/web/src/no-eval.ts`). Development adds `'unsafe-inline' 'unsafe-eval'` for React Refresh and HMR. |
 | `style-src` | `'self' 'unsafe-inline' <frames>/kit/` | React style attributes and the loader's `<style>`; styles cannot run code. The kit's font stylesheets, from that path only. |
-| `img-src` | `'self' data: blob: https: [<object storage>]` | Avatars, source icons and Markdown images from anywhere over HTTPS; an image cannot run a script. |
+| `img-src` | `'self' data: blob: https: [<object storage>]` | Avatars, source icons and Markdown images over HTTPS; an image cannot run a script. Its address can carry something away, past the list of servers that a workspace may reach: so a picture of another server in Markdown is fetched only after the person presses on it (`packages/ui/src/components/markdown/WebPicture.tsx`). |
 | `font-src` | `'self' data: <frames>/kit/` | The app's own fonts (`src/fonts.css`, no font host) and the kit's. |
 | `connect-src` | `'self' <frames>/kit/ [<Sentry>] [<object storage>]` | The API and the gateway WebSocket on the same origin (`'self'` covers `wss:` in all three browsers, proven by the e2e suite), crash reports only when a DSN is set, signed uploads (PLT-17). Development adds `ws:` for HMR. |
 | `media-src`, `worker-src` | `'self' data: blob: [<object storage>]`, `'self' blob:` | Recordings and previews; videos of documents, which the read route redirects to a signed URL of object storage (EDT-3). The app's workers. |

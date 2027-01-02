@@ -118,7 +118,7 @@ Whoever may make projects can offer one to the others. Open it and choose **Proj
    - a password, a key or another secret,
    - the address of a system inside your company,
    - the name or the email address of a member of your organisation.
-3. **An owner, an admin or a [Studio approver](../cloud/organisations-and-roles.md#studio-approvers) approves it.** Until then only you and they see it.
+3. **An owner, an admin or a [Studio approver](../cloud/organisations-and-roles.md#studio-approvers) approves it.** Until then only you and they see it. They get a message that it waits, unless you may approve it yourself, and you get one when somebody has decided.
    Whoever refuses says why.
 
 It is the same for **each new version** of it. Until that one is approved, the others go on with the one before.

@@ -36,6 +36,15 @@ export const THREAD_PANE_MAX_STEPS = 300
 /** A report's text on its folded card in the project chat: longer is cut there; Show more gives it whole. */
 export const REPORT_CARD_MAX_CHARS = 2_000
 
+/** What the app itself writes as the report of a turn that ended without one. A page shows each in the language of whoever reads it (`builtIn`). */
+export const REPORTS_OF_THE_APP = {
+  stopped: 'Stopped before it reported.',
+  timedOut: 'Its turn timed out before it reported.',
+  failed: 'Its turn failed before it reported.',
+  withoutSummary: 'Finished without a summary.',
+  withoutWords: 'Ended without a report or a last message.',
+} as const
+
 /**
  * A report's summary as its card holds it: whole, or cut at `REPORT_CARD_MAX_CHARS` on a line or
  * word end with "…" while the card is folded (it shows three lines of that). `cut` says it was longer.
@@ -156,15 +165,21 @@ export function isPersonsWords(message: Pick<StepMessage, 'role' | 'content' | '
   return message.role === 'user' && stepKind({ id: '', timestamp: 0, ...message }, false) === 'user'
 }
 
+/** The messages that are steps, in their order: the steps of a chat are counted here and nowhere else (the pane, What went wrong?, the look back). */
+export function stepMessages<M extends StepMessage>(messages: readonly M[]): { message: M; kind: ThreadStepKind }[] {
+  let sawUser = false
+  return messages.flatMap((message) => {
+    if (message.parentToolUseId) return []
+    const kind = stepKind(message, message.role === 'user' && !sawUser)
+    if (message.role === 'user') sawUser = true
+    return kind ? [{ message, kind }] : []
+  })
+}
+
 /** A thread's steps from its session's messages: the latest `max`, each cut for the pane. */
 export function threadSteps(messages: readonly StepMessage[], max = THREAD_PANE_MAX_STEPS): { steps: ThreadStep[]; more: boolean } {
   const all: ThreadStep[] = []
-  let sawUser = false
-  for (const message of messages) {
-    if (message.parentToolUseId) continue
-    const kind = stepKind(message, message.role === 'user' && !sawUser)
-    if (message.role === 'user') sawUser = true
-    if (!kind) continue
+  for (const { message, kind } of stepMessages(messages)) {
     const text = stepText(message)
     // The task step shows its task; Show more shows the whole first message the app sent.
     const shown = kind === 'task' ? (/<task>\n([\s\S]*?)\n<\/task>/.exec(text)?.[1] ?? text) : text

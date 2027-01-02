@@ -41,8 +41,8 @@ export interface SyncViewer {
 const HOOK_PATHS: Readonly<Record<TrackerConnectionKind, string>> = { jira_cloud: 'jira', jira_datacenter: 'jira', azure_devops: 'azure-boards', github_issues: 'github-issues', gitlab_issues: 'gitlab-issues', linear: 'linear' }
 export const hookUrl = (publicUrl: string, kind: TrackerConnectionKind, hookId: string): string => `${publicUrl.replace(/\/+$/, '')}/api/v1/webhooks/${HOOK_PATHS[kind]}/${hookId}`
 
-export async function requireTracker(tx: OrgTx, trackerId: string, opts: { lock?: boolean } = {}): Promise<TrackerRow> {
-  const tracker = await (opts.lock ? lockTracker : findTracker)(tx, trackerId)
+export async function requireTracker(tx: OrgTx, trackerId: string, opts: { lock?: boolean; beside?: boolean } = {}): Promise<TrackerRow> {
+  const tracker = await (opts.lock ? lockTracker(tx, trackerId, { beside: opts.beside ?? false }) : findTracker(tx, trackerId))
   if (!tracker) throw new ApiError('not_found')
   return tracker
 }
@@ -152,7 +152,7 @@ async function chosenStatuses(tx: OrgTx, tracker: TrackerRow, before: SyncRow['s
 }
 
 export async function updateSync(tx: OrgTx, deps: { auditSink: AuditSink; comments(orgId: string): boolean; now(): number }, caller: ConnectionCaller, trackerId: string, body: TrackerSyncBody): Promise<void> {
-  const tracker = await requireTracker(tx, trackerId, { lock: true })
+  const tracker = await requireTracker(tx, trackerId, { lock: true, beside: (body.people?.length ?? 0) > 0 })
   if (tracker.state === 'disconnected' && body.on !== false) throw new ApiError('conflict', 'This project is not connected any more.', { details: { reason: 'disconnected' } })
   const before = await syncOf(tx, trackerId, { lock: true })
   const now = new Date(deps.now())

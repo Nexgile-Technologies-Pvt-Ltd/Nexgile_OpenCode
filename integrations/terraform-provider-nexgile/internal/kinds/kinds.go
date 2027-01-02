@@ -27,6 +27,8 @@ type Shape struct {
 	MaxItems  int      `json:"maxItems"`
 	// A regular expression, or one of `id`, `time` and `day`.
 	Pattern string `json:"pattern"`
+	// Nulls: this value of the type any is a file of YAML. A field that is null says something, and is not one that is left out.
+	Nulls bool `json:"nulls"`
 	// Ways are what goes together in an object of which no field says which one it is.
 	Ways []Way `json:"ways"`
 }

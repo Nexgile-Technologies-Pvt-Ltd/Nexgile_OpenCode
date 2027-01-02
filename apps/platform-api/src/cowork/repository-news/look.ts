@@ -5,7 +5,7 @@
  *   once an hour where they do, for the one that was lost. Many messages at once are one look.
  * - **Once:** a look says what is new by comparing with the last one, and the same event has the same key however often it is seen (`news.ts`). It
  *   starts the tasks first and keeps what it saw afterwards: a server that is killed in the middle is followed by one that sees the same again,
- *   and a key starts a task once.
+ *   and a key starts a task once. Of a pull request that is new it keeps the commit before: the next one may be there when the look is taken again.
  * - **For whom:** each trigger hears with the rights of the person who saved it, asked again at each event (`Access`), and only what happened since
  *   then. What only somebody without the right to write did starts nothing, unless the trigger allows it: a comment on an open repository
  *   can be anybody's.
@@ -14,6 +14,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { isRepositoryTrigger, type TaskRepositoryTrigger } from '@nexgile/platform-client'
 import { githubEventMark } from '@nexgile/shared/threads/github-events'
+import { unlessHalted } from '../../authz/halted.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { getRepository, type RepositoryRow } from '../../modules/git/github/store.ts'
 import { hostFailureOf, type HostFailure } from '../../specs/repo-sync/host-errors.ts'
@@ -25,9 +26,9 @@ import { byMaker, listenersOf, type Listener } from '../task-triggers/store.ts'
 import { isOn } from '../task-starts/env.ts'
 import type { NewsEnv } from './env.ts'
 import { matchRepository } from './match.ts'
-import { newsOfChecks, newsOfComments, newsOfDeployments, newsOfIssues, newsOfPulls, newsOfReleases, type PullsSeen, type RepositoryEvent } from './news.ts'
+import { isOfWriter, newsOfChecks, newsOfComments, newsOfDeployments, newsOfIssues, newsOfPulls, newsOfReleases, type PullsSeen, type RepositoryEvent } from './news.ts'
 import { calledAt, LOOK_LIMITS, NEWS_MAX, NEWS_PARTS, NoRightToRead, PART_OF, type NewsHost, type NewsPart, type NewsPerson } from './shape.ts'
-import { dropLook, dueLooks, keepFailure, keepIdle, keepLook, takeLook, typesOf, type LookKey, type LookProblem, type LookRow } from './store.ts'
+import { dropLook, dueLooks, keepFailure, keepFirst, keepIdle, keepLook, takeLook, typesOf, type LookKey, type LookProblem, type LookRow } from './store.ts'
 
 export const LOOK_JOB = 'cowork.repository_look'
 export const LOOK_SWEEP_JOB = 'cowork.repository_look_sweep'
@@ -59,6 +60,8 @@ const WRITERS_MAX = 50
 interface Read {
   events: RepositoryEvent[]
   seen: PullsSeen | null
+  /** What is kept before it starts tasks (`newsOfPulls`). */
+  first?: PullsSeen | null
   /** The lists were full: what is older than this was not in them. */
   cutAt: Date | null
 }
@@ -77,7 +80,7 @@ export async function readNews(host: NewsHost, part: NewsPart, o: { since: Date;
       if (asked.size === 0) return { ...first, cutAt: null }
       let left = WHOLE_MAX
       const whole = await Promise.all(pulls.map((pull) => (asked.has(pull.number) && left-- > 0 ? host.whole!(pull) : pull)))
-      return { events: newsOfPulls({ pulls: whole, before: o.before }).events, seen: first.seen, cutAt: null }
+      return { events: newsOfPulls({ pulls: whole, before: o.before }).events, seen: first.seen, first: first.first, cutAt: null }
     }
     case 'comments': {
       const comments = await host.comments(o.since, o.hints)
@@ -169,14 +172,17 @@ async function hitsOf(env: NewsEnv, tx: OrgTx, listeners: readonly Listener[], r
 
 /** Whether whoever did it may write to the repository. Only they may, by the kind of the event, or the host says so; a program never counts as a person who may. */
 class Writers {
-  private readonly known = new Map<string, Promise<boolean>>()
+  private readonly known = new Map<string, Promise<boolean | null>>()
   constructor(
     private readonly ask: (person: NewsPerson) => Promise<boolean | null>,
     private readonly warn: (err: unknown) => void,
   ) {}
-  may(e: RepositoryEvent): Promise<boolean> {
-    if (e.isByWriter) return Promise.resolve(true)
-    const who = e.by
+  async may(e: RepositoryEvent): Promise<boolean> {
+    return e.isByWriter === true || isOfWriter(e, await this.told(e.by))
+  }
+
+  /** Null: nobody can say it. */
+  private told(who: NewsPerson | null): Promise<boolean | null> {
     const key = who?.id ?? who?.login
     if (!who || !key || who.isProgram) return Promise.resolve(false)
     const known = this.known.get(key)
@@ -184,14 +190,13 @@ class Writers {
     const asked =
       this.known.size >= WRITERS_MAX
         ? Promise.resolve(false)
-        : this.ask(who).then(
-            (may) => may === true,
+        : this.ask(who).catch(
             (err) => {
               // away is not "no": the look is taken again
               const failure = hostFailureOf(err)
               if (!failure || failure.kind === 'rate_limited' || failure.kind === 'unavailable') throw err
               this.warn(err)
-              return false
+              return null
             },
           )
     this.known.set(key, asked)
@@ -213,6 +218,11 @@ const none = (outcome: Looked['outcome']): Looked => ({ outcome, events: 0, star
 export async function lookAt(env: NewsEnv, orgId: string, key: LookKey): Promise<Looked> {
   const begin = new Date(env.now())
   const types = typesOf(key.part)
+  // CTL-5: it hears for whoever made the trigger, who has to be able to read the repository still
+  if (await env.rights.byPerson(orgId)) {
+    const makers = byMaker(await env.db.withOrg(orgId, (tx) => listenersOf(tx, [key.repositoryId], types), { name: 'cowork.repository_look_makers' }))
+    for (const [userId] of makers) await env.rights.beforeWork({ orgId, userId }, { repositoryIds: [key.repositoryId] })
+  }
   const taken = await env.db.withOrg(
     orgId,
     async (tx) => {
@@ -263,6 +273,7 @@ export async function lookAt(env: NewsEnv, orgId: string, key: LookKey): Promise
       if (!(one.hit.listener.trigger as TaskRepositoryTrigger).requireWriteAccess || (await writers.may(one.of))) hits.push(one.hit)
       else refused.push(one)
     }
+    if (hits.length > 0 && read.first) await env.db.withOrg(orgId, (tx) => keepFirst(tx, key, { lookedAt: row.lookedAt, seen: read.first! }), { name: 'cowork.repository_look' })
     const started = await startTasks(env, orgId, hits)
     for (const { hit, of } of refused) await tellNoWriteAccess(env, orgId, { ...hit, why: [...hit.why, checkOf('requireWriteAccess', [calledAt(of.by)])] }, `${key.repositoryId}:${of.by?.id ?? of.by?.login ?? '?'}`)
     const isTold = row.heardAt !== null && begin.getTime() - row.heardAt.getTime() < HEARD_MS
@@ -313,11 +324,11 @@ export function registerLookJobs(registry: JobRegistry, envOf: () => NewsEnv): v
   registry.register(LOOK_JOB, {
     samplePayload: { repositoryId: '01a2273d-97a2-7000-9e62-918f72541c98', part: 'pulls' },
     maxAttempts: 3,
-    async handler(payload, ctx) {
+    handler: unlessHalted(async (payload, ctx) => {
       const part = NEWS_PARTS.find((one) => one === payload.part)
       if (!ctx.orgId || typeof payload.repositoryId !== 'string' || !UUID.test(payload.repositoryId) || !part) throw new Error(`${LOOK_JOB} needs the job's organisation, a repository and what to look at`)
       await lookAt(envOf(), ctx.orgId, { repositoryId: payload.repositoryId, part })
-    },
+    }),
   })
   registry.register(LOOK_SWEEP_JOB, {
     samplePayload: {},

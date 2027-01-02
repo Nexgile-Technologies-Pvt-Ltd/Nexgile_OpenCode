@@ -501,6 +501,19 @@ describe('Versions', () => {
     expect((await ask('refund', EDDIE, 4))[0]).toBe('limits@1: We refund 80 euros.')
   })
 
+  test('that came while the owner was reading are neither approved nor refused with those that they have read', async () => {
+    await twoVersions()
+    await change([text('time', 'After 14 days.')])
+    expect(await refused(w.bases.refuse(AREA, OLGA, base, 'The amount is wrong.', { seen: 2 }))).toBe('changed')
+    expect(await w.bases.get(AREA, OLGA, base)).toMatchObject({ latest: 3, inUse: 1, state: 'waits' })
+    // the one that they have read answers, and the other one goes on waiting
+    await w.bases.approve(AREA, OLGA, base, 2, { until: '2099-12-31', note: null })
+    expect(await w.bases.get(AREA, OLGA, base)).toMatchObject({ latest: 3, inUse: 2, state: 'waits' })
+    expect(await names(SVEN)).toEqual(['limits'])
+    expect(await w.bases.refuse(AREA, OLGA, base, 'Not after 14 days.', { seen: 3 })).toMatchObject({ number: 4, what: 'refused', documents: 1 })
+    expect((await w.bases.versions(AREA, OLGA, base)).map(({ number, refusedAt }) => [number, refusedAt !== null])).toEqual([[4, false], [3, true], [2, false], [1, false]])
+  })
+
   test('of the past come back as the next one', async () => {
     await make()
     await change([text('limits', 'We refund 80 euros.')])

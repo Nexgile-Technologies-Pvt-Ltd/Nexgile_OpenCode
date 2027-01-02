@@ -74,6 +74,7 @@ describe('a step that works', () => {
         agentId: 'refund-agent',
         forPerson: 'person-7',
         observationIds: ['seen-before'],
+        waitsForPause: null,
       },
       {
         scope: stepRequest().scope,
@@ -84,6 +85,7 @@ describe('a step that works', () => {
         forPerson: 'person-7',
         observationIds: ['seen-before', 'seen-R-1'],
         waitsUntil: null,
+        waitsForPause: null,
       },
     ])
   })
@@ -1058,13 +1060,13 @@ describe('the gateway can check nothing', () => {
 
   test('at the first try nothing had left: the model hears it and may ask later', async () => {
     // nobody knows whether this passes, such as a check that throws for this one input: no case waits for it
-    for (const tool of ['book-refund', 'get-invoice'] as const) expect(await heard(tool, [away, booked])).toEqual(['done', expect.stringMatching(/^Refused \(unavailable\).*\nNothing happened\.$/s), 1, 1])
+    for (const tool of ['book-refund', 'get-invoice'] as const) expect(await heard(tool, [away, booked])).toEqual(['done', expect.stringMatching(/^Refused \(unavailable\).*\nNothing happened\. You may call it once more later in this step\. /s), 1, 1])
   })
 
   test('a system that did not answer a check is asked again, for five minutes. Then the model hears it', async () => {
     expect(await heard('book-refund', [silent, silent, booked])).toEqual(['done', expect.stringContaining('booked'), 1, 0])
     const [result, told, requests, left] = await heard('book-refund', Array.from({ length: 30 }, () => silent))
-    expect([result, told, requests]).toEqual(['done', expect.stringMatching(/^Refused \(unavailable\).*\nNothing happened\.$/s), 1])
+    expect([result, told, requests]).toEqual(['done', expect.stringMatching(/^Refused \(unavailable\).*\nNothing happened\. You may call it once more later in this step\. /s), 1])
     // 10, 20 and 40 seconds and then every minute, each up to half shorter
     expect(30 - Number(left)).toBeWithin(8, 14)
   })
@@ -1232,6 +1234,63 @@ describe('a stop and a cancel', () => {
     expect((await runAgentStep(stepRequest(), parts)).kind).toBe('done')
     expect(parts.ctx.waits).toEqual([])
     expect(model.requests[1]!.messages.at(-1)).toMatchObject({ role: 'tool', isError: true, text: expect.stringContaining('A person stopped this.') })
+  })
+
+  describe('a pause of the connection that ends by itself', () => {
+    const HOURS = 3_600_000
+    const begin = new TestContext(nothingKept()).now().getTime()
+    const ends = (hours: number) => new Date(begin + hours * HOURS).toISOString()
+    const pause = (hours: number | null, covers: 'connection' | 'tool' = 'connection') => ({ ...stop, covers, id: covers === 'tool' ? 'get-invoice' : 'finance-db', until: hours === null ? null : ends(hours) })
+    const paused = (hours: number, covers?: 'tool') => () => ({ kind: 'refused' as const, code: 'stopped' as const, message: 'This is paused, as it was planned, until tomorrow.', pause: { covers: covers ?? ('connection' as const), id: covers ? 'get-invoice' : 'finance-db', until: ends(hours) } })
+    const done = () => ({ kind: 'done' as const, output: { open: '90.00' }, receipt: 'seen-A' })
+    const play = async (answers: Array<ReturnType<typeof paused> | typeof done | typeof refused>, held: ConstructorParameters<typeof PlayedStops>[0], more: Partial<AgentStepRequest> = {}) => {
+      const [model, stops, gateway] = [oneCall(), new PlayedStops(held), new PlayedGateway({ 'get-invoice': () => answers.shift()!() })]
+      const parts = services(model, gateway, { stops })
+      const result = await runAgentStep({ ...stepRequest(), ...more }, parts)
+      return { result, model, stops, gateway, waits: parts.ctx.waits, told: String((model.requests[1]!.messages.at(-1) as { text?: string }).text) }
+    }
+
+    test.each(['connection', 'tool'] as const)('of a %s, in a run: the call waits for its end, and the model hears nothing of it', async (covers) => {
+      const { result, model, stops, gateway, waits, told } = await play([paused(4, covers === 'tool' ? covers : undefined), done], [null, pause(4, covers), pause(4, covers), null])
+      expect(result).toMatchObject({ kind: 'done', use: { toolCalls: 1 } })
+      expect(waits).toEqual(Array(2).fill('continue:s-1:check/tool-1'))
+      // where it waits, so that the page of the run says so, and the same question when it comes back
+      const about = covers === 'tool' ? { toolId: 'get-invoice' } : { connection: 'finance-db' }
+      expect(stops.asked.slice(1, 4)).toEqual([false, true, true].map((again) => ({ question: { areaId: 'finance', runId: expect.any(String), workflowId: expect.any(String), agentId: 'refund-agent', ...about }, step: 'check/tool-1', again })))
+      expect(gateway.requests).toHaveLength(2)
+      expect(told).toContain('90.00')
+      expect(JSON.stringify(model.requests)).not.toContain('paused')
+    })
+
+    test('a person sits before the answer: the model hears until when, and nobody waits', async () => {
+      const reader = { begins: async () => {}, show: async () => {}, tell: async () => {}, enough: new AbortController().signal }
+      const { waits, told } = await play([paused(4)], [null, null], { reader })
+      expect([waits, told]).toEqual([[], expect.stringContaining('until tomorrow.\nNothing happened. Go on without it, and say in your answer what you could not look up')])
+    })
+
+    test.each([
+      ['it ends after the run has to be over', 4, 3, []],
+      ['it ends in the same moment', 4, 4, []],
+      ['it ends before', 4, 5, Array(1).fill('continue:s-1:check/tool-1')],
+    ])('%s', async (_, hours, until, waits) => {
+      const played = await play([paused(hours), done], waits.length > 0 ? [null, pause(hours), null] : [null, null], { until: new Date(begin + until * HOURS) })
+      expect(played.waits).toEqual(waits)
+      expect(played.told).toContain(waits.length > 0 ? '90.00' : 'until tomorrow')
+    })
+
+    test.each([
+      ['somebody takes its end away', pause(null), refused, 'A person stopped this.', {}],
+      ['it ends later than the run now', pause(9), paused(9), 'until tomorrow', { until: new Date(begin + 8 * HOURS) }],
+    ])('while it waits, %s: then the model hears of it', async (_, now, answer, words, more) => {
+      const { waits, told, gateway } = await play([paused(4), answer], [null, pause(4), now, null], more)
+      expect(waits).toEqual(['continue:s-1:check/tool-1'])
+      expect([gateway.requests.length, told]).toEqual([2, expect.stringContaining(words)])
+    })
+
+    test('the run is stopped while it waits: it stays where it is until that is over too', async () => {
+      const { waits, told } = await play([paused(4), done], [null, pause(4), { ...stop, covers: 'run', stopId: 's-2' }, null])
+      expect([waits, told]).toEqual([['continue:s-1:check/tool-1', 'continue:s-2:check/tool-1'], expect.stringContaining('90.00')])
+    })
   })
 
   test('a person stops the agent while the process is down, in the middle of a call: the lost call still counts when it goes on', async () => {

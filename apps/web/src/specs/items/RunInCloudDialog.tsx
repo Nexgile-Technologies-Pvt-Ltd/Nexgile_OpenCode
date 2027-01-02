@@ -21,6 +21,7 @@ import { LoadingStatus } from '../../shell/LoadingState'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { CloudRun, CloudRunMode, CloudRunOptions, CreateCloudRunBody, ModelWord, WorkItemAssumption, WorkItemOddity } from '@nexgile/platform-client'
+import { amountText } from '../typed-numbers'
 import { createProblem as workspaceProblem } from '../../cloud/agents/new-workspace'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -51,7 +52,7 @@ export interface RunFields {
 /** The fields as the dialog opens them. */
 export function initialFields(options: CloudRunOptions, preferWorkspaceId: string | null = null): RunFields {
   const choice = choiceFor(options, preferWorkspaceId)
-  return { ...choice, baseBranch: '', budget: String(options.defaultBudgetUsd), mode: 'code', openPullRequest: options.openPullRequestDefault }
+  return { ...choice, baseBranch: '', budget: amountText(options.defaultBudgetUsd), mode: 'code', openPullRequest: options.openPullRequestDefault }
 }
 
 /** What `specs.cloudRuns.create` is sent for the fields (the budget already checked). */
@@ -76,7 +77,7 @@ export const fieldsOf = (body: CreateCloudRunBody): RunFields => ({
   workspaceId: body.workspaceId,
   repositoryId: body.repositoryId,
   baseBranch: body.baseBranch ?? '',
-  budget: String(body.budgetUsd),
+  budget: body.budgetUsd === undefined ? '' : amountText(body.budgetUsd),
   mode: body.mode ?? 'code',
   openPullRequest: body.openPullRequest ?? true,
   ...(body.model ? { model: body.model } : {}),

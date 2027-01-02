@@ -1673,6 +1673,7 @@ export const SPECS_WORK_ITEM_ROUTES = {
     auth: 'session',
     scope: 'org',
   }),
+  // 409 `work_item_linked` while a pull request, a thread or a web address is linked; 409 `run_active` (`details.item`) while an agent builds it
   'specs.workItems.delete': defineRoute({
     id: 'specs.workItems.delete',
     method: 'DELETE',

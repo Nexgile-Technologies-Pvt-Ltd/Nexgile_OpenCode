@@ -20,6 +20,7 @@ import { startFakePlatform, type FakePlatform } from './fake-platform.ts'
 import { connectRpc, type RpcConn } from './rpc-client.ts'
 import { canDropRoot, giveToChild, isRoot, unprivilegedBun, unprivilegedPath } from './run-as.ts'
 import { devEndpointEnv, runnerDirs, runnerEvents, spawnRunner, type RunnerDirs, type RunnerProcess } from './runner-process.ts'
+import { trustCertificate } from './trust-certificate.ts'
 
 const MODEL = 'fake-model'
 export const REPO = 'acme-dev/hello-world'
@@ -31,12 +32,13 @@ type Role = 'owner' | 'editor' | 'viewer'
 type Seen = RunnerThreadMachines['items'][number]
 
 const works = (command: string, args: string[]) => spawnSync(command, args).status === 0
-/** Why these suites cannot run here, or null. */
-export const threadMachinesSkip = process.platform !== 'linux' ? 'Linux only (the runner image)'
-  : isRoot() && !canDropRoot() ? 'root cannot drop to uid 65534 here (no setpriv)'
+/** Why a runner with these made-up services cannot run here, on any system; null: it can. */
+export const oneRunnerSkip = isRoot() && !canDropRoot() ? 'root cannot drop to uid 65534 here (no setpriv)'
   : !works('gh', ['--version']) ? 'gh is not installed'
   : !works('openssl', ['version']) ? 'openssl is not installed'
   : null
+/** Why the suites with machines for threads cannot run here, or null. */
+export const threadMachinesSkip = process.platform !== 'linux' ? 'Linux only (the runner image)' : oneRunnerSkip
 
 interface Side {
   platform: FakePlatform
@@ -87,6 +89,8 @@ export class ThreadMachinesWorld {
   project!: { id: string; slug: string }
   olivia!: RpcConn
 
+  private trustNoMore = () => {}
+
   private constructor(private readonly options: WorldOptions) {}
 
   static async start(options: WorldOptions): Promise<ThreadMachinesWorld> {
@@ -122,7 +126,7 @@ export class ThreadMachinesWorld {
         PATH: `${dirname(unprivilegedBun())}${delimiter}${unprivilegedPath()}`,
         NEXGILE_WORKSPACE_ID: platform.workspaceId, NEXGILE_RUNNER_ID: platform.runnerId, NEXGILE_PLATFORM_URL: platform.url, NEXGILE_RUNNER_TOKEN_ISSUER: platform.issuer, NEXGILE_RUNNER_JWKS_URL: platform.jwksUrl,
         NEXGILE_RUNNER_CREDENTIAL_FILE: join(credentials, 'runner-credential'),
-        GITHUB_API_URL: gh.apiUrl, GITHUB_WEB_URL: gh.webUrl, NEXGILE_DEV_GH_HOST: gh.ghHost!, NEXGILE_DEV_GH_CA_FILE: caFile, NEXGILE_GIT_CREDENTIAL_SOCKET: join(tmp, 'git.sock'),
+        GITHUB_API_URL: gh.apiUrl, GITHUB_WEB_URL: gh.webUrl, NEXGILE_DEV_GH_HOST: gh.ghHost!, NEXGILE_DEV_GH_CA_FILE: caFile, ...(process.platform !== 'win32' && { NEXGILE_GIT_CREDENTIAL_SOCKET: join(tmp, 'git.sock') }),
         NEXGILE_RUNNER_TEST_TIME_SCALE: String(this.options.timeScale ?? 0.05),
         NO_PROXY: 'localhost,127.0.0.1,::1', no_proxy: 'localhost,127.0.0.1,::1', TMPDIR: tmp, ...devEndpointEnv(this.llm.baseUrl),
         ...(workspaceId ? { NEXGILE_RUNNER_COPY_OF: workspaceId } : {}),
@@ -140,6 +144,7 @@ export class ThreadMachinesWorld {
 
   private async begin(): Promise<void> {
     this.gh = await startFakeGitHub({ port: 0, tlsPort: 0 })
+    this.trustNoMore = trustCertificate(this.gh.caFile!)
     this.llm = await startFakeLlmServer({ reply: 'Done.', model: MODEL, autoModeReview: 'allow', respond: body => this.options.respond(body) })
     this.home = await this.side()
     const { platform } = this.home
@@ -203,6 +208,7 @@ export class ThreadMachinesWorld {
     }))
     await this.llm?.close()
     await this.gh?.stop()
+    this.trustNoMore()
   }
 
   // ─── The platform between the two ─────────────────────────────────────────
@@ -280,7 +286,9 @@ export class ThreadMachinesWorld {
     machine.problem = null
     machine.starting = (async () => {
       if (isRunning(machine.runner)) await machine.runner!.exited
-      const runner = await this.run(machine)
+      let runner = await this.run(machine)
+      // With many of them at once another program may have taken the free port that was found for it
+      for (let tries = 0; tries < 3 && !(await runner.waitReady(90_000).then(() => true, () => !/cannot listen/.test(runner.output()))); tries++) runner = await this.run(machine)
       // The platform calls a machine as soon as its connection stands
       await runner.waitReady(90_000).catch((error: unknown) => {
         if (machine.runner === runner && machine.state === 'starting') Object.assign(machine, { state: 'failed', problem: 'start_timeout' })
@@ -354,6 +362,13 @@ export class ThreadMachinesWorld {
     await machine.runner!.stop('SIGKILL')
     machine.state = 'stopped'
     if (startsAgain) this.wake(machine)
+  }
+
+  /** Its thread is over for so long that the platform deleted the machine, with its disk. Nobody tells the workspace. */
+  async delete(threadId: string): Promise<void> {
+    const machine = this.machines.get(threadId)!
+    await machine.starting
+    await this.remove(machine)
   }
 
   /** It starts for somebody else than the workspace, as for a visitor of its app. */
@@ -439,9 +454,14 @@ export class ThreadMachinesWorld {
     return [...new Set(this.llm.requests.flatMap(r => toolResultTexts(r.body)))]
   }
 
-  /** A command of Git in the repository at GitHub. */
+  /** The repository at GitHub. */
+  get bare(): string {
+    return bareRepoPath(this.gh.gitRoot, REPO)
+  }
+
+  /** A command of Git in it. */
   atGitHub(...args: string[]): string {
-    return spawnSync('git', ['--git-dir', bareRepoPath(this.gh.gitRoot, REPO), ...args], { encoding: 'utf8' }).stdout.trim()
+    return spawnSync('git', ['--git-dir', this.bare, ...args], { encoding: 'utf8' }).stdout.trim()
   }
 
   /** Somebody else's commit on the main branch at GitHub. */

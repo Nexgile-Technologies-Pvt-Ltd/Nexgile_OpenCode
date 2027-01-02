@@ -4,11 +4,11 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { randomUUID } from 'node:crypto'
-import { appendFileSync, mkdtempSync, statSync } from 'node:fs'
+import { appendFileSync, mkdtempSync, readFileSync, statSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { RUNNER_MAX_BODY_BYTES, runnerEventRejection } from '@nexgile/platform-client/internal'
-import { configureEventsOutbox, enqueueRunnerEvents, EVENTS_BATCH_MAX, EVENTS_BATCH_MAX_BYTES, flushRunnerEvents, halvedBudget, nextBatch, onOutboxDrop, onOutboxSent, OUTBOX_FILE, OUTBOX_MAX_ENTRIES, readOutbox, USAGE_EVENT_MAX_AGE_MS, type RunnerEventEntry } from '../events-outbox.ts'
+import { configureEventsOutbox, enqueueRunnerEvents, EVENTS_BATCH_MAX, EVENTS_BATCH_MAX_BYTES, flushRunnerEvents, halvedBudget, nextBatch, onOutboxDrop, onOutboxSent, OUTBOX_FILE, OUTBOX_MAX_ENTRIES, readOutbox, USAGE_EVENT_MAX_AGE_MS, writeOutboxAgain, type RunnerEventEntry } from '../events-outbox.ts'
 import { setLogWriters } from '../log.ts'
 import { createPlatformApi } from '../platform-api.ts'
 import { startFakePlatform, type FakePlatform } from './helpers/fake-platform.ts'
@@ -52,6 +52,47 @@ const ev = (n: number, prefix = 'e'): RunnerEventEntry[] =>
   Array.from({ length: n }, (_, i) => ({ id: `${prefix}-${String(i).padStart(4, '0')}`, type: 'session.status', at: new Date(0).toISOString(), status: 'idle' }))
 
 describe('events outbox', () => {
+  // /dev/full answers each write as a disk without room does, which only Linux has; the workspaces run there
+  it.skipIf(process.platform !== 'linux')('on a full disk nobody is told, the entries are sent from memory, and with room again the file is whole', async () => {
+    const file = join(dir, OUTBOX_FILE)
+    const onDisk = () => readFileSync(file, 'utf8').split('\n').filter(Boolean).map(line => (JSON.parse(line) as RunnerEventEntry).id)
+    const waiting = () => readOutbox().map(e => e.id)
+    let isFull = false
+    // half of the line is written before the disk says no
+    configureEventsOutbox(dir, { append: ((to: string, text: string, how: object) => {
+      if (!isFull) return appendFileSync(to, text, how)
+      appendFileSync(to, text.slice(0, 20), how)
+      throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' })
+    }) as typeof appendFileSync })
+    const noRoom = () => symlinkSync('/dev/full', `${file}.tmp`)
+    enqueueRunnerEvents(ev(2, 'before'))
+    isFull = true
+    enqueueRunnerEvents(ev(1, 'first'))
+    expect(waiting()).toEqual(['before-0000', 'before-0001', 'first-0000'])
+    expect(onDisk()).toEqual(['before-0000', 'before-0001'])
+    noRoom()
+    enqueueRunnerEvents(ev(120, 'second'))
+    expect(waiting()).toHaveLength(123)
+    expect(onDisk()).toEqual(['before-0000', 'before-0001'])
+
+    // what the platform has is not sent again with the second batch, though the file still holds it
+    noRoom()
+    expect(await flushRunnerEvents(api(), SESSION_TOKEN)).toEqual({ sent: 123, rejected: [], remaining: 0 })
+    expect(batches.map(b => b.ids.length)).toEqual([100, 23])
+    expect(new Set(batches.flatMap(b => b.ids)).size).toBe(123)
+
+    enqueueRunnerEvents(ev(1, 'last'))
+    expect(onDisk()).toEqual([])
+    isFull = false
+    writeOutboxAgain()
+    expect(onDisk()).toEqual(['last-0000'])
+    enqueueRunnerEvents(ev(1, 'after'))
+    expect(onDisk()).toEqual(['last-0000', 'after-0000'])
+    // said once for each time that the file could not be written, and once when it could
+    expect(lines.filter(l => l.includes('"unwritten"'))).toHaveLength(2)
+    expect(lines.filter(l => l.includes('"written_again"'))).toHaveLength(2)
+  })
+
   it('posts the entries in order, at most 100 per call, with the session token, then is empty', async () => {
     enqueueRunnerEvents(ev(120))
     enqueueRunnerEvents(ev(130, 'f'))

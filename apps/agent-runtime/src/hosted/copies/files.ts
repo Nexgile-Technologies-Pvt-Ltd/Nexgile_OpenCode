@@ -5,6 +5,7 @@
  * The names there say nothing: they are worked out from the name in the Runtime and a secret. The real name stands in the sealed file.
  */
 import { createHash, createHmac } from 'node:crypto'
+import { setTimeout as sleep } from 'node:timers/promises'
 import type { ObjectStore } from '@nexgile/agent-runtime/store'
 import { errorWords, type Log } from '../../log.ts'
 import type { StoredFiles } from '../export.ts'
@@ -21,6 +22,8 @@ const MOST_WAITING = 256 * 1024 * 1024
 const AGAIN_MS = [1_000, 5_000, 30_000, 60_000]
 /** A file was written a little before its copy was. */
 const LATER_MS = 5 * 60_000
+/** Both places are compared each day and at each start. What was written since the last time is surely newer than this. */
+const RECENT_MS = 2 * 86_400_000
 
 export interface Compared {
   at: Date
@@ -104,7 +107,7 @@ export class FileCopies {
         if (tries === 0) this.o.log.warn('hosted_files_wait', { files: this.line.length, ...errorWords(err) })
         this.problem = err
         const again = this.o.againMs ?? AGAIN_MS
-        await Promise.race([Bun.sleep(again[Math.min(tries++, again.length - 1)]!), new Promise((resolve) => this.stopped.signal.addEventListener('abort', resolve, { once: true }))])
+        await sleep(again[Math.min(tries++, again.length - 1)]!, undefined, { signal: this.stopped.signal }).catch(() => {})
       }
     }
   }
@@ -117,11 +120,14 @@ export class FileCopies {
   /** Both places beside each other. Without the mark of the Runtime in the first one, that is another disk or bucket, and nothing counts as gone. */
   async compare(files: StoredFiles, at: Date): Promise<Compared> {
     const { place } = this.o
+    const recent = at.getTime() - RECENT_MS
     /** When its newest copy was made. */
     const there = new Map<string, number>()
+    const recentCopies = new Set<string>()
     for await (const { key, at: made } of place.list(FILES)) {
       const name = key.split('/')[1]!
       there.set(name, Math.max(there.get(name) ?? 0, made.getTime()))
+      if (made.getTime() >= recent) recentCopies.add(key)
     }
     /** An empty mark: it came back. */
     const gone = new Map<string, boolean>()
@@ -137,10 +143,13 @@ export class FileCopies {
       n++
       if (gone.get(name)) await place.put(`${GONE}${name}`, new Uint8Array(0))
       // one that was written again since is copied once more; the same bytes have the same name there
-      if ((there.get(name) ?? 0) >= written.getTime()) continue
+      const isThere = (there.get(name) ?? 0) >= written.getTime()
+      if (isThere && written.getTime() < recent) continue
       // one that is deleted at this moment is none
       const bytes = await read().catch(() => null)
       if (!bytes) continue
+      // written twice within a moment, and the machine stopped after the first copy: the time alone would say that it is there
+      if (isThere && recentCopies.has(this.names.version(path, bytes))) continue
       await this.copy(path, bytes)
       copied++
     }

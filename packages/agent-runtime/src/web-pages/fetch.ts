@@ -3,6 +3,7 @@
  * and every other one to which the page sends on. An address inside of the company's network is refused, unless somebody has named its host.
  * Nothing goes along that says who asks: no cookie, no name, no sign-in.
  */
+import { whyHeldBack } from '../http/broken.ts'
 import { type Fetch, type LookUp, lookUp, type Reach, whereItLeads } from '../http/index.ts'
 
 /**
@@ -99,7 +100,7 @@ export async function fetchPage(address: string, access: PageAccess, signal: Abo
     signal.throwIfAborted()
     const response = await fetch(at.href, { method: 'GET', headers: { accept: TAKEN, 'user-agent': WHO, 'accept-language': '*' }, redirect: 'manual', credentials: 'omit', signal: until }).catch((error: unknown) => {
       signal.throwIfAborted()
-      throw new PageFailure('away', late.aborted ? `"${at.hostname}" gave no answer in ${Math.round(withinMs / 1000)} seconds.` : `"${at.hostname}" cannot be reached now${wordOf(error)}.`)
+      throw new PageFailure('away', late.aborted ? `"${at.hostname}" gave no answer in ${Math.round(withinMs / 1000)} seconds.` : (whyHeldBack(error, `"${at.hostname}"`) ?? `"${at.hostname}" cannot be reached now${wordOf(error)}.`))
     })
     if ([301, 302, 303, 307, 308].includes(response.status)) {
       await response.body?.cancel().catch(() => undefined)

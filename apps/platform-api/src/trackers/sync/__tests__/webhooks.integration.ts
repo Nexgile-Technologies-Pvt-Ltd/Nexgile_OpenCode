@@ -395,6 +395,25 @@ describe('the webhook', () => {
     expect(cloud.webhooks).toEqual([])
   })
 
+  test('one whose answer got lost is the one that is used, by a person and by the daily look', async () => {
+    const { id, ticket, mine } = await administered()
+    const lose = () => server.fail({ method: 'POST', path: '/webhooks/1.0' }, { kind: 'cut', afterBytes: 0 })
+    lose()
+    const made = TrackerWebhookMade.parse((await make(id, 'nexgile')).body)
+    expect(cloud.webhooks.map((h) => h.url)).toEqual([made.sync.webhook!.url!])
+    cloud.webhooks.splice(0)
+    w.clock.now += 24 * 3_600_000
+    lose()
+    expect(await lookAfter()).toEqual(results({ made_again: 1 }))
+    expect(cloud.webhooks).toHaveLength(1)
+    cloud.change(ticket, { title: 'Told all the same' })
+    for (const m of cloud.messages()) expect((await bring(m)).status).toBe(202)
+    await settleAll()
+    expect((await read(mine)).title).toBe('Told all the same')
+    expect((await app.call(P.owner, 'DELETE', `${syncPath(id)}/webhook`)).status).toBe(200)
+    expect(cloud.webhooks).toEqual([])
+  })
+
   test('an account that does not administer Jira, a token without the scope, a Data Center: the reason, and nothing is stored', async () => {
     const { id } = await administered(false)
     const refused = async (tracker: string) => {

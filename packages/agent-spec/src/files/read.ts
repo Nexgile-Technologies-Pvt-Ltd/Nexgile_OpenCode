@@ -8,7 +8,7 @@ import {
 } from '../schema/index.ts'
 import { wordsOf } from './bytes.ts'
 import type { PackageMemory } from './memory.ts'
-import { pathProblem, samePaths } from './paths.ts'
+import { meantPath, pathProblem, samePaths } from './paths.ts'
 import { decode, placesOf, tooLarge } from './text.ts'
 import { between } from './tidy.ts'
 import { offsetOf, quotesHint, readYaml, type YamlFile } from './yaml.ts'
@@ -148,6 +148,11 @@ export function readPackage(files: PackageFiles, memory?: PackageMemory): ReadRe
   }
 
   const paths = [...files.keys()].sort()
+  const deeper = /^[^/]+\//.exec(paths[0] ?? '')?.[0]
+  if (deeper !== undefined && files.has(deeper + filePath('manifest')) && paths.every((path) => path.startsWith(deeper))) {
+    problems.push({ file: deeper + filePath('manifest'), path: [], code: 'wrong_value', message: `The package lies one folder deeper, in "${deeper}". Take that folder as the package.` })
+    return failed()
+  }
   for (const { path, other } of samePaths(paths.filter((path) => pathProblem(path) === null))) refuse(path, 'wrong_value', `"${other}" is there as well. The two differ only in capital letters, and are one file on Windows and macOS.`)
 
   /** What each file says that can be read. Not how: that takes fifty times the memory, and only a file with a problem needs it again. */
@@ -218,7 +223,7 @@ export function readPackage(files: PackageFiles, memory?: PackageMemory): ReadRe
   for (const problem of checked.ok ? [] : checked.problems) {
     const whole = problem.path.length === 0 && problem.code === 'missing' && problem.file === filePath('manifest')
     // The head or the only agent may be a file that cannot be read. That was said already.
-    if (whole && problems.length + found.length > 0 && (value.manifest !== undefined || files.has(problem.file))) continue
+    if (whole && problems.length + found.length > 0 && (value.manifest !== undefined || files.has(problem.file) || paths.some((path) => meantPath(path) === problem.file))) continue
     // `version: 1.10` was said already, in better words.
     if (said.has(spot(problem)) && problem.path.length > 0) continue
     found.push({ problem, hasSource: contents.has(problem.file) && !whole })

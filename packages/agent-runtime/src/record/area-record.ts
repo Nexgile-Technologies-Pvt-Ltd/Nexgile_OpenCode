@@ -8,8 +8,11 @@ import { type AdminTx, type AreaActor, type AreaEventRow, type AreaTx, appendAre
 import { areaEventDigest } from './digest.ts'
 import { hideSecrets } from './hide-secrets.ts'
 
-/** The largest details of an event. They stay in the row. */
-const MAX_DETAILS_BYTES = 64 * 1024
+/**
+ * The largest details of an event. They stay in the row. What a person changes stands there twice, as it was and as it is, so this is more
+ * than twice what a form takes of names: a change that a form lets through must not fail here.
+ */
+const MAX_DETAILS_BYTES = 160 * 1024
 
 export interface AreaEventInput {
   /** Such as `release.activated`, `role.given`, `key.created`, `stop.set`. */
@@ -36,7 +39,7 @@ async function add(areaId: string, clock: Pick<Clock, 'now'>, { type, v, actor, 
   const problem = notJson(details)
   if (problem) throw new TypeError(`The details of ${type} are not JSON: ${problem}`)
   const kept = hideSecrets(details)
-  if (Buffer.byteLength(JSON.stringify(kept)) > MAX_DETAILS_BYTES) throw new TypeError(`The details of ${type} are larger than 64 KB`)
+  if (Buffer.byteLength(JSON.stringify(kept)) > MAX_DETAILS_BYTES) throw new TypeError(`The details of ${type} are larger than ${MAX_DETAILS_BYTES / 1024} KB`)
   const row = await append((place) => {
     const event = { at: clock.now(), type, v, actor, details: kept }
     return { ...event, digest: areaEventDigest({ areaId, ...event, ...place }) }

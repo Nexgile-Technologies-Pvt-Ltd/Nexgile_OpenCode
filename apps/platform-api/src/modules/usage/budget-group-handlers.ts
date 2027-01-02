@@ -24,7 +24,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { BUDGET_GROUP_ROUTES, GROUP_BUDGET_LIMITS, memberAllows, type BUDGET_ASK_ROUTES, type ROUTES } from '@nexgile/platform-client'
-import { CSV_BEGIN, csvLines } from '@nexgile/shared/audit/csv'
+import { CSV_BEGIN, csvLines, csvName } from '@nexgile/shared/audit/csv'
 import { auditActor } from '../../audit/route-hook.ts'
 import { isServiceToken, orgScope } from '../../authz/authorize.ts'
 import type { HandlerDef } from '../../http/bind-routes.ts'
@@ -241,7 +241,7 @@ export function budgetGroupHandlers(deps: AppDeps): Pick<{ [K in keyof Routes]: 
               month: months.month,
               rows: [
                 [query.by, 'kind', `used_usd_${months.month}`, `used_usd_${months.before}`],
-                ...named.map((l) => [l.name ?? '', l.kind, toUsd(l.used), toUsd(l.before)]),
+                ...named.map((l) => [csvName(l.name ?? ''), l.kind, toUsd(l.used), toUsd(l.before)]),
                 ['', 'total', toUsd(used), toUsd(before)],
               ],
             }

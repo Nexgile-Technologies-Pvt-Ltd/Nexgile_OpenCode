@@ -55,7 +55,9 @@ function start(env: Record<string, string>) {
   const ownMachines = { peers: { mayEnter: async () => false, handlers: { message() {} } }, serve() {} }
   // WIS-1: and it asks for copies of code there
   const hostedCode = { copies: { answer: async () => new Response(null, { status: 403 }), serve() {} } }
-  const servers = startServers({ deps: { config, logger, lifecycle: new Lifecycle(), ownMachines, hostedCode } as unknown as AppDeps, publicApp: app('public'), internalApp: app('internal'), webSockets })
+  // CLI-7: and another copy asks there for a computer that is connected here
+  const computers = { hub: { answer: async () => new Response(null, { status: 403 }), serve() {} } }
+  const servers = startServers({ deps: { config, logger, lifecycle: new Lifecycle(), ownMachines, hostedCode, computers } as unknown as AppDeps, publicApp: app('public'), internalApp: app('internal'), webSockets })
   const url = (path: string) => `http://127.0.0.1:${servers.public.port}${path}`
   return { servers, lines, seen, upgrades, url, internalUrl: (path: string) => `http://127.0.0.1:${servers.internal?.port}${path}` }
 }

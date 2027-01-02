@@ -7,6 +7,7 @@
 import { unzipSync } from 'fflate'
 import { safeFetch, SafeFetchError } from '../../http/safe-fetch.ts'
 import type { FetchRules } from '../../modules/git/gitlab.ts'
+import { fetchOut } from '../../modules/installation/gate.ts'
 import { waitUntil } from './http.ts'
 import { at, list, SourceTrouble, text } from './scanner.ts'
 
@@ -70,7 +71,7 @@ export function sarifFilesIn(zip: Uint8Array): Uint8Array[] {
   return files
 }
 
-export function gitHubPipeline({ apiUrl, repository, token, get, rules, now, fetchDirect = fetch }: {
+export function gitHubPipeline({ apiUrl, repository, token, get, rules, now, fetchDirect = fetchOut('git_host') }: {
   apiUrl: string; repository: string; token: () => Promise<string>; get: Get; rules: FetchRules; now: () => number; fetchDirect?: (url: string, init: RequestInit) => Promise<Response>
 }): PipelineReader {
   const base = `/repos/${repository.split('/').map(encodeURIComponent).join('/')}`
@@ -125,7 +126,7 @@ export function gitLabPipeline({ address, projectId, token, get, rules, now }: {
 /** The packed results, from wherever the host keeps them. The key does not go along to another host. */
 async function packed(op: string, url: URL, headers: Record<string, string>, rules: FetchRules, now: () => number): Promise<Uint8Array> {
   try {
-    const answer = await safeFetch(url, { ...rules, headers: { 'user-agent': 'nexgile-platform', ...headers }, sensitiveHeaders: ['private-token'], maxRedirects: 3, maxBytes: PIPELINE_LIMITS.packed, timeoutMs: SECONDS * 1_000 })
+    const answer = await safeFetch(url, { out: 'git_host', ...rules, headers: { 'user-agent': 'nexgile-platform', ...headers }, sensitiveHeaders: ['private-token'], maxRedirects: 3, maxBytes: PIPELINE_LIMITS.packed, timeoutMs: SECONDS * 1_000 })
     if (answer.status >= 200 && answer.status < 300) return answer.body
     throw refusal(op, answer.status, answer.headers, now())
   } catch (error) {

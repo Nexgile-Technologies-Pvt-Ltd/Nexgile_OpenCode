@@ -56,7 +56,7 @@ test('from the start page to a connected Runtime, its key taken back, a new code
   const field = connect.getByLabel(en('studio.runtimes.name'))
   await expect(field).toBeFocused()
   await page.keyboard.press('Enter')
-  await expect(connect.getByText(en('studio.runtimes.nameMissing'))).toBeVisible()
+  await expect(connect.getByText(en('studio.runtimes.nameMissing')).first()).toBeVisible()
   await expect(field).toBeFocused()
   const name = 'Berlin 柏林 🏭'
   await field.fill(`  ${name} `)
@@ -272,7 +272,7 @@ test('whoever answers for data protection reads on the page everything that a Ru
     await viewer.keyboard.press('Enter')
     await expect(list.locator('[data-sent="numbers"]')).toBeVisible()
     // each kind has its line. `src/studio/runtimes/__tests__/what-is-sent.test.tsx` holds them against the messages, field by field
-    expect(await list.locator('[data-sent]').evaluateAll((lines) => lines.map((line) => line.getAttribute('data-sent')))).toEqual(['itself', 'areas', 'numbers', 'use', 'now', 'console', 'programs', 'rules', 'judges', 'proofs', 'asked', 'cases'])
+    expect(await list.locator('[data-sent]').evaluateAll((lines) => lines.map((line) => line.getAttribute('data-sent')))).toEqual(['itself', 'areas', 'numbers', 'use', 'now', 'console', 'programs', 'rules', 'judges', 'proofs', 'asked', 'cases', 'sources'])
     await expect(list.getByText(en('studio.runtimes.sent.never'))).toBeVisible()
     await expectNoSidewaysScroll(viewer, `what a Runtime sends, ${colorScheme}`)
     await expectNoSeriousViolations(viewer)

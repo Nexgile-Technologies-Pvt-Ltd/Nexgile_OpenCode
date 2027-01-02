@@ -2,10 +2,11 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import type { BrowserContext, Locator, Page } from '@playwright/test'
+import { inItsPlace } from '@nexgile/ui/from-right'
 import { type Bench, expect, test } from './support/bench.ts'
 import { expectAccessible } from './support/axe.ts'
 import { allowClipboard, pasted } from './support/clipboard.ts'
-import { fits } from './support/fits.ts'
+import { fits, THUMB } from './support/fits.ts'
 import { looksRight } from './support/looks-right.ts'
 import { phone } from './support/phone.ts'
 import { ASKS, flow, own, parcel } from './support/flows.ts'
@@ -125,6 +126,7 @@ test('a try goes out as the person who is signed in, and shows what a program se
   const { path } = await own(bench, parcel(), { area: 'lexicon' })
   const page = await open(bench, context, path, { area: 'lexicon', query: '?way=wait', roles: ['operator'], name: 'Olga Operator' })
   await expect(main(page)).toContainText('Goes out as Olga Operator. It starts a real run with these values.')
+  await expect(page).toHaveTitle(/^(?!Use it).+ · Use it from a program$/)
   await press(page, 'Try it here')
   await expect(answer(page)).toContainText('201 Created')
   await expect(answer(page)).toContainText('event: run.finished')
@@ -298,13 +300,13 @@ test('a strange name is shown as it was typed, and does no harm in any language'
   const name = `<b>Größe</b> 📦 مرحبا "x" ${'Donaudampfschifffahrt'.repeat(6)}`
   const { path } = await own(bench, parcel(), { name })
   const page = await open(bench, context, path)
-  await expect(main(page)).toContainText(`The workflow “${name}”`)
+  await expect(main(page)).toContainText(`The workflow “${inItsPlace(name)}”`)
   await fits(page)
   await page.setViewportSize({ width: 320, height: 700 })
   await fits(page)
   await read(page)
   await press(page, 'Make it')
-  await expect(main(page).getByRole('heading', { name: /^The key of “<b>Größe<\/b>/ })).toBeVisible()
+  await expect(main(page).getByRole('heading', { name: /^The key of “\u2068<b>Größe<\/b>/ })).toBeVisible()
   await fits(page)
 })
 
@@ -391,13 +393,13 @@ test('in German, on a phone', async ({ browser, browserName, bench }) => {
     await fits(page)
     await expectAccessible(page)
     // a finger hits every button
-    for (const one of await main(page).getByRole('button').all()) expect((await one.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    for (const one of await main(page).getByRole('button').all()) expect((await one.boundingBox())!.height).toBeGreaterThan(THUMB)
   } finally {
     await context.close()
   }
 })
 
-test('among a thousand workflows, the page stands there within a second', async ({ context, bench }) => {
+test('among a thousand workflows, the page stands there within a second', { tag: '@speed' }, async ({ context, bench }) => {
   test.setTimeout(240_000)
   const files = Object.assign({}, ...Array.from({ length: 100 }, (_, at) => flow(`flow-${at}`, `Flow ${at}`, parcel()))) as Record<string, string>
   for (let at = 0; at < 10; at++) await bench.tell('flows', { area: 'thesaurus', name: `many-${at}`, files })

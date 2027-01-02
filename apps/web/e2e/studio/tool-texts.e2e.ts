@@ -159,6 +159,8 @@ test('what a person wrote stays, whatever a model proposes for the same call', a
   await page.locator('[data-texts-field="when"]').fill('Where the parcel is, in the words of our shop.')
   await press(page, 'form-take').click()
   await expect(page.locator('[data-texts-written="1"]')).toBeVisible()
+  // what was typed is no longer kept for the form once the page has said what was done
+  await expect(did(page)).toContainText('get-ord-st')
   // the next weak one is open now; back to the one that has the person's words
   await openTexts(page, org, project, { of: 'service shop-api.yaml', show: 'all', call: 'read/get-ord-st' })
   await expect(row(page, 'when').first()).toContainText('Where the parcel is, in the words of our shop.')
@@ -328,7 +330,7 @@ test.describe('when something fails, and with others', () => {
   })
 })
 
-test('1,000 calls and a name with everything in it: 20 at a time, found by a word, open within a second, and nothing breaks out', async ({ page, org }) => {
+test('@speed 1,000 calls and a name with everything in it: 20 at a time, found by a word, open within a second, and nothing breaks out', async ({ page, org }) => {
   test.slow()
   const file = largeFile(1_000)
   const strange = 'Größe 🙂 مرحبا <b>bold</b> ' + 'x'.repeat(170)

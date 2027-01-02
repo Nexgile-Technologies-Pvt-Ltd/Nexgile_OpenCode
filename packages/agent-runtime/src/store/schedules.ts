@@ -4,13 +4,16 @@ import { FINAL_RUN_STATES, type RunError, type RunState } from './runs.ts'
 import { seriesBetweenTries } from './series.ts'
 import { type RawTrigger, toTrigger, triggerColumns, type TriggerRow } from './triggers.ts'
 
-/** Every start of a workflow that the clock makes, also those that no active release has any more, as long as the area says something about them. Held until the transaction ends. */
+/**
+ * Every start of a workflow that the clock makes, also those that no active release has any more, as long as the area says something about them. Held until the
+ * transaction ends. A run that begins meanwhile may name one: it does so before it writes for the area, and whoever changes schedules holds the area first.
+ */
 export async function holdSchedules(tx: AreaTx, by: { id: string } | { package: string } | 'all'): Promise<TriggerRow[]> {
   const { id = null, package: name = null } = by === 'all' ? {} : (by as { id?: string; package?: string })
   const rows = await sqlOf(tx)<RawTrigger>`
     select ${triggerColumns(tx)} from triggers t
     where t.area_id = ${tx.area} and t.kind = 'schedule' and (${id}::text is null or t.id = ${id}) and (${name}::text is null or t.package = ${name}) and (t.gone_at is null or t.by_area is not null or t.id = ${id})
-    order by t.id for update`
+    order by t.id for no key update`
   return rows.map(toTrigger)
 }
 

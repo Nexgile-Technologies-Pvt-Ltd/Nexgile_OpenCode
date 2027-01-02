@@ -29,7 +29,7 @@ import { WithProject } from '../pages/WithProject'
 import { recoveryPath, runReportPath, takeOverPath } from '../paths'
 import { seesLess } from '../permissions'
 import { groupsOf } from '../take-over/model'
-import { readRecoveryQuery, recoveryProblem, type RecoveryProblem } from './model'
+import { namesLostRun, readRecoveryQuery, recoveryProblem, type RecoveryProblem } from './model'
 import { headline, isMoving, lineOf, reportProblem, sayOf, type RunReportStore } from './run-report'
 import { SomethingOdd } from './SomethingOdd'
 import { WhatComesNext, WhatIsMissing, WhatWasLeftOut, WhatWasWritten } from './RunReportCards'
@@ -141,7 +141,7 @@ function Report({ org, project, client, runId, others }: PageProps & { runId: st
           {clean > 0 && <ShellLink href={`${readHref}#take-over-clean`} className={`${PRIMARY_BUTTON_CLASS} gap-2`} data-report-accept={clean}><Check aria-hidden="true" className="size-4 shrink-0" />{t(`${K}.act.accept`, { count: clean, formatted: formatNumber(clean) })}</ShellLink>}
         </div>}
       </header>
-      <p role="status" className="rounded-md border border-border bg-accent-tint px-3 py-2 text-label-sm wrap-anywhere empty:sr-only" data-report-status="">{said}</p>
+      <p role="status" data-press-result="" className="rounded-md border border-border bg-accent-tint px-3 py-2 text-label-sm wrap-anywhere empty:sr-only" data-report-status="">{said}</p>
       {problem && <SpecsProblemNotice problem={problem} onRetry={readAgain} />}
       {report.early && <WhatIsMissing report={report} place={place} />}
       <div className="grid min-w-0 items-start gap-4 @4xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
@@ -197,8 +197,10 @@ export function RunReportHere(props: PageProps) {
   const asked = useMemo(() => readRecoveryQuery(search).run, [search])
   const { runs, problem, again } = useRuns(props)
   const runId = asked ?? runs?.[0]?.runId ?? null
+  const place = { orgSlug: props.org.slug, projectKey: props.project.key }
+  if (namesLostRun(search)) return <NoReport place={place} runId={null} isGone isPart={seesLess(props.project)} />
   // the address names the run already: its report does not wait for the list of the others
-  if (!runId) return problem ? <SpecsProblemNotice problem={problem} onRetry={again} /> : runs ? <NoReport place={{ orgSlug: props.org.slug, projectKey: props.project.key }} runId={null} isPart={seesLess(props.project)} /> : <SkeletonRows rows={8} label={t(`${K}.loading`)} />
+  if (!runId) return problem ? <SpecsProblemNotice problem={problem} onRetry={again} /> : runs ? <NoReport place={place} runId={null} isPart={seesLess(props.project)} /> : <SkeletonRows rows={8} label={t(`${K}.loading`)} />
   return <Report key={runId} {...props} runId={runId} others={(runs ?? []).filter((r) => r.runId !== runId)} />
 }
 

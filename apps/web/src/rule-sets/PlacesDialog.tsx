@@ -6,6 +6,7 @@ import { useId, useRef, useState } from 'react'
 import { Bot, Building2, CalendarClock, DoorOpen, GitBranch, Monitor, Users, X, type LucideIcon } from 'lucide-react'
 import { RULE_PLACES, RULE_SET_LIMITS, type RulePlace, type RulePlaceCandidate, type RulePlaceRef, type RuleSet, type RuleSetPlace } from '@nexgile/platform-client'
 import { formatDate, formatNumber } from '../format'
+import { GroupsLink } from '../groups/GroupsLink'
 import { Notice, PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { LoadFailed } from '../settings/components/LoadFailed'
 import { ProblemNotice } from '../settings/components/ProblemNotice'
@@ -19,6 +20,7 @@ import { apart, nameProps } from '../shell/display'
 import { platform } from '../shell/platform'
 import { useRequest } from './use-request'
 import { placeName, PLACE_WORDS, type Words } from './words'
+import { holdsWords } from '../shell/find-words'
 
 export const PLACE_ICONS: Record<RulePlace, LucideIcon> = { repository: GitBranch, group: Users, directory: Building2, workspace: Monitor, task: CalendarClock, automation: Bot, door: DoorOpen }
 /** Below this many a search is no help. */
@@ -90,7 +92,7 @@ export function PlacesDialog({ orgId, set, words, isPersonal, onChanged, onClose
           <h3 className="text-label font-semibold">{t('web.settings.ruleSets.has.title')} {snapshot.status === 'ready' && <span className="font-normal tabular-nums text-secondary" data-rule-places-total="">{formatNumber(total, { locale })}</span>}</h3>
           {(total > SEARCH_FROM || search !== '') && <ListSearch label={t('web.settings.ruleSets.has.search')} value={search} onChange={setSearch} />}
         </div>
-        <p role="status" className="text-label-sm text-secondary empty:hidden" data-rule-places-said="">{said}</p>
+        <p role="status" data-press-result="" className="text-label-sm text-secondary empty:hidden" data-rule-places-said="">{said}</p>
         <ProblemNotice problem={problem} inline />
         {snapshot.status === 'loading' && <SettingsLoading />}
         {snapshot.status === 'error' && <LoadFailed error={snapshot.error} onRetry={() => void list.load()} name="rule-set-places" />}
@@ -137,7 +139,7 @@ function Give({ orgId, set, words, isPersonal, round, onGiven }: { orgId: string
   const isFull = chosen.length >= RULE_SET_LIMITS.give
   // A personal space has one person, so no groups
   const kinds = RULE_PLACES.filter((one) => !isPersonal || (one !== 'group' && one !== 'directory'))
-  const shown = kind === 'door' && asked ? answer?.found.filter((one) => placeName(one, words).toLowerCase().includes(asked.toLowerCase())) : answer?.found
+  const shown = kind === 'door' && asked ? answer?.found.filter((one) => holdsWords(asked, placeName(one, words))) : answer?.found
 
   const toggle = (one: RulePlaceCandidate) => {
     setProblem(null)
@@ -162,6 +164,7 @@ function Give({ orgId, set, words, isPersonal, round, onGiven }: { orgId: string
       {!answer && state.status === 'loading' && <SettingsLoading />}
       {state.status === 'error' && <LoadFailed error={state.error} onRetry={reload} name="rule-places" />}
       {shown && shown.length === 0 && <p className="text-label-sm text-secondary" role="status" data-rule-give-none="">{t(asked ? 'web.settings.ruleSets.give.notFound' : 'web.settings.ruleSets.give.nothing')}</p>}
+      {shown && shown.length === 0 && !asked && kind === 'group' && <GroupsLink />}
       {shown && shown.length > 0 && (
         <ul className="flex max-h-56 flex-col overflow-y-auto rounded-md border border-border" aria-busy={state.status === 'loading'}>
           {shown.map((one) => {

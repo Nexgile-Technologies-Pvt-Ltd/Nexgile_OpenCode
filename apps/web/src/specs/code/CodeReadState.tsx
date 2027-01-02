@@ -10,7 +10,7 @@ import { useTranslation } from 'react-i18next'
 import { CircleCheck, CircleDashed, CircleMinus, Clock, LoaderCircle, PieChart, TriangleAlert, type LucideIcon } from 'lucide-react'
 import type { CodeRepositoryView } from '@nexgile/platform-client'
 import { formatDateTime, formatNumber, formatRelative } from '../../format'
-import type { CodeRepositoriesState } from '../agent/chat/code-repositories'
+import { linkOpensIt, type CodeRepositoriesState } from '../agent/chat/code-repositories'
 import type { SpecsProblem } from '../specs-errors'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { PieceButton, usePiecePresses } from '../components/piece-actions'
@@ -103,7 +103,7 @@ export function CodeReadState({ repository: r, reads, size = 'full', hasName = t
             {r.triedAt && (sentence.kind === 'failed' || sentence.kind === 'older') && <>{' '}<time dateTime={r.triedAt} title={formatDateTime(r.triedAt)} className="text-secondary">{`${t('specs.codeRead.triedAt', { when: formatRelative(r.triedAt) })}.`}</time></>}
           </p>
         )}
-      {r.reason === 'not_linked' && <ShellLink href="/account/git-accounts" className={LINK} data-code-read-link-account="">{t('specs.codeRead.linkAccount')}</ShellLink>}
+      {linkOpensIt(r.reason) && <ShellLink href="/account/git-accounts" className={LINK} data-code-read-link-account="">{t('specs.codeRead.linkAccount')}</ShellLink>}
       {(size === 'full' || kind === 'partly') && hasLeftOut(r) && <WhatWasLeftOut repository={r} connectHref={reads?.connectHref ?? null} mayRead={mayRead} />}
       {reads && mayRead && press && <ReadButton repository={r} reads={reads} press={press} isAsked={isAsked} count={readsWithIt} />}
     </div>
@@ -162,7 +162,7 @@ function ReadButton({ repository: r, reads, press, isAsked, count }: { repositor
 /** In the place of a state that is not known yet. */
 export function CodeReadLoading() {
   const { t } = useTranslation()
-  return <p className="text-label-sm text-secondary" data-code-read-loading="">{t('specs.codeRead.loading')}</p>
+  return <p className="text-label-sm text-secondary" data-code-read-loading="" data-answer-waits="">{t('specs.codeRead.loading')}</p>
 }
 
 /** The state of one repository in a table that has its name; nothing where the states could not be read, or do not have it yet. */

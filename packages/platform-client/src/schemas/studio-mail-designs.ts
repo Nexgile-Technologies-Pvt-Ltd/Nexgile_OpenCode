@@ -201,29 +201,29 @@ export const STUDIO_MAIL_DESIGN_ROUTES = {
   'studio.mailDesigns.create': defineRoute({ ...change, id: 'studio.mailDesigns.create', method: 'POST', path: ALL, params: ofOrg, body: StudioMailDesignNew, status: 201, idempotency: 'supported' }),
   'studio.mailDesigns.get': defineRoute({ ...studioRead, id: 'studio.mailDesigns.get', method: 'GET', path: ONE, params: ofDesign, response: StudioMailDesign }),
   /** For good, with its versions. Runtimes stop using it with their next question. */
-  'studio.mailDesigns.delete': defineRoute({ ...change, id: 'studio.mailDesigns.delete', method: 'DELETE', path: ONE, response: z.undefined(), status: 204 }),
+  'studio.mailDesigns.delete': defineRoute({ ...change, id: 'studio.mailDesigns.delete', method: 'DELETE', repeatable: true, path: ONE, response: z.undefined(), status: 204 }),
   'studio.mailDesigns.version': defineRoute({
     ...studioRead, id: 'studio.mailDesigns.version', method: 'GET', path: `${ONE}/versions/:number`, params: ofVersion,
     response: z.strictObject({ version: StudioMailDesignVersion, design: StudioMailDesignContent }),
   }),
   'studio.mailDesigns.file': defineRoute({ ...studioRead, id: 'studio.mailDesigns.file', method: 'GET', path: `${ONE}/versions/:number/file`, params: ofVersion, response: { kind: 'stream', contentTypes: ['application/json'] } }),
-  'studio.mailDesigns.save': defineRoute({ ...change, id: 'studio.mailDesigns.save', method: 'PUT', path: DRAFT, body: StudioMailDesignSave, maxBodyBytes: L.requestBytes }),
-  'studio.mailDesigns.discard': defineRoute({ ...change, id: 'studio.mailDesigns.discard', method: 'POST', path: `${DRAFT}/discard`, body: z.strictObject(seen) }),
+  'studio.mailDesigns.save': defineRoute({ ...change, id: 'studio.mailDesigns.save', method: 'PUT', repeatable: true, path: DRAFT, body: StudioMailDesignSave, maxBodyBytes: L.requestBytes }),
+  'studio.mailDesigns.discard': defineRoute({ ...change, id: 'studio.mailDesigns.discard', method: 'POST', repeatable: true, path: `${DRAFT}/discard`, body: z.strictObject(seen) }),
   /** A draft with the content of an older version. */
-  'studio.mailDesigns.goBack': defineRoute({ ...change, id: 'studio.mailDesigns.goBack', method: 'POST', path: `${DRAFT}/back`, body: z.strictObject({ ...seen, to: VersionNumber }) }),
+  'studio.mailDesigns.goBack': defineRoute({ ...change, id: 'studio.mailDesigns.goBack', method: 'POST', repeatable: true, path: `${DRAFT}/back`, body: z.strictObject({ ...seen, to: VersionNumber }) }),
   'studio.mailDesigns.test': defineRoute({
     ...change, id: 'studio.mailDesigns.test', method: 'POST', path: `${DRAFT}/test`, body: z.strictObject({ ...seen, language: z.enum(STUDIO_MAIL_DESIGN_TEST_LANGUAGES) }), response: StudioMailDesignTested, idempotency: 'supported',
   }),
-  'studio.mailDesigns.use': defineRoute({ ...change, id: 'studio.mailDesigns.use', method: 'POST', path: `${DRAFT}/use`, body: z.strictObject(seen) }),
+  'studio.mailDesigns.use': defineRoute({ ...change, id: 'studio.mailDesigns.use', method: 'POST', repeatable: true, path: `${DRAFT}/use`, body: z.strictObject(seen) }),
   'studio.mailDesigns.statement': defineRoute({ ...change, id: 'studio.mailDesigns.statement', method: 'GET', path: `${ONE}/statement`, response: StudioMailDesignStatement }),
   /** `keyId`: the key that the person saw. `signature`: 64 bytes, only for a key that stays with the customer. */
-  'studio.mailDesigns.sign': defineRoute({ ...change, id: 'studio.mailDesigns.sign', method: 'POST', path: `${ONE}/sign`, body: z.strictObject({ ...seen, keyId: Id, signature: Signature.optional() }) }),
+  'studio.mailDesigns.sign': defineRoute({ ...change, id: 'studio.mailDesigns.sign', method: 'POST', repeatable: true, path: `${ONE}/sign`, body: z.strictObject({ ...seen, keyId: Id, signature: Signature.optional() }) }),
   /** The version that waits for its signature is a draft again. */
-  'studio.mailDesigns.withdraw': defineRoute({ ...change, id: 'studio.mailDesigns.withdraw', method: 'POST', path: `${ONE}/withdraw`, body: z.strictObject(seen) }),
+  'studio.mailDesigns.withdraw': defineRoute({ ...change, id: 'studio.mailDesigns.withdraw', method: 'POST', repeatable: true, path: `${ONE}/withdraw`, body: z.strictObject(seen) }),
   'studio.mailDesigns.allowFront': defineRoute({
-    ...studioPeople('settings'), id: 'studio.mailDesigns.allowFront', method: 'POST', path: FRONTS, params: ofOrg, body: z.strictObject({ address: z.string().trim().min(1).max(L.address), reason: line(L.reason) }), response: StudioMailDesignList,
+    ...studioPeople('settings'), id: 'studio.mailDesigns.allowFront', method: 'POST', repeatable: true, path: FRONTS, params: ofOrg, body: z.strictObject({ address: z.string().trim().min(1).max(L.address), reason: line(L.reason) }), response: StudioMailDesignList,
   }),
   'studio.mailDesigns.removeFront': defineRoute({
-    ...studioPeople('settings'), id: 'studio.mailDesigns.removeFront', method: 'POST', path: `${FRONTS}/remove`, params: ofOrg, body: z.strictObject({ address: z.string().min(1).max(L.address) }), response: StudioMailDesignList,
+    ...studioPeople('settings'), id: 'studio.mailDesigns.removeFront', method: 'POST', repeatable: true, path: `${FRONTS}/remove`, params: ofOrg, body: z.strictObject({ address: z.string().min(1).max(L.address) }), response: StudioMailDesignList,
   }),
 } as const

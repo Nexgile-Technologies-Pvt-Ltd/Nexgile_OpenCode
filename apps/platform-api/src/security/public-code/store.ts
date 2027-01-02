@@ -3,6 +3,7 @@ import type { Db, OrgTx } from '@nexgile/db'
 import { PUBLIC_CODE_RULES, type PublicCodeCheck, type PublicCodeHit, type PublicCodeRules, type PublicCodeState, type PublicCodeWhy } from '@nexgile/platform-client'
 import { type DecryptForOrg, type EncryptForOrg, packEncrypted, unpackEncrypted } from '../../notifications/email-data.ts'
 import type { ServiceProblem } from './outside.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 const LABEL = 'public-code-service'
 
@@ -136,7 +137,6 @@ export interface CheckFilter {
 }
 
 const uuids = (ids: readonly string[]): string => `{${ids.join(',')}}`
-const like = (text: string): string => `%${text.toLowerCase().replace(/[\\%_]/g, '\\$&')}%`
 
 export async function readChecks(tx: OrgTx, f: CheckFilter): Promise<CheckRow[]> {
   return [...await tx.named('public_code.checks')<CheckRow>`
@@ -145,9 +145,9 @@ export async function readChecks(tx: OrgTx, f: CheckFilter): Promise<CheckRow[]>
       and ${f.open === null ? tx.fragment`true` : tx.fragment`c.repository_id = any(${uuids(f.open)}::uuid[])`}
       and ${f.repositoryId ? tx.fragment`c.repository_id = ${f.repositoryId}` : tx.fragment`true`}
       and ${f.show === 'hits' ? tx.fragment`c.hits <> '[]'::jsonb` : f.show === 'not_checked' ? tx.fragment`c.state <> 'checked'` : tx.fragment`true`}
-      and ${f.q ? tx.fragment`(lower(c.branch) like ${like(f.q)} or lower(r.full_name) like ${like(f.q)} or exists (
-        select 1 from jsonb_array_elements(c.hits) h where lower(concat_ws(' ', h->>'path', h #>> '{project,name}', h #>> '{project,version}', h #>> '{project,licence}', h->>'theirPath')) like ${like(f.q)}
-          or exists (select 1 from jsonb_array_elements(h->'also') a where lower(concat_ws(' ', a->>'name', a->>'version', a->>'licence')) like ${like(f.q)})))` : tx.fragment`true`}
+      and (${holdsWords(tx, tx.fragment`concat_ws(' ', r.full_name, c.branch)`, f.q)} or exists (
+        select 1 from jsonb_array_elements(c.hits) h where ${holdsWords(tx, tx.fragment`concat_ws(' ', r.full_name, c.branch, h->>'path', h #>> '{project,name}', h #>> '{project,version}', h #>> '{project,licence}', h->>'theirPath', (
+          select string_agg(concat_ws(' ', a->>'name', a->>'version', a->>'licence'), ' ') from jsonb_array_elements(h->'also') a))`, f.q)}))
       and ${f.before ? tx.fragment`(c.created_at, c.id) < (to_timestamp(${f.before.us}::numeric / 1000000), ${f.before.id}::uuid)` : tx.fragment`true`}
     order by c.created_at desc, c.id desc limit ${f.limit}`]
 }

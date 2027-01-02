@@ -68,8 +68,11 @@ beforeEach(() => {
   seen = []
 })
 
-const ask = async (ref: string, host: string, text: string): Promise<string> => {
-  const line = await lines.openTls(ref, host)
+const ask = (ref: string, host: string, text: string) => said(lines.openTls(ref, host), text)
+/** The server that speaks by hand, as another file of a relay names it. */
+const byHandAs = (more: object, path = ''): Lines => linesOf(systemsOf({ ref: 'by-hand', address: `http://localhost:${rawPort}${path}`, ...more }), { hosts: [hostEntryOf(`localhost:${rawPort}`)!] }, folder)
+const said = async (opening: ReturnType<Lines['open']>, text: string): Promise<string> => {
+  const line = await opening
   line.program.write(text)
   const answer = await textOf(line.program)
   line.program.destroy()
@@ -159,6 +162,18 @@ test('an open connection of another kind goes on as bytes', async () => {
   await line.over
 })
 
+test('a relay that is told to end while a line is made begins nothing over it', async () => {
+  let came = 0
+  byHand = (socket) => (came++, socket.destroy())
+  const ending = linesOf(systemsOf({ ref: 'by-hand', address: `http://localhost:${rawPort}` }), { hosts: [hostEntryOf(`localhost:${rawPort}`)!] }, folder, { isToldToEnd: true })
+  const line = await ending.open('by-hand', 'localhost')
+  expect(await textOf(line.program)).toBe('')
+  await line.over
+  await Bun.sleep(50)
+  expect(came).toBe(0)
+  ending.stop()
+})
+
 test('only the paths and methods of the file are let through', async () => {
   const from = (method: string, path: string) => ask('narrow', 'orders.acme.internal', `${method} ${path} HTTP/1.1\r\nHost: orders.acme.internal:${other.port}\r\nAccept: application/json\r\nConnection: close\r\n\r\n`)
   expect(await from('GET', '/orders/7')).toEndWith('hello /orders/7')
@@ -166,10 +181,101 @@ test('only the paths and methods of the file are let through', async () => {
   expect(await from('POST', '/orders/new')).toStartWith('HTTP/1.1 200')
   expect(await from('POST', '/orders/7')).toMatch(/^HTTP\/1\.1 405 [^]*\{"error":"orders\.acme\.internal is not open for POST here\. The relay's file says what is let through\."\}$/)
   seen = []
-  const refused = ['/', '/order', '/orders', '/ordersx/1', '/secret', '/orders/../secret', '/orders/%2e%2e/secret', '/orders/%2E%2E%2Fsecret', '/orders/..%2fsecret', '/orders/%252e%252e/secret', '/orders/..;/secret', '/orders/..;a=b/secret', '/orders\\..\\secret', '/orders/%5c..%5csecret', '/orders/./x', '/orders/%00', '/orders/%zz', '/%6frders%2f..%2fsecret', '//secret', '/ORDERS/7', `https://orders.acme.internal:${other.port}/secret`, 'https://elsewhere.acme.internal/orders/1', '*', '/orders/7#/../x']
+  const refused = ['/', '/order', '/orders', '/ordersx/1', '/secret', '/orders/../secret', '/orders/%2e%2e/secret', '/orders/%2E%2E%2Fsecret', '/orders/..%2fsecret', '/orders/%252e%252e/secret', '/orders/%25252e%25252e/secret', '/orders/%252e%252e/secret%25zz', '/orders/..%20/secret', '//orders/secret', '///orders//secret', '/%2Forders/secret', '//orders', '/orders/..;/secret', '/orders/..;a=b/secret', '/orders\\..\\secret', '/orders/%5c..%5csecret', '/orders/./x', '/orders/%00', '/orders/%zz', '/%6frders%2f..%2fsecret', '//secret', '/ORDERS/7', `https://orders.acme.internal:${other.port}/secret`, 'https://elsewhere.acme.internal/orders/1', '*', '/orders/7#/../x']
   for (const path of refused) expect([path, (await from('GET', path)).slice(0, 12)]).toEqual([path, expect.stringMatching(/^HTTP\/1\.1 4/)])
   expect(await from('CONNECT', 'secret.acme.internal:443')).toStartWith('HTTP/1.1 4')
   expect(seen).toEqual([])
+}, 30_000)
+
+test('a header that asks a server for another method or path is held to the file too', async () => {
+  const from = (method: string, path: string, more: string) => ask('narrow', 'orders.acme.internal', `${method} ${path} HTTP/1.1\r\nHost: orders.acme.internal:${other.port}\r\n${more}\r\nConnection: close\r\n\r\n`)
+  for (const name of ['X-HTTP-Method-Override', 'X-HTTP-Method', 'x-method-override', 'X_HTTP_METHOD_OVERRIDE']) {
+    expect(await from('POST', '/orders/new', `${name}: delete`)).toMatch(/^HTTP\/1\.1 405 [^]*is not open for DELETE here/)
+  }
+  for (const name of ['X-Original-URL', 'X-Rewrite-URL', 'x_original_url']) {
+    for (const to of ['/secret', '/orders/../secret', 'https://orders.acme.internal/secret', '']) expect([name, to, await from('GET', '/orders/7', `${name}: ${to}`)]).toEqual([name, to, expect.stringMatching(/^HTTP\/1\.1 403/)])
+  }
+  expect(seen).toEqual([])
+  expect(await from('GET', '/orders/7', 'X-Original-URL: /orders/7?a=1\r\nX-HTTP-Method-Override: HEAD')).toStartWith('HTTP/1.1 200')
+  // where the file names no path and no method there is nothing to hold it to
+  byHand = (socket) => socket.once('data', (d) => (expect(d.toString()).toContain('X-Original-URL: /secret'), socket.end('HTTP/1.1 204 No Content\r\n\r\n')))
+  expect(await said(lines.open('by-hand', 'localhost'), `POST / HTTP/1.1\r\nHost: localhost:${rawPort}\r\nX-Original-URL: /secret\r\nConnection: close\r\n\r\n`)).toStartWith('HTTP/1.1 204')
+}, 30_000)
+
+test('no connection is changed to one whose requests nobody reads, unless everything is open', async () => {
+  // a server that speaks HTTP/2 on the same port: what comes after its answer is read by nobody on the way
+  const heads: string[] = []
+  byHand = (socket) =>
+    socket.once('data', (d) => {
+      heads.push(d.toString('latin1'))
+      socket.write(/^upgrade: h2c\r$/im.test(heads.at(-1)!) ? 'HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: h2c\r\n\r\n' : 'HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok')
+      socket.once('data', (more) => (heads.push(more.toString('latin1')), socket.end()))
+    })
+  const narrow = byHandAs({}, '/open')
+  const through = async (relay: Lines, wish: string) => {
+    heads.length = 0
+    const line = await relay.open('by-hand', 'localhost')
+    line.program.write(`GET /open/x HTTP/1.1\r\nHost: localhost:${rawPort}\r\nConnection: Upgrade\r\nHTTP2-Settings: AAMAAABkAAQAAP__\r\n${wish}\r\n\r\n`)
+    let got = ''
+    line.program.on('data', (part: Buffer) => (got += part.toString('latin1')))
+    while (!got.includes('\r\n\r\n')) await Bun.sleep(5)
+    line.program.write('PRI * HTTP/2.0\r\n\r\nSM\r\n\r\nGET /secret')
+    await textOf(line.program)
+    await line.over
+    return [got.slice(9, 12), heads.length]
+  }
+  for (const wish of ['Upgrade: h2c', 'Upgrade: websocket, h2c', 'Upgrade: websocket\r\nUpgrade: h2c', 'Upgrade: TLS/1.2', 'Upgrade:  H2C']) {
+    expect([wish, await through(narrow, wish)]).toEqual([wish, ['200', 1]])
+    expect(heads[0]).not.toMatch(/h2c|tls/i)
+  }
+  expect(await through(lines, 'Upgrade: h2c')).toEqual(['101', 2])
+  narrow.stop()
+}, 30_000)
+
+test('a program never gets back what the relay signed in with', async () => {
+  // a server that answers TRACE as RFC 9110 says: with the request as it came
+  let came = 0
+  const signed = byHandAs({ signIn: { header: 'X-Api-Key', value: 'k-2' } })
+  byHand = (socket) => socket.once('data', (d) => (came++, socket.end(`HTTP/1.1 200 OK\r\nContent-Type: message/http\r\nContent-Length: ${d.length}\r\n\r\n${d.toString('latin1')}`)))
+  for (const line of ['TRACE / HTTP/1.1', 'trace / HTTP/1.1', 'TRACK / HTTP/1.1', 'CONNECT / HTTP/1.1', 'POST / HTTP/1.1\r\nX-HTTP-Method-Override: TRACE']) {
+    const answer = await said(signed.open('by-hand', 'localhost'), `${line}\r\nHost: localhost:${rawPort}\r\nConnection: close\r\n\r\n`)
+    expect([line, answer]).toEqual([line, expect.stringMatching(/^HTTP\/1\.1 405 [^]*The relay does not pass on (?:TRACE|trace|TRACK|CONNECT)\.\n$/)])
+    expect(answer).not.toContain('k-2')
+  }
+  expect(came).toBe(0)
+  signed.stop()
+
+  // one that shows the request in a page for finding errors, or in a header, however it cuts it
+  const secret = 'a long p:assword'
+  const ways: [object, string][] = [
+    [{ user: 'reader', password: secret }, Buffer.from(`reader:${secret}`).toString('base64')],
+    [{ user: 'reader', password: secret }, secret],
+    [{ token: 'token-of-20-letters!' }, 'token-of-20-letters!'],
+    [{ header: 'X-Api-Key', value: 'key/of+20=letters' }, encodeURIComponent('key/of+20=letters')],
+  ]
+  for (const [signIn, shown] of ways) {
+    const relay = byHandAs({ signIn })
+    const from = (more = '') => said(relay.open('by-hand', 'localhost'), `GET / HTTP/1.1\r\nHost: localhost:${rawPort}\r\nAccept-Encoding: gzip\r\n${more}Connection: close\r\n\r\n`)
+    const half = Math.floor(shown.length / 2)
+    let asked = ''
+    byHand = (socket) => socket.once('data', async (d) => {
+      asked = d.toString('latin1')
+      socket.write(`HTTP/1.1 200 OK\r\nContent-Length: ${shown.length + 13}\r\n\r\nbefore ${shown.slice(0, half)}`)
+      await Bun.sleep(20)
+      socket.end(`${shown.slice(half)} after`)
+    })
+    const cut = await from()
+    expect(cut).toEndWith('\r\n\r\nbefore ')
+    expect(asked).toContain('Accept-Encoding: identity\r\n')
+    expect(asked).not.toContain('gzip')
+    expect(relay.log.at(-1)).toMatchObject({ event: 'system.used', fields: { failed: 'wrong_answer' } })
+    byHand = (socket) => socket.once('data', () => socket.end(`HTTP/1.1 200 OK\r\nX-Seen: ${shown}\r\nContent-Length: 2\r\n\r\nok`))
+    expect(await from()).toMatch(/^HTTP\/1\.1 502 [^]*localhost answered with what the relay signs in to it with, so the answer was not passed on\.\n$/)
+    // what only begins like it comes whole
+    byHand = (socket) => socket.once('data', () => socket.end(`HTTP/1.1 200 OK\r\nContent-Length: ${half}\r\n\r\n${shown.slice(0, half)}`))
+    expect(await from()).toEndWith(`\r\n\r\n${shown.slice(0, half)}`)
+    relay.stop()
+  }
 }, 30_000)
 
 test('a request that could be read in two ways is not sent on', async () => {

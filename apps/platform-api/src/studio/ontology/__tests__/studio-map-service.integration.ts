@@ -255,7 +255,7 @@ describe('a newer file of the same service', () => {
       const [code, why] = await status('/drafts', { from: 'from-openapi', entries, only })
       expect([JSON.stringify(only), code, why.includes('only')]).toEqual([JSON.stringify(only), 400, true])
     }
-    for (const body of [{}, { from: 'from-openapi' }, { from: 'from-openapi', entries: [] }, { from: 'From Me', entries }, { from: 'from-openapi', entries, only: [0] }, { from: 'from-openapi', entries: [{ kind: 'thing', content: { title: 'x' } }] }]) expect((await status('/drafts/compare', body))[0]).toBe(400)
+    for (const body of [{}, { from: 'from-openapi' }, { from: 'from-openapi', entries: [] }, { from: 'From Me', entries }, { from: 'from-openapi', entries, only: [0] }, { from: 'from-openapi', entries: [{ kind: 'sort', content: { title: 'x' } }] }]) expect((await status('/drafts/compare', body))[0]).toBe(400)
     for (const query of ['', '?ref=', '?ref=a&more=1', `?ref=${'a'.repeat(1_001)}`]) expect([query.slice(0, 20), (await m.w.call(m.c.members.A.viewer, 'GET', m.url(id, `/source${query}`))).status]).toEqual([query.slice(0, 20), 400])
     expect((await m.map(id)).total).toBe(0)
   })

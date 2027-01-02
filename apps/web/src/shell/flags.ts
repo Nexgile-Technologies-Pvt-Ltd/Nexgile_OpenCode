@@ -126,6 +126,11 @@ export class FlagsStore {
     return this.answered.has(scope)
   }
 
+  /** Whether the whole answer for `scope` is still on its way: what stands behind a flag may come yet. One that could not be asked is not waited for. */
+  isWaiting(scope: FlagScope): boolean {
+    return !this.answered.has(scope) && !this.unanswered.has(scope)
+  }
+
   /**
    * What a page behind a flag that is off by default does (`FlagGate`): `wait` until the platform was asked once, then
    * `on` or `off` as it said (a key it does not name is off), and `on` when it could not be asked: the page then says
@@ -212,6 +217,7 @@ export function useProductFlags(orgId: string) {
     pending: flagsStore.readOffByDefault(orgId, 'studio.enabled') === 'wait',
     specsOn: flagsStore.isOn(orgId, 'specs.enabled'),
     studioOn: flagsStore.isSetOn(orgId, 'studio.enabled'),
+    mapOn: flagsStore.isSetOn(orgId, 'cloud.company_map'),
     /** False for an organisation that uses no AI (Settings > AI): Cowork is nothing but an agent. */
     aiOn: flagsStore.isOn(orgId, 'cloud.ai'),
   }
@@ -257,6 +263,13 @@ export function useSetFlags(orgId: string | null, store: FlagsStore = flagsStore
   return useCallback((key: FlagKey) => store.isSetOn(scope, key), [store, scope, version])
 }
 
+/** `isWaiting` of the organisation, loaded and kept fresh while the component shows: a list of what is on may still get longer. */
+export function useFlagsWait(orgId: string, store: FlagsStore = flagsStore): boolean {
+  useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
+  useEffect(() => store.watch(orgId), [store, orgId])
+  return store.isWaiting(orgId)
+}
+
 /** `isPlaceOn` and `isPlaceOff` for the kind of any connection, kept fresh as `useSetFlag` keeps it. What is not opened by itself is on. */
 export function useOpenSystems(orgId: string, store: FlagsStore = flagsStore): { isOn(kind: string): boolean; isOff(kind: string): boolean } {
   const version = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
@@ -289,6 +302,15 @@ export function useFlagOffByDefault(key: FlagKey, orgId: string | null, store: F
   useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
   useEffect(() => store.watch(scope), [store, scope])
   return store.readOffByDefault(scope, key)
+}
+
+/** `useFlagOffByDefault` for a page that several parts share: on as soon as one of them is, and off once all of them are. */
+export function useAnyFlagOffByDefault(keys: readonly FlagKey[], orgId: string | null, store: FlagsStore = flagsStore): 'wait' | 'on' | 'off' {
+  const scope: FlagScope = orgId ?? 'me'
+  useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
+  useEffect(() => store.watch(scope), [store, scope])
+  const states = keys.map((key) => store.readOffByDefault(scope, key))
+  return states.includes('on') ? 'on' : states.includes('wait') ? 'wait' : 'off'
 }
 
 /**

@@ -18,6 +18,7 @@ import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { textArray } from '../../modules/directory/store.ts'
 import { requireRecentAuth } from '../../modules/identity/recent-auth.ts'
 import { decodeCursor, encodeCursor } from '../../modules/orgs/store.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 import type { ReviewEnv } from '../env.ts'
 import { canBeReviewed, pullRequestUrl } from '../hosts.ts'
 import { numberedRepositories, personOf, readableRepository, signedIn, sourceOf } from '../readable.ts'
@@ -60,14 +61,16 @@ async function rulesJson(tx: OrgTx, rules: readonly RuleRow[], isLockOpen: boole
       from review_approval_rules u left join review_approvals v on v.org_id = u.org_id and v.rule_id = u.id and v.given_at >= u.watch_since and v.state <> 'refused'
       where u.org_id = ${tx.orgId} and u.id = any(${textArray(ids)}::uuid[]) group by u.org_id, u.id, u.watch_since`).map((r) => [r.id, r]),
   )
-  return rules.map((r) => {
-    const [a, n] = [about.get(r.id)!, counts.get(r.id)!]
+  // CTL-5: the rule of a repository that the reader may not read at the Git host is not there
+  return rules.flatMap((r) => {
+    const [a, n] = [about.get(r.id), counts.get(r.id)!]
+    if (!a) return []
     const from = approvesFrom(r.watchSince)
-    return {
+    return [{
       ...conditionsOf(r), id: r.id, repository: { id: a.repositoryId, fullName: a.fullName, provider: a.provider, isReviewed: a.isReviewed }, state: r.state, version: r.version, watchSince: r.watchSince.toISOString(), watchDay: watchDay(r.watchSince, now),
       approvesFrom: from.toISOString(), approvesSince: r.approveSince?.toISOString() ?? null, waitsFor: now < from.getTime() ? 'days' : !isLockOpen ? 'lock' : null,
       counts: { would: n.would, approved: n.approved, agreed: n.agreed, differed: n.differed, open: n.open }, ownPullRequests: n.own, createdBy: named(a.createdBy), changedBy: named(a.changedBy), changedAt: r.changedAt.toISOString(),
-    }
+    }]
   })
 }
 
@@ -93,7 +96,6 @@ const recordColumns = (tx: OrgTx) => tx.fragment`
 const RECORDS = (tx: OrgTx) => tx.fragment`
   review_approvals a join repositories r on r.org_id = a.org_id and r.id = a.repository_id left join pull_requests p on p.org_id = a.org_id and p.repository_id = a.repository_id and p.number = a.pr_number`
 
-const likeOf = (text: string): string => `%${text.replace(/[\\%_]/g, '\\$&').toLowerCase()}%`
 
 export function reviewApprovalHandlers(deps: AppDeps, env: () => ReviewEnv): Handlers<typeof REVIEW_APPROVAL_ROUTES> {
   const MANAGE = { action: 'git.installation.manage', orgFrom: 'params.orgId', transaction: 'authz-only' } as const
@@ -129,7 +131,7 @@ export function reviewApprovalHandlers(deps: AppDeps, env: () => ReviewEnv): Han
             const lock = await lockOf(tx)
             const rules = (await allRules(tx)).filter((r) => ids === null || ids.includes(r.repositoryId))
             const [sum] = await tx.named('review.approval_sum')<{ n: number; name: string | null }>`
-              select count(*)::int as n, (select left(u.display_name, 200) from users u where u.id = ${lock.changedBy}::uuid) as name from review_approvals a
+              select count(*)::int as n, (select left(u.display_name, 200) from users u where u.id = ${lock.changedBy}::uuid) as name from review_approvals a join repositories r on r.org_id = a.org_id and r.id = a.repository_id
               where a.org_id = ${tx.orgId} and a.state = any(${[...VIEWS.fits]}::text[]) and ${ids === null ? tx.fragment`true` : tx.fragment`a.repository_id = any(${textArray([...ids])}::uuid[])`}`
             const manages = isPerson && memberAllows(standing, 'git.installation.manage')
             return {
@@ -162,10 +164,11 @@ export function reviewApprovalHandlers(deps: AppDeps, env: () => ReviewEnv): Han
             const before = await lockOf(tx, 'update')
             if (before.isOpen === body.isOpen) return { isOpen: before.isOpen }
             await putLock(tx, body.isOpen, userId, at)
-            const back = body.isOpen ? 0 : await stopApproving(tx, userId, at)
+            const back = body.isOpen ? { rules: 0, forgotten: [] } : await stopApproving(tx, userId, at)
             const taken = body.isOpen ? [] : await markTaking(tx, 'locked', 'all', at)
             await queue(tx, taken)
-            await deps.auditSink.record({ ...audited(ctx, tx.orgId), action: body.isOpen ? 'review.approvals_lock_opened' : 'review.approvals_lock_closed', target: { type: 'organization', id: tx.orgId }, details: body.isOpen ? {} : { rules: back, approvals: taken.length } }, tx)
+            for (const { repositoryId, prNumber } of back.forgotten) await enqueueApproval(tx, repositoryId, prNumber, deps.now())
+            await deps.auditSink.record({ ...audited(ctx, tx.orgId), action: body.isOpen ? 'review.approvals_lock_opened' : 'review.approvals_lock_closed', target: { type: 'organization', id: tx.orgId }, details: body.isOpen ? {} : { rules: back.rules, approvals: taken.length } }, tx)
             return { isOpen: body.isOpen }
           },
           { userId, name: 'review.approvals_lock' },
@@ -294,7 +297,7 @@ export function reviewApprovalHandlers(deps: AppDeps, env: () => ReviewEnv): Han
             const where = tx.fragment`a.org_id = ${tx.orgId} and a.state = any(${[...VIEWS[query.view]]}::text[])
               and ${ids === null ? tx.fragment`true` : tx.fragment`a.repository_id = any(${textArray([...ids])}::uuid[])`} and ${query.ruleId === undefined ? tx.fragment`true` : tx.fragment`a.rule_id = ${query.ruleId}`}
               and ${query.repositoryId === undefined ? tx.fragment`true` : tx.fragment`a.repository_id = ${query.repositoryId}`} and ${query.number === undefined ? tx.fragment`true` : tx.fragment`a.pr_number = ${query.number}`}
-              and ${query.query === undefined ? tx.fragment`true` : tx.fragment`(a.pr_number = ${number}::int or lower(r.full_name) like ${likeOf(query.query)} or lower(p.title) like ${likeOf(query.query)})`}`
+              and ${query.query === undefined ? tx.fragment`true` : tx.fragment`(a.pr_number = ${number}::int or ${holdsWords(tx, tx.fragment`concat_ws(' ', r.full_name, p.title)`, query.query)})`}`
             const rows = await tx.named('review.approval_records')<RecordRow>`
               select ${recordColumns(tx)} from ${RECORDS(tx)} where ${where} and ${after === null ? tx.fragment`true` : tx.fragment`(a.created_at, a.id) < (to_timestamp(${after.us}::numeric / 1000000), ${after.id}::uuid)`}
               order by a.created_at desc, a.id desc limit ${query.limit + 1}`

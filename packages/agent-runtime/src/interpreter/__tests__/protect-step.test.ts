@@ -127,7 +127,7 @@ describe('encrypting', () => {
     const value = made.value as Array<{ iban: string; bank: { bic: string } }>
     expect(value).toEqual([{ iban: expect.any(String), name: 'Jo', bank: { bic: expect.any(String) } }, { name: 'Ann', bank: {} }, { iban: null, name: 'Al' }] as never)
     expect([await opened(value[0]!.iban, 'aes-256-gcm', 'partner', { boundTo: 'contract 7' }), await opened(value[0]!.bank.bic, 'aes-256-gcm', 'partner', { boundTo: 'contract 7' })]).toEqual([IBAN.replaceAll(' ', ''), 'COBADEFF'])
-    expect(opened(value[0]!.iban, 'aes-256-gcm', 'partner', { boundTo: 'contract 8' })).rejects.toThrow('cannot be opened')
+    await expect(opened(value[0]!.iban, 'aes-256-gcm', 'partner', { boundTo: 'contract 8' })).rejects.toThrow('cannot be opened')
     expect(used).toMatchObject([{ does: 'encrypt', count: 2, keys: [made.key] }])
     expect([...workflows.journal.steps.values()].find((row) => row.kind === 'protect')!.input).toEqual({ do: 'encrypt', way: 'aes-256-gcm', key: 'partner', fields: ['iban', 'bank.bic'], bound_to: 'contract 7', items: 3 })
   })

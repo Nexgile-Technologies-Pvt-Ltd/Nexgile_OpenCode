@@ -3,6 +3,7 @@
  * network before an administrator has said so here, with a reason; more than before needs a second one.
  */
 import { useId, useState } from 'react'
+import { isWithoutSettings, NoSettingsHere } from '../../new-parts/NoSettingsHere.tsx'
 import { type AreaOfMe, maySee } from '../../pages/index.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { areaPath } from '../../state/address.ts'
@@ -27,9 +28,24 @@ export interface TellsUseProps {
 }
 
 export function TellsUse({ area, me }: TellsUseProps) {
-  // an area without the reports has nothing to tell, and one without the settings pages changes it in the file
-  if (!area.features?.includes('usage') || !area.features.includes('settings') || !maySee({ needs: 'settings.list' }, area.roles)) return null
-  return <WithSettings area={area} me={me} />
+  // an area without the reports has nothing to tell
+  if (!area.features?.includes('usage')) return null
+  // and one without the settings pages changes it in the file
+  if (isWithoutSettings(area)) return <WithoutSettings area={area} />
+  return area.features.includes('settings') && maySee({ needs: 'settings.list' }, area.roles) ? <WithSettings area={area} me={me} /> : null
+}
+
+function WithoutSettings({ area }: Pick<TellsUseProps, 'area'>) {
+  const { t } = useTexts()
+  const id = useId()
+  return (
+    <section aria-labelledby={id}>
+      <h2 id={id} className="mb-2 text-label-lg font-semibold">
+        {t('studio.use')}
+      </h2>
+      <NoSettingsHere area={area} />
+    </section>
+  )
 }
 
 function WithSettings({ area, me }: TellsUseProps) {

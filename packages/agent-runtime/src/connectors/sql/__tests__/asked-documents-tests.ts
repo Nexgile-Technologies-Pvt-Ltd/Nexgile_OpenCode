@@ -9,11 +9,15 @@ import type { Document } from 'mongodb'
 import type { JsonObject, ToolOutcome } from '../../../contracts/index.ts'
 import { askableFor, askedOperation, type Asks } from '../../../gateway/asked.ts'
 import { answerOf, type AnswerTable } from '../../../own-tables/answer.ts'
-import { flatDocuments, grownDocuments } from '../../../testing/figure-documents.ts'
-import { FIGURE_TABLES, FIGURES_TODAY, figureMap, figureRows, type FigureTable } from '../../../testing/figures.ts'
+import { flatDocuments, flatValue, grownDocuments, grownValues } from '../../../testing/figure-documents.ts'
+import { FIGURE_TABLES, FIGURES_TODAY, figureMap, type FigureRow, figureRows, type FigureTable, type FigureValue } from '../../../testing/figures.ts'
 import type { TestMongo } from '../../../testing/mongo.ts'
 import type { AskedOperation } from '../operation.ts'
+import { acrossByChance, type ChanceSource, inShop, numbersByChance } from './across-by-chance.ts'
+import { acrossReadTests, grown, OF_ORDERS, type OrdersWorld } from './across-read-tests.ts'
+import { openPostgresAsked } from './asked-read-tests.ts'
 import { type MongoShop, openMongoShop } from './mongo-world.ts'
+import { reachTestsOn } from './reach-tests.ts'
 import { callOf, rows as rowsOf } from './world.ts'
 
 export const MIA = { id: 'u-7', email: 'Mia@Acme.test' }
@@ -28,6 +32,16 @@ const QUERIES = [
 export function askedDocumentsTests(server: () => TestMongo, orders = 300): void {
   const rows = figureRows(orders)
   const map = figureMap()
+
+  reachTestsOn('mongodb', { placeOf: (table) => `reach_${table}`, nameOf: (column) => (column === 'id' ? '_id' : column) }, async () => {
+    const shop = await openMongoShop(server())
+    return { connector: shop.connector, connections: shop.connections, close: () => shop.close(), fill: async (table, all) => {
+      const collection = shop.db.collection<Document>(`reach_${table}`)
+      await collection.drop().catch(() => false)
+      await collection.insertMany(all.map(({ id, ...row }) => ({ _id: id, ...row }) as unknown as Document))
+      await collection.createIndex({ made_at: 1 })
+    } }
+  })
 
   for (const [shape, keep] of [['a collection for each table', flatDocuments], ['lines inside of their order, and several sorts of values in one field', grownDocuments]] as const) {
     describe(`a question that a model asks MongoDB: ${shape}`, () => {
@@ -124,4 +138,42 @@ export function askedDocumentsTests(server: () => TestMongo, orders = 300): void
       })
     })
   }
+  for (const [shape, keep] of [['MongoDB', flatDocuments], ['a MongoDB with the lines inside of their order', grownDocuments]] as const) {
+    acrossReadTests(shape, async (own): Promise<OrdersWorld> => {
+      const { documents, places, indexes } = keep(own)
+      const shop = await openMongoShop(server())
+      for (const name of new Set(OF_ORDERS.map((table) => places[table].of))) {
+        await shop.db.collection(name).drop().catch(() => false)
+        await shop.db.collection<Document>(name).insertMany(documents[name]!)
+        for (const path of indexes[name] ?? []) await shop.db.collection(name).createIndex({ [path]: 1 })
+      }
+      const objects = Object.fromEntries(OF_ORDERS.map((table) => {
+        const { of, list, paths = {} } = places[table]
+        const fields = Object.fromEntries(Object.entries(map.objects[table]!.fields).map(([name, field]) => [name, { ...field, column: paths[name] ?? name }]))
+        return [table, { ...map.objects[table]!, table: list ? `${of}.${list}` : of, fields }]
+      })) as unknown as OrdersWorld['objects']
+      const grow = async (): Promise<unknown> => { const more = keep({ ...own, product: grown(own.product) }); return shop.db.collection<Document>(places.product.of).insertMany(more.documents[places.product.of]!) }
+      return { connector: shop.connector, objects, grow, close: () => shop.close() }
+    })
+  }
+  const collections = async (valueOf: typeof flatValue): Promise<ChanceSource> => {
+    const shop = await openMongoShop(server())
+    return {
+      connector: shop.connector, close: () => shop.close(),
+      async make(id, fields, all) {
+        const types = fields as unknown as Record<string, { type: string; format?: string }>
+        // a time of `bench` is one of UTC and does not say so
+        const valueIn = (name: string, of: FigureValue): unknown => valueOf(types[name]!, of !== null && types[name]!.format === 'date-time' ? `${String(of).replace(' ', 'T')}Z` : of)
+        const documentOf = (row: FigureRow): Document => Object.fromEntries(Object.entries(row).map(([name, of]) => [name, valueIn(name, of)]).filter(([, of]) => of !== undefined))
+        if (all.length > 0) await shop.db.collection<Document>(`chance_${id}`).insertMany(all.map(documentOf))
+        else await shop.db.createCollection(`chance_${id}`)
+        return { table: `chance_${id}`, fields }
+      },
+    }
+  }
+  const beside = async () => { const [crm, erp, support] = await Promise.all([collections(flatValue), openPostgresAsked(), collections(grownValues())]); return { crm, erp: inShop(erp), support } }
+  acrossByChance('a MongoDB, one with several sorts of values in a field, and a PostgreSQL', beside)
+  acrossByChance('two MongoDB and a PostgreSQL, with customers who have an old and a new number', beside, { kind: 'moved' })
+  acrossByChance('two MongoDB and a PostgreSQL with a few rows', beside, { isSmall: true })
+  numbersByChance('two MongoDB and a PostgreSQL', beside)
 }

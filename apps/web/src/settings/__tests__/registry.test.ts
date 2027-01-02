@@ -11,6 +11,7 @@ import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
 import { ORG_ROLES, PERSONAL_SPACE_BLOCKED_ACTIONS, ROLE_ACTIONS, type OrgRole } from '@nexgile/platform-client'
 import { DEFAULT_PAGE_ORDER, KNOWN_PAGE_ORDER, notAllowedKey, OrgSettingsRegistry, pageAllowed, pageOrder, PENDING_PAGES, SETTINGS_GROUPS, settingsGroups, settingsPath, type OrgSettingsPageDef } from '../registry'
 import { orgSettingsRegistry } from '../pages'
+import { pageIcons } from '../OrgSettingsPage'
 
 const load = async () => ({ default: () => null })
 const page = (id: string, extra: Partial<OrgSettingsPageDef> = {}): OrgSettingsPageDef => ({ id, titleKey: `web.settings.${id}.title`, load, ...extra })
@@ -87,7 +88,7 @@ describe('registering', () => {
 
 describe("the web app's pages (pages/index.ts)", () => {
   test('owners see every page, admins all but Billing and Single sign-on, editors and viewers the read-only ones with AI, Usage, Activity, Knowledge, Automations, Chat programs and New parts of Studio (WEB-16, WEB-17, WEB-18, PLT-18, OPS-07, SAG-02, SAG-04, SRC-2, RDY-1, DOR-4)', () => {
-    const owner = ['setup', 'general', 'languages', 'data', 'members', 'guests', 'roles', 'sso', 'workspaces', 'environments', 'machines', 'databases', 'git', 'automatic-review', 'ai', 'automations', 'chat-programs', 'new-parts', 'mail-designs', 'knowledge', 'connections', 'unread-files', 'rule-sets', 'message-rules', 'sign-in-data', 'secrets', 'cloud-sign-in', 'network', 'previews', 'published-pages', 'shared-chats', 'own-computers', 'api-tokens', 'audit', 'usage', 'benefit', 'billing', 'activity']
+    const owner = ['setup', 'general', 'languages', 'data', 'members', 'guests', 'groups', 'roles', 'sso', 'workspaces', 'environments', 'machines', 'databases', 'git', 'automatic-review', 'ai', 'automations', 'chat-programs', 'new-parts', 'mail-designs', 'knowledge', 'connections', 'unread-files', 'rule-sets', 'message-rules', 'plugins', 'sign-in-data', 'secrets', 'cloud-sign-in', 'network', 'previews', 'published-pages', 'shared-chats', 'own-computers', 'browser-sign-ins', 'ssh', 'api-tokens', 'audit', 'usage', 'benefit', 'billing', 'activity']
     expect(ids(orgSettingsRegistry.allowedPages({ role: 'owner' }))).toEqual(owner)
     expect(ids(orgSettingsRegistry.allowedPages({ role: 'admin' }))).toEqual(owner.filter(id => id !== 'billing' && id !== 'sso'))
     const readOnly = ['general', 'languages', 'members', 'workspaces', 'environments', 'git', 'automatic-review', 'ai', 'automations', 'chat-programs', 'new-parts', 'mail-designs', 'knowledge', 'usage', 'activity']
@@ -100,7 +101,7 @@ describe("the web app's pages (pages/index.ts)", () => {
       expect(ids(orgSettingsRegistry.allowedPages({ role, studioApprover: true }))).toEqual(ids(orgSettingsRegistry.allowedPages({ role })))
     }
     // ADR 0014: the owner of a personal space sees an owner's pages without Members, Guests (SGN-2.2), Single sign-on and Shared chats (SHW-4)
-    expect(ids(orgSettingsRegistry.allowedPages({ role: 'owner' }, true))).toEqual(owner.filter(id => !['members', 'guests', 'roles', 'sso', 'shared-chats'].includes(id)))
+    expect(ids(orgSettingsRegistry.allowedPages({ role: 'owner' }, true))).toEqual(owner.filter(id => !['members', 'guests', 'groups', 'roles', 'sso', 'shared-chats'].includes(id)))
   })
 
   test('each page names its group, and nobody sees a group without a page', () => {
@@ -121,7 +122,7 @@ describe("the web app's pages (pages/index.ts)", () => {
       expect(said(id), id).toContain('only an owner can')
       expect(said(id), id).not.toContain('admin')
     }
-    for (const id of ['secrets', 'audit', 'guests', 'roles']) expect(said(id), id).toContain('Ask an owner or admin')
+    for (const id of ['secrets', 'audit', 'guests', 'groups', 'roles']) expect(said(id), id).toContain('Ask an owner or admin')
   })
 
   test('docs/cloud/organisation-settings.md: its table has a row for each page, in the order of the menu, and says who sees it', () => {
@@ -230,4 +231,11 @@ test('PRQ-2: a page that is opened from another one belongs to a page of the nav
     const parent = orgSettingsRegistry.page(p.under!)!
     expect([parent.under, parent.group]).toEqual([undefined, p.group])
   }
+})
+
+test('LST: every page of the navigation has a sign of its own, and no two pages share one', () => {
+  const pages = orgSettingsRegistry.all()
+  expect(ids(pages.filter(p => !pageIcons[p.id]))).toEqual([])
+  const signs = pages.map(p => pageIcons[p.id]!)
+  expect(ids(pages.filter((_, at) => signs.indexOf(signs[at]!) !== at))).toEqual([])
 })

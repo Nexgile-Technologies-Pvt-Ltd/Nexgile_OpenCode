@@ -11,6 +11,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { KnowledgeFile, KnowledgeStateBody, KnowledgeStateMark } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { FOUND_MORE } from '../components/FoundMore'
 import { badgeOf, markOf, namedFile, reasonOf, STATE_CHOICES } from './state-model'
 import { rowLine, useFocusWhenFree } from './useRowForm'
 
@@ -27,7 +28,9 @@ export function StateBadge({ mark }: { mark: KnowledgeStateMark }) {
 const LINK = 'rounded-sm underline underline-offset-2 disabled:opacity-60'
 
 /** The other files a person may name as the one that counts, by a part of their name. */
-export type FindFiles = (name: string) => Promise<ReadonlyArray<{ id: string; name: string }>>
+/** `isMore`: others have the name too. */
+export interface FilesFound { files: ReadonlyArray<{ id: string; name: string }>; isMore: boolean }
+export type FindFiles = (name: string) => Promise<FilesFound>
 
 export interface FileStateProps {
   file: Pick<KnowledgeFile, 'id' | 'name' | 'documentState' | 'replacedBy'>
@@ -134,7 +137,8 @@ export function StateForm({ file, busy, error, findFiles, onSave, onCancel }: St
   const { documentState: state } = file
   const [choice, setChoice] = useState(state.found?.state ?? state.state)
   const [query, setQuery] = useState('')
-  const [found, setFound] = useState<ReadonlyArray<{ id: string; name: string }> | null>(null)
+  /** `failed`: nobody knows whether there is one. */
+  const [found, setFound] = useState<FilesFound | 'failed' | null>(null)
   const [by, setBy] = useState<{ id: string; name: string } | null>(file.replacedBy)
   const [toChoose, setToChoose] = useState(false)
   const search = useRef<HTMLInputElement>(null)
@@ -149,8 +153,8 @@ export function StateForm({ file, busy, error, findFiles, onSave, onCancel }: St
     let stopped = false
     const timer = setTimeout(() => {
       void findFiles(name).then(
-        (files) => !stopped && setFound(files.filter((f) => f.id !== file.id)),
-        () => !stopped && setFound([]),
+        ({ files, isMore }) => !stopped && setFound({ files: files.filter((f) => f.id !== file.id), isMore }),
+        () => !stopped && setFound('failed'),
       )
     }, FIND_AFTER_MS)
     return () => {
@@ -166,7 +170,7 @@ export function StateForm({ file, busy, error, findFiles, onSave, onCancel }: St
       onSubmit={(event) => {
         event.preventDefault()
         if (busy) return
-        const other = asks ? namedFile(by, query, found) : null
+        const other = asks ? namedFile(by, query, found === 'failed' ? null : found && found.files) : null
         if (other === 'choose') {
           setToChoose(true)
           search.current?.focus()
@@ -220,12 +224,12 @@ export function StateForm({ file, busy, error, findFiles, onSave, onCancel }: St
           />
           {toChoose && <p id={`${id}-by-choose`} role="alert" className="text-destructive" data-knowledge-state-by-missing="">{t('specs.knowledge.state.by.choose')}</p>}
           <p id={`${id}-by-found`} role="status" className="text-foreground/70">
-            {found === null ? t('specs.knowledge.state.by.hint') : t('specs.knowledge.state.by.found', { count: found.length })}
+            {found === null ? t('specs.knowledge.state.by.hint') : found === 'failed' ? t('specs.project.notRead.search') : found.isMore ? t(found.files.length === 0 ? 'specs.sources.add.nothingYet' : FOUND_MORE, { count: found.files.length }) : t('specs.knowledge.state.by.found', { count: found.files.length })}
           </p>
-          {found && found.length > 0 && (
+          {found && found !== 'failed' && found.files.length > 0 && (
             <ul className="flex flex-col gap-1">
-              {found.map((f) => (
-                <li key={f.id}>
+              {found.files.map((f) => (
+                <li key={f.id} className="flex min-h-6 min-w-0 items-center">
                   <button
                     type="button"
                     className={`${LINK} break-all text-left`}

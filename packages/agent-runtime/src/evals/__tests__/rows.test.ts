@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { isWanted } from '@nexgile/agent-spec/own-tables'
-import type { AgentPackage, PackageTest, RowsBack } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, objectsAsked, type PackageTest, type RowsBack } from '@nexgile/agent-spec/schema'
 import { exampleFiles } from '../../releases/testing/index.ts'
 import { recordedConnections, RecordedSystems, withRecordedSystems } from '../recorded.ts'
 import { differenceOfRows, rowsGiven, withMadeUpRows } from '../rows.ts'
@@ -49,6 +49,21 @@ describe('the package that such a test runs', () => {
     expect(runs.connections!.connections['warehouse-rows']).toEqual(connection)
     expect(new RecordedSystems(sales, own, () => new Date()).isForAll).toBe(false)
     expect(new RecordedSystems(sales, own, () => new Date()).look(asks[0]!.id, { query: 'SELECT 1' })).toBeNull()
+  })
+
+  test('of a question over several sources has each source with rows of its own, and the things of the map lie there too', () => {
+    const one = read('one-customer')
+    const made = withMadeUpRows(one, start({ crm: { account: [{ account_no: 'C-004711' }] }, erp: {}, support: {} }))
+    const asks = made.reads['ask-company']!
+    expect([asks.connection, 'question' in asks.call && asks.call.across]).toEqual(['crm-rows', ['erp-rows', 'support-rows']])
+    expect(objectsAsked(asks, made)).toEqual([{ id: 'invoice', connection: 'erp-rows' }, { id: 'account', connection: 'crm-rows' }, { id: 'kna1', connection: 'erp-rows' }, { id: 'client', connection: 'support-rows' }])
+    // the names of the parts stay, because fields count by them
+    expect(Object.entries(made.things.customer!.in).map(([part, { source }]) => [part, source])).toEqual([['crm', 'crm-rows'], ['erp', 'erp-rows'], ['support', 'support-rows']])
+    expect(made.things.plant!.in.freight).toEqual(one.things.plant!.in.freight!)
+    expect(made.tables['rows-of-account']!.split('\n').length).toBe(3)
+    expect(made.tables['rows-of-invoice']!.split('\n').length).toBe(2)
+    // the package itself is as before
+    expect([one.reads['ask-company']!.connection, one.things.customer!.in.crm!.source]).toEqual(['crm', undefined])
   })
 
   test('a name that is taken already gets a number', () => {

@@ -35,6 +35,10 @@ The fake GitHub (`infra/dev/fake-github/`) serves each folder here as a reposito
   rule is spread over a page, its code file and the settings, for the code index (CIX-2). Its passwords all start with
   `example-only`: the tests look for that word where none may be.
 
+- `android-notes/` is no repository of the fake GitHub: a small Android app that `infra/runner/phone-smoke.ts` builds, walks
+  through and tests on a real phone in a workspace (MCH-8, `docs/cloud/phone-apps.md`). The made-up phone of the browser tests has
+  an app with the same screens (`infra/dev/fake-android/notes.ts`).
+
 - `jsp-demo/` is `acme-dev/jsp-demo` (in no installation: a test's own install copies it): a company's order desk in
   Java as such systems were built between 2008 and 2014 (Spring MVC with JSP pages and a tag library, a page of
   Facelets, mails in FreeMarker and Velocity). Only the page `orders/approve.jsp` says that managers approve orders:

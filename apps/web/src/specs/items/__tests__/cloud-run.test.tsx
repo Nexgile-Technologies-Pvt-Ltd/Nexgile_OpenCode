@@ -209,11 +209,13 @@ describe('the dialog', () => {
   })
 
   test('the budget is a number above 0 and at most the maximum', () => {
-    for (const bad of ['', ' ', '0', '0.004', '-1', 'abc', '50.01', '50.001', 'Infinity']) expect(parseBudget(bad, 50)).toEqual({ problem: { key: 'specs.cloudRun.errors.budgetInvalid', values: { max: 50 } } })
+    for (const bad of ['', ' ', '0', '0.004', '-1', 'abc', '50.01', '1e1', '0x10', 'Infinity']) expect(parseBudget(bad, 50)).toEqual({ problem: { key: 'specs.cloudRun.errors.budgetInvalid', values: { max: 50 } } })
     for (const five of ['5', '５']) expect(parseBudget(five, 50)).toEqual({ value: 5 })
     expect(parseBudget(' 2,5 ', 50)).toEqual({ value: 2.5 })
     expect(parseBudget('50', 50)).toEqual({ value: 50 })
-    expect(parseBudget('1.234', 50)).toEqual({ value: 1.23 })
+    // a thousand and a half, or one and a half: nobody is asked to guess (#2524)
+    for (const [two, small] of [['1,500', '1,5'], ['1.500', '1.5']] as const) expect(parseBudget(two, 50)).toEqual({ problem: { key: 'common.number.twoWays', values: { typed: two, large: '1500', small } } })
+    expect(parseBudget('1.2345', 50)).toEqual({ value: 1.23 })
   })
 
   test('CWK-7: the model: first what the item says, sent only when somebody chose one here, and no choice where all words mean the same', () => {

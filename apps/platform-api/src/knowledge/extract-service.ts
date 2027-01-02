@@ -32,7 +32,7 @@
  *   line now and then. 503 without the models in KNOWLEDGE_SPEECH_MODEL_DIR.
  * - `POST /v1/picture` with the key of a picture in `x-nexgile-picture` (DRD-8): 200 with the picture, 204 when the file
  *   has none with it.
- * - `POST /v1/attachments` with a saved email (DRD-11): 200 with the files attached to it (`attached-files.ts`).
+ * - `POST /v1/attachments` with a saved email (DRD-11) or a PDF: 200 with the files attached to it (`attached-files.ts`).
  * - `GET /healthz`: 200 `{ ok, oldOffice, recordings }`; `oldOffice` says whether LibreOffice is there for old Office files
  *   (without it one of those is answered 415), `recordings` whether the models of speech are.
  * Each file is converted by `ingest-worker.ts` in a child process with the same caps as `process` mode (timeout,
@@ -44,9 +44,9 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { z } from 'zod'
 import { isPersonalDataKind } from '@nexgile/shared/personal-data'
-import { packFiles } from './attached-files.ts'
+import { canHoldFiles, packFiles } from './attached-files.ts'
 import { KNOWLEDGE_ENV, languageProblems } from './config.ts'
-import { isMessageType } from '@nexgile/file-readers/file-types'
+import { takeAwayLeft } from '@nexgile/file-readers/folders'
 import { PAGE_KEY, PICTURE_KEY } from '@nexgile/file-readers/pictures'
 import { processEmbedder, type KnowledgeEmbedder } from '@nexgile/text-vectors/embedder'
 import { answerEmbed, EMBED_MAX_BODY_BYTES } from './embed/service.ts'
@@ -190,7 +190,7 @@ export function createExtractService(options: ExtractServiceOptions): (req: Requ
         return picture ? file(picture) : new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } })
       }
       if (url.pathname === '/v1/attachments') {
-        if (!isMessageType(contentType)) return json(415, { error: 'unsupported_media_type' })
+        if (!canHoldFiles(contentType)) return json(415, { error: 'unsupported_media_type' })
         return file(packFiles(await options.extractor.attachments(bytes, contentType)))
       }
       if (url.pathname === '/v1/recognise') {
@@ -276,6 +276,7 @@ async function main(): Promise<void> {
     extractor: processExtractor({ timeoutMs: e.KNOWLEDGE_EXTRACT_TIMEOUT_MS, maxChars: e.KNOWLEDGE_EXTRACT_MAX_CHARS, maxRssMb: e.KNOWLEDGE_EXTRACT_MAX_RSS_MB, recognise: { languages: e.KNOWLEDGE_OCR_LANGUAGES, languageDir, pageTimeoutMs: e.KNOWLEDGE_OCR_PAGE_TIMEOUT_MS } }),
   })
   const server = Bun.serve({ port: e.KNOWLEDGE_EXTRACT_PORT, maxRequestBodySize: Math.max(maxBytes + PASSWORD_FRAME_BYTES, EMBED_MAX_BODY_BYTES, e.KNOWLEDGE_RECORDING_MAX_BYTES + REQUEST_MAX_BYTES) + 1024, idleTimeout: IDLE_SECONDS, fetch: handler })
+  takeAwayLeft()
   process.stdout.write(`${JSON.stringify({ level: 'info', event: 'knowledge.extract_service_started', port: server.port })}\n`)
   const stop = () => {
     void server.stop()

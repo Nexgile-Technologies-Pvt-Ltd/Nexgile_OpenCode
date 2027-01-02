@@ -19,6 +19,7 @@ import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, t
 import { useTranslation } from 'react-i18next'
 import { canWorkIn, type Member, type SpecDocument, type SpecDocumentShare, SPECS_SHARE_ROLES, type SpecsShareRole } from '@nexgile/platform-client'
 import { focusSoon } from '@nexgile/ui/focus-soon'
+import { useListRoom } from '@nexgile/ui/use-list-room'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { nameProps } from '../../shell/display'
@@ -36,7 +37,7 @@ import { loadOrgPeople, matchPeople, personLabel, type OrgPeople } from '../org-
 import { orgMembersInvitePath, projectOfPath, projectSettingsPath } from '../paths'
 import { canInviteToOrg } from '../permissions'
 import { codeOf } from '../../shell/errors'
-import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { specsProblem, unlessGone, type SpecsProblem } from '../specs-errors'
 import { useShareDialogRequest } from './model'
 
 type Loaded<T> = { status: 'loading' } | { status: 'ready'; value: T } | { status: 'error'; error: unknown }
@@ -140,7 +141,7 @@ export function ShareDialog({ orgId, projectId, specId, documentId, title, kind,
 
   const remove = (item: SpecDocumentShare) =>
     run(nameOf(item.userId, item.displayName), async () => {
-      await client.call('specs.shares.remove', { params: { orgId, documentId, userId: item.userId } })
+      await unlessGone(client.call('specs.shares.remove', { params: { orgId, documentId, userId: item.userId } }))
       return t('specs.shares.dialog.removed', { name: nameOf(item.userId, item.displayName) })
     })
 
@@ -308,6 +309,8 @@ function SharePicker({ people, exclude, busy, onShare }: { people: Loaded<OrgPeo
     }
   }
 
+  const list = useRef<HTMLUListElement>(null)
+  useListRoom(list, expanded, active)
   const activeId = expanded && matches.shown[active] ? `${id}-option-${matches.shown[active]!.userId}` : undefined
   return (
     <div className="flex flex-col gap-3 rounded-md border border-border p-3" data-share-picker="">
@@ -341,10 +344,11 @@ function SharePicker({ people, exclude, busy, onShare }: { people: Loaded<OrgPeo
           />
         </div>
         <div className="relative flex min-w-0 flex-col gap-1.5 sm:order-last">
-          <p id={`${id}-person-hint`} className="text-label-sm text-foreground/70">
+          <p id={`${id}-person-hint`} className="text-label-sm text-foreground/70" data-answer-waits={people.status === 'loading' ? '' : undefined}>
             {people.status === 'loading' ? t('specs.members.peopleLoading') : people.status === 'error' ? t('specs.members.peopleFailed') : t('specs.members.personHint')}
           </p>
           <ul
+            ref={list}
             id={`${id}-listbox`}
             role="listbox"
             aria-label={t('specs.members.matches')}
@@ -357,10 +361,8 @@ function SharePicker({ people, exclude, busy, onShare }: { people: Loaded<OrgPeo
                 id={`${id}-option-${person.userId}`}
                 role="option"
                 aria-selected={index === active}
-                onMouseDown={(event) => {
-                  event.preventDefault()
-                  choose(person)
-                }}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => choose(person)}
                 className={`cursor-pointer px-3 py-1.5 text-label-sm ${index === active ? 'bg-foreground/[0.08]' : ''}`}
                 data-share-option={person.userId}
               >

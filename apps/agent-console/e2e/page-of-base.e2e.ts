@@ -5,6 +5,7 @@ import { BASE_AREA, madeBase } from './support/bases.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
+import { holdAnswers } from './support/slow.ts'
 import { answerOf, talking } from './support/talk.ts'
 
 /** What the made-up reader finds on the second page of the delivery note (`testPageWithEverything`). */
@@ -227,11 +228,15 @@ test('whoever owns a base says how much is read on its scans, and its documents 
   // back to the words: what was found stays, so nobody reads or pays again
   await choice('Text').check()
   await page.waitForTimeout(800)
+  const letGo = await holdAnswers(page)
   await scans(page).getByRole('group', { name: 'Text', exact: true }).getByRole('button', { name: 'Choose it' }).click()
-  await expect(choice('Text')).toBeChecked()
   await pageSays(context, bench, area, base, '[written by hand]', false)
   const { asked } = await bench.tell('pageReader', { area })
+  // whoever goes on to the next one while the page does not know yet what became of the first keeps it
   await choice('By itself').check()
+  letGo()
+  await expect.poll(async () => (await heardOn(page)).filter(({ text }) => text === 'Chosen: Text.').length).toBe(1)
+  await expect(choice('By itself')).toBeChecked()
   await expect(scans(page)).toContainText('No page has to be read for it.')
 
   // somebody else has chosen in the meantime: nothing is changed behind their back
@@ -247,8 +252,18 @@ test('whoever owns a base says how much is read on its scans, and its documents 
   // and as the area has it
   await choice('As in the area (Text)').check()
   await page.waitForTimeout(800)
+  const letGoLast = await holdAnswers(page)
   await scans(page).getByRole('button', { name: 'Choose it' }).click()
+  // whoever types on in another field is not taken away from it
+  const parts = main(page).getByLabel('Parts for the agent')
+  await parts.click()
+  await parts.press('End')
+  await page.keyboard.type('1')
+  letGoLast()
+  await expect.poll(async () => (await heardOn(page)).filter(({ text }) => text === 'Chosen: As in the area (Text).').length).toBe(1)
   await expect(choice('As in the area (Text)')).toBeChecked()
+  await expect(parts).toBeFocused()
+  await page.keyboard.press('Backspace')
   await page.getByRole('combobox', { name: 'Language' }).selectOption('Deutsch')
   await expect(page.getByRole('region', { name: 'Scans und Fotos' }).getByRole('radio', { name: 'Wie im Bereich (Text)' })).toBeChecked()
   await fits(page)
@@ -270,4 +285,16 @@ test('where nothing can read more than the words, the base says so, and where fi
   await page.goto(`${bench.address}/areas/${BASE_AREA}/knowledge-bases/${other}/how`)
   await expect(page.getByRole('heading', { level: 2, name: 'How it searches' })).toBeVisible()
   await expect(scans(page)).toHaveCount(0)
+})
+
+test('whoever sees a base and may not search in it reads how it searches, and nothing there refuses them', async ({ bench, page, context }) => {
+  const base = await madeBase(bench)
+  await bench.signInAs(context, 'Oscar Operator', { [BASE_AREA]: ['operator'] })
+  const refused: string[] = []
+  page.on('response', (answer) => void (answer.status() === 403 && refused.push(new URL(answer.url()).pathname)))
+  await page.goto(`${bench.address}/areas/${BASE_AREA}/knowledge-bases/${base}/how`)
+  await expect(main(page)).toContainText('Parts for the agent')
+  await expect(scans(page)).toHaveCount(0)
+  await expect(main(page)).not.toContainText('Your role does not allow this')
+  expect(refused).toEqual([])
 })

@@ -2,6 +2,7 @@
  * How an agent names a block of a document: `b14-k3f2aq7x1`. The number says where it stood, the letters say what stood there. When somebody was faster
  * and it stands elsewhere now, it is found by its words. When its words are others now, it is found nowhere, and nothing is written into another one.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput, ChangedThere } from '../../../calls/fill.ts'
 import type { Json } from '../../../json.ts'
 import { isText } from '../../common.ts'
@@ -100,7 +101,7 @@ export class Marks {
   find(value: Json | undefined, { state, moved }: { state?: Json; moved?: (from: string, to: string) => void } = {}): Spot {
     const given = isText(value) ? value.trim().replace(/^\[|\]$/g, '') : ''
     const read = MARK.exec(given)
-    if (!read) throw new BadInput(`"${given.slice(0, 60)}" is no mark of a block. "read-document" and "find-in-document" give them, such as "b14-k3f2aq7x1".`)
+    if (!read) throw new BadInput(`"${startOf(given, 60)}" is no mark of a block. "read-document" and "find-in-document" give them, such as "b14-k3f2aq7x1".`)
     const [, name, tab, letter, inner, row, own, before, after, nth, count] = read as unknown as [string, string, string?, string?, string?, string?, string?, string?, string?, string?, string?]
     if (own === undefined) {
       const same = this.all.find((one) => one.name === name)

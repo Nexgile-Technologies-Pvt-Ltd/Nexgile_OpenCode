@@ -271,8 +271,10 @@ test('by keyboard: Escape, a taken key, no part, a double click, a dropped reque
   expect(after.items.map(p => p.key)).not.toContain('KBD5')
 })
 
-test('a link in a copied document opens the page of the copy, a link to a spec the old project\'s, and the list counts the features that came along', async ({ page, browser, specsTeam }) => {
+test('a link in a copied document opens the page of the copy, a link to a spec the old project\'s, and the list counts the features that came along', async ({ page, browser, specsTeam, consoleGuard }) => {
   test.setTimeout(150_000)
+  // the dialog asks whether the key is free, where the press comes later than its pause
+  consoleGuard.allow(/\/spec-projects\/by-key\/PARC$/)
   const team = await specsTeam(browser, [])
   const client = clientOf(team)
   const project = await createProject(team, { name: 'Parcels', key: 'PAR' })

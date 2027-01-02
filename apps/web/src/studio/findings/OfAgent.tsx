@@ -9,6 +9,7 @@ import { usePeriodicRefresh } from '../../settings/components/use-periodic-refre
 import { ShellLink } from '../../shell/ShellLink'
 import { ownerWords } from '../agents/register/registry-words'
 import { LINK, Problem } from '../changes/parts'
+import type { Answer } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { useAgain } from '../improve/use-change'
 import { CARD, SECTION_TITLE } from '../layout'
@@ -23,11 +24,11 @@ const REFRESH_MS = 60_000
 /** While one is looked at, or is about to be. */
 const SOON_MS = 5_000
 
-/** The line of the page of all agents for this one. Null: it is read, or there is none. */
-export function useAgentLine(client: StudioClient, orgId: string, project: string | null, agent: string | null): StudioAgentOfFindings | null {
+/** The line of the page of all agents for this one. `value` is null: it is read, it could not be read (`error`), or there is none. */
+export function useAgentLine(client: StudioClient, orgId: string, project: string | null, agent: string | null): Answer<StudioAgentOfFindings> {
   const read = useCallback((signal: AbortSignal) => client.call('studio.findings.agents', { params: { orgId }, query: { projectId: project!, q: agent!, timeZone: browserTimeZone() ?? 'UTC' } }, { signal }), [client, orgId, project, agent])
-  const { value } = useKept(project !== null && agent !== null ? read : null)
-  return value?.agents.find((one) => one.agent === agent && one.project.id === project) ?? null
+  const answer = useKept(project !== null && agent !== null ? read : null)
+  return { ...answer, value: answer.value?.agents.find((one) => one.agent === agent && one.project.id === project) ?? null }
 }
 
 interface OfAgentProps {
@@ -36,14 +37,16 @@ interface OfAgentProps {
   orgSlug: string
   project: string
   agent: string
-  line: StudioAgentOfFindings | null
+  facts: Answer<StudioAgentOfFindings>
   mayEdit: boolean
 }
 
-export function OfAgent({ client, orgId, orgSlug, project, agent, line, mayEdit }: OfAgentProps) {
+export function OfAgent({ client, orgId, orgSlug, project, agent, facts, mayEdit }: OfAgentProps) {
   const { t } = useTranslation()
   const hasUnits = useHasUnits()
+  const line = facts.value
   const { value, error, reading, again } = useKeptFresh(useCallback((signal: AbortSignal) => client.call('studio.watches.list', { params: { orgId, projectId: project } }, { signal }), [client, orgId, project]))
+  const missing = [facts, { value, error, reading, again }].filter((one) => one.value === null && one.error !== null)
   const watches = (value?.watches ?? []).filter((watch) => watch.agent === agent)
   usePeriodicRefresh(() => { if (!reading) again() }, REFRESH_MS)
   useAgain(watches.some((watch) => isSoon(watch, serverNow())), again, SOON_MS)
@@ -62,7 +65,7 @@ export function OfAgent({ client, orgId, orgSlug, project, agent, line, mayEdit 
           {!line.isThere && <p className="text-label-sm text-secondary" data-agent-gone="">{t('studio.findings.ofAgent.gone')}</p>}
         </section>
       )}
-      {!value && error !== null && <Problem error={error} reading={reading} onRetry={again} />}
+      {missing[0] && <Problem error={missing[0].error} reading={missing[0].reading} onRetry={() => missing.forEach((one) => one.again())} />}
       {watches.map((watch) => <WatchCard key={`${watch.runtime.id} ${watch.area}`} client={client} params={{ orgId, projectId: project }} watch={watch} mayEdit={mayEdit} onChanged={again} />)}
     </div>
   )

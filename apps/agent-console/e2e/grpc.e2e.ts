@@ -21,7 +21,7 @@ const answers = async (page: Page, change: (look: any) => void): Promise<void> =
   })
 }
 
-test('from the page of the programs to the file, an example and the settings, with the keyboard alone', async ({ page, context, bench }, info) => {
+test('from the page of the programs to the file, an example and the settings, with the keyboard alone', async ({ page, context, bench }) => {
   await allowClipboard(context)
   await bench.signInAs(context, 'Adam Admin', { buoy: ['administrator'] })
   await page.goto(`${bench.address}/areas/buoy/programs`)
@@ -70,7 +70,7 @@ test('from the page of the programs to the file, an example and the settings, wi
   await expect(talk).toContainText('Only in gRPC: package, agent, stop_with_call')
   await expect(card(page, 'REST and gRPC beside each other')).not.toContainText('Only in REST')
   await expectAccessible(page)
-  await page.screenshot({ path: info.outputPath('open.png'), fullPage: true })
+  if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/grpc-open.png`, fullPage: true })
   await main(page).getByRole('link', { name: 'Back to "For programs"' }).press('Enter')
   await expect(page.getByRole('heading', { level: 1, name: 'For programs' })).toBeFocused()
 })
@@ -88,18 +88,20 @@ test('a program of another area is not named, and whoever only works here is not
   await expect(page.getByRole('heading', { name: 'gRPC' })).toHaveCount(0)
 })
 
-test('without the setting nothing leads to the page, and it says how the interface is turned on', async ({ page, context, bench }, info) => {
+test('without the setting the page of the programs says that the interface is off, and who turns it on', async ({ page, context, bench }) => {
   await bench.signInAs(context, 'Adam Admin', { buoy: ['administrator'] })
   await answers(page, (look) => (look.on = null))
   await page.goto(`${bench.address}/areas/buoy/programs`)
   await expect(main(page).getByRole('heading', { name: 'Webhooks of the area' })).toBeVisible()
-  await expect(main(page).getByRole('link', { name: 'gRPC' })).toHaveCount(0)
-  await open(page, bench, 'buoy')
+  await expect(card(page, 'gRPC')).toContainText('Off')
+  await expect(card(page, 'gRPC')).toContainText('No port is open. Whoever runs this program turns it on')
+  await main(page).getByRole('link', { name: 'gRPC', exact: true }).click()
+  await expect(main(page).getByRole('heading', { name: 'gRPC', level: 1 })).toBeVisible()
   await expect(main(page).getByText('Off', { exact: true })).toBeVisible()
   await expect(card(page, 'Settings')).toContainText('No port is open. Whoever runs this program turns it on')
   await expect(main(page).getByRole('link', { name: 'Save the file' })).toBeVisible()
   await expectAccessible(page)
-  await page.screenshot({ path: info.outputPath('off.png'), fullPage: true })
+  if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/grpc-off.png`, fullPage: true })
 })
 
 test('the page says what needs a hand: a certificate that ends, tokens without certificates, fields that differ', async ({ page, context, bench }) => {
@@ -134,7 +136,7 @@ test('the page says what needs a hand: a certificate that ends, tokens without c
 for (const { locale, colorScheme } of [{ locale: 'en-GB', colorScheme: 'dark' }, { locale: 'de-DE', colorScheme: 'light' }] as const) {
   test.describe(`${locale}, ${colorScheme}`, () => {
     test.use({ locale, colorScheme })
-    test('the page fits on a phone and on a wide screen', async ({ page, context, bench }, info) => {
+    test('the page fits on a phone and on a wide screen', async ({ page, context, bench }) => {
       await bench.signInAs(context, 'Adam Admin', { buoy: ['administrator'] })
       for (const width of [320, 768, 1440]) {
         await page.setViewportSize({ width, height: 900 })
@@ -142,7 +144,7 @@ for (const { locale, colorScheme } of [{ locale: 'en-GB', colorScheme: 'dark' },
         await expect(main(page).getByRole('row')).toHaveCount(4)
         await fits(page)
         await expectAccessible(page)
-        await page.screenshot({ path: info.outputPath(`${width}.png`), fullPage: true })
+        if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/grpc-${width}.png`, fullPage: true })
         await main(page).locator('summary').click()
         await fits(page)
       }

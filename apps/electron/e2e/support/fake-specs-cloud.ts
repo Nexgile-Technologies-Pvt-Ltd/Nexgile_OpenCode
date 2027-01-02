@@ -5,7 +5,7 @@
  * `work-items.e2e.ts`. The fake is Web-standard (`handle(Request): Promise<Response>`), so this only turns Node's
  * request into a `Request` and the `Response` back.
  */
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { FakeSpecsCloud } from '../../../../packages/server-core/src/work-items/__tests__/fake-specs-cloud'
 
@@ -15,6 +15,8 @@ export interface ServedFakeSpecsCloud {
   cloud: FakeSpecsCloud
   /** `http://127.0.0.1:<port>`, for NEXGILE_CLOUD_URL. */
   address: string
+  /** For a line that stays open (`folders-cloud.ts`). */
+  server: Server
   close(): Promise<void>
 }
 
@@ -38,7 +40,11 @@ async function send(res: ServerResponse, response: Response): Promise<void> {
   const headers: Record<string, string> = {}
   response.headers.forEach((value, name) => { headers[name] = value })
   res.writeHead(response.status, headers)
-  res.end(Buffer.from(await response.arrayBuffer()))
+  // as it comes: the lines of an answer that takes its time (`map-cloud.ts`), until nobody listens any more
+  const lines = response.body?.getReader()
+  res.on('close', () => void lines?.cancel().catch(() => undefined))
+  for (let next = await lines?.read(); next && !next.done; next = await lines?.read()) res.write(next.value)
+  res.end()
 }
 
 export async function startFakeSpecsCloud(cloud = new FakeSpecsCloud()): Promise<ServedFakeSpecsCloud> {
@@ -61,6 +67,7 @@ export async function startFakeSpecsCloud(cloud = new FakeSpecsCloud()): Promise
   return {
     cloud,
     address: cloud.address,
+    server,
     close: () => new Promise<void>(resolve => {
       server.closeAllConnections()
       server.close(() => resolve())

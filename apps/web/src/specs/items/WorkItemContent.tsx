@@ -23,7 +23,7 @@ import { Ban, Bot, Cloud, Forward, Laptop, RotateCcw, Siren, Trash2 } from 'luci
 import type { SpecProjectDetail, WorkItemComment, WorkItemDetail, WorkItemEvent, WorkItemListItem } from '@nexgile/platform-client'
 import { isEventAbout, type ProjectEvent } from '@nexgile/spec-editor/collab/events'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
-import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
+import { unlessGone } from '../specs-errors'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useSession } from '../../shell/session'
@@ -34,9 +34,11 @@ import { SpecsProblemNotice } from '../components/parts'
 import { ButtonCannotSend } from '../feedback/connect/CannotSend'
 import { toAnswer, useDrawnAnew } from '../hooks/save-turns'
 import { useAgentsAtWorkEvents, useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
+import { sendUnlessSo } from '../hooks/already-so'
 import { useAnswerOrder } from '../hooks/answer-order'
 import { seesLess } from '../permissions'
 import { connectAgentPath, specPath, workItemPath } from '../paths'
+import { DeleteItemDialog } from './DeleteItemDialog'
 import { RunInCloudButton } from './RunInCloudButton'
 import { readOpenWaits } from './done-waits'
 import { useConfirmDone } from './DoneWaitsDialog'
@@ -51,7 +53,7 @@ import { hasSteps, pullRequestStateOf } from './run/run-model'
 import { triedKey } from './run/try-model'
 import { AskProjectDialog } from '../requests/AskProject'
 import { RecordUrgentFixDialog } from '../urgent/RecordUrgentFix'
-import { unlessGone, workItemProblem, type WorkItemProblem } from './errors'
+import { workItemProblem, type WorkItemProblem } from './errors'
 import { startAgentChat, useAgentContext } from '../agent/chat/drawer-state'
 import { useMayAsk } from '../agent/may-ask'
 import { forgetRecentHref, useRecordOpened } from '../home/recent'
@@ -257,7 +259,7 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
     return run(async () => {
       const named = turns.version(version)
       try {
-        const stored = await client.call('specs.workItems.update', { params, body: { ...fields, version: named } })
+        const stored = await sendUnlessSo(fields, () => client.call('specs.workItems.update', { params, body: { ...fields, version: named } }), () => client.call('specs.workItems.get', { params }))
         turns.stored(named, stored.version)
         answered(stored.version)
         return stored
@@ -507,16 +509,12 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
       )}
       {doneDialog}
       {item && deleting && (
-        <ConfirmDialog
-          name="delete-item"
-          danger
-          title={t('specs.workItems.deleteItem.title', { key: item.key })}
-          description={t('specs.workItems.deleteItem.body')}
-          confirmLabel={t('specs.workItems.page.deleteItem')}
-          busyLabel={t('specs.workItems.deleteItem.busy')}
-          describe={workItemProblem}
-          onConfirm={async () => {
-            await client.call('specs.workItems.delete', { params })
+        <DeleteItemDialog
+          item={item}
+          comments={comments.status === 'ready' ? comments.items.length : undefined}
+          params={params}
+          client={client}
+          onDeleted={() => {
             if (recentScope) forgetRecentHref(recentScope, workItemPath(org.slug, project.key, item.key))
             onDeleted()
           }}

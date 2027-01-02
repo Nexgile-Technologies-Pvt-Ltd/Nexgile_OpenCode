@@ -3,6 +3,7 @@
  * (`api/follow-talk.ts`). The words and the lines of the tools come in with their events. Everything else, such as who has to approve something,
  * only says that there is something new, and then the messages are read again: the page never decides by itself how something stands.
  */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { ApiError, type Answer } from '../api/client.ts'
 import { answerAfter, followTalk, type FollowTimes, type TalkEvent } from '../api/follow-talk.ts'
 import { EVERY_MS, type Console } from '../state/console.tsx'
@@ -38,6 +39,21 @@ export interface TalkState extends Omit<Messages, 'events' | 'hasLater'> {
 const PAGE = 50
 const MOST = 100
 const AGAIN_MS = 3000
+/** Somebody who only goes past this tab on the way to another one finds it as it was. */
+const UNSEEN_MS = 3_000
+
+/** Whether this tab is the one in front, and when that changes. */
+export interface Sight {
+  isSeen(): boolean
+  onChange(then: () => void): () => void
+}
+const OF_TAB: Sight = {
+  isSeen: () => document.visibilityState === 'visible',
+  onChange: (then) => {
+    document.addEventListener('visibilitychange', then)
+    return () => document.removeEventListener('visibilitychange', then)
+  },
+}
 const NOTHING: TalkState = { messages: [], summary: null, heard: [], deleted: 0, hasEarlier: false, at: null, cutAfter: null, error: null }
 
 /** An event that changes an answer without a question to the Runtime. */
@@ -56,10 +72,10 @@ export function withPiece(answer: AnswerMessage, event: Piece): AnswerMessage {
   const before = partsOf(answer, 'tool').find((one) => one.call === call)
   if (event.type === 'tool.began') {
     if (before) return answer
-    return { ...answer, parts: [...answer.parts, { kind: 'tool', id: null, call, tool, title, state: 'works', at: new Date().toISOString(), ms: null, ofTables: false }] }
+    return { ...answer, parts: [...answer.parts, { kind: 'tool', id: null, call, tool, title, state: 'works', at: new Date(serverNow()).toISOString(), ms: null, ofTables: false }] }
   }
   const state = event.state !== 'done' ? event.state : tool.kind === 'action' ? 'done' : 'read'
-  const after: Part<'tool'> = { kind: 'tool', id: event.id, call, tool, title, state, at: before?.at ?? new Date().toISOString(), ms: event.ms ?? null, ofTables: event.ofTables ?? false, ...(event.sheet && { sheet: event.sheet }) }
+  const after: Part<'tool'> = { kind: 'tool', id: event.id, call, tool, title, state, at: before?.at ?? new Date(serverNow()).toISOString(), ms: event.ms ?? null, ofTables: event.ofTables ?? false, ...(event.sheet && { sheet: event.sheet }) }
   return { ...answer, parts: before ? answer.parts.map((part) => (part === before ? after : part)) : [...answer.parts, after] }
 }
 
@@ -72,7 +88,7 @@ export const mayRead = (messages: readonly Message[]): boolean =>
 function isKnown(answer: AnswerMessage | undefined, { state, asks }: Extract<TalkEvent, { type: 'state' }>): boolean {
   if (answer?.state !== state) return false
   const open = [...partsOf(answer, 'approval').map((one) => ({ ...one, said: one.decisions.length })), ...partsOf(answer, 'question').map((one) => ({ ...one, said: 0 }))].filter((one) => one.state === 'open')
-  return open.length === asks.length && asks.every((ask) => open.some(({ id, said, standIn }) => id === ask.id && (ask.kind === 'question' || said === ask.said) && (standIn !== null) === ask.isStandInAsked))
+  return open.length === asks.length && asks.every((ask) => open.some(({ id, said, standIn, isUnreached }) => id === ask.id && (ask.kind === 'question' || said === ask.said) && (standIn !== null) === ask.isStandInAsked && isUnreached === ask.isUnreached))
 }
 
 export class Talk {
@@ -84,12 +100,15 @@ export class Talk {
   #reads: Promise<void> | null = null
   #next: Promise<void> | null = null
   #isClosed = false
+  readonly #sight: Sight
 
   constructor(
     private readonly console: Pick<Console, 'client' | 'openStream' | 'connection'>,
     readonly place: { area: string; conversation: string },
-    private readonly options: { now?(): number; times?: Partial<FollowTimes> } = {},
-  ) {}
+    private readonly options: { now?(): number; times?: Partial<FollowTimes>; sight?: Sight; unseenMs?: number } = {},
+  ) {
+    this.#sight = options.sight ?? OF_TAB
+  }
 
   readonly get = (): TalkState => this.#state
 
@@ -107,18 +126,28 @@ export class Talk {
       this.#unfollow()
       void this.refresh()
     })
+    // A browser opens six lines to a server that speaks HTTP/1.1, for all its tabs together, and each conversation that is followed holds one. Six of them would leave
+    // none for a seventh tab, nor for a message. So a tab that nobody sees holds none, and reads what has come as soon as it is in front again
+    let unseen: ReturnType<typeof setTimeout> | undefined
+    const offSight = this.#sight.onChange(() => {
+      clearTimeout(unseen)
+      if (!this.#sight.isSeen()) unseen = setTimeout(() => this.#unfollow(), this.options.unseenMs ?? UNSEEN_MS)
+      else if (!this.#follows) void this.refresh()
+    })
     // an action whose end nobody knew can have one much later, and no event of the conversation says so then
     let passed = 0
     const timer = setInterval(() => {
       passed += READS_EVERY_MS
       // how many pages of a long file are read is in no event either
-      if (document.visibilityState !== 'visible' || this.#reads || (passed < EVERY_MS && !mayRead(this.#state.messages))) return
+      if (!this.#sight.isSeen() || this.#reads || (passed < EVERY_MS && !mayRead(this.#state.messages))) return
       passed = 0
       void this.refresh()
     }, READS_EVERY_MS)
     return () => {
       this.#isClosed = true
       off()
+      offSight()
+      clearTimeout(unseen)
       clearInterval(timer)
       this.#unfollow()
     }
@@ -175,7 +204,7 @@ export class Talk {
   }
 
   async #read(): Promise<void> {
-    const at = (this.options.now ?? Date.now)()
+    const at = (this.options.now ?? serverNow)()
     const { messages: before, at: last } = this.#state
     try {
       if (last === null) return await this.#readNewest(at, false)
@@ -228,7 +257,7 @@ export class Talk {
   }
 
   #follow(after: number): void {
-    if (this.#isClosed || this.#follows) return
+    if (this.#isClosed || this.#follows || !this.#sight.isSeen()) return
     this.#follows = followTalk(
       this.console, { ...this.place, after },
       {

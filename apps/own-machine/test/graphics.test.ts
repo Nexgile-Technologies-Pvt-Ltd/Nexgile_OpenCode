@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { MachineFacts } from '@nexgile/platform-client/schemas/own-machines'
 import type { DockerExec } from '../../platform-api/src/modules/runners/providers/docker.ts'
 import { Cards, cardsAmong, cardsFrom, factOf, nvidiaCardsFrom, type CardsOptions } from '../src/graphics.ts'
-import { Refusal } from '../src/work.ts'
+import { Refusal } from '../src/refusal.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'cards-'))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
@@ -161,7 +161,7 @@ describe('a card for each workspace', () => {
     docker.tried = (device) => (device.endsWith('0') ? { code: 125, stderr: 'docker: Error response from daemon: failed to create task\nnvidia-container-cli: initialization error: nvml error: driver not loaded' } : { code: 0, stdout: '' })
     await cards.look()
     expect(problems(cards)).toEqual(['A container with it does not start: nvidia-container-cli: initialization error: nvml error: driver not loaded', 'A container with it has nothing of it in /dev.'])
-    expect(make(cards, 'w1')).rejects.toThrow('no graphics card that is ready')
+    await expect(make(cards, 'w1')).rejects.toThrow('no graphics card that is ready')
     docker.tried = new MadeUpDocker().tried
     await cards.look()
     expect(problems(cards)).toEqual([null, null])
@@ -242,7 +242,7 @@ describe('a card for each workspace', () => {
     await start('c-w1')
     expect(started).toBe(1)
     docker.containers.set('c-w2', { device: 'nvidia.com/gpu=0', workspace: 'w2', state: 'running' })
-    expect(start('c-w1')).rejects.toThrow('has another one now')
+    await expect(start('c-w1')).rejects.toThrow('has another one now')
     await start('c-w2')
     await start('without-a-card')
     expect(started).toBe(3)
@@ -251,7 +251,7 @@ describe('a card for each workspace', () => {
   test('a container that could not be made leaves nothing behind', async () => {
     const cards = cardsOf()
     await cards.look()
-    expect(cards.withCard({ resourceClass: 'gpu', workspaceId: 'w1', runnerInstanceId: 'i1' }, () => Promise.reject(new Error('no space')))).rejects.toThrow('no space')
+    await expect(cards.withCard({ resourceClass: 'gpu', workspaceId: 'w1', runnerInstanceId: 'i1' }, () => Promise.reject(new Error('no space')))).rejects.toThrow('no space')
     await Bun.sleep(1)
     expect(cards.beside('i1')).toEqual([])
     expect(await make(cards, 'w2')).toContain('nvidia.com/gpu=0')
@@ -305,7 +305,7 @@ describe('a card for each workspace', () => {
       const unknown = cardsOf({ graphics: { libraries: { image: 'acme/private:1', folder: '/x' } } })
       await unknown.look()
       expect(problems(unknown)[0]).toContain('pull access denied')
-      expect(make(unknown, 'w1')).rejects.toThrow('no graphics card that is ready')
+      await expect(make(unknown, 'w1')).rejects.toThrow('no graphics card that is ready')
       // "check" never fetches
       const looked = cardsOf({ graphics }, { canFetch: false })
       await looked.look()

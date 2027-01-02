@@ -33,6 +33,8 @@ const OF_PAGE: Record<SiteWhy | OwnWhy, string> = {
   host_inside: 'The address is in your own network, and the settings of the Runtime do not name it under connectionHosts.',
   host_never: 'The address leads to a place that the Runtime never asks.',
   certificate: 'The certificate of the site cannot be trusted.',
+  proxy: 'The proxy of the Runtime opens no way to the site. Whoever looks after the proxy can let this address through.',
+  host_refused: 'The settings of the Runtime name the only hosts that it calls, and the host of the site is not among them ("network.only").',
   connection: 'The line to the site broke.',
   too_large: 'It is larger than a page or a file may be.',
   type: 'It is no page and no file with a text.',

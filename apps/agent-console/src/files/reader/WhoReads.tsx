@@ -1,6 +1,7 @@
 /** What the area says about its pages that are pictures: how much is read there, who does it, what of it leaves the network, and what that may cost. */
 import { type ReactNode, useId } from 'react'
 import { withLateTexts } from '../../i18n/index.ts'
+import { NoSettingsHere } from '../../new-parts/NoSettingsHere.tsx'
 import { type AreaOfMe, maySee } from '../../pages/index.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
@@ -12,7 +13,7 @@ import { visible } from '../../ui/outside.ts'
 import type { PageReading } from './known.ts'
 import { goesIn, readerName } from './words.ts'
 
-const CHANGE = { path: 'files/reader/change', load: async () => (await withLateTexts(import('./ChangeReading.tsx'), 'agents.stop', 'alerts', 'budgets', 'changes', 'inbox.problem', 'pieces', 'reads', 'setting')).ChangeReading }
+const CHANGE = { path: 'files/reader/change', load: async () => (await withLateTexts(import('./ChangeReading.tsx'), 'agents.stop', 'alerts', 'budgets', 'changes', 'pieces', 'reads', 'setting')).ChangeReading }
 
 export function WhoReads({ area, me, known, now }: { area: AreaOfMe; me: { id: string }; known: Shown<PageReading>; now: PageReading }) {
   const texts = useTexts()
@@ -51,7 +52,7 @@ export function WhoReads({ area, me, known, now }: { area: AreaOfMe; me: { id: s
         </p>
       )}
       {maySee({ needs: 'settings.set' }, area.roles) &&
-        (canChange ? <OpenPage page={CHANGE} area={area} me={me} known={known} now={now} toCard={() => document.getElementById(id)} /> : <p className="text-label text-secondary">{t('reads.onlyInFile')}</p>)}
+        (canChange ? <OpenPage page={CHANGE} area={area} me={me} known={known} now={now} toCard={() => document.getElementById(id)} /> : <NoSettingsHere area={area} />)}
     </section>
   )
 }

@@ -8,6 +8,7 @@
  * asks for one of its headings, or the whole document. While knowledge files are switched off, adding one says so (403
  * `feature_disabled`).
  */
+import { unlessGone } from '../specs-errors'
 import { SPECS_SELECT as SELECT } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -16,7 +17,7 @@ import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { ContextPicker, type ContextTargetSearch } from './ContextPicker'
 import { contextProblem, documentWords, pickerKinds } from './context-model'
-import { unlessGone, type WorkItemProblem } from './errors'
+import type { WorkItemProblem } from './errors'
 
 
 /** A document picked for the Context, waiting for its heading (null: its headings are being read). */

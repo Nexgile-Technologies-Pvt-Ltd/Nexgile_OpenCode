@@ -14,7 +14,7 @@ import NotFoundPage from '../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { wayFromHere } from '../../shell/router'
 import { PageBar, type PageBarActions } from '../components/PageBar'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -274,8 +274,9 @@ export function OutsideListOf({ org, project, client, listId }: OutsideListPageV
   ]
   const again = list && list.canLook && list.state !== 'looking' ? reasked(list) : null
   const lookAgain = () => void look.send(async () => {
+    const leadOn = wayFromHere()
     const made = await client.call('specs.outsideActions.look', { params: place, body: again! })
-    navigateShell(outsideListPath(org.slug, project.key, made.id))
+    leadOn(outsideListPath(org.slug, project.key, made.id))
   })
   const connect = (connectionId: string) => void look.send(async () => {
     const { accounts: all } = await client.call('specs.outsideActionAccounts.list', { params: { orgId: org.orgId } })
@@ -309,7 +310,7 @@ export function OutsideListOf({ org, project, client, listId }: OutsideListPageV
               {list.askedBy ? t('specs.outsideActions.askedBy', { name: list.askedBy.name || t('specs.outsideActions.somebody'), when: formatDateTime(list.createdAt, { locale }) }) : formatDateTime(list.createdAt, { locale })}{' '}
               {mayDecide && <strong className="font-medium text-foreground">{t('specs.outsideActions.nothingYet')}</strong>}
             </p>
-            <div ref={status} role="status" tabIndex={-1} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 text-label-sm font-medium outline-none empty:hidden" data-outside-said="">
+            <div ref={status} role="status" data-press-result="" tabIndex={-1} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 text-label-sm font-medium outline-none empty:hidden" data-outside-said="">
               {said && <span>{'yes' in said ? saidOf(list.entries, said.yes, t) : said.words}</span>}
               {said && 'left' in said && said.left.length > 0 && (
                 <SecondaryButton className="!px-3 !py-1 !text-label-sm" disabled={open.busy !== null} data-outside-bring-back="" onClick={() => void open.leaveOut(said.left, false).then((isDone) => {

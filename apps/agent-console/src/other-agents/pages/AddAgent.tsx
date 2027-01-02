@@ -6,7 +6,7 @@ import { draftOf } from '../../http-services/form.ts'
 import { SettingsOff } from '../../new-parts/SettingsOff.tsx'
 import { type ConsolePageProps, maySee } from '../../pages/index.ts'
 import { useSettings } from '../../settings/pages/state.ts'
-import { type Shown, useConsole, useTexts } from '../../state/console.tsx'
+import { type Shown, useTexts, useWayOn } from '../../state/console.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { Page } from '../../ui/Page.tsx'
 import { agentPath } from '../address.ts'
@@ -39,7 +39,7 @@ export function AddAgent({ area, known, above, copied, ...rest }: Props) {
 }
 
 function NewOne({ area, me, data, copied }: Pick<Props, 'area' | 'me' | 'copied'> & { data: Agents }) {
-  const { address } = useConsole()
+  const leadOn = useWayOn()
   const { known, settings, proposals } = useSettings(area, me, () => {})
   const taken = useTaken(area.id, settings)
   const form = useMemo(() => formOfAgents(data), [data])
@@ -47,7 +47,7 @@ function NewOne({ area, me, data, copied }: Pick<Props, 'area' | 'me' | 'copied'
   return (
     <AgentForm
       area={area} me={me} form={form} hosts={data.hosts} held={null} name={null} settings={settings} taken={taken} proposals={proposals} at={known.at} {...(start && { start })}
-      refresh={() => void known.refresh()} onSaved={(name) => address.go(agentPath(area.id, name))}
+      refresh={() => void known.refresh()} onSaved={(name) => leadOn(agentPath(area.id, name))}
     />
   )
 }

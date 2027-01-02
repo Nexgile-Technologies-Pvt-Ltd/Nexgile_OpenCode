@@ -122,7 +122,7 @@ export function AddressRule({ client }: { client: StudioClient }) {
           {value.mayChange ? <SecondaryButton onClick={() => { setSaved(false); setOpen(true) }} className="self-start" data-rule-change="">{t(value.number === 0 ? 'studio.skills.rule.choose' : 'studio.skills.rule.change')}</SecondaryButton> : <p className="text-label-sm text-secondary" data-rule-ask="">{t('studio.skills.rule.ask')}</p>}
         </>
       )}
-      <SaidHere>{isSaved && <p className="text-label-sm font-medium" data-rule-saved="">{t('studio.skills.rule.saved')}</p>}</SaidHere>
+      <SaidHere isResult>{isSaved && <p className="text-label-sm font-medium" data-rule-saved="">{t('studio.skills.rule.saved')}</p>}</SaidHere>
       {isOpen && value && <RuleDialog client={client} now={value} onClose={close} onSaved={() => { setSaved(true); close() }} />}
     </section>
   )

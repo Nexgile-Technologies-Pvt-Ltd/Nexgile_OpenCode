@@ -4,7 +4,7 @@
  */
 
 /** The version of the names below, which each span and number carries with it. Raise it when a name or its meaning changes. */
-export const NAMES_VERSION = '1.1.0'
+export const NAMES_VERSION = '1.2.0'
 
 /** The state of github.com/open-telemetry/semantic-conventions-genai from which the names of `AI` are. */
 export const AI_NAMES_OF = '2e994c6d59a93bb4fc1752c5378eedb9b8e14d6b'
@@ -61,6 +61,9 @@ export const OUR = {
   databaseTook: 'nexgile.database.took',
   databaseStated: 'nexgile.database.stated_bytes',
   databaseRead: 'nexgile.database.read_bytes',
+  /** Of a question over several sources: so many of them were asked, and the seconds in the closed process that put their rows together. */
+  acrossSources: 'nexgile.across.sources',
+  acrossTogether: 'nexgile.across.together',
   /** The agent that asked, for what an agent does as its helper. */
   calledBy: 'nexgile.agent.called_by',
   /** Of the time of a tool, how many seconds it waited for a person. */
@@ -97,6 +100,12 @@ export const NUMBERS = {
   codeDuration: 'nexgile.code.duration',
   /** From the call to the first line of the program. */
   codeStart: 'nexgile.code.start.duration',
+  /** Questions over several sources, those that got no answer too. */
+  acrossQuestions: 'nexgile.across.questions',
+  /** Of those that got an answer, from the question to it. */
+  acrossDuration: 'nexgile.across.duration',
+  /** Those without an answer, by their reason. */
+  acrossRefusals: 'nexgile.across.refusals',
   approvals: 'nexgile.approvals.ended',
   approvalDuration: 'nexgile.approval.duration',
   modelCalls: 'nexgile.model.calls',
@@ -145,6 +154,9 @@ export const ATTRIBUTES_OF: Readonly<Record<(typeof NUMBERS)[keyof typeof NUMBER
   [NUMBERS.codeCalls]: [OUR.area, ...ofCode, OUR.result, ERROR_TYPE],
   [NUMBERS.codeDuration]: [OUR.area, ...ofCode],
   [NUMBERS.codeStart]: [OUR.area, ...ofCode],
+  [NUMBERS.acrossQuestions]: [OUR.area, OUR.package, OUR.result],
+  [NUMBERS.acrossDuration]: [OUR.area, OUR.package],
+  [NUMBERS.acrossRefusals]: [OUR.area, OUR.package, LABELS.code],
   [NUMBERS.approvals]: [OUR.area, OUR.package, OUR.result],
   [NUMBERS.approvalDuration]: [OUR.area, OUR.package],
   [NUMBERS.modelCalls]: [OUR.area, ...ofModel, ERROR_TYPE],
@@ -168,7 +180,7 @@ export const ATTRIBUTES_OF: Readonly<Record<(typeof NUMBERS)[keyof typeof NUMBER
   [NUMBERS.unsentAge]: [LABELS.receiver],
 }
 
-const COUNTED: ReadonlySet<string> = new Set([NUMBERS.runsFinished, NUMBERS.stepsFinished, NUMBERS.toolCalls, NUMBERS.refusals, NUMBERS.codeCalls, NUMBERS.approvals, NUMBERS.modelCalls, NUMBERS.modelTokens, NUMBERS.modelThinking, NUMBERS.modelCost])
+const COUNTED: ReadonlySet<string> = new Set([NUMBERS.runsFinished, NUMBERS.stepsFinished, NUMBERS.toolCalls, NUMBERS.refusals, NUMBERS.codeCalls, NUMBERS.acrossQuestions, NUMBERS.acrossRefusals, NUMBERS.approvals, NUMBERS.modelCalls, NUMBERS.modelTokens, NUMBERS.modelThinking, NUMBERS.modelCost])
 
 /** The name that Prometheus gives a number or an attribute that comes to it over OpenTelemetry. A duration has `_bucket`, `_count` and `_sum` behind it. */
 export const inPrometheus = (name: string): string => `${name.replaceAll('.', '_')}${isInSeconds(name) ? '_seconds' : ''}${COUNTED.has(name) ? '_total' : ''}`

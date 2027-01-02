@@ -4,6 +4,7 @@ import { ALL_WORK_LIMITS, type AllWorkEntry, type AllWorkKind, type AllWorkWorks
 import type { RunnerAllWork } from '@nexgile/platform-client/internal'
 import { standingOfRow } from '../../authz/own-roles.ts'
 import type { Standing } from '../../authz/policy.ts'
+import { findPullRequestsOf } from '../../pull-requests/chats.ts'
 import { uuidArray } from '../../specs/work-items/rules.ts'
 
 /** Two calls that change an entry at the same moment end one after the other, at most this much later than the row says. */
@@ -65,6 +66,7 @@ export async function takeWork(tx: OrgTx, { workspaceId, runnerInstanceId }: Tel
     await goAway(tx, workspaceId, tx.fragment`(w.kind, w.id) in (
       select o.kind, o.id from work_entries o where o.org_id = ${tx.orgId} and o.workspace_id = ${workspaceId} and o.entry is not null
       order by o.is_waiting desc, o.is_running desc, o.changed_at desc, o.id offset ${ROWS_OF_ONE})`)
+    if (told.entries.some((entry) => entry.branch && entry.repository)) await findPullRequestsOf(tx, workspaceId)
   }
   await tx.named('all_work.forgotten')`delete from work_entries where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and gone_at < clock_timestamp() - interval '1 hour'`
   return { again: false }
@@ -152,6 +154,13 @@ export async function askNow(tx: OrgTx, workspaceId: string, kind: AllWorkKind, 
     select e.entry -> 'ask' ->> 'id' as id from work_entries e join workspaces w on w.org_id = e.org_id and w.id = e.workspace_id
     where e.org_id = ${tx.orgId} and e.workspace_id = ${workspaceId} and e.kind = ${kind} and e.id = ${id} and (w.state = 'running' or not e.is_in_turn)`
   return row?.id ?? null
+}
+
+/** An entry as it is now, for whoever asked already whether the person may open the workspace; null: there is none, or it holds no words any more. */
+export async function readEntry(tx: OrgTx, { workspaceId, kind, id }: { workspaceId: string; kind: AllWorkKind; id: string }): Promise<AllWorkEntry | null> {
+  const [row] = await tx.named('all_work.entry')<{ entry: AllWorkEntry }>`
+    select entry from work_entries where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and kind = ${kind} and id = ${id} and entry is not null`
+  return row?.entry ?? null
 }
 
 // ── what goes ───────────────────────────────────────────────────────────────

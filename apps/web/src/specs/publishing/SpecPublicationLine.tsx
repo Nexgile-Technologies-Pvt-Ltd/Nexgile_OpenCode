@@ -102,7 +102,7 @@ export function PublicationView({ publication: p, now, locale, acting, problem, 
 
 export function SpecPublicationLine({ client, orgId, specId, refreshKey }: { client: SpecsClient; orgId: string; specId: string; refreshKey: unknown }) {
   const { t, i18n } = useTranslation()
-  const { publication, reload, replace } = usePublication(client, orgId, specId, refreshKey)
+  const { publication, isReading, reload, replace } = usePublication(client, orgId, specId, refreshKey)
   const [acting, setActing] = useState<Acting | null>(null)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const box = useRef<HTMLDivElement>(null)
@@ -149,7 +149,7 @@ export function SpecPublicationLine({ client, orgId, specId, refreshKey }: { cli
       text: t(failure.key, failure.values),
       main: { label: t(publish), onPress: () => act('publish') },
     },
-  ])
+  ], isReading)
 
   if (!isShown(publication)) return null
   return (

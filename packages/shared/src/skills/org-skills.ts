@@ -34,10 +34,11 @@
 
 import { spawn } from 'child_process';
 import { createHash, randomBytes } from 'crypto';
-import { existsSync, readdirSync, readFileSync, statSync } from 'fs';
+import { existsSync, readdirSync, readFileSync, statSync } from '../utils/guarded-fs.ts';
 import fs from 'fs/promises';
 import { homedir } from 'os';
 import path from 'path';
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path';
 import { resolveConfigDir } from '../config/paths.ts';
 import { networkRefusalText, refusedByNetworkRules } from '../utils/network-refusal.ts';
 import { readLibraryBundle, sha256Hex, unpackLibraryBundle } from './library-bundle.ts';
@@ -234,7 +235,7 @@ export const runGit: GitRunner = (args, options) => new Promise(resolve => {
   let stdout = '';
   let stderr = '';
   let settled = false;
-  const child = spawn('git', args, {
+  const child = spawn(programOnPath('git'), args, {
     cwd: options.cwd,
     env,
     shell: false,
@@ -258,8 +259,8 @@ export const runGit: GitRunner = (args, options) => new Promise(resolve => {
     }
     finish({ code: null, stdout, stderr, timedOut: true });
   }, options.timeoutMs);
-  child.stdout?.on('data', (chunk: Buffer) => { stdout = (stdout + chunk.toString('utf8')).slice(-MAX_OUTPUT); });
-  child.stderr?.on('data', (chunk: Buffer) => { stderr = (stderr + chunk.toString('utf8')).slice(-MAX_OUTPUT); });
+  child.stdout?.setEncoding('utf8').on('data', (text: string) => { stdout = (stdout + text).slice(-MAX_OUTPUT); });
+  child.stderr?.setEncoding('utf8').on('data', (text: string) => { stderr = (stderr + text).slice(-MAX_OUTPUT); });
   child.on('error', error => finish({ code: null, stdout, stderr: error.message, timedOut: false }));
   child.on('close', code => finish({ code, stdout, stderr, timedOut: false }));
 });

@@ -10,9 +10,11 @@ import { sessionLog } from './runtime'
 import { DELTA_BATCH_INTERVAL_MS } from './constants'
 import type { SessionManager } from '../SessionManager'
 import { delegatorsOf } from './delegation'
+import { noteWait } from '../../look-back/recorder'
 
 /** `exclude`: a client id that doesn't get it. */
 export function sendEvent(this: SessionManager, event: SessionEvent, workspaceId?: string, exclude?: string): void {
+  if ('sessionId' in event && event.sessionId) noteWait(this.sessions.get(event.sessionId), event)
   if (event.type === 'complete') {
     for (const listener of this.turnCompleteListeners) {
       try {

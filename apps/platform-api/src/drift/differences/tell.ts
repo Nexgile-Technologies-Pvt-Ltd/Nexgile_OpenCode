@@ -17,7 +17,7 @@ import { readOnlyRow } from '../../specs/authz.ts'
 import type { DifferencesEnv } from './env.ts'
 import { replaceWhoLeft } from './people.ts'
 import { DIFFERENCES_TELL_JOB } from './queue.ts'
-import { firstSql, waitsForSql, waitsSql } from './store.ts'
+import { firstSql, lockDifferences, waitsForSql, waitsSql } from './store.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
@@ -51,11 +51,20 @@ async function elsewhere(tx: OrgTx, person: string, projectId: string): Promise<
   return ids
 }
 
-/** Tells everybody of the project who has something new and no message today; answers how many. The caller holds `lockTelling`. */
-export async function tellPeople(tx: OrgTx, env: Pick<DifferencesEnv, 'notifier'>, project: ToldProject, now: Date): Promise<number> {
-  // an answer that is on its way comes first
+/**
+ * Before a message, and before those who left are replaced: an answer that is on its way comes first. All rows at once, in the order of their ids,
+ * and after the project's lock: whoever chooses another person for a page has the page first and its differences next, and here it is the other way round.
+ */
+export async function lockAnswers(tx: OrgTx, projectId: string): Promise<void> {
+  await lockDifferences(tx, projectId)
   await tx.named('drift.differences.tell_rows')`
-    select d.id from drift_differences d where d.org_id = ${tx.orgId} and d.project_id = ${project.id} and d.state in ('open', 'asked') and not d.before_merge order by d.id for update`
+    select d.id from drift_differences d where d.org_id = ${tx.orgId} and d.project_id = ${projectId}
+      and (d.state in ('open', 'asked', 'code_wrong', 'text_wrong') or exists (select 1 from drift_difference_asks a where a.org_id = d.org_id and a.difference_id = d.id))
+    order by d.id for no key update`
+}
+
+/** Tells everybody of the project who has something new and no message today; answers how many. The caller holds `lockTelling` and `lockAnswers`. */
+export async function tellPeople(tx: OrgTx, env: Pick<DifferencesEnv, 'notifier'>, project: ToldProject, now: Date): Promise<number> {
   const waiting = await tx.named('drift.differences.untold')<{ number: number; person: string; isNew: boolean; id: string; from: Date | null }>`
     with w as materialized (select d.id, d.number, d.told_at, d.waits_since, ${firstSql(tx)} as first from drift_differences d where d.org_id = ${tx.orgId} and d.project_id = ${project.id} and ${waitsSql(tx, project.id)})
     select w.id, w.number, w.first::text as person, w.told_at is null as "isNew", w.waits_since as "from" from w where w.first is not null
@@ -106,6 +115,7 @@ export async function tellOfDifferences(env: DifferencesEnv, orgId: string, proj
       const project = await liveProject(tx, projectId)
       if (!project) return 0
       await lockTelling(tx)
+      await lockAnswers(tx, project.id)
       await replaceWhoLeft(tx, env, project, now)
       return tellPeople(tx, env, project, now)
     },

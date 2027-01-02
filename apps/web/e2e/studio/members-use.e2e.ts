@@ -13,8 +13,10 @@ import { randomBytes } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import type { Locator, Page } from '@playwright/test'
 import { PEOPLE_COLUMNS, type PeoplePage } from '@nexgile/platform-client'
+import { savedAt } from '../support/downloads.ts'
 import { platformScript } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { expectNoBarOver } from '../support/bars.ts'
 import { expect, signInAs, signInEnds, test, type TestOrg } from '../support/fixtures.ts'
 import { mailTo } from '../support/notifications.ts'
 import { STAGING_DIR } from '../support/people.ts'
@@ -84,7 +86,7 @@ const membersOf = async (page: Page, org: TestOrg) => {
 async function saved(page: Page): Promise<string[][]> {
   const [file] = await Promise.all([page.waitForEvent('download'), page.locator('[data-people-file]').click()])
   expect(file.suggestedFilename()).toMatch(/^[\w.-]+\.csv$/)
-  return (await readFile(await file.path())).toString('utf8').replace(/^\uFEFF/, '').trim().split(/\r?\n/).map((row) => row.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map((one) => one.replace(/^"(.*)"$/, '$1')))
+  return (await readFile(await savedAt(file))).toString('utf8').replace(/^\uFEFF/, '').trim().split(/\r?\n/).map((row) => row.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map((one) => one.replace(/^"(.*)"$/, '$1')))
 }
 
 test('who was not here for 90 days, three reminded, one taken out, the list saved; on every width and in both themes', async ({ page, org }) => {
@@ -123,6 +125,8 @@ test('who was not here for 90 days, three reminded, one taken out, the list save
   await shot(page, 'members-take-out')
   await page.locator('[data-people-do="1"]').click()
   await expect(said(page, '1 person was taken out.')).toBeVisible()
+  // what nobody looks after now stands there at once, not with the next look at the page
+  await expect(page.locator('[data-left-behind-list] [data-left-behind]')).toHaveAttribute('data-left-count', '2', { timeout: 4_000 })
   await counted(page, 7)
   await expect(page.locator('[data-people-chosen]')).toHaveCount(0)
   expect((await membersOf(page, org)).has(p.Omar!.id)).toBe(false)
@@ -167,6 +171,10 @@ test('who was not here for 90 days, three reminded, one taken out, the list save
     await expectNoSeriousViolations(page)
     await shot(page, `members-${width}`)
   }
+  // the bar for those who are ticked stays at the foot, and never over what the keyboard is on
+  await page.locator('[data-people-tick-all], [data-people-tick]').first().focus()
+  await expectNoBarOver(page, 'Tab', 30)
+  await expectNoBarOver(page, 'Shift+Tab', 25)
   // on a phone: what to do with those who are ticked is behind one button, and the order has a field
   await page.locator('[data-people-chosen]').getByRole('button', { name: en('web.settings.people.chosen.do') }).click()
   await page.locator('[data-people-action="role"]').click()
@@ -526,7 +534,7 @@ test('alone in a new organisation, an error, a slow answer, no numbers, and a si
   await counted(page, 1)
 })
 
-test('1,000 members are there within a second, and are found', async ({ page, org }) => {
+test('@speed 1,000 members are there within a second, and are found', async ({ page, org }) => {
   test.slow()
   await played(org, 1_000)
   const counts = await budgetCounts(page)

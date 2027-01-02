@@ -3,9 +3,11 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CODE_UPLOAD_LIMITS, type CodeImport, type CodeImportVersion, type PlatformClient } from '@nexgile/platform-client'
 import { FileUp } from 'lucide-react'
+import { serverNow } from '../../server-clock'
+import { DeleteForGood } from '../components/DeleteForGood'
+import { insideImport } from '../inside'
 import { formatBytes, formatDate, formatNumber, formatPercent } from '../../format'
 import { Notice, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton, TextField } from '../../pages/page-parts'
-import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { nameProps } from '../../shell/display'
 import { pendingVersion } from '../database/model'
@@ -73,7 +75,7 @@ function UploadDialog({ first, item, onClose, onSend }: { first: boolean; item?:
   const id = useId()
   const form = useRef<HTMLDivElement>(null)
   const [file, setFile] = useState<File | null>(null)
-  const [values, setValues] = useState<UploadValues>(() => ({ name: '', named: '', dated: dayOf(new Date()) }))
+  const [values, setValues] = useState<UploadValues>(() => ({ name: '', named: '', dated: dayOf(new Date(serverNow())) }))
   // the names follow the file until the person writes one
   const [written, setWritten] = useState({ name: false, named: false })
   const [tried, setTried] = useState(0)
@@ -141,7 +143,7 @@ function UploadDialog({ first, item, onClose, onSend }: { first: boolean; item?:
         </div>
         {first && <TextField id={`${id}-name`} label={t('specs.uploads.form.name')} hint={t('specs.uploads.form.nameHint')} value={values.name} error={said('name')} autoComplete="off" onChange={(event) => write('name', event.target.value)} data-upload-name="" />}
         <TextField id={`${id}-named`} label={t('specs.uploads.form.named')} hint={t('specs.uploads.form.namedHint')} value={values.named} error={said('named')} autoComplete="off" onChange={(event) => write('named', event.target.value)} data-upload-named="" />
-        <TextField id={`${id}-dated`} type="date" min="1970-01-02" max={dayOf(new Date())} label={t('specs.uploads.form.dated')} hint={t('specs.uploads.form.datedHint')} value={values.dated} error={said('dated')} className="max-w-52" onChange={(event) => setValues((v) => ({ ...v, dated: event.target.value }))} data-upload-dated="" />
+        <TextField id={`${id}-dated`} type="date" min="1970-01-02" max={dayOf(new Date(serverNow()))} label={t('specs.uploads.form.dated')} hint={t('specs.uploads.form.datedHint')} value={values.dated} error={said('dated')} className="max-w-52" onChange={(event) => setValues((v) => ({ ...v, dated: event.target.value }))} data-upload-dated="" />
       </div>
     </SettingsDialog>
   )
@@ -242,25 +244,23 @@ export function UploadCode({ to, item, client, label, name, waiting = false, onS
 }
 
 /** Asks before uploaded code goes, with all that goes with it. */
-export function DeleteUploadDialog({ orgId, item, client, onClose, onDeleted }: { orgId: string; item: Pick<CodeImport, 'id' | 'name'>; client: UploadsClient; onClose(): void; onDeleted(): void }) {
+export function DeleteUploadDialog({ orgId, item, client, onClose, onDeleted }: { orgId: string; item: Pick<CodeImport, 'id' | 'name' | 'latest'>; client: UploadsClient; onClose(): void; onDeleted(): void }) {
   const { t } = useTranslation()
+  const params = { orgId, importId: item.id }
   return (
-    <ConfirmDialog
+    <DeleteForGood
       name="delete-uploaded-code"
-      danger
+      row={item}
+      read={() => client.call('specs.codeImports.get', { params })}
+      inside={insideImport}
       title={t('specs.uploads.delete.title', { name: nameProps(item.name).children })}
-      description={<p>{t('specs.uploads.delete.description')}</p>}
+      description={() => <p>{t('specs.uploads.delete.description')}</p>}
       confirmLabel={t('specs.uploads.delete.confirm')}
       busyLabel={t('specs.uploads.delete.busy')}
       describe={uploadProblem}
       onClose={onClose}
-      onConfirm={async () => {
-        await client.call('specs.codeImports.delete', { params: { orgId, importId: item.id } }).catch((error: unknown) => {
-          // someone else deleted it already
-          if (!uploadProblem(error).gone) throw error
-        })
-        onDeleted()
-      }}
+      remove={() => client.call('specs.codeImports.delete', { params })}
+      onDeleted={onDeleted}
     />
   )
 }

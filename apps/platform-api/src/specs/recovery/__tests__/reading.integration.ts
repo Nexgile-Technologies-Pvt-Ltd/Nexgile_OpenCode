@@ -28,7 +28,7 @@ import { createAuditSink } from '../../../audit/sink.ts'
 import type { AppDeps } from '../../../http/deps.ts'
 import { JobRegistry, RetryJobAt, type JobContext } from '../../../jobs/registry.ts'
 import { insertConnection as insertDocumentConnection } from '../../../knowledge/connections/store.ts'
-import { clearPersonAccessCache } from '../../../modules/git/person-access.ts'
+import { clearPersonAccessCache } from '../../../modules/repository-rights/person-access.ts'
 import { ensureInternalAgentClient } from '../../../modules/oauth/internal-agent.ts'
 import { RunnerCallError } from '../../../modules/runners/call-runner.ts'
 import { createRunnerServices, type RunnerServices } from '../../../modules/runners/index.ts'
@@ -44,6 +44,9 @@ import { sharedTrees } from '../../design-docs/link-check.ts'
 import { createProjectDoc } from '../../project-docs.ts'
 import { wordingKey } from '../../rule-certainty.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
+import { saysUnused } from '../../unused-code/__tests__/known.ts'
+import { UNUSED_CODE_FLAG } from '../../unused-code/service.ts'
+import { putBack } from '../../unused-code/store.ts'
 import { registerRecoveryJobs } from '../jobs.ts'
 import { READING_FINISHED_SUBSCRIBER, startReading } from '../reading.ts'
 import type { ReadingRow } from '../reading-store.ts'
@@ -589,6 +592,13 @@ describe('a project that is there already', () => {
       await w.t.admin`insert into old_systems (id, org_id, project_id, name, created_by) values (${system}, ${A}, ${s.projectId}, 'Order desk', ${P.owner.userId})`
       await w.t.admin`insert into old_system_repositories (id, org_id, project_id, system_id, repository_id) values (${Bun.randomUUIDv7()}, ${A}, ${s.projectId}, ${system}, ${first.start!.repositories[1]!.id})`
       expect((await startOf(s)).start!.repositories.map((r) => r.oldSystem)).toEqual([null, { id: system, name: 'Order desk' }])
+      // one that left its Git connection is said before the press, not after it
+      await w.t.admin`update repositories set removed_at = now() where id = ${git[APP]!}`
+      try {
+        expect((await startOf(s)).start!.repositories.map((r) => r.isGone)).toEqual([true, undefined])
+      } finally {
+        await w.t.admin`update repositories set removed_at = null where id = ${git[APP]!}`
+      }
 
       const id = await readAll(s, { repositoryIds: [first.start!.repositories[0]!.id] })
       ok(await act(s, id, 'stop'), RecoveryRun)
@@ -1164,6 +1174,45 @@ describe('other products', () => {
     // together with a repository that has some it is one product
     const both = await scene(OWN, APP)
     expect((await get(both, await readAll(both))).state).toBe('planned')
+  })
+
+  test('files in which everything is probably never used are read by nobody and named on the run, until somebody takes them in or puts one back (DBR-8)', async () => {
+    on[UNUSED_CODE_FLAG] = true
+    const old = ['src/search/old-search.ts', 'src/search/older-search.ts']
+    await fill(OWN, { 'src/search/find.ts': 'export const search = 1\n', ...Object.fromEntries(old.map((path) => [path, 'export const search = 0\n'])) })
+    const s = await scene(OWN)
+    const known = { projectId: s.projectId, connectionId: s.repositories[OWN]!, userId: P.editor.userId, at: new Date(w.clock.now) }
+    await inOrg((tx) => saysUnused(tx, known, old))
+    const read = async (body: object = {}) => {
+      requests.length = 0
+      const id = await readAll(s, body)
+      const [{ files, planned, leftOut }] = (await get(s, id)).repositories as [RecoveryRun['repositories'][number]]
+      const shown = requests.flatMap(paths)
+      ok(await act(s, id, 'stop'), RecoveryRun)
+      return { files, planned, leftOut: leftOut.map((l) => [l.reason, l.named]), shown: old.filter((path) => shown.includes(`${OWN}/${path}`) || shown.includes(path)) }
+    }
+    expect(await read()).toEqual({ files: 3, planned: 1, leftOut: [['unused', old]], shown: [] })
+    expect(await read({ withUnused: true })).toEqual({ files: 3, planned: 3, leftOut: [], shown: old })
+    await inOrg((tx) => putBack(tx, s.projectId, known.connectionId, { file: old[1]!, in: null, name: 'older-search' }, { userId: P.editor.userId, at: known.at }))
+    expect(await read()).toEqual({ files: 3, planned: 2, leftOut: [['unused', [old[0]!]]], shown: [old[1]!] })
+    on[UNUSED_CODE_FLAG] = false
+    expect(await read()).toEqual({ files: 3, planned: 3, leftOut: [], shown: old })
+  })
+
+  test('"Read the tests too": without it the run says how many it does not read; with it each has its place in the tree, and only then a reader is told what to do with them', async () => {
+    const [code, tests, data] = ['src/search/find.ts', ['src/search/find.test.ts', 'src/search/range.test.ts'], 'src/search/fixtures/books.json'] as const
+    await fill(OWN, { [code]: 'export const search = 1\n', ...Object.fromEntries(tests.map((path) => [path, 'expect(search).toBe(1)\n'])), [data]: '[]\n' })
+    const s = await scene(OWN)
+    const read = async (body: object) => {
+      requests.length = 0
+      const id = await readAll(s, body)
+      const [repo] = (await get(s, id)).repositories as [RecoveryRun['repositories'][number]]
+      const where = placesOf(s, await treeOf(id), { [OWN]: files[OWN]! })
+      ok(await act(s, id, 'stop'), RecoveryRun)
+      return { files: repo.files, planned: repo.planned, leftOut: repo.leftOut.map((l) => [l.reason, l.files]), where: Object.values(where), told: requests.some((r) => r.prompt.includes('Tests are among the files')) }
+    }
+    expect(await read({})).toEqual({ files: 4, planned: 1, leftOut: [['tests', 3]], where: ['CAT', 'left out: tests', 'left out: tests', 'left out: tests'], told: false })
+    expect(await read({ withTests: true })).toEqual({ files: 4, planned: 3, leftOut: [['tests', 1]], where: ['CAT', 'CAT', 'CAT', 'left out: tests'], told: true })
   })
 
   test('a run that begins right after a push reads the code of the push, although the head from before it is still kept (WLK-3)', async () => {
@@ -2017,8 +2066,14 @@ describe('a product without code', () => {
       expect([same.version, same.ask, same.questions![0]!.answer]).toEqual([1, null, { option: 0, text: 'No, email only', person: { id: P.editor.userId, name: 'Eve Editor' }, at: expect.any(String) }])
       expect(asks()).toHaveLength(0)
 
+      // who had not seen that answer is told, and nothing of it is replaced
+      const first = same.questions![0]!.answer!
+      for (const body of [{ text: 'Only the big ones', seen: null }, { option: 1, seen: null }]) expect(answered(await post(s, id, 'answers', { questionId: 'q1', ...body }, P.second))).toEqual([409, 'conflict', 'tree_question_answered'])
+      expect((await treeIn(s, id)).questions![0]!.answer).toEqual(first)
+      expect(asks()).toHaveLength(0)
+
       script = (r) => (r.prompt.startsWith('# Specs agent job: change the tree') ? change([{ do: 'add', as: 'NEW1', name: 'Scanning invoices on paper', sentence: 'A clerk scans them.', under: 'INV' }]) : plans(r))
-      const working = ok(await post(s, id, 'answers', { questionId: 'q1', option: 1 }, P.second), RecoveryTree, 202)
+      const working = ok(await post(s, id, 'answers', { questionId: 'q1', option: 1, seen: first.at }, P.second), RecoveryTree, 202)
       expect([working.ask!.state, working.ask!.text, working.allowed.includes('answer')]).toEqual(['working', 'Shall invoices on paper be scanned?\n→ Yes', false])
       expect(answered(await post(s, id, 'answers', { questionId: 'q1', option: 0 }))).toEqual([409, 'conflict', 'tree_asked'])
       await settle()

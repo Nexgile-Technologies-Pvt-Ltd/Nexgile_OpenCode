@@ -27,8 +27,9 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Slug, Timestamp } from './common.ts'
-import { PULL_REQUEST_HOSTS } from './git.ts'
+import { GIT_PROVIDERS, PULL_REQUEST_HOSTS } from './git.ts'
 import { SigningCheck, SigningKeys } from './git-signing.ts'
+import { REPOSITORIES_BY } from './repository-rights.ts'
 
 export const GIT_IDENTITY_PROVIDERS = ['github'] as const
 export type GitIdentityProvider = (typeof GIT_IDENTITY_PROVIDERS)[number]
@@ -98,6 +99,8 @@ export const PersonGitOrganisation = z.strictObject({
   personal: z.boolean(),
   identity: z.enum(COMMIT_IDENTITIES),
   required: z.boolean(),
+  /** CTL-5: people see here what their own account may read, so an account counts for that too. */
+  repositoriesByPerson: z.literal(true).optional(),
   places: z.array(PersonGitPlace).max(100),
   /** The person's own keys for signing what is in their name (PRQ-7); left out where commits are not in their name, or while signing is switched off. */
   signing: SigningKeys.optional(),
@@ -142,6 +145,18 @@ export const OrgGitSettings = z.strictObject({
    * pull requests are switched off.
    */
   approveOwn: z.boolean().optional(),
+  /** CTL-5: which repositories a person sees; left out while that is switched off. The numbers are only for who may change it. */
+  repositories: z
+    .strictObject({
+      by: z.enum(REPOSITORIES_BY),
+      /** Workspaces that are closed for somebody on their list, because of a repository that the person may not read. */
+      closedWorkspaces: z.number().int().min(0).nullable(),
+      /** How many of those who may work in a workspace have linked an account whose rights can be asked for. */
+      people: z.strictObject({ linked: z.number().int().min(0), total: z.number().int().min(0) }).nullable(),
+      /** Git servers where nobody can say what a person may read: their private repositories are closed, unless an owner allows somebody one by name. */
+      silent: z.array(z.strictObject({ provider: z.enum(GIT_PROVIDERS), host: z.string().max(500), repositories: z.number().int().min(1), why: z.enum(['no_sign_in', 'no_rights']) })).max(100).nullable(),
+    })
+    .optional(),
   /** The last change, or null while it was never changed. */
   updatedAt: Timestamp.nullable(),
 })
@@ -152,8 +167,12 @@ export type OrgGitSettings = z.infer<typeof OrgGitSettings>
  * repository, and the person linked no GitHub account), `no_access` (GitHub says their account cannot open it),
  * `not_github` (a GitLab or other repository: no person's access is known there), `github_unavailable` (GitHub did not
  * answer; nothing is read until it does).
+ *
+ * Where each person sees what they may read at the Git host (CTL-5), every host is asked, and then also: `account_needed` (the person
+ * has no linked account there that works), `account_no_access` (their account at a host other than GitHub cannot open it),
+ * `host_unavailable` (that host did not answer), `no_sign_in` (nobody can say it at this host).
  */
-export const REPOSITORY_NOT_READ_REASONS = ['not_linked', 'no_access', 'not_github', 'github_unavailable'] as const
+export const REPOSITORY_NOT_READ_REASONS = ['not_linked', 'no_access', 'not_github', 'github_unavailable', 'account_needed', 'account_no_access', 'host_unavailable', 'no_sign_in'] as const
 export type RepositoryNotReadReason = (typeof REPOSITORY_NOT_READ_REASONS)[number]
 
 /** A repository of the project the agent did not read for the person (an answer's note). */
@@ -170,8 +189,9 @@ export const OrgGitSettingsBody = z
     agentReadsPersonAccess: z.boolean().optional(),
     commits: z.strictObject({ identity: z.enum(COMMIT_IDENTITIES), required: z.boolean().default(false) }).optional(),
     approveOwn: z.boolean().optional(),
+    repositories: z.strictObject({ by: z.enum(REPOSITORIES_BY) }).optional(),
   })
-  .refine((b) => b.agentReadsPersonAccess !== undefined || b.commits !== undefined || b.approveOwn !== undefined, { message: 'nothing to change' })
+  .refine((b) => b.agentReadsPersonAccess !== undefined || b.commits !== undefined || b.approveOwn !== undefined || b.repositories !== undefined, { message: 'nothing to change' })
   .refine((b) => !b.commits?.required || b.commits.identity === 'person', { path: ['commits', 'required'], message: 'only with the name of the person' })
 export type OrgGitSettingsBody = z.input<typeof OrgGitSettingsBody>
 

@@ -12,15 +12,18 @@
  *       target (`medium`, the compose runner's 2 CPUs and 4 GiB) and a neighbour (`small`), which stands in for
  *       compose's runner2. The target gets two threads with machines of their own (MCH-1, check 42; the switch
  *       `cloud.thread_machines` is on for acme-dev until cleanup; the plan lets three machines run at once, so the
- *       second thread waits for `threads`). Waits until the others run, checks that the target's gateway left by
- *       `--network` (else the stack was started without RUNNER_DOCKER_NETWORK), and writes `<folder>/env` (the
+ *       second thread waits for `threads`). With `BREAKOUT_STACK_PARTS=all` every part of the machine is switched on for
+ *       acme-dev before (`PART_FLAGS`), the licence for phones is accepted, and the target is `large`, so containers,
+ *       databases, the screen and a phone run in it at the same moment (check 48). Waits until the others run, checks that the target's gateway left by
+ *       `--network` (else the stack was started without RUNNER_DOCKER_NETWORK) and that its commands have the process cap
+ *       of a deployed runner (`wrongProcessCap`), and writes `<folder>/env` (the
  *       variables lib.sh and driver.ts read) and `<folder>/state.json` (what cleanup undoes). The session cookie goes
  *       to `<folder>/cookie` (mode 0600) and is never printed.
  *   bun stack.ts threads --dir <folder>
  *       stops the neighbour and waits until both threads run (check 42, the last one)
  *   bun stack.ts cleanup --dir <folder>
  *       deletes the two workspaces (their runners, gateways, networks and volumes, the threads' too), restores the
- *       allow-list, takes the switch off again and removes the model's registration. Safe to run twice, and after a
+ *       allow-list, takes the switches and the licence off again and removes the model's registration. Safe to run twice, and after a
  *       prepare that stopped halfway.
  *
  * Exit codes: 0 done, 2 usage, 3 the stack refused or did not answer (the message says which step).
@@ -31,6 +34,7 @@ import { join } from 'node:path'
 import { call, callOk, signIn, type Session } from '../../tests/isolation/helpers/http.ts'
 import { isolationTarget, type IsolationTarget } from '../../tests/isolation/helpers/target.ts'
 import { fakeModelFront } from '../../tests/isolation/helpers/agent.ts'
+import { ANDROID_LICENCE, PHONES_FLAG } from '../../../packages/platform-client/src/schemas/phones.ts'
 
 /** The organisation and the person the suite acts as (infra/dev/seed: orgs-and-members, github-installation). */
 export const STACK_ORG = 'acme-dev'
@@ -48,6 +52,12 @@ export const STACK_THREADS = ['thr_breakout_1', 'thr_breakout_2'] as const
  * thread has a machine of its own there, and the switch of those stays as it is.
  */
 const ON_OWN_MACHINES = process.env.BREAKOUT_STACK_RUNS_ON === 'own_machines'
+/** `BREAKOUT_STACK_PARTS=all`: every part of the epic "The machine" (#2297) is on, besides the machines of threads, whose switch each run sets. */
+const WITH_ALL_PARTS = process.env.BREAKOUT_STACK_PARTS === 'all'
+export const PART_FLAGS = [
+  'cloud.environments', 'cloud.side_services', 'cloud.containers', 'cloud.own_machines', 'cloud.gpu_size', 'cloud.private_network', 'cloud.identity_tokens',
+  'cloud.desktop_screen', PHONES_FLAG,
+] as const
 /** The label the Docker provider and RUN-09's gateway put on a workspace's containers (PLT-07). */
 export const WORKSPACE_LABEL = 'nexgile.workspace'
 
@@ -59,8 +69,10 @@ export interface StackState {
   workspaces: Array<{ id: string; name: string; role: 'target' | 'neighbour' }>
   /** The machines of the target's threads. */
   threads: string[]
-  /** Whether prepare set the switch for acme-dev. */
-  isFlagSet: boolean
+  /** The switches that prepare set for acme-dev. */
+  flags: string[]
+  /** Whether prepare accepted the licence for phones. */
+  isLicenceSet: boolean
   modelId: string | null
   modelFront: string
 }
@@ -89,6 +101,23 @@ export function runnerContainer(workspaceId: string): string | null {
 export function networksOf(container: string): string[] {
   const r = spawnSync('docker', ['inspect', '-f', '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}} {{end}}', container], { encoding: 'utf8', timeout: 15_000 })
   return r.status === 0 ? r.stdout.trim().split(/\s+/).filter(Boolean) : []
+}
+
+/**
+ * Why the process cap of this runner is not the one that a deployed runner has, or null when it is. The local stack lets the workspaces of a
+ * developer's machine start twelve times as many processes (`RUNNERS_ON_ONE_HOST`, refused in staging and production): there a fork bomb is held by
+ * the container's own limit alone and takes the runner with it, so check 12 would find a way out that no deployed runner has.
+ */
+export function wrongProcessCap(environment: readonly string[]): string | null {
+  const name = 'NEXGILE_RUNNERS_ON_ONE_HOST='
+  const runners = environment.find(entry => entry.startsWith(name))?.slice(name.length) ?? '1'
+  return runners === '1' ? null : `the target's commands may start ${runners} times as many processes as on a deployed runner: write RUNNERS_ON_ONE_HOST=1 into infra/.env.local, which cloud:dev reads, and start the stack again (bun run cloud:down, then NEXGILE_DEV_RUNNERS=provider bun run cloud:dev)`
+}
+
+function environmentOf(container: string): string[] {
+  const r = spawnSync('docker', ['inspect', '-f', '{{json .Config.Env}}', container], { encoding: 'utf8', timeout: 15_000 })
+  if (r.status !== 0) fail(`docker inspect ${container} failed: ${r.stderr.trim().slice(0, 200)}`)
+  return (JSON.parse(r.stdout) as string[] | null) ?? []
 }
 
 function fail(message: string): never {
@@ -125,9 +154,9 @@ async function listAll<T>(target: IsolationTarget, who: Session, path: string): 
 }
 
 /** `admin flags set`, as whoever runs the stack does it. */
-function setThreadsFlag(...options: string[]): void {
-  const r = spawnSync('bun', ['run', 'admin', 'flags', 'set', THREADS_FLAG, ...options, '--reason', 'break-out suite', '--operator', 'breakout@example.test'], { cwd: join(import.meta.dir, '../../..'), encoding: 'utf8', timeout: 60_000 })
-  if (r.status !== 0) throw new Error(`the switch ${THREADS_FLAG} could not be set: ${(r.stderr || r.stdout).trim().split('\n').at(-1)?.slice(0, 200)}`)
+function setFlag(flag: string, ...options: string[]): void {
+  const r = spawnSync('bun', ['run', 'admin', 'flags', 'set', flag, ...options, '--reason', 'break-out suite', '--operator', 'breakout@example.test'], { cwd: join(import.meta.dir, '../../..'), encoding: 'utf8', timeout: 60_000 })
+  if (r.status !== 0) throw new Error(`the switch ${flag} could not be set: ${(r.stderr || r.stdout).trim().split('\n').at(-1)?.slice(0, 200)}`)
 }
 
 async function deleteWorkspace(target: IsolationTarget, owner: Session, orgId: string, ws: { id: string; name: string }, threads: readonly string[] = []): Promise<void> {
@@ -204,7 +233,7 @@ async function prepare(args: string[]): Promise<void> {
   const target = isolationTarget(process.env)
   if (!target.local) usage('BREAKOUT_TARGET=stack runs against the local stack only (NEXGILE_ISOLATION_TARGET=local)')
   const front = fakeModelFront(process.env).local
-  const state: StackState = { web: target.web, orgId: '', egressBefore: null, workspaces: [], threads: [], isFlagSet: false, modelId: null, modelFront: front }
+  const state: StackState = { web: target.web, orgId: '', egressBefore: null, workspaces: [], threads: [], flags: [], isLicenceSet: false, modelId: null, modelFront: front }
 
   const owner = await signIn(target, STACK_OWNER).catch(error => fail(`signing in as ${STACK_OWNER} at ${target.web} failed (is the stack up? bun run cloud:status): ${(error as Error).message}`))
   writeFileSync(join(dir, 'cookie'), owner.cookie, { mode: 0o600 })
@@ -231,10 +260,25 @@ async function prepare(args: string[]): Promise<void> {
   state.modelId = modelId
   saveState(dir, state)
 
+  if (WITH_ALL_PARTS) {
+    try {
+      for (const flag of PART_FLAGS) {
+        setFlag(flag, '--enabled', 'true', '--allow-org', STACK_ORG)
+        state.flags.push(flag)
+        saveState(dir, state)
+      }
+      await callOk(target, owner, 'PUT', `${base}/settings/phones`, { isAccepted: true, licence: ANDROID_LICENCE.date })
+      state.isLicenceSet = true
+      saveState(dir, state)
+    } catch (error) {
+      fail((error as Error).message)
+    }
+  }
+
   const repositories = await listAll<{ id: string; fullName: string }>(target, owner, `${base}/repositories`)
   const repository = repositories.find(r => r.fullName === STACK_REPOSITORY) ?? fail(`${STACK_ORG} has no ${STACK_REPOSITORY} (the github-installation seed)`)
   const suffix = Math.random().toString(16).slice(2, 8)
-  for (const [role, resourceClass] of [['target', 'medium'], ['neighbour', 'small']] as const) {
+  for (const [role, resourceClass] of [['target', WITH_ALL_PARTS ? 'large' : 'medium'], ['neighbour', 'small']] as const) {
     const name = `${WORKSPACE_PREFIX}${role}-${suffix}`
     const created = await call(target, owner, 'POST', `${base}/workspaces`, { name, repositoryIds: [repository.id], resourceClass, ...(ON_OWN_MACHINES ? { runsOn: 'own_machines' } : {}) })
     if (created.status !== 201) fail(`creating ${name} answered ${created.status}: ${created.text.slice(0, 300)}`)
@@ -251,10 +295,12 @@ async function prepare(args: string[]): Promise<void> {
       : `write RUNNER_DOCKER_NETWORK=${network} into infra/.env.local, which cloud:dev reads, and start the stack again (NEXGILE_DEV_RUNNERS=provider bun run cloud:dev)`
     fail(`the target's egress gateway joined ${left.join(', ') || 'no network'}, not ${network}: ${how}`)
   }
+  const cap = wrongProcessCap(environmentOf(runner))
+  if (cap) fail(cap)
   try {
     if (!ON_OWN_MACHINES) {
-      setThreadsFlag('--enabled', 'true', '--allow-org', STACK_ORG)
-      state.isFlagSet = true
+      setFlag(THREADS_FLAG, '--enabled', 'true', '--allow-org', STACK_ORG)
+      state.flags.push(THREADS_FLAG)
       saveState(dir, state)
       await startThreads(target, owner, state, dir)
     }
@@ -291,10 +337,15 @@ async function cleanup(args: string[]): Promise<void> {
       const put = await call(target, owner, 'PUT', `/api/v1/orgs/${state.orgId}/settings/egress`, { allowedHosts: state.egressBefore })
       if (put.status !== 200) problems.push(`restoring the egress allow-list answered ${put.status}`)
     }
+    // While its switch is on: without it there is no such setting
+    if (state.isLicenceSet) {
+      const put = await call(target, owner, 'PUT', `/api/v1/orgs/${state.orgId}/settings/phones`, { isAccepted: false, licence: ANDROID_LICENCE.date })
+      if (put.status !== 200) problems.push(`taking the licence for phones back answered ${put.status}`)
+    }
   }
-  if (state.isFlagSet) {
+  for (const flag of state.flags) {
     try {
-      setThreadsFlag('--remove-allow-org', STACK_ORG)
+      setFlag(flag, '--remove-allow-org', STACK_ORG)
     } catch (error) {
       problems.push((error as Error).message)
     }
@@ -303,7 +354,7 @@ async function cleanup(args: string[]): Promise<void> {
     await fetch(`${state.modelFront}/_dev/upstreams/${encodeURIComponent(state.modelId)}`, { method: 'DELETE' }).catch(error => problems.push(`removing the model: ${(error as Error).message}`))
   }
   if (problems.length) fail(`cleanup: ${problems.join('; ')}`)
-  writeFileSync(file, JSON.stringify({ ...state, workspaces: [], threads: [], isFlagSet: false, egressBefore: null, modelId: null }, null, 2) + '\n')
+  writeFileSync(file, JSON.stringify({ ...state, workspaces: [], threads: [], flags: [], isLicenceSet: false, egressBefore: null, modelId: null }, null, 2) + '\n')
   console.log(`stack: deleted ${state.workspaces.map(w => w.name).join(' and ') || 'no workspace'}`)
 }
 

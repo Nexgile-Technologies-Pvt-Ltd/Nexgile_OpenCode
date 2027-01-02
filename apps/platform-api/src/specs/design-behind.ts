@@ -6,6 +6,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { changedInMore } from '@nexgile/spec-model/what-changed'
+import { textWrittenAt } from './version-text-at.ts'
 import { isUuid, uuidArray } from './work-items/rules.ts'
 
 /**
@@ -29,7 +30,7 @@ export async function behindSinceInTx(tx: OrgTx, page: { documentId: string; kin
     cross join lateral (select greatest(${designWrittenAt(tx)}, (
       select max(a.created_at) from spec_phase_approvals a where a.org_id = d.org_id and a.spec_id = d.spec_id and a.phase = 'design' and a.withdrawn_at is null)) as at) t
     left join lateral (
-      select w.markdown from spec_document_versions w where w.org_id = r.org_id and w.document_id = r.id and w.created_at <= t.at order by w.created_at desc, w.id desc limit 1) v on true
+      select w.markdown from spec_document_versions w where w.org_id = r.org_id and w.document_id = r.id and ${textWrittenAt(tx, tx.fragment`w`)} <= t.at order by w.created_at desc, w.id desc limit 1) v on true
     where d.org_id = ${tx.orgId} and d.id = ${page.documentId} and r.text_changed_at > t.at
       and exists (select 1 from value_change_places p join value_changes c on c.org_id = p.org_id and c.id = p.change_id
         where p.org_id = d.org_id and p.document_id = d.id and (p.suggestion_id = any(${uuidArray(decided)}::uuid[]) or (${page.isFromProgram} and c.state in ('changing', 'going_back'))))`

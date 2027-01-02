@@ -17,6 +17,7 @@
   "delete.yes": "Delete it now",
   "earlier": "Earlier messages",
   "goOn": "Go on",
+  "helps": "If you tell the company about it, this number helps: {{number}}",
   "more": "More",
   "newTalk": "Begin a new talk",
   "not.away": "This agent cannot answer at the moment.",
@@ -57,6 +58,7 @@
   "state.works": "The program writes.",
   "stop": "Stop the answer",
   "talk": "Talk",
+  "test": "This is a test. It is about nothing real.",
   "write": "Write here …",
   "write.label": "Your message",
   "you": "You"

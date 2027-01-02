@@ -7,6 +7,7 @@
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { RUN_VIDEO_DAYS, type RunVideoSettings } from '@nexgile/platform-client'
+import { numberField, wholeWithin } from '../typed-numbers'
 import { Notice, PrimaryButton, TextField } from '../../pages/page-parts'
 import { SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION } from '../components/ProjectSettingsParts'
@@ -24,9 +25,8 @@ const valuesOf = (s: RunVideoSettings): VideoValues => ({ days: String(s.days), 
 
 /** What the form changes; null when its number is wrong. */
 export function videoChange(values: VideoValues, settings: RunVideoSettings): Partial<RunVideoSettings> | null {
-  const text = values.days.trim()
-  const days = /^\d{1,3}$/.test(text) ? Number(text) : 0
-  if (days < RUN_VIDEO_DAYS.min || days > RUN_VIDEO_DAYS.max) return null
+  const days = wholeWithin(values.days, RUN_VIDEO_DAYS.min, RUN_VIDEO_DAYS.max)
+  if (days === null) return null
   return { ...(days !== settings.days ? { days } : {}), ...(values.picture !== settings.pictureInPullRequest ? { pictureInPullRequest: values.picture } : {}) }
 }
 
@@ -80,17 +80,12 @@ export function RunVideos({ settings, canManage, onSave }: { settings: RunVideoS
       >
         <TextField
           id={`${id}-days`}
-          type="number"
-          inputMode="numeric"
-          min={RUN_VIDEO_DAYS.min}
-          max={RUN_VIDEO_DAYS.max}
           className="w-28"
           label={t('specs.prs.videos.days')}
           hint={t('specs.prs.videos.daysHint')}
-          value={values.days}
+          {...numberField(values.days, (days) => set({ days }), { isWhole: true, least: RUN_VIDEO_DAYS.min, most: RUN_VIDEO_DAYS.max })}
           disabled={!canManage || isBusy}
           error={change === null ? t('specs.prs.videos.range', { min: RUN_VIDEO_DAYS.min, max: RUN_VIDEO_DAYS.max }) : null}
-          onChange={(event) => set({ days: event.target.value })}
           data-run-video-days=""
         />
         <div className="flex min-w-0 flex-col gap-1">

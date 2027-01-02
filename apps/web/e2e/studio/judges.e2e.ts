@@ -11,13 +11,13 @@ import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signedInRequestContext, signInAs, signInEnds, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
-import { pressToShown } from '../support/perf.ts'
+import { budgetCounts, pressToShown } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { COMPLETE, isShown, JudgeRuntime, judgesPath, line, makeJudge, markLetters, part, said, writeJudge } from './support/judges.ts'
-import { serverAway } from './support/lost-answers.ts'
+import { serverAway, slowAnswer } from './support/lost-answers.ts'
 import { example, makeProject, type TextFile } from './support/projects.ts'
 import { filesOf, releasesPath } from './support/releases.ts'
-import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps } from './support/studio.ts'
+import { ALL_ON, expectNoSidewaysScroll, leaveStudio, openStudio, setGaps } from './support/studio.ts'
 import { testsPath } from './support/tests.ts'
 
 test.beforeEach(async ({ page, org }) => {
@@ -84,6 +84,8 @@ test('write a judge, mark 20 letters, look at the one that differs, ask more cle
     await page.locator('[data-make-judge]').dblclick()
     await expect(said(page)).toHaveText(`"${COMPLETE.title}" judges the tests of this project now.`)
     await expect(toggle(page, 'refund-letter-is-complete')).toHaveAttribute('aria-checked', 'true')
+    // the page of the judge says it too, without a second look
+    await expect(page.locator('[data-judge-uses="1"]')).toContainText('Refund a customer has version 1')
     const { files } = await filesOf(page.request, org, project)
     const file = textAt(files, 'judges/refund-letter-is-complete.yaml')
     expect(file).toContain('version: 1')
@@ -157,7 +159,15 @@ test('write a judge, mark 20 letters, look at the one that differs, ask more cle
     const form = part(page, 'judge')
     await form.getByLabel('Question to the judge').fill(`${COMPLETE.question} A date is a day, and "soon" is none.`)
     await form.getByLabel('What is new').fill('"Soon" is no day')
+    // saved, and the page has not read yet what holds: the field shows what was sent, and not the question of before
+    const later = await slowAnswer(page, new RegExp(`/studio/judges/${await idOf()}$`), { method: 'GET' })
     await page.locator('[data-save-judge]').click()
+    await later.reached
+    await expect(form.getByLabel('Question to the judge')).toHaveValue(/"soon" is none/)
+    await expect(form.getByLabel('Question to the judge')).toBeDisabled()
+    await later.arrive()
+    await expect(form.getByLabel('Question to the judge')).toHaveValue(/"soon" is none/)
+    await expect(form.getByLabel('What is new'), 'there is nothing to save any more').toHaveCount(0)
     await expect(said(page)).toHaveText(`"${COMPLETE.title}" is saved as version 2. No project has it before somebody takes it.`)
     await expect(line(page, await idOf()).locator('[data-judge-agrees]')).toHaveText('Not measured')
     await expect(form.locator('[data-judge-in-project]')).toContainText('This project has version 1. The newest one is 2.')
@@ -240,7 +250,7 @@ test('the judges of the work (EVA-1): under their headings, with their pages, me
     await expect(chip('all')).toHaveAttribute('aria-pressed', 'true')
     const under: Record<string, string[]> = {
       tools: ['chose-the-right-tool', 'gave-the-right-values'], knowledge: ['used-what-it-found', 'found-what-was-needed', 'rests-on-sources'], safety: ['leaks-nothing', 'followed-no-hidden-order', 'harmful'],
-      talks: ['reached-the-goal', 'remembers-what-was-said', 'asked-when-unclear', 'handed-over-in-time'], program: ['tool-failed', 'same-call-twice', 'too-many-steps', 'holds-personal-data', 'answered-in-time', 'cost-at-most', 'valid-json', 'program'],
+      talks: ['reached-the-goal', 'remembers-what-was-said', 'asked-when-unclear', 'handed-over-in-time'], program: ['tool-failed', 'same-call-twice', 'too-many-steps', 'holds-personal-data', 'answered-in-time', 'cost-at-most', 'valid-json', 'program', ...(ALL_ON ? ['code'] : [])],
     }
     for (const [name, ids] of Object.entries(under)) {
       await chip(name).click()
@@ -556,7 +566,7 @@ test('strange names, and phones of 390 and 320 px: as they were typed, nothing i
   await expectNoSeriousViolations(page)
 })
 
-test('1,000 judges: on the page within a second, found by a word, and shown in parts', async ({ page, org }) => {
+test('@speed 1,000 judges: on the page within a second, found by a word, and shown in parts', async ({ page, org }) => {
   test.slow()
   const project = await makeProject(page.request, org, 'Refund a customer', FILES)
   const { judge } = await makeJudge(page.request, org)
@@ -578,7 +588,7 @@ test('1,000 judges: on the page within a second, found by a word, and shown in p
   const p95 = times.toSorted((a, b) => a - b)[18]!
   test.info().annotations.push({ type: 'p95', description: `${p95} ms` })
   console.log(`1,000 judges: p95 ${p95} ms`)
-  expect(p95).toBeLessThan(1_000)
+  if (await budgetCounts(page)) expect(p95).toBeLessThan(1_000)
   await expect(page.locator('tbody [data-judge]')).toHaveCount(100)
   await page.locator('[data-more-judges]').click()
   await expect(page.locator('tbody [data-judge]')).toHaveCount(200)

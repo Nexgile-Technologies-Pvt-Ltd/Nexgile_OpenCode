@@ -8,6 +8,7 @@ import { useCallback, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { OutsideActionAccount } from '@nexgile/platform-client'
 import { focusSoon } from '@nexgile/ui/focus-soon'
+import { unlessGone } from '../specs-errors'
 import { formatDate } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
@@ -81,7 +82,7 @@ export function AccountsDialog({ client, orgId, onClose, onChanged }: { client: 
   const accounts = state.status === 'ready' ? state.value.accounts : []
   const remove = (account: OutsideActionAccount) =>
     void send(async () => {
-      await client.call('specs.outsideActionAccounts.remove', { params: { orgId, connectionId: account.connectionId } })
+      await unlessGone(client.call('specs.outsideActionAccounts.remove', { params: { orgId, connectionId: account.connectionId } }))
       await reload(true)
       onChanged()
       focusSoon(() => lineOf(account.connectionId))

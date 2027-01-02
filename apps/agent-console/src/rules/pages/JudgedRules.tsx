@@ -11,6 +11,7 @@ import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
+import { Failed } from '../../ui/Page.tsx'
 import { SeverityMark } from '../../ui/SeverityMark.tsx'
 import { Said } from '../../ui/Voice.tsx'
 import { mayMeasure, type MeasuredRule, measureWords, type Measuring, useMeasures } from '../measuring.ts'
@@ -93,7 +94,7 @@ export function RulesInWords({ area, judged, from = new Set(), name }: { area: A
       </div>
       <Said isAnswer className="mt-2 max-w-3xl empty:hidden">{measures.problem && <Notice kind="bad">{t(`rules.measure.${measures.problem}`)}</Notice>}</Said>
       <Said className="sr-only">{result && `${result.name}: ${measureWords(texts, result.measured, null).text}`}</Said>
-      {measures.error && <ErrorNotice error={measures.error} />}
+      <Failed error={measures.error} />
     </>
   )
 }

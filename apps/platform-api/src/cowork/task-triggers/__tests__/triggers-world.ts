@@ -18,12 +18,13 @@ import { LOOK_JOB } from '../../repository-news/look.ts'
 import { ALARMS_JOB } from '../alarms-queue.ts'
 import { CHATS_JOB } from '../chats-queue.ts'
 import { registerTaskTriggerJobs, startTaskTriggers } from '../index.ts'
+import { NUMBERS_JOB } from '../numbers-queue.ts'
 import { PUSH_FILES_JOB } from '../push.ts'
 import { EDIT_JOB, SPECS_SUBSCRIBER } from '../specs.ts'
 import { TICKETS_JOB } from '../tickets-queue.ts'
 
 export const ACTIVITY_JOB = specsActivityJobKind(SPECS_SUBSCRIBER)
-const KINDS = [ACTIVITY_JOB, EDIT_JOB, PUSH_FILES_JOB, ALARMS_JOB, CHATS_JOB, TICKETS_JOB, LOOK_JOB]
+export const KINDS = [ACTIVITY_JOB, EDIT_JOB, PUSH_FILES_JOB, ALARMS_JOB, CHATS_JOB, TICKETS_JOB, NUMBERS_JOB, LOOK_JOB]
 type Who = 'owner' | 'admin' | 'editor' | 'viewer' | 'none'
 
 export interface Project {

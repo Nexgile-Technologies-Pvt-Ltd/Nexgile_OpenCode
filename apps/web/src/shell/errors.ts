@@ -5,6 +5,7 @@
  */
 import type { PlatformApiError } from '@nexgile/platform-client'
 import { isPageRefused } from './address-refusals'
+import { isPageLocked } from './key-refusals'
 
 type ErrorLike = Partial<Pick<PlatformApiError, 'status' | 'code' | 'details' | 'requestId' | 'retryAfterSeconds' | 'method'>>
 
@@ -64,6 +65,39 @@ export function requestIdOf(error: unknown): string | undefined {
 export function isUnanswered(error: unknown): boolean {
   const { method, code } = asError(error)
   return method === 'GET' && (code === 'unavailable' || code === 'network') && requestIdOf(error) === undefined
+}
+
+/** Why the service itself changes nothing now, whatever was asked (`details.reason` of 503 `unavailable`): its disk is full, or its database can only be read. */
+const SERVICE_KEYS: Readonly<Record<string, string>> = { disk_full: 'web.common.noRoom', no_changes: 'web.common.noChanges' }
+
+/** The sentence for that; null for every other refusal. Asked before a page says of its own 503 what it means there, such as a Git host that does not answer. */
+export function serviceWords(error: unknown): { key: string } | null {
+  const reason = reasonOf(error)
+  return codeOf(error) === 'unavailable' && reason && Object.hasOwn(SERVICE_KEYS, reason) ? { key: SERVICE_KEYS[reason]! } : null
+}
+
+/** The same, and that the service is busy or starts again: it answered, so nobody has to look at their own connection. */
+export const busyWords = (error: unknown): { key: string } | null => serviceWords(error) ?? (codeOf(error) === 'unavailable' ? { key: 'cloud.errors.unavailable' } : null)
+
+/**
+ * The service did what was asked, and this page cannot read what it answered (`invalid_response`), mostly because the page was opened before an update
+ * (`newer-app.ts`). So nobody may read that it did not work, and do it again.
+ */
+export function wasDoneUnread(error: unknown): boolean {
+  const { code, method, status } = asError(error)
+  return code === 'invalid_response' && method !== undefined && method !== 'GET' && status !== undefined && status < 300
+}
+
+/** The words for an answer that this page cannot read; null for every other fault. Another try gives the same answer: only a page of today reads it. */
+export const unreadWords = (error: unknown): { key: string } | null =>
+  (codeOf(error) === 'invalid_response' ? { key: wasDoneUnread(error) ? 'web.common.unexpectedAnswerDone' : 'web.common.unexpectedAnswer' } : null)
+
+/** What is left when a page has no words of its own for a refusal: nobody expected this, and support asks for the id. */
+export function lastWords(error: unknown): { key: string; values?: { requestId: string } } {
+  const known = serviceWords(error) ?? unreadWords(error)
+  if (known) return known
+  const requestId = requestIdOf(error)
+  return requestId ? { key: 'web.common.unexpectedWithId', values: { requestId } } : { key: 'web.common.unexpected' }
 }
 
 const canceled = new WeakSet<object>()
@@ -130,12 +164,13 @@ export const invalidReasons = (error: unknown): string[] =>
  * `org_suspended` (the session is read again and the suspension page shows, OPS-13), a 403
  * `sso_required` (the tab signs in through the organisation's provider, PLT-18), or a 403
  * `legal_not_accepted` (the acceptance screen shows, OPS-14), so the page shows no message of its own. A 403 `address_refused`
- * too, where the page of the organisation has given way to the one that says so (CTL-4). Also a question that
+ * and a 403 `own_key_refused` too, where the page of the organisation has given way to the one that says so (CTL-4, CTL-9). Also a question that
  * the person has just answered with Cancel (`askedAndCanceled`).
  */
 export function isHandledBySession(error: unknown): boolean {
   if (wasCanceled(error)) return true
   const code = codeOf(error)
   if (code === 'address_refused') return isPageRefused()
+  if (code === 'own_key_refused') return isPageLocked()
   return code === 'unauthenticated' || code === 'reauth_required' || code === 'org_suspended' || code === 'sso_required' || code === 'legal_not_accepted'
 }

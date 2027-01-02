@@ -10,6 +10,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { PageAlerts, RequirementSourceList, SourcesToCheck, type RequirementSource } from '@nexgile/platform-client'
+import { answeredOrWaiting } from '../../../test/helpers/at-once.ts'
 import { wordingKey } from '../../specs/rule-certainty.ts'
 import { changedSourcesOf } from '../../specs/source-changes/rows.ts'
 import { useShownSourcesSwitch } from '../../specs/source-changes/switch.ts'
@@ -155,6 +156,20 @@ describe('the answer was "Still right" already', () => {
     // opened again: nobody asks about lines that nobody changed since
     expect((await reopen(s, P.editor)).status).toBe(200)
     expect((await waiting(s)).list).toEqual([])
+  })
+
+  test('"It is not a difference", said while the document is saved: the answer waits for the document, and does not hold what the saving asks for next (#2487)', async () => {
+    const { s, id } = await asked()
+    let said: ReturnType<typeof decide>
+    await w.t.admin.begin(async (tx) => {
+      await tx`set local lock_timeout = '500ms'`
+      await tx`select 1 from spec_documents where id = ${s.requirements} for no key update`
+      said = decide(s, P.editor, { answer: 'not_a_difference', reason: 'They are in the archive.' })
+      expect(await answeredOrWaiting(w, said)).toBe('waiting')
+      await tx`select 1 from drift_differences where project_id = ${s.projectId} for no key update`
+    })
+    expect((await said!).status).toBe(200)
+    expect((await kept(id)).state).toBe('checked')
   })
 
   test('"The text is wrong", and the text says it by now', async () => {

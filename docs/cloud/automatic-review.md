@@ -12,6 +12,9 @@ tried with made-up services that answer and refuse as the documents of each vend
 An Owner or Admin opens **Settings**, **Git**, and turns on **Review pull requests** for a repository. The organisation needs an AI connection.
 
 Pull requests from forks are left out until an Owner or Admin allows them for the repository: whoever opens one there is a stranger, and each review costs money.
+On a public repository at GitHub one can also be opened without a fork, between two branches that are there, by somebody who may only read, such as every member of
+the GitHub organisation. Nexgile asks GitHub whether its author may write to the repository, and leaves it out in the same way if not. Programs with access to the
+repository, such as the ones that update packages, are reviewed.
 
 At GitLab, Azure DevOps and Bitbucket the connection's token needs the right to comment, and a webhook makes the reviews begin at once
 ([What each code host can do](#what-each-code-host-can-do)). The page names a right that is missing as the host calls it.
@@ -31,7 +34,7 @@ At GitLab, Azure DevOps and Bitbucket the connection's token needs the right to 
 | Holds a merge | Whether the check is red while something must be fixed. Without it the check is grey and says the same | yes |
 | Limits | US dollars for one pull request, for a day and for a month | 2 for a pull request |
 
-- A pull request into another branch is not mentioned at all. One of an account that is left out, or from a fork, gets a grey check that says why, so that a
+- A pull request into another branch is not mentioned at all. One of an account that is left out, from a fork, or of somebody who may not write to a public repository, gets a grey check that says why, so that a
   branch that asks for the check does not wait for ever. **Review again** and **Re-run** review it all the same; a fork only after an Owner or Admin allowed forks.
 - When two people change the same repository at the same moment, the second one is told and sees what the first one did. Each change is in the audit log, with
   the limits before and after.
@@ -84,13 +87,13 @@ Owners and Admins see all repositories. Everybody else sees those of the workspa
 ## When it reviews
 
 - A pull request is opened, gets new commits, or stops being a draft; drafts too, where the repository's settings say so.
-- Somebody presses **Re-run** on the check "Nexgile review" at GitHub, or **Review again** in Nexgile. This works for a draft too, and reads the whole change once more.
+- Somebody presses **Re-run** on the check "Nexgile review" at GitHub, or **Review again** in Nexgile: on the [page of the pull request](read-pull-requests.md), or on the card of a thread. This works for a draft too, and reads the whole change once more.
 
 A newer commit ends the review of the older one. A pull request that is closed, or becomes a draft again, ends it too.
 
 **How Nexgile hears of it.** GitHub's App tells at once. GitLab, Azure DevOps and Bitbucket tell at once when an administrator there set up the webhook of the
 connection. Without a webhook, Nexgile looks at the open pull requests every 5 minutes: at the newest 300 of a repository, with one call where nothing
-is new. The page **Automatic review** says for each repository which of the two it is.
+is new. The page **Automatic review** says at each repository of these three which of the two it is.
 
 - What was open before the review was switched on, and has no new commit, is not reviewed in either way. **Review again** does it. What somebody opens from that
   moment on is new, also where Nexgile could not reach the host just then.
@@ -161,6 +164,9 @@ Azure DevOps' [threads](https://learn.microsoft.com/en-us/rest/api/azure/devops/
 
 ## Let an agent fix it
 
+- **A pull request that a thread opened** needs nobody for this: the thread hears of each finding within about half a minute after the review is over, and repairs
+  it in its own branch. After a repair the review reads again. A thread is told of new findings five times a day for one pull request at most; what is found
+  after that waits there for a person. **Tell the thread about failing checks and review comments** on the thread's card turns it off.
 - **Let an agent fix it** at a finding in Nexgile, or a comment `/nexgile fix` under it at GitHub, gives the finding to a thread in Cowork. What stands after
   the words, or below them, goes along: `/nexgile fix with an empty text as the default`.
 - The thread starts from the branch of the pull request, checks whether the finding holds, repairs it and offers the repair as a pull request **into that

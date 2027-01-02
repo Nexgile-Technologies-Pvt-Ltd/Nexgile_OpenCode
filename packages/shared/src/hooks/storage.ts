@@ -19,8 +19,9 @@
 
 import { appendOutputLog } from '../output-logs/store.ts';
 import { areHooksEnabled, areProjectHooksAllowedByPolicy, HOOK_OUTPUT_NOT_LOGGED_NOTE, isHookVerboseLogging } from './settings.ts';
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from '../utils/guarded-fs.ts';
 import { dirname, join } from 'node:path';
+import { appendLinesSync } from '../utils/append-lines.ts';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
 import { approveHookFingerprints, computeHooksJsonFingerprint, getHooksJsonApprovalState, hooksJsonApprovalId } from './trust.ts';
 import { hookIdFromName } from './schema.ts';
@@ -33,7 +34,7 @@ import {
 } from './hooks-file.ts';
 import { appendHooksJsonEntries, readHooksJsonEntries, removeHooksJsonEntry, replaceHooksJsonEntry } from './jsonc-edit.ts';
 import { hookDefinitionToEntry, hooksJsonToHookDefinition } from './legacy-convert.ts';
-import { ensureHooksMigrated, writeFileAtomic } from './migration.ts';
+import { ensureHooksMigrated, writeFileAtomic, writeHooksJson } from './migration.ts';
 import { hooksJsonPathFor } from './starter.ts';
 import { hookRunLineHead, hookRunStatusLevel } from './engine.ts';
 import {
@@ -46,6 +47,7 @@ import {
   type HooksLoadResult,
   type LoadedHook,
 } from './types.ts';
+import { readProjectText } from '../agent/core/project-files.ts';
 
 export { getHooksDir, loadHooksFromDir } from './legacy-files.ts';
 
@@ -148,7 +150,7 @@ export function approveAllProjectHooks(projectRoot: string, ids?: readonly strin
 
 function readScopeText(scope: HookFileScope, projectRoot: string): { path: string; text: string } {
   const path = hooksJsonPathFor(scope, projectRoot);
-  return { path, text: existsSync(path) ? readFileSync(path, 'utf-8') : '' };
+  return { path, text: !existsSync(path) ? '' : scope === 'global' ? readFileSync(path, 'utf-8') : readProjectText(path) };
 }
 
 /** One hook: the loaded hook or why it did not load, and its JSON (null when hooks.json has no hook of this id). */
@@ -207,7 +209,7 @@ export function saveHookFile(projectRoot: string, scope: HookFileScope, id: stri
     if (entries.length >= HOOKS_JSON_MAX_HOOKS) throw new Error(`hooks.json holds at most ${HOOKS_JSON_MAX_HOOKS} hooks`);
     next = appendHooksJsonEntries(text, [converted.entry]);
   }
-  writeFileAtomic(path, next);
+  writeHooksJson(scope, path, next);
   const definition = hooksJsonToHookDefinition(parsed.hook);
   if (!definition) throw new Error('The hook was saved but cannot be shown in the form');
   return { id, scope, filePath: path, hook: definition, entry: parsed.hook };
@@ -225,7 +227,7 @@ export function deleteHookFile(projectRoot: string, scope: HookFileScope, id: st
   if (!text.trim()) return false;
   const next = removeHooksJsonEntry(text, id);
   if (next === null) return false;
-  writeFileAtomic(path, next);
+  writeHooksJson(scope, path, next);
   return true;
 }
 
@@ -247,7 +249,7 @@ export function setHookFileEnabled(projectRoot: string, scope: HookFileScope, id
   if (!enabled && !('enabled' in next)) next.enabled = false;
   const updated = replaceHooksJsonEntry(text, id, next);
   if (updated === null) throw new Error(`hooks.json has no hook "${id}"`);
-  writeFileAtomic(path, updated);
+  writeHooksJson(scope, path, updated);
 }
 
 // ============================================================================
@@ -273,7 +275,7 @@ export function appendHookRunRecord(workspaceRootPath: string, record: HookRunRe
     ...(record.error !== undefined ? { error: truncate(record.error) } : {}),
   };
   mkdirSync(dirname(path), { recursive: true });
-  appendFileSync(path, JSON.stringify(entry) + '\n', 'utf-8');
+  appendLinesSync(path, JSON.stringify(entry) + '\n');
   logHookRunToOutput(entry);
 
   try {

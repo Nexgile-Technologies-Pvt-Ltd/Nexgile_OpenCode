@@ -1,0 +1,4 @@
+role Germany
+	modelPermission: read
+
+	tablePermission Orders = Orders[Country] = "DE"

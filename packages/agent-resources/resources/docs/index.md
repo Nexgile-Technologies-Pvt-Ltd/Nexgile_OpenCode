@@ -48,6 +48,7 @@ their work items. These pages are for Cloud and Specs, not for the desktop app.
 | [Cloud workspaces](./cloud-workspaces.md) | What a workspace is, stopping when idle and waking, what it keeps, limits, unused workspaces |
 | [Tasks in Cloud](./cloud-tasks.md) | Giving the agent work, following and answering it, stopping it, its pull requests |
 | [Work from a chat](./cloud-chats.md) | Giving the agent work from Slack, connecting your account, its messages and buttons |
+| [The company map](./cloud-company-map.md) | What the words and the numbers of a company mean: finding one, asking a question, writing an entry and approving it |
 | [Repositories in Cloud](./cloud-repositories.md) | What the GitHub App may do and why, private repositories, trusting a repository, removing access |
 | [AI connections in Cloud](./cloud-ai-connections.md) | API keys, models, which sign-ins work in the cloud, the organisation's shared keys |
 | [What Cloud does not do yet](./cloud-differences.md) | What the desktop app does that Cloud does not, and what to do instead |

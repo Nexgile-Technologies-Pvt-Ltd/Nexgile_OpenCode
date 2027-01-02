@@ -15,7 +15,7 @@ import { personalColumn } from '@nexgile/shared/personal-data'
 import { readPeriod, readUnit, readValue, type DecimalMark } from '@nexgile/spec-model/measurement-values'
 import { dayOrderOf, type DayOrder } from '@nexgile/spec-model/written-days'
 import { measurementKey, mixedRow, seriesOf, type MeasuredRow, type MeasuredSeries } from '@nexgile/spec-model/measurements'
-import { csvRows } from '@nexgile/file-readers/csv'
+import { csvRows, rowOfWidth } from '@nexgile/file-readers/csv'
 import { TableFileFault } from '@nexgile/file-readers/table-file'
 import { readTableText } from '../table-text/thread.ts'
 
@@ -57,13 +57,15 @@ const PART_BYTES = 64 * 1024 * 1024
 interface Header {
   at: Map<MeasurementColumn, number>
   width: number
+  /** Where the columns are that every row has to have. */
+  needed: number[]
   /** Columns that are not known, with the values that are looked at and the row of each. */
   others: Array<{ title: string; index: number; values: string[]; rows: number[] }>
 }
 
 function readHeader(cells: readonly string[]): Header {
   const titles = cells.map((c) => c.replace(/^\ufeff/, '').trim())
-  const header: Header = { at: new Map(), width: titles.length, others: [] }
+  const header: Header = { at: new Map(), width: titles.length, needed: [], others: [] }
   for (const [index, title] of titles.entries()) {
     const known = MEASUREMENT_COLUMNS.find((c) => c === title.toLowerCase())
     if (!known) header.others.push({ title: title.slice(0, LIMITS.nameChars), index, values: [], rows: [] })
@@ -72,6 +74,7 @@ function readHeader(cells: readonly string[]): Header {
   }
   const missing = MEASUREMENT_COLUMNS.find((c) => c !== 'source' && !header.at.has(c))
   if (missing) throw new MeasurementFileFault('column_missing', { column: missing })
+  header.needed = [...header.at].flatMap(([column, index]) => (column === 'source' ? [] : [index]))
   return header
 }
 
@@ -110,15 +113,16 @@ export async function readMeasurementFile(bytes: Uint8Array, opts: { decimal: De
   const names = new Map<string, { name: string; row: number }>()
   const sources = new Map<string, number>()
   let row = 0
-  for (const cells of lines) {
+  for (const fields of lines) {
     row += 1
-    if (cells.every((c) => c.trim() === '')) continue
+    if (fields.every((c) => c.trim() === '')) continue
     if (!header) {
-      header = readHeader(cells)
+      header = readHeader(fields)
       continue
     }
-    const { at, width, others } = header
-    if (cells.length !== width) throw new MeasurementFileFault('cells', { row })
+    const { at, width, needed, others } = header
+    const cells = rowOfWidth(fields, width, needed)
+    if (!cells) throw new MeasurementFileFault('cells', { row })
     if (rows.length === LIMITS.rows) throw new MeasurementFileFault('too_many_rows', { most: LIMITS.rows })
     for (const o of others) if (o.values.length < ROWS_LOOKED_AT && cells[o.index]!.trim() !== '') {
       o.values.push(cells[o.index]!.trim())

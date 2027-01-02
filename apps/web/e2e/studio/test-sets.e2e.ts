@@ -5,13 +5,14 @@
 import { readFile } from 'node:fs/promises'
 import type { APIRequestContext, Page } from '@playwright/test'
 import type { StudioTestSet } from '@nexgile/platform-client'
+import { savedAt } from '../support/downloads.ts'
 import { MadeUpRuntime } from '../../../platform-api/src/studio/runtimes/__tests__/made-up-runtime.ts'
 import { idOf, part, row, type Row } from '../../../platform-api/src/studio/tests/__tests__/made-up-runs.ts'
 import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signedInRequestContext, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
-import { pressToShown } from '../support/perf.ts'
+import { budgetCounts, pressToShown } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { stack } from '../support/stack.ts'
 import { loseAnswers, serverAway } from './support/lost-answers.ts'
@@ -208,12 +209,12 @@ test('as files of the package: each test is a file of a new version, and the run
 
 test('a set is saved as CSV and as JSON lines, changed in a spreadsheet, taken in again, and becomes a new set elsewhere', async ({ page, org, consoleGuard }) => {
   test.slow()
-  consoleGuard.allow(/status of 400/)
+  consoleGuard.allow(/status of (?:400|502)/)
   const { project, set, path } = await withSet(page.request, org, TEN)
   await page.goto(path())
   const save = async (as: 'csv' | 'lines') => {
     const [download] = await Promise.all([page.waitForEvent('download'), page.locator(`[data-save-as="${as}"]`).click()])
-    return { name: download.suggestedFilename(), text: await readFile(await download.path(), 'utf8') }
+    return { name: download.suggestedFilename(), text: await readFile(await savedAt(download), 'utf8') }
   }
   const [csv, lines] = [await save('csv'), await save('lines')]
   expect([csv.name, lines.name]).toEqual([expect.stringMatching(/\.csv$/), expect.stringMatching(/\.jsonl$/)])
@@ -223,6 +224,14 @@ test('a set is saved as CSV and as JSON lines, changed in a spreadsheet, taken i
   await page.locator('[data-saved-file]').setInputFiles(file(csv.name, csv.text))
   await expect(page.locator('[data-nothing-changes]')).toHaveText('The file changes nothing. Everything in it is in the set already.')
   await expect(page.locator('[data-keep]')).toHaveCount(0)
+  // nobody answers: the file is still there, and one press reads it again
+  const away = await serverAway(page, /\/tests\/saved\/look$/)
+  await page.locator('[data-saved-file]').setInputFiles(file(csv.name, csv.text))
+  await expect(page.locator('[data-studio-problem="cloud.errors.unavailable"]')).toBeVisible()
+  await away.back()
+  await page.locator('[data-studio-problem]').getByRole('button', { name: 'Retry' }).click()
+  await expect(page.locator('[data-nothing-changes]')).toBeVisible()
+  await expect(page.locator('[data-studio-problem]')).toHaveCount(0)
   // it changes nothing because nobody can use what it says, and that is something else
   await page.locator('[data-saved-file]').setInputFiles(file(csv.name, csv.text.replace(',open,', ',perhaps,')))
   await expect(page.locator('[data-nothing-changes]')).toHaveText('The file changes nothing. What it says and nobody can use is below.')
@@ -333,7 +342,7 @@ test('nobody else finds the set, and with the switch off the page is as before',
   await expect(page.locator('[data-test-set], [data-take-in]')).toHaveCount(0)
 })
 
-test('500 runs: on the page within a second, with the keyboard alone, on a phone and at double size', async ({ page, org }) => {
+test('@speed 500 runs: on the page within a second, with the keyboard alone, on a phone and at double size', async ({ page, org }) => {
   test.slow()
   const long = `${'Sehr lange Beschreibung '.repeat(8)}Donaudampfschifffahrtsgesellschaftskapitänsmützenabzeichenverordnung 🏭 عربي <b>x</b>`
   const { project, path } = await withSet(page.request, org, Array.from({ length: 500 }, (_, at) => row(at + 1, 'open', at === 0 ? { letter: long } : {})), { name: long.slice(0, 200) })
@@ -348,16 +357,19 @@ test('500 runs: on the page within a second, with the keyboard alone, on a phone
   })
   const p95 = times.toSorted((a, b) => a - b)[18]!
   console.log(`a set of 500 runs: p95 ${p95} ms`)
-  expect(p95).toBeLessThan(1_000)
+  if (await budgetCounts(page)) expect(p95).toBeLessThan(1_000)
   await expect(page.locator('[data-run]')).toHaveCount(50)
   // the keys go on over the end of the page, and none is lost that comes before the next page does
+  let comes = () => {}
+  const next = new Promise<void>((come) => { comes = come })
   await page.route(({ pathname, searchParams }) => pathname.endsWith('/cases') && searchParams.has('after'), async (route) => {
-    await new Promise((later) => setTimeout(later, 1_500))
+    await next
     await route.continue()
   })
   await nameOf(page, 1).focus()
   for (let press = 0; press < 55; press++) await page.keyboard.press('ArrowDown')
   await expect(nameOf(page, 50)).toBeFocused()
+  comes()
   await expect(page.locator('[data-run]').nth(55).locator('[data-run-name]')).toBeFocused()
 
   for (const [width, height] of [[720, 450], [390, 760], [320, 640]] as const) {

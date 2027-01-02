@@ -23,6 +23,7 @@ import { createDb, createJobQueue, type JobQueue } from '@nexgile/db'
 import type { DriftCheck } from '@nexgile/platform-client'
 import type { SpecAgentJobRequest, SpecAgentJobResult } from '@nexgile/spec-model'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../infra/dev/fake-github/server.ts'
+import { answeredOrWaiting } from '../../../test/helpers/at-once.ts'
 import { FakeGitRepository } from '../../../test/fakes/git-repository.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../test/helpers/fake-runner-calls.ts'
 import { githubConfigOf } from '../../../test/helpers/github.ts'
@@ -146,8 +147,11 @@ async function dev(repo: string, path: string, body: Record<string, unknown> = {
   return out
 }
 
-const open = (repo: string, title: string, opts: { head?: string; body?: string; draft?: boolean } = {}) =>
-  dev(repo, '', { title, head: opts.head ?? `b-${Bun.randomUUIDv7().slice(-12)}`, ...(opts.body !== undefined ? { body: opts.body } : {}), ...(opts.draft ? { draft: true } : {}) }).then((r) => r.number)
+const setRole = async (repo: string, login: string, role: string) =>
+  expect((await fetch(`${gh.apiUrl}/_dev/repos/${repo}/collaborators`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ login, role }) })).status).toBe(200)
+
+const open = (repo: string, title: string, opts: { head?: string; body?: string; draft?: boolean; author?: string } = {}) =>
+  dev(repo, '', { title, head: opts.head ?? `b-${Bun.randomUUIDv7().slice(-12)}`, ...(opts.body !== undefined ? { body: opts.body } : {}), ...(opts.draft ? { draft: true } : {}), ...(opts.author ? { author: opts.author } : {}) }).then((r) => r.number)
 
 const headOf = (repo: string, n: number) => gh.state.headSha(gh.state.pull(repo, n)!)!
 const runsOf = (repo: string, sha: string) => gh.state.checkRuns.filter((r) => r.repo === repo && r.headSha === sha && r.name === CHECK_NAME)
@@ -202,6 +206,8 @@ beforeAll(async () => {
     },
   })
   gh = await startFakeGitHub({ port: 0, fixtures: testFixtures(), lazyRepos: true, webhookTarget: `http://127.0.0.1:${forwarder.port}/` })
+  // on a public repository nobody writes but who was given the right
+  await setRole(REPO.beta, gh.state.fixtures.users[0]!.login, 'write')
   // the clock of the world stands still, so the 200 deliveries of one second are those of the whole file
   w = await orgsWorld({ config: { github: githubConfigOf(gh), rateLimitFactor: 1000 } })
   c = await twoOrgs(w, 'drift')
@@ -434,6 +440,29 @@ describe('no check run', () => {
       expect(await rowsOf(REPO.alpha, n)).toEqual([])
     } finally {
       await setDrift(project.nex, { checks: 'linked_prs' })
+    }
+  })
+
+  test('a stranger opens one on a public repository without a fork: none, as for a fork, until somebody who may write asks for it or the project lets them in', async () => {
+    await setRole(REPO.beta, 'looks-only', 'read')
+    const check = async (author: string) => {
+      const n = await open(REPO.beta, 'OPS-1 Rotate the logs', { author })
+      await deliver()
+      return [n, (await rowsOf(REPO.beta, n)).map((r) => r.status)] as const
+    }
+    for (const author of ['no-such-person', 'looks-only']) expect([author, (await check(author))[1]]).toEqual([author, []])
+    expect(log.lines.filter((l) => l.includes('"event":"drift.pull_request_skipped"') && l.includes('"outcome":"stranger"'))).toHaveLength(2)
+    const [n] = await check('looks-only')
+    await dev(REPO.beta, `/${n}/comment`, { body: '/nexgile drift', login: gh.state.fixtures.users[0]!.login })
+    for (const kind of [WEBHOOK_JOB, COMMAND_JOB, PULL_REQUEST_JOB, GITHUB_WRITE_JOB]) expect((await run(kind)).filter(Boolean)).toEqual([])
+    expect((await rowsOf(REPO.beta, n)).map((r) => r.status)).toEqual(['queued'])
+    // a program has the access that the owner gave it
+    expect((await check('updates[bot]'))[1]).toEqual(['queued'])
+    await setDrift(project.ops, { forkPullRequests: true })
+    try {
+      expect((await check('no-such-person'))[1]).toEqual(['queued'])
+    } finally {
+      await setDrift(project.ops, { forkPullRequests: false })
     }
   })
 
@@ -679,6 +708,22 @@ describe('GitHub writes that fail', () => {
     expect((await rowsOf(REPO.alpha, n)).map((r) => [r.status, r.staleFrom, r.githubError])).toEqual([['stale', 'running', 'github_access_lost']])
     expect(seen.requests).toContain('update:404')
     expect(log.lines.some((l) => l.includes('"event":"drift.github_write_failed"') && l.includes('"status":"404"'))).toBe(true)
+  })
+
+  test('C4: GitHub makes the check and its answer is lost: the next try goes on with it, and there is one', async () => {
+    const off = gh.fault({ method: 'POST', path: `/repos/${REPO.alpha}/check-runs`, status: 502, body: { message: 'Bad gateway' }, times: 1, isDone: true })
+    try {
+      const n = await open(REPO.alpha, 'NEX-3 The answer is lost', { head: 'nex-3-lost' })
+      expect((await run(WEBHOOK_JOB)).filter(Boolean)).toEqual([])
+      expect((await run(PULL_REQUEST_JOB)).filter(Boolean)).toEqual([])
+      expect((await run(GITHUB_WRITE_JOB)).map((e) => e?.name ?? null)).toEqual(['GitHubRequestError'])
+      expect((await run(GITHUB_WRITE_JOB)).filter(Boolean)).toEqual([])
+      const runs = runsOf(REPO.alpha, headOf(REPO.alpha, n))
+      expect(runs).toHaveLength(1)
+      expect((await rowsOf(REPO.alpha, n))[0]!.checkRunId).toBe(runs[0]!.id)
+    } finally {
+      off()
+    }
   })
 
   test('C4: a 5xx is tried four times, then the row is stale (github_unavailable); Retry writes it again', async () => {
@@ -1056,6 +1101,31 @@ describe('the agent job and its verdict (M2)', () => {
     expect(runner.calls.filter((x) => x.channel === 'specs:cancelAgentJob').length).toBeGreaterThan(stops)
     expect(runsOf(REPO.alpha, firstHead)).toMatchObject([{ status: 'completed', conclusion: 'cancelled' }])
     expect(runsOf(REPO.alpha, headOf(REPO.alpha, n))).toMatchObject([{ status: 'completed', conclusion: 'success' }])
+  })
+
+  test('a push at the moment when the agent ends with the commit before it: the two do not wait for each other (#2487)', async () => {
+    const [k1] = lockout.keys as [string]
+    script = () => null
+    const n = await open(REPO.alpha, `${k1} Ends beside a push`, { head: 'm2-ends' })
+    await deliver()
+    await run(DISPATCH_JOB)
+    await run(GITHUB_WRITE_JOB)
+    const [first] = await rowsOf(REPO.alpha, n)
+    expect(first).toMatchObject({ status: 'running' })
+    await push(REPO.alpha, n, 'src/lock.ts', 'export const attempts = 5\n')
+    let pushed: ReturnType<typeof deliver>
+    await w.t.admin.begin(async (tx) => {
+      await tx`set local lock_timeout = '500ms'`
+      // as a job that ends: itself, and then its check
+      await tx`select 1 from agent_jobs where id = ${first!.jobId} for no key update`
+      pushed = deliver()
+      expect(await answeredOrWaiting(w, pushed)).toBe('waiting')
+      await tx`select 1 from drift_checks where id = ${first!.id} for no key update`
+    })
+    await pushed!
+    expect((await rowsOf(REPO.alpha, n)).map((r) => r.status)).toEqual(['canceled', 'queued'])
+    answer({ [k1]: 'matches' })
+    await agentRuns()
   })
 
   test('A8: a job that fails completes the check run neutral, "The drift check could not run" with the reason code', async () => {

@@ -130,7 +130,7 @@ export function settle(pages: readonly PageNow[], { isWhole, goneAfter = GONE_AF
 
 type Outcome = { kind: 'read'; page: PageNow } | { kind: 'lost'; why: string | null; isPassing: boolean; isGone?: boolean; group: 'closed' | 'broken' | 'unreadable' }
 const PASSING = new Set([
-  'status', 'timeout', 'no_host', 'connection', 'certificate', 'robots_away', 'busy',
+  'status', 'timeout', 'no_host', 'connection', 'proxy', 'host_refused', 'certificate', 'robots_away', 'busy',
   // of a page that is opened in a browser: a website that is built in another way since last night would lose all of its documents
   'no_browser', 'page_broke', 'heavy', 'missing',
 ])

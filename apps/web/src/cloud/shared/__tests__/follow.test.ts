@@ -176,6 +176,15 @@ describe('following a shared chat', () => {
     expect(follow.snapshot()).toEqual({ status: 'over' })
     expect(asks).toHaveLength(2)
   })
+
+  test('not for them, but they work in its workspace: where the chat itself is', async () => {
+    const { follow, last, tick } = world()
+    const chat = { workspaceId: '01a2c000-0000-7000-8000-000000000001', chatId: 'chat-1' }
+    follow.start()
+    last().fail(Object.assign(refusal(404), { details: { chat } }))
+    await tick()
+    expect(follow.snapshot()).toEqual({ status: 'over', itself: chat })
+  })
 })
 
 describe('writing in it', () => {

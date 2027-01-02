@@ -95,6 +95,10 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'auth.callback': 'redirect route: test/identity.integration.ts',
   'git.callback': 'redirect route: test/github-install.integration.ts',
   'git.peopleCallback': 'redirect route: test/person-git-servers.integration.ts',
+  'repositoryRights.mine': 'asks the Git server, which needs a fake one: test/repository-rights.integration.ts (every answer checked against its schema)',
+  'repositoryRights.look': 'asks the Git server: test/repository-rights.integration.ts (every answer checked against its schema)',
+  'repositoryRights.closed': 'behind cloud.repository_rights: test/repository-rights.integration.ts (every answer checked against its schema)',
+  'workspaces.access.allow': 'behind cloud.repository_rights: test/repository-rights.integration.ts (every answer checked against its schema)',
   'git.signIns.save': 'asks the Git server, which needs a fake one: test/person-git-servers.integration.ts (every answer checked against its schema)',
   'git.signing.check': 'pushes to the Git server, which needs a fake one: test/commit-signing.integration.ts (every answer checked against its schema)',
   // PLT-06: they call the Git host, which this process would reach through its own resolver and TLS
@@ -115,6 +119,7 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'runner.refresh': 'runner credential: test/runner-control.integration.ts',
   'runner.heartbeat': 'runner credential: test/runner-control.integration.ts (and the Docker stub, test/runner-stub.integration.ts)',
   'runner.gitCredentials': 'runner credential and a fake GitHub: test/runner-control.integration.ts',
+  'runner.people': 'runner credential: test/runner-control.integration.ts',
   'runner.protectorKey': 'runner credential: test/runner-control.integration.ts',
   'runner.secrets': 'runner credential: test/runner-control.integration.ts',
   'runner.aiSettings': 'runner credential: test/ai-settings.integration.ts',
@@ -134,7 +139,7 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   ...Object.fromEntries(['tasks.list', 'tasks.read', 'tasks.address.make', 'tasks.address.update', 'tasks.address.remove', 'tasks.messages.list', 'tasks.messages.read', 'tasks.messages.again', 'starts.receive', 'runner.tasks'].map((id) => [id, 'src/cowork/task-starts/__tests__ (every answer parsed with its schema)'])),
   // DOR-2: the switch cloud.start_outside is off here, and a thread needs a runner
   ...Object.fromEntries(
-    ['threads.list', 'threads.start', 'threads.read', 'threads.messages', 'threads.send', 'threads.changes', 'threads.calls', 'threads.stop', 'threads.patch', 'threads.asks', 'threads.answer', 'threads.places', 'orgs.apiTokens.workspaces.read', 'orgs.apiTokens.workspaces.set', 'callbackHosts.list', 'callbackHosts.add', 'callbackHosts.renew', 'callbackHosts.remove']
+    ['threads.list', 'threads.start', 'threads.read', 'threads.messages', 'threads.send', 'threads.changes', 'threads.calls', 'threads.stop', 'threads.patch', 'threads.asks', 'threads.answer', 'threads.places', 'orgs.apiTokens.workspaces.read', 'orgs.apiTokens.workspaces.set', 'callbackHosts.list', 'callbackHosts.add', 'callbackHosts.renew', 'callbackHosts.remove', 'threadDoors.list', 'threadDoors.set']
       .map((id) => [id, 'src/cowork/threads/api/__tests__/{api,terminal}.integration.ts (every answer parsed with its schema)']),
   ),
   // MCH-1: cloud.thread_machines is off by default
@@ -334,6 +339,7 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'studio.runtimes.create': 'src/studio/runtimes/__tests__/runtimes.integration.ts (every answer parsed with its schema)',
   'studio.runtimes.get': 'src/studio/runtimes/__tests__/runtimes.integration.ts (every answer parsed with its schema)',
   'studio.runtimes.rename': 'src/studio/runtimes/__tests__/runtimes.integration.ts (every answer parsed with its schema)',
+  'studio.runtimes.lookAtDelete': 'src/studio/runtimes/__tests__/runtimes.integration.ts (every answer parsed with its schema)',
   'studio.runtimes.delete': 'src/studio/runtimes/__tests__/runtimes.integration.ts (every answer parsed with its schema)',
   'studio.runtimes.newCode': 'src/studio/runtimes/__tests__/runtimes.integration.ts (every answer parsed with its schema)',
   'studio.runtimes.takeBack': 'src/studio/runtimes/__tests__/runtimes.integration.ts (every answer parsed with its schema)',
@@ -414,6 +420,8 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'push.arrived': 'src/notifications/push/__tests__/devices.integration.ts (every answer parsed with its schema)',
   'orgs.containers.get': 'src/containers/__tests__/containers.integration.ts (every answer parsed with its schema)',
   'orgs.containers.set': 'src/containers/__tests__/containers.integration.ts (every answer parsed with its schema)',
+  'orgs.phones.get': 'src/phones/__tests__/phones.integration.ts (every answer parsed with its schema)',
+  'orgs.phones.setLicence': 'src/phones/__tests__/phones.integration.ts (every answer parsed with its schema)',
   'usage.containers': 'src/containers/__tests__/containers.integration.ts (every answer parsed with its schema)',
   'orgs.push.get': 'src/notifications/push/__tests__/devices.integration.ts (every answer parsed with its schema)',
   'orgs.push.set': 'src/notifications/push/__tests__/devices.integration.ts (every answer parsed with its schema)',
@@ -436,6 +444,7 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
   // PLT-03. The client fetches the CSRF token through me.get on its first unsafe call (403 csrf_invalid, then retry).
   'auth.signOut': async () => (await signedIn('signout')).call('auth.signOut', {}),
   'me.get': async () => (await signedIn('me')).call('me.get', {}),
+  'me.broken_page': async () => (await signedIn('broken')).call('me.broken_page', { body: { page: '/o/:orgSlug/studio', error: 'TypeError', at: 'StudioPage-BxK2.js:1:20345', release: 'dev', isGone: true } }),
   'me.sessions.list': async () => (await signedIn('list')).call('me.sessions.list', {}),
   'me.sessions.revoke': async () => {
     const email = `revoke-${Date.now().toString(36)}@acme.test`
@@ -731,6 +740,10 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
   'audit.follow': async () => {
     const o = await shared()
     return o.c.call('audit.follow', { params: { orgId: o.orgId }, query: { after: 0, limit: 100 } })
+  },
+  'audit.things': async () => {
+    const o = await shared()
+    return o.c.call('audit.things', { params: { orgId: o.orgId }, query: { q: '' } })
   },
   'activity.list': async () => {
     const o = await shared()
@@ -1155,6 +1168,7 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     expect(out.items).toContainEqual({ orgId: o.orgId, type: 'thread.finished', channel: 'email', enabled: true })
     return out
   },
+  'me.notificationPreferences.emailAgain': async () => (await shared()).c.call('me.notificationPreferences.emailAgain', {}),
   'me.notificationPreferences.reset': async () => {
     const o = await shared()
     await o.c.call('me.notificationPreferences.put', { body: { items: [{ orgId: o.orgId, type: 'thread.reminder', channel: 'in_app', enabled: false }] } })
@@ -1333,5 +1347,5 @@ describe('client against the real server', () => {
       proxy.up()
     }
     expect(await within(5000, async () => (await client.call('health.ready', {}).catch(() => null))?.status === 'ready')).not.toBeNull()
-  }, 20_000)
+  }, 90_000)
 })

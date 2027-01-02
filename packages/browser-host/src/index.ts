@@ -68,6 +68,7 @@ export {
   type SignInStore,
   STORED_SIGN_INS,
 } from './sign-ins'
+export { SharedSignIns, type HeldSignIn, type SharedAnswer, type SharedPlace, type SharedSignInsHost, type SharedSignInsPlatform, type SharedTestAccount } from './shared-sign-ins'
 export {
   type BrowserLocalAnswer,
   type BrowserNetwork,

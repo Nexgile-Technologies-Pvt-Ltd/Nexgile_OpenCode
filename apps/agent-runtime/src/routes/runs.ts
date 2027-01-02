@@ -15,9 +15,11 @@ import type { ConnectionChoices } from '@nexgile/agent-runtime/connection-choice
 import { choicesNow } from '../area-settings/connection-choices.ts'
 import { hasFeature } from '../features.ts'
 import { type Caller, isProgramKey } from '../http/caller.ts'
+import { whoHears } from '../http/downloads.ts'
 import { HttpError } from '../http/errors.ts'
 import { wantsStream } from '../http/event-streams.ts'
 import { BudgetStop, Cursor, cursorOf, Id, RunNames, runNames, Time } from '../http/fields.ts'
+import { inForm } from '../http/newer-words.ts'
 import { route } from '../http/routes.ts'
 import { choicesOfRun, RunChoiceToSee } from '../runs/chosen.ts'
 import type { Runtime } from '../runtime.ts'
@@ -55,14 +57,15 @@ export const Run = z.object({
    * asked by name. `name` and `key`: of an `event`, its id and which one of them, such as the number of an invoice; of a `worker`, the connection and
    * the function that no action worker takes at the moment; of an `agent` of another platform, its name and the connection; of a `connection` whose
    * sign-in is refused, its name, and when the settings do not have it, the kind that it has to have; of a `file` whose pages are read for
-   * the run, its name, null for whoever may not see the values of a case, and in `pages` how many are read of how many. The key of an event is null for whoever may
+   * the run, its name, null for whoever may not see the values of a case, and in `pages` how many are read of how many; of a `stop`, the id of what
+   * it covers, null for the area and the whole Runtime, and in `key` what that is, such as `connection`. The key of an event is null for whoever may
    * not see the values of a case, and when the area hides it. Whoever may has to know it, as they have to know what an action was called with.
-   * `until`: when nobody is asked or waited for any longer, and of a `time` when the step goes on by itself. Of many steps that wait at the same
+   * `until`: when nobody is asked or waited for any longer, of a `time` when the step goes on by itself, and of a `stop` when it ends by itself. Of many steps that wait at the same
    * time, the first ones stand here.
    */
   waitsFor: z.array(
     z.object({
-      about: z.enum(['approval', 'question', 'event', 'time', 'worker', 'agent', 'connection', 'file']), id: Id, role: z.string().nullable(), people: z.array(z.string()), name: z.string().nullable(), key: z.string().nullable(), since: Time,
+      about: z.enum(['approval', 'question', 'event', 'time', 'worker', 'agent', 'connection', 'file', 'stop']), id: Id, role: z.string().nullable(), people: z.array(z.string()), name: z.string().nullable(), key: z.string().nullable(), since: Time,
       until: Time.nullable(), pages: z.object({ read: z.int(), of: z.int() }).nullable(),
     }),
   ),
@@ -206,7 +209,7 @@ export const runRoutes = [
     method: 'GET',
     path: '/api/v1/areas/:area/runs',
     who: { kind: 'any_role' },
-    summary: 'The runs of the area, the newest first. Whoever has only a role that a package names gets the runs that work in their name. `search` finds the beginning of the key of a case, a whole receipt, or the id of a run. `own=cases` gives the cases of the caller alone.',
+    summary: 'The runs of the area, the newest first. Whoever has only a role that a package names gets the runs that work in their name. `search` finds the beginning of the key of a case, a whole number that another system shows for an action, or the id of a run, an action or a read. `own=cases` gives the cases of the caller alone.',
     query: z.object({
       ...FINDER,
       /** Only the cases in the name of the caller, also for whoever sees every run: no answers in conversations, and no runs that others have started. */
@@ -260,6 +263,8 @@ export const runRoutes = [
       parentRunId: Id.nullable(),
       /** `step`: the key of the step of this run that started it, or that of the call of an agent, as the events have it. Null for a run of long ago. */
       children: z.array(z.object({ id: Id, package: z.string(), workflow: z.string(), subject: RunNames.subject, state: State, step: z.string().nullable() })),
+      /** So many more has it started that are not in `children`: it has the first 200, and of more those that are not done before the others. Left out: none. */
+      moreChildren: z.int().optional(),
       /** The other packages that it uses, and the one that has started it. Left out: none. */
       others: OthersOfRun.optional(),
       /** The code and the step alone: the words can quote what came in, and stand in the events. */
@@ -299,6 +304,8 @@ export const runRoutes = [
       names: PackageNames,
       /** Only in an area with the part `knowledge`: the reads of its release that search a knowledge base in which the caller can test a search, with the id of the base, or with `#service` or `+shops+travel` for several that are searched as one. `knowledge_bases.search_of_run` says what one of them has asked. */
       searches: z.record(z.string(), z.string()).optional(),
+      /** Only in an area with the part `knowledge`: the titles of the knowledge bases in `searches`, by their ids. */
+      bases: z.record(z.string(), z.string()).optional(),
       /** Only in an area with the part `knowledge`: what its steps have put into knowledge bases and taken out of them, the first one first. */
       knowledge: z.array(KeptInBase).optional(),
       /** Only in an area with the part `runs`. Null for a run from before an update that is not counted yet. */
@@ -336,6 +343,7 @@ export const runRoutes = [
         release: facts.release,
         parentRunId: run.parentRunId,
         children: facts.children,
+        ...(facts.moreChildren > 0 && { moreChildren: facts.moreChildren }),
         error: run.error && { code: run.error.code, step: run.error.step ?? null },
         ...(await goingOn(runtime, area, run)),
         repeats: run.repeats && { run: run.repeats.runId, from: run.repeats.from },
@@ -351,7 +359,7 @@ export const runRoutes = [
         ...(runtime.budgets.isOn(area) && { budget: stop && toldOfBudget(stop, { timeZone: (await runtime.budgets.ready(area))!.timeZone, does: 'waits', isTheirs: isOwnOf(stop, caller.kind === 'person' ? { personId: caller.id } : null) }) }),
         ...others,
         names: { ...(pack ? namesOfPackage(pack, run.workflow) : NO_NAMES), ...othersNames },
-        ...(hasFeature(runtime.settings, area, 'knowledge') && { searches: await searchesFor(runtime, area, caller, pack), knowledge: await keptByRun(runtime, area, caller, run.id, values === 'shown') }),
+        ...(hasFeature(runtime.settings, area, 'knowledge') && { ...(await searchesFor(runtime, area, caller, pack)), knowledge: await keptByRun(runtime, area, caller, run.id, values === 'shown') }),
       }
     },
   }),
@@ -371,7 +379,7 @@ export const runRoutes = [
       or: { 204: 'The run is over, and nothing comes after this number' },
     },
     errors: ['too_many'],
-    async handle({ runtime, request, area, caller, params: { run: id }, query: { after, limit } }) {
+    async handle({ runtime, request, requestId, area, caller, params: { run: id }, query: { after, limit } }) {
       if (wantsStream(request) && caller.kind !== 'nobody' && hasFeature(runtime.settings, area, 'programs')) {
         const from = lastNumber(request) ?? after
         const [run] = await runtime.store.inArea(area, (tx) => listRuns(tx, { ids: [id], limit: 1, ...runsOf(caller, area) }), 'runs.events')
@@ -385,7 +393,7 @@ export const runRoutes = [
       const [run] = await runtime.store.inArea(area, (tx) => listRuns(tx, { ids: [id], limit: 1, ...runsOf(caller, area) }), 'runs.events')
       if (!run) throw noSuchRun()
       const { events, isCut } = await runtime.record.page({ areaId: area, runId: run.id, after, limit, size: limit === 1 ? WHOLE_EVENT : EVENTS_PAGE })
-      return Response.json(RunEvents.parse({ ...(await toldOf(runtime, { area, runId: run.id }, events, caller)), state: run.state, more: isCut }))
+      return Response.json(await inForm(RunEvents, { ...(await toldOf(runtime, { area, runId: run.id }, events, caller)), state: run.state, more: isCut }, runtime, { route: 'runs.events', request: requestId }))
     },
   }),
   route({
@@ -425,12 +433,13 @@ export const runRoutes = [
     who: { kind: 'any_role' },
     summary: 'The whole record of a run as one JSON file: the result of its check, and every event with its digest.',
     params: RunPath,
-    answer: { own: 'A file: `{ "format": "nexgile.run-record/v1", "run", "check", "record": [...] }`. `record` has the lines of the export of the whole area. For who may not see the values of the case, or some of them, these are left out, and the line says so' },
-    handle: async ({ runtime, area, caller, params }) => {
+    answer: { own: 'A file: `{ "format": "nexgile.run-record/v1", "run", "check", "record": [...] }`. `record` has the lines of the export of the whole area. For who may not see the values of the case, or some of them, these are left out, and the line says so', type: 'application/json' },
+    handle: async ({ runtime, requestId, area, caller, params }) => {
       const runId = params.run
+      const about = { route: 'runs.export', request: requestId }
       const [run] = await runtime.store.inArea(area, async (tx) => described(tx, await listRuns(tx, { ids: [runId], limit: 1, ...runsOf(caller, area) }), maySeeValues(caller, area), choicesNow(runtime.settings, runtime.areaSettings)(area)), 'runs.export')
       if (!run) throw noSuchRun()
-      const check = Check.parse(await checked(runtime, area, runId))
+      const check = await inForm(Check, await checked(runtime, area, runId), runtime, about)
       const { store, settings } = runtime
       const reader = readerOf(caller, area)
       const leftOut = async (): Promise<IsLeftOut> => {
@@ -438,7 +447,7 @@ export const runRoutes = [
         const own = await ownDataOf(runtime, area, runId, reader.person)
         return (event, number) => !own?.isIn(event, number)
       }
-      const head = JSON.stringify({ format: 'nexgile.run-record/v1', run: Run.parse(run), check })
+      const head = JSON.stringify({ format: 'nexgile.run-record/v1', run: await inForm(Run, run, runtime, about), check })
       return new Response(
         jsonStream(`${head.slice(0, -1)},"record":[`, ']}\n', (write) => exportRecords({ store, keys: settings.encryptionKeys, leftOut }, { areaId: area, runId }, write)),
         { headers: { 'content-type': 'application/json', 'content-disposition': `attachment; filename="run-${runId.replace(/[^\w.-]/g, '_')}.json"` } },
@@ -450,6 +459,7 @@ export const runRoutes = [
 /** `start`, the lines that `make` writes with commas between them, and `end`. It waits for the reader, so a long record needs no memory. */
 function jsonStream(start: string, end: string, make: (write: (line: string) => Promise<void>) => Promise<unknown>): ReadableStream<Uint8Array> {
   const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>()
+  const told = whoHears()
   const writer = writable.getWriter()
   const encoder = new TextEncoder()
   const write = (text: string): Promise<void> => writer.write(encoder.encode(text))
@@ -462,6 +472,6 @@ function jsonStream(start: string, end: string, make: (write: (line: string) => 
     })
     await write(end)
     await writer.close()
-  })().catch((err: unknown) => writer.abort(err).catch(() => {}))
+  })().catch((err: unknown) => (told(err), writer.abort(err).catch(() => {})))
   return readable
 }

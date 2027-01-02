@@ -9,6 +9,7 @@ import { BookOpen, FolderOpen, Plus } from 'lucide-react'
 import { memberAllows, type OwnTopic, type OwnTopicList, type PlatformClient } from '@nexgile/platform-client'
 import { QUALITY_SYSTEMS, type QualitySystem } from '@nexgile/spec-model/quality-catalogue'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { unlessGone } from '../specs-errors'
 import { formatDate } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -219,12 +220,7 @@ export default function OwnTopicsPage({ client = platform }: { client?: Client }
           describe={topicsProblem}
           onConfirm={async () => {
             const { id } = dialog.topic
-            try {
-              await client.call('specs.ownTopics.delete', { params: { orgId, topicId: id } })
-            } catch (error) {
-              // gone already: what the person asked for is so
-              if (!topicsProblem(error).stale) throw error
-            }
+            await unlessGone(client.call('specs.ownTopics.delete', { params: { orgId, topicId: id } }))
             changed(t('specs.topics.own.deleted'), (own) => own.filter((o) => o.id !== id))
           }}
           onClose={() => setDialog(null)}

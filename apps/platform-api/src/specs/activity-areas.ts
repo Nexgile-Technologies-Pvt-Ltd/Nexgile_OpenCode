@@ -36,6 +36,7 @@ export const AREA_OF_GROUP: Readonly<Record<string, SpecActivityArea | typeof OF
   code_sort: 'old_systems',
   code_upload: 'old_systems',
   comment: OF_ITS_DOCUMENT,
+  company_map: 'settings',
   config_table: 'old_systems',
   connections: 'requirements',
   contents: OF_ITS_DOCUMENT,

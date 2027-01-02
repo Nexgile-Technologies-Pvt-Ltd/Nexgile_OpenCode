@@ -11,13 +11,15 @@ import { CircleAlert, CircleCheck, Ruler } from 'lucide-react'
 import type { DepthCheck, DocumentDepthCheck, PlatformClient } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { useKeptOpen } from '../../shell/kept-place'
 import { agentProblem, type AgentProblem } from '../agent/model'
 import { isJobEventOf } from '../agent/useJobEvents'
 import { pageSlot } from '../agent/chat/page-slot'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { showDepth } from '../depth/depth-view'
-import { useMayHaveCases, usePageCases, type OpenPageCases } from '../depth/use-page-cases'
+import { useCasesCome, useMayHaveCases, usePageCases, type OpenPageCases } from '../depth/use-page-cases'
 import { eventsProjectOf, type SpecDocumentContext } from '../editor/registries'
+import { useAnswerOrder } from '../hooks/answer-order'
 import { useAskAgain } from './follow'
 import { LookLine } from './LookLine'
 import { isAtWork, linesAtFirst, lookAtPage } from './words'
@@ -36,6 +38,8 @@ export function CompleteCard({ ctx, client }: { ctx: SpecDocumentContext; client
 function CardOfPage({ ctx, client }: { ctx: SpecDocumentContext; client: Client }) {
   const cases = usePageCases()
   const look = useDocumentLook(client, ctx)
+  const casesCome = useCasesCome()
+  if (casesCome || look.isOnTheWay) return <div data-answer-waits="" />
   return cases && cases.requirements.length > 0 && <Card ctx={ctx} client={client} cases={cases} look={look} />
 }
 
@@ -43,23 +47,31 @@ function CardOfPage({ ctx, client }: { ctx: SpecDocumentContext; client: Client 
 export function useDocumentLook(client: Client, ctx: LookedDocument) {
   const { orgId, documentId } = ctx
   const [said, setSaid] = useState<DocumentDepthCheck | null>(null)
+  /** The first reading failed: without it the card has no button, and nobody would know why. */
+  const [isMissing, setMissing] = useState(false)
+  const order = useAnswerOrder()
   const read = useCallback(async () => {
+    const counts = order.ask()
     const now = await client.call('specs.depthCheck.ofDocument', { params: { orgId, documentId } })
-    setSaid(now)
+    if (counts()) setSaid(now)
+    setMissing(false)
     return now.check !== null && isAtWork(now.check)
-  }, [client, orgId, documentId])
-  useEffect(() => void read().catch(() => {}), [read])
+  }, [client, order, orgId, documentId])
+  useEffect(() => void read().catch(() => setMissing(true)), [read])
   // also one that somebody else asked for, or that began by itself after the agent suggested something
   useProjectEventsOf(orgId, eventsProjectOf(ctx), (event) => isJobEventOf(event, documentId), () => void read().catch(() => {}))
-  useAskAgain(said?.check && isAtWork(said.check) ? said.check.id : null, read)
-  const put = (check: DepthCheck) => setSaid((before) => before && { ...before, check, mayStop: isAtWork(check) && before.mayStop, mayStart: before.mayStart })
-  return { said, read, put }
+  useAskAgain(said?.check && isAtWork(said.check) ? said.check.id : isMissing ? documentId : null, read)
+  const put = (check: DepthCheck) => {
+    order.changed()
+    setSaid((before) => before && { ...before, check, mayStop: isAtWork(check) && before.mayStop, mayStart: before.mayStart })
+  }
+  return { said, read, put, isOnTheWay: said === null && !isMissing }
 }
 
-export function Card({ ctx, client, cases, look: { said, read, put } }: { ctx: LookedDocument; client: Client; cases: Pick<OpenPageCases, 'requirements'>; look: DocumentLook }) {
+export function Card({ ctx, client, cases, look: { said, read, put } }: { ctx: LookedDocument; client: Client; cases: Pick<OpenPageCases, 'requirements'>; look: Pick<DocumentLook, 'said' | 'read' | 'put'> }) {
   const { t, i18n } = useTranslation()
   const id = useId()
-  const [isWhole, setIsWhole] = useState(false)
+  const [isWhole, setIsWhole] = useKeptOpen('depth-check')
   const [isStarting, setIsStarting] = useState(false)
   const [problem, setProblem] = useState<AgentProblem | null>(null)
   const { cases: all, gaps, unchecked } = lookAtPage(cases.requirements)

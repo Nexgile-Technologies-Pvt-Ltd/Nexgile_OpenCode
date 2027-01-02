@@ -4,19 +4,26 @@
  */
 import { useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, CUTOVER_KINDS, CUTOVER_LIMITS, type CutoverKind, type CutoverPerson, type CutoverPlan, type CutoverPlanList, type CutoverRun, type CutoverRunKind, type CutoverStep } from '@nexgile/platform-client'
+import { CUTOVER_KINDS, CUTOVER_LIMITS, type CutoverKind, type CutoverPerson, type CutoverPlan, type CutoverPlanList, type CutoverRun, type CutoverRunKind, type CutoverStep } from '@nexgile/platform-client'
+import { unlessGone } from '../specs-errors'
 import { presetTimeZone, timeZoneChoices } from '../../cloud/agents/new-workspace'
 import { formatNumber, zoneName } from '../../format'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { useLastLook } from '../components/last-look'
+import { PeopleNotRead } from '../components/lists-not-read'
 import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import { useEditVersion } from '../edit-version'
+import { sendUnlessSo } from '../hooks/already-so'
+import { useRequestKey } from '../hooks/useRequestKey'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { insideCutover, insideStep } from '../inside'
 import type { Members } from '../open-points/parts'
 import { describedBy, Field } from '../parity/parts'
 import { KIND_HINT_KEYS, KIND_KEYS, minutesOf, placeOf, samePerson } from './model'
 import { useSend, useStepNames } from './parts'
+import { holdsWords } from '../../shell/find-words'
 
 const AREA = `${SPECS_FIELD} min-h-16 py-2`
 
@@ -57,7 +64,7 @@ export function PlanDialog({ client, params, plan, parityPlans, parity = null, o
   const id = useId()
   const { busy, problem, send } = useSend(onStale)
   const faultOf = useTextFaults()
-  const [key] = useState(createIdempotencyKey)
+  const keyFor = useRequestKey()
   // what the person changed is told from the plan as it was when the dialog opened
   const first = useRef(plan)
   const versionOf = useEditVersion(plan)
@@ -87,7 +94,7 @@ export function PlanDialog({ client, params, plan, parityPlans, parity = null, o
   const save = () =>
     send(async () => {
       const contacts = form.contacts.trim() || null
-      if (!plan) return onSaved(await client.call('specs.cutover.create', { params, body: { name: form.name.trim(), timeZone: form.timeZone, startsAt: form.startsAt, endsAt: form.endsAt, contacts, parityPlanId: form.parity || null } }, { idempotencyKey: key }))
+      if (!plan) return onSaved(await client.call('specs.cutover.create', { params, body: { name: form.name.trim(), timeZone: form.timeZone, startsAt: form.startsAt, endsAt: form.endsAt, contacts, parityPlanId: form.parity || null } }, { idempotencyKey: keyFor(form) }))
       const was = first.current!
       const body = {
         ...(form.name.trim() !== was.name ? { name: form.name.trim() } : {}),
@@ -97,7 +104,17 @@ export function PlanDialog({ client, params, plan, parityPlans, parity = null, o
         ...((form.parity || null) !== (was.parityPlan?.id ?? null) ? { parityPlanId: form.parity || null } : {}),
       }
       if (Object.keys(body).length === 0) return onClose()
-      onSaved(await client.call('specs.cutover.update', { params: { ...params, planId: plan.id }, body: { version: versionOf(was, plan, body), ...body } }))
+      const at = { ...params, planId: plan.id }
+      // the steps move with the day in one change: where the day stands there, they were moved
+      const asked = { ...body, moveSteps: undefined }
+      onSaved(
+        await sendUnlessSo(
+          asked,
+          () => client.call('specs.cutover.update', { params: at, body: { version: versionOf(was, plan, body), ...body } }),
+          () => client.call('specs.cutover.get', { params: at }),
+          (now) => ({ ...now, parityPlanId: now.parityPlan }),
+        ),
+      )
     })
 
   return (
@@ -194,7 +211,7 @@ export function StepDialog({ client, params, plan, step, members, onClose, onSta
   const id = useId()
   const { busy, problem, send } = useSend(onStale)
   const faultOf = useTextFaults()
-  const [key] = useState(createIdempotencyKey)
+  const keyFor = useRequestKey()
   const first = useRef(step)
   const versionOf = useEditVersion(step)
   const names = useStepNames(plan.steps)
@@ -231,8 +248,7 @@ export function StepDialog({ client, params, plan, step, members, onClose, onSta
   }
   const wrong = (Object.keys(faults) as (keyof typeof faults)[]).find((f) => faults[f] !== null)
   const shown = (f: keyof typeof faults) => (touched ? faults[f] : null)
-  const words = q.trim().toLowerCase()
-  const offered = others.filter((s) => words === '' || waits.has(s.id) || names.get(s.id)!.toLowerCase().includes(words))
+  const offered = others.filter((s) => waits.has(s.id) || holdsWords(q, names.get(s.id)!))
 
   const save = () =>
     send(async () => {
@@ -249,7 +265,7 @@ export function StepDialog({ client, params, plan, step, members, onClose, onSta
         undo: text(form.undo),
         conditions,
       }
-      if (!step) return onSaved(await client.call('specs.cutover.addStep', { params: { ...params, planId: plan.id }, body: { ...now, owner: bodyOf(now.owner), deputy: bodyOf(now.deputy), after: form.after || null } }, { idempotencyKey: key }))
+      if (!step) return onSaved(await client.call('specs.cutover.addStep', { params: { ...params, planId: plan.id }, body: { ...now, owner: bodyOf(now.owner), deputy: bodyOf(now.deputy), after: form.after || null } }, { idempotencyKey: keyFor([now, form.after]) }))
       const was = first.current!
       const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x) => b.includes(x))
       const body = {
@@ -266,7 +282,15 @@ export function StepDialog({ client, params, plan, step, members, onClose, onSta
         ...(form.after !== placeOf(plan.steps, step.id) ? { after: form.after || null } : {}),
       }
       if (Object.keys(body).length === 0) return onClose()
-      onSaved(await client.call('specs.cutover.updateStep', { params: { ...params, planId: plan.id, stepId: step.id }, body: { version: versionOf(was, step, body), ...body } }))
+      const at = { ...params, planId: plan.id }
+      onSaved(
+        await sendUnlessSo(
+          body,
+          () => client.call('specs.cutover.updateStep', { params: { ...at, stepId: step.id }, body: { version: versionOf(was, step, body), ...body } }),
+          () => client.call('specs.cutover.get', { params: at }),
+          (now) => ({ ...now.steps.find((s) => s.id === step.id), after: placeOf(now.steps, step.id) || null }),
+        ),
+      )
     })
 
   return (
@@ -301,6 +325,7 @@ export function StepDialog({ client, params, plan, step, members, onClose, onSta
         <PersonField id={`${id}-owner`} label={t(form.kind === 'decision' ? 'specs.cutover.step.decider' : 'specs.cutover.step.owner')} hint={form.kind === 'decision' ? t('specs.cutover.step.deciderHint') : undefined} members={members} value={owner} was={step?.owner ?? null} busy={busy} fault={shown('owner-typed')} onChange={setOwner} />
         <PersonField id={`${id}-deputy`} label={t('specs.cutover.step.deputy')} members={members} value={deputy} was={step?.deputy ?? null} busy={busy} fault={shown('deputy-typed')} onChange={setDeputy} />
       </div>
+      <PeopleNotRead client={client} orgId={params.orgId} projectId={params.projectId} />
       <div className="flex min-w-0 flex-wrap gap-3">
         <div className="min-w-0 flex-1 basis-60">
           <Field id={`${id}-length`} label={t('specs.cutover.step.length')} hint={t('specs.cutover.step.lengthHint')} fault={shown('length')}>
@@ -364,10 +389,23 @@ export function StepDialog({ client, params, plan, step, members, onClose, onSta
 export function DeleteDialog({ client, params, plan, step, onClose, onStale, onDone }: DialogProps & { params: ProjectParams; plan: CutoverPlan; step?: CutoverStep; onDone(plan: CutoverPlan | null): void }) {
   const { t } = useTranslation()
   const { busy, problem, send } = useSend(onStale)
+  const at = { ...params, planId: plan.id }
+  const read = async () => {
+    const now = await client.call('specs.cutover.get', { params: at })
+    const left = step && now.steps.find((s) => s.id === step.id)
+    return step && !left ? null : { plan: now, step: left }
+  }
+  const { look, since } = useLastLook({ plan, step }, read, (row) => (row.step ? insideStep(row.step) : insideCutover(row.plan)))
   const remove = () =>
     send(async () => {
-      if (step) return onDone(await client.call('specs.cutover.deleteStep', { params: { ...params, planId: plan.id, stepId: step.id } }))
-      await client.call('specs.cutover.delete', { params: { ...params, planId: plan.id } })
+      await look()
+      if (step) {
+        const now = await unlessGone(client.call('specs.cutover.deleteStep', { params: { ...at, stepId: step.id } }))
+        if (now) return onDone(now)
+        onStale()
+        return onClose()
+      }
+      await unlessGone(client.call('specs.cutover.delete', { params: at }))
       onDone(null)
     })
   return (
@@ -379,6 +417,7 @@ export function DeleteDialog({ client, params, plan, step, onClose, onStale, onD
       onClose={onClose}
       actions={<Buttons busy={busy} onClose={onClose} save=""><DangerButton onClick={() => void remove()} disabled={busy} aria-disabled={busy} data-cutover-delete-confirm="">{busy ? t('specs.transition.deleting') : t('specs.parity.head.delete')}</DangerButton></Buttons>}
     >
+      {since}
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )
@@ -390,7 +429,7 @@ export function DeleteDialog({ client, params, plan, step, onClose, onStale, onD
 export function StartRunDialog({ client, params, plan, kind, open, early, onClose, onStale, onStarted }: DialogProps & { params: ProjectParams; plan: CutoverPlan; kind: CutoverRunKind; open: number; early: string | null; onStarted(run: CutoverRun): void }) {
   const { t } = useTranslation()
   const { busy, problem, send } = useSend(onStale)
-  const [key] = useState(createIdempotencyKey)
+  const keyFor = useRequestKey()
   const real = kind === 'real'
   return (
     <SettingsDialog
@@ -405,7 +444,7 @@ export function StartRunDialog({ client, params, plan, kind, open, early, onClos
       }
       busy={busy}
       onClose={onClose}
-      onSubmit={() => void send(async () => onStarted(await client.call('specs.cutover.startRun', { params: { ...params, planId: plan.id }, body: { kind } }, { idempotencyKey: key })))}
+      onSubmit={() => void send(async () => onStarted(await client.call('specs.cutover.startRun', { params: { ...params, planId: plan.id }, body: { kind } }, { idempotencyKey: keyFor(kind) })))}
       actions={<Buttons busy={busy} onClose={onClose} save=""><PrimaryButton type="submit" disabled={busy} aria-disabled={busy} data-cutover-start-confirm={kind}>{busy ? t('specs.cutover.start.starting') : t(real ? 'specs.cutover.start.real' : 'specs.cutover.start.rehearsal')}</PrimaryButton></Buttons>}
     >
       <SpecsProblemNotice problem={problem} />

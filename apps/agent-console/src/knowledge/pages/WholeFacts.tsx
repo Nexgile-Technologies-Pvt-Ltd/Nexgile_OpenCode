@@ -21,7 +21,7 @@ import { WorthALook } from './WorthALook.tsx'
 
 /** Somebody looks at one of the two, and what draws the picture is large. */
 const PICTURE = { path: 'knowledge-bases/whole-graph/picture', load: async () => (await withLateTexts(import('./WholePicture.tsx'), 'bases.facts', 'bases.whole')).WholePicture }
-const TABLE = { path: 'knowledge-bases/whole-graph/table', load: async () => (await withLateTexts(import('./WholeTable.tsx'), 'bases', 'bases.facts', 'bases.whole', 'inside', 'sending')).WholeTable }
+const TABLE = { path: 'knowledge-bases/whole-graph/table', load: async () => (await withLateTexts(import('./WholeTable.tsx'), 'bases', 'bases.facts', 'bases.whole', 'files', 'inside', 'sending')).WholeTable }
 
 /** What each part of the page gets. */
 export interface OfWhole {

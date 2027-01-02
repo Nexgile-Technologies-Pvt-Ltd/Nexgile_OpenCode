@@ -13,12 +13,15 @@ import { type Computer, COMPUTER_LIMITS, type ComputerList, type ComputerReach, 
 import type { ComputerDo } from '@nexgile/platform-client/computer-line'
 import type { ComputerCallNo, RunnerComputerCall, RunnerComputers } from '@nexgile/platform-client/internal'
 import type { AuditEventInput, AuditSink } from '../../audit/sink.ts'
+import { hasToSignInThere } from '../../authz/authorize.ts'
+import { orgHalted } from '../../authz/halted.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { whoseSignIn } from '../person-sources/who.ts'
 import { placeFor } from '../runners/access.ts'
+import { whoIsIt } from '../tunnels/store.ts'
 import {
-  type ComputerRow, computersOf, computerWithSecret, countSharing, endComputer, type EndReason, findComputer, isThere, isTokenAlive, lockPerson, lockRules, readRules, used, writeRules, writeShare,
+  type ComputerRow, computersOf, computerWithSecret, countSharing, endComputer, type EndReason, findComputer, isThere, lockPerson, lockRules, readRules, used, writeRules, writeShare,
 } from './store.ts'
 
 export const COMPUTERS_FLAG = 'cloud.local_folder'
@@ -40,6 +43,8 @@ export interface ComputersDeps {
   logger: Logger
   now(): number
   enabled(orgId: string): boolean
+  /** PLATFORM_SSO_ENFORCEMENT_OFF=1 */
+  ssoEnforcementOff?: boolean
 }
 
 /** What a computer that is held on to a line may not do any more, and why. */
@@ -167,18 +172,18 @@ export class ComputerService {
   async notAllowed(tx: OrgTx, row: ComputerRow): Promise<NotAllowed | null> {
     const at = new Date(this.deps.now())
     if (row.endedAt || row.until <= at) return 'over'
-    if (!this.isOn(row.orgId) || (await readRules(tx)).reach === 'off') return 'rules'
+    // suspended, or its own key (CTL-9) does not open its data any more
+    if (!this.isOn(row.orgId) || (await readRules(tx)).reach === 'off' || (await orgHalted(tx)) !== null) return 'rules'
     const [member] = await tx.named('computers.member')<{ there: boolean }>`
       select u.disabled_at is null and u.suspended_at is null and u.deleted_at is null as there from memberships m join users u on u.id = m.user_id where m.org_id = ${tx.orgId} and m.user_id = ${row.userId}`
     if (!member?.there) return 'left'
     return (await this.isSignedIn(tx, row, at)) ? null : 'left'
   }
 
-  /** The program that shared the computer is still signed in for its person. */
+  /** The program that shared the computer is still signed in for its person, and as the organisation asks for it by now. */
   private async isSignedIn(tx: OrgTx, row: ComputerRow, at: Date): Promise<boolean> {
-    if (row.tokenId) return isTokenAlive(tx, row.tokenId, at)
-    const rows = await this.deps.db.withUser(row.userId, (own) => own.named('computers.grant')<{ alive: boolean }>`select revoked_at is null as alive from oauth_grants where id = ${row.grantId}`, { name: 'computers.grant' })
-    return rows[0]?.alive === true
+    const principal = await whoIsIt(this.deps.db, row.orgId, row.userId, row.tokenId ? { token: row.tokenId } : { grant: row.grantId! }, at)
+    return principal !== null && !(await hasToSignInThere(tx, principal, { ssoEnforcementOff: this.deps.ssoEnforcementOff }))
   }
 
   // ---- of a workspace ----

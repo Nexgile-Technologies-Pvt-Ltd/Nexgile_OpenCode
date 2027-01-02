@@ -34,6 +34,8 @@ const NOT_FOR_A_PERSON: Readonly<Record<string, string>> = {
   not_steering_document: 'a job is asked for on the page of its document',
   not_system_design: 'only the page of a design asks',
   spec_not_for_steering: 'a job is asked for on the page of its document',
+  // the description of the API is for programs: whoever writes one reads the answer itself, and no page asks for it
+  no_such_group: 'only a program asks for the description of the API',
   spec_not_in_project: 'a job is asked for on the page of its document',
   spec_required: 'a job is asked for on the page of its document',
   // the page offers it only where it can be done
@@ -121,7 +123,8 @@ describe('the words of a refusal', () => {
     expect(specsProblem(refusedWith(409, 'conflict', { reason: 'scope_changing' })).retryable).toBe(true)
     expect(specsProblem(refusedWith(409, 'conflict', { reason: 'feature_retired' })).retryable).toBeUndefined()
     // a full disk: there is room again when somebody made it
-    expect(agentProblem(refusedWith(503, 'unavailable', { reason: 'disk_full' }))).toEqual({ key: 'specs.refusals.noRoom', retryable: true })
+    expect(agentProblem(refusedWith(503, 'unavailable', { reason: 'disk_full' }))).toEqual({ key: 'web.common.noRoom', retryable: true })
+    expect(specsProblem(refusedWith(503, 'unavailable', { reason: 'no_changes' }))).toEqual({ key: 'web.common.noChanges', retryable: true })
   })
 
   test('a right that is missing still has the page read what the person may do', () => {

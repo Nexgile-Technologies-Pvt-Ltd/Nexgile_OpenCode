@@ -6,7 +6,8 @@ const f = (id: string, version?: string) => featureInImage({ id, options: versio
 test('what our image has needs no installation', () => {
   expect(f('ghcr.io/devcontainers/features/node:1')).toBe(true)
   expect(f('ghcr.io/devcontainers/features/node:1', 'lts')).toBe(true)
-  expect(f('ghcr.io/devcontainers/features/node:1', '22')).toBe(true)
+  expect(f('ghcr.io/devcontainers/features/node:1', '24')).toBe(true)
+  expect(f('ghcr.io/devcontainers/features/node:1', '22')).toBe(false)
   expect(f('ghcr.io/devcontainers/features/node:1', '18')).toBe(false)
   expect(f('devcontainers/features/git')).toBe(true)
   expect(f('ghcr.io/devcontainers/features/github-cli:1', 'latest')).toBe(true)

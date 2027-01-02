@@ -18,47 +18,27 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { defineRoute, responseKind, ROUTES, type RouteTable } from '@nexgile/platform-client'
 import { z } from 'zod'
 import { orgScope } from '../src/authz/authorize.ts'
-import { createHandlers } from '../src/handlers.ts'
-import { configureCallbacks } from '../src/cowork/threads/api/callbacks.ts'
-import { callbacksEnvOf, coworkThreadsEnvOf } from '../src/cowork/threads/env.ts'
-import { configureCoworkThreads } from '../src/cowork/threads/service.ts'
 import type { HandlerDef } from '../src/http/bind-routes.ts'
-import { FLAGS } from '../src/flags/registry.ts'
 import { ApiError } from '../src/http/errors.ts'
 import { INVITATION_TTL_MS, newInvitationToken } from '../src/modules/orgs/invitation-token.ts'
 import { ISOLATION_FIXTURES, type IsolationFixture } from './isolation-fixtures.ts'
-import { unreachableGitHubConfig } from './helpers/github.ts'
+import { everyRoute, type EveryRoute } from './helpers/every-route.ts'
 import { crossOrgPass, missingFixtures, mixedIdsPass, roleMatrixPass, signedOutPass, snapshotA, tokenPass, type PassInput, type PassResult } from './helpers/isolation.ts'
 import { createProject, DEFAULT_SPECS_LIMITS } from '../src/specs/store.ts'
-import { trialsConfig } from '../src/studio/hosted/__tests__/trials-world.ts'
-import { hostedConfig } from '../src/studio/hosted/real/__tests__/hosted-world.ts'
 import { API_TOKEN_SCOPE_NAMES } from '@nexgile/platform-client'
 import { insertToken } from '../src/modules/api-tokens/store.ts'
-import { orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext } from './helpers/two-orgs.ts'
+import { twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext } from './helpers/two-orgs.ts'
 
 let w: OrgsWorld
 let ctx: TwoOrgContext
 let handlers: Record<string, unknown>
+let all: EveryRoute
 beforeAll(async () => {
-  // The GitHub routes need the App to be configured; none of them reaches GitHub for a member of B. Operator routes are
-  // bound only with an operator token, so the signed-out pass reaches them.
-  w = await orgsWorld({ config: { github: unreachableGitHubConfig(), operatorToken: 'isolation-operator-token', trials: trialsConfig(), hosted: hostedConfig(), givenCheckers: ['check@nexgile.test'] } })
-  // A route behind a rollout flag is reached, not refused for the flag. The closed beta stays off: it would let none of these people in.
-  for (const flag of FLAGS.filter((f) => !f.killSwitch && f.key !== 'cloud.beta_allowlist')) await w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values (${flag.key}, ${{ enabled: true, percent: 100 }}::jsonb, now(), 'test')`
-  await w.deps.flags.refresh()
-  // CTL-4: as the service does at its start; before, nobody is let in who might be refused
-  await w.deps.addressLists.reread()
-  ctx = await twoOrgs(w, 'iso')
-  // as main.ts does: the routes of threads, and of the hosts that hear of them
-  configureCoworkThreads(coworkThreadsEnvOf(w.deps))
-  configureCallbacks(callbacksEnvOf(w.deps))
-  handlers = createHandlers(w.deps) as unknown as Record<string, unknown>
+  all = await everyRoute('iso')
+  ;({ w, ctx, handlers } = all)
 })
-afterAll(async () => {
-  configureCoworkThreads(null)
-  configureCallbacks(null)
-  await w?.close()
-})
+// beside other work, closing what thousands of calls used takes longer than the 5 seconds of a hook
+afterAll(() => all?.close(), 60_000)
 
 const input = (of: TwoOrgContext): PassInput => ({ app: w, routes: ROUTES, fixtures: ISOLATION_FIXTURES, ctx: of, handlers })
 

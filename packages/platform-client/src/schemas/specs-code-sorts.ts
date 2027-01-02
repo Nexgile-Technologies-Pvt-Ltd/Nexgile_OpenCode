@@ -197,7 +197,15 @@ export type CreateCodeSortBody = z.input<typeof CreateCodeSortBody>
 /** What the sorting may cost in all, with what it cost before. */
 export const StartCodeSortBody = z.strictObject({ budgetUsd: z.number().min(L.budgetMinUsd).max(L.budgetMaxUsd) })
 export type StartCodeSortBody = z.input<typeof StartCodeSortBody>
-export const DecideCodeSortBody = z.strictObject({ kind: Kind, pieceIds: z.array(Id).min(1).max(L.decide) })
+export const DecideCodeSortBody = z.strictObject({
+  kind: Kind,
+  pieceIds: z.array(Id).min(1).max(L.decide),
+  /**
+   * The `decidedAt` that stood at the piece when the person pressed, null for none. What another person decided since stays as it is and comes
+   * back so, for the page to say; without it the last one who decides counts.
+   */
+  seen: Timestamp.nullable().optional(),
+})
 export type DecideCodeSortBody = z.input<typeof DecideCodeSortBody>
 export const ListCodeSortPiecesQuery = z.strictObject({
   state: z.enum(CODE_PIECE_STATES).optional(),

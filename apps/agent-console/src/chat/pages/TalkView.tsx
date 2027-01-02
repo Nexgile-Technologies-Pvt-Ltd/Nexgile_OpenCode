@@ -6,8 +6,8 @@ import { isHere, seesAllRuns } from '../../pages/index.ts'
 import { useTimes } from '../../runs/pages/useTimes.ts'
 import type { Times } from '../../runs/times.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
-import { deedOf, titleOfQuestion } from '../../inbox/own-question.ts'
-import { EVERY_MS, useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { deedOf, titleOfQuestion } from '../../inbox/own-title.ts'
+import { EVERY_MS, useAnswer, useConsole, useNow, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { CopyText } from '../../ui/CopyText.tsx'
 import { Notice } from '../../ui/Notice.tsx'
@@ -15,8 +15,7 @@ import { visible } from '../../ui/outside.ts'
 import { useIsWide } from '../../ui/use-is-wide.ts'
 import { useKeptBar } from '../../ui/use-kept-bar.ts'
 import { Said } from '../../ui/Voice.tsx'
-import { entriesOf } from '../entries.ts'
-import type { Opened } from '../held.ts'
+import { daysAbove, entriesOf } from '../entries.ts'
 import { toldOf } from '../sheets.ts'
 import { type AnswerMessage, isOver, partsOf, type PersonMessage, Talk, type TalkState, textOf } from '../talk.ts'
 import { problemWords, standingOf } from '../words.ts'
@@ -24,17 +23,18 @@ import { inWords, spoken } from './AnswerText.tsx'
 import type { TalkPlace } from './Card.tsx'
 import { Composer } from './Composer.tsx'
 import { NotTaken } from './NotTaken.tsx'
-import { OfOthers, Stop, TalkEntry } from './TalkEntry.tsx'
+import { DayAbove, OfOthers, Stop, TalkEntry } from './TalkEntry.tsx'
 import { useSheets } from './use-sheets.tsx'
+import { useSource } from './use-source.ts'
 
 type Conversation = Answer<'conversations.get'>
 /** Loaded with the first one that somebody opens. */
-const SOURCE = { path: 'chat/source', load: async () => (await withLateTexts(import('./SourcePanel.tsx'), 'chat', 'inbox.data', 'inbox.problem', 'onPaper', 'sentences')).SourcePanel }
+const SOURCE = { path: 'chat/source', load: async () => (await withLateTexts(import('./SourcePanel.tsx'), 'chat', 'files', 'inbox.data', 'inbox.files', 'inbox.values', 'onPaper', 'sentences')).SourcePanel }
 /** Loaded with the first chart, table or document that opens beside a conversation. */
 const SHEET = { path: 'chat/sheet', load: async () => (await withLateTexts(import('./SheetPanel.tsx'), 'figures', 'sheet')).SheetPanel }
 const SUMMARY = { path: 'chat/summary', load: async () => (await withLateTexts(import('./SummaryWindow.tsx'), 'chat', 'runs.budget')).SummaryWindow }
 /** Only where work is judged, and for whoever sees all runs of the area. */
-const WHOLE = { path: 'chat/whole', load: async () => (await withLateTexts(import('../../quality/pages/AtItsPlace.tsx'), 'quality', 'severity')).WholeTalk }
+const WHOLE = { path: 'chat/whole', load: async () => (await withLateTexts(import('../../quality/pages/AtItsPlace.tsx'), 'quality', 'quality.problem', 'quality.result', 'severity')).WholeTalk }
 /** From here on a source stands beside the conversation, and does not cover it. */
 const BESIDE = 1280
 
@@ -65,30 +65,22 @@ export function TalkView({ place: given, about, onChange, talk, state: { message
   const place = useMemo(() => given, [JSON.stringify(given)])
   const times = useTimes(messages[0]?.at, heard.at(-1)?.at ?? messages.at(-1)?.at)
   const entries = useMemo(() => entriesOf(messages), [messages])
+  const days = daysAbove(entries, times, useNow(60_000))
   const params = { area: place.area.id, conversation: about.id }
   const { data: agents } = useAnswer('conversations.agents', { params: { area: place.area.id } }, { every: 10 * EVERY_MS })
   const { data: judged } = useAnswer('quality.talk', { params }, { every: 10 * EVERY_MS, waits: !isHere({ feature: 'quality' }, place.area) || !seesAllRuns(place.area.roles) })
   // whoever stops what is being written does not mean a question that waits for days: that one has a button of its own
   const isAtWork = messages.some((one) => one.role === 'agent' && !isOver(one) && one.state !== 'waits')
   const newest = messages.findLast((one): one is PersonMessage => one.role === 'person')
-  const { list, end, keepPlace, toEnd } = useScrolling(messages)
-  useNewsHeard(messages, about.agentTitle, place)
+  const { list, end, keepPlace, toEnd } = useScrolling(messages, talk)
+  useNewsHeard(messages, about.agentTitle, place, isFirst)
   useOthersHeard(at === null ? null : heard.length)
   const agent = visible(about.agentTitle)
   const stop = isAtWork && <Stop place={place} conversation={about.id} talk={talk} text="chat.stop" />
   const [isSummaryOpen, setSummaryOpen] = useState(false)
   const bar = useKeptBar()
   const isBeside = useIsWide(BESIDE)
-  const [source, setSource] = useState<Opened | null>(null)
-  const mark = useRef<HTMLElement | null>(null)
-  const openSource = useCallback((one: Opened, button: HTMLElement): void => {
-    mark.current = button
-    setSource(one)
-  }, [])
-  const closeSource = (): void => {
-    setSource(null)
-    mark.current?.focus({ preventScroll: true })
-  }
+  const { open: source, show: openSource, close: closeSource } = useSource()
   const sheets = useSheets(params, messages, at, isBeside, isFirst)
   const { open: sheet, isShown: isSheetShown } = sheets
   const hasPane = isBeside && (source !== null || isSheetShown)
@@ -109,7 +101,8 @@ export function TalkView({ place: given, about, onChange, talk, state: { message
         )}
         <ol ref={list} aria-label={t('chat.messages')} className="max-w-4xl grow space-y-6">
           {entries.map((entry) => (
-            <li key={entry.key} className="min-w-0">
+            <li key={entry.key} data-entry={entry.key} className="min-w-0">
+              <DayAbove day={days.get(entry.key)} />
               <TalkEntry entry={entry} place={place} conversation={about.id} agent={agent} asked={entry.by === 'agent' && !entry.isFirst ? textOf(messages.find((one) => one.role === 'person' && one.turn === entry.message.turn) ?? { parts: [] }) : ''} talk={talk} times={times} onSource={openSource} sheets={sheets.cards} judged={entry.by === 'agent' ? judged?.answers.find((one) => one.message === entry.message.turn) : undefined} />
             </li>
           ))}
@@ -155,7 +148,7 @@ export function TalkView({ place: given, about, onChange, talk, state: { message
         </div>
         <div ref={end} />
       </div>
-      {source && <OpenPage page={SOURCE} place={place} conversation={about.id} source={source} times={times} isBeside={isBeside} onOpen={setSource} onClose={closeSource} />}
+      {source && <OpenPage page={SOURCE} place={place} conversation={about.id} {...source} times={times} isBeside={isBeside} onOpen={(one) => openSource(one, null)} onClose={closeSource} />}
       {!source && sheet && isSheetShown && <OpenPage page={SHEET} area={place.area.id} conversation={about.id} open={sheet} known={sheets.cards.about?.find((one) => one.sheet === sheet.sheet)} onOpen={sheets.look} onClose={sheets.close} onHold={sheets.hold} onVersions={sheets.onVersions} isByPerson={sheets.isByPerson} isBeside={isBeside} cited={(turn, receipt) => messages.flatMap((one) => (one.role === 'agent' && one.turn === turn ? partsOf(one, 'source') : [])).find((one) => one.receipt === receipt)} notTaken={(error, at) => <NotTaken error={error} at={at} />} onSource={openSource} times={times} mayChange={about.state !== 'ended'} onChanged={() => void talk.refresh()} />}
       {sheets.known}
       {isSummaryOpen && <OpenPage page={SUMMARY} area={place.area.id} conversation={about.id} mayCorrect={about.state !== 'ended'} times={times} onClose={() => setSummaryOpen(false)} onChange={() => void talk.refresh()} />}
@@ -193,27 +186,84 @@ function HeardElsewhere({ heard, service, isOpen, times }: { heard: TalkState['h
   )
 }
 
+/** What the person was reading: what goes through the upper edge of the window, or stands next below it, and where it begins. */
+interface Reading {
+  entry: string
+  top: number
+}
+const isReading = (kept: unknown): kept is Reading => typeof kept === 'object' && kept !== null && 'entry' in kept && 'top' in kept
+/** How long the page looks for what was read, and how long it stays there once that is found: cards and pictures get their size after the words. */
+const COMES_WITHIN_MS = 30_000
+const STAYS_MS = 3_000
+const ACTS = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
+
 /**
  * A page opens at its end and stays there while words come, as long as the person has not gone up to read. Whoever fills in a form is not moved.
- * Older messages come in above, and what the person sees stays where it is.
+ * Older messages come in above, and what the person sees stays where it is. Whoever went on from an older message and goes back, or reads the page again,
+ * is at that message again, with all that had to be asked for above the end.
  */
-function useScrolling(messages: TalkState['messages']) {
+function useScrolling(messages: TalkState['messages'], talk: Talk) {
+  const { address } = useConsole()
   const list = useRef<HTMLOListElement>(null)
   const end = useRef<HTMLDivElement>(null)
+  const wanted = useRef<Reading | null>(null)
+  const isFound = useRef(false)
   const isAtEnd = useRef(true)
   const height = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    const kept = address.kept('reading')
+    if (!isReading(kept)) return
+    wanted.current = kept
+    isAtEnd.current = false
+  }, [])
+  /** Whether the page is still being brought to what the person was reading. */
+  const bring = useCallback((): boolean => {
+    if (wanted.current === null) return false
+    const entry = list.current?.querySelector(`[data-entry="${CSS.escape(wanted.current.entry)}"]`)
+    if (!entry) return true
+    if (!isFound.current) setTimeout(() => (wanted.current = null), STAYS_MS)
+    isFound.current = true
+    const by = entry.getBoundingClientRect().top - wanted.current.top
+    if (Math.abs(by) > 1) window.scrollBy(0, by)
+    return true
+  }, [])
   useEffect(() => {
     let last = window.scrollY
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const { visits } = address
+    const keep = (): void => {
+      if (address.visits !== visits || wanted.current !== null) return
+      const entry = isAtEnd.current ? undefined : [...(list.current?.children ?? [])].find((one) => one.getBoundingClientRect().bottom > 0)
+      const reading = entry ? { entry: (entry as HTMLElement).dataset.entry!, top: Math.round(entry.getBoundingClientRect().top) } : null
+      if (reading !== null || isReading(address.kept('reading'))) address.keep('reading', reading)
+    }
     // the page can have grown before the browser tells of the way to its old end: only who goes up leaves the end
     const look = (): void => {
+      // the browser brings a page back by itself too, and knows less: only how many pixels it was
+      if (bring()) return
       if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 80) isAtEnd.current = true
       else if (window.scrollY < last) isAtEnd.current = false
       last = window.scrollY
+      clearTimeout(timer)
+      timer = setTimeout(keep, 150)
     }
+    const goOn = (): void => {
+      wanted.current = null
+      last = window.scrollY
+    }
+    const late = setTimeout(goOn, COMES_WITHIN_MS)
     window.addEventListener('scroll', look, { passive: true })
-    return () => window.removeEventListener('scroll', look)
+    for (const name of ACTS) window.addEventListener(name, goOn, { capture: true, passive: true })
+    return () => {
+      wanted.current = null
+      clearTimeout(timer)
+      clearTimeout(late)
+      window.removeEventListener('scroll', look)
+      for (const name of ACTS) window.removeEventListener(name, goOn, true)
+    }
   }, [])
   const follow = useCallback((): void => {
+    if (bring()) return
     if (isAtEnd.current && !document.activeElement?.closest('[data-card]')) window.scrollTo(0, document.documentElement.scrollHeight)
   }, [])
   useLayoutEffect(() => {
@@ -224,11 +274,27 @@ function useScrolling(messages: TalkState['messages']) {
       height.current = null
     } else follow()
   }, [messages])
-  // a card gets its values some time after the message
+  // what was read stands in the older messages
+  const isThere = messages.length > 0
+  useEffect(() => {
+    const ask = async (): Promise<void> => {
+      while (wanted.current !== null) {
+        const { messages: [first], hasEarlier } = talk.get()
+        if (!first || !hasEarlier || first.number <= Number.parseInt(wanted.current.entry, 10)) return
+        if (!(await talk.earlier())) await new Promise((done) => setTimeout(done, 2000))
+      }
+    }
+    void ask()
+  }, [isThere, talk])
+  // a card gets its values some time after the message, and the keyboard of a telephone takes half of the window: whoever reads the end is still there
   useEffect(() => {
     const seen = new ResizeObserver(follow)
     seen.observe(list.current!)
-    return () => seen.disconnect()
+    window.addEventListener('resize', follow)
+    return () => {
+      seen.disconnect()
+      window.removeEventListener('resize', follow)
+    }
   }, [])
   return {
     list, end,
@@ -256,22 +322,23 @@ function useOthersHeard(count: number | null): void {
 const failedAt = ({ state, at }: AnswerMessage): string | null => (state === 'failed' ? at : null)
 
 /**
- * Reads out each answer once, when it is whole, and each new card. What was there when the page came is not read out. An answer is no aside of what the
- * person has just done: it can come in the same moment as "You said yes", and is what they wait for.
+ * Reads out each answer once, when it is whole, and each new card. What was there when the page came is not read out, unless the person has begun the
+ * conversation just now: a quick answer, or the sentence that there is none, is there before the page is. An answer is no aside of what the person has just
+ * done: it can come in the same moment as "You said yes", and is what they wait for.
  */
-export function useNewsHeard(messages: TalkState['messages'], agentTitle: string, place: TalkPlace): void {
+export function useNewsHeard(messages: TalkState['messages'], agentTitle: string, place: TalkPlace, isBegun: boolean): void {
   const texts = useTexts()
   const { voice } = useConsole()
   const known = useRef<Map<number, { isOver: boolean; failedAt: string | null; heard: string; asked: Set<string> }> | null>(null)
   useEffect(() => {
-    if (messages.length === 0) return
+    if (messages.length === 0 || agentTitle === '') return
     const answers = messages.filter((one): one is AnswerMessage => one.role === 'agent')
     const before = known.current
     known.current = new Map(answers.map((one) => [one.turn, { isOver: isOver(one), failedAt: failedAt(one), heard: isOver(one) ? textOf(one) : (before?.get(one.turn)?.heard ?? ''), asked: new Set([...partsOf(one, 'approval'), ...partsOf(one, 'question')].map(({ id }) => id)) }]))
-    if (!before) return
-    const oldest = Math.min(...before.keys())
+    if (!before && !isBegun) return
+    const oldest = before ? Math.min(...before.keys()) : 0
     for (const answer of answers.filter(({ turn }) => turn >= oldest)) {
-      const was = before.get(answer.turn)
+      const was = before?.get(answer.turn)
       for (const one of [...partsOf(answer, 'approval'), ...partsOf(answer, 'question')]) {
         if (one.state !== 'open' || was?.asked.has(one.id)) continue
         const title = one.kind === 'approval' ? deedOf(texts, { title: one.title ?? texts.t('inbox.approval'), amount: one.amount }) : titleOfQuestion(texts, one.title ?? '') || texts.t('inbox.question')
@@ -284,6 +351,6 @@ export function useNewsHeard(messages: TalkState['messages'], agentTitle: string
       const why = answer.state === 'failed' && answer.problem ? problemWords(texts, answer.problem) : answer.state === 'stopped' ? texts.t('chat.state.stopped') : ''
       voice.say([`${visible(agentTitle)}:`, visible(words), why].filter((part) => part !== '').join(' '), { from: `answer ${answer.turn}` })
     }
-  }, [messages, place.area.id])
+  }, [messages, agentTitle, place.area.id])
 }
 

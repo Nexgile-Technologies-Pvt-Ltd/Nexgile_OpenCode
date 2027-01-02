@@ -12,9 +12,12 @@ import { hostNameKey } from '../../shell/git-host-name'
 import { platform } from '../../shell/platform'
 import { ShellLink } from '../../shell/ShellLink'
 import { gitSettingsPath } from './agents-model'
+import { useNoneWords } from '../repository-rights/my-rights'
+import { RightsNote } from '../repository-rights/RightsNote'
 import { choicesOf, RepositorySearch, type ChatRepository } from './repository-search'
 import { useWorkspaceUploads } from './UploadedCodeChoice'
 import { useWorkspaces } from './workspaces-store'
+import { holdsWords } from '../../shell/find-words'
 import './chat-parts.css'
 
 /** Where a repository is, as a line of its own. */
@@ -45,8 +48,7 @@ export function CodePicker({ orgId, orgSlug, userId, value, onChange, mayConnect
   const workspaces = useWorkspaces(orgId).items
   const uploads = useWorkspaceUploads(platform, orgId, true)
   const uploaded = useMemo<ChatRepository[]>(() => {
-    const words = query.trim().toLowerCase()
-    return (uploads.items ?? []).filter(one => !leftOut.includes(one.repositoryId) && `${one.name} ${one.fullName}`.toLowerCase().includes(words)).map(one => ({ id: one.repositoryId, fullName: one.fullName, provider: 'import' }))
+    return (uploads.items ?? []).filter(one => !leftOut.includes(one.repositoryId) && holdsWords(query, one.name, one.fullName)).map(one => ({ id: one.repositoryId, fullName: one.fullName, provider: 'import' }))
   }, [uploads.items, query, leftOut])
   const choices = useMemo(() => choicesOf(items, workspaces, userId).filter(one => !leftOut.includes(one.id)), [items, workspaces, userId, leftOut])
   const none = status === 'ready' && answered === '' && query === '' && choices.length === 0 && uploaded.length === 0
@@ -65,6 +67,7 @@ export function CodePicker({ orgId, orgSlug, userId, value, onChange, mayConnect
     if (onlyId && onlyName && onlyProvider) onChange({ id: onlyId, fullName: onlyName, provider: onlyProvider })
   }, [onlyId, onlyName, onlyProvider, onChange])
 
+  const forThem = useNoneWords(orgId)
   const row = (repository: ChatRepository, name: string, line: string, { isOff = false, Icon = GitBranch } = {}) => (
     <label key={repository.id} className="code-choice" data-code-choice={repository.fullName}>
       <input type="radio" name={id} checked={value?.id === repository.id} disabled={isOff} onChange={() => onChange({ id: repository.id, fullName: repository.fullName, provider: repository.provider })} />
@@ -80,8 +83,8 @@ export function CodePicker({ orgId, orgSlug, userId, value, onChange, mayConnect
       <legend>{t('cloud.start.code.title')}</legend>
       {none ? (
         <p className="chat-note">
-          {mayConnect ? t('cloud.start.code.none') : t('cloud.start.code.noneAsk')}
-          {mayConnect && <> <ShellLink href={gitSettingsPath(orgSlug)} className="font-medium underline">{t('cloud.start.code.connect')}</ShellLink></>}
+          {forThem ? t(forThem.sentence) : mayConnect ? t('cloud.start.code.none') : t('cloud.start.code.noneAsk')}
+          {mayConnect && !forThem && <> <ShellLink href={gitSettingsPath(orgSlug)} className="font-medium underline">{t('cloud.start.code.connect')}</ShellLink></>}
         </p>
       ) : (
         <div className="code-search">
@@ -104,6 +107,7 @@ export function CodePicker({ orgId, orgSlug, userId, value, onChange, mayConnect
           <SecondaryButton onClick={() => void search.read()}>{t('common.retry')}</SecondaryButton>
         </div>
       )}
+      <RightsNote orgId={orgId} onLooked={() => void search.read()} />
       <div className="code-list" aria-busy={status === 'loading'}>
         {away && row(away, away.fullName, t(placeKey(away.provider)))}
         {choices.map(one => row(one, one.name, one.isSignInOver

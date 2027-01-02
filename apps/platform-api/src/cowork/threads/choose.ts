@@ -8,11 +8,12 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { type CoworkThreadWorkspaceChoice, mayThere } from '@nexgile/platform-client'
-import { standingIn } from '../../authz/own-roles.ts'
+import { memberNow } from '../../authz/own-roles.ts'
 import { memberAllows } from '../../authz/policy.ts'
 import { mostRecentlyUsed, repositoryArchived, runnableWorkspaces, type RunnableWorkspace } from '../../handoff/workspaces.ts'
 import { ApiError } from '../../http/errors.ts'
-import { placeFor } from '../../modules/runners/access.ts'
+import { mayNotThere, placeFor } from '../../modules/runners/access.ts'
+import { closedPlace, workspaceClosed } from '../../modules/repository-rights/places.ts'
 import { isArchivedSql } from '../../specs/repo-sync/unread.ts'
 import { isUuid } from './store.ts'
 
@@ -75,9 +76,13 @@ export const workspaceNameFor = (fullName: string): string => (fullName.split('/
 /** The workspace that was named, and the repository in it. */
 async function named(tx: OrgTx, wanted: Wanted & { workspaceId: string }): Promise<Chosen> {
   const { workspaceId } = wanted
-  const place = isUuid(workspaceId) && (wanted.only === null || wanted.only.includes(workspaceId.toLowerCase())) ? await placeFor(tx, workspaceId, wanted.userId) : null
-  if (place === null) throw new ApiError('not_found', 'This workspace was not found.')
-  if (!mayThere(place, 'cowork.threads.start')) throw new ApiError('forbidden', "Only the workspace's owner and its editors can start work in it.", { details: { workspaceRole: place.role } })
+  const mayName = isUuid(workspaceId) && (wanted.only === null || wanted.only.includes(workspaceId.toLowerCase()))
+  const place = mayName ? await placeFor(tx, workspaceId, wanted.userId) : null
+  if (place === null) {
+    const closed = mayName ? await closedPlace(tx, workspaceId, wanted.userId) : null
+    throw closed ? workspaceClosed(closed) : new ApiError('not_found', 'This workspace was not found.')
+  }
+  if (!mayThere(place, 'cowork.threads.start')) throw mayNotThere(place, 'cowork.threads.start', "Only the workspace's owner and its editors can start work in it.")
   const held = await repositoriesOfWorkspace(tx, workspaceId)
   const fitting = wanted.repository === undefined ? held : held.filter((r) => sameRepository(r, wanted.repository!))
   const [repository, second] = fitting
@@ -107,7 +112,7 @@ async function holding(tx: OrgTx, wanted: Wanted, make: (repository: Repository,
   const mine = all.filter((w) => wanted.only === null || wanted.only.includes(w.id))
   const held = found.filter((r) => mine.some((w) => w.repositories.includes(r.id)))
   // who can make no workspace hears the same about a repository that is there and one that is not
-  const who = await standingIn(tx, wanted.userId)
+  const who = await memberNow(tx, wanted.userId)
   const mayMake = wanted.only === null && who !== null && memberAllows(who, 'workspace.create')
   if (held.length === 0 && !mayMake) throw new ApiError('not_found', 'No workspace of yours holds this repository.')
   const candidates = held.length > 0 ? held : found

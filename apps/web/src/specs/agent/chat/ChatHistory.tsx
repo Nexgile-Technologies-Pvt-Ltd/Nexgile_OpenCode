@@ -15,6 +15,7 @@
  * - **The drawer's tabs** (`ChatTabs`): the chats opened in the drawer, at most 8, each with its mark and a × that
  *   closes the tab only (the chat and its answer go on).
  */
+import { serverNow } from '../../../server-clock'
 import { LoadingStatus } from '../../../shell/LoadingState'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -46,7 +47,7 @@ const MARK_WORDS: Record<ChatMark, string> = {
 const MARK_DOT: Record<ChatMark, string> = {
   // a ring, so that it differs from the unread dot without its motion too
   working: 'border-2 border-accent motion-safe:animate-pulse',
-  needsInput: 'bg-info',
+  needsInput: 'bg-info-mark',
   unread: 'bg-accent',
 }
 
@@ -393,7 +394,7 @@ export function ChatHistoryList(props: ChatHistoryListProps) {
       {t('specs.agent.chat.history.showArchived')}
     </label>
   )
-  const groups = shown ? chatGroups(shown, { now: props.now ?? new Date(), ...(props.timeZone ? { timeZone: props.timeZone } : {}) }) : []
+  const groups = shown ? chatGroups(shown, { now: props.now ?? new Date(serverNow()), ...(props.timeZone ? { timeZone: props.timeZone } : {}) }) : []
   const chatItem = (c: AgentChat) => (
     <li key={c.id} className="flex min-w-0 items-center gap-0.5" data-chat-row={c.id}>
       <button
@@ -406,7 +407,7 @@ export function ChatHistoryList(props: ChatHistoryListProps) {
       >
         <ChatMarkDot chat={c} />
         <MessageSquare aria-hidden="true" className="size-4 shrink-0" />
-        <span className="min-w-0 truncate">{c.title || t('specs.agent.chat.untitled')}</span>
+        <span className="min-w-0 truncate" dir="auto">{c.title || t('specs.agent.chat.untitled')}</span>
         {c.archivedAt && (
           <span className="shrink-0 rounded border border-border px-1 text-label-sm text-foreground/65" data-chat-archived="">
             {t('specs.agent.chat.history.archived')}
@@ -438,7 +439,8 @@ export function ChatHistoryList(props: ChatHistoryListProps) {
         {sidebar && archiveToggle}
       </div>
       <div id={listId} className={sidebar ? 'contents' : 'flex min-w-0 flex-col gap-2'} hidden={!sidebar && !expanded}>
-        {!sidebar && archiveToggle}
+        {/* above the chats it stands at one side, beside "No chats yet" at the other: so it comes with them */}
+        {!sidebar && shown !== undefined && archiveToggle}
         {shown === undefined ? (
           <LoadingStatus>{t('specs.agent.chat.loading')}</LoadingStatus>
         ) : shown.length === 0 && props.failed ? (

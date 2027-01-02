@@ -63,7 +63,7 @@ async function lookJson(env: ImproveEnv, tx: OrgTx, projectId: string, row: db.L
     ...db.orderJson(row, message), days: row.days, agent: row.agent, isByItself: row.isByItself,
     progress: row.cases === null ? null : { looked: row.looked ?? 0, of: row.cases },
     report: report.success
-      ? (({ end, looked, alone, waiting, unreadable }) => ({ end, looked, groups: groups.map(({ more: _, ...group }) => ({ ...group, findingId: findings.get(group.id) ?? null })), alone, waiting, unreadable }))(report.data)
+      ? (({ end, looked, moreGroups, alone, waiting, unreadable }) => ({ end, looked, groups: groups.map(({ more: _, ...group }) => ({ ...group, findingId: findings.get(group.id) ?? null })), ...(moreGroups && { moreGroups }), alone, waiting, unreadable }))(report.data)
       : null,
   }
 }

@@ -3,6 +3,7 @@
  * space, however many boxes are open; nobody is asked while no box is.
  */
 import { USE_SIGN_LATE_PERCENT, type BudgetPeriod, type OwnBudgets, type SpendWork } from '@nexgile/platform-client'
+import { oneReading, type OneReading } from '../shell/one-reading'
 import { platform } from '../shell/platform'
 import { usedPercent } from './model'
 
@@ -41,7 +42,7 @@ export class OwnBudgetsReader {
   private readonly said = new Map<string, OwnBudgets>()
   private readonly watchers = new Map<string, { count: number; timer: ReturnType<typeof setInterval> }>()
   private readonly listeners = new Set<() => void>()
-  private readonly running = new Map<string, Promise<void>>()
+  private readonly readings = new Map<string, OneReading<void>>()
 
   constructor(private readonly ask: Read) {}
 
@@ -53,16 +54,23 @@ export class OwnBudgetsReader {
 
   /** Reads now; a failed read leaves what was said before: a sign is no place for an error. */
   read(orgId: string): Promise<void> {
-    const now = this.running.get(orgId)
-    if (now) return now
-    const run = this.ask(orgId)
-      .then((own) => {
+    return this.readingOf(orgId).share()
+  }
+  /** After something changed: an answer that is on its way can be from before it. */
+  readAfter(orgId: string): Promise<void> {
+    return this.readingOf(orgId).anew()
+  }
+
+  private readingOf(orgId: string): OneReading<void> {
+    const known = this.readings.get(orgId)
+    if (known) return known
+    const reading = oneReading(() =>
+      this.ask(orgId).then((own) => {
         this.said.set(orgId, own)
         for (const listener of [...this.listeners]) listener()
-      }, () => undefined)
-      .finally(() => this.running.delete(orgId))
-    this.running.set(orgId, run)
-    return run
+      }, () => undefined))
+    this.readings.set(orgId, reading)
+    return reading
   }
 
   /** A box is open: reads now, and again until the last one is closed. */

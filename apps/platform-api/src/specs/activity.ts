@@ -79,6 +79,8 @@ export interface SpecsEvent<V extends SpecsVerb = SpecsVerb> {
    * which every member may open: never of a file, a document or somebody's own view.
    */
   objectName?: string
+  /** The time of the row is the one at which it is written, and not the one at which the transaction began. */
+  atThisMoment?: boolean
   /** The audit row's actor when it is not `auditActorOf`'s: the token of a change made with an API token (SRC-1). */
   auditActor?: { type: AuditActorType; id: string | null }
   meta?: SpecsRequestMeta
@@ -189,9 +191,9 @@ export async function recordSpecsEvent<V extends SpecsVerb>(tx: OrgTx, ctx: Spec
   const data = event.data as Record<string, unknown>
   const documentId = event.documentId ?? (event.objectType === 'spec_document' ? event.objectId : null)
   const rows = await tx.named('specs.activity.insert')<{ id: string; at: Date }>`
-    insert into spec_activity (org_id, project_id, actor_user_id, source, source_ref, chain_depth, verb, object_type, object_id, spec_id, document_id, event_type, object_name, data)
+    insert into spec_activity (org_id, project_id, actor_user_id, source, source_ref, chain_depth, verb, object_type, object_id, spec_id, document_id, event_type, object_name, data, at)
     values (${tx.orgId}, ${event.projectId}, ${actorUserId}::uuid, ${event.source}, ${sourceRef}, ${chainDepth}, ${event.verb}, ${event.objectType}, ${event.objectId},
-            ${event.specId ?? null}::uuid, ${documentId}::uuid, ${event.eventType ?? null}, ${event.objectName?.slice(0, 200) || null}, ${data}::jsonb)
+            ${event.specId ?? null}::uuid, ${documentId}::uuid, ${event.eventType ?? null}, ${event.objectName?.slice(0, 200) || null}, ${data}::jsonb, ${event.atThisMoment ? tx.fragment`clock_timestamp()` : tx.fragment`now()`})
     returning id::text as id, at`
   const row = rows[0]
   if (!row) throw new Error('specs activity: the insert returned no row')
@@ -239,7 +241,7 @@ export const encodeActivityCursor = (id: string) => Buffer.from(`a.${id}`, 'utf8
 export function decodeActivityCursor(cursor: string | undefined): string | null {
   if (cursor === undefined) return null
   const text = /^[A-Za-z0-9_-]{1,40}$/.test(cursor) ? Buffer.from(cursor, 'base64url').toString('utf8') : ''
-  const m = /^a\.([1-9][0-9]{0,18})$/.exec(text)
+  const m = /^a\.([1-9][0-9]{0,17})$/.exec(text)
   if (!m) throw badCursor()
   return m[1] as string
 }

@@ -124,6 +124,19 @@ describe('Excel', () => {
     expect(overview).toContain('<sheetData><row r="1"><c r="A1" s="4"')
   })
 
+  test('on paper a table is one page wide and has its head row on each page; a wider one has its first column too', () => {
+    const table = (name: string, widths: number[]) => ({ name, columns: widths.map((width) => ({ title: 'N', width })), rows: [widths.map(() => 1)] })
+    const words = { name: 'Words', columns: [{ title: null, width: 5 }], rows: [['a']] }
+    const hidden = { ...table('Form', [200, 100, 50]), columns: [{ title: 'A', width: 200 }, { title: 'B', width: 100 }, { title: 'C', width: 50, isHidden: true }] }
+    const files = unzipSync(writeExcel({ title: 'x', at: new Date(0), goesOn: '', sheets: [words, table("Ben's & mine", [5]), table('Rules', [200, 101]), hidden] }))
+    expect(strFromU8(files['xl/workbook.xml']!)).toEndWith(
+      `</sheets><definedNames><definedName name="_xlnm.Print_Titles" localSheetId="1">'Ben''s &amp; mine'!$1:$1</definedName><definedName name="_xlnm.Print_Titles" localSheetId="2">'Rules'!$A:$A,'Rules'!$1:$1</definedName><definedName name="_xlnm.Print_Titles" localSheetId="3">'Form'!$1:$1</definedName></definedNames></workbook>`,
+    )
+    expect([1, 2, 3, 4].map((n) => strFromU8(files[`xl/worksheets/sheet${n}.xml`]!).includes('<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension'))).toEqual([true, true, false, true])
+    // an empty list of names would make Excel repair the file
+    expect(strFromU8(unzipSync(writeExcel({ title: 'x', at: new Date(0), goesOn: '', sheets: [words] }))['xl/workbook.xml']!)).not.toContain('definedName')
+  })
+
   test('columns after Z', () => {
     expect([0, 25, 26, 51, 52, 701, 702].map(columnName)).toEqual(['A', 'Z', 'AA', 'AZ', 'BA', 'ZZ', 'AAA'])
   })

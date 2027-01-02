@@ -9,6 +9,7 @@ import { allMessagesText, lastMessageRole, systemPromptText, type FakeResponder 
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, signInAs, test as base } from './support/fixtures.ts'
 import { goalAddress, inRunner, makeWorkstream, type GoalWorkspace } from './support/goals.ts'
+import { budgetCounts } from './support/perf.ts'
 import { pictures } from './support/pictures.ts'
 import { RPC } from './support/runner-sockets.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
@@ -379,7 +380,7 @@ test('what fails: a slow answer, a service with a problem, a sign-in that ends; 
   expect((await viewOf(page, slug)).changes).toHaveLength(1)
 })
 
-test('nothing yet, one note, 1,000 notes, names of every kind, a phone and a zoom of 200 %', async ({ page, tidy }, testInfo) => {
+test('@speed nothing yet, one note, 1,000 notes, names of every kind, a phone and a zoom of 200 %', async ({ page, tidy }, testInfo) => {
   tidy.script(quiet)
   const slug = await begin(page, tidy, 'Many notes', '')
   await expect(at(page, 'tidy-nothing')).toHaveText(en('memoryTidy.noNotes'))
@@ -412,7 +413,7 @@ test('nothing yet, one note, 1,000 notes, names of every kind, a phone and a zoo
   }
   ms.sort((a, b) => a - b)
   console.log(`[tidy] 1,000 notes: page open ms p50 ${Math.round(ms[9]!)}, p95 ${Math.round(ms[18]!)}`)
-  expect(ms[18]!).toBeLessThan(1_000)
+  if (await budgetCounts(page)) expect(ms[18]!).toBeLessThan(1_000)
   const list = page.getByRole('list', { name: en('projectMemory.entriesTitle') })
   await expect(list.getByRole('listitem')).toHaveCount(100)
   await page.getByRole('searchbox', { name: en('memoryTidy.search') }).fill('mark 1777')

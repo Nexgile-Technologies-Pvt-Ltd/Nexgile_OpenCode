@@ -3,6 +3,7 @@
  * left nothing behind, and the next one begins with the first run again. The reason is that no test is ready before the last run is read: the same person has the same made-up name in all of them, and
  * the dates of all move by the same days.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { randomUUID } from 'node:crypto'
 import { type AgentPackage, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { STUDIO_LINK_LIMITS } from '@nexgile/agent-spec/studio-link'
@@ -231,6 +232,6 @@ export function replacedInAll(all: ReadonlyArray<{ data: MadeUpCase['data']; pie
       of.made.set(made, (of.made.get(made) ?? 0) + times)
     }
   }
-  const shown = (made: ReadonlyMap<string, number>): string[] => [...made].sort(([a, times], [b, others]) => others - times || (a < b ? -1 : 1)).slice(0, 2).map(([one]) => (one.length > 60 ? `${one.slice(0, 59)}…` : one))
+  const shown = (made: ReadonlyMap<string, number>): string[] => [...made].sort(([a, times], [b, others]) => others - times || (a < b ? -1 : 1)).slice(0, 2).map(([one]) => (one.length > 60 ? `${startOf(one, 59)}…` : one))
   return [...kinds].map(([kind, { made, places }]) => ({ kind, values: made.size, places, made: shown(made) })).sort((a, b) => b.places - a.places || (a.kind < b.kind ? -1 : 1))
 }

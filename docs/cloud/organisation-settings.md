@@ -17,7 +17,7 @@ a wide screen the pages are listed on the left; on a phone, pick one from the li
 | People | Members, Guests, Roles, Single sign-on |
 | Code and agents | Workspaces, Environments, Machines, Databases, Git, AI, Automations, Chat programs, New parts of Studio, Design of emails |
 | Documents | Knowledge, Connections, Files nobody can read |
-| Security | Rule sets, Sign-in and data, Secrets, Cloud sign-in, Network access, API tokens, Audit log |
+| Security | Rule sets, Sign-in and data, Secrets, Cloud sign-in, Network access, Browser sign-ins, API tokens, Audit log |
 | Usage | Usage and plan, Benefit, Billing, Activity |
 
 A group without a page that your role can see is not shown.
@@ -32,6 +32,7 @@ A group without a page that your role can see is not shown.
 | Data | export, download your own exports | as owner | not shown | not shown |
 | Members | invite, change roles, remove, pass on | invite, change roles, remove, pass on (not owners) | read only | read only |
 | Guests | who is a guest, end an access, the rules for guests | as owner | not shown | not shown |
+| Groups | groups of people, for budgets, roles, sets of rules and shared chats: make, name, fill, delete; those of the company's directory are only read ([groups.md](groups.md)); there as soon as one of these parts is on | as owner | not shown | not shown |
 | Roles | the built-in roles, and those that the organisation puts together itself: make, change, give, take away, delete; what one person may do ([roles.md](roles.md)) | as owner, for the rights that they have | not shown | not shown |
 | Single sign-on | domains, identity providers, enforcement | not shown | not shown | not shown |
 | Workspaces | the workspaces you own or were added to; Settings, Stop and Delete for any workspace | as owner | the workspaces you were added to | as editor |
@@ -50,6 +51,7 @@ A group without a page that your role can see is not shown.
 | Files nobody can read | the copies whose readers are not known, with the reason | as owner | not shown | not shown |
 | Rule sets | sets of rules that differ from the organisation, where each one holds, and what holds for a person in a workspace ([rule-sets.md](rule-sets.md)); behind the switch `cloud.rule_sets` | as owner | not shown | not shown |
 | Message rules | what is looked for in a text before a model gets it, and what the rules found ([message-rules.md](message-rules.md)); behind the switch `cloud.message_rules` | as owner | not shown | not shown |
+| Plugins | which plugins may be used in the work of the organisation, the ones that it gives out, and new versions to take over ([plugin-rules.md](plugin-rules.md)); behind the switch `cloud.plugin_rules` | as owner | not shown | not shown |
 | Sign-in and data | from which addresses the organisation is reached, who was refused ([allowed-addresses.md](allowed-addresses.md)); behind the switch `cloud.ip_list` | as owner | not shown | not shown |
 | Secrets | add, replace, delete; what people may have of their own, whose they are, and end one ([personal-secrets.md](personal-secrets.md), behind the switch `cloud.personal_secrets`) | as owner | not shown | not shown |
 | Cloud sign-in | which work gets a token for your own cloud account, the steps there, and a check ([cloud-sign-in.md](cloud-sign-in.md)); behind the switch `cloud.identity_tokens` | as owner | not shown | not shown |
@@ -58,6 +60,8 @@ A group without a page that your role can see is not shown.
 | Published pages | how far people may publish creations, for how long, and whether a page may ask an AI model (behind the switch `cloud.published_creations`) | as owner | not shown | not shown |
 | Shared chats | how far people may share a single chat with others of the organisation (behind the switch `cloud.shared_chats`) | as owner | not shown | not shown |
 | Own computers | how far people may let their own chats use folders of their computers (behind the switch `cloud.local_folder`) | as owner | not shown | not shown |
+| Browser sign-ins | the sign-ins at test environments that every workspace gets: who shared each, which workspaces used it, make one new, end one (behind the switch `cloud.org_sign_ins`) | as owner | not shown | not shown |
+| SSH access | whether people may reach their workspaces [with SSH](ssh.md) from their own computers, and with SSH keys of their own (behind the switch `cloud.tunnels`) | as owner | not shown | not shown |
 | API tokens | service tokens up to Admin, revoke any member's token | as owner | not shown | not shown |
 | Audit log | read, filter, export | as owner | for an [auditor](organisations-and-roles.md#auditors) | for an auditor |
 | Usage and plan | the plan, the meters, day by day, CSV export | as owner | the plan only | the plan only |
@@ -152,6 +156,9 @@ nobody's. The page says beside the button what is left out.
 
 What could be a secret in a text is replaced by `[REDACTED]`. The files, releases and test cases of Studio's projects are
 exactly as they are there ([taking everything along](../agents/projects.md#taking-everything-along)).
+
+Of Studio the folder `studio/` holds what other programs take as it is: each project as one file, its signed releases, its test sets, and the
+library. [Go on without our cloud service](leaving.md) says what takes which file. The page leads there (`/guides/leaving`).
 
 An organisation can start 5 exports a day. The list shows the recent exports, their state and who asked; only the
 person who asked for an export can download it, through a link that works for 24 hours. Each archive is deleted 7 days
@@ -320,11 +327,21 @@ their name, and what a checking service of your own refuses. For each rule the p
 **Try it** shows what a model would get of a text or a file, and the record says what was found, where and in whose work. How the rules work and what they do
 not see: [message-rules.md](message-rules.md).
 
+## Plugins
+
+Behind the switch `cloud.plugin_rules`. Which plugins may be used in the work of the organisation: all, only those of the list, or none. Each plugin of the list goes to
+everybody, is recommended, allowed or forbidden. A new version waits until somebody has read what it changes and takes it over. How a plugin gets on the list and what a
+workspace does with it: [plugin-rules.md](plugin-rules.md).
+
 ## Sign-in and data
 
 Behind the switch `cloud.ip_list`. **Only from these addresses** lets an organisation be reached only from the office or the VPN: the ranges with their names and for
 whom each is, the three states Off, Only watch and On, and who was or would have been refused. The page says from where you came, and does not save a list that
 would refuse you. How it works, what is refused and how an Owner comes back in: [allowed-addresses.md](allowed-addresses.md).
+
+Behind the switch `cloud.customer_keys`, in the same page: **Your own key** puts the organisation's data under a key in its own account at Amazon, Google or Microsoft.
+Owners name it, check it, put the data under it and change back; Admins see it. The card says for each kind of data whether it lies under the key and why not, shows
+the change-over, and what to do to take the right away and to give it back. All of it: [customer-keys.md](customer-keys.md).
 
 ## API tokens
 

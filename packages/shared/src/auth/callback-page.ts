@@ -8,6 +8,13 @@ import { NEXGILE_LOGO_HTML } from '../branding.ts';
 
 export type AppType = 'terminal' | 'electron';
 
+/** The reason of a failure comes out of an address that any page can open: it is text here, never a part of the page */
+const asText = (value: string): string =>
+  value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/** A text inside the page's script */
+const asScriptText = (value: string): string => JSON.stringify(value).replace(/</g, '\\u003c');
+
 /**
  * Generate a minimal, clean callback page matching the app's design system.
  * Logo at top, status message in a card below.
@@ -25,14 +32,14 @@ export function generateCallbackPage(options: {
   const statusMessage = isSuccess
     ? 'Authorization successful'
     : errorDetail
-      ? `Authorization failed: ${errorDetail}`
+      ? `Authorization failed: ${asText(errorDetail)}`
       : 'Authorization failed';
 
   // Generate deeplink redirect and auto-close for success
   const autoCloseScript = isSuccess
     ? `
     setTimeout(() => {
-      ${deeplinkUrl ? `window.location.href = '${deeplinkUrl}';` : ''}
+      ${deeplinkUrl ? `window.location.href = ${asScriptText(deeplinkUrl)};` : ''}
       window.close();
     }, 1500);`
     : '';
@@ -43,7 +50,7 @@ export function generateCallbackPage(options: {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Nexgile Code - ${title}</title>
+  <title>Nexgile Code - ${asText(title)}</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -175,7 +182,7 @@ export function generateCallbackPage(options: {
       <div class="status">${statusMessage}</div>
     </div>
     <div class="hint">${isSuccess ? 'You can now return to the application.' : 'Please close this window and try again.'}</div>
-    ${deeplinkUrl ? `<a href="${deeplinkUrl}" class="return-link">Nexgile Code</a>` : ''}
+    ${deeplinkUrl ? `<a href="${asText(deeplinkUrl)}" class="return-link">Nexgile Code</a>` : ''}
   </div>
   <script>${autoCloseScript}</script>
 </body>

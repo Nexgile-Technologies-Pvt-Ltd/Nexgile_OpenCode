@@ -3,10 +3,10 @@
  * document's text as the page shows it), how many approvals the phase has and needs, and the document's pending
  * suggestions, open comments, sources that changed (TRC-2), requirements without a source (TRC-7) and the open points that concern the spec (REG-1.3,
  * `PointsToDecide`), the first of these comments by their words (`OpenComments`), and what the checks still find in the text (`LeftInText`), saying when the policy blocks on them; an optional note (at most 2,000 characters).
- * The revision is the page's latest read of the approvals, which the workflow bar takes again as the dialog opens (a
- * save of the text moves the revision without a project event). When the document changed since (409
- * `stale_revision`), the dialog says so and its button approves the newer revision the refusal names, once the person
- * has looked again. Finish completes a phase whose open approvals already
+ * The revision is the one of the read of the approvals that the workflow bar makes as the dialog opens (a save of the text
+ * moves the revision without a project event), also when the page reads them again behind the dialog. When the document
+ * changed since (409 `stale_revision`), the dialog says so and its button approves the newer revision the refusal names,
+ * once the person has looked again; an API contract that changed is said the same way. Finish completes a phase whose open approvals already
  * reach a lowered `required`. A design also says what it does with the company's standards (DSI-2, `ApproveNotice`),
  * and requirements which cases of them have no answer (DPH-6, `CasesApproveNotice`), what they say about quality targets (SCP-5, `QualityApproveNotice`) and which topics the project's
  * documents miss (SCP-12, `TopicsApproveNotice`), which never keeps anyone from approving, which open specs change
@@ -21,15 +21,17 @@
  * SGN-11: where the policy asks for a signature, the person chooses what it means, and the button leads to a new sign-in; back on the
  * page `SignReturn` asks for the signature itself.
  */
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { APPROVAL_LIMITS, type ApprovalPolicy, type RehearsalState, type SpecApprovals, type SpecPhaseApprovalResult } from '@nexgile/platform-client'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
+import { useOpenedWith } from '../components/SavedMeanwhile'
+import { unlessGone } from '../specs-errors'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { ContractsToApprove, useContractComparisons } from './ContractsToApprove'
-import { approveContracts, missingReasons, reasonAsks, type Reasons } from './contracts-model'
+import { approveContracts, missingReasons, otherContract, reasonAsks, type Reasons } from './contracts-model'
 import { ChangesSinceApproval } from './ChangesSinceApproval'
 import { PointsToDecide, type PointsPlace } from './PointsToDecide'
 import { LeftInText, leftInText, type TextLeft } from './LeftInText'
@@ -51,6 +53,7 @@ import { leaveToSignIn, signingBody } from '../signatures/model'
 import { MeaningField, meaningFor } from '../signatures/SignatureFields'
 import { NothingLeft } from './NothingLeft'
 import { approvalProblem, approveRevision, completesPhase, nameOf, REHEARSAL_MISSING_KEYS, restsOnLines, standingRefusal, stepsToApprove, unwritten, waitingOf, type ApprovalProblem, type StepView } from './model'
+import { useStillOpen } from './still-open'
 
 export interface ApprovalCallTarget {
   client: SpecsClient
@@ -123,25 +126,16 @@ export function ApproveSummary({ step, policy, revision, stepId, rehearsal = nul
   )
 }
 
-function useOpen() {
-  const open = useRef(true)
-  useEffect(() => {
-    open.current = true
-    return () => {
-      open.current = false
-    }
-  }, [])
-  return open
-}
-
 /** The refusals after which the page reads the approvals again: the step is over, or stands otherwise than the dialog says. */
 export const STEP_CHANGED: ReadonlySet<string | undefined> = new Set(['open_points', 'already_approved', 'phase_approved', 'phase_not_approved', 'not_current_phase', 'step_not_open', 'not_found', 'forbidden'])
 
-export function ApproveDialog({ target, at, step, isOver = false, policy, rehearsal, points, assumptions, proposed, documentHref, impactHref, contractHref, onClose, onDone, onStale }: {
+export function ApproveDialog({ target, at, step, isRead = true, isOver = false, policy, rehearsal, points, assumptions, proposed, documentHref, impactHref, contractHref, onClose, onDone, onStale }: {
   target: ApprovalCallTarget
   /** The project's pages. */
   at: { projectId: string; orgSlug: string; projectKey: string }
   step: StepView
+  /** False while the approvals are read for the dialog that just opened. */
+  isRead?: boolean
   /** The person can no longer approve the step (they did in another tab, or it is approved). */
   isOver?: boolean
   policy: ApprovalPolicy
@@ -176,9 +170,12 @@ export function ApproveDialog({ target, at, step, isOver = false, policy, rehear
   const [refusedAt, setRefusedAt] = useState(waiting)
   const problem = standingRefusal(refusal, refusedAt, waiting)
   const running = useRef(false)
-  const open = useOpen()
+  const { open, tellLeft } = useStillOpen(target.orgId, step.file, t('specs.approvals.approve.title', { file: step.file }), { label: t('specs.approvals.approve.note'), text: note })
   const tooLong = note.length > APPROVAL_LIMITS.noteChars
-  const revision = approveRevision(step.revision, problem?.revision)
+  // the text that was there when the dialog opened: the bar behind it reads on, and nobody approves what they did not see
+  const text = useOpenedWith(step.revision, isRead)
+  const revision = approveRevision(text.seen, problem?.revision)
+  const contracts = useOpenedWith(step.contracts.map(({ documentId, name, revision: at }) => ({ documentId, name, revision: at })), isRead)
   const [round, setRound] = useState(0)
   const [reasons, setReasons] = useState<Reasons>({})
   const [touched, setTouched] = useState(false)
@@ -200,6 +197,11 @@ export function ApproveDialog({ target, at, step, isOver = false, policy, rehear
     if (running.current || revision === null || tooLong || comparing || signingOff) return
     setTouched(true)
     if (reasonsMissing || (signing && meaning === null)) return
+    const other = otherContract(contracts.seen, step.contracts)
+    if (other !== null) {
+      contracts.refused()
+      return setProblem({ key: 'specs.contracts.approval.stale', values: { name: other }, contract: true })
+    }
     running.current = true
     setBusy(true)
     setProblem(null)
@@ -219,11 +221,16 @@ export function ApproveDialog({ target, at, step, isOver = false, policy, rehear
       const result = await target.client.call('specs.phases.approve', { params, body })
       if (open.current) onDone(result)
     } catch (error) {
-      if (!open.current) return
+      if (!open.current) return tellLeft(error)
       // the newer text is on the page: approving again approves the revision a stale refusal names
       const next = approvalProblem(error)
       setProblem(next)
+      if (next.revision !== undefined) {
+        text.refused()
+        onStale?.()
+      }
       if (next.contract) {
+        contracts.refused()
         // the dialog compares the contracts as they are now; the person looks again
         setRound((n) => n + 1)
         onStale?.()
@@ -309,7 +316,14 @@ export function PhaseConfirmDialog({ target, step, isOver = false, kind, onClose
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<ApprovalProblem | null>(null)
   const running = useRef(false)
-  const open = useOpen()
+  const words = kind === 'finish'
+    ? { title: 'specs.approvals.finish.title', description: 'specs.approvals.finish.description', action: 'specs.approvals.actions.finish', busy: 'specs.approvals.finish.busy' }
+    : step.approvedForMe !== null
+      ? { title: 'specs.deputies.approve.withdrawTitle', description: 'specs.deputies.approve.withdrawDescription', action: 'specs.deputies.approve.withdraw', busy: 'specs.approvals.withdraw.busy' }
+      : { title: 'specs.approvals.withdraw.title', description: 'specs.approvals.withdraw.description', action: 'specs.approvals.actions.withdraw', busy: 'specs.approvals.withdraw.busy' }
+  const name = step.approvedForMe ?? ''
+  const title = t(words.title, { file: step.file, name })
+  const { open, tellLeft } = useStillOpen(target.orgId, step.file, title)
 
   async function confirm() {
     if (running.current) return
@@ -318,10 +332,14 @@ export function PhaseConfirmDialog({ target, step, isOver = false, kind, onClose
     setProblem(null)
     try {
       const params = { orgId: target.orgId, specId: target.specId, phase: step.phase }
-      const result = kind === 'finish' ? await target.client.call('specs.phases.finish', { params }) : await target.client.call('specs.phases.withdrawApproval', { params })
-      if (open.current) onDone(result)
-    } catch (error) {
+      const result = kind === 'finish' ? await target.client.call('specs.phases.finish', { params }) : await unlessGone(target.client.call('specs.phases.withdrawApproval', { params }))
       if (!open.current) return
+      if (result) return onDone(result)
+      // taken back already, in another window or by the deputy who gave it
+      onStale?.()
+      onClose()
+    } catch (error) {
+      if (!open.current) return tellLeft(error)
       setProblem(approvalProblem(error))
       if (STEP_CHANGED.has(codeOf(error))) onStale?.()
     } finally {
@@ -331,17 +349,11 @@ export function PhaseConfirmDialog({ target, step, isOver = false, kind, onClose
   }
 
   const Button = kind === 'withdraw' ? DangerButton : PrimaryButton
-  const words = kind === 'finish'
-    ? { title: 'specs.approvals.finish.title', description: 'specs.approvals.finish.description', action: 'specs.approvals.actions.finish', busy: 'specs.approvals.finish.busy' }
-    : step.approvedForMe !== null
-      ? { title: 'specs.deputies.approve.withdrawTitle', description: 'specs.deputies.approve.withdrawDescription', action: 'specs.deputies.approve.withdraw', busy: 'specs.approvals.withdraw.busy' }
-      : { title: 'specs.approvals.withdraw.title', description: 'specs.approvals.withdraw.description', action: 'specs.approvals.actions.withdraw', busy: 'specs.approvals.withdraw.busy' }
-  const name = step.approvedForMe ?? ''
   if (isOver && !busy) return <NothingLeft step={step} action={kind} onClose={onClose} />
   return (
     <SettingsDialog
       name={kind === 'finish' ? 'finish-phase' : 'withdraw-approval'}
-      title={t(words.title, { file: step.file, name })}
+      title={title}
       description={<p>{t(words.description, { file: step.file, name, done: step.count, left: Math.max(0, step.count - 1), required: step.required })}</p>}
       busy={busy}
       onClose={onClose}

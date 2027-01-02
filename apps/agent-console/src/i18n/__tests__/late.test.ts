@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
-import { partOf } from '../../../scripts/late-texts.ts'
+import { hashOf, lateFileName, partOf } from '../../../scripts/late-texts.ts'
 import { LOCALES } from '../all.ts'
 import { LATE, lateOf } from '../late.ts'
 
@@ -31,7 +31,9 @@ const NAMED = new RegExp(`(?<!\\b(?:client|useAnswer)\\()['"\`](${BEGINNING}[\\w
 const isLateText = (name: string): boolean => (name.endsWith('.') ? LATE_KEYS.some((key) => key.startsWith(name)) : ALL_LATE.has(name) || ALL_LATE.has(`${name}_other`))
 const LATE_KEYS = Object.keys(LOCALES.en).filter((key) => lateOf(key) !== null)
 const ALL_LATE = new Set(LATE_KEYS)
-const lateIn = (files: Iterable<string>): string[] => [...files].flatMap((file) => [...codeOf(file).matchAll(NAMED)].map(([, key, beginning]) => (key ?? beginning)!).filter(isLateText).map((key) => `${relative(SRC, file)}: ${key}`))
+/** A file as the code names it, on Windows too. */
+const nameOf = (file: string): string => relative(SRC, file).replaceAll('\\', '/')
+const lateIn = (files: Iterable<string>): string[] => [...files].flatMap((file) => [...codeOf(file).matchAll(NAMED)].map(([, key, beginning]) => (key ?? beginning)!).filter(isLateText).map((key) => `${nameOf(file)}: ${key}`))
 
 const start = broughtBy(join(SRC, 'main.tsx'))
 /** `'budgets', 'keys'`, as they stand behind the import. */
@@ -48,7 +50,7 @@ test('a start names no late text', () => {
   expect<readonly string[]>(LATE).toEqual([...LATE].sort())
   expect([lateOf('bases.tab.how'), lateOf('bases.test.ms')]).toEqual(['bases', 'bases.test'])
   // the routes of the API have names like texts
-  expect(lateIn([...start].filter((file) => !file.endsWith('api/routes.ts')))).toEqual([])
+  expect(lateIn([...start].filter((file) => nameOf(file) !== 'api/routes.ts'))).toEqual([])
 })
 
 test('each page brings along the late texts that it names, and no others', () => {
@@ -57,10 +59,10 @@ test('each page brings along the late texts that it names, and no others', () =>
 })
 
 test('a part of a page that brings late texts itself brings those that it names', () => {
-  const parts = [...new Bun.Glob('**/*.{ts,tsx}').scanSync(SRC)].filter((name) => name !== 'pages/index.ts' && !name.includes('__tests__/')).flatMap((name) => [...codeOf(join(SRC, name)).matchAll(/withLateTexts\(import\('([^']+)'\)(,[^)]*)\)/g)].map(([, file, names]) => ({ file: join(SRC, dirname(name), file!), brings: listed(names) })))
+  const parts = [...new Bun.Glob('**/*.{ts,tsx}').scanSync(SRC)].map((name) => name.replaceAll('\\', '/')).filter((name) => name !== 'pages/index.ts' && !name.includes('__tests__/')).flatMap((name) => [...codeOf(join(SRC, name)).matchAll(/withLateTexts\(import\('([^']+)'\)(,[^)]*)\)/g)].map(([, file, names]) => ({ file: join(SRC, dirname(name), file!), brings: listed(names) })))
   expect(parts.length).toBeGreaterThan(1)
   // the pages of the front for employees, which stand in a file of their own
-  expect(parts.map(({ file }) => relative(SRC, file))).toContain('work/pages/Cases.tsx')
+  expect(parts.map(({ file }) => nameOf(file))).toContain('work/pages/Cases.tsx')
   for (const { file, brings } of parts) expect([file, brings.toSorted()]).toEqual([file, beginningsOf(file)])
 })
 
@@ -72,4 +74,15 @@ test('the parts of a language are the whole, and the titles of the pages come wi
     expect([Object.hasOwn(first!, 'budgets.title'), Object.hasOwn(partOf(locale, 'budgets'), 'budgets.new')]).toEqual([true, true])
     for (const [index, part] of late.entries()) expect([LATE[index], Object.keys(part).length > 0]).toEqual([LATE[index], true])
   }
+})
+
+test('the late files of a language have one hash in their names, which changes with the texts and with the way they are cut', () => {
+  const named = (query: string): string | null => lateFileName(`/src/i18n/locales/de.json?${query}&late`, (file) => `of-${file.at(-7)}`)
+  expect([named('bases'), named('bases.facts')]).toEqual(['assets/de.bases-of-d.js', 'assets/de.bases.facts-of-d.js'])
+  // a start, a language that is not cut, a page, and a part that has no page
+  expect([named('start'), ...['/src/i18n/locales/de.json', '/src/pages/Home.tsx', null, undefined].map((id) => lateFileName(id, () => 'x'))]).toEqual([null, null, null, null, null])
+  const now = hashOf('{"bases.a":"A"}')
+  expect(now).toMatch(/^[\w-]{8}$/)
+  expect(hashOf('{"bases.a":"A"}')).toBe(now)
+  expect([hashOf('{"bases.a":"B"}'), hashOf('{"bases.a":"A"}', LATE.slice(1))]).not.toContain(now)
 })

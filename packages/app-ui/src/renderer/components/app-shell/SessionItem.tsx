@@ -228,7 +228,7 @@ export function SessionItem({
       // own multi-select bar so they don't stack. The row's background tint
       // continues to convey "selected".
       suppressSelectionBar={!!projectColor}
-      onMouseDown={handleClick}
+      onPress={handleClick}
       buttonProps={{
         ...itemProps,
         onKeyDown: (e: React.KeyboardEvent) => {
@@ -302,7 +302,7 @@ export function SessionItem({
                 data-session-mode={sessionModeSlug}
                 title={t("modes.picker.label")}
               >
-                {modeNameForSlug(sessionModeSlug)}
+                <span translate="no">{modeNameForSlug(sessionModeSlug)}</span>
               </span>
             )}
             {projectName && (

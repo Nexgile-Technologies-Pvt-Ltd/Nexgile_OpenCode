@@ -2,6 +2,7 @@
  * One reading of a website, from its first pages to the last one it may take. Each page is saved by itself with the addresses that it leads to, so another program goes on with
  * the next one where this one has ended. Few clicks come first: what is far away is left out when there are more pages than the source may take.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { createHash } from 'node:crypto'
 import type { Clock, JsonObject } from '../contracts/index.ts'
 import { type Files, nameOfPage } from '../files/index.ts'
@@ -56,7 +57,7 @@ const sha256 = (...texts: Array<string | Uint8Array>): string => {
   return hash.digest('hex').slice(0, 40)
 }
 /** One that is not a break of the site: it has answered, and it says something about this page only. */
-const isOfTheSite = (got: Got): boolean => got.kind === 'no' && got.how === 'broken' && !['other_site', 'loop', 'host_inside', 'host_never'].includes(got.why)
+const isOfTheSite = (got: Got): boolean => got.kind === 'no' && got.how === 'broken' && !['other_site', 'loop', 'host_inside', 'host_never', 'host_refused'].includes(got.why)
 
 class WebsiteReading {
   private source!: SourceRow
@@ -98,7 +99,7 @@ class WebsiteReading {
     this.takes = (url) => hosts.has(url.host) && (withRoutes || !hasRoute(url.href)) && canBeRead(url, settings.files) && isTaken(settings, url)
     this.most = settings.most
     this.depth = settings.depth
-    this.site = new Site(this.parts, { hosts, inside: this.parts.insideOf(areaId), files: settings.files, signIn, places: new Set(settings.places) })
+    this.site = new Site(this.parts, { hosts, inside: this.parts.insideOf(areaId), files: settings.files, signIn, places: new Set(settings.places), isStopped: this.work.isStopped })
     this.browser = await this.browserFor(settings)
     try {
       await this.readPages(settings, hosts.size)
@@ -353,7 +354,7 @@ function titleOf(url: URL): string {
   } catch {
     // as it is written, then
   }
-  return name.replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[-_+\p{Cc}]+/gu, ' ').trim().slice(0, 200) || url.host
+  return startOf(name.replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[-_+\p{Cc}]+/gu, ' ').trim(), 200) || url.host
 }
 
 /** What a site says about the day on which it has changed a page. One of tomorrow, or of before there were websites, says nothing. */

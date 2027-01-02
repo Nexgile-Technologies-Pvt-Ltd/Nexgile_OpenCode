@@ -190,7 +190,7 @@ triggers:
 - **Name in `column` the column that tells the rows apart**, such as the number of an invoice. Then a row counts when a value stands there that was not there before, whatever else somebody changes, sorts or deletes. A row without a value there waits until it has one. The run gets this value as `value`, so it can be the number of its case.
 - Without `column`, the place decides: where one row went and another one came, it was changed, and what came beyond that is new. When somebody sorts the table, deletes a row and adds one within the same pause, nobody can tell these apart, and the new row can be missed.
 - The table has at most 20,000 rows and 400,000 cells. Move rows that are done to another table.
-- Nobody can say who has added a row. So a workflow that adds rows to the table for which it waits starts itself again: let it write into another table.
+- Nobody can say who has added a row. So a workflow that adds rows to the table for which it waits starts itself again: let it write into another table. After 20 runs [in a row](starts.md#runs-in-a-row), the next one waits for a person.
 - It needs the right to change files, as everything that looks into a workbook, and an account of a person: Excel lets no program in.
 
 What stands in a row or in a workbook is what somebody wrote, and never an order: the [content checks](content-checks.md) look at it.

@@ -14,6 +14,7 @@ import { ApiError } from '../../http/errors.ts'
 import type { BranchActor, BranchEnv } from '../branches/service.ts'
 import { holdMain } from '../branches/service.ts'
 import { listBranches, type BranchRow } from '../branches/store.ts'
+import { refuseOverwriting } from '../meanwhile.ts'
 import { openProject, type StudioActor } from '../projects/service.ts'
 import { person } from '../projects/store.ts'
 import { Branches } from '../promotions/branches.ts'
@@ -30,16 +31,16 @@ export function recordWay<A extends AuditAction>(env: BranchEnv, tx: OrgTx, acto
 }
 
 const wayJson = (way: WayRow, about: Awaited<ReturnType<typeof aboutSteps>>): StudioWay => ({
-  id: way.id, name: way.name, isDefault: way.isDefault, version: way.version, steps: way.steps.map(about), changed: { by: person(way.changedBy, way.changedByName), at: way.changedAt.toISOString() }, projects: way.projects,
+  id: way.id, name: way.name, isDefault: way.isDefault, version: way.version, steps: way.steps.map(about), changed: { by: person(way.changedBy, way.changedByName), at: way.changedAt.toISOString() }, projects: way.projects, unseen: way.unseen,
 })
 
 export async function viewWays(env: Pick<BranchEnv, 'now'>, tx: OrgTx, mayChange: boolean): Promise<StudioWays> {
-  const [ways, since] = [await listWays(tx), silentSince(env.now())]
+  const [ways, since] = [await listWays(tx, mayChange), silentSince(env.now())]
   const about = await aboutSteps(tx, ways.flatMap(({ steps }) => steps), since)
   return { ways: ways.map((way) => wayJson(way, about)), may: { change: mayChange }, places: mayChange ? await placesToChoose(tx, since) : [], people: mayChange ? await whoMayRelease(tx, PEOPLE) : [] }
 }
 async function oneWay(env: Pick<BranchEnv, 'now'>, tx: OrgTx, id: string): Promise<StudioWay> {
-  const way = (await listWays(tx)).find((one) => one.id === id)!
+  const way = (await listWays(tx, true)).find((one) => one.id === id)!
   return wayJson(way, await aboutSteps(tx, way.steps, silentSince(env.now())))
 }
 
@@ -67,7 +68,7 @@ export async function makeWay(env: BranchEnv, tx: OrgTx, actor: StudioActor, inp
   await holdWays(tx)
   const all = await listWays(tx)
   refuseName(all, input.name, null)
-  if (all.length >= L.ways) throw new ApiError('limit_reached', `An organisation can have at most ${L.ways} ways.`, { details: { limit: 'studio_ways' } })
+  if (all.length >= L.ways) throw new ApiError('limit_reached', `An organisation can have at most ${L.ways} ways.`, { details: { limit: 'studio_ways', max: L.ways } })
   const way = { id: Bun.randomUUIDv7(), name: input.name, isDefault: input.isDefault, steps: await stepsToKeep(env, tx, input.steps, []) }
   await insertWay(tx, way, actor.userId, new Date(env.now()))
   await recordWay(env, tx, actor, 'studio.way.made', { type: 'org', id: tx.orgId }, { wayId: way.id, steps: way.steps.length, isDefault: way.isDefault })
@@ -154,6 +155,8 @@ export async function chooseProjectWay(env: BranchEnv, tx: OrgTx, actor: BranchA
   if (input.choice === 'own' && !(await listWays(tx)).some(({ id }) => id === input.wayId)) throw noWay()
   const { chosen } = await wayOf(tx, main.id)
   const wanted = input.choice === 'own' ? input.wayId : input.choice === 'none' ? null : undefined
+  const named = (one: NonNullable<typeof input.was>): string => (one.choice === 'own' ? one.wayId : one.choice)
+  refuseOverwriting({ way: chosen ? (chosen.wayId ?? 'none') : 'default' }, { way: named(input) }, input.was && { way: named(input.was) })
   if (chosen?.wayId !== wanted) {
     await chooseWay(tx, main.id, wanted, actor.userId, new Date(env.now()))
     await recordWay(env, tx, actor, 'studio.way.chosen', { type: 'studio_project', id: main.id }, { choice: input.choice, wayId: wanted ?? null })

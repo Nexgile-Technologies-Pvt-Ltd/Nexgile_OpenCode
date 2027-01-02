@@ -10,10 +10,11 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { TicketFields, WorkItemTicketTargets } from '@nexgile/platform-client'
+import { answeredOrWaiting } from '../../../../test/helpers/at-once.ts'
 import { jiraText } from '../../../../test/fakes/fake-jira.ts'
 import { A, add, answers, app, capture, clear, closeWorld, cloud, drain, openWorld, own, P, project, server, w } from '../../__tests__/trackers-world.ts'
 import { clearItems, history, item, itemPath, patch, read, set, settings, syncPath } from '../../sync/__tests__/sync-world.ts'
-import { titleDigest } from '../making.ts'
+import { isUnsure, titleDigest } from '../making.ts'
 import { audit, changesOf, HERE, makeTicket, minutes, sending, sendingPath, settle, shop, start, started, stop, ticketPath, told, writerIn, writerTokens } from './send-world.ts'
 
 setDefaultTimeout(60_000)
@@ -223,6 +224,27 @@ describe('new tickets become work items', () => {
   })
 })
 
+test('a ticket with labels becomes an item while somebody makes an item with labels in the project: neither waits for the other (#2487)', async () => {
+  writerIn(cloud)
+  const { id, p } = await shop([{ title: 'Before' }], HERE)
+  await set(id, { newTickets: { on: true, types: [], labels: [] } })
+  await started(id)
+  await settle()
+  w.clock.now += 60_000
+  p.addTicket({ title: 'Voucher is empty', type: 'Bug', labels: ['shop', 'urgent'] })
+  let made: ReturnType<typeof minutes>
+  await w.t.admin.begin(async (tx) => {
+    await tx`set local lock_timeout = '500ms'`
+    // as by whoever makes an item: its number, and then the labels of the project
+    await tx`select 1 from spec_projects where id = ${project} for no key update`
+    made = minutes(id, 6)
+    expect(await answeredOrWaiting(w, made)).toBe('waiting')
+    await tx`select pg_advisory_xact_lock(hashtextextended(${`work_item_labels:${project}`}, 0))`
+  })
+  await made!
+  expect((await itemsNow()).map((i) => i.title)).toEqual(['Before', 'Voucher is empty'])
+})
+
 describe('a person makes the ticket of a work item', () => {
   async function ready(owners: Parameters<typeof shop>[1] = HERE) {
     writerIn(cloud)
@@ -364,6 +386,23 @@ describe('a person makes the ticket of a work item', () => {
     expect(cloud.see('SHOP-2')).toMatchObject({ priority: 'High' })
     expect((await itemsNow()).map((i) => i.title)).toEqual(['First', 'Gift cards', 'Gift cards of another person'])
     expect(JSON.stringify(await w.t.admin`select making from tracker_sync`)).not.toContain(titleDigest('Gift cards'))
+  })
+
+  test('Jira made it and could not be read for an hour: no second one before it was read again, and at most a day', async () => {
+    const { id } = await ready()
+    const key = await item({ title: 'Gift cards' }, null)
+    const { types } = (await targets(key))[0]!
+    server.fail({ method: 'POST', path: '/issue' }, { kind: 'cut', afterBytes: 5 })
+    const asked = new Date(w.clock.now)
+    expect((await makeTicket(key, { trackerId: id, typeId: types[0]!.id })).error?.details.reason).toBe('not_answered')
+    w.clock.now += 60 * 60_000
+    expect((await makeTicket(key, { trackerId: id, typeId: types[0]!.id })).error?.details).toMatchObject({ reason: 'being_made', until: new Date(w.clock.now + 60_000).toISOString() })
+    await minutes(id, 7)
+    expect((await read(key)).ticket).toMatchObject({ key: 'SHOP-2', problems: [] })
+    expect(cloud.keys('SHOP')).toHaveLength(2)
+    const after = (minutes: number) => new Date(asked.getTime() + minutes * 60_000)
+    const unsure = [[9, 9], [11, null], [11, 0], [11, 1], [60 * 24 - 1, null], [60 * 24, null]].map(([now, read]) => isUnsure(asked, { changedSince: read === null ? null : after(read!) }, after(now!)))
+    expect(unsure).toEqual([true, true, true, false, true, false])
   })
 
   test('Jira is away, and never got it: it can be made again ten minutes later', async () => {

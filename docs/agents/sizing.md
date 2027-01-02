@@ -4,6 +4,7 @@ This page helps you to choose the size of an installation: how many programs of 
 
 - [Choose a size](#choose-a-size)
 - [What a case was](#what-a-case-was)
+- [The company map](#the-company-map)
 - [Everything at once](#everything-at-once)
 - [For 100, 2,000 and 20,000 people](#for-100-2000-and-20000-people)
 - [What takes the time](#what-takes-the-time)
@@ -66,6 +67,8 @@ Kubernetes ends all processes of a container together when they have more than `
 
 A container with 1 GiB, whose Runtime has 350 MB, leaves about 580 MB for them. If people hear that a document is too large which they have to use, or that the Runtime has too little memory for a package, give the container more memory: 1.5 GiB are enough for the largest package. This works on Linux, where the system tells how much memory a container has.
 
+**A package that comes anew every night** stays in memory for a while with what it brought: a price list of 19 MB takes about as much there, and a package can have 20 MB. Each program keeps the last 100 releases that somebody needed. Of those that nobody has asked for in ten minutes it keeps only as many as fit into 64 MB, in each of the three places that need them, and reads an older one again when a case comes back to it. So a program does not grow with the weeks. Only releases in use at the same time add up: with five agents that have 15 MB each, count 75 MB.
+
 ## Reads that bring very much
 
 A read may bring up to 10 MB, and a run holds what it has read until it ends. So the runs of one program [hold 150 MB together](engine.md#runs-that-hold-much), only three large answers are looked at, at the same time, and what does not fit waits.
@@ -86,6 +89,30 @@ No run failed, and the system never had to end the program. So such runs do not 
 Programs run beside the Runtime, on machines of their own or on the same one ([sealed-box.md](sealed-box.md)). A box may take one processor, and 804 MB of memory with the usual limits: 512 MB for the program, 100 MB for its folder, and 192 MB for the box itself. So ten boxes at the same time (`most: 10`, as it comes) need at most 8 GB. A box that waits or adds up a small table takes far less.
 
 Fifty programs that used all four processors of a machine at once did not hold up a Runtime on the same machine: each request was answered within 10 ms.
+
+## The company map
+
+An agent that asks [several systems for one question](questions-across.md) needs more than one that reads a case: the Runtime asks each system, checks every row, and a [closed process](questions-across.md#what-holds-it-back) puts the rows together. We let people ask the agent of the made-up company, which has five systems: a CRM, an ERP, Support, a warehouse and Salesforce. Each person asked again 3 to 7 seconds after the answer was there, without a break, and every answer was compared with the one that they got alone. The model answered at once, so add the seconds of yours.
+
+| | 1 processor | 2 processors | 2 processors, 1,200,000 orders in the ERP |
+| --- | ---: | ---: | ---: |
+| 10 people who go on asking: answers in a minute | 85 | 105 | 82 |
+| One system, for 95 of 100 | 1.9 s | 0.4 s | 1.6 s |
+| Two systems, for 95 of 100 | 3.1 s | 1.1 s | 3.7 s |
+| Three systems, for 95 of 100 | 3.8 s | 1.4 s | 4.4 s |
+| 50 people who go on asking: answers in a minute | 95 | 251 | 116 |
+| Two systems, for 95 of 100 | 30 s | 8.3 s | 25 s |
+| 100 people who go on asking: answers in a minute | not tried | 253 | not tried |
+| Most memory of the program, and of all closed processes together | 995 and 959 MiB | 1,131 and 957 MiB | 1,501 and 1,090 MiB |
+| Wrong answers, and closed processes that were left at the end | 0 and 0 | 0 and 0 | 0 and 0 |
+
+The first two columns are the company with 60,000 orders.
+
+- **One answer costs about half a second of a processor.** So two processors give at most 250 answers in a minute, and then everybody waits. Plan with half of it. Somebody at work reads an answer and asks the next one after a minute or two, so two processors carry about 125 people who have such a conversation at the same moment.
+- **Give the Runtime 3 GiB of memory** in place of the 1 GiB of the chart (`resources.limits.memory`) when its area has the part `across`: the closed processes count with it. At most 8 of them work at the same time, or 10 when questions go to [Salesforce, SAP, ServiceNow or Dynamics](app-sources.md), and each may take [1 GB](questions-across.md#limits-of-one-question) for a question over millions of rows. Whoever asks such questions all day needs 10 GiB. When the memory is used up, a closed process is ended first, and its question says so.
+- **A large system costs more on both sides.** With 1,200,000 orders one answer took the Runtime nearly a second of a processor, and a question for the turnover of a year reads all orders of the year in the ERP. Take a copy of the database for the questions where you have one.
+- **Rules about rows need memory in the database.** A rule such as `region in (select …)` is quick in PostgreSQL as long as the list of the rule fits into `work_mem`, and without that it is read again for each row. 64 MB were enough here, the 4 MB that it comes with were not.
+- **The same in Nexgile Cloud** was measured with the platform around it: [limits under load](../cloud/limits-under-load.md#the-company-map).
 
 ## Everything at once
 
@@ -144,6 +171,52 @@ A Monday morning of a whole company, with every part of the area on: people look
 **On the way there, everything broke.** With 400 people we took away, in two hours and one after the other: a program of the Runtime, the database (which changed over to its standby), the object store, the index of the handbook, the service of the boxes, the model and the line to Studio, each twice, and the last ones two at a time. One program stood still, one clock was five minutes wrong, and an operator stopped the area. (The full disk of the database was tried in a smaller run of the same kind.) The Runtime was updated from the version before, went back, and was updated again. 102,000 runs were given. **None was lost, none was done twice**, and after each break all was as before in at most 110 seconds, most of the time within 40. At the end the database went back to a copy that was 44 minutes old, and the [list of what was done outside](restore.md) since then was whole.
 
 The large files of that run had 50 MB each. **[Files of 100 MB](files.md#how-large-files-can-be)** were tried in a short run with 100 people, two at a time, while the object store was away, a program lost its power and the database changed over: each came back byte for byte, one program used at most 615 MiB, and 95 of 100 pages were there within 0.1 s.
+
+## With every new part on
+
+[New parts](new-parts.md) are off until somebody turns them on. This is what all of them cost together, before one of them has anything to do: one copy of the Runtime with none of them and one with all, side by side on the same machine, each for an area with 1,000 employees and 100 agents.
+
+<!-- cost -->
+| Measured on 2026-12-31 | No new part | Every part on | Allowed |
+| --- | --- | --- | --- |
+| Memory of one copy at rest | 289.1 MiB | 299.4 MiB | 439.1 MiB |
+| Start until it is ready | 5.41 s | 5.03 s | 7.41 s |
+| Connections to the database | 22 | 22 | 40 |
+| Questions to the database in a quiet hour | 97,442 | 212,382 | 292,326 |
+| Overview of the Console, 95 of 100 opens | 0.07 s | 0.15 s | 1 s |
+<!-- end -->
+
+The memory is what the program has for itself after ten minutes at rest. The start is the middle of ten, half of them on an empty database. The questions are those of one hour in which nobody did anything (`pg_stat_statements`). "Allowed" is what a change may not exceed: 150 MiB and 2 seconds more than without new parts, three times the questions, and a page within a second for 95 of 100. [How to measure it](#measure-it-yourself). A second machine, one Runtime after the other, said the same: 19 MB more, no longer start, and twice the questions ([What the parts cost](new-parts.md#what-the-parts-cost)).
+
+## With very many areas
+
+An area is a department, a country or a customer of its own. One Runtime can have hundreds of them. This is what they cost while nobody does anything, each with [every new part](new-parts.md) on and with a signed release of its own, and what people and cases notice of it. The program had one processor, PostgreSQL 16 stood on the same machine:
+
+<!-- areas -->
+| Measured on 1 and 2 January 2027 | 1 area | 20 areas | 100 areas | 300 areas |
+| --- | --- | --- | --- | --- |
+| A first start, with an empty database | 7.6 s | 7.6 s | 8.7 s | 9.3 s |
+| Each later start | 5.0 s | 5.2 s | 6.6 s | 7.4 s |
+| Questions to the database in an hour in which nobody works | 168,491 | 453,914 | 1,237,342 | 2,149,410 |
+| Of that hour, the database works for | 4 s | 8 s | 19 s | 29 s |
+| Of one processor, the program needs then | 2 % | 4 % | 9 % | 14 % |
+| Connections to the database, at the most | 20 | 21 | 21 | 20 |
+| Memory | 374 MiB | 405 MiB | 432 MiB | 607 MiB |
+| Who somebody with a role in all of them is (`/me`), the middle and 95 of 100 | 2 ms, 4 ms | 5 ms, 8 ms | 10 ms, 28 ms | 11 ms, 89 ms |
+| A page of one area, the middle and 95 of 100 | 3 ms, 5 ms | 3 ms, 4 ms | 4 ms, 12 ms | 5 ms, 11 ms |
+| One case alone, from the request to its end | 3.5 s | 3.4 s | 3.5 s | 3.5 s |
+| One case in each area at the same moment, the middle and the last one | - | 4.8 s, 4.8 s | 9.1 s, 9.6 s | 15.6 s, 28.8 s |
+| Of these, sent away for five seconds because too much came at once | - | 0 | 0 | 149 |
+| Until a second program says a changed setting, the middle and the longest | 0.02 s, 0.08 s | 0.04 s, 0.45 s | 0.09 s, 0.95 s | 0.09 s, 2.76 s |
+| Until it says new rules of the organisation, the middle and the longest | 0.02 s, 0.04 s | 0.05 s, 0.10 s | 0.25 s, 0.35 s | 0.56 s, 0.76 s |
+<!-- end -->
+
+- **What works in the background asks once for all areas** where something waits, and then works there alone (`packages/agent-runtime/src/waiting`). From time to time it looks into each area without that question, with up to 60 areas once a minute and with more of them no more than one in a second, so a mistake in the question leaves nothing undone for ever. Until the end of 2026 each part asked in each area every few seconds: 20 areas made 2.8 million questions in a quiet hour.
+- **What an area asks by itself** is four times a minute where it has an [alert](alerts.md), because each alert is asked of the runs, budgets and approvals of its own area.
+- **A start** takes six areas at a time: it puts what the settings say into the database, and looks at what each area had open.
+- **When a program starts something in every area at the same moment**, all of it asks for the same 20 connections to the database. Nothing is lost: a start that waits for one longer than five seconds is answered with 503 and `Retry-After`, and [our libraries](program-libraries.md) come again by themselves with the same key. With 300 areas on one processor this was every second one. A [larger size](#choose-a-size) makes it shorter.
+- **A changed setting** holds at once on a page of every program, because a page looks it up. What works in the background looks every two seconds.
+- **People** who have a role in more than twelve areas find one [by its name](console.md#what-it-does-by-itself). Studio hears of the first 200 areas of a Runtime ([what it says about it](connect-studio.md)).
 
 ## What takes the time
 
@@ -209,6 +282,8 @@ Measured with the medium size:
 | 5,000 cases came in one minute, and the model refused every fifth call with "too many" | It took all of them, each in 0.4 s or less for 95 of 100. The last one was done 4 minutes later. The program used 490 MiB, and it answered at all times that it is alive |
 | One business system needed 25 seconds for each answer, with 10 cases a second that asked it | Those cases ended with an error after their time was over, as their workflow says. The refunds beside them, which use another system, took 1.05 times as long as before |
 | The database moved to a smaller server (32 MB of `shared_buffers`) while cases were open | It was away for 3.2 s. All 18 open cases went on, and none was lost. After it the gateway added 77 ms to 95 of 100 calls, and 33 ms before |
+| One department handed in 5,000 cases in 50 seconds, and another one worked on (measured later, with 1 GiB for the container) | For the other department, a case had done its first step after 1.3 s or less for 95 of 100, and 1.1 s before. A start was answered in 53 ms, a page in 63 ms and a yes in 147 ms. All 5,000 were done |
+| The same with 4,000 letters of 20 KB each, 150 a second | The first step of the other department's cases was done after 3.6 s or less for 95 of 100, a start was answered in 76 ms and a page in 74 ms. The last letter was done 5 minutes later. The program used 835 MiB at the most |
 
 ## Weeks
 
@@ -240,10 +315,19 @@ bun run load:run --scenario A4 --env local --scale 1
 bun run load:run --scenario A3 --env local --scale 1
 bun run load:run --scenario A5 --env local --scale 1
 bun run load:run --scenario A2 --env local --scale 1 --duration 168h
+# One department hands in 5,000 cases, and another one works on. Then with 4,000 long letters
+AGENTS_LOAD_PROCESSORS="0" bun infra/load/agents/beside-many.ts --flood=5000 --rate=100
+AGENTS_LOAD_PROCESSORS="0" bun infra/load/agents/beside-many.ts --flood=4000 --rate=150 --letter=20
 # Everything at once. It needs the service of the sealed boxes
 bun run load:run --scenario A7 --env local --scale 1 --duration 300s
+# Questions over several systems: two processors, 10, 50 and 100 people, a minute each
+TEST_DATABASE_URL=$AGENTS_LOAD_DATABASE_URL COMPANY_MAP_PROCESSORS=0-1 bun infra/load/company-map/runtime.ts --people=10,50,100 --seconds=60 --size=small --out=runtime.json
 # The Monday of a company with 400 people, with the breaks. It needs Docker, 12 GB of memory and 25 GB of disk
 bun run load:run --scenario A8 --env local --scale 0.2 --duration 2h
+# What all new parts cost together: an hour and twenty minutes. It needs `shared_preload_libraries = 'pg_stat_statements'`
+bun infra/load/agents/parts-cost.ts --out=cost.json
+# One Runtime with very many areas: half an hour. It needs the same of PostgreSQL
+bun infra/load/agents/many-areas.ts --areas=1,20,100,300 --out=areas.json
 ```
 
 What each scenario does, and how to give PostgreSQL a processor of its own, is in [infra/load/README.md](../../infra/load/README.md#the-agent-runtime).
@@ -252,7 +336,7 @@ Every Monday the first scenario runs in our own CI, at a fifth of its size. When
 
 ## How it was measured
 
-One machine with 4 processors (Intel Xeon, 2.30 GHz) and 16 GB of memory, Linux 6.18, PostgreSQL 16.16, Bun 1.4.5, on 25 and 26 December 2026. The programs of the Runtime and PostgreSQL each had processors of their own (`taskset`), as the first table says. The made-up company, which is the model, the finance system and the person who says yes, ran on what was left of the same machine. [Everything at once](#everything-at-once) was measured on 29 December 2026 on another machine of this size (Intel Xeon, 2.10 GHz), and there nothing had a processor of its own. The [Monday of a company](#for-100-2000-and-20000-people) was measured on 31 December 2026 on a machine like the last one.
+One machine with 4 processors (Intel Xeon, 2.30 GHz) and 16 GB of memory, Linux 6.18, PostgreSQL 16.16, Bun 1.4.5, on 25 and 26 December 2026. The programs of the Runtime and PostgreSQL each had processors of their own (`taskset`), as the first table says. The made-up company, which is the model, the finance system and the person who says yes, ran on what was left of the same machine. [The company map](#the-company-map) was measured on 1 January 2027 on a machine of this size, at the commit `3076436677`: the Runtime had one or two processors, which the five systems and the people who asked could use too, and each number of people asked for a minute. [Everything at once](#everything-at-once) was measured on 29 December 2026 on another machine of this size (Intel Xeon, 2.10 GHz), and there nothing had a processor of its own. The [Monday of a company](#for-100-2000-and-20000-people) was measured on 31 December 2026 on a machine like the last one.
 
 | Result | Commit | File in [infra/load/results](../../infra/load/results) |
 | --- | --- | --- |
@@ -282,6 +366,7 @@ Beside each `.json` is a `.log` of the same name. It has the command and the way
 - **A real network between the programs and the database.** For [the distances](#how-far-away-the-database-is), a piece between the two held each answer back for the time that it says. It lost nothing and was never full.
 - **Seven days.** See [weeks](#weeks) for what was measured, and the command above for the whole week.
 - **Real models and real business systems.** The made-up ones answer after a fixed time.
+- **The company map with two programs, and with systems on machines of their own.** One program and the five systems shared one machine, so the seconds of the table are those of both.
 - **Everything at once on machines of their own.** One machine carried all of it, so the numbers of [that part](#everything-at-once) say what is safe and what is not lost, and less how quick it can be.
 - **Large documents.** The letters of the cases had a few lines. A document of many pages is kept in the object store. What it costs in memory while it is read was not measured, only that it [cannot end the Runtime](#a-package-or-a-document-that-needs-much-memory).
 - **Cases that ask the customer's own functions**, which run in [action workers](workers.md) beside the Runtime.

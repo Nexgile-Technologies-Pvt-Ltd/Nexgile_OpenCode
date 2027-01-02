@@ -60,7 +60,7 @@ export function ComparedFinds({ area, server: { id, name } }: { area: string; se
           {t('content.clouds.compare')}
         </Button>
       </div>
-      <Said when={state} className="empty:hidden">
+      <Said isResult when={state} className="empty:hidden">
         {state === 'asks' ? t('content.clouds.compare.asks') : comparison?.isAnswered ? t('content.clouds.compare.done', { count: comparison.compared.rows.length }) : null}
       </Said>
       {comparison?.isAnswered && <Beside compared={comparison.compared} />}
@@ -112,7 +112,7 @@ function Beside({ compared: { name, region, hasNoKey, least, text, rows } }: { c
             </RowName>
             <Cell of="ours">{row.ours === null ? t('content.clouds.compare.notFound') : sureOf(row.ours)}</Cell>
             <Cell of="theirs">{theirsOf(row)}</Cell>
-            <Cell of="holds">{t(`content.rule.${row.then}`)}</Cell>
+            <Cell of="holds" className="wrap-normal">{t(`content.rule.${row.then}`)}</Cell>
           </Row>
         ))}
       </Table>

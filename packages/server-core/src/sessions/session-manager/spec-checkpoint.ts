@@ -16,7 +16,7 @@
  */
 
 import { createHash } from 'node:crypto'
-import { lstatSync, readFileSync } from 'node:fs'
+import { lstatSync } from '@nexgile/shared/utils/guarded-fs'
 import { isAbsolute, join, resolve } from 'node:path'
 import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
 import {
@@ -56,6 +56,7 @@ import type { Message } from '@nexgile/core/types'
 import { sessionLog, sessionRuntimeHooks } from './runtime'
 import type { ManagedSession } from './managed-session'
 import type { SessionManager } from '../SessionManager'
+import { readProjectBytes, readProjectText } from '@nexgile/shared/agent/project-files'
 
 export type SpecCheckpointToolResult = { ok: true; text: string } | { ok: false; error: string }
 
@@ -80,7 +81,7 @@ function specPhaseFile(phase: SpecPhase): string {
 /** The document's fingerprint as a review compares it: tasks.md without its status marks. */
 export function specReviewFingerprint(file: string, phase: SpecPhase): string | undefined {
   try {
-    const bytes = readFileSync(file)
+    const bytes = readProjectBytes(file)
     return createHash('sha256').update(phase === 'tasks' ? specTaskTextWithoutStatus(bytes.toString('utf8')) : bytes).digest('hex')
   } catch {
     return undefined
@@ -89,7 +90,7 @@ export function specReviewFingerprint(file: string, phase: SpecPhase): string | 
 
 function fingerprintOf(file: string): string | undefined {
   try {
-    return createHash('sha256').update(readFileSync(file)).digest('hex')
+    return createHash('sha256').update(readProjectBytes(file)).digest('hex')
   } catch {
     return undefined
   }
@@ -135,7 +136,7 @@ function readSpecContents(root: string, name: string): { files: SpecFiles; skipp
       continue
     }
     try {
-      files[file.replace(/\.md$/, '') as keyof SpecFiles] = readFileSync(join(root, SPEC_ROOT, name, file), 'utf8')
+      files[file.replace(/\.md$/, '') as keyof SpecFiles] = readProjectText(join(root, SPEC_ROOT, name, file))
     } catch (error) {
       skipped.push({ file, reason: `it could not be read (${(error as Error).message})` })
     }

@@ -2,6 +2,7 @@
  * What somebody brought from one branch into another, in the database (BLD-9; migration 0745_studio_promotions.sql says what each column is
  * for). The rules are in service.ts. Every function runs in the caller's organisation transaction.
  */
+import { lookedForIn } from '@nexgile/agent-spec/signs'
 import type { OrgTx } from '@nexgile/db'
 import type { StudioPromotion, StudioPromotionProblem, StudioPromotionState, StudioPromotionWay } from '@nexgile/platform-client'
 import { uuidList } from '../lists.ts'
@@ -166,8 +167,8 @@ export interface PromotionFilter {
 }
 const fits = (tx: OrgTx, mainId: string, { search, state }: PromotionFilter) => {
   // what a person types is no pattern
-  const words = search && `%${search.replaceAll(/[\\%_]/g, (sign) => `\\${sign}`)}%`
-  return tx.fragment`r.org_id = ${tx.orgId} and r.project_id = ${mainId} and (${words}::text is null or r.source_name ilike ${words} or r.target_name ilike ${words} or r.message ilike ${words})
+  const words = search && lookedForIn(search)
+  return tx.fragment`r.org_id = ${tx.orgId} and r.project_id = ${mainId} and (${words}::text is null or r.source_name ~ ${words} or r.target_name ~ ${words} or r.message ~ ${words})
     and (${state}::text is null or case ${state}::text when 'waits' then r.state in ('asked', 'open') when 'done' then r.state = 'done' and r.undone_at is null else r.undone_at is not null end)`
 }
 

@@ -3,13 +3,15 @@
  * about what somebody else has answered already. What went out stands in the record word for word, without the link: whoever reads the record
  * cannot open the page of somebody else.
  */
+import { isForTests } from '../../for-tests/index.ts'
 import type { DesignInUse } from '../../mail-designs/index.ts'
 import { openSecret } from '../../secrets/stored.ts'
 import { beginOutsideMail, delayOutsideMail, endOutsideMail, getArea, getOutside, listOutsideMails, takeOutsideMail, type AreaTx } from '../../store/index.ts'
 import { stopIn } from '../../stops/stored-stops.ts'
 import { type PeopleDeps, scopeOf } from '../deps.ts'
 import { MailRefused } from '../mail/mailer.ts'
-import { codeOf, FIRST_WAIT_MS, LEASE_MS, MOST_TRIES, type OutboxOptions, type SendResult, TELL_AT, tellOperators } from '../mail/outbox.ts'
+import { codeOf, failureOf, FIRST_WAIT_MS, LEASE_MS, MOST_TRIES, type OutboxOptions, type SendResult, TELL_AT, tellOperators } from '../mail/outbox.ts'
+import { replyToOf } from '../mail/reply.ts'
 import { addressesOf, allowsInMail, outsideOf, personAt, type Waiting } from './invite.ts'
 import { endUnlessAllowed, failOutside, hold, waitingFor } from './steps.ts'
 import { outsideMail, type OutsideMail } from './words.ts'
@@ -51,9 +53,10 @@ export async function sendNextOutside(deps: PeopleDeps, areaId: string, { mailer
     const held = await hold(tx, mail.outsideId)
     if (held === null) return null
     const { row, one } = held
-    const { name, timeZone } = (await getArea(tx))!
-    const words = (await allowsInMail(deps, tx, row.caseId, asked.kinds)) ? { subject: person.subject, text: person.text, ...(person.facts && { facts: person.facts }), ...(person.button !== undefined && { button: person.button }), ...(person.no !== undefined && { no: person.no }) } : null
-    const written: OutsideMail = { kind: mail.kind, language: person.language, name: known.name, words, until: one.endsAt, area: { name, timeZone }, from: asked.from }
+    const area = (await getArea(tx))!
+    const [{ name, timeZone }, replyTo] = [area, replyToOf(area)]
+    const words = (await allowsInMail(deps, tx, row.caseId, asked.kinds)) ? { subject: person.subject, text: person.text, ...(person.facts && { facts: person.facts }), ...(person.button !== undefined && { button: person.button }), ...(person.no !== undefined && { no: person.no }), ...(person.foreign && { foreign: person.foreign }) } : null
+    const written: OutsideMail = { kind: mail.kind, language: person.language, name: known.name, words, until: one.endsAt, area: { name, timeZone, ...(isForTests(area) && { isForTests: true }), ...(replyTo !== null && { replyTo }) }, from: asked.from }
     const used = outside.isOn(areaId) ? ((await outside.designs?.in(tx, asked.design ?? null)) ?? null) : null
     // when a program has ended while it sent this one, nobody knows whether it went out
     const drop = async () => (mail.begun ? await note(tx, row, 'unsure', written, used) : void (await endOutsideMail(tx, mail.id, 'not_needed', now)))
@@ -71,7 +74,9 @@ export async function sendNextOutside(deps: PeopleDeps, areaId: string, { mailer
     const others = await listOutsideMails(tx, [one.id])
     // a reminder of an email that has not gone out yet would be the same email twice
     const isFirst = mail.kind === 'remind' && others.some(({ id, linkNumber, endedAt }) => id !== mail.id && linkNumber === mail.linkNumber && endedAt === null)
-    if (isFirst || one.linkNumber !== mail.linkNumber || one.state !== (mail.kind === 'taken_back' ? 'taken_back' : mail.kind === 'settled' ? 'not_needed' : 'asked') || known.to === null) {
+    // nobody is asked for what they cannot answer any more, such as after a night in which nothing ran: the clockwork ends it in a moment
+    const isOver = mail.kind !== 'taken_back' && mail.kind !== 'settled' && one.endsAt <= now
+    if (isFirst || isOver || one.linkNumber !== mail.linkNumber || one.state !== (mail.kind === 'taken_back' ? 'taken_back' : mail.kind === 'settled' ? 'not_needed' : 'asked') || known.to === null) {
       await drop()
       return null
     }
@@ -95,7 +100,7 @@ export async function sendNextOutside(deps: PeopleDeps, areaId: string, { mailer
   } catch (error) {
     const isRefused = error instanceof MailRefused
     const ends = isRefused ? 'refused' : mail.tries >= MOST_TRIES ? 'given_up' : null
-    log.warn('people.outside_mail_failed', { outside: mail.outsideId, tries: mail.tries, ends, error: codeOf(error) })
+    log.warn('people.outside_mail_failed', { outside: mail.outsideId, tries: mail.tries, ends, ...failureOf(error) })
     const at = clock.now()
     await store.inArea(areaId, async (tx) => {
       const held = await hold(tx, mail.outsideId)

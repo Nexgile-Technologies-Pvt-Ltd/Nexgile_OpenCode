@@ -9,17 +9,19 @@ import type { CheckedExpression, CheckedTemplate, CheckedValue, RunPersonField }
 import { checkPlace, type Place, placesOfAction } from '@nexgile/agent-spec/places'
 import { isForVisitors, type PublicAgent } from '@nexgile/agent-spec/public-agents'
 import {
-  type Action, type AgentPackage, type ConnectionKind, type CountLimit, type DataSchema, type DocumentUse, durationMs, limitsOf, mayFindNothing, type NeededApproval, needsApproval, type ObjectData, promptReadsOf, type Read, type SumLimit,
-  isAppCall, personFieldsOf, personIn, personNeededBy, type ToolKind, toolOf, useOf, walkSteps,
+  type Action, type AgentPackage, type ConnectionKind, connectionsOfRead, type CountLimit, type DataSchema, type DocumentUse, durationMs, limitsOf, mayFindNothing, type NeededApproval, needsApproval, type ObjectData, promptReadsOf, type Read, type SumLimit,
+  isAppCall, personFieldsOf, thingsSearched, personIn, personNeededBy, type ToolKind, toolOf, useOf, walkSteps,
 } from '@nexgile/agent-spec/schema'
 import type { ClassDesk } from '../classes/index.ts'
 import { baseAccount, createStandIn, groupAccount, KNOWLEDGE } from '../connectors/knowledge/index.ts'
 import { createOwnDocuments, OWN_DOCUMENTS, ownDocumentsFor, type OwnIndex } from '../connectors/own-documents/index.ts'
 import { createOwnTables, OWN_TABLES } from '../connectors/own-tables/index.ts'
 import type { ReadsGivenTables } from '../own-tables/index.ts'
+import { weightOf } from '../kept-releases/index.ts'
 import { basesIn, groupsIn } from '../knowledge-bases/users.ts'
 import type { Counts, JsonObject, ToolConnector, ToolRef } from '../contracts/index.ts'
 import { CALL_PACKAGE } from '../schedules/call.ts'
+import { type AroundRecord, type RecordSource, sourceAt, sourcesOf } from '../document-records/index.ts'
 import { type Asks, asksOf } from './asked.ts'
 import { whyNotToday } from './later-days.ts'
 import { limitNames } from './limit-names.ts'
@@ -67,6 +69,12 @@ export interface PreparedRead extends Tool {
   own: ToolConnector | null
   /** The model writes the question, over the names of these tables (DAT-5). Null: the package has written what is asked. */
   asks: Asks | null
+  /** The other sources of a question over several (#2459). Whatever the gateway asks about the connection of a tool, it asks about each of these too. */
+  others: Array<Tool['connection'] & Pick<PreparedRead, 'own'>>
+  /** For a search: where the records lie that its documents may name (#2475). Each of their sources is asked beside the search, and a search goes on without it. */
+  records: Array<RecordSource & { entries: Entry[] }>
+  /** The sources of `records`, as the gateway asks about any connection. */
+  beside: PreparedRead['others']
   /** For the try of a draft: the documents of the package that stand in for a knowledge base of the area. Null: the package names none. */
   inTries: ToolConnector | null
 }
@@ -114,6 +122,8 @@ const own = <T>(all: Readonly<Record<string, T>>, id: string): T | null => (Obje
 const nameOf = (kind: ToolKind, id: string): string => `${kind}:${id}`
 
 export class PreparedRelease {
+  /** Of its files. */
+  readonly bytes: number
   readonly name: string
   readonly title: string
   private readonly tools = new Map<string, PreparedTool>()
@@ -130,6 +140,7 @@ export class PreparedRelease {
 
   /** `searched`: the index over its documents. Without it, their words are compared. `given`: the tables in the files that people add to a case. */
   constructor(private readonly pkg: AgentPackage, searched: OwnIndex | null = null, given: ReadsGivenTables | null = null, classes: Pick<ClassDesk, 'forWork' | 'tookClasses'> | null = null) {
+    this.bytes = weightOf(pkg)
     this.name = pkg.manifest.name
     this.title = pkg.manifest.title
     this.itself = new Map<ConnectionKind, ToolConnector>([[OWN_DOCUMENTS, classes ? ownDocumentsFor(pkg, classes, { searched }) : createOwnDocuments(pkg, { searched })], [OWN_TABLES, createOwnTables(pkg, { given })]])
@@ -233,7 +244,7 @@ export class PreparedRelease {
     return [...new Set(ids)].map((id) => this.entry('rule', id, own(this.pkg.rules, id)))
   }
 
-  private entry(kind: 'object' | 'link' | 'number' | 'read' | 'rule' | 'action', id: string, file: Pick<Action, 'state' | 'valid' | 'approved'> | null): Entry {
+  private entry(kind: 'object' | 'link' | 'number' | 'thing' | 'match' | 'read' | 'rule' | 'action', id: string, file: Pick<Action, 'state' | 'valid' | 'approved'> | null): Entry {
     if (!file) throw new BrokenPackage(`There is no ${kind} "${id}" in the package.`)
     return { entry: `${kind}/${id}`, digest: file.approved?.digest ?? null, isApproved: file.state === 'approved', valid: file.valid }
   }
@@ -242,6 +253,17 @@ export class PreparedRelease {
     const connection = own(this.pkg.connections?.connections ?? {}, name)
     if (!connection) throw new BrokenPackage(`There is no connection "${name}" in the package.`)
     return { name, kind: connection.kind, access: connection.access, ...(connection.app !== undefined && { app: connection.app }), ...(connection.sites && { sites: connection.sites }) }
+  }
+
+  /** Where the records of a thing lie that documents can name (`../document-records`), with the entries of the map that say it. Null: there is no such thing, or no document can name it. `at`: in another part of it, or in a list whose rows name it. */
+  thingToName(thing: string, at?: AroundRecord): { source: RecordSource; entries: Entry[]; connection: Tool['connection'] } | null {
+    const source = sourceAt(thing, this.pkg, at)
+    const entries = (from: RecordSource): Entry[] => [...this.entriesOfSource(from), ...(at !== undefined && 'link' in at ? [this.entry('link', at.link, own(this.pkg.links, at.link))] : [])]
+    return source && { source, entries: entries(source), connection: this.connection(source.connection) }
+  }
+
+  private entriesOfSource({ thing, object }: RecordSource): Entry[] {
+    return [this.entry('thing', thing, own(this.pkg.things, thing)), this.entry('object', object, own(this.pkg.objects, object))]
   }
 
   /** Whether a try of a draft reads documents of the package in place of this knowledge base. */
@@ -265,9 +287,14 @@ export class PreparedRelease {
     const read = own(this.pkg.reads, id)
     if (!read) return null
     const connection = this.connection(read.connection)
+    const others = connectionsOfRead(read).slice(1).map((name) => { const other = this.connection(name); return { ...other, own: this.itself.get(other.kind) ?? null } })
+    const isSearch = 'search' in read.call
     return {
       kind: 'read',
       id,
+      others: isSearch ? [] : others,
+      beside: isSearch ? others : [],
+      records: sourcesOf(thingsSearched(read, this.pkg), this.pkg).map((one) => ({ ...one, entries: this.entriesOfSource(one) })),
       title: read.title,
       object: read.object ?? null,
       input: read.input,
@@ -277,7 +304,7 @@ export class PreparedRelease {
       connection,
       own: this.itself.get(connection.kind) ?? null,
       inTries: this.standIn(read.connection),
-      asks: asksOf(read, this.pkg, (kind, name) => this.entry(kind, name, this.pkg[({ object: 'objects', link: 'links', number: 'numbers' } as const)[kind]][name] ?? null)),
+      asks: asksOf(read, this.pkg, (kind, name) => this.entry(kind, name, this.pkg[({ object: 'objects', link: 'links', number: 'numbers', thing: 'things', match: 'matches' } as const)[kind]][name] ?? null)),
       operation: operationFor(connection, read.call as Read['call'] & JsonObject),
       person: ofPersonIn(read),
       entries: [this.entry('read', id, read), ...(read.object === undefined ? [] : [this.entry('object', read.object, own(this.pkg.objects, read.object))])],

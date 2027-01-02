@@ -2,6 +2,7 @@
  * What there is in a document system, as a tree in which an administrator chooses one place (KBS-8). Each branch is asked for when somebody opens it. The keys are those that every tree has:
  * the arrows move and open, Enter and the space bar choose, and a letter goes to the next name that begins with it.
  */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from 'react'
 import { ApiError } from '../../api/client.ts'
 import { failureOf } from '../../state/lost.ts'
@@ -99,7 +100,7 @@ export function PlaceTree({ area, base, connection, system, chosen, onChoose }: 
     else if (key === 'ArrowRight' && isOpen !== null) isOpen === 'false' ? doorOf(now)?.click() : go(firstIn(now.nextElementSibling))
     else if (key === 'ArrowLeft') isOpen === 'true' ? doorOf(now)?.click() : go(firstIn(now.closest('[role="group"]')?.parentElement))
     else if (key === 'Enter' || key === ' ') now.click()
-    else if (key.length === 1 && /\S/.test(key)) go([...rows.slice(index + 1), ...rows.slice(0, index)].find((row) => row.dataset.name?.toLocaleLowerCase().startsWith(key.toLocaleLowerCase())))
+    else if (key.length === 1 && /\S/.test(key)) go([...rows.slice(index + 1), ...rows.slice(0, index)].find((row) => lookedFor(row.dataset.name ?? '').startsWith(lookedFor(key))))
     else return
     event.preventDefault()
   }

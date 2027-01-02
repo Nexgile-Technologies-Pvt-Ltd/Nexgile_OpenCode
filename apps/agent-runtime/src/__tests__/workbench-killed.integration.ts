@@ -151,7 +151,7 @@ describe.skipIf(!hasOwnBenches)('workbenches and programs that are killed', () =
     for (const [n, runId] of runs.entries()) times += await isWhole(`few-${n}`, runId)
     expect(desk.sent).toHaveLength(RUNS * LINES)
     // no box is left, whoever was killed in which moment
-    expect(desk.benches.count()).toBe(0)
+    await desk.benches.gone()
     console.log(`${kills} programs killed, ${runs.length} runs, ${times} boxes for them, ${desk.sent.length} commands`)
   })
 
@@ -171,6 +171,6 @@ describe.skipIf(!hasOwnBenches)('workbenches and programs that are killed', () =
     isOver = true
     await yes
     expect(program.child.exitCode).toBeNull()
-    expect(desk.benches.count()).toBe(0)
+    await desk.benches.gone()
   }, 300_000)
 })

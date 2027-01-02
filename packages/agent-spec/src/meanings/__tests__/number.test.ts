@@ -67,7 +67,14 @@ describe('a formula', () => {
     expect(said('summe(pieces)')[0]).toContain('is no function of a formula')
     expect(said('counts()')[0]).toContain('Did you mean count?')
     expect(said('sum(max(pieces))')[0]).toContain('"max" stands inside "sum"')
-    expect(said('sum(starts_with(region, "D"))')[0]).toContain('Only + - * / and days_between are')
+    expect(said('sum(starts_with(region, "D"))')[0]).toContain('Only + - * /, days_between and minutes_between are')
+    const time = { type: 'string', format: 'date-time', agents_may: ['show'] }
+    const times = { ...order, fields: { ...order.fields, opened: time, closed: time } } as typeof order
+    expect(said('average(minutes_between(opened, closed)) / 60', times)).toEqual([])
+    expect(kindOf('sum(minutes_between(opened, closed))', times)).toEqual({ kind: 'whole' })
+    expect(said('average(minutes_between(opened, shipped_day))', times)).toEqual(['wrong_type: A day has no minutes, and a time is expected here. For days use days_between(start, end).'])
+    for (const wrong of ['today()', 'region', '2027-01-01T10:00:00Z', 'pieces']) expect([wrong, said(`average(minutes_between(opened, ${wrong}))`, times)[0]?.split(':')[0]]).toEqual([wrong, 'wrong_type'])
+    expect(said('average(closed - opened)', times)[0]).toContain('minutes_between(start, end) for two times')
     expect([said('average(days_between(promised_day, shipped_day))'), said('max(days_between(promised_day, today()))')]).toEqual([[], []])
     expect(said('sum(pieces) > 3')[0]).toStartWith('not_allowed: A formula gives one number')
     expect(said('"text"')[0]).toStartWith('wrong_type')
@@ -81,7 +88,7 @@ describe('a formula', () => {
 
 describe('a number', () => {
   test('those of the example are right, and know which columns they use', () => {
-    for (const number of Object.values(numbers)) expect([number.id, checkNumber(number, objects[number.object]!).problems]).toEqual([number.id, []])
+    for (const number of Object.values(numbers)) expect([number.id, checkNumber(number, objects[number.object!]!).problems]).toEqual([number.id, []])
     const turnover = checkNumber(numbers.turnover!, order)
     expect([turnover.currency, turnover.columns]).toEqual(['EUR', ['net_amount', 'state', 'order_day']])
     expect(checkNumber(numbers['new-customers']!, customer).columns).toEqual(['segment', 'since'])

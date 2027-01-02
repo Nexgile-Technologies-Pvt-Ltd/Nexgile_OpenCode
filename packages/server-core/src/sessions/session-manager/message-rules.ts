@@ -6,10 +6,11 @@
  * - Where a rule asks, the message waits with signs until its turn begins. Then somebody is asked, on a card like that of a permission. What was typed is held in
  *   memory only: after a restart it stays hidden.
  */
-import { closeSync, openSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { closeSync, openSync, readSync, rmSync, statSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import type { ContentBadge, Message, MessageUnderRules, StoredAttachment } from '@nexgile/core/types'
 import { getThreadApprovals, isThreadSession, threadAutoModeRefusal } from '@nexgile/shared/agent'
+import { isClosedInCloud } from '@nexgile/shared/agent/cloud-path-guard'
 import { type AskAboutText, ASKED_FOR_MS, type LookedAt, type MessageRulesInForce, messageRulesOf, type RuleThatHolds, sayRules, whomToAsk } from '@nexgile/shared/message-rules'
 import { generateMessageId, type SendMessageOptions } from '@nexgile/shared/protocol'
 import { getSessionPath as getSessionStoragePath } from '@nexgile/shared/sessions'
@@ -19,6 +20,7 @@ import type { SessionManager } from '../SessionManager'
 import { isBackgroundSubtask } from './delegation'
 import { isAttendedSession, type ManagedSession } from './managed-session'
 import { sessionLog } from './runtime'
+import { readProjectText, writeProjectFile } from '@nexgile/shared/agent/project-files'
 
 // ── somebody is asked ───────────────────────────────────────────────────────
 
@@ -193,7 +195,7 @@ async function lookAtFiles(rules: MessageRulesInForce, managed: ManagedSession, 
 function textOf({ type, text, storedPath, markdownPath }: { type: string; text?: string; storedPath?: string; markdownPath?: string }): string {
   if (text) return text
   const path = markdownPath ?? (type === 'text' || type === 'unknown' ? storedPath : undefined)
-  if (!path) return ''
+  if (!path || isClosedInCloud(path)) return ''
   try {
     const bytes = Buffer.alloc(Math.min(statSync(path).size, MOST_OF_A_FILE))
     const file = openSync(path, 'r')
@@ -213,7 +215,7 @@ const insteadOf = (path: string): string => `${path}.looked-at.txt`
 const isOfChat = (managed: ManagedSession, path: string): boolean => resolve(path).startsWith(resolve(getSessionStoragePath(managed.workspace.rootPath, managed.id)) + sep)
 function putBeside(managed: ManagedSession, path: string, text: string): string {
   const next = isOfChat(managed, path) ? insteadOf(path) : join(getSessionStoragePath(managed.workspace.rootPath, managed.id), `${path.split(/[\\/]/).at(-1)}.looked-at.txt`)
-  if (!statSync(next, { throwIfNoEntry: false }) || readFileSync(next, 'utf8') !== text) writeFileSync(next, text)
+  if (!statSync(next, { throwIfNoEntry: false }) || readProjectText(next) !== text) writeProjectFile(next, text)
   return next
 }
 

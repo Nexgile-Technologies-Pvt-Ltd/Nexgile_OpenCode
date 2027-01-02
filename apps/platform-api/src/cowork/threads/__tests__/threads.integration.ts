@@ -211,9 +211,9 @@ describe('which workspace', () => {
 
   test('no workspace and the quota of workspaces used up: the sentence of the page New workspace, and nothing is left behind', async () => {
     const repo = await T.repository('no-room')
-    await T.mayRun(1)
+    await T.mayRun(1000, 1)
     try {
-      expect(await refused(T.start(T.P.dana, { key: 'no-quota', repository: repo.name }))).toMatchObject({ code: 'quota_exceeded', details: { limitKey: 'runners.running.max', limit: 1 } })
+      expect(await refused(T.start(T.P.dana, { key: 'no-quota', repository: repo.name }))).toMatchObject({ code: 'quota_exceeded', details: { limitKey: 'workspaces.max', limit: 1 } })
     } finally {
       await T.mayRun(1000)
     }
@@ -221,6 +221,18 @@ describe('which workspace', () => {
     expect(await T.w.t.admin`select 1 from cowork_threads where door_key = 'no-quota'`).toHaveLength(0)
     T.flags['cloud.workspace.create'] = false
     expect(await refused(T.start(T.P.dana, { repository: repo.name }))).toMatchObject({ code: 'feature_disabled', details: { flag: 'cloud.workspace.create' } })
+  })
+
+  test('as many run as may: a new workspace is made all the same, and stands in the line for its first start', async () => {
+    const repo = await T.repository('in-line')
+    await T.mayRun(1)
+    try {
+      const { thread, workspace } = await T.start(T.P.dana, { repository: repo.name })
+      expect([thread, workspace]).toMatchObject([{ state: 'queued' }, { choice: 'made' }])
+      expect([...(await T.w.t.admin`select w.desired_state as desired, l.state from workspaces w join workspace_line l on l.workspace_id = w.id where w.id = ${workspace.id}`)]).toEqual([{ desired: 'stopped', state: 'waiting' }])
+    } finally {
+      await T.mayRun(1000)
+    }
   })
 
   test('what does not fit is refused with the reason, and never says what is not theirs', async () => {

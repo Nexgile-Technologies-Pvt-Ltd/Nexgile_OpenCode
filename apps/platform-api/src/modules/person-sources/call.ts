@@ -143,6 +143,7 @@ async function askAt(sources: PersonSources, source: SourceRow, secret: Secret, 
   const address = asPerson(source.way, secret, what.address, headers)
   try {
     return await safeFetch(address, {
+      out: 'sources',
       ...sources.deps.rules.rules(new URL(address)),
       method: what.method ?? 'GET',
       headers: Object.fromEntries(headers),

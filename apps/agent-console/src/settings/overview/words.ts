@@ -1,5 +1,5 @@
 /** Words and small sums of what stands above the list of the changes (SEE-6). */
-import type { TextKey, Texts } from '../../i18n/index.ts'
+import { plainWord, type TextKey, type Texts } from '../../i18n/index.ts'
 import { roleName } from '../../people/roles.ts'
 import { tagOf } from '../../runs/lengths.ts'
 import { spanIn, type Times } from '../../runs/times.ts'
@@ -38,11 +38,12 @@ export const RESULT_NAMES = {
   new: 'changes.over.result.new', back: 'changes.over.result.back', file: 'changes.over.result.file', refused: 'changes.over.result.refused', outdated: 'changes.over.result.outdated',
 } as const satisfies Record<Result, TextKey>
 
-/** What stands under a bar: the day of the week in a week, else a date under every few bars. */
+/** What stands under a bar: the day of the week in a week, else a date under every few bars, and not under the first one, whose date would touch the next. */
 export function labelsOf({ language }: Say, { times, step }: Pick<Overview, 'times' | 'step'>): Array<string | null> {
   const every = Math.ceil(times.length / 7)
+  const first = Math.floor(every / 2)
   const format = new Intl.DateTimeFormat(tagOf(language), { timeZone: 'UTC', ...(step === 'month' ? { month: 'short' } : times.length <= 7 && step === 'day' ? { weekday: 'short' } : { day: 'numeric', month: 'short' }) } as const)
-  return times.map(({ from }, at) => (at % every === 0 ? format.format(Date.parse(from)) : null))
+  return times.map(({ from }, at) => (at % every === first ? format.format(Date.parse(from)) : null))
 }
 
 export type Actor = { kind: 'person' | 'access_key'; id: string; name: string | null }
@@ -81,6 +82,8 @@ export function lookWords(texts: Texts, look: Look, times: Times): LookWords {
       const what = look.of === 'receiver' ? t(`changes.over.look.receiver.${RECEIVERS.find((one) => one === look.name) ?? 'record'}${isOver ? '.was' : ''}`) : t(look.of === 'report' ? 'changes.over.look.report' : isOver ? 'changes.over.look.webhook.was' : 'changes.over.look.webhook', { name })
       return { what, why: isOver ? t('changes.over.look.fromUntil', { from: times.moment(look.at), until: times.moment(look.until!) }) : t('changes.over.look.since', { time: times.moment(look.at) }), tone: isOver ? 'none' : 'bad' }
     }
+    // of a newer Runtime
+    default: return { what: plainWord((look as Look).kind), why: '', tone: 'none' }
   }
 }
 
@@ -94,6 +97,7 @@ function rightWords(texts: Texts, { right, what, to, count }: Extract<Look, { ki
     case 'key': return count > 1 ? t('changes.over.look.newKeys', { ...many, role }) : to?.name ? t('changes.over.look.newKey', { name, role }) : t('changes.over.look.newKey.gone', { role })
     case 'setting': return count > 1 ? t('changes.over.look.settings', many) : t('changes.over.look.setting', { name: what === null ? '' : nameInQuotes(texts, what) })
     case 'help': return t('changes.over.look.help', { name: visible(what ?? '') })
+    default: return plainWord(right)
   }
 }
 

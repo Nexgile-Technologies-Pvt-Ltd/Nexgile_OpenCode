@@ -6,8 +6,9 @@ import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { dollarsIn } from '../../agents/words.ts'
 import { type ConsolePageProps, isHere, maySee } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
-import { type Shown, useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { type Shown, useAnswer, useConsole, usePlace, useTexts, useWayOn } from '../../state/console.tsx'
 import { type ActWords, useActWith } from '../../ui/act.tsx'
+import { AreaClock } from '../../ui/AreaClock.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorWords } from '../../ui/ErrorNotice.tsx'
 import { FIELD } from '../../ui/field.ts'
@@ -39,19 +40,24 @@ export function RoundPage({ area, me, rest }: ConsolePageProps) {
   const round = rest[1]!
   const { t } = useTexts()
   const { address, voice } = useConsole()
+  const leadOn = useWayOn()
   usePlace()
-  /** The name of the round whose deletion got no answer. */
-  const lost = useRef<string | null>(null)
+  /** The name of the round that this person deletes: the news that it is gone can come before the answer, or instead of it. */
+  const leaving = useRef<string | null>(null)
   const asked = address.query()
   const other = asked.get('with')
   const known = useAnswer('quality_rounds.get', { params: { area: area.id, round }, query: { ...(other && { with: other }) } }, { every: (last) => (last?.round.state === 'working' ? WORKING_MS : OVER_MS) })
+  const hasLeft = useRef(false)
   const onGone = (name: string): void => {
+    // the page knew it before the answer came, and has said it
+    if (hasLeft.current) return
+    hasLeft.current = true
     voice.say(t('rounds.heard.deleted', { name: visible(name) }))
-    address.go(roundsPath(area.id), { replace: true, isByPerson: true })
+    leadOn(roundsPath(area.id), { replace: true, isByPerson: true })
   }
   const isGone = known.error?.code === 'not_found'
   useEffect(() => {
-    if (isGone && lost.current !== null) onGone(lost.current)
+    if (isGone && leaving.current !== null) onGone(leaving.current)
   }, [isGone])
   if (known.error?.reason === 'no_other_round') {
     return (
@@ -62,20 +68,20 @@ export function RoundPage({ area, me, rest }: ConsolePageProps) {
       </Page>
     )
   }
-  return known.data ? <OneRound key={round} area={area} me={me} known={known} page={known.data} asked={asked} onGone={onGone} onLost={(name) => (lost.current = name)} /> : <Page title={t('rounds.one')} above={<Ways area={area.id} runs={null} />} known={known} />
+  return known.data ? <OneRound key={round} area={area} me={me} known={known} page={known.data} asked={asked} onGone={onGone} onLeave={(name) => (leaving.current = name)} /> : <Page title={t('rounds.one')} above={<Ways area={area.id} runs={null} />} known={isGone && leaving.current !== null ? undefined : known} />
 }
 
 /** Why the Runtime does not write over the name that somebody else gave it. */
 const BEHIND = 'changed_meanwhile'
 const WORDS: ActWords = { unsure: 'rounds.change.unsure', refused: (error) => <ErrorWords error={error} /> }
 
-interface OneRoundProps extends Pick<ConsolePageProps, 'area' | 'me'>, Pick<DeleteProps, 'onGone' | 'onLost'> {
+interface OneRoundProps extends Pick<ConsolePageProps, 'area' | 'me'>, Pick<DeleteProps, 'onGone' | 'onLeave'> {
   known: Shown<Known>
   page: Known
   asked: URLSearchParams
 }
 
-function OneRound({ area, known, page, asked, onGone, onLost }: OneRoundProps) {
+function OneRound({ area, known, page, asked, onGone, onLeave }: OneRoundProps) {
   const texts = useTexts()
   const { t, language } = texts
   const { round } = page
@@ -120,7 +126,7 @@ function OneRound({ area, known, page, asked, onGone, onLost }: OneRoundProps) {
       </div>
       <KnownPart known={known}>
         <Lingers isShown={doing === 'rename'}><Rename area={area.id} round={round} known={known} onDone={back('rename')} /></Lingers>
-        <Lingers isShown={doing === 'delete'}><Delete area={area.id} round={round} known={known} onBack={back('delete')} onGone={onGone} onLost={onLost} /></Lingers>
+        <Lingers isShown={doing === 'delete'}><Delete area={area.id} round={round} known={known} onBack={back('delete')} onGone={onGone} onLeave={onLeave} /></Lingers>
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
           <AboutRound round={round} />
           <div className="min-w-0 space-y-6">
@@ -132,13 +138,14 @@ function OneRound({ area, known, page, asked, onGone, onLost }: OneRoundProps) {
               {/* as in a book: why, and what somebody makes of it, beside each other where there is room */}
               <div className="grid items-start gap-6 @4xl:grid-cols-[minmax(0,1fr)_17rem]">
                 <RoundReasons area={area} page={page} moment={moment} zone={zone} asked={asked.get('reason')} pathOf={(reason) => pathOf(reason === null ? {} : { reason })} />
-                {round.judged > 0 && isOver && <TestsOfRound area={area} round={round} low={round.low} />}
+                {round.judged > 0 && isOver && maySee({ needs: 'case_sets.list' }, area.roles) && <TestsOfRound area={area} round={round} low={round.low} />}
               </div>
             </div>
             <RoundRuns area={area} round={round} moment={moment} zone={zone} asked={asked} pathOf={pathOf} mayMakeTests={isHere({ feature: 'quality' }, area) && maySee({ needs: 'case_tests.make' }, area.roles)} />
           </div>
         </div>
       </KnownPart>
+      <AreaClock timeZone={zone} />
     </Page>
   )
 }
@@ -224,22 +231,23 @@ function Rename({ area, round, known, onDone }: ChangeProps & { onDone(): void }
 interface DeleteProps extends ChangeProps {
   onBack(): void
   onGone(name: string): void
-  /** No answer came: when the Runtime knows the round no more, it was done. */
-  onLost(name: string): void
+  /** It is on its way out. Null: the Runtime said no. */
+  onLeave(name: string | null): void
 }
 
-function Delete({ area, round, known, onBack, onGone, onLost }: DeleteProps) {
+function Delete({ area, round, known, onBack, onGone, onLeave }: DeleteProps) {
   const { t } = useTexts()
   const { client } = useConsole()
   const [state, setState] = useState<'asks' | 'sends' | ReturnType<typeof failureOf>>('asks')
   const remove = async (): Promise<void> => {
     setState('sends')
+    onLeave(round.name)
     try {
       await client('quality_rounds.delete', { params: { area, round: round.id } })
       onGone(round.name)
     } catch (error) {
       const failure = failureOf(error)
-      if (failure instanceof Lost) onLost(round.name)
+      if (!(failure instanceof Lost)) onLeave(null)
       setState(failure)
       void known.refresh()
     }

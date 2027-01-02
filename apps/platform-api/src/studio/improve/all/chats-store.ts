@@ -1,7 +1,8 @@
 /** Chats and addresses of an organisation that hear of findings, and what goes there, in the database (EVA-8; migration 0656_studio_findings_of_all.sql). Rules are in chats.ts. */
 import type { OrgTx, Tx } from '@nexgile/db'
 import type { StudioChatNews, StudioChatProblem, StudioFindingChatKind } from '@nexgile/platform-client'
-import { textList } from '../../lists.ts'
+import { textList, uuidList } from '../../lists.ts'
+import type { Without } from '../../../jobs/whose-turn.ts'
 
 export interface ChatRow {
   id: string
@@ -42,6 +43,10 @@ export async function insertChat(tx: OrgTx, { id, kind, secret, name, unitId, ho
     insert into studio_finding_chats (org_id, id, kind, name, unit_id, host, address_encrypted, secret_encrypted, tells, at_hour, time_zone, is_on, set_by, set_at)
     values (${tx.orgId}, ${id}, ${kind}, ${name}, ${unitId}, ${host}, ${address}, ${secret}, ${textList(tx, tells)}, ${atHour}, ${timeZone}, ${isOn}, ${by}, ${at})`
 }
+/** The chats of this kind and name that somebody has added since then, and nobody has changed. */
+export const chatsAddedSince = (tx: OrgTx, { kind, name, host }: Pick<ChatRow, 'kind' | 'name' | 'host'>, by: string, since: Date): Promise<Array<ChatRow & { address: Uint8Array; secret: Uint8Array | null }>> =>
+  tx.named('studio.findings.chats_just_added')<ChatRow & { address: Uint8Array; secret: Uint8Array | null }>`
+    select c.address_encrypted as address, c.secret_encrypted as secret, ${chatsWith(tx)} where c.org_id = ${tx.orgId} and c.kind = ${kind} and c.name = ${name} and c.host = ${host} and c.set_by = ${by} and c.set_at >= ${since} and c.version = 1`
 /** Another address begins anew: what was wrong with the one before says nothing about it. */
 export async function updateChat(tx: OrgTx, id: string, { name, unitId, host, tells, atHour, timeZone, isOn, address }: Omit<ChatFields, 'address'> & { address: Uint8Array | null }, version: number, by: string, at: Date): Promise<boolean> {
   return (await tx.named('studio.findings.chat_update')`
@@ -81,9 +86,9 @@ export interface DueSend {
   id: string
 }
 /** Across organisations, the one that waits longest first. */
-export const dueSends = (tx: Tx, now: Date, limit: number): Promise<DueSend[]> =>
+export const dueSends = (tx: Tx, now: Date, limit: number, without: Without = []): Promise<DueSend[]> =>
   tx.named('studio.findings.sends_due')<DueSend>`
-    select s.org_id as "orgId", s.id from studio_finding_sends s join organizations o on o.id = s.org_id and o.deleted_at is null and o.suspended_at is null where s.next_at <= ${now} order by s.next_at, s.id limit ${limit}`
+    select s.org_id as "orgId", s.id from studio_finding_sends s join organizations o on o.id = s.org_id and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null where s.next_at <= ${now} and s.org_id <> all(${uuidList(tx, without)}) order by s.next_at, s.id limit ${limit}`
 
 export interface HeldSend {
   id: string

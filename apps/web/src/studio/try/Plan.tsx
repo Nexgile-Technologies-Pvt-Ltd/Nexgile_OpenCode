@@ -3,7 +3,9 @@ import type { ReactNode } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { Check } from 'lucide-react'
+import { written } from '@nexgile/agent-spec/signs'
 import type { TryPlan, TryStep } from '@nexgile/agent-spec/studio-link'
+import { useDrawnEachMinute } from '../../shell/use-now'
 import { activeLanguage, dateTimeFormat, formatDateTime, formatNumber } from '../../format'
 import { serverNow } from '../../server-clock'
 
@@ -30,7 +32,7 @@ interface Line {
 }
 export function linesOf(t: TFunction, plan: TryPlan, step: TryStep['state']): Line[] {
   const whole: State = step === 'done' || step === 'taken_over' || step === 'pinned' ? 'done' : step === 'failed' ? 'failed' : step === 'canceled' ? 'stopped' : plan.isOver ? 'works' : 'waits'
-  return [...plan.jobs.map(({ id, title, state, workers }) => ({ key: id, title, state, workers })), { key: '', title: t('studio.plan.whole'), state: whole, workers: 0 }]
+  return [...plan.jobs.map(({ id, title, state, workers }) => ({ key: id, title: written(title), state, workers })), { key: '', title: t('studio.plan.whole'), state: whole, workers: 0 }]
 }
 
 /** "made 09:12 · changed once". The day stands there when it was not today, and on a card, which has no room for more, only the day. */
@@ -92,6 +94,7 @@ const CHIP = 'inline-flex min-w-0 items-center truncate rounded-full border bord
  * come out. A card is a button, so there are only words in it.
  */
 export function PlanOnCard({ step, most, goal, what }: { step: Pick<TryStep, 'plan' | 'state'> | null; most: MostOfPlan; goal: string; what: string }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const plan = step?.plan
   const { shown, more } = plan ? linesOnCard(linesOf(t, plan, step.state)) : { shown: [], more: 0 }
@@ -118,6 +121,7 @@ export function PlanOnCard({ step, most, goal, what }: { step: Pick<TryStep, 'pl
 
 /** The whole plan, in the side page of the step and in the view of a try. */
 export function PlanBox({ step, children }: { step: Pick<TryStep, 'plan' | 'state'>; children?: ReactNode }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   if (!step.plan) return null
   const { plan } = step

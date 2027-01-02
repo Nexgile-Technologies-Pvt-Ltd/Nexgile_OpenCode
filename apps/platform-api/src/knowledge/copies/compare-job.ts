@@ -54,7 +54,7 @@ async function storeFingerprint(tx: OrgTx, fileId: string): Promise<{ fingerprin
   const [file] = await tx.named('knowledge.compare.file')<{ projectId: string | null; contentType: string }>`
     select f.project_id as "projectId", v.content_type as "contentType"
     from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
-    where f.id = ${fileId} and f.org_id = ${tx.orgId} and f.status = 'ready' for update of f`
+    where f.id = ${fileId} and f.org_id = ${tx.orgId} and f.status = 'ready' for no key update of f`
   if (!file) return null
   const read = isKnowledgeImageType(file.contentType) ? null : await readFingerprint(tx, fileId)
   await tx.named('knowledge.compare.compared')`update knowledge_files set compared_version = ${read ? COMPARING : FINGERPRINT_VERSION} where id = ${fileId} and org_id = ${tx.orgId}`

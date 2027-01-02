@@ -47,6 +47,9 @@ const formOf = (system: DataSystem, way: DataWay, at: string) => {
 
 export const settingsOf = ({ system, way, settings }: Place): SqlSettings => SqlSettingsSchema.parse({ system, ...settings, sign_in: way })
 
+/** By which clock the source writes a time without a zone. Null: nobody said it. */
+export const clockOf = ({ settings }: Pick<Place, 'settings'>): string | null => (typeof settings.time_zone === 'string' ? settings.time_zone : null)
+
 /** Throws 400 with the field. `mayBePlain`: this installation lets some private addresses go without encryption (line.ts), and at another port than the usual one. */
 export function placeFrom({ system, way, settings: given }: Place, { mayBePlain, at = 'body', isRelayed = false }: { mayBePlain: boolean; at?: string; isRelayed?: boolean }): Place {
   const settings = filled(given, formOf(system, way, at).fields, `${at}.settings`, (name) => (name === 'port' && isRelayed) || (mayBePlain && (name === 'tls' || name === 'port')))
@@ -106,14 +109,17 @@ export function accountOf({ way, settings }: Place, secret: string): string | nu
 }
 
 const MEGABYTE = 1_000_000
-/** With the limits of the connection, where the warehouse holds them itself. */
-export function withLimits(settings: SqlSettings, { seconds, bytes }: Pick<DataLimits, 'seconds' | 'bytes'>): SqlSettings {
+/** What one question may take. `calls`: to a system that is no database (ACR-8); null for a database. */
+export type QuestionLimits = Pick<DataLimits, 'seconds' | 'bytes'> & { calls: number | null }
+/** With the limits of the connection, where the warehouse holds them itself, or the one who reads a system that is none. */
+export function withLimits(settings: SqlSettings, { seconds, bytes, calls }: QuestionLimits): SqlSettings {
   const megabytes = { most_megabytes: Math.min(100_000_000, Math.max(1, Math.ceil(bytes / MEGABYTE))) }
   switch (settings.system) {
     case 'snowflake': case 'bigquery': return { ...settings, most_seconds: seconds, ...megabytes }
     // it lets no call wait longer
     case 'databricks': return { ...settings, most_seconds: Math.min(50, seconds) }
     case 'redshift': return { ...settings, most_seconds: seconds }
+    case 'salesforce': case 'sap': case 'servicenow': case 'dynamics': return { ...settings, most_seconds: seconds, ...(calls !== null && { most_calls: calls }) }
     default: return settings
   }
 }

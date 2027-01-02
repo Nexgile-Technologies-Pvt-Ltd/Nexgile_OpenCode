@@ -56,7 +56,7 @@ describe('a text that is put together, where only some values are possible', () 
   })
 
   test('in a package: at the step that hands it on', () => {
-    expect(said(swap('workflows/refund.yaml', 'status: ${steps.invoice.output.status}', 'status: " ${steps.invoice.output.status}"'))).toEqual([{
+    expect(said(swap('workflows/refund.yaml', 'status: ${steps.invoice.output.status}', 'status: " ${steps.invoice.output.status}"'))).toEqual([expect.objectContaining({ code: 'BLANK_AT_AN_END' }), {
       code: 'wrong_type', severity: 'error', file: 'workflows/refund.yaml', path: 'steps.2.with.status',
       message: expect.stringMatching(/^" \w+" is not one of the possible values: /),
       fix: expect.stringContaining('At "steps[2].with.status" in workflows/refund.yaml: '),

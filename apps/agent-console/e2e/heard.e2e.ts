@@ -38,8 +38,12 @@ for (const [name, open] of Object.entries(MOVES)) {
 test('what became of a press is read out after the heading of the page that it leads to, also when the code of that page comes late', async ({ bench, context }) => {
   await listen(context)
   const { page, button, shows } = await BUTTONS['a run that is repeated']!.open(bench, context)
+  // Each file is read before it is run. A browser has it in its store then, but not for a page whose questions a test takes
+  const come = new Set<string>()
   await page.route(/\/assets\/[^/]+\.js$/, async (route) => {
-    await page.waitForTimeout(900)
+    const file = route.request().url()
+    if (!come.has(file)) await page.waitForTimeout(900)
+    come.add(file)
     await route.continue()
   })
   await button().click()
@@ -53,7 +57,7 @@ test('what became of a press is read out after the heading of the page that it l
 /** Each list in which people look for something: its area and page, the roles, the name of its field, and what stands there when nothing fits. */
 const LISTS: Record<string, { at: string; roles: string[]; field: string; nothing: string }> = {
   agents: { at: 'echo/agents?search=xyz', roles: ['operator'], field: 'Name, package or person', nothing: 'No agent fits.' },
-  runs: { at: 'finance/runs?search=xyz', roles: ['operator'], field: 'Case, receipt or number of a run', nothing: 'No run fits.' },
+  runs: { at: 'finance/runs?search=xyz', roles: ['operator'], field: 'Case or a number', nothing: 'No run fits.' },
   inbox: { at: 'finance/inbox?search=xyz', roles: ['approver'], field: 'Case or number of a run', nothing: 'Nothing that waits for you fits.' },
   people: { at: 'finance/access?person=xyz', roles: ['administrator'], field: 'Name or address', nothing: 'Nobody fits.' },
   keys: { at: 'finance/access?key=xyz', roles: ['administrator'], field: 'Name, or the beginning of the key', nothing: 'No key fits.' },

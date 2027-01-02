@@ -137,6 +137,7 @@ export function AccessDialog({ client, orgId, projectId, member: given, people, 
       description={<p>{t('specs.areas.dialog.intro')}</p>}
       wide
       scrollBody
+      steady
       busy={busy}
       onClose={onClose}
       onSubmit={() => void save()}

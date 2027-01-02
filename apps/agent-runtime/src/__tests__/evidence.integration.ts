@@ -162,7 +162,7 @@ describe('the archive', () => {
     await event('setting.changed', { number: 8, name: 'usage', reason: '=HYPERLINK("https://example.test";"x")' })
     const all = await files('from=2027-02-01&to=2027-02-28')
     expect(all['changes.csv']).toContain(`,"'=HYPERLINK(""https://example.test"";""x"")",`)
-    const question = { area: { id: 'finance', name: 'Finance', timeZone: 'Europe/Berlin' }, from: '2027-02-01', to: '2027-02-28', at: clock.now(), by: null, language: 'en', separator: 'comma', runPage: (id: string) => id, mostLines: 3 } as const
+    const question = { area: { id: 'finance', name: 'Finance', timeZone: 'Europe/Berlin', settings: {} }, from: '2027-02-01', to: '2027-02-28', at: clock.now(), by: null, language: 'en', separator: 'comma', runPage: (id: string) => id, mostLines: 3 } as const
     const pieces: Uint8Array[] = []
     for await (const piece of evidenceArchive(program.runtime.store, question)) pieces.push(piece)
     const cut = unzipSync(Buffer.concat(pieces))

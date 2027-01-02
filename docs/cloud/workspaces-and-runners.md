@@ -65,7 +65,8 @@ stateDiagram-v2
 
 **Crashes.** A `running` runner whose provider status is not `running` is restarted as a new runner instance
 (`crash_restart`) up to `RUNNER_MAX_RESTARTS` times in 10 minutes; the next crash ends `failed` with `crash_loop`
-(audited `runner.failed`). After any other start, such as the owner's press on Start, the count begins anew. A crashed
+(audited `runner.failed`). So is one that was killed while it started, or that found the platform away; one that ended by itself
+for another reason waits for `RUNNER_START_TIMEOUT_SECONDS`. After any other start, such as the owner's press on Start, the count begins anew. A crashed
 runner may leave its volume lease behind (`kill -9`, out of memory, a lost node). Its replacement is told which runners
 have ended (`NEXGILE_RUNNER_ENDED_IDS`) and takes their lease over at once; another runner's lease it takes over only
 when that is 90 s old (RUN-04), so a crash restart has 90 s more than `RUNNER_START_TIMEOUT_SECONDS` before it ends
@@ -474,7 +475,9 @@ A copy is made in steps, because the workspace must not write in one of them:
 3. `cut()` ends with the content of this moment fixed. The runner lets the programs go on.
 4. `settled()` waits until the copy can be used.
 
-If the runner had to let go before the cut had ended (`holdMaxMs`), the copy is deleted and made again.
+If the runner had to let go before the cut had ended (`holdMaxMs`), the copy is deleted and made again. From the third try on, a host that copies files leaves out what is
+in the [databases beside the workspace](databases-in-a-workspace.md) (`CopySource.withoutDatabases`, `databases: false` in the log): more of them may change than can be copied in
+that time. The thread's servers are then filled by their file, as at the beginning.
 
 | | Docker | Fly.io | Kubernetes |
 | --- | --- | --- | --- |

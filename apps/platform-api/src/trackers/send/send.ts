@@ -7,7 +7,8 @@
  *   each other, and ten in a row are one.
  * - **Against the ticket as it is now**: tickets that seem to need something are read from Jira first, 50 at a time, so
  *   somebody's change of a minute ago is seen, and put right with a comment that says what it was.
- * - **Stop** and the kill switches count before the next call that changes something (`keepTurn`).
+ * - **Stop** and the kill switches count before the next call that changes something (`keepTurn`). So does a change of the settings: the turn ends, and
+ *   what it sent by the old ones is compared again by the new ones.
  * - **A refusal** (the workflow, a missing field, a right) is kept on the pair with Jira's words, and the job goes on with
  *   the next ticket. It is tried again when one of the two sides or the settings change, once a day, or when a person asks.
  * - **Jira asks to wait, or is away**: nothing is sent before the time it named, or for 2 seconds, 4 seconds and so on up to
@@ -37,7 +38,7 @@ import { commentRuleOf } from '../comments.ts'
 import { rowOf, storeTickets } from '../items.ts'
 import { clientOf as productClient, productOf, READ_NOW } from '../products.ts'
 import { connectionProblem, PASSES, waitUntil } from '../read.ts'
-import { copiedFieldsOf, findTracker, heldUntil, isUuid, type TrackerRow } from '../store.ts'
+import { copiedFieldsOf, findTracker, heldUntil, holdTracker, isUuid, type TrackerRow } from '../store.ts'
 import { applySoon, enqueueHear } from '../sync/queue.ts'
 import { sendsOf, type Known } from '../sync/rules.ts'
 import { syncOf, wantRead } from '../sync/store.ts'
@@ -46,7 +47,7 @@ import { compare, meantBy, ticketNow, type Compared, type Meant } from './compar
 import { deliver, type Delivered } from './deliver.ts'
 import { enqueueSend, TRACKER_SEND_JOB } from './queue.ts'
 import { knownAfter } from './rules.ts'
-import { endTurn, keepTurn, moreToSend, noteOnItsWay, pairsToSend, settleSent, takeTurn, writerCredential, type PairToSend } from './store.ts'
+import { endTurn, isChangedTurn, keepTurn, moreToSend, noteOnItsWay, pairsToSend, settleSent, takeTurn, writerCredential, type PairToSend } from './store.ts'
 
 export const TRACKER_SENDING_FLAG = 'specs.tracker_sending'
 const SEND_TURN_MS = 20_000
@@ -104,6 +105,7 @@ export async function readAgain(db: SendContext['db'], orgId: string, tracker: T
   await db.withOrg(
     orgId,
     async (tx) => {
+      await holdTracker(tx, tracker.id)
       const { added, changed } = await storeTickets(tx, tracker.id, tickets.map((t) => rowOf(t, policy, commentRuleOf(tracker.config))), now())
       if (added + changed > 0) await applySoon(tx, tracker.id)
     },
@@ -116,23 +118,23 @@ interface Sent extends Compared {
   delivered: Delivered
 }
 
-/** Stores what became of the tickets that were changed, once they were read again. */
-export async function settle(tx: OrgTx, deps: Pick<SendDeps, 'auditSink' | 'onActivityJob'>, ctx: Pick<SendContext, 'log' | 'now'>, trackerId: string, sent: readonly Sent[], owners: TrackerOwners, meant: Meant): Promise<void> {
+/** Stores what became of the tickets that were changed, once they were read again. `again`: they stay due, as the settings changed since. */
+export async function settle(tx: OrgTx, deps: Pick<SendDeps, 'auditSink' | 'onActivityJob'>, ctx: Pick<SendContext, 'log' | 'now'>, trackerId: string, sent: readonly Sent[], owners: TrackerOwners, meant: Meant, again = false): Promise<void> {
   const after = new Map((await pairsToSend(tx, trackerId, { only: sent.map((s) => s.pair.id) })).map((p) => [p.id, p]))
   for (const { pair, item, plan, delivered } of sent) {
     const now = after.get(pair.id)
     if (!now) continue
     const known = knownAfter(plan, pair.known, delivered.took, ticketNow(now, meant))
-    await keep(tx, deps, ctx, { pair: { ...pair, digest: now.digest }, item }, owners, { known, forget: Object.keys(plan.sent), problems: [...plan.problems, ...delivered.problems] })
+    await keep(tx, deps, ctx, { pair: { ...pair, digest: now.digest }, item }, owners, { known, forget: Object.keys(plan.sent), problems: [...plan.problems, ...delivered.problems], again })
   }
 }
 
 /** What is known of a pair now. Of a ticket that was just made, what Jira sets from now on is none of the sender's business any more. */
-async function keep(tx: OrgTx, deps: Pick<SendDeps, 'auditSink' | 'onActivityJob'>, ctx: Pick<SendContext, 'log' | 'now'>, { pair, item }: Pick<Compared, 'pair' | 'item'>, owners: TrackerOwners, to: { known: Known; forget?: string[]; problems: Compared['pair']['problems'] }): Promise<void> {
+async function keep(tx: OrgTx, deps: Pick<SendDeps, 'auditSink' | 'onActivityJob'>, ctx: Pick<SendContext, 'log' | 'now'>, { pair, item }: Pick<Compared, 'pair' | 'item'>, owners: TrackerOwners, to: { known: Known; forget?: string[]; problems: Compared['pair']['problems']; again?: boolean }): Promise<void> {
   const sends = new Set<string>(sendsOf(owners))
   const problems = to.problems.filter((p) => sends.has(p.field))
   const known = Object.fromEntries(Object.entries(to.known).filter(([field]) => sends.has(field)))
-  await settleSent(tx, pair.id, { version: pair.version, digest: pair.digest, known, ...(to.forget ? { forget: to.forget } : {}), problems, ...(pair.starts ? { started: problems.length < to.problems.length ? 'some' : 'all' } : {}) })
+  await settleSent(tx, pair.id, { version: pair.version, digest: to.again ? null : pair.digest, known, ...(to.forget ? { forget: to.forget } : {}), problems, ...(pair.starts ? { started: problems.length < to.problems.length ? 'some' : 'all' } : {}) })
   if (problems.length < to.problems.length) await applySoon(tx, pair.trackerId)
   if (!Bun.deepEquals(problems, pair.problems)) await recordTicketChange(tx, contextOf(deps, ctx), item, { there: true, problems: problems.map((p) => p.field) })
 }
@@ -171,8 +173,8 @@ export function createSendHandler(deps: SendDeps, options: SendOptions = {}) {
     /** Ends the turn, with a job after it when there is more to send. */
     const end = async (of: { until?: Date; problem?: ConnectionProblem; failures?: number; outcome: SendOutcome }): Promise<SendOutcome> => {
       const again = await inTx('send_end', async (tx) => {
-        const mine = await endTurn(tx, trackerId, holder, { sentAt, until: of.until ?? null, problem: of.problem?.code ?? null })
-        const more = mine && of.outcome !== 'stopped' && (await moreToSend(tx, trackerId, [...passed]))
+        const turn = await endTurn(tx, trackerId, holder, { sentAt, until: of.until ?? null, problem: of.problem?.code ?? null })
+        const more = (turn === 'changed' || (turn === 'ended' && of.outcome !== 'stopped')) && (await moreToSend(tx, trackerId, turn === 'changed' ? [] : [...passed]))
         if (more) await enqueueSend(tx, trackerId, of.failures ?? 0, of.until)
         return more
       })
@@ -228,6 +230,8 @@ export function createSendHandler(deps: SendDeps, options: SendOptions = {}) {
     /** The next pairs whose ticket seems to need something; those that need nothing are settled. Null: none is due any more. */
     async function compared(): Promise<Compared[] | null> {
       return inTx('send_compare', async (tx) => {
+        await holdTracker(tx, tracker.id)
+        if (await isChangedTurn(tx, tracker.id, holder)) return null
         const pairs = await pairsToSend(tx, tracker.id, { limit: COMPARED, except: [...passed] })
         if (pairs.length === 0) return null
         const wanting: Compared[] = []
@@ -251,6 +255,7 @@ export function createSendHandler(deps: SendDeps, options: SendOptions = {}) {
     /** One ticket, as both sides are now. Null: it needs nothing any more, or Jira does not show it. */
     async function one(to: TicketWriter, pairId: string): Promise<Sent | 'stopped' | null> {
       const found = await inTx('send_one', async (tx) => {
+        if (await isChangedTurn(tx, tracker.id, holder)) return 'stopped' as const
         const [now] = await compare(tx, await pairsToSend(tx, tracker.id, { only: [pairId] }), owners, meant, ctx.now(), broken)
         if (!now) {
           passed.add(pairId)
@@ -263,7 +268,7 @@ export function createSendHandler(deps: SendDeps, options: SendOptions = {}) {
         await noteOnItsWay(tx, pairId, now.plan.sent)
         return now
       })
-      if (!found) return null
+      if (!found || found === 'stopped') return found
       const { pair, item, plan } = found
       const delivered = await deliver(to, { id: pair.externalId, closed: pair.ticket.category === 'done', statusId: pair.ticket.statusId }, plan, { key: keyOf(item), url: address(keyOf(item)) }, meant.there, may)
       if (delivered.end === 'gone') await missed([found])
@@ -279,7 +284,11 @@ export function createSendHandler(deps: SendDeps, options: SendOptions = {}) {
     async function readBack(reader: TrackerClient, sent: readonly Sent[]): Promise<void> {
       if (sent.length === 0) return
       await readAgain(ctx.db, orgId, tracker, reader, sent.map((s) => s.pair.externalId), policy, ctx.now)
-      await inTx('send_settle', (tx) => settle(tx, deps, ctx, tracker.id, sent, owners, meant))
+      await inTx('send_settle', async (tx) => {
+        await holdTracker(tx, tracker.id)
+        const isChanged = await isChangedTurn(tx, tracker.id, holder)
+        await settle(tx, deps, ctx, tracker.id, sent, isChanged ? (await syncOf(tx, tracker.id)).owners : owners, meant, isChanged)
+      })
     }
 
     /** Jira does not show these tickets: the job that reads named tickets finds out whether they are gone. */
@@ -302,7 +311,7 @@ export async function startDueSends(deps: Pick<SendDeps, 'enabled'>, ctx: Pick<J
     (tx) => tx.named('trackers.send_due')<{ orgId: string; id: string }>`
       select s.org_id as "orgId", s.tracker_id as id from tracker_sync s join tracker_projects p on p.org_id = s.org_id and p.id = s.tracker_id
         join organizations o on o.id = s.org_id join spec_projects j on j.org_id = p.org_id and j.id = p.project_id
-      where s.state = 'on' and s.sending = 'on' and (s.send_at is null or s.send_at <= ${ctx.now()}) and p.state = 'active' and o.deleted_at is null and o.suspended_at is null and j.archived_at is null and not ${readOnlyRow(tx, tx.fragment`j`)}
+      where s.state = 'on' and s.sending = 'on' and (s.send_at is null or s.send_at <= ${ctx.now()}) and p.state = 'active' and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null and j.archived_at is null and not ${readOnlyRow(tx, tx.fragment`j`)}
       order by s.org_id, s.tracker_id limit ${DUE_BATCH}`,
     { name: 'trackers.send_due' },
   )

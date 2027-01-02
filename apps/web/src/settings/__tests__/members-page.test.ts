@@ -5,12 +5,15 @@
  * worded by its code.
  */
 import { describe, expect, test } from 'bun:test'
+import { setupI18n } from '@nexgile/shared/i18n'
 import { ORG_ROLES, PlatformApiError, type InvitationSummary, type OrgRole } from '@nexgile/platform-client'
 import { createWebPlatformClient } from '../../shell/platform'
 import { errorAnswer, fakeFetch, IDS, type Answer, type RecordedRequest } from '../../shell/__tests__/fake-fetch'
 import { canInvite, changedRights, checkInviteEmail, extraRightsFor, InviteForm, inviterName, lastDayFault, matchingMembers, mayEndMembership, mayGiveRights, mayPassOnThings, memberRowControls, membershipDays, membersProblem, removeProblem, sortInvitations } from '../pages/members-model'
 import { allMembers } from '../all-members'
 import { settingsProblem } from '../settings-errors'
+
+setupI18n()
 
 const ME = '00000000-0000-4000-8000-000000000001'
 const OTHER = '00000000-0000-4000-8000-000000000002'
@@ -329,5 +332,21 @@ describe('finding a member', () => {
     const all = await allMembers(IDS.acme, createWebPlatformClient({ onUnauthorized: () => {}, fetch }))
     expect(all.map(m => m.displayName ?? m.email)).toEqual(['Adam 9', 'adam 10', 'Élodie Durand', 'nameless@acme.test', 'Zoë Ek'])
     expect(requests).toHaveLength(2)
+  })
+
+  test('in it two of one name are told apart, also from different pages and written in another way, so that nothing is handed over to the wrong one (#2215)', async () => {
+    const at = (day: string) => `2026-${day}T10:00:00.000Z`
+    const pages = [
+      { items: [{ ...person(1, 'Anna Berg', 'admin', 'anna@acme.test'), joinedAt: at('03-03') }, { ...person(2, 'Bo', 'viewer'), joinedAt: at('03-04') }], nextCursor: 'next' },
+      { items: [{ ...person(3, 'anna  berg', 'viewer', 'a.berg@acme.test'), joinedAt: at('11-09') }], nextCursor: null },
+    ]
+    const { fetch } = fakeFetch((_request, index) => ({ status: 200, body: pages[index] }))
+    const all = await allMembers(IDS.acme, createWebPlatformClient({ onUnauthorized: () => {}, fetch }))
+    const names = all.map(m => m.displayName!)
+    expect(names).toEqual(expect.arrayContaining([expect.stringMatching(/^Anna Berg \(Admin, since .*Mar.*\)$/), expect.stringMatching(/^anna  berg \(Viewer, since .*Nov.*\)$/)]))
+    expect(new Set(names).size).toBe(3)
+    expect(names).toContain('Bo')
+    // the address stays what it was: a page that may show it says it beside the name
+    expect(all.find(m => m.userId === pages[1]!.items[0]!.userId)?.email).toBe('a.berg@acme.test')
   })
 })

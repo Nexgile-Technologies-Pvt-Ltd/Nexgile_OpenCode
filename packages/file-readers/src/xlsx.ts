@@ -72,7 +72,7 @@ export function convertXlsx(bytes: FileBytes, limits: { maxChars: number; maxCel
   const blocks = new Map(sheets.map((sheet) => [sheet, readBlocks(sheet)]))
   const rules = new WorkbookRules(workbook, blocks)
   const pictures = new Pictures()
-  const drawn = readDrawings(bytes, sheets, pictures)
+  const drawn = readDrawings(bytes, [...sheets, ...workbook.chartSheets], pictures, (name) => workbook.cellsOf.get(name))
   /** The sheets, and the named ranges, of which not every formula is there. */
   const unsaid: string[] = []
   const cut: Array<{ sheet: Sheet; row: number; cells: number }> = []
@@ -87,6 +87,10 @@ export function convertXlsx(bytes: FileBytes, limits: { maxChars: number; maxCel
     const cells = unwritten + (sheet.stopped?.cells ?? 0)
     if (cells > 0) cut.push({ sheet, row: full ?? sheet.stopped!.row, cells })
   }
+  for (const { name, path, hidden } of workbook.chartSheets) {
+    const drawing = drawn.get(path)
+    if (drawing !== undefined) out.add(`## ${hidden ? 'Hidden sheet: ' : ''}${name}\n\n${drawing}`)
+  }
   if (!out.list('## Named ranges', rules.names()) || workbook.names.length > MAX_FORMULA_LINES) unsaid.push('Named ranges')
   const holds = { sheets: sheets.length, rows: sheets.reduce((n, sheet) => n + sheet.rows.length, 0), formulas: sheets.reduce((n, sheet) => n + sheet.formulas.all.length, 0) }
   const notes = [...note('formulas_left_out', unsaid), ...notesOn(sheets)]
@@ -95,7 +99,7 @@ export function convertXlsx(bytes: FileBytes, limits: { maxChars: number; maxCel
 
   const [first, ...others] = cut as [(typeof cut)[number], ...typeof cut]
   const place = ({ sheet, row, cells }: (typeof cut)[number]) => `Sheet "${sheet.name}" from row ${row} (${cells} ${cells === 1 ? 'cell' : 'cells'})`
-  const names = others.map(({ sheet }) => `"${sheet.name}"`).join(', ').slice(0, ENDING_ROOM - 500)
+  const names = others.map(({ sheet }) => `"${sheet.name}"`).join(', ').slice(0, ENDING_ROOM - 500).replace(/[\ud800-\udbff]$/, '')
   const ending = `Reading stopped at row ${first.row} of the sheet "${first.sheet.name}": the workbook holds more than can be read.${names ? ` Nothing was read of these sheets: ${names}.` : ''}`
   return {
     markdown: `${placed.markdown}\n\n${ending}`,

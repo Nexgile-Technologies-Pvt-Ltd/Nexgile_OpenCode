@@ -42,7 +42,7 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { askTicketSoon } from '../../shell/collab-ticket'
 import { platform } from '../../shell/platform'
 import { aheadAskedAt, aheadOr, lookAhead } from '../../shell/read-ahead'
-import { navigateShell } from '../../shell/router'
+import { navigateShell, useWayFromHere } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { forgetRecentHref } from '../home/recent'
 import { Notice } from '../../pages/page-parts'
@@ -84,6 +84,7 @@ import { specsProblem } from '../specs-errors'
 import { useCurrentTabInSight } from './open-at-text'
 import { CopyLinkEntry } from './CopyLinkEntry'
 import { DocumentName, isSameName } from './DocumentName'
+import { AlertsToCome } from './DocumentAlerts'
 import { DocumentFrame, InFrame } from './DocumentFrame'
 import { InDocumentMenu, type DocumentMenuEntry } from './document-menu'
 import { DocumentPageBar, type DocumentBar } from './DocumentPageBar'
@@ -144,6 +145,7 @@ export default function SpecPage({ projectKey, specSlug, documentKind, contractI
 }
 
 function SpecView({ org, project, specSlug, documentKind, contractId, impact, plan, client, onRightsChanged }: { org: CurrentOrg; project: SpecProjectDetail; specSlug: string; documentKind: SpecDocKind | null; contractId: string | null; impact: boolean; plan: boolean; client: SpecsClient; onRightsChanged?: () => void }) {
+  const leadOn = useWayFromHere()
   const { t, i18n } = useTranslation()
   const words = useNameWords()
   const { session } = useSession()
@@ -485,7 +487,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
         onDeleted={() => {
           if (userId) forgetRecentHref({ userId, orgId: org.orgId, projectId: project.id }, specPath(org.slug, project.key, specSlug))
           // to the list that has it under "Deleted specs" now, from where it can be restored
-          navigateShell(requirementsPath(org.slug, project.key), { isGone: true })
+          leadOn(requirementsPath(org.slug, project.key), { isGone: true })
         }}
       />
       <SpecDownload orgId={org.orgId} projectId={project.id} specId={ready.id} />
@@ -506,7 +508,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
                 onAdded={(added) => {
                   setAdding(false)
                   keepContract(added)
-                  navigateShell(specContractPath(org.slug, project.key, ready.slug, added.id))
+                  leadOn(specContractPath(org.slug, project.key, ready.slug, added.id))
                 }}
               />
             )}
@@ -561,13 +563,13 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
                   }}
                   onChanged={keepContract}
                   onDeleted={() => {
-                    navigateShell(specPath(org.slug, project.key, ready.slug), { isGone: true })
+                    leadOn(specPath(org.slug, project.key, ready.slug), { isGone: true })
                     void loadContracts()
                   }}
                 />
               </div>
             )}
-            {!aside && doc.status === 'loading' && <SkeletonRows rows={8} label={t('specs.project.spec.loadingDocument')} />}
+            {!aside && doc.status === 'loading' && <><SkeletonRows rows={8} label={t('specs.project.spec.loadingDocument')} /><AlertsToCome /></>}
             {!aside && doc.status === 'notFound' && <SpecsProblemNotice problem={{ key: 'specs.project.errors.notFound' }} onRetry={() => void loadSpec(false)} />}
             {!aside && doc.status === 'error' && <SpecsProblemNotice problem={specsProblem(doc.error)} onRetry={() => void loadDocument(false)} comesBack={() => loadDocument(true)} />}
             {!aside && doc.status === 'ready' && session && (
@@ -610,7 +612,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="specs" title={title} whole>
       <DocumentFrame label={ready?.title ?? t('specs.project.spec.loadingDocument')} tree={<DocumentTree client={client} orgId={org.orgId} orgSlug={org.slug} project={project} />} isWide={aside}>
-        {spec.status === 'loading' && <SkeletonRows rows={8} label={t('specs.project.spec.loading')} />}
+        {spec.status === 'loading' && <><SkeletonRows rows={8} label={t('specs.project.spec.loading')} /><AlertsToCome /></>}
         <InFrame part="phases"><PhaseLine phases={phases} isLoading={spec.status === 'loading'} /></InFrame>
         {spec.status === 'error' && <SpecsProblemNotice problem={specsProblem(spec.error)} onRetry={() => void loadSpec(false)} comesBack={() => loadSpec(true)} />}
         {ready && (

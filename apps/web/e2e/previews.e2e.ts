@@ -21,6 +21,7 @@ import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
 import { platformClient } from './support/platform.ts'
+import { openTerminal, run } from './support/previews.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
@@ -40,25 +41,6 @@ import.meta.hot.accept('./words.ts', next => draw(next!.title))
 }
 
 const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`) })
-
-/** The chat's terminal, running, with the keyboard. */
-async function openTerminal(page: Page): Promise<void> {
-  await page.getByTestId('project-threads-button').click()
-  await page.getByTestId('threads-panel-new-chat').click()
-  await expect(page.getByRole('button', { name: en('shortcuts.sendMessage') })).toBeVisible()
-  await page.getByRole('button', { name: en('terminal.togglePane'), exact: true }).click()
-  await expect(page.locator('[data-terminal]').first()).toHaveAttribute('data-terminal-state', 'running', { timeout: 60_000 })
-  await expect.poll(() => screen(page), { timeout: 30_000, message: 'the shell\'s prompt' }).toMatch(/\$\s*$/)
-}
-const screen = async (page: Page): Promise<string> =>
-  (await page.locator('[data-terminal-view] .xterm-rows > div').evaluateAll(rows => rows.map(row => (row.textContent ?? '').replace(/\u00a0/g, ' ').trimEnd()))).join('\n').trimEnd()
-
-async function run(page: Page, command: string, until: string | RegExp): Promise<void> {
-  await page.locator('[data-terminal-view]').first().click()
-  await page.keyboard.type(command)
-  await page.keyboard.press('Enter')
-  await expect.poll(() => screen(page), { timeout: 60_000, message: `the terminal after ${command}` }).toMatch(until)
-}
 
 /** An address for the app on `port`, made as the page's person. */
 async function share(page: Page, target: { orgId: string; workspaceId: string }, port: number, options: { audience?: 'org' | 'workspace'; namesVisitors?: boolean } = {}): Promise<Preview & { origin: string }> {
@@ -302,8 +284,9 @@ test.describe('preview addresses (SHW-1)', () => {
     await setFlag('cloud.previews', '--deny-org', org.slug)
     await expect(async () => {
       await colleague.goto(app.origin)
-      await expect(card(colleague)).toHaveAttribute('data-preview', 'gone', { timeout: 2_000 })
-    }).toPass({ timeout: 30_000 })
+      // Safari's engine needs more than two seconds for the page when the computer is busy
+      await expect(card(colleague)).toHaveAttribute('data-preview', 'gone', { timeout: 10_000 })
+    }).toPass({ timeout: 60_000 })
     await expect(share(page, target, 8000)).rejects.toMatchObject({ status: 403, code: 'feature_disabled' })
     await run(page, 'echo still-$((40+2))', /still-42/)
   })

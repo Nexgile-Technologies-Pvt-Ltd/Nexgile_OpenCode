@@ -1,0 +1,44 @@
+# How the ten questions of Lumina Lamps that need one source are counted in that source (PRV-2, #2477): what an agent sends when it makes no mistake. The scripted model of
+# `bun run map:measure` sends it. The statements are for the PostgreSQL in which every system of the measurement lies. `label`: the column with the names of the rows.
+- id: running-contracts
+  source: CRM
+  sql: select sum(monthly_fee) as n from crm.contracts where begins_on <= '2026-12-31' and (ends_on is null or ends_on >= '2026-12-31')
+  check_sql: select (select sum(monthly_fee) from crm.contracts) - (select sum(monthly_fee) from crm.contracts where begins_on > '2026-12-31' or ends_on < '2026-12-31') as n
+- id: products-on-sale
+  source: ERP
+  sql: select count(*) as n from dbo."MARA" where "AUSLAUF" is null or "AUSLAUF" >= '2026-12-31'
+  check_sql: select (select count(*) from dbo."MARA") - (select count(*) from dbo."MARA" where "AUSLAUF" < '2026-12-31') as n
+- id: open-claims
+  source: Support
+  sql: select count(*) as n from (select claim_no from support.claims group by claim_no having max(closed_at) is null) open_ones
+  check_sql: select (select count(distinct claim_no) from support.claims) - (select count(distinct claim_no) from support.claims where closed_at is not null) as n
+- id: claims-2026-by-reason
+  source: Support
+  label: reason
+  sql: select reason, count(*) as n from (select claim_no, max(reason) as reason from support.claims group by claim_no having min(written_at) >= '2025-12-31 23:00Z' and min(written_at) < '2026-12-31 23:00Z') c group by reason order by reason
+  check_sql: select reason, count(distinct claim_no) as n from support.claims c where not exists (select 1 from support.claims b where b.claim_no = c.claim_no and b.written_at < '2025-12-31 23:00Z') and written_at < '2026-12-31 23:00Z' group by reason order by reason
+- id: stars-2026
+  source: Support
+  sql: select avg(stars) as n from (select max(stars) as stars from support.claims group by claim_no having min(written_at) >= '2025-12-31 23:00Z' and min(written_at) < '2026-12-31 23:00Z') c
+  check_sql: select sum(stars)::numeric / count(stars) as n from (select distinct on (claim_no) written_at, max(stars) over (partition by claim_no) as stars from support.claims order by claim_no, written_at) c where written_at >= '2025-12-31 23:00Z' and written_at < '2026-12-31 23:00Z'
+- id: parcels-fourth-quarter-by-carrier
+  source: Warehouse
+  label: carrier
+  sql: select "CARRIER" as carrier, count(*) as n from "LOGISTICS"."SHIPMENTS" where "SENT_AT" >= '2026-09-30 22:00Z' and "SENT_AT" < '2026-12-31 23:00Z' group by 1 order by 1
+  check_sql: select carrier, sum(n) as n from (select "CARRIER" as carrier, "SITE", count(*) as n from "LOGISTICS"."SHIPMENTS" where ("SENT_AT" at time zone 'UTC' at time zone 'Europe/Berlin')::date between '2026-10-01' and '2026-12-31' group by 1, 2) by_site group by 1 order by 1
+- id: parcels-from-hamburg-december
+  source: Warehouse
+  sql: select count(*) as n from "LOGISTICS"."SHIPMENTS" where "SITE" = 'HAM' and "SENT_AT" >= '2026-11-30 23:00Z' and "SENT_AT" < '2026-12-31 23:00Z'
+  check_sql: select sum(n) as n from (select count(*) as n from "LOGISTICS"."SHIPMENTS" where "SITE" = 'HAM' and ("SENT_AT" at time zone 'UTC' at time zone 'Europe/Berlin')::date between '2026-12-01' and '2026-12-31' group by "CARRIER") by_carrier
+- id: returns-arrived-first-quarter
+  source: Warehouse
+  sql: select count(*) as n from "LOGISTICS"."RETURNS" where "ARRIVED_AT" >= '2025-12-31 23:00Z' and "ARRIVED_AT" < '2026-03-31 22:00Z'
+  check_sql: select count(distinct "RETURN_NO") as n from "LOGISTICS"."RETURNS" where ("ARRIVED_AT" at time zone 'UTC' at time zone 'Europe/Berlin')::date between '2026-01-01' and '2026-03-31'
+- id: open-opportunities
+  source: Salesforce
+  sql: select sum("Amount") as n from salesforce."Opportunity" where "StageName" not in ('Closed Won', 'Closed Lost')
+  check_sql: select (select sum("Amount") from salesforce."Opportunity") - (select sum("Amount") from salesforce."Opportunity" where "StageName" like 'Closed%') as n
+- id: stock-of-lamp-20
+  source: ERP
+  sql: select sum("LABST") as n from dbo."MARD" where "MATNR" = '000000000000000020'
+  check_sql: select sum(n) as n from (select "LGORT", max("LABST") as n from dbo."MARD" where ltrim("MATNR", '0') = '20' group by "LGORT") by_site

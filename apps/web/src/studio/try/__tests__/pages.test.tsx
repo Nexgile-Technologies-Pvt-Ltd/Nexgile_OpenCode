@@ -376,12 +376,12 @@ describe('a question of a try', () => {
   test('says that a real run asks people outside the company, and who is asked when they cannot answer', () => {
     const [step] = Object.values(OFFER.workflows).flatMap(({ steps }) => steps).filter((one) => one.kind === 'ask' && one.outside !== undefined)
     const asked = question({ type: 'object', properties: {} })
-    const ONE = 'goes to one person outside the company, until Mar 3, 2027, 8:00 AM at the latest, and to finance-lead when that person cannot answer. In a try you answer.'
-    expect(words(show({ ask: asked, model: OFFER, step }))).toContain(ONE)
+    const ONE = /goes to one person outside the company, until Mar 3, 2027, \d+:\d\d [AP]M at the latest, and to finance-lead when that person cannot answer\. In a try you answer\./
+    expect(words(show({ ask: asked, model: OFFER, step }))).toMatch(ONE)
     const two = step?.kind === 'ask' ? { ...step, outside: { ...step.outside!, people: [...step.outside!.people, { email: 'b@bank.example' }] } } : step
     expect(words(show({ ask: asked, model: OFFER, step: two }))).toContain('goes to 2 people outside the company, until')
     const report = approval({ action: 'publish-report', askedBy: 'action:publish-report', because: null })
-    expect(words(show({ ask: report, model: OFFER }))).toContain(ONE)
+    expect(words(show({ ask: report, model: OFFER }))).toMatch(ONE)
     // what a check of the area asks, and a question without anybody outside, goes to people of the area
     for (const props of [{ ask: approval({ action: 'publish-report', askedBy: 'content-check', because: null }), model: OFFER }, { ask: asked, model: OFFER }]) expect(words(show(props))).toContain('goes to finance-lead, who has time until')
   })

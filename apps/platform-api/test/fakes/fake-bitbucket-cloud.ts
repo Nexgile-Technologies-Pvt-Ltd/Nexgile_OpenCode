@@ -110,6 +110,8 @@ export interface FakeBitbucketPullRequest {
   mergeCommit: string | null
   closedAt: number | null
   createdAt: number
+  /** PRQ-9: the pushes to its branch before it was opened, of which Bitbucket tells nothing. */
+  pushesBefore: number
   comments: FakeBitbucketComment[]
   tasks: FakeBitbucketTask[]
 }
@@ -213,6 +215,8 @@ export interface FakeBitbucketPerson {
   emails: Array<{ email: string; is_primary: boolean; is_confirmed: boolean }>
   /** What they may in each workspace. */
   workspaces: Map<string, 'read' | 'write'>
+  /** CTL-5: repositories (`<workspace>/<repository>`) of these workspaces for which they have no permission. */
+  without: Set<string>
 }
 
 export interface FakeBitbucketCloud extends SourceFake {
@@ -220,6 +224,8 @@ export interface FakeBitbucketCloud extends SourceFake {
   readonly oauth: FakePeopleOAuth
   readonly lfs: FakeLfs
   signsIn(person: { name: string; nickname: string; emails: FakeBitbucketPerson['emails']; workspaces: Record<string, 'read' | 'write'> }): FakeBitbucketPerson
+  /** Who signed in, by nickname. */
+  readonly signedIn: ReadonlyMap<string, FakeBitbucketPerson>
   workspace(slug: string): FakeBitbucketWorkspace
   person(name: string): FakeAccount
   /** DOR-9: what somebody may in one repository, `<workspace>/<repository>`. */
@@ -348,7 +354,12 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
 
   /** By the repository's id and the account's uuid. */
   const permissions = new Map<string, Map<string, { who: FakeAccount; permission: string }>>()
-  const account = (type: FakeAccount['type'], name: string): FakeAccount => ({ type, uuid: `{${guidOf(`${type}:${name}`)}}`, displayName: name, nickname: name.split(' ')[0]!.toLowerCase() })
+  const accounts = new Map<string, FakeAccount>()
+  const account = (type: FakeAccount['type'], name: string): FakeAccount => {
+    const made = { type, uuid: `{${guidOf(`${type}:${name}`)}}`, displayName: name, nickname: name.split(' ')[0]!.toLowerCase() }
+    accounts.set(name, made)
+    return made
+  }
   const accountJson = (a: FakeAccount) => ({
     type: a.type, uuid: a.uuid, display_name: a.displayName,
     ...(a.type === 'user' ? { nickname: a.nickname, account_id: `557058:${a.uuid.slice(1, -1)}` } : { kind: 'repository_access_token', account_status: 'active' }),
@@ -367,7 +378,7 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
   /** What a token may do: an access token's scopes bring others along, a person's stand for themselves. */
   const granted = (t: Held) => (t.kind === 'person' ? t.scopes : [...new Set(t.scopes.flatMap((s) => [s, ...(IMPLIED[s] ?? [])]))])
   const sees = (t: Held, r: Repository): boolean => {
-    if (t.kind === 'person') return t.target.split(',').includes(r.workspace)
+    if (t.kind === 'person') return t.target.split(',').includes(r.workspace) && !t.person?.without.has(r.fullName)
     if (t.kind === 'workspace') return t.target === r.workspace
     if (t.repositoryId) return t.repositoryId === r.id
     return t.target.toLowerCase() === `${r.workspace}/${t.kind === 'project' ? r.project : r.slug}`.toLowerCase()
@@ -549,6 +560,16 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
     const query = url.searchParams
     if (parts[0] === 'user' && parts.length === 1) return lacks(token, 'account') ?? { status: 200, body: accountJson(token.account) }
     if (parts[0] === 'user' && parts[1] === 'emails' && parts.length === 2) return lacks(token, 'email') ?? listOf(request, (token.person?.emails ?? []).map((e) => ({ type: 'email', ...e })))
+    // CTL-5: "an object for each repository the caller has explicit access to and their effective permission — the highest level of permission the caller has"
+    if (parts[0] === 'user' && parts[1] === 'workspaces' && parts[3] === 'permissions' && parts[4] === 'repositories' && parts.length === 5 && method === 'GET') {
+      const refused = lacks(token, 'account') ?? lacks(token, READ)
+      if (refused) return refused
+      const workspace = workspaces.get(parts[2]!.toLowerCase())
+      if (!workspace || !token.person?.workspaces.has(workspace.slug)) return error(404, `No workspace with identifier '${parts[2]}'.`)
+      return listOf(request, workspace.repositories.filter((r) => sees(token, r)).map((r) => ({
+        type: 'repository_permission', permission: mayWrite(token, r) ? 'write' : 'read', user: accountJson(token.account), repository: { type: 'repository', full_name: r.fullName, uuid: `{${r.id}}`, name: r.slug },
+      })))
+    }
     // DOR-9: "Only users with admin permission for the repository may access this resource"
     if (parts[0] === 'workspaces' && parts[2] === 'permissions' && parts[3] === 'repositories' && parts.length === 5 && method === 'GET') {
       const r = workspaces.get(parts[1]!.toLowerCase())?.repositories.find((x) => x.slug === parts[4]!.toLowerCase())
@@ -705,7 +726,7 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
       if (!parent || !r.git.entry(parent, path)) return error(400, `File not found: ${path}`)
       files[path] = null
     }
-    const sha = r.git.write(branch, files, { message: field.message, parent, at: new Date(now()), author: { name: token.account.displayName, email: `${token.account.uuid.slice(1, -1)}@bots.bitbucket.org` } })
+    const sha = r.git.write(branch, files, { message: field.message, parent, at: new Date(now()), author: { name: token.account.displayName, email: `${token.account.uuid.slice(1, -1)}@bots.bitbucket.org` }, by: token.account.displayName })
     if (!sha) return error(409, 'The parent is not the head of the branch.')
     r.updatedAt = now()
     r.mainBranch ??= branch
@@ -744,7 +765,7 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
   function makePullRequest(r: Repository, seed: Parameters<FakeBitbucketRepository['pullRequest']>[0]): FakeBitbucketPullRequest {
     const pr: FakeBitbucketPullRequest = {
       id: pulls(r).length + 1, title: seed.title ?? `Merge ${seed.source}`, description: seed.description ?? '', state: 'OPEN', draft: seed.draft ?? false, source: seed.source, destination: seed.destination ?? r.mainBranch ?? 'main', fork: seed.fork ?? null,
-      head: r.git.head(seed.source)!, author: seed.author ?? account('user', 'Ada Example'), reviewers: seed.reviewers ?? [], mergeCommit: null, closedAt: null, createdAt: now(), comments: [], tasks: [], verdicts: new Map(),
+      head: r.git.head(seed.source)!, author: seed.author ?? account('user', 'Ada Example'), reviewers: seed.reviewers ?? [], mergeCommit: null, closedAt: null, createdAt: now(), pushesBefore: r.git.moves(seed.source).length, comments: [], tasks: [], verdicts: new Map(),
     }
     pulls(r).push(pr)
     return pr
@@ -779,6 +800,11 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
         if (given.title !== undefined && !given.title) return error(400, 'title: This field is required.')
         pr.title = given.title ?? pr.title
         pr.description = given.description ?? pr.description
+        // PRQ-10: it goes into another branch
+        if (given.destination?.branch?.name) {
+          if (!r.git.head(given.destination.branch.name)) return error(400, 'destination: There is no such branch.')
+          pr.destination = given.destination.branch.name
+        }
         // what is not sent is taken away
         pr.reviewers = pr.reviewers.filter((x) => (given.reviewers ?? []).some((y: { uuid: string }) => y.uuid === x.uuid))
       }
@@ -787,6 +813,20 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
     if (at.sub === 'commits' && method === 'GET') {
       const count = r.git.count(baseOf(r, pr), headOf(r, pr))
       return listOf(request, count === 0 ? [] : r.git.history(headOf(r, pr), count).map((c) => commitJson(r, c.sha)))
+    }
+    // PRQ-9: a change of its head is an `update` by whoever pushed, with the commit in short, and so is the opening
+    if (at.sub === 'activity' && method === 'GET') {
+      const pushes = r.git.moves(pr.source)
+      const update = (sha: string, who: FakeAccount | null, date: number) => ({
+        pull_request: { type: 'pullrequest', id: pr.id, title: pr.title },
+        update: { state: pr.state, draft: pr.draft, title: pr.title, description: pr.description, reviewers: [], changes: {}, reason: '', author: who && accountJson(who), date: new Date(date).toISOString(), destination: { branch: { name: pr.destination }, commit: { hash: short(baseOf(r, pr)), type: 'commit' } }, source: { branch: { name: pr.source }, commit: { hash: short(sha), type: 'commit' } } },
+      })
+      const since = pushes.slice(0, pushes.length - pr.pushesBefore)
+      const opened = since.at(-1)?.before ?? headOf(r, pr)
+      return listOf(request, [
+        ...since.map((m, i) => update(m.after, (m.by === null ? undefined : accounts.get(m.by)) ?? null, pr.createdAt + (since.length - i) * 1_000)),
+        ...pr.comments.filter((c) => !c.pending).map((c) => ({ pull_request: { type: 'pullrequest', id: pr.id, title: pr.title }, comment: commentJson(r, pr, c) })), update(opened, pr.author, pr.createdAt),
+      ], 50)
     }
     if (at.sub === 'diffstat' || at.sub === 'diff') {
       return { status: 302, headers: { location: `${apiOf(r)}/${at.sub}/${r.fullName}:${short(headOf(r, pr))}%0D${short(baseOf(r, pr))}?from_pullrequest_id=${pr.id}&topic=true` }, body: '' }
@@ -1106,8 +1146,9 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
     },
     oauth,
     lfs,
+    signedIn: people,
     signsIn({ name, nickname, emails, workspaces: where }) {
-      const person: FakeBitbucketPerson = { account: { ...account('user', name), nickname }, emails, workspaces: new Map(Object.entries(where)) }
+      const person: FakeBitbucketPerson = { account: { ...account('user', name), nickname }, emails, workspaces: new Map(Object.entries(where)), without: new Set() }
       people.set(nickname, person)
       return person
     },

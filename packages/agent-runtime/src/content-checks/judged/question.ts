@@ -7,6 +7,7 @@
  */
 import { sentencesOf } from '@nexgile/agent-spec/claims'
 import type { ContentPlace } from '@nexgile/agent-spec/content'
+import { startOf } from '@nexgile/agent-spec/cut'
 import { compileSchema, readAnswer } from '../../agent-step/answer.ts'
 import { markAsData } from '../../agent-step/data-text.ts'
 import type { ModelMessage } from '../../contracts/index.ts'
@@ -107,7 +108,7 @@ export function readPart(answer: string, rules: readonly RuleToJudge[], texts: r
       if (once.has(rule) || sentence <= known) return []
       once.add(rule)
       const at = sentences[sentence - 1]!
-      return [{ ...at, rule: rules[rule - 1]!, words: typeof words === 'string' ? stretchOf(texts[at.text]!, at, words) : null, why: typeof why === 'string' ? inOneLine(why).slice(0, 500) : '' }]
+      return [{ ...at, rule: rules[rule - 1]!, words: typeof words === 'string' ? stretchOf(texts[at.text]!, at, words) : null, why: typeof why === 'string' ? startOf(inOneLine(why), 500) : '' }]
     }),
   }
 }

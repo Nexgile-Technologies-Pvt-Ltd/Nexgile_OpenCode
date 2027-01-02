@@ -121,6 +121,20 @@ describe('opening', () => {
     expect(pullRequest(number)).toMatchObject({ title: 'Long', reviewers: [{ user: mia, status: 'APPROVED' }] })
   })
 
+  test('PRQ-10: an open one goes into another branch, with its text and its reviewers; a declined one is opened again', async () => {
+    const t = host()
+    const [below, above] = [branch().name, branch().name]
+    const opened = await t.prCreate(cwd, { head: above, base: below, title: 'Part 2', body: 'Stays.' })
+    expect(opened.into).toBe(below)
+    await t.prSetBase(cwd, prAt(opened.number), 'main')
+    expect(await t.prForBranch(cwd, above)).toMatchObject({ into: 'main', state: 'open', title: 'Part 2' })
+    expect(await t.prBody(cwd, prAt(opened.number))).toBe('Stays.')
+    await expect(t.prSetBase(cwd, prAt(opened.number), 'never-pushed')).rejects.toThrow(`#${opened.number} could not be changed to go into never-pushed: `)
+    Object.assign(pullRequest(opened.number), { state: 'DECLINED' })
+    await t.prReopen(cwd, prAt(opened.number))
+    expect((await t.prForBranch(cwd, above))!.state).toBe('open')
+  })
+
   test('a branch that is not there, and a repository without a default branch, say why', async () => {
     const t = host()
     await expect(t.prCreate(cwd, { head: 'nexgile/never-pushed', title: 't', body: '' })).rejects.toThrow('Could not open a pull request from nexgile/never-pushed: Repository "web" of project with key "SHOP" has no branch "nexgile/never-pushed"')

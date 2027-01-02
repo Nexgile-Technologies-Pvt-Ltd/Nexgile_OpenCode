@@ -23,7 +23,10 @@ export const QUERIES = [
   'select sum(net_amount), avg(net_amount), min(net_amount), max(net_amount), count(*) from order', "select sum(net_amount) from order where region = 'XX' or order_no = 'nothing'", 'select avg(net_amount) from order where order_no = \'nothing\'',
   "select region, round(100 * sum(case when state = 'cancelled' then net_amount else 0 end) / sum(net_amount), 1) as share from order group by region order by share desc", "select count(*) filter (where state = 'open') as open, count(*) as every from order",
   'select count(distinct customer), count(distinct region), count(shipped_day) from order', 'select sum(net_amount) * 1.19 - 100 as gross, -sum(net_amount) from order', 'select sum(net_amount) / 0 from order',
-  'select avg(days_between(order_day, shipped_day)) from order', 'select max(shipped_day - order_day), min(order_day), max(order_day) from order group by region', "select count(*) from order where state = 'shipped' and shipped_day > promised_day",
+  'select avg(days_between(order_day, shipped_day)) from order', 'select region, count(*) from order group by region having avg(days_between(order_day, shipped_day)) > 6.5', 'select max(shipped_day - order_day), min(order_day), max(order_day) from order group by region', "select count(*) from order where state = 'shipped' and shipped_day > promised_day",
+  // from one time to another one
+  'select avg(minutes_between(opened, closed)), max(hours_between(opened, closed)), min(hours_between(opened, closed)) from complaint', 'select reason, round(avg(hours_between(opened, closed)), 1) as hours from complaint group by reason order by 2 desc, 1',
+  'select complaint_no, minutes_between(opened, closed) from complaint where hours_between(opened, closed) >= 24.5', "select count(*) filter (where datediff('minute', opened, closed) < 2880) from complaint where not closed is null",
   // groups of every kind
   "select date_trunc('week', order_day), count(*) from order where order_day >= '2025-12-15' and order_day < '2026-02-01' group by 1", "select date_trunc('day', order_day), count(*) from order where order_day between '2026-03-25' and '2026-04-05' group by 1 order by 1",
   'select date(order_day), sum(net_amount) from order group by 1 order by 2 desc limit 7', 'select year(order_day), quarter(order_day), sum(net_amount) from order group by 1, 2', 'select month(order_day), count(*) from order group by 1 order by 1', 'select weekday(order_day), count(*) from order group by 1 order by 1',
@@ -47,6 +50,13 @@ export const QUERIES = [
 ]
 
 /** Of these a person sees another answer than the next one. */
+/** Of each the first column is that of the order. The last three have an order that no index has: of a part of a day, of a number that is worked out, and of a second column behind minutes. */
+export const IN_AN_ORDER = [
+  'select opened, complaint_no from complaint order by opened desc', 'select opened, complaint_no from complaint order by opened', 'select order_day, order_no from order order by order_day desc',
+  'select shipped_day, order_no, net_amount from order order by shipped_day desc', "select net_amount, order_no from order where state <> 'open' order by net_amount", 'select name, customer_no from customer order by name desc', 'select city from customer order by city',
+  'select o.order_day, o.order_no, c.name from order o join customer c on o.customer = c.customer_no order by o.order_day desc',
+  "select date_trunc('month', order_day) as month, order_no from order order by 1 desc", 'select net_amount * 2 as twice, order_no from order order by 1 desc', 'select opened, complaint_no from complaint order by opened desc, complaint_no',
+]
 export const OF_A_PERSON = ['select region, count(*), sum(net_amount) from order group by region', 'select turnover', 'select order_no from order order by net_amount desc limit 500', 'select c.name, turnover from order o join customer c on o.customer = c.customer_no group by c.name', 'select c.name, count(o.order_no) from customer c left join order o on o.customer = c.customer_no group by c.name']
 
 /** Questions put together by chance, the same ones in each run. Some of them are refused, and most are not. */

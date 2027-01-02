@@ -1,6 +1,6 @@
 /** By when a person has to get an answer (GRD-2). The days were counted by hand on a calendar. */
 import { describe, expect, test } from 'bun:test'
-import { REQUEST_KINDS, REQUEST_LAWS } from '@nexgile/agent-spec/content-rules'
+import { REQUEST_KINDS, REQUEST_LAWS, type RequestLaw } from '@nexgile/agent-spec/content-rules'
 import { duesOf, heardBy, isDay, isWorkingDay, latestOf, REQUEST_TIMES, sendBy, todayIn } from '../times.ts'
 
 const BERLIN = 'Europe/Berlin', LA = 'America/Los_Angeles', SG = 'Asia/Singapore'
@@ -49,6 +49,12 @@ describe('the day of the answer', () => {
     expect(due(['privacy-au'], 'no_sale', '2027-01-04', 'Australia/Sydney')).toMatchObject({ place: 'Privacy Act, Australia, APP 7.7', due: '2027-02-03' })
     expect(duesOf(['privacy-au', 'gdpr'], 'delete', '2027-01-04', BERLIN).map(({ law }) => law)).toEqual(['gdpr'])
   })
+  test('a law that only a newer version of the Runtime knows says nothing, and the others count as ever', () => {
+    const later = 'law_of_later' as RequestLaw
+    expect(duesOf(['gdpr', later], 'copy', '2026-12-28', 'Europe/Berlin')).toEqual(duesOf(['gdpr'], 'copy', '2026-12-28', 'Europe/Berlin'))
+    expect(duesOf([later], 'copy', '2026-12-28', 'Europe/Berlin')).toEqual(duesOf([], 'copy', '2026-12-28', 'Europe/Berlin'))
+  })
+
   test('each law names a place and a time for each right that it gives', () => {
     for (const law of REQUEST_LAWS) for (const [what, time] of Object.entries(REQUEST_TIMES[law])) {
       expect(REQUEST_KINDS as readonly string[]).toContain(what)

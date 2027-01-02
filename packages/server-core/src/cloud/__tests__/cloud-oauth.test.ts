@@ -9,11 +9,13 @@ import {
   checkCloudCallback,
   CloudOAuthError,
   discoverCloud,
+  discoverCloudParts,
   exchangeCloudCode,
   refreshCloudToken,
   revokeCloudToken,
   sameSecret,
   type CloudAuthorizationServer,
+  type CloudPart,
 } from '../cloud-oauth'
 
 const ADDRESS = 'http://localhost:5180'
@@ -66,6 +68,37 @@ describe('discoverCloud', () => {
     const error = await discoverCloud(ADDRESS, down.fn).catch((e: unknown) => e)
     expect(error).toBeInstanceOf(CloudOAuthError)
     expect((error as CloudOAuthError).status).toBe(502)
+  })
+})
+
+describe('threads (CLI-2) and the company map (USE-2)', () => {
+  const ALL = ['cowork:read', 'cowork:write', 'cowork:approve']
+  it.each([
+    ['all of them', () => Response.json({ resource: `${ADDRESS}/api`, scopes_supported: ['specs:read', ...ALL] }), ['threads']],
+    ['the one of the map', () => Response.json({ scopes_supported: ['specs:read', 'data:read'] }), ['map']],
+    ['both', () => Response.json({ scopes_supported: ['data:read', ...ALL] }), ['threads', 'map']],
+    ['not the one for a yes', () => Response.json({ scopes_supported: ALL.slice(0, 2) }), []],
+    ['none', () => Response.json({ resource: `${ADDRESS}/api` }), []],
+    ['something that is no list', () => Response.json({ scopes_supported: ALL.join(' ') }), []],
+    ['no such document', () => Response.json({ error: { code: 'not_found' } }, { status: 404 }), []],
+    ['the page of the web app', () => new Response('<!doctype html>'), []],
+  ] as const)('a cloud whose document of its API names %s', async (_, answer, is) => {
+    const { fn, calls } = recordingFetch(answer)
+    expect(await discoverCloudParts(`${ADDRESS}/`, fn)).toEqual([...is])
+    expect(calls[0]!.url).toBe(`${ADDRESS}/.well-known/oauth-protected-resource/api`)
+  })
+
+  it('one that is away has not said no', async () => {
+    await expect(discoverCloudParts(ADDRESS, recordingFetch(() => new Response('busy', { status: 503 })).fn)).rejects.toThrow('503')
+  })
+
+  it('the sign-in asks for their scopes only when it is told to', () => {
+    const scopeOf = (parts?: readonly CloudPart[]) => new URL(buildCloudAuthorizationUrl({ metadata: METADATA, address: ADDRESS, redirectUri: 'http://localhost:6477/callback', state: 'st', codeChallenge: 'cc', parts })).searchParams.get('scope')
+    expect(scopeOf(['threads'])).toBe(`${scopeOf()} ${ALL.join(' ')}`)
+    expect(scopeOf(['map'])).toBe(`${scopeOf()} data:read`)
+    expect(scopeOf(['threads', 'map'])).toBe(`${scopeOf()} ${ALL.join(' ')} data:read`)
+    expect(scopeOf([])).toBe(scopeOf()!)
+    expect(scopeOf()).not.toMatch(/cowork|data/)
   })
 })
 

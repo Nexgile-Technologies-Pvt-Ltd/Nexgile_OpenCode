@@ -91,7 +91,8 @@ it('tells the Claude CLI in the cloud that its commands get no system folders an
       setSessionKeptApart('chat', keptApart)
       return cliEnvOverrides('chat', '/data/workspace', { A: 'b' })
     }
-    expect([told('1', true), told('1', false), told('', true)]).toEqual([{ A: 'b', NEXGILE_SANDBOX_APART: '1' }, { A: 'b' }, { A: 'b' }])
+    const temp = { CLAUDE_CODE_TMPDIR: join(tmpdir(), '.nexgile-claude', 'chat') }
+    expect([told('1', true), told('1', false), told('', true)]).toEqual([{ A: 'b', ...temp, NEXGILE_SANDBOX_APART: '1' }, { A: 'b', ...temp }, { A: 'b' }])
   } finally {
     if (before === undefined) delete process.env.NEXGILE_SANDBOX_REQUIRED
     else process.env.NEXGILE_SANDBOX_REQUIRED = before

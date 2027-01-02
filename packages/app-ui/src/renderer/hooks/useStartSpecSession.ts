@@ -7,7 +7,7 @@
 import { useCallback } from 'react'
 import { SPEC_AGENT_ID } from '@nexgile/shared/agents'
 import { useAppShellContext } from '@/context/AppShellContext'
-import { navigate, routes } from '@/lib/navigate'
+import { navigateFromHere, routes } from '@/lib/navigate'
 
 export interface StartSpecSessionOptions {
   /** The first message (usually references the spec with a [spec:<name>] mention) */
@@ -23,11 +23,12 @@ export function useStartSpecSession() {
 
   return useCallback(async ({ prompt, workingDirectory, agentId }: StartSpecSessionOptions): Promise<string | null> => {
     if (!activeWorkspaceId) return null
+    const goFromHere = navigateFromHere()
     const session = await onCreateSession(activeWorkspaceId, {
       agentId: agentId ?? SPEC_AGENT_ID,
       ...(workingDirectory ? { workingDirectory } : {}),
     })
-    navigate(routes.view.allSessions(session.id))
+    goFromHere(routes.view.allSessions(session.id))
     onSendMessage(session.id, prompt)
     return session.id
   }, [activeWorkspaceId, onCreateSession, onSendMessage])

@@ -93,6 +93,8 @@ export interface FakeAzureRepository {
   /** Its tags (`git.tag` makes one). */
   readonly tags: ReturnType<FakeGitRepository['tags']>
   locked: Set<string>
+  /** CTL-5: who may not read this one although their group may read the project. */
+  denyRead: Set<string>
   /** Identities (client ids, e-mail addresses) that may not push although their group may. */
   denyPush: Set<string>
   /** The same for pull requests with their comments and statuses. */
@@ -339,7 +341,7 @@ export function createFakeAzureDevOps(options: { now?: () => number; tenantName?
 
   const roleIn = (user: Membership, project: Project): ProjectRole | null => (user.level === 'stakeholder' || user.level === 'none' ? null : (user.projects.get(project.id) ?? (project.visibility === 'public' ? 'reader' : null)))
   const may = (user: Membership, project: Project, repo: FakeAzureRepository, permission: GitPermission): boolean => {
-    const role = roleIn(user, project)
+    const role = repo.denyRead.has(user.identity) ? null : roleIn(user, project)
     if (permission === 'GenericRead' || role !== 'contributor') return permission === 'GenericRead' && role !== null
     return !(permission === 'PullRequestContribute' ? repo.denyPullRequests : repo.denyPush).has(user.identity)
   }
@@ -362,7 +364,7 @@ export function createFakeAzureDevOps(options: { now?: () => number; tenantName?
     }
   }
 
-  const sees = (user: Membership, org: Organisation, repo: { projectId: string }) => roleIn(user, org.projects.find((p) => p.id === repo.projectId)!) !== null
+  const sees = (user: Membership, org: Organisation, repo: Organisation['repositories'][number]) => !repo.denyRead.has(user.identity) && roleIn(user, org.projects.find((p) => p.id === repo.projectId)!) !== null
   const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 
   function answer(request: SourceRequest, org: Organisation, user: Membership & { scopes: readonly string[] | null }, parts: string[]): SourceAnswer {
@@ -571,7 +573,7 @@ export function createFakeAzureDevOps(options: { now?: () => number; tenantName?
           get tags() {
             return git?.tags() ?? []
           },
-          locked: new Set<string>(), denyPush: new Set<string>(), denyPullRequests: new Set<string>(), guarded: context.guarded as Set<string>, policies: context.policies,
+          locked: new Set<string>(), denyRead: new Set<string>(), denyPush: new Set<string>(), denyPullRequests: new Set<string>(), guarded: context.guarded as Set<string>, policies: context.policies,
           get git() {
             return context.git
           },

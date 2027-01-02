@@ -9,7 +9,9 @@ import type { AddIncidentAgentBody, Incident, IncidentAgent, Incidents } from '@
 import type { IncidentReport } from '@nexgile/shared/threads/incident-report'
 import { threadsWorld, type RunnerThread, type ThreadsWorld } from '../../../test/helpers/threads-world.ts'
 import { BASE, type Answer, type Person } from '../../../test/helpers/two-orgs.ts'
+import { handoffConfigOf } from '../../agent-limits/limits.ts'
 import { WORK_JOB } from '../../cowork/threads/service.ts'
+import { budgetBounds } from '../../handoff/service.ts'
 import { JobRegistry, RetryJobAt, type JobContext } from '../../jobs/registry.ts'
 import type { FetchRules } from '../../knowledge/connections/session.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember } from '../../specs/store.ts'
@@ -98,7 +100,8 @@ export async function incidentsWorld(tag: string): Promise<IncidentsWorld> {
   } satisfies FetchRules)
   const env: SetUpEnv = {
     ...incidentsEnvOf(w.deps),
-    // the switch of the threads is the one of their world
+    // the limits and the switch of the threads are those of their world
+    mostUsd: async (tx) => budgetBounds(await handoffConfigOf(tx, t.config)).maxBudgetUsd,
     enabled: (orgId) => w.deps.flags.isEnabled('cloud.incident_agent', { orgId }) && t.flags['cloud.start_outside'],
   }
   const queue = createJobQueue(w.t.db)

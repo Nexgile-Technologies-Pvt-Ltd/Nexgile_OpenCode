@@ -5,14 +5,17 @@
  * Messages in: `{ id, task, … }`; out: `{ id, ok: true, result }` or `{ id, ok: false, error }` (the name of the error only: its text could
  * quote the file).
  */
-import { runReading, type ReadingTask } from './tasks.ts'
+import { isLight, readLight } from './light.ts'
+import type { ReadingTask } from './tasks.ts'
 
 declare const self: { onmessage: ((event: MessageEvent) => void) | null; postMessage(message: unknown): void }
 
-self.onmessage = (event: MessageEvent) => {
+self.onmessage = async (event: MessageEvent) => {
   const request = event.data as ReadingTask & { id: number }
   try {
-    self.postMessage({ id: request.id, ok: true, result: runReading(request) })
+    // the rest is loaded when somebody asks for it
+    const result = isLight(request) ? readLight(request) : (await import('./tasks.ts')).runReading(request)
+    self.postMessage({ id: request.id, ok: true, result })
   } catch (error) {
     self.postMessage({ id: request.id, ok: false, error: error instanceof Error ? error.name : 'Error' })
   }

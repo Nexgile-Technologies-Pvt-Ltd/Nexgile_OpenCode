@@ -7,8 +7,8 @@ variable "env" {
   description = "Environment: staging or production (each has its own collector and Grafana Cloud stack)."
   type        = string
   validation {
-    condition     = contains(["staging", "production"], var.env)
-    error_message = "env must be staging or production."
+    condition     = contains(["staging", "production"], var.env) || can(regex("^cust[a-z0-9]{1,6}$", var.env))
+    error_message = "env must be staging or production, or cust and up to 6 lowercase letters and digits (an installation for one customer, CTL-10)."
   }
 }
 

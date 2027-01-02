@@ -104,11 +104,9 @@ export function DiagramArea({ value, onText, 'aria-describedby': described, ...b
               role="option"
               aria-selected={n === active}
               className={`flex cursor-pointer flex-wrap items-baseline gap-x-2 px-2 py-1 pointer-coarse:py-2.5 ${n === active ? 'bg-accent/15' : 'hover:bg-fill-hover'}`}
-              onMouseDown={(event) => {
-                // The box keeps the focus, and with it the caret
-                event.preventDefault()
-                pick(example)
-              }}
+              // The box keeps the focus, and with it the caret
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => pick(example)}
               data-diagram-example={example.id}
             >
               <span className="font-medium">{t(example.nameKey)}</span>

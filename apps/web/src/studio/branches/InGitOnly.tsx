@@ -2,6 +2,7 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { StudioBranchOutside, StudioBranches } from '@nexgile/platform-client'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatDateTime, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { holdsWords } from '../../shell/find-words'
@@ -15,7 +16,7 @@ const LINES = 50
 export function InGitOnly({ outside, words, mayChange, isFull, onTakeIn }: { outside: NonNullable<StudioBranches['outside']>; /** What the person looks for. */ words: string; mayChange: boolean; isFull: boolean; onTakeIn(branch: StudioBranchOutside): void }) {
   const { t } = useTranslation()
   const { branches, more, lookedAt } = outside
-  const [most, setMost] = useState(LINES)
+  const [most, setMost] = useMoreLines(LINES)
   const [isOpen, setOpen] = useState(false)
   const [lines, goOn] = useFirstNew<HTMLUListElement>()
   const isSearched = words.trim() !== ''

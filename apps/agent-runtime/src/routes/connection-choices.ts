@@ -4,7 +4,7 @@
  * docs/agents/connection-choices.md is the page.
  */
 import { byTitle, type Choice, choicesOf, type ChoicesToSee, type ConnectionChoices, placeOfChoices } from '@nexgile/agent-runtime/connection-choices'
-import { listAccessKeys } from '@nexgile/agent-runtime/store'
+import { listAccessKeys, namesOfIds } from '@nexgile/agent-runtime/store'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import { choicesNow, NOTHING_TO_CHOOSE } from '../area-settings/connection-choices.ts'
@@ -74,8 +74,9 @@ function hostOf(row: Parameters<typeof addressesOf>[0]): string | null {
 }
 
 async function namesOfKeys(runtime: Runtime, area: string, rights: ReadonlyArray<Choice['for'] | null>): Promise<(who: Choice['for'] | null) => z.output<typeof Who> | null> {
-  const known = rights.some((who) => who?.keys) ? new Map((await runtime.store.inArea(area, (tx) => listAccessKeys(tx, { limit: 1_000 }), 'choices.keys')).map(({ id, name }) => [id, name])) : new Map<string, string>()
-  return (who) => (who ? { roles: who.roles ?? [], keys: (who.keys ?? []).map((id) => ({ id, name: known.get(id) ?? null })) } : null)
+  const ids = [...new Set(rights.flatMap((who) => who?.keys ?? []))]
+  const known = ids.length === 0 ? {} : (await runtime.store.inArea(area, (tx) => namesOfIds(tx, { keys: ids }), 'choices.keys')).keys
+  return (who) => (who ? { roles: who.roles ?? [], keys: (who.keys ?? []).map((id) => ({ id, name: known[id] ?? null })) } : null)
 }
 
 export async function choicesForForm(runtime: Runtime, caller: Caller, area: string, all: readonly ChoicesToSee[]): Promise<Array<z.output<typeof FormChoices>>> {

@@ -57,7 +57,7 @@ export async function latestSource(db: Pick<Db, 'system'>, enabled: (orgId: stri
         max(extract(epoch from ${now}::timestamptz - greatest(s.created_at, s.synced_at, s.sync_began_at, r.progressed_at)) - s.sync_every_minutes * 60)::float8 as late
       from knowledge_sources s join organizations o on o.id = s.org_id
         left join knowledge_sync_runs r on r.org_id = s.org_id and r.source_id = s.id and r.finished_at is null
-      where s.next_sync_at is not null and s.state = 'active' and o.deleted_at is null and o.suspended_at is null
+      where s.next_sync_at is not null and s.state = 'active' and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null
       group by s.org_id`,
     { name: 'knowledge.sync.late' },
   )

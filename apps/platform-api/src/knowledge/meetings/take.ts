@@ -42,9 +42,8 @@ const refusalAtLimit = (err: unknown): 'project_full' => {
 /** Somebody had it deleted for legal reasons: no copy of it comes again, not even one for its person alone. */
 const deletedForGood = async (tx: OrgTx, kind: MeetingConnectionKind, system: string | null, externalId: string) => (await neverCopiedFrom(tx, () => ({ kind, system }), [externalId])).size > 0
 
-/** In a transaction with every file in sight. Null: it is on its way. */
+/** In a transaction with every file in sight, whose knowledge lock is held before the meeting's row, as where a file goes that it became. Null: it is on its way. */
 export async function takeIntoProject(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, place: MeetingPlaceAt, meeting: ArrivalRow, url: string | null, now: Date): Promise<ArrivingMeetingRefusal | null> {
-  await lockKnowledge(tx)
   const { projectId, externalId } = meeting
   if (!(await knowledgeActionsAt(tx, actor.userId, projectId))?.has('knowledge.manage')) return 'may_not_add'
   const [connection] = await tx.named('knowledge.meetings.connection')<{ name: string; state: string; system: string | null }>`
@@ -54,7 +53,7 @@ export async function takeIntoProject(tx: OrgTx, ctx: KnowledgeContext, actor: K
   const [source] = await tx.named('knowledge.meetings.source')<{ id: string; state: string; meetings: number; known: boolean }>`
     select s.id, s.state, (select count(*)::int from knowledge_meetings m where m.org_id = s.org_id and m.source_id = s.id) as meetings,
       exists (select 1 from knowledge_meetings m where m.org_id = s.org_id and m.source_id = s.id and m.external_id = ${externalId}) as known
-    from knowledge_sources s where s.org_id = ${tx.orgId} and s.connection_id = ${place.connectionId} and s.project_id = ${projectId} and s.kind = ${place.kind} order by s.id limit 1 for update of s`
+    from knowledge_sources s where s.org_id = ${tx.orgId} and s.connection_id = ${place.connectionId} and s.project_id = ${projectId} and s.kind = ${place.kind} order by s.id limit 1 for no key update of s`
   if (source?.known) return null
   if (Number(source?.meetings ?? 0) >= ARRIVING_MEETING_LIMITS.perSource) return 'project_full'
   try {
@@ -108,9 +107,8 @@ export async function takeForOneself(env: PrivateTake, orgId: string, actor: Kno
   try {
     await env.objects.putServerPart(ref, 1, bytes, bytes.byteLength)
     await env.objects.finishServerUpload(
-      { ...ref, partCount: 1, sizeBytes: bytes.byteLength, sha256, fileName: fileNameOf(meeting), contentType: TRANSCRIPT_TYPE, createdBy: actor.userId, ownerRef: ownerRefOf(ref.objectId), ...own },
+      { ...ref, partCount: 1, sizeBytes: bytes.byteLength, sha256, fileName: fileNameOf(meeting), contentType: TRANSCRIPT_TYPE, createdBy: actor.userId, ownerRef: ownerRefOf(ref.objectId), ...own, lock: lockKnowledge },
       async (tx, object) => {
-        await lockKnowledge(tx)
         const row = await lockArrival(tx, actor.userId, meeting.id)
         if (row?.state !== meeting.state || !row.isPrivate) throw new NotTaken(null)
         const [connection] = await tx.named('knowledge.meetings.system')<{ system: string | null }>`

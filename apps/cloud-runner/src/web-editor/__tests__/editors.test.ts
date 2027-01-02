@@ -102,7 +102,8 @@ describe('the editors of a workspace', () => {
     const own = join(it.options.dataDir, '.nexgile-editor', 'people', EDDIE)
     expect(request).toMatchObject({ purpose: 'terminal', interactive: true, sessionId: sandboxOf(EDDIE), cwd: it.workspaceRoot, readable: [program], writable: [join(it.configDir, 'worktrees'), own] })
     for (const { source, target } of request!.mounts!) {
-      expect(source.startsWith(`${own}/`)).toBe(true)
+      // beside what the editor's terminal writes to, so that no command can put a link in their place
+      expect(source.startsWith(`${own}.mounts/`)).toBe(true)
       expect(target.startsWith(`${it.options.homeDir}/`)).toBe(true)
     }
     expect(request!.env.HISTFILE!.startsWith(`${own}/`)).toBe(true)
@@ -128,6 +129,22 @@ describe('the editors of a workspace', () => {
     expect(it.released).toEqual([sandboxOf(EDDIE)])
     // The port router reaches what a person starts in it, and not the editor itself
     expect(it.editors.inboundSockets()).toMatchObject([{ owner: `editor:${MIA}`, except: [8765] }])
+  }, 40_000)
+
+  test('its terminals find the secrets of its person, and nothing of them while there are none (CTL-8)', async () => {
+    const heard: string[] = []
+    const ownSecrets = { isOn: true, shellOpens: async (key: string, sandbox: string, person: string) => { heard.push(`opens ${key} ${sandbox} ${person}`) }, shellClosed: (key: string) => { heard.push(`closed ${key}`) } }
+    const it = place({ ownSecrets })
+    await it.editors.open({ person: EDDIE, profile: NOTHING })
+    await ready(it)
+    expect(heard).toEqual([`opens ${sandboxOf(EDDIE)} ${sandboxOf(EDDIE)} ${EDDIE}`])
+    expect(it.launched[0]!.env.PROMPT_COMMAND).toContain('NEXGILE_OWN_SECRETS')
+    await it.editors.close(EDDIE)
+    expect(heard.slice(1)).toEqual([`closed ${sandboxOf(EDDIE)}`])
+    const off = place({ ownSecrets: { ...ownSecrets, isOn: false } })
+    await off.editors.open({ person: EDDIE, profile: NOTHING })
+    await ready(off)
+    expect(JSON.stringify(off.launched[0]!.env)).not.toContain('OWN_SECRETS')
   }, 40_000)
 
   test('it opens nothing outside of the workspace', async () => {

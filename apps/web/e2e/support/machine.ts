@@ -8,6 +8,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { promisify } from 'node:util'
+import { test } from '@playwright/test'
+import { myTurn } from './my-turn.ts'
 import { REPO_ROOT } from './people.ts'
 
 const MAIN = join(REPO_ROOT, 'apps', 'own-machine', 'src', 'main.ts')
@@ -18,6 +20,12 @@ const STOP_MS = 30_000
 const ENV = { PATH: process.env.PATH, HOME: process.env.HOME }
 const run = promisify(execFile)
 
+interface MachineSettings {
+  server: string
+  name: string
+  [setting: string]: unknown
+}
+
 export class OwnMachine {
   // short: the sockets of the workspaces stand below it
   readonly folder = mkdtempSync(join(tmpdir(), 'nxm-'))
@@ -26,7 +34,17 @@ export class OwnMachine {
   /** What it said, one entry for each line. */
   readonly said: Array<Record<string, unknown>> = []
 
-  constructor(settings: { server: string; name: string; [setting: string]: unknown }) {
+  /**
+   * One at a time on this computer: `remove` takes everything off that the program ever made on a machine, so beside another test it would take the workspaces of that one away. The test
+   * that waits gets its time back.
+   */
+  static async make(settings: MachineSettings): Promise<OwnMachine> {
+    const { timeout } = test.info()
+    const giveBack = await myTurn('own-machine', ms => test.info().setTimeout(timeout + ms + 1_000))
+    return new OwnMachine(settings, giveBack)
+  }
+
+  private constructor(settings: MachineSettings, private readonly giveBack: () => void) {
     writeFileSync(this.settings, JSON.stringify({ image: IMAGE, updates: { automatic: false }, ...settings }))
   }
 
@@ -58,11 +76,12 @@ export class OwnMachine {
 
   /** Takes everything off that the program made here. */
   async remove(): Promise<void> {
-    await this.stop()
     try {
+      await this.stop()
       await this.type('remove', '--yes')
     } finally {
       rmSync(this.folder, { recursive: true, force: true })
+      this.giveBack()
     }
   }
 

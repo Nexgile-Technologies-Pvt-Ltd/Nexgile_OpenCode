@@ -17,8 +17,9 @@ import { RemoteBoxes } from '../remote.ts'
 import { serveBoxes } from '../service.ts'
 import { SiteLines, type SitesOptions } from '../sites.ts'
 
-const DRIVER = join(import.meta.dir, '../../../../../infra/agent-runtime/workbench/bench.py')
+export const BENCH_DRIVER = join(import.meta.dir, '../../../../../infra/agent-runtime/workbench/bench.py')
 export const LIMITS_OF_BENCH: BoxLimits = { seconds: 3600, memory: 2e9, processes: 500, disk: 1e9, output: 256 * 1024, files: 50 }
+const GONE_MS = 20_000
 export const hasOwnBenches = process.platform === 'linux' && existsSync('/bin/bash') && Bun.which('python3') !== null
 
 /** The door of a box, as infra/agent-runtime/box/inside.py has it: each line of a program goes to the lines of the service. */
@@ -84,6 +85,8 @@ export interface OwnBenches {
   crash(): void
   /** How many there are now. */
   count(): number
+  /** Comes back when there are none. The program of a box is told to end when its run does, and ends a moment later: how much later is for the machine to say. */
+  gone(): Promise<void>
   /** The folder of the newest one on this machine. */
   folder(): string
   stop(): Promise<void>
@@ -106,7 +109,7 @@ export function ownBenches({ fetch = async () => Response.error(), sites: given,
     for (const name of ['work', 'run', 'tmp']) mkdirSync(join(home, name))
     last = join(home, 'work')
     writeFileSync(join(home, 'run/task.json'), call.program)
-    const child = Bun.spawn(['python3', '-I', '-S', '-B', DRIVER, join(home, 'run/task.json')], {
+    const child = Bun.spawn(['python3', '-I', '-S', '-B', BENCH_DRIVER, join(home, 'run/task.json')], {
       cwd: last, stdin: 'pipe', stdout: 'pipe', stderr: 'inherit',
       env: { PATH: process.env.PATH, LANG: 'C.UTF-8', NEXGILE_BENCH_WORK: last, NEXGILE_BENCH_RUN: join(home, 'run'), NEXGILE_BENCH_TMP: join(home, 'tmp'), NEXGILE_BENCH_DOOR: door.at },
     })
@@ -141,6 +144,9 @@ export function ownBenches({ fetch = async () => Response.error(), sites: given,
       for (const child of all) endAll(child.pid)
     },
     count: () => all.size,
+    gone: async () => {
+      for (const from = performance.now(); all.size > 0; await Bun.sleep(10)) if (performance.now() - from > GONE_MS) throw new Error(`There are still ${all.size} boxes`)
+    },
     folder: () => last,
     stop: () => keeper.stop(),
   }

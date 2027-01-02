@@ -97,7 +97,9 @@
       "facts": [34,".RunFacts"],
       "budget": [35,".LimitWait"],
       "through_key": [36,".Run.ThroughKey"],
-      "connections": [37,"list .Run.Connection"]
+      "connections": [37,"list .Run.Connection"],
+      "bases": [38,"map string"],
+      "more_children": [39,"int64"]
     },
     "Starter": {
       "kind": [1,"string"],
@@ -180,7 +182,8 @@
       "undo": [4,"list string"],
       "rules": [5,"map .Names.Rule"],
       "agents": [6,"map string"],
-      "others": [7,"map .Names.Other"]
+      "others": [7,"map .Names.Other"],
+      "connections": [8,"map string"]
     },
     "Names.Step": {
       "title": [1,"string"],
@@ -367,7 +370,8 @@
       "area": [1,"string"],
       "run": [2,"string"],
       "form": [3,"string"],
-      "reason": [4,"string"]
+      "reason": [4,"string"],
+      "until": [5,"string"]
     },
     "Stopped": {
       "stop": [1,".Stopped.Stop"],
@@ -383,7 +387,9 @@
       "allows_reserve": [5,"bool"],
       "reason": [6,"string"],
       "by": [7,"string"],
-      "at": [8,"string"]
+      "at": [8,"string"],
+      "until": [9,"string"],
+      "plan": [10,"string"]
     },
     "Stopped.DidYouMean": {
       "covers": [1,"string"],
@@ -560,7 +566,9 @@
       "ends_at": [26,"string"],
       "ended_at": [27,"string"],
       "run": [28,".RunOfCase"],
-      "you": [29,".Question.You"]
+      "you": [29,".Question.You"],
+      "clock": [30,"string"],
+      "not_reached": [31,"list .Question.NotReached"]
     },
     "Question.Detail": {
       "options": [1,"map string"],
@@ -802,7 +810,10 @@
       "you": [55,".Approval.You"],
       "names": [56,".Names"],
       "account": [57,".Run.Connection"],
-      "is_theirs_alone": [58,"bool"]
+      "is_theirs_alone": [58,"bool"],
+      "real_system": [59,"string"],
+      "clock": [60,"string"],
+      "not_reached": [61,"list .Question.NotReached"]
     },
     "Approval.Limit": {
       "name": [1,"string"],
@@ -1100,7 +1111,8 @@
       "id": [2,"string"],
       "role": [3,"string"],
       "said": [4,"int64"],
-      "is_stand_in_asked": [5,"bool"]
+      "is_stand_in_asked": [5,"bool"],
+      "is_unreached": [6,"bool"]
     },
     "GetConversationRequest": {
       "area": [1,"string"],
@@ -1460,6 +1472,11 @@
       "weight": [2,"double"],
       "day": [3,"string"],
       "place": [4,"int64"]
+    },
+    "Question.NotReached": {
+      "name": [1,"string"],
+      "is_you": [2,"bool"],
+      "because": [3,"string"]
     }
   },
   "calls": {

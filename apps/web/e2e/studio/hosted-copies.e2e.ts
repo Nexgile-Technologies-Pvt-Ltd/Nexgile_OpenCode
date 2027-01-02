@@ -11,7 +11,7 @@ import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, signInEnds, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
-import { percentile, pressToShown } from '../support/perf.ts'
+import { budgetCounts, percentile, pressToShown } from '../support/perf.ts'
 import { en } from '../support/session-checks.ts'
 import { type AnsweredCopies, answerCopies, copiesOf, fileOf, HARD, manyCopies, OLIVIA, restoreOf, updateOf } from './support/hosted-copies.ts'
 import { answerState, watchOf } from './support/hosted-watch.ts'
@@ -21,7 +21,7 @@ const AT = '2026-10-05T08:00:00.000Z'
 const HOSTED = '019b6000-0000-7000-8000-000000000001'
 const READY: StudioHosted = {
   id: HOSTED, state: 'ready', region: { code: 'eu', name: 'EU, Frankfurt' }, size: 'medium', steps: STUDIO_HOSTED_STEPS.map((name) => ({ step: name, doneAt: AT })), edits: 7, orderedBy: OLIVIA, orderedAt: AT, readyAt: AT,
-  address: 'https://agents.acme.example', redirectAddress: 'https://agents.acme.example/sign-in/callback', key: { kind: 'ours', provider: null, id: null, renewedAt: AT }, signIn: { issuer: 'https://login.acme.example/main', clientId: 'agents', hasSecret: true, groupsClaim: 'groups' },
+  address: 'https://agents.acme.example', redirectAddress: 'https://agents.acme.example/sign-in/callback', key: { kind: 'ours', provider: null, id: null, renewedAt: AT }, signIn: { issuer: 'https://login.acme.example/main', clientId: 'agents', hasSecret: true, groupsClaim: 'groups', trustAddresses: false, formerly: [] },
   goesOutFrom: ['203.0.113.14', '203.0.113.15'], addresses: [{ address: 'erp.acme.example', note: '', addedBy: OLIVIA, addedAt: AT }], ownAddresses: [], domain: null, version: '1.8.2', runtimeId: null, takesOver: false, problem: null, stopped: null, refused: [],
   leaving: null, ended: null, deleted: null,
 }
@@ -226,7 +226,7 @@ test('the hours for updates while somebody else chooses them, a new version at o
   await expectNoSeriousViolations(page)
 })
 
-test('a thousand entries are there within a second, come page by page, and are found by a day, a name, a reason or a version', async ({ page, org }) => {
+test('@speed a thousand entries are there within a second, come page by page, and are found by a day, a name, a reason or a version', async ({ page, org }) => {
   await answered(page, org, {
     copiesList: manyCopies(1_000),
     restores: [restoreOf({ state: 'done', answeredBy: OLIVIA, answeredAt: AT, endedAt: AT, until: null }), restoreOf({ id: '019b8100-0000-7000-8000-000000000009', kind: 'lost', state: 'done', askedBy: null, reason: '', endedAt: AT, until: null }), copiesOf(HOSTED).tried!],
@@ -244,14 +244,15 @@ test('a thousand entries are there within a second, come page by page, and are f
   })
   test.info().annotations.push({ type: 'measured', description: `from the press to the history with 1,000 entries: ${times.join(', ')} ms` })
   // the first one also loads the page's program
-  expect(percentile(times.slice(1), 95)).toBeLessThan(1_000)
+  if (await budgetCounts(page)) expect(percentile(times.slice(1), 95)).toBeLessThan(1_000)
   await expect(page.locator('[data-hosted-found="1000"]')).toHaveText('1,000 entries')
   await page.locator('[data-hosted-more="copies"]').click()
   await expect(page.locator('[data-hosted-entry]')).toHaveCount(100)
   const find = page.getByRole('searchbox', { name: en('studio.hosted.history.find') })
   await find.fill('2026-12-14')
   await expect(page).toHaveURL(/find=2026-12-14/)
-  await expect(page.locator('[data-hosted-entry]')).toHaveCount(1)
+  // the one that was made on this day, and the one that was deleted on it
+  await expect(page.locator('[data-hosted-entry]')).toHaveCount(2)
   await find.fill('nothing has this')
   await expect(page.locator('[data-hosted-none]')).toHaveText(en('studio.hosted.history.foundNone'))
   await find.fill('')

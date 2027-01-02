@@ -14,7 +14,7 @@ import { usePeriodicRefresh } from '../../settings/components/use-periodic-refre
 import { LoadingRows } from '../../shell/LoadingState'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { ShellLink } from '../../shell/ShellLink'
-import { fileNameOf } from '../../specs/demands/model'
+import { fileNameOf } from '../../specs/file-name'
 import { spreadsheetSeparator } from '../../specs/spreadsheet'
 import { Problem } from '../changes/parts'
 import { useRead } from '../changes/use-read'

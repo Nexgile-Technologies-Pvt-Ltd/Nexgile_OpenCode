@@ -28,7 +28,7 @@ In Studio, the page **Documents** of a project has the choice as "How a question
 - What an agent gets for each part is the same as with words: title, place, version and text, through the same rules, limits, [checks of the content](content-checks.md) and the same record.
 - An older Runtime does not know `by`, and refuses the package.
 
-**When the meaning cannot be compared, the words are,** and the agent gets a note with its result that says so and why: no model is set up, the documents are still being read, the model does not answer, or the rules of the area keep the question from it. A search never fails because of this. The note stands in the record of the run.
+**When the meaning cannot be compared, the words are,** and the agent gets a note with its result that says so and why: no model is set up, the documents are still being read, the model does not answer, somebody has stopped it, or the rules of the area keep the question from it. A search never fails because of this. The note stands in the record of the run.
 
 A [test of the package](tests.md) has no index and no model: it compares words and gives the same note. Try a search by meaning in a Runtime for tests.
 
@@ -48,7 +48,7 @@ areas:
     features: [knowledge]
 ```
 
-Without `features`, nothing of this page is there, and everything is as it was. A release with `by: meaning` or `by: both` can be installed all the same, and the Runtime says which switch is missing. It is not activated before the switch is on. When the switch is taken away later, the active release goes on with words, with the note, and the log says so (`release_lacks`). What was read stays and is used again when the switch is back.
+The part can be [turned on on the page **New parts**](new-parts.md#turn-a-part-on-and-off) too. Without it, nothing of this page is there, and everything is as it was. A release with `by: meaning` or `by: both` can be installed all the same, and the Runtime says which switch is missing. It is not activated before the switch is on. When the switch is taken away later, the active release goes on with words, with the note, and the log says so (`release_lacks`). What was read stays and is used again when the switch is back.
 
 ### The model on this machine
 
@@ -136,7 +136,7 @@ Until then the release answers with its words, and says so. A release that was a
 - A document that did not change since another release takes over the vectors of that one.
 - **When a release is deleted, its index goes in the same step.**
 - **Another model** in the settings means that everything is read again. As long as that takes, the vectors of the old model answer, when its connection is still in the settings. Then the new ones do, and the old ones are deleted. A [knowledge base](knowledge-bases.md#measure-a-base) with known questions is measured then by itself, and its owner hears when it finds less than before.
-- While the area or the whole Runtime [is stopped](stops.md), no document is read.
+- While the area, the whole Runtime, the model or its connection [is stopped](stops.md), no document is read and no question goes to the model. The words are compared, and whoever asks hears that somebody has stopped it. At most 15 seconds after the stop is over, the reading goes on by itself.
 
 ## When something is wrong
 

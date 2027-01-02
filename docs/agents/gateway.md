@@ -37,7 +37,7 @@ When an agent works as the [helper](teams.md) of another one, the checks 1, 3, 4
 
 A read goes through 1 to 6, without the writer. What it saw is kept as an [observation](observations.md), and its number is the receipt. When it cannot be kept, nobody gets it.
 
-When a check could not be made, the code is `unavailable`. An agent reads one sentence that helps it to go on, never the text of a policy. The full reason is in the run record, in `action.refused`.
+When a check could not be made, the code is `unavailable`. An agent reads one sentence that helps it to go on, never the text of a policy. Where the business system refuses, or a person has said no, the sentence holds their words: these are marked as data (`said` of the result), as an answer is. The full reason is in the run record, in `action.refused`.
 
 When it could not be made because the object store, the database or a key service is away, or because the settings of the area do not have the connection or have it as another kind, the run waits: the step of a workflow and the call of an agent are tried again after longer and longer pauses, up to half a minute, until it is back or the time of the run is over. When an agent has waited for more than an hour, a pause is a twentieth of the time so far, up to half an hour. That uses up no attempt of the step, no person is asked for an approval in the meantime, and no agent hears of it. In a [test](tests.md) a missing connection is a failure at once (`no_connection`), because somebody waits for the result. For another reason, such as a mistake in the Runtime, a step fails after five more tries, and an agent reads that the check could not be made.
 
@@ -61,7 +61,7 @@ A request that is sent again after a restart, with the same `requestKey`, gets w
 
 ### Notes
 
-A connector can say something about its answer: a limit cut it, the account may not read a field, a rule of the system changed a value that was written. These words are in `notes` of the result and in the event `action.done`. An agent reads them behind the answer, under "About this answer:", outside of what is marked as data, because they are ours: they name a field when that helps, and never quote a value or a text of the system. At most 50 are kept, each with at most 1,000 characters.
+A connector can say something about its answer: a limit cut it, the account may not read a field, a rule of the system changed a value that was written. These words are in `notes` of the result and in the event `action.done`. An agent reads them behind the answer, under "About this answer". The sentences are ours, and a name in them is not: a sheet, a label or a folder is called what somebody has written. So all of them are marked as data, apart from the answer itself, and the agent is told to take them into account. At most 50 are kept, each with at most 1,000 characters.
 
 The steps of a workflow do not read notes. A read whose list is only right as a whole says `needs_all: true`: when a limit would cut it, the read is refused with the code `not_all`, and the part is neither given nor kept.
 
@@ -122,7 +122,7 @@ A system that is started again, or whose proxy answers 502, 503 or 504 in its pl
 
 - **A step `read` or `action`** has `retry: { attempts: 6, wait: 10s, errors: any_error }`, for an action `errors: before_effect`. The pause doubles each time, so that is five minutes. The templates and the example `refund` do so. An action is tried again only when it is proven that nothing has happened, and never after a no of the system.
 - **An agent** asks again for five minutes by itself, with the same pauses as above, when nobody answered its read (`not_reachable`, `connection_lost`, `no_answer`, `system_away`), its action never left, or the second look at the data behind it had no answer (`unavailable`). Then the model hears of it, and in a conversation of a read after a minute. An error that the system itself answered (500) it hears at once, because the same question often has the same answer. So it does when a check failed for any other reason (`unavailable` too).
-- **For longer**, such as maintenance at night, a package writes more: `attempts: 10, wait: 1m` is four hours, and no pause is above one hour. An operator who knows of it before can [pause the connection](stops.md#how-to-stop-something). Then each step waits until the stop is taken away, and no attempt is used.
+- **For longer**, such as maintenance at night, a package writes more: `attempts: 10, wait: 1m` is four hours, and no pause is above one hour. An operator who knows of it before [plans a pause of the connection](stops.md#a-pause-that-is-planned), once or for each week. Then each step waits until this time is over, and so does an agent in a run. No attempt is used, and nobody is called because of it.
 - **What a package says then** has to be true: nobody could read the invoice. That there is none, nobody knows.
 
 ### When our own database is away

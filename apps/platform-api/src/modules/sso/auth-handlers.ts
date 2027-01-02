@@ -20,6 +20,7 @@ import { SIGN_IN_ROUTE_LIMIT } from '../identity/one-address.ts'
 import { IdentityRejectedError, ProviderUnavailableError } from '../identity/provider.ts'
 import { safeReturnTo } from '../identity/return-to.ts'
 import type { OrgAttempt } from '../identity/store.ts'
+import { settleClientSecret, triesNextSecret } from './client-secret.ts'
 import { OrgOidcProvider, providerFailure, type OrgVerifiedIdentity } from './oidc-provider.ts'
 import { providerForSlug } from './providers-store.ts'
 import { signInFlows, type FailExtra } from './sign-in-flow.ts'
@@ -83,7 +84,7 @@ export function ssoAuthHandlers(deps: AppDeps): {
       authz: { public: "an organisation identity provider's redirect back, before the person has a session" },
       rateLimit: [
         SIGN_IN_ROUTE_LIMIT,
-        { key: 'global', limit: 1_200, windowSeconds: 60 },
+        { key: 'global', limit: 1_200, windowSeconds: 60, eachAddress: 30 },
       ],
       audit: { none: AUDIT_ITSELF },
       async handle(ctx, { query }) {
@@ -117,9 +118,11 @@ export function ssoAuthHandlers(deps: AppDeps): {
         if (test && loaded.row.configVersion !== org.providerConfigVersion) return finishTest(ctx, org, attempt.returnTo, null, 'config_changed')
 
         let identity: OrgVerifiedIdentity
+        let nextWorks: boolean | null = null
         const t0 = performance.now()
+        const next = test || triesNextSecret(loaded.row, deps.now()) ? { next: { alone: test, said: (works: boolean) => void (nextWorks = works) } } : {}
         try {
-          identity = await loaded.client.completeSignIn({ code: query.code, redirectUri, codeVerifier: attempt.codeVerifier, nonce: attempt.nonce })
+          identity = await loaded.client.completeSignIn({ code: query.code, redirectUri, codeVerifier: attempt.codeVerifier, nonce: attempt.nonce, ...next })
         } catch (err) {
           flow.state.providerMs += performance.now() - t0
           if (err instanceof IdentityRejectedError) {
@@ -131,6 +134,8 @@ export function ssoAuthHandlers(deps: AppDeps): {
             return failed('provider_error', 'provider_unavailable')
           }
           throw err
+        } finally {
+          if (nextWorks !== null) await settleClientSecret(deps, ctx.log, loaded.row, nextWorks)
         }
         flow.state.providerMs += performance.now() - t0
         if (test) return finishTest(ctx, org, attempt.returnTo, identity, null)

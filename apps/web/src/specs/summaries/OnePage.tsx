@@ -14,7 +14,7 @@ import { useTranslation } from 'react-i18next'
 import { CircleCheck, ClipboardCopy, FileDown, PencilLine, RefreshCw, ScrollText } from 'lucide-react'
 import type { OnePageSource, OnePageSummary, OnePageSummaryList } from '@nexgile/platform-client'
 import { focusSoon } from '@nexgile/ui/focus-soon'
-import { formatDate, formatList } from '../../format'
+import { formatDate } from '../../format'
 import { serverNow } from '../../server-clock'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { codeOf } from '../../shell/errors'
@@ -34,6 +34,7 @@ import { useQuietRead } from '../feature-rules/useQuietRead'
 import { useLastRead } from '../hooks/useLastRead'
 import { docChangesHref, projectDocPath, projectOfPath } from '../paths'
 import { SHARE_ACTION_ID } from '../shares'
+import { someOf } from '../some-of'
 import { askForUpdate, openOrMakeSummary, useSummaryAgent, type SummaryPlace } from './ask-agent'
 import { areSourcesAsShown, changedSources, CHANGED_MEANWHILE, dayWords, summaryProblem, UPDATE_ENTRY, type SummaryOf } from './model'
 import { openOnePage } from './open-page'
@@ -199,7 +200,7 @@ function Summary({ ctx, place, summary, onSay, onReload }: SummaryProps) {
         <ConfirmDialog
           name="one-page-right"
           title={t('specs.summary.ask.title', { count: changedSources(asks).length })}
-          description={<ChangedWords sources={changedSources(asks)} locale={locale} />}
+          description={<ChangedWords sources={changedSources(asks)} />}
           confirmLabel={t('specs.summary.right')}
           busyLabel={t('specs.summary.saying')}
           describe={(error) => (error instanceof SaidProblem ? error.problem : summaryProblem(error))}
@@ -219,12 +220,12 @@ function Summary({ ctx, place, summary, onSay, onReload }: SummaryProps) {
   )
 }
 
-function ChangedWords({ sources, locale }: { sources: readonly OnePageSource[]; locale: string }) {
+function ChangedWords({ sources }: { sources: readonly OnePageSource[] }) {
   const { t } = useTranslation()
-  const named = sources.filter(({ state }) => state === 'changed').slice(0, NAMED)
+  const named = sources.filter(({ state }) => state === 'changed').map(({ title }) => title)
   return (
     <>
-      {named.length > 0 && <p>{formatList(named.map(({ title }) => title), { locale })}</p>}
+      {named.length > 0 && <p>{someOf(named, t, NAMED)}</p>}
       <p>{t('specs.summary.ask.sure')}</p>
     </>
   )

@@ -38,8 +38,8 @@ describe('what stands behind a link', () => {
     expect(mendedAddress(at('/o/acme/specs/SHOP/items?status=ready.&view=all'))).toBeNull()
   })
 
-  test('is left alone on every other page: a token, a document of the law, the sign-in', () => {
-    for (const link of ['/sign-in?returnTo=%2Fo%2Facme.', '/invite#token=abc.', '/legal/terms.', '/', '/f/1/abc.', '/oauth/consent?request=1.', '/guides/start.']) expect(mendedAddress(at(link))).toBeNull()
+  test('is left alone on every other page, and in the way back after a sign-in', () => {
+    for (const link of ['/sign-in?returnTo=%2Fo%2Facme.', '/', '/oauth/consent?request=1.', '/guides/start.', '/invited.']) expect(mendedAddress(at(link))).toBeNull()
   })
 
   test('is left alone in an address that no page of the app writes, and that takes no time', () => {
@@ -53,6 +53,28 @@ describe('what stands behind a link', () => {
 
   test('a broken percent sign is no reason to fail', () => {
     for (const link of [`${DOC}%`, `${DOC}%E2%80`, '/o/%/specs/SHOP.', `${DOC}?view=%zz.`]) expect(() => mendedAddress(at(link))).not.toThrow()
+  })
+})
+
+describe('a link of an email with a secret', () => {
+  const SECRET = '8Y6j3Wa0EtE_DA3c0WZSHNpeSQW2EXAqw5h1kEBA5E-'
+  const WITH_SECRET = [
+    '/sign-in#code=12345678', `/invite#token=${SECRET}`, `/guest-invite#token=${SECRET}`, `/setup-step#token=${SECRET}`, `/way-back#token=${SECRET}`, `/unsubscribe#t=u1.${SECRET}.${SECRET}`,
+    `/legal/subprocessors/confirm#t=${SECRET}`, `/legal/subprocessors/unsubscribe#t=${SECRET}`, `/o/acme/settings/chat-programs/connect#${SECRET}`,
+  ]
+  const WITHOUT = [`/answer/acme/${ID}`, `/f/${ID}/${SECRET}`, '/account/notifications', '/account/deputies', '/legal/terms', '/legal/subprocessors', '/p/price-list', '/previews/price-list']
+  for (const link of [...WITH_SECRET, ...WITHOUT]) {
+    test(`is itself again: ${link.replace(SECRET, '…')}`, () => {
+      expect(mendedAddress(at(link)), 'a good link stays as it is').toBeNull()
+      const [before, after] = link.split('#') as [string, string?]
+      const coded = after === undefined ? [] : [`${before}%23${after}`, `${before}%23${after.replace('=', '%3D')}`, `${before}#${after.replace('=', '%3D')}`, `${before}?utm_source=mail&amp;utm_medium=x#${after}`, `${before}%23${after}).`]
+      const wrong = [...SIGNS.map(sign => `${link}${sign}`), ...coded].filter(one => read(one) !== link).map(one => `${one} ${read(one)}`)
+      expect(wrong).toEqual([])
+    })
+  }
+
+  test('and a secret of another link, or none, is no reason to change anything', () => {
+    for (const link of ['/invite', '/invite#', '/way-back', '/sign-in', '/sign-in?returnTo=%2Fo%2Facme%23code%3D1', `/invite?x=1#token=${SECRET}`]) expect(mendedAddress(at(link))).toBeNull()
   })
 })
 

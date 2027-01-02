@@ -4,10 +4,12 @@
  * then another one ends what it left behind.
  */
 import { randomUUID } from 'node:crypto'
+import { setTimeout as sleep } from 'node:timers/promises'
 import type { Json } from '../contracts/index.ts'
 import {
   addOutsideSession, holdOutsideSessions, removeOutsideSession, type OutsideSessionRow, setOutsideSession, type Store, takeLeftOutsideSessions,
 } from '../store/index.ts'
+import { whyOf } from './ask.ts'
 import type { PlaceName } from './kinds.ts'
 
 /** One machine or browser, from before it is asked for until it is ended. */
@@ -84,7 +86,7 @@ export class OutsideSessions {
           isMade: async (known) => {
             theirs = known
             // without it, it is found by its name
-            await store.inArea(areaId, (tx) => setOutsideSession(tx, id, known), 'outside.made').catch((error: unknown) => log.warn('outside_session_not_noted', { area: areaId, why: (error as Error).message }))
+            await store.inArea(areaId, (tx) => setOutsideSession(tx, id, known), 'outside.made').catch((error: unknown) => log.warn('outside_session_not_noted', { area: areaId, why: whyOf(error) }))
           },
           end: (wasRefused = false) => (ending ??= (wasRefused ? this.forget(areaId, id) : this.end({ areaId, id, place, settings, theirs, beganSecondsAgo: 0 })).finally(() => this.mine.delete(id))),
         }
@@ -95,7 +97,7 @@ export class OutsideSessions {
   private async forget(areaId: string, id: string): Promise<void> {
     const { store, log } = this.options
     // whoever looks after what is left finds nothing over there, and takes it away then
-    await store.inArea(areaId, (tx) => removeOutsideSession(tx, id), 'outside.end').catch((error: unknown) => log.warn('outside_session_not_noted', { area: areaId, why: (error as Error).message }))
+    await store.inArea(areaId, (tx) => removeOutsideSession(tx, id), 'outside.end').catch((error: unknown) => log.warn('outside_session_not_noted', { area: areaId, why: whyOf(error) }))
   }
 
   /** Ends it over there, and only then it leaves the list. */
@@ -109,7 +111,7 @@ export class OutsideSessions {
       if (all.length === 0 && beganSecondsAgo < this.times.lostSeconds) return
       await store.inArea(areaId, (tx) => removeOutsideSession(tx, id), 'outside.end')
     } catch (error) {
-      log.warn('outside_session_not_ended', { area: areaId, place, why: (error as Error).message })
+      log.warn('outside_session_not_ended', { area: areaId, place, why: whyOf(error) })
     }
   }
 
@@ -118,12 +120,9 @@ export class OutsideSessions {
     const { log } = this.options
     const { signal } = this.over
     while (!signal.aborted) {
-      await new Promise<void>((resolve) => {
-        const time = setTimeout(resolve, this.times.everyMs)
-        signal.addEventListener('abort', () => (clearTimeout(time), resolve()), { once: true })
-      })
+      await sleep(this.times.everyMs, undefined, { signal }).catch(() => {})
       if (signal.aborted) return
-      await this.round().catch((error: unknown) => log.warn('outside_sessions_not_looked_at', { why: (error as Error).message }))
+      await this.round().catch((error: unknown) => log.warn('outside_sessions_not_looked_at', { why: whyOf(error) }))
     }
   }
 

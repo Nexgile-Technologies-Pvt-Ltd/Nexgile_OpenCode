@@ -4,9 +4,13 @@
  */
 import { expect, test } from './support/fixtures.ts'
 import { setLanguages } from './support/languages.ts'
+import { freshOwner } from './support/notifications.ts'
 import { platformClient } from './support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { allowFakeGithubFavicon, createReadyWorkspace, shareModels } from './support/workspace.ts'
+
+// The language is the person's: one that other tests sign in with too would read German in the middle of them
+test.use({ orgOwner: freshOwner('languages-real') })
 
 /** Short words that only one of these languages has. */
 const WORDS = {

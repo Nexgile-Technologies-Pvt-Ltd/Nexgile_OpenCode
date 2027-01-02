@@ -99,6 +99,8 @@ export const CLOUD_RUN_ERRORS = {
   budget_reached: 'specs.cloudRun.errors.budgetReached',
   /** The thread stopped for another reason (the workspace stopped while it worked, the project was paused, …). */
   thread_stopped: 'specs.cloudRun.errors.threadStopped',
+  /** Its project was archived while it worked or waited: nobody could have stopped it there. */
+  project_archived: 'specs.cloudRun.errors.projectArchived',
   /** A story's run waited for other work, and by the time that was done nothing of the story was left to do. */
   nothing_left: 'specs.cloudRun.errors.nothingLeft',
   /** A story's run waited 30 days for other work. */

@@ -1,12 +1,13 @@
 /** Texts that are longer than the place where they stand: shortened, or cut into pieces. */
+import { startOf } from '../cut/index.ts'
 import { eachStruck, written, writtenLength } from './struck.ts'
 
 /** To the end of a word, when one ends in its second half. */
 export function shortened(text: string, most: number): string {
   if (text.length <= most) return text
-  const begin = text.slice(0, most - 1)
+  const begin = startOf(text, most - 1)
   const end = begin.lastIndexOf(' ')
-  return `${(end > most / 2 ? begin.slice(0, end) : begin).replace(/[\uD800-\uDBFF]$/, '').trimEnd()}…`
+  return `${(end > most / 2 ? begin.slice(0, end) : begin).trimEnd()}…`
 }
 
 /** Texts that have so many letters together: what the short ones do not need, the long ones have. */

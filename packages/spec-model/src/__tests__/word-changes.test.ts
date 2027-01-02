@@ -18,6 +18,17 @@ describe('wordExchange', () => {
     expect(said('')).toBe('');
   });
 
+  test('#2231: many stay many where the new word, or the old one, is no plain "s" more', () => {
+    for (const [from, to, before, after] of [
+      ['location', 'address', 'A location, two locations.', 'An address, two addresses.'],
+      ['address', 'place', 'An address, two addresses.', 'A place, two places.'],
+      ['kid', 'child', 'Kids pay half; a kid under 6 pays nothing.', 'Children pay half; a child under 6 pays nothing.'],
+      ['child', 'minor', 'Children pay half; a child under 6 pays nothing.', 'Minors pay half; a minor under 6 pays nothing.'],
+      ['man', 'person', 'Two men lift it.', 'Two persons lift it.'],
+      ['check', 'analysis', 'The checks run at night.', 'The analyses run at night.'],
+    ] as const) expect([before, wordExchange([pair(from, to)])(before).text]).toEqual([before, after]);
+  });
+
   test('a word inside another one stays', () => {
     for (const text of ['The policyholder pays.', 'A policymaker decides.', 'Read policy_id and policyNumber.', 'The micropolicy ends.']) {
       expect(policy(text)).toMatchObject({ text, places: [] });

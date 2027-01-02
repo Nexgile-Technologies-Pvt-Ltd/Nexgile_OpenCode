@@ -21,17 +21,23 @@ const NEAR = 10
 /** On a heading, or on what went wrong, that has the focus instead of something that is gone. */
 export const STAND_IN = 'data-stand-in'
 
-/** Something that had the focus, or what it stood in: where it was in its parent. */
+/** Something that had the focus, or what it stood in: where it was in its parent. What stood beside it, the nearest first: that can be gone as well. */
 interface Place {
   element: Element
   parent: Element
-  before: Element | null
-  after: Element | null
+  before: Element[]
+  after: Element[]
+}
+
+function beside(element: Element, side: 'previousElementSibling' | 'nextElementSibling'): Element[] {
+  const all: Element[] = []
+  for (let at = element[side]; at; at = at[side]) all.push(at)
+  return all
 }
 
 function placesOf(element: Element, root: Element): Place[] {
   const places: Place[] = []
-  for (let at = element; at !== root && at.parentElement; at = at.parentElement) places.push({ element: at, parent: at.parentElement, before: at.previousElementSibling, after: at.nextElementSibling })
+  for (let at = element; at !== root && at.parentElement; at = at.parentElement) places.push({ element: at, parent: at.parentElement, before: beside(at, 'previousElementSibling'), after: beside(at, 'nextElementSibling') })
   return places
 }
 
@@ -41,30 +47,35 @@ const isWritten = (element: Element): boolean => element instanceof HTMLElement 
 const firstIn = (element: Element | null, what: string): HTMLElement | null =>
   element === null ? null : [element, ...element.querySelectorAll(what)].find((one): one is HTMLElement => one.matches(what) && isShown(one) && !isWritten(one)) ?? null
 
-/** Whether something stands before the place, in the order of the page. */
-function isBefore(one: Element, { parent, before, after }: Place): boolean {
+/** Whether something stands before the place, in the order of the page. `before` and `after` are what is still beside it. */
+function isBefore(one: Element, parent: Element, before: Element | null, after: Element | null): boolean {
   const { DOCUMENT_POSITION_PRECEDING: PRECEDING, DOCUMENT_POSITION_CONTAINED_BY: INSIDE } = Node
-  if (before?.parentElement === parent) return (before.compareDocumentPosition(one) & (PRECEDING | INSIDE)) > 0 || one === before
-  if (after?.parentElement === parent) return (after.compareDocumentPosition(one) & PRECEDING) > 0
-  return (parent.compareDocumentPosition(one) & (before === null ? PRECEDING : PRECEDING | INSIDE)) > 0
+  if (before) return (before.compareDocumentPosition(one) & (PRECEDING | INSIDE)) > 0 || one === before
+  return ((after ?? parent).compareDocumentPosition(one) & PRECEDING) > 0
 }
 
 /** What gets the focus instead of something in `area` that stood at these places. Null: not yet, or nothing. */
 function insteadOf(places: readonly Place[], area: Element): HTMLElement | null {
   const place = places.find(({ parent }) => parent.isConnected)
   if (!place) return null
-  const { element, parent, before, after } = place
+  const { element, parent } = place
+  const isStill = (one: Element) => one.parentElement === parent
+  const [before, after] = [place.before.find(isStill) ?? null, place.after.find(isStill) ?? null]
   // What stands there now: something new, or what stood behind it
-  const inPlace = before === null ? parent.firstElementChild : before.parentElement === parent ? before.nextElementSibling : after?.parentElement === parent ? after : null
+  const inPlace = before === null ? parent.firstElementChild : before.nextElementSibling
   if (element.matches('li, tr, [role="listitem"], [role="row"], [role="option"]')) {
-    const entry = firstIn(inPlace, TAKES_FOCUS) ?? firstIn(before?.parentElement === parent ? before : null, TAKES_FOCUS)
+    const entry = firstIn(inPlace, TAKES_FOCUS) ?? firstIn(before, TAKES_FOCUS)
     if (entry) return entry
   }
-  if (firstIn(inPlace, LOADS)) return null
-  // Several headings: the page says with a `tabindex` which one gets the focus
-  const came = inPlace === after ? null : firstIn(inPlace, `${HEADING}[tabindex="-1"]`) ?? firstIn(inPlace, `${WRONG}:not(:empty)`) ?? firstIn(inPlace, HEADING)
+  const isNew: Element[] = []
+  for (let at = inPlace; at !== null && at !== after; at = at.nextElementSibling) isNew.push(at)
+  if ([inPlace, ...isNew].some((one) => firstIn(one, LOADS))) return null
+  // Several headings: the page says with a `tabindex` which one gets the focus, also in what came behind the first thing
+  const first = isNew[0] ?? null
+  const marked = isNew.map((one) => firstIn(one, `${HEADING}[tabindex="-1"]`)).find((one) => one !== null)
+  const came = marked ?? firstIn(first, `${WRONG}:not(:empty)`) ?? firstIn(first, HEADING)
   if (came) return came
-  const above = [...area.querySelectorAll<HTMLElement>(`${HEADING}, ${TAKES_FOCUS}`)].filter((one) => isBefore(one, place) && isShown(one) && !isWritten(one))
+  const above = [...area.querySelectorAll<HTMLElement>(`${HEADING}, ${TAKES_FOCUS}`)].filter((one) => isBefore(one, parent, before, after) && isShown(one) && !isWritten(one))
   const heading = above.findLastIndex((one) => one.matches(HEADING))
   return (heading >= 0 && above.length - heading <= NEAR ? above[heading] : above.at(-1)) ?? firstIn(area, HEADING)
 }

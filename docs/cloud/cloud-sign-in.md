@@ -75,6 +75,7 @@ A sign-in is never for everything. You choose repositories, sets of rules, or bo
 - **Rule sets**: work for which one of these sets holds gets the token, whatever the repository. Google and Vault read the names of the sets in the token. Amazon
   cannot, so there the sign-in has an **audience** of its own, which no other sign-in may have: whoever gets a token with that audience is under the rules. Azure
   can neither, so there you choose repositories.
+  Once a sign-in is for a set, only somebody who may manage secrets can give that set to something more.
 - **Also for work from outside**: a message in a chat program, an email or the API can start work too. Such work gets no token unless you allow it here, and its
   subject starts with `outside:`, so that a rule in your cloud for `org:…` never lets it in by accident.
 

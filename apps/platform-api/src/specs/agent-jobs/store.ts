@@ -72,13 +72,13 @@ const COLUMNS = (tx: OrgTx) => tx.fragment`
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-/** The job, or null; `lock` takes its row (`for update of j`) until the transaction ends. */
+/** The job, or null; `lock` takes its row (`for no key update of j`) until the transaction ends. */
 export async function readJob(tx: OrgTx, id: string, opts: { lock?: boolean } = {}): Promise<AgentJobRow | null> {
   if (!UUID.test(id)) return null
   const rows = opts.lock
     ? await tx.named('specs.agent_jobs.lock')<AgentJobRow>`
         select ${COLUMNS(tx)} from agent_jobs j left join users u on u.id = j.requested_by
-        where j.id = ${id} and j.org_id = ${tx.orgId} for update of j`
+        where j.id = ${id} and j.org_id = ${tx.orgId} for no key update of j`
     : await tx.named('specs.agent_jobs.get')<AgentJobRow>`
         select ${COLUMNS(tx)} from agent_jobs j left join users u on u.id = j.requested_by
         where j.id = ${id} and j.org_id = ${tx.orgId}`
@@ -129,7 +129,7 @@ export async function listJobs(tx: OrgTx, projectId: string, q: ListJobsQuery): 
     where j.org_id = ${tx.orgId} and j.project_id = ${projectId}
       ${q.specId ? tx.fragment`and j.spec_id = ${q.specId}` : tx.fragment``}
       ${q.documentId ? tx.fragment`and j.document_id = ${q.documentId}` : tx.fragment``}
-      ${q.kind ? tx.fragment`and j.kind = ${q.kind}` : tx.fragment``}
+      ${q.kind ? tx.fragment`and j.kind = any(string_to_array(${q.kind}, ','))` : tx.fragment``}
       ${statuses ? tx.fragment`and j.status = any(${`{${statuses.join(',')}}`}::text[])` : tx.fragment``}
       ${after ? tx.fragment`and (j.created_at, j.id) < (${after.at}, ${after.id})` : tx.fragment``}
     order by j.created_at desc, j.id desc

@@ -62,6 +62,10 @@ export const RunnerDataNote = z.object({
   at: z.string().max(40),
   /** It is about the question or the table that was named. The others are there because there are few. */
   fits: z.boolean(),
+  /** CMP-6: no note but what the company map says, as `word/active-customer`. `by` is who is responsible for it then, and `at` when it was approved. */
+  entry: z.string().max(200).optional(),
+  /** CMP-8: what the company map says about it gives no answer now, and this is why. `note` says it too, for a runner that does not know this yet. */
+  stopped: z.string().max(DATA_NOTE_LIMITS.noteChars).optional(),
 })
 export type RunnerDataNote = z.infer<typeof RunnerDataNote>
 export const RunnerDatabase = z.object({
@@ -101,6 +105,8 @@ export const RunnerData = z.object({
   named: z.array(RunnerDataColumns).max(RUNNER_DATA_LIMITS.sameName).nullable(),
   /** For a question, or on the table that was named. `isMore`: there are more than these. A platform from before WIS-5 says nothing. */
   notes: z.object({ items: z.array(RunnerDataNote).max(RUNNER_DATA_LIMITS.notes), isMore: z.boolean() }).nullable().default(null),
+  /** ACR-3: the company map has tables that this person may ask about (data-across.ts). Said with `list`. Null: it has none for them, or the platform does not know a map. */
+  map: z.object({ tables: Count }).nullable().default(null),
 })
 export type RunnerData = z.infer<typeof RunnerData>
 
@@ -109,6 +115,10 @@ export const RunnerDataAsk = z.strictObject({
   /** Made by the runner, so that a question that is sent twice is asked once. */
   id: z.uuid(),
   sessionId: Text(200),
+  /** ACR-5: the chat for which this session works, when it is not the chat itself. */
+  chatId: Text(200).optional(),
+  /** ACR-5: where the work comes from when that is outside of the app (`door:slack`), because its answer can go back there. ACR-9: `start:service`, a program began it for this person. */
+  from: z.array(Text(60)).max(20).optional(),
   connection: Connection,
   /** What it asks, in a few words. */
   title: Text(DATA_LIMITS.titleChars).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE }).optional(),

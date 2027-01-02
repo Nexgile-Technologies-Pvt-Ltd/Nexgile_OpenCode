@@ -1,7 +1,9 @@
 /** At which domains people may be asked, and by which packages. Nobody at the beginning. The address of the page has the search in it. */
-import { useId, useState, type ReactNode } from 'react'
+import { lookedFor } from '@nexgile/agent-spec/signs'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { areaPath } from '../../state/address.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
+import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { ListField, ListForm, useIsLong } from '../../ui/ListForm.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -13,8 +15,10 @@ import { Refused } from './Refused.tsx'
 const COLUMNS = 'md:grid md:grid-cols-[minmax(0,3fr)_minmax(0,4fr)_minmax(0,5fr)_13rem] md:gap-x-4'
 /** More than these do not stand on one screen, so there is a search for them. */
 const FEW = 10
+/** So many stand there at first: a thousand rows take a slow browser more than a second. */
+const FIRST = 50
 
-const hasWords = ({ domain, packages, reason, addedBy }: Domain, search: string): boolean => [domain, ...(packages ?? []), reason, addedBy].some((text) => text.toLowerCase().includes(search.toLowerCase()))
+const hasWords = ({ domain, packages, reason, addedBy }: Domain, search: string): boolean => [domain, ...(packages ?? []), reason, addedBy].some((text) => lookedFor(text).includes(lookedFor(search)))
 
 export function Domains({ area, rules, known, mayChange }: RulesPart) {
   const { t } = useTexts()
@@ -22,6 +26,13 @@ export function Domains({ area, rules, known, mayChange }: RulesPart) {
   const search = address.query().get('search')?.trim() ?? ''
   const isLong = useIsLong(search !== '' || rules.domains.length > FEW)
   const found = rules.domains.filter((one) => hasWords(one, search))
+  const [wanted, setWanted] = useState({ search, most: FIRST })
+  const most = wanted.search === search ? wanted.most : FIRST
+  const list = useRef<HTMLUListElement>(null)
+  // whoever wanted more goes on reading at the first of them, also when the button is gone
+  useEffect(() => {
+    if (most > FIRST) list.current?.children[most - FIRST]?.querySelector('h3')?.focus()
+  }, [most])
   const columns = [t('outside.domain'), t('outside.domain.sees'), t('outside.domain.by')]
   return (
     <section aria-labelledby="outside-domains" className="min-w-0 rounded-lg border bg-paper">
@@ -35,7 +46,7 @@ export function Domains({ area, rules, known, mayChange }: RulesPart) {
         <ListForm
           values={{ search }}
           from=""
-          found={{ count: found.length, hasMore: false, nothing: t('outside.domains.nothing') }}
+          found={{ count: Math.min(found.length, most), hasMore: found.length > most, nothing: t('outside.domains.nothing') }}
           send={t('runs.list.find')}
           onSend={({ search = '' }) => address.go(areaPath(area, 'outside') + (search && `?${new URLSearchParams({ search })}`))}
           className="max-w-3xl px-4"
@@ -54,11 +65,16 @@ export function Domains({ area, rules, known, mayChange }: RulesPart) {
               <span key={column}>{column}</span>
             ))}
           </div>
-          <ul className="divide-y divide-subtle">
-            {found.map((one) => (
+          <ul ref={list} className="divide-y divide-subtle">
+            {found.slice(0, most).map((one) => (
               <One key={one.domain} area={area} rules={rules} known={known} mayChange={mayChange} domain={one} />
             ))}
           </ul>
+          {found.length > most && (
+            <div className="border-t border-subtle px-4 py-3">
+              <Button onClick={() => setWanted({ search, most: most + FIRST })}>{t('outside.domains.more', { count: found.length - most })}</Button>
+            </div>
+          )}
         </>
       )}
     </section>
@@ -68,10 +84,11 @@ export function Domains({ area, rules, known, mayChange }: RulesPart) {
 function One({ area, rules, known, mayChange, domain: one }: RulesPart & { domain: Domain }) {
   const { t, language } = useTexts()
   const { client } = useConsole()
+  const id = useId()
   const { domain, packages, reason, addedBy, addedAt } = one
   return (
     <li className={`px-4 py-3 ${COLUMNS}`}>
-      <h3 className="font-semibold break-words">{domain}</h3>
+      <h3 id={id} tabIndex={-1} className="font-semibold break-words">{domain}</h3>
       <dl className="mt-1 space-y-1 md:contents">
         <Cell name={t('outside.domain.sees')}>{packages === null ? t('outside.domain.all') : t('outside.domain.some', { packages: new Intl.ListFormat(language).format(packages) })}</Cell>
         <Cell name={t('outside.domain.by')}>
@@ -81,9 +98,10 @@ function One({ area, rules, known, mayChange, domain: one }: RulesPart & { domai
       </dl>
       {mayChange && (
         <div className="mt-3 flex flex-wrap gap-3 md:mt-0 md:justify-self-end">
-          <Allow area={area} rules={rules} known={known} domain={one} />
+          <Allow area={area} rules={rules} known={known} domain={one} of={id} />
           <ReasonDialog
             label={t('outside.forbid')}
+            of={id}
             confirmLook="danger"
             title={t('outside.forbid.title', { domain })}
             confirm={t('outside.forbid.now')}
@@ -116,7 +134,7 @@ function Cell({ name, children }: { name: string; children: ReactNode }) {
 }
 
 /** A new domain, or which packages ask at one that is there. */
-function Allow({ area, rules, known, domain: before }: Omit<RulesPart, 'mayChange'> & { domain: Domain | null }) {
+function Allow({ area, rules, known, domain: before, of }: Omit<RulesPart, 'mayChange'> & { domain: Domain | null; of?: string }) {
   const { t } = useTexts()
   const { client } = useConsole()
   const id = useId()
@@ -130,6 +148,7 @@ function Allow({ area, rules, known, domain: before }: Omit<RulesPart, 'mayChang
   return (
     <ReasonDialog
       label={t(before ? 'outside.change' : 'outside.allow')}
+      of={of}
       look={before ? 'usual' : 'main'}
       confirmLook="main"
       title={before ? t('outside.change.title', { domain: before.domain }) : t('outside.allow.title')}
@@ -162,7 +181,7 @@ function Allow({ area, rules, known, domain: before }: Omit<RulesPart, 'mayChang
           <p id={`${id}-hint`} className="mb-1 text-label text-secondary">
             {t('outside.domain.hint')}
           </p>
-          <input id={`${id}-domain`} name="domain" type="text" inputMode="url" autoCapitalize="none" autoComplete="off" spellCheck={false} aria-describedby={`${id}-hint`} value={domain} onChange={(event) => setDomain(event.target.value)} className={FIELD} />
+          <input id={`${id}-domain`} name="domain" type="text" maxLength={253} inputMode="url" autoCapitalize="none" autoComplete="off" spellCheck={false} aria-describedby={`${id}-hint`} value={domain} onChange={(event) => setDomain(event.target.value)} className={FIELD} />
         </div>
       )}
       <fieldset className="text-label">

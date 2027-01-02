@@ -140,12 +140,16 @@ describe('both changed', () => {
 
   test('a decision about something that changed since is refused, and one that was meant for it is not used for the next', async () => {
     const { commit, version } = await both([file(FLOW, flow([['read', 'Here'], START[1]!, START[2]!]))], { [FLOW]: flow([['read', 'There'], START[1]!, START[2]!]) })
-    const decide = (body: Record<string, unknown>) => g.w.call(g.c.members.A.editor, 'POST', `/api/v1/orgs/${g.A}/studio/projects/${id}/git/decide`, { commit, version, take: 'git', ...body })
+    const decide = (body: Record<string, unknown>, headers: Record<string, string> = {}) => g.w.call(g.c.members.A.editor, 'POST', `/api/v1/orgs/${g.A}/studio/projects/${id}/git/decide`, { commit, version, take: 'git', ...body }, headers)
     expect((await decide({ version: 1 })).body.error.details).toEqual({ reason: 'something_changed', currentVersion: 2 })
     expect((await decide({ commit: 'a'.repeat(40) })).status).toBe(409)
     expect((await g.w.call(g.c.members.A.viewer, 'POST', `/api/v1/orgs/${g.A}/studio/projects/${id}/git/decide`, { commit, version, take: 'git' })).status).toBe(403)
     // decided, but Git moves on before the job runs: the next state needs its own answer
-    expect((await decide({})).status).toBe(200)
+    const key = { 'idempotency-key': crypto.randomUUID() }
+    const decided = await decide({}, key)
+    expect(decided.status).toBe(200)
+    // the same press again, because its answer got lost: no "something changed" about the person's own decision
+    expect(await decide({}, key)).toMatchObject({ status: 200, body: decided.body })
     const next = await put({ [FLOW]: flow([['read', 'There again'], START[1]!, START[2]!]) }, { told: false })
     await g.work()
     expect(await g.connection(id)).toMatchObject({ state: 'stopped', problem: { code: 'both_changed', commit: next } })

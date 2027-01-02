@@ -10,6 +10,7 @@
  * https://docs.github.com/en/enterprise-server@3.23/rest/using-the-rest-api/getting-started-with-the-rest-api and
  * https://docs.github.com/en/enterprise-server@3.23/graphql/guides/forming-calls-with-graphql#the-graphql-endpoint.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput, NotDone } from '../../calls/fill.ts'
 import { isObject, type JsonObject } from '../../json.ts'
 import type { AppRequest } from '../../schema/index.ts'
@@ -72,7 +73,7 @@ function storeOf(link: string, host: string, { storage }: Readonly<Record<string
   if (there === host.toLowerCase()) return 'files'
   if (there.endsWith(`.${host.toLowerCase()}`)) return 'media'
   if (isText(storage) && there === new URL(`https://${storage}`).host) return 'logs'
-  throw new BadInput(`The server keeps this file at "${there.slice(0, 200)}", and the settings of the connection do not say that this place belongs to it. An administrator can enter it there, as the place where the server keeps logs and files of runs.`)
+  throw new BadInput(`The server keeps this file at "${startOf(there, 200)}", and the settings of the connection do not say that this place belongs to it. An administrator can enter it there, as the place where the server keeps logs and files of runs.`)
 }
 
 const FIELD_AT = 'query ($owner: String!, $name: String!, $issue: Int!) { repository(owner: $owner, name: $name) { issue(number: $issue) { id } issueFields(first: 100) { nodes { ... on Node { id } ... on IssueFieldCommon { fullDatabaseId } } } } }'

@@ -5,6 +5,7 @@ import { type SettingButtonProps, useSending, waitsId } from '../../settings/pag
 import { useSettings } from '../../settings/pages/state.ts'
 import { type Shown, useConsole, useTexts } from '../../state/console.tsx'
 import { dollarsIn } from '../../ui/dollars.ts'
+import { MayCome } from '../../ui/Page.tsx'
 import { Field } from '../../ui/PageField.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { Tick } from '../../ui/Tick.tsx'
@@ -31,7 +32,7 @@ export function ServiceButtons({ me, ...props }: ServiceProps) {
   const { t } = useTexts()
   const { area, known, now, service } = props
   const { known: list, settings, shared } = useSettings(area, me, () => void known.refresh())
-  if (!list.data) return null
+  if (!list.data) return <MayCome known={list} />
   const name = `pageServices.${service.id}`
   const setting = settings.find((one) => one.name === name) ?? { name, value: null, from: 'nothing', file: null, may: 'free', second: 'never', forRuns: 'at_once', change: null, problem: null }
   if (setting.may === 'locked') return <p className="text-secondary">{t('reads.service.locked')}</p>

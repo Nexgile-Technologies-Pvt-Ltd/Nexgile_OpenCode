@@ -81,7 +81,7 @@ Based on research and user intent, create `config.json` with **ALL required fiel
 
 **Core fields:**
 - `id` - **REQUIRED**: Unique identifier string. Format: `{slug}_{random}` (e.g., `linear_a1b2c3d4`). Generate the random part with any method (e.g., 8 hex chars).
-- `name`, `slug`, `provider`, `type` - Basic identification
+- `name`, `slug`, `provider`, `type` - Basic identification. The slug cannot be `session`: tools of that name belong to the app
 - `icon` - **RECOMMENDED**: URL to the service's favicon, logo, or app icon. The icon is auto-downloaded and cached locally. Use an emoji as fallback.
 - `tagline` - **RECOMMENDED**: Short description for agent context (e.g., "Issue tracking, sprint planning, and project management")
 - Type-specific config (`mcp`, `api`, or `local`)

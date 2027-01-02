@@ -311,7 +311,15 @@ describe('lines of code named by a person', () => {
     const res = await w.call(P.editor, 'POST', sources(documentId), codeBody())
     expect(res.status).toBe(201)
     expect(res.body.code).toMatchObject({ state: 'unchecked', checkedAt: null, commit: head, text: LIMIT.quote })
-    expect((await w.t.admin`select 1 from jobs where kind = ${EVIDENCE_CHECK_JOB} and payload ->> 'documentId' = ${documentId}`).length).toBe(1)
+    const jobs = async () => ((await w.t.admin`select status from jobs where kind = ${EVIDENCE_CHECK_JOB} and payload ->> 'documentId' = ${documentId} order by id`) as Array<{ status: string }>).map((j) => j.status)
+    expect(await jobs()).toEqual(['queued'])
+    // one job for what is named before it begins, and another for what is named while it is at work (#2506)
+    expect((await w.call(P.editor, 'POST', sources(documentId), codeBody({ lineFrom: 2, lineTo: 2, quote: SECRET_LINE }))).status).toBe(201)
+    expect(await jobs()).toEqual(['queued'])
+    await w.t.admin`update jobs set status = 'running', locked_by = 'evidence-test', locked_until = now() + interval '1 minute' where kind = ${EVIDENCE_CHECK_JOB} and payload ->> 'documentId' = ${documentId}`
+    expect((await w.call(P.editor, 'POST', sources(documentId), codeBody({ lineFrom: 3, lineTo: 3, quote: LIMIT.quote.split('\n')[1]! }))).status).toBe(201)
+    expect(await jobs()).toEqual(['running', 'queued'])
+    await w.t.admin`update jobs set status = 'done', locked_by = null, locked_until = null, finished_at = now() where kind = ${EVIDENCE_CHECK_JOB} and payload ->> 'documentId' = ${documentId}`
   })
 
   test('the kill switch off: 403 feature_disabled, and other sources still go', async () => {
@@ -722,10 +730,18 @@ describe('DPH-4: a rule for which the agent names nothing', () => {
   test('WLK-1: the home of a product without code says nothing of code; once a repository is connected it says how sure the rules are', async () => {
     const { projectId, documentId } = await deepPage((fileId) => ({ sources: [{ anchor: 'AC-BIL-001.1', fileId, quote: HANDBOOK }] }))
     const home = async () => ProjectHome.parse((await w.call(P.viewer, 'GET', `${org()}/spec-projects/${projectId}/home`)).body).rules
+    const list = async () => FeatureRuleList.parse((await w.call(P.viewer, 'GET', `${org()}/documents/${documentId}/rules`)).body)
     expect((await states(documentId)).map((s) => s[1])).toContain('concluded')
     expect(await home()).toBeNull()
+    // #2231: and beside the criteria of its pages neither; what a person confirmed is counted all the same
+    const before = await list()
+    expect(before).toMatchObject({ withoutCode: true, certainty: { concluded: 3, withoutEvidence: 1 } })
+    const { id, text } = before.items.find((r) => r.ref === 'AC-BIL-001.2')!
+    expect((await w.call(P.owner, 'PUT', `${org()}/documents/${documentId}/rules/${id}/confirmation`, { text })).status).toBe(200)
+    expect(await home()).toEqual({ features: 1, counts: { read: 0, concluded: 2, observed: 0, confirmed: 1, withoutEvidence: 1 }, withoutCode: true })
     await w.t.db.withOrg(A, (tx) => connectRepository(tx, sctx, { userId: P.owner.userId, source: 'person' }, projectId, { gitRepositoryId: git.alpha }), { userId: P.owner.userId })
-    expect(await home()).toMatchObject({ features: 1, counts: { read: 0, observed: 0, confirmed: 0, concluded: 3 } })
+    expect(await home()).toEqual({ features: 1, counts: { read: 0, concluded: 2, observed: 0, confirmed: 1, withoutEvidence: 1 } })
+    expect(await list()).not.toHaveProperty('withoutCode')
   })
 
   test('a page for which nothing at all is named: every rule, and no title of a requirement; in the language of the project', async () => {
@@ -921,7 +937,7 @@ describe('RUL-2: read, concluded, confirmed', () => {
     for (const source of ['api', 'agent', 'automation', 'mcp'] as const) {
       const actor = { userId: P.owner.userId, source } as Parameters<typeof confirmRule>[3]
       const principal = { kind: 'user', userId: P.owner.userId } as unknown as Parameters<typeof confirmRule>[2]
-      expect(w.t.db.withOrg(A, (tx) => confirmRule(tx, { audit: w.deps.auditSink }, principal, actor, documentId, one!.id, { text: one!.text }, new Date()), { userId: P.owner.userId })).rejects.toMatchObject({ code: 'forbidden' })
+      await expect(w.t.db.withOrg(A, (tx) => confirmRule(tx, { audit: w.deps.auditSink }, principal, actor, documentId, one!.id, { text: one!.text }, new Date()), { userId: P.owner.userId })).rejects.toMatchObject({ code: 'forbidden' })
     }
     expect((await rules(documentId)).certainty).toEqual({ read: 0, concluded: 0, observed: 0, confirmed: 0, withoutEvidence: 3 })
     for (const who of [P.editor, P.admin, P.owner]) {

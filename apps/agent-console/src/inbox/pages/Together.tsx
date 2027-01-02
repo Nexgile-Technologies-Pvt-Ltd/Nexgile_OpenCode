@@ -13,9 +13,11 @@ import { Button } from '../../ui/Button.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { isBlocked, useSend } from '../use-send.ts'
-import { deedOf } from '../own-question.ts'
-import { refusedText, titleOfFiles, type Approval } from '../words.ts'
+import { deedOf } from '../own-title.ts'
+import { titleOfFiles } from '../file-words.ts'
+import { type Approval, refusedText } from '../words.ts'
 import { FilesBehind } from './FilesBehind.tsx'
+import { HowReal } from './HowReal.tsx'
 import { SendingNotice, type InboxPlace } from './parts.tsx'
 import { One, Values } from './Values.tsx'
 
@@ -128,7 +130,9 @@ export function Together({ place, view, reason, isOpen, times }: TogetherProps) 
           </li>
         ))}
       </ul>
+      {isOpen && known.data?.more && <p className="mt-2 text-label text-secondary">{t('inbox.together.further')}</p>}
       <div className="mt-3 space-y-3">
+        {lines.length > 0 && <HowReal system={view.realSystem} />}
         {lines.length > 0 && (
           <Button look={view.effect === 'final' ? 'danger' : 'main'} disabled={chosen.length === 0 || isOff} onClick={() => void decide()}>
             {total === null ? t('inbox.together.send', { count: chosen.length }) : t('inbox.together.sendAmount', { count: chosen.length, amount: total })}

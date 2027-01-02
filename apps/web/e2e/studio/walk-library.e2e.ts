@@ -19,6 +19,7 @@ import { pickWithArrow } from '../support/select.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
 import { stack } from '../support/stack.ts'
+import { toastsHere } from '../support/toasts.ts'
 import { openConsole, type Place } from './support/company.ts'
 import { example, makeProject, projectPath } from './support/projects.ts'
 import { filterBy, isReady, names, registryOf, rows } from './support/registry.ts'
@@ -278,7 +279,7 @@ async function story({ page: signedIn, org, addMember, browser, fakeGithub }: { 
     await press(page, page.locator('[data-approve]'))
     // on a phone the note about what Eddie asked for lies over the button. It goes by itself, unless the mouse of the test rests on it
     await page.mouse.move(1, 1)
-    await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 30_000 })
+    await expect(toastsHere(page)).toHaveCount(0, { timeout: 30_000 })
     await press(page, page.locator('[data-sign-release]'))
     await expect(page.locator('article[data-release]')).toHaveAttribute('data-state', 'published')
 

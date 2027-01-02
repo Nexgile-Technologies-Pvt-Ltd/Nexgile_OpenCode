@@ -202,8 +202,8 @@ const PART_EXAMPLE = (key: string): string =>
   });
 
 /** The prompt of one part: some files of the code, or some documents. */
-export function buildReadPartPrompt(input: { kind: PartKind; items: readonly PartItem[]; part: number; of: number; language: string; repositories?: number }): string {
-  const { kind, items, part, of, language } = input;
+export function buildReadPartPrompt(input: { kind: PartKind; items: readonly PartItem[]; part: number; of: number; language: string; repositories?: number; /** Tests are among the files, because somebody asked for them. */ withTests?: boolean }): string {
+  const { kind, items, part, of, language, withTests = false } = input;
   const code = kind === 'code';
   const key = code ? 'F' : 'D';
   const one = code ? 'file' : 'piece';
@@ -223,6 +223,7 @@ export function buildReadPartPrompt(input: { kind: PartKind; items: readonly Par
           '- **shared**: code that several features use and that nobody asks for by itself (the way in which letters are sent, not the letters; how an amount is written; checks between services; the frame of all pages; the beginning of a program that serves several features).',
           `- **leftOut**: code that is no part of the product, with \`why\`: \`tools\` (building, releasing, filling a test database, work of developers), \`tests\`, \`generated\` (a program wrote it), \`unused\` (you see that nothing can reach it any more, and say how you see it), \`no_code\` (settings and texts). When you are not sure that something is unused, it is a feature.`,
           '',
+          ...(withTests ? ['**Tests are among the files, because somebody asked for them.** A test says what the product does: it has its place at the feature that it checks, and a value that it expects belongs to `says` when the code that you see does the same. Only what helps tests (made-up data, their settings, their helpers) is `leftOut` with `tests`.', ''] : []),
           `**Every file has exactly one place** in \`from\`, in one of the three lists. A feature that also needs a file with its place elsewhere names it in \`alsoReads\`. A file whose purpose you cannot tell goes where the files around it go.`,
         ]
       : [

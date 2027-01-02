@@ -67,7 +67,7 @@ Its page has the card **Renew**. The new value stands beside the old one, and no
 - **Some places take only the new one** from that moment, and the page names them: the password of an account, because [too many wrong ones lock it](connections.md#a-new-one-while-the-one-before-goes-on), and models, chat programs, memory services, checks and functions of a worker. That is why the test comes first.
 - **A place that does not take the new value is named**, and the old one goes on for all of them. Often such a place belongs to another account and needs a secret of its own.
 - You can take the new one although a place refuses it, with a reason for the record. That place fails until somebody repairs it.
-- **Forget the new one** leaves everything as it was. **End the old one now** does not wait for its time.
+- **Forget the new one** leaves everything as it was. **End the old one now** asks once more, and then does not wait for its time.
 - A place that began to use the secret after the test has to be tested too. So the button asks for another test.
 - When two people renew the same secret at once, the second one reads that another new value waits, and who put it there. Nothing is written over.
 

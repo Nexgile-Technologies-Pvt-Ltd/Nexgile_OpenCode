@@ -31,7 +31,10 @@ function shown(example: Example): { finding: Finding; file: string; wrong: strin
   const repaired = example.repair ? filesWith(files, example, example.repair) : good(example.base)
   const { findings } = checkPackage(files, { cedar, apps: EXAMPLE_APPS })
   if (findings.length !== 1) throw new Error(`${example.code} ${example.name} has ${findings.length} findings.`)
+  const [change] = example.changes
   const { file } = (example.repair ?? example.changes)[0]
+  // of a file of Word, the page shows the changed place as it stands there
+  if ('part' in change) return { finding: findings[0]!, file, wrong: [change.to], diff: [`-${change.to}`, `+${change.from}`] }
   const [wrong, right] = [linesOf(files.get(file)), linesOf(repaired.get(file))]
   let start = 0
   while (start < wrong.length && start < right.length && wrong[start] === right[start]) start++

@@ -17,11 +17,12 @@ import { ANSWER_GRACE_MS, askWhetherThere, orSilent, ReplaceablePool, type Silen
 import { PoolGate } from '@nexgile/db/src/pool-gate.ts'
 import { vectorAdvice } from '@nexgile/db/src/vector.ts'
 import { createFragmentTag, createSqlTag, type FragmentTag, isTemplateStrings, type QueryObserver, type SqlTag } from '@nexgile/db/src/sql-tag.ts'
+import { forWhom } from '../clock/for-whom.ts'
 import type { Json } from '../contracts/json.ts'
 import { encryptionProblem, openingError, StoreError, storeError } from './errors.ts'
 import type { SetConnections } from './connections.ts'
 import { lettersProblem } from './letters.ts'
-import { bindSql, unbindSql, type AdminTx, type AreaTx } from './internal.ts'
+import { bindSql, sqlOf, unbindSql, type AdminTx, type AreaTx } from './internal.ts'
 import type { ObjectStore } from './objects.ts'
 import { assertOwnConnections } from './own-connections.ts'
 import { keepValue, loadValue, type Kept, type Owner } from './values.ts'
@@ -98,9 +99,9 @@ async function giveProgramRole(ownerUrl: string, programUrl: string): Promise<vo
 
 /**
  * The policies that are for the owner of the tables alone name its login, and that is another one where a dump came into the database of another login. `pg_restore` leaves them out there
- * (docs/agents/restore.md), and without them the owner finds nothing by words. Every one that a migration makes `to current_user` stands here, each under a name of its table.
+ * (docs/agents/restore.md), and without them the owner finds nothing by words, by titles or by whom a memory is about. Every one that a migration makes `to current_user` stands here, each under a name of its table.
  */
-export const OWNERS_POLICIES: readonly (readonly [table: string, policy: string])[] = [['search_parts', 'found_by_words'], ['agent_memory_search', 'found_by_words']]
+export const OWNERS_POLICIES: readonly (readonly [table: string, policy: string])[] = [['search_parts', 'found_by_words'], ['agent_memory_search', 'found_by_words'], ['knowledge_source_nodes', 'found_by_words'], ['agent_memories', 'found_by_words']]
 async function keepOwnersPolicies(sql: SQL): Promise<void> {
   for (const [table, policy] of OWNERS_POLICIES) {
     const [found] = (await sql`
@@ -275,6 +276,14 @@ export interface Store {
   close(): Promise<void>
 }
 
+let newestOwn: number | undefined
+/** Whether a newer version has changed the tables: then a row can hold a word that this one does not know. For the rare case in which somebody meets one, so it asks each time. */
+export async function areTablesNewer(store: Pick<Store, 'asAdministrator'>): Promise<boolean> {
+  newestOwn ??= readMigrationFiles(STORE_MIGRATIONS_DIR).at(-1)?.id ?? 0
+  const rows = await store.asAdministrator(async (tx) => sqlOf(tx)`select max(id) as newest from schema_migrations`, 'tables.newer')
+  return Number((rows[0] as { newest: number }).newest) > newestOwn
+}
+
 /** Whether this program and the tables fit, on a connection of its own. */
 async function checkTables(url: string, options: OpenStoreOptions): Promise<void> {
   const files = readMigrationFiles(options.migrationsDir ?? STORE_MIGRATIONS_DIR)
@@ -420,7 +429,8 @@ export async function openStore(options: OpenStoreOptions): Promise<Store> {
     let release: (() => void) | undefined
     const answer = Promise.withResolvers<T>()
     const whole = (async () => {
-      release = await gate.acquire(name)
+      // what a run asks for has its turns beside all else in the area, and beside the other runs
+      release = await gate.acquire(name, forWhom() || tx.area)
       await orSilent(pool, patienceMs === undefined ? silenceMs : patienceMs + ANSWER_GRACE_MS, name, async (connections, watch) => {
         // a new connection is a question too
         const raw = await watch.ask(connections.reserve())

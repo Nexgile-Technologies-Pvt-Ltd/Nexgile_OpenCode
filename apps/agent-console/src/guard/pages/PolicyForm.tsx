@@ -19,6 +19,7 @@ import { Choices, Field } from '../../ui/PageField.tsx'
 import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { Segments } from '../../ui/Segments.tsx'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
+import { useSaw } from '../../ui/use-saw.ts'
 import {
   asText, CONDITIONS, type Condition, DATA_RULES, type DataRule, FIRST_DRAFT, HARM_RULES, type HarmRule, isHidden, MAPS, type MapKept, NEW_ALLOWED, NEW_OWN, NEW_TOOL, NEW_TOPIC, NEW_WORDED, openDraft, type PolicyDraft, type Problems, TOOL_RULES, type ToolRule, TOPIC_RULES,
   type TopicRule, type Unit, UNITS, valueOf,
@@ -71,6 +72,8 @@ export function PolicyForm({ of, me, setting, settings, proposals, at, refresh, 
   const toWrong = (): void => focusOn(() => box.current?.querySelector<HTMLElement>('[aria-invalid="true"]:is(input, select, textarea), [aria-invalid="true"] :is(input, select, textarea)'))
   const nameOf = (): string => (isNew ? settingOf(draft.name.trim()) : setting.name)
   const waits = setting && proposals.some(({ name }) => name === setting.name)
+  // of the one with this name: a new one may be there by now
+  const saw = useSaw(settings.find((one) => one.name === nameOf())?.change?.number ?? null)
   return (
     <div ref={box} className="min-w-0 space-y-6">
       {isBehind && <Notice kind="bad" title={t('guard.form.behind')}>{t('guard.form.behind.more')}</Notice>}
@@ -99,12 +102,12 @@ export function PolicyForm({ of, me, setting, settings, proposals, at, refresh, 
             if (!ready) toWrong()
             return ready
           }}
+          onOpen={saw.open}
           send={async (reason) => {
             const read = valueOf(draft, { isNew, taken })
             const name = nameOf()
-            const replaces = settings.find((one) => one.name === name)?.change?.number ?? null
             sent.current = { name, state: 'changed' }
-            sent.current.state = (await client('settings.set', { params: { area: of.id, name }, body: { value: (read as { value: Record<string, unknown> }).value as never, replaces, reason } })).state
+            sent.current.state = (await saw.send((replaces) => client('settings.set', { params: { area: of.id, name }, body: { value: (read as { value: Record<string, unknown> }).value as never, replaces, reason } }))).state
           }}
           failed={(failure) => <Refused failure={failure} />}
           refresh={refresh}
@@ -199,9 +202,9 @@ function PolicyFields({ draft, problems, change }: FieldsProps) {
         row={(one, at, set) => (
           <>
             <div className={GRID}>
-              <Line at={`${at}.tool`} label={t('guard.form.tool')} hint={t('guard.form.tool.hint')} value={one.tool} most={200} wrong={wrong} set={(tool) => set({ tool })} />
+              <Line at={`${at}.tool`} label={t('guard.form.tool')} hint={t('guard.form.tool.hint')} value={one.tool} most={200} isExact wrong={wrong} set={(tool) => set({ tool })} />
               <Select at={`${at}.when`} label={t('guard.form.when')} all={CONDITIONS} chosen={one.when} name={(when) => t(`guard.when.${when}`)} set={(when: Condition) => set({ when })} />
-              {one.when !== 'always' && <Line at={`${at}.value`} label={t('guard.form.value')} hint={t(one.when === 'to' || one.when === 'notTo' ? 'guard.form.value.hint.any' : 'guard.form.value.hint')} value={one.value} most={200} wrong={wrong} set={(value) => set({ value })} />}
+              {one.when !== 'always' && <Line at={`${at}.value`} label={t('guard.form.value')} hint={t(one.when === 'to' || one.when === 'notTo' ? 'guard.form.value.hint.any' : 'guard.form.value.hint')} value={one.value} most={200} isExact wrong={wrong} set={(value) => set({ value })} />}
               {one.when !== 'always' && <Than at={`${at}.than`} when={one.when} value={one.than} wrong={wrong} set={(than) => set({ than })} />}
               <Select at={`${at}.then`} label={t('guard.form.then')} all={TOOL_RULES} chosen={one.then} name={(then) => t(`content.rule.${then}`)} set={(then: ToolRule) => set({ then })} />
             </div>
@@ -379,9 +382,10 @@ interface OneProps {
   wrong(field: string): string | null
   set(value: string): void
 }
-const Line = ({ at, label, hint, value, most, isCode = false, wrong, set }: OneProps & { most: number; isCode?: boolean }) => (
+/** `isExact`: it is compared letter by letter, so the keyboard of a telephone corrects nothing in it. */
+const Line = ({ at, label, hint, value, most, isCode = false, isExact = isCode, wrong, set }: OneProps & { most: number; isCode?: boolean; isExact?: boolean }) => (
   <Field field={at} label={label} {...(hint !== undefined && { hint })} error={wrong(at)}>
-    {(shared) => <input {...shared} className={`${shared.className} ${isCode ? 'font-mono' : ''}`} autoComplete="off" maxLength={most} value={value} onChange={(event) => set(event.target.value)} />}
+    {(shared) => <input {...shared} className={`${shared.className} ${isCode ? 'font-mono' : ''}`} autoComplete="off" spellCheck={isExact ? false : undefined} maxLength={most} value={value} onChange={(event) => set(event.target.value)} />}
   </Field>
 )
 const Lines = ({ at, label, hint, value, wrong, set }: OneProps) => (

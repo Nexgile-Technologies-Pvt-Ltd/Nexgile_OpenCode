@@ -43,6 +43,7 @@ import { deleteOrg, expect, signedInRequestContext, test, type FakeGithubHelpers
 import { gotoReady } from './support/load.ts'
 import { devNotify, freshOwner, localStack, NEEDS_LOCAL_STACK } from './support/notifications.ts'
 import { recordOrg } from './support/people.ts'
+import { isDevelopmentVersion } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { askedBy, cardState, gate, lastToolCallName, personSaid, startThreadsWithoutAsking, threadCard } from './support/scripted.ts'
@@ -174,6 +175,97 @@ test('who goes from a toast to a field stays in it, and gets back to the field b
   expect(await before()).toBe(true)
   await page.keyboard.press('Tab')
   expect(await page.evaluate(() => (document.activeElement as HTMLElement).getBoundingClientRect().top)).toBeLessThan(80)
+})
+
+test('with Tab in a notice that stands behind another one, both of them open (#2215)', async ({ page, org }) => {
+  await gotoReady(page, '/orgs/new', () => expect(page.locator('h1').first()).toBeVisible())
+  const labels = ['First', 'Second']
+  for (const label of labels) {
+    await devNotify(org, org.owner.email, 'git.token_expiring', { label })
+    await expect(toasts(page).filter({ hasText: label })).toBeAttached()
+    // with the keyboard in the first one it does not go while the second is on its way
+    if (label === 'First') await page.keyboard.press('Alt+KeyT')
+  }
+  await expect(toasts(page)).toHaveCount(2)
+  // back on the page: one of them lies on the other
+  await page.getByLabel(en('web.orgs.create.slug'), { exact: true }).focus()
+  await expect(page.locator('[data-sonner-toast][data-expanded="true"]')).toHaveCount(0)
+
+  const reached = new Set<string>()
+  for (let press = 0; press < 60; press++) {
+    await page.keyboard.press('Tab')
+    const at = await page.evaluate(() => document.activeElement?.closest('[data-sonner-toast]')?.textContent ?? null)
+    if (at === null) { if (reached.size > 0) break; continue }
+    reached.add(labels.find((label) => at.includes(label))!)
+    // what has the focus is what lies there, and not the notice in front of it
+    await expect.poll(() => page.evaluate(() => {
+      const own = document.activeElement!
+      const { left, top, width, height } = own.getBoundingClientRect()
+      const there = document.elementFromPoint(left + width / 2, top + height / 2)
+      return there !== null && own.contains(there) && [...own.children].every((one) => getComputedStyle(one).opacity === '1')
+    })).toBe(true)
+  }
+  expect([...reached].sort()).toEqual(labels)
+  // once the keyboard is elsewhere they lie on each other again
+  await expect(page.locator('[data-sonner-toast][data-expanded="true"]')).toHaveCount(0)
+})
+
+test('a notice gives way to what the keyboard is on, and who goes back from it to the page sees where they are (#2215)', async ({ page, org }) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await gotoReady(page, '/orgs/new', () => expect(page.locator('h1').first()).toBeVisible())
+  // a page that is longer than the window, with something to press where a notice comes and something at its end
+  await page.locator('main').evaluate((main) => {
+    const part = document.createElement('div')
+    part.style.position = 'relative'
+    part.innerHTML = '<div><a href="#there">What is there</a></div><div style="height: 2000px"></div><button type="button">The last one</button>'
+    main.append(part)
+    Object.assign((part.firstElementChild as HTMLElement).style, { position: 'absolute', right: '60px', top: `${innerHeight - 80 - part.getBoundingClientRect().top}px` })
+  })
+  const [there, last] = [page.getByRole('link', { name: 'What is there' }), page.getByRole('button', { name: 'The last one' })]
+  const isOn = (one: Locator) => one.evaluate((it) => it === document.activeElement)
+  await page.getByLabel(en('web.orgs.create.slug'), { exact: true }).focus()
+  await devNotify(org, org.owner.email, 'git.token_expiring', { label: 'First' })
+  const notice = toasts(page).filter({ hasText: 'First' })
+  await expect(notice).toBeVisible()
+
+  const isOverIt = async () => {
+    const [on, over] = [(await there.boundingBox())!, (await notice.boundingBox())!]
+    return over.y < on.y + on.height && over.y + over.height > on.y && over.x < on.x + on.width && over.x + over.width > on.x
+  }
+  await expect.poll(isOverIt).toBe(true)
+  for (let press = 0; press < 40 && !(await isOn(there)); press++) await page.keyboard.press('Tab')
+  await expect(there).toBeFocused()
+  await expect.poll(isOverIt).toBe(false)
+
+  // the notices stand at the end of the page, so Shift+Tab goes from them to its last button
+  await page.keyboard.press('Alt+KeyT')
+  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[data-sonner-toaster]'))).toBe(true)
+  for (let press = 0; press < 6 && !(await isOn(last)); press++) await page.keyboard.press('Shift+Tab')
+  await expect(last).toBeFocused()
+  await expect(last).toBeInViewport()
+})
+
+test('three notices under a pointer that rests close for whoever goes on through the page with Tab, and open again when it moves (#2215)', async ({ page, org }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await gotoReady(page, '/orgs/new', () => expect(page.locator('h1').first()).toBeVisible())
+  await page.getByLabel(en('web.orgs.create.slug'), { exact: true }).focus()
+  for (const label of ['First', 'Second', 'Third']) {
+    await devNotify(org, org.owner.email, 'git.token_expiring', { label })
+    await expect(toasts(page).filter({ hasText: label })).toBeVisible()
+  }
+  const isOpen = () => page.locator('[data-sonner-toaster] [data-expanded="true"]').count().then((count) => count > 0)
+  const box = (await toasts(page).filter({ hasText: 'Third' }).boundingBox())!
+  await page.mouse.move(box.x + 40, box.y + box.height / 2, { steps: 3 })
+  await expect.poll(isOpen).toBe(true)
+
+  await page.keyboard.press('Shift+Tab')
+  expect(await page.evaluate(() => document.activeElement?.closest('[data-sonner-toaster]') ?? null)).toBeNull()
+  await expect.poll(isOpen).toBe(false)
+  // and they stay so for as long as it rests
+  await page.keyboard.press('Shift+Tab')
+  await holds(isOpen, false, 700, 'the open notices')
+  await page.mouse.move(box.x + 60, box.y + box.height / 2, { steps: 3 })
+  await expect.poll(isOpen).toBe(true)
 })
 
 test('thread.needs_you: the bell goes 0 → 1 within 3 s, a toast shows the title, the count is read out; HTML in a title stays text', async ({ page, org, fakeGithub }) => {
@@ -318,11 +410,12 @@ test('stream answered 503: the count stays with no error toast, it retries after
   })
   await openAgents(page, org)
   await expect(bell(page)).toHaveAttribute('data-unread', '1')
-  await expect.poll(() => opens.length, { timeout: 15_000 }).toBeGreaterThanOrEqual(2)
-  expect(opens[1]! - opens[0]!, 'the wait before the second open').toBeGreaterThanOrEqual(4_500)
 
+  // Sent at once: after the third refusal in a row, about ten seconds after the first, the page asks for the count itself
   await devNotify(org, org.owner.email, 'git.token_expiring', { label: 'During the outage' })
   await holds(() => unread(page), '1', 1_000, 'the bell count during the outage')
+  await expect.poll(() => opens.length, { timeout: 15_000 }).toBeGreaterThanOrEqual(2)
+  expect(opens[1]! - opens[0]!, 'the wait before the second open').toBeGreaterThanOrEqual(4_500)
   await expect(toasts(page).and(page.locator('[data-type="error"]'))).toHaveCount(0)
 
   await page.unroute(STREAM)
@@ -529,6 +622,17 @@ test('stream event to visible count: under 3 s at p95 over 50 events @slow', asy
   const p95 = sorted[Math.ceil(sorted.length * 0.95) - 1]!
   console.log(`[web-e2e] stream to count over 50 events: median ${sorted[24]} ms, p95 ${p95} ms, max ${sorted.at(-1)} ms`)
   expect(p95).toBeLessThan(3_000)
+
+  // fifty notices of their own, one behind the other, would lie over the page for more than eight minutes
+  const all = toasts(page).filter({ hasText: en('web.notifications.bell.announce_other', { count: 50 }) })
+  await expect(all).toHaveCount(1)
+  await expect(toasts(page)).toHaveCount(3)
+  for (const subject of ['Timing 49', 'Timing 50']) await expect(toasts(page).filter({ hasText: subject })).toHaveCount(1)
+  await toasts(page).first().hover()
+  await shot(page, 'very-many-at-once')
+  await all.getByRole('button', { name: en('web.notifications.toast.view') }).click()
+  await expect(page).toHaveURL(/\/inbox$/)
+  await expect(inboxItems(page).first()).toContainText('Timing 50')
 })
 
 /**
@@ -631,13 +735,13 @@ test('"Load more" from the keyboard goes on at the first item of the page that b
 })
 
 // The budget is the built app's (the production bundle people get): CI runs @perf against `cloud:dev --web=dist` in
-// Chromium, not on the stack jobs' Vite development server, whose unbundled modules are not what the budget measures;
-// on a development server (Vite's client script in the page) it skips
+// Chromium, not on the stack jobs' development version of the app, which is not what the budget measures;
+// on a development version (support/perf.ts) it skips
 test('@perf 500 items: no Chromium long task (over 50 ms) while "Load more" adds each page, at 390 px', async ({ page, org, browserName }, testInfo) => {
   test.skip(browserName !== 'chromium', 'the budget is measured in Chromium')
   test.setTimeout(180_000)
   await openAgents(page, org)
-  test.skip(await page.locator('script[src="/@vite/client"]').count() > 0, 'the budget is the built app\'s: run it against `cloud:dev --web=dist`')
+  test.skip(await isDevelopmentVersion(page), 'the budget is the built app\'s: run it against `cloud:dev --web=dist`')
   const { gaps, longTasks } = await pageThroughSyntheticInbox(page, org)
   await writeFile(testInfo.outputPath('inbox-paging.json'), JSON.stringify({ pages: gaps.length, gaps, longTasks }))
   console.log(`[web-15] inbox paging (${testInfo.project.name}): longest frame gap per page ${JSON.stringify(gaps)}; long tasks ${JSON.stringify(longTasks)}`)

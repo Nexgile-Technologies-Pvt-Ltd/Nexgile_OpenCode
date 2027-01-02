@@ -12,7 +12,7 @@ import { pause } from '../clock/index.ts'
 import { type AppEntry, type AppStartWanted, type AskedForStart, type AskForStart, type Clock, DAY_USED_UP, type JsonObject } from '../contracts/index.ts'
 import { addTrouble, type AppStartRow, deleteTrouble, dueAppStarts, endAppAsk, findTriggers, hasTrouble, holdAppStart, hurryAppStarts, listAppStarts, listTriggers, type NewTrouble, type ReadyTrigger, settleTroubles, type Store, takeAppStart, type TakenAppStart } from '../store/index.ts'
 import { coveringStop, type StoredStops } from '../stops/index.ts'
-import { nameOfError } from './keeper.ts'
+import { nameOfError } from '../error-name.ts'
 import { appStartOf } from './rows.ts'
 import { isRefusedForGood, type Starts } from './starts.ts'
 

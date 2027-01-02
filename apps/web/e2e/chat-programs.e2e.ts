@@ -4,6 +4,7 @@
  * - Over the page of Slack (DOR-5): the file of the app, its rights, told no, let in. What the app lacks by its name, an app that somebody took out, a shared channel.
  * - Microsoft Teams (DOR-6): the address for the bot, what is wrong with a field, each word of Microsoft, a certificate, the app file, which team did not agree.
  * - Nothing there, connect, a refused login, pause, a new login, what went wrong, remove. A channel: repository, people by name, what it shows.
+ * - Answers about data in a channel (USE-4): off in one save, in both themes and on a phone; not there without the company map.
  * - Two who change the same thing. An answer that takes long, one that is lost. 1,000 channels. A name of 200 characters.
  * - A member who may not change it. The page behind the link of the bot. The keyboard alone. 390 and 360 px, axe in both themes.
  * - The switch off.
@@ -11,6 +12,7 @@
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
+import { savedAt } from './support/downloads.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { answerChat, PEOPLE, RIGHTS, roomOf, setChatPrograms, setChatProgramsWhole, TEAM_RIGHT, TEAMS_FILE, TEAMS_PLACE, teamWorld } from './support/chat-programs.ts'
 import { expect, signInAs, signInEnds, test, type TestOrg } from './support/fixtures.ts'
@@ -226,7 +228,7 @@ test('Microsoft Teams: the address for the bot, what is wrong with a field, and 
   const file = await coming
   expect(file.suggestedFilename()).toBe('nexgile-teams-app.zip')
   // its bytes, and not the text that they came in
-  expect(new Uint8Array(await readFile(await file.path()))).toEqual(TEAMS_FILE)
+  expect(new Uint8Array(await readFile(await savedAt(file)))).toEqual(TEAMS_FILE)
   await inBothThemes(page)
   await shot(page, 'teams-file')
   for (const width of [390, 360]) {
@@ -240,6 +242,8 @@ test('Microsoft Teams: the address for the bot, what is wrong with a field, and 
   await button.click()
   await expect(part).toHaveCount(0)
   await button.click()
+  // the file of this press first: otherwise its request can be the one that is refused, and the next one works
+  await expect(part.locator('[data-chat-file]')).toBeVisible()
   world.refuse('chat-programs/prepare', 503, 'unavailable')
   consoleGuard.allow(/status of 503/)
   await button.click()
@@ -386,6 +390,49 @@ test('a team with two programs: channels, who may start, whose account is whose'
   await expect(dialog(page, 'chat-unlink')).toContainText(words('unlink.titleOf', { name: 'Sam Okafor', program: 'Slack · acme' }))
   await dialog(page, 'chat-unlink').getByRole('button', { name: words('unlink.confirm') }).click()
   await expect(person(page, 'Sam Okafor').locator('[data-chat-account="linked"]')).toHaveCount(0)
+})
+
+test('answers about data in a channel: what it means stands beside it, it goes off in one save, and without the company map it is not there', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/status of 503/)
+  const world = await answerChat(page, org)
+  const shows = (name: string, data: boolean | undefined) => { world.rooms = world.rooms.map((r) => (r.name === name ? { ...r, shows: { reports: r.shows.reports, code: r.shows.code, cost: r.shows.cost, ...(data !== undefined && { data }) } } : r)) }
+  for (const name of ['dev-orders', 'Support']) shows(name, true)
+  await page.setViewportSize({ width: 1440, height: 1_200 })
+  await open(page, org)
+  await expect(room(page, 'dev-orders').locator('[data-chat-shows]')).toHaveText(`Reports, no code, no cost, ${words('shows.withData')}`)
+  const form = dialog(page, 'chat-room')
+  const data = form.locator('[data-chat-shows-switch="data"]')
+  // without the company map the platform does not name it
+  await room(page, 'team-backend').locator('[data-chat-change]').click()
+  await expect(form.locator('[data-chat-shows-switch="cost"]')).toBeVisible()
+  await expect(data).toHaveCount(0)
+  await page.keyboard.press('Escape')
+
+  for (const size of [{ width: 1440, height: 1_200 }, { width: 390, height: 844 }, { width: 360, height: 740 }]) {
+    await page.setViewportSize(size)
+    await room(page, 'dev-orders').locator('[data-chat-change]').click()
+    await expect(form.getByRole('checkbox', { name: words('shows.data') })).toBeChecked()
+    await expect(data).toHaveAccessibleDescription(words('shows.dataHint'))
+    await data.scrollIntoViewIfNeeded()
+    await expectNoSidewaysScroll(page, `a channel with answers about data at ${size.width} px`)
+    await inBothThemes(page)
+    await shot(page, `channel-data-${size.width}`)
+    if (size.width > 360) await page.keyboard.press('Escape')
+  }
+  // with the keyboard; the first time it is lost on the way, and what was chosen stays
+  await data.focus()
+  await page.keyboard.press('Space')
+  await expect(data).not.toBeChecked()
+  const { id } = world.rooms.find((r) => r.name === 'dev-orders')!
+  world.refuse(`chat-rooms/${id}`, 503, 'unavailable')
+  await form.locator('[data-chat-save]').click()
+  await expect(form.getByRole('alert')).toBeVisible()
+  await expect(data).not.toBeChecked()
+  await form.locator('[data-chat-save]').click()
+  await expect(form).toBeHidden()
+  expect(world.sent.at(-1)!.body).toEqual({ shows: { data: false }, version: 1 })
+  await expect(room(page, 'dev-orders').locator('[data-chat-shows]')).toHaveText(`Reports, no code, no cost, ${words('shows.noData')}`)
+  await expect(room(page, 'Support').locator('[data-chat-shows]')).toContainText(words('shows.withData'))
 })
 
 test('an answer that takes long shows that it waits; a lost one has a sentence and Try again, and what was chosen stays', async ({ page, org, consoleGuard }) => {

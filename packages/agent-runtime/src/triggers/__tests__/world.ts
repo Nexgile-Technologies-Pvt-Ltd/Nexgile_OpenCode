@@ -16,7 +16,7 @@ import { StoredStops } from '../../stops/index.ts'
 import { addAccessKey, type AreaTx, getRun, listRuns, listTroubles, moveRun, type RunError, type RunRow, type RunState } from '../../store/index.ts'
 import { createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { ManualClock } from '../../testing/manual-clock.ts'
-import { AppAsker, AppEventDoor, EventDoor, type EventFromSender, type EventResult, followArea, followAreaAddress, keyOfSecret, type RunPlaces, ScheduleDesk, Schedules, signatureOf, StartKeeper, Starts, type StartRequest, type StartResult, type StartsOptions } from '../index.ts'
+import { AppAsker, AppEventDoor, EventDoor, type EventFromSender, type EventResult, followArea, followAreaAddress, keyOfSecret, type RunPlaces, ScheduleDesk, Schedules, signatureOf, StartKeeper, type StartKeeperOptions, Starts, type StartRequest, type StartResult, type StartsOptions } from '../index.ts'
 import { packageOf, workflow } from '../testing/index.ts'
 
 export { workflow } from '../testing/index.ts'
@@ -93,6 +93,8 @@ export class TestArea {
   isForTests = false
   /** What the connections of the area pass on from the headers of a start. */
   passesOn: string[] = []
+  /** What the program notes of the events that fit: whether their sender was changed shows only over many of them. */
+  seenEvents: unknown[] = []
   /** The area has the part `schedules`. */
   looksAfterSchedules = false
   /** The storage of the whole Runtime has room. */
@@ -142,7 +144,7 @@ export class TestArea {
   }
 
   /** `isNewProcess`: it has read no release yet. `isTest`: it is that of a developer. */
-  newProgram({ isNewProcess = false, isTest = false, onNew, keys = KEYS, places }: { isNewProcess?: boolean; isTest?: boolean; onNew?: StartsOptions['onNew']; keys?: RuntimeKeys; places?: RunPlaces } = {}): TestProgram {
+  newProgram({ isNewProcess = false, isTest = false, onNew, keys = KEYS, places, room }: { room?: StartKeeperOptions['room']; isNewProcess?: boolean; isTest?: boolean; onNew?: StartsOptions['onNew']; keys?: RuntimeKeys; places?: RunPlaces } = {}): TestProgram {
     const { store } = this.world.t
     const { clock } = this
     const releases = isNewProcess ? this.newReleases() : this.releases
@@ -173,13 +175,14 @@ export class TestArea {
       tryAgain: (areaId) => series.round(areaId),
       openAnswers: () => program.openAnswers,
       places,
+      room,
     })
     const policies = new StoredPolicies({ store, ofArea: () => this.policy, load: (...args) => releases.load(...args) })
     const policyOf = (...args: Parameters<StoredPolicies['of']>) => policies.of(...args)
     // a service that knows no name by itself: an area that hides names needs one
     const meanings = { find: async (texts: readonly string[]) => texts.map(() => []), places: async (texts: readonly string[]) => texts.map(() => []), harms: async (texts: readonly string[]) => texts.map(() => []), whyNot: async () => null, close: async () => {} }
     const content = createContentChecks({ values: storedHiddenValues({ store, keys }), policyOf, meanings })
-    const starts = new Starts({ store, releases, content, hidesInName: hidesInNames(policyOf, meanings), keys, clock, passesOn: () => this.passesOn, files: { isOn: () => this.fileRules !== null, whenAllLookedAt: this.files.whenAllLookedAt.bind(this.files), sizesOf: (area) => this.files.sizesOf(area), broughtBy: (areaId, by) => new BroughtFiles(this.files, (...args) => this.fetchFile(...args), areaId, by) }, onReady: (start) => keeper.give(start), onWaits: () => keeper.wake(), budgets, isTest, onNew, triesAgain: () => this.looksAfterSchedules })
+    const starts = new Starts({ store, releases, content, hidesInName: hidesInNames(policyOf, meanings), keys, clock, passesOn: () => this.passesOn, answers: { fits: (about, _schema, value) => void this.seenEvents.push({ ...about, value }) }, files: { isOn: () => this.fileRules !== null, whenAllLookedAt: this.files.whenAllLookedAt.bind(this.files), sizesOf: (area) => this.files.sizesOf(area), broughtBy: (areaId, by) => new BroughtFiles(this.files, (...args) => this.fetchFile(...args), areaId, by) }, onReady: (start) => keeper.give(start), onWaits: () => keeper.wake(), budgets, isTest, onNew, triesAgain: () => this.looksAfterSchedules })
     const stops = new StoredStops({ store, clock, record: { appendIn: () => Promise.reject(new Error('Nothing is written down here')) } })
     const record = new StoredRunRecord({ store, keys, clock })
     const repeats: Repeats = new Repeats({ store, record, releases, content, clock, budgets, room: { hasRoom: () => this.hasRoom }, isTest, onReady: (start) => keeper.give(start), onWaits: () => keeper.wake(), onRepeated: (tx, runs) => series.repeated(tx, runs) })

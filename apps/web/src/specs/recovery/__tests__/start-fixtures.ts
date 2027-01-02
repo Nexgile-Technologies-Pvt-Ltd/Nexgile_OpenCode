@@ -23,6 +23,8 @@ export const STARTS = {
   one: START,
   /** Several repositories, one of them of an old system, and documents. */
   several: { ...START, repositories: [APP_CODE, OLD_CODE, SHOP_CODE], read: [DESCRIPTION, ...DOCUMENTS, SCAN] },
+  /** Its only repository is no longer in its Git connection. */
+  gone: { ...START, repositories: [{ ...SHOP_CODE, isGone: true }], read: DOCUMENTS },
   many: { ...START, read: manyDocuments(30) },
   /** As many as the answer holds. */
   most: { ...START, read: manyDocuments(RECOVERY_TREE_LIMITS.read) },

@@ -2,7 +2,7 @@
 import { sayMark, type Mark, type WrongMark } from './marks.ts'
 
 /** `At`: what the kind of file has to know to write something at this place. */
-export type Piece<At> = string | ValuePiece<At> | PartPiece<At> | OwnNumber
+export type Piece<At> = string | ValuePiece<At> | PartPiece<At> | LinkedPiece | OwnNumber
 
 export interface ValuePiece<At> {
   is: 'value' | 'count' | 'free'
@@ -23,6 +23,13 @@ export interface PartPiece<At> {
   where: string
   body: Array<Piece<At>>
 }
+/** Words or a picture with a link whose address has places. */
+export interface LinkedPiece {
+  is: 'linked'
+  xml: string
+  /** The places in the addresses, for the check. */
+  addresses: Array<Piece<null>>
+}
 /** A number that every drawing of a file has for itself, also when a part of the file is there more than once. */
 export interface OwnNumber {
   is: 'own_number'
@@ -34,6 +41,7 @@ export type Place = { is: 'value' | 'count' | 'free'; way: readonly string[]; wh
 export const placesOf = <At>(pieces: ReadonlyArray<Piece<At>>): Place[] =>
   pieces.flatMap((piece): Place[] => {
     if (typeof piece === 'string' || piece.is === 'own_number') return []
+    if (piece.is === 'linked') return placesOf(piece.addresses)
     if (piece.is === 'part') return [{ is: 'part', way: piece.way, isWithout: piece.isWithout, where: piece.where, inside: placesOf(piece.body) }]
     return [{ is: piece.is, way: piece.way, where: piece.where, ...(piece.isCell && { isCell: true as const }), ...(piece.isPicture && { isPicture: true as const }) }]
   })

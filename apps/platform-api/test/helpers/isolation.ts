@@ -316,7 +316,7 @@ function has(text: string, value: string): boolean {
   return false
 }
 
-function leaked(answer: Answer, values: readonly string[]): string[] {
+export function leaked(answer: Answer, values: readonly string[]): string[] {
   // A redirect's target is part of the answer too (the install callback, PLT-05).
   const text = `${answer.text}\n${answer.headers.get('location') ?? ''}`.toLowerCase()
   return values.filter((v) => has(text, v))
@@ -517,6 +517,12 @@ async function deniedRowsOfA(ctx: TwoOrgContext, actorId: string, action: Action
   return (row as { n: number }).n
 }
 
+/** Nor is a place closed for somebody because the set-up of an earlier route made A go by what each person may read at the Git host (CTL-5). */
+async function everybodyByTheList(ctx: TwoOrgContext): Promise<void> {
+  const changed = await ctx.world.t.admin`update org_git_settings set repositories_by = 'list' where org_id = ${ctx.orgA.id} and repositories_by = 'person' returning org_id`
+  if (changed.length > 0) await ctx.world.deps.rights.settle(ctx.orgA.id)
+}
+
 /** A's own members call each organisation route whose action their role does not have: 403, and nothing changes. */
 export async function roleMatrixPass(input: PassInput): Promise<PassResult & { pairs: string[] }> {
   const problems: string[] = []
@@ -526,12 +532,16 @@ export async function roleMatrixPass(input: PassInput): Promise<PassResult & { p
     if (route.scope !== 'org') continue
     // a role of the organisation's own that the set-up of an earlier route gave to somebody (CTL-3) is not what their role may do
     await input.ctx.world.t.admin`delete from org_role_grants where org_id = ${input.ctx.orgA.id}`
+    await everybodyByTheList(input.ctx)
     const stand = standingFor(input.fixtures[id], input.ctx)
     let clean = true
     for (const role of ORG_ROLES) {
       const who = input.ctx.members.A[role]
       const standing = await stand(clean)
       if (!standing) continue
+      // where a set-up let the Git host say what each person may read (CTL-5), the places of A's people close at their first call: no role decides that, and no route
+      const byHost = await input.ctx.world.t.admin`delete from org_git_settings where org_id = ${input.ctx.orgA.id} and repositories_by = 'person' returning org_id`
+      if (byHost.length > 0) standing.before = await snapshotA(input.ctx)
       const { s, before } = standing
       clean = true
       const action = routeAction(input.handlers[id], s.input, who)
@@ -617,6 +627,31 @@ export async function outsideValuesOfA(ctx: TwoOrgContext, supplierId: string | 
   const rows = (await admin.unsafe(`select distinct lower(v) as v from (${parts.join(' union all ')}) x where v is not null and length(v) >= 8`)) as Array<{ v: string }>
   // "Requirements" is what most such documents are called, and a kind of document besides
   return rows.map((r) => r.v).filter((v) => !own.has(v) && !(SpecDocumentKindSchema.options as readonly string[]).includes(v))
+}
+
+export interface TouchedRow {
+  table: string
+  projectId: string
+  /** The row as it was before or after the change, as JSON in lower case. */
+  row: string
+}
+
+/** From now on, each row with a `project_id` that anybody writes, changes or deletes is written down; the answer reads those that came since it was last asked. */
+export async function watchProjects(ctx: TwoOrgContext): Promise<() => Promise<TouchedRow[]>> {
+  const { admin } = ctx.world.t
+  await admin.unsafe(`
+    create table test_touched (n bigserial primary key, at_table text not null, project_id uuid, row text not null);
+    create function test_touch() returns trigger language plpgsql security definer as $$ begin
+      if tg_op <> 'INSERT' then insert into test_touched (at_table, project_id, row) values (tg_table_name, old.project_id, lower(to_jsonb(old)::text)); end if;
+      if tg_op <> 'DELETE' then insert into test_touched (at_table, project_id, row) values (tg_table_name, new.project_id, lower(to_jsonb(new)::text)); end if;
+      return null;
+    end $$;
+    do $$ declare t regclass; begin
+      for t in select c.oid from pg_class c join pg_attribute a on a.attrelid = c.oid and a.attname = 'project_id' and a.atttypid = 'uuid'::regtype
+        where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and not c.relispartition and c.relname <> 'test_touched'
+      loop execute format('create trigger test_touch after insert or update or delete on %s for each row execute function test_touch()', t); end loop;
+    end $$`)
+  return async () => (await admin`with taken as (delete from test_touched returning n, at_table, project_id, row) select at_table as "table", project_id as "projectId", row from taken where project_id is not null order by n`) as TouchedRow[]
 }
 
 /** Rows of an organisation that are no trace of it for a guest who works in its projects: what is theirs, and what every project's pages say. */

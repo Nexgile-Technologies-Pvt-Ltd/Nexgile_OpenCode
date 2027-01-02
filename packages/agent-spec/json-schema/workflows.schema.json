@@ -385,10 +385,22 @@
                   "minimum": 1,
                   "maximum": 1000000,
                   "description": "The most starts in an hour."
+                },
+                "in_a_row": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000,
+                  "description": "The most runs in a row about the same thing, when each begins soon after the work of the one before. The next one waits until a person has looked. 20 when nothing is written."
                 }
               },
               "additionalProperties": false,
-              "description": "Above it, starts wait in line."
+              "description": "Above it, starts wait in line, or for a person."
+            },
+            "about": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What a start is about, when something begins it again and again: the number of the order, \"${input.order}\". With it the Runtime sees when a run begins because of the work of the run before. A ready connection says it by itself."
             }
           },
           "required": [
@@ -436,10 +448,22 @@
                   "minimum": 1,
                   "maximum": 1000000,
                   "description": "The most starts in an hour."
+                },
+                "in_a_row": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000,
+                  "description": "The most runs in a row about the same thing, when each begins soon after the work of the one before. The next one waits until a person has looked. 20 when nothing is written."
                 }
               },
               "additionalProperties": false,
-              "description": "Above it, starts wait in line."
+              "description": "Above it, starts wait in line, or for a person."
+            },
+            "about": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What a start is about, when something begins it again and again: the number of the order, \"${input.order}\". With it the Runtime sees when a run begins because of the work of the run before. A ready connection says it by itself."
             },
             "try_again": {
               "$ref": "#/$defs/TryAgain"
@@ -499,10 +523,22 @@
                   "minimum": 1,
                   "maximum": 1000000,
                   "description": "The most starts in an hour."
+                },
+                "in_a_row": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000,
+                  "description": "The most runs in a row about the same thing, when each begins soon after the work of the one before. The next one waits until a person has looked. 20 when nothing is written."
                 }
               },
               "additionalProperties": false,
-              "description": "Above it, starts wait in line."
+              "description": "Above it, starts wait in line, or for a person."
+            },
+            "about": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What a start is about, when something begins it again and again: the number of the order, \"${input.order}\". With it the Runtime sees when a run begins because of the work of the run before. A ready connection says it by itself."
             },
             "try_again": {
               "$ref": "#/$defs/TryAgain"
@@ -766,7 +802,7 @@
             },
             "maxLength": {
               "type": "integer",
-              "minimum": 0,
+              "minimum": 1,
               "maximum": 1048576
             },
             "minimum": {
@@ -939,7 +975,7 @@
             },
             "maxItems": {
               "type": "integer",
-              "minimum": 0,
+              "minimum": 1,
               "maximum": 1048576
             }
           },
@@ -1673,6 +1709,14 @@
               "type": "string",
               "pattern": "^([1-9][0-9]{0,6})([smhd])$",
               "description": "After this time the step fails. Twice the deadline when nothing is written."
+            },
+            "clock": {
+              "type": "string",
+              "enum": [
+                "working_days",
+                "working_hours"
+              ],
+              "description": "Which part of the time counts for the times here: \"working_days\" leaves out the days on which nobody works in the area, and \"working_hours\" the nights too, so \"16h\" are two days of eight hours. Without it all of the time counts, also nights and weekends."
             },
             "mail": {
               "type": "object",
@@ -2916,7 +2960,7 @@
                 "python",
                 "javascript"
               ],
-              "description": "The language of the program: \"python\" is Python 3.12, \"javascript\" is JavaScript in Node.js 22."
+              "description": "The language of the program: \"python\" is Python 3.12, \"javascript\" is JavaScript in Node.js 24."
             },
             "script": {
               "type": "string",
@@ -4282,6 +4326,14 @@
                   "type": "string",
                   "pattern": "^([1-9][0-9]{0,6})([smhd])$",
                   "description": "After this time the step fails. Twice the deadline when nothing is written."
+                },
+                "clock": {
+                  "type": "string",
+                  "enum": [
+                    "working_days",
+                    "working_hours"
+                  ],
+                  "description": "Which part of the time counts for the times here: \"working_days\" leaves out the days on which nobody works in the area, and \"working_hours\" the nights too, so \"16h\" are two days of eight hours. Without it all of the time counts, also nights and weekends."
                 }
               },
               "required": [
@@ -4550,6 +4602,14 @@
                   "type": "string",
                   "pattern": "^([1-9][0-9]{0,6})([smhd])$",
                   "description": "After this time the step fails. Twice the deadline when nothing is written."
+                },
+                "clock": {
+                  "type": "string",
+                  "enum": [
+                    "working_days",
+                    "working_hours"
+                  ],
+                  "description": "Which part of the time counts for the times here: \"working_days\" leaves out the days on which nobody works in the area, and \"working_hours\" the nights too, so \"16h\" are two days of eight hours. Without it all of the time counts, also nights and weekends."
                 }
               },
               "required": [
@@ -4914,6 +4974,14 @@
                       "type": "string",
                       "pattern": "^([1-9][0-9]{0,6})([smhd])$",
                       "description": "After this time the agent goes on without the package. Twice the deadline when nothing is written."
+                    },
+                    "clock": {
+                      "type": "string",
+                      "enum": [
+                        "working_days",
+                        "working_hours"
+                      ],
+                      "description": "Which part of the time counts for the times here: \"working_days\" leaves out the days on which nobody works in the area, and \"working_hours\" the nights too, so \"16h\" are two days of eight hours. Without it all of the time counts, also nights and weekends."
                     }
                   },
                   "required": [

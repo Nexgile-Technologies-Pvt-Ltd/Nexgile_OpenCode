@@ -9,7 +9,7 @@ import type { CodebaseIndex } from '@nexgile/shared/codebase-index'
 import { CODE_USES_LIMITS } from '@nexgile/shared/protocol'
 import { ownerOf } from '../src/code-index/hosted/search/copies.ts'
 import type { Asker, HostedCodeSearch } from '../src/code-index/hosted/search/index.ts'
-import { clearPersonAccessCache } from '../src/modules/git/person-access.ts'
+import { clearPersonAccessCache } from '../src/modules/repository-rights/person-access.ts'
 import { hasNode } from '../../../packages/code-graph/src/__tests__/helpers.ts'
 import { graphOf, hostedCodeWorld, inWorkspace, type HostedCodeWorld } from './helpers/hosted-code-world.ts'
 

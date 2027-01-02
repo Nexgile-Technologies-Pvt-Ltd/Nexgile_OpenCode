@@ -146,7 +146,7 @@ test('the owner goes through the map without a mouse, and the file and the audit
   await tabTo(page, 'input[list]')
   await page.keyboard.type('shop lead')
   await page.keyboard.press('Enter')
-  await expect(page.getByText(en('studio.map.give.roleWrong'))).toBeVisible()
+  await expect(page.getByText(en('studio.map.give.roleWrong')).first()).toBeVisible()
   await page.keyboard.press('ControlOrMeta+a')
   await page.keyboard.type('shop-lead')
   await page.keyboard.press('Enter')

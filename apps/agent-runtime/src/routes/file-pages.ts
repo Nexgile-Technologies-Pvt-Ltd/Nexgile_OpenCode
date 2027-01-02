@@ -89,7 +89,7 @@ export const filePageRoutes = [
       pages: z.array(FilePageSummary),
       /** How many pages the file has, also those with a text of their own. Null: no page of it can be shown, or nobody can open it. */
       count: z.int().nullable(),
-      /** The photos, scans and PDFs in an archive or on an email, in their order. Their pages have one row of numbers together. Empty for every other file. */
+      /** The photos, scans and PDFs in an archive, or on an email or a PDF, in their order, and that PDF itself before them. Their pages have one row of numbers together. Empty for every other file. */
       papers: z.array(PaperInFile),
       /** The program that prints a file of Word or PowerPoint, so that its pages can be shown, gives no answer now. Ask again in a moment. */
       isAway: z.boolean(),
@@ -133,7 +133,7 @@ export const filePageRoutes = [
     summary: 'One page of a photo, a scan or a PDF as a picture. It is drawn anew: nothing of the file goes along but what is to be seen.',
     params: Page,
     query: z.object({ /** The longer side of the picture has at most so many dots. */ side: z.coerce.number().int().min(100).max(3000).default(2000) }),
-    answer: { own: 'The page as `image/webp`' },
+    answer: { own: 'The page as `image/webp`', type: 'image/webp' },
     errors: ['conflict', 'unavailable'],
     handle: async (ctx) => pictureOfPage(ctx.runtime, ctx.area, await fileOf(ctx, ctx.params.file), ctx.params.page, ctx.query.side, ctx.request.signal),
   }),

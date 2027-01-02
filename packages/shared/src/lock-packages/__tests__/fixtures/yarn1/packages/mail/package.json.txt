@@ -1,0 +1,1 @@
+{ "name": "@shop/mail", "version": "1.0.0", "dependencies": { "nodemailer": "6.6.0", "minimist": "1.2.6" } }

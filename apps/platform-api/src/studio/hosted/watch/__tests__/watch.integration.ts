@@ -7,10 +7,11 @@ import { createHmac } from 'node:crypto'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { oneAfterTheOther } from '../../../../../test/helpers/at-once.ts'
 import { Measure } from '../../../../../../../infra/hosted/measure/measure.ts'
 import { settleSilent } from '../jobs.ts'
 import { DAY, HOUR, MINUTE, monthOf, startOfMonth } from '../rule.ts'
-import { dropOld, keptFrom } from '../store.ts'
+import { dropOld, holdWatched, keptFrom } from '../store.ts'
 import { sendMessages } from '../tell.ts'
 import { KEYS, watchWorld, type WatchWorld } from './watch-world.ts'
 
@@ -223,6 +224,19 @@ describe('what counts neither way', () => {
     expect(await sameNumber()).toMatchObject({ down: 2, planned: 3 })
   })
 
+  test('one that is stopped while somebody works out how it was is stopped for them, too', async () => {
+    const { w, c } = world.all
+    const id = await ready()
+    await world.minutes(id, 'u')
+    const seen = await oneAfterTheOther(
+      w,
+      (tx) => tx`select from studio_hosted_watch where hosted_id = ${id} for no key update`,
+      () => w.t.db.withOrg(c.orgA.id, (tx) => holdWatched(tx, id)),
+      (tx) => tx`update studio_hosted set state = 'stopped', stopped_why = 'key_away' where id = ${id}`,
+    )
+    expect(seen?.state).toBe('stopped')
+  })
+
   test('the customer changes the size, and stands it still', async () => {
     const { all } = world
     const id = await ready()
@@ -309,6 +323,25 @@ describe("the customer's own address", () => {
     expect((await set({ was: body.watch.told.changedAt, url: `${world.shop.url}/new` })).body.secret).toMatch(/^whsec_/)
     expect(await sendMessages(world.env)).toBe(0)
     expect(world.shop.got).toHaveLength(got)
+  })
+
+  test('the same change again from the same person is a press after a lost answer: nobody else is blamed, and a new secret is not lost', async () => {
+    await ready()
+    const first = (await set({ url: world.shop.url })).body
+    const again = await set({ url: world.shop.url })
+    expect([again.status, again.body.secret, again.body.watch.told]).toEqual([200, first.secret, first.watch.told])
+    // who has read the answer of the first one is not shown it once more
+    expect((await set({ was: first.watch.told.changedAt, url: world.shop.url })).body.secret).toBeNull()
+    // nor whoever changes the email only
+    const was = first.watch.told.changedAt
+    await world.all.later(1_000)
+    expect((await set({ was, email: 'alarm@acme.test', url: world.shop.url })).body.secret).toBeNull()
+    expect(await set({ was, email: 'alarm@acme.test', url: world.shop.url })).toMatchObject({ status: 200, body: { secret: null } })
+    // somebody else, something else, and a press much later meet what stands there
+    expect((await set({ was, email: 'alarm@acme.test', url: world.shop.url }, world.all.c.members.A.owner)).status).toBe(409)
+    expect((await set({ was, url: world.shop.url })).status).toBe(409)
+    await world.all.later(11 * MINUTE)
+    expect((await set({ was, email: 'alarm@acme.test', url: world.shop.url })).status).toBe(409)
   })
 
   test('two people change it at the same moment: the second one hears of it', async () => {

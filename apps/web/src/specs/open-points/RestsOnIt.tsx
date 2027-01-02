@@ -18,6 +18,7 @@ import { useFlag } from '../../shell/flags'
 import { documentPath } from '../agent/chat/answer-changes'
 import { JobTrouble } from '../agent/JobTrouble'
 import { agentProblem, jobErrorKey } from '../agent/model'
+import { nameInWhole } from '../by-name'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -82,7 +83,7 @@ function PlaceLine({ place, at }: { place: RestingPlace; at: Place }) {
   const kind = kindOfAnchorId(place.anchor)
   const name = placeName({ id: place.anchor, kind, text: kind === 'heading' ? place.text || id.slice(1) : '', ...(nth > 1 ? { repeated: true } : {}) }, t)
   const href = documentPath({ documentId: d.id, kind: d.kind as never, name: d.name, specSlug: d.specSlug }, at)
-  const title = `${d.specTitle ? `${d.specTitle}: ${d.title}` : d.title}, ${name}`
+  const title = `${nameInWhole(d.specTitle, d.title)}, ${name}`
   return (
     <li className="flex min-w-0 flex-col gap-0.5 px-3 py-2 text-label-sm" data-rests-place={place.anchor} data-rests-changed={place.changed || undefined}>
       {href ? <ShellLink href={href} className={LINK}><span dir="auto">{title}</span></ShellLink> : <span className="min-w-0 wrap-anywhere" dir="auto">{title}</span>}
@@ -131,7 +132,7 @@ export function RestsView({ at, projectId, rests, question = false, wrong, mayEd
             <ul className="flex min-w-0 flex-col gap-1">
               {job.documents.map(({ document: d, suggestions }) => {
                 const href = documentPath({ documentId: d.id, kind: d.kind as never, name: d.name, specSlug: d.specSlug }, at)
-                const name = t('specs.openPoints.rests.inDocument', { count: suggestions, name: d.specTitle ? `${d.specTitle}: ${d.title}` : d.title })
+                const name = t('specs.openPoints.rests.inDocument', { count: suggestions, name: nameInWhole(d.specTitle, d.title) })
                 return <li key={d.id} data-rests-document={d.id}>{href ? <ShellLink href={href} className={LINK}><span dir="auto">{name}</span></ShellLink> : <span dir="auto">{name}</span>}</li>
               })}
             </ul>

@@ -20,7 +20,7 @@ const OTHERS_KEYS: Readonly<Record<OddCell['others'], string>> = {
 export const USE_KEYS: Readonly<Record<ColumnUse, string>> = { asked: 'studio.ownTables.use.asked', person: 'studio.ownTables.use.person', closed: 'studio.ownTables.use.closed' }
 const WHY_KEYS: Readonly<Record<WhyNoTableFile, string>> = {
   kind: 'studio.ownTables.why.kind', too_large: 'studio.ownTables.why.too_large', empty: 'studio.ownTables.why.empty', gone: 'studio.ownTables.why.gone', password: 'studio.ownTables.why.password', too_much: 'studio.ownTables.why.too_much',
-  damaged: 'studio.ownTables.why.damaged',
+  damaged: 'studio.ownTables.why.damaged', not_loaded: 'crash.partNotLoaded',
 }
 export const whyWords = (t: TFunction, { name, why }: { name: string; why: WhyNoTableFile }): string => t(WHY_KEYS[why], { name, max: formatBytes(MOST_TABLE_BYTES) })
 

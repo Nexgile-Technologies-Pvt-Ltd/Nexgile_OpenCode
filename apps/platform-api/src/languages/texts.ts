@@ -59,3 +59,9 @@ export function translatorFor(language: AppLanguageCode): TranslateFn {
     return translatorFor('en')
   }
 }
+
+/** The same as a plain text, for what is not put into HTML by `i18n/html`. */
+export function wordsIn(language: AppLanguageCode): (key: string, values?: Record<string, unknown>) => string {
+  const t = translatorFor(language)
+  return (key, values) => String(t(key, values))
+}

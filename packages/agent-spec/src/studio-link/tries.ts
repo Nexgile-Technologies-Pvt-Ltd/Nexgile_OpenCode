@@ -9,6 +9,7 @@ import { EmailSchema, ID_PATTERN } from '../schema/text.ts'
 import { SheetChangeSchema, SheetContentSchema, SheetViewSchema } from '../sheets/schema.ts'
 import { PACKAGES_FROM } from '../schema/workbench.ts'
 import { ShownBeforeView } from '../shown-before/index.ts'
+import { AskedSource, PutTogetherStep } from './asked-source.ts'
 import { NamedWayStep } from './way.ts'
 
 /** So many rows of a table are named that decided together. */
@@ -122,6 +123,9 @@ const tool = z.object({
     brief: z.string().max(L.toolValueBytes).optional(),
     way: z.array(NamedWayStep).max(L.perStep).optional(),
     documents: z.int().min(0).optional(),
+    /** Of a question over several sources: each of them. `sql` and `values` above then hold those of all of them, one after the other. Not there: one source was asked, or the Runtime is from before #2459. */
+    sources: z.array(AskedSource).max(L.perStep).optional(),
+    together: PutTogetherStep.nullable().optional(),
     /** What each of the numbers means, in the package of this try. This and the next two are not there of a Runtime from before #1965. */
     meanings: z.array(z.object({ id: Id, about: Text.nullable(), formula: Text, where: Text.nullable() })).max(L.perStep).optional(),
     /** When the answer had come. */

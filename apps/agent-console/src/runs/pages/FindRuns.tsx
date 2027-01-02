@@ -3,12 +3,14 @@
  * what it finds, the table itself with the columns that somebody has chosen, one run beside it, and the views that people keep. It stands in areas that have
  * the part `runs`; the others have `RunList`.
  */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { withLateTexts } from '../../i18n/index.ts'
 import { isHere, isInNavigation, maySee, seesAllRuns, type ConsolePageProps } from '../../pages/index.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { useOpened } from '../../state/use-opened.ts'
 import { Button } from '../../ui/Button.tsx'
 import { nothingOn } from '../../ui/empty-page.ts'
 import { FIELD } from '../../ui/field.ts'
@@ -22,16 +24,17 @@ import { Said, useHeard } from '../../ui/Voice.tsx'
 import { afterOf, type Arranged, arrangedBy, arrangedOf, isSameLook, ROWS_BY, wordsOf } from '../arranged.ts'
 import { makePath } from '../../case-tests/sets/address.ts'
 import { judgePath, MOST_TICKED } from '../../quality/rounds/address.ts'
+import { beginPath } from '../../rechecks/address.ts'
 import { besideTime } from '../cards.ts'
-import { addressOf, BAD, type Beside, besideOf, type Filter, filterOf, HAS, isMore, queryOf, valuesOf, withFields, withTime } from '../filter.ts'
+import { addressOf, BAD, type Beside, besideOf, type Filter, filterOf, HAS, isMore, OF_SOURCES, queryOf, valuesOf, withFields, withTime } from '../filter.ts'
 import { filterWords, timeWords } from '../find-words.ts'
 import { timesIn } from '../times.ts'
+import { ActionsOfNumber } from './ActionsOfNumber.tsx'
 import { cardsFor, RunCards, useRunNumbers } from './RunCards.tsx'
 import { NumbersTable, type Pressed, RunCharts } from './RunCharts.tsx'
-import { RunColumns } from './RunColumns.tsx'
 import { RunFilter } from './RunFilter.tsx'
 import { RunTable } from './RunTable.tsx'
-import { RunUses } from './RunUses.tsx'
+import type { RunUsesProps } from './RunUses.tsx'
 import { RunViews } from './RunViews.tsx'
 import { useColumns } from './use-columns.ts'
 
@@ -47,10 +50,23 @@ const SLOW_MS = 5_000
 const HIDDEN: ReadonlySet<Arranged['sort']> = new Set(['cost', 'saved', 'score'])
 /** From this width on the questions stand beside the list. */
 const BESIDE = 1280
+const NONE: ReadonlySet<string> = new Set()
+/** One line, and only where somebody has begun one. */
+const RECHECKS = { path: 'runs/rechecks/open', load: async () => (await withLateTexts(import('../../rechecks/OpenRechecks.tsx'), 'rechecks')).OpenRechecks }
 /** Only for areas that have the part `run_questions`. */
-const ASK = { path: 'runs/ask', load: async () => (await withLateTexts(import('../ask/AskRuns.tsx'), 'content.harm', 'content.kind', 'content.mark', 'runs.ask', 'runs.fact', 'runs.find', 'runs.problem', 'severity', 'usage')).AskRuns }
-const FILES = { path: 'runs/files', load: async () => (await withLateTexts(import('./RunFiles.tsx'), 'content.harm', 'content.kind', 'content.mark', 'runs.fact', 'runs.files', 'runs.find', 'runs.problem', 'severity', 'usage')).RunFiles }
-const BESIDE_LIST = { path: 'runs/beside', load: async () => (await withLateTexts(import('./RunBeside.tsx'), 'content.harm', 'content.kind', 'content.mark', 'quality', 'runs.column', 'runs.fact', 'runs.find', 'runs.panel', 'runs.problem', 'runs.rows', 'runs.values', 'severity', 'usage')).RunBeside }
+const ASK = { path: 'runs/ask', load: async () => (await withLateTexts(import('../ask/AskRuns.tsx'), 'content.harm', 'content.kind', 'content.mark', 'runs.ask', 'runs.asker', 'runs.fact', 'runs.find', 'runs.problem', 'severity')).AskRuns }
+const FILES = { path: 'runs/files', load: async () => (await withLateTexts(import('./RunFiles.tsx'), 'content.harm', 'content.kind', 'content.mark', 'runs.asker', 'runs.fact', 'runs.files', 'runs.find', 'runs.problem', 'severity')).RunFiles }
+/** A button above the table, whose dialog is for whoever wants other columns: the table does not wait for it. */
+const COLUMNS = { path: 'runs/columns', load: async () => (await withLateTexts(import('./RunColumns.tsx'), 'runs.cards', 'runs.column', 'runs.rows')).RunColumns }
+/** Below the charts, after a press. */
+const USES = { path: 'runs/uses', load: async () => (await withLateTexts(import('./RunUses.tsx'), 'agents.stop', 'runs.find')).RunUses }
+const BESIDE_LIST = { path: 'runs/beside', load: async () => (await withLateTexts(import('./RunBeside.tsx'), 'content.harm', 'content.kind', 'content.mark', 'quality.problem', 'quality.result', 'runs.asker', 'runs.column', 'runs.fact', 'runs.find', 'runs.panel', 'runs.problem', 'runs.rows', 'runs.values', 'severity')).RunBeside }
+
+/** What can be asked here: a part that is off has made nothing of it. What the address asks already stays, also after the part was turned off. */
+const hasFor = (area: ConsolePageProps['area'], filter: Filter): Array<(typeof HAS)[number]> => {
+  const asked = new Set(valuesOf(filter, 'has').map((one) => one.replace(/^-/, '')))
+  return HAS.filter((one) => asked.has(one) || (one === 'score' ? cardsFor(area).includes('scores') : !(OF_SOURCES as readonly string[]).includes(one) || isHere({ feature: 'across' }, area)))
+}
 
 export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
   const texts = useTexts()
@@ -91,9 +107,9 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
   /** What is open below the charts. */
   /** What the filter finds is wanted as such a file. */
   const [files, setFiles] = useState<'csv' | 'jsonl' | null>(null)
-  const [detail, setDetail] = useState<'table' | 'uses' | null>(null)
+  const [detail, setDetail] = useOpened<'table' | 'uses' | null>('detail', null)
   /** The runs that somebody has chosen to compare, by their id. They stay while the list goes on. */
-  const [compared, setCompared] = useState<ReadonlySet<string>>(new Set())
+  const [compared, setCompared] = useOpened<ReadonlySet<string>>('compared', NONE)
 
   const pathOf = (next: Filter, beside: Partial<Beside> = {}): string => areaPath(area.id, 'runs') + addressOf(next, { isList, view: viewId, against, isPale, more: wordsOf(arranged), ...beside })
   const go = (next: Filter, beside?: Partial<Beside>): void => address.go(pathOf(next, beside))
@@ -109,7 +125,7 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
 
   const rows = list.data?.rows ?? []
   const timeZone = list.data?.timeZone ?? numbers.data?.timeZone ?? 'UTC'
-  const now = new Date().toISOString()
+  const now = new Date(serverNow()).toISOString()
   const ends = rows.flatMap(({ firstAt, lastAt }) => [firstAt, lastAt]).sort()
   const times = timesIn(language, timeZone, ends[0] ?? now, ends.at(-1) ?? now)
   const found = numbers.data
@@ -121,6 +137,7 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
   const isBeside = useIsWide(BESIDE)
   const look = { rows: by, sort, order, columns: columns.shown.map((column) => ({ ...column })) }
   const mayMakeTests = isHere({ feature: 'quality' }, area) && maySee({ needs: 'case_sets.make' }, area.roles)
+  const mayRecheck = maySee({ needs: 'rechecks.begin' }, area.roles)
   const mayJudge = isHere({ feature: 'quality' }, area) && maySee({ needs: 'quality_rounds.start' }, area.roles)
   const ask = isHere({ feature: 'run_questions' }, area) && !isEmpty && <OpenPage page={ASK} area={area} filter={filter} choices={choices} isBeside={isBeside} pathOf={(next: Filter) => pathOf(next, { view: '' })} />
   const beside = open !== null && <OpenPage key="run" page={BESIDE_LIST} area={area} run={open} ofMany={rows.find(({ run }) => run.id === open)?.runs ?? 1} isBeside={isBeside} seesAll={seesAll} hasScores={cardsFor(area).includes('scores')} timeZone={timeZone} onOpen={openBeside} pathOf={(only: Filter) => pathOf(only, { view: '', more: {} })} />
@@ -142,16 +159,19 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
     >
       {files && <OpenPage page={FILES} area={area} format={files} filter={filter} words={filterWords(texts, filter, choices, timeZone)} look={look} count={found?.runs} timeZone={timeZone} onClose={() => setFiles(null)} />}
       {!seesAll && <p className="mb-4 max-w-prose">{t('runs.list.own')}</p>}
+      {seesAll && !isEmpty && <OpenPage page={RECHECKS} area={area.id} isQuiet />}
       {!isEmpty && <RunCards {...shown} area={area} filter={filter} against={against} time={timeWords(texts, filter, timeZone)} pathOf={(next) => pathOf(next)} onAgainst={(next) => go(filter, { against: next, before })} />}
       <div className="mb-4 flex flex-wrap items-start gap-x-4 gap-y-3">
-        <RunFilter filter={filter} choices={choices} has={HAS.filter((one) => one !== 'score' || cardsFor(area).includes('scores'))} seesAll={seesAll} timeZone={timeZone} onFilter={(next) => go(next)} />
+        <RunFilter filter={filter} choices={choices} has={hasFor(area, filter)} seesAll={seesAll} timeZone={timeZone} onFilter={(next) => go(next)} />
         <Search key={filter.search ?? ''} search={filter.search ?? ''} onSearch={(search) => go(withFields(filter, { search }))} />
         <div className="ms-auto flex flex-wrap items-center gap-x-4 gap-y-2">
           <p className="inline-flex min-h-9 items-center text-label whitespace-nowrap text-secondary tabular-nums">{count}</p>
           {mayJudge && (found?.runs ?? 0) > 0 && <LinkButton to={judgePath(area.id, { filter })}>{t('runs.find.judge')}</LinkButton>}
           {mayMakeTests && (found?.runs ?? 0) > 0 && <LinkButton to={makePath(area.id, { filter })}>{t('runs.find.tests')}</LinkButton>}
+          {mayRecheck && (found?.runs ?? 0) > 0 && <LinkButton to={beginPath(area.id, { filter })}>{t('runs.find.recheck')}</LinkButton>}
         </div>
       </div>
+      {filter.search !== undefined && !before && <ActionsOfNumber area={area} number={filter.search} />}
       {found && !found.isComplete && (
         <div className="mb-4">
           <Notice title={t(found.completeFrom === null ? 'runs.find.counting.none' : 'runs.find.counting', { at: found.completeFrom === null ? '' : timesIn(language, timeZone, found.completeFrom, found.completeFrom).moment(found.completeFrom) })}>{t('runs.find.counting.more')}</Notice>
@@ -178,7 +198,7 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
           </div>
           {detail !== null && (
             <div id="detail" className="mt-2">
-              {detail === 'table' ? <NumbersTable numbers={found} before={pale} pathOf={pressedPath} /> : <RunUses area={area.id} filter={filter} pathOf={(next) => pathOf(next)} />}
+              {detail === 'table' ? <NumbersTable numbers={found} before={pale} pathOf={pressedPath} /> : <OpenPage<RunUsesProps> page={USES} area={area.id} filter={filter} pathOf={(next) => pathOf(next)} />}
             </div>
           )}
         </div>
@@ -218,7 +238,7 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
                   ))}
                 </nav>
                 <div className="ms-auto">
-                  <RunColumns by={by} columns={columns.shown} look={columns.look.data} at={columns.look.at} isOfAddress={columns.isOfAddress} onKeep={columns.keep} refresh={() => void columns.look.refresh()} />
+                  <OpenPage page={COLUMNS} isQuiet by={by} columns={columns.shown} look={columns.look.data} at={columns.look.at} isOfAddress={columns.isOfAddress} onKeep={columns.keep} refresh={() => void columns.look.refresh()} />
                 </div>
                 {(chosen?.look?.hidden ?? 0) > 0 && <p className="basis-full text-label text-secondary">{t('runs.rows.columns.hidden', { count: chosen!.look!.hidden })}</p>}
                 {columns.hasFailed && (
@@ -261,7 +281,7 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
               )}
             </Notice>
           )}
-          <Compare area={area.id} compared={compared} mayJudge={mayJudge} mayMakeTests={mayMakeTests} filter={filter} onNone={() => setCompared(new Set())} />
+          <Compare area={area.id} compared={compared} mayJudge={mayJudge} mayMakeTests={mayMakeTests} mayRecheck={mayRecheck} filter={filter} onNone={() => setCompared(NONE)} />
           <ListPages
             label={t('runs.list.pages')}
             back={before ? { text: t(sort === 'at' && order === 'desc' ? 'runs.list.newest' : 'runs.rows.first'), go: () => go(filter) } : null}
@@ -322,7 +342,7 @@ function Search({ search, onSearch }: { search: string; onSearch(search: string)
         onSearch(String(new FormData(event.currentTarget).get('search')).trim())
       }}
     >
-      <input name="search" type="search" maxLength={200} defaultValue={search} aria-label={t('runs.list.search')} placeholder={t('runs.find.search')} className={FIELD} />
+      <input name="search" type="search" maxLength={200} defaultValue={search} aria-label={t('runs.list.search')} placeholder={t('runs.list.search')} className={FIELD} />
       <Button type="submit" className="shrink-0">
         {t('runs.list.find')}
       </Button>
@@ -331,7 +351,7 @@ function Search({ search, onSearch }: { search: string; onSearch(search: string)
 }
 
 /** Stays at the lower edge of the window, so that nobody has to look for it after a long list. */
-function Compare({ area, compared, mayJudge, mayMakeTests, filter, onNone }: { area: string; compared: ReadonlySet<string>; mayJudge: boolean; mayMakeTests: boolean; filter: Filter; onNone(): void }) {
+function Compare({ area, compared, mayJudge, mayMakeTests, mayRecheck, filter, onNone }: { area: string; compared: ReadonlySet<string>; mayJudge: boolean; mayMakeTests: boolean; mayRecheck: boolean; filter: Filter; onNone(): void }) {
   const { t } = useTexts()
   const ids = [...compared]
   const bar = useKeptBar()
@@ -349,6 +369,7 @@ function Compare({ area, compared, mayJudge, mayMakeTests, filter, onNone }: { a
           )}
           {mayJudge && (ids.length <= MOST_TICKED ? <LinkButton to={judgePath(area, { filter, runs: ids })}>{t('runs.find.judge.chosen', { count: ids.length })}</LinkButton> : <p className="text-secondary">{t('runs.find.judge.tooMany', { most: MOST_TICKED })}</p>)}
           {mayMakeTests && ids.length <= MOST_TICKED && <LinkButton to={makePath(area, { runs: ids })}>{t('runs.find.tests.chosen', { count: ids.length })}</LinkButton>}
+          {mayRecheck && ids.length <= MOST_TICKED && <LinkButton to={beginPath(area, { runs: ids })}>{t('runs.find.recheck.chosen', { count: ids.length })}</LinkButton>}
           <Button onClick={onNone}>{t('runs.find.compare.none')}</Button>
         </div>
       )}

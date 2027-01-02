@@ -103,7 +103,7 @@ export function NumbersCard({ orgId, slug, repositories, month }: { orgId: strin
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <label className="flex min-w-0 flex-wrap items-center gap-2 text-label-sm">
               <span>{t('web.settings.review.file.range')}</span>
-              <select value={range} onChange={(event) => setRange(event.target.value as FileRange)} className="h-9 min-w-0 rounded-md border border-border bg-background px-2 text-label-sm text-foreground max-sm:h-11" data-review-file-range="">
+              <select value={range} onChange={(event) => setRange(event.target.value as FileRange)} className="h-9 min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm text-foreground max-sm:h-11" data-review-file-range="">
                 <option value="month">{name}</option>
                 <option value="year">{t('web.settings.review.file.year', { month: name })}</option>
               </select>

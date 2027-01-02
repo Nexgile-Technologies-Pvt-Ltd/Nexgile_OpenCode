@@ -140,14 +140,14 @@ export const STUDIO_ANSWER_ROUTES = {
     id: 'studio.answers.ofChat', method: 'GET', path: `${PATH}/tries/chats/:chatId/marks`, params: ProjectParams.extend({ chatId: Id }), response: z.strictObject({ marks: z.array(StudioAnswerMark) }), ...studioRead,
   }),
   /** Another word of the same person about the same answer takes the place of the one before. */
-  'studio.answers.mark': defineRoute({ id: 'studio.answers.mark', ...STUDIO_PACKAGE_WORK, method: 'PUT', path: `${PATH}/tries/:tryId/mark`, params: Try, body: StudioMarkAnswer, response: StudioAnswerMark, ...studioPeople('marks') }),
-  'studio.answers.unmark': defineRoute({ id: 'studio.answers.unmark', method: 'DELETE', path: `${PATH}/tries/:tryId/mark`, params: Try, query: z.strictObject({ read: Key }), response: z.strictObject({}), ...studioPeople('marks') }),
+  'studio.answers.mark': defineRoute({ id: 'studio.answers.mark', ...STUDIO_PACKAGE_WORK, method: 'PUT', repeatable: true, path: `${PATH}/tries/:tryId/mark`, params: Try, body: StudioMarkAnswer, response: StudioAnswerMark, ...studioPeople('marks') }),
+  'studio.answers.unmark': defineRoute({ id: 'studio.answers.unmark', method: 'DELETE', repeatable: true, path: `${PATH}/tries/:tryId/mark`, params: Try, query: z.strictObject({ read: Key }), response: z.strictObject({}), ...studioPeople('marks') }),
   'studio.answers.notRight': defineRoute({
     id: 'studio.answers.notRight', method: 'GET', path: `${PATH}/answers/not-right`, params: ProjectParams,
     /** `about`: only those about this entry, such as `number/turnover`. */
     query: z.strictObject({ about: z.string().max(200).regex(/^(?:number|object)\/[a-z0-9][a-z0-9-]*$/).optional() }), response: StudioAnswersNotRight, ...studioRead,
   }),
-  'studio.answers.done': defineRoute({ id: 'studio.answers.done', method: 'POST', path: `${PATH}/answers/not-right/:markId/done`, params: ProjectParams.extend({ markId: Id }), response: z.strictObject({}), ...studioPeople('marks') }),
+  'studio.answers.done': defineRoute({ id: 'studio.answers.done', method: 'POST', repeatable: true, path: `${PATH}/answers/not-right/:markId/done`, params: ProjectParams.extend({ markId: Id }), response: z.strictObject({}), ...studioPeople('marks') }),
   'studio.examples.list': defineRoute({
     id: 'studio.examples.list', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${PATH}/examples`, params: ProjectParams,
     query: z.strictObject({ search: z.string().trim().max(200).default(''), limit: z.coerce.number().int().min(1).max(L.examples).default(L.examples) }), response: StudioExamples, ...studioRead,

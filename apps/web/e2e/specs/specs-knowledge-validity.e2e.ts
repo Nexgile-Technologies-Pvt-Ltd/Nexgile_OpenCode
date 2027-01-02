@@ -32,6 +32,8 @@ const TWO = 'A refund of a returned lamp is paid within 2 days.'
 
 /** The day so many days from today, in UTC as in an organisation without a time zone. */
 const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10)
+/** What holds from next year on is still to come whenever this runs. */
+const NEXT_YEAR = new Date().getUTCFullYear() + 1
 const inWords = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en', { dateStyle: 'medium', timeZone: 'UTC' })
 
 const badge = (on: Locator) => on.locator('[data-knowledge-holds]')
@@ -175,8 +177,8 @@ test('a source that begins later says so at the mark; one that ends, and one tha
   await seedDocument(team, documentId, REQUIREMENTS)
   const client = clientOf(team)
   const ending = await upload(team, target.project.id, NOW, `# Returns\n\n${FIVE}\n`)
-  const later = await upload(team, target.project.id, LATER, `# Returns\n\n${TWO}\n\nThe mail names the day from 1 July 2027.\n`)
-  for (const [anchor, fileId, quote] of [['1.1', ending, FIVE], ['1.2', later, TWO], ['1.3', later, 'The mail names the day from 1 July 2027.']] as const) {
+  const later = await upload(team, target.project.id, LATER, `# Returns\n\n${TWO}\n\nThe mail names the day from 1 July ${NEXT_YEAR}.\n`)
+  for (const [anchor, fileId, quote] of [['1.1', ending, FIVE], ['1.2', later, TWO], ['1.3', later, `The mail names the day from 1 July ${NEXT_YEAR}.`]] as const) {
     await client.call('specs.sources.create', { params: { orgId: team.orgId, documentId }, body: { anchor, target: { kind: 'knowledge', fileId, quote } } }, { idempotencyKey: randomUUID() })
   }
   const days = (fileId: string, from: string | null, to: string | null) => client.call('specs.knowledge.validity.set', { params: { orgId: team.orgId, fileId }, body: { validity: { from, to } } })
@@ -228,11 +230,11 @@ test('a source that begins later says so at the mark; one that ends, and one tha
     await expect(source('1.1').locator('[data-source-ends="ended"]')).toBeVisible()
     const third = source('1.3').locator('[data-source-days]')
     await expect(third).toHaveAttribute('data-source-days', 'file')
-    await expect(third).toContainText('The passage says “from 1 July 2027”.')
+    await expect(third).toContainText(`The passage says “from 1 July ${NEXT_YEAR}”.`)
     await press(third.locator('[data-knowledge-days-yes]'))
     await expect(third).toHaveAttribute('data-source-days', 'own')
-    await expect(badge(third)).toHaveText('Valid from Jul 1, 2027')
-    await expect(page.locator('[data-spec-editor-content] [data-source-mark="1.3"]')).toContainText('from Jul 1, 2027')
+    await expect(badge(third)).toHaveText(`Valid from Jul 1, ${NEXT_YEAR}`)
+    await expect(page.locator('[data-spec-editor-content] [data-source-mark="1.3"]')).toContainText(`from Jul 1, ${NEXT_YEAR}`)
     await expectNoSeriousViolations(page)
     await press(third.locator('[data-source-days-undo]'))
     await expect(third).toHaveAttribute('data-source-days', 'file')
@@ -255,8 +257,8 @@ test('an Owner names the columns of a SharePoint library, and its files have the
   await order('app', { ...app, permissions: ['Sites.Selected'] })
   await order('site', { site, name: `Handbook ${tag}`, app: app.clientId, role: 'read' })
   await order('library', { site, library: 'Documents' })
-  // midnight of 1 July 2027 in Vienna
-  await order('file', { site, library: 'Documents', path: 'Lamps.md', content: `# Lamps\n\n${TWO}\n`, fields: { ValidFrom: '2027-06-30T22:00:00Z' } })
+  // midnight of 1 July next year in Vienna
+  await order('file', { site, library: 'Documents', path: 'Lamps.md', content: `# Lamps\n\n${TWO}\n`, fields: { ValidFrom: `${NEXT_YEAR}-06-30T22:00:00Z` } })
   await setFlag('specs.knowledge_connected_sources', '--allow-org', team.orgSlug)
   const client = clientOf(team)
   await expect.poll(async () => (await client.call('flags.org', { params: { orgId: team.orgId } })).flags['specs.knowledge_connected_sources'], { timeout: 30_000 }).toBe(true)
@@ -310,15 +312,15 @@ test('an Owner names the columns of a SharePoint library, and its files have the
     const lamps = await openFile(page, 'Lamps.md')
     await expect(async () => {
       await page.reload()
-      await expect(badge(await openFile(page, 'Lamps.md'))).toHaveText('Valid from Jul 1, 2027', { timeout: 3000 })
+      await expect(badge(await openFile(page, 'Lamps.md'))).toHaveText(`Valid from Jul 1, ${NEXT_YEAR}`, { timeout: 3000 })
     }).toPass({ timeout: 90_000 })
     await expect(lamps.locator('[data-knowledge-days-by]')).toHaveText('Its source says so.')
     await press(lamps.locator('[data-knowledge-days-change]'))
-    await lamps.locator('[data-knowledge-days-field="from"]').fill('2027-08-01')
+    await lamps.locator('[data-knowledge-days-field="from"]').fill(`${NEXT_YEAR}-08-01`)
     await press(lamps.locator('[data-knowledge-days-save]'))
-    await expect(badge(lamps)).toHaveText('Valid from Aug 1, 2027')
+    await expect(badge(lamps)).toHaveText(`Valid from Aug 1, ${NEXT_YEAR}`)
     await press(lamps.locator('[data-knowledge-days-undo]'))
-    await expect(badge(lamps)).toHaveText('Valid from Jul 1, 2027')
+    await expect(badge(lamps)).toHaveText(`Valid from Jul 1, ${NEXT_YEAR}`)
     await expect(lamps.locator('[data-knowledge-days-by]')).toHaveText('Its source says so.')
   })
 })

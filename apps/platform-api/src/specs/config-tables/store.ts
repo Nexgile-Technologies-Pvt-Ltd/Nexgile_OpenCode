@@ -14,6 +14,7 @@ import type { OrgTx } from '@nexgile/db'
 import { CONFIG_TABLE_LIMITS, REQUIREMENT_SOURCE_LIMITS, type ConfigTable, type ConfigTableKind, type ConfigTableChange, type ConfigTableImport, type RequirementSourceConfigRow } from '@nexgile/platform-client'
 import { columnAt, rowKeyOf, sameValue, type TableContent, type TableDifference } from './compare.ts'
 import { foldName } from './file.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 const L = CONFIG_TABLE_LIMITS
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -172,10 +173,9 @@ export async function importsOf(tx: OrgTx, tableId: string): Promise<ConfigTable
 
 /** One page of the rows that hold `search` in a cell, and how many do. */
 export async function rowsPage(tx: OrgTx, table: Pick<TableRow, 'id' | 'columns' | 'key'>, search: string, offset: number, limit: number): Promise<{ rows: Array<{ cells: string[]; sources: number }>; total: number }> {
-  const like = search === '' ? null : `%${search.replace(/[\\%_]/g, '\\$&')}%`
   const found = await tx.named('specs.config_tables.rows_page')<{ cells: string[]; total: number }>`
     select w.cells, (count(*) over ())::int as total from config_table_rows w
-    where w.org_id = ${tx.orgId} and w.table_id = ${table.id} and (${like}::text is null or exists (select 1 from jsonb_array_elements_text(w.cells) c where c ilike ${like}::text))
+    where w.org_id = ${tx.orgId} and w.table_id = ${table.id} and ${holdsWords(tx, tx.fragment`(select string_agg(c, ' ') from jsonb_array_elements_text(w.cells) c)`, search)}
     order by w.position limit ${limit} offset ${offset}`
   let total = found[0]?.total ?? 0
   if (found.length === 0 && offset > 0) total = (await rowsPage(tx, table, search, 0, 1)).total
@@ -221,6 +221,20 @@ export async function insertSourceCell(tx: OrgTx, sourceId: string, projectId: s
   if (table.version === cell.version || table.removed) return
   const found = await findTable(tx, projectId, { id: cell.tableId })
   if (found) await followSources(tx, found, await contentOf(tx, found), now, sourceId)
+}
+
+/** These sources count again after a while in which an import may have passed them by: each is held against its table as it is now. */
+export async function followCellsAgain(tx: OrgTx, projectId: string, sourceIds: readonly string[], now: Date): Promise<void> {
+  // an import that runs now is waited for
+  const rows = await tx.named('specs.config_tables.cells_again')<{ id: string; tableId: string }>`
+    select s.source_id as id, t.id as "tableId" from requirement_source_config_rows s join config_tables t on t.org_id = s.org_id and t.id = s.table_id
+    where s.org_id = ${tx.orgId} and s.source_id = any(${uuidArray(sourceIds)}::uuid[]) and t.removed_at is null and t.version <> coalesce(s.now_version, s.version) order by t.id, s.source_id for share of t`
+  for (const [tableId, group] of Map.groupBy(rows, (r) => r.tableId)) {
+    const table = await findTable(tx, projectId, { id: tableId })
+    if (!table) continue
+    const content = await contentOf(tx, table)
+    for (const { id } of group) await followSources(tx, table, content, now, id)
+  }
 }
 
 interface SourceState {
@@ -326,14 +340,19 @@ export async function cellsOfSources(tx: OrgTx, sourceIds: readonly string[], sh
   )
 }
 
+/** The table of a source, before the source itself: an import has the table and then asks for the sources that name a cell of it. Whether it has one. */
+export async function lockTableOf(tx: OrgTx, sourceId: string): Promise<boolean> {
+  const [of] = await tx.named('specs.config_tables.source_table')<{ tableId: string }>`select table_id as "tableId" from requirement_source_config_rows where org_id = ${tx.orgId} and source_id = ${sourceId}`
+  if (of) await tx.named('specs.config_tables.confirm_lock')`select 1 from config_tables where org_id = ${tx.orgId} and id = ${of.tableId} for no key update`
+  return of !== undefined
+}
+
 /**
  * "Still right": the value of the last import takes the place of the one the source rested on. `again`: there was another
  * import since the person looked; `as_it_was`: there is nothing to say, or somebody said it already; `gone`: no such cell.
  */
 export async function takeValueOfNow(tx: OrgTx, sourceId: string, changedAt: Date): Promise<'taken' | 'again' | 'as_it_was' | 'gone'> {
-  const [of] = await tx.named('specs.config_tables.source_table')<{ tableId: string }>`select table_id as "tableId" from requirement_source_config_rows where org_id = ${tx.orgId} and source_id = ${sourceId}`
-  if (!of) return 'as_it_was'
-  await tx.named('specs.config_tables.confirm_lock')`select 1 from config_tables where org_id = ${tx.orgId} and id = ${of.tableId} for update`
+  if (!(await lockTableOf(tx, sourceId))) return 'as_it_was'
   const [row] = await tx.named('specs.config_tables.confirm')<{ state: SourceState['state']; key: NamedCell['key']; column: string; now: string | null; changedAt: Date | null }>`
     select state, key, column_name as "column", now_value as now, changed_at as "changedAt" from requirement_source_config_rows where org_id = ${tx.orgId} and source_id = ${sourceId} for update`
   if (!row || row.state === 'same') return 'as_it_was'

@@ -11,6 +11,7 @@
  * And the channel by which a person's answer goes the other way:
  *
  * `allWork:answer` (AllWorkRunnerAnswer) → AllWorkAnswerResult
+ * `allWork:tell` (AllWorkRunnerTell) → AllWorkTellResult: a message to a chat or a thread, from somebody who talks with the agent (EVR-4)
  *
  * Browser-safe: zod only.
  */
@@ -39,3 +40,16 @@ export type RunnerAllWorkAnswer = z.infer<typeof RunnerAllWorkAnswer>
 /** `name`: the person's, as their colleagues read it beside their words. */
 export const AllWorkRunnerAnswer = AllWorkAnswerRequest.extend({ name: z.string().max(200).nullable() })
 export type AllWorkRunnerAnswer = z.infer<typeof AllWorkRunnerAnswer>
+
+/** `key`: the same one again is the same message. */
+export const AllWorkRunnerTell = z.object({
+  kind: AllWorkKind,
+  id: z.string().min(1).max(ALL_WORK_LIMITS.id),
+  key: z.uuid(),
+  text: z.string().trim().min(1).max(ALL_WORK_LIMITS.answer),
+  name: z.string().max(200).nullable(),
+})
+export type AllWorkRunnerTell = z.infer<typeof AllWorkRunnerTell>
+/** `gone`: there is no such chat any more. `not_begun`: the thread waits for its turn and has no chat yet. */
+export const AllWorkTellResult = z.object({ result: z.enum(['taken', 'gone', 'not_begun']) })
+export type AllWorkTellResult = z.infer<typeof AllWorkTellResult>

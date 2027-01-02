@@ -22,12 +22,9 @@ export function nameProps(value: string, max = NAME_MAX_CHARS): { children: stri
   return { children: text, ...(text === value ? {} : { title: value }), ...(value.includes('\u2068') ? {} : { dir: 'auto' }) }
 }
 
-/** A letter that is written from right to left, of Arabic, Hebrew and their neighbours. */
-const RIGHT_TO_LEFT = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/u
-
 /**
  * A name as it goes into a sentence or beside another name in one text. A name written from right to left is set apart from the words around it
  * (Unicode's first-strong isolate), which else change places with its brackets and numbers; every other name stays as it is.
- * Only for text that people read: never for a value that is saved, compared or sent.
+ * Only for text that people read: never for a value that is saved, compared or sent. The sentences of Studio do it by themselves (`names-in-place.ts`).
  */
-export const apart = (name: string): string => (RIGHT_TO_LEFT.test(name) ? `\u2068${name}\u2069` : name)
+export { inItsPlace as apart } from '@nexgile/ui/from-right'

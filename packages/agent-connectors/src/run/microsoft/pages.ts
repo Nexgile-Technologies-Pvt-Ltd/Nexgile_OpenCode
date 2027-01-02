@@ -9,6 +9,7 @@
  *
  * A new page and a changed one are drafts, which only those see who may write in the site. "Publish" shows it to everybody who may read there.
  */
+import { endOf, startOf } from '@nexgile/agent-spec/cut'
 import { BadInput, ChangedThere } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { type Asks, got, sent } from '../asking.ts'
@@ -71,7 +72,7 @@ async function pageIn(parts: Asks & Pick<FunctionParts, 'input'>, { hasContent =
   // the same name can stand once in each language
   const ends = address.toLowerCase()
   const found = all.find(({ webUrl }) => decoded(webUrl ?? '').toLowerCase().endsWith(ends)) ?? (address.includes('/') ? undefined : all.find((one) => languageOf(one) === null))
-  if (!found) throw new BadInput(`This site has no page "${name.slice(0, 200)}".`)
+  if (!found) throw new BadInput(`This site has no page "${startOf(name, 200)}".`)
   withId(found, 'the number of the page')
   return { site, page: hasContent ? asAsked((await got(parts, PAGE, { values: { site: site.id, page: found.id }, query })) as unknown as Page, found.id) : found }
 }
@@ -194,7 +195,7 @@ const PICTURE = '/drives/{drive}/root:/SitePages/{page}/{name}'
 const NO_NAME = /["*:<>?/\\|#%\u0000-\u001f]+/g
 /** The part of the page that shows it. Its name in the library is the same in each try, so it lies there once. */
 async function storedPicture(parts: FunctionParts, drive: string, page: string, at: number, { file, alt }: Picture): Promise<Part> {
-  const name = `${at + 1}-${file.digest.slice(0, 8)}-${file.name.replace(NO_NAME, '-').slice(-100)}`
+  const name = `${at + 1}-${file.digest.slice(0, 8)}-${endOf(file.name.replace(NO_NAME, '-'), 100)}`
   const place = { drive, page: page.replace(/\.aspx$/i, '').replace(NO_NAME, '-'), name }
   // the name holds what the picture is, so one that is there already is this one, and is not put there again
   await parts.ask({ method: 'PUT', path: `${PICTURE}:/content`, query: { '@microsoft.graph.conflictBehavior': 'fail' } }, place, { bytes: { data: await wholeOf(file, MOST_PICTURE), type: file.type }, mayRepeat: true, prepares: true, takes: [409] })
@@ -224,7 +225,7 @@ async function partsFrom(parts: FunctionParts, site: string, page: string, made:
 const MOST_NAME = 120
 /** "Travel limits 2027" is "Travel-limits-2027.aspx", as SharePoint does it. */
 function nameFor(title: string): string {
-  const stem = title.replace(/['’]/g, '').replace(NO_NAME, ' ').replace(/[\s.~&{}+]+/g, '-').replace(/^[-_]+|[-_]+$/g, '').slice(0, MOST_NAME)
+  const stem = startOf(title.replace(/['’]/g, '').replace(NO_NAME, ' ').replace(/[\s.~&{}+]+/g, '-').replace(/^[-_]+|[-_]+$/g, ''), MOST_NAME)
   return `${stem === '' ? 'Page' : stem}.aspx`
 }
 const sectionOf = (all: Part[]): Section => ({ layout: 'oneColumn', id: '1', emphasis: 'none', columns: [{ id: '1', width: 12, webparts: all }] })

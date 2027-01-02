@@ -2,7 +2,7 @@
 import type { ReadStream, WriteStream } from 'node:tty'
 import { KeyReader, type Key } from './keys'
 import type { Style } from './colors'
-import { signs, width, type Line } from './text'
+import { forClipboard, harmless, signs, width, type Line } from './text'
 
 const ESC = '\x1b['
 /** Full screen, keys that can be told apart, pasted text marked as such; the mouse stays with the terminal, so that text can be marked. */
@@ -58,7 +58,9 @@ export class Drawer {
    */
   private line(line: Line): string {
     let column = 1
-    return line.map(({ text, style }) => {
+    return line.map((piece) => {
+      const { style } = piece
+      const text = harmless(piece.text).replaceAll('\n', ' ')
       if (!UNSURE.test(text)) { column += width(text); return this.paint(text, style) }
       let out = ''
       let part = ''
@@ -152,12 +154,11 @@ export class FullScreen implements Terminal {
 
   /** The words above the window. */
   title(text: string): void {
-     
-    this.options.output.write(`\x1b]0;${text.replace(/[\x00-\x1f\x7f-\x9f]/g, ' ').slice(0, 120)}\x07`)
+    this.options.output.write(`\x1b]0;${harmless(text).replaceAll('\n', ' ').slice(0, 120)}\x07`)
   }
 
   /** Into the clipboard of the computer that the person sits at, also over SSH, where the terminal allows it. */
   copy(text: string): void {
-    this.options.output.write(`\x1b]52;c;${Buffer.from(text).toString('base64')}\x07`)
+    this.options.output.write(`\x1b]52;c;${Buffer.from(forClipboard(text)).toString('base64')}\x07`)
   }
 }

@@ -15,7 +15,7 @@ import {
   PUBLICATION_MADE_KEPT_MS, PUBLICATION_PIECE_BYTES, PublicationsMakeArgs, PublicationsPieceArgs,
   type PublicationMade, type PublicationMakeProblem, type PublicationsMakeResult, type PublicationsPieceResult, type PublicationsRows,
 } from '@nexgile/platform-client/internal'
-import { PUBLICATION_LIMITS } from '@nexgile/platform-client'
+import { PUBLICATION_LIMITS } from '@nexgile/platform-client/schemas/publications'
 import { ArtifactExportError, ArtifactPageNotBuiltError, publishedPage, type PublishedPage } from '@nexgile/server-core/artifacts/published-page'
 import { getArtifactService } from '@nexgile/server-core/artifacts/service'
 import type { RpcServer } from '@nexgile/server-core/transport'

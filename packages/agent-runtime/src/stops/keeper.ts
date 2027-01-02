@@ -1,6 +1,6 @@
 /**
  * Carries out what a stop means for the runs: it cancels those that a stop of the form `end` covers, tells the waiting ones when their stop is
- * over, and reminds of a stop that somebody forgot.
+ * over, and reminds of a stop that somebody forgot. Next to it, `PauseKeeper` begins what is planned and ends what has an end.
  *
  * That nothing new begins does not depend on it: whoever begins something asks the database. So it does not matter how many programs run it,
  * or whether one stops in the middle, or whether the stop was set by another program: the next round goes on.
@@ -12,6 +12,7 @@ import {
   addNotices, areasWithStops, type AreaTx, type CoveredRun, deleteStoppedRuns, endStop, FINAL_RUN_STATES, getAccessKey, getPersonInArea, holdRun, listAreas, listCoveredRuns, listIdleStops, listOpenStops,
   listPeopleFor, listRuntimeStops, listUntoldRuns, lockStops, markToldRun, remindRuntimeStop, remindStop, type RunState, type StoppedPlace, type StopRow, type Store,
 } from '../store/index.ts'
+import { PauseKeeper, type PauseRound } from './plans.ts'
 import { stoppedEvent, toStop } from './stored-stops.ts'
 import { readName, type StoppedBy } from './switches.ts'
 
@@ -39,7 +40,7 @@ export interface StopKeeperOptions {
   pauseMs?: number
 }
 
-export interface StopRound {
+export interface StopRound extends PauseRound {
   /** Runs that were canceled. */
   ended: number
   /** Places of runs that heard that their stop is over. */
@@ -48,32 +49,53 @@ export interface StopRound {
 }
 
 export class StopKeeper {
-  private woken = new AbortController()
+  /** One for each of the two loops. */
+  private readonly woken = new Set<AbortController>()
+  private readonly pauses: PauseKeeper
 
-  constructor(private readonly options: StopKeeperOptions) {}
+  constructor(private readonly options: StopKeeperOptions) {
+    this.pauses = new PauseKeeper(options)
+  }
 
-  /** Works until `signal` is aborted. A round that fails is logged, and the next one begins after the pause. */
+  /** Works until `signal` is aborted. A round that fails is logged, and the next one begins after the pause. To end thousands of runs takes its time, and no planned pause begins later because of it. */
   async run(signal: AbortSignal): Promise<void> {
+    await Promise.all([
+      this.again(async () => {
+        const { begun, over } = await this.pauses.round(signal)
+        if (begun + over > 0) this.wake()
+      }, signal),
+      this.again(() => this.carryOut(signal), signal),
+    ])
+  }
+
+  private async again(round: () => Promise<unknown>, signal: AbortSignal): Promise<void> {
     const { clock, log, pauseMs = PAUSE_MS } = this.options
     while (!signal.aborted) {
-      this.woken = new AbortController()
+      const woken = new AbortController()
+      this.woken.add(woken)
       try {
-        await this.round(signal)
+        await round()
       } catch (error) {
         log.warn('stops.round_failed', { error: nameOfError(error) })
       }
-      await pause(clock, pauseMs, AbortSignal.any([signal, this.woken.signal])).catch(() => {})
+      await pause(clock, pauseMs, AbortSignal.any([signal, woken.signal])).catch(() => {})
+      this.woken.delete(woken)
     }
   }
 
-  /** Somebody set a stop or took one away: the next round begins now. */
+  /** Somebody set a stop, planned one or took one away: the next round begins now. */
   wake(): void {
-    this.woken.abort()
+    for (const one of this.woken) one.abort()
   }
 
+  /** All that there is to do now. */
   async round(signal?: AbortSignal): Promise<StopRound> {
+    return { ...(await this.pauses.round(signal)), ...(await this.carryOut(signal)) }
+  }
+
+  private async carryOut(signal?: AbortSignal): Promise<Omit<StopRound, keyof PauseRound>> {
     const { store, clock, log } = this.options
-    const done: StopRound = { ended: 0, told: 0, reminded: 0 }
+    const done = { ended: 0, told: 0, reminded: 0 }
     const remindBefore = new Date(clock.now().getTime() - REMIND_AFTER_MS)
     for (const areaId of await store.asAdministrator((tx) => areasWithStops(tx, remindBefore), 'stops.areas')) {
       if (signal?.aborted) return done
@@ -193,9 +215,10 @@ export class StopKeeper {
     return await store.inArea(
       areaId,
       async (tx) => {
+        await lockStops(tx)
         let reminded = 0
         for (const stop of await listOpenStops(tx)) {
-          if (stop.covers === 'runtime' || stop.remindedAt !== null || stop.setAt > before) continue
+          if (stop.covers === 'runtime' || stop.remindedAt !== null || stop.until !== null || stop.setAt > before) continue
           if (!(await remindStop(tx, stop.id, clock.now()))) continue
           await addNotices(tx, { about: 'stop', id: stop.id }, 'still_stopped', await whoIsReminded(tx, stop), clock.now())
           reminded++
@@ -208,7 +231,7 @@ export class StopKeeper {
 
   private async remindOfRuntime(before: Date): Promise<number> {
     const { store, clock } = this.options
-    const due = (await store.asAdministrator(listRuntimeStops, 'stops.runtime')).filter((stop) => stop.remindedAt === null && stop.setAt <= before)
+    const due = (await store.asAdministrator(listRuntimeStops, 'stops.runtime')).filter((stop) => stop.remindedAt === null && stop.until === null && stop.setAt <= before)
     if (due.length === 0) return 0
     for (const { id, closedAt } of await store.asAdministrator(listAreas, 'stops.areas')) {
       if (closedAt !== null) continue

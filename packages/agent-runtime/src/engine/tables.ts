@@ -2,6 +2,7 @@
  * The engine's own tables, beside those of its library: which step runs since when, what a run waits for, the signals
  * that came, and the workers that live. Values of a run are only in `signals` (until it is taken into the run's history).
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { Pool, type PoolClient } from 'pg'
 import type { StandsFor } from '../contracts/index.ts'
 import type { Patiently } from './outage.ts'
@@ -104,7 +105,7 @@ export class EngineTables {
       this.rows(
         `update ${ENGINE_SCHEMA}.steps set ended_at = now(), done = $4, error = $5, failures = failures + $6, away = away + $7
          where run_id = $1 and step_key = $2 and attempt = $3 and ended_at is null`,
-        [runId, stepKey, attempt, final, error === null ? null : withoutNull(error).slice(0, 2000), error === null || isAway ? 0 : 1, isAway ? 1 : 0],
+        [runId, stepKey, attempt, final, error === null ? null : startOf(withoutNull(error), 2000), error === null || isAway ? 0 : 1, isAway ? 1 : 0],
         'agent_end_step',
       ),
     )
@@ -306,7 +307,7 @@ export class EngineTables {
            update ${LIBRARY_SCHEMA}.workflow_status set executor_id = $6, owner_xid = null, updated_at = (extract(epoch from now()) * 1000)::bigint where workflow_uuid in (select id from mine)
          )
          select attempt from looked`,
-        [runId, workerId, STANDS_FOR[needs], withoutNull(says).slice(0, 2000), now, PUT_ASIDE, Object.values(STANDS_FOR)],
+        [runId, workerId, STANDS_FOR[needs], startOf(withoutNull(says), 2000), now, PUT_ASIDE, Object.values(STANDS_FOR)],
       )
       return row?.attempt === 1
     })
@@ -399,8 +400,9 @@ export class EngineTables {
         [input.runId, input.step, input.firstRecord, input.lastRecord, input.by, withoutNull(input.reason)],
       )
       if (!rowCount) return
-      await client.query(`delete from ${ENGINE_SCHEMA}.waits where run_id = $1 and wait_key = any($2)`, [input.runId, input.undone.waits])
+      // the steps before the waits, as in `forgetRun`
       await client.query(`delete from ${ENGINE_SCHEMA}.steps where run_id = $1 and step_key = any($2)`, [input.runId, input.undone.steps])
+      await client.query(`delete from ${ENGINE_SCHEMA}.waits where run_id = $1 and wait_key = any($2)`, [input.runId, input.undone.waits])
     })
   }
 

@@ -2,7 +2,7 @@
 import { moneyIn } from '@nexgile/agent-spec/values'
 import type { Answer } from '../api/client.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
-import { roleName } from '../inbox/words.ts'
+import { roleName } from '../ui/role-name.ts'
 import type { Tone } from '../runs/sentence.ts'
 import { visible } from '../ui/outside.ts'
 
@@ -45,20 +45,10 @@ export function effectOf({ t }: Texts, { covers, openRuns }: StopTarget, form: O
 const quoted = (text: string): string => `'${text.replaceAll("'", `'\\''`)}'`
 
 /** The same stop on the server, for when the Runtime does not answer (docs/agents/stops.md). */
-export function stopCommand(area: string, { covers, id }: Pick<StopTarget, 'covers' | 'id'>, { form, allowsReserve, reason }: { form: OpenStop['form']; allowsReserve: boolean; reason: string }): string {
-  return ['bun run apps/agent-runtime/src/main.ts stops set', `--area ${quoted(area)}`, id === null ? '' : `--${covers} ${quoted(id)}`, `--form ${form}`, allowsReserve ? '--allows-reserve' : '', `--reason=${quoted(reason)}`].filter((part) => part !== '').join(' ')
+export function stopCommand(area: string, { covers, id }: Pick<StopTarget, 'covers' | 'id'>, { form, allowsReserve, until = null, reason }: { form: OpenStop['form']; allowsReserve: boolean; until?: string | null; reason: string }): string {
+  return ['bun run apps/agent-runtime/src/main.ts stops set', `--area ${quoted(area)}`, id === null ? '' : `--${covers} ${quoted(id)}`, `--form ${form}`, allowsReserve ? '--allows-reserve' : '', until === null ? '' : `--until ${until}`, `--reason=${quoted(reason)}`].filter((part) => part !== '').join(' ')
 }
 
 /** What a stop that holds covers: `the agent “refund-booker”`. */
 export const coveredBy = ({ t }: Texts, { covers, id }: Pick<OpenStop, 'covers' | 'id'>, names: ReadonlyMap<string, string> = new Map()): string =>
   t(`agents.stop.covers.${covers}`, { name: visible(names.get(`${covers}:${id}`) ?? id ?? '') })
-
-/** The actions that were at a business system in the moment of the stop, and what became of them. Null: there was none. */
-export function actionsText({ t }: Texts, actions: OpenStop['actions']): { summary: string; ends: string[]; isRunning: boolean } | null {
-  if (actions === null) return null
-  const { running, done, failed, unknown } = actions
-  const all = running + done + failed + unknown
-  if (all === 0) return { summary: t('agents.stop.actions.none'), ends: [], isRunning: false }
-  const ends = ([['running', running], ['done', done], ['failed', failed], ['unknown', unknown]] as const).filter(([, count]) => count > 0).map(([end, count]) => t(`agents.stop.actions.${end}`, { count }))
-  return { summary: t('agents.stop.actions', { count: all }), ends, isRunning: running > 0 }
-}

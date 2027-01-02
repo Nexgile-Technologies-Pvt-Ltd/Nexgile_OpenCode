@@ -56,7 +56,7 @@ export async function readCheck(tx: OrgTx, id: string, opts: { lock?: boolean } 
           d.counts, d.requested_by as "requestedBy", d.delivery_id as "deliveryId", d.created_at as "createdAt", d.updated_at as "updatedAt", d.completed_at as "completedAt"
         from drift_checks d join repositories r on r.org_id = d.org_id and r.id = d.repository_id
         where d.org_id = ${tx.orgId} and d.id = ${id}
-        for update of d`
+        for no key update of d`
     : await tx.named('drift.check')<DriftCheckRow>`
         select d.id, d.org_id as "orgId", d.project_id as "projectId", d.repository_id as "repositoryId", r.full_name as "fullName", r.provider, r.html_url as "htmlUrl",
           d.pr_number as "prNumber", d.head_sha as "headSha", d.base_ref as "baseRef", d.check_run_id::float8 as "checkRunId", d.job_id as "jobId",

@@ -66,10 +66,10 @@ describe('the channels of folders for the cloud', () => {
   it('take nothing that a window of this app would not send', async () => {
     const { call } = host()
     for (const wrong of [undefined, {}, request({ hours: 0 }), request({ hours: 10_000 }), request({ folders: [{ path: '', write: true }] }), request({ mayRun: 'yes' }), request({ secret: 'x' }), request({ organisation: { id: '../x', name: 'x' } })]) {
-      expect(call(SHARE, wrong)).rejects.toThrow()
+      await expect(call(SHARE, wrong)).rejects.toThrow()
     }
-    expect(call(LOOK, 'x'.repeat(5_000))).rejects.toThrow()
-    expect(call(ANSWER, 'q1', 'always')).rejects.toThrow()
+    await expect(call(LOOK, 'x'.repeat(5_000))).rejects.toThrow()
+    await expect(call(ANSWER, 'q1', 'always')).rejects.toThrow()
     // a question that is over
     await call(ANSWER, 'q1', 'yes')
   })

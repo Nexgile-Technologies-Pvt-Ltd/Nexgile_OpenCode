@@ -28,7 +28,7 @@ test('a server that is not the desktop app has the channels, offers nothing and 
   expect(await all.get(chatToCloud.GET_TARGETS)!({}, 'ws', 'chat')).toEqual({ state: 'off' })
   expect(await all.get(chatToCloud.GO_ON)!({}, 'move')).toBeNull()
   expect(await all.get(chatToCloud.STOP)!({}, 'move')).toBeNull()
-  expect(all.get(chatToCloud.SEND)!({}, { workspaceId: 'ws', sessionId: 'chat', target: TARGET, answers: {} })).rejects.toThrow('from here')
+  await expect(all.get(chatToCloud.SEND)!({}, { workspaceId: 'ws', sessionId: 'chat', target: TARGET, answers: {} })).rejects.toThrow('from here')
 })
 
 test('what a window sends is checked before the engine gets it (CLI-5)', async () => {

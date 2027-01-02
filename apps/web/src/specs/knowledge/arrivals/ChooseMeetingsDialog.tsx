@@ -14,6 +14,7 @@ import { SkeletonRows, SpecsProblemNotice } from '../../components/parts'
 import type { SpecsProblem } from '../../specs-errors'
 import { arrivalsProblem, choiceBody, type ChoiceField, type ChoiceForm, type Words } from './model'
 import type { ArrivalsClient } from './use-arrivals'
+import { holdsWords } from '../../../shell/find-words'
 
 /** With more series than this there is a field to find one. */
 const FIND_FROM = 8
@@ -143,8 +144,7 @@ export function ChooseMeetingsDialog({ place, orgId, projectId, mayAdd, client, 
   }
 
   const all = series.state === 'ready' ? series.list.series : []
-  const wanted = find.trim().toLowerCase()
-  const shown = all.filter((one) => one.key === form.series || one.name.toLowerCase().includes(wanted))
+  const shown = all.filter((one) => one.key === form.series || holdsWords(find, one.name))
   return (
     <SettingsDialog
       name="choose-meetings"

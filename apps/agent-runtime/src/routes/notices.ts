@@ -34,7 +34,7 @@ export const noticeRoutes = [
     // Microsoft asks a new address with it whether somebody is there, and wants it back as a text
     query: Asked.extend({ validationToken: z.string().min(1).max(4_000).optional() }),
     file: { type: ['application/json', 'text/plain'], anyTypeHere: () => true, max: MAX_BODY },
-    answer: { own: 'The question whether somebody is there is answered with its own text.', status: 200, or: { 202: 'The notice is taken.' } },
+    answer: { own: 'The question whether somebody is there is answered with its own text.', type: 'text/plain', status: 200, or: { 202: 'The notice is taken.' } },
     errors: ['not_signed_in'],
     async handle({ runtime, query: { validationToken, ...asked }, file }) {
       if (validationToken === undefined) return taken(await runtime.notices.takeMicrosoft(ofChannel(asked), file), 202)

@@ -43,7 +43,7 @@
  */
 import { SQL } from 'bun'
 import { spawnSync } from 'node:child_process'
-import { appendFileSync, chownSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chownSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { dirname, join, resolve } from 'node:path'
 import { PROXY_VARIABLES, ROUTE_LABEL, TUNNEL_ROUTES, type Attempt, type TunnelRoute } from './local-dev-tunnel.ts'
@@ -71,6 +71,7 @@ import { exe, locatePostgres, MIN_POSTGRES_MAJOR, postgresBinCandidates } from '
 import { loopbackNoProxy } from './cloud-dev/loopback.ts'
 import { stackPaths, type StackPaths } from './cloud-dev/paths.ts'
 import { port } from './cloud-dev/ports.ts'
+import { isRecycled } from './cloud-dev/recycled.ts'
 import { platformApiWithheld } from './cloud-dev/services.ts'
 
 // Shared with `bun run agents:dev` (scripts/agents-dev.ts), and still offered from here
@@ -305,7 +306,7 @@ export function localApiEnv(stack: Readonly<Record<string, string>>, paths: Pick
   const env: Record<string, string> = {}
   for (const [key, value] of Object.entries(stack)) {
     if (key.startsWith('OBJECT_STORAGE_') || key.startsWith('GITHUB_') || key.startsWith('GITLAB_') || key.startsWith('RUNNER_') || key.startsWith('OTEL_')) continue
-    if (key === 'PLATFORM_SMTP_URL' || key === 'PLATFORM_SMTP_URL_FILE') continue
+    if (key.startsWith('PLATFORM_SMTP_')) continue
     env[key] = value
   }
   env.NEXGILE_ENV = 'development'
@@ -332,8 +333,13 @@ export function stagingApiEnv(stack: Readonly<Record<string, string>>, staging: 
     env.PLATFORM_EMAIL_PROVIDER = 'smtp'
     env.PLATFORM_SMTP_URL_FILE = resolve(paths.repoRoot, smtpUrlFile)
     env.PLATFORM_EMAIL_FROM = 'notifications@nxgyle.ai'
+    // the application that signs in to the mailbox, where its server takes no password
+    for (const name of ['TENANT', 'CLIENT_ID', 'CLIENT_SECRET_FILE']) {
+      const value = stack[`NEXGILE_DEV_SMTP_MICROSOFT_${name}`]
+      if (value) env[`PLATFORM_SMTP_MICROSOFT_${name}`] = name === 'CLIENT_SECRET_FILE' ? resolve(paths.repoRoot, value) : value
+    }
   }
-  // The made-up document systems, Azure DevOps, Bitbucket, open Git hosts, chat programs and clouds run with a database of the machine only: what is entered here goes to
+  // The made-up document systems, Azure DevOps, Bitbucket, open Git hosts, chat programs, clouds and the made-up database of weaknesses run with a database of the machine only: what is entered here goes to
   // the real ones
   delete env.KNOWLEDGE_CONNECTIONS_FAKE_URL
   delete env.AZURE_DEVOPS_FAKE_URL
@@ -342,6 +348,7 @@ export function stagingApiEnv(stack: Readonly<Record<string, string>>, staging: 
   delete env.CHAT_PROGRAMS_FAKE_URL
   delete env.CLOUDS_FAKE_URL
   delete env.SOURCES_FAKE_URL
+  delete env.ADVISORIES_URL
   delete env.PLATFORM_DIRECT_MODEL_FAKE_URL
   // A trial or a hosted Runtime asked for on staging's rows is made where staging makes them, never on this machine
   for (const key of Object.keys(env)) if (key.startsWith('STUDIO_TRIALS_') || key.startsWith('STUDIO_HOSTED_')) delete env[key]
@@ -533,10 +540,15 @@ function killTree(pid: number): void {
   }
 }
 
-function stopRunning(stateFile: string, log: (line: string) => void): boolean {
+export function stopRunning(stateFile: string, log: (line: string) => void): boolean {
   if (!existsSync(stateFile)) return false
   const state = JSON.parse(readFileSync(stateFile, 'utf8')) as Running
+  const writtenAt = statSync(stateFile).mtimeMs
   for (const child of [...state.children].reverse()) {
+    if (isRecycled(child.pid, writtenAt)) {
+      log(`${child.name} had ended already`)
+      continue
+    }
     killTree(child.pid)
     log(`stopped ${child.name}`)
   }

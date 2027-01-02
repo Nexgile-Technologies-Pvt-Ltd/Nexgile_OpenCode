@@ -31,9 +31,9 @@ Settings, Roles ([organisation-settings.md](organisation-settings.md)) is there 
 
 - **Make a role.** Start from a built-in role, from one of your own or from nothing, then switch rights on and off. A right with a lock is one that you do not have
   yourself, so you cannot add it. Save says how many people it changes.
-- **Give it.** To people, groups and service tokens, with a search. "This role only" makes the people Viewers and takes their other own roles away in the same step.
+- **Give it.** To people, [groups](groups.md) and service tokens, with a search. "This role only" makes the people Viewers and takes their other own roles away in the same step.
 - **Who has it** stands beside the role, also for the built-in ones, with whether somebody has it themselves or through a group.
-- **What may this person do?** answers for one person which rights they have and where each comes from. The page of the members has the same under "All rights".
+- **What may this person do?** answers for one person which rights they have and where each comes from. The page of the members has the same under "Show rights".
 - **Two people at one role**: whoever saves second is told who changed it, and chooses between their own changes on top of the others' and the saved role.
 - **Merging alone** is a role with one right: "Merge" needs no "Start threads".
 
@@ -68,6 +68,8 @@ A right opens actions of `authorize()`; each action belongs to one right, to eve
 | `knowledge.erase` | Erase knowledge for good | Delete a document with every copy of it |  | admin |
 | `data.ask` | Ask databases | Ask the databases of the organisation that are open for one, in a chat |  | admin, editor |
 | `data.manage` | Connect databases | Connect databases and warehouses, and say what of them may be seen, by whom and how much | `data.ask` | admin |
+| `company_map.write` | Write in the company map | Add entries to the company map and change them. They count once somebody else has approved them |  | admin, editor |
+| `company_map.approve` | Approve in the company map | Say that an entry of the company map counts. Nobody approves what they wrote themselves |  | admin |
 | `skills.publish` | Publish skills | Put a skill or a new version into the library |  | admin, editor |
 | `skills.review` | Review skills | Approve or refuse skills, and change the rules of the library |  | admin |
 | `studio.build` | Build in Studio | Make projects, agents and tests in Studio, and share them |  | admin, editor |
@@ -76,9 +78,9 @@ A right opens actions of `authorize()`; each action belongs to one right, to eve
 | `studio.store.approve` | Approve apps for the store | Say which apps people can use |  | admin, Studio approver |
 | `studio.skills.approve` | Approve skills in Studio | Approve a version of a skill for all projects |  | admin, Studio approver |
 | `studio.runtimes.manage` | Run agents of Studio | Connect Runtimes, service accounts and Git, and place agents |  | admin |
-| `studio.people.manage` | Manage groups | Make groups, say who is in them, and who sees new projects in Studio |  | admin |
 | `people.invite` | Invite people | Invite people, and answer those who ask to join |  | admin |
 | `people.manage` | Manage people | Change the role of a member, and remove members |  | admin |
+| `studio.people.manage` | Manage groups | Make groups, say who is in them, and who sees new projects in Studio |  | admin |
 | `guests.manage` | Manage guests | See every guest, end their access, and set the rules for them |  | admin |
 | `roles.manage` | Manage roles | Make and change roles, and give and take them |  | admin |
 | `organisation.change` | Change the settings of the organisation | Its name and address, and the rules for what its workspaces and agents may do |  | admin |
@@ -125,18 +127,21 @@ When a role changes, the open connection of everybody with it ends at once and t
 
 An agent works for whoever wrote to it, often long after they did. It does these things only when that person may do them at that moment:
 
-- **Merge**: `gh pr merge` and the same of GitLab and Azure DevOps, a merge through their APIs, a push that names the main branch, a tool of a source that merges,
-  and "Merge when ready", which looks at the moment of the merge at who turned it on.
-- **Use sources**: every tool of a connected source.
+- **Merge**: `gh pr merge` and the same of GitLab and Azure DevOps, a merge through the API of GitHub, GitLab, Azure DevOps or Bitbucket, a line `/merge` in a text
+  for GitLab, a push that names the main branch or asks GitLab to merge, a change of the main branch through an API, a tool of a source that does one of these,
+  and "Merge when ready", which looks at the moment of the merge at who turned it on. However such a command is written, it is read as the shell reads it. What a script does
+  that it starts is held by the access at the Git server and the rules of the branch.
+- **Use sources**: every tool of a connected source, its resources and its prompts.
 - **Use saved sign-ins of the browser**: opening a page with a sign-in that is saved for a test environment, or typing a saved test account.
 
 Where `cloud.auto_approve` is on, an agent never approves a pull request, whoever wrote to it: only a [rule of the organisation](approval-rules.md) approves one
 without a person, with a record.
 
-The answer of each heartbeat of the workspace (every 30 seconds) names whoever may work in it, with the rights of those who do not have all. So a change holds for
-running work within that time. If several people wrote to one turn, all of them need the right. Work that nobody known asked for, such as a schedule, has the rights
-of the owner of the workspace. Somebody who left is refused. If the platform has not answered for two minutes, the agent does none of these things and says so;
-"Merge when ready" waits.
+The answer of each heartbeat of the workspace (every 30 seconds) names whoever may work in it, with the rights of those who do not have all. So a change holds
+for running work within that time. A merge cannot be taken back, so right before each one the workspace asks who may do what now, and a right that was taken
+away a second ago holds; without an answer nothing is merged. What waited for somebody to press Allow is looked at once more after they did. If several people
+wrote to one turn, all of them need the right. Work that nobody known asked for, such as a schedule, has the rights of the owner of the workspace. Somebody who
+left is refused. If the platform has not answered for two minutes, the agent does none of these things and says so; "Merge when ready" waits.
 
 **A workspace with an image of the runner from before own roles** does not know these three. The gateway refuses every call without its right there too, but
 an agent merges and uses sources and saved sign-ins for whoever may write to it, until the workspace starts with today's image.

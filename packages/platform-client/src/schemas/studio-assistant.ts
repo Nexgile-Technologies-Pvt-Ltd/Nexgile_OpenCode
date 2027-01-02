@@ -25,8 +25,8 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
-import { AgentChatAnswers, AgentChatQuestions } from './specs-agent-chat.ts'
-import { AgentReadiness } from './specs-agent-jobs.ts'
+import { AgentChatAnswers, AgentChatQuestions } from './specs-agent-questions.ts'
+import { AgentReadiness } from './specs-agent-readiness.ts'
 import { STUDIO_FILE_CHANGES, STUDIO_PACKAGE_WORK, STUDIO_PROJECT_LIMITS, StudioComparison, StudioConflict, StudioMessage, StudioVersion } from './studio-projects.ts'
 import { STUDIO_FINDING_CHARS, StudioFinding } from './studio-finding.ts'
 import { studioPeople } from './studio-rights.ts'
@@ -65,7 +65,7 @@ export const STUDIO_ASSISTANT_LIMITS = {
 const L = STUDIO_ASSISTANT_LIMITS
 
 /** The parts of the guide to the files of a package (docs/agents/package-format.md, expressions.md, questions.md, scripts.md, scores.md, workbench.md, xml.md, other-packages.md, knowledge-bases.md) that the assistant's model can read. */
-export const STUDIO_FORMAT_PARTS = ['basics', 'content', 'agents', 'chats', 'skills', 'workflows', 'steps', 'asking', 'data', 'keeping', 'protect', 'scores', 'plans', 'computers', 'workbenches', 'map', 'reads', 'questions', 'numbers', 'examples', 'documents', 'actions', 'templates', 'scripts', 'calls', 'connections', 'xml', 'others', 'tests', 'groups', 'judges', 'talks', 'expressions', 'functions', 'lists'] as const
+export const STUDIO_FORMAT_PARTS = ['basics', 'content', 'agents', 'chats', 'skills', 'workflows', 'steps', 'asking', 'data', 'keeping', 'protect', 'scores', 'plans', 'computers', 'workbenches', 'map', 'things', 'matches', 'reads', 'questions', 'numbers', 'examples', 'documents', 'actions', 'templates', 'scripts', 'calls', 'connections', 'xml', 'others', 'tests', 'groups', 'judges', 'talks', 'expressions', 'functions', 'lists'] as const
 export type StudioFormatPart = (typeof STUDIO_FORMAT_PARTS)[number]
 
 const Count = z.number().int().min(0)
@@ -295,7 +295,7 @@ export const STUDIO_ASSISTANT_ROUTES = {
     rawBody: { contentTypes: Object.values(STUDIO_DOCUMENT_TYPES), timeoutSeconds: 100 },
   }),
   /** Only one that no message took yet. The others go with their chat. */
-  'studio.assistant.removeDocument': defineRoute({ ...studioPeople('assistant'), id: 'studio.assistant.removeDocument', method: 'DELETE', path: `${ASSISTANT}/documents/:documentId`, params: ofDocument, response: z.undefined(), status: 204 }),
+  'studio.assistant.removeDocument': defineRoute({ ...studioPeople('assistant'), id: 'studio.assistant.removeDocument', method: 'DELETE', repeatable: true, path: `${ASSISTANT}/documents/:documentId`, params: ofDocument, response: z.undefined(), status: 204 }),
   'studio.assistant.chat': defineRoute({ ...studioPeople('assistant'), id: 'studio.assistant.chat', method: 'GET', path: CHAT, params: ofChat, response: StudioChat }),
   'studio.assistant.send': defineRoute({
     ...studioPeople('assistant'), id: 'studio.assistant.send', method: 'POST', path: `${CHAT}/messages`, params: ofChat, body: StudioChatSend, response: StudioChatSent, status: 201, idempotency: 'supported', maxBodyBytes,
@@ -303,8 +303,8 @@ export const STUDIO_ASSISTANT_ROUTES = {
   'studio.assistant.events': defineRoute({
     ...studioPeople('assistant'), id: 'studio.assistant.events', method: 'GET', path: `${CHAT}/events`, params: ofChat, query: z.strictObject({ lastEventId: z.string().regex(/^[0-9a-fA-F-]{36}:[0-9]{1,9}$/).optional() }), response: { kind: 'sse' },
   }),
-  'studio.assistant.stop': defineRoute({ ...studioPeople('assistant'), id: 'studio.assistant.stop', method: 'POST', path: `${CHAT}/stop`, params: ofChat, response: StudioChatStopped }),
-  'studio.assistant.delete': defineRoute({ ...studioPeople('assistant'), id: 'studio.assistant.delete', method: 'DELETE', path: CHAT, params: ofChat, response: z.undefined(), status: 204 }),
+  'studio.assistant.stop': defineRoute({ ...studioPeople('assistant'), id: 'studio.assistant.stop', method: 'POST', repeatable: true, path: `${CHAT}/stop`, params: ofChat, response: StudioChatStopped }),
+  'studio.assistant.delete': defineRoute({ ...studioPeople('assistant'), id: 'studio.assistant.delete', method: 'DELETE', repeatable: true, path: CHAT, params: ofChat, response: z.undefined(), status: 204 }),
   'studio.assistant.draft': defineRoute({ ...studioPeople('assistant'), id: 'studio.assistant.draft', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${CHAT}/draft`, params: ofChat, response: StudioDraftAnswer }),
   'studio.assistant.accept': defineRoute({ ...studioPeople('assistant'), id: 'studio.assistant.accept', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${CHAT}/draft/accept`, params: ofChat, body: StudioDraftAccept, response: StudioDraftAccepted, idempotency: 'supported', maxBodyBytes }),
   'studio.assistant.refuse': defineRoute({ ...studioPeople('assistant'), id: 'studio.assistant.refuse', method: 'POST', path: `${CHAT}/draft/refuse`, params: ofChat, body: StudioDraftRefuse, response: StudioDraftRefused, idempotency: 'supported', maxBodyBytes }),

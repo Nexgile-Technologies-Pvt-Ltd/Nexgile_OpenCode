@@ -72,6 +72,12 @@ export class Alarms {
     return result.map(({ metric, values }) => ({ name: metric.alertname!, severity: metric.severity!, state: metric.alertstate as Rang['state'], from: values[0]![0] * 1000, to: values.at(-1)![0] * 1000 })).sort((a, b) => a.from - b.from)
   }
 
+  /** The number that this question has now; null when there is none. */
+  async number(query: string): Promise<number | null> {
+    const { result } = await this.ask<{ result: Array<{ value: [number, string] }> }>('query', { query })
+    return result[0] ? Number(result[0].value[1]) : null
+  }
+
   async close(): Promise<void> {
     await this.container.remove()
     rmSync(this.folder, { recursive: true, force: true })

@@ -2724,6 +2724,7 @@ starts:
       is: { at: action, one_of: [opened] }
       # it does not name the number of the change, and can come late, so it only says that something is new
       tells_only: true
+    circle: { of: [{ repo: repo, issue: issue }] }
     ask: { every: 5m, id: "{repo}#{issue}", time: madeAt, code: new-issues, answer: { list: issues } }
 
   issue-changed:
@@ -2756,6 +2757,7 @@ starts:
     fields: &change_from { at: { time: at } }
     only: *only
     event: { <<: *event, is: { at: action, one_of: [edited, assigned, unassigned, labeled, unlabeled, milestoned, demilestoned, typed, untyped, field_added, field_removed] } }
+    circle: { of: [{ repo: repo, issue: issue }] }
     ask: { every: 5m, id: "{change}", time: at, code: changed-issues, answer: { list: changes } }
 
   issue-moved:
@@ -2794,6 +2796,7 @@ starts:
     fields: *change_from
     only: { kind: kind, state: state }
     event: { <<: *event, is: { at: action, one_of: [closed, reopened] } }
+    circle: { of: [{ repo: repo, issue: issue }] }
     ask: { every: 5m, id: "{change}", time: at, code: moved-issues, answer: { list: moves } }
 
   comment-written:
@@ -2817,6 +2820,7 @@ starts:
       required: [repo, issue, isPull, comment, text, at, changedAt, link]
     fields: *comment_from
     event: { <<: *event, is: { at: action, one_of: [created] } }
+    circle: { of: [{ repo: repo, issue: issue }, { repo: repo, pull: issue }] }
     ask: { every: 5m, id: "{comment}", time: at, code: new-comments, answer: { list: comments } }
 
   pull-request-made:
@@ -2834,6 +2838,7 @@ starts:
     fields: *pull_from
     only: { into: into }
     event: { <<: *event, is: { at: action, one_of: [opened] } }
+    circle: { of: [{ repo: repo, pull: pull }] }
     ask: { every: 5m, id: "{repo}#{pull}", time: madeAt, code: new-pulls, answer: { list: pulls } }
 
   review-written:
@@ -2876,6 +2881,7 @@ starts:
     fields: *change_from
     only: { verdict: verdict, into: into }
     event: { <<: *event, is: { at: action, one_of: [submitted] } }
+    circle: { of: [{ repo: repo, pull: pull }, { repo: repo, branch: from }] }
     ask: { every: 5m, id: "{review}", time: at, code: new-reviews, answer: { list: reviews } }
 
   commits-pushed:
@@ -2914,6 +2920,7 @@ starts:
     fields: *change_from
     only: { kind: kind }
     event: { <<: *event, is: { at: ref, begins_with: refs/heads/ } }
+    circle: { of: [{ repo: repo, branch: branch }, { repo: repo, commit: commit }] }
     ask: { every: 5m, id: "{push}", time: at, code: new-pushes, answer: { list: pushes } }
 
   workflow-run-failed:
@@ -2938,6 +2945,7 @@ starts:
     output: { type: object, properties: { repo: *inrepo, <<: *run, at: { type: string, title: Failed at, format: date-time } }, required: [repo, run, workflow, number, attempt, because, result, commit, pulls, startedAt, changedAt, link, at] }
     fields: { at: { time: at }, startedAt: { time: startedAt }, changedAt: { time: changedAt } }
     event: { <<: *event, is: { at: workflow_run.conclusion, one_of: [failure, timed_out, startup_failure] } }
+    circle: { of: [{ repo: repo, run: run }, { repo: repo, branch: branch }] }
     ask: { every: 5m, id: "{run}/{attempt}", time: at, code: failed-runs, answer: { list: runs } }
 
   release-published:
@@ -2955,4 +2963,5 @@ starts:
     output: { type: object, properties: { repo: *inrepo, <<: *release, text: { type: string, title: "Text, as Markdown" }, at: { type: string, title: Published at, format: date-time } }, required: [repo, release, tag, isDraft, isPreview, files, link, text, at] }
     fields: { at: { time: at }, publishedAt: { time: publishedAt } }
     event: { <<: *event, is: { at: action, one_of: [published] } }
+    circle: { of: [{ repo: repo, release: release }] }
     ask: { every: 5m, id: "{release}", time: at, code: new-releases, answer: { list: releases } }

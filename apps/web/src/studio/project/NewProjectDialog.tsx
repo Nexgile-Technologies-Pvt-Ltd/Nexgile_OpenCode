@@ -1,7 +1,9 @@
 /** Makes a project: its name, and what it begins with, which is nothing, a template (STU-4, TMS-2) or a file (FLW-8). */
-import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { startOf } from '@nexgile/agent-spec/cut'
+import { Suspense, useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { STUDIO_PROJECT_LIMITS, type StudioProjectAccessKind, type StudioTextInfo } from '@nexgile/platform-client'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import { RequestError } from '../../notifications/RequestError'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { LoadingRows } from '../../shell/LoadingState'
@@ -10,6 +12,7 @@ import { useCurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { useGap } from '../gaps'
+import { FieldMissing } from '../changes/parts'
 import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { usePress } from '../meanwhile'
@@ -19,14 +22,14 @@ import { FIELD } from '../release/parts'
 import { studioProblem } from '../studio-errors'
 import { ProposedTexts } from '../texts/ProposedTexts'
 import { textProblem } from '../texts/text-words'
-import { UnitField } from '../units/Belongs'
+import { UnitChoice, useUnitsAnswer } from '../units/Belongs'
 import type { UnitId } from '../units/unit-words'
 import { BEGINNINGS, filesOf, type Beginning } from './beginning'
 import { nameOf } from './name'
 import type { FileToBeginWith } from '../as-file/FileBeginning'
 
 /** Few projects begin with a file, so its readers are loaded when somebody asks for them. */
-const FileBeginning = lazy(() => import('../as-file/FileBeginning').then(({ FileBeginning: choice }) => ({ default: choice })))
+const FileBeginning = lazyPart(() => import('../as-file/FileBeginning').then(({ FileBeginning: choice }) => ({ default: choice })))
 
 const OPTION = 'flex min-w-0 cursor-pointer items-start gap-2.5 rounded-lg border border-border p-3 text-label-sm hover:bg-fill-hover has-checked:border-accent has-checked:bg-fill-selected has-focus-visible:ring-2 has-focus-visible:ring-accent'
 
@@ -68,10 +71,10 @@ function WhoSees({ client, orgId, chosen, disabled, onChoose }: { client: Studio
   const { t } = useTranslation()
   const id = useId()
   const read = useCallback((signal: AbortSignal) => client.call('studio.access.settings', { params: { orgId } }, { signal }), [client, orgId])
-  const { value } = useRead(read)
+  const answer = useRead(read)
   // Without an answer nothing is offered that may not be so: the service makes it as the organisation says
-  const now = chosen ?? value?.newProjects
-  if (!now) return null
+  const now = chosen ?? answer.value?.newProjects
+  if (!now) return <FieldMissing answer={answer} label={t('studio.access.who.label')} />
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <label htmlFor={id} className="text-label-sm font-medium">{t('studio.access.who.label')}</label>
@@ -102,6 +105,7 @@ export function NewProjectDialog({ client, orgId, orgSlug, onClose }: { client: 
   const { personal } = useCurrentOrg()
   const hasAccess = useGap('org', orgId) && !personal
   const hasTexts = useGap('lib', orgId)
+  const units = useUnitsAnswer(client)
   /** The texts that the organisation proposes for it, and those of them that the person does not want. */
   const [proposed, setProposed] = useState<readonly StudioTextInfo[]>([])
   const [without, setWithout] = useState<ReadonlySet<string>>(new Set())
@@ -118,7 +122,7 @@ export function NewProjectDialog({ client, orgId, orgSlug, onClose }: { client: 
     setFile(next)
     setReading(isBeingRead)
     setFileProblem(null)
-    const name = nameOf(next?.title ?? '').slice(0, STUDIO_PROJECT_LIMITS.title)
+    const name = startOf(nameOf(next?.title ?? ''), STUDIO_PROJECT_LIMITS.title)
     if (name === '') return
     // The state is set later than this line, and the last suggestion is another one by then
     const last = suggested.current
@@ -146,7 +150,7 @@ export function NewProjectDialog({ client, orgId, orgSlug, onClose }: { client: 
         return setBusy(false)
       }
       const files = beginning === 'file' ? file!.files(wanted) : await filesOf(beginning, wanted)
-      const message = beginning === 'file' ? t('studio.asFile.take.message', { name: file!.name }).slice(0, 500) : beginning === 'empty' ? '' : t('studio.templates.message', { template: t(BEGINNINGS[beginning].title) })
+      const message = beginning === 'file' ? startOf(t('studio.asFile.take.message', { name: file!.name }), 500) : beginning === 'empty' ? '' : t('studio.templates.message', { template: t(BEGINNINGS[beginning].title) })
       const texts = proposed.filter(({ id }) => !without.has(id)).map(({ id, version, proposed: read }) => ({ textId: id, version, read }))
       const body = { title: wanted, files, message, ...(access && { access }), ...(unitId !== undefined && { unitId }), ...(texts.length > 0 && { texts }) }
       const { id } = await once(body, (idempotencyKey) => client.call('studio.projects.create', { params: { orgId }, body }, { idempotencyKey }))
@@ -183,9 +187,9 @@ export function NewProjectDialog({ client, orgId, orgSlug, onClose }: { client: 
         ref={field} id="studio-project-title" label={t('studio.projects.title')} hint={t('studio.projects.titleHint')} value={title} maxLength={STUDIO_PROJECT_LIMITS.title} dir="auto" autoFocus autoComplete="off"
         error={isMissing ? t('studio.projects.titleMissing') : null} onChange={(event) => { setTitle(event.target.value); setIsMissing(false) }}
       />
-      {hasAccess && <UnitField client={client} value={unitId} onChange={setUnitId} disabled={busy} hint={t('studio.unit.belongs.hint')} />}
+      {hasAccess && <UnitChoice units={units} value={unitId} onChange={setUnitId} disabled={busy} hint={t('studio.unit.belongs.hint')} />}
       {hasAccess && <WhoSees client={client} orgId={orgId} chosen={access} disabled={busy} onChoose={setAccess} />}
-      {hasTexts && <ProposedTexts client={client} orgId={orgId} unitId={unitId} round={round} without={without} disabled={busy} onWithout={setWithout} onProposed={setProposed} />}
+      {hasTexts && <ProposedTexts client={client} orgId={orgId} units={units.value} unitId={unitId} round={round} without={without} disabled={busy} onWithout={setWithout} onProposed={setProposed} />}
       <p className="text-label-sm text-secondary">{t('studio.templates.more')} <ShellLink href={studioStorePath(orgSlug)} className="font-medium text-accent underline underline-offset-2" data-new-project-store="">{t('studio.home.toStore')}</ShellLink></p>
       <BeginningChoice
         chosen={beginning} disabled={busy || isKept} onChoose={(next) => { setBeginning(next); setFile(null); setReading(false); setKept(false); setFileProblem(null) }}

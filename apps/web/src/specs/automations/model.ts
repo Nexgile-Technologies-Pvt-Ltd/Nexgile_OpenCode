@@ -77,6 +77,7 @@ import {
   type WorkItemType,
 } from '@nexgile/platform-client'
 import { describeSchedule } from '@nexgile/shared/automations/schedule-describe'
+import { amountText, readAmount, readWhole } from '../typed-numbers'
 import { dateTimeFormat, formatDollars, listFormat } from '../../format'
 import { serverNow } from '../../server-clock'
 import { DOCUMENT_KIND_KEYS, TRIGGER_NAMES } from '../../shell/trigger-names'
@@ -377,6 +378,8 @@ export const RUN_ERROR_KEYS: Readonly<Record<(typeof AUTOMATION_RUN_ERROR_CODES)
   lost: 'specs.automations.runErrors.lost',
   run_error: 'specs.automations.runErrors.runError',
   org_paused: 'specs.automations.runErrors.orgPaused',
+  project_archived: 'specs.automations.runErrors.projectArchived',
+  project_read_only: 'specs.automations.runErrors.projectReadOnly',
   feature_disabled: 'specs.automations.runErrors.featureDisabled',
   approval_expired: 'specs.automations.runErrors.approvalExpired',
   chat_deleted: 'specs.automations.runErrors.chatDeleted',
@@ -419,6 +422,7 @@ const STATE_KEYS = {
   active: 'specs.automations.state.active',
   disabled: 'specs.automations.state.disabled',
   org_paused: 'specs.automations.state.orgPaused',
+  project_read_only: 'specs.automations.state.projectReadOnly',
   run_as_no_access: 'specs.automations.state.pausedRunAsNoAccess',
   run_as_left: 'specs.automations.state.pausedRunAsLeft',
   failing: 'specs.automations.state.pausedFailing',
@@ -605,6 +609,7 @@ export function stateWords(a: Pick<Automation, 'state' | 'pausedReason'>): Words
   if (a.state === 'active') return { key: STATE_KEYS.active, tone: 'good' }
   if (a.state === 'disabled') return { key: STATE_KEYS.disabled, tone: 'muted' }
   if (a.state === 'org_paused') return { key: STATE_KEYS.org_paused, tone: 'attention' }
+  if (a.state === 'project_read_only') return { key: STATE_KEYS.project_read_only, tone: 'muted' }
   return { key: STATE_KEYS[a.pausedReason ?? 'failing'], tone: 'attention' }
 }
 
@@ -1225,10 +1230,10 @@ export function draftOf(a: Automation | null, me: string, timezone: string): Aut
     agentKnowledgeFile: act?.type === 'agent_prompt' ? (act.knowledgeFileId ?? '') : '',
     agentTools: toolsDraftOf(act?.type === 'agent_prompt' ? act.tools : null),
     modelWord: (act && act.type !== 'webhook' ? act.model : undefined) ?? '',
-    maxCostUsdPerRun: String(r.maxCostUsdPerRun),
+    maxCostUsdPerRun: amountText(r.maxCostUsdPerRun),
     maxRunsPerDay: String(r.maxRunsPerDay),
-    maxCostUsdPerMonth: r.maxCostUsdPerMonth === undefined ? '' : String(r.maxCostUsdPerMonth),
-    maxCostUsdPerDay: r.maxCostUsdPerDay === undefined ? '' : String(r.maxCostUsdPerDay),
+    maxCostUsdPerMonth: r.maxCostUsdPerMonth === undefined ? '' : amountText(r.maxCostUsdPerMonth),
+    maxCostUsdPerDay: r.maxCostUsdPerDay === undefined ? '' : amountText(r.maxCostUsdPerDay),
     maxAtOnce: r.maxAtOnce === undefined ? '' : String(r.maxAtOnce),
     hoursOn: r.hours !== undefined,
     hoursFrom: r.hours?.from ?? '08:00',
@@ -1291,7 +1296,7 @@ function triggerInput(d: TriggerDraft, builds: boolean): unknown {
     case 'document_created':
       return { type: 'document_created', ...(d.kinds.length > 0 ? { kinds: d.kinds } : {}) }
     case 'document_edited':
-      return { type: 'document_edited', ...(d.kinds.length > 0 ? { kinds: d.kinds } : {}), quietMinutes: Number(d.quietMinutes) }
+      return { type: 'document_edited', ...(d.kinds.length > 0 ? { kinds: d.kinds } : {}), quietMinutes: wholeOf(d.quietMinutes) }
     case 'work_item_created': {
       const labels = lines(d.labels)
       return { type: 'work_item_created', ...(d.specId ? { specId: d.specId } : {}), ...(labels.length > 0 ? { labels } : {}) }
@@ -1321,7 +1326,7 @@ function triggerInput(d: TriggerDraft, builds: boolean): unknown {
     case 'bug_reported':
       return { type: d.triggerType }
     case 'test_case_edited':
-      return { type: 'test_case_edited', quietMinutes: Number(d.quietMinutes) }
+      return { type: 'test_case_edited', quietMinutes: wholeOf(d.quietMinutes) }
     case 'review_requested':
     case 'phase_approved':
     case 'phase_reopened': {
@@ -1561,19 +1566,30 @@ export function isEmptyField(d: AutomationDraft, key: FieldKey): boolean {
 /**
  * The marked fields after a change of the draft: one that the check found, and finds no more, loses its mark at once.
  * One that only the server found keeps it until the next save: nothing here can tell whether it is right now.
+ * What a run may cost at most is known once the server has said it (`most`).
  */
-export function stillWrong(marked: readonly FieldKey[], before: AutomationDraft, after: AutomationDraft): FieldKey[] {
+export function stillWrong(marked: readonly FieldKey[], before: AutomationDraft, after: AutomationDraft, most: MostOfARun | null = null): FieldKey[] {
   if (marked.length === 0) return []
   const wrong = (d: AutomationDraft): ReadonlySet<FieldKey> => {
-    const checked = bodyOf(d)
+    const checked = bodyOf(d, most)
     return new Set(checked.ok ? [] : checked.fields)
   }
   const [was, is] = [wrong(before), wrong(after)]
   return marked.filter((field) => is.has(field) || !was.has(field))
 }
 
-/** The body the draft sends, checked with platform-client's shapes, or the fields that fail (in the form's order). */
-export function bodyOf(d: AutomationDraft): DraftCheck {
+/** What is typed in a field for a number; not a number where it is none or could be two, so that it is never taken for an empty field. */
+const amountOf = (typed: string): number => readAmount(typed) ?? Number.NaN
+const wholeOf = (typed: string): number => readWhole(typed) ?? Number.NaN
+
+/** What a run may cost at most here, as the server said when it refused more: an agent's job, or a run in the cloud, whose limit the organisation sets. */
+export interface MostOfARun { usd: number; of: 'agent_job' | 'cloud_run' }
+
+/**
+ * The body the draft sends, checked with platform-client's shapes, or the fields that fail (in the form's order).
+ * `most` is for what is marked only: a save asks the server again, whose limit may be another one by then.
+ */
+export function bodyOf(d: AutomationDraft, most: MostOfARun | null = null): DraftCheck {
   const bad = new Set<FieldKey>()
   const name = AutomationName.safeParse(d.name.trim())
   if (!name.success) bad.add('name')
@@ -1596,12 +1612,12 @@ export function bodyOf(d: AutomationDraft): DraftCheck {
     if (missing.includes('target')) bad.add('target')
   }
   const restrictions = AutomationRestrictions.safeParse({
-    maxCostUsdPerRun: Number(d.maxCostUsdPerRun),
-    maxRunsPerDay: Number(d.maxRunsPerDay),
-    ...(d.actionType !== 'webhook' && d.maxCostUsdPerMonth.trim() ? { maxCostUsdPerMonth: Number(d.maxCostUsdPerMonth) } : {}),
+    maxCostUsdPerRun: amountOf(d.maxCostUsdPerRun),
+    maxRunsPerDay: wholeOf(d.maxRunsPerDay),
+    ...(d.actionType !== 'webhook' && d.maxCostUsdPerMonth.trim() ? { maxCostUsdPerMonth: amountOf(d.maxCostUsdPerMonth) } : {}),
     // CWK-6: limits that only an automation that builds labelled items has
-    ...(builds && d.maxCostUsdPerDay.trim() ? { maxCostUsdPerDay: Number(d.maxCostUsdPerDay) } : {}),
-    ...(builds && d.maxAtOnce.trim() ? { maxAtOnce: Number(d.maxAtOnce) } : {}),
+    ...(builds && d.maxCostUsdPerDay.trim() ? { maxCostUsdPerDay: amountOf(d.maxCostUsdPerDay) } : {}),
+    ...(builds && d.maxAtOnce.trim() ? { maxAtOnce: wholeOf(d.maxAtOnce) } : {}),
     ...(builds && d.hoursOn ? { hours: { from: d.hoursFrom, to: d.hoursTo, timezone: d.hoursTimezone.trim() } } : {}),
     cloudTaskPermissionMode: d.cloudTaskPermissionMode,
     mayChangeWorkItemStatus: d.mayChangeWorkItemStatus,
@@ -1614,8 +1630,9 @@ export function bodyOf(d: AutomationDraft): DraftCheck {
   else if (action.success && (webhookHostNotAllowed(action.data, restrictions.data) !== null || webhookHostUnnamed(action.data, restrictions.data))) bad.add('webhookAllowedHosts')
   // LRN-1: a month, and CWK-6: a day, that holds less than one run would start none (platform-api's `checkRestrictions`). Said with the
   // other mistakes, not after them
-  if (d.actionType !== 'webhook' && d.maxCostUsdPerMonth.trim() && Number(d.maxCostUsdPerMonth) < Number(d.maxCostUsdPerRun)) bad.add('maxCostUsdPerMonth')
-  if (builds && d.maxCostUsdPerDay.trim() && Number(d.maxCostUsdPerDay) < Number(d.maxCostUsdPerRun)) bad.add('maxCostUsdPerDay')
+  if (d.actionType !== 'webhook' && d.maxCostUsdPerMonth.trim() && amountOf(d.maxCostUsdPerMonth) < amountOf(d.maxCostUsdPerRun)) bad.add('maxCostUsdPerMonth')
+  if (builds && d.maxCostUsdPerDay.trim() && amountOf(d.maxCostUsdPerDay) < amountOf(d.maxCostUsdPerRun)) bad.add('maxCostUsdPerDay')
+  if (most && amountOf(d.maxCostUsdPerRun) > most.usd) bad.add('maxCostUsdPerRun')
   if (builds && d.hoursOn && !knownTimezone(d.hoursTimezone.trim())) bad.add('hoursTimezone')
   if (bad.size > 0 || !name.success || !triggerList?.success || !action.success || !restrictions.success) {
     const fields = orderedFields(bad, drafts.length)
@@ -1632,7 +1649,7 @@ export const PERMISSION_MODES = AUTOMATION_PERMISSION_MODES
 // ── a failed call ───────────────────────────────────────────────────────────
 
 /** The words of a failed automation call, with the field it belongs under when the server named one. */
-export function automationProblem(error: unknown): SpecsProblem & { draftField?: FieldKey } {
+export function automationProblem(error: unknown): SpecsProblem & { draftField?: FieldKey; most?: MostOfARun } {
   const code = codeOf(error)
   if (code === 'forbidden' && reasonOf(error) === 'risky_setting') return { key: 'specs.automations.errors.riskySetting' }
   if (code === 'forbidden' && reasonOf(error) === 'admins_only') return { key: 'specs.automations.errors.adminsOnlyLearning' }
@@ -1651,9 +1668,10 @@ export function automationProblem(error: unknown): SpecsProblem & { draftField?:
   if (code === 'feature_disabled') return { key: 'specs.automations.errors.featureDisabled' }
   if (code === 'validation_failed') {
     const details = (error as { details?: unknown } | null)?.details
-    const first = Array.isArray(details) ? (details as Array<{ path?: unknown }>).find((d) => typeof d?.path === 'string') : undefined
+    const first = Array.isArray(details) ? (details as Array<{ path?: unknown; max?: unknown; of?: unknown }>).find((d) => typeof d?.path === 'string') : undefined
     const field = first ? fieldOfPath(String(first.path).split('.')) : null
-    if (field) return { key: 'specs.automations.editor.fix', draftField: field }
+    const most = typeof first?.max === 'number' && (first.of === 'agent_job' || first.of === 'cloud_run') ? { most: { usd: first.max, of: first.of } as const } : {}
+    if (field) return { key: 'specs.automations.editor.fix', draftField: field, ...most }
   }
   return specsProblem(error)
 }
@@ -1915,13 +1933,14 @@ const KNOWLEDGE_FILE_PAGES = 20
 /**
  * SYNC-5: the knowledge files an automation may check against, as its pickers list them: the project's Ready files,
  * then the organisation's, each once. A list that fails (knowledge turned off) leaves the other; null when both fail.
- * `onUnknown`: the server failed and no file was read, so whether there are any is not known.
+ * `onUnknown`: the server failed and no file was read, so whether there are any is not known. `onUnread`: why one of the two could not be read.
  * The server checks the one picked again.
  */
-export async function loadKnowledgeFileOptions(client: Pick<PlatformClient, 'call'>, orgId: string, projectId: string, onUnknown?: () => void): Promise<KnowledgeFileOption[] | null> {
+export async function loadKnowledgeFileOptions(client: Pick<PlatformClient, 'call'>, orgId: string, projectId: string, onUnknown?: () => void, onUnread?: (error: unknown) => void): Promise<KnowledgeFileOption[] | null> {
   let isUnknown = false
   const missing = (error: unknown) => {
     if (specsProblem(error).retryable) isUnknown = true
+    onUnread?.(error)
     return null
   }
   const [own, org] = await Promise.all([
@@ -2029,7 +2048,7 @@ export function updateRecommendedProblem(error: unknown): SpecsProblem & { reloa
   const found = automationProblem(error)
   // an Allow of the new version that the person it runs as may not use: nothing changed
   if (found.key === 'specs.automations.errors.toolNotAllowed') return { key: 'specs.automations.recommended.errors.toolNotAllowed', values: found.values }
-  const { draftField: _ignored, ...rest } = found
+  const { draftField: _ignored, most: _most, ...rest } = found
   return rest
 }
 
@@ -2084,7 +2103,7 @@ export function testProblem(error: unknown): SpecsProblem & { recordGone?: true 
     if (onRecord) return { key: 'specs.automations.test.errors.recordNotFit', recordGone: true }
     return { key: 'specs.automations.test.errors.trigger' }
   }
-  const { draftField: _ignored, ...rest } = automationProblem(error)
+  const { draftField: _ignored, most: _most, ...rest } = automationProblem(error)
   return rest
 }
 

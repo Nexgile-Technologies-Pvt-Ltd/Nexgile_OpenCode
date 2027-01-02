@@ -15,9 +15,9 @@ import { createHash } from 'node:crypto'
 import { pullRequestDataOfMergeRequest } from '../../drift/connected-host.ts'
 import { HostAccessError, HostRequestError } from '../../specs/repo-sync/host-error-types.ts'
 import { gitlabChecks } from '@nexgile/shared/threads/host-checks'
-import { checkOf } from '../../specs/repo-sync/request-to-read.ts'
+import { checkOf, personOf } from '../../specs/repo-sync/request-to-read.ts'
 import { gitlabMessage, type GitLabCommitState, type GitLabHostClient } from '../../specs/repo-sync/gitlab-host-client.ts'
-import { ApprovalRefused, REVIEW_CHECK_NAME, type CheckState, type OwnAccount } from '../host.ts'
+import { ApprovalRefused, commitOrNone, PUSH_PAGES, REVIEW_CHECK_NAME, type BranchPush, type CheckState, type OwnAccount } from '../host.ts'
 import { changedFileOf, isRefused, openPullRequests, type Talk, type TalkComment, type TalkHost, type ToWrite } from './connected.ts'
 
 /** GitLab.com shows the differences of at most 3,000 files, a server of its own 1,000 or what its admin set. */
@@ -229,6 +229,25 @@ export function gitLabTalks(client: GitLabHostClient): TalkHost {
         return { ref: us.accountId!, commit: headSha }
       },
       take: (number) => unapprove(number),
+      /**
+       * https://docs.gitlab.com/api/events/#list-all-visible-events-for-a-project: the pushes of the whole project, the newest first. One that changed many branches at once names none of
+       * them, so what it brought stays unknown.
+       */
+      async pushes({ headRef }, isEnough) {
+        const found: BranchPush[] = []
+        for (let page = 1; page <= PUSH_PAGES; page++) {
+          const events = list(await client.call<unknown>({ op: 'events.pushed', path: '/events', query: { action: 'pushed', sort: 'desc', per_page: 100, page } }))
+          for (const e of events) {
+            const [push, author] = [obj(e.push_data), obj(e.author)]
+            const after = commitOrNone(push.commit_to)
+            if (after === null || push.ref_type !== 'branch' || push.ref !== headRef) continue
+            const by = personOf(author.id ?? e.author_id, author.username ?? e.author_username, author.name)
+            found.push({ before: commitOrNone(push.commit_from), after, by: by && { ...by, isProgram: BOT.test(by.login ?? '') } })
+          }
+          if (events.length < 100 || isEnough(found)) break
+        }
+        return found
+      },
       /**
        * The jobs and statuses of the commit by their names (https://docs.gitlab.com/api/commits/#list-the-statuses-of-a-commit), and the newest pipeline as `pipeline`. One of
        * another commit is still to come for this one. A pipeline that only holds statuses from outside is ours alone in a repository without CI, and says nothing. A job that waits for

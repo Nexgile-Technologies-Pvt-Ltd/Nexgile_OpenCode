@@ -17,7 +17,10 @@ import { RUN_TOOL_SCRIPT_TOOL_NAME } from './tool-script/names.ts';
 import { homedir } from 'os';
 import { existsSync, realpathSync } from 'fs';
 import { debug } from '../utils/debug.ts';
-import { isReadOnlyMcpToolName } from './mcp-tool-names.ts';
+import { apiCallOf, leadsElsewhere, readsByMethod } from '../sources/api-call.ts';
+import { argumentsChange } from './mcp-tool-arguments.ts';
+import { isSaidToChange } from './tools-that-change.ts';
+import { isMcpToolOfWord, isReadOnlyMcpToolName, mcpToolActionName, mcpToolNameWords } from './mcp-tool-names.ts';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'path';
 import { getSessionSafeAllowedToolNames } from '@nexgile/session-tools-core';
 import { FEATURE_FLAGS } from '../feature-flags.ts';
@@ -27,6 +30,7 @@ import { isReadOnlyComputerUseInput } from '../computer-use/tool.ts';
 import type { PermissionsContext, MergedPermissionsConfig } from './permissions-config.ts';
 import {
   validateBashCommand,
+  validateWriteTo,
   hasControlCharacters,
   type BashValidationResult,
   type BashValidationReason,
@@ -39,6 +43,8 @@ import {
   type PowerShellValidationResult,
   type PowerShellValidationReason,
 } from './powershell-validator.ts';
+import { readsAlikeInEveryShell, type CommandShell } from './command-shell.ts';
+import { plainPowerShellWriteTarget } from './powershell-plan-write.ts';
 import { sanitizePromptLine } from '../prompts/prompt-sanitize.ts';
 import { isPermissionModeAllowed, permittedPermissionMode } from '../managed-settings/match.ts';
 import { getRuntimeManagedSettings } from '../managed-settings/runtime.ts';
@@ -246,6 +252,44 @@ function isPathWithinDirectory(targetPath: string, baseDir: string): boolean {
     return false;
   }
   return isWithin(realPathAllowingMissing(resolvedBase), realPathAllowingMissing(resolvedTarget));
+}
+
+/** Where a path starts: at a drive, at the root, or at a server. Null for a path that starts where the shell stands, which is not known here. */
+function startOfPath(path: string): string | null {
+  const [whole, drive, slashes] = /^([A-Za-z]:)?([\\/]+)/.exec(path) ?? [];
+  return whole === undefined ? null : drive?.toLowerCase() ?? (slashes!.length > 1 ? '//' : '/');
+}
+
+/**
+ * Whether the file behind a redirect lies in one of these folders, as the shell reads the path. A path that the shell still works out
+ * (`*`, `{a,b}`, `..` behind a link), or that depends on where it stands, counts as another place.
+ */
+function isRedirectInto(path: string, folders: readonly (string | undefined)[]): boolean {
+  if (/[*?[\]{}]|(?:^|[\\/])\.\.(?:[\\/]|$)/.test(path)) return false;
+  return folders.some(folder => !!folder && startOfPath(path) !== null && startOfPath(path) === startOfPath(folder)
+    && (!path.includes('\\') || folder.includes('\\')) && isPathWithinDirectory(path, folder));
+}
+
+/** What a line does besides reading and writing into these folders (the plan of a thread that plans), or null when that is all. */
+function rejectionOfPlanWrite(command: string, config: ToolCheckConfig, folders: readonly (string | undefined)[]): BashValidationReason | null {
+  const mayWrite = (path: string) => isRedirectInto(path, folders);
+  const shell = commandShell(config);
+  const byPowerShell = shell === 'other' ? null : plainPowerShellWriteTarget(command);
+  if (byPowerShell !== null && mayWrite(byPowerShell)) return null;
+  if (shell !== 'bash') return { type: 'parse_error', error: 'The shell of this chat is not bash, and only the plainest line that writes a file is known to do nothing else there' };
+  // As bash reads it, also on Windows: `> C:\plans\a.md` without quotes writes a file `C:plansa.md` beside the project
+  const result = validateWriteTo(command.trim(), config.readOnlyBashPatterns, mayWrite);
+  return result.allowed ? null : result.reason ?? { type: 'parse_error', error: 'The line cannot be read' };
+}
+
+/** That reason in one sentence */
+function besidesThePlan(reason: BashValidationReason): string {
+  switch (reason.type) {
+    case 'unsafe_command': return `\`${reason.command}\`: ${reason.explanation}`;
+    case 'parse_error': return reason.error;
+    case 'compound_partial_fail': return reason.failedCommands.join(', ');
+    default: return reason.explanation;
+  }
 }
 
 // ============================================================
@@ -576,6 +620,11 @@ export function cleanupModeState(sessionId: string): void {
  * Config type that works with both ModeConfig and MergedPermissionsConfig
  */
 type ToolCheckConfig = ModeConfig | MergedPermissionsConfig;
+
+/** The shell that will read the commands that are checked */
+function commandShell(config: ToolCheckConfig): CommandShell {
+  return ('shell' in config && config.shell) || 'bash';
+}
 
 /**
  * Dangerous control characters that could cause issues at lower levels.
@@ -1113,6 +1162,17 @@ export function normalizeWindowsPathsForBashParser(command: string): string {
 }
 
 /**
+ * What Git Bash makes of a line with Windows paths, when that is not allowed, or null. It takes `\"` and `\'` for signs, not for the end of a
+ * text: `ls "C:\" "; rm x; echo "C:\" "` runs `rm`, and the line with its paths made ready shows one long name there. Where the quotes
+ * do not close for bash (`ls "C:\My files\"`) it runs nothing of a line, but everything of the lines before.
+ */
+function validateAsWritten(command: string, config: ToolCheckConfig): BashValidationResult | null {
+  const result = validateBashCommand(command, config.readOnlyBashPatterns);
+  const runsNothing = result.reason?.type === 'parse_error' && /^Unclosed ["']/.test(result.reason.error) && !/[\r\n]/.test(command);
+  return result.allowed || runsNothing ? null : result;
+}
+
+/**
  * Get detailed reason why a bash command would be rejected.
  * Returns null if the command is safe, otherwise returns the specific reason.
  *
@@ -1120,8 +1180,7 @@ export function normalizeWindowsPathsForBashParser(command: string): string {
  * safe compound commands like `git status && git log` while still blocking
  * dangerous constructs.
  *
- * For PowerShell commands (detected by syntax or on Windows), uses the
- * PowerShell validator with native System.Management.Automation parsing.
+ * In a chat whose commands run in PowerShell (`config.shell`) the line is read by PowerShell's own parser instead.
  *
  * This is used to provide helpful error messages that explain exactly what
  * was blocked and why, helping the agent understand and avoid the issue.
@@ -1141,18 +1200,15 @@ export function getBashRejectionReason(command: string, config: ToolCheckConfig)
     };
   }
 
-  // Step 2: Determine if this is a PowerShell command
-  // Use PS validator only for commands that look like PowerShell syntax.
-  // On Windows, non-PowerShell commands (e.g. `git status && git log`) are
-  // validated via bash-parser with Windows path normalization instead, because
-  // the PS parser has different semantics for redirects, subshells, $(), etc.
-  const isWindows = process.platform === 'win32';
-  const isPsCommand = looksLikePowerShell(trimmedCommand);
-
-  if (isPsCommand && isPowerShellAvailable()) {
-    debug('[Mode] Using PowerShell validator for command:', trimmedCommand);
-    return getPowerShellRejectionReason(trimmedCommand, config);
+  // Step 2: Read the line as the shell of this chat will. Where that is bash (Git Bash on Windows too), a line of PowerShell is held
+  // against the list like every other: bash would start what PowerShell takes for a text.
+  const shell = commandShell(config);
+  if (shell !== 'bash' && !readsAlikeInEveryShell(trimmedCommand)) {
+    return shell === 'powershell'
+      ? getPowerShellRejectionReason(trimmedCommand, config)
+      : { type: 'parse_error', error: 'The shell of this chat reads quotes and signs in another way than bash, so this line cannot be read for certain. Plain words without quotes, variables and redirects can' };
   }
+  const isWindows = process.platform === 'win32';
 
   // Step 2b: On Windows, reject CMD-only syntax early.
   // Commands like `if not exist`, `for /f`, `set VAR=` are Windows CMD builtins
@@ -1173,7 +1229,10 @@ export function getBashRejectionReason(command: string, config: ToolCheckConfig)
 
   // Step 3: Use bash AST-based validation
   // This handles compound commands, pipelines, redirects, and substitutions properly
-  const astResult = validateBashCommand(commandForParser, config.readOnlyBashPatterns);
+  const normalizedResult = validateBashCommand(commandForParser, config.readOnlyBashPatterns);
+  const astResult = normalizedResult.allowed && commandForParser !== trimmedCommand
+    ? validateAsWritten(trimmedCommand, config) ?? normalizedResult
+    : normalizedResult;
 
   if (astResult.allowed) {
     debug('[Mode] Command allowed via AST validation:', trimmedCommand);
@@ -1300,9 +1359,7 @@ function getPowerShellRejectionReason(command: string, config: ToolCheckConfig):
         return { type: 'parse_error', error: reason.error };
 
       case 'powershell_unavailable':
-        // Fall back to bash validation if PowerShell is not available
-        debug('[Mode] PowerShell unavailable, falling back to bash validation');
-        return null;
+        return { type: 'parse_error', error: 'PowerShell could not be started to read this line' };
 
       case 'pipeline':
         return {
@@ -1763,27 +1820,34 @@ export function getPathHint(targetPath: string, plansFolderPath: string, dataFol
 }
 
 /**
- * Whether an MCP tool only reads, by its whole name (`mcp__<source>__<tool>`): it runs without a question in every mode.
- * A source's page says so beside the tool.
+ * Whether an MCP tool only reads, by its whole name (`mcp__<source>__<tool>`): it runs without a question in every mode, unless
+ * its arguments tell it to change something (`input`) or the server says that it does. A source's page says so beside the tool.
  */
-export function isReadOnlyMcpToolWithConfig(toolName: string, config: Pick<ToolCheckConfig, 'readOnlyMcpPatterns' | 'readOnlyMcpVerbs'>): boolean {
-  return isReadOnlyMcpToolName(toolName, config.readOnlyMcpVerbs ?? [])
-    || config.readOnlyMcpPatterns.some(pattern => pattern.test(toolName));
+export function isReadOnlyMcpToolWithConfig(
+  toolName: string,
+  config: Pick<ToolCheckConfig, 'readOnlyMcpPatterns' | 'readOnlyMcpVerbs' | 'readOnlyMcpWords'>,
+  input?: unknown,
+): boolean {
+  // What a person wrote down for a tool holds whatever it is told
+  return config.readOnlyMcpPatterns.some(pattern => pattern.test(toolName))
+    || (config.readOnlyMcpWords ?? []).some(({ word, source }) => (source === undefined || toolName.startsWith(`mcp__${source}__`)) && isMcpToolOfWord(toolName, word))
+    || (isReadOnlyMcpToolName(toolName, config.readOnlyMcpVerbs ?? []) && !isSaidToChange(toolName) && !argumentsChange(mcpToolNameWords(mcpToolActionName(toolName)), input));
 }
 
 /**
  * Check if an API call is allowed using the given config
  * Checks fine-grained endpoint rules (method + path pattern)
  */
-function isApiCallAllowedWithConfig(method: string, path: string | undefined, config: ToolCheckConfig): boolean {
+function isApiCallAllowedWithConfig(method: string, path: string | undefined, config: ToolCheckConfig, source?: string): boolean {
   const upperMethod = method.toUpperCase();
 
   // GET is always allowed
-  if (upperMethod === 'GET') return true;
+  if (readsByMethod(upperMethod)) return true;
 
   // Check fine-grained endpoint rules (if path is available)
-  if (path && config.allowedApiEndpoints) {
+  if (path && config.allowedApiEndpoints && !leadsElsewhere(path)) {
     for (const rule of config.allowedApiEndpoints) {
+      if (rule.source !== undefined && rule.source !== source) continue;
       if (rule.method === upperMethod && rule.pathPattern.test(path)) {
         return true;
       }
@@ -1800,12 +1864,14 @@ function isApiCallAllowedWithConfig(method: string, path: string | undefined, co
  * @param method - HTTP method (GET, POST, etc.)
  * @param path - API endpoint path
  * @param permissionsContext - Context for loading custom permissions
+ * @param source - The source the call goes to; without one only the rules for every source count
  * @returns true if endpoint is allowed (GET or matches allowedApiEndpoints rules)
  */
 export function isApiEndpointAllowed(
   method: string,
   path: string | undefined,
-  permissionsContext?: PermissionsContext
+  permissionsContext?: PermissionsContext,
+  source?: string
 ): boolean {
   let config: ToolCheckConfig;
 
@@ -1817,7 +1883,7 @@ export function isApiEndpointAllowed(
     config = SAFE_MODE_CONFIG;
   }
 
-  return isApiCallAllowedWithConfig(method, path, config);
+  return isApiCallAllowedWithConfig(method, path, config, source);
 }
 
 /**
@@ -1965,23 +2031,31 @@ export function shouldAllowToolInMode(
       // Only run this branch for likely write attempts to avoid false positives.
       const likelyWriteAttempt =
         (rejection.type === 'dangerous_operator' && rejection.operatorType === 'redirect') ||
-        looksLikePotentialWrite(command);
+        looksLikePotentialWrite(command) || /^\s*mkdir\s/.test(command);
 
       if (likelyWriteAttempt && (options?.plansFolderPath || options?.dataFolderPath)) {
+        const folders = [options.plansFolderPath, options.dataFolderPath];
+        const besides = rejectionOfPlanWrite(command, config, folders);
+        if (!besides) {
+          debug('[Mode] Allowing write to plans or data folder');
+          return { allowed: true };
+        }
+
+        // Below here nothing is allowed any more: the file that the line seems to write only makes the answer clearer
         const targetPath = extractBashWriteTarget(command) ?? extractPowerShellWriteTarget(command);
+        if (targetPath && folders.some(folder => folder && isPathWithinDirectory(targetPath, folder))) {
+          return {
+            allowed: false,
+            reason: [
+              'Write blocked (Plan mode): this line does more than write a file into the folder of the plans or the data.',
+              '',
+              `  ${besidesThePlan(besides)}`,
+              '',
+              `Write the file with the Write tool${commandShell(config) === 'bash' ? `, or with a line that does nothing else: cat <<'EOF' > ${targetPath.replaceAll('\\', '/')}` : ''}`,
+            ].join('\n'),
+          };
+        }
         if (targetPath) {
-          // Check plans folder with robust path containment (prevents sibling-prefix bypasses)
-          if (options?.plansFolderPath && isPathWithinDirectory(targetPath, options.plansFolderPath)) {
-            debug(`[Mode] Allowing write to plans folder: ${targetPath}`);
-            return { allowed: true };
-          }
-
-          // Check data folder with robust path containment
-          if (options?.dataFolderPath && isPathWithinDirectory(targetPath, options.dataFolderPath)) {
-            debug(`[Mode] Allowing write to data folder: ${targetPath}`);
-            return { allowed: true };
-          }
-
           // Target path extracted but not in any allowed folder - give specific error with helpful hint
           debug(`[Mode] Write target "${targetPath}" is not in plans or data folder`);
           const pathHint = options?.plansFolderPath ? getPathHint(targetPath, options.plansFolderPath, options?.dataFolderPath) : null;
@@ -2098,6 +2172,19 @@ export function shouldAllowToolInMode(
     };
   }
 
+  // The tool of an API source (mcp__<source>__api_<source>): allow GET, block mutations unless the endpoint is whitelisted.
+  // A server's own tool that only begins with `api_` is judged by its name, as every other one.
+  const api = apiCallOf(toolName, toolInput as Record<string, unknown> | null);
+  if (api) {
+    if (isApiCallAllowedWithConfig(api.method, api.path, config, api.source)) {
+      return { allowed: true };
+    }
+    return {
+      allowed: false,
+      reason: `API ${api.method} ${api.path} is blocked in ${config.displayName}. Switch to Manual or Bypass permissions mode (${config.shortcutHint}) to make changes.`
+    };
+  }
+
   // Handle MCP tools - allow read-only, block write operations
   if (toolName.startsWith('mcp__')) {
     // Handle session-scoped tools - derive safe-mode behavior from canonical session-tools-core metadata
@@ -2115,6 +2202,11 @@ export function shouldAllowToolInMode(
         includeCodeHistory: true,
         includeRepositoryWiki: true,
         includeDatabases: true,
+        includeCompanyMap: true,
+        // A question to the company map from somebody's own computer only reads too (USE-2).
+        includeMapQuestions: true,
+        // Looking at a folder of the person's computer changes nothing; computer_write and computer_run are not among the safe ones.
+        includeComputers: true,
         // fetch_large_file only puts a file's own content in the place of its pointer.
         includeLargeFiles: true,
         // ask_helpers starts agents that only read (LIV-3).
@@ -2146,41 +2238,12 @@ export function shouldAllowToolInMode(
       };
     }
 
-    // Handle API tools exposed via MCP (mcp__<source>__api_<name>)
-    // These need endpoint-level permission checks, not just MCP read-only patterns
-    if (toolName.includes('__api_')) {
-      const input = toolInput as Record<string, unknown> | null;
-      const method = (input?.method as string) || 'GET';
-      const path = input?.path as string | undefined;
-      if (isApiCallAllowedWithConfig(method, path, config)) {
-        return { allowed: true };
-      }
-      return {
-        allowed: false,
-        reason: `API ${method} ${path ?? ''} is blocked in ${config.displayName}. Switch to Manual or Bypass permissions mode (${config.shortcutHint}) to make changes.`
-      };
-    }
-
-    if (isReadOnlyMcpToolWithConfig(toolName, config)) {
+    if (isReadOnlyMcpToolWithConfig(toolName, config, toolInput)) {
       return { allowed: true };
     }
     return {
       allowed: false,
       reason: `MCP write operations are blocked in ${config.displayName}. Switch to Manual or Bypass permissions mode (${config.shortcutHint}) to make changes.`
-    };
-  }
-
-  // Handle API tools - allow GET, block mutations unless endpoint is whitelisted
-  if (toolName.startsWith('api_')) {
-    const input = toolInput as Record<string, unknown> | null;
-    const method = (input?.method as string) || 'GET';
-    const path = input?.path as string | undefined;
-    if (isApiCallAllowedWithConfig(method, path, config)) {
-      return { allowed: true };
-    }
-    return {
-      allowed: false,
-      reason: `API ${method} ${path ?? ''} is blocked in ${config.displayName}. Switch to Manual or Bypass permissions mode (${config.shortcutHint}) to make changes.`
     };
   }
 

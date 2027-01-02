@@ -6,10 +6,11 @@ import { repositoryChoices } from '../shell/repository-choices'
 const PAGES = 20
 export type RepositoryChoice = Pick<Repository, 'id' | 'defaultBranch'> & { name: string }
 
-export async function repositoriesOf(client: Pick<PlatformClient, 'call'>, orgId: string, signal: AbortSignal): Promise<RepositoryChoice[]> {
+/** `query`: what else is asked with (`wholeList`, for a page that sets something for all of them). */
+export async function repositoriesOf(client: Pick<PlatformClient, 'call'>, orgId: string, signal: AbortSignal, query: { whole?: 'true' } = {}): Promise<RepositoryChoice[]> {
   const all: Repository[] = []
   for (let cursor: string | undefined, page = 0; page < PAGES; page++) {
-    const { items, nextCursor } = await client.call('repositories.list', { params: { orgId }, query: { limit: 100, ...(cursor && { cursor }) } }, { signal })
+    const { items, nextCursor } = await client.call('repositories.list', { params: { orgId }, query: { ...query, limit: 100, ...(cursor && { cursor }) } }, { signal })
     all.push(...items)
     if (!nextCursor || nextCursor === cursor) break
     cursor = nextCursor

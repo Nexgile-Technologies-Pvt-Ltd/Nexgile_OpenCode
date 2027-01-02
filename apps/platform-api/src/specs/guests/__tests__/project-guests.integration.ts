@@ -590,9 +590,12 @@ describe('the last day', () => {
 describe('the review', () => {
   /** The rules of the organisation, with this review. */
   const rules = (body: Record<string, unknown>, who = s.P.owner) => call(who, 'PUT', s.org('/guest-settings'), { enabled: true, allowedDomains: [], allowWithSso: false, ...body })
+  /** So many months from now, as the database counts them: three months after the 31st of January is the 30th of April, not the 1st of May. */
   const months = (n: number) => {
     const at = new Date(s.w.clock.now)
+    const day = at.getUTCDate()
     at.setUTCMonth(at.getUTCMonth() + n)
+    if (at.getUTCDate() !== day) at.setUTCDate(0)
     return at.getTime()
   }
 

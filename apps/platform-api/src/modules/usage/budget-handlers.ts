@@ -153,7 +153,7 @@ export function budgetHandlers(deps: AppDeps): Pick<{ [K in keyof Routes]: Handl
       audit: null,
       async handle(ctx, { query }) {
         const { tx, userId } = await asThemself(ctx)
-        return ownPlaces(tx, userId, await askedSpan(tx, query, now()), query)
+        return ownPlaces(tx, userId, await askedSpan(tx, query, now()), query, now())
       },
     },
     'budgets.chat': {

@@ -174,7 +174,7 @@ describe('the judge', () => {
     try {
       const judge = { baseUrl: `http://127.0.0.1:${server.port}` }
       expect(await askJson(judge, 'm', 's', 'u')).toEqual({ ok: true })
-      expect(askJson(judge, 'm', 's', 'u')).rejects.toThrow('did not answer with JSON')
+      await expect(askJson(judge, 'm', 's', 'u')).rejects.toThrow('did not answer with JSON')
     } finally {
       server.stop()
     }

@@ -324,8 +324,8 @@ export function treeErrorCode(err: unknown): string {
 
 /**
  * Reads the list from where it stopped, saving on the way, until it is complete (`ready`) or `pages` or `ms` are used
- * (`more`: the row is free for the next reader). `dropped`: a newer list took its place meanwhile. What was read before
- * an error is saved, then the error is thrown.
+ * (`more`: the row is free for the next reader). `dropped`: a newer list took its place meanwhile, or another reader went
+ * on with it. What was read before an error is saved, then the error is thrown.
  */
 async function readSlice(
   env: TreeStoreEnv,
@@ -343,7 +343,13 @@ async function readSlice(
   let buffer: GitTreeEntry[] = []
   let pages = 0
   let saved = { pages: 0, at: started }
-  /** Saves what was read since the last time; false when the row is not there any more. */
+  /** What the row holds when nobody went on with it: this reader's last save, or what it began with. */
+  let stood = { entries: from.entries, nextPage: from.nextPage }
+  /**
+   * Saves what was read since the last time; false when the row is not there any more, or not where this reader left it.
+   * A reader that was away for longer than its lease finds the work of the next one there, and a save whose answer got
+   * lost was made: what is added then would be there twice.
+   */
   const save = async (o: { state?: 'ready'; busyUntil: number | null }): Promise<boolean> => {
     const at = new Date(env.now())
     const data = buffer.length > 0 ? packEntries(buffer) : Buffer.alloc(0)
@@ -353,14 +359,16 @@ async function readSlice(
         const rows = await tx.named('specs.trees.save')`
           update repository_trees set state = ${o.state ?? 'reading'}, entries = ${total}, truncated = ${truncated}, next_page = ${o.state ? null : cursor},
             data = data || ${data}, busy_until = ${o.busyUntil === null ? null : new Date(o.busyUntil)}, updated_at = ${at}
-          where org_id = ${tx.orgId} and repository_id = ${k.gitRepositoryId} and commit_sha = ${k.commitSha} and state = 'reading' returning 1`
-        if (o.state) await prune(tx, k.gitRepositoryId, limits.kept)
+          where org_id = ${tx.orgId} and repository_id = ${k.gitRepositoryId} and commit_sha = ${k.commitSha} and state = 'reading'
+            and entries = ${stood.entries} and next_page is not distinct from ${stood.nextPage} returning 1`
+        if (o.state && rows.length > 0) await prune(tx, k.gitRepositoryId, limits.kept)
         return rows.length > 0
       },
       { name: 'specs.trees.save' },
     )
     buffer = []
     saved = { pages, at: env.now() }
+    stood = { entries: total, nextPage: o.state ? null : cursor }
     return kept
   }
   let known: Promise<KnownTree | null> | undefined
@@ -403,12 +411,15 @@ async function readSlice(
         k.orgId,
         (tx) => tx.named('specs.trees.restart')`
           update repository_trees set entries = 0, next_page = null, truncated = false, data = ''::bytea, busy_until = null
-          where org_id = ${tx.orgId} and repository_id = ${k.gitRepositoryId} and commit_sha = ${k.commitSha} and state = 'reading'`,
+          where org_id = ${tx.orgId} and repository_id = ${k.gitRepositoryId} and commit_sha = ${k.commitSha} and state = 'reading'
+            and entries = ${stood.entries} and next_page is not distinct from ${stood.nextPage}`,
         { name: 'specs.trees.restart' },
       )
       throw new TreeRestartError('The Git host does not go on from the page the list stopped at.')
     }
-    await save({ busyUntil: f && (f.kind === 'rate_limited' || f.kind === 'unavailable') ? (f.retryAt ?? null) : null })
+    const kept = await save({ busyUntil: f && (f.kind === 'rate_limited' || f.kind === 'unavailable') ? (f.retryAt ?? null) : null })
+    // what the host said is news for the reader that has the list now, and it asks the host itself
+    if (!kept && (f || err instanceof TreeGoneError)) return 'dropped'
     throw err
   }
 }
@@ -620,8 +631,11 @@ export async function runTreeRead(deps: TreeReadJobDeps, k: TreeKey, job: { atte
   const at = env.now()
   const from = await env.db.withOrg(k.orgId, (tx) => claim(tx, k, new Date(at), new Date(at + limits.leaseMs)), { name: 'specs.trees.claim' })
   if (!from) {
+    const now = await env.db.withOrg(k.orgId, (tx) => rowOf(tx, k), { name: 'specs.trees.job_again' })
+    // completed in this moment by a request, which has nobody else's links checked
+    if (now?.state === 'ready') return void (await queueChecks('read'))
     // somebody else reads it, or the host asked to wait: look again then
-    if (found.row.busyUntil && found.row.busyUntil.getTime() > at) throw new RetryJobAt(new Date(found.row.busyUntil.getTime() + 1000), 'The list is being read')
+    if (now?.busyUntil && now.busyUntil.getTime() > at) throw new RetryJobAt(new Date(now.busyUntil.getTime() + 1000), 'The list is being read')
     return
   }
   const host = deps.host(k.orgId, repo)

@@ -1,7 +1,7 @@
 /**
  * RUL-1: the evidence of a document that the host could not confirm when it was named (`unchecked`) is checked again:
- * job `specs.evidence.check`, one per document and minute, `EVIDENCE_CHECK_MAX_ATTEMPTS` attempts with the job's backoff
- * (at the reset time after a rate limit).
+ * job `specs.evidence.check`, one per document and minute, and another for what is named once that one has begun,
+ * `EVIDENCE_CHECK_MAX_ATTEMPTS` attempts with the job's backoff (at the reset time after a rate limit).
  *
  * - The lines hold the words: `checked`, with the file's own lines.
  * - The words stand at exactly one other place of the file, no longer than a source may be: that place is taken.
@@ -15,7 +15,7 @@ import { REQUIREMENT_SOURCE_LIMITS } from '@nexgile/platform-client'
 import { RetryJobAt, type JobRegistry } from '../../jobs/registry.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { checkCodeSources, type CodeCheckEnv, type CodeOutcome, type NamedCode, type TryLater } from './check.ts'
-import { codeIdentity, codeLabel, type CheckedCode } from './rows.ts'
+import { codeIdentity, codeLabel, lockSourcesOfCode, type CheckedCode } from './rows.ts'
 
 export const EVIDENCE_CHECK_JOB = 'specs.evidence.check'
 /** With the worker's backoff (20 s, doubled each time, at most an hour) about four hours. */
@@ -34,7 +34,7 @@ const IN_TX = createJobQueue(
 /** Queues the check of a document's unchecked evidence, soon; part of `tx`. */
 export async function enqueueEvidenceCheck(tx: OrgTx, documentId: string, now: number): Promise<void> {
   await IN_TX.enqueue(
-    { kind: EVIDENCE_CHECK_JOB, payload: { documentId }, dedupeKey: `specs-evidence:${documentId}:${Math.floor(now / 60_000)}`, runAt: new Date(now + 10_000), maxAttempts: EVIDENCE_CHECK_MAX_ATTEMPTS },
+    { kind: EVIDENCE_CHECK_JOB, payload: { documentId }, dedupeKey: `specs-evidence:${documentId}:${Math.floor(now / 60_000)}`, runAt: new Date(now + 10_000), maxAttempts: EVIDENCE_CHECK_MAX_ATTEMPTS, seesThis: true },
     tx,
   )
 }
@@ -59,7 +59,7 @@ export async function followNamedCode(tx: OrgTx, projectId: string, code: readon
   for (const { repositoryId, head } of heads) {
     if ([...read.get(repositoryId)!].every((commit) => commit === head)) continue
     await IN_TX.enqueue(
-      { kind: EVIDENCE_PUSH_JOB, payload: { projectId, repositoryId, commit: head, before: null }, dedupeKey: `specs-evidence-push:${repositoryId}:named:${minute}`, runAt: new Date(minute * 60_000), maxAttempts: EVIDENCE_PUSH_MAX_ATTEMPTS },
+      { kind: EVIDENCE_PUSH_JOB, payload: { projectId, repositoryId, commit: head, before: null }, dedupeKey: `specs-evidence-push:${repositoryId}:named:${minute}`, runAt: new Date(minute * 60_000), maxAttempts: EVIDENCE_PUSH_MAX_ATTEMPTS, seesThis: true },
       tx,
     )
   }
@@ -103,6 +103,7 @@ export async function checkWaitingEvidence(env: CodeCheckEnv, orgId: string, doc
   await env.db.withOrg(
     orgId,
     async (tx) => {
+      await lockSourcesOfCode(tx, found.map((f) => f.sourceId))
       await followNamedCode(tx, projectId, outcomes.flatMap((o) => ('refused' in o ? [] : [o.code])), env.now())
       for (const [i, o] of outcomes.entries()) {
         const id = found[i]!.sourceId

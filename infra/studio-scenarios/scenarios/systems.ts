@@ -1,4 +1,4 @@
-/** Connections that an administrator makes on a page: MCP servers, services, databases (docs/agents/connect-a-system.md). */
+/** Connections that an administrator makes on a page: MCP servers, services, databases (docs/agents/connections.md). */
 import { STOCKLY_DATABASE, STOCKLY_LOGINS } from '../../dev/fake-business/stockly.ts'
 import { at, employee, FINANCE, head, lead, parts, ports } from '../parts.ts'
 import { must, same, short, type Kind, type Priority, type Scenario } from '../scenario.ts'

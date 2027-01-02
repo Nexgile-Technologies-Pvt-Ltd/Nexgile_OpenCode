@@ -79,4 +79,19 @@ describe('asking the platform', () => {
     await reader.read('a')
     expect(reader.of('a')?.budgets[0]?.usedUsd).toBe(3)
   })
+  test('after something changed it is asked once more, when an answer is on its way that can be from before (#2493)', async () => {
+    const answers: Array<(own: OwnBudgets) => void> = []
+    const reader = new OwnBudgetsReader(() => new Promise((answer) => { answers.push(answer) }))
+    void reader.read('a')
+    const after = reader.readAfter('a')
+    answers[0]!(own(budget({ usedUsd: 21 })))
+    await settle()
+    expect(answers).toHaveLength(2)
+    answers[1]!(own(budget({ usedUsd: 24 })))
+    await after
+    expect([answers.length, reader.of('a')?.budgets[0]?.usedUsd]).toEqual([2, 24])
+    // none is on its way: asked at once, and only once
+    void reader.readAfter('a')
+    expect(answers).toHaveLength(3)
+  })
 })

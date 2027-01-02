@@ -38,7 +38,7 @@ export const RUNS_OF: Record<TaskState, readonly RunState[]> = {
 
 export const WAITS_FOR: Record<RunWaitsFor['about'], string> = {
   approval: 'for a person here who approves the next step', question: 'for the answer of a person here', event: 'for an event of another system', time: 'for a time', worker: 'for a program of the company',
-  agent: 'for another agent', connection: 'until a connection is set up again', file: 'until the pages of a file are read',
+  agent: 'for another agent', connection: 'until a connection is set up again', file: 'until the pages of a file are read', stop: 'until the work here may go on again',
 }
 const FAILED: Partial<Record<RunState, string>> = { failed: 'The work ended without a result. The people who look after it here can see why.', overdue: 'The work was not done in the time that it has here.' }
 
@@ -72,7 +72,7 @@ async function openFor(runtime: Runtime, area: string, { key, person }: Asker, w
     } else if (about === 'approval' && !isProgramKey(key)) {
       const view = await approvalView(runtime, area, person.id, id)
       if (view?.you.may && view.state === 'open' && view.values === 'shown') {
-        return { kind: 'approval', id, runId, title: view.title, about: { action: view.action, effect: view.effect, amount: view.amount, input: view.input as JsonObject } }
+        return { kind: 'approval', id, runId, title: view.title, about: { action: view.action, effect: view.effect, amount: view.amount, input: view.input as JsonObject, ...(view.realSystem !== undefined && { realSystem: view.realSystem }) } }
       }
     }
   }
@@ -80,6 +80,13 @@ async function openFor(runtime: Runtime, area: string, { key, person }: Asker, w
 }
 
 const saidBy = (row: AskedTaskRow, id: string, parts: Part[]): TaskStatus['message'] => ({ messageId: id, contextId: row.contextId, taskId: row.runId, role: 'ROLE_AGENT', parts })
+
+/** What another program shows to the person whose yes is needed: in words, and for the program. */
+export function approvalToAsk({ id, title, about }: Extract<Open, { kind: 'approval' }>): Part[] {
+  const real = about.realSystem === undefined ? '' : `This comes from an area for tests, but nothing says that the system behind "${String(about.realSystem)}" is one for tests too. So it can happen for real. `
+  const how = `${real}This needs your yes. Answer with one part "data": {"approval": "${id}", "answer": "yes"}, or {"approval": "${id}", "answer": "no", "reason": "…"}.`
+  return [{ text: `${title}\n\n${how}` }, { data: { approval: id, title, ...about }, mediaType: 'application/json' }]
+}
 
 function statusOf(row: AskedTaskRow, waits: readonly RunWaitsFor[], open: Open | null, why: string | null): TaskStatus {
   const timestamp = row.changedAt.toISOString()
@@ -92,11 +99,7 @@ function statusOf(row: AskedTaskRow, waits: readonly RunWaitsFor[], open: Open |
     const { id, title, text, form } = open
     return { state: 'TASK_STATE_INPUT_REQUIRED', timestamp, message: saidBy(row, id, [{ text: [title, text, wanted(form)].filter((one) => one !== '').join('\n\n') }, { data: { question: id, title, form }, mediaType: 'application/json' }]) }
   }
-  if (open?.kind === 'approval') {
-    const { id, title, about } = open
-    const how = `This needs your yes. Answer with one part "data": {"approval": "${id}", "answer": "yes"}, or {"approval": "${id}", "answer": "no", "reason": "…"}.`
-    return { state: 'TASK_STATE_INPUT_REQUIRED', timestamp, message: saidBy(row, id, [{ text: `${title}\n\n${how}` }, { data: { approval: id, title, ...about }, mediaType: 'application/json' }]) }
-  }
+  if (open?.kind === 'approval') return { state: 'TASK_STATE_INPUT_REQUIRED', timestamp, message: saidBy(row, open.id, approvalToAsk(open)) }
   if (row.state === 'queued') return { state: 'TASK_STATE_SUBMITTED', timestamp }
   const [first] = waits
   return { state: 'TASK_STATE_WORKING', timestamp, ...(first && { message: saidBy(row, `${row.runId}.${first.id}`, [{ text: `It waits ${WAITS_FOR[first.about]}.` }]) }) }

@@ -7,7 +7,7 @@
  */
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { isAbsolute, join, parse, relative, resolve, sep } from 'node:path'
 import { toolTargetPaths } from '../agent/core/ignore-guard.ts'
 import { answersWithFileText } from '../agent/secret-output.ts'
 import { getToolCategories } from '../agent/tool-categories.ts'
@@ -161,8 +161,9 @@ async function withValues(rules: MessageRulesInForce, tool: string, input: Input
 /** A path as it is on the disk: `mail/[email 1 kfzqt].eml` came from a list that a rule went through. */
 async function pathWithValues(rules: MessageRulesInForce, path: string, cwd: string): Promise<string> {
   if (signsOf(path).length === 0 || existsSync(resolve(cwd, path))) return path
-  let done = ''
-  for (const part of path.split('/')) {
+  const { root } = parse(path)
+  let [done, isFound] = [root, false]
+  for (const part of path.slice(root.length).split(sep === '/' ? '/' : /[\\/]/)) {
     let name = part
     if (signsOf(part).length > 0) {
       try {
@@ -171,9 +172,11 @@ async function pathWithValues(rules: MessageRulesInForce, path: string, cwd: str
         // no such folder: the tool says so
       }
     }
-    done = done === '' && !path.startsWith('/') ? name : join(done === '' ? '/' : done, name)
+    isFound ||= name !== part
+    done = done === '' ? name : join(done, name)
   }
-  return done
+  // as it was given: on Windows `join` writes it with other slashes
+  return isFound ? done : path
 }
 
 function textOfFile(path: string): string {

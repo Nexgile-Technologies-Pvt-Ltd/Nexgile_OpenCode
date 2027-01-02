@@ -1,6 +1,6 @@
 /** `connection:prove database <system>` (RDY-4): one database, with a second login that may make a schema, with a schema that somebody has made, or without one. */
 import { createSqlConnector, type SqlSettings, SqlSettingsSchema, settingsProblem } from '../../../packages/agent-runtime/src/connectors/sql/index.ts'
-import type { SystemName } from '../../../packages/agent-runtime/src/connectors/sql/settings.ts'
+import { isApp, type SystemName } from '../../../packages/agent-runtime/src/connectors/sql/settings.ts'
 import { SYSTEMS } from '../../../packages/agent-runtime/src/connectors/sql/systems.ts'
 import type { Around } from '../../../packages/agent-runtime/src/connectors/sql/driver.ts'
 import { databaseDoor, databasePlan, newPlace, proofWithSetup, readerIn, scriptOf, type Setup, statementsToDrop, withSetup } from '../../../packages/agent-runtime/src/connectors/sql/proof/index.ts'
@@ -12,6 +12,8 @@ import type { Asked, Prepared } from './prepared.ts'
 export const DATABASES = Object.keys(SYSTEMS) as SystemName[]
 export const titleOfDatabase = (system: SystemName): string => SYSTEMS[system].title
 const NAME = /^[a-z][a-z0-9_]{0,40}$/
+/** Of an object of a system that is no database: `Account`, `API_SALES_ORDER_SRV.A_SalesOrder`. */
+const OBJECT = /^[A-Za-z][\w.]{0,120}$/
 const CONNECTION = 'to-prove'
 
 function settingsOf(system: SystemName, file: string | undefined, option: string): SqlSettings {
@@ -46,7 +48,10 @@ export async function prepareDatabase({ system: asked, terminal, fetch, options 
   const system = asked as SystemName
   const { title } = SYSTEMS[system]
   const { schema, setup: setupFile, 'reads-only': isReadsOnly, 'clean-up': isCleanUp } = options
-  if (schema !== undefined && !NAME.test(schema)) throw new CannotSignIn('The name of the schema has small letters, digits and "_", and at most 41 of them.')
+  const isOfApp = isApp(system)
+  if (isOfApp && (setupFile !== undefined || isCleanUp)) throw new CannotSignIn(`Nothing is ever made in ${title}, so the check has no second login there. Name an object whose records it may read with "--schema".`)
+  if (isOfApp && schema !== undefined && !OBJECT.test(schema)) throw new CannotSignIn('Write the name of one object, such as "Account" or "API_SALES_ORDER_SRV.A_SalesOrder".')
+  if (!isOfApp && schema !== undefined && !NAME.test(schema)) throw new CannotSignIn('The name of the schema has small letters, digits and "_", and at most 41 of them.')
   if ([schema !== undefined, setupFile !== undefined, isReadsOnly].filter(Boolean).length > 1) throw new CannotSignIn('Take one of "--setup", "--schema" and "--reads-only".')
   if (isCleanUp && setupFile === undefined) throw new CannotSignIn('Only the login that may make a schema can take one away: name its settings with "--setup".')
   const settings = settingsOf(system, options.settings, 'settings')
@@ -61,7 +66,7 @@ export async function prepareDatabase({ system: asked, terminal, fetch, options 
   const door = databaseDoor(connector, { areaId: 'check', connection: CONNECTION, settings })
   return {
     system, title, with: 'real_account', place, makes: setup !== null,
-    says: setup ? ['The check makes a schema there, called "nexgile_check_" with a number, writes some tables with made-up rows into it, and takes it away again. Everywhere else it only reads.']
+    says: isOfApp ? [`The check only reads there: ${schema === undefined ? (system === 'sap' ? 'without "--schema" and the name of an entity set it only signs in' : 'the people or groups of the system') : `the records of "${schema}"`}. What it reads stands nowhere.`] : setup ? ['The check makes a schema there, called "nexgile_check_" with a number, writes some tables with made-up rows into it, and takes it away again. Everywhere else it only reads.']
       : schema === undefined ? ['The check only reads there, and it reads nothing that is yours: only values that it writes into its questions.', ...(isReadsOnly ? [] : ['For everything that needs tables, name a second login with "--setup", or a schema with "--schema". "--script" writes what an administrator runs for it.'])]
         : [`The check only reads there, and nothing outside the schema "${schema}".`],
     begin: (more) => (setup ? proofWithSetup({ door, setup, ...more }) : new Proof(databasePlan({ door, place: schema === undefined ? null : { name: schema, isMade: false } }), more)),
@@ -93,4 +98,8 @@ export const EXAMPLES: Readonly<Record<SystemName, string>> = {
   bigquery: example('project: example-shop', 'location: europe-west3', 'sign_in: key'),
   redshift: example('host: example.abc123.eu-central-1.redshift.amazonaws.com', 'database: shop', 'user: nexgile_reader'),
   dynamodb: example('region: eu-central-1', 'sign_in: access_key'),
+  salesforce: example('host: example.my.salesforce.com', 'client_id: 3MVG9example'),
+  sap: example('host: sap.example.com', 'services: /sap/opu/odata/sap/API_SALES_ORDER_SRV', 'user: NEXGILE_READER'),
+  servicenow: example('host: example.service-now.com', 'sign_in: oauth', 'client_id: 0123456789abcdef'),
+  dynamics: example('host: example.crm4.dynamics.com', 'tenant: example.com', 'client_id: 00000000-0000-0000-0000-000000000000'),
 }

@@ -132,7 +132,7 @@ export function PersonalDataPolicyView({ settings, canEdit, busy, saved, merged 
                 <label htmlFor={`${id}-${kind}`} className="min-w-0 font-medium">{t(KIND_KEYS[kind].name)}</label>
                 <select
                   id={`${id}-${kind}`}
-                  className="h-9 min-w-0 max-w-full rounded-md border border-border bg-background px-2 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
+                  className="h-9 min-w-0 max-w-full rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
                   value={draft[kind]}
                   disabled={busy}
                   onChange={(event) => {

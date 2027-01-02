@@ -5,28 +5,33 @@
  * and they reach the database beside the text. (docs/agents/databases.md)
  */
 import { createHash } from 'node:crypto'
-import { ConnectionLost, SqlFailed } from '@nexgile/agent-ontology/from-sql'
+import { ConnectionLost, SqlFailed, type TableDescription } from '@nexgile/agent-ontology/from-sql'
+import { KnownReaches } from '@nexgile/agent-ontology/questions'
+import type { CheckedQuestion } from '@nexgile/agent-spec/asked'
 import type { OpenedDatabase } from '../../sql-reader/index.ts'
 import { type AskedDatabase, type ConnectionTest, notAsked, type TestAsked, WAKE_WITHIN_MS, type JsonObject, type ToolCall, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
 import { LARGE_BYTES, roomForLarge } from '../../engine/large.ts'
-import type { Fetch } from '../../http/index.ts'
+import type { Fetch, MayCall } from '../../http/index.ts'
 import type { OldSecret } from '../../secrets/index.ts'
 import { withoutSecrets } from '../../secrets/without.ts'
-import { whyNoSettings } from '../failure.ts'
+import { notNamed, whyNoSettings } from '../failure.ts'
 import { fitted, outputSchemaOf } from '../output.ts'
 import { smallerWords } from '../question-answer.ts'
 import { ifUsable, WhichFirst } from '../which-first.ts'
-import { answerOf, KnownTables, madeFor, type MadeQuestion, unseenIn } from './asked.ts'
+import { answerOf, endingIn, hidingIn, KnownTables, madeFor, type MadeQuestion, unseenIn } from './asked.ts'
 import { askOver } from './asking.ts'
-import { MAX_READ_MS, type AccountReport, type Around, type RawAnswer, type Session } from './driver.ts'
+import { CHECK_SAYS } from './check-says.ts'
+import { type Contents, contentsOf, describedContents, isAskedSystem } from './contents.ts'
+import { MAX_PART_MS, MAX_READ_MS, type AccountReport, type Around, type RawAnswer, type ReadRequest, type Session } from './driver.ts'
 import { noQueries, onlyFixedReads, SqlFailure } from './failure.ts'
 import { lookWith, type DatabaseLook, type DatabaseQuestions } from './look.ts'
-import { type AskedOperation, isAskedOperation } from './operation.ts'
+import { type AskedOperation, type AskedTable, isAskedOperation } from './operation.ts'
+import { partsOf } from './parts.ts'
 import { SessionPool } from './pool.ts'
-import { behindInWords, operationOf, personOf, questionOf, secondsInWords, type Operation } from './question.ts'
+import { behindInWords, operationOf, personOfAsked, questionOf, secondsInWords, type Operation } from './question.ts'
 import { shapeRows } from './rows.ts'
 import { secretOf, secretsIn, type DatabaseSecret } from './secret.ts'
-import { isOfDocuments, SqlSettingsSchema, settingsProblem, type SqlSettings, type SystemName } from './settings.ts'
+import { DEFAULT_AT_ONCE, isOfDocuments, SqlSettingsSchema, settingsProblem, type SqlSettings, type SystemName } from './settings.ts'
 import { refusalOf, systemOf } from './systems.ts'
 import { takesSecret, testConnection } from './test.ts'
 
@@ -53,6 +58,8 @@ export interface SqlConnectorOptions {
   now?: () => Date
   /** `Network.fetch` of the program, for the systems that are asked over HTTPS. */
   fetch?: Fetch
+  /** `OpenNetwork.mayCall` of the program, for the systems that have a line of their own. Without it, every machine is called. */
+  mayCall?: MayCall
 }
 
 export interface SqlConnector extends ToolConnector {
@@ -72,6 +79,13 @@ export interface SqlConnector extends ToolConnector {
    * the connections of the reads. They throw `ConnectionLost` and `SqlFailed`. Rejects with a `SqlFailure` when the settings are not right.
    */
   catalogue(areaId: string, connection: string, signal?: AbortSignal): Promise<ConnectedCatalogue>
+  /**
+   * Whether the database answers and takes the account now, over a connection of the reads. Null: nobody can say it at this moment, because all of them are
+   * in use, or because a question would wake up a warehouse, which costs money.
+   */
+  answers(areaId: string, connection: string, signal: AbortSignal): Promise<{ ok: true } | { ok: false; code: string } | null>
+  /** The names of its tables and columns with their keys, for a list that is kept (CMP-3). No row is read. Rejects as `catalogue` does. */
+  contents(areaId: string, connection: string, signal: AbortSignal): Promise<Pick<Contents, 'tables' | 'isCut' | 'hasKeys'>>
   /** Ends all connections. Reads that run end first. */
   close(): void
 }
@@ -87,7 +101,6 @@ export type ConnectedCatalogue = Pick<OpenedDatabase, 'reader' | 'rows'> & {
 /** The first try and two more. */
 const TRIES = 3
 const WAIT_MS = 150
-const DEFAULT_AT_ONCE = 5
 /** A look at a database with thousands of tables. Each question of it has the time of a read. */
 const LOOK_MS = 120_000
 /** Something in the text of a query is not there any more, or is of another sort. */
@@ -96,6 +109,12 @@ const TOO_MUCH = new Set(['timeout', 'too_expensive', 'too_much'])
 /** One question of a draft, and what a table is like for a question of a model. */
 const QUESTION_MS = 15_000
 const WAY_MS = 10_000
+/** So long at the most somebody waits for the sentence up to when a table goes. A warehouse needs a second for the smallest question. */
+const SMALL_MS = 2_000
+const SMALL_IN_CLOUD_MS = 10_000
+const SMALL_WAIT_MS = 500
+/** Of one database, in a list that is kept. */
+const MOST_TOLD = { mostTables: 10_000, mostColumns: 1_000 }
 
 /** The settings and the secret of a connection, read and found right. `secrets`: what must stand in no message. */
 interface Usable {
@@ -111,8 +130,8 @@ class OverError extends Error {
   }
 }
 
-export function createSqlConnector({ connectionOf, addressOf, now = () => new Date(), fetch = (input, init) => globalThis.fetch(input, init) }: SqlConnectorOptions): SqlConnector {
-  const pools = new Map<string, { digest: string; pool: SessionPool; tables: KnownTables; signedOut: () => void }>()
+export function createSqlConnector({ connectionOf, addressOf, now = () => new Date(), fetch = (input, init) => globalThis.fetch(input, init), mayCall = () => true }: SqlConnectorOptions): SqlConnector {
+  const pools = new Map<string, { digest: string; pool: SessionPool; tables: KnownTables; reaches: KnownReaches; signedOut: () => void }>()
   const whichFirst = new WhichFirst(now)
   /** Who asks while a test runs gets its answer too: an account with a wrong password is locked after a few tries. */
   const tests = new Map<string, Promise<ConnectionTest>>()
@@ -135,6 +154,12 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
     const problem = settingsProblem(connection.settings)
     if (problem !== null) throw new SqlFailure('not_sent', 'bad_connection', `The settings of the connection "${name}" are not right. ${problem}`)
     const settings = SqlSettingsSchema.parse(connection.settings)
+    const system = systemOf(settings)
+    // what is asked over HTTPS goes by `fetch`, which looks itself
+    if (!system.addressOf && !mayCall(settings.host!, system.portOf(settings))) {
+      const { code, message } = notNamed(settings.host!, `the database of the connection "${name}"`)
+      throw new SqlFailure('not_sent', code, message)
+    }
     const secret = secretOf(settings, connection.password)
     const { old: from } = connection
     const before = from ? ifUsable(() => secretOf(settings, from.value)) : null
@@ -143,13 +168,13 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
   }
 
   /** `signedOut`: a session that is open was refused, so nothing that is known of the account holds any more. */
-  async function poolOf(areaId: string, name: string, isForCheck = false): Promise<{ pool: SessionPool; tables: KnownTables; settings: SqlSettings; secrets: string[]; hasOld: boolean; signedOut: () => void }> {
+  async function poolOf(areaId: string, name: string, isForCheck = false): Promise<{ pool: SessionPool; tables: KnownTables; reaches: KnownReaches; settings: SqlSettings; secrets: string[]; hasOld: boolean; signedOut: () => void }> {
     const { settings, secret, secrets, old } = await settingsOf(areaId, name)
     // an agent never gets a connection whose rights only the check has overlooked
     const key = JSON.stringify([areaId, name, isForCheck])
     const digest = createHash('sha256').update(JSON.stringify([settings, secret, old?.secret ?? null])).digest('hex')
     const before = pools.get(key)
-    if (before?.digest === digest) return { pool: before.pool, tables: before.tables, settings, secrets, hasOld: old !== null, signedOut: before.signedOut }
+    if (before?.digest === digest) return { pool: before.pool, tables: before.tables, reaches: before.reaches, settings, secrets, hasOld: old !== null, signedOut: before.signedOut }
     // what a system keeps for a while, such as a token, belongs to one of the two secrets
     const [around, aroundOld] = [aroundOf(areaId), aroundOf(areaId)]
     const open = (isOld: boolean, signal: AbortSignal) => {
@@ -168,10 +193,10 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
         return open(!isOldFirst, signal)
       }
     })
-    const tables = new KnownTables(now)
-    pools.set(key, { digest, pool, tables, signedOut })
+    const [tables, reaches] = [new KnownTables(now), new KnownReaches(now)]
+    pools.set(key, { digest, pool, tables, reaches, signedOut })
     before?.pool.close()
-    return { pool, tables, settings, secrets, hasOld: old !== null, signedOut }
+    return { pool, tables, reaches, settings, secrets, hasOld: old !== null, signedOut }
   }
 
   /** Reads the catalogue over the connections of the reads. */
@@ -181,9 +206,24 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
   }
 
   /** The query of this database for a question that a model asks. */
-  async function madeOf(asks: AskedOperation, name: string, found: Awaited<ReturnType<typeof poolOf>>, signal: AbortSignal): Promise<MadeQuestion & { isKept: boolean; notes: string[] }> {
+  async function madeOf(asks: AskedOperation, name: string, found: Awaited<ReturnType<typeof poolOf>>, isPlain: boolean, signal: AbortSignal): Promise<MadeQuestion & { isKept: boolean; described: ReadonlyMap<string, TableDescription>; notes(said: RawAnswer['hides']): string[] }> {
     const { tables, unseen, isKept } = await untilOver(found.tables.of(asks.tables, () => systemOf(found.settings).reader(asksOver(found, signal), name)), signal)
-    return { ...madeFor(asks, tables, found.settings), isKept, notes: unseenIn(asks, unseen) }
+    const made = madeFor(asks, tables, found.settings, isPlain)
+    return { ...made, isKept, described: tables, notes: (said) => [...hidingIn(asks, tables, said), ...unseenIn(asks, unseen), ...made.takesForGranted] }
+  }
+
+  /** A question beside the one that was asked, for a sentence of its answer. It never takes long, and waits for no connection that others need. Rejects when the database does not say it in time. */
+  async function askSmall(
+    question: CheckedQuestion, { part: _, ...asks }: AskedOperation, described: ReadonlyMap<string, TableDescription>, { pool, settings }: Pick<Awaited<ReturnType<typeof poolOf>>, 'pool' | 'settings'>,
+    { person, label, endsAt }: Pick<ReadRequest, 'person' | 'label'> & { endsAt: number }, signal: AbortSignal,
+  ): Promise<Array<Array<string | null>>> {
+    const made = madeFor({ ...asks, asks: question, limit: question.limit }, described, settings)
+    const timeoutMs = Math.floor(Math.min(systemOf(settings).inCloud ? SMALL_IN_CLOUD_MS : SMALL_MS, (endsAt - performance.now()) / 2))
+    if (timeoutMs < 1) throw new SqlFailure('not_sent', 'timeout', 'There is no time left for it.')
+    const { rows } = await pool.use(signal, (session) => made.pipeline
+      ? asking(session).askDocuments({ question: made.pipeline, limit: made.limit, mostBytes: made.allowed.mostBytes, timeoutMs, label }, signal)
+      : session.read({ question: made.question, person, limit: made.limit, ...(made.allowed && { allowed: made.allowed }), timeoutMs, withinMs: timeoutMs, label }, signal), SMALL_WAIT_MS)
+    return made.lines(rows)
   }
 
   async function inWordsOfDatabase(call: ToolCall): Promise<string | null> {
@@ -208,13 +248,15 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
     let secrets: string[] = []
     /** Whether a read has left for the database. */
     let hasLeft = false
+    /** Of a part of a question: whether somebody has rows of it already. */
+    let hasGiven = false
     /** The query of a question, when it has gone to the database. */
     const sent: { asked?: AskedDatabase } = {}
     try {
       over.signal.throwIfAborted()
       const forPerson = await untilOver(inWordsOfDatabase(call), over.signal)
       const written = operation && questionOf(operation, { input: call.input, forPerson, person: call.person })
-      const person = written ? written.person : personOf(asks!, forPerson)
+      const person = written ? written.person : personOfAsked(asks!, forPerson)
       const found = await untilOver(poolOf(call.areaId, call.connection, call.isForCheck), over.signal)
       secrets = found.secrets
       // before anything is asked: nobody has to wait for a no
@@ -231,15 +273,21 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
         timer = endAt(begin + withinMs)
       }
       const end = begin + withinMs
-      const readMs = inCloud?.readMs(found.settings) ?? MAX_READ_MS
+      const readMs = inCloud?.readMs(found.settings) ?? (asks?.part ? MAX_PART_MS : MAX_READ_MS)
       const label = { area: call.areaId, agent: call.from?.agentId ?? null, run: call.from?.runId ?? null }
+      let isPlain = false
       for (let attempt = 1; ; attempt++) {
         const at = now()
         let isIn = false
         let made: Awaited<ReturnType<typeof madeOf>> | null = null
         try {
-          made = asks && (await madeOf(asks, call.connection, found, over.signal))
+          made = asks && (await madeOf(asks, call.connection, found, isPlain, over.signal))
           const question = made ? made.question : written!.question
+          const isWholeTo = made?.early?.isWholeTo ?? null
+          const give = (rows: RawAnswer['rows']) => { hasGiven = true; return call.rowsInto!.take(made!.lines(rows)) }
+          // the faster way can leave rows out, and then the question is asked once more. So its rows, which are no more than an answer may have, wait here until it is known that they are all
+          const held: Array<RawAnswer['rows']> = []
+          const into = asks?.part && { mostBytes: call.rowsInto!.mostBytes, take: isWholeTo === null ? give : (rows: RawAnswer['rows']) => void held.push(rows) }
           const most = made ? { limit: made.limit, ...(made.question && made.allowed && { allowed: made.allowed }) } : { limit }
           let began = 0
           const answer = await found.pool.use(over.signal, (session) => {
@@ -247,22 +295,41 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
             began = performance.now()
             if (made) sent.asked = made.asked
             const leftMs = Math.max(1, Math.floor(end - performance.now()))
-            const timeoutMs = Math.min(readMs, leftMs, call.timeoutMs)
-            if (made?.pipeline) return asking(session).askDocuments({ question: made.pipeline, limit: made.limit, mostBytes: made.allowed.mostBytes, timeoutMs, label }, over.signal)
+            // an index gives the first rows at once. Where nearly no row fits, it is the long way, and there has to be time for the other one
+            const timeoutMs = Math.ceil(Math.min(readMs, leftMs, call.timeoutMs) / (made?.early && made.question ? 2 : 1))
+            if (made?.pipeline) return asking(session).askDocuments({ question: made.pipeline, limit: made.limit, mostBytes: made.allowed.mostBytes, timeoutMs, label, ...(into && { into }) }, over.signal)
             // the time in which a warehouse wakes up is on top of the time of the question, and never a part of it
-            return session.read({ question: question!, person, ...most, timeoutMs, withinMs: leftMs, label }, over.signal)
+            return session.read({ question: question!, person, ...most, timeoutMs, withinMs: leftMs, label, ...(into && { into }) }, over.signal)
             // as in "Deadline": who comes to its turn late has no time left for the answer
-          }, Math.max(0, end - performance.now() - withinMs / 2))
+          }, Math.max(0, end - performance.now() - withinMs / 2), call.from?.runId)
+          if (isWholeTo !== null && !answer.more && (answer.used?.documents ?? Infinity) > isWholeTo) {
+            isPlain = true
+            continue
+          }
           // who asked in plain language wants to know what it took, also from a database that says nothing about it
           const used = answer.used ?? (made && { statedBytes: null, readBytes: null, ms: Math.round(performance.now() - began) })
           if (sizeOf(answer.rows) >= LARGE_BYTES) roomForLarge()
-          const { output, notes } = made ? { output: fitted(schema, answerOf(asks!, made, answer), 'the database'), notes: [...asks!.asks.notes, ...made.notes] } : shapeRows(answer, schema, { name: found.settings.time_zone ?? 'UTC', isGiven: found.settings.time_zone !== undefined })
-          return { kind: 'done', output, at: at.toISOString(), version: null, more: answer.more, notes: [...notesAbout(operation ?? asks!, answer), ...notes], ...(used && { used }), ...sent }
+          if (made && asks!.part) {
+            if (answer.more && !(asks!.part.isFirstRows && made.limit === asks!.asks.limit)) throw new SqlFailure('refused', 'too_many_rows', `One question of this connection gives up to ${made.limit.toLocaleString('en-US')} rows, and there are more.`)
+            for (const rows of held) await give(rows)
+            // a question to documents about no document at all can have a line too
+            const last = hasGiven ? [] : made.lines([])
+            if (last.length > 0) await call.rowsInto!.take(last)
+          }
+          const { output, notes } = made ? { output: asks!.part ? null : fitted(schema, answerOf(asks!, made, answer), 'the database'), notes: [...asks!.asks.notes, ...made.notes(answer.hides)] } : shapeRows(answer, schema, { name: found.settings.time_zone ?? 'UTC', isGiven: found.settings.time_zone !== undefined })
+          const upTo = made && !call.isForCheck ? await endingIn(asks!, found.reaches, (small) => askSmall(small, asks!, made!.described, found, { person, label, endsAt: end }, over.signal)) : []
+          return { kind: 'done', output, at: at.toISOString(), version: null, more: answer.more, notes: [...notesAbout(operation ?? asks!, answer), ...notes, ...upTo], ...(used && { used }), ...sent }
         } catch (error) {
           if (!(error instanceof SqlFailure)) throw error
           // it was refused before it ran, or never arrived
           if (error.kind === 'not_sent' || error.code === 'too_expensive') delete sent.asked
-          if (attempt === TRIES) throw error
+          // whoever puts the rows together has some of them, and they cannot be taken back
+          if (attempt === TRIES || hasGiven) throw error
+          // the faster way needs more memory than the database gives to one step, or goes through very many rows before it finds enough of them
+          if (made?.early && (error.code === 'too_much' || (made.question && error.code === 'timeout'))) {
+            isPlain = true
+            continue
+          }
           // a column has another name or another sort since the database was asked what the table is like
           if (made?.isKept && GONE.has(error.code)) {
             found.tables.forget(asks!.tables)
@@ -278,7 +345,8 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
         }
       }
     } catch (error) {
-      const smaller = asks ? ` ${smallerWords(asks.asks)}` : ''
+      // of a part nobody knows here what would make the whole question smaller
+      const smaller = asks && !asks.part ? ` ${smallerWords(asks.asks)}` : ''
       if (error instanceof SqlFailure) return { kind: error.kind, code: error.code, message: `${withoutSecrets(error.message, secrets)}${TOO_MUCH.has(error.code) ? smaller : ''}`, ...sent }
       if (!(error instanceof OverError)) throw error
       if (error.code === 'canceled') return { kind: 'not_known', code: 'canceled', message: 'The read was canceled.', ...sent }
@@ -305,6 +373,34 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
   return {
     kind: 'sql',
     read,
+    async forParts({ areaId, connection, timeoutMs, wakeMs = 0, tables }, outer) {
+      let secrets: string[] = []
+      const over = new AbortController()
+      let timer = setTimeout(() => over.abort(new OverError('timeout')), timeoutMs)
+      const cancel = () => over.abort(new OverError('canceled'))
+      if (outer?.aborted) cancel()
+      outer?.addEventListener('abort', cancel, { once: true })
+      try {
+        over.signal.throwIfAborted()
+        const found = await untilOver(poolOf(areaId, connection), over.signal)
+        secrets = found.secrets
+        const { inCloud, title } = systemOf(found.settings)
+        if (found.settings.system === 'dynamodb') throw onlyFixedReads(title)
+        if (inCloud) {
+          clearTimeout(timer)
+          timer = setTimeout(() => over.abort(new OverError('timeout')), timeoutMs + wakeMs)
+        }
+        const { tables: described } = await untilOver(found.tables.of(tables as unknown as readonly AskedTable[], () => systemOf(found.settings).reader(asksOver(found, over.signal), connection)), over.signal)
+        return { ...partsOf(found.settings), rows: new Map([...described].map(([id, { rows }]) => [id, rows.count])) }
+      } catch (error) {
+        if (error instanceof SqlFailure) return { kind: error.kind, code: error.code, message: withoutSecrets(error.message, secrets) }
+        if (!(error instanceof OverError)) throw error
+        return { kind: 'not_known', code: error.code, message: error.code === 'canceled' ? 'The read was canceled.' : 'The database did not say in time what its tables are like.' }
+      } finally {
+        clearTimeout(timer)
+        outer?.removeEventListener('abort', cancel)
+      }
+    },
     write(call) {
       if (!isAskedOperation(call.operation)) operationOf(call.operation)
       return Promise.resolve({ kind: 'refused', code: 'read_only', message: 'A database is only read. Changes go through the system that owns the data.' })
@@ -317,7 +413,7 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
         try {
           const found = await session.inspect(signal)
           const report = { ...found, refusal: refusalOf(settings, found) }
-          return { ok: true, report: settings.tls === 'off' ? { ...report, warnings: [...report.warnings, 'The connection is not encrypted ("tls: off"). This is only for a database on the same machine.'] } : report }
+          return { ok: true, report: settings.tls === 'off' ? { ...report, warnings: [...report.warnings, CHECK_SAYS.notEncrypted] } : report }
         } finally {
           session.destroy()
         }
@@ -359,6 +455,24 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
       const connection = asksOver(found, signal)
       return { system: settings.system, title: system.title, zone: settings.time_zone ?? null, reader: system.reader(connection, name), rows: system.rows(connection) }
     },
+    async answers(areaId, name, signal) {
+      try {
+        const found = await poolOf(areaId, name)
+        if (systemOf(found.settings).inCloud) return null
+        await found.pool.use(signal, (session) => session.inspect(signal), 0)
+        return { ok: true }
+      } catch (error) {
+        if (error instanceof SqlFailure) return error.code === 'too_many_calls' ? null : { ok: false, code: error.code }
+        if (signal.aborted) return { ok: false, code: 'timeout' }
+        throw error
+      }
+    },
+    async contents(areaId, name, signal) {
+      const found = await poolOf(areaId, name)
+      const { system } = found.settings
+      const connection = asksOver(found, signal)
+      return isAskedSystem(system) ? contentsOf(system, connection, MOST_TOLD) : describedContents(systemOf(found.settings).reader(connection, name), signal)
+    },
     close() {
       for (const { pool } of pools.values()) pool.close()
       pools.clear()
@@ -385,7 +499,7 @@ function asking(session: Session): Session & Required<Pick<Session, 'askDocument
 }
 
 /** What a reader has to know about where the rows come from. */
-export function notesAbout(operation: Operation | AskedOperation, { behindSeconds, more }: Pick<RawAnswer, 'behindSeconds' | 'more'>): string[] {
+export function notesAbout(operation: Operation | AskedOperation, { behindSeconds, more, hides }: Pick<RawAnswer, 'behindSeconds' | 'more' | 'hides'>): string[] {
   const notes: string[] = []
   // what the database measures now is better than what the package says in general
   if (typeof behindSeconds === 'number') notes.push(behindSeconds > 0 ? `The database is a copy and can be ${secondsInWords(behindSeconds)} behind.` : 'The database is a copy and is not behind.')
@@ -394,6 +508,11 @@ export function notesAbout(operation: Operation | AskedOperation, { behindSecond
     if (operation.behind !== undefined) notes.push(`The database is a copy, and what stands in it can be ${behindInWords(operation.behind)} old.`)
   }
   if (more && 'columns' in operation && !operation.order) notes.push(`There are more rows than the ${operation.limit} that are asked for. The read names no order, so these are any of them.`)
+  // a question of a model says it itself, with the names of the map (`hidingIn`)
+  if (hides && !('asks' in operation)) {
+    if (hides.rows) notes.push('The database has rules for rows, and gives this connection only those that they let through.')
+    if (hides.values) notes.push('The database hides a value from this connection (a mask), and something else stands in its place. It does not say which. Do not take a number or a day of it for the real one.')
+  }
   return notes
 }
 

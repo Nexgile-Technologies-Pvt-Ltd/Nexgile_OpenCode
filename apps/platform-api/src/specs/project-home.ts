@@ -109,7 +109,7 @@ import { waitReader } from './home-waits/read.ts'
 import { areaStepHandlers, areaStepsFor, AREAS_FLAG } from './area-steps.ts'
 import { markedRules } from './feature-rules.ts'
 import { actorOf, projectResource, READS } from './http.ts'
-import { RULE_CERTAINTY_FLAG } from './rule-certainty.ts'
+import { isWithoutCode, RULE_CERTAINTY_FLAG } from './rule-certainty.ts'
 import { expertInterviewsOn } from './expert-interviews/env.ts'
 import { openedHandlers } from './opened.ts'
 import { questionSetsOn } from './question-sets/flag.ts'
@@ -274,10 +274,8 @@ async function hasWrittenRequirements(tx: OrgTx, projectId: string): Promise<boo
  */
 async function rulesOf(tx: OrgTx, projectId: string, at: Date): Promise<ProjectHome['rules']> {
   const rules = await markedRules(tx, projectId, at)
-  if (!rules || rules.counts.read + rules.counts.observed + rules.counts.confirmed > 0) return rules
-  const [found] = await tx.named('specs.home.has_code')<{ hasCode: boolean }>`
-    select exists (select 1 from spec_project_repositories where org_id = ${tx.orgId} and project_id = ${projectId}) as "hasCode"`
-  return found!.hasCode ? rules : null
+  if (!rules || !(await isWithoutCode(tx, projectId, rules.counts))) return rules
+  return rules.counts.confirmed > 0 ? { ...rules, withoutCode: true } : null
 }
 
 /** The five steps, done or not, in `PROJECT_CHECKLIST_STEPS` order. */

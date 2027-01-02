@@ -8,11 +8,13 @@ It is behind the switch `cloud.local_folder` (off by default) and a setting of t
 
 ## For the person
 
-1. Open the desktop app and sign in to Nexgile Cloud ([how](nexgile-cloud.md#sign-in)).
+1. Open the desktop app and sign in to Nexgile Cloud ([how](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/desktop/nexgile-cloud.md#sign-in)).
 2. Go to **Settings, Account, Nexgile Cloud** and choose **Let the cloud use a folder**. The same card is in **Go on in the cloud** of a chat.
 3. Pick up to ten folders, whether chats may only read there or also write, whether they may ask for commands, and for how long. A day is
    the usual.
 4. Write in a chat of yours in the cloud, in the web app, on the phone or in the desktop app: "read budget.xlsx on my computer".
+
+In the web app the computer stands in the list of a chat's sources, with whether it can be reached now.
 
 While it is open, the sign of the app in the bar of the system has a dot, and its menu says what was used last, with **Stop**.
 
@@ -20,14 +22,15 @@ While it is open, the sign of the app in the bar of the system has a dot, and it
 | --- | --- |
 | To read a file, list a folder, search | nowhere: you picked the folder |
 | To change a file | in the chat, as for any change; a rule of the chat can allow it for longer |
+| To change a hook or a setting of Git (`.git`), or the settings of agents, their hooks and servers (`.claude`, `.nexgile`, `.mcp.json`) | at the computer as well, each time: what stands there can start programs, or change what agents may do |
 | To run a command | at the computer, each time. The words of the command, the folder and the chat stand there. After five minutes without an answer it counts as a No |
 
-What a chat did stands under **What was done** in the same place, also what was refused. The list stays on the computer (the last 500
-entries, 30 days at most).
+What a chat did stands under **What was done** in the same place, also what was refused. The list stays on the computer (the last
+5,000 entries, 30 days at most) and can be searched.
 
 **Stop** is in the menu of the bar, in the settings, and in the web app under **Own computers**, also from a phone. What is under way ends
 at once: a command with everything that it started, and a file is the old one or the new one, never half. The folders are closed as well
-when the time is over, when you sign out or leave the organisation, and when an administrator says so.
+when the time is over, when you sign out or leave the organisation, when the organisation is suspended or asks for its own sign-in by now, and when an administrator says so.
 
 When the computer sleeps, is off or has no network, a chat is told so at once and goes on without it. As soon as the computer is back,
 also in another network, it goes on.
@@ -41,13 +44,20 @@ mail, a program or another thread began it, the chat has no computer. It says wh
 
 - Everything outside the folders that you picked. `..`, a link that leads out, another name of the same place, large and small letters:
   the computer looks at the place itself, each time, not at what the cloud says.
-- Folders with keys and settings (`~/.ssh`, the folder of this app, the folders of browsers and programs) cannot be picked, and stay closed
-  when they are inside of a picked folder.
+- Folders with keys and settings (`~/.ssh`, the folder of this app, the folders of browsers and mail programs) cannot be picked, and stay
+  closed when they are inside of a picked folder. They count where they really are: if `~/.ssh`, or one file in it, is a link into
+  `~/dotfiles`, then `dotfiles` cannot be picked, and its keys stay closed when you make the link later.
 - A file with a second name elsewhere (a hard link) is not changed.
 - The rules of the app on this computer hold as well. What **Permissions** forbids here is forbidden for the cloud, whatever the chat allows.
 - A command runs in the sandbox of the app: it sees the picked folders and the programs, not the rest of your home folder, and it gets no
   key of your environment. Where the system has no sandbox, the question says that the command can reach all that you can, and it is not run
   when the settings of the app allow commands in the sandbox only.
+
+### What stays in the cloud
+
+What a chat reads becomes part of the chat, as if you had pasted it. A file that it read whole has a copy in the folder of the chat in the
+workspace, so that programs there can open it. Who can open the chat can read both. They go when the chat is deleted; **Stop** does not
+delete them. The names of the folders stand nowhere on the platform itself, only in the chat.
 
 One file can be 25 MB for reading and 10 MB for writing. A folder on a network drive works while the drive is there.
 
@@ -55,10 +65,10 @@ One file can be 25 MB for reading and 10 MB for writing. A folder on a network d
 
 **Settings, Own computers** says how far it may go for everybody: nothing (as delivered), read files, read and write files, or also run
 commands. A computer allows less than that, never more. A narrower rule holds at once, also for computers that are open. The setting can
-be kept in code as `own-computers` ([settings as code](../cloud/settings-as-code.md)).
+be kept in code as `own-computers` ([settings as code](/guides/settings-as-code)).
 
 On computers that a company looks after, `"allowCloudFolders": false` in the
-[managed settings](../../packages/agent-resources/resources/docs/managed-settings.md) switches it off in the app, whatever the cloud says.
+[managed settings](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/packages/agent-resources/resources/docs/managed-settings.md) switches it off in the app, whatever the cloud says.
 
 The audit log has an entry when a computer is opened and closed, for each file that a chat changed, for each command, and one a day for each
 chat that read. It never holds names of folders or files, or the words of a command.
@@ -92,4 +102,4 @@ chat that read. It never holds names of folders or files, or the words of a comm
 | What came of calls, and why lines ended | `computer_calls_total`, `computer_lines_ended_total` |
 | Why one does not come | the event `computers.disconnected` with its `close_code` in the log of platform-api |
 
-[Switching it off](../runbooks/kill-switches.md#cloudlocal_folder) closes every line within ten seconds.
+[Switching it off](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/runbooks/kill-switches.md#cloudlocal_folder) closes every line within ten seconds.

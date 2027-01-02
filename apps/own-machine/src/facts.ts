@@ -95,7 +95,7 @@ export function memoryUsed(text: string): number | null {
   return total && free !== undefined && !Number.isNaN(free) ? Math.round(((total - free) / total) * 100) : null
 }
 
-const percent = (n: number): number => Math.min(100, Math.max(0, Math.round(n)))
+export const percent = (n: number): number => Math.min(100, Math.max(0, Math.round(n)))
 const read = (path: string): string => {
   try {
     return readFileSync(path, 'utf8')

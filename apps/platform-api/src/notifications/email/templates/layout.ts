@@ -4,16 +4,21 @@
  * for a type that is not mandatory, an unsubscribe link (M3). Strings come from en.json under
  * `web.notifications.email.*`, or from the file of the reader's language (EVR-5); the HTML part translates with `tHtml` (every value escaped) and the text part with
  * `t`. No remote images, no tracking pixel, no rewritten links: every link goes through `link()`, which keeps it on
- * `PLATFORM_PUBLIC_URL`.
+ * `PLATFORM_PUBLIC_URL`. A mail program makes a link of everything that looks like an address, so a name with one in it
+ * ("Claim at shop.example") is written so that it makes none (`asRead`). Outlook on Windows draws with Word, so a table holds the width and the white ground,
+ * and the button is a cell. A list of emails shows the subject and the first words beside it: those are what the email says (`FIRST`), and not the subject again.
  *
  * An email about a person's personal space (ADR 0014) does not call it an organisation or show its stored name: a
  * sentence that names the space has a second wording in en.json, `<key>_personalSpace`, which `inSpaceWording` asks
  * for on every lookup. The same way an email of an organisation that uses no AI (docs/cloud/organisation-ai.md) offers
  * nobody an agent: there a sentence reads its `<key>_noAi` where it has one.
  */
+import { inMailWidth, MAIL_FONT, mailButton, withoutLinks } from '@nexgile/agent-spec/mails'
+import { withoutStrange } from '@nexgile/agent-spec/signs'
 import type { AppLanguageCode } from '@nexgile/platform-client'
 import { NO_AI_CONTEXT, PERSONAL_SPACE_CONTEXT } from '@nexgile/shared/i18n/contexts'
 import { tHtml, type TranslateFn } from '@nexgile/shared/i18n/html'
+import { heldValues, ourLine } from '../../../languages/in-place.ts'
 import { translatorFor } from '../../../languages/texts.ts'
 import { html, link, safe, subjectLine, textLine, type SafeHtml } from './html.ts'
 
@@ -33,6 +38,8 @@ export interface RenderContext {
   publicUrl: string
   orgName: string
   orgSlug: string
+  /** CTL-10: the company runs the installation itself (`PLATFORM_SINGLE_ORG`): who suspends and who is asked is somebody of theirs. */
+  isSingleOrg?: boolean
   /** The organisation is a person's personal space (`organizations.personal`): its emails say so (`inSpaceWording`). */
   personal: boolean
   /** False where the organisation uses no AI (`org_ai_policies.uses_ai`): its emails offer no agent (`inSpaceWording`). */
@@ -47,6 +54,8 @@ export interface RenderContext {
   mandatory?: boolean
   /** The organisation has fixed that it is sent (EVA-8). */
   fixed?: boolean
+  /** PLATFORM_EMAIL_REPLY_TO. Null: nobody reads what somebody answers by email, and the email says so. */
+  replyTo: string | null
   /** The notification settings page; null for an address that is not a person's account (an invitation). */
   preferencesPath: string | null
   /** WEB-15's unsubscribe page for this email's type (or a digest's types), with its token; null for mandatory types. */
@@ -59,6 +68,8 @@ export interface EmailBody {
   subject: Msg
   heading: Msg
   paragraphs: Msg[]
+  /** A list of emails and a locked phone show the first paragraph and nothing that follows it: a number stands there. */
+  isFirstAlone?: boolean
   /** What it is about, for a digest's line, where the subject alone does not say it. */
   about?: Msg | null
   /** A digest's lines, each with the page it is about. */
@@ -86,6 +97,9 @@ const PREFERENCES: Msg = { key: 'web.notifications.email.layout.preferences' }
 const UNSUBSCRIBE: Msg = { key: 'web.notifications.email.layout.unsubscribe' }
 const UNSUBSCRIBE_ALL: Msg = { key: 'web.notifications.email.layout.unsubscribe_all' }
 const BRAND: Msg = { key: 'web.notifications.email.layout.brand' }
+/** Whoever reads that a colleague has asked them something presses Reply. The colleague never hears of it. */
+const replyOf = ({ replyTo }: Pick<RenderContext, 'replyTo'>): Msg =>
+  replyTo === null ? { key: 'web.notifications.email.layout.reply.nobody' } : { key: 'web.notifications.email.layout.reply.to', params: { mailbox: /<([^<>]+)>$/.exec(replyTo)?.[1] ?? replyTo } }
 
 /** The texts of emails and of messages on phones in a language, English where one is missing (`languages/texts.ts`). */
 export const emailTranslator = (language: AppLanguageCode = 'en'): TranslateFn => translatorFor(language)
@@ -111,26 +125,52 @@ export function inSpaceWording(ctx: RenderContext): RenderContext {
   return { ...ctx, t }
 }
 
+/** Values that are an address, and that somebody may want to copy out of the email. */
+const ADDRESSES: ReadonlySet<string> = new Set(['domain', 'host', 'mailbox'])
+
+/**
+ * The values of a sentence, as they are read: everybody can give an organisation or themselves a name and invite a stranger, and the
+ * stranger trusts an email of ours. So a name leads nowhere, and holds no sign that turns the direction of the text.
+ */
+function asRead(params: Record<string, unknown> = {}, isLine = false): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(params).map(([name, value]) => {
+    if (typeof value !== 'string') return [name, value]
+    const plain = withoutStrange(value)
+    return [name, isLine || ADDRESSES.has(name) ? plain : withoutLinks(plain)]
+  }))
+}
+
+/** A sentence as one line, in which a name in Arabic or Hebrew keeps its place (`languages/in-place.ts`). */
+export const sentence = (ctx: Pick<RenderContext, 't'>, m: Msg): string => ourLine(String(ctx.t(m.key, heldValues(m.params ?? {}))))
+
 function htmlOf(ctx: RenderContext, m: Msg): SafeHtml {
-  return safe(tHtml(ctx.t, m.key, m.params ?? {}))
+  return safe(tHtml(ctx.t, m.key, heldValues(asRead(m.params))))
 }
 
 function textOf(ctx: RenderContext, m: Msg): string {
-  return textLine(String(ctx.t(m.key, m.params ?? {})))
+  return textLine(sentence(ctx, { key: m.key, params: asRead(m.params) }))
 }
 
+/** For the head of the email: no mail program makes a link there. */
+const lineOf = (ctx: RenderContext, m: Msg): string => sentence(ctx, { key: m.key, params: asRead(m.params, true) })
+
 const STYLE = {
-  body: 'margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#18181b;',
-  card: 'max-width:560px;margin:24px auto;background:#ffffff;border-radius:8px;padding:32px;overflow-wrap:anywhere;',
+  body: 'margin:0;padding:0;background-color:#f4f4f5;',
+  page: `background-color:#f4f4f5;font-family:${MAIL_FONT};color:#18181b;`,
+  card: 'background-color:#ffffff;border-radius:8px;padding:32px;overflow-wrap:anywhere;',
   brand: 'font-size:14px;font-weight:600;color:#52525b;margin:0 0 24px;',
   heading: 'font-size:20px;line-height:28px;font-weight:600;margin:0 0 16px;',
   p: 'font-size:15px;line-height:22px;margin:0 0 12px;',
   li: 'font-size:15px;line-height:22px;margin:0 0 6px;',
   itemLink: 'color:#18181b;',
-  button: 'display:inline-block;background:#18181b;color:#ffffff;text-decoration:none;font-size:15px;font-weight:600;padding:10px 18px;border-radius:6px;',
-  footer: 'max-width:560px;margin:0 auto 24px;padding:0 32px;font-size:12px;line-height:18px;color:#71717a;overflow-wrap:anywhere;',
+  footer: 'padding:24px 32px 0;font-size:12px;line-height:18px;color:#52525b;overflow-wrap:anywhere;',
   footerLink: 'color:#52525b;',
 }
+
+/** Seen in the list of emails and nowhere else: neither on the page, nor by whoever listens to it. */
+const FIRST = 'display:none;max-height:0;overflow:hidden;mso-hide:all;'
+/** A program that lists emails reads on behind the first words until its line is full: so many signs that nobody sees fill it. */
+const FILLS_THE_LINE = safe('&#847;&zwnj;&nbsp;'.repeat(150))
 
 /** The subject, the text part and the HTML part of `body`. */
 export function renderBody(body: EmailBody, ctx: RenderContext): RenderedEmail {
@@ -138,7 +178,7 @@ export function renderBody(body: EmailBody, ctx: RenderContext): RenderedEmail {
   const preferences = ctx.preferencesPath === null ? null : link(ctx.publicUrl, ctx.preferencesPath)
   const unsubscribe = ctx.unsubscribeUrl === null ? null : link(ctx.publicUrl, ctx.unsubscribeUrl)
   const unsubscribeAll = ctx.unsubscribeAllUrl === null ? null : link(ctx.publicUrl, ctx.unsubscribeAllUrl)
-  const subject = subjectLine(String(ctx.t(body.subject.key, body.subject.params ?? {})))
+  const subject = subjectLine(lineOf(ctx, body.subject))
   const stop = body.stop ?? UNSUBSCRIBE
 
   const footerLinks = [
@@ -147,21 +187,29 @@ export function renderBody(body: EmailBody, ctx: RenderContext): RenderedEmail {
     unsubscribeAll ? html`<a href="${unsubscribeAll}" style="${STYLE.footerLink}">${htmlOf(ctx, UNSUBSCRIBE_ALL)}</a>` : null,
   ].filter((x): x is SafeHtml => x !== null)
 
+  // `dir`: a mail program in Arabic or Hebrew puts every email into a page that runs from the right
+  // Never more than the email itself says: its first sentence once more, for the line beside the subject
+  const first = body.paragraphs[0] ? htmlOf(ctx, body.paragraphs[0]) : null
   const page = html`<!doctype html>
 <html lang="${ctx.language ?? 'en'}">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${subject}</title></head>
 <body style="${STYLE.body}">
-<div style="${STYLE.card}">
+${first === null ? '' : html`<div style="${FIRST}">${first}${body.isFirstAlone ? FILLS_THE_LINE : ''}</div>\n`}<table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f4f4f5" style="${STYLE.page}"><tr><td align="center" style="padding:24px 0;">
+${safe(inMailWidth(560, html`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;">
+<tr><td bgcolor="#ffffff" style="${STYLE.card}">
 <p style="${STYLE.brand}">${htmlOf(ctx, body.from ?? BRAND)}</p>
 <h1 style="${STYLE.heading}">${htmlOf(ctx, body.heading)}</h1>
 ${body.paragraphs.map((p) => html`<p style="${STYLE.p}">${htmlOf(ctx, p)}</p>\n`)}${
     body.items && body.items.length > 0 ? html`<ul style="padding-left:20px;margin:0 0 12px;">${body.items.map((i) => html`<li style="${STYLE.li}">${i.href ? html`<a href="${link(ctx.publicUrl, i.href)}" style="${STYLE.itemLink}">${htmlOf(ctx, i)}</a>` : htmlOf(ctx, i)}</li>`)}</ul>\n` : ''
   }${body.more ? html`<p style="${STYLE.p}">${htmlOf(ctx, body.more)}</p>\n` : ''}${
-    action ? html`<p style="margin:24px 0 0;"><a href="${action.href}" style="${STYLE.button}">${htmlOf(ctx, action.label)}</a></p>\n` : ''
-  }</div>
-<div style="${STYLE.footer}">
+    action ? html`${safe(mailButton({ link: html`${action.href}`.value, words: htmlOf(ctx, action.label).value, ground: '#18181b', letters: '#ffffff', margin: '24px 0 0' }))}\n` : ''
+  }</td></tr>
+<tr><td style="${STYLE.footer}">
+<p style="margin:0 0 6px;">${htmlOf(ctx, replyOf(ctx))}</p>
 <p style="margin:0 0 6px;">${htmlOf(ctx, body.reason)}</p>
-${footerLinks.length > 0 ? html`<p style="margin:0;">${footerLinks.flatMap((l, i) => (i === 0 ? [l] : [safe(' · '), l]))}</p>\n` : ''}</div>
+${footerLinks.length > 0 ? html`<p style="margin:0;">${footerLinks.flatMap((l, i) => (i === 0 ? [l] : [safe(' · '), l]))}</p>\n` : ''}</td></tr>
+</table>`.value))}
+</td></tr></table>
 </body>
 </html>
 `
@@ -175,6 +223,7 @@ ${footerLinks.length > 0 ? html`<p style="margin:0;">${footerLinks.flatMap((l, i
     ...(action ? ['', `${textOf(ctx, action.label)}: ${action.href}`] : []),
     '',
     '-- ',
+    textOf(ctx, replyOf(ctx)),
     textOf(ctx, body.reason),
     ...(preferences ? [`${textOf(ctx, PREFERENCES)}: ${preferences}`] : []),
     ...(unsubscribe ? [`${textOf(ctx, stop)}: ${unsubscribe}`] : []),
@@ -182,5 +231,5 @@ ${footerLinks.length > 0 ? html`<p style="margin:0;">${footerLinks.flatMap((l, i
     '',
   ].join('\n')
 
-  return { subject, text, html: page.value, ...(body.from ? { from: textOf(ctx, body.from) } : {}) }
+  return { subject, text, html: page.value, ...(body.from ? { from: textLine(String(ctx.t(body.from.key, asRead(body.from.params, true)))) } : {}) }
 }

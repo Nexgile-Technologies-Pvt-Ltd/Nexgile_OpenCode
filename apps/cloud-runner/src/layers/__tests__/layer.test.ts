@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { LayerError, Layers, type LayerDescription, type LayerProgress } from '../layer.ts'
@@ -64,6 +64,28 @@ describe('a layer', () => {
     expect(asked).toBe(1)
   })
 
+  test('comes from a .zip as well, and what of a large picture is empty takes no room', async () => {
+    const source = join(dir, 'zip', 'x86_64')
+    mkdirSync(join(source, 'lib64', 'qt', 'deep'), { recursive: true })
+    writeFileSync(join(source, 'emulator'), '#!/bin/sh\necho phone\n', { mode: 0o755 })
+    writeFileSync(join(source, 'lib64', 'qt', 'deep', 'window.so'), 'window')
+    writeFileSync(join(source, 'lib64', 'qemu-arm-a'), 'other')
+    writeFileSync(join(source, 'lib64', 'kept.so'), 'kept')
+    writeFileSync(join(source, 'system.img'), Buffer.concat([Buffer.from('start'), Buffer.alloc(4 << 20), Buffer.from('end')]))
+    execFileSync('zip', ['-qr', join(dir, 'phone.zip'), 'x86_64'], { cwd: join(dir, 'zip') })
+    const zip = readFileSync(join(dir, 'phone.zip'))
+    const { layers: all } = layers()
+    publisher = () => new Response(new Uint8Array(zip))
+    const place = await all.get({
+      name: 'phone', version: '1', unpackedBytes: 5 << 20, leaves: ['lib64/qt', 'lib64/qemu-arm*'],
+      archives: { x64: { url: `http://127.0.0.1:${server.port}/phone.zip`, sha256: createHash('sha256').update(zip).digest('hex'), bytes: zip.length, top: 'x86_64' } },
+    })
+    expect(execFileSync(join(place, 'emulator')).toString()).toBe('phone\n')
+    expect(readdirSync(join(place, 'lib64'))).toEqual(['kept.so'])
+    expect(readFileSync(join(place, 'system.img')).subarray(-3).toString()).toBe('end')
+    expect(statSync(join(place, 'system.img')).blocks * 512).toBeLessThan(1 << 20)
+  })
+
   test('is not there when one byte of it is another one, and nothing of it stays', async () => {
     const { folder, layers: all } = layers()
     const other = Buffer.from(archive)
@@ -84,6 +106,27 @@ describe('a layer', () => {
     publisher = () => new Response(new ReadableStream({ start: control => control.enqueue(new Uint8Array(archive.subarray(0, 10))) }))
     expect(await problemOf(all.get(layer))).toBe('not_reached')
     expect(await problemOf(new Layers({ folder: join(dir, 'none'), arch: 'riscv64' }).get(layer))).toBe('processor')
+  })
+
+  test('ends the runner neither when the publisher refuses at once nor when its own file fails while the next bytes are awaited', async () => {
+    // An error of the file that nobody hears is one of the whole program: this test would fail with it
+    for (let i = 0; i < 40; i++) {
+      const { folder, layers: all } = layers({ fetch: (() => Promise.reject(new Error('refused'))) as unknown as typeof fetch })
+      expect(await problemOf(all.get(layer))).toBe('not_reached')
+      expect(readdirSync(folder)).toEqual([])
+    }
+    for (const gone of [true, false]) {
+      const { folder, layers: all } = layers({
+        // The folder goes before the file is open, and the publisher takes its time
+        fetch: (async () => {
+          if (gone) rmSync(join(folder, '.half-tool-1.0.0'), { recursive: true })
+          await Bun.sleep(30)
+          return new Response(new Uint8Array(archive))
+        }) as unknown as typeof fetch,
+      })
+      expect(await problemOf(all.get(layer))).toBe(gone ? 'not_unpacked' : null)
+      expect(readdirSync(folder)).toEqual(gone ? [] : ['tool-1.0.0'])
+    }
   })
 
   test('is not begun without room for it', async () => {

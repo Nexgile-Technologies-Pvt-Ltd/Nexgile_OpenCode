@@ -11,6 +11,11 @@ export function withInserted(draft: string, inserted: string): string {
   return kept ? `${kept}\n\n${inserted}` : inserted
 }
 
+/** Puts `text` into the message box that listens for `sessionId`. */
+export function insertInto(target: EventTarget, sessionId: string, text: string): void {
+  target.dispatchEvent(new CustomEvent('craft:insert-text', { detail: { text, sessionId } }))
+}
+
 /**
  * What another part of the app puts into a message box, as `FreeFormInput` takes it in a chat: the Browser panel's
  * picked element, marked picture, found problems and recorded test. The workstream's box listens for its own panel,

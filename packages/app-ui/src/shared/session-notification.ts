@@ -4,6 +4,7 @@
  * (`apps/electron/src/main/windowless-notifications.ts`). Both take the words from here.
  */
 import type { NotificationKind } from '@nexgile/shared/config/notification-types'
+import { startOf } from './start-of'
 import type { SessionEvent } from './types'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
@@ -50,8 +51,8 @@ export function turnEndPreview(
       ? m => m.role === 'error'
       : m => (m.role === 'assistant' || m.role === 'plan' || m.role === 'auth-request') && !m.isIntermediate,
   )
-  const start = last?.content?.substring(0, 200)
-  return start ? plain(start).substring(0, MAX_BODY) || undefined : undefined
+  const start = last?.content && startOf(last.content, 200)
+  return start ? startOf(plain(start), MAX_BODY) || undefined : undefined
 }
 
 /**
@@ -101,5 +102,5 @@ export function sessionNotificationText(
 ): { title: string; body: string } {
   const title = t(TITLE_KEYS[kind], { title: session.name || t('session.defaultTitle') })
   const body = preview || t(FALLBACK_BODY_KEYS[kind])
-  return { title, body: body.length > MAX_BODY ? body.substring(0, MAX_BODY - 3) + '...' : body }
+  return { title, body: body.length > MAX_BODY ? startOf(body, MAX_BODY - 3) + '...' : body }
 }

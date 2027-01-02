@@ -1,6 +1,6 @@
 ---
 skill: builtin/phase-planning
-version: 1
+version: 2
 points: 20
 pass: 15
 ---
@@ -20,6 +20,9 @@ proposes the whole plan as one Propose work item changes that the person applies
   the tools and writes on.
 - **Question**, asked on the work items page with the skill chosen: "Plan the items without a phase."
 - Then the person presses **Apply changes** under the proposal.
+
+Version 2 (#2231) also plans the phases themselves in a project that has none. This project has three, so the criteria are those of
+version 1: an item in a phase that the skill makes up here is not in the earliest phase it may go in (criterion 5).
 
 ## Criteria
 

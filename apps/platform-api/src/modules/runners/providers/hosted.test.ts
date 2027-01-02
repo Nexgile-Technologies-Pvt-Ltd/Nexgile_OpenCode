@@ -14,7 +14,7 @@ import { RESOURCE_CLASSES, volumeSpec, type ResourceClass, type RunnerSpec } fro
 import { runSnapshotContract } from '../volume-snapshots-contract.ts'
 import { snapshotTags } from '../volume-snapshots.ts'
 import { podSecurityFromProfile, type RunnerProfileShape } from './hosted-security.ts'
-import { HostedProviderError, HostedRunnerProvider, sandboxNameOf, secretNameOf, tlsSecretNameOf, volumeNameOf, type HostedRunnerProviderOptions, type RunnerTlsIssuer } from './hosted.ts'
+import { HostedProviderError, HostedRunnerProvider, sandboxNameOf, secretNameOf, tlsSecretNameOf, TRUSTED_FILE, TRUSTED_MOUNT, volumeNameOf, type HostedRunnerProviderOptions, type RunnerTlsIssuer } from './hosted.ts'
 import { MockRunnerHost, type MockRunnerHostOptions } from './mock-host.ts'
 
 const REPO = 'registry.stub.invalid/nexgile-test/cloud-runner'
@@ -196,6 +196,33 @@ describe('HostedRunnerProvider: the sandbox request', () => {
 })
 
 // ── Refused before any host call ──────────────────────────────────────────────────────────────────────────────
+
+describe("HostedRunnerProvider: a company's own authorities (CTL-10)", () => {
+  const OWN = '-----BEGIN CERTIFICATE-----\nbWFkZSB1cA==\n-----END CERTIFICATE-----'
+
+  test('every program in the workspace finds them beside the public ones and the one of the platform, in place of the list of the image', async () => {
+    const host = Object.assign(new MockRunnerHost(), { trusts: true as const })
+    hosts.push(host)
+    const { provider } = make({ host, authorities: OWN })
+    const s = spec()
+    await provider.ensureVolume(s)
+    const req = host.sandboxes.get((await provider.create(s)).providerRef)!.request
+    expect(req.trusted).toEqual({ secret: tlsSecretNameOf(s.runnerInstanceId), file: TRUSTED_FILE, mountPath: '/etc/ssl/certs/ca-certificates.crt' })
+    for (const name of ['SSL_CERT_FILE', 'REQUESTS_CA_BUNDLE', 'PIP_CERT']) expect([name, req.env[name]]).toEqual([name, TRUSTED_MOUNT])
+    const files = host.requests.filter((r) => r.op === 'putSecretFiles').map((r) => JSON.stringify(r)).find((r) => r.includes(TRUSTED_FILE))!
+    const trusted = JSON.stringify([OWN]).slice(2, -2)
+    expect([files.includes(trusted), files.includes('test-runner-ca\\n-----BEGIN'), files.split('-----BEGIN CERTIFICATE-----').length > 100]).toEqual([true, true, true])
+  })
+
+  test('without them nothing of it is there, and a host that cannot mount them is refused', async () => {
+    const { host, provider } = make()
+    const s = spec()
+    await provider.ensureVolume(s)
+    const req = host.sandboxes.get((await provider.create(s)).providerRef)!.request
+    expect([req.trusted, req.env.SSL_CERT_FILE, JSON.stringify(host.requests).includes(TRUSTED_FILE)]).toEqual([undefined, undefined, false])
+    expect(() => make({ authorities: OWN })).toThrow('authorities of its own')
+  })
+})
 
 describe('HostedRunnerProvider: specs it refuses before calling the host', () => {
   const refused: Array<[string, Partial<RunnerSpec>, string]> = [

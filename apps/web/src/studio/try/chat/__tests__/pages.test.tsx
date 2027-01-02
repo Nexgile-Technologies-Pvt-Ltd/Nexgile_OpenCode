@@ -154,7 +154,7 @@ describe('the box', () => {
   })
   test('has no clip where nobody gives files, and says so where the area takes none', () => {
     expect(show()).not.toContain('data-chat-clip')
-    expect(words(show({ isWithoutFiles: true }))).toContain('The settings of this area take no files')
+    expect(words(show({ isWithoutFiles: true }))).toContain('The area does not take files yet')
   })
   test('says when the message is too long', () => {
     const page = show({ text: 'x'.repeat(STUDIO_TRY_LIMITS.chatText + 1) })

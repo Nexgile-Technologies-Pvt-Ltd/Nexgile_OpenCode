@@ -22,13 +22,13 @@ import { ChevronDown, ChevronRight, FileText, Keyboard, PanelRight } from 'lucid
 import { FEATURE_TREE_MAX_DEPTH, type FeatureTreeNode, type MoveFeatureBody } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { formatNumber } from '../../format'
-import { usePrinting } from '../../printing'
+import { useWhole } from '../../printing'
 import { nameProps } from '../../shell/display'
 import { navigateShell } from '../../shell/router'
 import { useListInPage } from '../components/long-list'
 import { ShellLink } from '../components/parts'
 import { SuggestionsMark } from '../components/SuggestionsMark'
-import { useBeforePaint } from '../editor/under-title'
+import { useBeforePaint } from '../components/before-paint'
 import { featurePath, specPath } from '../paths'
 import { RetireMark } from '../retirement/RetiredFeatures'
 import { useVersionTimes } from '../versions/parts'
@@ -104,6 +104,7 @@ const REFUSAL_KEYS: Record<MoveRefusal, string | null> = {
   top: 'specs.features.tree.refused.top',
   tooDeep: 'specs.features.tree.refused.tooDeep',
   cycle: 'specs.features.tree.refused.cycle',
+  gone: 'specs.features.tree.refused.gone',
   notInTree: 'specs.features.tree.refused.notInTree',
   readOnly: 'specs.features.tree.refused.readOnly',
   self: null,
@@ -160,7 +161,7 @@ export function FeatureTree(props: FeatureTreeProps) {
       return { filter: filterKey, keys: next }
     })
   const rows = useMemo(() => visibleRows(nodes, { view, filter, hits, order, collapsed, locale }), [nodes, view, filter, hits, order, collapsed, locale])
-  const shown = useMemo(() => (view === 'tree' ? shownInTree(nodes, filter, locale, hits) : null), [nodes, view, filter, hits, locale])
+  const shown = useMemo(() => (view === 'tree' ? shownInTree(nodes, filter, hits) : null), [nodes, view, filter, hits])
   const below = useMemo(() => (isLongTree && isTree ? countsBelow(nodes) : null), [nodes, isLongTree, isTree])
   const initial = useMemo(() => {
     const current = rows.find((r) => (r.kind === 'feature' && r.feature.id === currentFeatureId) || (r.kind === 'spec' && r.spec.id === currentSpecId))
@@ -182,7 +183,7 @@ export function FeatureTree(props: FeatureTreeProps) {
   // the rows in view; that with the tab stop and the one that is dragged are drawn also out of sight
   const list = useRef<HTMLUListElement>(null)
   const isLong = rows.length > TREE_ROWS_AT_ONCE
-  const isPrinting = usePrinting()
+  const isWhole = useWhole()
   const page = useListInPage(list, isLong)
   const inView = useVirtualizer<HTMLElement, HTMLLIElement>({
     count: rows.length,
@@ -194,7 +195,7 @@ export function FeatureTree(props: FeatureTreeProps) {
     scrollMargin: page.margin,
     initialRect: page.atFirst,
     rangeExtractor: (range: Range) =>
-      isPrinting ? eachRow(rows.length) : withRow(withRow(defaultRangeExtractor(range), Math.max(0, focusAt)), dragging.current === null ? null : rows.findIndex((r) => r.key === featureKey(dragging.current!))),
+      isWhole ? eachRow(rows.length) : withRow(withRow(defaultRangeExtractor(range), Math.max(0, focusAt)), dragging.current === null ? null : rows.findIndex((r) => r.key === featureKey(dragging.current!))),
   })
   page.window.current = inView
 

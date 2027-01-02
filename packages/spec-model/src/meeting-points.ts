@@ -12,11 +12,13 @@
  */
 import { answerJson, listsIn } from './answer-json.ts';
 import { escapeUntrustedData, toolsSection, untrustedAttr, type SpecAgentJobTools } from './agent-jobs.ts';
+import { criterionLanguage } from './ears-languages.ts';
 import { ruleKey } from './feature-rules.ts';
 import { quoteIndex, type QuotePassage } from './quote-find.ts';
 import { isOutsideHeading } from './feature-template.ts';
 import { fullAmounts } from './old-spec-kinds.ts';
 import { wordsNotIn } from './rule-comparison.ts';
+import { likeness, stemsIn } from './value-places.ts';
 
 export const MEETING_POINTS_LANGUAGE = 'meeting-points';
 
@@ -441,6 +443,17 @@ function pointOf(raw: Record<string, unknown>, input: Pick<MeetingPointsInput, '
   };
 }
 
+/**
+ * Whether it only gives a requirement another name: "Start again when an invoice changes" for "Keep the approval when an invoice changes". The name
+ * tells what the decision beside it says already, and whoever takes that is asked about the names that still tell the old rule. As a statement of its
+ * own it would be a criterion that is none.
+ */
+function namesAnew(raw: Record<string, unknown>, point: MeetingPoint, pages: Pages): boolean {
+  if (str(raw.what).trim().toLowerCase() !== 'change' || point.what !== 'add' || point.page === null) return false;
+  const under = pages[point.page]!.statements?.find((s) => s.id === point.at);
+  return under?.isHeading === true && !under.id.startsWith('#') && likeness(stemsIn(under.text), stemsIn(point.text)) >= 0.5 && criterionLanguage(point.text) === null;
+}
+
 /** What a second point would do again: the same statement of the same page, or the same words at the same place. */
 const sameAs = (a: MeetingPoint, b: MeetingPoint): boolean => {
   if (a.page !== b.page || isDecision(a.what) !== isDecision(b.what)) return false;
@@ -462,6 +475,7 @@ export function parseMeetingPoints(reply: string, input: Pick<MeetingPointsInput
     return typeof found === 'string' ? null : found;
   };
   const points: MeetingPoint[] = [];
+  const names = new Set<MeetingPoint>();
   let refused = 0;
   const given = objects(raw.points);
   for (const p of given) {
@@ -476,11 +490,14 @@ export function parseMeetingPoints(reply: string, input: Pick<MeetingPointsInput
     if (same !== -1) points.splice(same, 1);
     if (points.length >= L.points) refused++;
     else points.push(point);
+    if (namesAnew(p, point, input.pages)) names.add(point);
   }
+  // alone it is all that the meeting said of it
+  const decided = points.filter((p) => !names.has(p) || !points.some((o) => o !== p && !names.has(o) && o.page === p.page && isDecision(o.what)));
   const before = Math.min(input.before.length, L.before);
   // the prompt lists the last ones only
   const skipped = input.before.length - before;
   const back = [...new Set((Array.isArray(raw.back) ? raw.back : []).flatMap((b) => placeOf(b, 'B', before) ?? []))].map((n) => n + skipped);
   const noted = decidedInNotes(reply);
-  return { points, refused, back, isUnfinished: noted > 1 && given.filter((p) => isDecision(str(p.what).trim().toLowerCase() as MeetingPointKind)).length * 2 < noted };
+  return { points: decided, refused, back, isUnfinished: noted > 1 && given.filter((p) => isDecision(str(p.what).trim().toLowerCase() as MeetingPointKind)).length * 2 < noted };
 }

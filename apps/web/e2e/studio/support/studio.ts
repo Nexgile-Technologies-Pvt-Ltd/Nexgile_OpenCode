@@ -2,10 +2,12 @@
  * Studio on the local stack (STU-1): its switch is off by default, so a test opens it for its own organisation only and
  * closes it again. Both wait until the platform answers with the new value, so a page that loads afterwards has it.
  */
-import { expect, type APIRequestContext, type Page } from '@playwright/test'
+import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 import type { NewPartsGroup } from '@nexgile/agent-spec/new-parts'
 import { STUDIO_GROUPS } from '@nexgile/agent-spec/parts'
+import { expectRoomForThumbs } from '../../../../agent-console/e2e/support/thumbs.ts'
 import { setFlag } from '../../support/admin.ts'
+import { signedInRequestContext } from '../../support/people.ts'
 import { platformClient } from '../../support/platform.ts'
 
 export interface StudioOrg {
@@ -72,13 +74,33 @@ export async function setGaps(request: APIRequestContext, org: StudioOrg, group:
   if (group === 'lib' && on && !tours) await noTour(request, org)
 }
 
+/** The newest message of Studio in this person's inbox, with its link, for this organisation. `about`: what it says it is about. */
+export async function openNotice(page: Page, org: { name: string }, about?: string): Promise<Locator> {
+  await page.goto('/inbox')
+  const notices = page.locator('[data-inbox-item]').filter({ has: page.locator('[data-inbox-link]') })
+  await expect(notices.first()).toBeVisible()
+  // whoever belongs to one organisation has nothing to choose
+  const choose = page.locator('select[data-inbox-org]')
+  if (await choose.count() > 0) await choose.selectOption({ label: org.name })
+  const notice = (about === undefined ? notices : notices.filter({ hasText: about })).first()
+  await expect(notice).toBeVisible()
+  return notice
+}
+
 /**
  * Turns Studio off when a test is over. The page goes first: an open page asks for its project again every few seconds,
  * and a 403 in this moment would fail a test that had passed.
  */
-export async function leaveStudio(page: Page, org: StudioOrg): Promise<void> {
+export async function leaveStudio(page: Page, org: StudioOrg & { owner?: { email: string } }): Promise<void> {
   await page.goto('about:blank').catch(() => {})
-  await closeStudio(page.request, org)
+  try {
+    await closeStudio(page.request, org)
+  } catch (error) {
+    // WebKit for Linux crashes at times when a page goes that still asks for something ("encountered an internal error"), and its cookies are gone with that
+    if (test.info().project.name !== 'webkit' || (error as { status?: number }).status !== 401 || !org.owner) throw error
+    const { request } = await signedInRequestContext(org.owner.email)
+    await closeStudio(request, org).finally(() => request.dispose())
+  }
 }
 
 /** The header's link of a product. */
@@ -89,6 +111,8 @@ export async function expectNoSidewaysScroll(page: Page, what: string): Promise<
   const boxes = await page.evaluate(() => [document.documentElement, ...document.querySelectorAll('main, [data-shell-frame] > header')].map(e => ({ tag: e.tagName.toLowerCase(), scroll: e.scrollWidth, client: e.clientWidth })))
   for (const box of boxes) expect(box.scroll, `${what}: ${box.tag} is ${box.scroll} px wide in ${box.client} px`).toBeLessThanOrEqual(box.client + 1)
   await expectWholeWords(page, what)
+  // other products use this too, and give a thumb more room in their own way (`finger-room.css`)
+  if (test.info().file.includes('/e2e/studio/')) await expectRoomForThumbs(page)
 }
 
 /**
@@ -96,7 +120,7 @@ export async function expectNoSidewaysScroll(page: Page, what: string): Promise<
  * it. Text that is meant to break anywhere (code, addresses, what a person made up with many letters) is no such word.
  */
 export async function expectWholeWords(page: Page, what: string): Promise<void> {
-  const broken = await page.evaluate(() => {
+  const broken = () => page.evaluate(() => {
     const found: string[] = []
     /** Such as the head of a table whose rows stand below each other. */
     const isForEarsOnly = (box: Element | null): boolean => box !== null && (getComputedStyle(box).clipPath === 'inset(50%)' || isForEarsOnly(box.parentElement))
@@ -118,7 +142,8 @@ export async function expectWholeWords(page: Page, what: string): Promise<void> 
     }
     return found.slice(0, 5)
   })
-  expect(broken, `${what}: words that are broken in their middle`).toEqual([])
+  // right after the window has become narrow a table still stands as it was: it reads its new room first, on a slow computer later than this look
+  await expect.poll(broken, { message: `${what}: words that are broken in their middle` }).toEqual([])
 }
 
 /**
@@ -138,6 +163,45 @@ export async function pressTab(page: Page): Promise<void> {
     })
   }
   await before.dispose()
+}
+
+/**
+ * The keyboard comes to this, forwards and backwards, and the bar that stays (`src/studio/kept-bar.ts`) does not lie over it, wherever the page stands just now:
+ * above what one sees, wholly and half behind the bar, in the middle, and below.
+ */
+export async function expectNeverBehindTheBar(page: Page, one: Locator): Promise<void> {
+  const where = () => one.evaluate((it) => {
+    const [box, bar] = [it.getBoundingClientRect(), document.querySelector('[data-kept-bar]')!.getBoundingClientRect()]
+    const isHit = (y: number) => it.contains(document.elementFromPoint(box.x + box.width / 2, y))
+    return { isUnder: box.bottom > bar.top && box.top < bar.bottom, isSeen: isHit(box.top + 3) && isHit(box.bottom - 3) }
+  })
+  const ways: Array<['Tab' | 'Shift+Tab', Locator]> = []
+  for (const [there, back] of [['Shift+Tab', 'Tab'], ['Tab', 'Shift+Tab']] as const) {
+    await one.focus()
+    await page.keyboard.press(there)
+    const name = `beside-${back}`
+    await page.evaluate((mark) => document.activeElement!.setAttribute('data-test-stop', mark), name)
+    ways.push([back, page.locator(`[data-test-stop="${name}"]`)])
+  }
+  /** Where the bar lies while it stays: a bar at the top may have a place further down as long as nothing is scrolled. */
+  const { bar, high, below } = await page.locator('[data-kept-bar]').evaluate((it: HTMLElement) => {
+    const box = it.closest('[data-has-kept-bar]')!
+    const [from, to] = box === document.documentElement ? [0, window.innerHeight] : [box.getBoundingClientRect().top, box.getBoundingClientRect().bottom]
+    const [high, style] = [it.offsetHeight, getComputedStyle(it)]
+    return { bar: it.dataset.keptBar === 'top' ? from + parseFloat(style.top) : to - high - parseFloat(style.bottom), high, below: to }
+  })
+  let wasUnder = 0
+  for (const top of [-80, bar - 20, bar + 8, bar + high - 12, Math.round(below / 2), below + 80])
+    for (const [key, from] of ways) {
+      await from.evaluate((it: HTMLElement) => it.focus({ preventScroll: true }))
+      await one.evaluate((it, to) => it.closest('[data-has-kept-bar]')!.scrollBy({ top: it.getBoundingClientRect().top - to, behavior: 'instant' }), top)
+      if ((await where()).isUnder) wasUnder++
+      await page.keyboard.press(key)
+      await expect(one).toBeFocused()
+      expect({ top, key, ...(await where()) }).toEqual({ top, key, isUnder: false, isSeen: true })
+    }
+  // otherwise the page was too short to try anything
+  expect(wasUnder).toBeGreaterThan(1)
 }
 
 /** What the keyboard is on can be seen: nothing lies over it, such as a bar that stays at the bottom. */

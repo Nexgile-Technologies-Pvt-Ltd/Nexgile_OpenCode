@@ -1,8 +1,8 @@
 /**
  * MCH-? #2419: what a member set up that outlives their membership. When an owner or admin is about to remove
  * somebody (or has), the things that person created keep working on their own: the secret addresses that start a
- * task (`cowork_task_starts`), the invitations they sent that nobody has accepted yet, and the addresses that raise
- * a feedback alarm. This dialog lists those three kinds with a Withdraw on each, so the one removing a member can
+ * task (`cowork_task_starts`), the invitations they sent that nobody has accepted yet, the addresses that raise
+ * a feedback alarm, and the steps of the setup that they handed to somebody. This dialog lists those four kinds with a Withdraw on each, so the one removing a member can
  * turn off what should not stay. It is its own action on the member's row (`member.remove` rights), separate from the
  * SGN-9 pass-on, because withdrawing is not handing over.
  *
@@ -10,7 +10,7 @@
  * as it now stands, so the view refreshes from the server rather than from a guess. No secret or whole address is
  * ever shown: only the last four characters, enough to tell two apart.
  *
- * `MemberLeftoversView` is the body on its own, with no data of its own, so a test renders it with the three kinds,
+ * `MemberLeftoversView` is the body on its own, with no data of its own, so a test renders it with the four kinds,
  * an empty list, a refusal and a row mid-withdrawal.
  */
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
@@ -22,6 +22,9 @@ import { useRoleLabel } from '../../shell/OrgSwitcher'
 import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsDialog } from '../components/SettingsDialog'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
+
+/** The steps by the names that they have on the Setup page. */
+const HANDED = { sign_in: 'web.home.setup.signIn.name', git: 'web.home.setup.git.name', limits: 'web.home.setup.limits.name' } as const satisfies Record<MemberCreatedAccess['handovers'][number]['step'], string>
 
 export function MemberLeftovers({ orgId, userId, name, onClose }: { orgId: string; userId: string; name: string; onClose(): void }) {
   const { t } = useTranslation()
@@ -87,7 +90,7 @@ export function MemberLeftoversView({
 }) {
   const { t } = useTranslation()
   const roleLabel = useRoleLabel()
-  const empty = access !== null && access.taskStarts.length === 0 && access.invitations.length === 0 && access.alarms.length === 0
+  const empty = access !== null && Object.values(access).every((kind) => kind.length === 0)
   const withdrawLabel = t('web.settings.members.leftovers.withdraw')
   const busyLabel = t('web.settings.members.leftovers.withdrawing')
 
@@ -147,6 +150,24 @@ export function MemberLeftoversView({
                     withdrawLabel={withdrawLabel}
                     busyLabel={busyLabel}
                     onWithdraw={() => onWithdraw(key, { kind: 'alarm', projectId: it.projectId })}
+                  />
+                )
+              })}
+            </Section>
+          )}
+          {access.handovers.length > 0 && (
+            <Section title={t('web.settings.members.leftovers.handovers')}>
+              {access.handovers.map((it) => {
+                const key = `handover:${it.id}`
+                return (
+                  <Row
+                    key={key}
+                    primary={it.email}
+                    secondary={t(HANDED[it.step])}
+                    busy={busy === key}
+                    withdrawLabel={withdrawLabel}
+                    busyLabel={busyLabel}
+                    onWithdraw={() => onWithdraw(key, { kind: 'handover', handoverId: it.id })}
                   />
                 )
               })}

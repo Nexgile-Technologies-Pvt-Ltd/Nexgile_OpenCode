@@ -2,6 +2,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PAST_WORK_LIMITS, type PastWork, type PastWorkItem, type PastWorkLeft, type PastWorkPhase, type PastWorkTaken } from '@nexgile/platform-client'
+import { amountText } from '../../typed-numbers'
 import { formatDate, formatNumber } from '../../../format'
 import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { SettingsDialog } from '../../../settings/components/SettingsDialog'
@@ -14,7 +15,7 @@ import { describedBy, Field } from '../../parity/parts'
 import { amountOf, usd } from '../../recovery/model'
 import { FeatureOptions, featureValue } from './FeatureCell'
 import { budgetOffered, pastWorkProblem, seenOf, type Correction, type PastProblem } from './model'
-import type { FeatureChoice, PastParams, Send } from './use-past-work'
+import type { PastFeatures, PastParams, Send } from './use-past-work'
 
 const L = PAST_WORK_LIMITS
 const NEW = 'new'
@@ -296,7 +297,7 @@ export function JoinPhasesDialog({ phase, phases, ...rest }: DialogProps & { pha
 
 // ---- another feature ----
 
-export function FeatureDialog({ items, features, onAsk, ...rest }: DialogProps & { items: readonly PastWorkItem[]; features: readonly FeatureChoice[] | null; onAsk(): void }) {
+export function FeatureDialog({ items, features, onAsk, ...rest }: DialogProps & { items: readonly PastWorkItem[]; features: PastFeatures; onAsk(): void }) {
   const { t } = useTranslation()
   const id = useId()
   useEffect(onAsk, [onAsk])
@@ -330,6 +331,7 @@ export function FeatureDialog({ items, features, onAsk, ...rest }: DialogProps &
           <option value={NEW}>{t('specs.pastWork.feature.other')}</option>
         </select>
       </Field>
+      {features === 'notRead' && <SpecsProblemNotice problem={{ key: 'specs.project.notRead.features', retryable: true }} onRetry={onAsk} />}
       {to === NEW && <NameField id={`${id}-name`} label={t('specs.pastWork.feature.otherName')} hint={t('specs.pastWork.feature.otherHint')} value={name} max={L.featureChars} busy={busy} isMissing={touched && typed === ''} onChange={setName} />}
     </Ask>
   )
@@ -344,7 +346,7 @@ export function StartDialog({ client, params, past, onClose, onStale, onStarted 
   const id = useId()
   const { reading } = past
   const { busy, problem, send } = useSendOf((error) => pastWorkProblem(error, locale), onStale)
-  const [budget, setBudget] = useState(() => String(budgetOffered(reading)))
+  const [budget, setBudget] = useState(() => amountText(budgetOffered(reading)))
   const [since, setSince] = useState(reading?.since ?? '')
   const [touched, setTouched] = useState(false)
   const isUnpriced = useWithoutPrice(params.projectId)

@@ -11,7 +11,7 @@ import type { ComponentType, LazyExoticComponent } from 'react'
 import { i18n } from '@nexgile/shared/i18n'
 import { lazyCode as lazy } from '@nexgile/ui/lazy-part'
 import type { FlagKey } from '@nexgile/platform-client'
-import { loadAppStrings, loadStudioStrings, withCoworkStrings, withSettingsStrings, withSpecsStrings } from '../app-strings'
+import { loadAppStrings, loadStudioStrings, withCoworkStrings, withMapStrings, withSettingsStrings, withSpecsStrings, withStudioStrings } from '../app-strings'
 import { DEV_RUNNER_PATH } from '../../build/dev-proxy'
 import { GUEST_INVITE_PATH } from '../guest/paths'
 import { SETUP_STEP_PATH } from '../setup-step/steps'
@@ -23,7 +23,7 @@ import { startReadAhead } from './read-ahead'
  * route pattern and the release), which is how on-call filters the web's errors per feature;
  * later issues report with their own area.
  */
-export const SHELL_AREAS = ['shell', 'auth', 'home', 'agents', 'workspace', 'settings', 'account', 'files', 'security', 'frames', 'specs', 'studio'] as const
+export const SHELL_AREAS = ['shell', 'auth', 'home', 'agents', 'workspace', 'settings', 'account', 'files', 'security', 'frames', 'specs', 'studio', 'map'] as const
 export type ShellArea = (typeof SHELL_AREAS)[number]
 
 export type ShellRouteName =
@@ -65,11 +65,13 @@ export type ShellRouteName =
   | 'workspaceCreation'
   | 'security'
   | 'searches'
+  | 'attackTests'
   | 'incidents'
   | 'wiki'
   | 'dataAnswers'
   | 'pullRequests'
   | 'allWork'
+  | 'talk'
   | 'published'
   | 'sharedChats'
   | 'ownComputers'
@@ -78,6 +80,7 @@ export type ShellRouteName =
   | 'orgSettings'
   | 'specs'
   | 'studio'
+  | 'companyMap'
   | 'oauthConsent'
   | 'oauthDevice'
   | 'oauthError'
@@ -88,6 +91,7 @@ export type ShellRouteName =
   | 'devRunner'
   | 'devRunnerCreation'
   | 'devPieces'
+  | 'devMap'
 
 export interface ShellPageProps {
   /** The values of the pattern's `:name` parts (and `*` for the rest of a `/*` pattern). */
@@ -136,11 +140,13 @@ const loadCowork = () => import('../cloud/agents/CoworkPage')
 const CoworkPage = lazy(loadCowork)
 const SecurityPage = lazy(withCoworkStrings(i18n, () => import('../cloud/security/SecurityPage')))
 const SearchesPage = lazy(withCoworkStrings(i18n, () => import('../cloud/searches/SearchesPage')))
+const AttackTestsPage = lazy(withCoworkStrings(i18n, () => import('../cloud/attack-tests/AttackTestsPage')))
 const IncidentsPage = lazy(withCoworkStrings(i18n, () => import('../cloud/incidents/IncidentsPage')))
 const WikiPage = lazy(withCoworkStrings(i18n, () => import('../cloud/wiki/WikiPage')))
 const AnswersPage = lazy(withCoworkStrings(i18n, () => import('../cloud/data/AnswersPage')))
 const ConnectChatPage = lazy(withCoworkStrings(i18n, () => import('../cloud/chat-programs/ConnectChatPage')))
 const AllWorkPage = lazy(withCoworkStrings(i18n, () => import('../cloud/all-work/AllWorkPage')))
+const TalkPage = lazy(withCoworkStrings(i18n, () => import('../talk/TalkPage')))
 const PullRequestsPage = lazy(withCoworkStrings(i18n, () => import('../cloud/pull-requests/PullRequestsPage')))
 const ComputersPage = lazy(withCoworkStrings(i18n, () => import('../cloud/computers/ComputersPage')))
 const PublishedPagesPage = lazy(withCoworkStrings(i18n, () => import('../cloud/published/PublishedPagesPage')))
@@ -161,25 +167,60 @@ const loadSpecsCode = (pathname: string) => {
   loadPageCode().then((code) => code.fetchPageAhead(pathname)).catch(() => undefined)
   return loadArea()
 }
-/**
- * The code of a page of Specs is asked for as the app starts (`main.tsx`), not once the session has answered: it is most of what such a page
- * waits for. Whoever has to sign in first comes back to this address and has it then. What the page asks the server waits for the session.
- */
-export function startSpecsCode(pathname: string): void {
-  if (/^\/o\/[^/]+\/specs(?:\/|$)/.test(pathname)) loadSpecsCode(pathname).catch(() => undefined)
-}
 const loadSpecs = () => {
   const { pathname } = window.location
   startReadAhead(pathname)
   return loadSpecsCode(pathname)
 }
 const SpecsArea = lazy(loadSpecs)
+const loadStudioProject = withStudioStrings(i18n, () => import('../studio/project/ProjectPage'))
+/**
+ * What the page of a project asks for once the area is there, asked for with it: its code, and the schemas of its first two questions to the
+ * server. One after the other these were two more steps, each about a tenth of a second. Who asks for them again says it when they do not come.
+ */
+function fetchStudioAhead(pathname: string): void {
+  if (!/^\/o\/[^/]+\/studio\/projects\/./.test(pathname)) return
+  for (const code of [loadStudioProject(), import('@nexgile/platform-client/schemas/studio-projects'), import('@nexgile/platform-client/schemas/studio-progress')]) code.catch(() => undefined)
+}
 /** The Studio area (STU-1) with its strings: neither is in what the shell loads at its start (build/guards.ts holds that). */
 async function loadStudio() {
+  fetchStudioAhead(window.location.pathname)
   const [page] = await Promise.all([import('../studio/routes'), loadStudioStrings(i18n)])
   return page
 }
+/** The company map (#2424) with its strings. It asks for the code of its open tab itself (`company-map/tabs.ts`). */
+const loadMap = withMapStrings(i18n, () => import('../company-map/MapPage'))
+const loadMapEntries = withMapStrings(i18n, () => import('../company-map/EntriesPage'))
+const loadMapEntry = withMapStrings(i18n, () => import('../company-map/open-entry'))
+/**
+ * People come to the tab Entries with a link to an entry. What its page asks first is asked as soon as it is known who is there (`company-map/entries-ahead.ts`), and its
+ * code comes beside the map's page, which would ask for it only once it is there itself (`company-map/tabs.ts`).
+ */
+function fetchMapAhead(pathname: string): void {
+  if (!/^\/o\/[^/]+\/map\/entries\/?$/.test(pathname)) return
+  // the few files that ask, and then the two hundred that show: a browser runs them in the order in which they come
+  const page = () => {
+    loadMapEntries().catch(() => undefined)
+    if (/[?&]entry=/.test(window.location.search)) loadMapEntry().catch(() => undefined)
+  }
+  import('../company-map/entries-ahead').then(({ startEntriesAhead }) => startEntriesAhead()).then(page, page)
+}
+/**
+ * The code of a page of Specs, of Studio or of the company map is asked for as the app starts (`main.tsx`), not once the session has answered: it is most of what
+ * such a page waits for. Whoever has to sign in first comes back to this address and has it then. What the page asks the server waits for the
+ * session.
+ */
+export function startAreaCode(pathname: string): void {
+  const area = /^\/o\/[^/]+\/(specs|studio|map)(?:\/|$)/.exec(pathname)?.[1]
+  if (area === 'specs') loadSpecsCode(pathname).catch(() => undefined)
+  if (area === 'studio') loadStudio().catch(() => undefined)
+  if (area === 'map') {
+    loadMap().catch(() => undefined)
+    fetchMapAhead(pathname)
+  }
+}
 const StudioArea = lazy(loadStudio)
+const MapPage = lazy(loadMap)
 const TryLinkPage = lazy(async () => ({ default: (await loadStudio()).TryLinkPage }))
 const ImproveLinkPage = lazy(async () => ({ default: (await loadStudio()).ImproveLinkPage }))
 const GivenProjectsPage = lazy(async () => ({ default: (await loadStudio()).GivenProjectsPage }))
@@ -192,6 +233,7 @@ const productLoaders = {
   agents: () => Promise.all([loadCowork(), import('../pages/WorkspaceAppPage'), loadAppStrings(i18n)]),
   specs: loadSpecs,
   studio: loadStudio,
+  map: loadMap,
 }
 const warmed = new Set<keyof typeof productLoaders>()
 export function warmProduct(area: keyof typeof productLoaders): void {
@@ -208,13 +250,15 @@ const TriesPage = lazy(withSpecsStrings(i18n, () => import('../specs/connection-
 const MemberAnswerPage = lazy(withSpecsStrings(i18n, () => import('../specs/question-sets/MemberAnswerPage')))
 
 /** The development runner (`/__dev/runner`) and the shared pieces of the Specs pages: in a development build only, never in production. */
-const DEV_ROUTES: ShellRouteDefinition[] = import.meta.env.DEV
+export const DEV_ROUTES: readonly ShellRouteDefinition[] = import.meta.env.DEV
   ? [
       { name: 'devRunner', pattern: DEV_RUNNER_PATH, page: lazy(() => import('../dev/DevRunnerPage')), signIn: false, area: 'workspace', fullScreen: true },
       // A creation's own tab (WEB-09's Open in browser) on the development server
       { name: 'devRunnerCreation', pattern: `${DEV_RUNNER_PATH}/creation`, page: lazy(() => import('../dev/DevRunnerPage').then(module => ({ default: module.DevCreationPage }))), signIn: false, area: 'frames', fullScreen: true },
       // UIK-3: every shared piece in all its states, light and dark (docs/specs/screen-pieces.md)
       { name: 'devPieces', pattern: '/dev/pieces', page: lazy(withSpecsStrings(i18n, () => import('../dev/PiecesPage'))), signIn: false, area: 'specs', fullScreen: true },
+      // GRF-1: the graph of the company map with made-up entries of any number (docs/cloud/company-map-graph.md)
+      { name: 'devMap', pattern: '/dev/map', page: lazy(withMapStrings(i18n, () => import('../dev/MapPage'))), signIn: false, area: 'map', fullScreen: true },
     ]
   : []
 
@@ -286,6 +330,8 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   { name: 'security', pattern: '/o/:orgSlug/agents/security/*', page: SecurityPage, signIn: true, area: 'agents', flag: 'cloud.findings', flagOffByDefault: true },
   // SCN-2: whole repositories searched for weaknesses, and one search (docs/cloud/code-searches.md); SCN-7: new code against public code (docs/cloud/public-code-check.md)
   { name: 'searches', pattern: '/o/:orgSlug/agents/searches/*', page: SearchesPage, signIn: true, area: 'agents', flag: 'cloud.weakness_search', flagOr: 'cloud.public_code_check', flagOffByDefault: true },
+  // SCN-6: a safe agent breaks into a target you own in a test environment, and one run (docs/cloud/attack-tests.md)
+  { name: 'attackTests', pattern: '/o/:orgSlug/agents/attack-tests/*', page: AttackTestsPage, signIn: true, area: 'agents', flag: 'cloud.attack_tests', flagOffByDefault: true },
   // AUT-6: what an agent found out about the alarms, one incident, and the form of the agent (docs/cloud/alerts-and-incidents.md)
   { name: 'incidents', pattern: '/o/:orgSlug/agents/incidents/*', page: IncidentsPage, signIn: true, area: 'agents', flag: 'cloud.incident_agent', flagOffByDefault: true },
   // WIS-3: the wikis of the repositories, one of them, and one of its pages (docs/cloud/repository-wiki.md)
@@ -296,6 +342,8 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   { name: 'pullRequests', pattern: '/o/:orgSlug/agents/pull-requests/*', page: PullRequestsPage, signIn: true, area: 'agents', flag: 'cloud.pull_request_page', flagOffByDefault: true },
   // CLI-8: every chat and thread of all workspaces that the person may open (docs/cloud/all-work.md)
   { name: 'allWork', pattern: '/o/:orgSlug/agents/work', page: AllWorkPage, signIn: true, area: 'agents', flag: 'cloud.handoff', flagOffByDefault: true },
+  // EVR-4: a talk with the agent, by voice (docs/cloud/talk-with-the-agent.md)
+  { name: 'talk', pattern: '/o/:orgSlug/agents/talk', page: TalkPage, signIn: true, area: 'agents', flag: 'cloud.voice_talk', flagOffByDefault: true },
   // SHW-3: the creations with an address, and one of them for who looks after it (docs/cloud/published-creations.md)
   { name: 'published', pattern: '/o/:orgSlug/agents/published/*', page: PublishedPagesPage, signIn: true, area: 'agents', flag: 'cloud.published_creations', flagOffByDefault: true },
   // SHW-4: the chats that are shared alone, and one of them for whom it is shared with (docs/cloud/share-a-chat.md)
@@ -312,6 +360,8 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   { name: 'specs', pattern: '/o/:orgSlug/specs/*', page: SpecsArea, signIn: true, area: 'specs', flag: 'specs.enabled' },
   // STU-1's Studio area: the rest of the address is the area's own (studio/routes.tsx)
   { name: 'studio', pattern: '/o/:orgSlug/studio/*', page: StudioArea, signIn: true, area: 'studio', flag: 'studio.enabled', flagOffByDefault: true },
+  // GRF-1, CMP-4: the company map, a page with a tab for each way to look at it; the rest of the address is the page's own (docs/cloud/company-map-graph.md)
+  { name: 'companyMap', pattern: '/o/:orgSlug/map/*', page: MapPage, signIn: true, area: 'map', flag: 'cloud.company_map', flagOffByDefault: true },
   // HND-06: an app's OAuth sign-in asks the signed-in person; the error page needs no session
   { name: 'oauthConsent', pattern: '/oauth/consent', page: lazy(() => import('../oauth/ConsentPage')), signIn: true, area: 'auth' },
   { name: 'oauthDevice', pattern: '/oauth/device', page: lazy(() => import('../oauth/DevicePage')), signIn: true, area: 'auth' },

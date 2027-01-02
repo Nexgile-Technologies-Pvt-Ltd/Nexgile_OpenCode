@@ -39,7 +39,7 @@ describe('the words of a machine', () => {
   })
 
   test('without room it says so, and when it is tried again; it does not say that it runs', () => {
-    expect(plain(stateWords(machine({ state: 'starting', problem: 'no_room', retryAt: '2026-12-30T10:05:00.000Z' }), t, 'en'))).toMatch(/^There is no room for this machine right now\. Nexgile tries again by itself at \d+:05 [AP]M\.$/)
+    expect(plain(stateWords(machine({ state: 'starting', problem: 'no_room', retryAt: '2026-12-30T10:05:00.000Z' }), t, 'en'))).toMatch(/^There is no room for this machine right now\. Nexgile tries again by itself at \d+:\d5 [AP]M\.$/)
   })
 
   test('in line: its place, how many machines work, and in about how long', () => {

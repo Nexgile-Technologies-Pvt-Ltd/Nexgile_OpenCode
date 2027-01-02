@@ -236,7 +236,7 @@ describe('build', () => {
       [rule('r', { ...table, table: { rows: [{ id: 'x', when: { a: { expr: 'true', note: 'x' } }, then: { b: 'x' } }] } as never }), {}, 'The rule "r": A cell with "expr" has no field "note". '],
       [read('t', { connection: 'ledgerly', call: { table: 'x', columns: { b: 'B' }, where: [{ column: 'A', is: 'equals', vlaue: 1 }], limit: 1 } as never, input: {}, output: { b: 'text' }, ...ENTRY }), {}, 'The read "t": call.where[0] has no field "vlaue". Did you mean "value"? '],
       [link('l', { from: undefined, to: undefined, many: 'from', ...ENTRY } as never), {}, 'The link "l": "from", "to" are missing. '],
-      [link('l', { from: 'invoice', to: 'invoice', many: 'from', ...ENTRY } as never), {}, 'The link "l": The side "from" of a link is an object with these fields: object, fields. This is the text "invoice".'],
+      [link('l', { from: 'invoice', to: 'invoice', many: 'from', ...ENTRY } as never), {}, 'The link "l": The side "from" of a link is an object with these fields: object, thing, fields, keyRule. This is the text "invoice".'],
       [invoice, { connections: null }, '"connections" holds the business systems by name: '],
       [invoice, { connections: { crm: undefined } }, 'The connection "crm" is an object with these fields: kind, app, base, bases, label, testDocuments, sites, title, description, access. This is undefined.'],
       [invoice, { models: ['main'] }, '"models" holds the models by their role: '],
@@ -369,7 +369,7 @@ describe('a link', () => {
   })
   test('a side without its object, and a side with a field too many', () => {
     expect(messages([link('a', { from: { fields: ['id'] } as never, to: { object: customer, fields: ['id'] }, many: 'none', ...ENTRY })])).toEqual([expect.stringContaining('The link "a": "from.object" names an entry of the package, and this is undefined. When two files import each other')])
-    expect(messages([link('a', { from: { object: invoice, fields: ['id'], many: true } as never, to: { object: customer, fields: ['id'] }, many: 'none', ...ENTRY })])).toEqual(['The link "a": The side "from" of a link has no field "many". Its fields are: object, fields.'])
+    expect(messages([link('a', { from: { object: invoice, fields: ['id'], many: true } as never, to: { object: customer, fields: ['id'] }, many: 'none', ...ENTRY })])).toEqual(['The link "a": The side "from" of a link has no field "many". Its fields are: object, thing, fields, keyRule.'])
     expect(problems([link('a', { from: { object: invoice, fields: ['id', 'customerId'] }, to: { object: customer, fields: ['id'] }, many: 'none', ...ENTRY })])).toMatchObject([{ path: ['to', 'fields'], message: 'Both sides need the same number of fields. "from" has 2, "to" has 1.' }])
   })
 })

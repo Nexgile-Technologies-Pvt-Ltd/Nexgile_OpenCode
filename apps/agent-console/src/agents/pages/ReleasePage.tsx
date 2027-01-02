@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { onePath } from '../../connections/address.ts'
 import { newPath } from '../../connections/new-path.ts'
 import { mayConnect } from '../../http-services/address.ts'
+import { inWords } from '../../i18n/in-words.ts'
 import { accessPath, nameOf } from '../../identities/address.ts'
 import { mayGiveAccess } from '../../identities/draft.ts'
 import { Section } from '../../inbox/pages/parts.tsx'
@@ -49,7 +50,7 @@ export function ReleasePage({ area, me, id }: { area: AreaOfMe; me: { id: string
   }
   const mayChange = mayChangeReleases(area.roles)
   const toList = (): void => address.go(areaPath(area.id, 'releases'))
-  // this person has deleted it, and only the answer got lost
+  // this person deletes it, and the news comes before the answer, or instead of it
   const [deleting, setDeleting] = useState<string | null>(null)
   const wasDeleted = deleting !== null && known.error?.code === 'not_found'
   useEffect(() => {
@@ -60,7 +61,7 @@ export function ReleasePage({ area, me, id }: { area: AreaOfMe; me: { id: string
   return (
     <Page
       title={release ? called : t('agents.release.one')}
-      known={known}
+      known={wasDeleted ? undefined : known}
       actions={
         release && maySetStops(area.roles) && <StopButton area={area.id} me={me} targets={[{ covers: 'release', id, name: t('agents.stop.covers.release', { name: called }), openRuns: release.openRuns }]} stops={stops} onStopped={refresh} />
       }
@@ -84,7 +85,7 @@ export function ReleasePage({ area, me, id }: { area: AreaOfMe; me: { id: string
                 <ActivateButton area={area.id} package={release.package} release={release} active={active} isBack={active?.before?.id === id} isMain at={known.at} refresh={refresh} />
               )}
               {release.state === 'installed' && <RetireButton area={area.id} package={release.package} release={release} isActive={release.isActive} openRuns={release.openRuns} at={known.at} refresh={refresh} />}
-              {!release.isActive && release.openRuns === 0 && <DeleteButton area={area.id} package={release.package} release={release} at={known.at} refresh={refresh} onLost={() => setDeleting(called)} onDone={toList} />}
+              {!release.isActive && release.openRuns === 0 && <DeleteButton area={area.id} package={release.package} release={release} at={known.at} refresh={refresh} onLeave={(is) => setDeleting(is ? called : null)} onDone={toList} />}
             </div>
           )}
           <Section title={t(isActive ? 'agents.changes.ofActive' : 'agents.changes')}>
@@ -133,7 +134,7 @@ function Head({ release }: { release: OneRelease }) {
         {rows.map(([name, value]) => (
           <div key={name} className="grid gap-x-4 px-4 py-2 sm:grid-cols-[11rem_minmax(0,1fr)]">
             <dt className="text-secondary">{name}</dt>
-            <dd className="break-words">{value}</dd>
+            <dd className="min-w-0 wrap-anywhere">{value}</dd>
           </div>
         ))}
       </dl>
@@ -199,7 +200,7 @@ function Missing({ area, release }: { area: AreaOfMe; release: OneRelease }) {
           {area.roles.some((role) => role === 'administrator' || role === 'builder') &&
             missingBases.filter(({ why }) => why === 'not_there').map(({ base, roles }) => (
               <p key={base}>
-                <Link to={newBasePath(area.id, base, roles)} className="inline-flex min-h-6 items-center font-medium underline underline-offset-2 pointer-coarse:min-h-11">
+                <Link to={newBasePath(area.id, base, roles, release.id)} className="inline-flex min-h-6 items-center font-medium underline underline-offset-2 pointer-coarse:min-h-11">
                   {t('agents.release.missing.base.make', { base: visible(base) })}
                 </Link>
               </p>
@@ -227,8 +228,8 @@ function Missing({ area, release }: { area: AreaOfMe; release: OneRelease }) {
           <ul className="ms-4 list-disc break-words">
             {takesNothing.map(({ base }) => (
               <li key={base}>
-                {t('agents.release.bases.takesNothing.one', { base: visible(base) })}{' '}
-                <Link to={basePath(area.id, base, 'who')} className="font-medium underline underline-offset-2">
+                <span id={`takes-nothing-${base}`}>{t('agents.release.bases.takesNothing.one', { base: visible(base) })}</span>{' '}
+                <Link to={basePath(area.id, base, 'who')} aria-describedby={`takes-nothing-${base}`} className="font-medium underline underline-offset-2">
                   {t('agents.release.bases.takesNothing.open')}
                 </Link>
               </li>
@@ -306,7 +307,16 @@ function NoAccount({ area, release }: { area: AreaOfMe; release: OneRelease }) {
       <ul className="ms-4 list-disc break-words">
         {missingAccounts.flatMap(({ connection, system, state, rights, page, notAllowed = [], madeFor }) => [
           madeFor !== undefined && <li key={`${connection} other`}>{t('agents.release.accounts.other', { connection: visible(connection), system, madeFor: visible(madeFor) })}</li>,
-          state !== 'ready' && <li key={connection}>{t(ACCOUNT_IS[state], { connection: visible(connection), system })}</li>,
+          state !== 'ready' && (
+            <li key={connection}>
+              <span id={`account-${connection}`}>{inWords(t, ACCOUNT_IS, state, { connection: visible(connection), system })}</span>{' '}
+              {isHere({ feature: 'connections' }, area) && (
+                <Link to={onePath(area.id, connection, '', `releases/${release.id}`)} aria-describedby={`account-${connection}`} className="font-medium underline underline-offset-2">
+                  {t('agents.release.accounts.open')}
+                </Link>
+              )}
+            </li>
+          ),
           rights.length > 0 && (
             <li key={`${connection} rights`}>
               {t('agents.release.accounts.rights', { connection: visible(connection), rights: list.format(rights.map(({ right, title }) => `${title[language]} (${right})`)), system })}{' '}
@@ -317,9 +327,9 @@ function NoAccount({ area, release }: { area: AreaOfMe; release: OneRelease }) {
           ),
           notAllowed.length > 0 && (
             <li key={`${connection} settings`}>
-              {t('agents.release.accounts.notAllowed', { connection: visible(connection), actions: list.format(notAllowed.map(({ title }) => title[language])) })}{' '}
+              <span id={`not-allowed-${connection}`}>{t('agents.release.accounts.notAllowed', { connection: visible(connection), actions: list.format(notAllowed.map(({ title }) => title[language])) })}</span>{' '}
               {isHere({ feature: 'connections' }, area) && (
-                <Link to={onePath(area.id, connection)} className="font-medium underline underline-offset-2">
+                <Link to={onePath(area.id, connection)} aria-describedby={`not-allowed-${connection}`} className="font-medium underline underline-offset-2">
                   {t('agents.release.accounts.open')}
                 </Link>
               )}
@@ -391,7 +401,7 @@ function ReportText({ area, release }: { area: string; release: string }) {
   const known = useAnswer('releases.report', { params: { area, release } }, { every: 60 * 60_000 })
   return (
     <KnownPart known={known}>
-      <pre tabIndex={0} role="region" aria-label={t('agents.report')} className="max-h-[70vh] overflow-auto rounded-lg border bg-paper px-4 py-3 text-label whitespace-pre-wrap">
+      <pre tabIndex={0} role="group" aria-label={t('agents.report')} className="max-h-[70vh] overflow-auto rounded-lg border bg-paper px-4 py-3 text-label whitespace-pre-wrap">
         {known.data && visible(known.data.markdown)}
       </pre>
     </KnownPart>

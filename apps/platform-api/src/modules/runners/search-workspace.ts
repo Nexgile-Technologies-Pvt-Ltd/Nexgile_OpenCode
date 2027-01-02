@@ -11,6 +11,7 @@
 import type { Db, OrgTx } from '@nexgile/db'
 import type { PlatformConfig } from '../../config.ts'
 import { workspaceModelHosts } from '../ai-settings/model-hosts.ts'
+import { isClosed } from '../installation/gate.ts'
 import { egressHostsOf, registerWorkspaceEgressHosts } from './env.ts'
 
 export async function searchHosts(tx: OrgTx, github: Pick<PlatformConfig['github'], 'webUrl' | 'apiUrl'>, workspaceId: string): Promise<string[]> {
@@ -19,7 +20,7 @@ export async function searchHosts(tx: OrgTx, github: Pick<PlatformConfig['github
       where wr.org_id = w.org_id and wr.workspace_id = w.id and r.provider = 'github') as "onGitHub"
     from workspaces w where w.org_id = ${tx.orgId} and w.id = ${workspaceId} and w.kind in ('search_agent', 'code_index')`
   if (!workspace) return []
-  return [...(workspace.onGitHub ? [...egressHostsOf(github.webUrl), ...egressHostsOf(github.apiUrl)] : []), ...(workspace.asksModel ? await workspaceModelHosts(tx, workspaceId) : [])]
+  return [...(workspace.onGitHub && !isClosed('git_host') ? [...egressHostsOf(github.webUrl), ...egressHostsOf(github.apiUrl)] : []), ...(workspace.asksModel && !isClosed('model') ? await workspaceModelHosts(tx, workspaceId) : [])]
 }
 
 /** Returns the function that ends it. */

@@ -29,7 +29,7 @@ const work = (tool: string, model: string, usd: string): Array<RunEvent | [Actor
   { type: 'action.done', v: 1, requestKey: `decide/${tool}`, receipt: 'r', output: {}, allowedBy: [], saw: null },
 ]
 /** Something was found in a text of the run. */
-const FOUND: RunEvent = { type: 'content.checked', v: 1, step: 'decide', requestKey: null, place: 'to_model', verdict: 'pass', found: [{ kind: 'email', rule: 'hide', count: 1, paths: ['letter'] }], marks: [], gaps: [], raisesApproval: false }
+const FOUND: RunEvent = { type: 'content.checked', v: 2, step: 'decide', requestKey: null, place: 'to_model', verdict: 'pass', found: [{ kind: 'email', rule: 'hide', count: 1, paths: ['letter'] }], marks: [], gaps: [], raisesApproval: false }
 async function made(options: { caseKey: string; found?: boolean; at?: Date; by?: { kind: StarterKind; id: string }; tool?: string; model?: string; usd?: string; tookMs?: number; end?: 'failed'; forPerson?: string; parentRunId?: string; release?: { id: string; package: string }; area?: string }): Promise<string> {
   const { by = { kind: 'person', id: who.operator.id }, usd = '0.10', area = 'finance' } = options
   const events = refundEvents(by, who.approver.id)
@@ -280,6 +280,11 @@ describe('views', () => {
     expect([await names(who.operator), await names(who.employee)]).toEqual([['Slow refunds'], []])
     const again = await views(who.operator, 'POST', '', { name: 'slow REFUNDS', filter: {} })
     expect([again.status, again.body.error.reason]).toEqual([409, 'name_taken'])
+    const wide = await views(who.operator, 'POST', '', { name: 'Große Beträge', filter: {} })
+    // the same letters, as a Mac or a PDF writes them
+    const wideAgain = await views(who.operator, 'POST', '', { name: 'Große Betra\u0308ge', filter: {} })
+    expect([wide.status, wideAgain.status, wideAgain.body.error.reason]).toEqual([201, 409, 'name_taken'])
+    expect((await views(who.operator, 'DELETE', `/${wide.body.id}?version=1`)).status).toBe(204)
     // somebody else may call theirs so
     expect((await views(who.auditor, 'POST', '', { name: 'Slow refunds', filter: {} })).status).toBe(201)
 

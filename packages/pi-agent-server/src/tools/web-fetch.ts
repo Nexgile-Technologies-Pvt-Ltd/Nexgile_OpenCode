@@ -4,9 +4,10 @@ import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import TurndownService from 'turndown';
 import { parse as parseHtml } from 'node-html-parser';
 import { join } from 'node:path';
-import { mkdir, writeFile } from 'node:fs/promises';
 import { lookup } from 'node:dns/promises';
+import { BlockList, isIP } from 'node:net';
 import { randomUUID } from 'node:crypto';
+import { isFileClosedToTools, makeProjectFolder, writeProjectFile } from '../../../shared/src/agent/core/project-files.ts';
 
 const schema = Type.Object({
   url: Type.String({ description: 'URL to fetch' }),
@@ -42,21 +43,21 @@ const MIME_TO_EXT: Record<string, string> = {
 // SSRF protection
 // ============================================================
 
-const PRIVATE_IP_PATTERNS = [
-  /^127\./,                                   // IPv4 loopback
-  /^10\./,                                    // Class A private
-  /^172\.(1[6-9]|2\d|3[01])\./,              // Class B private
-  /^192\.168\./,                              // Class C private
-  /^169\.254\./,                              // link-local
-  /^0\./,                                     // "this" network
-  /^100\.(6[4-9]|[7-9]\d|1[0-2]\d)\./,       // Carrier-grade NAT (100.64.0.0/10)
-  /^::1$/,                                    // IPv6 loopback
-  /^fe80:/i,                                  // IPv6 link-local
-  /^f[cd]/i,                                  // IPv6 unique local (fc00::/7)
+/** This machine, the networks inside of a house, and where a machine in a cloud asks for its own keys. */
+const PRIVATE_V4 = [
+  '0.0.0.0/8', '10.0.0.0/8', '100.64.0.0/10', '127.0.0.0/8', '168.63.129.16/32', '169.254.0.0/16', '172.16.0.0/12', '192.0.0.0/24', '192.168.0.0/16',
+  '198.18.0.0/15', '224.0.0.0/4', '240.0.0.0/4',
 ];
+const PRIVATE_V6 = ['::/96', '::ffff:0:0:0/96', '64:ff9b::/96', '64:ff9b:1::/48', '100::/64', '2002::/16', 'fc00::/7', 'fe80::/10', 'fec0::/10', 'ff00::/8'];
+const PRIVATE = new BlockList();
+for (const [family, nets] of [['ipv4', PRIVATE_V4], ['ipv6', PRIVATE_V6]] as const)
+  for (const net of nets) PRIVATE.addSubnet(net.split('/')[0]!, Number(net.split('/')[1]), family);
 
-function isPrivateIp(ip: string): boolean {
-  return PRIVATE_IP_PATTERNS.some(r => r.test(ip));
+export function isPrivateIp(ip: string): boolean {
+  // An IPv4 address in the clothes of an IPv6 one (`::ffff:127.0.0.1`) is judged as what it is
+  const plain = ip.replace(/%.*$/, '').replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/i, '');
+  const family = isIP(plain);
+  return family === 0 || PRIVATE.check(plain, family === 4 ? 'ipv4' : 'ipv6');
 }
 
 /**
@@ -81,8 +82,8 @@ async function validateUrl(url: string): Promise<void> {
 
   // Resolve to canonical IP — works for both hostnames and IP literals.
   try {
-    const { address } = await lookup(hostname);
-    if (isPrivateIp(address)) {
+    const addresses = await lookup(hostname, { all: true });
+    if (addresses.some(({ address }) => isPrivateIp(address))) {
       throw new Error('Blocked: resolves to private/reserved IP address');
     }
   } catch (err: any) {
@@ -321,8 +322,14 @@ function handleText(
 /** How many times a page may lead on to another address, as for a browser. */
 const MAX_REDIRECTS = 20;
 
-/** Follows a page from address to address and looks at each one before it is asked, so that no page leads to one that the rules of the chat do not allow. */
-async function fetchStepByStep(url: string, init: RequestInit, refused: (url: URL) => string | undefined): Promise<Response> {
+/** One site, however it is written: with `www.` or without, and the same one with a certificate. */
+const siteOf = (url: URL): string => `${url.hostname.replace(/^www\./, '')}:${url.protocol === 'http:' && !url.port ? 443 : url.port || 443}`;
+
+/**
+ * Follows a page from address to address and looks at each one before it is asked, so that no page leads to this machine, into the network around it, or to an address that
+ * the rules of this chat refuse. A page that leads to another site is not followed: the yes, and the rules, were about the site that was asked for.
+ */
+async function fetchStepByStep(url: string, init: RequestInit, refused: ((url: URL) => string | undefined) | null): Promise<Response | { elsewhere: string }> {
   let at = url;
   for (let steps = 0; steps <= MAX_REDIRECTS; steps++) {
     const response = await fetch(at, { ...init, redirect: 'manual' });
@@ -331,8 +338,9 @@ async function fetchStepByStep(url: string, init: RequestInit, refused: (url: UR
     await response.body?.cancel();
     at = new URL(to, at).href;
     await validateUrl(at);
-    const why = refused(new URL(at));
+    const why = refused?.(new URL(at));
     if (why) throw new Error(why);
+    if (siteOf(new URL(at)) !== siteOf(new URL(url))) return { elsewhere: at };
   }
   throw new Error('it leads from address to address without an end');
 }
@@ -346,14 +354,14 @@ export function createWebFetchTool(
     const sessionPath = getSessionPath();
     if (!sessionPath) throw new Error('No active session — cannot save file to disk');
     const dir = join(sessionPath, 'long_responses');
-    await mkdir(dir, { recursive: true });
+    makeProjectFolder(dir, isFileClosedToTools);
     let urlName = '';
     try { urlName = new URL(url).pathname.split('/').pop() || ''; } catch { /* malformed URL */ }
     const safe =
       urlName.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 40) || 'download';
     const file = `${randomUUID()}_${safe}${ext}`;
     const abs = join(dir, file);
-    await writeFile(abs, buffer);
+    writeProjectFile(abs, buffer, isFileClosedToTools);
     return abs;
   }
 
@@ -388,8 +396,9 @@ export function createWebFetchTool(
           },
           signal: AbortSignal.timeout(30_000),
         };
-        const refused = refusedAddress();
-        response = refused ? await fetchStepByStep(url, init, refused) : await fetch(url, { ...init, redirect: 'follow' });
+        const answer = await fetchStepByStep(url, init, refusedAddress());
+        if ('elsewhere' in answer) return result(`${url} leads to another site: ${answer.elsewhere}\nNothing of it was read. Fetch that address if you need it.`);
+        response = answer;
       } catch (err) {
         return result(
           `Failed to fetch ${url}: ${err instanceof Error ? err.message : String(err)}`,

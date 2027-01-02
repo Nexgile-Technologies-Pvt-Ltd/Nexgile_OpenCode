@@ -18,7 +18,7 @@ type Channel = Answer<'channels.list'>['channels'][number]
 
 const TONES: Record<Channel['state'], Tone> = { not_agreed: 'waiting', no_secret: 'waiting', not_tried: 'plain', works: 'good', login: 'bad', away: 'waiting' }
 /** Beside each other where there is room for it, and below each other on a phone. */
-const COLUMNS = 'lg:grid lg:grid-cols-[minmax(0,6fr)_minmax(0,4fr)_minmax(0,3fr)_minmax(0,4fr)_minmax(0,4fr)_10rem] lg:gap-x-4'
+const COLUMNS = 'xl:grid xl:grid-cols-[minmax(0,6fr)_minmax(0,4fr)_minmax(0,3fr)_minmax(0,4fr)_minmax(0,4fr)_10rem] xl:gap-x-4'
 const DAY_MS = 86_400_000
 /** Where the first letter is the one of another chat program. */
 const LETTERS: Readonly<Record<string, string>> = { telegram: 'G' }
@@ -35,7 +35,7 @@ export function ChannelList({ area, pathTo }: ChannelListProps) {
   const { data } = known
   const mayChange = maySee({ needs: 'channels.save' }, area.roles)
   return (
-    <section aria-labelledby="channels" className="min-w-0 xl:col-span-2">
+    <section aria-labelledby="channels" className="min-w-0 lg:col-span-2">
       <h2 id="channels" className="sr-only">
         {t('channels.all')}
       </h2>
@@ -78,7 +78,7 @@ function OneChannel({ area, timeZone, channel, pathTo }: ChannelListProps & { ti
           {bot !== null && <p className="text-label break-words text-secondary">{place === null ? t('channels.bot', { bot: visible(bot) }) : t('channels.bot.in', { bot: visible(bot), place: visible(place) })}</p>}
         </div>
       </div>
-      <dl className="mt-3 space-y-1 lg:contents">
+      <dl className="mt-3 space-y-1 xl:contents">
         <Cell name={t('channels.column.state')}>
           <span className="inline-flex items-baseline gap-2">
             <Dot tone={TONES[state]} />
@@ -91,7 +91,7 @@ function OneChannel({ area, timeZone, channel, pathTo }: ChannelListProps & { ti
         <Cell name={t('channels.column.last')}>{last === null ? t('channels.last.none') : now - last < DAY_MS ? agoIn(language, now - last) : momentIn(language, last, timeZone)}</Cell>
       </dl>
       {maySee({ needs: 'channels.get' }, area.roles) ? (
-        <div className="mt-3 lg:mt-0 lg:justify-self-end">
+        <div className="mt-3 xl:mt-0 xl:justify-self-end">
           <LinkButton to={pathTo(channel.channel)} aria-label={t(lacksSecret ? 'channels.secret.new.of' : 'channels.settings.of', { channel: title })}>
             {t(lacksSecret ? 'channels.secret.new' : 'channels.settings')}
           </LinkButton>
@@ -106,10 +106,10 @@ function OneChannel({ area, timeZone, channel, pathTo }: ChannelListProps & { ti
 /** On a phone with its name before it. Where the columns have names, the name is there for a screen reader. */
 function Cell({ name, children }: { name: string; children: ReactNode }) {
   return (
-    <div className="flex min-w-0 flex-wrap gap-x-2 lg:block">
-      <dt className="text-secondary lg:sr-only">
+    <div className="flex min-w-0 flex-wrap gap-x-2 xl:block">
+      <dt className="text-secondary xl:sr-only">
         {name}
-        <span className="lg:hidden">:</span>
+        <span className="xl:hidden">:</span>
       </dt>
       <dd className="min-w-0 break-words">{children}</dd>
     </div>

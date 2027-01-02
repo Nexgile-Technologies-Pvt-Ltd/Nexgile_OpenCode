@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { CopyText } from '../../ui/CopyText.tsx'
-import { openDialog } from '../../ui/open-dialog.ts'
+import { beginAt, letKeysScroll, openDialog } from '../../ui/open-dialog.ts'
 import { Field } from '../../ui/PageField.tsx'
 
 const TODAY = ['api', 'mcp', 'db', 'own', 'worker'] as const
@@ -27,19 +27,21 @@ function Asking({ suggested, close }: { suggested: string; close(): void }) {
   const id = useId()
   const { voice } = useConsole()
   const dialog = useRef<HTMLDialogElement>(null)
+  const text = useRef<HTMLDivElement>(null)
   const [system, setSystem] = useState(suggested)
   const [tasks, setTasks] = useState('')
   useEffect(() => {
     openDialog(dialog.current, voice)
-    dialog.current?.querySelector('input')?.focus()
+    beginAt(dialog.current?.querySelector('input'), text.current!)
   }, [])
+  useEffect(() => letKeysScroll(text.current!))
   return (
     <dialog ref={dialog} aria-labelledby={id} onClose={close} className="m-auto w-[calc(100%-2rem)] max-w-xl overflow-hidden rounded-xl border border-subtle bg-floating p-0 text-foreground shadow-elev-3">
-      <div className="flex max-h-[calc(100dvh-3rem-2px)] flex-col">
+      <div className="flex max-h-[calc(var(--seen,100dvh)-3rem-2px)] flex-col">
         <h2 id={id} className="shrink-0 border-b border-subtle px-4 py-4 text-title break-words sm:px-6">
           {t('connections.ask.title')}
         </h2>
-        <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain p-4 sm:px-6 sm:py-5">
+        <div ref={text} className="min-h-0 space-y-4 overflow-y-auto overscroll-contain p-4 sm:px-6 sm:py-5">
           <div>
             <p>{t('connections.ask.about')}</p>
             <ul className="mt-2 list-disc space-y-1 ps-5 text-label">

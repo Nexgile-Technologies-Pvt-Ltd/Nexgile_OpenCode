@@ -1,0 +1,531 @@
+# A made-up shop, as somebody writes it in the open format.
+version: 0.3.0.dev0
+name: shop
+description: Orders, their lines and the customers of a made-up shop
+ai_context:
+  instructions: Round every amount to two places.
+datasets:
+  - name: orders
+    source: shop.public.orders
+    primary_key: [order_id]
+    unique_keys:
+      - [order_id]
+    description: One row for each order
+    ai_context:
+      synonyms: [purchases, Aufträge]
+    fields:
+      - name: order_id
+        expression:
+          sql: "id"
+        datatype: Integer
+      - name: customer_key
+        expression:
+          sql: "customer_id"
+        datatype: Integer
+      - name: ordered_day
+        expression:
+          sql: "ordered_on"
+        datatype: Date
+        dimension:
+          is_time: true
+        description: The day on which the customer ordered
+        ai_context:
+          synonyms: [order date, purchase date]
+      - name: ordered_at
+        expression:
+          sql: "ordered_at"
+        datatype: DateTime
+        dimension:
+          is_time: false
+      - name: state
+        expression:
+          sql: "state"
+        datatype: String
+        description: How far the order is
+        ai_context:
+          synonyms: [status]
+        extended_metadata:
+          group_labels: [Order]
+      - name: channel
+        expression:
+          sql: "channel"
+        datatype: String
+      - name: land
+        expression:
+          sql: "country"
+        datatype: String
+        display_name: Country of delivery
+      - name: amount
+        expression:
+          sql: "total"
+        datatype: Decimal
+        description: What the customer pays, in euros
+        extended_metadata:
+          default_aggregation: sum
+      - name: rebate
+        expression:
+          sql: "COALESCE(discount, 0)"
+        datatype: Decimal
+      - name: after_rebate
+        expression:
+          sql: "total - COALESCE(discount, 0)"
+        datatype: Decimal
+      - name: size_class
+        expression:
+          sql: "CASE WHEN total >= 300 THEN 'large' WHEN total >= 100 THEN 'middle' ELSE 'small' END"
+        datatype: String
+      - name: is_web
+        expression:
+          sql: "channel = 'web'"
+        datatype: Boolean
+      - name: order_month
+        expression:
+          sql: "DATE_TRUNC('month', ordered_on)"
+        datatype: Date
+        dimension:
+          is_time: false
+      - name: shipped
+        expression:
+          sql: "shipped_on"
+        datatype: Date
+        dimension:
+          is_time: false
+      - name: paid
+        expression:
+          sql: "paid_on"
+        datatype: Date
+        dimension:
+          is_time: false
+      - name: gift
+        expression:
+          sql: "is_gift"
+        datatype: Boolean
+      - name: net
+        expression:
+          nonportable_dialects:
+            - dialect: BIGQUERY
+              expression: "SAFE_CAST(net AS NUMERIC)"
+            - dialect: ANSI_SQL
+              expression: "net"
+        datatype: Decimal
+      - name: customer_state
+        expression:
+          sql: "state || '/' || country"
+        datatype: String
+    metrics:
+      - name: turnover
+        expression:
+          sql: "SUM(amount)"
+        display_name: Turnover
+        description: What customers ordered
+        ai_context:
+          synonyms: [sales, revenue, Umsatz]
+          examples: ["How much did we sell last month?"]
+      - name: turnover_of_column
+        expression:
+          sql: "SUM(source.total)"
+      - name: turnover_kept
+        expression:
+          sql: "SUM(amount) FILTER (WHERE state <> 'cancelled')"
+      - name: turnover_kept_or_unknown
+        expression:
+          sql: "SUM(CASE WHEN state IS NULL OR state != 'cancelled' THEN amount ELSE 0 END)"
+      - name: turnover_web
+        expression:
+          sql: "SUM(amount) FILTER (WHERE is_web)"
+      - name: turnover_not_web
+        expression:
+          sql: "SUM(IFF(NOT is_web, amount, NULL))"
+      - name: turnover_else_web
+        expression:
+          sql: "SUM(IF(is_web, 0, amount))"
+      - name: turnover_large
+        expression:
+          sql: "SUM(amount) FILTER (WHERE size_class = 'large')"
+      - name: turnover_middle
+        expression:
+          sql: "SUM(amount) FILTER (WHERE size_class = 'middle')"
+      - name: turnover_october
+        expression:
+          sql: "SUM(amount) FILTER (WHERE order_month = DATE '2026-10-01')"
+      - name: turnover_since_november
+        expression:
+          sql: "SUM(amount) FILTER (WHERE DATE_TRUNC('month', ordered_day) >= '2026-11-01')"
+      - name: turnover_2026
+        expression:
+          sql: "SUM(amount) FILTER (WHERE EXTRACT(YEAR FROM ordered_day) = 2026)"
+      - name: turnover_2027_part
+        expression:
+          sql: "SUM(amount) FILTER (WHERE DATE_PART('year', ordered_day) = 2027)"
+      - name: turnover_last_30_days
+        expression:
+          sql: "SUM(amount) FILTER (WHERE ordered_day >= DATEADD(day, -30, CURRENT_DATE))"
+      - name: turnover_day_of_time
+        expression:
+          sql: "SUM(amount) FILTER (WHERE CAST(ordered_at AS DATE) <= DATE '2026-12-31')"
+      - name: turnover_before_new_year
+        expression:
+          sql: "SUM(amount) FILTER (WHERE ordered_at < TIMESTAMP_NTZ '2027-01-01 00:00:00')"
+      - name: turnover_after_rebate
+        expression:
+          sql: "SUM(after_rebate)"
+      - name: turnover_with_tax
+        expression:
+          sql: "SUM(COALESCE(amount, 0) + source.tax)"
+      - name: turnover_by_country
+        expression:
+          sql: "SUM(CASE land WHEN 'DE' THEN amount WHEN 'AT' THEN amount * 2 ELSE 0 END)"
+      - name: turnover_gift_or_not
+        expression:
+          sql: "SUM(NVL2(gift, amount, 0))"
+      - name: turnover_s_channels
+        expression:
+          sql: "SUM(amount) FILTER (WHERE STARTSWITH(channel, 's'))"
+      - name: turnover_with_o
+        expression:
+          sql: "SUM(amount) FILTER (WHERE CONTAINS(channel, 'o'))"
+      - name: turnover_like_w
+        expression:
+          sql: "SUM(amount) FILTER (WHERE channel LIKE 'w%')"
+      - name: turnover_same_state
+        expression:
+          sql: "SUM(amount) FILTER (WHERE state IS NOT DISTINCT FROM 'paid')"
+      - name: turnover_not_paid_back
+        expression:
+          sql: "SUM(amount) FILTER (WHERE state NOT IN ('returned', 'cancelled'))"
+      - name: number_of_orders
+        expression:
+          sql: "COUNT(*)"
+      - name: orders_with_amount
+        expression:
+          sql: "COUNT(amount)"
+      - name: orders_late
+        expression:
+          sql: "COUNT(CASE WHEN shipped > paid THEN 1 END)"
+      - name: orders_over_days
+        expression:
+          sql: "COUNT(*) FILTER (WHERE DATEDIFF(day, ordered_day, shipped) > 3)"
+      - name: days_to_ship
+        expression:
+          sql: "AVG(DATEDIFF(day, ordered_day, shipped))"
+      - name: buyers
+        expression:
+          sql: "COUNT(DISTINCT customer_key)"
+      - name: buyers_web
+        expression:
+          sql: "COUNT(DISTINCT customer_key) FILTER (WHERE is_web)"
+      - name: average_order
+        expression:
+          sql: "AVG(amount)"
+      - name: average_order_zero
+        expression:
+          sql: "AVG(IFNULL(amount, 0))"
+      - name: largest_order
+        expression:
+          sql: "MAX(amount)"
+      - name: smallest_web_order
+        expression:
+          sql: "MIN(amount) FILTER (WHERE is_web)"
+      - name: late_share
+        expression:
+          sql: "COUNT(CASE WHEN shipped > paid THEN 1 END) / NULLIF(COUNT(*), 0)"
+      - name: basket_rounded
+        expression:
+          sql: "ROUND(SUM(amount) / NULLIFZERO(COUNT(*)), 2)"
+      - name: net_turnover
+        expression:
+          sql: "ZEROIFNULL(SUM(net))"
+      - name: net_hidden
+        expression:
+          sql: "SUM(net)"
+        extended_metadata:
+          hidden: true
+          desired_direction: higher_is_better
+      - name: items_of_snowflake
+        expression:
+          nonportable_dialects:
+            - dialect: SNOWFLAKE
+              expression: "SUM(source.items::NUMBER(38,0))"
+      - name: tax_of_databricks
+        expression:
+          nonportable_dialects:
+            - dialect: TABLEAU
+              expression: "SUM([Tax])"
+            - dialect: DATABRICKS
+              expression: "SUM(`source`.tax) FILTER (WHERE state = \"paid\")"
+      - name: median_order
+        expression:
+          sql: "MEDIAN(amount)"
+      - name: spread
+        expression:
+          sql: "STDDEV(amount)"
+      - name: sum_of_different
+        expression:
+          sql: "SUM(DISTINCT amount)"
+      - name: running_turnover
+        expression:
+          sql: "SUM(amount) OVER (ORDER BY ordered_day)"
+      - name: turnover_companies
+        expression:
+          sql: "SUM(amount) FILTER (WHERE customers.segment = 'company')"
+      - name: turnover_any_case
+        expression:
+          sql: "SUM(amount) FILTER (WHERE channel ILIKE 'web')"
+      - name: good_or_bad
+        expression:
+          sql: "IFF(SUM(amount) > 1000, 1, 0)"
+      - name: not_a_field
+        expression:
+          sql: "SUM(total)"
+      - name: measure_of_source
+        expression:
+          sql: "AGG(source.best)"
+      - name: of_tableau
+        expression:
+          nonportable_dialects:
+            - dialect: TABLEAU
+              expression: "SUM([Total])"
+      - name: broken
+        expression:
+          sql: "SUM(amount"
+      - name: turnover_by_hour
+        expression:
+          sql: "SUM(amount) FILTER (WHERE EXTRACT(HOUR FROM ordered_at) = 8)"
+    nonportable_extensions:
+      - vendor_name: DBT
+        data:
+          materialized: table
+  - name: lines
+    source:
+      kind: table
+      identifier: [shop, public, order_lines]
+    primary_key: [line_id]
+    description: One row for each product of an order
+    fields:
+      - name: line_id
+        expression:
+          sql: "id"
+        datatype: Integer
+      - name: order_key
+        expression:
+          sql: "order_id"
+        datatype: Integer
+      - name: product_key
+        expression:
+          sql: "product_id"
+        datatype: Integer
+      - name: quantity
+        expression:
+          sql: "quantity"
+        datatype: Integer
+      - name: unit_price
+        expression:
+          sql: "unit_price"
+        datatype: Decimal
+      - name: cost
+        expression:
+          sql: "cost"
+        datatype: Decimal
+      - name: line_total
+        expression:
+          sql: "quantity * unit_price"
+        datatype: Decimal
+      - name: returned
+        expression:
+          sql: "returned"
+        datatype: Boolean
+    metrics:
+      - name: line_sales
+        expression:
+          sql: "SUM(line_total)"
+      - name: margin
+        expression:
+          sql: "SUM(line_total) - SUM(quantity * cost)"
+      - name: pieces
+        expression:
+          sql: "SUM(quantity)"
+      - name: pieces_back
+        expression:
+          sql: "SUM(quantity) FILTER (WHERE returned)"
+      - name: pieces_kept
+        expression:
+          sql: "SUM(CASE WHEN returned IS FALSE THEN quantity ELSE 0 END)"
+      - name: weight_kg
+        expression:
+          sql: "SUM(quantity * source.weight_g) / 1000"
+      - name: products_sold
+        expression:
+          sql: "COUNT(DISTINCT product_key)"
+      - name: average_price
+        expression:
+          sql: "AVG(unit_price)"
+      - name: weighted_price
+        expression:
+          sql: "SUM(line_total) / SUM(quantity) FILTER (WHERE unit_price IS NOT NULL)"
+  - name: customers
+    source: shop.public.customers
+    primary_key: [id]
+    fields:
+      - name: id
+        expression:
+          sql: "id"
+        datatype: Integer
+      - name: name
+        expression:
+          sql: "name"
+        datatype: String
+      - name: segment
+        expression:
+          sql: "segment"
+        datatype: String
+      - name: since
+        expression:
+          sql: "since"
+        datatype: Date
+      - name: left_on
+        expression:
+          sql: "left_on"
+        datatype: Date
+        dimension: {is_time: false}
+      - name: "Credit limit"
+        expression:
+          sql: "\"Credit limit\""
+        datatype: Decimal
+    metrics:
+      - name: customer_count
+        expression:
+          sql: "COUNT(id)"
+      - name: companies
+        expression:
+          sql: "COUNT(*) FILTER (WHERE segment = 'company')"
+      - name: credit_limit
+        expression:
+          sql: "SUM(\"Credit limit\")"
+      - name: average_credit
+        expression:
+          sql: "AVG(COALESCE(\"Credit limit\", 0))"
+      - name: active_customers
+        expression:
+          sql: "COUNT(*) FILTER (WHERE left_on IS NULL OR left_on > CURRENT_DATE())"
+      - name: new_customers
+        expression:
+          sql: "COUNT(*) FILTER (WHERE since BETWEEN '2026-01-01' AND '2026-12-31')"
+  - name: products
+    source: SELECT * FROM shop.public.products
+    primary_key: [product_id]
+    fields:
+      - name: product_id
+        expression:
+          sql: "id"
+        datatype: Integer
+      - name: category
+        expression:
+          sql: "category"
+        datatype: String
+      - name: größe
+        expression:
+          sql: "\"größe\""
+        datatype: String
+      - name: price
+        expression:
+          sql: "price"
+        datatype: Decimal
+      - name: stock
+        expression:
+          sql: "stock"
+        datatype: Integer
+      - name: active
+        expression:
+          sql: "active"
+        datatype: Boolean
+  - name: best_orders
+    source: SELECT customer_id, MAX(total) AS best FROM shop.public.orders GROUP BY customer_id
+    fields:
+      - name: customer
+        expression:
+          sql: "customer_id"
+        datatype: Integer
+      - name: best
+        expression:
+          sql: "best"
+        datatype: Decimal
+relationships:
+  - name: orders_to_customers
+    from: orders
+    to: customers
+    from_columns: [customer_key]
+    to_columns: [id]
+  - name: orders_to_lines
+    from: orders
+    to: lines
+    from_columns: [order_id]
+    to_columns: [order_key]
+    cardinality: OneToMany
+  - name: lines_to_products
+    from: lines
+    to: products
+    from_columns: [product_key]
+    to_columns: [product_id]
+    cardinality: ManyToOne
+  - name: customers_to_best
+    from: customers
+    to: best_orders
+    from_columns: [id]
+    to_columns: [customer]
+    cardinality: OneToOne
+  - name: orders_to_stores
+    from: orders
+    to: stores
+    from_columns: [store]
+    to_columns: [id]
+  - name: months
+    from: orders
+    to: customers
+    from_columns: [order_month]
+    to_columns: [since]
+metrics:
+  - name: kept_share
+    expression:
+      sql: "100 * AGG(orders.turnover_kept) / NULLIF(AGG(orders.turnover), 0)"
+  - name: lost_turnover
+    expression:
+      sql: "AGG(orders.turnover) - AGG(orders.turnover_kept)"
+  - name: net_of_orders
+    expression:
+      sql: "SUM(orders.net)"
+  - name: rebate_per_order
+    expression:
+      sql: "SUM(orders.rebate) / COUNT(DISTINCT orders.order_id)"
+  - name: return_rate
+    expression:
+      sql: "AGG(lines.pieces_back) / AGG(lines.pieces)"
+  - name: value_of_stock
+    expression:
+      sql: "SUM(products.price * products.stock)"
+  - name: highest_price
+    expression:
+      sql: "MAX(products.price) FILTER (WHERE products.active)"
+  - name: wide_products
+    expression:
+      sql: "COUNT(products.product_id) FILTER (WHERE products.\"größe\" = 'XL \"wide\"')"
+  - name: childrens_products
+    expression:
+      sql: "COUNT(CASE WHEN products.category = 'Children''s' THEN products.product_id END)"
+  - name: turnover_per_customer
+    expression:
+      sql: "AGG(orders.turnover) / COUNT(DISTINCT customers.id)"
+  - name: no_table_said
+    expression:
+      sql: "SUM(amount)"
+  - name: no_such_field
+    expression:
+      sql: "SUM(orders.shipping)"
+  - name: no_such_table
+    expression:
+      sql: "COUNT(stores.id)"
+  - name: all_rows
+    expression:
+      sql: "COUNT(*)"
+  - name: best_average
+    expression:
+      sql: "AVG(best_orders.best)"

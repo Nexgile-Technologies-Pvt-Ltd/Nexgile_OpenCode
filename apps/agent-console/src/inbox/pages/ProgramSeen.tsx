@@ -32,12 +32,12 @@ export function ProgramSeen({ question, data }: { question: unknown; data: unkno
   )
 }
 
-/** Text from outside, line by line as it was written. */
+/** Text from outside, line by line as it was written. A page can show several programs, so it is no region of the page. */
 export function Lines({ title, text }: { title: string; text: string }) {
   return (
     <div>
       <p className="font-medium">{title}</p>
-      <Written title={title} text={text} />
+      <Written title={title} text={text} role="group" />
     </div>
   )
 }

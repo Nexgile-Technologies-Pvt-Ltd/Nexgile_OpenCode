@@ -32,6 +32,7 @@
  * - `/tickets/mcp` and `/tickets/api/`: a ticket desk where each person signs in as themselves and sees their own tickets (CTL-7,
  *   #2387; `fake-oauth-mcp/tickets.ts`). `GET /tickets/record` says who did what;
  * - `/incidents/<run>/mcp`: the Grafana of a made-up incident (AUT-6, #2353; `fake-incidents.ts`).
+ * - `/test-shop/<run>/`: the test environment of a made-up shop that asks for a sign-in (SHW-9, #2347; `fake-test-shop.ts`).
  *
  * Tokens are per sign-in, so one test revoking its grant never signs another out of the same shared server.
  *
@@ -47,8 +48,10 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { FakeAdvisories } from './fake-advisories.ts'
 import { FakeEditorStore } from './fake-editor-store.ts'
 import { FakeIncidents } from './fake-incidents.ts'
+import { FakeTestShops } from './fake-test-shop.ts'
 import { MadeUpServers } from './fake-oauth-mcp/servers.ts'
 import { TicketDesk } from './fake-oauth-mcp/tickets.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
@@ -368,8 +371,10 @@ export async function startFakeOAuthMcp(options: FakeOAuthMcpOptions = {}): Prom
 
   const servers = new MadeUpServers(options.now)
   const editorStore = new FakeEditorStore()
+  const advisories = new FakeAdvisories()
   const desk = new TicketDesk(options.now, () => browserUrl || null)
   const incidents = new FakeIncidents(options.now)
+  const testShops = new FakeTestShops(options.now)
   const server: Server = createServer(async (req, res) => {
     const host = req.headers.host ?? '127.0.0.1'
     const base = `http://${host}`
@@ -379,7 +384,9 @@ export async function startFakeOAuthMcp(options: FakeOAuthMcpOptions = {}): Prom
       if (await servers.answer(req, res, url)) return
       if (await desk.answer(req, res, url)) return
       if (await incidents.handle(req, res)) return
+      if (await testShops.answer(req, res, url, () => readBody(req))) return
       if (await editorStore.answer(req, res, url, () => readBody(req))) return
+      if (await advisories.handle(req, res)) return
       if (url.pathname === '/mcp') return await mcp(req, res)
       if (url.pathname === '/api' || url.pathname.startsWith('/api/')) return api(req, res, url)
       if (url.pathname.startsWith('/_dev/')) return await dev(req, res, url)

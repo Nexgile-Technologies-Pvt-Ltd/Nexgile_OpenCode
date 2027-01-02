@@ -9,7 +9,6 @@ import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
 import type { Decimal } from '../contracts/json.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import type { WrongAnswer } from './not-right.ts'
-import { forgetRoundWorks } from './quality-rounds.ts'
 import { type AgentOfPackage, endOf, type JudgedBecause, kindOfJudged, kindOfRun, startOf } from './quality-work.ts'
 
 // --- What the days say -------------------------------------------------------------------------------------------------------------------------
@@ -506,21 +505,6 @@ export async function compareMarks(tx: AreaTx, of: AgentOfPackage, { from, to, k
     from quality_runs q cross join lateral (select count(*) filter (where is_good) > count(*) filter (where not is_good) as good, count(*) filter (where is_good) = count(*) filter (where not is_good) as even from run_marks where area_id = q.area_id and run_id = q.run_id) m
     where q.area_id = ${tx.area} and q.package = ${of.package} and q.agent = ${of.agent} and q.state = 'judged' and q.day between ${from}::text::date and ${to}::text::date and not m.even and ${isOfKind(tx, { kind })}`
   return row!
-}
-
-/**
- * What a judge or a person has said of these runs goes with their record, or with the personal data of their case. The numbers of the days stay. A judgement about a whole conversation goes when one
- * of its messages does: its words can speak of every one of them.
- */
-export async function forgetScores(tx: AreaTx, runIds: readonly string[]): Promise<void> {
-  const [sql, part] = [sqlOf(tx), partOf(tx)]
-  const those = part`(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))`
-  await sql`
-    delete from quality_pieces where area_id = ${tx.area} and (run_id in ${those}
-      or conversation_id in (select k.id from conversations k join runs r on r.area_id = k.area_id and r.case_id = k.case_id where k.area_id = ${tx.area} and r.id in ${those}))`
-  await sql`delete from quality_runs where area_id = ${tx.area} and run_id in ${those}`
-  await sql`delete from run_marks where area_id = ${tx.area} and run_id in ${those}`
-  await forgetRoundWorks(tx, runIds)
 }
 
 // --- What judges found, for whoever is told of it ----------------------------------------------------------------------------------------------

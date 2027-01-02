@@ -58,7 +58,7 @@ export function ToldCard({ client, orgId, watch, mayChange, onWatch }: { client:
           )}
         </dl>
       ) : <p className="text-label-sm text-secondary">{t('studio.hosted.told.none')}</p>}
-      <SaidHere>{tried && <p className="text-label-sm">{t('studio.hosted.told.tried')}</p>}</SaidHere>
+      <SaidHere isResult>{tried && <p className="text-label-sm">{t('studio.hosted.told.tried')}</p>}</SaidHere>
       <Refused error={error} words={watchProblem} />
       {mayChange && (
         <div role="group" aria-label={t('studio.hosted.told.title')} className="flex min-w-0 flex-wrap gap-2">

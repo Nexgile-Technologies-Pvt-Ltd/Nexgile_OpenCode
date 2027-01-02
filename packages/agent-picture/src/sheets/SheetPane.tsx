@@ -262,7 +262,7 @@ function Actions({ versions, version, onVersion, view, host, separator, file, ma
   const files: Array<{ id: string; label: string; does?: () => Promise<string | null>; href?: string; name?: string }> = !drawn ? [] : [
     ...(canDraw ? [
       { id: 'png', label: words.say('save.png'), does: () => kept('png', (save) => save.asPng(drawnBy(save))) },
-      { id: 'pdf', label: words.say('save.pdf'), does: () => kept('pdf', (save) => save.asPdf(drawnBy(save), title)) },
+      { id: 'pdf', label: words.say('save.pdf'), does: () => kept('pdf', (save) => save.asPdf(drawnBy(save), { title, language: words.language, said: save.saidOfSheet(drawn, { title, words, under }) })) },
       { id: 'svg', label: words.say('save.svg'), does: () => kept('svg', (save) => drawnBy(save).svg, 'image/svg+xml;charset=utf-8') },
     ] : []),
     ...(drawn.kind === 'document' && made ? [{ id: 'docx', label: words.say('save.docx'), does: () => byServer('docx') }, { id: 'pdf', label: words.say('save.pdf'), does: () => byServer('pdf') }] : []),

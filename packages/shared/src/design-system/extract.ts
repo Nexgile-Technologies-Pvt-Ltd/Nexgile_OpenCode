@@ -1,4 +1,4 @@
-import * as fs from "fs"
+import * as fs from "../utils/guarded-fs.ts"
 import * as path from "path"
 
 import ignore, { type Ignore } from "ignore"
@@ -9,6 +9,7 @@ import { TokenCollector, type Disagreement } from "./collect"
 import { readThemeVariables } from "./cssVariables"
 import { compactTokens, hasTokens } from "./format"
 import { readJsObjects, type JsValue } from "./jsObject"
+import { readProjectText } from "../agent/core/project-files.ts"
 
 /**
  * The design system a codebase defines (AR-10, #1101), read from its
@@ -221,7 +222,7 @@ function readText(file: string, maxBytes: number): string | undefined {
 
 		if (!stat.isFile() || stat.size > maxBytes) return undefined
 
-		return fs.readFileSync(file, "utf8")
+		return readProjectText(file)
 	} catch {
 		return undefined
 	}

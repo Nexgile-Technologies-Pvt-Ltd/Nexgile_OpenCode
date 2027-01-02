@@ -21,6 +21,7 @@ import {
   type UpdateOldSystemBody,
 } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
+import { idsOfBoth, refuseOverwriting } from '../../http/meanwhile.ts'
 import { CODE_SORTS_FLAG } from '../code-sorts/events.ts'
 import { createSort, sortJson } from '../code-sorts/service.ts'
 import { repositoriesOf as sortedRepositories, type SortRow } from '../code-sorts/store.ts'
@@ -111,6 +112,7 @@ export async function updateSystem(env: OldSystemEnv, tx: OrgTx, ctx: SpecsConte
   if (body.repositoryIds) await lockSystems(tx, projectId)
   const system = await readSystem(tx, id, { projectId, lock: true })
   if (!system) throw new ApiError('not_found')
+  refuseOverwriting({ name: system.name, handbookId: system.handbookId }, { name: body.name, handbookId: body.handbookId }, body.was && { name: body.was.name, handbookId: body.was.handbookId })
   const at = new Date(ctx.now())
   const next: SystemRow = { ...system, name: body.name ?? system.name }
   if (body.handbookId !== undefined) {
@@ -118,7 +120,9 @@ export async function updateSystem(env: OldSystemEnv, tx: OrgTx, ctx: SpecsConte
     next.handbookId = body.handbookId
   }
   const before = (await repositoriesOf(tx, id)).map((r) => r.id)
-  const ids = body.repositoryIds ? await own(tx, projectId, body.repositoryIds, id) : before
+  const ids = body.repositoryIds ? idsOfBoth('repositoryIds', before, body.repositoryIds, body.was?.repositoryIds, { min: 1, max: L.repositories }) : before
+  // what somebody else put in meanwhile was looked at when they did
+  if (body.repositoryIds) await own(tx, projectId, ids.filter((one) => body.repositoryIds!.some((named) => named.toLowerCase() === one)), id)
   const isOther = ids.length !== before.length || ids.some((r) => !before.includes(r))
   if (isOther) await setRepositories(tx, system, ids, at)
   if (body.auto) {

@@ -4,7 +4,7 @@
  * engine's place (its own tests are in packages/code-graph and packages/server-core).
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { answerCodeGraph, CODE_GRAPH_FAILURES, getCodeGraphAccess, resolveCodeGraphRuntime } from '@nexgile/server-core/services/code-graph'
@@ -12,6 +12,7 @@ import type { CodeIndexRoot } from '@nexgile/server-core/services/code-index'
 import { isCodeGraphAvailable } from '@nexgile/shared/code-graph'
 import { findApiCalls } from '@nexgile/shared/codebase-index/api-calls'
 import type { CodeUsesAnswer } from '@nexgile/shared/protocol'
+import { removeFolder } from '@nexgile/shared/utils/remove-folder'
 import { CODE_GRAPH_FEATURE, CODE_GRAPH_FOLDER, startRunnerCodeGraphs, type RunnerCodeGraphOptions, type RunnerCodeGraphs } from '../code-graph.ts'
 import { codeIndexPath } from '../code-index.ts'
 import { resetDisabledFeatures, setDisabledFeatures } from '../disabled-features.ts'
@@ -96,7 +97,7 @@ describe.skipIf(!found.ok)('the runner\'s code graphs', () => {
     await runner.dispose()
     resetDisabledFeatures()
     for (const end of stop) end()
-    rmSync(workspace, { recursive: true, force: true })
+    await removeFolder(workspace, 10_000)
   })
 
   it('has the idle chats give their memory back for a build, besides what stays for the agent', async () => {
@@ -320,7 +321,7 @@ END payroll_api;
       resetDisabledFeatures()
       await runner.dispose()
       quiet()
-      rmSync(workspace, { recursive: true, force: true })
+      await removeFolder(workspace, 10_000)
     }
   }, 90_000)
 })
@@ -382,7 +383,7 @@ test('marks the latest', async () => {
     } finally {
       await runner.dispose()
       quiet()
-      rmSync(workspace, { recursive: true, force: true })
+      await removeFolder(workspace, 10_000)
     }
   }, 90_000)
 })

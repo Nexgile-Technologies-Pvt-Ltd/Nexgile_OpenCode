@@ -53,7 +53,7 @@ test('a rule whose source has changed since the release does not decide', async 
 })
 
 test('nobody decides for a run that is not there', async () => {
-  expect(rulesInUse('2027-02-01T12:00:00Z', { isKnown: false }).whyNot()).rejects.toThrow('The run run-1 is not known here.')
+  await expect(rulesInUse('2027-02-01T12:00:00Z', { isKnown: false }).whyNot()).rejects.toThrow('The run run-1 is not known here.')
 })
 
 test('a variant of its table is an entry of its own in the area, by the text of it that was approved (STP-2)', async () => {

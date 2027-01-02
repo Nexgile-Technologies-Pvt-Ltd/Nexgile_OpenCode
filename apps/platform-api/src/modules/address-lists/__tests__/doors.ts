@@ -26,14 +26,14 @@ export const OTHER_ROUTES: Record<string, string> = {
   'me.company.get': JOINING, 'me.company.join': JOINING, 'me.company.ask': JOINING, 'orgs.create': JOINING, 'me.personalSpace.create': JOINING,
   'setupHandovers.lookup': JOINING, 'setupHandovers.accept': JOINING, 'setupHandovers.mine': ACCOUNT, 'setupHandovers.finish': ASKS,
   'guest.orgs': ASKS, 'orgs.list': ACCOUNT,
-  'auth.signOut': ACCOUNT, 'me.get': ACCOUNT, 'me.update': ACCOUNT, 'me.delete': ACCOUNT, 'me.sessions.list': ACCOUNT, 'me.sessions.revoke': ACCOUNT, 'me.sessions.revokeOthers': ACCOUNT, 'me.currentOrg.set': ACCOUNT,
+  'auth.signOut': ACCOUNT, 'me.get': ACCOUNT, 'me.update': ACCOUNT, 'me.delete': ACCOUNT, 'me.broken_page': ACCOUNT, 'me.sessions.list': ACCOUNT, 'me.sessions.revoke': ACCOUNT, 'me.sessions.revokeOthers': ACCOUNT, 'me.currentOrg.set': ACCOUNT,
   'me.apiTokens.list': ACCOUNT, 'me.gitIdentities.link': ACCOUNT, 'me.gitIdentities.unlink': ACCOUNT, 'me.gitIdentities.list': ASKS, 'me.gitAccounts.link': ASKS, 'me.gitAccounts.unlink': ASKS, 'me.gitSigning.add': ASKS, 'me.gitSigning.update': ASKS, 'me.gitSigning.remove': ASKS,
   'git.callback': `${BEGUN}; an installation of the GitHub App ${AUTHORIZED}`, 'git.peopleCallback': BEGUN, 'sourceSignIns.callback': BEGUN, 'chatPrograms.installed': BEGUN, 'specs.systems.callback': BEGUN,
   'me.sourceSignIns.list': ASKS, 'me.sourceSignIns.begin': ASKS, 'me.sourceSignIns.end': ASKS,
   'me.objects.downloadUrl': ASKS, 'me.export.get': ASKS, 'me.export.create': ACCOUNT, 'me.export.list': ACCOUNT,
   'previews.open': AUTHORIZED, 'previews.unlock': ASKS, 'specs.cloudRuns.find': ASKS, 'me.tryPlace.find': ASKS,
   'me.notifications.list': ASKS, 'me.notifications.unreadCount': ASKS, 'me.notifications.read': ASKS, 'me.notifications.archive': ASKS, 'me.notifications.stream': ASKS,
-  'me.notificationPreferences.get': ACCOUNT, 'me.notificationPreferences.put': ACCOUNT, 'me.notificationPreferences.reset': ACCOUNT,
+  'me.notificationPreferences.get': ACCOUNT, 'me.notificationPreferences.put': ACCOUNT, 'me.notificationPreferences.reset': ACCOUNT, 'me.notificationPreferences.emailAgain': ACCOUNT,
   'me.push.get': ACCOUNT, 'me.push.settings.set': ACCOUNT, 'me.push.devices.add': ACCOUNT, 'me.push.devices.end': ACCOUNT, 'me.push.devices.try': ACCOUNT, 'push.arrived': SIGNED,
   'me.waysBack.send': ASKS, 'me.waysBack.use': ASKS,
   'flags.me': ACCOUNT, 'legal.required': ACCOUNT, 'legal.accept': ACCOUNT,
@@ -64,7 +64,7 @@ export const OTHER_ROUTES: Record<string, string> = {
   'webhooks.linear': SIGNED, 'chatPrograms.hear': SIGNED,
   'webhooks.gitlab_issues': SIGNED, 'webhooks.mail': SIGNED, 'webhooks.slack': SIGNED, 'webhooks.teams': SIGNED,
   // each tool asks for its organisation
-  'mcp.post': ASKS, 'threads.places': ASKS,
+  'mcp.post': ASKS, 'threads.places': ASKS, 'companyMap.places': ASKS,
   // machines
   'machines.pair': MACHINE, 'relay.pair': MACHINE, 'studioLink.pair': MACHINE,
 }
@@ -82,13 +82,17 @@ export const SOCKETS: Record<string, string> = {
   'runnerTunnelRoute(deps)': MACHINE,
   'deps.ownMachines.doors.route': MACHINE,
   'deps.computers.lines.route': `${ASKS} when a computer comes and every ten seconds (computers.integration.ts)`,
+  'deps.tunnels.lines.route': `${ASKS} when a line is opened and every three seconds (tunnels.integration.ts)`,
 }
 
 /** Who asks `decide()` or its sisters without the authorizer of the service, which knows the lists. */
 export const DECISIONS: Record<string, string> = {
   'src/authz/authorize.ts': 'the authorizer itself',
   'src/mcp/tools/lookup.ts': 'gives the lists to it',
+  'src/mcp/company-map/access.ts': 'gives the lists to it',
   'src/mcp/cowork/access.ts': 'gives the lists to it',
+  'src/cowork/threads/api/places.ts': 'gives the lists to it, for each organisation of the caller',
+  'src/company-map/ask/places.ts': 'the same',
   'src/specs/authz.ts': 'for a person whom the platform asks about, or after the gate of the organisation let the caller in',
   'src/drift/differences/routes.ts': 'what the caller, whom the route let in, may do besides',
   'src/feedback/routes.ts': 'whether the caller, whom the route let in, may do one thing more',

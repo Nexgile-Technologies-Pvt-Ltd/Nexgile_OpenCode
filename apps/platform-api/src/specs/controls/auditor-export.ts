@@ -14,9 +14,10 @@
 import { join } from 'node:path'
 import type { Db, OrgTx } from '@nexgile/db'
 import { CONTROL_STATES, type ControlExportFormat, type PastVersion } from '@nexgile/platform-client'
-import { csvFile, type CsvSeparator } from '@nexgile/shared/audit/csv'
+import { csvFile, csvName, type CsvSeparator } from '@nexgile/shared/audit/csv'
 import { kindOfAnchorId, writtenAnchorId } from '@nexgile/spec-model'
 import { fileTitle } from '@nexgile/spec-model/spec-names'
+import { onPaper } from '../../languages/in-place.ts'
 import type { DocFileAppendix, DocFileJob, DocFileMade } from '../../doc-files/content.ts'
 import { inMakerFolder, MakerFailed, runMaker } from '../../doc-files/run-maker.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -102,7 +103,7 @@ export function auditorsCsv(of: AuditorsList, t: Translate = translator(), separ
   const cell = (column: (typeof COLUMNS)[number], c: RecordedControl): string => {
     switch (column) {
       case 'number':
-        return s.number(c)
+        return csvName(s.number(c))
       case 'control':
         return s.control(c)
       case 'kind':
@@ -124,7 +125,7 @@ export function auditorsCsv(of: AuditorsList, t: Translate = translator(), separ
       case 'words':
         return c.text
       case 'version':
-        return of.release.name
+        return csvName(of.release.name)
       case 'frozenAt':
         return minute(of.release.frozenAt)
       case 'list':
@@ -185,7 +186,9 @@ export function auditorsParts(of: AuditorsList, t: Translate = translator()): Do
 }
 
 /** The Word file's job (`doc-files/maker.ts`): its date is the freeze, so that it is the same file each time. Pure. */
-export function auditorsJob(of: AuditorsList, t: Translate = translator()): DocFileJob {
+export const auditorsJob = (of: AuditorsList, t: Translate = translator()): DocFileJob => onPaper(of, (held) => jobOf(held, t))
+
+function jobOf(of: AuditorsList, t: Translate): DocFileJob {
   const { release, list, project } = of
   return {
     format: 'docx',

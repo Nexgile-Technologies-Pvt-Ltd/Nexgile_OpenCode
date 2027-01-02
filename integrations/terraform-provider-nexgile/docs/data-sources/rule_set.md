@@ -40,6 +40,8 @@ data "nexgile_rule_set" "x" {
     - `hosts` (List of String) The hosts, such as `*.example.org`.
   - `sources` (List of String) Only these sources and MCP servers.
   - `skills` (List of String) Only these skills.
+  - `plugins` (List of String) Only these plugins, of those that the organisation allows.
+  - `given_plugins` (List of String) Plugins of the list that everybody has for whom the set holds.
   - `secrets` (List of String) Only these variables, by name.
   - `threads_at_once` (Number) How many threads work at once.
   - `threads_aday` (Number) How many threads start in a day.

@@ -4,9 +4,11 @@
  * Every minute the folder is asked for the mails of this time. Microsoft can also tell it at once: then it wants to be asked for that again before three
  * days are over, and brings a secret with each event, which nobody has signed. So an event says only that there is something new.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput, NotAllowed } from '../../calls/fill.ts'
 import type { JsonObject } from '../../json.ts'
 import { each, instant, isAddress, jsonIn, refusalIn, sent, timeIn } from '../asking.ts'
+import { isByProgram } from '../automatic.ts'
 import { inAnswer, isNotThere, isText, squeezed } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import { boxOf, listed, quoted } from './common.ts'
@@ -17,7 +19,7 @@ const MOST_TEXT = 20_000
 /** Whom a mail has to be from: this address, or everybody of this domain. */
 function isFrom(wanted: string): (mail: Mail) => boolean {
   const name = wanted.trim().toLowerCase().replace(/^@/, '')
-  if (name.includes('@') ? !isAddress(name) : !/^[^\s@.]+(\.[^\s@.]+)+$/.test(name)) throw new BadInput(`"${wanted.slice(0, 100)}" is no mail address and no domain, such as "acme.test".`)
+  if (name.includes('@') ? !isAddress(name) : !/^[^\s@.]+(\.[^\s@.]+)+$/.test(name)) throw new BadInput(`"${startOf(wanted, 100)}" is no mail address and no domain, such as "acme.test".`)
   return ({ from }) => {
     const address = (from?.emailAddress?.address ?? '').toLowerCase()
     return name.includes('@') ? address === name : address.endsWith(`@${name}`)
@@ -39,9 +41,10 @@ const mailsSince: AppFunction = async (parts) => {
   const quiet = { ...parts, note: () => undefined }
   const read = await each(all, async (one): Promise<JsonObject | null> => {
     try {
-      const mail = jsonIn(await parts.ask({ method: 'GET', path: `${box.path}/messages/{mail}`, query: { $select: `${SHOWN},body` } }, { ...box.values, mail: inAnswer(one.id, 'the number of a mail') }, { asFile: MOST_PAGE })) as unknown as Mail
+      const mail = jsonIn(await parts.ask({ method: 'GET', path: `${box.path}/messages/{mail}`, query: { $select: `${SHOWN},body,internetMessageHeaders` } }, { ...box.values, mail: inAnswer(one.id, 'the number of a mail') }, { asFile: MOST_PAGE })) as unknown as Mail
       const { text, files } = await contentOf(quiet, box, mail, await attachedTo(parts, box, mail))
-      return { ...shown(mail), text: text.slice(0, MOST_TEXT).toWellFormed(), files: files.map(({ about }) => about.name) }
+      const headOf = (name: string) => mail.internetMessageHeaders?.find((one) => one.name.toLowerCase() === name.toLowerCase())?.value
+      return { ...shown(mail), isAutomatic: isByProgram(headOf), text: text.slice(0, MOST_TEXT).toWellFormed(), files: files.map(({ about }) => about.name) }
     } catch (error) {
       // somebody has just deleted it
       if (isNotThere(error)) return null

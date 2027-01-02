@@ -1,4 +1,5 @@
 /** Connects a scanner (SCN-3), or changes one: where it is, its key, and in which direction states go. A key goes only to the platform; what stands here shows none. */
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FINDING_SOURCE_KINDS, FINDING_SOURCE_LIMITS as L, SNYK_ADDRESSES, type AddFindingSourceBody, type FindingSource, type FindingSourceKind } from '@nexgile/platform-client'
@@ -30,7 +31,7 @@ function KeyField({ id, kind, isNew, value, busy, problem, onChange }: { id: str
   const { t } = useTranslation()
   return (
     <Labelled id={id} label={t(isNew ? 'web.security.scanners.add.key' : 'web.security.scanners.change.key')} hint={t(kind === 'snyk' ? 'web.security.scanners.add.keySnyk' : 'web.security.scanners.add.keySonarqube')} problem={problem}>
-      <input {...saidOf(id, true, problem)} type="password" dir="ltr" autoComplete="off" spellCheck={false} maxLength={L.key} value={value} readOnly={busy} onChange={({ target }) => onChange(target.value)} className={`${FIELD} h-9 w-full`} data-scanner-field="key" />
+      <input {...saidOf(id, true, problem)} type="password" dir="ltr" {...KEY_FIELD} maxLength={L.key} value={value} readOnly={busy} onChange={({ target }) => onChange(target.value)} className={`${FIELD} h-9 w-full`} data-scanner-field="key" />
     </Labelled>
   )
 }

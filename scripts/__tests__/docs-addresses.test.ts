@@ -12,6 +12,7 @@ const ROOT = resolve(import.meta.dir, '..', '..')
 
 interface Address {
   parts: string[]
+  methods: readonly string[]
   query: ReadonlySet<string>
 }
 
@@ -25,7 +26,7 @@ function fieldsOf(schema: unknown): string[] {
 }
 
 function ofThePlatform(): Address[] {
-  return Object.values(ROUTES as Record<string, { path: string; query?: unknown }>).map(({ path, query }) => ({ parts: partsOf(path), query: new Set(query ? fieldsOf(query) : []) }))
+  return Object.values(ROUTES as Record<string, { path: string; method: string; query?: unknown }>).map(({ path, method, query }) => ({ parts: partsOf(path), methods: [method], query: new Set(query ? fieldsOf(query) : []) }))
 }
 
 function ofTheRuntime(): Address[] {
@@ -33,6 +34,7 @@ function ofTheRuntime(): Address[] {
   const { paths } = JSON.parse(readFileSync(join(ROOT, 'docs/agents/runtime-openapi.json'), 'utf8')) as { paths: Record<string, Record<string, { parameters?: Field[] }>> }
   return Object.entries(paths).map(([path, methods]) => ({
     parts: partsOf(path),
+    methods: Object.keys(methods).map((method) => method.toUpperCase()),
     query: new Set(Object.values(methods).flatMap(({ parameters = [] }) => parameters.filter((field) => field.in === 'query').map(({ name }) => name))),
   }))
 }
@@ -44,8 +46,16 @@ const NOT_IN_THE_LISTS: Array<[RegExp, string]> = [
   [/^dev\/billing\//, 'pages of the made-up bank of a developer'],
   [/^dev\/objects\//, 'the object store of a developer, which is a folder'],
   [/^computers\/line$/, 'the line of a person\'s own computer: a WebSocket, which the desktop app opens (modules/computers/line.ts)'],
+  [/^tunnels\/line$/, 'the line of SSH into a workspace: a WebSocket, which the nexgile program opens (modules/tunnels/line.ts)'],
+  [/^sealed-files(?:\/(?:…|<token>|:token))?$/, 'a file under an organisation\'s own key, by a link as the storage gives one: no client builds it (modules/storage/sealed-files-route.ts)'],
   [/^does-not-exist$/, 'an example of an address that there is not'],
   [/^orgs\/:orgId\/things$/, 'an example of how to write a route'],
+]
+/** Ends of addresses, the same: `POST …/audio/transcriptions`. */
+const ENDS_ELSEWHERE: Array<[RegExp, string]> = [
+  [/^POST …\/audio\/transcriptions$/, 'of the service that writes down what somebody says'],
+  [/^GET …\/repository\/(?:merge_base|tree|compare)$/, 'of a GitLab server'],
+  [/^GET …\/config\/company-map-entries$/, 'one of the kinds of settings, which are a value of the address'],
 ]
 /** Hosts of the examples. What stands at another one belongs to somebody else. */
 const OURS = /^$|example\.com|localhost:(?:4100|5180|4150)|127\.0\.0\.1|<host>|nexgileaidynamics\.com/
@@ -77,6 +87,18 @@ export function problemsIn(page: string, text: string, all: readonly Address[]):
   }
   // "GET …/audit-events?limit=5": only the end of the address, and only worth a look for its fields. Without a method it is a page of the app
   for (const [, said = '', address = ''] of text.matchAll(/\b(?:GET|POST|PUT|PATCH|DELETE) `?(…\/([a-z][^\s"'`)|,]*\?[a-z][^\s"'`)|,]*))/gi)) look(said, address, true)
+  // "POST …/sets/:setId/change": the end of an address, with its method. Its first and its last word have to be words of the address itself: in a guide stood `…/ask`, which was none
+  for (const [, methods = '', said = ''] of text.matchAll(/`((?:GET|POST|PUT|PATCH|DELETE)(?:(?:, | and | or )(?:GET|POST|PUT|PATCH|DELETE))*) …\/((?:<[^>`]*>|[^`\s?#])+)/g)) {
+    const words = said.replace(/[.,]$/, '').split('/').filter(Boolean)
+    for (const method of methods.split(/, | and | or /)) {
+      const isOne = all.some(({ parts, methods: has }) => {
+        const of = parts.slice(-words.length)
+        return has.includes(method) && of.length === words.length && words.every((word, at) => word === of[at] || isAnyWord(word) || (isAnyPart(of[at]!) && ((at > 0 && at < words.length - 1) || /[<{]/.test(word))))
+      })
+      const whole = `${method} …/${words.join('/')}`
+      if (!isOne && !ENDS_ELSEWHERE.some(([pattern]) => pattern.test(whole))) problems.push(`${page}: ${whole} is the end of no address of the API`)
+    }
+  }
   return problems
 }
 
@@ -89,7 +111,7 @@ describe('the addresses of the API in the documents', () => {
     const pages = (readdirSync(join(ROOT, 'docs'), { recursive: true }) as string[]).map((path) => path.replaceAll('\\', '/')).filter((path) => path.endsWith('.md') && !/^(?:adr|test-scenarios)\//.test(path))
     expect(pages.length).toBeGreaterThan(200)
     expect(pages.flatMap((page) => problemsIn(`docs/${page}`, readFileSync(join(ROOT, 'docs', page), 'utf8'), all))).toEqual([])
-  })
+  }, 60_000)
 
   it('finds a field that the route does not have, and an address that is gone', () => {
     const problems = (text: string) => problemsIn('a.md', text, all)
@@ -100,5 +122,9 @@ describe('the addresses of the API in the documents', () => {
     expect(problems('`/api/v1/orgs/:orgId/audit-events/…` and `/api/v1/me/*`')).toEqual([])
     expect(problems('`GET …/audit-events?wrong=1`')).toEqual(['a.md: …/audit-events?wrong=1 takes no field "wrong"'])
     expect(problems('https://developer.example.org/api/v1/tasks?x=1')).toEqual([])
+    expect(problems('`POST …/sets/:setId/change` and `GET and POST …/try-pins`')).toEqual([])
+    expect(problems('`POST …/sets/:setId/ask`')).toEqual(['a.md: POST …/sets/:setId/ask is the end of no address of the API'])
+    // the address is there, and takes another method
+    expect(problems('`PATCH …/sets/:setId/change`')).toEqual(['a.md: PATCH …/sets/:setId/change is the end of no address of the API'])
   })
 })

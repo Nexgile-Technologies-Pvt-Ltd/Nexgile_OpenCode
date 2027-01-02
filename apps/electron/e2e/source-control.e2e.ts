@@ -288,6 +288,10 @@ test('KR-12: initializes a repository in a plain folder and makes its first comm
   writeFileSync(hook, '#!/bin/sh\nsleep 3\n')
   chmodSync(hook, 0o755)
   writeFileSync(join(folder, 'index.js'), 'console.log(2)\n')
+  // Nobody trusts this folder yet, and now it has a program that git would start: git rests until the person says yes, here
+  await expect(pane.getByText('Git is not used in "plain" until you trust that folder. It brings Git settings of its own that can start a program: hooks/pre-commit.')).toBeVisible()
+  expect(git(folder, 'log', '--format=%s')).toBe('feat: first commit')
+  await pane.getByRole('button', { name: 'Trust folder' }).click()
   const message = pane.getByRole('textbox', { name: 'Commit message' })
   await expect(pane.getByRole('list', { name: 'Changes', exact: true }).getByRole('listitem', { name: 'index.js' })).toBeVisible()
   await pane.getByRole('button', { name: 'More actions' }).click()

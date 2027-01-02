@@ -321,6 +321,7 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
     const signals = [opts.signal, init.signal].filter((s): s is AbortSignal => s !== undefined)
     try {
       return await safeFetch(address, {
+        out: 'sources',
         ...opts.rules,
         ...init,
         // Azure DevOps then refuses a call that is not signed in, and shows no page to sign in on

@@ -8,6 +8,7 @@ import { randomBytes } from 'node:crypto'
 import type { Page, TestInfo } from '@playwright/test'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
+import { partsOn } from './support/parts.ts'
 import { recordOrg, signedInRequestContext } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
@@ -19,14 +20,14 @@ const settings = (slug: string, page: string) => `/o/${slug}/settings/${page}`
 async function navPages(page: Page): Promise<string[]> {
   const nav = page.getByRole('navigation', { name: en('web.settings.navLabel') })
   await expect(nav).toBeVisible()
-  return nav.getByRole('link').allTextContents()
+  return known(await nav.getByRole('link').allTextContents())
 }
 
 /** The page picker's choices (under 768 px). */
 async function pickerPages(page: Page): Promise<string[]> {
   const picker = page.getByLabel(en('web.settings.pickerLabel'))
   await expect(picker).toBeVisible()
-  return (await picker.locator('option:not([disabled])').allTextContents())
+  return known(await picker.locator('option:not([disabled])').allTextContents())
 }
 
 /**
@@ -64,6 +65,8 @@ const PAGES = () => [...['general', 'members', 'workspaces', 'git', 'ai'].map(t)
  */
 const MANAGER_PAGES = () => [en('web.setup.title'), t('general'), en('web.privacy.org.title'), t('members'), t('guests'), en('web.sso.title'), t('workspaces'), t('git'), t('ai'), en('specs.automations.org.title'), en('specs.knowledge.org.title'), t('connections'), t('unreadFiles'), ...['secrets', 'network', 'apiTokens', 'audit', 'usage', 'billing', 'activity'].map(t)]
 const ADMIN_PAGES = () => MANAGER_PAGES().filter(name => name !== t('billing') && name !== en('web.sso.title'))
+/** With every new part on, their pages stand between these, which keep their order. */
+const known = (names: string[]) => partsOn().length === 0 ? names : names.filter(name => MANAGER_PAGES().includes(name))
 
 test('pages per role: the owner sees every page, an admin all but Billing, an editor and a viewer the read-only ones with Usage and Activity; the switcher opens Settings', async ({ page, org, addMember, signInAs }) => {
   await page.goto(`/o/${org.slug}/agents`)
@@ -143,7 +146,7 @@ test.describe('at 390 px', () => {
 })
 
 test('General as owner: rename, then a new URL name moves the page; the old address is gone', async ({ page, signInAs }, testInfo) => {
-  await signInAs(page, 'owner@acme.test', '/account')
+  await signInAs(page, 'owner@acme.test', '/unsubscribe')
   const org = await ownOrg(page, testInfo)
   try {
     await page.goto(settings(org.slug, 'general'))
@@ -339,7 +342,7 @@ test('Delete: the button waits for the exact URL name, confirm_mismatch keeps th
 })
 
 test('/welcome after a delete answered with OPS-07\'s hardDeleteAfter says until when it can be restored, once', async ({ page, signInAs }) => {
-  await signInAs(page, 'owner@acme.test', '/account')
+  await signInAs(page, 'owner@acme.test', '/unsubscribe')
   // PLT-04's answer is `{ deletedAt }` (a strict schema the client checks) until OPS-07 adds `hardDeleteAfter`; the
   // page then sends the owner here with it (`deletedWelcomePath`, unit-tested), which this opens directly
   await page.goto('/welcome?orgDeleted=E2E%20Restorable&restoreUntil=2027-01-15T12%3A00%3A00.000Z')
@@ -352,7 +355,7 @@ test('/welcome after a delete answered with OPS-07\'s hardDeleteAfter says until
 })
 
 test('names in other scripts: an 80-character name with right-to-left text and emoji is saved and shown whole', async ({ page, signInAs }, testInfo) => {
-  await signInAs(page, 'owner@acme.test', '/account')
+  await signInAs(page, 'owner@acme.test', '/unsubscribe')
   const org = await ownOrg(page, testInfo)
   try {
     await page.goto(settings(org.slug, 'general'))

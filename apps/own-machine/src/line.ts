@@ -222,7 +222,8 @@ export class Line {
     this.held = held
     this.refusal = null
     held.timers.push(this.watch(held), setInterval(() => void this.report(held), this.timing.reportMs))
-    if (this.o.identity.name !== held.welcome.name || this.o.identity.before) this.keep({ name: held.welcome.name, before: null })
+    const { identity, way } = this.o
+    if (identity.name !== held.welcome.name || identity.before || identity.server !== way.server) this.keep({ name: held.welcome.name, before: null, server: way.server })
     if (before && before !== held) {
       const isIdle = setInterval(() => before.mux.open === 0 && gone(), 200)
       const late = setTimeout(() => gone(), this.timing.leaveMs)

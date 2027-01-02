@@ -1,0 +1,31 @@
+id: account
+title: Accounts of the CRM
+description: "Companies that buy from us or might. Somebody who was typed in twice has two rows, and the second one names the first in merged_into."
+table: crm.accounts
+key: [account_no]
+fields:
+  account_no: { type: string, title: Account number, description: "Such as C-004711.", agents_may: [show, join] }
+  name: { type: string, title: Name, agents_may: [show, group, join] }
+  city: { type: string, title: Town, agents_may: [show, group, join] }
+  postal_code: { type: string, title: Postal code, agents_may: [show, group, join] }
+  street: { type: string, title: Street, agents_may: [show, join] }
+  country: { type: string, nullable: true, title: Country, description: "Two letters. The ERP is right when the two differ.", agents_may: [show, group, join] }
+  region: { type: string, title: Region, enum: [North, South, East, West], agents_may: [show, group, join] }
+  phone: { type: string, nullable: true, title: Phone, personal: true, agents_may: [join] }
+  email: { type: string, title: Email address, personal: true, agents_may: [join] }
+  branch: { type: string, title: Branch, agents_may: [show, group] }
+  key_account: { type: boolean, title: Key account, agents_may: [show, group] }
+  person_in_charge: { type: string, title: Person in charge, column: in_charge, personal: true, description: "The ERP names another person for many customers, and nobody has decided which one is right.", agents_may: [show] }
+  is_test: { type: boolean, title: Our own test account, description: "These count nowhere.", agents_may: [show, group] }
+  customer_since: { type: string, format: date, title: Customer since, agents_may: [show, group] }
+  created_at: { type: string, format: date-time, title: Typed in at, agents_may: [show] }
+  left_at: { type: string, nullable: true, format: date-time, title: Left us at, column: deleted_at, description: "Empty as long as the company is with us.", agents_may: [show] }
+  merged_into: { type: string, nullable: true, title: The account that counts, description: "Only of an account that was typed in twice.", agents_may: [show, join] }
+questions:
+  connection: crm
+  rows: [{ who: role:staff, all: true }]
+  time_zone: Europe/Berlin
+state: approved
+source: { kind: database, ref: crm, place: crm.accounts }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

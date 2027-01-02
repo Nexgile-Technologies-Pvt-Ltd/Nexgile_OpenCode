@@ -76,7 +76,7 @@ export function ForAllCard({ orgId, forAll, onSaved, onStale }: { orgId: string;
         <ProblemNotice problem={problem} inline />
         <div className="flex flex-wrap items-center gap-3">
           <PrimaryButton type="submit" className="max-sm:min-h-11 pointer-coarse:min-h-11" aria-disabled={isBusy || !isChanged || undefined} data-all-save="">{t(isBusy ? 'web.settings.network.saving' : 'web.settings.network.save')}</PrimaryButton>
-          <span role="status" className="text-label-sm text-secondary" data-all-said="">{said}</span>
+          <span role="status" data-press-result="" className="text-label-sm text-secondary" data-all-said="">{said}</span>
         </div>
       </SettingsCard>
     </form>

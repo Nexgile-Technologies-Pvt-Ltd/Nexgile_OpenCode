@@ -276,7 +276,7 @@
         },
         "maxItems": {
           "type": "integer",
-          "minimum": 0,
+          "minimum": 1,
           "maximum": 1048576
         }
       },
@@ -355,7 +355,7 @@
             },
             "maxLength": {
               "type": "integer",
-              "minimum": 0,
+              "minimum": 1,
               "maximum": 1048576
             },
             "minimum": {
@@ -981,7 +981,7 @@
             "python",
             "javascript"
           ],
-          "description": "The language of the program: \"python\" is Python 3.12, \"javascript\" is JavaScript in Node.js 22."
+          "description": "The language of the program: \"python\" is Python 3.12, \"javascript\" is JavaScript in Node.js 24."
         },
         "script": {
           "type": "string",

@@ -18,6 +18,7 @@
  * Each source is a `KnowledgeSourceRow`; the server decides every request, and its refusal is worded with `sourceProblem`.
  */
 import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
+import { unlessGone } from '../specs-errors'
 import { serverNow } from '../../server-clock'
 import { SPECS_LIST } from '../components/specs-styles'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -269,7 +270,7 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
     if (rows[source.id]?.busy) return
     setRow(source.id, { busy: true, problem: null })
     try {
-      await client.call('specs.knowledge.sources.delete', { params: params(source), query: {} })
+      await unlessGone(client.call('specs.knowledge.sources.delete', { params: params(source), query: {} }))
       await gone(t('specs.knowledge.choose.discarded', { source: source.name }))
     } catch (error) {
       setRow(source.id, { problem: sourceProblem(error) })

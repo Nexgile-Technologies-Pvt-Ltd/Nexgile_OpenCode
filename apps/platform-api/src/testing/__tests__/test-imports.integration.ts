@@ -14,6 +14,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { SPECS_TEST_IMPORT_ROUTES, SPECS_TESTS_ROUTES, type TestCase, type TestCaseImport, type TestCasePage, type TestImportTools } from '@nexgile/platform-client'
+import { answeredOrWaiting } from '../../../test/helpers/at-once.ts'
 import { authHeaders } from '../../../test/helpers/sign-in.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
@@ -249,6 +250,20 @@ describe('what a person changed here', () => {
     expect((await bring(projectId, changed)).kept).toHaveLength(1)
     expect((await bring(projectId, changed, { overwrite: 'true' })).counts).toMatchObject({ updated: 1, keptHere: 0 })
     expect(await readCase(id)).toMatchObject({ title: 'Theirs', status: 'active' })
+  })
+
+  test('what somebody saves at the moment of an import stays too: the import waits for them, and names it (#2487)', async () => {
+    const projectId = await aProject()
+    await bring(projectId, zephyr())
+    const { id, key } = await byOldKey(projectId, 'SHOP-T1')
+    let imported: ReturnType<typeof bring>
+    await w.t.admin.begin(async (tx) => {
+      await tx`update test_cases set title = 'Ours', version = version + 1 where id = ${id}`
+      imported = bring(projectId, zephyrWith({ '1:Name': 'Theirs' }))
+      expect(await answeredOrWaiting(w, imported)).toBe('waiting')
+    })
+    expect((await imported!).kept).toEqual([{ caseId: id, key, toolKey: 'SHOP-T1', fields: ['title'] }])
+    expect((await readCase(id)).title).toBe('Ours')
   })
 
   test('a part that the file has no column for is left alone', async () => {

@@ -37,6 +37,7 @@ export interface Thing {
   turn: number
   standInHalf: number | null
   end: number
+  clock: Shape['clock']
   reminded: boolean
   standInAsked: boolean
   standInReminded: boolean
@@ -65,6 +66,8 @@ export interface Shape {
   role: string
   standIn: string | null
   hours: number
+  /** Which part of the time counts. Undefined: every hour. */
+  clock: 'working_days' | 'working_hours' | undefined
   needs: number
   startedBy: string[]
   ownAllowed: boolean
@@ -72,10 +75,44 @@ export interface Shape {
 }
 export interface PlainMail {
   to: string
-  lines: Array<{ id: string; word: Word; until: number | null }>
+  /** `unreached`: a `nobody` of which enough people can answer, and no email reaches them. */
+  lines: Array<{ id: string; word: Word | 'unreached'; until: number | null }>
 }
 
-const middle = (from: number, to: number): number => from + Math.floor((to - from) / 2)
+/** People work from Monday to Friday, from 9 to 17, by the clock of UTC. An hour of theirs is one of ours from its beginning to its end. */
+const counts = (at: number, clock: Shape['clock']): boolean => {
+  const [day, hour] = [new Date(at).getUTCDay(), new Date(at).getUTCHours()]
+  return clock === undefined || (day >= 1 && day <= 5 && (clock === 'working_days' || (hour >= 9 && hour < 17)))
+}
+const nextHour = (at: number): number => (Math.floor(at / HOUR) + 1) * HOUR
+/** Hour after hour, as somebody counts on a calendar. */
+export const later = (from: number, ms: number, clock: Shape['clock']): number => {
+  let [at, left] = [from, ms]
+  while (left > 0) {
+    const end = counts(at, clock) ? Math.min(nextHour(at), at + left) : nextHour(at)
+    if (counts(at, clock)) left -= end - at
+    at = end
+  }
+  return at
+}
+const between = (from: number, to: number, clock: Shape['clock']): number => {
+  let [at, sum] = [from, 0]
+  while (at < to) {
+    const end = Math.min(nextHour(at), to)
+    if (counts(at, clock)) sum += end - at
+    at = end
+  }
+  return sum
+}
+/** When half of it is over. A reminder that would go out as everybody goes home comes when they are back. */
+const middle = (from: number, to: number, clock: Shape['clock']): number => {
+  let at = later(from, Math.floor(between(from, to, clock) / 2), clock)
+  while (!counts(at, clock)) at = nextHour(at)
+  return Math.min(at, Math.max(from, to))
+}
+
+/** What asks somebody to do something. */
+const WAITS: Word[] = ['asked', 'remind', 'stand_in']
 
 export class PlainInbox {
   now = 0
@@ -184,8 +221,8 @@ export class PlainInbox {
         thing.standInAsked = true
         // asked so late that less than half of their time is left: they have the whole time from now on
         if (this.now >= thing.standInHalf!) {
-          thing.end = this.now + (thing.end - thing.turn)
-          thing.standInHalf = middle(this.now, thing.end)
+          thing.end = later(this.now, between(thing.turn, thing.end, thing.clock), thing.clock)
+          thing.standInHalf = middle(this.now, thing.end, thing.clock)
         }
         this.askStandIn(thing)
       } else if (this.now >= thing.half && !thing.reminded) {
@@ -224,6 +261,8 @@ export class PlainInbox {
     for (const thing of [...this.things]) this.look(thing)
     for (const thing of this.things) this.tellRun(thing)
     for (const thing of this.things) this.tellWhoCan(thing)
+    // what somebody was told is kept for 30 days, and while it waits
+    this.notices = this.notices.filter(({ about, endedAt }) => endedAt === null || endedAt >= this.now - 30 * 24 * HOUR || this.thing(about).state === 'open')
   }
 
   // ---- what runs and people do. Each gives what they hear
@@ -253,7 +292,7 @@ export class PlainInbox {
     return `open ${thing.id}`
   }
 
-  askQuestion(asked: { run: string; key: string } & Pick<Shape, 'role' | 'standIn' | 'hours'>, newId: string): string {
+  askQuestion(asked: { run: string; key: string } & Pick<Shape, 'role' | 'standIn' | 'hours' | 'clock'>, newId: string): string {
     const known = this.things.find((one) => one.kind === 'question' && one.run === asked.run && one.key === asked.key)
     if (known) return `${known.state} ${known.id}`
     const thing = this.newThing('question', newId, { ...asked, digest: '', retries: 0 }, { ...asked, needs: 1, startedBy: [], ownAllowed: false, wantedBy: [] })
@@ -267,10 +306,11 @@ export class PlainInbox {
     // the real one had this already, and that is no new one: then the two do not agree
     const id = this.things.some((one) => one.id === newId) ? `${newId}, asked anew` : newId
     const { isOver } = this.runs[run]!
-    const turn = this.now + hours * HOUR
-    const end = shape.standIn === null ? turn : turn + hours * HOUR
+    const { clock } = shape
+    const turn = later(this.now, hours * HOUR, clock)
+    const end = shape.standIn === null ? turn : later(this.now, 2 * hours * HOUR, clock)
     const thing: Thing = {
-      kind, id, run, key, digest, retries, ...shape, startedBy, people: [], about: null, half: middle(this.now, turn), turn, standInHalf: shape.standIn === null ? null : middle(turn, end), end,
+      kind, id, run, key, digest, retries, ...shape, startedBy, people: [], about: null, half: middle(this.now, turn, clock), turn, standInHalf: shape.standIn === null ? null : middle(turn, end, clock), end,
       reminded: false, standInAsked: false, standInReminded: false, state: isOver ? 'withdrawn' : 'open', reason: isOver ? 'The run is over.' : null, yes: [], usedBy: null, runWaits: false,
     }
     this.things.push(thing)
@@ -314,7 +354,7 @@ export class PlainInbox {
     if (thing.state !== 'open') return 'late'
     if (thing.standIn === null) return 'no_stand_in'
     if (thing.standInAsked) return 'taken'
-    Object.assign(thing, { turn: this.now, standInHalf: middle(this.now, thing.end), standInAsked: true })
+    Object.assign(thing, { turn: this.now, standInHalf: middle(this.now, thing.end, thing.clock), standInAsked: true })
     this.askStandIn(thing)
     return 'taken'
   }
@@ -330,8 +370,8 @@ export class PlainInbox {
     else if (this.things.filter((one) => one.about?.approval === id).length >= 20) heard = 'too_many_questions'
     else {
       const people = thing.startedBy.filter((one) => one !== person && this.isHere(one))
-      const back = this.newThing('question', newId, { run: thing.run, key: `about ${thing.id}`, digest: '', retries: 0 }, { role: '', standIn: null, hours: 0, needs: 1, startedBy: [], ownAllowed: false, wantedBy: [] })
-      Object.assign(back, { about: { approval: thing.id, person }, people, role: people.length > 0 ? null : 'operator', state: 'open', reason: null, half: middle(this.now, thing.end), turn: thing.end, end: thing.end })
+      const back = this.newThing('question', newId, { run: thing.run, key: `about ${thing.id}`, digest: '', retries: 0 }, { role: '', standIn: null, hours: 0, clock: thing.clock, needs: 1, startedBy: [], ownAllowed: false, wantedBy: [] })
+      Object.assign(back, { about: { approval: thing.id, person }, people, role: people.length > 0 ? null : 'operator', state: 'open', reason: null, half: middle(this.now, thing.end, thing.clock), turn: thing.end, end: thing.end })
       this.askFirst(back)
     }
     this.tellRun(thing)
@@ -422,10 +462,35 @@ export class PlainInbox {
     return mine.filter(({ state, nextAt }) => state === 'waits' && nextAt <= this.now)
   }
 
-  /** What a mail server gets that answers. */
-  mails(): PlainMail[] {
+  /** The newest word of the Runtime about this thing has not reached them: nobody takes their email. What still waits to go out can. */
+  private isUnreached(thing: Thing, person: string): boolean {
+    const told = this.notices.filter((one) => one.about === thing.id && one.person === person && WAITS.includes(one.word) && one.state !== 'not_needed')
+    const newest = told.reduce<PlainNotice | undefined>((last, one) => (last && (last.endedAt ?? Infinity) >= (one.endedAt ?? Infinity) ? last : one), undefined)
+    return newest !== undefined && ['refused', 'no_address', 'given_up'].includes(newest.state)
+  }
+
+  /** Enough people can answer it, and too few of them know of it. */
+  private isTooFewReached(thing: Thing): boolean {
+    const [people, needed] = [this.answerers(thing, [thing.role, thing.standInAsked ? thing.standIn : null]), thing.needs - thing.yes.length]
+    return people.length >= needed && people.filter((id) => !this.isUnreached(thing, id)).length < needed
+  }
+
+  /** These did not arrive. When too few others know of it, the operators hear it at once. */
+  didNotArrive(notices: PlainNotice[]): void {
+    for (const { word, about } of notices) {
+      const thing = this.thing(about)
+      if (WAITS.includes(word) && thing.state === 'open' && this.isTooFewReached(thing)) this.tellOperators(thing, 'nobody')
+    }
+  }
+
+  /**
+   * What a mail server gets that answers. `order`: who was tried, one after the other. It matters when an email that does not arrive is something that somebody
+   * else has to hear: they read it in the same email, or, when they have just got one, in the next.
+   */
+  mails(order: string[]): PlainMail[] {
     const mails: PlainMail[] = []
-    for (const { id: to, mail } of this.people) {
+    for (const to of [...order, ...this.people.map(({ id }) => id)]) {
+      const { mail } = this.person(to)
       const due = this.dueOf(to)
       const needed = due.filter((one) => this.isNeeded(one))
       for (const one of due) {
@@ -433,13 +498,14 @@ export class PlainInbox {
         one.endedAt = this.now
         one.state = !needed.includes(one) ? 'not_needed' : mail === 'none' ? 'no_address' : mail === 'refused' ? 'refused' : 'sent'
       }
+      if (mail !== 'takes') this.didNotArrive(needed)
       if (needed.length === 0 || mail !== 'takes') continue
       const lines = new Map<string, PlainMail['lines'][number]>()
       // the last word about a thing
       for (const { leadsTo, word } of needed) {
         const { standInAsked, turn, end } = this.thing(leadsTo)
         const until = word === 'not_done' ? null : standInAsked || word === 'nobody' || word === 'nobody_else' ? end : turn
-        lines.set(leadsTo, { id: leadsTo, word, until })
+        lines.set(leadsTo, { id: leadsTo, word: word === 'nobody' && this.isTooFewReached(this.thing(leadsTo)) ? 'unreached' : word, until })
       }
       mails.push({ to, lines: [...lines.values()] })
     }

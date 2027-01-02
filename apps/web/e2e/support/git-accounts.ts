@@ -3,6 +3,12 @@ import type { Page } from '@playwright/test'
 import { expect } from './fixtures.ts'
 import { stack } from './stack.ts'
 
+/**
+ * `test.use({ hasForItself: GITHUB_ACCOUNTS })` in each file that links or unlinks one: the seeded people are shared, and a GitHub account counts for one person
+ * in all organisations. Without it a test of another file unlinked the account in the middle, and a review went out in the name of our program.
+ */
+export const GITHUB_ACCOUNTS = 'github-accounts'
+
 export const LINK_ROUTE = '/api/v1/me/git-identities/github'
 
 /** Unlinks the signed-in person's, as the app does (Origin and the session's CSRF token). The seeded people are shared: a test leaves none. */
@@ -14,12 +20,10 @@ export async function unlinkGithub(page: Page): Promise<void> {
 
 /** GitHub's page signs in `login`; without this it is the fake's first person. */
 export async function signedInAtGithub(page: Page, login: string): Promise<void> {
+  // The request goes on with another address, and the fake answers it. Answered here, the next sign-in in the same window ended the engine of Safari
   await page.context().route(`${stack.fakeGithub}/login/oauth/authorize**`, async (route) => {
     const url = new URL(route.request().url())
     url.searchParams.set('login', login)
-    const answer = await route.fetch({ url: url.toString(), maxRedirects: 0 })
-    // a page that sends the browser on: a browser test cannot answer with a redirect everywhere (#822)
-    const to = answer.headers().location!.replaceAll('&', '&amp;').replaceAll('"', '&quot;')
-    await route.fulfill({ status: 200, contentType: 'text/html', body: `<!doctype html><title>GitHub</title><meta http-equiv="refresh" content="0;url=${to}">` })
+    await route.continue({ url: url.toString() })
   })
 }

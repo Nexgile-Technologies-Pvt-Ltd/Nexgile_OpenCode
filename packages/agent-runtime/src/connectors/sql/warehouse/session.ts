@@ -5,7 +5,7 @@
  * A question costs money, so it is asked once. It is asked again only when it is proven that it did not run.
  */
 import { type Asked, ConnectionLost, SqlFailed } from '@nexgile/agent-ontology/from-sql'
-import { WAKE_WITHIN_MS, type ReadUse } from '../../../contracts/index.ts'
+import { WAKE_WITHIN_MS, type ReadUse, type RowsInto } from '../../../contracts/index.ts'
 import type { AccountReport, Column, Question, RawAnswer, ReadLabel, ReadRequest, Session, TablePath } from '../driver.ts'
 import { SqlFailure } from '../failure.ts'
 import { checkNames, columnsOf, queryText, tableText, type Dialect, type Made, type TableColumn } from '../plain.ts'
@@ -29,6 +29,8 @@ export interface Sending {
   label: ReadLabel
   /** Whether somebody wants to know what it took. The warehouse is asked for it on its own. */
   isCounted: boolean
+  /** `ReadRequest.into` */
+  into?: RowsInto
 }
 
 export interface Answer {
@@ -37,6 +39,8 @@ export interface Answer {
   rows: Array<Array<string | null>>
   more: boolean
   used: ReadUse
+  /** As in `RawAnswer`. */
+  hides?: RawAnswer['hides']
 }
 
 /** A table as it is really called there, with its columns by their names there. */
@@ -114,22 +118,22 @@ export class WarehouseSession implements Session {
     const { question, person, limit, timeoutMs, withinMs = timeoutMs, label = this.nobody } = request
     const { title, words, dialect } = this.warehouse
     if (person?.hasRowRules) throw new SqlFailure('refused', 'no_row_rules', `${title} does not know for whom it is read, so its rules about rows cannot be used. Name the column with the person in the call ("person: { column: … }"), or use ":for_person" in the query.`)
-    const sending: Sending = { rows: limit, timeoutMs, withinMs, label, isCounted: true }
+    const sending: Sending = { rows: limit, timeoutMs, withinMs, label, isCounted: true, ...(request.into && { into: request.into }) }
     if (question.kind === 'table') {
       return await this.withTable(question, limit, signal, async (made, described) => {
-        const { rows, more, used } = await this.warehouse.ask(made, sending, signal)
+        const { rows, more, used, hides } = await this.warehouse.ask(made, sending, signal)
         const back = described.map((column) => this.warehouse.back?.(column) ?? null)
         return {
           columns: question.columns.map(([name], index) => ({ name, kind: described[index]!.kind, ...(described[index]!.compared && { compared: described[index]!.compared }) })),
           rows: back.some((one) => one !== null) ? rows.map((row) => row.map((cell, index) => (cell === null ? null : (back[index]?.(cell) ?? cell)))) : rows,
-          more, used, behindSeconds: null,
+          more, used, ...(hides && { hides }), behindSeconds: null,
         }
       })
     }
     if (!question.isRead) checkWords(question.parts, words)
-    const { columns, rows, more, used } = await this.warehouse.ask(queryText(dialect, question), sending, signal)
+    const { columns, rows, more, used, hides } = await this.warehouse.ask(queryText(dialect, question), sending, signal)
     if (!question.isRead) checkNames(columns.map(({ name }) => name))
-    return { columns, rows, more, used, behindSeconds: null }
+    return { columns, rows, more, used, ...(hides && { hides }), behindSeconds: null }
   }
 
   inspect(signal: AbortSignal, isThorough = false): Promise<AccountReport> {

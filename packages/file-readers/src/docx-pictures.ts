@@ -1,10 +1,12 @@
 /**
  * The pictures of a Word file (DRD-8), each marked where it stands (`pictures.ts`), and the Visio drawings that somebody
- * put into it, which are read like a file of their own (`vsdx.ts`).
+ * put into it, which are read like a file of their own (`vsdx.ts`). A chart is its title and the table of its numbers (`office-charts.ts`).
  */
 import type { Point } from './flow.ts'
+import { htmlToMarkdown } from './html-markdown.ts'
+import { chartHtml } from './office-charts.ts'
 import { pictureBytes, type Pictures, EMU_PER_PIXEL } from './pictures.ts'
-import { relationshipId, type Relationship } from './office-package.ts'
+import { byId, relationshipId, type Relationship } from './office-package.ts'
 import { convertVsdx } from './vsdx.ts'
 import { isWord, textRun } from './word-xml.ts'
 import { attribute, child, descendants, type XmlDocument, type XmlElement } from './xml.ts'
@@ -39,7 +41,8 @@ const HOLDERS = ['drawing', 'pict', 'object']
 const DRAWING_MAX_BYTES = 64 * 1024 * 1024
 
 export function markPictures(document: XmlDocument, { pictures, related, part, beside }: WordPictures): void {
-  const target = (id: string) => related.find((r) => r.id === id && !r.external)?.target
+  const inFile = byId(related.filter((r) => !r.external))
+  const target = (id: string) => inFile.get(id)?.target
   for (const holder of descendants(document, (el) => !HOLDERS.some((name) => isWord(el, name)))) {
     if (!HOLDERS.some((name) => isWord(holder, name))) continue
     const inside = descendants(holder)
@@ -47,6 +50,8 @@ export function markPictures(document: XmlDocument, { pictures, related, part, b
     const visio = target(relationshipId(inside.find((el) => el.localName === 'OLEObject' && /^Visio\./.test(attribute(el, 'ProgID'))) ?? holder))
     const drawing = visio && /\.vsd[xm]$/i.test(visio) ? drawingText(part(visio, DRAWING_MAX_BYTES)) : ''
     if (drawing) marks.push(beside(drawing))
+    const chart = chartHtml(holder, inFile, part)
+    if (chart) marks.push(beside(htmlToMarkdown(chart)))
     for (const picture of drawing ? [] : inside.filter((el) => ['pic', 'imagedata'].includes(el.localName))) {
       const image = target(relationshipId(picture.localName === 'pic' ? (child(child(picture, 'blipFill'), 'blip') ?? holder) : picture, picture.localName === 'pic' ? 'embed' : 'id'))
       const { x: width, y: height } = sizeOf(picture)
@@ -54,7 +59,9 @@ export function markPictures(document: XmlDocument, { pictures, related, part, b
     }
     const text = marks.join('')
     if (text === '') continue
-    const run = holder.parentNode as XmlElement
+    // what Word writes twice, for newer and older programs, stands between the run and the drawing
+    let run = holder.parentNode as XmlElement
+    while (!isWord(run, 'r') && run.parentNode?.parentNode) run = run.parentNode as XmlElement
     run.parentNode!.insertBefore(textRun(holder, text), run.nextSibling)
   }
 }

@@ -1,7 +1,11 @@
 /** `checks-of-everything`: everything of the area that can be checked, and when that was done the last time with the settings of today. */
-import { useId, useState } from 'react'
+import { lookedFor } from '@nexgile/agent-spec/signs'
+import { useId } from 'react'
+import { useLinesShown } from '@nexgile/ui/page-search'
 import type { AreaOfMe } from '../pages/index.ts'
 import { useAnswer, useTexts } from '../state/console.tsx'
+import { useOpened } from '../state/use-opened.ts'
+import { AreaClock } from '../ui/AreaClock.tsx'
 import { Button } from '../ui/Button.tsx'
 import { FIELD } from '../ui/field.ts'
 import { Link } from '../ui/Link.tsx'
@@ -27,18 +31,20 @@ export function AllProofsPage({ area }: { area: AreaOfMe }) {
           <KindsTried area={area.id} known={known.data} />
         </div>
       )}
+      <AreaClock timeZone={known.data?.timeZone} />
     </Page>
   )
 }
 
 function Here({ area, known: { here, timeZone } }: { area: string; known: AllProofs }) {
   const { t, language } = useTexts()
-  const [words, setWords] = useState('')
-  const [shown, setShown] = useState(AT_ONCE)
+  const [words, setWords] = useOpened('find a proof', '')
+  const [asked, setShown] = useOpened('proofs', AT_ONCE)
+  const shown = useLinesShown(asked)
   const id = useId()
   const order = (kind: AllProofs['here'][number]['kind']): number => PROOF_KINDS.indexOf(kind)
-  const wanted = words.trim().toLocaleLowerCase(language)
-  const found = here.filter(({ kind, name, title }) => wanted === '' || [name, title, t(`proofs.kind.${kind}`)].some((one) => one.toLocaleLowerCase(language).includes(wanted))).toSorted((a, b) => order(a.kind) - order(b.kind))
+  const wanted = lookedFor(words.trim())
+  const found = here.filter(({ kind, name, title }) => wanted === '' || [name, title, t(`proofs.kind.${kind}`)].some((one) => lookedFor(one).includes(wanted))).toSorted((a, b) => order(a.kind) - order(b.kind))
   if (here.length === 0) return <p className="rounded-lg border bg-paper px-4 py-4">{t('proofs.tried.none')}</p>
   return (
     <section aria-labelledby={id} className="min-w-0 space-y-3">

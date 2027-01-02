@@ -22,10 +22,11 @@ import { Info_Alert, Info_Badge, Info_Page, Info_Section, Info_Table } from '@/c
 import { HookFormDialog } from '@/components/hooks-panel/HookFormDialog'
 import { hookActionTypeName, hookEventLabel, hookFileOpens, loadedHookMatcherText } from '@/components/hooks-panel/hook-format'
 import { formatShortRelativeTime } from '@/components/automations/utils'
-import { navigate, routes } from '@/lib/navigate'
+import { navigate, navigateFromHere, routes } from '@/lib/navigate'
 import { useAppShellContext } from '@/context/AppShellContext'
-import { useSharedWorkspace } from '@/host'
+import { useSharedWorkspace, useRoleCheck } from '@/host'
 import { canHookTriggerBlock, canHookTriggerConfirm, hookRunRecordOutcome, type HookRunOutcome, type HookRunRecord } from '@nexgile/shared/hooks/types'
+import { writtenOut } from '@nexgile/shared/utils/written-out'
 import type { HookDetailResult, HookScope } from '../../shared/types'
 
 interface HookInfoPageProps {
@@ -103,6 +104,7 @@ function RunOutput({ run }: { run: HookRunRecord }) {
 export default function HookInfoPage({ scope, hookId, workspaceId, workingDirectory }: HookInfoPageProps) {
   const { t } = useTranslation()
   const { onOpenFile } = useAppShellContext()
+  const may = useRoleCheck()
   const canOpenFile = hookFileOpens(scope, useSharedWorkspace())
   const [detail, setDetail] = useState<HookDetailResult | null>(null)
   const [loading, setLoading] = useState(true)
@@ -173,10 +175,11 @@ export default function HookInfoPage({ scope, hookId, workspaceId, workingDirect
 
   const handleDelete = async () => {
     if (!fileScope) return
+    const goFromHere = navigateFromHere()
     try {
       await window.electronAPI.deleteHook(workspaceId, fileScope, hookId, workingDirectory)
       toast.success(t('hooks.detail.deleted', { name: def?.name ?? hookId }))
-      navigate(routes.view.hooks())
+      goFromHere(routes.view.hooks())
     } catch (err) {
       toast.error(t('hooks.detail.deleteFailed'), { description: errorMessage(err) })
     }
@@ -192,6 +195,7 @@ export default function HookInfoPage({ scope, hookId, workspaceId, workingDirect
   const handleConvert = async () => {
     if (!automation) return
     setConverting(true)
+    const goFromHere = navigateFromHere()
     try {
       let firstId: string | null = null
       for (const conversion of automation.conversions) {
@@ -203,7 +207,7 @@ export default function HookInfoPage({ scope, hookId, workspaceId, workingDirect
         firstId ??= saved.id
       }
       toast.success(t('hooks.automation.convertedToast'))
-      if (firstId) navigate(routes.view.hooks('project', firstId))
+      if (firstId) goFromHere(routes.view.hooks('project', firstId))
     } catch (err) {
       toast.error(t('hooks.automation.convertFailed'), { description: errorMessage(err) })
     } finally {
@@ -230,7 +234,7 @@ export default function HookInfoPage({ scope, hookId, workspaceId, workingDirect
                 <Button variant="secondary" onClick={() => navigate(routes.view.hooks('project', automation.conversions[0]!.id))}>
                   {t('hooks.automation.openHook')}
                 </Button>
-              ) : (
+              ) : may('hooks:save') && (
                 <Button variant="primary" disabled={automation.conversions.length === 0 || converting} onClick={() => { void handleConvert() }}>
                   {t('hooks.automation.convert')}
                 </Button>
@@ -292,13 +296,13 @@ export default function HookInfoPage({ scope, hookId, workspaceId, workingDirect
             tagline={def?.description ?? (scope === 'global' ? t('hooks.groupGlobal') : t('hooks.groupWorkspace'))}
             actions={
               <>
-                {def?.trigger === 'manual' && (
+                {def?.trigger === 'manual' && may('hooks:run') && (
                   <Button variant="primary" onClick={() => { void handleRun() }} disabled={running}>
                     <Play />
                     {running ? t('hooks.detail.running') : t('hooks.detail.run')}
                   </Button>
                 )}
-                {loaded && (
+                {loaded && may('hooks:save') && (
                   <Button variant="secondary" onClick={() => setEditOpen(true)}>{t('hooks.detail.edit')}</Button>
                 )}
               </>
@@ -336,7 +340,7 @@ export default function HookInfoPage({ scope, hookId, workspaceId, workingDirect
                 {def.action.type === 'shell' ? (
                   <>
                     <Info_Table.Row label={t('hooks.detail.command')}>
-                      <span className="font-mono text-mono-ui [overflow-wrap:anywhere]">{def.action.command}</span>
+                      <span className="font-mono text-mono-ui [overflow-wrap:anywhere]">{writtenOut(def.action.command)}</span>
                     </Info_Table.Row>
                     <Info_Table.Row label={t('hooks.detail.cwd')}>
                       <span className="font-mono text-mono-ui [overflow-wrap:anywhere]">{def.action.cwd ?? detail.projectRoot}</span>
@@ -359,7 +363,7 @@ export default function HookInfoPage({ scope, hookId, workspaceId, workingDirect
                   )}
                 </Info_Table.Row>
                 <Info_Table.Row label={t('hooks.enabled')}>
-                  <Switch checked={def.enabled} aria-label={t('hooks.enabled')} onCheckedChange={(checked) => { void handleToggle(checked) }} />
+                  <Switch checked={def.enabled} disabled={!may('hooks:setEnabled')} aria-label={t('hooks.enabled')} onCheckedChange={(checked) => { void handleToggle(checked) }} />
                 </Info_Table.Row>
               </Info_Table>
             </Info_Section>
@@ -407,7 +411,7 @@ export default function HookInfoPage({ scope, hookId, workspaceId, workingDirect
             title={t('hooks.detail.file')}
             actions={
               <div className="flex items-center gap-1">
-                {canOpenFile && filePath && (
+                {canOpenFile && filePath && may('hooks:openFile') && (
                   <Button size="sm" variant="ghost" onClick={handleOpenFile}>{t('hooks.detail.openFile')}</Button>
                 )}
                 {confirmDelete ? (
@@ -415,7 +419,7 @@ export default function HookInfoPage({ scope, hookId, workspaceId, workingDirect
                     <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(false)}>{t('common.cancel')}</Button>
                     <Button size="sm" variant="danger-solid" onClick={() => { void handleDelete() }}>{t('hooks.detail.confirmDelete')}</Button>
                   </>
-                ) : (
+                ) : may('hooks:delete') && (
                   <Button size="sm" variant="danger" onClick={() => setConfirmDelete(true)}>{t('hooks.detail.delete')}</Button>
                 )}
               </div>

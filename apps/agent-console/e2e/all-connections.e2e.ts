@@ -5,6 +5,7 @@
  */
 import { SUMMARIES } from '@nexgile/agent-connectors/catalogue'
 import type { BrowserContext, Locator, Page } from '@playwright/test'
+import { inItsPlace } from '@nexgile/ui/from-right'
 import { expectAccessible } from './support/axe.ts'
 import { ALL_ON, type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
@@ -316,7 +317,7 @@ for (const [title, kind] of Object.entries(KINDS)) {
       // the system does not know the new one yet, so agents go on with the one of before, until somebody ends it
       await agentGets(read?.found)
       if (refused) await expect(card(page, 'Test')).toContainText('The system refused the new secret. The one of before still works, until')
-      await button(page, 'End it now').click()
+      await confirm(page, 'End it now', null, 'End it now')
       await expect(main(page)).toContainText('The secret of before has ended.')
       await expect(main(page)).not.toContainText('The one of before still works, until')
       await expect(card(page, 'Who changed what')).toContainText('Adam Admin ended the secret of before.')
@@ -521,7 +522,7 @@ test('what a release needs is not removed, and the names of who works with it st
   await nothingIsCut(page)
   await settled(page)
   await button(page, 'Remove').click()
-  await expect(dialog(page)).toContainText(`This package needs it: ${title}. As long as its version is active, it cannot be removed.`)
+  await expect(dialog(page)).toContainText(`This package needs it: ${inItsPlace(title)}. As long as its version is active, it cannot be removed.`)
   await dialog(page).getByLabel(REASON).fill('Nobody needs it')
   await dialog(page).getByRole('button', { name: 'Remove it now' }).click()
   await expect(dialog(page).getByRole('alert')).toContainText(/./)
@@ -678,8 +679,12 @@ test('a test that takes long, one without an answer, and a secret of which nobod
   // the sign-in ends while somebody types
   await field(page, 'What a test reads').fill('/customers?limit=3')
   const cookies = await context.cookies()
+  await settled(page)
+  await button(page, 'Save').click()
+  await dialog(page).getByLabel(REASON).fill('After a break')
+  // at the last moment: the page asks for the stops now and then, and hears of it there too
   await context.clearCookies()
-  await confirmOnly(page, 'Save', 'After a break')
+  await dialog(page).getByRole('button', { name: 'Save now' }).click()
   await expect(page.getByRole('dialog').last()).toContainText(/[Ss]ign/)
   await context.addCookies(cookies)
   await dialog(page).getByRole('button', { name: 'Save now' }).click()
@@ -846,6 +851,21 @@ test('the secret of its events: given, replaced with some days for the one of be
   await expect(ofEvents).toContainText('It ends on')
   await expect(ofEvents).toContainText('The new secret is kept.')
 
+  // another administrator writes another day while this one still types: nothing is overwritten, and the new day stands there (#2215)
+  await ofEvents.getByRole('button', { name: 'Change the day' }).click()
+  await ofEvents.getByLabel('Ends on').fill(inDays(20))
+  const end = `${page.url().replace('/areas/', '/api/v1/areas/').replace('/connections/all/', '/connections/').replace(/[?#].*$/, '')}/secret/end`
+  const theirs = new Date(Date.now() + 40 * 86_400_000).toISOString()
+  expect((await page.request.put(end, { headers: { origin: new URL(page.url()).origin }, data: { endsAt: theirs, part: 'events' } })).status()).toBe(204)
+  await ofEvents.getByRole('button', { name: 'Keep this day' }).click()
+  await expect(ofEvents).toContainText('Somebody else was faster')
+  // the day in the time zone of the area, as `inDays`
+  await expect(ofEvents).toContainText(new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Tokyo' }).format(new Date(theirs)))
+  await ofEvents.getByRole('button', { name: 'Change the day' }).click()
+  await ofEvents.getByLabel('Ends on').fill(inDays(20))
+  await ofEvents.getByRole('button', { name: 'Keep this day' }).click()
+  await expect(ofEvents).toContainText('The day is kept.')
+
   await ofEvents.getByRole('button', { name: 'Replace the secret' }).click()
   await typed.fill('second-of-the-events-0123456789')
   await expect(ofEvents).toContainText('What the system signs with it is taken, too, until it signs with the new one.')
@@ -856,6 +876,9 @@ test('the secret of its events: given, replaced with some days for the one of be
   await expect(ofEvents).toContainText('The one of before goes on until')
   await expect(ofEvents).toContainText('Nobody has said when it ends.')
   await ofEvents.getByRole('button', { name: 'End it now' }).click()
+  await expect(page.getByRole('dialog')).toContainText('what the system signs with the one of before is refused')
+  await expectAccessible(page)
+  await page.getByRole('dialog').getByRole('button', { name: 'End it now' }).click()
   await expect(ofEvents).not.toContainText('The one of before goes on until')
   expect(JSON.stringify(await get('connections/told')) + (await page.content())).not.toMatch(/(first|second)-of-the-events/)
   await expectAccessible(page)
@@ -1352,7 +1375,7 @@ test('Microsoft 365 tells of a new mail by itself: the page makes the secret, th
   for (const text of [shown, await page.content(), await starts.content()]) expect(text).not.toContain(made)
 })
 
-test('a thousand connections of five kinds: there within a second, found by their kind and their state, and each one opens beside the list', async ({ context, bench }) => {
+test('a thousand connections of five kinds: there within a second, found by their kind and their state, and each one opens beside the list', { tag: '@speed' }, async ({ context, bench }) => {
   const { page } = await open(bench, context, 'mintage', 'overview')
   const took: number[] = []
   for (let time = 0; time < 20; time++) {
@@ -1376,6 +1399,13 @@ test('a thousand connections of five kinds: there within a second, found by thei
     await find.fill(text)
     await expect(table(page).getByRole('rowheader').filter({ hasNotText: 'Name' })).toHaveCount(count)
   }
+  // whoever pauses between two words keeps the space, although the address knows none at its end
+  await find.fill('')
+  await expect(page).not.toHaveURL(/find=/)
+  await find.pressSequentially('not ')
+  await expect(page).toHaveURL(/find=not/)
+  await find.pressSequentially('tested')
+  await expect(find).toHaveValue('not tested')
   await find.fill('system-998')
   await listed(page, 'system-998').click()
   await expect(heading(page, 'system-998')).toBeVisible()

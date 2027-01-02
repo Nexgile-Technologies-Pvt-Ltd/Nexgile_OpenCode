@@ -63,6 +63,11 @@ describe('checkEnqueue', () => {
   test('accepts a valid job', () => {
     expect(() => checkEnqueue(ok)).not.toThrow()
     expect(() => checkEnqueue({ ...ok, maxAttempts: 1, dedupeKey: 'k' })).not.toThrow()
+    expect(() => checkEnqueue({ ...ok, dedupeKey: 'k', seesThis: true })).not.toThrow()
+  })
+
+  test('a job without a key needs no word for what it sees', () => {
+    expect(() => checkEnqueue({ ...ok, seesThis: true })).toThrow('job "test.echo" has no key')
   })
 
   test.each([['echo'], ['Test.echo'], ['test.'], ['.echo'], ['test echo'], ['']])('kind %p is refused', (kind) => {

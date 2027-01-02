@@ -87,7 +87,9 @@ export async function loadDocumentInTx(tx: OrgTx, documentId: string): Promise<L
     // (and its text as it is then: a document that nobody opened yet may be given a newer one without its live state, builtin-skills-all.ts)
     const [held] = await tx.named('specs.collab.seed.document')<{ markdown: string; revision: string }>`
       select markdown, revision::text as revision from spec_documents where id = ${documentId} and org_id = ${tx.orgId} for key share`
-    if (held) Object.assign(doc, held)
+    // somebody took the page back in this moment, and it is gone for good
+    if (!held) return null
+    Object.assign(doc, held)
     await tx.named('specs.collab.seed.lock')`select pg_advisory_xact_lock(hashtextextended(${lockKey('seed', documentId)}, 0))`
     snapshot = await latestSnapshot(tx, documentId)
     if (!snapshot) {
@@ -211,7 +213,10 @@ export async function storeUpdates(
   )
 }
 
-/** `storeUpdates` in a transaction already open for the document's organisation. */
+/**
+ * `storeUpdates` in a transaction already open for the document's organisation. The time of an update is the one at which it is stored, under the
+ * document's row lock, and not the one at which its transaction began to wait for it: so it stands on the right side of a revision (`onlyChangedBySince`).
+ */
 export async function storeUpdatesInTx(
   tx: OrgTx,
   documentId: string,
@@ -228,8 +233,8 @@ export async function storeUpdatesInTx(
   let total = 0
   for (const u of batch) {
     const [row] = await tx.named('specs.collab.persist.update')<{ id: string }>`
-      insert into spec_document_updates (org_id, document_id, "update", actor_user_id, source, source_ref)
-      values (${tx.orgId}, ${documentId}, ${u.update}, ${u.actorUserId}, ${u.source}, ${u.sourceRef ?? null})
+      insert into spec_document_updates (org_id, document_id, "update", actor_user_id, source, source_ref, created_at)
+      values (${tx.orgId}, ${documentId}, ${u.update}, ${u.actorUserId}, ${u.source}, ${u.sourceRef ?? null}, clock_timestamp())
       returning id::text as id`
     lastId = BigInt(row?.id ?? '0')
     total += u.update.byteLength

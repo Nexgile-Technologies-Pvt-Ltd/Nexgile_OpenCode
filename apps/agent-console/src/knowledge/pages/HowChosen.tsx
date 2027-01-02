@@ -1,4 +1,5 @@
 /** How the knowledge bases of the area are chosen when more are searched as one than are all asked (KNW-8). An administrator says it for the whole area, because a model costs money. */
+import { clearOf, isUnclear } from '@nexgile/agent-spec/answers'
 import { useId, useRef, useState } from 'react'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { type Shown, useAnswer, useConsole, useTexts } from '../../state/console.tsx'
@@ -47,7 +48,7 @@ function Change({ area, known, choosing }: { area: string; known: Shown<Choosing
   const { t } = useTexts()
   const { client } = useConsole()
   const [by, setBy] = useState(choosing.by)
-  const [usd, setUsd] = useState(choosing.mostUsd)
+  const [usd, setUsd] = useState(clearOf(choosing.mostUsd))
   const [isWrong, setWrong] = useState(false)
   /** Of what this person has looked at. Nothing of somebody else is replaced in silence. */
   const seen = useRef(choosing.seen)
@@ -64,7 +65,7 @@ function Change({ area, known, choosing }: { area: string; known: Shown<Choosing
       isForm
       onOpen={() => {
         setBy(choosing.by)
-        setUsd(choosing.mostUsd)
+        setUsd(clearOf(choosing.mostUsd))
         setWrong(false)
         seen.current = choosing.seen
       }}
@@ -103,7 +104,7 @@ function Change({ area, known, choosing }: { area: string; known: Shown<Choosing
         </Choices>
         {!choosing.models[by] && <Notice>{t(`bases.together.how.without.${by}`)}</Notice>}
         {by === 'model' && (
-          <Field field="usd" label={t('bases.together.how.usd')} hint={t('bases.together.how.usd.more')} error={isWrong ? t('bases.how.wrong.usd') : null}>
+          <Field field="usd" label={t('bases.together.how.usd')} hint={t('bases.together.how.usd.more')} error={isWrong ? t(isUnclear(usd.trim()) ? 'inbox.field.unclear' : 'bases.how.wrong.usd') : null}>
             {({ className, ...shared }) => <input {...shared} inputMode="decimal" value={usd} maxLength={10} onChange={(event) => setUsd(event.target.value)} className={`${className} max-w-32`} />}
           </Field>
         )}

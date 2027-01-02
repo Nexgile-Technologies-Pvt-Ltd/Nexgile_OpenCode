@@ -189,6 +189,35 @@ describe('the nine kinds of a spec', () => {
     expect(await alertsOf(behind.design)).toEqual(NOTHING)
   })
 
+  test('#2231: the version of the requirements that the design was written from was saved only after it: it is still that one', async () => {
+    const p = await newProject()
+    const page = await newPage(p, 'One after the other')
+    const write = (documentId: string, markdown: string) => inA((tx) => materializeInTx(tx, { audit: w.deps.auditSink } as never, { documentId, markdown, actorUserId: P.mia.userId, maxBytes: 1_000_000 }), P.mia)
+    const save = async (documentId: string) => {
+      const id = Bun.randomUUIDv7()
+      await w.t.admin`insert into spec_document_versions (id, org_id, document_id, project_id, kind, markdown, markdown_sha256, created_by, text_at)
+        select ${id}, org_id, id, project_id, 'auto', markdown, markdown_sha256, ${P.mia.userId}, text_changed_at from spec_documents where id = ${documentId}`
+      return id
+    }
+    const old = REQUIREMENTS.replace('90 days', '120 days')
+    await write(page.requirements, old)
+    await save(page.requirements)
+    await write(page.requirements, REQUIREMENTS)
+    await write(page.design, `${DESIGN}\nIt waits for 90 days.\n`)
+    const from = await save(page.requirements)
+    expect(await alertsOf(page.design)).toEqual(NOTHING)
+    await write(page.requirements, REQUIREMENTS.replace('90 days', '60 days'))
+    await save(page.requirements)
+    // it reads from what the design knew, not from the 120 days of before
+    expect(one(await alertsOf(page.design), 'design_behind')).toMatchObject({ because: 'requirements', source: { documentId: page.requirements, versionId: from } })
+    // taken back: nothing is out of date
+    await write(page.requirements, REQUIREMENTS)
+    expect(await alertsOf(page.design)).toEqual(NOTHING)
+    // and what stood there before the design is something else for it
+    await write(page.requirements, old)
+    expect(kindsOf(await alertsOf(page.design))).toEqual(['design_behind'])
+  })
+
   test('a design from before the moment of a text was kept, or that came with its text: it is behind the requirements that are written after it', async () => {
     const p = await newProject()
     const page = await newPage(p, 'From last month')

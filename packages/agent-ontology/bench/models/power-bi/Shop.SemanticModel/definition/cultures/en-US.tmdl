@@ -1,0 +1,13 @@
+cultureInfo en-US
+
+	linguisticMetadata =
+			{
+			  "Version": "1.0.0",
+			  "Language": "en-US",
+			  "Entities": {
+			    "order": { "Definition": { "Binding": { "ConceptualEntity": "Orders" } }, "State": "Generated", "Terms": [ { "order": { "State": "Generated" } }, { "purchase": { "Type": "Noun" } } ] },
+			    "total_sales": { "Definition": { "Binding": { "ConceptualEntity": "Key Measures", "ConceptualProperty": "Total Sales" } }, "State": "Authored", "Terms": [ { "turnover": {} }, { "revenue": { "State": "Suggested" } } ] },
+			    "ship_date": { "Definition": { "Binding": { "ConceptualEntity": "Orders", "ConceptualProperty": "Ship Date" } }, "Terms": [ { "day of delivery": { "State": "Authored" } } ] }
+			  }
+			}
+		contentType: json

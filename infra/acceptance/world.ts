@@ -407,7 +407,7 @@ const control = Bun.serve({
 })
 after.push(() => control.stop(true))
 
-console.log(JSON.stringify({ address, control: control.url.origin, business: business.url, model: `http://127.0.0.1:${model.port}/v1`, signIn: signIn.issuer, tries: tries?.url ?? null, stocklyUrl: stocklyUrl(warehouse.url, 'reader', true), devicesUrl: handbook?.devicesUrl(warehouse.url) ?? null, invoices: invoices && { area: invoices.area(business.url), secrets: INVOICES_SECRETS }, helpDesk: helpDesk && { bot: helpDesk.bot, website: helpDesk.website }, lampShop: lampShop && { proxy: lampShop.proxy, website: lampShop.website, signIns: lampShop.signIns }, area: AREAS[0], commandLine, folder, runsFrom: IMAGE ?? 'sources' }))
+console.log(JSON.stringify({ address, control: control.url.origin, business: business.url, model: `http://127.0.0.1:${model.port}/v1`, signIn: signIn.issuer, tries: tries?.url ?? null, stocklyUrl: stocklyUrl(warehouse.url, 'reader', true), devicesUrl: handbook?.devicesUrl(warehouse.url) ?? null, invoices: invoices && { area: invoices.area(business.url), secrets: INVOICES_SECRETS }, helpDesk: helpDesk && { bot: helpDesk.bot, website: helpDesk.website }, lampShop: lampShop && { proxy: lampShop.proxy, website: lampShop.website, plainWebsite: lampShop.plainWebsite, signIns: lampShop.signIns }, area: AREAS[0], commandLine, folder, runsFrom: IMAGE ?? 'sources' }))
 for await (const _ of process.stdin);
 await end()
 process.exit(0)

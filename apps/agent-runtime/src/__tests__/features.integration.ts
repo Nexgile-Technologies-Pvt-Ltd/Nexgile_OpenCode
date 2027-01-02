@@ -21,7 +21,8 @@ const areaOf = async (program: Program, ...[caller, area]: [Parameters<typeof ca
 test('with no features in the settings, an answer has no word about them; with one, only the people of its area hear of it', async () => {
   const before = await t.start()
   const [ada, sue] = [await addPerson(before, 'Ada', { finance: ['operator'] }), await addPerson(before, 'Sue', { sales: ['operator'] })]
-  expect(Object.keys(await areaOf(before, ada, 'finance'))).toEqual(['id', 'name', 'timeZone', 'content'])
+  // what comes first in an area with nothing in it is no feature
+  expect(Object.keys(await areaOf(before, ada, 'finance'))).toEqual(['id', 'name', 'timeZone', 'content', 'firstSteps'])
   expect(Object.keys((await call(before, ada, 'GET', '/api/v1/me')).body.areas[0])).toEqual(['id', 'name', 'roles', 'sees'])
   await before.stop()
 

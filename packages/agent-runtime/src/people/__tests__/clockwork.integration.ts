@@ -4,6 +4,7 @@ import type { ApprovalRequest } from '../../contracts/index.ts'
 import { addNotices, addStop, endStop } from '../../store/index.ts'
 import { testCertificates } from '../../telemetry/testing/index.ts'
 import { COLLECT_HARM_MS, COLLECT_MS, InboxClockwork, MailDelayed, MailRefused, MOST_TRIES, smtpMailer, type Mail, type Mailer } from '../index.ts'
+import { sendNext } from '../mail/outbox.ts'
 import { startMailServer } from '../testing/index.ts'
 import { digestOfText, HOUR, MINUTE, peopleWorld, reasonQuestion, refundRequest, type PeopleWorld } from './world.ts'
 
@@ -381,7 +382,7 @@ describe('emails', () => {
     })
     await newClockwork().round()
     expect(mails.map(({ to, subject }) => `${to} ${subject}`)).toEqual(['otto@acme.test Finance: a stop still holds'])
-    expect(mails[0]!.text).toContain('\nhttps://agents.example.com/areas/finance/stops\n')
+    expect(mails[0]!.text).toContain('\nhttps://agents.example.com/areas/finance/agents\n')
     for (const secret of ['Odd', 'INV-4711', 'book-refund']) expect(mails[0]!.text).not.toContain(secret)
     await w.deps.store.inArea('finance', tx => endStop(tx, 'holds', { by: 'otto', reason: 'Repaired.', at }))
   })
@@ -489,7 +490,8 @@ describe('emails', () => {
     } finally {
       await w.sql`update people set email = 'ada@acme.test' where id = 'ada'`
     }
-    expect(mails).toEqual([])
+    // nobody else can decide it, so an operator hears that nobody was reached: not-reached.integration.ts
+    expect(mails.map(({ to }) => to)).toEqual(['otto@acme.test'])
     expect(w.warnings).toEqual([{ event: 'people.no_address', details: { person: 'ada' } }])
   })
 
@@ -526,6 +528,21 @@ describe('emails', () => {
     }
   }, 10_000)
 
+  test('after a time in which nothing ran the emails may be first: nobody hears that something waits whose end has passed, and what goes to the stand-in says until when it really waits', async () => {
+    const only = (standInRole: string | null) => ({ people: { ...refundRequest(w, 'x').people, role: 'person:ada', standInRole } })
+    const [alone, both] = [await asked(only(null)), await asked(only('role:cfo'))]
+    w.clock.forward(97 * HOUR)
+    expect(await sendNext(w.deps, 'finance', { mailer, address: 'https://a.example' })).toBe('sent')
+    expect(mails.map(({ to, text }) => [to, text.includes(alone.id), text.includes(both.id)])).toEqual([['ada@acme.test', false, true]])
+    const until = mails[0]!.text
+    // then the clockwork comes, and the one that ended is over
+    await newClockwork(false).round()
+    expect([await stateOf(alone.id), await stateOf(both.id)]).toEqual(['over', 'open'])
+    const [row] = (await w.sql`select ends_at as at from approvals where id = ${both.id}`) as Array<{ at: Date }>
+    expect(row!.at.getTime()).toBeGreaterThan(w.clock.at + 47 * HOUR)
+    expect(until).toContain(row!.at.toLocaleString('en-GB', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' }))
+  })
+
   test('two programs at the same moment send each person one email', async () => {
     const runId = await w.newRun()
     for (let i = 0; i < 25; i++) await w.approvals.ask(refundRequest(w, runId, { requestKey: `refund/${i}`, digest: digestOfText(`${runId} ${i}`) }))
@@ -557,7 +574,7 @@ test('a mail server whose certificate nobody here knows gets no login and no mai
   const server = await startMailServer(certificate)
   const strict = smtpMailer({ url: server.url, from: 'Agents <agents@example.com>', requireTls: true })
   try {
-    const mail = { id: 'n-1', to: 'mia@acme.test', subject: 'Finance: an approval waits', text: 'Text' }
+    const mail = { id: 'n-1', to: 'mia@acme.test', subject: 'Finance: an approval waits', text: 'Text', reply: { nobody: 'Nobody reads replies' } }
     // both are awaited at once: whichever fails first is a failure that somebody takes
     const failed = await Promise.all([strict.check(), strict.send(mail)].map((work) => work.then(() => null, (error: unknown) => error)))
     for (const error of failed) expect(error).toMatchObject({ name: 'MailDelayed', code: 'certificate' })

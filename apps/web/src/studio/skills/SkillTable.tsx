@@ -1,8 +1,8 @@
 /** The skills of the organisation, one in each line (LIB-2): what it holds and who answers for it, its version, and how many projects have it. */
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioSkillInfo } from '@nexgile/platform-client'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatNumber } from '../../format'
 import { ShellLink } from '../../shell/ShellLink'
 import { LINK } from '../changes/parts'
@@ -63,14 +63,14 @@ function Row({ skill, all, isShown, href }: { skill: StudioSkillInfo; all: numbe
 
 export function SkillTable({ skills, projects, shown, pathOf }: SkillTableProps) {
   const { t } = useTranslation()
-  const [most, setMost] = useState(LINES)
+  const [most, setMost] = useMoreLines(LINES)
   const [body, goOn] = useFirstNew<HTMLTableSectionElement>()
   const hidden = skills.length - most
   return (
     <div className="min-w-0">
       <table role="table" className={`w-full table-fixed border-collapse ${PHONE_TABLE}`} data-skills={skills.length}>
         <caption className="sr-only">{t('studio.skills.title')}</caption>
-        <colgroup><col /><col className="w-20" /><col className="w-40" /></colgroup>
+        <colgroup><col /><col className="w-20 lg:max-xl:w-16" /><col className="w-40 lg:max-xl:w-24" /></colgroup>
         <thead role="rowgroup" className={PHONE_HEAD}><tr role="row"><th role="columnheader" scope="col" className={HEAD}>{t('studio.skills.column.skill')}</th><th role="columnheader" scope="col" className={HEAD}>{t('studio.skills.column.version')}</th><th role="columnheader" scope="col" className={HEAD}>{t('studio.skills.column.usedBy')}</th></tr></thead>
         <tbody role="rowgroup" ref={body} className={PHONE_BODY}>{skills.slice(0, most).map((skill) => <Row key={skill.id} skill={skill} all={projects} isShown={skill.id === shown} href={pathOf(skill)} />)}</tbody>
       </table>

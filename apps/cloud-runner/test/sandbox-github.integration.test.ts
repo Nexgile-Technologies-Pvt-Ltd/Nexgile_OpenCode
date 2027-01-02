@@ -320,8 +320,8 @@ describe.skipIf(!!skipReason)('RUN-16: RUN-03\'s Git flow and a thread under the
     // Its own PID namespace: the shell, its pipeline and the bridge, never the runner's tree
     expect(Number(printed(llm, 'PIDS')[0])).toBeLessThan(10)
     // The config folder is hidden: only the folder its session's own files are bound under is there, and read-only the
-    // agent's guides and the checkouts of the organisation's skills, nothing else of `org-skills`
-    expect(printed(llm, 'CONFIG')).toEqual(['docs org-skills workspaces'])
+    // agent's guides, the organisation's plugins (CTL-14) and the checkouts of its skills, nothing else of `org-skills`
+    expect(printed(llm, 'CONFIG')).toEqual(['docs org-plugins org-skills workspaces'])
     expect(printed(llm, 'ORGSKILLS')).toEqual(['checkouts'])
     expect(printed(llm, 'RUNNERVARS')).toEqual([''])
     expect(printed(llm, 'TOKENS')).toEqual(['0'])
@@ -357,7 +357,7 @@ describe.skipIf(!!skipReason)('RUN-16: RUN-03\'s Git flow and a thread under the
     expect(Number(printed(llm, 'TPIDS')[0])).toBeLessThan(10)
     // The config folder is hidden: only the folders under which its worktree, its session's files and its commit hooks
     // (THR-05's core.hooksPath) are bound back are there, with the guides and the organisation's skills, and no file
-    expect(printed(llm, 'TCONFIG')).toEqual(['docs org-skills thread-hooks workspaces worktrees'])
+    expect(printed(llm, 'TCONFIG')).toEqual(['docs org-plugins org-skills thread-hooks workspaces worktrees'])
     expect(printed(llm, 'TORGSKILLS')).toEqual(['checkouts'])
     expect(printed(llm, 'TRUNNERVARS')).toEqual([''])
     expect(printed(llm, 'TTOKENS')).toEqual(['0'])
@@ -366,7 +366,7 @@ describe.skipIf(!!skipReason)('RUN-16: RUN-03\'s Git flow and a thread under the
     const thread = after.threads.find(t => t.id === id)!
     expect(thread.setup?.state).toBe('done')
     expect(thread.setup?.output).toContain('SETUP_SANDBOX:bwrap')
-    expect(thread.setup?.output).toContain('SETUP_CONFIG:docs org-skills thread-hooks worktrees \n')
+    expect(thread.setup?.output).toContain('SETUP_CONFIG:docs org-plugins org-skills thread-hooks worktrees \n')
     expect(done.threads.length).toBe(1)
     expect(thread.branch).toBeTruthy()
     const head = gh.state.sha(REPO, thread.branch!)

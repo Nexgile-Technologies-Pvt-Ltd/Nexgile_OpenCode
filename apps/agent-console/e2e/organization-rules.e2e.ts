@@ -154,6 +154,8 @@ test('who administers every area takes a version from its signed file, and a wro
   await rules.getByRole('button', { name: 'Take this version' }).click()
   await expect(rules.getByRole('alert')).toHaveText('Choose a file first.')
   await expectAccessible(page)
+  await take('empty.json', Buffer.alloc(0))
+  await expect(rules.getByRole('alert')).toHaveText('This file is empty.')
   await take('holiday.json', Buffer.from('{"what":"else"}'))
   await expect(rules.getByRole('alert')).toContainText('The file holds no version of the rules of an organization, or it is damaged.')
   const eight = await file(8)
@@ -211,7 +213,7 @@ test('a version that waits, one that was refused, and a settings file that decid
   const context = await browser.newContext({ reducedMotion: 'reduce' })
   await bench.signInAs(context, 'Ada', { [AREA]: ['administrator'] })
   const page = await context.newPage()
-  const says = { undecided: 'It holds here as soon as somebody says yes to the rules from Studio.', away: 'The Runtime asks again by itself.', unknown_key: 'An operator adds it under “releases.keys”.', something_new: 'It could not be taken: something_new' }
+  const says = { undecided: 'It holds here as soon as somebody says yes to the rules from Studio.', away: 'The Runtime asks again by itself.', unknown_key: 'Whoever looks after the Runtime adds it under “releases.keys”.', something_new: 'It could not be taken: something_new' }
   for (const [problem, words] of Object.entries(says)) {
     await context.unroute('**/organization-rules')
     await withStudio(context, { takes: problem === 'undecided' ? null : true, offered: { number: 9, problem } })

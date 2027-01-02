@@ -23,7 +23,7 @@ import { drawn, expectSound, legend, list, map, named, sheet, states } from './s
 import { pageTurn } from './support/design-page-agent.ts'
 import { designs } from './support/design-shop.ts'
 import { storedMarkdown } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, expect, isInDepth, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { approveTree, branchTurn, treeTurn } from './support/tree-agent.ts'
 
 const m = (key: string, values?: Record<string, string | number>) => en(`specs.designMap.${key}`, values)
@@ -124,10 +124,10 @@ test('DGN-1: what an agent concluded says so until somebody confirms it; what th
 
   await test.step('with the switch off the names of the code are gone again, and what nobody confirmed still says so', async () => {
     await setFlag('specs.full_depth', '--deny-org', team.orgSlug)
-    await expect(async () => {
-      await reloadShown(page, team, map(page))
-      await expect(map(page).locator('.map-called')).toHaveCount(0, { timeout: 1_000 })
-    }).toPass({ timeout: 60_000 })
+    // a page that opens before the service has read the switch again asks for what it is refused a moment later
+    await expect.poll(() => isInDepth(team), { timeout: 60_000 }).toBe(false)
+    await reloadShown(page, team, map(page))
+    await expect(map(page).locator('.map-called')).toHaveCount(0)
     expect((await states(page))['Parcel carrier']).toBe(m('state.concluded'))
   })
 })

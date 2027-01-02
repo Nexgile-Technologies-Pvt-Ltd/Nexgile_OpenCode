@@ -1,12 +1,12 @@
 {
-  "$comment": "The images CI builds, checks (infra/tests/image-rules.test.ts), scans and makes an SBOM of (cloud-ci.yml, OPS-03). Budgets are uncompressed sizes (the sum of the layers). platform-api: 740 MB measured on 2026-11-29 plus 10 percent, and since LNG-1.2 394 MB more for the model of Knowledge's search by meaning (347 MB) and the runtime it needs; OPS-03 proposed 400 MB, which needs the runtime dependencies that @nexgile/shared brings in trimmed. cloud-runner: RUN-02's record in infra/runner/image-size.json and its 10 percent budget. backup: OPS-06's dump job and drill check, 911 MB measured on 2026-12-10 plus 10 percent. knowledge-extract: the platform-api image with LibreOffice for old Office files (DRD-11) and, since DRD-14, the speech models that write recordings down (733 MB) with their runtime, 2,579 MB measured on 2026-12-23 plus 10 percent. agent-runtime: the Runtime of the agent platform with its Console (SHP-1), 504 MB measured on 2026-12-29 plus 10 percent. It had 392 MB on 2026-12-25, and since then came the search by meaning with its runtime (46 MB), what the content checks know about harm and meaning (14 MB), and the readers of files, scans and pictures with their languages; what no program loads of the packages goes out (infra/agent-runtime/trim-packages.ts, #2098, 73 MB). agent-box: the sealed box in which code of agents and workflows runs (SBX-1), Python with its packages and Node.js, 425 MB measured on 2026-12-28 plus 10 percent; it has no package of this repository. agent-browser: the sealed box in which an agent opens pages of allowed sites (CNX-10), Chromium with the fonts of most languages, Python and Node.js, 1,014 MB measured on 2026-12-29 plus 10 percent; it has no package of this repository. agent-office: the agent Runtime's image with LibreOffice for old Office files (FIL-3) and, since FIL-4, letters for every script in a PDF, 1,112 MB measured on 2026-12-29 plus 10 percent. agent-workbench-general, -python, -node and -java: the sealed box in which an agent works with a shell (TOL-4), Debian with git and the usual programs of a shell, and beside them pip, npm, or a JDK with Maven, 263, 307, 406 and 590 MB measured on 2026-12-30 plus 10 percent; they have no package of this repository. Later issues add theirs.",
+  "$comment": "The images CI builds, checks (infra/tests/image-rules.test.ts), scans and makes an SBOM of (cloud-ci.yml, OPS-03). Budgets are uncompressed sizes (the sum of the layers). platform-api: 1,618 MB measured on 2027-01-01 plus 10 percent. It had 740 MB on 2026-11-29, and since then came the model of Knowledge's search by meaning with its runtime (LNG-1.2, 394 MB) and the library of DuckDB, which puts the parts of a question over several sources together (ACR-2, 97 MB); OPS-03 proposed 400 MB, which needs the runtime dependencies that @nexgile/shared brings in trimmed. cloud-runner: RUN-02's record in infra/runner/image-size.json and its 10 percent budget. backup: OPS-06's dump job and drill check, 911 MB measured on 2026-12-10 plus 10 percent. knowledge-extract: the platform-api image with LibreOffice for old Office files (DRD-11) and, since DRD-14, the speech models that write recordings down (733 MB) with their runtime, 2,856 MB measured on 2027-01-01 plus 10 percent. agent-runtime: the Runtime of the agent platform with its Console (SHP-1), 665 MB measured on 2027-01-01 plus 10 percent. It had 392 MB on 2026-12-25, and since then came the library of DuckDB (ACR-2, 97 MB), the search by meaning with its runtime (46 MB), what the content checks know about harm and meaning (14 MB), and the readers of files, scans and pictures with their languages; what no program loads of the packages goes out (infra/agent-runtime/trim-packages.ts, #2098, 73 MB). agent-box: the sealed box in which code of agents and workflows runs (SBX-1), Python with its packages and Node.js, 425 MB measured on 2026-12-28 plus 10 percent; it has no package of this repository. agent-browser: the sealed box in which an agent opens pages of allowed sites (CNX-10), Chromium with the fonts of most languages, Python and Node.js, 1,014 MB measured on 2026-12-29 plus 10 percent; it has no package of this repository. agent-office: the agent Runtime's image with LibreOffice for old Office files (FIL-3) and, since FIL-4, letters for every script in a PDF, 1,273 MB measured on 2027-01-01 plus 10 percent. agent-workbench-general, -python, -node and -java: the sealed box in which an agent works with a shell (TOL-4), Debian with git and the usual programs of a shell, and beside them pip, npm, or a JDK with Maven, 263, 307, 406 and 590 MB measured on 2026-12-30 plus 10 percent; they have no package of this repository. Later issues add theirs.",
   "images": [
     {
       "name": "platform-api",
       "dockerfile": "infra/Dockerfile.api",
       "imageEnv": "NEXGILE_IMAGE_API",
       "defaultImage": "nexgile/platform-api:dev",
-      "maxBytes": 1536000000
+      "maxBytes": 1780000000
     },
     {
       "name": "knowledge-extract",
@@ -14,7 +14,7 @@
       "buildArgs": { "OFFICE": "libreoffice", "SPEECH": "parakeet" },
       "imageEnv": "NEXGILE_IMAGE_EXTRACT",
       "defaultImage": "nexgile/knowledge-extract:dev",
-      "maxBytes": 2837000000
+      "maxBytes": 3142000000
     },
     {
       "name": "cloud-runner",
@@ -35,7 +35,7 @@
       "dockerfile": "infra/Dockerfile.agent-runtime",
       "imageEnv": "NEXGILE_IMAGE_AGENT_RUNTIME",
       "defaultImage": "nexgile/agent-runtime:dev",
-      "maxBytes": 560000000
+      "maxBytes": 731000000
     },
     {
       "name": "agent-box",
@@ -59,7 +59,7 @@
       "buildArgs": { "OFFICE": "libreoffice" },
       "imageEnv": "NEXGILE_IMAGE_AGENT_OFFICE",
       "defaultImage": "nexgile/agent-office:dev",
-      "maxBytes": 1224000000
+      "maxBytes": 1400000000
     },
     {
       "name": "agent-workbench-general",

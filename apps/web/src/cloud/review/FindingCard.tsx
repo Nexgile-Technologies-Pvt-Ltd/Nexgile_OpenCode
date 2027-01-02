@@ -54,8 +54,8 @@ export function FindingCard({ finding, url, isOpen, onStatus, onFix }: FindingCa
   }
   const isDone = finding.status !== 'open'
   const place = `${finding.path}:${finding.startLine !== null && finding.startLine !== finding.line ? `${finding.startLine}-` : ''}${finding.line}`
-  // a host may have the change only as words, for instance one of several lines
-  const canTake = isOpen && !isDone && finding.suggestion !== null && finding.canTake !== false
+  // a host may have the change only as words, for instance one of several lines; who may change nothing here gets the way there, and no button that says so (#2296)
+  const canTake = isOpen && !isDone && onStatus !== undefined && finding.suggestion !== null && finding.canTake !== false
   const canFix = isOpen && !isDone && onFix !== undefined && !isBeingFixed(finding) && finding.fix?.pullRequest?.state !== 'open'
   return (
     <li ref={card} tabIndex={-1} aria-labelledby={`${id}-title`} className="flex min-w-0 flex-col gap-1.5 rounded-md bg-raised px-3 py-2.5 text-label-sm inset-ring inset-ring-border focus-visible:outline-2 focus-visible:outline-accent" data-review-finding={finding.id} data-finding-status={finding.status}>
@@ -131,12 +131,13 @@ function Out({ href, children }: { href: string; children: string }) {
   )
 }
 
+/** On a phone the lines wrap, as those of the change do: what is new in one stands often at its end. */
 function Lines({ lines, label, isChange }: { lines: readonly ChangeLine[]; label: string; isChange: boolean }) {
   const { t } = useTranslation()
   if (lines.length === 0) return null
   return (
     <div role="group" aria-label={label} tabIndex={0} dir="ltr" className="max-h-72 overflow-auto rounded-md bg-fill-hover py-1 font-mono text-mono-ui focus-visible:outline-2 focus-visible:outline-accent" data-finding-lines="">
-      <div className="w-max min-w-full">
+      <div className="w-max min-w-full max-sm:w-auto">
         {lines.map((line, i) => (
           <div key={i} className={isChange ? (line.kind === 'old' ? 'flex bg-destructive-tint' : 'flex bg-success-tint') : 'flex'}>
             <span aria-hidden="true" className="w-10 shrink-0 pr-2 text-right text-tertiary tabular-nums select-none">{line.number}</span>
@@ -146,7 +147,7 @@ function Lines({ lines, label, isChange }: { lines: readonly ChangeLine[]; label
                 <span className="sr-only">{t(line.kind === 'old' ? 'cloud.review.lineOld' : 'cloud.review.lineNew')}</span>
               </>
             )}
-            <span className="pr-3 whitespace-pre">{line.text || ' '}</span>
+            <span className="min-w-0 pr-3 whitespace-pre max-sm:whitespace-pre-wrap max-sm:wrap-anywhere">{line.text || ' '}</span>
           </div>
         ))}
       </div>

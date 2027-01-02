@@ -28,7 +28,7 @@ import { createProject, holdProject, openProject, saveVersion, type StudioActor,
 import { filesOf, readFiles } from '../projects/store.ts'
 import { packageReading } from '../reading/index.ts'
 import { requireIn, unitForNew } from '../units/rights.ts'
-import { isUnder, lineOf } from '../units/store.ts'
+import { holdTree, isUnder, lineOf } from '../units/store.ts'
 import * as db from './store.ts'
 
 export interface Writer extends StudioActor {
@@ -58,11 +58,13 @@ export async function listTexts(env: TextsEnv, tx: OrgTx, by: { userId: string }
   return { texts: (await db.listTexts(tx)).map(db.textJson), limit: mostTexts(env, tx, by.userId) }
 }
 
-export async function getText(tx: OrgTx, id: string): Promise<StudioText> {
+/** `countsAll`: for somebody who may delete it, it counts also the projects that they do not see. Whoever wrote it just now may. */
+export async function getText(tx: OrgTx, id: string, countsAll = true): Promise<StudioText> {
   const text = await db.findText(tx, id)
   if (!text) throw noText()
   const { file } = (await db.findVersion(tx, id, text.version))!
-  return { text: db.textJson(text), body: bodyOf(text.name, file), versions: await db.versionsOf(tx, id), uses: await db.usesOf(tx, id) }
+  const uses = await db.usesOf(tx, id)
+  return { text: db.textJson(text), body: bodyOf(text.name, file), versions: await db.versionsOf(tx, id), uses, unseen: countsAll ? await db.unseenUses(tx, id, uses.length) : 0 }
 }
 
 export async function getVersion(tx: OrgTx, id: string, version: number): Promise<StudioTextAt> {
@@ -261,6 +263,11 @@ export async function createProjectWith(env: StudioEnv, tx: OrgTx, by: Writer, i
   let files = [...input.files]
   const taken: Array<Coming[number] & Pick<db.HeldText, 'name' | 'unitId'> & { agents: number }> = []
   const writers = new Set<string | null>(options.writtenBy ?? [])
+  // the units and the person first: whoever closes a unit or takes somebody out holds them, and after them the texts that belonged there
+  if (coming.length > 0) {
+    await holdTree(tx, 'use')
+    if (by.userId !== null) await tx.named('studio.texts.of_member')`select 1 from memberships where org_id = ${tx.orgId} and user_id = ${by.userId} for key share`
+  }
   // in the same order for everybody: two new projects never wait for each other
   const held = new Map<string, db.HeldText>()
   for (const id of coming.map(({ textId }) => textId).sort()) {

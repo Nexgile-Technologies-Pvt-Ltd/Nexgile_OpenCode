@@ -101,7 +101,7 @@ describe('what a program finds', () => {
     expect(await check(text, rules, { meanings: away })).toMatchObject({ gaps: [{ gap: 'names', rule: null }], found: [{ kind: 'email' }] })
     // a mistake of ours is none of those: the text goes nowhere
     const broken = { ...NONE, find: () => Promise.reject(new TypeError('x is not a function')) } as unknown as MeaningFinder
-    expect(check(text, rules, { meanings: broken })).rejects.toThrow('x is not a function')
+    await expect(check(text, rules, { meanings: broken })).rejects.toThrow('x is not a function')
   })
 })
 

@@ -95,7 +95,7 @@ export interface ExportPartContext {
   /** Whose data: the person (kind `personal`), or the person who asked (kind `org`). */
   userId: string
   db: Db
-  archive: Pick<ExportArchive, 'addJson' | 'addRedactedJson' | 'addText' | 'addStream'>
+  archive: Pick<ExportArchive, 'addBytes' | 'addJson' | 'addRedactedJson' | 'addText' | 'addStream'>
   /** Adds `n` to the manifest's count `name`. */
   count(name: string, n: number): void
   /** A line in the manifest's `notes` (what is missing, and why). */
@@ -270,6 +270,7 @@ interface WorkspaceFacts {
   last_active_at: Date | null
   own_machine_id: string | null
   own_machine_pool_id: string | null
+  system: string | null
 }
 
 /** The workspace's sessions, each as a redacted bundle; returns how many. Throws RunnerCallError when the runner cannot be reached. */
@@ -318,11 +319,11 @@ function runnerProblem(err: unknown): string | null {
 }
 
 async function workspacesPart(ctx: ExportPartContext): Promise<void> {
-  const { workspaces, repos, access } = await ctx.db.withOrg(
+  const { workspaces, repos, access, closed, allowed } = await ctx.db.withOrg(
     ctx.orgId!,
     async (tx) => ({
       workspaces: await tx.named('privacy.export_workspaces')<WorkspaceFacts>`
-        select id, name, kind, owner_user_id, spec_project_id, resource_class, idle_stop_minutes, time_zone, desired_state, created_at, last_active_at, own_machine_id, own_machine_pool_id
+        select id, name, kind, owner_user_id, spec_project_id, resource_class, idle_stop_minutes, time_zone, desired_state, created_at, last_active_at, own_machine_id, own_machine_pool_id, system
         from workspaces where org_id = ${tx.orgId} and deleted_at is null and kind not in ('environment_build', 'thread', 'search_agent', 'code_index')
         order by created_at, id`,
       repos: await tx.named('privacy.export_workspace_repos')<{ workspace_id: string; repository_id: string; position: number; full_name: string; provider: string; html_url: string | null }>`
@@ -333,6 +334,13 @@ async function workspacesPart(ctx: ExportPartContext): Promise<void> {
       access: await tx.named('privacy.export_workspace_access')<{ workspace_id: string; user_id: string; role: string; added_by: string | null; created_at: Date }>`
         select workspace_id, user_id, role, added_by, created_at from workspace_access where org_id = ${tx.orgId}
         order by workspace_id, created_at, user_id`,
+      // CTL-5: whose place is closed while they may not read one of its repositories, and whom an owner let in by name
+      closed: await tx.named('privacy.export_workspace_access_held')<{ workspace_id: string; user_id: string; role: string; added_by: string | null; created_at: Date; held_at: Date; why: string; provider: string; base_url: string }>`
+        select workspace_id, user_id, role, added_by, created_at, held_at, why, provider, base_url from workspace_access_held where org_id = ${tx.orgId}
+        order by workspace_id, created_at, user_id`,
+      allowed: await tx.named('privacy.export_workspace_allowances')<{ workspace_id: string; user_id: string; repository_id: string; allowed_by: string | null; allowed_at: Date }>`
+        select workspace_id, user_id, repository_id, allowed_by, allowed_at from workspace_repository_allowances where org_id = ${tx.orgId}
+        order by workspace_id, allowed_at, user_id, repository_id`,
     }),
     { name: 'privacy.export_workspaces' },
   )
@@ -349,10 +357,15 @@ async function workspacesPart(ctx: ExportPartContext): Promise<void> {
       timeZone: ws.time_zone,
       ownMachineId: ws.own_machine_id,
       ownMachinePoolId: ws.own_machine_pool_id,
+      system: ws.system ?? 'linux',
       createdAt: iso(ws.created_at),
       lastActiveAt: iso(ws.last_active_at),
       repositories: repos.filter((r) => r.workspace_id === ws.id).map((r) => ({ id: r.repository_id, provider: r.provider, fullName: r.full_name, url: r.html_url, position: r.position })),
       access: access.filter((a) => a.workspace_id === ws.id).map((a) => ({ userId: a.user_id, role: a.role, addedBy: a.added_by, since: iso(a.created_at) })),
+      closedFor: closed
+        .filter((a) => a.workspace_id === ws.id)
+        .map((a) => ({ userId: a.user_id, role: a.role, addedBy: a.added_by, since: iso(a.created_at), closedSince: iso(a.held_at), why: a.why, provider: a.provider, server: a.base_url })),
+      allowed: allowed.filter((a) => a.workspace_id === ws.id).map((a) => ({ userId: a.user_id, repositoryId: a.repository_id, allowedBy: a.allowed_by, at: iso(a.allowed_at) })),
     })
     const wasRunning = ws.desired_state === 'running'
     try {
@@ -393,6 +406,8 @@ async function auditPart(ctx: ExportPartContext): Promise<void> {
       format: 'jsonl',
       filters: { from: '1970-01-01T00:00:00.000Z', to: new Date(ctx.now.getTime() + 1000).toISOString(), actorType: null, actorId: null, targetType: null, targetId: null, outcome: null, actions: [], kind: null },
       actor: { type: 'user', id: ctx.userId },
+      // JSON Lines name nobody
+      reader: {},
       request: { ip: null, userAgent: null, requestId: null },
       version: d.config.version,
       now: d.now,
@@ -480,7 +495,7 @@ async function profilePart(ctx: ExportPartContext): Promise<void> {
           select id, primary_email, email_verified, display_name, work_area, accepts_at_once, quiet_use_sign, language, browser_language, created_at, last_sign_in_at from users where id = ${ctx.userId}`
       )[0],
       identities: await tx.named('privacy.export_identities')<{ id: string; provider: string; subject: string; email: string | null; created_at: Date }>`
-        select id, provider, subject, email, created_at from user_identities where user_id = ${ctx.userId} order by created_at, id`,
+        select id, provider, subject, email, issued_by, created_at from user_identities where user_id = ${ctx.userId} order by created_at, id`,
       // BRN-4: the Git host accounts the person linked (GitHub's user id and login; no token is ever kept)
       gitIdentities: await tx.named('privacy.export_git_identities')<{ user_id: string; provider: string; host_user_id: string; login: string; display_name: string | null; commit_email: string | null; linked_at: Date; updated_at: Date }>`
         select user_id, provider, host_user_id::text as host_user_id, login, display_name, commit_email, linked_at, updated_at from user_git_identities where user_id = ${ctx.userId} order by provider`,

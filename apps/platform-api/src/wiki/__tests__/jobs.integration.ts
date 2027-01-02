@@ -1,5 +1,6 @@
 /** WIS-3: what goes by itself: pushes, repositories that were just connected, runs that nobody is at; and the wiki as files with a pull request. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { whileShut } from '../../../test/helpers/shut-organisation.ts'
 import { firstTimes, whileDbAway } from '../../../test/helpers/db-away.ts'
 import { GitHubError } from '../../modules/git/github/client.ts'
 import { AUTOMATIC_A_DAY, WIKI_RUN_JOB } from '../jobs.ts'
@@ -39,6 +40,10 @@ describe('after a push', () => {
     expect(await queued()).toBe(0)
     x.w.clock.now += HOUR
     x.asked.length = 0
+    await whileShut(x.w.t.admin, x.A, async () => {
+      await x.due()
+      expect(await queued()).toBe(0)
+    })
     await x.due()
     await x.due()
     expect(await queued()).toBe(1)
@@ -327,6 +332,38 @@ describe('into the repository', () => {
     expect(repo.host.pulls.length).toBe(1)
   })
 
+  test('the host does what it is asked and its answer is lost: the next press finds it, and there is one branch and one pull request', async () => {
+    for (const op of ['createBranch', 'openPullRequest', 'updateBranch', 'updatePullRequestBody'] as const) {
+      const repo = await x.written(FILES)
+      const isLater = op === 'updateBranch' || op === 'updatePullRequestBody'
+      const change = async () => {
+        const page = await x.page(repo.id, 'start-and-test-it')
+        await x.api.call(x.P.editor, 'PUT', `${x.at(repo.id)}/pages/${page.slug}`, { expectedVersion: page.version, text: `${page.text}\n\nAsk first.\n` })
+      }
+      if (isLater) {
+        await bring(repo.id)
+        await change()
+      }
+      const does = repo.host[op].bind(repo.host) as (...args: unknown[]) => Promise<unknown>
+      const lose = { [op]: async (...args: unknown[]) => {
+        Object.assign(repo.host, { [op]: does })
+        await does(...args)
+        throw new GitHubError(op, null, 'No answer.')
+      } }
+      Object.assign(repo.host, lose)
+      const lost = await bring(repo.id)
+      expect([op, lost.status >= 400]).toEqual([op, true])
+      const next = await bring(repo.id)
+      expect([op, next.status, next.body.isNew, next.body.pullRequest?.commit]).toEqual([op, 200, !isLater, repo.host.branches.get('nexgile/wiki')])
+      expect([op, repo.host.pulls.length, [...repo.host.branches.keys()].sort()]).toEqual([op, 1, ['main', 'nexgile/wiki']])
+      if (isLater) expect(repo.host.fileAt('nexgile/wiki', 'docs/wiki/start-and-test-it.md')).toContain('Ask first.')
+      // and the one after a change goes on with it
+      await change()
+      const after = await bring(repo.id)
+      expect([op, after.status, after.body.isNew, after.body.pullRequest.number]).toEqual([op, 200, false, next.body.pullRequest.number])
+    }
+  }, 60_000)
+
   test('the host falls at every step: it says so, the next try works, and there is one pull request', async () => {
     const repo = await x.written(FILES)
     for (const op of ['getBranchHead', 'readTree', 'createCommit', 'createBranch', 'findOpenPullRequest', 'openPullRequest'] as const) {
@@ -337,8 +374,8 @@ describe('into the repository', () => {
     const done = await bring(repo.id)
     expect([done.status, done.body.isNew]).toEqual([200, true])
     expect(repo.host.pulls.length).toBe(1)
-    // a branch without a pull request can be left over, never two pull requests
-    expect([...repo.host.branches.keys()].filter((name) => name.startsWith('nexgile/wiki')).length).toBeLessThanOrEqual(4)
+    // what a press left behind is what the next one goes on with
+    expect([...repo.host.branches.keys()].filter((name) => name.startsWith('nexgile/wiki'))).toEqual(['nexgile/wiki'])
   })
 
   test('before the first page there is nothing to bring, and the host may refuse it', async () => {

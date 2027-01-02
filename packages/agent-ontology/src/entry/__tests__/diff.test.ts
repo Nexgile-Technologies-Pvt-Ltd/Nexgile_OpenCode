@@ -32,6 +32,8 @@ test('says a new state, also when the words are the same', async () => {
 test('says nothing of the order of fields and of the time at which a source was read', () => {
   const one = content('a')
   expect(diffContents(one, { ...one, source: { ...table('public.a'), read_at: LATER } })).toEqual([])
+  // the same text, which counts in the company map again since a later version
+  expect(diffContents({ ...one, company_map: '2027-01-02T10:00:00.000Z' }, { ...one, company_map: '2027-01-03T10:00:00.000Z', title: 'Other' })).toEqual([{ path: ['title'], before: one.title, after: 'Other' }])
   expect(diffContents(one, Object.fromEntries(Object.entries(one).reverse()) as typeof one)).toEqual([])
   expect(diffContents(one, { ...one, source: { ...table('public.b'), read_at: LATER } })).toEqual([{ path: ['source', 'place'], before: 'public.a', after: 'public.b' }])
 })

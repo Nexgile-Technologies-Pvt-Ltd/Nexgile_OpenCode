@@ -20,6 +20,11 @@ to fix in its front matter. Everyone in the project sees the list; people who ma
 at most 200 skills: at 200 the page says so and the three buttons are off until a skill is deleted. The list follows changes made by others
 (another tab, another person) without a reload.
 
+**Upload skills** takes `.md` and `.txt` files, each of which becomes a skill with the name of its file; a `SKILL.md` has its name inside. What programs
+do to a file on the way does no harm: a second download (`SKILL (1).md`, `price-check - Copy.md`) has the name of the first one when the file says the
+same name inside, the `.txt` that Notepad puts behind `price-check.md` is no part of the name, and the front matter is found below empty lines and
+between long dashes too. Each file says which skill it becomes before anything is uploaded.
+
 A skill's page (`/o/<org>/specs/<KEY>/skills/<name>`) is the editor every project document has: editing together,
 Suggesting, comments, the tab History with named versions, and the section **Checks**. The panel beside it has a section **Skill** too, under Connections.
 
@@ -393,7 +398,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework).
 | Work item writing rules | SSK-2 (#662) | Yes, version 8 |
 | Agent operating guide | CAG-3 (#790) | Yes, version 1 |
 | Plan | SSK-3.3 (#668), used by GRN-7 (#690) | Yes, version 1 |
-| Get started | GRN-1.2 (#672), in GRN-1 (#670) | Yes, version 15 (EAS-2, #2276: one question at a time, with what each answer leads to; version 14, WHL-6, #2249: for the whole product it leads to [the one start](recovery-runs.md#the-start); version 13, DPH-7, #2242: one page for each feature; version 12, WHL-7, #2250: with more than one feature it offers to have the whole product written in one go; version 11, HLP-2, #1888: the section "A new change", by which the page **New change** is answered; version 8, #1111: starts from the project's description, and a proposed document has a row for each measure; version 4, RPL-4, #1040: a product partly built, partly new; before it GRN-1.3, #673: work items in phases, with assignees, and GRN-1, #670: the answer's text before each card) |
+| Get started | GRN-1.2 (#672), in GRN-1 (#670) | Yes, version 16 (WLK-5, #2287: what nothing explains in a picture is asked or stays open; version 15, EAS-2, #2276: one question at a time, with what each answer leads to; version 14, WHL-6, #2249: for the whole product it leads to [the one start](recovery-runs.md#the-start); version 13, DPH-7, #2242: one page for each feature; version 12, WHL-7, #2250: with more than one feature it offers to have the whole product written in one go; version 11, HLP-2, #1888: the section "A new change", by which the page **New change** is answered; version 8, #1111: starts from the project's description, and a proposed document has a row for each measure; version 4, RPL-4, #1040: a product partly built, partly new; before it GRN-1.3, #673: work items in phases, with assignees, and GRN-1, #670: the answer's text before each card) |
 | Quick requirements Q&A | GRN-3.1 (#678), in GRN-3 (#677) | Yes, version 2 |
 | Quick design Q&A | GRN-3.2 (#679), in GRN-3 (#677) | Yes, version 2 |
 | Review requirements | GRN-4.1 (#681), in GRN-4 (#680) | Yes, version 6 (RVW-3, #1901: the kind, the other place and the offered change in fields of their own; version 5, #1111: figures and names; version 3, TRC-7, #934: names the requirements without a source, and DSI-5, #1099: compares with the frames in Figma). Versions 5 and 6 have no score yet |
@@ -420,7 +425,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework).
 | Check design references | SYNC-3 (#743) | Yes, version 1 |
 | Fix design from drift | SYNC-4 (#744) | Yes, version 1 |
 | Extract work items | WI-1 (#747), #1111 | Yes, version 4 (DPH-7, #2242: the items of a feature come from its page) |
-| Phase planning | WI-2 (#748) | Yes, version 1 |
+| Phase planning | WI-2 (#748), #2231 | Yes, version 2 (version 2: plans the phases too in a project without any) |
 | Review current phase | WI-2 (#748) | Yes, version 1 |
 | Duplicate check | WI-2 (#748) | Yes, version 1 |
 | Draft test cases | TST-2 (#758), TST-7 (#773), #815, RUL-8 (#1004), WRK-3 (#1890) | Yes, version 5 |
@@ -1089,8 +1094,9 @@ item that is not Canceled with `list_work_items` (each item's `phase` and `waits
 their order with the current one), and gives each item without a phase the earliest phase that is not over and is not
 before the phase of any item it waits for (as it is, or as planned in the same answer). Items that have a phase stay
 as they are; the answer names them. It proposes the plan with `propose_work_item_changes` (one change per item, each
-with a reason naming what it waits for), and answers with the plan by phase. A project without phases gets no plan:
-the answer says a person adds them with **Phases…** on the roadmap.
+with a reason naming what it waits for), and answers with the plan by phase. In a project without phases it plans two to
+four of them too, each named after what somebody can do when it is over (`newPhases`, version 2): **Apply changes** makes
+them with the plan, and **Take back** removes those that are empty again.
 
 **Apply changes.** The proposal under the answer lists each item (its key links to it), what happens to it ("goes in
 Core reading", "leaves its phase", "canceled", "merged into BOOK-7 (Email sign-in)") and the agent's reason. Nothing
@@ -2264,7 +2270,7 @@ apply, and spec projects add it, while desktop apps and cloud workspaces never l
 [`apps/platform-api/README.md`](../../apps/platform-api/README.md#project-skills).
 
 - **Publish** (on a skill's row; Editors and above of the project, who are Editors or above of the organisation) asks
-  first, then packs the skill's text as a one-file bundle (`SKILL.md`, its front matter's `name` set to the library
+  first, then packs the skill's text, with everything typed up to that moment, as a one-file bundle (`SKILL.md`, its front matter's `name` set to the library
   skill's) and publishes it as a new version. The first publish makes the library skill under the skill's name; a copy
   of a library skill, and a skill published before, version that same library skill. The page answers with the version
   and whether it waits for an Admin or Owner to approve it (the library's **Admins approve new skills and versions**),
@@ -2276,6 +2282,7 @@ apply, and spec projects add it, while desktop apps and cloud workspaces never l
   | `name_taken` (`details.target`) | The library has a coding agent skill, or another Specs agent skill, of that name: rename the skill. |
   | `bundle_invalid` with rule `secret` | The text holds what looks like a credential: a key or a token of a known shape, a private key, or a password in a connection string or an address. Remove it from the line the page names. The check knows shapes, not every secret: a value that only stands next to its name (`password = …`) is for the reviewer to see. |
   | `scan_blocked` | The scan found a high finding and the organisation refuses them: change the lines the page names. |
+  | `stale_revision` | Somebody else changed the text after the question was opened. Nothing was published: read the text, then press **Publish** again. What the person typed themself a moment before does not count as such a change. |
   | `rate_limited` | 20 publishes a person an hour. |
 
   The skill's row then carries a **Library** badge and the line "In the Skills Library as `<name>`". The skill a team

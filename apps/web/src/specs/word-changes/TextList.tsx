@@ -5,6 +5,7 @@ import { WORD_CHANGE_LIMITS, WORD_TEXT_SHOWS, type WordChange, type WordChangeTe
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
+import { useKeptLength } from '../../shell/kept-place'
 import { ChangedWords } from '../components/ChangedWords'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_AREA, SPECS_BADGE, SPECS_LINK } from '../components/specs-styles'
@@ -13,7 +14,7 @@ import { useSendOf } from '../hooks/use-send'
 import type { ProjectParams } from '../old-system/useOldSystem'
 import { describedBy, Field } from '../parity/parts'
 import { featurePath, suggestionHref, testCasePath } from '../paths'
-import { countsOf, isDecidable, isTypable, keepDecided, listKey, partsOf, REASON_KEYS, SHOW_KEYS, TEXT_STATE_KEYS, TYPED_FAULT_KEYS, typedFault, wordsProblem, type WordsProblem } from './model'
+import { countsOf, decidedMeanwhile, isDecidable, isTypable, keepDecided, listKey, partsOf, REASON_KEYS, SHOW_KEYS, TEXT_STATE_KEYS, TYPED_FAULT_KEYS, typedFault, wordsProblem, type WordsProblem } from './model'
 
 type SidesOf = Pick<WordChangeText, 'before' | 'after' | 'beforeSpans' | 'afterSpans'>
 
@@ -50,7 +51,7 @@ function Place({ text, at }: { text: WordChangeText; at: { orgSlug: string; proj
   )
 }
 
-export function OneText({ client, params, change, text, at, mayDecide, isNew, onText, onStale }: {
+export function OneText({ client, params, change, text, at, mayDecide, isNew, onText, onHold, onMeanwhile, onStale }: {
   client: SpecsClient
   params: ProjectParams
   change: Pick<WordChange, 'id' | 'way'>
@@ -60,6 +61,10 @@ export function OneText({ client, params, change, text, at, mayDecide, isNew, on
   /** It was just decided here: the buttons keep the focus. */
   isNew: boolean
   onText(text: WordChangeText): void
+  /** Somebody writes in it, so it stays in its place whatever the list asks for. */
+  onHold(isHeld: boolean): void
+  /** Somebody else decided before: the text as it is now. */
+  onMeanwhile(text: WordChangeText): void
   onStale(): void
 }) {
   const { t } = useTranslation()
@@ -75,16 +80,31 @@ export function OneText({ client, params, change, text, at, mayDecide, isNew, on
   useEffect(() => {
     if (isTyping) field.current?.focus()
   }, [isTyping])
+  const seen = { state: text.state, after: text.after }
+  /** What stood there when the person began to write. */
+  const [begun, setBegun] = useState(seen)
+  const isOther = isTyping && (begun.state !== seen.state || begun.after !== seen.after)
+  const write = (words: string | null) => {
+    setBegun(seen)
+    setTyped(words)
+    setTouched(false)
+    onHold(words !== null)
+  }
   const decide = (body: { decision: 'take'; text?: string } | { decision: 'leave' }) =>
     send(async () => {
-      const next = await client.call('specs.wordChanges.decide', { params: { ...params, changeId: change.id }, body: { textId: text.id, ...body } })
-      setTyped(null)
-      setTouched(false)
+      let next: WordChangeText
+      try {
+        next = await client.call('specs.wordChanges.decide', { params: { ...params, changeId: change.id }, body: { textId: text.id, ...body, seen } })
+      } catch (error) {
+        const now = decidedMeanwhile(error)
+        if (now) onMeanwhile(now)
+        throw error
+      }
+      write(null)
       onText(next)
     })
   const close = () => {
-    setTyped(null)
-    setTouched(false)
+    write(null)
     requestAnimationFrame(() => buttons.current?.querySelector<HTMLElement>('[data-words-decide="write"]')?.focus())
   }
   const canDecide = mayDecide && isDecidable(text)
@@ -107,16 +127,17 @@ export function OneText({ client, params, change, text, at, mayDecide, isNew, on
       {canDecide && typed === null && (
         <div ref={buttons} role="group" aria-label={t('specs.wordChanges.decide.label', { name: text.ref ?? text.title })} className="flex min-w-0 flex-wrap gap-2">
           {text.after !== null && text.state !== 'made' && <SecondaryButton disabled={busy} onClick={() => void decide({ decision: 'take' })} data-words-decide="take">{t('specs.wordChanges.decide.take')}</SecondaryButton>}
-          {isTypable(text) && <SecondaryButton disabled={busy} onClick={() => setTyped(text.after ?? text.before)} data-words-decide="write">{t('specs.wordChanges.decide.write')}</SecondaryButton>}
+          {isTypable(text) && <SecondaryButton disabled={busy} onClick={() => write(text.after ?? text.before)} data-words-decide="write">{t('specs.wordChanges.decide.write')}</SecondaryButton>}
           {text.state !== 'left' && <SecondaryButton disabled={busy} onClick={() => void decide({ decision: 'leave' })} data-words-decide="leave">{t('specs.wordChanges.decide.leave')}</SecondaryButton>}
         </div>
       )}
-      {canDecide && typed !== null && (
+      {typed !== null && (
         <form
           className="flex min-w-0 flex-col gap-2"
           noValidate
           onSubmit={(event) => {
             event.preventDefault()
+            if (!canDecide) return
             setTouched(true)
             if (fault) return void field.current?.focus()
             void decide({ decision: 'take', text: typed.trim() })
@@ -127,11 +148,12 @@ export function OneText({ client, params, change, text, at, mayDecide, isNew, on
             close()
           }}
         >
+          {(isOther || !canDecide) && !busy && <p role="status" className="text-label-sm wrap-anywhere" data-words-meanwhile="">{t(canDecide ? 'specs.wordChanges.decide.meanwhile' : 'specs.wordChanges.decide.tooLate')}</p>}
           <Field id={`${id}-own`} label={t('specs.wordChanges.decide.own')} fault={shown}>
-            <textarea ref={field} id={`${id}-own`} dir="auto" rows={3} className={SPECS_AREA} value={typed} disabled={busy} onChange={(event) => setTyped(event.target.value)} aria-invalid={shown ? true : undefined} aria-describedby={describedBy(`${id}-own`, false, shown !== null)} data-words-own="" />
+            <textarea ref={field} id={`${id}-own`} dir="auto" rows={3} className={SPECS_AREA} value={typed} disabled={busy} readOnly={!canDecide} onChange={(event) => setTyped(event.target.value)} aria-invalid={shown ? true : undefined} aria-describedby={describedBy(`${id}-own`, false, shown !== null)} data-words-own="" />
           </Field>
           <div className="flex min-w-0 flex-wrap gap-2">
-            <PrimaryButton type="submit" disabled={busy} data-words-own-save="">{t(busy ? 'specs.wordChanges.decide.saving' : 'specs.wordChanges.decide.save')}</PrimaryButton>
+            <PrimaryButton type="submit" disabled={busy || !canDecide} data-words-own-save="">{t(busy ? 'specs.wordChanges.decide.saving' : 'specs.wordChanges.decide.save')}</PrimaryButton>
             <SecondaryButton disabled={busy} onClick={close}>{t('specs.project.cancel')}</SecondaryButton>
           </div>
         </form>
@@ -142,7 +164,7 @@ export function OneText({ client, params, change, text, at, mayDecide, isNew, on
   )
 }
 
-export function TextList({ client, params, change, at, show, kind, seq, onShow, onDecided, onStale }: {
+export function TextList({ client, params, change, at, show, kind, seq, onShow, onWriting, onDecided, onStale }: {
   client: SpecsClient
   params: ProjectParams
   change: WordChange
@@ -152,6 +174,8 @@ export function TextList({ client, params, change, at, show, kind, seq, onShow, 
   kind: WordTextKind | null
   seq: number
   onShow(show: WordTextShow): void
+  /** Somebody writes their own words in one of the texts, or nobody does any more. */
+  onWriting(isWriting: boolean): void
   onDecided(): void
   onStale(): void
 }) {
@@ -162,12 +186,17 @@ export function TextList({ client, params, change, at, show, kind, seq, onShow, 
   const [isReading, setReading] = useState(false)
   /** What was decided here, the last one at the end: it stays in the list with its new state, so that nothing jumps away under the finger. */
   const [decided, setDecided] = useState<readonly string[]>([])
-  const stays = useRef(decided)
-  stays.current = decided
+  /** Those that somebody writes in, or that somebody else decided a moment ago. */
+  const [held, setHeld] = useState<readonly string[]>([])
+  const hold = useCallback((id: string, isHeld: boolean) => setHeld((now) => (now.includes(id) === isHeld ? now : isHeld ? [...now, id] : now.filter((one) => one !== id))), [])
+  const stays = useRef<readonly string[]>([])
+  stays.current = [...decided, ...held]
   const round = useRef(0)
   const of = `${change.id} ${show} ${kind ?? ''}`
   const loaded = useRef(0)
-  loaded.current = read?.of === of ? read.texts.length : 0
+  const length = useKeptLength('word-texts', read && read.texts.length)
+  // as many as there were for whoever comes back; another choice begins with the first page
+  loaded.current = read === null || read.of === of ? length : 0
   /** The page after `cursor`; or from the first one as many as show now, so that nothing goes away that somebody looks at. */
   const load = useCallback(
     async (cursor: string | null) => {
@@ -198,6 +227,13 @@ export function TextList({ client, params, change, at, show, kind, seq, onShow, 
   // other numbers: the texts are others too
   const version = JSON.stringify([change.state, change.trial, change.rules, change.names, change.tests])
   useEffect(() => setDecided([]), [change.state, show])
+  const written = useRef(new Set<string>())
+  useEffect(() => written.current.clear(), [show, kind])
+  const write = (id: string, isWriting: boolean) => {
+    hold(id, isWriting)
+    written.current[isWriting ? 'add' : 'delete'](id)
+    onWriting(written.current.size > 0)
+  }
   useEffect(() => {
     void load(null)
     return () => {
@@ -228,6 +264,11 @@ export function TextList({ client, params, change, at, show, kind, seq, onShow, 
               key={text.id}
               {...{ client, params, change, text, at, mayDecide, onStale }}
               isNew={decided.at(-1) === text.id}
+              onHold={(isHeld) => write(text.id, isHeld)}
+              onMeanwhile={(now) => {
+                hold(text.id, true)
+                setRead((list) => list && { ...list, texts: list.texts.map((one) => (one.id === now.id ? now : one)) })
+              }}
               onText={(next) => {
                 round.current += 1
                 setDecided((now) => [...now.filter((one) => one !== next.id), next.id])

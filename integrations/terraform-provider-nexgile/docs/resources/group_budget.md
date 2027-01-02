@@ -39,7 +39,7 @@ resource "nexgile_group_budget" "sales" {
 
 - `owner_id` (String) The id of the person who looks after it and is asked first when somebody needs more. Such as `nexgile_member.x.user_id`.
 - `warn_percent` (Number) From how many percent on people are warned. From 1 to 100. Left out: `80`.
-- `work` (String) For which kind of work. One of `all`, `chat`, `thread`, `automation`, `cloud_run`, `review`, `scan`, `specs`, `studio`, `transcription`, `typing` or `other`. Left out: `"all"`. Another one makes a new one and deletes the old one.
+- `work` (String) For which kind of work. One of `all`, `chat`, `thread`, `automation`, `cloud_run`, `review`, `scan`, `specs`, `studio`, `transcription`, `talk`, `typing` or `other`. Left out: `"all"`. Another one makes a new one and deletes the old one.
 
 ### Read-Only
 

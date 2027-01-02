@@ -14,13 +14,14 @@ import { LoadFailed } from '../components/LoadFailed'
 import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsCard } from '../components/SettingsCard'
 import { SettingsLoading } from '../components/SettingsLoading'
+import { SettingsGuide } from '../components/SettingsGuide'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
 import { SettingsSwitch } from '../components/SettingsSwitch'
 import { useLoaded } from '../components/use-loaded'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
 import { daysFor, isSameRules, isStricter, REACH_KEYS, reachesFor, rulesWithTheirs } from './published-pages-model'
 
-const SELECT = 'h-9 w-full min-w-0 rounded-md border border-border bg-background px-3 text-label-sm sm:max-w-80 max-sm:h-11'
+const SELECT = 'h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-3 text-label-sm sm:max-w-80 max-sm:h-11'
 
 export default function PublishedPagesPage() {
   const { t } = useTranslation()
@@ -29,7 +30,7 @@ export default function PublishedPagesPage() {
   const [said, setSaid] = useState<string | null>(null)
   return (
     <SettingsColumn>
-      <SettingsPageHeading title={t('web.settings.publishedPages.title')}>{t('web.settings.publishedPages.description')}</SettingsPageHeading>
+      <SettingsPageHeading title={t('web.settings.publishedPages.title')}>{t('web.settings.publishedPages.description')} <SettingsGuide guide="show-others" section="put-a-page-online" /></SettingsPageHeading>
       {state.status === 'loading' && <SettingsLoading />}
       {state.status === 'error' && <LoadFailed error={state.error} onRetry={reload} />}
       {state.status === 'ready' && (
@@ -121,7 +122,7 @@ function RulesForm({ orgId, orgName, isPersonal, saved, said, onEdited, onSaved 
         <ProblemNotice problem={problem} />
         <div className="flex flex-wrap items-center gap-3">
           <PrimaryButton type="submit" disabled={isBusy || !isChanged}>{t('web.settings.publishedPages.save')}</PrimaryButton>
-          <span role="status" data-publication-rules-said className="text-label-sm text-secondary">{said ?? ''}</span>
+          <span role="status" data-press-result="" data-publication-rules-said className="text-label-sm text-secondary">{said ?? ''}</span>
         </div>
       </SettingsCard>
       {isAsked && (

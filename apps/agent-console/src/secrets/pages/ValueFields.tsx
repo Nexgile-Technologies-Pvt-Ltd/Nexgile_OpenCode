@@ -34,7 +34,7 @@ export function ValueFields({ label, hint, fields, given, change, wrong, isInFil
     <Field field={VALUE} label={label} hint={hint} error={wrong.get(VALUE) ?? null}>
       {(shared) =>
         isLong ? (
-          <LongText given={shared} value={value} set={(text) => change(VALUE, text)} longest={LONGEST} hasFile />
+          <LongText given={shared} value={value} set={(text) => change(VALUE, text)} longest={LONGEST} hasFile isSecret />
         ) : (
           <>
             <input
@@ -53,7 +53,7 @@ export function ValueFields({ label, hint, fields, given, change, wrong, isInFil
                 take(text)
               }}
             />
-            {isInFile && <TextOfFile set={take} longest={LONGEST} />}
+            {isInFile && <TextOfFile of={shared.id} set={take} longest={LONGEST} />}
           </>
         )
       }

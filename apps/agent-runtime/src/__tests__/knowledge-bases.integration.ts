@@ -4,6 +4,7 @@
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { type HandbookOptions, handbookFiles, madeUpModels, madeUpVectorModel, pdfFile } from '@nexgile/agent-runtime/testing'
+import { listAreaEvents } from '@nexgile/agent-runtime/store'
 import { startReceiver } from '@nexgile/agent-runtime/telemetry/testing'
 import { madeUpPicture } from '@nexgile/text-recognition/testing'
 import type { Program } from '../program.ts'
@@ -369,6 +370,34 @@ describe('with the switch on', () => {
     expect((await as('eddie', 'GET', `${compare}?from=1&to=9`)).status).toBe(404)
   })
 
+  test('an owner refuses what they have looked at, and not what has come since (#2215)', async () => {
+    const base = await newBase({ owner: 'operator', needsApproval: true })
+    await good(send(base, 'limits', 'The refund is 80 euros.'))
+    await good(send(base, 'late', 'A refund is late after 14 days.'))
+    const refuse = (version?: number) => as('olga', 'POST', `${BASES}/${base}/refuse`, { note: 'The amount is wrong.', ...(version && { version }) })
+    expect(await refuse(1)).toMatchObject({ status: 409, body: { error: { reason: 'changed', message: expect.stringContaining('Version 2 waits by now, and you have looked at version 1.') } } })
+    expect(await good(as('ada', 'GET', `${BASES}/${base}`))).toMatchObject({ latest: 2, state: 'waits' })
+    await good(refuse(2))
+    await good(send(base, 'limits', 'The refund is 90 euros.'))
+    // a program that names none refuses whatever waits
+    await good(refuse())
+  })
+
+  test('as many and as long names as the form takes, all of them changed at once, go into the record of the area too (#2215)', async () => {
+    const most = (letter: string) => {
+      const names = (count: number) => Array.from({ length: count }, (_, at) => `${letter.repeat(61)}${String(at).padStart(3, '0')}`)
+      const [roles, packages] = [names(50), names(200)]
+      return { title: letter.repeat(200), about: letter.repeat(2000), labels: names(10).map((name) => name.slice(1)), examples: Array.from({ length: 10 }, (_, at) => `${at}${letter.repeat(299)}`), editors: roles, searchers: roles, agents: packages, writers: packages }
+    }
+    const base = await newBase(most('a'))
+    const { title: _, about: __, examples: ___, ...after } = most('b')
+    expect(await good(as('ada', 'PATCH', `${BASES}/${base}`, most('b')))).toMatchObject(after)
+    const [event] = await program!.runtime.store.inArea('finance', (tx) => listAreaEvents(tx, { types: ['base.changed'], limit: 1 }))
+    expect(event!.details).toMatchObject({ base, after })
+    // a name that no package can have
+    expect((await as('ada', 'PATCH', `${BASES}/${base}`, { agents: ['a'.repeat(65)] })).status).toBe(400)
+  })
+
   test('a file that was handed in and is not wanted any more is deleted, by whoever gave it (KBS-3)', async () => {
     const base = await newBase()
     const files = `${BASES}/${base}/files`
@@ -401,6 +430,28 @@ describe('with the switch on', () => {
     const document = `${BASES}/${base}/document?name=limits`
     expect((await good(as('eddie', 'GET', document))).people).toEqual([{ id, name: 'Sven' }, { id: 'nobody', name: null }])
     expect(await good(as('sven', 'GET', document))).not.toHaveProperty('people')
+  })
+
+  test('two people say at the same moment who may read a document: one of them is told, and nobody gets to read it in silence (#2215)', async () => {
+    const base = await newBase()
+    await good(send(base, 'pay', 'The bonus is 500 euros.'))
+    const set = (who: 'eddie' | 'olga', readers: string[] | null, was?: string[] | null) => as(who, 'PUT', `${BASES}/${base}/document/readers?name=pay`, { readers, ...(was !== undefined && { was }) })
+    const now = async () => (await good(as('eddie', 'GET', `${BASES}/${base}/document?name=pay`))).readers ?? null
+    let was: string[] | null = null
+    for (let round = 0; round < 10; round++) {
+      const wishes = { eddie: ['role:editors', `role:hr-${round}`], olga: ['role:editors', `role:finance-${round}`] }
+      const answers: Awaited<ReturnType<typeof set>>[] = await Promise.all([set('eddie', wishes.eddie, was), set('olga', wishes.olga, was)])
+      expect(answers.map(({ status }) => status).toSorted()).toEqual([204, 409])
+      expect(answers.find(({ status }) => status === 409)!.body).toMatchObject({ error: { reason: 'changed', message: expect.stringContaining('Somebody else') } })
+      const first: string[] = Object.values(wishes)[answers.findIndex(({ status }) => status === 204)]!
+      expect(await now()).toEqual(first)
+      // whoever got no answer and sends the same once more is not told that somebody else was there, in whatever order the names stand
+      expect((await set('eddie', first.toReversed(), was)).status).toBe(204)
+      was = first
+    }
+    // a program that says nothing about what it has seen writes as before
+    expect([(await set('eddie', null)).status, await now()]).toEqual([204, null])
+    expect((await set('eddie', null, [])).status).toBe(400)
   })
 
   test('a name with an umlaut is one document, whichever machine wrote it, and so is its text for the search', async () => {

@@ -1,7 +1,10 @@
 import { describe, it, expect } from 'bun:test'
+import { setupI18n } from '@nexgile/shared/i18n'
 import { AUTOMATIONS_LOAD_ISSUES_KEY } from '@nexgile/shared/protocol'
 import { parseAutomationsConfig, getUnattachedLoadIssues, getEventDisplayName } from '../types'
 import { computeNextRuns } from '../utils'
+
+setupI18n()
 
 describe('parseAutomationsConfig', () => {
   it('returns [] for null input', () => {

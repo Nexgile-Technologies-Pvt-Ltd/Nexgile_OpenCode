@@ -123,7 +123,7 @@ async function checkFolders(env: CoverageEnv, orgId: string, repo: ProjectReposi
 /** Writes the list; false when it is there already. The row is locked, so of two people who save at once the second is told. */
 async function writeAreas(tx: OrgTx, repo: Pick<ProjectRepository, 'id' | 'projectId'>, folders: readonly string[], previous: readonly string[], at: Date): Promise<boolean> {
   const rows = await tx.named('specs.code_areas.lock')<{ areas: string[] }>`
-    select code_areas as areas from spec_project_repositories where org_id = ${tx.orgId} and id = ${repo.id} and project_id = ${repo.projectId} for update`
+    select code_areas as areas from spec_project_repositories where org_id = ${tx.orgId} and id = ${repo.id} and project_id = ${repo.projectId} for no key update`
   const current = rows[0]?.areas
   if (!current) throw new ApiError('not_found', NOT_CONNECTED)
   if (sameList(current, folders)) return false

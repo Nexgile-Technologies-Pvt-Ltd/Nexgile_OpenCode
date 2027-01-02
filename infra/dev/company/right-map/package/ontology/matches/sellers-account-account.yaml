@@ -1,0 +1,16 @@
+id: sellers-account-account
+title: Accounts of Salesforce and customers
+from: { object: sellers-account }
+to: { object: account }
+compare:
+  - { as: number, from: [account_number], to: [account_no] }
+  - { as: name, from: [name], to: [name] }
+  - { as: street, from: [street], to: [street] }
+  - { as: postalCode, from: [postal_code], to: [postal_code] }
+  - { as: town, from: [city], to: [city] }
+  - { as: country, from: [country], to: [country] }
+  - { as: phone, from: [phone], to: [phone] }
+state: approved
+source: { kind: person, ref: The lead of sales }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

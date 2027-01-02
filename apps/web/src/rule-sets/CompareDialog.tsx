@@ -4,19 +4,21 @@ import { RULE_KINDS, type RuleSet, type RuleSetList } from '@nexgile/platform-cl
 import { SecondaryButton } from '../pages/page-parts'
 import { SettingsDialog } from '../settings/components/SettingsDialog'
 import { apart } from '../shell/display'
-import { stricterOf } from './model'
+import { useFlag } from '../shell/flags'
+import { PLUGIN_RULES_FLAG, showsKind, stricterOf } from './model'
 import { KIND_WORDS, organizationWords, setWords, type Words } from './words'
 
 const NAMES = 100
 
-export function CompareDialog({ list, set, words, onClose }: { list: RuleSetList; set: RuleSet; words: Words; onClose(): void }) {
+export function CompareDialog({ orgId, list, set, words, onClose }: { orgId: string; list: RuleSetList; set: RuleSet; words: Words; onClose(): void }) {
   const { t } = words
   const id = useId()
+  const hasPlugins = useFlag(PLUGIN_RULES_FLAG, orgId)
   const others = list.items.filter((one) => one.id !== set.id)
   const [chosen, setChosen] = useState(others[0]?.id ?? '')
   const [isAll, setAll] = useState(false)
   const other = others.find((one) => one.id === chosen)
-  const kinds = RULE_KINDS.filter((kind) => isAll || set.rules[kind] !== undefined || other?.rules[kind] !== undefined)
+  const kinds = RULE_KINDS.filter((kind) => (isAll && showsKind(kind, hasPlugins)) || set.rules[kind] !== undefined || other?.rules[kind] !== undefined)
   const cell = (one: RuleSet, kind: (typeof RULE_KINDS)[number], isStricter: boolean) => (
     <td className="px-2.5 py-2 text-start wrap-anywhere" data-stricter={isStricter || undefined}>
       {one.rules[kind] === undefined ? <span className="text-secondary">{t('web.settings.ruleSets.compare.asOrganisation')}</span> : <span className={isStricter ? 'font-semibold' : ''}>{setWords(kind, one.rules, words, NAMES)}</span>}

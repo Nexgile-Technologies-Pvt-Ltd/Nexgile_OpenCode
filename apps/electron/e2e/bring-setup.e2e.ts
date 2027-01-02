@@ -23,7 +23,7 @@ test.afterEach(async () => { await llm.close() })
 const shot = (window: Page, name: string) => window.screenshot({ path: test.info().outputPath(name) })
 
 /** The app with the made-up shop as the folder of its workspace, and the page open */
-async function openPage(launch: (options?: LaunchOptions) => Promise<RunningApp>, profile: AppProfile, shop: string): Promise<{ window: Page; page: Locator; pageErrors: string[] }> {
+async function openPage(launch: (options?: LaunchOptions) => Promise<RunningApp>, profile: AppProfile, shop: string): Promise<{ window: Page; page: Locator; pageErrors: Error[] }> {
   const { window, pageErrors } = await launch()
   await completeOnboardingWithFakeLlm(window, llm)
   const workspaces = join(profile.configDir, 'workspaces')

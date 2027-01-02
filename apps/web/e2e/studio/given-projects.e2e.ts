@@ -11,7 +11,7 @@ import type { Browser, Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, signInNew, test as base } from '../support/fixtures.ts'
 import { ConsoleGuard } from '../support/guards.ts'
-import { STAGING_DIR } from '../support/people.ts'
+import { orgsGoneElsewhere, STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { approvedVersion, asChecker, CHECKER, givenProject, inOwnStore, otherOrg, saysYes, sendToNexgile, setGiven } from './support/given.ts'
@@ -71,7 +71,7 @@ async function as<T>(browser: Browser, email: string, act: (page: Page) => Promi
   context.setDefaultTimeout(20_000)
   const theirs = await context.newPage()
   // The page of the second person is watched like the first one
-  const guard = new ConsoleGuard().attach(theirs)
+  const guard = new ConsoleGuard(orgsGoneElsewhere).attach(theirs)
   guard.allow(/status of 404/)
   try {
     await (email === CHECKER ? signInNew(theirs, email) : signInAs(theirs, email))
@@ -531,4 +531,18 @@ test('while the switch is off nothing of it is there, and what was given is seen
   }
   await page.goto(storePath(org, '?from=others'))
   await expect(page.locator('[data-store-shelf="all"] [data-store-card]').first(), 'an address of others shows the own ones').toBeVisible()
+})
+
+test('without the library nothing leads to them, and their addresses say which new part an owner turns on', async ({ page, org }) => {
+  const { entry, givenId } = await givenProject(page.request, org)
+  await page.goto(storePath(org, `/${entry.id}`))
+  await expect(page.locator('[data-give-entry]')).toBeVisible()
+  await setGaps(page.request, org, 'lib', false)
+  await page.goto(storePath(org, `/${entry.id}`))
+  await expect(page.getByRole('heading', { level: 1, name: TITLE })).toBeVisible()
+  await expect(page.locator('[data-give-entry]')).toHaveCount(0)
+  for (const path of [`/given/${givenId}`, '/giving']) {
+    await page.goto(storePath(org, path))
+    await expect(page.locator('[data-feature-flag="studio.gaps.lib"]').getByRole('link', { name: en('web.flags.newPartLook') })).toHaveAttribute('href', `/o/${org.slug}/settings/new-parts`)
+  }
 })

@@ -508,6 +508,11 @@ test('BTN-2: no connection, a lost answer, a slow server, a key that is switched
     await send(page).click()
     await expect(send(page)).toHaveText('Sending…')
     await expect(windowOf(page).getByRole('status')).toHaveText('Sending…')
+    // what is typed now would not be in the message, and would be gone with it: the field waits
+    const before = await words(page).inputValue()
+    await words(page).press('End')
+    await page.keyboard.type(' and one thing more')
+    await expect(words(page)).toHaveValue(before)
     await send(page).click({ force: true })
     await page.keyboard.press('Enter')
     await expect(thanks(page)).toBeVisible()
@@ -521,6 +526,26 @@ test('BTN-2: no connection, a lost answer, a slow server, a key that is switched
     expect([lost === slow, offline === lost]).toEqual([true, true])
     const pictureOf = async (itemId: string) => (await clientOf(shop.team).call('specs.feedback.get', { params: { orgId: shop.team.orgId, itemId } })).item.attachments.map((file) => file.name)
     expect(await pictureOf(one!.id)).toEqual(['page.png'])
+
+    // closed while it is on its way, and it does not arrive: the button says so, and the words are there
+    await windowOf(page).getByRole('button', { name: 'Close' }).click()
+    await button(page).click()
+    await words(page).fill('Closed too early')
+    await page.route(MESSAGE, async (route) => {
+      await new Promise((done) => setTimeout(done, 1_000))
+      await route.abort()
+    })
+    await send(page).click()
+    await windowOf(page).getByRole('button', { name: 'Close' }).click()
+    await expect(button(page)).toHaveText('Feedback')
+    await expect(button(page)).toHaveText('Not sent yet')
+    await expect(page.locator('nexgile-feedback').getByRole('alert')).toHaveText('Not sent yet')
+    await page.unroute(MESSAGE)
+    await button(page).click()
+    await expect(problem(page)).toContainText('Your words are still here.')
+    await expect(words(page)).toHaveValue('Closed too early')
+    await expect(button(page)).toHaveText('Feedback')
+    expect(await shop.items()).toHaveLength(1)
 
     // the words arrive and the picture does not: said, and tried again without a second item
     await windowOf(page).getByRole('button', { name: 'Close' }).click()

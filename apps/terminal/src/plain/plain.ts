@@ -13,17 +13,15 @@ import { markdown } from '../screen/markdown'
 import { readSmall } from '../screen/read-small'
 import { chatFor } from '../print/run'
 import { goodbye, talkOf } from '../screen/run'
-import { clean, plain, type Line } from '../screen/text'
+import { clean, harmless, plain, type Line } from '../screen/text'
 import { submit, type Face } from '../talk/commands'
-import type { Dialog } from '../talk/dialog'
 import { withMentions } from '../talk/files'
 import { dollars } from '../talk/money'
 import type { Talk } from '../talk/talk'
+import { answer, CELLS, dialogText } from '../talk/written'
 import { ASKING } from '../engine/key-store/asking'
 import { Prompter } from './prompt'
 
-/** The terminal breaks the lines itself: a screen reader then reads a sentence as one. */
-const CELLS = 1_000
 const SETTLES_MS = 400
 const LEAVES_WITHIN_MS = 2_000
 /** Turns that are read out when an older chat is opened */
@@ -81,33 +79,6 @@ export class Reading {
   }
 }
 
-/** A question with its answers as numbers. */
-export function dialogText(dialog: Dialog): string[] {
-  return [
-    ...dialog.body(CELLS).map(plain),
-    ...dialog.options.map((option, i) => `  ${i + 1}. ${option.label}${option.isCurrent ? ' (in use)' : ''}${option.detail ? `: ${option.detail}` : ''}${dialog.several?.ticked.includes(i) ? ' (chosen now)' : ''}`),
-    dialog.several ? 'Write the numbers that you want, with commas between them, 0 for none, or cancel.' : 'Write a number, or cancel.',
-  ]
-}
-
-/** Carries out what was written to a question. False: it is no answer, and may be a message. */
-export async function answer(dialog: Dialog, line: string, talk: Talk): Promise<boolean> {
-  const text = line.trim().toLowerCase()
-  if (text === 'cancel' || text === 'c') { await talk.run(() => dialog.cancel()); return true }
-  if (dialog.several) {
-    if (!/^\d+(\s*[, ]\s*\d+)*$/.test(text)) return false
-    const numbers = text.split(/[, ]+/).map(Number).filter((one) => one > 0)
-    if (numbers.some((one) => one > dialog.options.length)) return false
-    const own = numbers.length === 1 && dialog.options[numbers[0]! - 1]?.label === 'Something else' ? dialog.options[numbers[0]! - 1] : undefined
-    await talk.run(() => (own ? own.run() : dialog.several!.done(numbers.map((one) => one - 1).toSorted((a, b) => a - b))))
-    return true
-  }
-  const option = /^\d+$/.test(text) ? dialog.options[Number(text) - 1] : undefined
-  if (!option) return false
-  await talk.run(() => option.run())
-  return true
-}
-
 export async function runPlain(here: Here, args: Args, message: string): Promise<ExitCode> {
   const talk = talkOf(here, args)
   const prompter = new Prompter(undefined, talk.options.history.entries)
@@ -124,7 +95,7 @@ export async function runPlain(here: Here, args: Args, message: string): Promise
   const cards = new Map<object, string>()
   const { promise: left, resolve: leave } = Promise.withResolvers<null>()
   const quit = (how: ExitCode = EXIT.done) => { code = how; isOver = true; leave(null) }
-  const write = (lines: string[]) => { if (lines.length) prompter.write(lines.join('\n')) }
+  const write = (lines: string[]) => { if (lines.length) prompter.write(harmless(lines.join('\n'))) }
 
   const face: Face = {
     quit: () => quit(),
@@ -164,8 +135,8 @@ export async function runPlain(here: Here, args: Args, message: string): Promise
   prompter.onInterrupt = () => {
     if (Date.now() - pressedAt < LEAVES_WITHIN_MS) return quit()
     pressedAt = Date.now()
-    if (talk.chat?.isWorking) void talk.run(() => talk.stop())
-    write([talk.chat?.isWorking ? 'Stopping. Press Ctrl+C again to leave.' : 'Press Ctrl+C again to leave.'])
+    if (talk.chat?.canStop) void talk.run(() => talk.stop())
+    write([talk.chat?.canStop ? 'Stopping. Press Ctrl+C again to leave.' : 'Press Ctrl+C again to leave.'])
   }
   const onSignal = () => quit(EXIT.interrupted)
   for (const signal of ['SIGTERM', 'SIGHUP'] as const) process.on(signal, onSignal)
@@ -178,7 +149,7 @@ export async function runPlain(here: Here, args: Args, message: string): Promise
 
   while (!isOver) {
     const { reply } = talk
-    const line = await Promise.race([prompter.line(reply ? `${reply.prompt}: ` : '> ', { isSecret: reply?.isSecret === true }), left])
+    const line = await Promise.race([prompter.line(reply ? `${harmless(reply.prompt)}: ` : '> ', { isSecret: reply?.isSecret === true }), left])
     if (isOver) break
     if (line === null) {
       // The input is at its end: what was asked for is still done
@@ -205,11 +176,11 @@ export async function runPlain(here: Here, args: Args, message: string): Promise
   prompter.close()
   for (const signal of ['SIGTERM', 'SIGHUP'] as const) process.off(signal, onSignal)
   if (failure !== undefined) {
-    if (talk.unsent.length) process.stdout.write(`Not sent:\n${talk.unsent.join('\n')}\n`)
+    if (talk.unsent.length) process.stdout.write(`Not sent:\n${harmless(talk.unsent.join('\n'))}\n`)
     throw failure
   }
   await talk.leave('')
-  process.stdout.write(goodbye(talk, CELLS).slice(-1).map((one) => `${plain(one)}\n`).join(''))
+  process.stdout.write(goodbye(talk, CELLS).slice(-1).map((one) => `${harmless(plain(one))}\n`).join(''))
   return code
 }
 

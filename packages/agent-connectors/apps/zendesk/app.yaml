@@ -596,6 +596,7 @@ starts:
       is: { at: type, one_of: ["zen:event-type:ticket.created"] }
       # an event writes the ticket in another way, with its status in capitals, so it only says that something is new
       tells_only: true
+    circle: { of: [{ ticket: ticket }] }
     ask: &ask
       every: 5m
       behind: 1m
@@ -622,4 +623,5 @@ starts:
     event:
       <<: *event
       is: { at: type, one_of: ["zen:event-type:ticket.comment_added", "zen:event-type:ticket.status_changed", "zen:event-type:ticket.priority_changed", "zen:event-type:ticket.agent_assignment_changed", "zen:event-type:ticket.group_assignment_changed", "zen:event-type:ticket.custom_field_changed", "zen:event-type:ticket.tags_changed"] }
+    circle: { of: [{ ticket: ticket }] }
     ask: { <<: *ask, id: "{ticket}/{changedAt}", time: changedAt }

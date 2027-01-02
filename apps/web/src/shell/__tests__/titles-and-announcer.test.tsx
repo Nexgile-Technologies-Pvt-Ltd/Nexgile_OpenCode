@@ -35,9 +35,9 @@ const PRODUCT = words['web.shell.productName']!
 
 describe('ROUTE_TITLE_KEYS', () => {
   test('names every route of the shell; a route without a key is one whose page sets its own title', () => {
-    expect(Object.keys(ROUTE_TITLE_KEYS).sort()).toEqual([...SHELL_ROUTES.map(r => r.name), 'devRunner', 'devRunnerCreation', 'devPieces', 'notFound'].filter((v, i, a) => a.indexOf(v) === i).sort())
+    expect(Object.keys(ROUTE_TITLE_KEYS).sort()).toEqual([...SHELL_ROUTES.map(r => r.name), 'devRunner', 'devRunnerCreation', 'devPieces', 'devMap', 'notFound'].filter((v, i, a) => a.indexOf(v) === i).sort())
     const own = Object.entries(ROUTE_TITLE_KEYS).filter(([, key]) => key === null).map(([name]) => name).sort()
-    expect(own).toEqual(['account', 'accountTab', 'connectionTries', 'connectionTry', 'devPieces', 'devRunner', 'devRunnerCreation', 'givenProjects', 'guide', 'hostedRuntimes', 'improveLink', 'legal', 'orgHome', 'orgSettings', 'orgSettingsHome', 'readyProject', 'runLink', 'subprocessorList', 'tryLink', 'workspace', 'workspaceCreation'])
+    expect(own).toEqual(['account', 'accountTab', 'connectionTries', 'connectionTry', 'devMap', 'devPieces', 'devRunner', 'devRunnerCreation', 'givenProjects', 'guide', 'hostedRuntimes', 'improveLink', 'legal', 'orgHome', 'orgSettings', 'orgSettingsHome', 'readyProject', 'runLink', 'subprocessorList', 'tryLink', 'workspace', 'workspaceCreation'])
   })
 
   test('each key is a web.titles.* string, and no two routes share a title', () => {
@@ -53,6 +53,11 @@ describe('ROUTE_TITLE_KEYS', () => {
     expect(shellTitle('All workspaces', PRODUCT, 'Acme Dev')).toBe(`All workspaces · Acme Dev · ${PRODUCT}`)
     expect(shellTitle('Sign in', PRODUCT, null)).toBe(`Sign in · ${PRODUCT}`)
     expect(shellTitle('Sign in', PRODUCT)).toBe(`Sign in · ${PRODUCT}`)
+  })
+
+  test('names in Arabic or Hebrew beside each other keep their order: each is held, and one that is held already stays as it is', () => {
+    expect(shellTitle('سلة محفوظة · متجر', PRODUCT, 'شركة')).toBe(`\u2068سلة محفوظة\u2069 · \u2068متجر\u2069 · \u2068شركة\u2069 · ${PRODUCT}`)
+    expect(shellTitle('\u2068סל\u2069 · Shop', PRODUCT)).toBe(`\u2068סל\u2069 · Shop · ${PRODUCT}`)
   })
 })
 

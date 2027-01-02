@@ -102,6 +102,52 @@ describe.skipIf(fixture.isMissing)('where a notice is least in the way', () => {
     expect(await placeOn(page, panel(20)), 'a panel that is full and does not').toBe('upper 112')
   }), 60_000)
 
+  test('the button that was just pressed stays free, also in the text of a page: the notice may ask to press it again', () => fixture.open(async (page) => {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    // 21 pixels to scroll, which do not bring the button out of the corner
+    const form = `<button style="height: 32px">Back</button><div style="height: 708px"></div><div style="text-align: right; padding: 0 30px 49px">${SAVE}</div>`
+    const press = (name: string) => () => page.getByRole('button', { name }).evaluate((one: HTMLButtonElement) => one.click())
+    expect(await placeOn(page, form), 'nobody pressed it').toBe('lower')
+    expect(await placeOn(page, form, { then: press('Back') }), 'another one').toBe('lower')
+    expect(await placeOn(page, form, { then: press('Save') }), 'without the focus, as in Safari').toBe(68)
+    expect(await placeOn(page, `${ROWS(100)}${form}`, { then: press('Save') }), 'far below the window').toBe('lower')
+    expect(await placeOn(page, form), 'one that came in its place').toBe('lower')
+  }), 60_000)
+
+  test('what the keyboard is on stays free, also where the page can be scrolled: whoever goes through it with Tab presses what they stand on', () => fixture.open(async (page) => {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    const card = (on: string) => `<button>First</button><div style="height: 690px"></div><div style="display: flex; justify-content: flex-end; padding: 0 30px">${on}</div><p style="height: 2000px">Words</p>`
+    const tab = (times: number) => async () => { for (let at = 0; at < times; at++) await page.keyboard.press('Tab') }
+    const link = '<a href="#more" style="height: 32px; width: 180px">See what goes wrong</a>'
+    expect(await placeOn(page, card(link)), 'nobody is on it').toBe('lower')
+    expect(await placeOn(page, card(link), { then: tab(1) }), 'on another one').toBe('lower')
+    expect(await placeOn(page, card(link), { then: tab(2) }), 'on the link').toBeGreaterThan(80)
+    // a row that takes the focus as a whole
+    expect(await placeOn(page, card('<div tabindex="0" style="height: 32px; width: 300px">Row 7</div>'), { then: tab(2) }), 'on a row').toBeGreaterThan(80)
+    // what fills a large part of the window, such as an editor or a drawing, leaves no place for a notice
+    expect(await placeOn(page, `<button>First</button><div tabindex="0" style="height: 2000px">A drawing</div>`, { then: tab(2) }), 'on a whole page').toBe('lower')
+  }), 60_000)
+
+  test('on a phone three notices with long texts give way to what the keyboard is on, also to a place with many other buttons', () => fixture.open(async (page) => {
+    await page.setViewportSize({ width: 390, height: 700 })
+    const notice = (height: number, isSpread: boolean) => `<li data-sonner-toast data-removed="false" data-expanded="${isSpread}" style="height: ${height}px"></li>`
+    /** They lie outside the window, so that only their height counts. */
+    const notices = (isSpread: boolean, ...heights: number[]) => `<ol data-sonner-toaster style="position: fixed; top: 2000px">${heights.map((one) => notice(one, isSpread)).join('')}</ol>`
+    const many = Array.from({ length: 20 }, (_, at) => `<a href="#${at}" style="display: inline-block; width: 90px; height: 30px">Way ${at}</a>`).join('')
+    const ways = box('left: 0; right: 0; bottom: 0; padding: 12px 15px', SAVE.repeat(4))
+    /** So many pixels above a link lie the many others. */
+    const pageWith = (above: number) => `<div style="height: ${above}px; overflow: hidden">${many}</div><a href="#all" style="display: block; height: 26px; width: 140px">All simulated users</a><p style="height: 2000px">Words</p>${ways}`
+    const onAll = () => page.evaluate(() => document.querySelector<HTMLElement>('[href="#all"]')!.focus({ preventScroll: true, focusVisible: true } as FocusOptions))
+    const on = { count: 3, then: onAll }
+    expect(await placeOn(page, `${pageWith(330)}${notices(true, 110, 58, 110)}`, { count: 3 }), 'nobody is on it').toBe(64)
+    expect(await placeOn(page, `${pageWith(330)}${notices(true, 58, 58, 58)}`, on), 'three short ones have room below it').toBe(64)
+    expect(await placeOn(page, `${pageWith(330)}${notices(true, 110, 58, 110)}`, on), 'three long ones only over the ways at the foot').toBe('lower')
+    expect(await placeOn(page, `${pageWith(330)}${notices(true, 100, 100)}`, on), 'the third only comes now').toBe('lower')
+    expect(await placeOn(page, `${pageWith(330)}${notices(false, 110, 110, 110)}`, on), 'behind each other they have room').toBe(64)
+    expect(await placeOn(page, `${pageWith(450)}${notices(true, 58, 58, 58)}`, on), 'further down, where the top is the only place').toBe('upper 112')
+    expect(await placeOn(page, `${pageWith(450)}${notices(false, 250)}`, { ...on, count: 1 }), 'one as high as a list of errors').toBe('upper 112')
+  }), 60_000)
+
   test('it is never over the words that somebody writes', () => fixture.open(async (page) => {
     await page.setViewportSize({ width: 1280, height: 800 })
     // the page can be scrolled, so the field alone is no reason; that somebody writes in it is one

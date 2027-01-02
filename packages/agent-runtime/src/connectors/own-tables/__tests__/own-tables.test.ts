@@ -29,7 +29,7 @@ const TARGETS = fixture('targets')
 
 /** The call as the gateway makes it for a question of this person. */
 function callFor(pkg: Pick<AgentPackage, 'objects' | 'links' | 'numbers' | 'examples'>, ids: string[], query: string, { roles = ['finance-lead'], today = TODAY, asker = MIA, limit = 1000 }: { roles?: readonly string[]; today?: string; asker?: typeof MIA; limit?: number } = {}): ToolCall | string {
-  const asks = asksOf({ call: { question: ids, limit } as never }, pkg, (kind, id) => ({ entry: `${kind}/${id}`, digest: null, isApproved: true, valid: { from: '2020-01-01', until: null } }))!
+  const asks = asksOf({ connection: 'our-files', call: { question: ids, limit } as never }, pkg, (kind, id) => ({ entry: `${kind}/${id}`, digest: null, isApproved: true, valid: { from: '2020-01-01', until: null } }))!
   const made = askedOperation(asks, askableFor(asks, new Set(), roles, today), { true: query, shown: query }, { ...asker, roles }, () => today)
   if (!made.ok) return made.message
   return { areaId: 'sales', connection: 'our-files', operation: made.operation as unknown as JsonObject, input: { query }, outputSchema: null, forPerson: null, attemptId: null, key: null, expectVersion: null, timeoutMs: 20_000 }
@@ -84,6 +84,18 @@ describe('the tables of a package', () => {
     expect(JSON.parse(given[0]!)).toMatchObject({ tables: [{ id: 'office', names: ['city'], parts: [Buffer.byteLength(TARGETS.tables.offices!)] }] })
   })
 
+  test('of a question over several sources only the rows of these keys: a row with a new number belongs to that one, also when nobody asks for the field with it', async () => {
+    const call = callFor(TARGETS, ['office'], 'select country from office order by 1') as ToolCall
+    const among = async (more: object): Promise<unknown> => {
+      const lines: unknown[] = []
+      const part = { among: { columns: ['t0.country'], rule: {}, keys: ['DE', 'Zürich'], ...more }, isFirstRows: false }
+      const outcome = await own.read({ ...call, operation: { ...call.operation, part } as unknown as JsonObject, rowsInto: { mostBytes: 1_000_000, take: async (piece) => { lines.push(...piece) } } })
+      return outcome.kind === 'done' ? lines : outcome
+    }
+    expect(await among({})).toEqual([['DE']])
+    expect(await among({ moved: 't0.city' })).toEqual([['CH']])
+  })
+
   test('a question that is ended, one without time, and one that is too heavy say why', async () => {
     const stop = new AbortController()
     const asked = ask('select count(*) from target', {}, stop.signal)
@@ -112,6 +124,18 @@ describe('the tables of a package', () => {
     const given = { givenTables: async (question: unknown) => { heard.push(question); return { tables: [other] as never[], without: [] } } }
     expect(await createOwnTables(TARGETS, { given }).read(ofFile)).toMatchObject({ kind: 'refused', code: 'map_outdated', message: expect.stringContaining('The file with this table is not there any more') })
     expect(heard).toEqual([{ areaId: 'sales', caseId: 'case-1', personId: 'mia', timeZone: 'UTC' }])
+  })
+
+  test('a file that ends before the days of the question says up to when it goes, and one that goes far enough says nothing', async () => {
+    const days = (from: string, count: number) => Array.from({ length: count }, (_, at) => new Date(Date.parse(from) + at * 86_400_000).toISOString().slice(0, 10))
+    const targetsOf = (all: string[]) => createOwnTables({ tables: { ...TARGETS.tables, 'targets-2026': `Country,Quarter,Target (EUR),New customers,Agreed on,Final\n${all.map((day) => `DE,2026-Q2,10,1,${day},true`).join('\n')}\n` } }, { now: NOW })
+    const said = async (all: string[], query: string): Promise<string[]> => {
+      const outcome = await targetsOf(all).read(callFor(TARGETS, ['target', 'office'], query) as ToolCall)
+      return outcome.kind === 'done' ? outcome.notes.filter((note) => note.includes('agreed_on')) : [outcome.code]
+    }
+    const thisMonth = "select count(*) from target where agreed_on >= '2026-06-01'"
+    expect(await said(days('2026-05-02', 30), thisMonth)).toEqual(['The newest "agreed_on" of the rows of "target" is 2026-05-31, so there is none of 2026-06-01 to 2026-06-15, which was asked for. The table is a file, and nobody has brought a newer one. Say up to when the numbers go. Do not say that nothing happened since: that is not known here.'])
+    expect(await said(days('2026-05-20', 27), thisMonth)).toEqual([])
   })
 
   test('they are only read, and only by a question', async () => {

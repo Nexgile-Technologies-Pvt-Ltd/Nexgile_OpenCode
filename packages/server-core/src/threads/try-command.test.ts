@@ -1,6 +1,8 @@
 /** CWK-4: a command of what is tried out without pages runs in a sandbox that cannot change the code, and its end is always said. */
 import { afterEach, describe, expect, it } from 'bun:test'
+import { existsSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { setCommandLauncher, type LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
 import { runTryCommand, triedCommandText, tryCommandsHere } from './try-command'
 
@@ -23,11 +25,32 @@ describe.skipIf(process.platform === 'win32')('try_command', () => {
     await expect(run('true')).rejects.toThrow('cannot be tried here')
   })
 
+  it('runs nothing on a company\'s own Windows either, where a launcher is there and no sandbox behind it', async () => {
+    plain()
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+    process.env.NEXGILE_OWN_SYSTEM = 'windows'
+    Object.defineProperty(process, 'platform', { ...platform, value: 'win32' })
+    try {
+      expect(tryCommandsHere()).toBe(false)
+      await expect(run('true')).rejects.toThrow('cannot be tried here')
+    } finally {
+      Object.defineProperty(process, 'platform', platform)
+      delete process.env.NEXGILE_OWN_SYSTEM
+    }
+    expect(asked).toEqual([])
+  })
+
   it('asks for a sandbox without a network that cannot write to the code', async () => {
     plain()
     expect(tryCommandsHere()).toBe(true)
     expect(await run('echo out; echo err >&2; exit 3')).toMatchObject({ exitCode: 3, timedOut: false })
     expect(asked[0]).toMatchObject({ command: 'echo out; echo err >&2; exit 3', shell: true, purpose: 'script', cwdReadOnly: true, network: 'blocked', readable: [cwd], sessionId: 'try-1' })
+  })
+
+  it('keeps a letter whose bytes come in two pieces', async () => {
+    plain()
+    const ran = await run(String.raw`printf 'Gr\303'; sleep 0.2; printf '\274\303\237e '; printf '\360\237' >&2; sleep 0.2; printf '\221\215' >&2`)
+    expect(ran.output).toBe('Grüße 👍')
   })
 
   it('ends one that never ends, with everything that it started', async () => {
@@ -45,6 +68,17 @@ describe.skipIf(process.platform === 'win32')('try_command', () => {
     const waiting = run('sleep 30', { signal: stop.signal })
     setTimeout(() => stop.abort(), 200)
     expect((await waiting).timedOut).toBe(false)
+  })
+
+  it('a Stop while the sandbox is made lets no command begin', async () => {
+    const stop = new AbortController()
+    const mark = join(mkdtempSync(join(tmpdir(), 'try-command-')), 'ran')
+    setCommandLauncher(Object.assign(async (request: LaunchRequest) => {
+      stop.abort(new Error('Stopped'))
+      return { file: '/bin/sh', args: ['-c', request.command], env: { PATH: process.env.PATH ?? '' } }
+    }))
+    await expect(run(`touch ${mark}`, { signal: stop.signal })).rejects.toThrow('Stopped')
+    expect(existsSync(mark)).toBe(false)
   })
 
   it('keeps the end of a long output', async () => {

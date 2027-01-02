@@ -7,6 +7,7 @@
  * makes targets out of the values (**Suggest targets**), or has the agent ask for the margins. A project without values
  * starts with what is worth measuring for its kind of system, and a file to fill in.
  */
+import { unlessGone } from '../specs-errors'
 import { byTitle } from '../by-name'
 import { SPECS_LINK as LINK } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
@@ -32,6 +33,7 @@ import { SYSTEM_KEYS } from '../quality/labels'
 import { spreadsheetOf } from '../spreadsheet'
 import { askAboutMeasurements, useMeasurementsAgent } from './ask-agent'
 import { ImportDialog, TargetsDialog } from './dialogs'
+import { MapTargets } from './MapTargets'
 import { canHaveTarget, measurementsProblem, openPlaces, periodWords, valueWords } from './model'
 import { ChangeBadge, NoMonthEnd, SeriesFacts } from './parts'
 
@@ -230,7 +232,7 @@ function MeasurementsOf({ org, project, client }: { org: CurrentOrg; project: Sp
             </div>
           )}
         </div>
-        <div role="status" className="empty:hidden">
+        <div role="status" data-press-result="" className="empty:hidden">
           {said && (
             <p ref={saidLine} tabIndex={-1} className="rounded-md border border-border bg-accent-tint px-3 py-2 text-label-sm wrap-anywhere focus:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-measurements-said="">
               {said.text}
@@ -244,6 +246,7 @@ function MeasurementsOf({ org, project, client }: { org: CurrentOrg; project: Sp
           <>
             {!value.enabled && <Notice tone="info">{t('specs.measurements.off')}</Notice>}
             <MeasurementList value={value} at={at} />
+            <MapTargets org={org} projectId={project.id} projectKey={project.key} client={client} />
             {value.enabled && value.mayEdit && <WhatToMeasure system={system} onSystem={setSystem} onTemplate={(s) => saveBlobAs(new Blob([spreadsheetOf(measurementTemplate(s))], { type: 'text/csv' }), 'measurements.csv')} />}
             <ImportList imports={value.imports} total={value.importsInAll} mayEdit={value.mayEdit} onDelete={(one) => setDialog({ kind: 'delete', one })} />
           </>
@@ -273,7 +276,7 @@ function MeasurementsOf({ org, project, client }: { org: CurrentOrg; project: Sp
           describe={measurementsProblem}
           onClose={() => setDialog(null)}
           onConfirm={async () => {
-            await client.call('specs.measurements.delete', { params: { ...params, importId: dialog.one.id } })
+            await unlessGone(client.call('specs.measurements.delete', { params: { ...params, importId: dialog.one.id } }))
             done({ text: t('specs.measurements.done.deleted') })
           }}
         />

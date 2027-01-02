@@ -420,6 +420,51 @@ describe('reading the counts', () => {
     expect(s.calls).toHaveLength(2)
   })
 
+  /** The words that the style sheet keeps room for behind each criterion. */
+  const room = (state: EditorState) => (criterionTestsKey.get(state)!.props.attributes as (state: EditorState) => Record<string, string>)(state)
+
+  test('#2500: the room for "No test" is kept until the counts stand there, whichever of the two comes last', async () => {
+    const empty = standIn(DOC)
+    expect(room(empty.state)).toEqual({})
+    let release: (a: Answer) => void = () => {}
+    const s = setUp([() => new Promise<Answer>((resolve) => (release = resolve)), async () => answer({ '1.1': 2 })])
+    const kept = { 'data-criterion-room': '', style: '--criterion-room: "No test"' }
+    expect(room(s.editor.state)).toEqual(kept)
+    release(answer({ '1.1': 1 }))
+    await until(() => s.countsNow() !== '')
+    expect(room(s.editor.state)).toEqual({})
+    s.focus()
+    await until(() => s.countsNow().includes('1.1:2'))
+    expect(room(s.editor.state)).toEqual({})
+    s.stop()
+
+    // the checks are slower than the counts
+    const late = standIn(DOC)
+    const stop = startCriterionTests(late as never, TARGET, { api: { call: async () => answer({ '1.1': 1 }) } as never, t, onEvent: () => () => {}, win: null })
+    await until(() => criterionTestsKey.getState(late.state)!.counts !== null)
+    expect(room(late.state)).toEqual(kept)
+    late.view.dispatch(late.state.tr.insertText('!', 2))
+    expect(room(late.state)).toEqual(kept)
+    late.view.dispatch(setCriterionAnchors(late.state.tr, anchorsOf(late.state), late.state.doc))
+    expect(shown(late.state)).toHaveLength(5)
+    expect(room(late.state)).toEqual({})
+    stop()
+  })
+
+  test('#2500: no room where no count will come: a refusal, or checks that do not run; a read that fails keeps it, and the page still', async () => {
+    const refused = setUp([async () => { throw refusal(403, 'forbidden') }])
+    expect(room(refused.editor.state)).not.toEqual({})
+    await until(() => Object.keys(room(refused.editor.state)).length === 0)
+    refused.stop()
+
+    const failed = setUp([async () => { throw refusal(500, 'internal') }])
+    await wait(10)
+    expect(room(failed.editor.state)).not.toEqual({})
+    failed.editor.view.dispatch(clearCriterionAnchors(failed.editor.state.tr))
+    expect(room(failed.editor.state)).toEqual({})
+    failed.stop()
+  })
+
   test('a renamed spec: the links follow the slug of the answer', () => {
     const c = criterionCountsOf(answer({ '1.1': 1 }, 'basket'), { orgSlug: ORG, projectKey: KEY }, t)
     expect(c.href('1.1')).toBe('/o/acme/specs/SHOP/tests?criterion=basket%3A1.1')

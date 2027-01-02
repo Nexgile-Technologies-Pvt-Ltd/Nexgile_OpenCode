@@ -12,7 +12,7 @@ import { registerSpecDocumentAction, registerSpecSidePanel, type SpecDocumentCon
 import { revealRange } from '../editor/reveal'
 import { ChecksPanel } from './ChecksPanel'
 import { criteriaPlaceAt } from './ears-insert'
-import { knownStandard, loadStandard, warmStandard } from './id-style'
+import { loadStandard, standardForInsert, warmStandard } from './id-style'
 import { insertEarsVisible, openInsertEars } from './InsertEarsMenu'
 import { featureRequirementPlace, insertRequirement, languageOfDocument, requirementIdsOf, requirementPlace } from './requirement-insert'
 import { CHECKED_KINDS } from './runner'
@@ -23,7 +23,7 @@ import { CHECKED_KINDS } from './runner'
  * numbered and English when it cannot be read). Only a press before that first read ends waits for it.
  */
 async function insertRequirementFor(ctx: SpecDocumentContext, editor: Editor): Promise<void> {
-  const known = knownStandard(ctx.projectId)
+  const known = standardForInsert(ctx.projectId)
   let standard = known
   const isFeature = ctx.kind === 'feature'
   // a feature needs only the language of the project, and only where its page does not show one: then it is the same whatever the project says

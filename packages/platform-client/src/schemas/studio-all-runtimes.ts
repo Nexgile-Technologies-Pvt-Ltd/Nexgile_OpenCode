@@ -17,6 +17,7 @@ import { STUDIO_PACKAGE_WORK, StudioPerson, StudioUnitOfThing } from './studio-p
 import { StudioOwner } from './studio-registry.ts'
 import { studioRead } from './studio-rights.ts'
 import { STUDIO_RUNTIME_LIMITS, STUDIO_RUNTIME_STATES } from './studio-runtimes.ts'
+import { TimeZone } from './workspaces.ts'
 
 export const STUDIO_ALL_RUNTIMES_LIMITS = {
   /** Lines of one answer: every area of every Runtime. */
@@ -162,5 +163,5 @@ const PATH = '/api/v1/orgs/:orgId/studio/all-runtimes'
 
 export const STUDIO_ALL_RUNTIMES_ROUTES = {
   'studio.allRuntimes.get': defineRoute({ ...studioRead, id: 'studio.allRuntimes.get', ...STUDIO_PACKAGE_WORK, method: 'GET', path: PATH, params: ofOrg, query: StudioAllRuntimesQuery, response: StudioAllRuntimes }),
-  'studio.allRuntimes.csv': defineRoute({ ...studioRead, id: 'studio.allRuntimes.csv', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${PATH}/csv`, params: ofOrg, query: StudioAllRuntimesQuery.extend(SpreadsheetQuery.shape), response: { kind: 'stream', contentTypes: ['text/csv'] } }),
+  'studio.allRuntimes.csv': defineRoute({ ...studioRead, id: 'studio.allRuntimes.csv', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${PATH}/csv`, params: ofOrg, query: StudioAllRuntimesQuery.extend({ ...SpreadsheetQuery.shape, timeZone: TimeZone.optional() }), response: { kind: 'stream', contentTypes: ['text/csv'] } }),
 } as const

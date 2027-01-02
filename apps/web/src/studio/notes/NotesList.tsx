@@ -7,10 +7,9 @@ import { formatDay, formatNumber } from '../../format'
 import { holdsWords } from '../../shell/find-words'
 import { FOCUS } from '../changes/parts'
 import { Panel, type PanelProps } from '../edit/panel'
-import { SUMMARY } from '../layout'
-import { FIELD } from '../ontology/parts'
+import { FILTER_FIELD, SUMMARY } from '../layout'
 import { colourOf, forTheList, plainOf } from './model'
-import { PAPER } from './NoteCards'
+import { PAPER, paperOf } from './NoteCards'
 
 /** Fewer than this are seen at once: they need no search. */
 const FEW = 6
@@ -25,7 +24,7 @@ export function NoteRow({ note, place, onOpen }: { note: PackageNote; place: Pla
   const { t } = useTranslation()
   const answers = note.answers?.length ?? 0
   return (
-    <button type="button" onClick={() => onOpen(note)} className={`flex w-full min-w-0 flex-col gap-1 rounded-lg border px-3 py-2 text-start hover:border-accent ${PAPER[colourOf(note)]} ${FOCUS}`} data-note-row={note.id} data-note-row-closed={note.closed ? '' : undefined}>
+    <button type="button" onClick={() => onOpen(note)} className={`flex w-full min-w-0 flex-col gap-1 rounded-lg border px-3 py-2 text-start hover:border-accent ${PAPER} ${FOCUS}`} style={paperOf(colourOf(note))} data-note-row={note.id} data-note-row-closed={note.closed ? '' : undefined}>
       <span className="flex w-full min-w-0 items-baseline gap-2 text-label-sm"><span className="sr-only">{t('studio.notes.one')} </span><span dir="auto" className="min-w-0 truncate font-semibold">{note.by}</span><span className="ms-auto shrink-0 text-secondary">{formatDay(note.on)}</span></span>
       <span dir="auto" className="line-clamp-3 w-full min-w-0 text-label whitespace-pre-line wrap-anywhere">{plainOf(note.text)}</span>
       {(place || answers > 0) && (
@@ -61,7 +60,7 @@ export function NotesList({ notes, placeOf, mayWrite, onOpen, onClose }: { notes
       {all.length >= FEW && (
         <div role="search" className="flex min-w-0 flex-col gap-1.5">
           <label htmlFor={id} className="text-label-sm font-medium">{t('studio.notes.find')}</label>
-          <input id={id} type="search" dir="auto" maxLength={200} value={words} onChange={(event) => setWords(event.target.value)} className={`${FIELD} h-9 min-w-0 text-label-sm`} data-find-note="" />
+          <input id={id} type="search" dir="auto" maxLength={200} value={words} onChange={(event) => setWords(event.target.value)} className={`${FILTER_FIELD} h-9 min-w-0 text-label-sm`} data-find-note="" />
           <p role="status" className="text-label-sm text-secondary" data-notes-found={isSearching ? found.length : undefined}>{isSearching ? t('studio.notes.found', { count: found.length, number: formatNumber(found.length), all: formatNumber(all.length) }) : ''}</p>
         </div>
       )}

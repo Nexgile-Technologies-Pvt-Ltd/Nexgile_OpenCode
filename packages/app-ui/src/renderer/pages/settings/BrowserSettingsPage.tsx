@@ -33,6 +33,7 @@ import {
   SettingsMenuSelect,
   SettingsSegmentedControl,
   SettingsToggle,
+  WorkspaceSettingsPart,
 } from '@/components/settings'
 import { BrowserSitesSettings } from './BrowserSitesSettings'
 import { BrowserProjectFileCard, BrowserSavedSignInsSection, BrowserTestAccountsSection, useProjectFile } from './BrowserProjectSettings'
@@ -348,7 +349,9 @@ export default function BrowserSettingsPage() {
       description={t('settings.browser.description')}
       actions={<HeaderMenu route={routes.view.settings('browser')} />}
     >
-      <BrowserBehaviourSection state={state} update={update} onChange={() => setRefreshKey(k => k + 1)} ownChrome={ownChrome} windows={windows} />
+      <WorkspaceSettingsPart changes="browser-settings:set">
+        <BrowserBehaviourSection state={state} update={update} onChange={() => setRefreshKey(k => k + 1)} ownChrome={ownChrome} windows={windows} />
+      </WorkspaceSettingsPart>
       {ownChrome && <AgentBrowserSection useSystemChrome={state?.settings.useSystemChrome ?? true} refreshKey={refreshKey} />}
       <BrowserTestAccountsSection project={project} />
       <BrowserSavedSignInsSection project={project} />

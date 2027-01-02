@@ -27,6 +27,7 @@ import { createCapturingLogger } from '../../observability/logger.ts'
 import type { ExportPartContext } from '../../privacy/index.ts'
 import { approvalsEnv } from '../approvals.ts'
 import { applyServerChange, startCollab, type CollabService } from '../collab/index.ts'
+import { writeDocumentVersion } from '../collab/versions.ts'
 import {
   createAttachmentMetrics,
   INSPECT_JOB,
@@ -281,6 +282,16 @@ async function evidenceHistory(executionId: string): Promise<Array<[unknown, unk
 }
 const caseFiles = (who: Person | null, caseId: string, orgId = A) => api(who, 'GET', `${org(orgId)}/test-cases/${caseId}/attachments`)
 
+/** Comes back when `n` transactions of this database wait for a lock. */
+const waitingFor = async (n: number) => {
+  for (let i = 0; i < 200; i++) {
+    const [row] = (await w.t.admin`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`) as [{ n: number }]
+    if (row.n >= n) return
+    await Bun.sleep(25)
+  }
+  throw new Error(`not ${n} transactions wait for a lock`)
+}
+
 /** A comment thread on a document, through the route. */
 async function newComment(who: Person, documentId: string, body: string): Promise<string> {
   const t = await api(who, 'POST', `${org()}/documents/${documentId}/comment-threads`, { anchor: { type: 'document' }, body })
@@ -521,6 +532,30 @@ describe('comments and work items', () => {
     for (let i = 0; i < ATTACHMENT_LIMITS.perComment; i++) expect((await create(P.commenter, { type: 'comment', id: mine }, image(`five-${i}-${run}.png`))).status).toBe(201)
     const sixth = await create(P.commenter, { type: 'comment', id: mine }, image(`six-${run}.png`))
     expect([sixth.status, sixth.body.error.details]).toEqual([422, { limit: 'attachments_per_comment', max: 5 }])
+  })
+
+  test('a picture of a page and one of a comment on that page, begun at once, do not wait for each other', async () => {
+    const mine = await newComment(P.commenter, docs.design!, 'Two pictures at once')
+    const begun: Array<Promise<Answer>> = []
+    // somebody else has the count of the organisation's storage, which both need; the comment's picture is first in the queue for it
+    await w.t.admin.begin(async (held) => {
+      await held`select 1 from storage_usage where org_id = ${A} for update`
+      for (const target of [{ type: 'comment' as const, id: mine }, { type: 'document' as const, id: docs.design! }]) {
+        begun.push(create(target.type === 'comment' ? P.commenter : P.editor, target, image(`at-once-${target.type}-${run}.png`)))
+        await waitingFor(begun.length)
+      }
+    })
+    expect((await Promise.all(begun)).map((a) => a.status)).toEqual([201, 201])
+  })
+
+  test('a page whose version is being written keeps nobody from what only names it', async () => {
+    const mine = await newComment(P.commenter, docs.design!, 'While a version is written')
+    const versionCtx = { audit: w.deps.auditSink, maxDocumentBytes: DEFAULT_SPECS_LIMITS.maxDocumentBytes }
+    const answer = await w.t.db.withOrg(A, async (tx) => {
+      await writeDocumentVersion(tx, docs.design!, { kind: 'named', name: `While it is written ${run}`, createdBy: P.editor.userId }, versionCtx)
+      return Promise.race([create(P.commenter, { type: 'comment', id: mine }, image(`beside-a-version-${run}.png`)), Bun.sleep(4_000)])
+    })
+    expect(answer?.status).toBe(201)
   })
 
   test('AC5: an Editor attaches a log to an item; listed by key for a Viewer; the download has the same bytes', async () => {

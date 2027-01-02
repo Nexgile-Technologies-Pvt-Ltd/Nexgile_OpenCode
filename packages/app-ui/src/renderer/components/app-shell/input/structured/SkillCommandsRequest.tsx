@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { writtenOut } from '@nexgile/shared/utils/written-out'
 import { SquareTerminal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { PermissionRequest as PermissionRequestType } from '../../../../../shared/types'
@@ -40,7 +41,7 @@ export function SkillCommandsRequest({ request, onResponse, unstyled = false }: 
           <DecisionPreview className="max-h-40">
             <ol className="m-0 flex list-none flex-col gap-1.5 p-0">
               {commands.map((command, index) => (
-                <li key={index} data-testid="skill-command" className="text-foreground">{command}</li>
+                <li key={index} data-testid="skill-command" className="text-foreground">{writtenOut(command)}</li>
               ))}
             </ol>
           </DecisionPreview>

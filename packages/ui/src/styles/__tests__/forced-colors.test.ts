@@ -5,6 +5,7 @@ import { join } from 'node:path'
 const ROOT = join(import.meta.dir, '../../../../..')
 const read = (file: string) => Bun.file(join(ROOT, file)).text()
 const FILE = 'packages/ui/src/styles/forced-colors.css'
+const WEB = 'apps/web/src/index.css'
 
 test('each app that takes the tokens takes these styles too, and after them', async () => {
   const apps: string[] = []
@@ -13,9 +14,19 @@ test('each app that takes the tokens takes these styles too, and after them', as
     const imports = [...(await read(file)).matchAll(/^@import "([^"]+)"/gm)].map(([, name]) => name!.split('/').at(-1)!)
     if (!imports.includes('tokens.css')) continue
     apps.push(file.replaceAll('\\', '/'))
+    if (apps.at(-1) === WEB) continue // behind all of its own styles: the next test
     expect(imports.indexOf('forced-colors.css'), file).toBeGreaterThan(Math.max(imports.indexOf('tokens.css'), imports.indexOf('base.css')))
   }
   expect(apps.sort()).toEqual(['apps/agent-console/src/style.css', 'apps/web/src/index.css', 'packages/app-ui/src/renderer/index.css', 'packages/ui/src/styles/index.css'])
+})
+
+test('the web app takes them behind its own styles, for a contrast theme alone: nobody else waits for them on the first page', async () => {
+  const [main, seldom] = await Promise.all([read('apps/web/src/main.tsx'), read('apps/web/src/seldom-styles.ts')])
+  expect(main).toContain("import './index.css'")
+  expect(main).toContain('= installSeldomStyles()')
+  const name = seldom.match(/^import (\w+) from '.*\/packages\/ui\/src\/styles\/forced-colors\.css\?url'$/m)?.[1]
+  expect(seldom).toContain(`['(forced-colors: active)', ${name}]`)
+  expect(seldom).toContain('document.head.append(...links)')
 })
 
 test('every token that it sets is one of tokens.css, and every colour is one of the system', async () => {

@@ -67,7 +67,7 @@ describe('RPO-9: the REST API of GitLab through a relay', () => {
     const id = 'b'.repeat(40)
     for (const [method, rest] of [['POST', '/merge_requests/7/discussions'], ['PUT', `/merge_requests/7/discussions/${id}`], ['POST', `/merge_requests/7/discussions/${id}/notes`], ['POST', '/merge_requests/7/notes/9/award_emoji']] as const)
       expect([rest, read('gitlab', method, `/api/v4/projects/42${rest}`)]).toEqual([rest, expect.objectContaining({ writes: true, path: `/api/v4/projects/42${rest}` })])
-    for (const rest of ['/members/all/31', '/merge_requests?state=opened&per_page=100', '/merge_requests/7/versions', '/merge_requests/7/versions/3', '/merge_requests/7/discussions?per_page=100&page=2']) expect([rest, read('gitlab', 'GET', `/api/v4/projects/42${rest}`)]).toEqual([rest, expect.objectContaining({ writes: false })])
+    for (const rest of ['/members/all/31', '/events?action=pushed&sort=desc&per_page=100&page=1', '/merge_requests?state=opened&per_page=100', '/merge_requests/7/versions', '/merge_requests/7/versions/3', '/merge_requests/7/discussions?per_page=100&page=2']) expect([rest, read('gitlab', 'GET', `/api/v4/projects/42${rest}`)]).toEqual([rest, expect.objectContaining({ writes: false })])
     // an approval says that it is one: only a rule of the organisation gives it (PRQ-9), and a workspace is refused by this sign
     for (const what of ['approve', 'unapprove']) expect(readGitRequest('gitlab', 'POST', `/api/v4/projects/42/merge_requests/7/${what}`)).toMatchObject({ writes: true, approves: true })
     expect(readGitRequest('gitlab', 'POST', '/api/v4/projects/42/merge_requests/7/notes')).not.toHaveProperty('approves')
@@ -86,6 +86,8 @@ describe('RPO-9: the REST API of GitLab through a relay', () => {
       ['GET', '/members/all?query=ada'],
       ['GET', '/members/31'],
       ['POST', '/members/all/31'],
+      ['POST', '/events'],
+      ['GET', '/events/31'],
       ['PUT', '/members/all/31'],
     ] as const)
       expect([method, rest, read('gitlab', method, `/api/v4/projects/42${rest}`)]).toEqual([method, rest, null])
@@ -137,7 +139,7 @@ describe('RPO-9: the REST API of a Bitbucket server through a relay', () => {
   const at = '/rest/api/latest/projects/PLANT/repos/control'
   test('what is called here', () => {
     for (const rest of ['', '/default-branch', '/commits/abcdef/merge-base?otherCommitId=b', '/compare/changes?from=a&to=b', '/pull-requests/7/activities?limit=500', '/pull-requests/7/merge', '/settings/pull-requests']) expect([rest, read('bitbucket', 'GET', at + rest)]).toEqual([rest, expect.objectContaining({ repository: 'PLANT/control', writes: false, path: at + rest })])
-    for (const [method, rest] of [['POST', '/branches'], ['POST', '/pull-requests'], ['PUT', '/pull-requests/7'], ['POST', '/pull-requests/7/merge?version=2'], ['POST', '/pull-requests/7/comments'], ['PUT', '/pull-requests/7/comments/3'], ['POST', `/commits/${'b'.repeat(40)}/builds`]] as const)
+    for (const [method, rest] of [['POST', '/branches'], ['POST', '/pull-requests'], ['PUT', '/pull-requests/7'], ['POST', '/pull-requests/7/merge?version=2'], ['POST', '/pull-requests/7/reopen?version=3'], ['POST', '/pull-requests/7/comments'], ['PUT', '/pull-requests/7/comments/3'], ['POST', `/commits/${'b'.repeat(40)}/builds`]] as const)
       expect([rest, read('bitbucket', method, at + rest)]).toEqual([rest, expect.objectContaining({ writes: true })])
     expect(read('bitbucket', 'GET', '/rest/api/latest/repos?permission=REPO_WRITE&limit=1000')).toBeNull()
     expect(read('bitbucket', 'GET', `/rest/build-status/latest/commits/${'b'.repeat(40)}?limit=100`)).toMatchObject({ own: 'bitbucket_builds' })

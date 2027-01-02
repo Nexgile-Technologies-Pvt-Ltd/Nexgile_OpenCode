@@ -34,9 +34,10 @@ import { Id, Timestamp } from './common.ts'
  * for the first-party desktop client only, `workspaces:connect` (HND-05: open a cloud workspace through the runner
  * gateway with a `/gateway` token) and `skills:read` / `skills:write` (SAG-03: the Skills Library over `/api`). `cowork:read` and
  * `cowork:write` (DOR-3): see the workspaces and threads of Cowork at `/mcp`, and start threads, write to them and stop them.
- * `cowork:approve` (CLI-2): say yes or no to what a thread asks, from the terminal; for our own program only.
+ * `cowork:approve` (CLI-2): say yes or no to what a thread asks, from the terminal; for our own program only. `company_map:read`,
+ * `company_map:write` and `data:read` (USE-8): see the company map at `/mcp`, propose changes of it, and ask the company's sources with its words.
  */
-export const OAUTH_SCOPES = ['specs:read', 'specs:write', 'workspaces:connect', 'skills:read', 'skills:write', 'cowork:read', 'cowork:write', 'cowork:approve'] as const
+export const OAUTH_SCOPES = ['specs:read', 'specs:write', 'workspaces:connect', 'skills:read', 'skills:write', 'cowork:read', 'cowork:write', 'cowork:approve', 'company_map:read', 'company_map:write', 'data:read'] as const
 export type OAuthScope = (typeof OAUTH_SCOPES)[number]
 
 /** Threads of Cowork for other AI tools (DOR-3). They exist for a person while `cloud.start_outside` is on in an organisation of theirs. */
@@ -49,6 +50,14 @@ export const APPROVE_OAUTH_SCOPE = 'cowork:approve' satisfies OAuthScope
 export const TERMINAL_OAUTH_SCOPES = [...COWORK_OAUTH_SCOPES, APPROVE_OAUTH_SCOPE] as const satisfies readonly OAuthScope[]
 export const isCoworkOAuthScope = (scope: string): scope is CoworkOAuthScope | typeof APPROVE_OAUTH_SCOPE => (TERMINAL_OAUTH_SCOPES as readonly string[]).includes(scope)
 
+/**
+ * The company map and the company's sources for other AI tools (USE-8), each a right of its own. They exist for a person while `cloud.company_map` is on in an organisation of theirs. No scope
+ * approves anything in the map.
+ */
+export const MAP_OAUTH_SCOPES = ['company_map:read', 'company_map:write', 'data:read'] as const satisfies readonly OAuthScope[]
+export type MapOAuthScope = (typeof MAP_OAUTH_SCOPES)[number]
+export const isMapOAuthScope = (scope: string): scope is MapOAuthScope => (MAP_OAUTH_SCOPES as readonly string[]).includes(scope)
+
 /** The scope of a gateway token (HND-05). Only first-party clients may ask for it, and only by name. */
 export const GATEWAY_OAUTH_SCOPE = 'workspaces:connect' satisfies OAuthScope
 
@@ -58,8 +67,8 @@ export const GATEWAY_OAUTH_SCOPE = 'workspaces:connect' satisfies OAuthScope
  */
 export const FIRST_PARTY_ONLY_OAUTH_SCOPES: readonly OAuthScope[] = [GATEWAY_OAUTH_SCOPE, 'skills:read', 'skills:write', APPROVE_OAUTH_SCOPE]
 
-/** What a request that names no scope gets: every scope but the first-party-only ones and those of Cowork, which a client asks for by name. */
-export const DEFAULT_OAUTH_SCOPES: readonly OAuthScope[] = OAUTH_SCOPES.filter((s) => !FIRST_PARTY_ONLY_OAUTH_SCOPES.includes(s) && !isCoworkOAuthScope(s))
+/** What a request that names no scope gets: every scope but the first-party-only ones, those of Cowork and those of the company map, which a client asks for by name. */
+export const DEFAULT_OAUTH_SCOPES: readonly OAuthScope[] = OAUTH_SCOPES.filter((s) => !FIRST_PARTY_ONLY_OAUTH_SCOPES.includes(s) && !isCoworkOAuthScope(s) && !isMapOAuthScope(s))
 
 /** `first_party`: seeded by the migration; `registered`: RFC 7591; `metadata_document`: an `https` client id. */
 export const OAUTH_CLIENT_KINDS = ['first_party', 'registered', 'metadata_document'] as const
@@ -243,6 +252,8 @@ export const OAuthConsentRequest = z.strictObject({
    * or they were left out for a person without such an organisation. Empty: they are all that is asked for, so there is nothing to allow.
    */
   coworkIn: z.array(z.string().max(200)).max(COWORK_IN_MAX).optional(),
+  /** The same for the company map and the company's sources (USE-8): the organisations that have them on and let other AI tools in. */
+  mapIn: z.array(z.string().max(200)).max(COWORK_IN_MAX).optional(),
   resources: z.array(z.enum(OAUTH_RESOURCE_PATHS)).min(1).max(OAUTH_RESOURCE_PATHS.length),
   /**
    * A sign-in with a code (RFC 8628): whoever began it is not in this browser, so the page asks every time, and says what is known of them.
@@ -255,8 +266,6 @@ export const OAuthConsentRequest = z.strictObject({
     askedAt: Timestamp,
     program: z.string().max(200).nullable(),
   }).optional(),
-  /** A first-party client whose live grant covers the request: the page allows it without asking. */
-  covered: z.boolean(),
   expiresAt: Timestamp,
 })
 export type OAuthConsentRequest = z.infer<typeof OAuthConsentRequest>
@@ -288,8 +297,9 @@ export const OAuthLastClientInfo = z.strictObject({ userAgent: z.string().max(20
 export const OAuthGrantItem = z.strictObject({
   id: Id,
   client: OAuthGrantClient,
-  scopes: z.array(z.enum(OAUTH_SCOPES)).min(1).max(OAUTH_SCOPES.length),
-  resources: z.array(z.enum(OAUTH_RESOURCE_PATHS)).min(1).max(OAUTH_RESOURCE_PATHS.length),
+  /** Empty when it has only what a newer release gave it, which this one does not know: it can still be disconnected. */
+  scopes: z.array(z.enum(OAUTH_SCOPES)).max(OAUTH_SCOPES.length),
+  resources: z.array(z.enum(OAUTH_RESOURCE_PATHS)).max(OAUTH_RESOURCE_PATHS.length),
   createdAt: Timestamp,
   lastUsedAt: Timestamp.nullable(),
   lastClientInfo: OAuthLastClientInfo.nullable(),

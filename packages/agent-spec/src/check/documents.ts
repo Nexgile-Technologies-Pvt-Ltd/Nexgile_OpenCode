@@ -109,6 +109,13 @@ function checkWay(known: Known, { id, connection, call }: Read, add: Add): void 
       fix: `Take out "age" ${HERE}. Or put the documents into a knowledge base of the area, and write "kind: knowledge" to the connection.`,
     })
   }
+  if (call.things !== undefined) {
+    add({
+      code: 'WRONG_CONNECTION', file, path: ['call', 'things'],
+      message: `The read "${id}" wants to know about which things of the map a document is ("things"), and the connection "${connection}" ${leads}. Only a knowledge base of the area looks for them in its documents.`,
+      fix: `Take out "things", "across" and "about" ${HERE}. Or put the documents into a knowledge base of the area, and write "kind: knowledge" to the connection.`,
+    })
+  }
   if (call.limit === undefined) {
     add({
       code: 'WRONG_CONNECTION', file, path: ['call'],

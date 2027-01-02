@@ -12,6 +12,7 @@ import { createPageReader, createPageShower } from '../../recognition/index.ts'
 import { createDocumentReader } from '../reader.ts'
 import { type LargeKind, MEMORY_OF_READING } from '../memory.ts'
 import type { WholeType } from '../whole/kinds.ts'
+import type { LargeFileRead } from './large-file-child.ts'
 
 const folder = mkdtempSync(join(tmpdir(), 'large-files-'))
 afterAll(() => rmSync(folder, { recursive: true, force: true }))
@@ -21,8 +22,8 @@ function placesOf(path: string, asked: number[] = []): Readable {
   const file = Bun.file(path)
   return { size: file.size, async read(from, to) { asked.push(to - from); return new Uint8Array(await file.slice(from, to).arrayBuffer()) } }
 }
-/** What this program has more meanwhile: beside other tests that swings by some 10 MB, and a file that it kept would be 100. */
-const NEXT_TO_NOTHING = 60 * MB
+/** What the program that reads has more meanwhile: 6 to 18 MB here. One that kept the file has 100 to 200, and 42 for the workbook, which is the smallest. */
+const NEXT_TO_NOTHING = 35 * MB
 
 interface Kind {
   kind: LargeKind
@@ -51,18 +52,12 @@ describe('a file of each kind', () => {
       const path = join(folder, 'large')
       const size = await writeLarge(path, large())
       if (type !== TYPES.xlsx) expect(size).toBeGreaterThan(90 * MB)
-      const asked: number[] = []
-      Bun.gc(true)
-      const before = process.memoryUsage.rss()
-      let most = 0
-      const looks = setInterval(() => (most = Math.max(most, process.memoryUsage.rss() - before)), 50)
-      const read = await reader.readWhole(type, placesOf(path, asked)).finally(() => clearInterval(looks))
-      expect(read.kind).toBe('text')
-      if (read.kind !== 'text') return
-      expect(read.parts.length).toBeGreaterThanOrEqual(parts)
-      expect(read.parts.at(-1)!.place).toBe(last)
-      expect(Math.max(...asked)).toBeLessThanOrEqual(MB)
-      expect(most).toBeLessThan(NEXT_TO_NOTHING)
+      const child = Bun.spawn([process.execPath, join(import.meta.dir, 'large-file-child.ts'), kind, type, path], { stdout: 'pipe', stderr: 'inherit' })
+      const read = JSON.parse(await new Response(child.stdout).text()) as LargeFileRead
+      expect(read).toMatchObject({ kind: 'text', last })
+      expect(read.parts).toBeGreaterThanOrEqual(parts)
+      expect(read.asked).toBeLessThanOrEqual(MB)
+      expect(read.most).toBeLessThan(NEXT_TO_NOTHING)
     }, 120_000)
 
     test(`${name}: it has the same text when it lies here as a whole`, async () => {

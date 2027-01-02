@@ -6,6 +6,7 @@ import { reasonOf } from '../../shell/errors'
 import { sinceWhen } from '../../shell/relay-state'
 import type { Named } from '../components/picked'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
+import { holdsWords } from '../../shell/find-words'
 
 export const PRIVATE_NETWORK_FLAG = 'cloud.private_network'
 /** The search stands there from this many systems on. */
@@ -71,7 +72,7 @@ export function usedOf({ kind, used }: Pick<NetworkSystem, 'kind' | 'used'>): Us
 
 /** The names that a system is open for, as the table shows them: the first few, and how many more there are. */
 export function namesOf({ access }: Pick<NetworkSystem, 'access'>, most = 3): { names: string[]; more: number } {
-  const all = [...access.workspaces, ...access.repositories].map((one) => one.name)
+  const all = [...access.workspaces, ...access.repositories, ...access.ruleSets].map((one) => one.name)
   const shown = all.length === most + 1 ? all : all.slice(0, most)
   return { names: shown, more: all.length - shown.length }
 }
@@ -88,28 +89,30 @@ export interface Choice {
   openFor: OpenFor
   workspaces: readonly Named[]
   repositories: readonly Named[]
+  /** CTL-6: open for each workspace that has one of these sets, itself or through a repository. */
+  ruleSets: readonly Named[]
 }
 /** What the dialog begins with: how it is now. For one that is closed, all workspaces are not suggested: a person says it. */
-export const choiceOf = ({ access }: Pick<NetworkSystem, 'access'>): Choice => ({ openFor: access.openFor, workspaces: access.workspaces, repositories: access.repositories })
+export const choiceOf = ({ access }: Pick<NetworkSystem, 'access'>): Choice => ({ openFor: access.openFor, workspaces: access.workspaces, repositories: access.repositories, ruleSets: access.ruleSets })
 
-export const isUnfinished = (choice: Choice): boolean => choice.openFor === 'some' && choice.workspaces.length + choice.repositories.length === 0
+export const isUnfinished = (choice: Choice): boolean => choice.openFor === 'some' && choice.workspaces.length + choice.repositories.length + choice.ruleSets.length === 0
 export const bodyOf = (choice: Choice, version: number): SetSystemAccessBody => ({
   openFor: choice.openFor,
   workspaceIds: choice.openFor === 'some' ? choice.workspaces.map((w) => w.id) : [],
   repositoryIds: choice.openFor === 'some' ? choice.repositories.map((r) => r.id) : [],
+  ruleSetIds: choice.openFor === 'some' ? choice.ruleSets.map((set) => set.id) : [],
   version,
 })
 const ids = (all: readonly Named[]) => all.map((one) => one.id).sort().join()
 /** Whether saving would change nothing. One that was closed because its address changed is opened by saving it as it stands. */
 export const isSame = (choice: Choice, system: Pick<NetworkSystem, 'access'>): boolean => {
   const now = choiceOf(system)
-  return !system.access.changed && choice.openFor === now.openFor && (choice.openFor !== 'some' || (ids(choice.workspaces) === ids(now.workspaces) && ids(choice.repositories) === ids(now.repositories)))
+  return !system.access.changed && choice.openFor === now.openFor && (choice.openFor !== 'some' || (['workspaces', 'repositories', 'ruleSets'] as const).every((kind) => ids(choice[kind]) === ids(now[kind])))
 }
 
 /** Those whose name holds each of the words. */
 export function found<T extends Named>(all: readonly T[], text: string): T[] {
-  const words = text.toLowerCase().split(/\s+/).filter(Boolean)
-  return words.length === 0 ? [...all] : all.filter(({ name }) => words.every((word) => name.toLowerCase().includes(word)))
+  return all.filter(({ name }) => holdsWords(text, name))
 }
 
 const REFUSALS: Readonly<Record<string, string>> = {

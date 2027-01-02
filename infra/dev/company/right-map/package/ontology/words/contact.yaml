@@ -1,0 +1,8 @@
+id: contact
+title: Contact
+description: A company that stands in the CRM and has never ordered.
+language: en
+state: approved
+source: { kind: document, ref: sales-handbook.md, quote: "A company that stands in the CRM and has never ordered is a contact, and no customer." }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

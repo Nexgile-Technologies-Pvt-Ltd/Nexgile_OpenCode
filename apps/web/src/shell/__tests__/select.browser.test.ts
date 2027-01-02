@@ -9,7 +9,8 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Browser, Page } from '@playwright/test'
 
-const RULES = readFileSync(join(import.meta.dir, '../select.css'), 'utf8')
+/** The closed field, and the open list, which comes behind it. */
+const RULES = ['select.css', 'select-list.css'].map((name) => readFileSync(join(import.meta.dir, '..', name), 'utf8')).join('\n')
 /** On the pages of Specs a finger gets 44 pixels, whatever height the field says itself. */
 const THUMB = readFileSync(join(import.meta.dir, '../../specs/components/thumb.css'), 'utf8')
 const LONG = 'Send a reminder when a delivery is late and the parcel has not left'

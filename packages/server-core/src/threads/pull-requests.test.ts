@@ -534,7 +534,7 @@ describe('RUN-19: a host that opens the merge requests', () => {
   class FakeHost implements ThreadGitHost {
     readonly mrs: Array<{ number: number; head: string; base?: string; title: string; body: string; state: 'open' | 'merged'; sha: string }> = []
     readonly calls: string[] = []
-    readonly merged: Array<{ number: number; method: string; head: string }> = []
+    readonly merged: Array<{ number: number; method: string; head: string; for?: readonly string[] }> = []
     squash = false
     private readonly gh = new ThreadGitHub(github.run)
     private record(n: (typeof this.mrs)[number]): ThreadPr {
@@ -718,9 +718,9 @@ describe('RUN-19: a host that opens the merge requests', () => {
     })
     expect(await hostRunner.prText('ws', project.id, th.id, { number: 1 })).toEqual({ text: '## Summary\n\nOff once.', template: 'Default.md' })
     expect(read).toEqual(['!1', `Fix login of ${get(project.slug, th.id).branch}`])
-    expect(hostRunner.prText('ws', project.id, th.id, { number: 2 })).rejects.toThrow('no longer on this card')
-    expect(hostRunner.prText('ws', project.id, th.id, { number: 1, folder: '/elsewhere' })).rejects.toThrow('no longer on this card')
-    expect(hostRunner.prText('ws', project.id, 'th_none', { number: 1 })).rejects.toThrow()
+    await expect(hostRunner.prText('ws', project.id, th.id, { number: 2 })).rejects.toThrow('no longer on this card')
+    await expect(hostRunner.prText('ws', project.id, th.id, { number: 1, folder: '/elsewhere' })).rejects.toThrow('no longer on this card')
+    await expect(hostRunner.prText('ws', project.id, 'th_none', { number: 1 })).rejects.toThrow()
     expect(read).toHaveLength(2)
   })
 
@@ -745,8 +745,8 @@ describe('RUN-19: a host that opens the merge requests', () => {
     })
 
     expect(await hostRunner.prJobLog('ws', project.id, th.id, { number: 1, name: 'test / unit', url })).toMatchObject({ text: '✗ login keeps the session', failures: [0] })
-    expect(hostRunner.prJobLog('ws', project.id, th.id, { number: 2, name: 'test / unit', url })).rejects.toThrow('no longer on this card')
-    expect(hostRunner.prJobLog('ws', project.id, th.id, { number: 1, name: 'test / unit', url, folder: '/elsewhere' })).rejects.toThrow('no longer on this card')
+    await expect(hostRunner.prJobLog('ws', project.id, th.id, { number: 2, name: 'test / unit', url })).rejects.toThrow('no longer on this card')
+    await expect(hostRunner.prJobLog('ws', project.id, th.id, { number: 1, name: 'test / unit', url, folder: '/elsewhere' })).rejects.toThrow('no longer on this card')
     expect((await getThreadReportCallbacks('s1')!.failedChecks!({ job: '41' })).message).toContain('✗ login keeps the session')
 
     const before = sessions.sent.get('s1')!.length
@@ -877,8 +877,9 @@ describe('RUN-19: a host that opens the merge requests', () => {
     host.mrs[0]!.sha = ''
     await expect(hostRunner.prAction('ws', project.id, th.id, 'merge_it')).rejects.toThrow('Pull request !1 could not be read, so it was not merged.')
     host.mrs[0]!.sha = sha
-    await hostRunner.prAction('ws', project.id, th.id, 'merge_it')
-    expect(host.merged).toEqual([{ number: 1, method: 'merge', head: sha }])
+    await hostRunner.prAction('ws', project.id, th.id, 'merge_it', 'mia')
+    // whoever pressed it goes along: where people do only what they may at the Git host, the host is asked about them (CTL-5)
+    expect(host.merged).toEqual([{ number: 1, method: 'merge', head: sha, for: ['mia'] }])
   })
 
   it('RPO-4: pull requests of Bitbucket the same way, in its words', async () => {

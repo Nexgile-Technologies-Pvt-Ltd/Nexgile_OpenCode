@@ -15,7 +15,7 @@ import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { shortName } from '../../shell/display'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { wayFromHere } from '../../shell/router'
 import { useShellTitle } from '../../shell/titles'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL, SpecsScreen } from '../components/SpecsScreen'
@@ -23,6 +23,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { compareSystemsPath } from '../paths'
 import { ComparisonTable } from './ComparisonTable'
 import { JobTrouble } from '../agent/JobTrouble'
+import { unlessGone } from '../specs-errors'
 import { compareProblem, exportPath, isAtWork, jobFailure, titleOf } from './model'
 import { FeatureOf, LINK, once, usePress, useRead, useWhileAtWork } from './parts'
 
@@ -142,7 +143,7 @@ export default function ComparisonPage({ comparisonId, client = platform }: { co
       {!value && !read.problem && <SkeletonRows rows={4} label={t('specs.compareSystems.one.loading')} />}
       {isGone ? <p className="text-label" role="alert" data-comparison-gone="">{t('specs.compareSystems.one.gone')}</p> : read.problem && <SpecsProblemNotice problem={read.problem} onRetry={again} />}
       {problem && !isGone && <SpecsProblemNotice problem={problem} />}
-      <p role="status" className="rounded-md bg-accent/10 px-3 py-2 text-label-sm wrap-anywhere empty:hidden" data-compare-said="">{said}</p>
+      <p role="status" data-press-result="" className="rounded-md bg-accent/10 px-3 py-2 text-label-sm wrap-anywhere empty:hidden" data-compare-said="">{said}</p>
       {value && !isGone && (
         <ComparisonView
           orgId={orgId}
@@ -164,7 +165,9 @@ export default function ComparisonPage({ comparisonId, client = platform }: { co
           onTakeOut={(feature) =>
             void press(async () => {
               setSaid('')
-              keep(await client.call('specs.comparisons.removeFeature', { params: { ...params, documentId: feature.id } }))
+              const now = await unlessGone(client.call('specs.comparisons.removeFeature', { params: { ...params, documentId: feature.id } }))
+              if (now) keep(now)
+              else await load()
               setSaid(t('specs.compareSystems.one.takenOut', { feature: feature.title }))
             })
           }
@@ -182,13 +185,9 @@ export default function ComparisonPage({ comparisonId, client = platform }: { co
           describe={compareProblem}
           onClose={() => setDeleting(false)}
           onConfirm={async () => {
-            try {
-              await client.call('specs.comparisons.delete', { params })
-            } catch (error) {
-              // gone already: what the person asked for is so
-              if (!compareProblem(error).gone) throw error
-            }
-            navigateShell(back, { isGone: true })
+            const leadOn = wayFromHere()
+            await unlessGone(client.call('specs.comparisons.delete', { params }))
+            leadOn(back, { isGone: true })
           }}
         />
       )}

@@ -38,10 +38,13 @@
 import { randomBytes } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import type { Browser, BrowserContext, CDPSession, Locator, Page } from '@playwright/test'
+import { savedAt } from './support/downloads.ts'
 import { autoModeVerdict, lastUserText, messageText, offeredToolName } from '../../electron/e2e/support/fake-llm-server.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type AddMember, type TestOrg } from './support/fixtures.ts'
 import { ConsoleGuard } from './support/guards.ts'
+import { COWORK_PARTS_ON } from './support/parts.ts'
+import { orgsGoneElsewhere } from './support/people.ts'
 import { drawnAt, giveBack, GUIDE_REFUSAL, inPage, liveView, newChat, openPanel, openWithAddressBar, pagePointOf, screenPointOf, serveInRunner, sessionBrowserId, takeOver, type Target, terminalLines, terminalToggle, togglePanel, toolResults } from './support/live-view.ts'
 import { rescueCutLoads } from './support/load.ts'
 import { routeRunnerSockets } from './support/runner-sockets.ts'
@@ -51,6 +54,8 @@ import { en } from './support/session-checks.ts'
 import { holds } from './support/waits.ts'
 import { asOwner, createReadyWorkspace, deleteWorkspaces, runnerCall } from './support/workspace.ts'
 import { setFlag } from './support/admin.ts'
+import { toastsHere } from './support/toasts.ts'
+import { inRunner } from './support/goals.ts'
 
 const WIDE = { width: 1280, height: 900 }
 const NARROW = { width: 390, height: 844 }
@@ -209,7 +214,7 @@ async function joinAs(
   await asOwner(org, client => client.call('workspaces.access.set', { params: { orgId: org.id, workspaceId: target.workspaceId, userId }, body: { role } }))
   const context = await browser.newContext({ viewport: WIDE })
   const page = await context.newPage()
-  const guard = new ConsoleGuard().attach(page)
+  const guard = new ConsoleGuard(orgsGoneElsewhere).attach(page)
   guard.allow(/WebSocket is already in CLOSING or CLOSED state/)
   rescueCutLoads(page, { guard })
   const log = await recordLiveView(page, prefixes)
@@ -342,6 +347,43 @@ test.describe('the Browser panel\'s live view in the web app (WEB-08)', () => {
     await page.keyboard.type('zz')
     await holds(() => calls(log, 'browser-pane:input').length, inputsAfter, 1_000, 'input calls after Give back')
     expect(log.closes.filter(code => code === 4105 || code === 4107)).toEqual([])
+  })
+
+  test('a browser that ends by itself: the panel stays, says so and opens another one; the same when the next one does not start', async ({ page, org, fakeGithub, fakeModel, consoleGuard }) => {
+    test.setTimeout(300_000)
+    await page.setViewportSize(WIDE)
+    const { target, id, sessionId } = await readyPanel(page, org, { fakeGithub, model: fakeModel })
+    const notRunning = page.locator('[data-browser-not-running]')
+    const openAgain = notRunning.getByRole('button', { name: en('cloud.browser.retry'), exact: true })
+    const end = () => { inRunner(target.workspaceId, 'pkill -9 -f "[h]eadless_shell" || pkill -9 -f "[c]hrome"') }
+
+    end()
+    await expect(notRunning).toContainText(en('cloud.browser.closed'), { timeout: 30_000 })
+    await expect(togglePanel(page)).toHaveAttribute('aria-pressed', 'true')
+    await expectNoSeriousViolations(page)
+    await shot(page, 'browser-panel-not-running')
+    await openAgain.click()
+    await expect(liveView(page)).toHaveAttribute('data-live-state', 'live', { timeout: 60_000 })
+    await expect(notRunning).toHaveCount(0)
+    expect(await sessionBrowserId(page, target, sessionId)).not.toBe(id)
+
+    // Closed by the person it is closed, and a browser that ends meanwhile opens no panel
+    await togglePanel(page).click()
+    await expect(liveView(page)).toHaveCount(0)
+    end()
+    await holds(() => notRunning.count(), 0, 2_000, 'panels of a browser that ended while its panel was closed')
+    await openPanel(page)
+
+    // Four ends within ten minutes: the runner pauses its browser, and the panel does not go away over that either
+    consoleGuard.allow(/Failed to open the session browser|The browser crashed/)
+    for (let times = 0; times < 2; times++) {
+      end()
+      await expect(notRunning).toBeVisible({ timeout: 30_000 })
+      await openAgain.click()
+      if (times === 0) await expect(liveView(page)).toHaveAttribute('data-live-state', 'live', { timeout: 60_000 })
+    }
+    await expect(page.getByText(/The browser crashed \d+ times/).first()).toBeVisible({ timeout: 60_000 })
+    await shot(page, 'browser-panel-paused')
   })
 
   test('60 s of moving the mouse and typing: at most 30 input calls in any second, and no 4105 close', async ({ page, org, fakeGithub, fakeModel, browserName }) => {
@@ -492,7 +534,7 @@ test.describe('who may do what in the Browser panel and the terminal (WEB-08)', 
       const v = viewer.page
       await expect(v.locator('[data-view-only]')).toBeVisible()
       // The chat that opens is no change of the viewer's: nothing says one was refused
-      await holds(() => v.locator('[data-sonner-toast]').count(), 0, 3_000, 'the toasts after the chat opened')
+      await holds(() => toastsHere(v).count(), 0, 3_000, 'the toasts after the chat opened')
 
       // The Browser panel shows the chat's browser, watch-only: nothing opened for the viewer, nothing to take over,
       // no New tab, the address as text, and no input sent
@@ -508,16 +550,22 @@ test.describe('who may do what in the Browser panel and the terminal (WEB-08)', 
       await v.keyboard.type('zz')
       await v.mouse.wheel(0, 200)
       await holds(() => calls(viewer.log, 'browser-pane:input').length, 0, 1_000, 'the viewer\'s input calls')
-      await expect(v.locator('[data-sonner-toast]')).toHaveCount(0)
+      await expect(toastsHere(v)).toHaveCount(0)
       await expectNoSeriousViolations(v, { include: '[data-browser-panel]' })
       await shot(v, 'browser-panel-viewer')
 
-      // The terminal: the owner's output, read only; no Clear, Restart or End, and the viewer's keys go nowhere
+      // The terminal: read only; no Clear, Restart or End, and the viewer's keys go nowhere. It shows the owner's output, and where people can have secrets of
+      // their own (CTL-8) that there is none for everybody: what somebody has in their own terminal is shown to them alone
+      const sees = async (when: string) => {
+        if (!COWORK_PARTS_ON) return expect.poll(() => terminalLines(v), { timeout: 15_000, message: when }).toContain('viewer-reads-42')
+        await expect(v.locator('[data-terminal-none]'), when).toHaveText(en('cloud.terminal.noneShared'), { timeout: 15_000 })
+        await holds(async () => (await terminalLines(v)).some(line => line.includes('viewer-reads')), false, 2_000, 'the owner\'s lines in the viewer\'s terminal')
+      }
       await terminalToggle(v).click()
       await expect(v.locator('[data-terminal-view-only]')).toHaveText(en('cloud.terminal.viewOnly'), { timeout: 30_000 })
-      await expect.poll(() => terminalLines(v), { timeout: 15_000, message: 'the owner\'s output in the viewer\'s terminal' }).toContain('viewer-reads-42')
+      await sees('the owner\'s output in the viewer\'s terminal')
       for (const key of ['terminal.clear', 'terminal.restart', 'terminal.kill']) await expect(v.getByRole('button', { name: en(key), exact: true })).toHaveCount(0)
-      await v.locator('[data-terminal-view]').first().click()
+      await v.locator(COWORK_PARTS_ON ? '[data-terminal-none]' : '[data-terminal-view]').first().click()
       await v.keyboard.type('echo typed-by-viewer')
       await v.keyboard.press('Enter')
       const changing = () => viewer.log.requests.filter(r => /^terminal:(open|write|resize|restart|close|stop)$/.test(r.channel)).length
@@ -545,7 +593,7 @@ test.describe('who may do what in the Browser panel and the terminal (WEB-08)', 
       await terminalToggle(v).click()
       await expect(v.locator('[data-terminal]')).toHaveCount(0)
       await terminalToggle(v).click()
-      await expect.poll(() => terminalLines(v), { timeout: 15_000, message: 'the output once the terminal shows again' }).toContain('viewer-reads-42')
+      await sees('the output once the terminal shows again')
       expect(viewer.log.closes.filter(code => code >= 4000)).toEqual([])
     } finally {
       await leave([viewer])
@@ -760,6 +808,8 @@ test.describe('who may do what in the Browser panel and the terminal (WEB-08)', 
 })
 
 test.describe('what the web app leaves out, and the kill switches (WEB-08)', () => {
+  // Where a page may be changed, the button for an element opens more than the one for a picture of it (page-edits.e2e.ts)
+  test.use({ partsOff: ['cloud.page_edits'] })
   test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
   test.beforeEach(({ consoleGuard }) => {
     consoleGuard.allow(/WebSocket is already in CLOSING or CLOSED state/)
@@ -969,7 +1019,7 @@ test.describe('what the web app leaves out, and the kill switches (WEB-08)', () 
     await shot(page, 'browser-panel-gif-preview')
     const [download] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.getByRole('button', { name: en('web.files.download'), exact: true }).click()])
     expect(download.suggestedFilename()).toMatch(/\.gif$/)
-    expect((await readFile((await download.path())!)).equals(gif)).toBe(true)
+    expect((await readFile(await savedAt(download))).equals(gif)).toBe(true)
     await page.keyboard.press('Escape')
     await expect(picture).toHaveCount(0)
 

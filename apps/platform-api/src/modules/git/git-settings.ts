@@ -6,6 +6,7 @@
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import type { OrgGitSettings } from '@nexgile/platform-client'
+import { repositoryRightsOn } from '../repository-rights/rule.ts'
 import type { CommitChoice } from './person/service.ts'
 
 export async function orgGitSettings(tx: OrgTx): Promise<OrgGitSettings> {
@@ -60,7 +61,15 @@ export async function putApproveOwn(tx: OrgTx, userId: string, value: boolean, n
   return count > 0
 }
 
-/** Whether the organisation's agents read with the asking person's access (read in its own transaction). */
-export async function agentReadsPersonAccess(db: Db, orgId: string): Promise<boolean> {
-  return db.withOrg(orgId, async (tx) => (await orgGitSettings(tx)).agentReadsPersonAccess, { name: 'git.settings.read' })
+/**
+ * Whether code is read only for people who may open it at the Git host: by the agents of Specs and the pages of code, as the organisation chose for them
+ * (BRN-4), or everywhere, because each person sees the repositories that they may read there (CTL-5, repository-rights/rule.ts).
+ */
+export async function isReadByPerson(tx: OrgTx): Promise<boolean> {
+  const [row] = await tx.named('git.settings.by_person')<{ on: boolean }>`
+    select agent_reads_person_access or (${repositoryRightsOn(tx.orgId)} and repositories_by = 'person') as on from org_git_settings where org_id = ${tx.orgId}`
+  return row?.on ?? false
 }
+
+/** The same in a transaction of its own. */
+export const codeIsReadByPerson = (db: Db, orgId: string): Promise<boolean> => db.withOrg(orgId, isReadByPerson, { name: 'git.settings.read' })

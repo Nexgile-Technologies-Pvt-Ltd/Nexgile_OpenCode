@@ -163,7 +163,7 @@ export function ConnectionStatesDialog({ connection, onSaved, onClose }: { conne
                   disabled={busy || (full && !w.mapped)}
                   aria-describedby={`${id}-${i}-files`}
                   onChange={(event) => setWords(withMeaning(words, w.word, KNOWLEDGE_WORD_MEANINGS.find((m) => m === event.target.value) ?? 'none'))}
-                  className="h-9 min-w-0 rounded-md border border-border bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  className="h-9 min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
                   {KNOWLEDGE_WORD_MEANINGS.map((m) => (
                     <option key={m} value={m}>{t(MEANING_KEYS[m])}</option>
@@ -191,7 +191,7 @@ export function ConnectionStatesDialog({ connection, onSaved, onClose }: { conne
                   add()
                 }}
                 aria-describedby={known ? `${id}-known` : undefined}
-                className="h-9 min-w-0 rounded-md border border-border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                className="h-9 min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 data-state-word-new=""
               />
             </div>

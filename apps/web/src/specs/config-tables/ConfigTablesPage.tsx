@@ -17,7 +17,7 @@ import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { useWayFromHere } from '../../shell/router'
 import { USES_LINK } from '../code-uses/UsesResult'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -46,6 +46,7 @@ function TablesView({ org, project, client }: { org: CurrentOrg; project: SpecPr
 }
 
 function Tables({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const graphOn = useFlag('cloud.code_graph', org.orgId)
   const read = useCallback(() => client.call('specs.configTables.list', { params: { orgId: org.orgId, projectId: project.id } }), [client, org.orgId, project.id])
@@ -91,7 +92,7 @@ function Tables({ org, project, client }: { org: CurrentOrg; project: SpecProjec
           name={importing.name}
           kind={importing.kind ?? 'settings'}
           tablePath={pathOf}
-          onImported={({ table }) => navigateShell(pathOf(table.id))}
+          onImported={({ table }) => leadOn(pathOf(table.id))}
           onClose={() => setImporting(null)}
         />
       )}

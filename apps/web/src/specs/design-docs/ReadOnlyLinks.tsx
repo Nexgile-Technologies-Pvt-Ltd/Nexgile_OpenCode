@@ -6,19 +6,15 @@ import { useEffect, useState, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PlatformClient } from '@nexgile/platform-client'
 import { Notice } from '../../pages/page-parts'
-import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
-import { projectOfPath } from '../paths'
-import { linkCodeOf } from './links-model'
 import { linksView, loadLinks } from './links-store'
 import { pressLink } from './link-opening'
-import { backlinkPath } from './LinksPanel'
+import { placesNow } from './places-now'
 
 /** How long the sentence of a link that leads nowhere stays. */
 const SAID_MS = 8000
 
 export function ReadOnlyLinks({ orgId, documentId, client, children }: { orgId: string; documentId: string; client: Pick<PlatformClient, 'call'>; children: ReactNode }) {
   const { t } = useTranslation()
-  const org = useOptionalCurrentOrg()
   const [said, setSaid] = useState<{ key: string } | null>(null)
   useEffect(() => {
     if (!said) return
@@ -31,17 +27,7 @@ export function ReadOnlyLinks({ orgId, documentId, client, children }: { orgId: 
   }, [client, documentId, orgId])
 
   function press(event: MouseEvent) {
-    const { list } = linksView(documentId)
-    pressLink(event.nativeEvent, {
-      places: {
-        linkOf: href => list?.items.find(l => l.href === href),
-        pathOf: d => backlinkPath(org?.slug ?? null, projectOfPath(window.location.pathname)?.key ?? null, d),
-        ...(list ? { code: linkCodeOf(list) } : {}),
-        unknown: list ? 'specs.editor.link.onlyHere' : 'specs.editor.link.unread',
-      },
-      editable: false,
-      say: key => setSaid({ key }),
-    })
+    pressLink(event.nativeEvent, { places: placesNow(documentId), editable: false, say: key => setSaid({ key }) })
   }
   return (
     // the links inside take the focus and the keys; the area itself only listens

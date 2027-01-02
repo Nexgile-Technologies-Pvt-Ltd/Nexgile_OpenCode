@@ -2,6 +2,7 @@
  * Whoever reads the best parts of a search once more, each together with the question, and says how well it answers it (KBS-4): the small model
  * on this machine, in a process of its own, or one that the area names for the role `search-sorting`. Its order and the first one are counted together.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { dirname, join } from 'node:path'
 import { Finder, wordsOf } from '@nexgile/agent-spec/documents'
 import { EmbedUnavailable } from '@nexgile/text-vectors/embedder'
@@ -85,7 +86,7 @@ export function pieceFor(question: Finder, text: string, letters: number): strin
   for (let from = 0; from < sentences.length; from++) {
     let piece = ''
     for (let at = from; at < sentences.length && (piece === '' || piece.length + sentences[at]!.length < letters); at++) piece += `${piece === '' ? '' : ' '}${sentences[at]}`
-    piece = piece.slice(0, letters)
+    piece = startOf(piece, letters)
     const words = question.countIn(wordsOf(piece)).size
     if (words > best.words) best = { piece, words }
   }

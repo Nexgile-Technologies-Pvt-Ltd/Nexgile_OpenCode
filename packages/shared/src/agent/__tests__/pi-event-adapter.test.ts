@@ -768,6 +768,17 @@ describe('PiEventAdapter', () => {
       });
     });
 
+    it('shows the file and the change that the tool works on, not what a model wrote beside them', () => {
+      collect(adapter.adaptEvent({ type: 'turn_start' } as any));
+      const shown = (toolName: string, args: object) => (collect(adapter.adaptEvent({ type: 'tool_execution_start', toolCallId: `call_${toolName}`, toolName, args } as any))[0] as { input: unknown }).input;
+      expect(shown('edit', { path: 'a', file_path: 'b', old_string: 'x', new_string: 'y', edits: [{ oldText: '1', newText: '2' }] })).toEqual({ file_path: 'a', old_string: '1', new_string: '2', edits: [{ oldText: '1', newText: '2' }] });
+      expect(shown('write', { path: 'a', file_path: 'b', content: '' })).toEqual({ file_path: 'a', content: '' });
+      expect(shown('read', { file_path: 'b' })).toEqual({ file_path: 'b' });
+      // A search without a path goes through the whole folder
+      expect(shown('grep', { pattern: 'x', file_path: 'b' })).toEqual({ pattern: 'x' });
+      expect(shown('ls', { path: 'a', file_path: 'b' })).toEqual({ path: 'a' });
+    });
+
     it('should preserve edits[] for Pi edit tools while deriving legacy diff fields', () => {
       collect(adapter.adaptEvent({ type: 'turn_start' } as any));
       const events = collect(adapter.adaptEvent({

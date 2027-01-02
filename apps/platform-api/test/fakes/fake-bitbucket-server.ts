@@ -91,6 +91,8 @@ export interface FakeServerPullRequest {
   /** Who said something without being asked. */
   others?: Array<{ user: FakeServerUser; status: 'UNAPPROVED' | 'APPROVED' | 'NEEDS_WORK'; at?: string }>
   mergeCommit: string | null
+  /** PRQ-9: the pushes to its branch before it was opened, which are in no activity. */
+  pushesBefore: number
   createdAt: number
   updatedAt: number
   closedAt: number | null
@@ -160,6 +162,8 @@ export interface FakeBitbucketServer extends SourceFake {
   /** Who signs in with OAuth 2.0: a user, and what they may in each project. */
   readonly oauth: FakePeopleOAuth
   signsIn(user: FakeServerUser, projects: Record<string, 'read' | 'write'>): void
+  /** CTL-5: names of accounts with a repository (`olivia LEDGER/books`) that they may not read although they may read others of its project. */
+  readonly without: Set<string>
   /** DOR-9: what somebody may in one repository, `<PROJECT>/<repository>`. */
   mayIn(user: FakeServerUser, fullName: string, permission: 'read' | 'write' | 'admin'): void
   repository(fullName: string, options?: { mainBranch?: string; public?: boolean; archived?: boolean }): FakeServerRepository
@@ -202,6 +206,7 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
   const users = new Map<string, FakeServerUser>()
   const repositories: FakeServerRepository[] = []
   const publicProjects = new Set<string>()
+  const without = new Set<string>()
   const tokens = new Map<string, Held>()
   const signedIn = new Map<string, { user: FakeServerUser; projects: Record<string, 'read' | 'write'> }>()
   const oauth = createFakePeopleOAuth({ now, lifetimeSeconds: 7200, renewingEnds: true, hasPkce: true, knows: (name) => signedIn.has(name) })
@@ -233,7 +238,7 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
   const isFor = (t: Held, r: FakeServerRepository): boolean => {
     if (t.kind === 'repository') return t.repositoryId === r.id
     if (t.kind === 'project') return t.target.toUpperCase() === r.project.toUpperCase()
-    return t.target === '*' || t.target.toUpperCase().split(',').includes(r.project.toUpperCase())
+    return (t.target === '*' || t.target.toUpperCase().split(',').includes(r.project.toUpperCase())) && !without.has(`${t.user.name} ${r.fullName}`)
   }
   /** Whoever has signed in sees a public repository, and each one of a public project. */
   const sees = (t: Held, r: FakeServerRepository) => r.public || publicProjects.has(r.project) || isFor(t, r)
@@ -407,7 +412,7 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
     const head = r.git.head(branch)
     if (branches.length > 0 && !head) return none(`Branch ${branch} does not exist.`, 'NoSuchBranchException')
     if (head && r.git.entry(head, path) && field.sourceCommitId === undefined) return error(409, `File editing canceled: the file ${path} already exists.`, 'content.FileAlreadyExistsException')
-    const sha = r.git.write(branch, { [path]: field.content ?? '' }, { message: field.message, parent: head, at: new Date(now()), author: { name: token.user.displayName, email: token.user.emailAddress } })
+    const sha = r.git.write(branch, { [path]: field.content ?? '' }, { message: field.message, parent: head, at: new Date(now()), author: { name: token.user.displayName, email: token.user.emailAddress }, by: token.user.name })
     if (!sha) return error(409, `The branch ${branch} moved.`, 'content.FileOutOfDateException')
     if (branches.length === 0) r.mainBranch = branch
     return { status: 200, body: commitJson(r, sha) }
@@ -444,7 +449,7 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
   function makePullRequest(r: FakeServerRepository, seed: Parameters<FakeServerRepository['pullRequest']>[0]): FakeServerPullRequest {
     const pr: FakeServerPullRequest = {
       id: pullsOf(r).length + 1, version: 0, title: seed.title ?? `Merge ${seed.source}`, description: seed.description ?? '', state: 'OPEN', draft: seed.draft ?? false, source: seed.source, target: seed.target ?? r.mainBranch, fork: seed.fork ?? null, into: seed.into ?? null,
-      head: r.git.head(seed.source)!, author: seed.author ?? ada(), reviewers: (seed.reviewers ?? []).map((user) => ({ user, status: 'UNAPPROVED' })), mergeCommit: null, messages: 0, createdAt: now(), updatedAt: now(), closedAt: null, comments: [],
+      head: r.git.head(seed.source)!, author: seed.author ?? ada(), reviewers: (seed.reviewers ?? []).map((user) => ({ user, status: 'UNAPPROVED' })), mergeCommit: null, pushesBefore: r.git.moves(seed.source).length, messages: 0, createdAt: now(), updatedAt: now(), closedAt: null, comments: [],
     }
     pullsOf(r).push(pr)
     return pr
@@ -515,6 +520,10 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
         const given = body()
         if (given.version !== pr.version) return outOfDate()
         if (pr.state !== 'OPEN') return error(409, 'This pull request has already been closed.', 'pull.IllegalPullRequestStateException')
+        // PRQ-10: it goes into another branch
+        const into = given.toRef === undefined ? pr.target : String(given.toRef.id ?? '').replace(/^refs\/heads\//, '')
+        if (!into || !r.git.head(into)) return none('The target branch does not exist.', 'commit.NoSuchBranchException')
+        pr.target = into
         Object.assign(pr, { title: given.title ?? pr.title, description: given.description ?? '', version: pr.version + 1, updatedAt: now(), draft: given.draft ?? pr.draft })
         // what is not sent is taken away
         pr.reviewers = pr.reviewers.filter((x) => (given.reviewers ?? []).some((y: { user: { name: string } }) => y.user.name === x.user.name))
@@ -528,7 +537,12 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
     }
     if (at.sub === 'activities') {
       const said = pr.comments.filter((c) => !c.isPending).map((c) => ({ id: c.id, createdDate: c.createdAt, user: userJson(c.author), action: 'COMMENTED', commentAction: 'ADDED', comment: commentJson(c), ...(c.anchor ? { commentAnchor: { path: c.anchor.path, line: c.anchor.line, lineType: c.anchor.lineType, orphaned: false } } : {}) }))
-      return listOf(request, [...said.reverse(), { id: 1, createdDate: pr.createdAt, user: userJson(pr.author), action: 'OPENED' }])
+      // PRQ-9: a push to one of its two branches, with the commits of both before and after
+      const [pushes, target] = [r.git.moves(pr.source), baseOf(r, pr)]
+      const rescoped = pushes.slice(0, pushes.length - pr.pushesBefore).map((m, i) => ({
+        id: 900_000 + i, createdDate: pr.createdAt + 1, ...(m.by === null ? {} : { user: userJson(userOf(m.by)) }), action: 'RESCOPED', fromHash: m.after, previousFromHash: m.before, toHash: target, previousToHash: target,
+      }))
+      return listOf(request, [...said.reverse(), ...rescoped, { id: 1, createdDate: pr.createdAt, user: userJson(pr.author), action: 'OPENED' }])
     }
     if (at.sub === 'comments') {
       if (!at.third && method === 'POST') {
@@ -608,6 +622,11 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
       if (refused) return refused
       pr.messages++
       return { status: 200, body: { user: userJson(token.user), role: roleOf(token.user), approved: status === 'APPROVED', status, lastReviewedCommit: headOf(r, pr) } }
+    }
+    if (at.sub === 'reopen' && !at.third && method === 'POST') {
+      if (pr.state !== 'DECLINED' || Number(query.get('version')) !== pr.version) return error(409, 'This pull request is not declined, or somebody changed it.', 'pull.PullRequestOutOfDateException')
+      Object.assign(pr, { state: 'OPEN', closedAt: null, version: pr.version + 1 })
+      return { status: 200, body: pullRequestJson(r, pr) }
     }
     if (at.sub === 'decline' && !at.third && method === 'POST') {
       if (pr.state !== 'OPEN' || Number(query.get('version')) !== pr.version) return error(409, 'This pull request has already been closed, or somebody changed it.', 'pull.PullRequestOutOfDateException')
@@ -771,6 +790,7 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
     version: '9.4.2',
     silent: new Set(),
     publicProjects,
+    without,
     pageMax: 1000,
     answersFor: (name) => name === host,
     async handle(request) {

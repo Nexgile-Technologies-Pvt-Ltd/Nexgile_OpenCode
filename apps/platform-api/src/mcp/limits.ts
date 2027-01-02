@@ -14,7 +14,7 @@ import { ApiError } from '../http/errors.ts'
 import type { RateLimitStore } from '../http/middleware/rate-limit.ts'
 import type { McpPrincipal } from './actor.ts'
 import type { AgentTurnRef } from './agent-turn.ts'
-import { coworkToolsCalled, messagesOf, writeToolsCalled } from './route.ts'
+import { coworkToolsCalled, mapToolsCalled, messagesOf, writeToolsCalled } from './route.ts'
 
 export const MCP_GRANT_WINDOW_SECONDS = 3600
 
@@ -32,7 +32,7 @@ export function chargeOf(body: unknown, clientId: string, scopes?: readonly stri
   let calls = 0
   for (const m of messagesOf(body)) if (typeof m === 'object' && m !== null && (m as { method?: unknown }).method === 'tools/call') calls++
   // AGT-2.3: a turn's writes are bounded by its own limits, not the grant's hourly writes
-  return { calls, writes: turn ? 0 : writeToolsCalled(body, clientId, scopes).length + (scopes?.includes('cowork:write') ? coworkToolsCalled(body, 'write').length : 0) }
+  return { calls, writes: turn ? 0 : writeToolsCalled(body, clientId, scopes).length + (scopes?.includes('cowork:write') ? coworkToolsCalled(body, 'write').length : 0) + (scopes?.includes('company_map:write') ? mapToolsCalled(body, 'write').length : 0) }
 }
 
 /**

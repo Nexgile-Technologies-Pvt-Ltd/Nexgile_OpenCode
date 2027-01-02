@@ -35,7 +35,7 @@ test.afterEach(async ({ page, org }) => {
   // it was left out
   if (!shop) return
   await page.goto('about:blank').catch(() => {})
-  await signInAs(page, org.owner.email, '/account')
+  await signInAs(page, org.owner.email, '/unsubscribe')
   await setDatabases(page.request, org, false)
   await deleteWorkspaces(org)
   await closeShop(shop)
@@ -134,6 +134,15 @@ test('@slow a chat asks a database, and the panel beside it shows what was asked
   await page.keyboard.press('ArrowLeft')
   await expect(panel(page)).toHaveCount(0)
   await page.keyboard.press('ArrowRight')
+  await expect(panel(page)).toBeVisible()
+  await expect(views.getByRole('radio', { name: en('cloud.databases.view') })).toBeFocused()
+  // … also when the second key comes before the page was drawn again
+  await page.evaluate(async () => {
+    for (const key of ['ArrowLeft', 'ArrowRight']) {
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+      await new Promise((done) => { setTimeout(done) })
+    }
+  })
   await expect(panel(page)).toBeVisible()
   await expect(views.getByRole('radio', { name: en('cloud.databases.view') })).toBeFocused()
 
@@ -236,7 +245,7 @@ test('@slow a chat knows what its person may ask, Stop ends the question at the 
   const { workspace } = await createReadyWorkspace(page, org, { fakeGithub, model: scripted, guard: consoleGuard }, { repository: 'shop-demo' })
   const project = page.url()
   await asOwner(org, (client) => client.call('workspaces.access.set', { params: { orgId: org.id, workspaceId: workspace.id, userId }, body: { role: 'editor' } }))
-  const asEditor = async () => { await page.goto('about:blank'); await signInAs(page, 'editor@acme.test', '/account') }
+  const asEditor = async () => { await page.goto('about:blank'); await signInAs(page, 'editor@acme.test', '/unsubscribe') }
   const isOver = (step: string) => expect(page.getByText(`Step ${step} is over.`).first()).toBeVisible({ timeout: 120_000 })
   const inRecord = async (title: string) => (await platformClient(page.request).call('data.questions', { params: { orgId: org.id, connectionId: id }, query: {} })).items.filter((one) => one.title === title).map(({ state }) => state).join()
 

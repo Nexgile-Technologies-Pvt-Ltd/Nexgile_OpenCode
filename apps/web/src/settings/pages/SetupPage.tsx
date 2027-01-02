@@ -117,7 +117,7 @@ function Setup({ setup, onChange }: { setup: OrgSetup; onChange(): void }) {
         <div className="flex w-full max-w-56 flex-col gap-2" data-setup-done={done}>
           <p className="text-label-sm font-semibold">{t('web.home.setup.progress', { done, total: steps.length })}</p>
           <div className="flex gap-1" aria-hidden="true">
-            {steps.map((one, index) => <span key={one.id} className={`h-1.5 flex-1 rounded-full ${index < done ? 'bg-accent-solid' : 'bg-fill-selected'}`} />)}
+            {steps.map((one, index) => <span key={one.id} className={`h-1.5 flex-1 rounded-full ${index < done ? 'bg-accent' : 'bg-fill-selected'}`} />)}
           </div>
         </div>
       </div>
@@ -265,7 +265,7 @@ function ColleagueRow({ handover, stepName, isDone, onAsk }: { handover: SetupHa
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-sunken px-3 py-2" data-handover={state}>
       <Icon aria-hidden="true" className={`size-4 shrink-0 ${state === 'finished' ? 'text-accent' : 'text-secondary'}`} strokeWidth={1.75} />
       <div className="min-w-0 flex-1 basis-56 text-label-sm [overflow-wrap:anywhere]">
-        <p>{t(words.key, words.values)}</p>
+        <p className={words.key === 'web.setup.handed.notArrived' ? 'text-destructive' : undefined}>{t(words.key, words.values)}</p>
         {handover.note && <blockquote className="mt-1 whitespace-pre-line border-s-2 border-border ps-3 text-secondary">{handover.note}</blockquote>}
       </div>
       <div className="ms-4 flex flex-wrap items-center gap-1">
@@ -344,7 +344,7 @@ function SentPanel({ id, sent, isDone, onDone }: { id: string; sent: Sent; isDon
         <p className="text-label-sm text-secondary">{t('web.setup.panel.eyebrow')}</p>
         <h2 ref={heading} tabIndex={-1} id={`${id}-title`} className="text-label-lg font-semibold outline-none">{isDone ? t('web.setup.sent.doneTitle', { step: t(sent.step.name) }) : sent.again ? t('web.setup.extend.sent', { count: SETUP_HANDOVER_DAYS, step: t(sent.step.name) }) : t('web.setup.sent.title', { step: t(sent.step.name) })}</h2>
       </div>
-      <p className="text-label empty:hidden" role="status" data-hand-over-done={isDone || undefined}>{isDone && t('web.setup.sent.done')}</p>
+      <p className="text-label empty:hidden" role="status" data-press-result="" data-hand-over-done={isDone || undefined}>{isDone && t('web.setup.sent.done')}</p>
       {!isDone && (sent.emailed
         ? <p className="text-label [overflow-wrap:anywhere]">{t('web.setup.sent.emailed', values)}</p>
         : <Notice tone="info">{t('web.setup.sent.notEmailed', values)}</Notice>)}

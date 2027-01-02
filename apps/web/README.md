@@ -47,6 +47,8 @@ bun run web:build                           # production build into apps/web/dis
 bun run web:serve                           # the build as production serves it: dist and dist-frames with their _headers.json,
                                             # /api, /mcp and the OAuth metadata proxied to platform-api (WEB-10)
 bun run cloud:dev --web=dist                # the local stack with web:build then web:serve instead of the development server
+bun run cloud:dev --web=tests               # with a build for the browser tests: the development version in a few files, in
+                                            # apps/web/dist-tests (web:build:tests, e2e/README.md)
 bun run web:preview                         # Vite's preview server (the headers of _headers.json too)
 bun run typecheck:platform                  # this app and the other platform folders
 bun run lint:web
@@ -542,7 +544,9 @@ The policy (`src/browser-support/policy.ts`, `SUPPORTED_BROWSERS`) and what happ
 - **The fallback notice, the one string outside `en.json`.** A browser that cannot parse the ES2022 bundle never runs
   `main.tsx`, so no translation can load. `src/index.html` holds a short English notice (`#_unsupported`) inside `#root`
   after the loader, hidden until a CSS animation shows it after 15 seconds (no script, so the policy of WEB-10 needs no
-  new hash). React replaces it with the loader when the app renders. Like the loader, it is not translated.
+  new hash). React replaces it with the loader when the app renders. Like the loader, it is not translated. When the
+  program or its style sheet gets lost on the way, the lines of `firstFiles()` (`vite.config.ts`, packages/ui) ask for
+  it again and write another sentence there; `build/csp-plugin.ts` adds their hash by itself.
 - **Optional features.** A browser without `field-sizing: content` still grows the message boxes:
   `useFieldSizingFallback` (`packages/app-ui/src/renderer/hooks/`) in `ComposerTextarea`, the shared `Textarea` and the
   task board's two boxes. Desktop builds (Chromium) have the property, so the hook does nothing there.

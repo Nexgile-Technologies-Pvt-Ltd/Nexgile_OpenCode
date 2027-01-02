@@ -103,6 +103,7 @@ areas:
 | `fields` | What the system needs to know beside that, such as the name of the site or [the branches in which agents may write](work-systems.md#where-agents-may-write) |
 | `ca` | Only for a system on a server of the company, such as GitHub Enterprise Server or an own n8n: the certificate of the authority that signed the one of the server, as PEM. Then no other authority counts for the hosts that `fields` names. Without it, those that the [network of the Runtime](models.md#proxy-and-certificates) knows |
 | `at_once`, `per_second` | How many calls it gets at the same time, and in a second. The description has a number that suits the system |
+| `number_header` | A header in which the system hears [our number of the call](http.md#our-number-in-their-log), such as `X-Correlation-ID`. Without it, nothing of it goes along |
 | `made_up` | Only for tests: the address of a [made-up copy](made-up-apps.md). It needs `test` beside `settings` |
 
 The addresses, the way to sign in and the requests stand in the description. The settings refuse an address of your own, so a key can go nowhere else.
@@ -627,6 +628,10 @@ async 'send-mail'({ input, ask, known, writeDown }) {
 | `mayRepeat: true`: a second time leaves nothing more behind | It goes again by itself. After that, nobody knows. With `prepares: true` beside it, nothing has happened |
 | Any other one | A clear no is a no, when nothing was changed before it. Everything else is not known |
 
+**Something prepared can stand there for everybody already,** such as a quote that has no lines yet. Then a lost answer is no "nothing has happened": the next try would know nothing of it and make a second one. Write down first how to find it, and send the request through `preparedOnce` (`run/asking.ts`), so that the same try goes on with it. Its example has `stays: true` beside `prepares: true`. When the database of the Runtime goes away after such a request, the Runtime itself sees to that.
+
+While a look of your function cannot tell yet (`NotReady`, no answer, too many calls) and it has written something down, the `check` of the package is not asked: it would find the quote without its lines, and take a part for the whole. The Runtime looks again until your function can tell.
+
 An action with `repeat: key` is called again with the same key when nobody knows. A system that takes our key needs no more. For any other one, the function writes down the number of what it has made, before the request that nobody may do twice, and finds it in `known` the next time. It lies beside the attempt until the case is forgotten, and holds up to 4,000 characters: numbers, and nothing of the content. Where nobody could say afterwards what stood there before the change, `writeDown(value, 'before')` keeps that too, up to 2,000,000 characters, and it is deleted with the values of the run. `writeDown(value, 'paid')` keeps as much of what the system takes money for, so that the next try and the other steps of the run (`inRun`) have it without paying again. When it cannot be written, nothing more is sent.
 
 **When a try ends in the middle.** A call goes out three times at most, and then the Runtime only looks. That look sees a whole result, and not the half of one: a chart that was made and has no name yet, or a sheet without its cells. So when only a look, or a person, said that nothing was there, the next attempt with the same key and input gets in `known` what the last one has written down, and goes on where it stopped. This holds for the same step of the run, however long it takes, and for another run of the case within 30 minutes. After a clear no of the system it begins from the start. So write down what you have made as soon as you know its number.
@@ -806,7 +811,7 @@ task-finished:
 ```yaml
 settings:
   mail_topic: { title: { en: Topic for new mails, de: Topic für neue Mails }, example: projects/acme/topics/mail, pattern: "^projects/[a-z0-9-]+/topics/[A-Za-z0-9-]+$", optional: true }
-  push_account: { title: { en: Account that sends the events, de: Konto, das die Ereignisse sendet }, example: push@acme.iam.gserviceaccount.com, pattern: "^[^\\s@]+@[^\\s@]+$", optional: true }
+  push_account: { title: { en: Account that sends the events, de: "Konto, das die Ereignisse sendet" }, example: push@acme.iam.gserviceaccount.com, pattern: "^[^\\s@]+@[^\\s@]+$", optional: true }
 starts:
   mail-came:
     event:
@@ -847,6 +852,14 @@ starts:
 **`code` in place of `request`** names a [function](#a-function-in-code) that gives the entries of this time, for a system whose list has only numbers. It gets `run.since` and `run.until`, and `limit` as the most that it should give. When there is more, it can give the list as it is, without asking for each entry: the Runtime takes a shorter time then.
 
 **What the format cannot say yet**: an event that comes as a form, and a signature with SHA-1 only, which is too weak to start anything. The first system that needs one adds it to `event` in `packages/agent-connectors/src/schema/app.ts` and to `packages/agent-runtime/src/connectors/app/events.ts`, with a test in `start-tests.ts`. Until then such a system starts workflows with `ask` alone. Intercom does, because it signs its events with SHA-1 only, and Dynamics 365, because nothing on its events says who sent them.
+
+**`circle`** says which thing an entry is about, in the words of the actions of the same system. With it the Runtime sees when a workflow begins because of its own work, or because of a program that answers it, and [holds it after some rounds](starts.md#runs-in-a-row):
+
+```yaml
+    circle: { of: [{ conversation: conversation }], by: [send-mail, answer-mail] }
+```
+
+In `of`, the first name is that of a field in the input or the output of an action, and the second one that of the field in the output of the start. So for a comment of an issue it is `{ issue: issue }`, and for a row `{ file: file, table: table }`. Up to four things can stand there, such as the message itself and the one that it answers. `by` names the actions whose work brings an entry, when others name the same field too: to put a label on a mail brings no mail. Every start has a `circle`. Where no action of the system names what the start is about, the test `packages/agent-connectors/src/__tests__/circle.test.ts` says why there is none. A start whose system knows that a program has written an entry says so in `isAutomatic`.
 
 **`about`** says what somebody has to know before they choose the start, in English and German, such as that only the account of an administrator gets the list (Zendesk). It stands in the Console and in Studio, and in the message when the system says no.
 

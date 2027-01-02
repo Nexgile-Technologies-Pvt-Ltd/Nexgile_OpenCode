@@ -6,7 +6,7 @@ import { isBelowTaskOf, isSaveable, listOffersFor } from '@nexgile/agent-runtime
 import { addCallBack, callBacksOf, dropCallBack, oneCallBack, readCallBack } from '../asked/call-backs.ts'
 import { cardUrlOf, notThere, openOffer, type OpenOffer, signedCardOf, whyNot } from '../asked/offers.ts'
 import { type Asking, getTask, listTasks, longCard, takeMessage, taskRow } from '../asked/operations.ts'
-import { AskedError, type CallBackAsked, readRequest } from '../asked/protocol.ts'
+import { ANSWER_TYPES, AskedError, type CallBackAsked, readRequest } from '../asked/protocol.ts'
 import { CARD_SECONDS, cardAnswer, type Method, type MethodName, queryOf, refusedOverHttp, speaking, type SpokenTo, taskAndVerb } from '../asked/speaking.ts'
 import { canceled, streamOf, whenSettled } from '../asked/stream.ts'
 import { ownerOf, readerOf } from '../asked/tasks.ts'
@@ -100,9 +100,8 @@ const OR = {
   400: 'The error of the protocol, as google.rpc.Status: what does not fit, with each field', 401: 'Nobody has signed in, or the key does not hold', 403: 'This program may not ask this agent', 404: 'There is no such agent, or no such task of this caller',
   413: 'The message is too large', 429: 'Too many at the moment, or a budget is used up: `retry-after` says when to come again', 500: 'Something went wrong here', 503: 'The Runtime cannot take it now: `retry-after` says when to come again',
 }
-const own = (words: string) => ({ own: words, or: OR })
-const http = (line: { id: string; method: 'GET' | 'POST' | 'DELETE'; path: string; summary: string; gives: string; handle(ctx: SpokenTo): Promise<Response> }) =>
-  route({ id: line.id, method: line.method, path: `/a2a/:place/:offer${line.path}`, who: { kind: 'anyone', why: WHY }, summary: line.summary, answer: own(line.gives), handle: (ctx) => line.handle(ctx) })
+const http = (line: { id: string; method: 'GET' | 'POST' | 'DELETE'; path: string; summary: string; gives: string; /** It can answer with a line that stays open. */ isLine?: true; handle(ctx: SpokenTo): Promise<Response> }) =>
+  route({ id: line.id, method: line.method, path: `/a2a/:place/:offer${line.path}`, who: { kind: 'anyone', why: WHY }, summary: line.summary, answer: { own: line.gives, type: line.isLine ? ANSWER_TYPES.line : ANSWER_TYPES.one, or: OR }, handle: (ctx) => line.handle(ctx) })
 
 export const a2aRoutes = [
   route({
@@ -111,7 +110,7 @@ export const a2aRoutes = [
     path: '/a2a/keys',
     who: { kind: 'anyone', why: 'the public halves of the keys with which the cards of agents are signed' },
     summary: 'The keys (JWKS) with which somebody checks the signature of a card. Those of before stay, for cards that somebody has kept.',
-    answer: { own: 'A JSON Web Key Set.' },
+    answer: { own: 'A JSON Web Key Set.', type: 'application/jwk-set+json' },
     errors: ['not_found'],
     handle: async ({ runtime }) => {
       if (!runtime.settings.areas.some(({ id }) => hasFeature(runtime.settings, id, 'a2a'))) throw new HttpError('not_found', 'There is nothing at this address.')
@@ -124,7 +123,7 @@ export const a2aRoutes = [
     path: '/a2a/:place/agents',
     who: { kind: 'anyone', why: WHY },
     summary: 'The agents of an area that this caller may ask, each with its card and the address of the card.',
-    answer: own('`{ "agents": [{ "url", "card" }] }`, in the order of their addresses.'),
+    answer: { own: '`{ "agents": [{ "url", "card" }] }`, in the order of their addresses.', type: ANSWER_TYPES.one, or: OR },
     handle: async (ctx) => {
       const { runtime, request, params: { place = '' } } = ctx
       try {
@@ -152,7 +151,7 @@ export const a2aRoutes = [
     path: '/a2a/:place/:offer/.well-known/agent-card.json',
     who: { kind: 'anyone', why: 'the card says what the agent does and how somebody signs in, and an administrator has switched it on' },
     summary: 'The card of an agent, made from its active release and signed. Whoever may ask the agent gets a longer one with the fields as JSON Schema.',
-    answer: { own: 'The card (A2A 1.0).', or: { 304: 'It is still the one of `if-none-match`', 404: 'There is no agent at this address' } },
+    answer: { own: 'The card (A2A 1.0).', type: 'application/json', or: { 304: 'It is still the one of `if-none-match`', 404: 'There is no agent at this address' } },
     handle: async (ctx) => {
       const { runtime, request, params: { place = '', offer: address = '' } } = ctx
       try {
@@ -170,21 +169,21 @@ export const a2aRoutes = [
     who: { kind: 'anyone', why: WHY },
     summary: 'Asks an agent over JSON-RPC, as A2A 1.0 says: SendMessage, SendStreamingMessage, GetTask, ListTasks, CancelTask, SubscribeToTask, GetExtendedAgentCard, and those for the addresses that are called back.',
     errorsAs: 'json-rpc',
-    answer: { own: 'An answer of JSON-RPC, also for every error of the protocol; or a line that stays open (`text/event-stream`).', or: OR },
+    answer: { own: 'An answer of JSON-RPC, also for every error of the protocol; or a line that stays open (`text/event-stream`).', type: ANSWER_TYPES.line, or: OR },
     handle: (ctx) => rpc(ctx),
   }),
   http({ id: 'a2a.send', method: 'POST', path: '/message:send', summary: 'Hands a message to the agent: a new task, or an answer to one that asks something.', gives: '`{ "task" }`, when the task is over or asks something, or after 50 seconds; at once with `returnImmediately`.', handle: (ctx) => overHttp(ctx, 'SendMessage', 'body') }),
-  http({ id: 'a2a.stream', method: 'POST', path: '/message:stream', summary: 'The same, over a line that stays open until the task is over or asks something.', gives: 'A stream (`text/event-stream`): first the task, then each change.', handle: (ctx) => overHttp(ctx, 'SendStreamingMessage', 'body') }),
+  http({ id: 'a2a.stream', method: 'POST', path: '/message:stream', summary: 'The same, over a line that stays open until the task is over or asks something.', gives: 'A stream (`text/event-stream`): first the task, then each change.', isLine: true, handle: (ctx) => overHttp(ctx, 'SendStreamingMessage', 'body') }),
   http({ id: 'a2a.tasks', method: 'GET', path: '/tasks', summary: 'The tasks of this caller, the one that changed last first.', gives: '`{ "tasks", "nextPageToken", "pageSize", "totalSize" }`', handle: (ctx) => overHttp(ctx, 'ListTasks', queryOf(ctx)) }),
   http({
-    id: 'a2a.task', method: 'GET', path: '/tasks/:task', summary: 'A task as it is now. With `:subscribe` after its number: a line that stays open.', gives: 'The task, or a stream.',
+    id: 'a2a.task', method: 'GET', path: '/tasks/:task', summary: 'A task as it is now. With `:subscribe` after its number: a line that stays open.', gives: 'The task, or a stream.', isLine: true,
     handle: async (ctx) => {
       const { id, verb } = taskAndVerb(ctx.params.task!)
       return verb === null ? await overHttp(ctx, 'GetTask', { ...queryOf(ctx), id }) : verb === 'subscribe' ? await overHttp(ctx, 'SubscribeToTask', { id }) : await noSuchPath(ctx)
     },
   }),
   http({
-    id: 'a2a.change_task', method: 'POST', path: '/tasks/:task', summary: 'With `:cancel` after the number of a task: breaks it off between two of its steps. With `:subscribe`: a line that stays open.', gives: 'The task, or a stream.',
+    id: 'a2a.change_task', method: 'POST', path: '/tasks/:task', summary: 'With `:cancel` after the number of a task: breaks it off between two of its steps. With `:subscribe`: a line that stays open.', gives: 'The task, or a stream.', isLine: true,
     handle: async (ctx) => {
       const { id, verb } = taskAndVerb(ctx.params.task!)
       return verb === 'cancel' ? await overHttp(ctx, 'CancelTask', { id }) : verb === 'subscribe' ? await overHttp(ctx, 'SubscribeToTask', { id }) : await noSuchPath(ctx)

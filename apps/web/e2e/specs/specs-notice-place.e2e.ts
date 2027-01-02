@@ -10,7 +10,7 @@ import { clientOf, expect, openShown, specsPaths, test, userIdOf } from './suppo
 
 const notices = (page: Page) => page.locator('[data-sonner-toast]')
 
-/** Eddie gives the Owner three new items: three notices come. */
+/** Eddie gives the Owner three new items: three notices come. They stay until each was read (`toast-time.ts` of `packages/app-ui`); the next page that is opened has none of them. */
 async function threeCome({ team, project, editor }: BigProject, page: Page): Promise<void> {
   const params = { orgId: team.orgId, projectId: project.id }
   const client = clientOf(team, editor)
@@ -35,10 +35,6 @@ const covered = async (all: Locator): Promise<string[]> => {
 /** The three stand there, or go there within a moment, and nothing of these is under them. */
 const staysFree = (page: Page, all: Locator, what: string) =>
   expect(async () => expect({ under: await covered(all), areThere: await notices(page).count() >= 3 }, what).toEqual({ under: [], areThere: true })).toPass({ timeout: 2_500, intervals: [50] })
-const gone = async (page: Page) => {
-  await page.mouse.move(1, 200)
-  await expect(notices(page)).toHaveCount(0, { timeout: 20_000 })
-}
 const shot = async (page: Page, name: string) => {
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` })
 }
@@ -60,7 +56,6 @@ test('on a phone the ways at the foot, the answers to a change and the bar for c
       await threeCome(shop, page)
       await shot(page, `1-home-${width}`)
       await staysFree(page, ways, `the ways at the foot, ${width}`)
-      await gone(page)
     }
     await page.setViewportSize({ width: 390, height: 844 })
 
@@ -71,15 +66,23 @@ test('on a phone the ways at the foot, the answers to a change and the bar for c
     await staysFree(page, answers, 'the answers to a change')
     // the person reads on to the change, which comes to where the notices stand
     const card = page.locator('[data-change-card]')
-    await card.evaluate((one) => {
+    const readOn = () => card.evaluate((one) => {
       let text = one.parentElement!
       while (!(text.scrollHeight > text.clientHeight && /auto|scroll/.test(getComputedStyle(text).overflowY))) text = text.parentElement!
       text.scrollBy({ top: one.getBoundingClientRect().top - 480, behavior: 'smooth' })
     })
-    await expect.poll(() => card.evaluate((one) => Math.round(one.getBoundingClientRect().top))).toBe(480)
+    await readOn()
+    // Safari does not hold the place when a line above it gets its real height on the way: where it stands still too early, the rest is scrolled
+    let before = Number.NaN
+    await expect.poll(async () => {
+      const top = await card.evaluate((one) => Math.round(one.getBoundingClientRect().top))
+      const left = Math.abs(top - 480)
+      if (left > 1 && top === before) await readOn()
+      before = top
+      return left
+    }, { message: 'the change stands at 480, to the pixel that its half one is drawn on' }).toBeLessThanOrEqual(1)
     await staysFree(page, answers, 'the answers to the change that was scrolled there')
     await shot(page, '2-change-read')
-    await gone(page)
 
     await openShown(page, team, `${base}/items`, page.locator('[data-select-row]').first())
     await page.locator('[data-select-row]').first().click()
@@ -89,7 +92,6 @@ test('on a phone the ways at the foot, the answers to a change and the bar for c
     await staysFree(page, page.locator('[data-bulk-bar] button'), 'the bar for chosen rows')
     await page.locator('[data-bulk-open]').click()
     await staysFree(page, page.locator('[data-bulk-bar] :is(button, select)'), 'the bar, opened under the notices')
-    await gone(page)
   } finally {
     await context.close()
   }
@@ -108,7 +110,6 @@ test('on a computer the bar for chosen rows stays free, and what is typed meanwh
   await threeCome(shop, page)
   await shot(page, '4-chosen-rows-computer')
   await staysFree(page, page.locator('[data-bulk-bar] :is(button, select)'), 'the bar for chosen rows')
-  await gone(page)
 
   await openShown(page, team, `${base}/items/${shop.items[9]}`, page.locator('[data-item-comment-input]'))
   const box = page.locator('[data-item-comment-input]')

@@ -6,12 +6,14 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useTranslation } from 'react-i18next'
 import { ChevronRight, Search } from 'lucide-react'
 import type { SharedChatHides, SharedChatLook, SharedChatLookItem } from '@nexgile/platform-client'
+import { usePageSearch } from '@nexgile/ui/page-search'
 import { SecondaryButton } from '../../pages/page-parts'
 import { formatList } from '../../format'
 import { SettingsSwitch } from '../../settings/components/SettingsSwitch'
 import type { AgentsProblem } from '../agents/agents-errors'
 import { fromHere, isLeavingOut, kindWords, type LookRow, rowsOf, withAll, withItem } from './panel-model'
 import type { ChatShareStore } from './share-store'
+import { holdsWords } from '../../shell/find-words'
 
 const SMALL = 'min-h-8 px-3 text-label-sm max-sm:min-h-11 pointer-coarse:min-h-11'
 const LINE = 'group/line flex min-h-9 min-w-0 items-center gap-2.5 border-b border-subtle py-1.5 max-sm:min-h-11 pointer-coarse:min-h-11'
@@ -106,7 +108,8 @@ export function LookCard({ chatId, isWorking, hides: kept, revision, onHides, is
 function Looked({ look, rows, hides, choose, isAskable }: { look: SharedChatLook; rows: LookRow[]; hides: SharedChatHides; choose(hides: SharedChatHides | null): void; isAskable: boolean }) {
   const { t } = useTranslation()
   const [isAll, setAll] = useState(false)
-  const [isFoundOpen, setFoundOpen] = useState(false)
+  const [isAsked, setFoundOpen] = useState(false)
+  const isFoundOpen = usePageSearch() || isAsked
   const { items } = look
   const shown = rows.filter(({ whyNot }) => whyNot === null).length
   const isPastShared = items.length === 0 || hides.until !== items.at(-1)?.id
@@ -197,13 +200,12 @@ function EachOne({ rows, items, hides, choose }: { rows: LookRow[]; items: reado
   const { t } = useTranslation()
   const [count, setCount] = useState(PAGE)
   const [words, setWords] = useState('')
-  const wanted = words.trim().toLowerCase()
-  const matching = wanted === '' ? rows : rows.filter(({ item }) => `${item.label}\n${item.files.join('\n')}`.toLowerCase().includes(wanted))
+  const matching = rows.filter(({ item }) => holdsWords(words, item.label, ...item.files))
   const older = matching.length - count
   return (
     <div className="mb-2 flex min-w-0 flex-col rounded-lg bg-sunken px-3 py-1" data-share-items={matching.length}>
       {rows.length > SEARCH_FROM && (
-        <label className="flex min-w-0 items-center gap-2 border-b border-subtle py-1.5">
+        <label className="flex min-w-0 items-center gap-2 rounded-sm border-b border-[color:var(--border-control)] px-1 py-1.5 has-[input:focus-visible]:inset-ring-2 has-[input:focus-visible]:inset-ring-focus">
           <Search aria-hidden="true" className="size-4 shrink-0 text-secondary" />
           <input type="search" value={words} onChange={(event) => { setWords(event.target.value); setCount(PAGE) }} aria-label={t('cloud.sharedChat.share.look.search')} placeholder={t('cloud.sharedChat.share.look.search')} enterKeyHint="search" className="min-h-8 min-w-0 flex-1 bg-transparent text-label outline-none max-sm:min-h-11 pointer-coarse:min-h-11" data-share-search="" />
         </label>

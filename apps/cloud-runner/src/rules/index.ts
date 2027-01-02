@@ -9,7 +9,8 @@
  * - What was known holds while the platform is away. After a day, and after an answer that was not genuine, all sets that are known count for everybody,
  *   because nobody can say any more who is in which group; and with no answer at all nothing is allowed.
  * - The platform hears which version is held, and which kinds of rules this version of the runner does not know.
- * - The rules for messages (CTL-13) come with them: `messagesOf` says which count for some work, for `../message-rules`.
+ * - The rules for messages (CTL-13) come with them: `messagesOf` says which count for some work, for `../message-rules`. So does what the organisation says
+ *   about plugins (CTL-14), for `../plugins`.
  */
 import { readFileSync, rmSync } from 'node:fs'
 import { RULES_ANSWER_MAX_BYTES, RULES_ANSWER_SECONDS, RULES_FRESH_SECONDS, RULES_ROUTE, RunnerRules, type RunnerRulesHeld } from '@nexgile/platform-client/internal'
@@ -19,6 +20,7 @@ import { atomicWriteJson } from '../atomic-json.ts'
 import { logEvent } from '../log.ts'
 import type { RulesList } from '../message-rules/protocol.ts'
 import type { PlatformApi } from '../platform-api.ts'
+import type { PluginRulesHere } from '../plugins/index.ts'
 import { type AnswerContext, AnswerRefused, type GenuineAnswer, readAnswer } from './answer.ts'
 import { gitHostsOf } from './git-hosts.ts'
 
@@ -57,7 +59,7 @@ const ALL_COUNT = {
 } as const
 
 const NOTHING_ALLOWED = {
-  models: [], mode: 'safe', approvals: [...APPROVAL_ORDER], network: [], sources: [], skills: [], secrets: [], threadsAtOnce: 0, threadsADay: 0, mergeWhenReady: false, sharing: 'nobody', size: 'small',
+  models: [], mode: 'safe', approvals: [...APPROVAL_ORDER], network: [], sources: [], skills: [], secrets: [], threadsAtOnce: 0, threadsADay: 0, mergeWhenReady: false, sharing: 'nobody', size: 'small', plugins: [], givenPlugins: [],
 } as const satisfies { readonly [K in keyof Required<HeldRules>]: unknown }
 const CLOSED: RulesInForce = { rules: structuredClone(NOTHING_ALLOWED) as unknown as HeldRules, saidBy: {}, because: 'this workspace has not got its rules yet, so nothing is allowed' }
 
@@ -108,6 +110,15 @@ export class WorkspaceRules {
     return here.rules.length === 0 ? null : here
   }
 
+  /** CTL-14: what the organisation says about plugins. */
+  plugins(): PluginRulesHere {
+    return !this.isOn ? null : this.held ? this.held.plugins : 'unknown'
+  }
+  /** Plugins that some set gives to the work that it holds for. */
+  givenPlugins(): string[] {
+    return this.isOn ? [...new Set(this.held?.sets.flatMap(({ rules }) => rules.givenPlugins ?? []))] : []
+  }
+
   /** For the terminals of a chat: the rules of the chat, and those of the people who sit there. */
   atTerminal(sessionId: string, people: readonly string[]): HeldRules {
     return this.ofWork([...this.o.comesFrom(sessionId), ...people.map((id) => `person:${id}`)])?.rules ?? {}
@@ -141,7 +152,7 @@ export class WorkspaceRules {
     this.isComingSince ??= this.now()
     if (this.held?.version !== version || this.isRefused || this.ageSeconds() > RULES_FRESH_SECONDS) await this.fetch()
     else if (this.notKept !== null) this.keep(this.notKept)
-    if (this.held?.version === version && !this.isRefused) await this.tell({ version, ...(this.held.unknown.length > 0 && { unknown: this.held.unknown.slice(0, 50) }), ...(this.held.messages && !this.held.messages.isPart && this.o.looksAtMessages?.() && { messages: true as const }) })
+    if (this.held?.version === version && !this.isRefused) await this.tell({ version, ...(this.held.unknown.length > 0 && { unknown: this.held.unknown.slice(0, 50) }), ...(this.held.messages && !this.held.messages.isPart && this.o.looksAtMessages?.() && { messages: true as const }), ...(this.held.plugins && this.held.plugins !== 'unknown' && { plugins: this.held.plugins.stamp }) })
     if (this.isOn || this.now() - this.isComingSince < FIRST_ANSWER_MS) return
     this.isOn = true
     this.isOther('closed')

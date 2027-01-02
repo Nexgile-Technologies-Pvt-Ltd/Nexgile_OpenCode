@@ -9,6 +9,7 @@ import { Lingers } from '../../ui/Lingers.tsx'
 import { NoAnswer } from '../../ui/NoAnswer.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
+import { Failed, MayCome } from '../../ui/Page.tsx'
 import { Question } from '../../ui/Question.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { Said } from '../../ui/Voice.tsx'
@@ -16,8 +17,8 @@ import { connectHref } from '../address.ts'
 import { type Connected, stateOf } from '../state.ts'
 import { problemWords } from '../TestConnection.tsx'
 import { Lacks } from './Lacks.tsx'
-import { Whose } from './SystemPanel.tsx'
-import type { OfSystemProps } from './SystemPage.tsx'
+import type { OfSystemProps } from './OneSystem.tsx'
+import { Whose } from './Whose.tsx'
 
 export interface AccountProps {
   area: string
@@ -35,7 +36,7 @@ export function AccountState({ area, app, connection, isAdministrator, known, ti
   const state = stateOf(connection)
   // an account has a mailbox of its own, and a program has none
   const hasOwn = way === 'area' || way === 'person'
-  const waitsFor = way === 'area' ? 'connections.account.waits' : way === 'channel' ? 'connections.account.waits.channel' : 'connections.account.waits.key'
+  const waitsFor = way === 'area' ? 'connections.account.waits' : way === 'channel' ? 'connections.account.waits.channel' : 'connections.noKeyYet'
   const at = account?.connectedAt == null ? null : momentIn(language, Date.parse(account.connectedAt), timeZone)
   return (
     <>
@@ -110,7 +111,7 @@ export function Own({ area, system, connection, refreshList, timeZone }: { area:
   const { client } = useConsole()
   const known = useAnswer('my_connections.list', { params: { area } })
   const own = known.data?.connections.find((one) => one.connection === connection)
-  if (!own) return known.error ? <ErrorNotice error={known.error} /> : null
+  if (!own) return known.error ? <Failed error={known.error} /> : <MayCome known={known} />
   const refresh = async (): Promise<void> => void (await Promise.all([known.refresh(), refreshList()]))
   return (
     <div className="space-y-2 border-t border-subtle pt-3">
@@ -199,7 +200,7 @@ function Ways({ area, system, connection, whose, state: account, known: { at, re
           />
         </Lingers>
       )}
-      <Said when={state === 'done'} className="empty:hidden">
+      <Said isResult when={state === 'done'} className="empty:hidden">
         {state === 'done' && account === 'taken_back' && <Notice kind="good">{t('connections.account.tookBack', names)}</Notice>}
       </Said>
       <div role="alert" className="empty:hidden">

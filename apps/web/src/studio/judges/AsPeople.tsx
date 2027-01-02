@@ -10,6 +10,7 @@ import type { JudgeScale } from '@nexgile/agent-spec/schema'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioJudgeAnswer, StudioJudgeInfo, StudioJudgeMeasurement } from '@nexgile/platform-client'
 import { focusSoon } from '@nexgile/ui/focus-soon'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatDateTime, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { LoadingRows } from '../../shell/LoadingState'
@@ -52,7 +53,7 @@ export function AsPeople({ client, params, orgSlug, judge, scale, mayEdit, onSay
   const { value, error, again } = useKeptFresh(read)
   const [dialog, setDialog] = useState<'add' | 'measure' | { answer: string; isRow: boolean } | null>(null)
   const [which, setWhich] = useState<Which>('all')
-  const [most, setMost] = useState(PAGE)
+  const [most, setMost] = useMoreLines(PAGE)
   const { busy, error: refused, run } = useStep(again, judgesProblem)
   const measurement = value?.measurement ?? null
   const isRunning = isOpen(measurement)
@@ -144,9 +145,9 @@ export function AsPeople({ client, params, orgSlug, judge, scale, mayEdit, onSay
           <tbody>
             {shown.slice(0, most).map((answer) => (
               <tr key={answer.id} className="border-b border-border align-top last:border-0" data-answer={answer.name}>
-                <td className="min-w-0 py-2 pe-2">
+                <th scope="row" className="min-w-0 py-2 pe-2 text-start font-normal">
                   <button type="button" onClick={() => setDialog({ answer: answer.id, isRow: true })} dir="auto" className={`${LINK} text-start wrap-anywhere`} data-open-answer={answer.id}>{written(answer.name)}</button>
-                </td>
+                </th>
                 <td className="py-2 pe-2 tabular-nums" data-answer-mark="">{markWords(answer)}</td>
                 <td className="py-2 tabular-nums" data-answer-judged=""><Judged answer={answer} /></td>
               </tr>

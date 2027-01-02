@@ -2,6 +2,7 @@
  * Patterns such as `dd.MM.yyyy HH:mm`, with which `format_date` writes and `parse_date` reads. The letters are those of Unicode, which most
  * programs use. A letter that means nothing, or something else than it seems to, is said in the check.
  */
+import { startOf } from '../cut/index.ts'
 import { MAX_DAY, MIN_DAY, parseDay, writeDay } from './dates.ts'
 import { namesOf } from './languages.ts'
 import { clockAt, momentOf, offsetText, writeMoment } from './zones.ts'
@@ -45,7 +46,7 @@ export function readPattern(pattern: string, isRead: boolean): DatePattern | { p
       let end = at
       while (pattern[end] === sign) end++
       const letters = pattern.slice(at, end)
-      if (!Object.hasOwn(FIELDS, letters)) return { problem: `"${letters.slice(0, 20)}" means nothing in a pattern. ${MEANT[sign] ?? ALL}.` }
+      if (!Object.hasOwn(FIELDS, letters)) return { problem: `"${startOf(letters, 20)}" means nothing in a pattern. ${MEANT[sign] ?? ALL}.` }
       parts.push({ field: letters as Field })
       at = end
     } else {

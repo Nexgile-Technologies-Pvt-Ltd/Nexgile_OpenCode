@@ -93,3 +93,36 @@ test('agents are asked once a minute whether they answer, in the areas that have
   await alone.part.stop(alone.clock.now())
   expect(alone.asked).toEqual([])
 })
+
+test('with very many areas not all of them are looked at in the same moment, each has its turn, and nobody is asked after the end', async () => {
+  const clock = new ManualClock()
+  const seen: string[] = []
+  const now = { working: 0, most: 0 }
+  const none = { round: async () => ({ looked: 0, changed: 0, failed: 0 }) }
+  const listens = { round: async () => {}, listen: () => () => {} }
+  const areas = Array.from({ length: 300 }, (_, at) => ({ id: `plant-${at}`, features: [] }))
+  const part = watchPart({
+    settings: { areas, studio: null } as unknown as Settings, signs: { round: async () => ({ asked: 0 }) }, modelTests: none as never, modelEnds: listens, namesGone: listens,
+    identities: none as unknown as Identities, accessKeys: none as never, secretEnds: none as never, pages: none as never, personAccess: none as unknown as PersonAccess, readyConnections: none as never,
+    tools: none as unknown as ToolWatch, clock, log: { warn: () => {} } as unknown as Log,
+    sources: {
+      round: async (area: string) => {
+        seen.push(area)
+        now.most = Math.max(now.most, ++now.working)
+        await Bun.sleep(1)
+        now.working--
+      },
+    } as unknown as SourceWatch,
+  })
+  await part.start()
+  while (seen.length < 300) await Bun.sleep(1)
+  expect(new Set(seen).size).toBe(300)
+  expect(now.most).toBeGreaterThan(5)
+  expect(now.most).toBeLessThanOrEqual(20)
+  // the next round has begun, and the program ends
+  await Bun.sleep(20)
+  void clock.advance(60_000)
+  while (seen.length === 300) await Bun.sleep(1)
+  await part.stop(clock.now())
+  expect(seen.length).toBeLessThan(600)
+})

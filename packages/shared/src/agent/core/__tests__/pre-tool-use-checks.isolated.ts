@@ -243,6 +243,7 @@ describe('runPreToolUseChecks', () => {
           permissionsContext: {
             workspaceRootPath: '/test/workspace',
             activeSourceSlugs: ['linear'],
+            shell: 'bash',
           },
           triesOnScreen: false,
         }
@@ -1548,8 +1549,8 @@ describe('shouldPromptInAskMode', () => {
       expect(result).not.toBeNull();
       expect(result!.promptType).toBe('api_mutation');
       expect(result!.description).toContain('POST');
-      // The whitelist check looks up the full description, so that is what gets remembered.
-      expect(result!.remember).toEqual({ kind: 'command', key: 'POST /repos' });
+      // What is remembered names the source too: the same path of another API is asked about again.
+      expect(result!.remember).toEqual({ kind: 'command', key: 'api:github POST /repos' });
     });
 
     it('auto-allows GET API calls', () => {
@@ -1574,7 +1575,7 @@ describe('shouldPromptInAskMode', () => {
 
     it('auto-allows API mutations whitelisted in session', () => {
       pm = createMockPermissionManager({
-        isCommandWhitelisted: (cmd) => cmd === 'POST /repos',
+        isCommandWhitelisted: (cmd) => cmd === 'api:github POST /repos',
       });
 
       const result = shouldPromptInAskMode('api_github', { method: 'POST', path: '/repos' }, pm, {
@@ -1585,14 +1586,13 @@ describe('shouldPromptInAskMode', () => {
       expect(result).toBeNull();
     });
 
-    it('defaults to GET for missing method', () => {
+    it('asks when the call does not say its method: nobody knows that it reads', () => {
       const result = shouldPromptInAskMode('api_github', { path: '/repos' }, pm, {
         workspaceRootPath: '/test',
         activeSourceSlugs: ['github'],
       });
 
-      // GET → no prompt
-      expect(result).toBeNull();
+      expect(result?.promptType).toBe('api_mutation');
     });
   });
 

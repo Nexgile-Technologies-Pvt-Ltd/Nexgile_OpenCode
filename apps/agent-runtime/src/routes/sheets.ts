@@ -10,7 +10,7 @@ import { getFile, getQuestionFile } from '@nexgile/agent-runtime/store'
 import { SheetChangeSchema, SheetViewSchema } from '@nexgile/agent-spec/sheet-schemas'
 import { SHEET_LIMITS, shownPage } from '@nexgile/agent-spec/sheets'
 import { z } from 'zod'
-import { closedPage } from '../http/closed-page.ts'
+import { CLOSED_PAGE, closedPage } from '../http/closed-page.ts'
 import { HttpError } from '../http/errors.ts'
 import { route, type RouteContext } from '../http/routes.ts'
 import { fileLost, pictureOfPage } from '../inbox/file-pages.ts'
@@ -96,7 +96,7 @@ export const sheetRoutes = WAYS.flatMap(({ isOwn, ids, path, who, of, more }) =>
     summary: `A page or a picture as a browser shows it, from ${of}. A page is closed: it has no program, no origin of its own and no network, and nothing can be sent from it. Only a frame gets it so; whoever opens the address by itself saves a file.${more}`,
     params: VersionPath,
     query: z.object({ /** Of a picture: its longer side has at most so many dots. */ side: z.coerce.number().int().min(100).max(3000).default(1600) }),
-    answer: { own: 'The page as `text/html` with a policy that closes it, or the picture as `image/webp`' },
+    answer: { own: 'The page as `text/html` with a policy that closes it, or the picture as `image/webp`', type: [...CLOSED_PAGE, 'image/webp'] },
     errors: ['conflict', 'unavailable'],
     async handle(context) {
       const { runtime, request, area, params, query } = context
@@ -130,7 +130,7 @@ export const sheetRoutes = WAYS.flatMap(({ isOwn, ids, path, who, of, more }) =>
       /** Of a table: only the lines that the person sees, in their order. The filter and the order as JSON, in the form of "sheet.view" of a message. */
       view: z.string().max(20_000).optional(),
     }),
-    answer: { own: 'The file' },
+    answer: { own: 'The file', type: '*/*' },
     errors: ['conflict', 'unavailable'],
     async handle(context) {
       const { runtime, request, area, params, query } = context

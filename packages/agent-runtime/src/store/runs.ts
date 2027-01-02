@@ -335,7 +335,7 @@ export interface RunFilter {
   choice?: { connection: string; key: string }
   /** The last run of the page before. */
   before?: { createdAt: Date; id: string }
-  /** At most 200; 50 without it. */
+  /** At most 200; 50 without it, and with `ids` every one of them. */
   limit?: number
 }
 
@@ -349,7 +349,7 @@ export async function listRuns(tx: AreaTx, filter: RunFilter = {}): Promise<RunS
     where r.area_id = ${tx.area}
       ${filter.ids === undefined ? part`` : part`and r.id = any(array(select jsonb_array_elements_text(${JSON.stringify(filter.ids)}::text::jsonb)))`}
       ${runsThatFit(tx, filter)}
-    order by r.created_at desc, r.id desc limit ${pageSize(filter.limit)}`
+    order by r.created_at desc, r.id desc limit ${filter.ids !== undefined && filter.limit === undefined ? filter.ids.length : pageSize(filter.limit)}`
   return rows.map(toSummary)
 }
 
@@ -439,6 +439,20 @@ export async function holdRun(tx: AreaTx, runId: string): Promise<HeldRun | null
       select r.state, r.case_id as "caseId", r.workflow, l.digest as "releaseDigest" from runs r join releases l on l.area_id = r.area_id and l.id = r.release_id
       where r.area_id = ${tx.area} and r.id = ${runId} for no key update of r`,
   )
+}
+
+/**
+ * Holds the runs that this one names: the one that has started it, the one that it repeats and the first of those. Whoever changes a run twice in one transaction
+ * asks for them, and whoever deletes the data of their case holds all runs of it, the oldest first. So this comes before `holdRun`, for a run that is over.
+ */
+export async function holdRunsBefore(tx: AreaTx, runId: string): Promise<void> {
+  await sqlOf(tx)`
+    select r.id from runs r where r.area_id = ${tx.area} and r.id in (select unnest(array[n.parent_run_id, n.repeats_run_id, n.origin_run_id]) from runs n where n.area_id = ${tx.area} and n.id = ${runId}) order by r.id for key share of r`
+}
+
+/** A transaction that is about to name this run asks for it before its case, as whoever deletes the data of the case does: PostgreSQL would ask only when the name is written. */
+export async function holdNamedRun(tx: AreaTx, runId: string): Promise<void> {
+  await sqlOf(tx)`select 1 from runs where area_id = ${tx.area} and id = ${runId} for key share`
 }
 
 /** The digest of the release that a run works with. It never changes. Null: there is no such run. */
@@ -664,6 +678,13 @@ export async function listSteps(tx: AreaTx, runId: string): Promise<StepRow[]> {
 export async function listStartsOfRuns(tx: AreaTx, runId: string): Promise<string[]> {
   const rows = await sqlOf(tx)<{ key: string }>`select distinct key from run_steps where area_id = ${tx.area} and run_id = ${runId} and kind = 'workflow' and state <> 'skipped' order by key`
   return rows.map(({ key }) => key)
+}
+
+/** Which of these `ids` are runs that this one has started. */
+export async function listStartedOf(tx: AreaTx, runId: string, ids: readonly string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set()
+  const rows = await sqlOf(tx)<{ id: string }>`select id from runs where area_id = ${tx.area} and parent_run_id = ${runId} and id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb)))`
+  return new Set(rows.map(({ id }) => id))
 }
 
 /** The runs in which agents of other packages have answered agents of this run, the last one first. `call`: only this call, by its key without the attempts in it. */

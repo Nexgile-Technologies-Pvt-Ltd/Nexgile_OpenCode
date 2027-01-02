@@ -177,7 +177,12 @@ export async function fallingWorld({ example, change, design, system: { name, ur
     secretsSaid() {
       const said = JSON.stringify([...t.lines, ...programs.flatMap(({ lines }) => lines)])
       if (said.length < 10_000) throw new Error('The programs have said nothing.')
-      return [...mails.values()].flatMap((mail) => [LINK.exec(mail)?.[3], CODE.exec(mail)?.slice(1).join('')]).filter((secret) => secret !== undefined && said.includes(secret)) as string[]
+      // A code of six digits stands by chance in one of the many ids of these lines, so it counts as a word of its own, also with the blank of the mail.
+      const words = new Set(said.replace(/\\[nrt]/g, ' ').match(/(?<![\w-])\d{3}[ \u00a0]?\d{3}(?![\w-])/g)?.map((word) => word.replace(/\D/g, '')))
+      return [...mails.values()].flatMap((mail) => {
+        const [link, code] = [LINK.exec(mail)?.[3], CODE.exec(mail)?.slice(1).join('')]
+        return [link !== undefined && said.includes(link) ? link : [], code !== undefined && words.has(code) ? code : []].flat()
+      })
     },
     async drop() {
       killAll()

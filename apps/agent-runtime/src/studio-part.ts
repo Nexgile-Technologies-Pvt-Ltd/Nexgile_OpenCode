@@ -2,7 +2,7 @@
  * The connection with Nexgile Studio in the program (STU-12, docs/agents/connect-studio.md). It has no `check`: agents run without Studio,
  * so it has no say in whether the program is ready.
  */
-import { STUDIO_LINK_OPEN_MOST, STUDIO_LINK_PROGRAM_PARTS, type StudioLinkAreaBudget, type StudioLinkPrograms } from '@nexgile/agent-spec/studio-link'
+import { STUDIO_LINK_LIMITS, STUDIO_LINK_OPEN_MOST, STUDIO_LINK_PROGRAM_PARTS, type StudioLinkAreaBudget, type StudioLinkPrograms } from '@nexgile/agent-spec/studio-link'
 import { type BudgetDesk, windowOfBudget } from '@nexgile/agent-runtime/budgets'
 import type { CaseSetDesk, CaseTestDesk } from '@nexgile/agent-runtime/case-tests'
 import type { CodeDesk } from '@nexgile/agent-runtime/code'
@@ -89,8 +89,10 @@ async function programsOf(settings: Settings, store: Store, area: string): Promi
 }
 
 /** Null: the settings name no Studio, and the program calls none. */
-export function createStudio({ settings, connectionsNow, areaSettings, store, network, releases, runners, budgets, code, contentRules, mailDesigns, trust, caseTests, caseSets, ruleMeasures, factsOfModels, classes, clock, log, health }: { classes: Pick<ClassDesk, 'openOnly' | 'ofText'>; ruleMeasures: Pick<RuleMeasures, 'forStudio'>; settings: Settings; factsOfModels: StudioLinkOptions['factsOfModels'] & {}; connectionsNow: Pick<ConnectionsNow, 'of'>; contentRules: StudioLinkOptions['contentRules'] & {}; mailDesigns: MailDesigns; trust: StudioLinkOptions['trust'] & {}; areaSettings: AreaSettingsNow; store: Store; network: Network; releases: Pick<StoredReleases, 'takeBack' | 'inUse'>; runners: OrderRunners; budgets: Pick<BudgetDesk, 'howMany' | 'limitsNow' | 'list'>; code: Pick<CodeDesk, 'whyOff'>; caseTests: Pick<CaseTestDesk, 'sendAll'>; caseSets: Pick<CaseSetDesk, 'sendAll'>; clock: Clock; log: Log; health: () => Promise<{ ready: boolean; parts: string[] }> }): StudioLink | null {
+export function createStudio({ settings, connectionsNow, areaSettings, store, network, releases, runners, budgets, code, contentRules, mailDesigns, trust, caseTests, caseSets, ruleMeasures, factsOfModels, sources, classes, clock, log, health }: { sources: StudioLinkOptions['sources'] & {}; classes: Pick<ClassDesk, 'openOnly' | 'ofText'>; ruleMeasures: Pick<RuleMeasures, 'forStudio'>; settings: Settings; factsOfModels: StudioLinkOptions['factsOfModels'] & {}; connectionsNow: Pick<ConnectionsNow, 'of'>; contentRules: StudioLinkOptions['contentRules'] & {}; mailDesigns: MailDesigns; trust: StudioLinkOptions['trust'] & {}; areaSettings: AreaSettingsNow; store: Store; network: Network; releases: Pick<StoredReleases, 'takeBack' | 'inUse'>; runners: OrderRunners; budgets: Pick<BudgetDesk, 'howMany' | 'limitsNow' | 'list'>; code: Pick<CodeDesk, 'whyOff'>; caseTests: Pick<CaseTestDesk, 'sendAll'>; caseSets: Pick<CaseSetDesk, 'sendAll'>; clock: Clock; log: Log; health: () => Promise<{ ready: boolean; parts: string[] }> }): StudioLink | null {
   if (!settings.studio) return null
+  const most = STUDIO_LINK_LIMITS.areas
+  if (settings.areas.length > most) log.warn('studio_hears_of_some_areas', { areas: settings.areas.length, most, says: `Studio takes ${most} areas of one Runtime. It hears of the first ones in the settings, and of nothing from "${settings.areas[most]!.id}" on.` })
   const openOnly = <T>(work: () => T): T => classes.openOnly(settings.areas.map(({ id }) => id), work)
   return new StudioLink({
     store, clock, health, runners: ofNoCase(runners, classes, openOnly), contentRules, mailDesigns: () => (settings.areas.some(({ id }) => hasFeature(settings, id, 'flows')) ? mailDesigns : null), trust, proofs: createAreaProofs({ settings, areaSettings, budgets, store, clock }), keys: settings.encryptionKeys, fetch: network.fetch, address: settings.studio.address, version: VERSION, areas: settings.areas.map((area) => ({ id: area.id, forTests: area.forTests, get files() { return hasFeature(settings, area.id, 'files') }, get chat() { return hasFeature(settings, area.id, 'chat') }, databases: testDatabases(area), get improves() { return area.forTests ? settings.areas.filter(({ id }) => improvesInOf({ settings, areaSettings }, id) === area.id).map(({ id }) => id) : undefined }, get systems() { return systemsForStudio(connectionsNow, area) }, get models() { return modelsIn(areaSettings, area.id) } })), takes: settings.studio.orders,
@@ -109,6 +111,7 @@ export function createStudio({ settings, connectionsNow, areaSettings, store, ne
     programsOf: (area) => programsOf(settings, store, area),
     limits: () => budgets.limitsNow(),
     useOf: (area) => (hasFeature(settings, area, 'usage') ? { tells: areaSettings.of(area, 'tellsUse'), saves: areaSettings.of(area, 'usage').saves } : { tells: 'no', saves: [] }),
+    sources,
     keepsBack: settings.studio.keepsBack,
     console: settings.studio.tellsConsole ? `${settings.address.origin}${settings.address.path}` : null,
     async onTakenBack(digests) {

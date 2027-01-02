@@ -23,7 +23,7 @@ Slack shows this list too when you install the app. Each right has its reason, a
 | `channels:history` | Reads the messages above a task in the same thread of a public channel, and what is written below it. In a channel that a task listens to also new messages, for the words of that task. It keeps nothing of others. |
 | `groups:history` | The same in private channels to which somebody invited the bot. |
 | `im:history` | Hears what people write to the bot in its own chat with them. |
-| `channels:read` | Knows the names of the public channels in which the bot is, for the settings, and whether another company reads them. |
+| `channels:read` | Knows the names of the public channels in which the bot is, for the settings, and whether another company reads them. For a [question for a number](chat-programs.md#ask-for-a-number) also who is in the channel: this is asked each time, and not kept. |
 | `groups:read` | The same for private channels to which somebody invited the bot. Only administrators see these names here. |
 | `chat:write` | Writes the answers, and changes them while the work goes on. |
 | `commands` | The command `/nexgile`, and "Work on this" in the menu of a message. |

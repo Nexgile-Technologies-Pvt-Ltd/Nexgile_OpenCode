@@ -55,6 +55,7 @@ export const useDrawingOfAddress = (): string | null => drawingOf(useShellSearch
 export function DrawingsOfSharedDocument({ client, orgId, documentId, path }: { client: SpecsClient; orgId: string; documentId: string; path: string }) {
   const { t } = useTranslation()
   const { state } = useDrawings(client, orgId, { documentId, eventsOf: null })
+  if (state.status === 'loading') return <div data-answer-waits="" />
   if (state.status !== 'ready' || state.value.items.length === 0) return null
   return (
     <section aria-labelledby="shared-drawings" className="flex min-w-0 flex-col gap-1.5" data-shared-drawings={state.value.items.length}>

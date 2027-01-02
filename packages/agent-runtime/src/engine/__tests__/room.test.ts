@@ -49,6 +49,16 @@ describe('with room for 10 MB', () => {
     expect(asked).toEqual([])
   })
 
+  test('new ones should not come long before it is full, and not while somebody waits for room', () => {
+    const it = open(10)
+    for (const name of 'abcdefghijklmn') it.comes(name, 0.2)
+    expect(room.isFilled).toBe(false)
+    it.comes('o', 0.21)
+    expect(room.isFilled).toBe(true)
+    it.ends('a')
+    expect(room.isFilled).toBe(false)
+  })
+
   test('with more, the ones that began last leave, as many as it takes, and come back when there is room', async () => {
     const { comes, grows, waits, ends, inside } = open(10)
     for (const name of ['c', 'a', 'd', 'b']) comes(name, 2)

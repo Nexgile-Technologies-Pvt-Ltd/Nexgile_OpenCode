@@ -124,6 +124,27 @@ describe('two people', () => {
     await store.settled()
     expect([nameOf('CAT'), nameOf('BSK'), store.get().stuck]).toEqual(['Mine', 'My basket', null])
   })
+  test('who did the same as the other one is told nothing: it is as they wanted it', async () => {
+    const { service, store, id, nameOf, rename } = await open()
+    const said: unknown[] = []
+    store.subscribe(() => said.push(store.get().stuck))
+    service.change({ do: 'rename', id: id('CAT'), version: 1, name: 'Same' })
+    service.change({ do: 'leave_out', id: id('AST'), version: 1 })
+    store.change(rename('CAT', 'Same'), { do: 'leave_out', id: id('AST'), version: 1 })
+    expect(await store.settled()).toMatchObject({ isAsSeen: true })
+    expect([nameOf('CAT'), store.get().features.find((f) => f.code === 'AST')!.state, store.get().isSaving]).toEqual(['Same', 'left_out', false])
+    expect(said.filter(Boolean)).toEqual([])
+  })
+  test('a part of it that the other one did not do is still asked for', async () => {
+    const { service, store, id, nameOf, rename } = await open()
+    service.change({ do: 'leave_out', id: id('AST'), version: 1 })
+    store.change({ do: 'leave_out', id: id('AST'), version: 1 }, rename('CAT', 'Mine'))
+    expect(await store.settled()).toBeNull()
+    expect([store.get().stuck?.is, nameOf('CAT')]).toEqual(['refused', 'Catalogue and search'])
+    expect(store.retry()).toBeNull()
+    await store.settled()
+    expect([nameOf('CAT'), store.get().stuck]).toEqual(['Mine', null])
+  })
   test('changes of two features go both, and the page knows that somebody else was there', async () => {
     const { service, store, id, nameOf, rename } = await open()
     service.change({ do: 'rename', id: id('CAT'), version: 1, name: 'Theirs' })

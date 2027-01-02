@@ -3,6 +3,8 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ProgrammeWeek } from '@nexgile/platform-client'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
+import { DeleteForGood, type DeleteForGoodProps } from '../components/DeleteForGood'
+import { insideWeek } from '../inside'
 import { programmeProblem } from './model'
 
 interface Asked {
@@ -60,19 +62,19 @@ export function SendWeekDialog({ week, date, onClose, onConfirm }: Pick<Asked, '
   )
 }
 
-export function DeleteWeekDialog({ date, onClose, onConfirm }: Asked & { date: string }) {
+export function DeleteWeekDialog({ date, onClose, ...what }: Pick<Asked, 'onClose'> & Pick<DeleteForGoodProps<ProgrammeWeek>, 'row' | 'read' | 'remove' | 'onDeleted'> & { date: string }) {
   const { t } = useTranslation()
   return (
-    <ConfirmDialog
+    <DeleteForGood
       name="delete-week"
-      danger
+      inside={insideWeek}
       title={t('specs.programmes.weeks.deleteTitle', { date })}
-      description={<p>{t('specs.programmes.weeks.deleteIntro')}</p>}
+      description={() => <p>{t('specs.programmes.weeks.deleteIntro')}</p>}
       confirmLabel={t('specs.releases.delete.button')}
       busyLabel={t('specs.releases.delete.busy')}
       describe={programmeProblem}
       onClose={onClose}
-      onConfirm={onConfirm}
+      {...what}
     />
   )
 }

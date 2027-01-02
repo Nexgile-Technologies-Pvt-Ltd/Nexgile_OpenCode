@@ -7,21 +7,20 @@
 
 import {
   existsSync,
-  readFileSync,
   readdirSync,
   rmSync,
   statSync,
-} from 'fs';
+} from '../utils/guarded-fs.ts';
 import { homedir } from 'os';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
 import { resolveConfigDir } from '../config/paths.ts';
 import { basename, dirname, join } from 'path';
-import matter from 'gray-matter';
+import matter from '@nexgile/session-tools-core/front-matter';
 import type { LoadedSkill, SkillMetadata, SkillSource } from './types.ts';
 import { frontMatterNamesModes, skillModeSlugsFromFrontMatter } from './mode-availability.ts';
 import { normalizeModeSlug } from '../modes/builtin.ts';
 import { getWorkspaceSkillsPath } from '../workspaces/storage.ts';
-import { getEnabledPluginSkillRoots } from '../plugins/roots.ts';
+import { getEnabledPluginSkillRoots, pluginRulesState } from '../plugins/roots.ts';
 import { recordSkillScan } from './scans.ts';
 import { currentSkillsPolicy, skillsPolicyFingerprint } from './policy-state.ts';
 import type { SkillsPolicyDecision } from './skills-policy.ts';
@@ -39,6 +38,7 @@ import {
   needsIconDownload,
   isIconUrl,
 } from '../utils/icon.ts';
+import { readProjectText } from '../agent/core/project-files.ts';
 
 // ============================================================
 // Agent Skills Paths (Issue #171)
@@ -115,7 +115,7 @@ export function withModeSkillsDirs(dirs: readonly string[]): SkillsDirEntry[] {
 function withFolderMode(skill: LoadedSkill, mode: string | undefined): LoadedSkill {
   if (!mode || skill.metadata.modeSlugs) return skill;
   try {
-    if (frontMatterNamesModes(readFileSync(join(skill.path, 'SKILL.md'), 'utf-8'))) return skill;
+    if (frontMatterNamesModes(readProjectText(join(skill.path, 'SKILL.md')))) return skill;
   } catch {
     // Unreadable now: the folder's mode
   }
@@ -250,7 +250,7 @@ function loadSkillFromDir(skillsDir: string, slug: string, source: SkillSource):
   // Read and parse SKILL.md
   let content: string;
   try {
-    content = readFileSync(skillFile, 'utf-8');
+    content = readProjectText(skillFile);
   } catch {
     return null;
   }
@@ -461,7 +461,7 @@ export function loadAllSkills(workspaceRoot: string, projectRoot?: string): Load
   // The skills policy (SKL-04): no project skills, forbidden names. A changed policy is a new list.
   const policy = currentSkillsPolicy();
   if (projectRoot && !policy.allowProjectSkills) projectRoot = undefined;
-  const cacheKey = `all::${workspaceRoot}::${projectRoot ?? ''}::${skillsPolicyFingerprint()}`;
+  const cacheKey = `all::${workspaceRoot}::${projectRoot ?? ''}::${skillsPolicyFingerprint()}::${pluginRulesState(workspaceRoot)}`;
   const now = Date.now();
   const cached = skillsCache.get(cacheKey);
   if (cached && now - cached.ts < SKILLS_CACHE_TTL) {

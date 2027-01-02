@@ -57,8 +57,9 @@ test('Help beside a page of Specs opens what is new, with its pictures; at every
   await victor.locator('[data-help-menu]').click()
   await expect(victor.locator('[data-help-entry="whatsNew"]')).toBeVisible()
 
-  // the page that is open while the switch goes off may still ask for a number that is only there with it
+  // a page that is open while the switch goes off may still ask for a number that is only there with it
   consoleGuard.allow(/\/features\/numbers/)
+  team.people[VIEWER]!.consoleGuard.allow(/\/features\/numbers/)
   try {
     await setFlag('specs.full_depth', '--deny-org', team.orgSlug)
     await openShown(page, team, home, help)

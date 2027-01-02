@@ -3,9 +3,10 @@ import { text } from 'node:stream/consumers'
 import { devices, type BrowserContext, type Locator, type Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, TOO_LARGE_FOR_NGINX, type Bench } from './support/bench.ts'
-import { fits } from './support/fits.ts'
+import { fits, THUMB } from './support/fits.ts'
 import { saidIn } from './support/said.ts'
 import { settled } from './support/settled.ts'
+import { walkTo } from './support/walk.ts'
 
 /** A role that only one test has: the tests of a worker share a Runtime. */
 const newRole = () => `lead-${Math.random().toString(36).slice(2, 10)}`
@@ -45,13 +46,95 @@ test('on a phone, from the link in the mail to the decision: what happens, that 
   expect(order.map(at).every((one) => one >= 0)).toBe(true)
   await expect(button).toHaveAccessibleDescription(/800,00\sEUR.*Das lässt sich nicht rückgängig machen\..*Eine Entscheidung lässt sich nicht zurücknehmen\./)
   // large enough for a finger
-  expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  expect((await button.boundingBox())!.height).toBeGreaterThan(THUMB)
 
   await settled(page)
   await button.tap()
   await expect(saidIn(main(page)).filter({ hasText: 'zugestimmt' })).toHaveText(/Sie haben „Book the refund: 800,00\sEUR“ zugestimmt\. Sonst wartet nichts auf Sie\./)
   expect(await stateOf(page, bench, id)).toMatchObject({ state: 'given', decisions: [{ person: 'Mia', answer: 'yes' }] })
   await context.close()
+})
+
+test('whoever says yes and goes on before the answer comes stays where they are, and reads in the inbox what became of it', async ({ context, bench }) => {
+  const role = newRole()
+  const [first, second, third] = [await bench.tell('ask', { role, caseKey: 'INV-1', hours: 30 }), await bench.tell('ask', { role, caseKey: 'INV-2', hours: 60 }), await bench.tell('ask', { role, caseKey: 'INV-3', hours: 90 })]
+  const { page } = await open(bench, context, role, first.id, 'Mia', ['approver', 'operator'])
+  /** Answers that are on their way: each one comes when the test says so. */
+  const answers: Array<() => void> = []
+  await page.route(/\/decide$/, async (route) => {
+    const response = await route.fetch()
+    await new Promise<void>((done) => answers.push(done))
+    await route.fulfill({ response })
+  })
+  /** The answer comes, and what the page would do with it: it asks which one waits next. */
+  const arrives = async () => {
+    await expect.poll(() => answers.length).toBe(1)
+    const next = page.waitForResponse((response) => /\/inbox(?:\?|$)/.test(response.url()))
+    answers.pop()!()
+    await (await next).finished()
+    await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))))
+  }
+  const sayYes = async () => {
+    await expect(yes(page)).toBeVisible()
+    await settled(page)
+    await yes(page).click()
+  }
+  const pages = page.getByRole('navigation', { name: 'Pages' })
+
+  await sayYes()
+  await pages.getByRole('link', { name: 'Runs', exact: true }).click()
+  await expect(h1(page)).toHaveText('Runs')
+  await arrives()
+  await expect(page).toHaveURL(/\/finance\/runs$/)
+  await expect(h1(page)).toHaveText('Runs')
+  expect(await stateOf(page, bench, first.id)).toMatchObject({ state: 'given' })
+
+  // with another one open, this one stays, and the page says what became of the last
+  await page.goto(place(bench, second.id))
+  await sayYes()
+  await pages.getByRole('link', { name: /^Inbox/ }).click()
+  await main(page).getByRole('listitem').filter({ hasText: 'INV-3' }).getByRole('link').click()
+  await expect(page).toHaveURL(new RegExp(third.id))
+  await arrives()
+  await expect(main(page)).toContainText(/You said yes to “Book the refund/)
+  await expect(page).toHaveURL(new RegExp(third.id))
+  await expect(yes(page)).toBeVisible()
+})
+
+for (const [what, isLost] of [['a colleague was faster', false], ['the answer got lost', true]] as const) test(`whoever says yes and goes on hears on the next page that ${what}, and finds the way back`, async ({ context, bench }) => {
+  const role = newRole()
+  const ask = await bench.tell('ask', { role, caseKey: 'INV-1', hours: 30 })
+  const { page } = await open(bench, context, role, ask.id, 'Mia', ['approver', 'operator'])
+  const answers: Array<() => void> = []
+  await page.route(/\/decide$/, async (route) => {
+    await new Promise<void>((done) => answers.push(done))
+    if (isLost) await route.abort()
+    else await route.fulfill({ status: 409, json: { error: { code: 'conflict', message: 'It is decided already', request_id: 'made-up-1' } } })
+  })
+  await expect(yes(page)).toBeVisible()
+  await settled(page)
+  await yes(page).click()
+  await page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Runs', exact: true }).click()
+  await expect(h1(page)).toHaveText('Runs')
+  const told = page.locator('[data-left-behind]')
+  await expect.poll(() => answers.length).toBe(1)
+  await expect(told).toHaveCount(0)
+  answers.pop()!()
+  await expect(told).toContainText(isLost ? /No answer came to what you sent on “Book the refund.*”, so nobody knows/ : /What you sent on “Book the refund.*” was not done\..*Somebody else was faster/)
+  // over each page, until somebody has read it
+  await page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Agents', exact: true }).click()
+  await expect(h1(page)).toHaveText('Agents')
+  await expect(told).toBeVisible()
+  await expectAccessible(page)
+  if (isLost) {
+    await told.getByRole('link', { name: 'Go back there' }).click()
+    await expect(page).toHaveURL(new RegExp(ask.id))
+    await expect(yes(page)).toBeVisible()
+  } else {
+    await told.getByRole('button', { name: 'Close' }).click()
+    await expect(page.getByRole('main')).toBeFocused()
+  }
+  await expect(told).toHaveCount(0)
 })
 
 test('the list: filters in the address, new entries wait behind a button, and one that is decided keeps its place', async ({ context, bench }) => {
@@ -389,7 +472,7 @@ test('text from outside stands in a box that says so, is only text, and cannot r
   // 52,500 characters
   const data = page.getByRole('figure', { name: 'get-invoice' })
   await data.getByRole('button', { name: 'Show the whole text (52,500 characters)' }).click()
-  const whole = data.getByRole('region', { name: 'note' })
+  const whole = data.getByRole('group', { name: 'note' })
   expect((await whole.innerText()).length).toBeGreaterThan(52_000)
   expect((await whole.boundingBox())!.height).toBeLessThan(400)
   await whole.focus()
@@ -563,14 +646,7 @@ test('ask back, the answer of who started it, the stand-in, and a second person:
   await settled(page)
   const press = async (name: RegExp) => {
     const button = main(page).getByRole('button', { name })
-    // forward or back, because Firefox goes on into its own window after the last button of a page
-    const wayTo = () => button.evaluate((element) => (element === document.activeElement ? null : element.compareDocumentPosition(document.activeElement!) & Node.DOCUMENT_POSITION_FOLLOWING ? 'Shift+Tab' : 'Tab'))
-    for (let i = 0; i < 60; i++) {
-      const key = await wayTo()
-      if (key === null) break
-      await page.keyboard.press(key)
-    }
-    await expect(button).toBeFocused()
+    await walkTo(page, button)
     await page.keyboard.press('Enter')
   }
   await press(/^Ask first$/)
@@ -1102,7 +1178,7 @@ test('a result that nobody knows, and the system was asked with the access of a 
   await reads.close()
 })
 
-test('5,000 open entries: the first page comes quickly, and the later ones page by page', async ({ context, bench }) => {
+test('5,000 open entries: the first page comes quickly, and the later ones page by page', { tag: '@speed' }, async ({ context, bench }) => {
   test.setTimeout(120_000)
   const role = newRole()
   const { id } = await bench.tell('ask', { role, hours: 1 })

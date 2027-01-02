@@ -14,11 +14,10 @@ import type { Machine } from '@nexgile/platform-client'
 import { GPU, id, key, machine as machineOf, withCards } from '../src/settings/__tests__/machines-fixtures'
 import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
-import { Company } from './support/company.ts'
+import { companyWithMachine, connect, MODELS } from './support/company-machine.ts'
 import { expect, test } from './support/fixtures.ts'
 import { DEV_GH_HOST, connectModel, goldenModel, GREET_PATH, pushedBranch, THREAD_TITLE } from './support/golden.ts'
 import { loadUntilShown } from './support/load.ts'
-import { OwnMachine } from './support/machine.ts'
 import { ago, answerWith, FLAG, m, machinesPage, picture, refuse, row, type Answers } from './support/machines-page.ts'
 import { signedInRequestContext } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
@@ -29,22 +28,9 @@ import { stack } from './support/stack.ts'
 import { openTerminal } from './support/terminal.ts'
 import { asOwner, createReadyWorkspace, deleteWorkspaces, trustRepositories } from './support/workspace.ts'
 
-const MODELS = 'models.company.test'
 /** The runners of a workspace on this computer, as Docker has them. */
 const runnersHere = (workspaceId: string) =>
   execFileSync('docker', ['ps', '--filter', `label=nexgile.workspace=${workspaceId}`, '--filter', 'name=nexgile-runner', '--format', '{{.Names}}'], { encoding: 'utf8' }).split('\n').filter(Boolean)
-
-/** A company behind its proxy, and a machine that stands in it. The names lead to the servers of the stack: the machine finds none of them without the proxy. */
-async function companyWithMachine(): Promise<{ company: Company; machine: OwnMachine }> {
-  const [web, github] = [new URL(stack.web), new URL(stack.fakeGithub)]
-  const company = await new Company({
-    [web.host]: { port: Number(web.port) },
-    [DEV_GH_HOST]: { to: `https://localhost:${DEV_GH_HOST.split(':')[1]}` },
-    [`host.docker.internal:${github.port}`]: { port: Number(github.port) },
-    [`${MODELS}:443`]: { to: stack.fakeLlm },
-  }).open()
-  return { company, machine: new OwnMachine({ server: stack.web, name: 'build-01', proxy: company.proxy, certificates: company.certificates }) }
-}
 
 test.describe('with a real machine', () => {
   test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
@@ -184,14 +170,9 @@ test.describe('with a real machine', () => {
   test('a key in its terminal shows as fast as on a runner of ours, and an app that runs there has a preview address', async ({ page, org, fakeGithub, fakeModel, consoleGuard, requestGuard }) => {
     const [flags, target] = [[FLAG, 'cloud.previews'], { orgId: org.id }]
     for (const flag of flags) await setFlag(flag, '--allow-org', org.slug)
-    await asOwner(org, client => client.call('orgs.egress.set', { params: target, body: { allowedHosts: [MODELS] } }))
     const { company, machine } = await companyWithMachine()
     try {
-      const { key } = await asOwner(org, client => client.call('machines.keys.create', { params: target, body: {} }))
-      await machine.type('pair', key, '--no-service')
-      machine.start()
-      await expect.poll(async () => (await asOwner(org, client => client.call('machines.list', { params: target }))).items[0]?.isReady, { timeout: 60_000 }).toBe(true)
-
+      await connect(org, machine)
       const model = { baseUrl: `https://${MODELS}/v1`, model: fakeModel.model }
       const files = { 'diary.py': readFileSync(join(import.meta.dirname, 'support', 'preview-apps', 'diary.py'), 'utf8') }
       await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel, guard: consoleGuard }, { name: 'ours' })
@@ -295,6 +276,10 @@ test.describe('with the answers put in', () => {
     await expect(commands).toContainText(`sudo ./nexgile-machine pair ${KEY}`)
     await expect(commands).toContainText('/api/v1/machines/programs/nexgile-machine-linux-$(uname -m)')
     await page.getByRole('tab', { name: m('pair.linux') }).press('ArrowRight')
+    for (const next of ['system.windows', 'system.macos']) {
+      await expect(page.getByRole('tab', { name: m(next) })).toBeFocused()
+      await page.keyboard.press('ArrowRight')
+    }
     await expect(page.getByRole('tab', { name: m('pair.container') })).toBeFocused()
     await expect(commands).toContainText(`docker exec nexgile-machine nexgile-machine pair ${KEY}`)
     await expectNoSeriousViolations(page)
@@ -373,6 +358,34 @@ test.describe('with the answers put in', () => {
       `PATCH ${path} {"paused":true}`, `PATCH ${path} {"paused":true}`, `PATCH ${path} {"paused":false}`, `PATCH ${path} {"name":"build-01b"}`, `PATCH ${path} {"trustedOnly":true}`,
       `DELETE ${path} {"confirmName":"build-01b"}`, `DELETE ${path} {"confirmName":"build-01b"}`,
     ])
+  })
+
+  test('whoever removes a machine on which somebody works can give the people there time first, and hears later until when they have it', async ({ page, org }) => {
+    const endsAt = new Date(Date.now() + 30 * 60_000).toISOString()
+    const answers: Answers = { items: [machineOf({ lastSeenAt: ago(0), workspaces: 3, running: 2 })] }
+    const asked = await answerWith(page, org, answers, async (route) => {
+      answers.items = [{ ...answers.items[0]!, state: 'paused', pausedAt: ago(0), emptiesAt: endsAt }]
+      await route.fulfill({ json: { machine: answers.items[0], stopped: 0 } })
+    })
+    await page.goto(machinesPage(org, `?machine=${id(1)}`))
+    const dialog = page.getByRole('dialog')
+    await page.locator('[data-machine-remove]').click()
+    await expect(dialog.locator('[data-machine-remove-first]')).toContainText(m('remove.first'))
+    await expectNoSeriousViolations(page)
+    await picture(page, 'machines-remove-first')
+    await dialog.getByRole('button', { name: m('remove.emptyFirst') }).click()
+    await expect(dialog).toHaveCount(1)
+    await expect(dialog).toContainText(m('empty.later_other', { count: 2 }))
+    await dialog.getByLabel(m('empty.when')).selectOption({ label: m('empty.minutes_other', { count: 30 }) })
+    await dialog.getByRole('button', { name: m('empty.button') }).click()
+    await expect(dialog).toHaveCount(0)
+    expect(asked).toEqual([`POST /${id(1)}/empty {"inMinutes":30}`])
+    await expect(row(page, 'build-01').locator('[data-machine-state]')).toContainText(m('state.empties').split('{{')[0]!)
+    await page.locator('[data-machine-remove]').click()
+    await expect(dialog.locator('[data-machine-remove-until]')).toBeVisible()
+    await expect(dialog.locator('[data-machine-remove-first]')).toHaveCount(0)
+    await dialog.getByRole('button', { name: en('cloud.common.cancel') }).click()
+    await expect(dialog).toHaveCount(0)
   })
 
   test('a list that cannot be read is tried again', async ({ page, org, consoleGuard }) => {

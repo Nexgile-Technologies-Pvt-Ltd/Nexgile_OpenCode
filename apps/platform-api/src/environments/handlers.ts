@@ -9,7 +9,7 @@
  *
  * Each change writes its audit row in its own transaction (service.ts). A running build is looked after by the jobs (jobs.ts), never by a request.
  */
-import type { OrgTx } from '@nexgile/db'
+import { withEveryRepository, type OrgTx } from '@nexgile/db'
 import { ENVIRONMENT_PROPOSAL_LIMITS, type ROUTES } from '@nexgile/platform-client'
 import { auditActor } from '../audit/route-hook.ts'
 import { memberIdOf, isServiceToken } from '../authz/authorize.ts'
@@ -91,7 +91,8 @@ export function environmentHandlers(deps: AppDeps): { [K in EnvironmentRouteId]:
   const access = { db: deps.db, git: deps.git, now: deps.now }
 
   const mayManage = async (ctx: RequestContext, tx: OrgTx): Promise<boolean> => (await deps.authorizer.check(tx, ctx.principal, 'environment.manage', { orgId: tx.orgId })).allow
-  const answer = async (tx: OrgTx, row: EnvironmentRow) => ({ environment: (await environmentsJson(tx, [row], true))[0]!, mayManage: true })
+  /** What a change answers names the repositories as the page does (CTL-5): those that the caller may read. */
+  const answer = (ctx: RequestContext, tx: OrgTx, row: EnvironmentRow) => deps.rights.shown(tx, whoReads(ctx, tx.orgId).userId, async () => ({ environment: (await environmentsJson(tx, [row], true))[0]!, mayManage: true }))
   const buildAnswer = async (tx: OrgTx, build: BuildRow, details: boolean) => ({ build: buildJson(build, await namesOf(tx, [build])), details: details ? detailsJson(build) : null })
 
   /** `trials`: the hidden one of a proposal too, whose builds the page shows with the proposal. */
@@ -101,9 +102,9 @@ export function environmentHandlers(deps: AppDeps): { [K in EnvironmentRouteId]:
     return row
   }
 
-  /** Whether everything that the environment is made of is open to the caller. A service token is the organisation's own. */
+  /** Whether everything that the environment is made of is open to the caller: so also what they are not shown (CTL-5). A service token is the organisation's own. */
   const mayReadCode = async (ctx: RequestContext, orgId: string, environmentId: string): Promise<boolean> => {
-    const repositories = await deps.db.withOrg(orgId, async (tx) => (await repositoriesOfEnvironments(tx, [environmentId])).get(environmentId) ?? [], { name: 'environments.access' })
+    const repositories = await withEveryRepository(() => deps.db.withOrg(orgId, async (tx) => (await repositoriesOfEnvironments(tx, [environmentId])).get(environmentId) ?? [], { name: 'environments.access' }))
     return mayOpenRepositories(access, whoReads(ctx, orgId), repositories.map(({ id }) => id))
   }
 
@@ -132,7 +133,7 @@ export function environmentHandlers(deps: AppDeps): { [K in EnvironmentRouteId]:
       audit: { none: OWN_AUDIT },
       async handle(ctx, { body }) {
         const tx = txOf(ctx)
-        return answer(tx, await createEnvironment(env, tx, byOf(ctx), body))
+        return answer(ctx, tx, await createEnvironment(env, tx, byOf(ctx), body))
       },
     },
     'environments.get': {
@@ -152,7 +153,7 @@ export function environmentHandlers(deps: AppDeps): { [K in EnvironmentRouteId]:
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
         const tx = txOf(ctx)
-        return answer(tx, await updateEnvironment(env, tx, byOf(ctx), params.environmentId, body))
+        return answer(ctx, tx, await updateEnvironment(env, tx, byOf(ctx), params.environmentId, body))
       },
     },
     'environments.delete': {
@@ -221,7 +222,7 @@ export function environmentHandlers(deps: AppDeps): { [K in EnvironmentRouteId]:
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
         const tx = txOf(ctx)
-        return answer(tx, await pinBuild(env, tx, byOf(ctx), params.environmentId, body.number))
+        return answer(ctx, tx, await pinBuild(env, tx, byOf(ctx), params.environmentId, body.number))
       },
     },
     'environments.unpin': {
@@ -230,7 +231,7 @@ export function environmentHandlers(deps: AppDeps): { [K in EnvironmentRouteId]:
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params }) {
         const tx = txOf(ctx)
-        return answer(tx, await unpinBuild(env, tx, byOf(ctx), params.environmentId))
+        return answer(ctx, tx, await unpinBuild(env, tx, byOf(ctx), params.environmentId))
       },
     },
     'environments.compare': {

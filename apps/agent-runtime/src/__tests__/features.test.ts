@@ -7,7 +7,8 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { AREA_FEATURES, hasFeature, type AreaFeature } from '../features.ts'
 import type { Caller } from '../http/caller.ts'
-import { requestHandler } from '../http/handler.ts'
+import { HttpError } from '../http/errors.ts'
+import { NOT_DESCRIBED, requestHandler } from '../http/handler.ts'
 import { openApi } from '../http/openapi.ts'
 import { route, routeProblems, RouteTable, type Route } from '../http/routes.ts'
 import { jsonLog } from '../log.ts'
@@ -84,6 +85,16 @@ test('a database that is new needs the switch, and the two that were there befor
   }
 })
 
+test('a system that is no database needs its own switch beside the one for connections', () => {
+  const own = { salesforce: 'host: acme.my.salesforce.com, client_id: agents', sap: 'host: sap.acme.test, services: /sap/opu/odata/sap/API_SALES_ORDER_SRV, user: reader', servicenow: 'host: acme.service-now.com, user: reader', dynamics: 'host: acme.crm4.dynamics.com, tenant: acme.test, client_id: agents' }
+  const field = `areas.${parseSettings(SOUND, { folder: '/tmp', env: ENV }).areas[0]!.id}.connections.desk.settings.system`
+  for (const [system, settings] of Object.entries(own)) {
+    const connection = (more = '') => `connections: { desk: { kind: sql, settings: { system: ${system}, ${settings} }, secret: { env: NEXGILE_SHOP_PASSWORD } } }${more}`
+    for (const features of ['', '\n    features: [connections]', '\n    features: [app_sources]']) expect([system, problemOf(connection(features))]).toEqual([system, `${field} (${LINE}): is a business system that is asked like a database, and those are off in this area. Write "features: [connections, app_sources]" beside "connections" to switch them on`])
+    expect(read(connection('\n    features: [app_sources, connections]')).areas[0]!.connections).toMatchObject([{ name: 'desk', kind: 'sql', settings: { system } }])
+  }
+})
+
 test('SQL Server is there without a switch, and its new ways to sign in need one', () => {
   const connection = (way: string, more = '') => `connections: { shop: { kind: sql, settings: { system: sqlserver, host: db.acme.test, database: SHOP, ${way} }${/oauth|certificate/.test(way) ? ', secret: { env: NEXGILE_SHOP_PASSWORD }' : ''} } }${more}`
   const field = `areas.${parseSettings(SOUND, { folder: '/tmp', env: ENV }).areas[0]!.id}.connections.shop.settings.sign_in`
@@ -150,11 +161,13 @@ describe('what the API says of them', () => {
   const person = (roles: string[], area = 'finance'): Caller => ({ kind: 'person', id: 'p', name: 'P', email: null, groups: [], signInId: 's', signedInAt: new Date(0), areas: new Map([[area, new Set(roles)]]) })
   const things = (feature?: Route['feature'], more: Partial<Route> = {}): Route => ({ ...route({ id: 'things.list', method: 'GET', path: '/api/v1/areas/:area/things', who: { kind: 'roles', roles: ['operator'] }, summary: 'Things', answer: z.object({ things: z.number() }), handle: async () => ({ things: 1 }) }), ...(feature ? { feature } : {}), ...more })
 
+  const lines: string[] = []
   function ask(features: string, table: readonly Route[], caller: Caller) {
     const settings = features === '' ? parseSettings(SOUND, { folder: '/tmp', env: ENV }) : read(`features: ${features}`)
     // the row of the area, its content rules, those of the organisation and those of the packages are all that a route here asks for
-    const store = { inArea: async (area: string) => ({ id: area, name: 'Finance', timeZone: 'Europe/Berlin' }) }
-    const runtime = { settings, areaSettings: { look: async () => {}, of: () => settings.areas[0]!.content }, classes: { hiddenFrom: () => [] }, organizationRules: { look: async () => {}, held: null }, releases: { activeReleases: async () => [] }, store, version: '1.2.3', log: jsonLog(() => {}) } as unknown as Runtime
+    // the area, and that it has a release at work
+    const store = { inArea: async (area: string) => [{ id: area, name: 'Finance', timeZone: 'Europe/Berlin' }, null] }
+    const runtime = { settings, areaSettings: { look: async () => {}, of: () => settings.areas[0]!.content }, classes: { hiddenFrom: () => [] }, organizationRules: { look: async () => {}, held: null }, releases: { activeReleases: async () => [] }, store, version: '1.2.3', log: jsonLog((line) => void lines.push(line)) } as unknown as Runtime
     const answer = requestHandler(runtime, new RouteTable(table), async () => caller)
     return async (path: string, body?: unknown) => {
       const response = await answer(new Request(`https://tools.example.com/agents${path}`, { method: body ? 'POST' : 'GET', headers: { origin: 'https://tools.example.com', 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) }))
@@ -170,6 +183,16 @@ describe('what the API says of them', () => {
     expect(features).toEqual(['a2a', 'chat'])
     expect((await ask('', get, person(['auditor']))('/api/v1/areas/finance')).body).toEqual(before)
     expect(Object.keys(before)).toEqual(['id', 'name', 'timeZone', 'content'])
+  })
+
+  test('an answer that the description does not have stands in the log, by its route and its status', async () => {
+    const closed = (errors?: Route['errors']) => things(undefined, { errors, handle: () => Promise.reject(new HttpError('conflict', 'It is closed for Ada Example.')) })
+    const notDescribed = () => lines.splice(0).map((line) => JSON.parse(line)).filter(({ event }) => event === NOT_DESCRIBED)
+    notDescribed()
+    for (const errors of [['conflict'], undefined] as const) expect(await ask('', [closed(errors)], person(['operator']))('/api/v1/areas/finance/things')).toMatchObject({ status: 409 })
+    expect(notDescribed()).toMatchObject([{ level: 'warn', route: 'things.list', status: 409 }])
+    expect(await ask('', [things()], person(['operator']))('/api/v1/areas/finance/things')).toMatchObject({ status: 200 })
+    expect(notDescribed()).toEqual([])
   })
 
   test('a person without a role in the area is not told, whatever is on', async () => {
@@ -228,6 +251,21 @@ describe('what the API says of them', () => {
 })
 
 describe('a settings file that is changed while the program works', () => {
+  test('is not told while it is being written, when each look finds another part of it', async () => {
+    const lines: string[] = []
+    const parts = ['', SOUND.slice(0, 20), SOUND.slice(0, 60), SOUND, SOUND, '', withLine('features: [chat]').slice(0, 40), withLine('features: [chat]')]
+    let looks = 0
+    const part = settingsFilePart(
+      { settings: { file: 'settings.yaml', fileDigest: digestOfSettings(SOUND), folder: '.' }, log: jsonLog((line) => lines.push(JSON.parse(line).event)), env: ENV },
+      1,
+      async () => parts[Math.min(looks++, parts.length - 1)]!,
+    )
+    await part.start()
+    for (const until = Date.now() + 4_000; looks < 20 && Date.now() < until; ) await Bun.sleep(1)
+    await part.stop(new Date())
+    expect(lines).toEqual(['settings_file_changed'])
+  })
+
   test('is told once for each change, without a word of what stands in it, and changes nothing', async () => {
     const folder = mkdtempSync(join(tmpdir(), 'agent-runtime-features-'))
     const file = join(folder, 'settings.yaml')
@@ -237,7 +275,7 @@ describe('a settings file that is changed while the program works', () => {
       writeFileSync(file, SOUND)
       const settings = readSettings(file, ENV)
       expect(settings.fileDigest).toBe(digestOfSettings(SOUND))
-      const part = settingsFilePart({ settings, log: jsonLog((line) => lines.push(JSON.parse(line))) }, 5)
+      const part = settingsFilePart({ settings, log: jsonLog((line) => lines.push(JSON.parse(line))), env: ENV }, 5)
       const wait = async (count: number) => {
         for (const until = Date.now() + 5000; lines.length < count && Date.now() < until; ) await Bun.sleep(5)
         await Bun.sleep(40)

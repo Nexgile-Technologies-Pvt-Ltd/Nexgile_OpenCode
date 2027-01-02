@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { KNOWLEDGE_LANGUAGES, type KnowledgeFile, type KnowledgeLanguage } from '@nexgile/platform-client'
 import { formatLanguageName, formatList } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { useOpened, type Opened } from '../../shell/opened'
 import { useFocusWhenFree } from './useRowForm'
 
 /** "German and English"; null when no language was found. */
@@ -15,12 +16,15 @@ function foundNames(languages: readonly KnowledgeLanguage[], locale: string): st
   return languages.length === 0 ? null : formatList(languages.map((l) => formatLanguageName(l, { locale })), { locale })
 }
 
+/** The language that a person had said when the form was opened. */
+export type SeenLanguage = Opened<{ language: KnowledgeLanguage | null }>
+
 export interface FileLanguageProps {
   file: Pick<KnowledgeFile, 'name' | 'languages' | 'language'>
   locale: string
   busy: boolean
   /** Saves the choice (null: as found); answers why it failed, or null. Absent for people who may not change files. */
-  onChange?(language: KnowledgeLanguage | null): Promise<string | null>
+  onChange?(language: KnowledgeLanguage | null, seen: SeenLanguage): Promise<string | null>
 }
 
 export function FileLanguage({ file, locale, busy, onChange }: FileLanguageProps) {
@@ -67,9 +71,9 @@ export function FileLanguage({ file, locale, busy, onChange }: FileLanguageProps
           busy={busy}
           error={error}
           onCancel={close}
-          onSave={(language) => {
-            if (language === file.language) return close()
-            void onChange(language).then((problem) => {
+          onSave={(language, seen) => {
+            if (language === seen.opened.language) return close()
+            void onChange(language, seen).then((problem) => {
               if (problem) setError(problem)
               else close()
             })
@@ -85,13 +89,14 @@ export interface FileLanguageFormProps {
   locale: string
   busy: boolean
   error: string | null
-  onSave(language: KnowledgeLanguage | null): void
+  onSave(language: KnowledgeLanguage | null, seen: SeenLanguage): void
   onCancel(): void
 }
 
 export function FileLanguageForm({ file, locale, busy, error, onSave, onCancel }: FileLanguageFormProps) {
   const { t } = useTranslation()
   const id = useId()
+  const seen: SeenLanguage = useOpened({ language: file.language })
   const [choice, setChoice] = useState<KnowledgeLanguage | ''>(file.language ?? '')
   const found = foundNames(file.languages, locale)
   return (
@@ -100,7 +105,7 @@ export function FileLanguageForm({ file, locale, busy, error, onSave, onCancel }
       aria-label={t('specs.knowledge.language.changeOf', { name: file.name })}
       onSubmit={(event) => {
         event.preventDefault()
-        if (!busy) onSave(choice === '' ? null : choice)
+        if (!busy) onSave(choice === '' ? null : choice, seen)
       }}
       onKeyDown={(event) => {
         if (event.key !== 'Escape') return

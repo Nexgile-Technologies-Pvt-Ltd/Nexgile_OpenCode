@@ -93,6 +93,17 @@ test('an answer that reached the greatest length is kept, and is known not to be
   expect(contextFor(book.current())).toEqual([{ question: 'tell me everything', answer: 'The first half' }])
 })
 
+test('a talk stands with the chats, once however often it grows, and the chat that is open stays open (EVR-4)', async () => {
+  const book = new ChatBook('a/talks', async () => ok())
+  await book.ask(draft('hi'))
+  const open = book.snapshot().active
+  await book.keepTalk('talk-1', [{ question: 'What waits for me?', answer: 'Two things.' }])
+  await book.keepTalk('talk-1', [{ question: 'What waits for me?', answer: 'Two things.' }, { question: 'Yes.', answer: 'Done.' }])
+  const { threads } = book.snapshot()
+  expect(threads.map(({ id, turns }) => [id === 'talk-1', turns.length])).toEqual([[true, 2], [false, 1]])
+  expect(book.snapshot().active).toBe(open!)
+})
+
 describe('questions about code (WIS-2)', () => {
   const place = { at: 'shop/src/a.ts:5', repositoryId: '1', provider: 'github', repository: 'acme/shop', path: 'src/a.ts', line: 5, commit: 'c'.repeat(40), branch: 'main', url: null, from: 1, text: 'x' }
   const code = { pieces: 1, repositories: 1, seconds: 1, usd: null, places: [place], lost: [], missing: [], missingCount: 0, gone: [], old: [], heldBack: 0, problem: null }
@@ -304,4 +315,71 @@ test('a task for a workspace stands in this browser as the workspace keeps it, a
   expect(book.current()?.turns.map(({ question, answer, session, underRules }) => [question, answer, session, underRules?.did])).toEqual([
     [kept.question, 'done', '/one', 'hid'], [kept.question, 'done', '/two', 'hid'], ['nothing in it', 'done', '/three', undefined],
   ])
+})
+
+describe('a question for a number, which the company map answers (USE-10)', () => {
+  const forMap = () => new Response('{"model":"test"}\n{"text":"I look"}\n{"done":true,"scope":null,"data":true}\n')
+  const mayAsk = (send: ConstructorParameters<typeof ChatBook>[1], may = true) => new ChatBook('member/org', send, () => false, () => may)
+
+  test('the chat keeps its id and no number, and the model of the next one is told of a card that it does not see', async () => {
+    const calls: Array<Parameters<ConstructorParameters<typeof ChatBook>[1]>[0]> = []
+    const answers = [forMap, ok, forMap]
+    const book = mayAsk(async input => { calls.push(input); return answers.shift()!() })
+    await book.ask(draft('How many customers do we have?'))
+    const [turn] = book.current()!.turns
+    expect(turn).toEqual({ question: 'How many customers do we have?', answer: '', asked: { id: expect.any(String), follows: null } })
+    expect(book.isNewlyAsked(turn!.asked!.id)).toBe(true)
+    expect(book.snapshot()).toMatchObject({ pending: null, error: null, draft: { text: '' } })
+    await book.ask(draft('Thank you'))
+    expect(calls[1]!.turns).toEqual([{ question: 'How many customers do we have?', answer: expect.stringContaining('which you cannot see'), byMap: true }])
+    // a later one goes on from the last one that the map answered
+    await book.ask(draft('And in France?'))
+    expect(book.current()!.turns.at(-1)!.asked!.follows).toBe(turn!.asked!.id)
+    expect(calls.every(call => call.data === true)).toBe(true)
+  })
+  test('what a rule hid stays hidden in the words that the map gets', async () => {
+    const kept = '{"ruled":"kept","did":"hid","message":"Is [email 1] a customer?","key":"k","through":[],"rules":["Addresses"]}\n'
+    const book = mayAsk(async () => new Response(`${kept}{"done":true,"scope":null,"data":true}\n`))
+    await book.ask(draft('Is ana@lumina.test a customer?'))
+    expect(book.current()).toMatchObject({ turns: [{ question: 'Is [email 1] a customer?', underRules: { did: 'hid' } }], rules: { key: 'k' } })
+  })
+  test('without the switch, with a file, and with a text that is too long for it, nothing of it is sent', async () => {
+    const calls: unknown[] = []
+    const send = async (input: unknown) => { calls.push(input); return ok() }
+    await mayAsk(send, false).ask(draft('How many?'))
+    await mayAsk(send).ask({ text: 'How many?', files: [new File(['a,b'], 'a.csv')] })
+    await mayAsk(send).ask(draft('x'.repeat(4_001)))
+    expect(calls.map(call => 'data' in (call as object))).toEqual([false, false, false])
+  })
+  test('what a card offers is the next question, and the words in the box stay', async () => {
+    const book = mayAsk(async () => ok())
+    book.edit(draft('half a sent'))
+    await book.askMap(' In euros ', 'before')
+    await book.askMap('  ', null)
+    expect(book.current()!.turns).toEqual([{ question: 'In euros', answer: '', asked: { id: expect.any(String), follows: 'before' } }])
+    expect(book.snapshot().draft.text).toBe('half a sent')
+  })
+  test('a chat begins with what was answered in Ask: one of its own, which goes on from there', async () => {
+    const calls: unknown[] = []
+    const book = mayAsk(async input => { calls.push(input); return ok() })
+    await book.ask(draft('Hello'))
+    book.edit(draft('half a sent'))
+    const begun = { question: 'How many customers?', answer: '**200 customers**', asked: { id: 'in-ask', follows: null } }
+    await book.begin(begun)
+    expect(book.snapshot().threads).toHaveLength(2)
+    expect(book.current()!.turns).toEqual([begun])
+    // the card of Ask stands there; it is not asked once more
+    expect(book.isNewlyAsked('in-ask')).toBe(false)
+    expect(book.snapshot().draft.text).toBe('half a sent')
+    await book.ask(draft('Why?'))
+    // the model gets its words, and that they are none of its own
+    expect(calls.at(-1)).toMatchObject({ turns: [{ question: 'How many customers?', answer: '**200 customers**', byMap: true }] })
+    expect(contextForWorkspace(book.current())[0]).toEqual({ question: 'How many customers?', answer: '**200 customers**', answeredBy: expect.stringContaining('company map') })
+  })
+  test('the next question for a number goes on from the one of Ask', async () => {
+    const book = mayAsk(async () => forMap())
+    await book.begin({ question: 'How many customers?', answer: '**200 customers**', asked: { id: 'in-ask', follows: null } })
+    await book.ask(draft('And in France?'))
+    expect(book.current()!.turns.at(-1)).toEqual({ question: 'And in France?', answer: '', asked: { id: expect.any(String), follows: 'in-ask' } })
+  })
 })

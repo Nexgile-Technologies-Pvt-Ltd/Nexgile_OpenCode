@@ -4,7 +4,7 @@
  *
  * - The sign-in page says why it is there, and leads back to the page with its query.
  * - What stood unsent in the fields of the page is there again: the card puts it back into its field, or it is copied. The agent's box and
- *   a comment that was begun have their words again by themselves.
+ *   a comment that was begun have their words again by themselves. The agent's box has them also when the person loads the page again.
  * - What is stored already, a search and a short word are not on the card. Nobody else is shown it, and signing out forgets it.
  * - The other tabs of the person wait on the sign-in page, and go back by themselves when one of them has signed in.
  * - The card fits a phone, and axe finds nothing serious on it.
@@ -113,6 +113,12 @@ test('the agent has its question again by itself; a short word and a search do n
   await page.goto(signInPath(EDDIE, item))
   await expect(question(page)).toHaveValue('Which work waits for the bank, and since when?')
   await expect(card(page)).toHaveCount(0)
+  // the person loads the page again: nothing asked them, so nothing may be lost, and what they took out stays out
+  await page.reload()
+  await expect(question(page)).toHaveValue('Which work waits for the bank, and since when?')
+  await question(page).fill('')
+  await page.reload()
+  await expect(question(page)).toHaveValue('')
   await page.context().close()
 })
 

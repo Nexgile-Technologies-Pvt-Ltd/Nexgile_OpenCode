@@ -3,6 +3,7 @@
  * an item is named in quotes, as a path from the item on: "amount", "customer.country". It is written in the package and never comes from a
  * value, so the check knows its type.
  */
+import { startOf } from '../cut/index.ts'
 import { whyNotAsked } from './comparable.ts'
 import type { CheckedArg, Complain, ExprFunction, Tools } from './functions.ts'
 import { TooLarge, add, compare, wholeNumber } from './number.ts'
@@ -56,7 +57,7 @@ export function namedField(name: string, list: ListType, arg: CheckedArg | undef
     return null
   }
   const field = fieldAt(list.of, path)
-  if (!field) complain('unknown_field', `The items of this list have no field "${path.slice(0, 60)}". They have ${Object.keys(list.of.fields).slice(0, 12).join(', ')}.`, arg)
+  if (!field) complain('unknown_field', `The items of this list have no field "${startOf(path, 60)}". They have ${Object.keys(list.of.fields).slice(0, 12).join(', ')}.`, arg)
   return field
 }
 

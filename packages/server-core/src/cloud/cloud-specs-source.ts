@@ -53,6 +53,8 @@ import type {
   CloudSpecsSignInResult,
   CloudSpecsSourceState,
   CloudSpecsStatus,
+  CloudTunnel,
+  CloudTunnelTarget,
   CloudWorkspaceChoice,
   CloudWorkspaceList,
 } from '@nexgile/shared/cloud/types'
@@ -320,14 +322,23 @@ export class CloudSpecsService {
     return this.account.listWorkspaces(address)
   }
 
+  /** A ticket for SSH into a workspace of the address in force, or for one of its ports (CLI-4, `cloudAccount:openTunnel`). */
+  async openTunnel(at: { orgId: string; workspaceId: string }, to: CloudTunnelTarget): Promise<CloudTunnel> {
+    const { address, problem } = this.resolvedAddress()
+    if (!address) return { state: 'no_address', address: null, ...(problem ? { message: problem.message } : {}) }
+    const account = this.account.status()
+    if (!account.signedIn || account.address !== address) return { state: 'needs_sign_in', address }
+    return this.account.openTunnel(address, at, to)
+  }
+
   /**
    * The account's own sign-in at the address in force, with no workspace source (HND-05: the Open a cloud workspace
    * step). One consent page in the browser, as Settings' sign-in.
    */
-  async signInAccount(): Promise<CloudAccountSignInResult> {
+  async signInAccount({ again = false }: { again?: boolean } = {}): Promise<CloudAccountSignInResult> {
     const resolved = this.resolvedAddress()
     if (!resolved.address) return { state: 'no_address', ...(resolved.problem ? { message: resolved.problem.message } : {}) }
-    const result = await this.account.signIn(resolved.address)
+    const result = await this.account.signIn(resolved.address, { again })
     this.log('info', `cloud account sign-in to ${resolved.address} for cloud workspaces ended ${result.state}`)
     return result
   }

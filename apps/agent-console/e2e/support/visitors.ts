@@ -41,7 +41,7 @@ export const test = base.extend<{ fresh: void; quiet: { allows: RegExp | null } 
       child.stdin.end()
       await over
     },
-    { scope: 'worker', timeout: 60_000 },
+    { scope: 'worker', timeout: 180_000 },
   ],
   /** Each test comes from a network of its own, so that no test uses up the limits of the next, and finds the agent as at the beginning. */
   fresh: [
@@ -58,6 +58,8 @@ export const test = base.extend<{ fresh: void; quiet: { allows: RegExp | null } 
       const mistakes: string[] = []
       const quiet: { allows: RegExp | null } = { allows: null }
       const note = (text: string): void => {
+        // WebKit knows one word less about the keyboard of a telephone than the others, and says so
+        if (text === 'Viewport argument key "interactive-widget" not recognized and ignored.') return
         if (!/Failed to load resource|NetworkError|due to access control checks/.test(text) && !quiet.allows?.test(text)) mistakes.push(text)
       }
       context.on('weberror', (error) => note(String(error.error())))

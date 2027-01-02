@@ -55,7 +55,7 @@ export function WrittenPage({ orgId, projectId, kind, markdown, flags, sources, 
   calls.current = { onChange, onLeave, onSay }
   const editable = onChange !== undefined && first !== null
   const extensions = useMemo<AnyExtension[]>(
-    () => [...withNodeViews(kind, t, { orgId, projectId, documentId: '', deps: { client: platform }, frames: () => false }), ...aloneExtensions(kind), Marks],
+    () => [...withNodeViews(kind, t, { orgId, projectId, documentId: '', deps: { client: platform }, frames: () => false }), ...aloneExtensions(kind, t), Marks],
     // eslint-disable-next-line react-hooks/exhaustive-deps -- another kind or project is another page
     [t],
   )

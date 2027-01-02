@@ -1,0 +1,47 @@
+table 'Order lines'
+
+	/// Also those of cancelled orders.
+	measure 'Pieces sold' = SUM('Order lines'[Pieces])
+		formatString: #,##0
+
+	measure 'Standard cost of what was sold' = SUMX('Order lines', 'Order lines'[Pieces] * RELATED('Products'[Standard cost]))
+		formatString: #,##0.00 "€"
+
+	measure 'Products in this choice' = CONCATENATEX(VALUES('Products'[Group]), 'Products'[Group], ", ")
+
+	column 'Order no'
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: VBELN
+
+	column Line
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: POSNR
+
+	column 'Product no'
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: MATNR
+
+	column Pieces
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: KWMENG
+
+	/// In the currency of the order.
+	column Net
+		dataType: decimal
+		summarizeBy: none
+		sourceColumn: NETWR
+
+	partition 'Order lines' = m
+		mode: import
+		source =
+				let
+					Source = Sql.Database(Server, Database),
+					Rows = Source{[Schema="dbo",Item="VBAP"]}[Data]
+				in
+					Rows

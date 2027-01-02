@@ -1,0 +1,398 @@
+/// All numbers of the shop
+table 'Key Measures'
+	lineageTag: 0
+
+	/// What customers ordered, with tax
+	measure 'Total Sales' = SUM(Orders[Amount])
+		formatString: \$#,0.00;(\$#,0.00);\$#,0.00
+		displayFolder: Sales
+		lineageTag: 0
+
+	measure Orders = COUNTROWS(Orders)
+		formatString: #,0
+		lineageTag: 0
+
+	measure 'Paid Sales' = CALCULATE([Total Sales], Orders[Status] = "paid")
+		lineageTag: 0
+
+	measure 'Sales not cancelled' = CALCULATE(SUM(Orders[Amount]), Orders[Status] <> "cancelled")
+		lineageTag: 0
+
+	measure 'Sales paid or sent' = CALCULATE([Total Sales], Orders[Status] IN {"paid", "sent"})
+		lineageTag: 0
+
+	measure 'Sales not in' = CALCULATE([Total Sales], NOT Orders[Status] IN {"cancelled", "returned"})
+		lineageTag: 0
+
+	measure 'Large orders' = COUNTROWS(FILTER(Orders, Orders[Amount] >= 300))
+		lineageTag: 0
+
+	measure 'Small orders' = COUNTROWS(FILTER(Orders, Orders[Amount] < 100))
+		lineageTag: 0
+
+	measure 'Orders up to zero' = COUNTROWS(FILTER(Orders, 0 >= Orders[Amount]))
+		lineageTag: 0
+
+	measure 'Orders without discount' = COUNTROWS(FILTER(Orders, Orders[Discount] = 0))
+		lineageTag: 0
+
+	measure 'Orders with discount' = COUNTROWS(FILTER(Orders, Orders[Discount] <> 0))
+		lineageTag: 0
+
+	measure 'Orders with exactly no shipping' = COUNTROWS(FILTER(Orders, Orders[Shipping] == 0))
+		lineageTag: 0
+
+	measure 'Orders with exactly no amount' = COUNTROWS(FILTER(Orders, Orders[Amount] == BLANK()))
+		lineageTag: 0
+
+	measure 'Net after discount' = SUMX(Orders, Orders[Amount] - Orders[Discount])
+		lineageTag: 0
+
+	measure 'Line sales' = SUMX('Order Lines', 'Order Lines'[Quantity] * 'Order Lines'[Unit Price])
+		lineageTag: 0
+
+	measure 'Line margin' = SUMX('Order Lines', 'Order Lines'[Quantity] * ('Order Lines'[Unit Price] - 'Order Lines'[Cost]))
+		lineageTag: 0
+
+	measure 'Average order' = AVERAGE(Orders[Amount])
+		lineageTag: 0
+
+	measure 'Average line' = AVERAGEX('Order Lines', [Quantity] * [Unit Price])
+		lineageTag: 0
+
+	measure 'Average after discount' = AVERAGEX(Orders, Orders[Amount] - Orders[Discount])
+		lineageTag: 0
+
+	measure 'Average basket' = DIVIDE([Total Sales], [Orders])
+		lineageTag: 0
+
+	measure 'Largest order' = MAX(Orders[Amount])
+		lineageTag: 0
+
+	measure 'Smallest paid order' = CALCULATE(MIN(Orders[Amount]), Orders[Status] = "paid")
+		lineageTag: 0
+
+	measure 'Largest line' = MAXX('Order Lines', 'Order Lines'[Quantity] * 'Order Lines'[Unit Price])
+		lineageTag: 0
+
+	measure Buyers = DISTINCTCOUNTNOBLANK(Orders[customer_id])
+		lineageTag: 0
+
+	measure 'Products sold' = DISTINCTCOUNT('Order Lines'[product_id])
+		lineageTag: 0
+
+	measure 'Products sold by rows' = COUNTROWS(DISTINCT('Order Lines'[product_id]))
+		lineageTag: 0
+
+	measure 'Shipped orders' = COUNT(Orders[Ship Date])
+		lineageTag: 0
+
+	measure 'Orders not shipped' = COUNTBLANK(Orders[Ship Date])
+		lineageTag: 0
+
+	measure 'Orders not shipped by rows' = COUNTROWS(FILTER(Orders, ISBLANK(Orders[Ship Date])))
+		lineageTag: 0
+
+	measure 'Shipped after payment' = CALCULATE([Orders], Orders[Ship Date] > Orders[Paid Date])
+		lineageTag: 0
+
+	measure 'Sales of the fourth quarter' = 
+			CALCULATE(
+			    [Total Sales],
+			    Orders[Order Date] >= DATE(2026, 10, 1),
+
+			    -- the first day of the next year
+			    Orders[Order Date] < DATE(2026, 13, 1)
+			)
+		lineageTag: 0
+
+	measure 'Sales before november' = CALCULATE([Total Sales], Orders[Order Date] < dt"2026-11-01")
+		lineageTag: 0
+
+	measure 'Sales in 2026' = CALCULATE([Total Sales], YEAR(Orders[Order Date]) = 2026)
+		lineageTag: 0
+
+	measure 'Sales until 2026' = CALCULATE([Total Sales], YEAR(Orders[Order Date]) <= 2026)
+		lineageTag: 0
+
+	measure 'Sales since november by time' = CALCULATE([Total Sales], Orders[Ordered At] >= DATE(2026, 11, 1))
+		lineageTag: 0
+
+	measure 'Sales after november began' = CALCULATE([Total Sales], Orders[Ordered At] <= DATE(2026, 11, 1))
+		lineageTag: 0
+
+	measure 'Sales of 30 days' = CALCULATE([Total Sales], Orders[Order Date] > TODAY() - 30)
+		lineageTag: 0
+
+	measure 'Gift orders' = CALCULATE([Orders], Orders[Is Gift] = TRUE())
+		lineageTag: 0
+
+	measure 'Orders without gift' = CALCULATE([Orders], Orders[Is Gift] = FALSE())
+		lineageTag: 0
+
+	measure 'Orders without gift by rows' = COUNTROWS(FILTER(Orders, NOT Orders[Is Gift]))
+		lineageTag: 0
+
+	measure 'Paid share' = DIVIDE([Paid Sales], [Total Sales])
+		formatString: 0.0%;-0.0%;0.0%
+		lineageTag: 0
+
+	measure 'Paid share in points' = [Paid Sales] / [Total Sales] * 100
+		lineageTag: 0
+
+	measure 'Guarded share' = IF([Total Sales] = 0, BLANK(), [Paid Sales] / [Total Sales])
+		lineageTag: 0
+
+	measure 'Guarded basket' = IF(NOT ISBLANK([Orders]), [Total Sales] / [Orders], 0)
+		lineageTag: 0
+
+	measure 'Share with variables' = 
+			VAR Paid = [Paid Sales]
+			VAR Everything =
+			    SUM(Orders[Amount])
+			RETURN
+			    DIVIDE(Paid, Everything, 0)
+		lineageTag: 0
+
+	measure 'The inner filter counts' = CALCULATE([Paid Sales], Orders[Status] = "sent")
+		lineageTag: 0
+
+	measure 'Both filters count' = CALCULATE(CALCULATE([Total Sales], KEEPFILTERS(Orders[Status] IN {"paid", "sent"})), Orders[Status] IN {"sent", "open"})
+		lineageTag: 0
+
+	measure 'Web or Germany' = CALCULATE([Total Sales], Orders[Channel] = "web" || Orders[Country] = "DE")
+		lineageTag: 0
+
+	measure 'Web from Germany' = CALCULATE([Total Sales], Orders[Channel] = "web", Orders[Country] = "DE")
+		lineageTag: 0
+
+	measure 'Web share of Germany' = DIVIDE([Web from Germany], CALCULATE([Total Sales], Orders[Country] = "DE"))
+		lineageTag: 0
+
+	measure 'Large from Germany' = CALCULATE([Total Sales], FILTER(Orders, Orders[Amount] > 100 && Orders[Country] = "DE"))
+		lineageTag: 0
+
+	measure 'From Austria' = CALCULATE([Total Sales], FILTER(ALL(Orders[Country]), Orders[Country] = "AT"))
+		lineageTag: 0
+
+	measure 'Not from Austria' = CALCULATE([Total Sales], FILTER(VALUES(Orders[Country]), Orders[Country] <> "AT"))
+		lineageTag: 0
+
+	measure Points = SUMX(Orders, SWITCH(Orders[Status], "paid", 2, "sent", 1, 0))
+		lineageTag: 0
+
+	measure 'Points by size' = SUMX(Orders, SWITCH(TRUE(), Orders[Amount] >= 300, 3, Orders[Amount] >= 100, 2, 1))
+		lineageTag: 0
+
+	measure 'Sales of gifts' = SUMX(Orders, IF(Orders[Is Gift], Orders[Amount], 0))
+		lineageTag: 0
+
+	measure 'Sales of large orders' = CALCULATE([Total Sales], Orders[Size] = "large")
+		lineageTag: 0
+
+	measure 'Orders that are not large' = CALCULATE([Orders], Orders[Size] <> "large")
+		lineageTag: 0
+
+	measure 'Sum of a made column' = SUM(Orders[Amount after discount])
+		lineageTag: 0
+
+	measure 'Sum of line amounts' = SUM('Order Lines'[Line Amount])
+		lineageTag: 0
+
+	measure 'Pieces back' = CALCULATE(SUM('Order Lines'[Quantity]), 'Order Lines'[Returned])
+		lineageTag: 0
+
+	measure 'Return rate' = DIVIDE([Pieces back], SUM('Order Lines'[Quantity]))
+		lineageTag: 0
+
+	measure 'Value of the stock' = SUM(Products[Stock Value])
+		lineageTag: 0
+
+	measure 'Paid orders of a query' = COUNTROWS('Paid Orders')
+		lineageTag: 0
+
+	measure 'Net of a query' = SUM('Paid Orders'[net])
+		lineageTag: 0
+
+	measure 'Orders loaded in pieces' = COUNTROWS('Orders by piece')
+		lineageTag: 0
+
+	measure 'Active products' = CALCULATE(COUNTROWS(Products), Products[active] = TRUE)
+		lineageTag: 0
+
+	measure 'Products for children' = COUNTROWS(FILTER(Products, Products[category] = "Children's"))
+		lineageTag: 0
+
+	measure 'Wide products' = COUNTROWS(FILTER(Products, Products[Size] = "XL ""wide"""))
+		lineageTag: 0
+
+	measure Customers = COUNTROWS(Customers)
+		lineageTag: 0
+
+	measure Credit = SUM(Customers[Credit limit])
+		lineageTag: 0
+
+	measure 'Active customers' = COUNTROWS(FILTER(Customers, ISBLANK(Customers[left_on]) || Customers[left_on] > TODAY()))
+		lineageTag: 0
+
+	measure 'Customers here' = CALCULATE([Customers], Customers[Region] = "here")
+		lineageTag: 0
+
+	measure 'Days until shipping' = AVERAGEX(FILTER(Orders, NOT ISBLANK(Orders[Order Date]) && NOT ISBLANK(Orders[Ship Date])), DATEDIFF(Orders[Order Date], Orders[Ship Date], DAY))
+		lineageTag: 0
+
+	measure 'Sales in thousands' = [Total Sales] / 1000
+		lineageTag: 0
+
+	measure 'Net with tax' = SUMX(Orders, Orders[Net] * 1.19)
+		lineageTag: 0
+
+	measure 'Not paid yet' = [Total Sales] - [Paid Sales]
+		lineageTag: 0
+
+	measure 'Everything together' = SUM(Orders[Net]) + SUM(Orders[Tax]) + SUM(Orders[Shipping])
+		lineageTag: 0
+
+	measure 'Items per order' = AVERAGE(Orders[Items])
+		lineageTag: 0
+
+	measure 'Sales or zero' = [Total Sales] + 0
+		lineageTag: 0
+
+	measure 'Heavy lines' = COUNTROWS(FILTER('Order Lines', 'Order Lines'[weight_g] * 'Order Lines'[Quantity] > 5000))
+		lineageTag: 0
+
+	measure 'Light lines' = COUNTROWS(FILTER('Order Lines', 'Order Lines'[weight_g] * 'Order Lines'[Quantity] < 1000))
+		lineageTag: 0
+
+	measure 'Lines with a gain' = COUNTROWS(FILTER('Order Lines', 'Order Lines'[Cost] < 'Order Lines'[Unit Price]))
+		lineageTag: 0
+
+	measure 'Channels with w' = CALCULATE([Orders], LEFT(Orders[Channel], 1) = "w")
+		lineageTag: 0
+
+	measure 'Channels with ho' = CALCULATE([Orders], CONTAINSSTRING(Orders[Channel], "ho"))
+		lineageTag: 0
+
+	measure 'Discount or ten' = SUMX(Orders, COALESCE(Orders[Discount], 10))
+		lineageTag: 0
+
+	measure 'Germany and more' = COUNTROWS(FILTER(Orders, AND(Orders[Country] = "DE", OR(Orders[Items] > 5, Orders[Priority] = 0))))
+		lineageTag: 0
+
+	measure 'Orders without a country' = COUNTROWS(FILTER(Orders, Orders[Country] = ""))
+		lineageTag: 0
+
+	measure 'Two columns in a list' = CALCULATE([Orders], (Orders[Country], Orders[Priority]) IN {("DE", 1), ("AT", 2)})
+		lineageTag: 0
+
+	measure 'Treated as a filter' = CALCULATE([Orders], TREATAS({"CH", "FR"}, Orders[Country]))
+		lineageTag: 0
+
+	measure 'Sales of a table' = CALCULATE([Total Sales], CALCULATETABLE(Orders, Orders[Priority] >= 2))
+		lineageTag: 0
+
+	measure 'Paid minus discount' = SUMX(FILTER(Orders, Orders[Status] = "paid"), Orders[Net] - 0.5 * Orders[Discount])
+		lineageTag: 0
+
+	measure 'Sales since november by calendar' = CALCULATE([Total Sales], Calendar[Date] >= DATE(2026, 11, 1))
+		lineageTag: 0
+
+	measure 'Sales of a year of the calendar' = CALCULATE([Total Sales], Calendar[Year] = 2026)
+		lineageTag: 0
+
+	measure 'Sales of 30 days by calendar' = CALCULATE([Total Sales], FILTER(ALL(Calendar[Date]), Calendar[Date] > TODAY() - 30 && Calendar[Date] <= TODAY()))
+		lineageTag: 0
+
+	measure 'Pieces since november' = CALCULATE(SUM('Order Lines'[Quantity]), Calendar[Date] >= DATE(2026, 11, 1))
+		lineageTag: 0
+
+	measure 'Orders above the average' = COUNTROWS(FILTER(Orders, Orders[Amount] > AVERAGE(Orders[Amount])))
+		lineageTag: 0
+
+	measure 'Sales YTD' = TOTALYTD([Total Sales], Calendar[Date])
+		lineageTag: 0
+
+	measure 'Sales last year' = CALCULATE([Total Sales], SAMEPERIODLASTYEAR(Calendar[Date]))
+		lineageTag: 0
+
+	measure Growth = DIVIDE([Total Sales] - [Sales last year], [Sales last year])
+		lineageTag: 0
+
+	measure 'Running sales' = CALCULATE([Total Sales], FILTER(ALL(Calendar[Date]), Calendar[Date] <= MAX(Calendar[Date])))
+		lineageTag: 0
+
+	measure 'Share of all' = DIVIDE([Total Sales], CALCULATE([Total Sales], ALL(Orders)))
+		lineageTag: 0
+
+	measure 'Rank of the customer' = RANKX(ALL(Customers), [Total Sales])
+		lineageTag: 0
+
+	measure 'Chosen status' = IF(SELECTEDVALUE(Orders[Status]) = "paid", [Total Sales], BLANK())
+		lineageTag: 0
+
+	measure 'Sales by day of shipping' = CALCULATE([Total Sales], USERELATIONSHIP(Orders[Ship Date], Calendar[Date]))
+		lineageTag: 0
+
+	measure 'Sales of companies' = CALCULATE([Total Sales], Customers[Segment] = "company")
+		lineageTag: 0
+
+	measure 'Sales by price of the product' = SUMX('Order Lines', 'Order Lines'[Quantity] * RELATED(Products[price]))
+		lineageTag: 0
+
+	measure 'Names of the customers' = CONCATENATEX(Customers, Customers[Name], ", ")
+		lineageTag: 0
+
+	measure 'Sales as text' = FORMAT([Total Sales], "#,0")
+		lineageTag: 0
+
+	measure 'Traffic light' = SWITCH(TRUE(), [Total Sales] > 1000, 3, [Total Sales] > 500, 2, 1)
+		lineageTag: 0
+
+	measure 'Middle order' = MEDIAN(Orders[Amount])
+		lineageTag: 0
+
+	measure 'Best three' = SUMX(TOPN(3, Orders, Orders[Amount], DESC), Orders[Amount])
+		lineageTag: 0
+
+	measure 'Orders with their customers' = COUNTROWS('Orders with customers')
+		lineageTag: 0
+
+	measure 'Days of the calendar' = COUNTROWS(Calendar)
+		lineageTag: 0
+
+	measure 'Products of a clean category' = CALCULATE(COUNTROWS(Products), Products[Clean Category] = "Toys")
+		lineageTag: 0
+
+	measure 'Round and round' = [Round and round again] + 1
+		lineageTag: 0
+
+	measure 'Round and round again' = [Round and round] - 1
+		lineageTag: 0
+
+	measure Broken = SUM(Orders[Amount]
+		lineageTag: 0
+
+	measure Gone = SUM(Orders[Turnover])
+		lineageTag: 0
+
+	measure 'Customers with orders' = SUMX(Customers, IF([Total Sales] > 0, 1, 0))
+		lineageTag: 0
+
+	measure 'Orders of week 50' = CALCULATE([Orders], Orders[Week of order] = 50)
+		lineageTag: 0
+
+	column Nothing
+		dataType: string
+		isHidden
+		sourceColumn: Nothing
+
+	partition 'Key Measures' = m
+		mode: import
+		source =
+				let
+				    Source = Table.FromRows(Json.Document(Binary.Decompress(Binary.FromText("i44FAA==", BinaryEncoding.Base64), Compression.Deflate)), let _t = ((type nullable text) meta [Serialized.Text = true]) in type table [Nothing = _t])
+				in
+				    Source
+
+	annotation PBI_ResultType = Table

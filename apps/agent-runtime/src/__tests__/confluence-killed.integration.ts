@@ -145,7 +145,7 @@ describe.each([...KINDS])('$app', ({ app, service, fields, isCloud }) => {
       if (round > 1) await programs.stopAll()
       const cases = await workOf(`killed${round}`, EACH)
       work.push(...cases)
-      falls += await programs.fallWhile(KILLS, () => Promise.all(cases.map(async (one) => { await Bun.sleep(Math.random() * KILLS * 600); await order(one) })), { patienceMs: 6_000 })
+      falls += await programs.fallWhile(KILLS, () => Promise.all(cases.map(async (one) => { await programs.amongTheFalls(KILLS); await order(one) })), { patienceMs: 6_000 })
     }
     await expectDone(work)
     // else nothing was tried

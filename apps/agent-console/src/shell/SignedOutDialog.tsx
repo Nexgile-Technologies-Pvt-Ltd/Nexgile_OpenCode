@@ -16,7 +16,7 @@ export function SignedOutDialog() {
   return (
     // Escape would leave a page on which nothing works any more
     <dialog ref={dialog} aria-labelledby="signed-out" onCancel={(event) => event.preventDefault()} className="m-auto w-[calc(100%-2rem)] max-w-md overflow-hidden rounded-xl border border-subtle bg-floating p-0 text-foreground shadow-elev-3">
-      <div className="flex max-h-[calc(100dvh-3rem-2px)] flex-col">
+      <div className="flex max-h-[calc(var(--seen,100dvh)-3rem-2px)] flex-col">
         <h2 id="signed-out" className="shrink-0 border-b border-subtle px-4 py-4 text-title sm:px-6">
           {t('shell.signedOut')}
         </h2>

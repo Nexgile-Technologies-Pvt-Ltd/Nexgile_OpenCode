@@ -384,6 +384,8 @@ function AboutFile({ detail, actions, folders, row }: KnowledgeFileViewProps & {
   const { locale } = actions
   const isImage = isImageFile(file)
   const path = folderPath(folders, standsIn(folders, file))
+  // its line is there before the names of the folders are, so what stands below it stays where it is
+  const isFolderComing = file.folderId !== null && folders.length === 0
   const fact = (id: string, name: string, what: ReactNode) => (
     <div className="flex min-w-0 flex-wrap gap-x-2" key={id} data-knowledge-fact={id}>
       <dt className="text-foreground/70">{name}</dt>
@@ -397,7 +399,7 @@ function AboutFile({ detail, actions, folders, row }: KnowledgeFileViewProps & {
         {fact('kind', t('specs.knowledge.page.facts.kind'), kindWords(t, file, locale))}
         {file.documentId === null && fact('version', t('specs.knowledge.page.facts.version'), formatNumber(file.currentVersion, { locale }))}
         {fact('added', t('specs.knowledge.page.facts.added'), t('specs.knowledge.page.facts.addedBy', { person: actions.addedBy, when: changedAt(file, locale) }))}
-        {path.length > 0 && fact('folder', t('specs.knowledge.page.facts.folder'), path.map(apart).join(' / '))}
+        {(path.length > 0 || isFolderComing) && fact('folder', t('specs.knowledge.page.facts.folder'), isFolderComing ? '…' : path.map(apart).join(' / '))}
         {file.private && fact('sees', t('specs.knowledge.private.whoSees'), <span className="inline-flex items-center gap-1"><Lock aria-hidden="true" className="size-3.5" />{t('specs.knowledge.private.name')}</span>)}
       </dl>
       <div className="flex min-w-0 flex-col gap-2 empty:hidden">

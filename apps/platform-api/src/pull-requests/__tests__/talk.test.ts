@@ -104,7 +104,8 @@ for (const name of TALKING) {
       expect(wrong.map((w) => [w.comment.spot, w.text, standing.get(w.comment.body)])).toEqual([])
       expect(standing.size).toBe(wanted.length)
       if (h.messages(number) !== null) expect(h.messages(number)).toBe(1)
-    })
+    // GitLab is asked for each of them: 36 seconds on a busy machine, and a push has several jobs beside each other
+    }, 240_000)
 
     test('an answer in a conversation, and a solved one', async () => {
       const number = await open()

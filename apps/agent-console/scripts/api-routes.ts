@@ -113,8 +113,10 @@ export function routesText(api: OpenApi): string {
       }
       const all = Object.entries(responses).filter(([status]) => /^2/.test(status))
       // beside JSON it is what an answer that stays open says when nothing comes any more, and a page of the Console asks for JSON
-      const answers = all.filter(([status]) => status !== '204' || !all.some(([, { content }]) => content?.['application/json'])).map(([status, answer]) => (answer.content ? typeOf(answer.content['application/json'].schema, 2) : status === '204' ? 'null' : 'unknown'))
-      const json = requestBody?.content['application/json']?.schema
+      const answers = all.filter(([status]) => status !== '204' || !all.some(([, { content }]) => content?.['application/json'])).map(([status, answer]) => (answer.content?.['application/json'] ? typeOf(answer.content['application/json'].schema, 2) : status === '204' ? 'null' : 'unknown'))
+      const given = requestBody?.content['application/json']?.schema
+      // the JSON of another protocol has no shape here
+      const json = given && Object.keys(given).length > 0 ? given : undefined
       const file = requestBody && !json ? Object.keys(requestBody.content)[0]! : null
       ;(askedByNoPage(id, path) ? others : types).push(
         [

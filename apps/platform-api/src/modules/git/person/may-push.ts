@@ -6,11 +6,11 @@
  * only read. It changes nothing there. What the server holds back on one branch is another question (cowork/commands/rights.ts).
  */
 import type { AppDeps } from '../../../http/deps.ts'
-import { ownAccess } from './at-server.ts'
+import { ownAccess, wordsOfNo } from './at-server.ts'
 import { personAuthorization, refusalOf } from './host-git.ts'
 import { HostAway } from './hosts.ts'
 import { RECEIVE, refsOf } from './proxy.ts'
-import type { NoAccess } from './service.ts'
+import type { AccessUse, NoAccess } from './service.ts'
 import { PersonRefusal } from './words.ts'
 import type { PersonRepository } from './workspace.ts'
 
@@ -24,17 +24,17 @@ async function answerTo(deps: AppDeps, repository: PersonRepository, authorizati
     await res.body?.cancel().catch(() => {})
     return true
   }
-  const no = refusalOf(res.status, res.headers, (await res.text().catch(() => '')).slice(0, 20_000))
+  const no = refusalOf(res.status, res.headers, await wordsOfNo(res))
   if (no) return no
   throw new HostAway(`The Git server did not say who may push (${res.status}).`)
 }
 
 /** `needs`: their account there gives no access now, so nobody can say it. Throws `HostAway`. */
-export async function mayPersonPush(deps: AppDeps, who: { orgId: string; userId: string }, repository: PersonRepository): Promise<boolean | { needs: NoAccess }> {
+export async function mayPersonPush(deps: AppDeps, who: { orgId: string; userId: string }, repository: PersonRepository, use: AccessUse = 'work'): Promise<boolean | { needs: NoAccess }> {
   const signal = AbortSignal.timeout(ANSWER_MS)
   let refused: string | null = null
   for (;;) {
-    const access = await deps.personGit.accessOf(who, repository.baseUrl, signal, refused)
+    const access = await deps.personGit.accessOf(who, repository.baseUrl, signal, refused, use)
     if ('needs' in access) return { needs: access.needs }
     const said = await answerTo(deps, repository, personAuthorization(repository, access.token), signal)
     if (said === true) return true

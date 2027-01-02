@@ -13,10 +13,12 @@
  * - The connection paused, resumed and removed; a file taken off and chosen again; the kill switch; the sweep.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, spyOn, test } from 'bun:test'
 import { FIGMA_LIMITS } from '@nexgile/platform-client'
 import { moveBy, type FigmaNode } from '../../../../test/fakes/fake-figma.ts'
+import { answeredOrWaiting, oneAfterTheOther } from '../../../../test/helpers/at-once.ts'
 import { useShownSourcesSwitch } from '../../source-changes/switch.ts'
+import { storeFrame } from '../store.ts'
 import * as world from './frames-world.ts'
 import { A, audits, call, calls, choose, clear, closeWorld, connect, draw, errorOf, jobs, name, newDoc, newFile, nextDay, ofProject, openWorld, orgPath, P, payFrame, picture, rest, run, sources, stillRight, sweep, toCheck, TOKEN, view, wordsIn } from './frames-world.ts'
 
@@ -50,6 +52,25 @@ async function shown() {
   await run()
   world.server.forget()
   return { connectionId, file, pay, done, chosen, doc, first, second, third }
+}
+/** Runs the job, and does something once Figma has answered what the frames of the file are. */
+async function runWhile(what: () => Promise<unknown>) {
+  let todo = true
+  const handle = world.figma.handle.bind(world.figma)
+  const spy = spyOn(world.figma, 'handle').mockImplementation(async (request) => {
+    const answer = await handle(request)
+    if (todo && request.url.pathname.endsWith('/nodes')) {
+      todo = false
+      await what()
+    }
+    return answer
+  })
+  try {
+    return await run()
+  } finally {
+    spy.mockRestore()
+    expect(todo).toBe(false)
+  }
 }
 const states = async (doc: world.Doc) => Object.fromEntries((await sources(doc)).map((s) => [s.anchor, s.frame!.state]))
 
@@ -241,6 +262,23 @@ describe('a frame changes', () => {
     expect(errorOf(await stillRight(P.editor, doc, before!))).toEqual([409, 'conflict', 'changed_again'])
   })
 
+  test('"still right" is said while the file is looked at: it waits for the frame, and has nothing that the look asks for next', async () => {
+    const { file, pay, doc } = await shown()
+    file.change(wordsIn(pay, 'Pay now'), { characters: 'Buy now' })
+    await nextDay()
+    const [source] = await sources(doc)
+    const said = await oneAfterTheOther(
+      world.w,
+      (tx) => tx`select 1 from figma_frames where id = ${source!.frame!.frameId} for no key update`,
+      () => stillRight(P.editor, doc, source!),
+      async (tx) => {
+        await tx`select 1 from requirement_sources where id = ${source!.id} for no key update`
+        await tx`select 1 from requirement_source_frames where source_id = ${source!.id} for update`
+      },
+    )
+    expect([said.status, (await states(doc))['1.1']]).toEqual([200, 'same'])
+  })
+
   test('only the versions that a place rests on, and their pictures, are kept', async () => {
     const { file, pay, doc, first } = await shown()
     const label = wordsIn(pay, 'Pay now')
@@ -259,6 +297,35 @@ describe('a frame changes', () => {
     expect(await versions()).toEqual([4])
     expect((await picture(P.viewer, first.frame!.frameId, 1)).status).toBe(404)
     expect((await picture(P.viewer, first.frame!.frameId, 4)).status).toBe(302)
+  })
+})
+
+describe('two at the same moment', () => {
+  test('a reading stores the frames of a file while somebody names some of them: neither waits for the other', async () => {
+    const { w } = world
+    const { file, done, chosen, doc, first } = await shown()
+    /** `other` has the file, as both have it first, and then asks for its frames. */
+    const beside = async <T>(other: () => Promise<T>): Promise<T> => {
+      let doing: Promise<T> | undefined
+      await w.t.admin.begin(async (tx) => {
+        await tx`select 1 from figma_files where id = ${chosen.id} for no key update`
+        doing = other()
+        expect(await answeredOrWaiting(w, doing)).toBe('waiting')
+        await tx`set local lock_timeout = '2s'`
+        await tx`select 1 from figma_frames where file_id = ${chosen.id} for update`
+      })
+      return doing!
+    }
+    // as a reading does it: the frames, and then that the file was read
+    const reading = () =>
+      w.t.db.withOrg(A, async (tx) => {
+        const { gone } = await storeFrame(tx, first.frame!.frameId, 'gone', new Date(w.clock.now))
+        await tx.sql`update figma_files set updated_at = now() where id = ${chosen.id}`
+        return gone
+      })
+    expect(await beside(reading)).toBe(2)
+    expect(await states(doc)).toEqual({ '1.1': 'gone', '1.2': 'same', '1.3': 'gone' })
+    expect((await beside(() => name(P.editor, doc, file.link(done.id), '1.1'))).status).toBe(201)
   })
 })
 
@@ -416,6 +483,119 @@ describe('few calls', () => {
     expect(again.frame).toMatchObject({ state: 'same', seen: { version: 2 } })
   })
 
+  test('named again just when nobody asks for its file any more: it is asked for tomorrow, and followed', async () => {
+    const { file, pay, doc } = await shown()
+    for (const s of await sources(doc)) expect((await call(P.owner, 'DELETE', `${world.sourcesPath(doc)}/${s.id}`)).status).toBe(204)
+    // the run has found that no source names a frame of the file, and somebody names one before it has written what follows
+    const { db } = world.w.t
+    const withOrg = db.withOrg.bind(db) as (...args: unknown[]) => Promise<unknown>
+    const again = await newDoc()
+    let named = false
+    const spy = spyOn(db, 'withOrg').mockImplementation((async (...args: unknown[]) => {
+      const answer = await withOrg(...args)
+      if (!named && (args[2] as { name?: string } | undefined)?.name === 'specs.figma.hold') {
+        named = true
+        expect((await rest(again, file.link(pay.id))).frame!.state).toBe('same')
+      }
+      return answer
+    }) as typeof db.withOrg)
+    try {
+      expect(await nextDay()).toEqual({ skipped: 1 })
+    } finally {
+      spy.mockRestore()
+    }
+    expect(named).toBe(true)
+    file.change(wordsIn(pay, 'Pay now'), { characters: 'Buy now' })
+    expect(await nextDay()).toEqual({ read: 1 })
+    expect(await states(again)).toEqual({ '1.1': 'changed' })
+  })
+
+  test('a frame that changed while nobody named it: who names it again rests on what it shows now, and has its picture', async () => {
+    const { file, pay, done, doc, second } = await shown()
+    expect((await call(P.owner, 'DELETE', `${world.sourcesPath(doc)}/${second.id}`)).status).toBe(204)
+    file.change(wordsIn(pay, 'Pay now'), { characters: 'Buy now' })
+    file.change(wordsIn(done, 'Pay now'), { characters: 'Thank you' })
+    // the other frame is named: the file is read, and this one with it is not
+    expect(await nextDay()).toEqual({ read: 1 })
+    world.server.forget()
+    const nodes = () => calls().filter((x) => x.endsWith('/nodes')).length
+    const late = await newDoc()
+    // the version of the file is the one that was read, and all the same it is asked what the frame shows
+    expect((await rest(late, file.link(done.id))).frame).toMatchObject({ state: 'same', seen: { version: 2, picture: 'waiting' } })
+    expect(nodes()).toBe(1)
+    expect(await run()).toEqual({ unchanged: 1 })
+    expect((await sources(late))[0]!.frame).toMatchObject({ state: 'same', seen: { version: 2, picture: 'here' }, differences: [] })
+    // from here on nothing more is asked about the frames, as long as the file stands
+    expect(await nextDay()).toEqual({ unchanged: 1 })
+    await rest(late, file.link(done.id), '1.2')
+    expect(nodes()).toBe(1)
+  })
+
+  test('... also when Figma does not answer as it is named: it waits, and what it showed before is not what the source rests on', async () => {
+    const { file, pay, done, doc, second } = await shown()
+    expect((await call(P.owner, 'DELETE', `${world.sourcesPath(doc)}/${second.id}`)).status).toBe(204)
+    file.change(wordsIn(pay, 'Pay now'), { characters: 'Buy now' })
+    file.change(wordsIn(done, 'Pay now'), { characters: 'Thank you' })
+    expect(await nextDay()).toEqual({ read: 1 })
+    world.server.fail({ path: `/v1/files/${file.key}` }, { kind: 'status', status: 429, retryAfter: 60 })
+    const late = await newDoc()
+    expect((await rest(late, file.link(done.id))).frame).toMatchObject({ state: 'waiting', seen: null })
+    world.server.clearFaults()
+    world.w.clock.now += 60_000
+    expect(await run()).toEqual({ read: 1 })
+    expect((await sources(late))[0]!.frame).toMatchObject({ state: 'same', seen: { version: 2, picture: 'here' }, now: null, differences: [] })
+  })
+
+  test('... one that was deleted there, and came back, while nobody named it has the picture that did not come before', async () => {
+    const { file, pay } = await shown()
+    const late = await newDoc()
+    const cart = payFrame('Cart')
+    file.add(cart)
+    const first = await rest(late, file.link(cart.id))
+    file.remove(cart.id)
+    await nextDay()
+    expect((await sources(late))[0]!.frame).toMatchObject({ state: 'gone', seen: { picture: 'none' } })
+    expect((await call(P.owner, 'DELETE', `${world.sourcesPath(late)}/${first.id}`)).status).toBe(204)
+    file.add(cart)
+    file.change(wordsIn(pay, 'Pay now'), { characters: 'Buy now' })
+    await nextDay()
+    await rest(late, file.link(cart.id))
+    await run()
+    expect((await sources(late))[0]!.frame).toMatchObject({ state: 'same', seen: { picture: 'here' } })
+  })
+
+  test('a document that was in the trash for days and is brought back: its frames are followed again, and what changed meanwhile is told', async () => {
+    const { file, pay, doc } = await shown()
+    const trash = (at: Date | null) => world.w.t.admin`update spec_documents set deleted_at = ${at} where id = ${doc.id}`
+    await trash(new Date(world.w.clock.now))
+    expect(await nextDay()).toEqual({ skipped: 1 })
+    file.change(wordsIn(pay, 'Pay now'), { characters: 'Buy now' })
+    await sweep()
+    expect(await nextDay()).toEqual({})
+    await trash(null)
+    await sweep()
+    expect(await run()).toEqual({ read: 1 })
+    expect(await states(doc)).toEqual({ '1.1': 'changed', '1.2': 'same', '1.3': 'changed' })
+    // a file that is asked for already is left to its day
+    await sweep()
+    expect(await run()).toEqual({})
+  })
+
+  test('a frame that is named while its file is read has its picture with the next run, not a day later', async () => {
+    const { file, pay, doc } = await shown()
+    const cart = payFrame('Cart')
+    file.add(cart)
+    file.change(wordsIn(pay, 'Pay now'), { characters: 'Buy now' })
+    world.w.clock.now += 24 * 3_600_000 + 16_000
+    expect(await runWhile(() => rest(doc, file.link(cart.id), '1.2'))).toEqual({ read: 1 })
+    const picture = async () => (await sources(doc)).find((s) => s.name?.endsWith('Cart'))!.frame!.seen!.picture
+    expect(await picture()).toBe('waiting')
+    // the version of the file stands: only the picture is asked for
+    expect(await run()).toEqual({ unchanged: 1 })
+    expect(await picture()).toBe('here')
+    expect(await run()).toEqual({})
+  })
+
   test('two workers at once read a file once', async () => {
     const { file, pay, doc } = await shown()
     file.change(wordsIn(pay, 'Pay now'), { characters: 'Buy now' })
@@ -525,8 +705,8 @@ function nodeOf(file: world.FakeFile, source: { url: string | null }): FigmaNode
 
 describe('the webhook', () => {
   const HTTPS = 'https://app.nexgile.example'
-  async function hooked() {
-    world.figma.token(TOKEN, { account: 'Nexgile', scopes: ['file_content:read', 'file_metadata:read', 'webhooks:write'] })
+  async function hooked(more: readonly 'webhooks:read'[] = []) {
+    world.figma.token(TOKEN, { account: 'Nexgile', scopes: ['file_content:read', 'file_metadata:read', 'webhooks:write', ...more] })
     jobs.publicUrl = HTTPS
     const connectionId = await connect()
     const file = newFile('Checkout', { editor: true })
@@ -555,6 +735,32 @@ describe('the webhook', () => {
     // and only one is made, however often the file is read
     await nextDay()
     expect(world.figma.webhooks).toHaveLength(1)
+  })
+
+  test('one whose answer got lost is the one that is used, where the token may see the webhooks of a file', async () => {
+    // the check of the connection asks there first, for a webhook that cannot be
+    world.server.fail({ method: 'POST', path: '/v2/webhooks', skip: 1 }, { kind: 'cut', afterBytes: 0 })
+    const { hook } = await hooked(['webhooks:read'])
+    expect((await view()).files[0]!.hears).toBe(true)
+    expect((await send(hook.endpoint, world.figma.message(hook))).status).toBe(200)
+    expect(world.figma.webhooks).toHaveLength(1)
+  })
+
+  test('changed once more while the file is read: the message is not lost, and the file is read again at once', async () => {
+    const { file, pay, doc, hook } = await hooked()
+    const words = wordsIn(pay, 'Pay now')
+    file.change(words, { characters: 'Buy now' })
+    await send(hook.endpoint, world.figma.message(hook))
+    const result = await runWhile(async () => {
+      file.change(words, { characters: 'Buy it' })
+      await send(hook.endpoint, world.figma.message(hook))
+    })
+    expect(result).toEqual({ read: 1 })
+    expect((await sources(doc))[0]!.frame!.now!.version).toBe(2)
+    expect(await run()).toEqual({ read: 1 })
+    expect((await sources(doc))[0]!.frame!.now!.version).toBe(3)
+    // with nothing new it is left alone until tomorrow
+    expect(await run()).toEqual({})
   })
 
   test('a wrong or no passcode, an unknown address, another event or file, and no JSON', async () => {
@@ -596,6 +802,43 @@ describe('the webhook', () => {
     await nextDay()
     expect(calls().filter((x) => x === 'POST /v2/webhooks')).toHaveLength(2)
     expect((await view()).files[0]).toMatchObject({ hears: false, state: 'followed' })
+  })
+
+  test('follows the installation to another address within a week, and is made again when somebody deleted it in Figma', async () => {
+    const { file, pay, doc, hook } = await hooked()
+    const before = { ...hook }
+    const days = async (n: number) => {
+      for (let day = 0; day < n; day++) {
+        await nextDay()
+        // a session that is used does not end
+        await view()
+      }
+    }
+    world.server.forget()
+    await days(6)
+    // it is not asked about each day
+    expect(calls().filter((x) => x.includes('webhooks'))).toEqual([])
+    jobs.publicUrl = 'https://studio.acme.example'
+    // while Figma does not answer, it stays as it is, and is asked about again
+    world.server.fail({ method: 'PUT', path: '/v2/webhooks' }, { kind: 'status', status: 500 })
+    await days(2)
+    expect(calls().filter((x) => x.includes('webhooks')).length).toBeGreaterThan(0)
+    await days(8)
+    expect(world.figma.webhooks).toEqual([{ ...before, endpoint: before.endpoint.replace(HTTPS, jobs.publicUrl) }])
+    file.change(wordsIn(pay, 'Pay now'), { characters: 'Buy now' })
+    expect((await send(hook.endpoint, world.figma.message(hook))).status).toBe(200)
+    expect(await run()).toEqual({ read: 1 })
+    expect((await states(doc))['1.1']).toBe('changed')
+
+    world.figma.webhooks.length = 0
+    await days(8)
+    expect(world.figma.webhooks).toHaveLength(1)
+    const made = world.figma.webhooks[0]!
+    expect(made.endpoint).not.toBe(hook.endpoint)
+    expect((await view()).files[0]!.hears).toBe(true)
+    expect((await send(made.endpoint, world.figma.message(made))).status).toBe(200)
+    // what was made under the name of before is refused
+    expect((await send(hook.endpoint, world.figma.message(hook))).status).toBe(401)
   })
 
   test('goes with the file, and its messages are refused from then on', async () => {

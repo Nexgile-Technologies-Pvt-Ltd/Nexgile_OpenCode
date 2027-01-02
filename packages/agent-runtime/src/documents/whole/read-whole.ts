@@ -13,6 +13,7 @@ import type { OpenFile } from '@nexgile/file-readers/parts'
 import { openFile, readableFile } from '@nexgile/file-readers/read-file'
 import { withoutUnseen } from '@nexgile/file-readers/unseen-words'
 import { WholeText } from '@nexgile/file-readers/whole'
+import { chartsWithoutNumbers } from '@nexgile/file-readers/office-charts'
 import { ZipParts } from '@nexgile/file-readers/zip-parts'
 import { countPdf } from '../pdf.ts'
 import { type OwnDays, ownDays, timeIn, timeOfMail } from './own-days.ts'
@@ -34,22 +35,22 @@ export type WholeFile = ReadFile & {
   about: AboutFile
   /** When it says itself that it was made and changed. */
   days?: OwnDays
-  /** Of an archive, and of an email with files: how many of the parts belong to which file, in their order. The email itself has no name. */
+  /** Of an archive, and of an email or a PDF with files: how many of the parts belong to which file, in their order. The email or the PDF itself has no name. */
   files?: Array<{ name: string; parts: number }>
-  /** Those of an archive or an email of which somebody can see the pages. */
+  /** Those of which somebody can see the pages, in an archive, or on an email or a PDF with files. The PDF itself is one of them. */
   papers?: Paper[]
 }
 
-/** The files on an email are read one by one (`look-inside.ts`), so the email leaves none out but an empty one. */
+/** The files on an email are read one by one (`look-inside.ts`), so the email leaves none out but an empty one. So are those of a PDF. */
 const READ_BESIDE = { typeOf: () => 'file', max: Infinity }
 const NOTHING: AboutFile = { holds: {}, noticed: [] }
 const not = (why: Parameters<typeof unreadable>[0]): WholeFile => ({ ...unreadable(why), about: NOTHING })
 
 export async function readWhole(file: FileBytes, type: ReadableContentType, cutting?: Cutting): Promise<WholeFile> {
   if (type === 'application/pdf') {
-    const { read, pages, pictures, days } = await countPdf(file, { mostMs: MOST_PDF_MS })
-    const noticed: Noticed[] = pictures.length > 0 ? [{ code: 'pictures', count: pictures.length, places: [...new Set(pictures)].map((page) => `page ${page}`) }] : []
-    return { ...told(read, noticed, pages > 0 ? { pages } : {}, cutting), ...withDays(days) }
+    const { read, pages, pictures, noticed: onTop, files, days } = await countPdf(file, { mostMs: MOST_PDF_MS })
+    const noticed: Noticed[] = pictures.length > 0 ? [...onTop, { code: 'pictures', count: pictures.length, places: [...new Set(pictures)].map((page) => `page ${page}`) }] : onTop
+    return { ...told(read, noticed, { ...(pages > 0 && { pages }), ...(files.length > 0 && { files: files.length }) }, cutting), ...withDays(days) }
   }
   let opened: OpenFile
   let modern: Awaited<ReturnType<typeof readableFile>>
@@ -107,7 +108,5 @@ const isOfficeType = (type: string): boolean => type.startsWith('application/vnd
 /** Pictures whose bytes stand in a page itself, as in one that the Runtime has written (BLD-5): nobody reads what they show. */
 const picturesInPage = (page: Uint8Array): number => new TextDecoder('latin1').decode(page).match(/data:image\//gi)?.length ?? 0
 
-/** Charts of an Office file: drawings of their own, beside the pictures. */
-function chartsIn(bytes: FileBytes): number {
-  return new ZipParts(bytes).names.filter((name) => /^(?:xl|ppt|word)\/charts\/chart(?:Ex)?\d*\.xml$/i.test(name)).length
-}
+/** Charts of an Office file without numbers beside their look: nothing says what they show. */
+const chartsIn = (bytes: FileBytes): number => chartsWithoutNumbers(bytes, new ZipParts(bytes).names)

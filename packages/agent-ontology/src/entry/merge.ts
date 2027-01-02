@@ -11,9 +11,10 @@ import { clockOf, unanswered, withClock, withPeoplesWords } from './asked.ts'
 import { contentText, contentTextOrNull, textDigest } from './canonical.ts'
 import { changeContent, newEntry } from './change.ts'
 import { entryKey, keyOf, type Actor, type BusinessMap, type EntryContent, type EntryFields, type MapEntry, type Proposal } from './entry.ts'
-import { freeId, idFrom, sameNames, takenIds } from './map.ts'
+import { freeId, idFrom, sameNames, sharedIds, takenIds } from './map.ts'
+import { isOneOfMany, meaningOf, meaningsOf } from './one-of-many.ts'
 import { fieldOf, type OpenPoint } from './open.ts'
-import { followIds, followIdsInPoints, REFERENCES, type IdOf } from './references.ts'
+import { followIds, followIdsInPoints, referencesIn, type IdOf } from './references.ts'
 
 /**
  * One entry as a machine drafted it. Its id is a wish: the map gives it another one when it is taken, and what other finds of the same list
@@ -44,6 +45,8 @@ export function withStanding<Of extends EntryFields>(content: Of, { owner, valid
 
 /** What was found, with everything that only people can say and that stands in the entry already. */
 export const withKnown = (found: EntryContent, { owner, valid, ...known }: EntryContent): EntryContent => withStanding(withPeoplesWords(withKnownVariants(found, known), known), { owner, valid })
+/** What the entry says when somebody takes this find. */
+export const proposedContent = ({ content, whole }: Pick<Proposal, 'content' | 'whole'>, known: EntryContent): EntryContent => (whole ? content : withKnown(content, known))
 
 /** Variants of a table are written by people: a table that was read again in a document is a new basis for the same variants. */
 function withKnownVariants(found: EntryContent, { table: known }: EntryFields): EntryContent {
@@ -80,6 +83,17 @@ export function originOf(kind: EntryKind, content: { source?: Source | Source[] 
 
 type Program = Extract<Actor, { kind: 'program' }>
 
+/**
+ * What a person said about finds that come from another place than the entry with the same meaning: this find (its place in the list) is that entry (`number/turnover`). From then on
+ * the entry belongs to the place of the find, so that the next one from there finds it again. An entry of another kind, or one that is not there, counts as not said.
+ */
+export type Onto = ReadonlyMap<number, string>
+
+/** Where an entry is in the map that is there. */
+interface Place { list: 'entries' | 'removed'; index: number }
+/** What there is to know of an entry to see whether a find is this one. One that somebody took out has no content any more, only what a machine found last. */
+interface Known { id: string; content?: EntryContent; lastFound?: string; origin?: string }
+
 /** Where each find belongs, and what the map calls it. Nothing is written yet. */
 interface Places {
   placed: Placed[]
@@ -90,39 +104,89 @@ interface Places {
   keys: (string | null)[]
 }
 
-function placesOf(existing: BusinessMap, found: readonly Find[]): Places {
+function placesOf(existing: BusinessMap, found: readonly Find[], onto: Onto = new Map()): Places {
   const { entries, removed } = existing
   const report: Places = { placed: [], idOf: () => undefined, twice: [], withoutSource: 0, keys: [] }
-  const places = new Map<string, { list: 'entries' | 'removed'; index: number }>()
-  const remember = (origin: string | undefined, place: { list: 'entries' | 'removed'; index: number }) => { if (origin !== undefined && !places.has(origin)) places.set(origin, place) }
+  const places = new Map<string, Place>()
+  /** All numbers and links of one table. */
+  const among = new Map<string, Place[]>()
+  const remember = (kind: EntryKind, origin: string | undefined, place: Place) => {
+    if (origin === undefined) return
+    if (!places.has(origin)) places.set(origin, place)
+    if (kind !== 'number' && kind !== 'link') return
+    const table = origin.slice(0, origin.lastIndexOf(']') + 1)
+    const others = among.get(table)
+    if (others) others.push(place); else among.set(table, [place])
+  }
   // An entry of a person has no `origin`, but it may name the same place as its source.
-  entries.forEach((entry, index) => remember(entry.origin ?? originOf(entry.kind, entry.content) ?? undefined, { list: 'entries', index }))
-  removed.forEach((entry, index) => remember(entry.origin, { list: 'removed', index }))
+  entries.forEach((entry, index) => remember(entry.kind, entry.origin ?? originOf(entry.kind, entry.content) ?? undefined, { list: 'entries', index }))
+  removed.forEach((entry, index) => remember(entry.kind, entry.origin, { list: 'removed', index }))
+  // what belongs to another find already is not given away
+  const said = new Map<number, number>()
+  if (onto.size > 0) {
+    const named = new Map(entries.map((entry, index) => [keyOf(entry), index]))
+    const given = new Set(found.flatMap((find) => {
+      const base = originOf(find.kind, find.content) ?? ''
+      return [base, apartFrom(base, find.content.id ?? idFrom(find.content.title, find.kind))].flatMap((origin) => { const place = places.get(origin); return place?.list === 'entries' ? [place.index] : [] })
+    }))
+    for (const [index, key] of onto) {
+      const entry = named.get(key)
+      const find = found[index]
+      if (entry === undefined || !find || entries[entry]!.kind !== find.kind || given.has(entry)) continue
+      given.add(entry)
+      said.set(index, entry)
+    }
+  }
   const taken = new Map<EntryKind, Set<string>>()
   const takenOf = (kind: EntryKind) => {
     let ids = taken.get(kind)
     if (ids) return ids
     ids = takenIds(existing, kind)
-    // a read and an action are both tools of an agent, and a policy tells tools apart by their names: the two share theirs
-    const other = kind === 'read' ? 'action' : kind === 'action' ? 'read' : null
-    if (other) { for (const id of takenIds(existing, other)) ids.add(id); taken.set(other, ids) }
-    taken.set(kind, ids)
+    for (const one of sharedIds(kind)) taken.set(one, ids)
     return ids
   }
   const seen = new Map<string, { wish: string; text: string }>()
   const wished = found.map((find) => ({ find, wish: find.content.id ?? idFrom(find.content.title, find.kind), base: originOf(find.kind, find.content), text: newsText(find.content) }))
-  const heirs = heirsOf(wished, (base) => { const place = places.get(base); return place && (place.list === 'entries' ? { id: entries[place.index]!.content.id, lastFound: entries[place.index]!.lastFound } : removed[place.index]!) }, (apart) => places.has(apart))
+  const entryAt = (place: Place): Known => {
+    if (place.list === 'removed') return removed[place.index]!
+    const { content, lastFound, origin } = entries[place.index]!
+    return { id: content.id, content, ...(lastFound !== undefined && { lastFound }), ...(origin !== undefined && { origin }) }
+  }
+  const heirs = heirsOf(wished, (base) => { const place = places.get(base); return place && entryAt(place) }, (apart) => places.has(apart))
+  const originIn = (base: string, wish: string): string => (heirs.get(base) === wish ? base : apartFrom(base, wish))
+  // A number or a link that has no entry by its name can be one of the same table under another name. One that another find of the list has already is not given away
+  const tables = new Map<string, Map<string, Place[]>>()
+  /** The numbers or links of a table by their id and by what they mean. */
+  const inTable = (kind: EntryKind, base: string): Map<string, Place[]> => {
+    let known = tables.get(base)
+    if (known) return known
+    known = new Map()
+    for (const place of among.get(base) ?? []) for (const one of [entryAt(place).id, ...meaningsOf(kind, entryAt(place))]) known.set(one, [...(known.get(one) ?? []), place])
+    tables.set(base, known)
+    return known
+  }
+  const renamed = new Map<string, Place>()
+  const has = new Set(wished.flatMap(({ wish, base }) => { const place = base === null ? undefined : places.get(originIn(base, wish)); return place ? [place] : [] }))
+  const isSaid = new Set(said.values())
+  for (const [index, { find, wish, base }] of wished.entries()) {
+    if (base === null || said.has(index) || !isOneOfMany(find.kind, find.content) || places.has(originIn(base, wish)) || renamed.has(originIn(base, wish))) continue
+    const meaning = meaningOf(find.kind, find.content)
+    const same = [wish, ...(meaning === null ? [] : [meaning])].flatMap((one) => inTable(find.kind, base).get(one) ?? []).find((place) => !has.has(place) && !(place.list === 'entries' && isSaid.has(place.index)))
+    if (same) { renamed.set(originIn(base, wish), same); has.add(same) }
+  }
 
   // First the place and the id of each find, because one find can name another one that comes later in the list.
   const { placed } = report
   const keyAt = new Map<string, string | null>()
   for (const [index, { find, wish, base, text }] of wished.entries()) {
     if (base === null) { report.withoutSource++; report.keys.push(null); continue }
-    const origin = heirs.get(base) === wish ? base : apartFrom(base, wish)
+    const wishedOrigin = originIn(base, wish)
+    const other = renamed.get(wishedOrigin)
+    const origin = (other && entryAt(other).origin) ?? wishedOrigin
     const before = seen.get(origin)
     if (before) { if (before.text !== text) report.twice.push(wish); report.keys.push(keyAt.get(origin) ?? null); continue }
     seen.set(origin, { wish, text })
-    const place = places.get(origin)
+    const place = other ?? places.get(origin) ?? (said.has(index) ? { list: 'entries' as const, index: said.get(index)! } : undefined)
     const id = place ? (place.list === 'entries' ? entries[place.index]!.content.id : removed[place.index]!.id) : freeId(wish, takenOf(find.kind))
     takenOf(find.kind).add(id)
     placed.push({ index, find, wish, id, origin, text, place })
@@ -145,7 +209,7 @@ function newOnesNamedBy(placed: readonly Placed[]): (index: number) => number[] 
   return (index) => {
     const { find } = byIndex.get(index) ?? {}
     if (!find) return []
-    return [...new Set(REFERENCES[find.kind].flatMap(([field, to]) => {
+    return [...new Set(referencesIn(find.kind, find.content).flatMap(([field, to]) => {
       const named = fieldOf(find.content as EntryContent, field)
       const other = typeof named === 'string' ? byWish.get(entryKey(to, named)) : undefined
       return other && !other.place && other.index !== index ? [other.index] : []
@@ -167,10 +231,10 @@ function withNamed(chosen: ReadonlySet<number>, namedBy: (index: number) => numb
  * `only`: the places in the list of the finds that a person chose, when they take over one after the other. The new entries that these name
  * come along. The others change nothing, but they have to be in the list, because the chosen ones name them.
  */
-export async function mergeDrafts(existing: BusinessMap, found: readonly Find[], by: Program, at: string, standing: Standing = {}, only?: ReadonlySet<number>): Promise<{ map: BusinessMap; report: MergeReport }> {
+export async function mergeDrafts(existing: BusinessMap, found: readonly Find[], by: Program, at: string, standing: Standing = {}, only?: ReadonlySet<number>, onto?: Onto): Promise<{ map: BusinessMap; report: MergeReport }> {
   const entries = [...existing.entries]
   const removed = [...existing.removed]
-  const { placed, idOf, twice, withoutSource, keys } = placesOf(existing, found)
+  const { placed, idOf, twice, withoutSource, keys } = placesOf(existing, found, onto)
   const report: MergeReport = { added: [], updated: [], proposed: [], unchanged: [], stayRemoved: [], twice, withoutSource, placed: keys, sameNames: [] }
   const chosen = only && withNamed(only, newOnesNamedBy(placed))
 
@@ -211,8 +275,8 @@ export interface Compared {
 }
 
 /** What `mergeDrafts` would do with each find, for a person who decides first. Null: the find has no source, or came twice. Nothing changes. */
-export async function compareDrafts(existing: BusinessMap, found: readonly Find[], by: Program, at: string): Promise<(Compared | null)[]> {
-  const { placed, idOf } = placesOf(existing, found)
+export async function compareDrafts(existing: BusinessMap, found: readonly Find[], by: Program, at: string, onto?: Onto): Promise<(Compared | null)[]> {
+  const { placed, idOf } = placesOf(existing, found, onto)
   const namedBy = newOnesNamedBy(placed)
   const result = found.map((): Compared | null => null)
   for (const one of placed) {
@@ -227,20 +291,22 @@ export async function compareDrafts(existing: BusinessMap, found: readonly Find[
   return result
 }
 
-/** Two things can stand at one place, for example two rules on a page. Then the wished id tells them apart. */
+/** Two things can stand at one place, for example two rules on a page, or two numbers of a table. Then the wished id tells them apart. */
 const apartFrom = (base: string, wish: string): string => `${base} ${wish}`
 
 /**
  * Of several finds at one place, the wish of the one that belongs to the entry that came from there. That is the one that says the same as
  * last time, or the one with its id (`limit`, which the map may call `limit-2`), and only then the first of the list: a model that reads a page
- * again can name a new rule before the one that everybody knows. A find that already has an entry of its own beside it is no heir.
+ * again can name a new rule before the one that everybody knows. A find that already has an entry of its own beside it is no heir, and neither is
+ * another number or another link of the same table (`one-of-many.ts`): the entry that is there would be lost to it.
  */
-function heirsOf(finds: readonly { wish: string; base: string | null; text: string }[], entryAt: (base: string) => { id: string; lastFound?: string } | undefined, hasOwn: (apart: string) => boolean): Map<string, string> {
+function heirsOf(finds: readonly { find: Find; wish: string; base: string | null; text: string }[], entryAt: (base: string) => Known | undefined, hasOwn: (apart: string) => boolean): Map<string, string> {
   const heirs = new Map<string, { wish: string; claim: number }>()
-  for (const { wish, base, text } of finds) {
+  for (const { find: { kind, content }, wish, base, text } of finds) {
     if (base === null || hasOwn(apartFrom(base, wish))) continue
     const entry = entryAt(base)
     const claim = entry === undefined ? 0 : entry.lastFound === text ? 3 : entry.id === wish ? 2 : entry.id.replace(/-\d+$/, '') === wish ? 1 : 0
+    if (entry !== undefined && claim === 0 && isOneOfMany(kind, content) && !meaningsOf(kind, entry).has(meaningOf(kind, content) ?? '')) continue
     const before = heirs.get(base)
     if (!before || claim > before.claim) heirs.set(base, { wish, claim })
   }
@@ -251,7 +317,7 @@ function heirsOf(finds: readonly { wish: string; base: string | null; text: stri
  * What a machine found, as text, to see whether it is news. How many values matched is not: in a database that people work with, 97 in a
  * hundred are 96 tomorrow, and an owner must not get a proposal for that.
  */
-function newsText({ source, ...content }: Find['content']): string {
+export function newsText({ source, ...content }: Find['content']): string {
   const steady = (one: Source): Source => (one.found_by?.share === undefined ? one : { ...one, found_by: { ...one.found_by, share: undefined } })
   return contentText({ ...content, id: '', ...(source === undefined ? {} : { source: Array.isArray(source) ? source.map(steady) : steady(source) }) })
 }
@@ -265,7 +331,7 @@ interface Placed {
   id: string
   origin: string
   text: string
-  place: { list: 'entries' | 'removed'; index: number } | undefined
+  place: Place | undefined
 }
 
 /** The entry with these points, and with no field for them when there are none. */
@@ -277,7 +343,7 @@ function withOpen<Of extends { open?: OpenPoint[] }>(entry: Of, open: OpenPoint[
 const standingText = (content: EntryContent): string => JSON.stringify([content.owner, content.valid?.from, content.valid?.until, clockOf(content)])
 
 /** Its own draft, which no person has touched. An approved version may stand beside it. */
-const isUntouched = (entry: MapEntry): boolean => entry.writtenBy.kind === 'program' && (entry.state === 'draft' || entry.state === 'tested')
+export const isUntouched = (entry: MapEntry): boolean => entry.writtenBy.kind === 'program' && (entry.state === 'draft' || entry.state === 'tested')
 
 async function joined(entry: MapEntry, { content, open, text, origin }: { content: EntryContent; open: OpenPoint[]; text: string; origin: string }, by: Actor, at: string, standing: Standing): Promise<{ entry: MapEntry; how: 'unchanged' | 'updated' | 'proposed' }> {
   const isNews = entry.lastFound !== text
@@ -305,7 +371,7 @@ async function joined(entry: MapEntry, { content, open, text, origin }: { conten
 export function takeProposal(entry: MapEntry, digest: string, by: Actor, at: string): MapEntry | null {
   const proposal = entry.proposals?.find((one) => one.digest === digest)
   if (!proposal) return null
-  const changed = changeContent(dropProposal(entry, digest), withKnown(proposal.content, entry.content), by, at)
+  const changed = changeContent(dropProposal(entry, digest), proposedContent(proposal, entry.content), by, at)
   return changed.ok ? withOpen(changed.entry, unanswered(proposal.open ?? [], changed.entry.content)) : null
 }
 

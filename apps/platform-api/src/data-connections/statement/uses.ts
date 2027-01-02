@@ -3,6 +3,7 @@
  * name, so what cannot be said for sure is said to be unclear.
  */
 import { init, Parser } from '@guanmingchiu/sqlparser-ts'
+import { isTangled } from '@nexgile/agent-ontology/from-sql'
 import { givesRows, mayCall } from './functions.ts'
 import { WRITING, type SystemKind } from './systems.ts'
 
@@ -28,7 +29,7 @@ let ready: Promise<unknown> | null = null
 /** Null: nobody can say it, because a part of the statement is unknown here or works out a name, or a function in it could read something itself. */
 export async function usesOf(system: SystemKind, definition: string): Promise<Uses | null> {
   await (ready ??= init())
-  if (definition.length > MOST_LETTERS) return null
+  if (definition.length > MOST_LETTERS || isTangled(definition)) return null
   let statements: Json[]
   try {
     statements = JSON.parse(Parser.parseToJson(definition.trim().replace(/;\s*$/, ''), WRITING[system].dialect)) as Json[]

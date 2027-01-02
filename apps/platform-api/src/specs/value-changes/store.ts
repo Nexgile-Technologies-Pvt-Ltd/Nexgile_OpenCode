@@ -217,10 +217,10 @@ export async function recentChanges(tx: OrgTx, projectId: string, since: Date): 
     select ${CHANGE(tx)} from value_changes where org_id = ${tx.orgId} and project_id = ${projectId} and (state in ('open', 'changing', 'going_back', 'flagged') or updated_at >= ${since}) order by created_at, id for update`
 }
 
-/** What a project's pages show: those that wait for a decision, and those that ended in the last days. */
-export async function listChanges(tx: OrgTx, projectId: string, documentId: string | null, since: Date): Promise<ChangeRow[]> {
-  return tx.named('specs.value_changes.list')<ChangeRow>`
-    select ${CHANGE(tx)} from value_changes c
+/** What a project's pages show: those that wait for a decision, and those that ended in the last days. `waiting`: how many wait, those that are not listed too. */
+export async function listChanges(tx: OrgTx, projectId: string, documentId: string | null, since: Date): Promise<Array<ChangeRow & { waiting: number }>> {
+  return tx.named('specs.value_changes.list')<ChangeRow & { waiting: number }>`
+    select ${CHANGE(tx)}, (count(*) filter (where state in ('open', 'changing', 'going_back')) over ())::int as waiting from value_changes c
     where org_id = ${tx.orgId} and project_id = ${projectId} and (state in ('open', 'changing', 'going_back') or (state in ('changed', 'flagged', 'back') and updated_at >= ${since}))
       and (${documentId}::uuid is null or document_id = ${documentId}::uuid or origins @> jsonb_build_array(jsonb_build_object('documentId', ${documentId}::text)))
     order by state in ('open', 'changing', 'going_back') desc, created_at desc, id desc limit ${VALUE_CHANGE_LIMITS.listed}`

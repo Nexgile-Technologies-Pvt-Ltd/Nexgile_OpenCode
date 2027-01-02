@@ -25,7 +25,7 @@ beforeAll(async () => {
   const first = await t.start({ parts: () => [] })
   release = await addTestRelease(first.runtime.store, 'finance')
   for (const [id, role] of [['ada', 'finance-lead'], ['cora', 'finance-head']]) {
-    await t.owner`insert into people (id, issuer, subject, email, name, created_at, last_seen_at) values (${id}, 'https://id.example.com', ${id}, ${`${id}@acme.test`}, ${id}, now(), now())`
+    await t.owner`insert into people (id, issuer, subject, email, name, created_at, last_seen_at) values (${id}, 'https://sign-in.example.com', ${id}, ${`${id}@acme.test`}, ${id}, now(), now())`
     await t.owner`insert into area_roles (area_id, person_id, role, source, given_by, given_at) values ('finance', ${id}, ${role}, 'hand', 'test', now())`
   }
   await first.stop()
@@ -147,6 +147,15 @@ test('a mail server that refuses the login: the program is ready, and its log sa
   expect(line).toMatchObject({ level: 'warn', error: 'MailDelayed', code: '535_5_7_8' })
   expect(JSON.stringify(t.lines)).not.toContain('made-up')
   expect((await fetch(`${running.url}/health/ready`)).status).toBe(200)
+  expect(await running.stop()).toEqual([])
+})
+
+test('a mailbox of Microsoft 365: the program is ready, and a server that cannot encrypt is not told who it is', async () => {
+  const mail = `  microsoft365: { mailbox: agents@example.com, server: '${new URL(server.url).host}', access: { tenant: t, clientId: c, secret: { env: SMTP_URL } } }`
+  running = await t.start({ parts: ({ inbox }) => [inbox] }, t.settings((text) => text.replace(SMTP, mail)))
+  expect(await until('the log says it', () => t.lines.find(({ event }) => event === 'mail_server_does_not_take_emails'))).toMatchObject({ level: 'warn', error: 'MailDelayed', code: 'no_encryption' })
+  expect((await fetch(`${running.url}/health/ready`)).status).toBe(200)
+  expect(server.logins).toEqual([])
   expect(await running.stop()).toEqual([])
 })
 

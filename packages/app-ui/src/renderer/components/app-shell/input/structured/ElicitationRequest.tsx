@@ -11,6 +11,7 @@
  * browser and accepts.
  */
 
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { ExternalLink, Eye, EyeOff, MessageSquareText } from 'lucide-react'
@@ -29,6 +30,7 @@ import {
   type ElicitationFormValue,
 } from '@nexgile/shared/mcp/elicitation'
 import type { McpElicitationAnswer, McpElicitationRequest } from '@nexgile/shared/protocol'
+import { writtenOut } from '@nexgile/shared/utils/written-out'
 import { DECISION_ACTION, DecisionActions, DecisionBody, DecisionCard, DecisionDetails, DecisionHeader, DecisionSpacer } from './DecisionCard'
 
 interface ElicitationRequestProps {
@@ -98,7 +100,7 @@ export function ElicitationRequest({ request, onResponse, unstyled = false }: El
             <p className="whitespace-pre-wrap text-label text-secondary" data-elicitation-message>{request.message}</p>
             {isUrl ? (
               <>
-                <p className="mt-2 break-all font-mono text-mono-ui text-secondary" data-elicitation-url>{request.url}</p>
+                <p className="mt-2 break-all font-mono text-mono-ui text-secondary" data-elicitation-url>{writtenOut(request.url ?? '')}</p>
                 {!isWebLink(request.url) && (
                   <p className="mt-2 text-label-sm text-destructive">{t('mcp.elicitation.notWebLink')}</p>
                 )}
@@ -190,7 +192,7 @@ function FieldInput({
             name={field.name}
             type={secret && !reveal ? 'password' : 'text'}
             inputMode={field.kind === 'number' ? 'decimal' : undefined}
-            autoComplete="off"
+            {...KEY_FIELD}
             value={typeof value === 'string' ? value : ''}
             onChange={event => onChange(event.target.value)}
             autoFocus={autoFocus}
@@ -253,7 +255,7 @@ function FieldInput({
           id={id}
           value={typeof current === 'string' ? current : ''}
           onChange={event => onChange(event.target.value)}
-          className="h-9 w-full rounded-md border border-border/60 bg-background px-2 text-label"
+          className="h-9 w-full rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label"
           autoFocus={autoFocus}
         >
           {field.required && <option value="" disabled>{t('mcp.elicitation.choose')}</option>}

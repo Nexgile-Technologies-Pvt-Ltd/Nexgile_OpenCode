@@ -122,6 +122,27 @@ describe('formatDay', () => {
   })
 })
 
+describe('formatLongDay', () => {
+  it('has its year when that is not the year where the person is: on New Year’s Eve in the west it is next year in UTC already', () => {
+    const now = Date.parse('2027-01-01T05:00:00Z')
+    const said = (TZ: string) => {
+      const run = Bun.spawnSync([process.execPath, '-e', `import { dayHere, formatLongDay } from ${JSON.stringify(join(import.meta.dir, '..', 'format.ts'))}; const today = dayHere(${now}); console.log([today, ...['2026-03-03T12:00:00Z', '2027-03-03T12:00:00Z'].map((at) => formatLongDay(at, today, { locale: 'en' }))].join(' | '))`], { env: { ...process.env, TZ } })
+      return run.stdout.toString().trim()
+    }
+    expect(said('America/Los_Angeles')).toBe('2026-12-31 | March 3 | March 3, 2027')
+    expect(said('Asia/Kolkata')).toBe('2027-01-01 | March 3, 2026 | March 3')
+  })
+
+  it('no page asks for it with the day in UTC, except where the day itself is one of UTC', () => {
+    const src = join(import.meta.dir, '..')
+    const said = [...new Bun.Glob('**/*.{ts,tsx}').scanSync(src)]
+      .map(file => file.replaceAll('\\', '/'))
+      .filter(file => !file.split('/').includes('__tests__'))
+      .filter(file => /\bformatLongDay\(.*toISOString\(\)/.test(readFileSync(join(src, file), 'utf8')))
+    expect(said).toEqual(['specs/feedback/desk/live-model.ts'])
+  })
+})
+
 describe('the browser’s time zone', () => {
   it('is named by its current IANA name', () => {
     expect(currentZoneName('Asia/Calcutta')).toBe('Asia/Kolkata')
@@ -330,4 +351,17 @@ it("a time zone's name is read without its underscores", () => {
   expect(zoneName('America/Argentina/Buenos_Aires')).toBe('America/Argentina/Buenos Aires')
   expect(zoneName('America/Port_of_Spain')).toBe('America/Port of Spain')
   expect(zoneName('UTC')).toBe('UTC')
+})
+
+it('a moment in the hour that comes twice when summer time ends says which of the two it is, and no other does (#2215)', () => {
+  const at = (d: string, timeZone = 'Europe/Berlin', locale = 'en-GB') => formatDateTime(d, { locale, timeZone })
+  expect(['2026-10-24T23:59:59Z', '2026-10-25T00:30:00Z', '2026-10-25T01:30:00Z', '2026-10-25T02:30:00Z'].map(d => at(d))).toEqual(['25 Oct 2026, 01:59', '25 Oct 2026, 02:30 (GMT+2)', '25 Oct 2026, 02:30 (GMT+1)', '25 Oct 2026, 03:30'])
+  // when the clocks go forward an hour is missing, and none is there twice
+  expect(['2027-03-28T00:59:00Z', '2027-03-28T01:00:00Z'].map(d => at(d))).toEqual(['28 Mar 2027, 01:59', '28 Mar 2027, 03:00'])
+  expect(at('2026-11-01T06:30:00Z', 'America/New_York')).toBe('1 Nov 2026, 01:30 (GMT-5)')
+  expect(at('2026-10-25T01:30:00Z', 'Europe/Berlin', 'de')).toBe('25.10.2026, 02:30 (GMT+1)')
+  expect(at('2026-10-25T01:30:00Z', 'UTC')).toBe('25 Oct 2026, 01:30')
+  const range = (from: string, to: string) => formatDateTimeRange(from, to, { locale: 'en-GB', timeZone: 'Europe/Berlin' })
+  expect(range('2026-10-25T00:30:00Z', '2026-10-25T01:30:00Z')).toBe('25 Oct 2026, 02:30 (GMT+2) – 25 Oct 2026, 02:30 (GMT+1)')
+  expect([range('no day', '2026-10-25T01:30:00Z'), range('2026-10-25T01:30:00Z', '')]).toEqual(['', ''])
 })

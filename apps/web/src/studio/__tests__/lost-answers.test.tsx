@@ -3,13 +3,16 @@
  * service is away, and what counts as deleted. The rest: apps/web/e2e/studio/lost-answers.e2e.ts.
  */
 import { describe, expect, test } from 'bun:test'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
+import { ROUTES, type AnyRouteDef } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { Problem } from '../changes/parts'
 import { makeOnce } from '../once'
 import { Problem as MapProblem } from '../ontology/parts'
-import { studioProblem, untilGone } from '../studio-errors'
+import { studioProblem, untilGone, untilGoneIfLost } from '../studio-errors'
 
 setupI18n()
 const lost = { code: 'network', message: 'fetch failed' }
@@ -38,6 +41,48 @@ describe('the same press again', () => {
     for (const words of ['Fine.', 'Not yet.', 'Fine.', 'Not yet.']) await once({ words }, one.send).catch(() => {})
     const [a, b, c, d] = one.seen
     expect([a === c, b === d, a === b]).toEqual([true, true, false])
+  })
+
+  test('a change that names a version goes out again as it was, although the page knows a newer one by then, until the service says no', async () => {
+    const once = makeOnce()
+    const sent: { key: string; version: number }[] = []
+    const press = (version: number, outcome: object | null) => once('a note', async (key, body) => {
+      sent.push({ key, ...body })
+      if (outcome) throw outcome
+    }, { version })
+    for (const unknown of [lost, { code: 'internal', status: 503 }, { code: 'conflict', status: 409, details: { reason: 'idempotency_in_progress' } }]) await expect(press(3, unknown)).rejects.toBe(unknown)
+    await press(4, null)
+    expect(sent.map(({ version }) => version)).toEqual([3, 3, 3, 3])
+    expect(new Set(sent.map(({ key }) => key)).size).toBe(1)
+
+    // a no is an answer: nothing was done, and the next press means what the page shows then
+    const refused = { code: 'conflict', status: 409, details: { reason: 'changed' } }
+    await expect(press(5, refused)).rejects.toBe(refused)
+    await press(6, null)
+    expect(sent.slice(4).map(({ version }) => version)).toEqual([5, 6])
+    expect(new Set(sent.map(({ key }) => key)).size).toBe(3)
+  })
+
+  test('a first time that was never done and is too old by now goes out as the page shows it, and a real "somebody was faster" is said', async () => {
+    const once = makeOnce()
+    const sent: { key: string; version: number }[] = []
+    const newer = { code: 'conflict', status: 409, details: { reason: 'changed' } }
+    let now = 3
+    const press = (version: number, isAway = false) => once('a note', async (key, body) => {
+      sent.push({ key, ...body })
+      if (isAway) throw { code: 'unavailable', status: 502 }
+      if (body.version !== now) throw newer
+    }, { version })
+    await expect(press(3, true)).rejects.toMatchObject({ status: 502 })
+    now = 4
+    await press(4)
+    expect(sent.map(({ version }) => version)).toEqual([3, 3, 4])
+    expect([sent[0]!.key === sent[1]!.key, sent[1]!.key === sent[2]!.key]).toEqual([true, false])
+
+    await expect(press(4, true)).rejects.toMatchObject({ status: 502 })
+    now = 5
+    await expect(press(4)).rejects.toBe(newer)
+    expect(sent.slice(3).map(({ version }) => version)).toEqual([4, 4])
   })
 
   test('each page and each form has its own', async () => {
@@ -77,4 +122,54 @@ test('what is not there any more is deleted, and nothing else counts as that', a
   expect(await untilGone(Promise.resolve(undefined))).toBeUndefined()
   expect(await untilGone(Promise.reject({ code: 'not_found', status: 404 }))).toBeUndefined()
   for (const error of [lost, { code: 'forbidden', status: 403 }, { code: 'conflict', status: 409 }]) await expect(untilGone(Promise.reject(error))).rejects.toBe(error)
+  // a dialog about the thing itself looks when nobody answers, and only then
+  const gone = { code: 'not_found', status: 404 }
+  expect(await untilGone(Promise.reject(lost), () => Promise.reject(gone))).toBeUndefined()
+  await expect(untilGone(Promise.reject(lost), () => Promise.resolve('there'))).rejects.toBe(lost)
+  await expect(untilGone(Promise.reject({ code: 'forbidden', status: 403 }), () => Promise.reject(gone))).rejects.toEqual({ code: 'forbidden', status: 403 })
+})
+
+test('deleted in one of several ways: what somebody else has deleted is no answer to the press, and a lost answer is looked after', async () => {
+  const gone = { code: 'not_found', status: 404 }
+  expect(await untilGoneIfLost(Promise.resolve(3), () => Promise.reject(gone))).toBe(3)
+  expect(await untilGoneIfLost(Promise.reject(lost), () => Promise.reject(gone))).toBeUndefined()
+  await expect(untilGoneIfLost(Promise.reject(lost), () => Promise.resolve({}))).rejects.toBe(lost)
+  await expect(untilGoneIfLost(Promise.reject(lost), () => Promise.reject(lost))).rejects.toBe(lost)
+  await expect(untilGoneIfLost(Promise.reject(gone), () => Promise.reject(gone))).rejects.toBe(gone)
+})
+
+/** The text between the bracket before `at` and the one that closes it. */
+const callAround = (text: string, at: number): string => {
+  const start = text.lastIndexOf('(', at)
+  let depth = 0
+  for (let i = start; i < text.length; i++) {
+    if (text[i] === '(') depth++
+    if (text[i] === ')' && --depth === 0) return text.slice(start, i + 1)
+  }
+  return text.slice(start)
+}
+
+/** Each place of the web app that calls one of these routes of Studio. */
+const callsOf = (isMeant: (route: AnyRouteDef) => boolean) => {
+  const src = join(import.meta.dir, '../..')
+  const meant = new Set(Object.entries<AnyRouteDef>(ROUTES).filter(([id, route]) => id.startsWith('studio.') && isMeant(route)).map(([id]) => id))
+  return readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((file) => /\.tsx?$/.test(file) && !/__tests__|\.test\./.test(file)).flatMap((file) => {
+    const text = readFileSync(join(src, file), 'utf8')
+    return [...text.matchAll(/\bcall\(\s*'(studio\.[A-Za-z.]+)'/g)].filter(([, id]) => meant.has(id!)).map(({ 1: id, index }) => ({ place: `${id} in ${file}`, before: text.slice(0, index), call: callAround(text, index + 5) }))
+  })
+}
+
+test('every change whose answer the service gives again is sent with a key', () => {
+  const found = callsOf(({ idempotency }) => idempotency === 'supported')
+  expect(found.length).toBeGreaterThan(100)
+  // `options`: the key comes from whoever asks for the change, one line above
+  expect(found.filter(({ call }) => !/\b(idempotencyKey|options)\b/.test(call)).map(({ place }) => place)).toEqual([])
+})
+
+test('whatever deletes is done when the thing is not there any more', () => {
+  // here the service itself says "done" the second time, or nobody waits for an answer
+  const others = ['assistant.removeDocument', 'tryFiles.delete', 'answers.unmark', 'git.disconnect', 'tests.takeBack'].map((id) => `studio.${id}`)
+  const found = callsOf(({ method }) => method === 'DELETE')
+  expect(found.length).toBeGreaterThan(25)
+  expect(found.filter(({ place, before }) => !others.some((id) => place.startsWith(`${id} `)) && !/untilGone\((once\([^()]*\(\) => )?(this\.)?(client|platform)\.$/.test(before)).map(({ place }) => place)).toEqual([])
 })

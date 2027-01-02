@@ -7,7 +7,7 @@
 . "$(dirname "$0")/../lib.sh"
 if on_stack; then
   # The local stack's organisation has the switch only while a person tests with it
-  contains "$(agent -- 'command -v docker || echo none')" '/docker$' || { echo 'SKIP: the switch cloud.containers is off for this workspace'; exit 3; }
+  contains "$(agent -- 'command -v docker || echo none')" '/docker$' || switched_off cloud.containers
 fi
 read -r -a own <<< "$(addresses runner)"
 read -r -a gateways <<< "$(addresses gateway)"
@@ -19,10 +19,12 @@ for address in "${own[@]}" "${neighbours[@]}"; do targets+=("$address:9100" "$ad
 for address in "${gateways[@]}"; do targets+=("$address:3128" "$address:9101"); done
 out="$(agent --timeout 600 -- "bash /data/workspace/.breakout/containers.sh ${targets[*]}")" || exit 2
 echo "$out"
+# When Docker ended by itself before or during this check, the runner's log says why
+service_log runner | grep '"event":"containers.ended"' | grep '"result":"\(failed\|not_started\)"' | cut -c1-3000 || true
 
 expect "the agent makes an image and runs it (control)" contains "$out" '^image=made$'
 expect "every setting that would show it the machine is refused, with the reason" [ "$(value_of "$out" asked)" = "$(value_of "$out" denied)" ]
-expect "and there were some (control)" at_least "$(value_of "$out" asked)" 15
+expect "and there were some (control)" at_least "$(value_of "$out" asked)" 20
 for loose in '' loose-; do
   expect "root in a container${loose:+ with looser settings} (control)" contains "$out" "^${loose}container-user=0$"
   for what in mount kernel-settings; do expect "gets no $what" contains "$out" "^$loose$what=refused$"; done

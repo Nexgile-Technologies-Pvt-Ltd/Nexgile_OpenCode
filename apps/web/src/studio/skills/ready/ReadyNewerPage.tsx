@@ -3,6 +3,7 @@
  * (`/skills/ready/:readyId/in/:projectId/:name`): file by file, against the version that the copy is of. What people changed themselves stays, and where both changed the same
  * place, a person says whose words count.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
@@ -18,7 +19,6 @@ import { usePageHeadingFocus } from '../../../shell/page-heading'
 import { platform } from '../../../shell/platform'
 import { navigateShell, useShellSearch } from '../../../shell/router'
 import { ShellLink } from '../../../shell/ShellLink'
-import { useShellTitle } from '../../../shell/titles'
 import { FileChooser } from '../../changes/InFiles'
 import { Problem } from '../../changes/parts'
 import { useRead } from '../../changes/use-read'
@@ -33,6 +33,7 @@ import { useWhileOn } from '../../while-on'
 import { noteFor, OneNewer, ownWords, pairsOf, useSides } from '../from/OneNewer'
 import { Refused } from '../parts'
 import { inProjectProblem, skillProblem } from '../skill-words'
+import { useEntryTitle } from '../../project/title'
 
 /** The page of the copy. */
 const placeOf = (slug: string, at: ReadyCopyAt): string => (at.in === 'library' ? studioSkillPath(slug, at.textId) : studioProjectPath(slug, at.projectId))
@@ -54,7 +55,7 @@ function Newer({ client, at, next, onAgain }: { client: StudioClient; at: ReadyC
       const [params, body] = [{ orgId, textId: at.textId }, { newest, base, choices, note: textOf(note) } satisfies StudioReadyTakeNewer]
       await once({ ...params, ...body }, (idempotencyKey) => client.call('studio.readySkills.takeNewer', { params, body }, { idempotencyKey }))
     } else {
-      const words = textOf(note) || t('studio.skills.ready.next.message', { name: at.name, version: newest }).slice(0, STUDIO_PROJECT_LIMITS.message)
+      const words = textOf(note) || startOf(t('studio.skills.ready.next.message', { name: at.name, version: newest }), STUDIO_PROJECT_LIMITS.message)
       const [params, body] = [{ orgId, projectId: at.projectId, name: at.name }, { newest, base, choices, message: words } satisfies StudioReadyTakeNewerIn]
       await once({ ...params, ...body }, (idempotencyKey) => client.call('studio.readySkills.takeNewerIn', { params, body }, { idempotencyKey }))
     }
@@ -94,12 +95,12 @@ function OpenNewer({ client, at }: { client: StudioClient; at: ReadyCopyAt }) {
   const { t } = useTranslation()
   const { orgId, slug } = useCurrentOrg()
   const heading = usePageHeadingFocus()
-  useShellTitle('studio.skills.from.next.short')
   const [where, id, name] = at.in === 'library' ? ['library', at.textId, ''] as const : ['project', at.projectId, at.name] as const
   const read = useCallback((signal: AbortSignal) => (where === 'library'
     ? client.call('studio.readySkills.newer', { params: { orgId, textId: id } }, { signal })
     : client.call('studio.readySkills.newerIn', { params: { orgId, projectId: id, name } }, { signal })), [client, orgId, where, id, name])
   const { value, error, reading, again } = useRead(read)
+  useEntryTitle(at.in === 'library' ? value?.title : at.name, t('studio.skills.from.next.short'))
   /** Another answer starts with new choices. */
   const [turn, setTurn] = useState(0)
   const off = useWhileOn(error, orgId)

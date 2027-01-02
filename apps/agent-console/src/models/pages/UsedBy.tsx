@@ -1,5 +1,6 @@
 /** Which agents work with a role, whether their tests still say something about its model, and the button that starts these tests again (CNX-2). */
 import { type ReactNode, useId, useRef, useState } from 'react'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { useConsole, useTexts, type Shown } from '../../state/console.tsx'
 import { Dot } from '../../runs/pages/StateMark.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -33,7 +34,7 @@ export function UsedBy({ role, tests, timeZone, mayStart, ...rest }: UsedByProps
   const { t } = useTexts()
   const id = useId()
   const heading = useRef<HTMLHeadingElement>(null)
-  const [shown, setShown] = useState(FIRST)
+  const [shown, setShown] = useMoreLines(FIRST)
   const all = inOrder(role.usedBy)
   if (all.length === 0) return null
   const open = stillAsked(all)
@@ -47,8 +48,8 @@ export function UsedBy({ role, tests, timeZone, mayStart, ...rest }: UsedByProps
       </h3>
       <ul>
         {all.slice(0, shown).map((used) => (
-          <OnePackage key={used.package} used={used} isTested={!isForPictures(role)} timeZone={timeZone} places={tests.places}>
-            {mayStart && why === null && canStart(used) && <Start used={used} places={tests.places} toHeading={() => heading.current} {...rest} />}
+          <OnePackage key={used.package} id={`${id}-${used.package}`} used={used} isTested={!isForPictures(role)} timeZone={timeZone} places={tests.places}>
+            {mayStart && why === null && canStart(used) && <Start of={`${id}-${used.package}`} used={used} places={tests.places} toHeading={() => heading.current} {...rest} />}
           </OnePackage>
         ))}
       </ul>
@@ -59,7 +60,7 @@ export function UsedBy({ role, tests, timeZone, mayStart, ...rest }: UsedByProps
   )
 }
 
-function OnePackage({ used, isTested, timeZone, places, children }: { used: Used; /** The tests of a package ask no provider for a picture. */ isTested: boolean; timeZone: string; places: ModelsOfArea['tests']['places']; children: ReactNode }) {
+function OnePackage({ id, used, isTested, timeZone, places, children }: { id: string; used: Used; /** The tests of a package ask no provider for a picture. */ isTested: boolean; timeZone: string; places: ModelsOfArea['tests']['places']; children: ReactNode }) {
   const texts = useTexts()
   const { t } = texts
   const { title, version, agents, moreAgents, tests } = used
@@ -67,7 +68,7 @@ function OnePackage({ used, isTested, timeZone, places, children }: { used: Used
   return (
     <li className="flex min-w-0 flex-wrap items-start gap-x-4 gap-y-2 border-b border-subtle py-2.5 text-label last:border-b-0">
       <div className="min-w-0 flex-1 basis-60 space-y-1">
-        <p className="wrap-anywhere">
+        <p id={id} className="wrap-anywhere">
           <span className="font-medium">{visible(title)}</span> <span className="text-secondary">{visible(version)}</span>
         </p>
         {names.length > FEW_AGENTS || moreAgents ? (
@@ -110,7 +111,7 @@ function Line({ said: { tone, words, more } }: { said: Said }) {
   )
 }
 
-function Start({ area, me, used, places, isUnsaved, known, toHeading }: Pick<UsedByProps, 'area' | 'me' | 'isUnsaved' | 'known'> & { used: Used; places: ModelsOfArea['tests']['places']; toHeading(): HTMLElement | null }) {
+function Start({ area, me, of, used, places, isUnsaved, known, toHeading }: Pick<UsedByProps, 'area' | 'me' | 'isUnsaved' | 'known'> & { of: string; used: Used; places: ModelsOfArea['tests']['places']; toHeading(): HTMLElement | null }) {
   const { t } = useTexts()
   const { client } = useConsole()
   const [place, setPlace] = useState('')
@@ -122,6 +123,7 @@ function Start({ area, me, used, places, isUnsaved, known, toHeading }: Pick<Use
   return (
     <ReasonDialog
       label={t('models.used.run')}
+      of={of}
       title={t('models.used.run.title', { package: visible(used.title) })}
       confirm={t('models.used.run.now')}
       confirmLook="main"

@@ -17,11 +17,11 @@ import { packEncrypted, unpackEncrypted } from '../../notifications/email-data.t
 import { ConnectionProblem } from '../connections/kinds.ts'
 import type { ConnectionSession } from '../connections/session.ts'
 import { type ConnectionCaller, type ConnectionDeps, getConnection, noteConnection, openConnectionWith } from '../connections/service.ts'
-import { type ConnectionRow, credentialOf, findConnection, lockConnection } from '../connections/store.ts'
+import { type ConnectionRow, credentialOf, findConnection, lockConnection, storeCredential } from '../connections/store.ts'
 import { lookSoon } from '../meetings/store.ts'
 import { meetingSignIn, rightsNotGiven } from '../meetings/systems.ts'
 import { toolsOf } from './client.ts'
-import { beginSignIn, ClientRefused, endSignIn, giveBack, type OAuthRules, type PersonTokens, renewTokens, type SystemClient, type SystemSignIn } from './oauth.ts'
+import { beginSignIn, ClientRefused, clientOfTokens, endSignIn, giveBack, type OAuthRules, type PersonTokens, registerAgain, renewTokens, type SystemClient, type SystemSignIn } from './oauth.ts'
 import { storeTools } from './store.ts'
 
 export const PERSON_TOKENS_LABEL = 'connected-system-person'
@@ -89,6 +89,31 @@ const NOT_ALLOWED: ReadonlySet<string> = new Set(['access_denied', 'consent_requ
 const hashOf = (state: string) => new Bun.CryptoHasher('sha256').update(state).digest()
 const STATE = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.[\w-]{43}$/
 
+/** How long a person waits for it when the window opens. */
+const REGISTER_MS = 10_000
+/** How Nexgile is known there. Where it registered itself when it had another address, it does so once more: the place sends nobody back to an address that it does not know. */
+async function clientNow(deps: ConnectionDeps, orgId: string, connectionId: string, { kind, signIn, client }: Place, redirect: string): Promise<SystemClient> {
+  // a client that somebody entered has neither of the two, and is theirs to change there
+  if (kind !== 'mcp' || (client.redirect === undefined && client.method === undefined)) return client
+  const made = await registerAgain(signIn, client, redirect, oauthOf(deps), AbortSignal.timeout(REGISTER_MS))
+  if (!made) return client
+  // in a transaction of its own: whatever becomes of the request, the place knows it now
+  return deps.db.withOrg(
+    orgId,
+    async (tx) => {
+      const row = await lockConnection(tx, connectionId)
+      if (!row) return client
+      const stored = await credentialOf(tx, deps.decryptForOrg, connectionId)
+      const now = stored && 'people' in stored.credential ? (stored.credential.people as SystemClient) : null
+      // two people at the same moment: the first one's registration holds
+      if (now?.clientId !== client.clientId) return now?.clientId ? now : client
+      await storeCredential(tx, deps.encryptForOrg, connectionId, { people: made }, row.credentialExpiresAt)
+      return made
+    },
+    { name: 'knowledge.systems.registered_again' },
+  )
+}
+
 /** The address where the person signs in, for a window of their browser. */
 export async function startSignIn(tx: OrgTx, deps: ConnectionDeps, caller: ConnectionCaller, connectionId: string): Promise<string> {
   const place = await placeOf(tx, deps, connectionId)
@@ -98,7 +123,11 @@ export async function startSignIn(tx: OrgTx, deps: ConnectionDeps, caller: Conne
     throw new ApiError('feature_disabled', 'Other systems over MCP are turned off for now.', { details: { flag: 'specs.connected_systems' } })
   }
   const state = `${caller.orgId}.${Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url')}`
-  const { url, verifier } = await beginSignIn(place.signIn, place.client, { redirect: deps.signIn.redirect, state })
+  const client = await clientNow(deps, caller.orgId, connectionId, place, deps.signIn.redirect).catch((err: unknown) => {
+    if (err instanceof ConnectionProblem) throw new ApiError('conflict', err.message, { details: { reason: err.code } })
+    throw err
+  })
+  const { url, verifier } = await beginSignIn(place.signIn, client, { redirect: deps.signIn.redirect, state })
   const id = Bun.randomUUIDv7()
   const now = deps.now()
   await tx.named('knowledge.systems.sign_ins_clean')`
@@ -234,7 +263,7 @@ export async function endOwnSignIn(deps: ConnectionDeps, caller: ConnectionCalle
     },
     { name: 'knowledge.systems.sign_out' },
   )
-  if (had?.place && !isOff(deps, caller.orgId, had.place.kind)) await giveBack(had.place.signIn, had.place.client, had.tokens, oauthOf(deps), AbortSignal.timeout(GIVE_BACK_MS))
+  if (had?.place && !isOff(deps, caller.orgId, had.place.kind)) await giveBack(had.place.signIn, clientOfTokens(had.place.client, had.tokens.client), had.tokens, oauthOf(deps), AbortSignal.timeout(GIVE_BACK_MS))
 }
 
 // ── using it ─────────────────────────────────────────────────────────────────
@@ -280,7 +309,7 @@ export async function lookAgainAs(deps: ConnectionDeps, caller: ConnectionCaller
   }
 }
 
-type Look = { access: string } | { needs: 'needed' | 'ended' } | { waits: true } | { renew: string; place: Place }
+type Look = { access: string } | { needs: 'needed' | 'ended' } | { waits: true } | { renew: string; of: string | undefined; place: Place }
 
 /** The person's access as it is good now. `refused`: the one that the system did not take. */
 async function accessOf(deps: ConnectionDeps, orgId: string, connectionId: string, userId: string, signal: AbortSignal, refused: string | null): Promise<string> {
@@ -288,7 +317,7 @@ async function accessOf(deps: ConnectionDeps, orgId: string, connectionId: strin
     const found = await deps.db.withOrg(orgId, (tx) => lookFor(tx, deps, connectionId, userId, refused), { name: 'knowledge.systems.person_access' })
     if ('access' in found) return found.access
     if ('needs' in found) throw new SignInNeeded(found.needs)
-    if ('renew' in found) return renewed(deps, orgId, connectionId, userId, found.renew, found.place, signal)
+    if ('renew' in found) return renewed(deps, orgId, connectionId, userId, found.renew, found.of, found.place, signal)
     await Bun.sleep(WAIT_MS)
     if (signal.aborted) throw new ConnectionProblem('unreachable', 'The sign-in was not renewed in time.')
   }
@@ -298,7 +327,7 @@ async function lookFor(tx: OrgTx, deps: ConnectionDeps, connectionId: string, us
   const row = await personRow(tx, deps, connectionId, userId)
   if (!row) return { needs: 'needed' }
   if (!row.tokens) return { needs: 'ended' }
-  const { access, refresh, expiresAt } = row.tokens
+  const { access, refresh, expiresAt, client } = row.tokens
   const left = expiresAt === null ? Infinity : expiresAt.getTime() - deps.now()
   if (access !== refused && left > (refresh === null ? 0 : MARGIN_MS)) return { access }
   const place = refresh === null ? null : await placeOf(tx, deps, connectionId)
@@ -309,18 +338,20 @@ async function lookFor(tx: OrgTx, deps: ConnectionDeps, connectionId: string, us
   if (row.isRenewed) return { waits: true }
   await tx.named('knowledge.systems.person_renews')`
     update connected_system_people set renewing_until = ${new Date(deps.now() + RENEW_MS)} where org_id = ${tx.orgId} and id = ${row.id}`
-  return { renew: refresh, place }
+  return { renew: refresh, of: client, place }
 }
 
-async function renewed(deps: ConnectionDeps, orgId: string, connectionId: string, userId: string, refresh: string, place: Place, signal: AbortSignal): Promise<string> {
+async function renewed(deps: ConnectionDeps, orgId: string, connectionId: string, userId: string, refresh: string, of: string | undefined, place: Place, signal: AbortSignal): Promise<string> {
+  const client = clientOfTokens(place.client, of)
   const isMine = async (tx: OrgTx) => (await personRow(tx, deps, connectionId, userId))?.tokens?.refresh === refresh
   try {
-    const tokens = await renewTokens(place.signIn, place.client, refresh, deps.now(), oauthOf(deps), AbortSignal.any([signal, AbortSignal.timeout(RENEW_MS)]))
+    const tokens = await renewTokens(place.signIn, client, refresh, deps.now(), oauthOf(deps), AbortSignal.any([signal, AbortSignal.timeout(RENEW_MS)]))
     await deps.db.withOrg(orgId, async (tx) => void ((await isMine(tx)) && (await storeTokens(tx, deps, connectionId, userId, tokens, true))), { name: 'knowledge.systems.person_renewed' })
     return tokens.access
   } catch (err) {
     if (!(err instanceof ConnectionProblem)) throw err
-    const isOver = err.code === 'credential_expired'
+    // what Nexgile was known as before is forgotten there: the person signs in again, and the connection is good
+    const isOver = err.code === 'credential_expired' || (err instanceof ClientRefused && client !== place.client)
     await deps.db.withOrg(
       orgId,
       async (tx) => {

@@ -1,10 +1,11 @@
 /**
  * Errors the data layer turns PostgreSQL and pool failures into, so the service can answer them the same way
- * everywhere: a busy pool, a cancelled statement, a lost connection or a full disk is 503 `unavailable`, never a 500.
+ * everywhere: a busy pool, a cancelled statement, a lost connection, a full disk, a deadlock or a table that has just got another shape is 503
+ * `unavailable`, never a 500.
  */
 
-/** `disk_full`: it reads, and writes again when somebody has made room. */
-export type DbUnavailableReason = 'pool_timeout' | 'statement_timeout' | 'connection' | 'disk_full'
+/** `disk_full`: it reads, and writes again when somebody has made room. `deadlock`, `new_shape`: nothing was written, and the next try goes through. */
+export type DbUnavailableReason = 'pool_timeout' | 'statement_timeout' | 'connection' | 'disk_full' | 'deadlock' | 'new_shape'
 
 /** The database cannot serve this request now (pool exhausted, connection lost, statement timeout, no room on its disk). */
 export class DbUnavailableError extends Error {
@@ -22,6 +23,8 @@ export class DbUnavailableError extends Error {
   readonly closed: boolean = false
   /** COMMIT was sent and no answer came: the database may have stored the whole transaction, or nothing of it. */
   maybeDone = false
+  /** When whoever asked should come again. */
+  againMs = 1_000
 }
 
 /** `Db.close()` was called. */
@@ -32,11 +35,17 @@ export class DbClosedError extends DbUnavailableError {
   }
 }
 
-/** No free connection within DATABASE_ACQUIRE_TIMEOUT_MS. */
+/** No free connection within DATABASE_ACQUIRE_TIMEOUT_MS. `ahead`: it was told so at once, because so many wait already that its turn would come later than that. */
 export class DbPoolTimeoutError extends DbUnavailableError {
   override readonly name = 'DbPoolTimeoutError'
-  constructor(queryName: string, waitedMs: number) {
-    super('pool_timeout', `No free database connection after ${waitedMs} ms`, queryName)
+  constructor(
+    queryName: string,
+    waitedMs: number,
+    againMs = 1_000,
+    ahead?: number,
+  ) {
+    super('pool_timeout', ahead === undefined ? `No free database connection after ${waitedMs} ms` : `No database connection will be free in time: ${ahead} wait already`, queryName)
+    this.againMs = againMs
   }
 }
 
@@ -48,14 +57,51 @@ export class DbStatementTimeoutError extends DbUnavailableError {
   }
 }
 
-const UNAVAILABLE_NAMES = new Set(['DbUnavailableError', 'DbPoolTimeoutError', 'DbStatementTimeoutError'])
+/**
+ * Two transactions each waited for what the other held, and PostgreSQL ended this one (SQLSTATE 40P01). It wrote nothing, and the other one went
+ * on: asked again, it goes through. Its statements should take rows in the order of the others, so each of them is worth a look.
+ */
+export class DbDeadlockError extends DbUnavailableError {
+  override readonly name = 'DbDeadlockError'
+  /** As PostgreSQL's own error, for who looks at the SQLSTATE. */
+  readonly code = '40P01'
+  constructor(queryName: string, cause?: unknown) {
+    super('deadlock', 'The database ended this because it and another change waited for each other', queryName, { cause })
+  }
+  /** Where it waited, such as `while locking tuple (0,3) in relation "work_items"`: names of tables, and nothing that anybody wrote. */
+  get waitedAt(): string | undefined {
+    const where = (this.cause as { where?: unknown } | undefined)?.where
+    return typeof where === 'string' ? where.split('\n', 1)[0] : undefined
+  }
+}
+
+/**
+ * A migration gave a table another column while this process ran, as in every update that goes on while people work. A statement that reads all columns (`select *`,
+ * `returning *`) and was prepared on this connection before fits no more, and PostgreSQL ends its transaction (SQLSTATE 0A000). Nothing was written, and the
+ * statement is prepared anew: asked again, it goes through.
+ */
+export class DbNewShapeError extends DbUnavailableError {
+  override readonly name = 'DbNewShapeError'
+  /** As PostgreSQL's own error, for who looks at the SQLSTATE. */
+  readonly code = '0A000'
+  constructor(queryName: string, cause?: unknown) {
+    super('new_shape', 'A table of the database has just got another shape', queryName, { cause })
+  }
+}
+/** PostgreSQL has the same code for everything that it cannot do. Its words are in the language of the server, the name of its function is not. */
+const isNewShape = (err: unknown): boolean => {
+  const { routine, message } = err as { routine?: unknown; message?: unknown }
+  return sqlState(err) === '0A000' && (routine === 'RevalidateCachedQuery' || message === 'cached plan must not change result type')
+}
+
+const UNAVAILABLE_NAMES = new Set(['DbUnavailableError', 'DbPoolTimeoutError', 'DbStatementTimeoutError', 'DbDeadlockError', 'DbNewShapeError'])
+const REASONS: ReadonlySet<unknown> = new Set<DbUnavailableReason>(['pool_timeout', 'statement_timeout', 'connection', 'disk_full', 'deadlock', 'new_shape'])
 
 /** True for the errors above (also when a second copy of this module created them). */
 export function isDbUnavailable(err: unknown): err is DbUnavailableError {
   if (err instanceof DbUnavailableError) return true
   if (!(err instanceof Error) || !UNAVAILABLE_NAMES.has(err.name)) return false
-  const reason = (err as { reason?: unknown }).reason
-  return reason === 'pool_timeout' || reason === 'statement_timeout' || reason === 'connection' || reason === 'disk_full'
+  return REASONS.has((err as { reason?: unknown }).reason)
 }
 
 /** PgBouncer gives everything that it says itself one code, 08P01, also a wrong password. Its words, and the code that PostgreSQL has for the same. */
@@ -112,6 +158,15 @@ export function isConnectionError(err: unknown): boolean {
 }
 
 /**
+ * True when not the server has answered but a pooler in front of it, such as PgBouncer, which takes none of the settings with which a connection
+ * begins. The service needs connections of its own, to hear from other instances for example, and has a pool itself.
+ */
+export function isBehindPooler(err: unknown): boolean {
+  if (err instanceof DbUnavailableError) return isBehindPooler(err.cause)
+  return sqlState(err) === '08P01' && /^unsupported startup parameter/.test(String((err as { message?: unknown }).message))
+}
+
+/**
  * True when the server takes no changes (25006 read_only_sql_transaction): another one has taken its place and it is the copy now, or its
  * provider has stopped all changes because its disk is nearly full.
  */
@@ -121,8 +176,11 @@ export const takesNoChanges = (err: unknown): boolean => sqlState(err instanceof
 export function mapDbError(err: unknown, queryName: string): unknown {
   if (err instanceof DbUnavailableError) return err
   if (sqlState(err) === '57014') return new DbStatementTimeoutError(queryName, err)
+  if (sqlState(err) === '40P01') return new DbDeadlockError(queryName, err)
+  if (isNewShape(err)) return new DbNewShapeError(queryName, err)
   if (lacksSharedMemory(err)) return new DbUnavailableError('connection', 'The database server has too little shared memory (/dev/shm) for this', queryName, { cause: err })
   if (sqlState(err) === '53100') return new DbUnavailableError('disk_full', 'The disk of the database is full', queryName, { cause: err })
+  if (isBehindPooler(err)) return new DbUnavailableError('connection', 'The address of the database leads to a pooler, such as PgBouncer, and not to the server itself', queryName, { cause: err })
   if (isConnectionError(err)) return new DbUnavailableError('connection', 'The database connection failed', queryName, { cause: err })
   if (takesNoChanges(err)) return new DbUnavailableError('connection', 'The database takes no changes now', queryName, { cause: err })
   return err

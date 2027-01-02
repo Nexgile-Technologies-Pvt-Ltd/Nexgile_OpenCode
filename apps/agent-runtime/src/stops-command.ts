@@ -6,10 +6,10 @@
 import { parseArgs } from 'node:util'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import { StoredReleases } from '@nexgile/agent-runtime/releases'
-import { coveredBy, goesByName, type NewStop, type OpenStop, StopSwitches } from '@nexgile/agent-runtime/stops'
+import { coveredBy, goesByName, type NewStop, type OpenStop, PausePlans, type PlannedPause, StopSwitches, untilProblem } from '@nexgile/agent-runtime/stops'
 import { listAreas, openStore, type Store } from '@nexgile/agent-runtime/store'
 import { createAreaSettings } from './area-settings-part.ts'
-import { reason as reasonField } from './http/fields.ts'
+import { GivenTime, reason as reasonField } from './http/fields.ts'
 import { loginName } from './login.ts'
 import type { Output } from './main.ts'
 import type { Environment } from './models-part.ts'
@@ -19,10 +19,11 @@ import { coveredNow } from './stop-names.ts'
 import { createStudioTrust } from './studio-trust-part.ts'
 
 export const STOPS_USAGE = `Usage: stops list [--area <area>]
-       stops set --everything --form pause|end --reason <why>
-       stops set --area <area> --form pause|end --reason <why>
+       stops set --everything --form pause|end --reason <why> [--until <time>]
+       stops set --area <area> --form pause|end --reason <why> [--until <time>]
                  [--run <id> | --agent <id> | --workflow <id> | --release <id> | --tool <id> | --connection <id> | --model <id>]
                  [--allows-reserve]    of a model or a connection: the reserve model answers in its place
+                 --until: a pause ends by itself then, such as 2027-01-10T06:00:00+01:00
        stops lift --stop <id> --reason <why>
 Each takes --by <your name> for the record, and --settings <file>. Without --by, the record has the login on this machine.`
 
@@ -32,13 +33,13 @@ const TARGETS = ['run', 'agent', 'workflow', 'release', 'tool', 'connection', 'm
 const COMMON = { settings: text, by: text }
 const OPTIONS = {
   list: { ...COMMON, area: text },
-  set: { ...COMMON, area: text, everything: yes, form: text, reason: text, 'allows-reserve': yes, run: text, agent: text, workflow: text, release: text, tool: text, connection: text, model: text },
+  set: { ...COMMON, area: text, everything: yes, form: text, reason: text, until: text, 'allows-reserve': yes, run: text, agent: text, workflow: text, release: text, tool: text, connection: text, model: text },
   lift: { ...COMMON, stop: text, reason: text },
 } as const
 
 export type StopsCommand = { settings?: string; by: string } & (
   | { what: 'list'; area?: string }
-  | { what: 'set'; everything: true; form: NewStop['form']; reason: string }
+  | { what: 'set'; everything: true; form: NewStop['form']; reason: string; until: Date | null }
   | { what: 'set'; everything: false; area: string; stop: NewStop }
   | { what: 'lift'; stop: string; reason: string }
 )
@@ -63,16 +64,20 @@ export function readStopsCommand(args: string[]): StopsCommand | null {
   if (what === 'lift') return stop === undefined ? null : { what, stop, reason, ...common }
 
   if (form !== 'pause' && form !== 'end') return null
+  const until = values.until === undefined ? null : GivenTime.safeParse(values.until).data
+  if (until === undefined) return null
   const named = TARGETS.filter((name) => values[name] !== undefined)
   const allowsReserve = values['allows-reserve'] === true
-  if (everything) return area !== undefined || named.length > 0 || allowsReserve ? null : { what: 'set', everything, form, reason, ...common }
+  if (everything) return area !== undefined || named.length > 0 || allowsReserve ? null : { what: 'set', everything, form, reason, until, ...common }
   if (area === undefined || named.length > 1) return null
   const [covers = 'area' as const] = named
-  return { what: 'set', everything, area, stop: { covers, id: covers === 'area' ? null : (values[covers] as string), form, allowsReserve, reason }, ...common }
+  return { what: 'set', everything, area, stop: { covers, id: covers === 'area' ? null : (values[covers] as string), form, allowsReserve, reason, until }, ...common }
 }
 
 const runs = (count: number): string => `${count.toLocaleString('en')} ${count === 1 ? 'run' : 'runs'}`
 const describe = ({ covers, id, form }: Pick<OpenStop, 'covers' | 'id' | 'form'>): string => `${form === 'pause' ? 'pauses' : 'ends'} ${covers === 'runtime' ? 'everything' : covers === 'area' ? 'the whole area' : `the ${covers} ${id}`}`
+
+const endOf = ({ until }: Pick<OpenStop, 'until'>): string => (until == null ? '' : ` until ${until}`)
 
 /** Runs the command; the answer is the exit code. 1: it was refused, or there is nothing of that name. */
 export async function stopsCommand(command: StopsCommand, settings: Settings, output: Output, env: Environment): Promise<number> {
@@ -87,7 +92,7 @@ export async function stopsCommand(command: StopsCommand, settings: Settings, ou
     }
     switch (command.what) {
       case 'list':
-        return await list(switches, named === undefined ? areas : [named], output)
+        return await list(switches, new PausePlans({ store, clock: systemClock }), named === undefined ? areas : [named], output)
       case 'set':
         return await set(switches, command, output, (area, stop) => sayName(settings, store, area, stop))
       case 'lift':
@@ -98,19 +103,35 @@ export async function stopsCommand(command: StopsCommand, settings: Settings, ou
   }
 }
 
-async function list(switches: StopSwitches, areas: string[], output: Output): Promise<number> {
+async function list(switches: StopSwitches, plans: PausePlans, areas: string[], output: Output): Promise<number> {
   let found = 0
   for (const area of areas) {
     for (const stop of await switches.list(area)) {
       found++
-      output.out(`${stop.stopId}  ${area}: ${describe(stop)}. Since ${stop.at}, by ${stop.byName ?? stop.by}: ${JSON.stringify(stop.reason)}. ${stop.waitingRuns === 0 ? 'No run waits' : `${runs(stop.waitingRuns)} ${stop.waitingRuns === 1 ? 'waits' : 'wait'}`} at it.`)
+      output.out(`${stop.stopId}  ${area}: ${describe(stop)}. Since ${stop.at}${endOf(stop)}, by ${stop.byName ?? stop.by}: ${JSON.stringify(stop.reason)}. ${stop.waitingRuns === 0 ? 'No run waits' : `${runs(stop.waitingRuns)} ${stop.waitingRuns === 1 ? 'waits' : 'wait'}`} at it.`)
     }
   }
   if (found === 0) output.out('Nothing is stopped.')
+  for (const area of areas) for (const plan of (await plans.list(area)).plans) output.out(`Planned in ${area}: ${describePlan(plan)}`)
   return 0
 }
 
+/** When it is next, and not the words of its rule: nobody has to work that out. */
+function describePlan({ covers, id, next: [next], times, timeZone, by, byName, reason, stopId, stopUntil, endedEarly }: PlannedPause): string {
+  const when = new Intl.DateTimeFormat('en-GB', { timeZone, dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23' })
+  const time = next === undefined ? '' : ` from ${when.format(next.from)} until ${when.format(next.to)} (${timeZone})${'eachWeek' in times ? ', and again after that' : ''}`
+  // somebody can have given what holds another end than the planned one
+  const now = stopId === null ? (endedEarly ? '. This time it is over already' : '') : `. It holds now, until ${stopUntil === null ? 'somebody takes it away' : when.format(new Date(stopUntil))}`
+  return `${describe({ covers, id, form: 'pause' })}${time}${now}. By ${byName ?? by}: ${JSON.stringify(reason)}`
+}
+
 async function set(switches: StopSwitches, command: Extract<StopsCommand, { what: 'set' }>, output: Output, aboutName: (area: string, stop: NewStop) => Promise<string | null>): Promise<number> {
+  // the switch for one area looks at it itself
+  const wrongEnd = !command.everything || command.until === null ? null : command.form === 'end' ? 'Only a pause ends by itself. What is canceled stays canceled.' : untilProblem(command.until, systemClock.now())
+  if (wrongEnd !== null) {
+    output.err(wrongEnd)
+    return 1
+  }
   const result = command.everything
     ? { kind: 'set' as const, stop: await switches.setForAll(command, command.by) }
     : await switches.set(command.area, command.stop, { kind: 'server', name: command.by })
@@ -120,7 +141,8 @@ async function set(switches: StopSwitches, command: Extract<StopsCommand, { what
   }
   output.out(`The stop ${result.stop.stopId} holds now: it ${describe(result.stop)}.`)
   if (result.stop.form === 'end') output.out('A Runtime that runs ends the runs that it covers in the next seconds. One that does not ends them when it starts.')
-  output.out(`To let it go on: stops lift --stop ${result.stop.stopId} --reason <why>`)
+  if (result.stop.until != null) output.out(`It ends by itself at ${result.stop.until}, when a Runtime runs.`)
+  output.out(`To let it go on${result.stop.until == null ? '' : ' before'}: stops lift --stop ${result.stop.stopId} --reason <why>`)
   const about = command.everything ? null : await aboutName(command.area, command.stop)
   if (about !== null) output.out(about)
   return 0

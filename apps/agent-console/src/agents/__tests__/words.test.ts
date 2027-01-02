@@ -1,14 +1,15 @@
 import { expect, test } from 'bun:test'
 import { textsOf } from '../../i18n/all.ts'
 import { approvalCondition, doorLine, doorWords, limitText, NOT_GIVEN, toolSentences, usedText } from '../one-agent.ts'
-import { actionsText, canEnd, coveredBy, dollarsIn, effectOf, stopCommand, type Limit, type OpenStop, type StopTarget, type Tool } from '../words.ts'
+import { actionsText } from '../held-actions.ts'
+import { canEnd, coveredBy, dollarsIn, effectOf, stopCommand, type Limit, type OpenStop, type StopTarget, type Tool } from '../words.ts'
 
 const en = textsOf('en')
 const de = textsOf('de')
 const plain = (text: string): string => text.replace(/\u00a0/g, ' ')
 const LIMIT: Limit = { per: 'day', for: 'agent', currency: 'EUR', max: '5000.00', used: '499.50', workflow: null, until: null, isNear: false, isFull: false }
 const CHANGE: NonNullable<Tool['change']> = { effect: 'reversible', undo: { id: 'cancel', title: 'Cancel a refund' }, approval: null, limits: [], noLimit: null }
-const TOOL: Tool = { kind: 'action', id: 'book-refund', title: 'Book a refund', description: '', connection: 'ledgerly', account: null, isForHelpers: false, isRefused: false, change: CHANGE }
+const TOOL: Tool = { kind: 'action', id: 'book-refund', title: 'Book a refund', description: '', connection: 'ledgerly', account: null, also: [], isForHelpers: false, isRefused: false, change: CHANGE }
 const said = (more: Partial<Tool>, change: Partial<typeof CHANGE> = {}) => toolSentences(en, { ...TOOL, change: { ...CHANGE, ...change }, ...more }).slice(1).join(' ')
 
 test('what a small amount of money cost can still be read', () => {
@@ -34,6 +35,9 @@ test('how much of a limit is used: of the one who used the most, and nothing for
 
 test('what an agent may do with a tool', () => {
   expect(toolSentences(en, { ...TOOL, kind: 'read', title: 'Read an invoice', change: null })).toEqual(['It may use “Read an invoice” to read in “ledgerly”.'])
+  const several: Tool = { ...TOOL, kind: 'read', title: 'Ask about customers', also: [{ connection: 'crm', account: null }, { connection: 'support', account: 'desk' }], change: null }
+  expect(toolSentences(en, several)).toEqual(['It may use “Ask about customers” to read in “ledgerly”, “crm”, and “support”, also with one question over several of them.'])
+  expect(toolSentences(de, several)).toEqual(['Er darf mit „Ask about customers“ in „ledgerly“, „crm“ und „support“ lesen, auch mit einer Frage über mehrere davon.'])
   expect(toolSentences(en, { ...TOOL, kind: 'rule', title: 'Who approves', connection: null, change: null })).toEqual(['It may ask the rule “Who approves”.'])
   expect(toolSentences(en, TOOL)[0]).toBe('It may do “Book a refund” in “ledgerly”.')
   expect(said({})).toBe('“Cancel a refund” takes it back. Nobody has to say yes before.')
@@ -68,6 +72,7 @@ test('the command for the server has nothing in it that a shell would run', () =
   const how = { form: 'pause', allowsReserve: false, reason: `It's $(rm x) \`y\` "z"\n--form end` } as const
   expect(stopCommand('finance', { covers: 'agent', id: 'refund-booker' }, how)).toBe(`bun run apps/agent-runtime/src/main.ts stops set --area 'finance' --agent 'refund-booker' --form pause --reason='It'\\''s $(rm x) \`y\` "z"\n--form end'`)
   expect(stopCommand('finance', { covers: 'area', id: null }, { ...how, form: 'end', reason: 'x' })).toBe(`bun run apps/agent-runtime/src/main.ts stops set --area 'finance' --form end --reason='x'`)
+  expect(stopCommand('finance', { covers: 'connection', id: 'ledger' }, { ...how, until: '2027-01-10T05:00:00.000Z', reason: 'x' })).toEndWith(`--connection 'ledger' --form pause --until 2027-01-10T05:00:00.000Z --reason='x'`)
   expect(stopCommand('finance', { covers: 'model', id: 'big' }, { ...how, allowsReserve: true, reason: 'x' })).toEndWith(`--model 'big' --form pause --allows-reserve --reason='x'`)
 })
 

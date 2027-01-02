@@ -195,6 +195,24 @@ describe('checks of the map', () => {
     expect((await m.entry(id, 'number/turnover')).checks).toBeNull()
   })
 
+  test('one check is about as many entries as the limit says; with one more it says so, and some of them can still be checked', async () => {
+    const id = await m.project(SALES)
+    await m.map(id)
+    const have = (await m.w.t.admin`select count(*)::int as n from studio_map_entries where project_id = ${id} and kind in ('object', 'link', 'number')`)[0].n
+    await m.w.t.admin`
+      insert into studio_map_entries select (jsonb_populate_record(null::studio_map_entries, to_jsonb(e) || jsonb_build_object('entry_id', 'copy-' || k, 'content', e.content::jsonb || jsonb_build_object('id', 'copy-' || k)))).*
+      from studio_map_entries e, generate_series(1, ${STUDIO_TABLES_LIMITS.checked + 1 - have}) k where e.project_id = ${id} and e.kind = 'number' and e.entry_id = 'turnover'`
+    await warehouse.news()
+    const over = await m.w.call(A.editor, 'POST', url(id, '/work'), { do: 'check', ...at() })
+    expect([over.status, over.body.error]).toEqual([422, expect.objectContaining({ code: 'limit_reached', message: expect.stringContaining(`at most ${STUDIO_TABLES_LIMITS.checked} entries`), details: { limit: 'studio_tables_checked', max: STUDIO_TABLES_LIMITS.checked } })])
+    await ask(id, { do: 'check', ...at(), entries: [{ kind: 'number', id: 'copy-1' }] })
+    await taken()
+    await m.w.t.admin`delete from studio_map_entries where project_id = ${id} and entry_id = 'copy-1'`
+    await ask(id, { do: 'check', ...at() })
+    const order = await taken()
+    expect(order.work.do === 'check' && order.work.entries).toHaveLength(STUDIO_TABLES_LIMITS.checked)
+  })
+
   test('a map without an entry about this connection, or an entry of another system, is refused', async () => {
     const id = await m.project([...SALES, ...REFUND.filter(({ path }) => path === 'ontology/objects/invoice.yaml')])
     const none = [409, 'conflict', 'nothing_to_check']

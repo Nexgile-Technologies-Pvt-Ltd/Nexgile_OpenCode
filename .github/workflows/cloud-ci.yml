@@ -3,12 +3,13 @@
 # reads the last 10 runs on main, so pushes to main are never cancelled).
 #
 # - unit: type checks of the platform packages and their unit tests (no services); unit-runner: those of the runner, whose
-#   tests start real runners and wait for real minutes.
+#   tests start real runners and wait for real minutes, in four jobs.
 # - stack: the local stack of OPS-01 (bun run cloud:dev --detach), then an eighth of the database integration
 #   tests of the cloud product against it; the last of the eight jobs runs the isolation suite too.
 # - runtime: a twelfth of the integration tests of the agent Runtime (apps/agent-runtime, packages/agent-runtime), with a
 #   database and no stack.
-# - web-e2e: WEB-11's suite (.github/workflows/web-e2e.yml) through workflow_call.
+# - web-e2e: WEB-11's suite (.github/workflows/web-e2e.yml) through workflow_call, the only place that runs it for a
+#   pull request or a push.
 # - images: build each image of infra/images.json (no push), its release rules, a smoke test of the API image, a
 #   CycloneDX SBOM (kept 90 days) and the Trivy gate (a CRITICAL finding that has a fix fails; HIGH is reported).
 # - migrations: every migration on an empty PostgreSQL 16; the base commit's migrations and then only this change's
@@ -41,6 +42,7 @@ on:
       - "packages/code-graph/**"
       - "packages/core/**"
       - "packages/curry/**"
+      - "packages/data-across/**"
       - "packages/db/**"
       - "packages/diagram-source/**"
       - "packages/document-systems/**"
@@ -73,6 +75,7 @@ on:
       - "bunfig.toml"
       - ".dockerignore"
       - ".github/workflows/cloud-ci.yml"
+      - ".github/workflows/web-e2e.yml"
   push:
     branches:
       - main
@@ -139,8 +142,15 @@ jobs:
           PDF_UA_TESTS: required
 
   unit-runner:
+    # A quarter of the files per job. In one job they were stopped after 30 minutes with 93 of 265 files done (1 January
+    # 2027, run 53078293344), and nobody saw what was red behind them
+    name: unit-runner (${{ matrix.shard }}/4)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
 
     steps:
       - name: Checkout
@@ -164,7 +174,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Unit tests
-        run: bun test apps/cloud-runner
+        run: bun test apps/cloud-runner --shard=${{ matrix.shard }}/4
 
   stack:
     # An eighth of the integration files of the cloud product per job: about 1,140, ten hours in all, so 75 minutes each. One
@@ -298,7 +308,9 @@ jobs:
           POSTGRES_DB: nexgile
         ports:
           - 5432:5432
+        # Several processes make an index for vectors together, in shared memory: a container has 64 MB of it, and the tests need more.
         options: >-
+          --shm-size 1g
           --health-cmd "pg_isready -U nexgile -d nexgile"
           --health-interval 2s
           --health-timeout 5s

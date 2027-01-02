@@ -17,7 +17,8 @@
  *   reason; the server checks every move again (409 `tree_invalid`).
  */
 import { FEATURE_TREE_MAX_DEPTH, type FeatureTreeNode, type FeatureTreeSpec, type MoveFeatureBody } from '@nexgile/platform-client'
-import { collator, lowerCase } from '../../format'
+import { collator } from '../../format'
+import { holdsWords } from '../../shell/find-words'
 
 export const FEATURE_VIEWS = ['tree', 'az', 'recent'] as const
 export type FeatureView = (typeof FEATURE_VIEWS)[number]
@@ -42,13 +43,8 @@ export const featureKey = (id: string): string => `f:${id}`
 export const specKey = (featureId: string, specId: string): string => `s:${featureId}:${specId}`
 const moreKey = (featureId: string): string => `m:${featureId}`
 
-/** Text as the filter compares it: NFKC, lower case. */
-export const fold = (text: string, locale?: string): string => lowerCase(text.normalize('NFKC'), locale)
-
-export function titleMatches(title: string, filter: string, locale?: string): boolean {
-  const wanted = fold(filter.trim(), locale)
-  return wanted === '' || fold(title, locale).includes(wanted)
-}
+/** Whether the filter finds this title: each of its words, in any order, without case and accents. */
+export const titleMatches = (title: string, filter: string): boolean => holdsWords(filter, title)
 
 /** What the moves need to know of a feature: also those of the tree beside a document (`contents/spec-tree.ts`). */
 export type PlacedFeature = Pick<FeatureTreeNode, 'id' | 'parentId' | 'level'>
@@ -104,12 +100,12 @@ export interface RowOptions {
  * The features the Tree view shows with this filter: those whose title matches (or that are among `hits`) and every feature above one; null
  * without a filter (all of them).
  */
-export function shownInTree(nodes: readonly FeatureTreeNode[], filter: string, locale?: string, hits: ReadonlySet<string> | null = null): ReadonlySet<string> | null {
+export function shownInTree(nodes: readonly FeatureTreeNode[], filter: string, hits: ReadonlySet<string> | null = null): ReadonlySet<string> | null {
   if (filter.trim() === '' && hits === null) return null
   const children = childrenOf(nodes)
   const shows = new Set<string>()
   const visit = (n: FeatureTreeNode, depth: number): boolean => {
-    let any = hits ? hits.has(n.id) : titleMatches(n.title, filter, locale)
+    let any = hits ? hits.has(n.id) : titleMatches(n.title, filter)
     if (depth < 64) for (const c of children.get(n.id) ?? []) if (visit(c, depth + 1)) any = true
     if (any) shows.add(n.id)
     return any
@@ -121,14 +117,14 @@ export function shownInTree(nodes: readonly FeatureTreeNode[], filter: string, l
 /** The rows a view shows, in order, with the levels and positions the tree announces. */
 export function visibleRows(nodes: readonly FeatureTreeNode[], opts: RowOptions): TreeRow[] {
   const hits = opts.hits ?? null
-  const matches = (n: FeatureTreeNode) => (hits ? hits.has(n.id) : titleMatches(n.title, opts.filter, opts.locale))
+  const matches = (n: FeatureTreeNode) => (hits ? hits.has(n.id) : titleMatches(n.title, opts.filter))
   let tops: FeatureTreeNode[]
   let subsOf: (id: string) => FeatureTreeNode[]
   if (opts.view === 'tree' || opts.view === 'open') {
     const children = childrenOf(nodes)
     if (opts.view === 'open' && opts.order) for (const list of children.values()) list.sort(opts.order)
     // with a filter, a feature shows when it or one of its sub-features matches
-    const shows = shownInTree(nodes, opts.filter, opts.locale, hits)
+    const shows = shownInTree(nodes, opts.filter, hits)
     const shown = (n: FeatureTreeNode) => shows === null || shows.has(n.id)
     tops = (children.get(null) ?? []).filter(shown)
     subsOf = (id) => (children.get(id) ?? []).filter(shown)
@@ -162,7 +158,7 @@ export function visibleRows(nodes: readonly FeatureTreeNode[], opts: RowOptions)
 
 // ---- moves ----
 
-export type MoveRefusal = 'first' | 'last' | 'noPrevious' | 'top' | 'tooDeep' | 'cycle' | 'self' | 'notInTree' | 'readOnly'
+export type MoveRefusal = 'first' | 'last' | 'noPrevious' | 'top' | 'tooDeep' | 'cycle' | 'self' | 'gone' | 'notInTree' | 'readOnly'
 export type MovePlan = { ok: true; featureId: string; body: MoveFeatureBody } | { ok: false; featureId: string; reason: MoveRefusal }
 
 /** How many levels a feature and its sub-features take (1 for one without). */
@@ -190,7 +186,7 @@ const refuse = (featureId: string, reason: MoveRefusal): MovePlan => ({ ok: fals
 /** The move Alt with an arrow asks for. */
 export function keyMove(nodes: readonly PlacedFeature[], id: string, arrow: 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight', shown: ReadonlySet<string> | null = null): MovePlan {
   const me = nodes.find((n) => n.id === id)
-  if (!me) return refuse(id, 'notInTree')
+  if (!me) return refuse(id, 'gone')
   const ids = new Set(nodes.map((n) => n.id))
   const parentId = treeParent(ids, me)
   // with a filter the move is among the siblings the tree shows: Alt+Up passes the one shown above
@@ -227,7 +223,7 @@ export function dropZoneAt(offset: number, height: number): DropZone {
 /** The move a drop of `draggedId` on `targetId`'s row asks for. */
 export function dropMove(nodes: readonly PlacedFeature[], draggedId: string, targetId: string, zone: DropZone): MovePlan {
   const target = nodes.find((n) => n.id === targetId)
-  if (!target || !nodes.some((n) => n.id === draggedId)) return refuse(draggedId, 'notInTree')
+  if (!target || !nodes.some((n) => n.id === draggedId)) return refuse(draggedId, 'gone')
   if (draggedId === targetId) return refuse(draggedId, 'self')
   if (isWithin(nodes, targetId, draggedId)) return refuse(draggedId, 'cycle')
   const ids = new Set(nodes.map((n) => n.id))

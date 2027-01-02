@@ -37,19 +37,24 @@ afterAll(async () => {
   if (typeof browser !== 'string') await Promise.race([browser.close().catch(() => {}), Bun.sleep(15_000)])
 })
 
+/** What has to come is waited for as long as a busy computer needs; that nothing comes is clear after a moment. */
+const settled = (page: Page, isThere: string, isExpected: boolean) => page.waitForFunction(isThere, undefined, { timeout: isExpected ? 10_000 : 200 }).catch(() => undefined)
+
 describe.skipIf(typeof browser === 'string')('a refusal at the end of a long dialog', () => {
+  const SEEN = `(() => {
+    const notice = document.querySelector('[role="alert"]')?.getBoundingClientRect()
+    const body = document.getElementById('body').getBoundingClientRect()
+    return notice === undefined ? null : notice.top >= body.top && notice.bottom <= body.bottom
+  })()`
   /** Whether the notice can be seen after `work`. */
-  async function seenAfter(work: (page: Page) => Promise<unknown>): Promise<boolean> {
+  async function seenAfter(work: (page: Page) => Promise<unknown>, isExpected = true): Promise<unknown> {
     const page = await (browser as Browser).newPage()
     try {
       await page.setContent(PAGE)
       await work(page)
-      await page.waitForTimeout(200)
-      return await page.evaluate(() => {
-        const notice = document.querySelector('[role="alert"]')!.getBoundingClientRect()
-        const body = document.getElementById('body')!.getBoundingClientRect()
-        return notice.top >= body.top && notice.bottom <= body.bottom
-      })
+      await settled(page, `${SEEN} !== null`, true)
+      await settled(page, SEEN, isExpected)
+      return await page.evaluate(SEEN)
     } finally {
       await page.close()
     }
@@ -63,7 +68,7 @@ describe.skipIf(typeof browser === 'string')('a refusal at the end of a long dia
 
   test('leaves the field alone that is wrong and has the focus', async () => {
     const wrong = `window.say(); const field = document.getElementById('title'); field.setAttribute('aria-invalid', 'true'); requestAnimationFrame(() => field.focus())`
-    expect(await seenAfter(async (page) => (await answers(page, wrong), page.click('#add')))).toBe(false)
+    expect(await seenAfter(async (page) => (await answers(page, wrong), page.click('#add')), false)).toBe(false)
   }, 60_000)
 
   test('a field at the end that the press found wrong gets the focus, with its words in view; one that is seen keeps still', async () => {
@@ -74,7 +79,8 @@ describe.skipIf(typeof browser === 'string')('a refusal at the end of a long dia
         await answers(page, `const field = document.getElementById('${id}'); field.setAttribute('aria-describedby', 'hint words'); field.insertAdjacentHTML('afterend', '<p id="words" style="margin-top: 60px">Say why it has to stay.</p>'); field.setAttribute('aria-invalid', 'true'); ${atOnce}`)
         await page.click('#add')
         await then?.(page)
-        await page.waitForTimeout(200)
+        await settled(page, `document.getElementById('words') !== null`, true)
+        await settled(page, `document.activeElement.id === 'place' && document.getElementById('body').scrollTop > 0`, id === 'place' && !then && !atOnce)
         return await page.evaluate(() => {
           const words = document.getElementById('words')!.getBoundingClientRect()
           const body = document.getElementById('body')!
@@ -92,8 +98,30 @@ describe.skipIf(typeof browser === 'string')('a refusal at the end of a long dia
     expect(await after('place', undefined, "Promise.resolve().then(() => document.getElementById('title').focus())")).toMatchObject({ focus: 'title', scrolled: false })
   }, 60_000)
 
+  test('a field that the form itself leads to shows its words as well where the browser scrolls to the field alone, as Safari does', async () => {
+    const page = await (browser as Browser).newPage()
+    try {
+      await page.setContent(PAGE)
+      await page.evaluate(() => {
+        const focus = HTMLElement.prototype.focus
+        HTMLElement.prototype.focus = function () {
+          focus.call(this, { preventScroll: true })
+          this.scrollIntoView({ block: 'end' })
+        }
+      })
+      await answers(page, `const field = document.getElementById('place'); field.setAttribute('aria-describedby', 'hint words'); field.insertAdjacentHTML('afterend', '<p id="words">Write an amount.</p>'); field.setAttribute('aria-invalid', 'true'); field.focus()`)
+      await page.click('#add')
+      const seen = `document.activeElement.id === 'place' && document.getElementById('words').getBoundingClientRect().bottom <= document.getElementById('body').getBoundingClientRect().bottom`
+      await page.waitForFunction(`document.getElementById('words') !== null`)
+      await settled(page, seen, true)
+      expect(await page.evaluate<boolean>(seen)).toBe(true)
+    } finally {
+      await page.close()
+    }
+  }, 60_000)
+
   test('does not move what somebody types in, nor a dialog that is closed', async () => {
-    expect(await seenAfter(async (page) => (await page.click('#add'), await page.fill('#title', 'Coupon'), page.evaluate(`window.say()`)))).toBe(false)
-    expect(await seenAfter(async (page) => (await page.evaluate(`window.stop()`), await answers(page, 'window.say()'), page.click('#add')))).toBe(false)
+    expect(await seenAfter(async (page) => (await page.click('#add'), await page.fill('#title', 'Coupon'), page.evaluate(`window.say()`)), false)).toBe(false)
+    expect(await seenAfter(async (page) => (await page.evaluate(`window.stop()`), await answers(page, 'window.say()'), page.click('#add')), false)).toBe(false)
   }, 60_000)
 })

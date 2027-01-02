@@ -26,8 +26,8 @@ const PACKAGE = {
       ],
     },
   },
-  reads: { customer: { connection: 'crm', input: { type: 'object', properties: {} } } },
-  actions: { 'send-letter': { connection: 'crm', input: { type: 'object', properties: { to: { type: 'string' }, askedBy: { type: 'string', from_person: 'email' } } } } },
+  reads: { customer: { connection: 'crm', call: {}, input: { type: 'object', properties: {} } } },
+  actions: { 'send-letter': { connection: 'crm', call: {}, input: { type: 'object', properties: { to: { type: 'string' }, askedBy: { type: 'string', from_person: 'email' } } } } },
   connections: { connections: { crm: { kind: 'http' } } },
   agents: { writer: { instructions: 'We sit in Rosenweg 12. Ask the Klein family of products about AB-1200 until 3 January 2027.' } },
   documents: {},
@@ -92,6 +92,11 @@ describe('what the systems answered', () => {
     expect(shape.recorded).toEqual([{ kind: 'read', id: 'customer', code: 'rejected' }])
     expect(data.recorded).toEqual([{ with: { no: 'K-1' }, message: 'Petra Haferkamp is locked' }])
   })
+  test('a long message is cut before an emoji: half of one makes a file that no Runtime reads', () => {
+    const problem = (message: string) => [{ at: at(2), event: { type: 'action.failed', requestKey: 'a', problem: { code: 'rejected', message, by: 'system' } } as unknown as RunEvent }]
+    const { data } = built(seen(run({ events: [asked('a', { no: 'K-1' }, 1), ...problem(`${'m'.repeat(999)}👎 no`)] })))
+    expect(data.recorded).toEqual([{ with: { no: 'K-1' }, message: 'm'.repeat(999) }])
+  })
   test('who the person of the case was is in no test: the Runtime writes the person of the test in (FIN-7)', () => {
     const input = { to: 'K-1', askedBy: 'petra@example.test' }
     const { data } = built(seen(run({ events: [asked('s1', input, 1, 'action'), done('s1', { id: 'L-1' }, 1)], done: [{ action: 'send-letter', requestKey: 's1', input }] as unknown as SeenRun['done'] })))
@@ -150,7 +155,7 @@ describe('what flows and agents of other packages answered', () => {
 })
 
 test('the pages of the web are told apart by their address, and a browser gives one of them', () => {
-  const pkg = { ...PACKAGE, reads: { ...PACKAGE.reads, page: { connection: 'the-web' }, browser: { connection: 'the-web' } }, connections: { connections: { 'the-web': { kind: 'web' } } } } as unknown as AgentPackage
+  const pkg = { ...PACKAGE, reads: { ...PACKAGE.reads, page: { connection: 'the-web', call: {} }, browser: { connection: 'the-web', call: {} } }, connections: { connections: { 'the-web': { kind: 'web' } } } } as unknown as AgentPackage
   const read = (id: string, output: unknown, minute: number) => [
     { at: at(minute), event: { type: 'action.asked', requestKey: `r${minute}`, agentId: null, forPerson: null, tool: { kind: 'read', id }, input: {} } as unknown as RunEvent },
     { at: at(minute), event: { type: 'action.done', requestKey: `r${minute}`, output, documents: [] } as unknown as RunEvent },
@@ -175,7 +180,7 @@ test('the pages of the web are told apart by their address, and a browser gives 
 
 test('a document that an earlier case has brought is there with its key, and one that this case brings is not', () => {
   const pkg = {
-    ...PACKAGE, reads: { answers: { connection: 'solved', input: { type: 'object', properties: {} } } }, connections: { connections: { solved: { kind: 'knowledge', base: 'solutions' } } },
+    ...PACKAGE, reads: { answers: { connection: 'solved', call: {}, input: { type: 'object', properties: {} } } }, connections: { connections: { solved: { kind: 'knowledge', base: 'solutions' } } },
     workflows: { letter: { name: 'Letter', input: {}, steps: [{ id: 'known', kind: 'keep-in-knowledge', connection: 'solved', look: true }, { id: 'keep', kind: 'keep-in-knowledge', connection: 'solved' }, { id: 'end', kind: 'end', result: 'sent' }] } },
   } as unknown as AgentPackage
   const of = (id: string, output: unknown, minute: number, own: Partial<SeenStep> = {}) => step({ key: id, step: id, kind: 'keep-in-knowledge', output: output as never, startedAt: at(minute), endedAt: at(minute), ...own })

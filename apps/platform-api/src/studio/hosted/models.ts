@@ -9,9 +9,11 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import type { AppDeps } from '../../http/deps.ts'
+import { leave } from '../../modules/installation/gate.ts'
 import { isSameKey, openKeys, trialOfModelsKey } from './keys.ts'
 import type { TrialModel, TrialsConfig } from './settings.ts'
 import { CALL_MS, readTrial } from './store.ts'
+import { networkOf } from '../../http/middleware/client-ip.ts'
 
 /** The Runtime adds `/v1/messages`. */
 export const TRIAL_MODELS_PATH = '/api/v1/studio-trial-models'
@@ -142,7 +144,7 @@ export async function answerForModel(of: TrialModelsOf, request: Request, meta: 
   if (pathname !== `${TRIAL_MODELS_PATH}/v1/messages` || request.method !== 'POST') return no(404, 'not_found_error', 'There is nothing at this address.')
   const key = request.headers.get('x-api-key') ?? ''
   const trialId = trialOfModelsKey(key)
-  for (const who of [`ip:${meta.clientIp}`, ...(trialId ? [trialId] : [])]) {
+  for (const who of [`ip:${networkOf(meta.clientIp)}`, ...(trialId ? [trialId] : [])]) {
     const { allowed, resetAt } = await deps.rateLimitStore.hit(`trial-models:${who}`, who === trialId ? TRIAL_MODEL_CALLS.limit : TRIAL_MODEL_CALLS.limit * 10, TRIAL_MODEL_CALLS.windowSeconds)
     if (!allowed) return no(429, 'rate_limit_error', 'These are too many calls in a minute.', { 'retry-after': String(Math.max(1, Math.ceil((resetAt - deps.now()) / 1000))) })
   }
@@ -173,6 +175,7 @@ export async function answerForModel(of: TrialModelsOf, request: Request, meta: 
   const ending = AbortSignal.any([request.signal, AbortSignal.timeout(CALL_MS)])
   let answer: Response
   try {
+    leave('model')
     answer = await fetch(`${trials.models.address}/v1/messages`, { method: 'POST', headers, body: JSON.stringify(asked), redirect: 'manual', signal: ending })
   } catch (err) {
     // it can have begun to work
@@ -269,9 +272,13 @@ const setAside = ({ deps }: TrialModelsOf, orgId: string, trialId: string, callI
 async function settleCall({ deps }: TrialModelsOf, orgId: string, trialId: string, callId: string, cost: number): Promise<void> {
   await deps.db.withOrg(
     orgId,
-    (tx) => tx.named('studio.trials.settle_call')`
-      with gone as (delete from studio_trial_calls where org_id = ${tx.orgId} and trial_id = ${trialId} and id = ${callId} returning 1)
-      update studio_trials set spent_usd = spent_usd + ${cost.toFixed(9)}::numeric where org_id = ${tx.orgId} and id = ${trialId} and exists (select 1 from gone)`,
+    async (tx) => {
+      // the trial comes before its calls, as where it ends
+      await tx.named('studio.trials.hold_for_call')`select 1 from studio_trials where org_id = ${tx.orgId} and id = ${trialId} for no key update`
+      await tx.named('studio.trials.settle_call')`
+        with gone as (delete from studio_trial_calls where org_id = ${tx.orgId} and trial_id = ${trialId} and id = ${callId} returning 1)
+        update studio_trials set spent_usd = spent_usd + ${cost.toFixed(9)}::numeric where org_id = ${tx.orgId} and id = ${trialId} and exists (select 1 from gone)`
+    },
     { name: 'studio.trials.settle_call' },
   )
 }

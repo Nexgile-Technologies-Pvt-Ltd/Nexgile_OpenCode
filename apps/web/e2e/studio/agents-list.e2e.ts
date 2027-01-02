@@ -10,6 +10,7 @@
 import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
 import { filesOfReady, type ReadyId } from '@nexgile/agent-spec/app-store'
+import { savedAt } from '../support/downloads.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
@@ -194,7 +195,8 @@ test.describe('with folders, tags and people', () => {
   const folder = (page: Page, name: string) => page.locator('[data-registry-folder]').filter({ hasText: name })
   const helpers = (count: number, more: Record<string, unknown> = {}) => Array.from({ length: count }, (_, n) => agentFile(`helper-${n}`, `Helper ${n + 1}`, { ...more, ...(n < 5 && { tools: ['read:find-order'] }) }))
 
-  test('twelve agents into a folder, somebody who answers for them, found by a tool, and the list is kept', async ({ page, org }) => {
+  test('twelve agents into a folder, somebody who answers for them, found by a tool, and the list is kept', async ({ page, org, consoleGuard }) => {
+    consoleGuard.allow(/registry\/views|status of 500/)
     await openRegistry(page, org)
     await expect(page.locator('[data-agents-none]')).toBeVisible()
     await expectAccessible(page)
@@ -203,6 +205,7 @@ test.describe('with folders, tags and people', () => {
     await openRegistry(page, org)
     await expect(registryRows(page)).toHaveCount(14)
     await expect(page.locator('[data-registry-named] li').filter({ has: page.locator('[data-named="nobody"]') })).toContainText('14')
+    await expect(page.locator('[data-named="nobody"]')).toHaveAccessibleDescription(/14/)
 
     await filterBy(page, 'project', (await registryOf(page.request, org, { search: 'Helper' })).flatMap((item) => (item.kind === 'own' ? [item.agent.project.id] : []))[0]!)
     await expect(registryRows(page)).toHaveCount(12)
@@ -261,7 +264,7 @@ test.describe('with folders, tags and people', () => {
 
     const [download] = await Promise.all([page.waitForEvent('download'), page.locator('[data-registry-csv]').click()])
     expect(download.suggestedFilename()).toMatch(/\.csv$/)
-    const csv = readFileSync(await download.path(), 'utf8')
+    const csv = readFileSync(await savedAt(download), 'utf8')
     expect(csv.trim().split(/\r?\n/)).toHaveLength(6)
     expect(csv).toContain('Customer service')
     expect(csv).not.toContain('Letter writer')
@@ -277,6 +280,18 @@ test.describe('with folders, tags and people', () => {
     await expect(page.locator('[data-registry-sort]')).toHaveValue('owner')
     // It is the person's own: nobody else sees it
     expect((await platformClient(page.request).call('studio.registry.views', { params: { orgId: org.id } })).views).toHaveLength(1)
+    // It could not be read: the page says so, and does not look as if it was gone
+    await page.route('**/studio/registry/views', (route) => route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'a word of the service', requestId: 'r-1' } } }))
+    await page.reload()
+    await isReady(page)
+    await expect(registryRows(page)).toHaveCount(5)
+    const missing = page.locator('[data-field-missing]')
+    await expect(missing).toContainText(en('studio.registry.views.title'))
+    await expect(view).toHaveCount(0)
+    await page.unroute('**/studio/registry/views')
+    await missing.getByRole('button', { name: en('common.retry') }).click()
+    await expect(view).toBeVisible()
+    await expect(missing).toHaveCount(0)
     await page.locator('[data-delete-view]').click()
     await dialog(page, 'registry-view-delete').getByRole('button', { name: en('common.delete') }).click()
     await expect(view).toHaveCount(0)
@@ -489,6 +504,17 @@ test.describe('with folders, tags and people', () => {
     await expect(tags).toHaveCount(0)
     await expect(rowOf(page, 'Helper 2')).toContainText('pilot')
 
+    // The form for an agent of another platform: without the folders it would say that there is none
+    answer = 'broken'
+    await page.goto(`/o/${org.slug}/studio/agents/outside/new`)
+    await expect(page.locator('#outside-folder')).toBeVisible()
+    await expect(again).toHaveCount(1)
+    answer = 'fine'
+    await again.click()
+    await expect(again).toHaveCount(0)
+    await page.goto(registryPath(org))
+    await isReady(page)
+
     // The part is switched off while the page is open
     await setGaps(page.request, org, 'lib', false)
     await filterBy(page, 'does', 'looks')
@@ -534,9 +560,39 @@ test.describe('with folders, tags and people', () => {
       }
       await shot(page, `width-${width}`)
     }
+    // on a small phone what the list is filtered by can be read whole, with the button that keeps the list below it
+    await page.setViewportSize({ width: 320, height: 800 })
+    await openRegistry(page, org, { owner: 'nobody', folder: 'none' })
+    await expect(page.locator('[data-registry-keep]')).toBeVisible()
+    await expect(page.locator('[data-filter-open] > span')).toHaveCount(2)
+    expect(await page.locator('[data-filter-open] > span').evaluateAll((all) => all.filter((one) => one.scrollWidth > one.clientWidth).map((one) => one.textContent)), 'cut off').toEqual([])
   })
 
-  test('@speed a thousand agents: open within a second, found by words, and chosen all at once', async ({ page, org }, testInfo) => {
+  test('in a low window the filters open where there is room, and can be read', async ({ page, org }) => {
+    await makeProject(page.request, org, 'Short', [agentFile('short', 'Short')])
+    for (const [width, height] of [[1093, 500], [844, 390]] as const) {
+      await page.setViewportSize({ width, height })
+      await openRegistry(page, org)
+      await expect(registryRows(page)).toHaveCount(1)
+      const inside = async (what: string) => {
+        const { y, height: own } = (await page.locator('[data-registry-choices]').boundingBox())!
+        const top = (await page.locator('header').first().boundingBox())!.height
+        // a filter with two values is short by itself
+        const isWhole = await page.locator('[data-registry-choices]').evaluate((list) => [list, ...list.querySelectorAll('*')].every((one) => getComputedStyle(one).overflowY === 'visible' || one.scrollHeight <= one.clientHeight + 1))
+        expect([y >= top, y + own <= height, isWhole || own >= 120], `${what} at ${width} x ${height}: from ${y}, ${own} high`).toEqual([true, true, true])
+      }
+      await page.locator('[data-filter-add]').click()
+      await expect(page.locator('[data-registry-choices]')).toBeVisible()
+      await inside('the list of filters')
+      await page.keyboard.press('Escape')
+      await openFilter(page, 'does')
+      await inside('a filter')
+      await page.keyboard.press('Escape')
+      await expect(page.locator('[data-registry-choices]')).toHaveCount(0)
+    }
+  })
+
+  test('@speed a thousand agents: open within a second, found by words, and chosen all at once', async ({ page, org, browserName }, testInfo) => {
     test.slow()
     const files = (project: number) => Array.from({ length: 50 }, (_, n) => agentFile(`agent-${n}`, `Agent ${project * 50 + n}`, n % 2 ? { tools: [`read:thing-${n}`] } : { mode: 'act', tools: [`action:do-${project}`] }))
     for (let from = 0; from < 20; from += 5) await Promise.all(Array.from({ length: 5 }, (_, n) => makeProject(page.request, org, `Project ${from + n}`, files(from + n))))
@@ -573,5 +629,23 @@ test.describe('with folders, tags and people', () => {
     await expect(dialog(page, 'registry-tags')).toHaveCount(0, { timeout: 30_000 })
     await expect(page.locator('[data-note-done]')).toContainText('1,000')
     expect((await platformClient(page.request).call('studio.registry.list', { params: { orgId: org.id }, query: { tag: 'all of them' } })).total).toBe(1000)
+
+    // To choose one of them draws one row again, and not a thousand: on a slow computer that took more than half a second
+    if (browserName !== 'chromium') return
+    await expect(page.locator('[data-studio-registry][data-ready]')).toBeVisible()
+    await page.locator('[data-choose-none]').click()
+    const line = await page.context().newCDPSession(page)
+    await line.send('Emulation.setCPUThrottlingRate', { rate: 4 })
+    const pressed: number[] = []
+    for (let time = 0; time < 5; time++) {
+      pressed.push(await registryRows(page).nth(500).getByRole('checkbox').evaluate((box: HTMLElement) => new Promise<number>((done) => {
+        const start = performance.now()
+        box.click()
+        requestAnimationFrame(() => setTimeout(() => done(performance.now() - start)))
+      })))
+    }
+    console.log(`one of 1,000 agents is chosen in ${pressed.map(Math.round).join(', ')} ms on a computer that is four times slower`)
+    await expect(page.locator('[data-chosen="1"]')).toBeVisible()
+    if (await budgetCounts(page)) expect(percentile(pressed, 0.5)).toBeLessThan(300)
   })
 })

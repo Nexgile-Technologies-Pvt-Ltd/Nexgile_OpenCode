@@ -169,6 +169,14 @@ test('a second administrator agrees, refuses, or nobody does: until then nothing
   await hears(page, 'It waits for another administrator. Nothing has changed yet.')
   await expect(waiting(page)).toContainText(/You asked for it.*Reason: For the audit.*Now\s*30\s*Then\s*60/s)
   await expect(waiting(page).getByRole('button', { name: 'Agree' })).toHaveCount(0)
+  // nobody else could agree yet, and the page does not let somebody wait for a person who is not there
+  await expect(waiting(page)).toContainText('So far, nobody else here has the role “Administrator”, so nobody can agree.')
+  await waiting(page).getByRole('link', { name: 'Give it to somebody else' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'People and keys' })).toBeVisible()
+  await page.goBack()
+  await expect(waiting(page)).toContainText('nobody else here has the role')
+  await expectAccessible(page)
+  await setting(page, MEASURED).getByRole('button', { name: 'Change', exact: true }).focus()
   // the button says why it does nothing, and the keyboard is still there
   const change = setting(page, MEASURED).getByRole('button', { name: 'Change', exact: true })
   await expect(change).toBeFocused()
@@ -181,6 +189,10 @@ test('a second administrator agrees, refuses, or nobody does: until then nothing
   const others = await browser.newContext()
   const { page: theirs } = await open(bench, others, 'bureau', { name: 'Max Müller' })
   await expect(waiting(theirs)).toContainText('Adam Admin asked for it')
+  await expect(waiting(theirs)).not.toContainText('nobody else here has the role')
+  await page.reload()
+  await expect(waiting(page)).toContainText('Another administrator has to agree. Until then, what holds now stays.')
+  await expect(waiting(page)).not.toContainText('nobody else here has the role')
   await waiting(theirs).getByRole('button', { name: 'Agree' }).click()
   await expect(dialog(theirs)).toContainText('Your name stands beside that of Adam Admin in the record.')
   await expectAccessible(theirs)
@@ -310,7 +322,7 @@ test('an auditor reads and changes nothing, everybody else has no such page, and
 
 const STRANGE = `<b>Kündigungsfrist</b> 🗓️ مرحبا ${'Donaudampfschifffahrt'.repeat(9)}`
 
-test('1,000 changes: the page is there in a second, and people find one of them', async ({ context, bench }) => {
+test('1,000 changes: the page is there in a second, and people find one of them', { tag: '@speed' }, async ({ context, bench }) => {
   test.setTimeout(90_000)
   const { page, id } = await open(bench, context, 'registry', { name: `Ödön <i>Admin</i> ${'x'.repeat(170)}` })
   const usual = Array.from({ length: 990 }, (_, i) => ({ name: 'confirmWithinDays', value: (i % 60) + 1, reason: `No. ${i + 1}` }))

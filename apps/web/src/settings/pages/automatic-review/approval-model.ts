@@ -188,6 +188,8 @@ const WHY_KEYS: Readonly<Record<ApprovalWhy, { key: string; bare?: string }>> = 
   author_program: { key: 'web.settings.review.approvals.why.authorProgram', bare: 'web.settings.review.approvals.why.authorUnknown' },
   author_unknown: { key: 'web.settings.review.approvals.why.authorUnknown' },
   author_left: { key: 'web.settings.review.approvals.why.authorLeft', bare: 'web.settings.review.approvals.why.authorUnknown' },
+  pusher: { key: 'web.settings.review.approvals.why.pusher', bare: 'web.settings.review.approvals.why.pushersUnknown' },
+  pushers_unknown: { key: 'web.settings.review.approvals.why.pushersUnknown' },
   changes_requested: { key: 'web.settings.review.approvals.why.changesRequested', bare: 'web.settings.review.approvals.why.changesRequestedAny' },
   no_files: { key: 'web.settings.review.approvals.why.noFiles' },
   many_files: { key: 'web.settings.review.approvals.why.manyFiles', bare: 'web.settings.review.approvals.why.filesUnknown' },

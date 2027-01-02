@@ -8,6 +8,7 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
+import { writtenOut } from '@nexgile/shared/utils/written-out'
 import { toast } from 'sonner'
 import { AlertTriangle, Globe, Terminal } from 'lucide-react'
 import {
@@ -20,12 +21,13 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { useRegisterModal } from '@/context/ModalContext'
-import { navigate, routes } from '@/lib/navigate'
+import { navigateFromHere, routes } from '@/lib/navigate'
 import { cn } from '@/lib/utils'
 import type { McpInstallRequest } from '@/lib/mcp-install-request'
 import type { McpInstallPreview } from '../../../shared/types'
 import { useRoleAllows } from '@/host'
 import { EgressRefusedNotice, hostOf, useEgressCheck } from '@/components/sources/SourceSignIn'
+import { useSameOpening } from '@/hooks/useTypedOn'
 
 type Scope = 'workspace' | 'user'
 
@@ -57,9 +59,12 @@ export default function McpInstallDialog({ workspaceId, request, onClose }: McpI
     return () => { cancelled = true }
   }, [workspaceId, request.name, request.config])
 
+  const sameOpening = useSameOpening(request)
   const install = async () => {
     setInstalling(true)
     setError(null)
+    const goFromHere = navigateFromHere()
+    const isThisOne = sameOpening()
     try {
       const result = await window.electronAPI.installMcpServer(workspaceId, scope, request.name, request.config)
       if (!result.ok) {
@@ -69,8 +74,8 @@ export default function McpInstallDialog({ workspaceId, request, onClose }: McpI
       toast.success(t('mcpInstall.installed', { name: preview?.name ?? request.name ?? '' }), {
         description: t(scope === 'user' ? 'mcpInstall.installedUser' : 'mcpInstall.installedWorkspace'),
       })
-      onClose()
-      navigate(routes.view.sources(result.sourceSlug ? { sourceSlug: result.sourceSlug } : undefined))
+      if (isThisOne()) onClose()
+      goFromHere(routes.view.sources(result.sourceSlug ? { sourceSlug: result.sourceSlug } : undefined))
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -104,7 +109,7 @@ export default function McpInstallDialog({ workspaceId, request, onClose }: McpI
                 {preview.kind === 'local' ? t('mcpInstall.localRuns') : t('mcpInstall.remoteConnects')}
               </div>
               <code className="mt-1.5 block break-all font-mono text-mono-ui text-foreground" data-testid="mcp-install-target">
-                {preview.kind === 'local' ? [preview.command, ...(preview.args ?? [])].join(' ') : preview.url}
+                {writtenOut((preview.kind === 'local' ? [preview.command, ...(preview.args ?? [])].join(' ') : preview.url) ?? '')}
               </code>
               {preview.kind === 'local' && !!preview.envNames?.length && (
                 <p className="mt-1.5 text-label-sm text-muted-foreground">{t('mcpInstall.env', { names: preview.envNames.join(', ') })}</p>

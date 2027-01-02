@@ -1,4 +1,5 @@
 /** What the judges of a round say: how far it is, the average of each judge beside that of the daily sample or of another round, and how the marks are spread. */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { type ReactNode, useId } from 'react'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -8,7 +9,7 @@ import { visible } from '../../ui/outside.ts'
 import { clockIn, momentIn } from '../../ui/time.ts'
 import { useHeard } from '../../ui/Voice.tsx'
 import type { Act } from '../../ui/act.tsx'
-import { HIGHEST, LOWEST, problemText, scoreIn } from '../words.ts'
+import { HIGHEST, LOWEST, problemText, scoreIn } from '../results.ts'
 import { CARD } from '../../ui/card.ts'
 import { averageText, doneOf, isMuchLower, isShare, type JudgeOfRound, type Round, type RoundPage, stateText } from './words.ts'
 
@@ -89,7 +90,7 @@ export function Marks({ area, page: { round, beside }, timeZone, act, compare, p
 }
 
 /** `at 00:10`, and with its day when that is another one. */
-const sayWhen = (language: Parameters<typeof clockIn>[0], at: string, timeZone: string): string => (Date.parse(at) - Date.now() < 12 * 3_600_000 ? clockIn(language, Date.parse(at), timeZone) : momentIn(language, Date.parse(at), timeZone))
+const sayWhen = (language: Parameters<typeof clockIn>[0], at: string, timeZone: string): string => (Date.parse(at) - serverNow() < 12 * 3_600_000 ? clockIn(language, Date.parse(at), timeZone) : momentIn(language, Date.parse(at), timeZone))
 
 function OneJudge({ judge, hasBeside, beside, other, path }: { judge: JudgeOfRound; /** There is something to compare with at all. */ hasBeside: boolean; beside: { judged: number; average: number | null } | undefined; other: string | null; path: string }) {
   const texts = useTexts()
@@ -123,7 +124,7 @@ function OneJudge({ judge, hasBeside, beside, other, path }: { judge: JudgeOfRou
   )
 }
 
-/** Five small bars: how many of its marks were 1, 2, 3, 4 and 5. Of a judge that says yes or no only the ends. */
+/** Five small bars, each with its number above it: how many of its marks were 1, 2, 3, 4 and 5. Of a judge that says yes or no only the ends. */
 export function Spread({ judge, spread }: { judge: Pick<JudgeOfRound, 'least' | 'most'>; spread: readonly number[] }) {
   const { t, language } = useTexts()
   const most = Math.max(1, ...spread)
@@ -133,10 +134,9 @@ export function Spread({ judge, spread }: { judge: Pick<JudgeOfRound, 'least' | 
   return (
     <div role="img" aria-label={t('rounds.spread', { list: bars.map(({ score, count }) => t('rounds.spread.one', { mark: nameOf(score), count })).join(', ') })} data-spread className="mt-2 flex max-w-52 items-end gap-0.5">
       {bars.map(({ score, count }) => (
-        <span key={score} title={t('rounds.spread.one', { mark: nameOf(score), count })} className="flex min-w-0 flex-1 flex-col items-stretch text-center text-label-sm text-secondary">
-          <span className="flex h-8 items-end">
-            <span className={`w-full rounded-t-sm ${count === 0 ? 'h-px bg-control' : 'bg-accent-solid forced-colors:bg-[CanvasText]'}`} style={count === 0 ? undefined : { height: `${Math.max(8, (count / most) * 100)}%` }} />
-          </span>
+        <span key={score} className="flex min-w-0 flex-1 flex-col items-stretch text-center text-label-sm text-secondary">
+          {count > 0 && <span className="tabular-nums">{count.toLocaleString(language)}</span>}
+          <span className={`w-full rounded-t-sm ${count === 0 ? 'h-px bg-control' : 'bg-accent-solid forced-colors:bg-[CanvasText]'}`} style={count === 0 ? undefined : { height: `${Math.max(0.16, (count / most) * 2)}rem` }} />
           <span className="tabular-nums">{nameOf(score)}</span>
         </span>
       ))}

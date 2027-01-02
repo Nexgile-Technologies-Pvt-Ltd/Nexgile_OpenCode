@@ -14,7 +14,8 @@ import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { decidedRules, inTurn, nearRule, type DecidedText } from '@nexgile/spec-model/decided-rules'
 import { buildRuleMeaningPrompt, parseRuleMeaningReply, RULE_MEANING_LIMITS as L, type RulePlaceText } from '@nexgile/spec-model/rule-meaning'
-import { textPieces } from '@nexgile/spec-model/value-places'
+import { splitRuleRef } from '@nexgile/spec-model/feature-rules'
+import { likeness, stemsIn, textPieces } from '@nexgile/spec-model/value-places'
 import { askModel, type ModelOptions } from '../old-systems/model.ts'
 
 const { values } = parseArgs({
@@ -48,6 +49,8 @@ const exported = JSON.parse(readFileSync(join(values.pages, 'export.json'), 'utf
 const pages = exported.pages.map((p) => ({ ...p, markdown: readFileSync(join(values.pages!, p.file), 'utf8') }))
 const said = JSON.parse(readFileSync(values.rules, 'utf8')) as Array<DecidedText & { on: string }>
 const all = said.map((d) => d.now).filter((text) => text !== '')
+/** What a sentence said before the meeting wrote it; null when it is new, undefined when the meeting did not write it. */
+const before = (text: string): string | null | undefined => said.find((d) => d.now !== '' && likeness(stemsIn(d.now), stemsIn(splitRuleRef(text).rest)) >= 0.95)?.was
 let usd = 0
 const began = performance.now()
 
@@ -70,7 +73,7 @@ for (let at = 0; at < asked.length; at += L.rules) {
       .sort((a, b) => b.weight - a.weight)
       .map(({ p }) => p)
   })
-  const every = inTurn(near, (p) => JSON.stringify([p.name, p.text]), 2 * L.places * L.rules).map((p) => ({ ...p, oldWords: known.flatMap((words) => words.oldWords(p.text)) }))
+  const every = inTurn(near, (p) => JSON.stringify([p.name, p.text]), 2 * L.places * L.rules).map((p) => ({ ...p, oldWords: known.flatMap((words) => words.oldWords(p.text, before(p.text))) })).filter((p) => p.oldWords.length > 0 || before(p.text) === undefined)
   const old = every.filter((p) => p.oldWords.length > 0).slice(0, L.oldPlaces)
   const places = [...old, ...every.filter((p) => !old.includes(p))].slice(0, L.places).map((p, i): RulePlaceText => ({ key: `P${i + 1}`, ...p }))
   const question = { rules, also: all.filter((text) => !rules.some((r) => r.now === text)), places, language: 'English' }

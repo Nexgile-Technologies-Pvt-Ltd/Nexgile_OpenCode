@@ -9,7 +9,7 @@
 
 import { describe, expect, it } from 'bun:test'
 import { existsSync, readdirSync, readFileSync, statSync } from 'fs'
-import { dirname, join, normalize, resolve } from 'path'
+import { dirname, join, resolve } from 'path'
 import { renderMermaidSVG } from 'beautiful-mermaid'
 import { AREA_PARTS } from '../../packages/agent-spec/src/parts/area-parts.ts'
 
@@ -24,6 +24,9 @@ const PLAN: Record<string, number> = {
 }
 const FIELDS = ['Who', 'Holds it back', 'Tested by', 'Not there yet', 'Left', 'Owner']
 const PROOF = /\[[a-z-]+\]\(([^)]+)\) "([^"]*(?:"[^";]*"[^";]*)*)"/g
+
+/** As the page and its links write a path, on every system. */
+const slashed = (path: string): string => path.replaceAll('\\', '/')
 
 /** The text of a file, an empty one for a folder. */
 const read = (path: string): string | undefined => {
@@ -81,7 +84,7 @@ export function problemsOf(page: string, fileOf: (path: string) => string | unde
       const proofs = [...tested.matchAll(PROOF)]
       if (proofs.length === 0 || tested.replace(PROOF, '').replace(/[;\s]/g, '') !== '') say('"Tested by" is not a list of [file](path) "name of the test"')
       for (const [, link = '', name = ''] of proofs) {
-        const path = normalize(join(dirname(PAGE), link))
+        const path = slashed(join(dirname(PAGE), link))
         const text = fileOf(path)
         if (text === undefined) say(`its test ${path} is gone`)
         else if (!text.includes(name)) say(`${path} has no test "${name}"`)
@@ -95,7 +98,7 @@ export function problemsOf(page: string, fileOf: (path: string) => string | unde
     if (!(Number(number) >= 1 && Number(number) <= (PLAN[epic] ?? 0))) problems.push(`${code} is not an issue of the plans #1351 and #1959`)
   }
   for (const [, target = ''] of page.matchAll(/\]\(([^)#\s]+)(?:#[^)]*)?\)/g)) {
-    if (!/^https?:/.test(target) && fileOf(normalize(join(dirname(PAGE), target))) === undefined) problems.push(`the link ${target} leads nowhere`)
+    if (!/^https?:/.test(target) && fileOf(slashed(join(dirname(PAGE), target))) === undefined) problems.push(`the link ${target} leads nowhere`)
   }
   const diagram = page.match(/```mermaid\n([\s\S]*?)```/)?.[1]
   try {
@@ -177,7 +180,7 @@ describe('the threat model of the agents', () => {
     const forCustomers = read(FOR_CUSTOMERS)!
     expect(customerProblems(page, forCustomers)).toEqual([])
     expect(forCustomers).toContain('The limits are the size of the damage')
-    for (const [, target = ''] of forCustomers.matchAll(/\]\(([^)#\s]+)(?:#[^)]*)?\)/g)) expect(read(normalize(join(dirname(FOR_CUSTOMERS), target))), target).toBeDefined()
+    for (const [, target = ''] of forCustomers.matchAll(/\]\(([^)#\s]+)(?:#[^)]*)?\)/g)) expect(read(slashed(join(dirname(FOR_CUSTOMERS), target))), target).toBeDefined()
   })
 
   it('sees what the page for customers leaves out, and what it makes up', () => {

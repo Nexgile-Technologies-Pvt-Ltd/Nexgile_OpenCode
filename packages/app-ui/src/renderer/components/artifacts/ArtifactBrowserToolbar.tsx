@@ -94,7 +94,7 @@ export interface ArtifactBrowserToolbarProps {
 }
 
 const selectClass =
-  'titlebar-no-drag h-8 min-w-0 rounded-lg border border-foreground/[0.13] bg-background px-2 text-[0.8125rem] font-medium text-foreground outline-none transition-colors hover:border-foreground/30 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50'
+  'titlebar-no-drag h-8 min-w-0 rounded-lg border border-[color:var(--border-control)] bg-background px-2 text-[0.8125rem] font-medium text-foreground outline-none transition-colors hover:border-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50'
 
 const barButton =
   'titlebar-no-drag inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[0.8125rem] font-medium whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-45 [&_svg]:size-4 [&_svg]:shrink-0'

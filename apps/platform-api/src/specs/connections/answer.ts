@@ -25,6 +25,7 @@ import {
 } from '@nexgile/platform-client'
 import { compareAnchorIds, sourceAnchorsOf, writtenAnchorId, type SourceAnchor } from '@nexgile/spec-model'
 import { specFinished } from '@nexgile/spec-model/features'
+import { ApiError } from '../../http/errors.ts'
 import { codeLinkUrl, type CodeLinkPlace } from '../design-docs/store.ts'
 import { commentWords, opensSource, type OpenNames, type SourceRow } from '../requirement-sources.ts'
 import { codeLinesUrl } from '../rule-evidence/rows.ts'
@@ -299,8 +300,12 @@ export function thingsOf(walk: Walk): { things: Map<string, Thing>; edges: Conne
     return thing
   }
   const start = put(walk.start, 0, null)
+  // it was there when the walk began: somebody deleted it meanwhile, unless a part of the answer could not be read
+  if (!start && walk.missing.size === 0) throw new ApiError('not_found')
   if (!start) throw new Error('connections: the thing asked about could not be read')
 
+  /** The passages of one file that is gone name one thing, as they did while it was there. */
+  const goneFiles = new Map<string, string>()
   for (const [i, r] of walk.rows.entries()) {
     const step = walk.found.get(r.t)!
     const isPlace = (ref: string) => kindOf(ref) === 'requirement' || kindOf(ref) === 'criterion'
@@ -320,9 +325,14 @@ export function thingsOf(walk: Walk): { things: Map<string, Thing>; edges: Conne
     else if (field(r.x, 'kind') && field(r.x, 'id') && !opens(r.x!)) hidden = kindOf(t) === 'knowledge' || field(r.x, 'kind') === 'knowledge' ? 'knowledge' : 'source'
     else if (kindOf(t) === 'knowledge' && !walk.files.has(idOf(t))) {
       // not known whether they may: the part is missing
-      if (walk.missing.has('sources')) continue
+      if (walk.missing.has('sources') || walk.gone.has(idOf(t))) continue
       hidden = 'knowledge'
     } else if (walk.isGuest && r.x?.evidence === true) hidden = 'code'
+    if (!hidden && kindOf(t) === 'source' && field(r.x, 'kind') === 'knowledge') {
+      const file = JSON.stringify([field(r.x, 'label'), field(r.x, 'fileId'), field(r.x, 'missingFileId'), r.x?.passageRemoved === true, r.x?.fit ?? null])
+      t = goneFiles.get(file) ?? t
+      goneFiles.set(file, t)
+    }
     const thing = put(hidden ? `closed:${field(r.x, 'id') ?? `${t}|${f}|${i}`}` : t, step, hidden)
     if (!thing) continue
     const edge: ConnectionEdge = edgeOf({ f, t: thing.id, m: r.m, d: r.d })

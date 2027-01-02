@@ -3,6 +3,7 @@
  * with each request is decided in address-lists.ts.
  */
 import type { OrgTx, Tx } from '@nexgile/db'
+import { mustNotBeHalted } from '../../authz/halted.ts'
 import {
   ADDRESS_LIST_LIMITS, type Address, type AddressList, type AddressListConflict, type AddressListMode, type AddressRefusal, AddressSet, CALLER_GROUPS, type CallerGroup, isOwner, type OrgRole, type Range, readRange,
   type AppLanguageCode, type SetAddressListBody, writeAddress,
@@ -12,7 +13,9 @@ import type { AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
 import { knownLanguage, type StoredLanguages } from '../../languages/index.ts'
 import { sha256 } from '../identity/tokens.ts'
+import { isClosed } from '../installation/gate.ts'
 import { ADDRESS_LISTS_CHANNEL } from './address-lists.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 /** Who changes the list, or comes back, for the audit log. */
 export interface Actor {
@@ -142,13 +145,12 @@ const CURSOR = /^(\d{1,15})\.([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/
 export async function readRefusals(tx: OrgTx, now: Date, { days, q, cursor, limit }: { days: number; q?: string | undefined; cursor?: string | undefined; limit: number }): Promise<{ items: AddressRefusal[]; nextCursor: string | null; total: number }> {
   const after = cursor === undefined ? null : CURSOR.exec(cursor)
   if (cursor !== undefined && !after) throw new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not a cursor of this list' }] })
-  const like = q ? `%${q.replace(/[\\%_]/g, '\\$&')}%` : null
   const rows = await tx.named('address_lists.refusals')<RefusalRow>`
     with found as (
       select r.id, r.refused, r.caller, r.user_id, u.display_name as name, coalesce(r.app, t.name) as token, host(r.address) as address, r.user_agent, r.times, r.first_at, r.last_at
       from org_address_refusals r left join users u on u.id = r.user_id left join api_tokens t on t.org_id = r.org_id and t.id = r.who
       where r.org_id = ${tx.orgId} and r.last_at > ${new Date(now.getTime() - days * 86_400_000)})
-    , asked as (select * from found where ${like}::text is null or name ilike ${like} or token ilike ${like} or address ilike ${like} or user_agent ilike ${like})
+    , asked as (select * from found where ${holdsWords(tx, tx.fragment`concat_ws(' ', name, token, address, user_agent)`, q)})
     select asked.*, (select count(*)::int from asked) as total from asked
     where ${after ? new Date(Number(after[1])) : null}::timestamptz is null or (last_at, id) < (${after ? new Date(Number(after[1])) : null}::timestamptz, ${after?.[2] ?? null}::uuid)
     order by last_at desc, id desc limit ${limit + 1}`
@@ -175,13 +177,14 @@ const SAME_LINK_MS = 60_000
  */
 export async function beginWayBack(tx: OrgTx, audit: AuditSink, now: Date, actor: Actor, hash: Uint8Array): Promise<{ id: string; to: string; organisation: string; isPersonal: boolean; languages: StoredLanguages; standard: AppLanguageCode | null; expiresAt: Date; isSent: boolean }> {
   // the row of the membership is held: the same request a second time waits for the first
-  const [me] = await tx.named('address_lists.owner')<{ role: OrgRole; email: string | null; name: string; personal: boolean; suspended: boolean; standard: string | null } & StoredLanguages>`
-    select m.role, u.primary_email::text as email, u.language, u.browser_language, o.settings->>'language' as standard, o.name, o.personal, o.suspended_at is not null as suspended from memberships m join users u on u.id = m.user_id join organizations o on o.id = m.org_id
+  const [me] = await tx.named('address_lists.owner')<{ role: OrgRole; email: string | null; name: string; personal: boolean; standard: string | null } & StoredLanguages>`
+    select m.role, u.primary_email::text as email, u.language, u.browser_language, o.settings->>'language' as standard, o.name, o.personal from memberships m join users u on u.id = m.user_id join organizations o on o.id = m.org_id
     where m.org_id = ${tx.orgId} and m.user_id = ${actor.userId} and (m.ends_at is null or m.ends_at > now()) and o.deleted_at is null for update of m`
   if (!me) throw new ApiError('not_found')
-  if (me.suspended) throw new ApiError('org_suspended')
+  await mustNotBeHalted(tx)
   if (!isOwner(me.role)) throw new ApiError('forbidden', 'Only an owner of the organisation has a way back by email. Ask one of them.')
   if (!me.email) throw new ApiError('conflict', 'Your account has no email address to which the link could go.', { details: { reason: 'no_email' } })
+  if (isClosed('mail')) throw new ApiError('conflict', 'This installation sends no email, so there is no way back by email. Ask another owner to add your address to the list.', { details: { reason: 'no_email' } })
   const [sent] = await tx.named('address_lists.way_sent')<{ id: string; expires_at: Date }>`
     select id, expires_at from org_address_ways_back
     where org_id = ${tx.orgId} and user_id = ${actor.userId} and used_at is null and sent_at > ${new Date(now.getTime() - SAME_LINK_MS)} and expires_at > ${now}`

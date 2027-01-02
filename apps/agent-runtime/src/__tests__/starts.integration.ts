@@ -48,6 +48,14 @@ test('a program starts runs with its key, and can send a request again', async (
   expect(await start(shop, { order: 'B-2' }, {}, { 'idempotency-key': 'request 1' })).toMatchObject({ status: 409, body: { error: { code: 'conflict', reason: 'other_input' } } })
 })
 
+test('a number with 19 digits keeps all of them, and two that differ in the last one are two cases', async () => {
+  const written = (input: string) => call(program, shop, 'POST', PATH, new Blob([`{"input":${input}}`], { type: 'application/json' }))
+  const orders = ['1234567890123456789', '1234567890123456788']
+  const runs = await Promise.all(orders.map(async (order) => await run((await written(`{"order":${order}}`)).body.runId)))
+  expect(runs.map(({ caseKey }) => caseKey)).toEqual(orders)
+  expect((await written('{"order":"D-1","pieces":1234567890123456789}')).body.error.fields).toMatchObject([{ field: 'pieces', message: expect.stringContaining('not 1234567890123456789') }])
+})
+
 test('what is refused says why, and names each field', async () => {
   expect(await start(shop, { pieces: 'two' })).toMatchObject({
     status: 400, body: { error: { code: 'bad_request', reason: 'input_wrong', fields: [{ field: 'order', message: 'The field "order" is missing.', code: 'missing' }, { field: 'pieces', code: 'wrong_kind', message: 'Here has to be a whole number, not a text.' }] } },
@@ -159,7 +167,7 @@ test('the form of a start: what its workflow wants to know, for whoever may star
   expect([status, body]).toEqual([200, {
     id: 'orders.returns.by-hand', kind: 'manual', title: null, package: 'orders', packageTitle: 'Orders', workflow: 'returns', workflowTitle: 'Take back an order', description: null,
     input: { type: 'object', properties: { order: { type: 'string', maxLength: 2000 }, pieces: { type: 'integer', minimum: 1 }, note: { type: 'string', maxLength: 100000 } }, required: ['order'] },
-    needsPerson: null, isInYourName: false, connections: [],
+    needsPerson: null, isInYourName: false, connections: [], realSystems: [],
     // the area takes no files, and only a Runtime for a trial shows the tests of a package as examples
     classes: [], ...(ALL_ON ? { examples: [{ id: 'comes-back', title: 'An order comes back', input: { order: 'A-1' } }], files: { most: 26_214_400, ofArea: 52_428_800, together: null, lookedBy: null, links: [] } } : { examples: [], files: null }),
   }])

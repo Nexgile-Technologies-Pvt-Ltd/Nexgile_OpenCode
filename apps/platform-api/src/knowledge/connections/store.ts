@@ -12,6 +12,7 @@ import { packEncrypted, unpackEncrypted, type DecryptForOrg, type EncryptForOrg 
 import { isQuiet, relayJson, relaysOf, type RelayRow } from '../../relay/store.ts'
 import { forgetSourceOwners } from '../owners/store.ts'
 import { ownersOn } from '../owners/switch.ts'
+import { syncSoon } from '../sync.ts'
 import { toolJson, toolRows, type ToolRow } from '../systems/store.ts'
 import { validityOn } from '../validity/switch.ts'
 import { careOn, endedAfter, endedAt, isReadAsThere, READABLE_AFTER_END_DAYS } from './access.ts'
@@ -255,7 +256,7 @@ export function mergePlaces(chosen: readonly StoredPlace[], found: readonly Stor
 /** The sources of a connection, locked. One that was counted and not started (`preview`) is not one yet. */
 export async function lockSourcesOf(tx: OrgTx, connectionId: string): Promise<Array<{ id: string; projectId: string | null; kind: string; name: string; state: string; files: number }>> {
   const rows = await tx.named('knowledge.connections.sources_lock')<{ id: string; projectId: string | null; kind: string; name: string; state: string }>`
-    select id, project_id as "projectId", kind, name, state from knowledge_sources where org_id = ${tx.orgId} and connection_id = ${connectionId} and state <> 'preview' order by id for update`
+    select id, project_id as "projectId", kind, name, state from knowledge_sources where org_id = ${tx.orgId} and connection_id = ${connectionId} and state <> 'preview' order by id for no key update`
   if (rows.length === 0) return []
   const counts = await tx.readFilesAs('platform', () => tx.named('knowledge.connections.source_files')<{ id: string; files: number }>`
     select s.id, (select count(*) from knowledge_files f where f.org_id = s.org_id and f.source_id = s.id and f.status <> 'deleted')::int as files
@@ -277,8 +278,8 @@ export async function storeOwnerColumn(tx: OrgTx, id: string, column: string | n
 
 /** Each source that is copied lists everything again: a listing only names what changed. */
 async function listAgain(tx: OrgTx, connectionId: string, at: Date): Promise<void> {
-  await tx.named('knowledge.connections.list_again')`
-    update knowledge_sources set change_marker = null, next_sync_at = case when next_sync_at is not null then ${at}::timestamptz end where org_id = ${tx.orgId} and connection_id = ${connectionId}`
+  const rows = await tx.named('knowledge.connections.list_again')<{ id: string }>`select id from knowledge_sources where org_id = ${tx.orgId} and connection_id = ${connectionId} order by id`
+  for (const { id } of rows) await syncSoon(tx, id, at, { all: true })
 }
 
 /** TRC-4: which columns hold a file's days. Whether they are others now; then each source that is copied lists everything again, or its days go. */

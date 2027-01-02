@@ -15,10 +15,10 @@ export type ArgumentInspector = (commandParts: string[]) => string | null;
 
 /**
  * Whether `arg` is the long option `name`, with a value or without, whole or cut short: GNU programs and git take
- * `--outp` for `--output`. At least two letters, so that a bare `--` is none.
+ * `--outp` for `--output`, and `sort` also `--o=file`, because no other of its options begins like that.
  */
 export function isLongOption(arg: string, ...names: string[]): boolean {
-  if (!/^--[A-Za-z][\w-]/.test(arg)) return false;
+  if (!/^--[A-Za-z]/.test(arg)) return false;
   const given = arg.split('=', 1)[0]!;
   return names.some(name => `--${name}`.startsWith(given));
 }
@@ -292,7 +292,9 @@ const inspectIp: ArgumentInspector = ([, object, verb]) =>
 const inspectAudit: ArgumentInspector = ([name, command, ...rest]) =>
   command === 'audit' && rest.some(arg => arg === 'fix' || isLongOption(arg, 'fix')) ? `${name} audit fix changes the installed packages` : null;
 
-const inspectPip = inspectOptions({ long: ['log', 'log-file', 'python'], does: 'writes a file or runs a program' });
+const inspectPip: ArgumentInspector = ([name, ...args]) =>
+  // `--local` is an option of its own, `--local-l` is the short form of the other
+  inspectOptions({ long: ['log', 'log-file', 'local-log', 'python'], does: 'writes a file or runs a program' })([name!, ...args.filter(arg => arg !== '--local')]);
 
 const inspectGo: ArgumentInspector = ([, ...args]) => {
   const found = args.find((arg, i) => /^--?(?:toolexec|exec)(?:=|$)/.test(arg) || /^--?mod=mod$/.test(arg) || (/^--?mod$/.test(arg) && args[i + 1] === 'mod'));
@@ -321,8 +323,21 @@ const inspectCompose: ArgumentInspector = ([name, ...args]) => {
 const inspectDocumentTool = inspectOptions({ short: 'o', long: ['output'], does: 'writes to a file: leave it out and the text is printed' });
 
 const inspectYq = inspectOptions({
-  short: 'is', shortValues: 'oIp', long: ['inplace', 'in-place', 'split-exp', 'split-exp-file'], does: 'writes files',
+  short: 'is', shortValues: 'oIp', long: ['inplace', 'in-place', 'split-exp', 'split-exp-file', 'security-enable-system-operator'], does: 'writes files or runs programs',
 });
+
+/**
+ * Programs that are on the list only to say which version they are. Some go on after it: `ruby -v tool.rb` runs the file, so what stands
+ * behind the question is refused for all of them.
+ */
+const SAYS_ITS_VERSION = /^(?:node|npm|yarn|pnpm|bun|python3?|ruby|rustc|cargo|java|dotnet|php|perl)$/i;
+
+/** Why `node -v …` may do more than say a version, or null. Every other command of these programs is looked at elsewhere. */
+export function getUnsafeVersionReason([name = '', question = '', ...more]: string[]): string | null {
+  return SAYS_ITS_VERSION.test(name) && /^(?:--?version|-[vV])$/.test(question) && more.length > 0
+    ? `${name} ${question} may run what stands behind it: ask for the version alone`
+    : null;
+}
 
 export const READ_ONLY_ARGUMENT_INSPECTORS: Record<string, ArgumentInspector> = {
   find: inspectFind,
@@ -350,6 +365,7 @@ export const READ_ONLY_ARGUMENT_INSPECTORS: Record<string, ArgumentInspector> = 
   xq: inspectYq,
   xmllint: inspectXmllint,
   ip: inspectIp,
+  ss: inspectOptions({ short: 'KD', shortValues: 'fFAN', long: ['kill', 'diag'], longValues: ['family', 'filter', 'query', 'socket', 'net', 'bpf-map-id'], does: 'closes connections or writes a file' }),
   ifconfig: inspectOptions({ maxOperands: 1, does: 'changes the network' }),
   npm: inspectAudit,
   pnpm: inspectAudit,
@@ -374,6 +390,100 @@ export const READ_ONLY_ARGUMENT_INSPECTORS: Record<string, ArgumentInspector> = 
   'pptx-tool': inspectDocumentTool,
   'ical-tool': inspectDocumentTool,
 };
+
+// ============================================================
+// Options that take a command that reads to another place
+// ============================================================
+
+/**
+ * kubectl sends the credentials of its cluster to the server that it is told, and a settings file can name a program that runs to
+ * sign in (`users[].user.exec`). `-s` is `--server`.
+ * https://kubernetes.io/docs/reference/kubectl/generated/kubectl_options/
+ * https://kubernetes.io/docs/reference/access-authn-authz/authentication/#client-go-credential-plugins
+ */
+const KUBECTL_ELSEWHERE: Record<string, string> = {
+  kubeconfig: 'takes its settings from another file, which can run a program', kuberc: 'takes its settings from another file, which can run a program',
+  server: 'sends the sign-in of the cluster to another address', s: 'sends the sign-in of the cluster to another address',
+  'profile-output': 'writes a file', 'cache-dir': 'writes files', 'log-file': 'writes a file', 'log-dir': 'writes files',
+};
+
+/** Whether a group of kubectl's short options holds `-s`, as `-fs https://…` does. The first one that takes a value takes the rest of the group. */
+function holdsServer(group: string, readsLogs: boolean): boolean {
+  for (const letter of group.slice(1)) {
+    if (letter === 's') return true;
+    if (!'AwRph'.includes(letter) && !(letter === 'f' && readsLogs)) return false;
+  }
+  return false;
+}
+
+/** What one word of an option's name says, for a program that is not known here. Each holds as a part of a longer name, too: `--output-file`, `--plugin-dir`. */
+const SETTINGS_WORDS = new Set(['config', 'conf', 'cfg', 'kubeconfig', 'kuberc', 'configuration', 'settings', 'rcfile', 'credential', 'credentials', 'plugin', 'plugins', 'extension', 'extensions']);
+const RUNNING_WORDS = new Set(['exec', 'execute', 'command', 'cmd', 'shell', 'eval', 'script', 'hook', 'pager', 'editor', 'browser', 'renderer']);
+const WRITING_WORDS = new Set([
+  'outfile', 'write', 'save', 'download', 'upload', 'import', 'vacuum', 'rotate', 'flush', 'clear', 'clean', 'purge', 'delete', 'remove', 'rm', 'truncate', 'reset', 'inplace', 'ack', 'acknowledge', 'resolve', 'silence', 'mute',
+]);
+const ADDRESS_WORDS = new Set(['server', 'host', 'hostname', 'endpoint', 'url', 'uri', 'addr', 'address', 'proxy', 'apiserver', 'gateway']);
+/** Whole names whose words say nothing by themselves. */
+const SETTINGS_FILES = /^(?:flags|env|options|defaults|defaults-extra|init)-file$/;
+const WRITTEN_FILES = /^(?:out|output|log|cache|download|profile)-(?:file|dir|directory|path|folder)$|^(?:cachedir|logdir|outdir|profile-output|part-path-prefix|in-place)$/;
+/** `https://…`, `web-1.shop.test`, `10.0.0.1:80`, `[::1]` and an address written as one number; a name such as `web-1` only filters */
+const ADDRESS = /[.:@[]|^(?:0x[\da-f]+|\d{8,})$/i;
+/** `/tmp/x`, `./x`, `a/b`, `x.txt`; not `json`, `jsonpath={.items}` or `custom-columns=NAME:.metadata.name` */
+const FILE_PATH = /^[^={]*\/|^[~.]|^[\w-]+\.\w{1,5}$/;
+
+/** Whether `given` is `name`, or its beginning in at least four letters: many programs take an option cut short. */
+const isOneOf = (words: ReadonlySet<string>, given: string): boolean => words.has(given) || (given.length >= 4 && [...words].some(word => word.startsWith(given)));
+
+/**
+ * Why the words of a command that reads take it to another place: another server, which gets its sign-in, another settings file, a
+ * program that it runs, a file that it writes. The list of the read-only mode names commands by their beginning, and who reads a log
+ * could be talked into the rest.
+ *
+ * `named`: how many words somebody wrote down for this thread (AUT-6, `readCommands`). What they wrote is theirs, also
+ * `kubectl --kubeconfig ops/logs.yaml logs`; each word behind it is looked at, for every program. Absent: a pattern of the
+ * read-only list, where only the programs that are known here are looked at.
+ */
+export function getElsewhereReason(commandParts: string[], named?: number): string | null {
+  const name = commandParts[0] ?? '';
+  const args = commandParts.slice(named ?? 1);
+  const isKubectl = /^(?:.*\/)?(?:kubectl|oc)$/i.test(name);
+  if (named === undefined && !isKubectl) return null;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!;
+    const [, dashes, option = '', inline] = /^(--?)([A-Za-z][\w.-]*)(?:=([\s\S]*))?$/.exec(arg) ?? [];
+    const refuse = (does: string) => `${name} ${dashes ? `${dashes}${option}` : arg} ${does}`;
+    if (isKubectl) {
+      if (dashes === '--' && KUBECTL_ELSEWHERE[option]) return refuse(KUBECTL_ELSEWHERE[option]);
+      if (/^-[A-Za-z]/.test(arg) && holdsServer(arg, commandParts.includes('logs'))) return `${name} -s ${KUBECTL_ELSEWHERE.s}`;
+    }
+    if (named === undefined) continue;
+
+    if (/^(?:-{1,2}[\w.-]+=)?["']?[a-z][a-z\d+.-]*:\/\//i.test(arg)) return refuse('names an address or a file of its own');
+    if (!dashes) {
+      // `-o/tmp/x`, `-Htcp://…`
+      if (/^-[A-Za-z][~./]/.test(arg)) return refuse('names a file of its own');
+      if (/^-[A-Za-z]+:\/\//.test(arg)) return refuse('names an address of its own');
+      if (arg.startsWith('@')) return refuse('takes what it does from a file');
+      continue;
+    }
+    const whole = option.toLowerCase().replaceAll('_', '-');
+    if (whole.startsWith('no-')) continue;
+    const words = whole.split(/[-.]/);
+    const has = (list: ReadonlySet<string>) => words.some(word => list.has(word)) || isOneOf(list, whole);
+    const value = inline ?? args[i + 1] ?? '';
+    if (dashes === '-' && option.length === 1) {
+      if (option === 'o' && FILE_PATH.test(value)) return refuse('writes a file');
+      if ('hH'.includes(option) && ADDRESS.test(value)) return refuse('goes to another address');
+      continue;
+    }
+    if (has(SETTINGS_WORDS) || SETTINGS_FILES.test(whole)) return refuse('takes its settings from another place');
+    if (has(RUNNING_WORDS)) return refuse('can run a program');
+    if (has(WRITING_WORDS) || WRITTEN_FILES.test(whole)) return refuse('does more than read');
+    if (/^out(?:put)?$/.test(whole) && FILE_PATH.test(value)) return refuse('writes a file');
+    if (has(ADDRESS_WORDS) && ADDRESS.test(value)) return refuse('goes to another address');
+  }
+  return null;
+}
 
 // ============================================================
 // git: subcommands that list and change
@@ -437,6 +547,14 @@ const SHORT_H_ACTS = /^(?:shutdown|halt|poweroff|reboot|init|telinit|chown|chgrp
 /** Programs with subcommands: `git commit --help`, `docker compose up --help` */
 const HAS_SUBCOMMANDS = /^(?:git|gh|glab|docker|docker-compose|podman|kubectl|helm|npm|pnpm|yarn|cargo|rustup|go|dotnet|pip3?|poetry|conda|gem|bundle|composer|terraform|tofu|aws|gcloud|az|flyctl|fly|heroku|vercel|netlify|wrangler|firebase|supabase|brew|apt|apt-get|systemctl|nx|turbo|prisma|alembic|flask|django-admin|ansible|vault|nexgile)$/i;
 
+/** The commands of yarn and pnpm: every other word is a script of the project to them. `test` and `start` are scripts too. */
+const OWN_COMMANDS: Record<string, ReadonlySet<string> | undefined> = {
+  yarn: new Set(['access', 'add', 'audit', 'autoclean', 'bin', 'cache', 'check', 'config', 'constraints', 'create', 'dedupe', 'dlx', 'exec', 'explain', 'generate-lock-entry', 'global', 'help', 'import', 'info', 'init', 'install', 'licenses', 'link', 'list', 'login', 'logout', 'node', 'npm',
+    'outdated', 'owner', 'pack', 'patch', 'patch-commit', 'plugin', 'policies', 'publish', 'rebuild', 'remove', 'run', 'search', 'set', 'stage', 'tag', 'team', 'unlink', 'unplug', 'up', 'upgrade', 'upgrade-interactive', 'version', 'versions', 'why', 'workspace', 'workspaces']),
+  pnpm: new Set(['add', 'approve-builds', 'audit', 'bin', 'cat-file', 'cat-index', 'completion', 'config', 'create', 'dedupe', 'deploy', 'dlx', 'doctor', 'env', 'exec', 'fetch', 'find-hash', 'i', 'ignored-builds', 'import', 'init', 'install', 'licenses', 'link', 'list', 'ln', 'ls', 'outdated', 'pack',
+    'patch', 'patch-commit', 'patch-remove', 'prune', 'publish', 'rb', 'rebuild', 'remove', 'rm', 'root', 'run', 'self-update', 'server', 'setup', 'store', 'un', 'uninstall', 'unlink', 'up', 'update', 'upgrade', 'why']),
+};
+
 /**
  * Why a command that is only allowed because it asks for help does more than that, or null. `bash -c "…" --help` runs
  * its script, `python tool.py --help` runs a file of the project, and on macOS `rm x --help` deletes x. The question
@@ -450,8 +568,11 @@ export function getUnsafeHelpReason(commandParts: string[]): string | null {
   if (args[at] === '-h' && SHORT_H_ACTS.test(name)) return `${name} -h does not ask for help`;
   if (at === 0) return null;
   if (RUNS_ITS_ARGUMENTS.test(name)) return `${name} runs what its arguments name, also with ${args[at]}`;
-  // `npm run --help` asks npm, `npm run build --help` runs the script
-  const subcommand = args.slice(0, at).every(arg => /^[a-z][a-z0-9:-]*$/i.test(arg)) && (at === 1 || !/^(?:run|exec|x|dlx)$/.test(args[0]!));
-  if (HAS_SUBCOMMANDS.test(name) && subcommand) return null;
+  const words = args.slice(0, at);
+  // `npm run --help` asks npm, `npm run build --help` runs the script, and so does `docker compose exec web tool --help`
+  const runs = words.slice(0, -1).some(word => /^(?:run|exec|x|dlx|workspace|foreach)$/.test(word) || (word === 'tool' && /^go$/i.test(name)));
+  // `yarn build --help` is short for `yarn run build --help`
+  const script = OWN_COMMANDS[name.toLowerCase()]?.has(words[0]!) === false;
+  if (HAS_SUBCOMMANDS.test(name) && words.every(word => /^[a-z][a-z0-9:-]*$/i.test(word)) && !runs && !script) return null;
   return `${args[at]} must follow ${name} directly: other arguments may be carried out first`;
 }

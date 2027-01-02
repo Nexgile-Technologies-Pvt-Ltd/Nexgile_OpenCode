@@ -13,6 +13,7 @@ import type { StudioClient } from '../home-store'
 import { useOnce } from '../once'
 import { useStep } from '../release/parts'
 import { nameOr } from '../release/words'
+import { useSeen } from '../seen'
 import { useKeptFresh } from '../tests/use-kept'
 import { isGroup } from '../unsent'
 import { Card, Refused } from './parts'
@@ -50,6 +51,7 @@ export function IntoLibrary({ client, params, version, own, info, values, isUnsa
   const { busy, error, run } = useStep(read.again, programProblem)
   const versions = read.value?.versions ?? []
   const newest = versions.reduce((most, one) => Math.max(most, one.version), of?.version ?? 0)
+  const [seen, orTold] = useSeen(newest, (one) => one, note !== '')
   const here = versions.find((one) => one.version === of?.version)
   // what a project sets for the program is no change of the judge, and it can be the new beginning for everybody
   const theirs = (read.value?.judge.version === of?.version && isGroup(read.value?.file.code) ? read.value.file.code.values : undefined) ?? values
@@ -57,8 +59,8 @@ export function IntoLibrary({ client, params, version, own, info, values, isUnsa
   const isReady = own !== undefined && !isUnsaved && (of === null || read.value !== null)
   const mayPropose = mayEdit && isReady && (of === null || of.changed || hasOtherValues)
   const propose = () => void run('propose', async () => {
-    const body: StudioJudgePropose = { name: own!.name, base: version, was: of === null ? null : newest, note: note.replaceAll(/\s+/g, ' ').trim() }
-    const judge = await once(body, (idempotencyKey) => client.call('studio.judges.propose', { params, body }, { idempotencyKey })).catch(async (caught: unknown) => {
+    const body: StudioJudgePropose = { name: own!.name, base: version, was: of === null ? null : seen, note: note.replaceAll(/\s+/g, ' ').trim() }
+    const judge = await orTold(once(body, (idempotencyKey) => client.call('studio.judges.propose', { params, body }, { idempotencyKey }))).catch(async (caught: unknown) => {
       // the page shows the newer one, and its button names it
       if (reasonOf(caught) === 'newer_judge') read.again()
       throw caught

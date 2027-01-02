@@ -20,6 +20,10 @@ export interface FakeSmtp {
   replyToData: string[]
   /** Replies for the next RCPT commands, in order (then 250). */
   replyToRcpt: string[]
+  /** How long it looks at each message before it answers. It has it from then on, as a real one that looks for viruses or keeps its yes back. */
+  thinksMs: number
+  /** Who has asked to come in: the name, and the password or the token. */
+  logins: Array<{ user: string; password?: string; token?: string }>
   stop(): void
 }
 
@@ -31,9 +35,13 @@ interface State {
   data: string[]
 }
 
-export function startFakeSmtp(o: { starttls?: boolean } = {}): FakeSmtp {
+/** The words of Microsoft 365 for a token that it does not take, and for a password where passwords are switched off. */
+const NO = { token: '535 5.7.3 Authentication unsuccessful [made-up.example.com]', password: '535 5.7.139 Authentication unsuccessful, basic authentication is disabled. [made-up.example.com]' }
+
+/** `isSilent`: it takes the connection and never says a word. `takes`: it wants a login, takes no password, and says which tokens it takes. */
+export function startFakeSmtp(o: { starttls?: boolean; isSilent?: boolean; takes?: (token: string) => boolean } = {}): FakeSmtp {
   const messages: FakeSmtpMessage[] = []
-  const server: FakeSmtp = { port: 0, url: '', messages, replyToData: [], replyToRcpt: [], stop: () => {} }
+  const server: FakeSmtp = { port: 0, url: '', messages, replyToData: [], replyToRcpt: [], thinksMs: 0, logins: [], stop: () => {} }
   const states = new WeakMap<Socket<undefined>, State>()
   const reply = (s: Socket<undefined>, line: string) => s.write(`${line}\r\n`)
 
@@ -43,7 +51,7 @@ export function startFakeSmtp(o: { starttls?: boolean } = {}): FakeSmtp {
     socket: {
       open(s) {
         states.set(s, { buf: '', inData: false, from: '', to: [], data: [] })
-        reply(s, '220 fake-smtp ready')
+        if (!o.isSilent) reply(s, '220 fake-smtp ready')
       },
       data(s, chunk) {
         const st = states.get(s)
@@ -60,12 +68,20 @@ export function startFakeSmtp(o: { starttls?: boolean } = {}): FakeSmtp {
               if (r.startsWith('2')) messages.push({ from: st.from, to: [...st.to], data: st.data.join('\r\n') })
               st.data = []
               st.to = []
-              reply(s, r)
+              if (server.thinksMs > 0) setTimeout(() => reply(s, r), server.thinksMs)
+              else reply(s, r)
             } else st.data.push(line.startsWith('..') ? line.slice(1) : line)
             continue
           }
           const cmd = line.slice(0, 4).toUpperCase()
-          if (cmd === 'EHLO') reply(s, o.starttls ? '250-fake-smtp\r\n250-STARTTLS\r\n250 8BITMIME' : '250-fake-smtp\r\n250-8BITMIME\r\n250 SMTPUTF8')
+          if (cmd === 'EHLO' && o.takes) reply(s, '250-fake-smtp\r\n250-8BITMIME\r\n250 AUTH LOGIN PLAIN XOAUTH2')
+          else if (cmd === 'AUTH' && o.takes) {
+            const said = Buffer.from(line.split(' ')[2] ?? '', 'base64').toString()
+            const [, user = '', token = ''] = /^user=([^\x01]*)\x01auth=Bearer ([^\x01]*)\x01\x01$/.exec(said) ?? []
+            const isToken = /^AUTH XOAUTH2 /i.test(line)
+            server.logins.push(isToken ? { user, token } : { user: said.split('\0')[1] ?? '', password: said.split('\0')[2] ?? '' })
+            reply(s, !isToken ? NO.password : o.takes(token) ? '235 2.7.0 Authentication successful' : NO.token)
+          } else if (cmd === 'EHLO') reply(s, o.starttls ? '250-fake-smtp\r\n250-STARTTLS\r\n250 8BITMIME' : '250-fake-smtp\r\n250-8BITMIME\r\n250 SMTPUTF8')
           else if (cmd === 'HELO') reply(s, '250 fake-smtp')
           else if (cmd === 'STAR') reply(s, '454 4.7.0 TLS not available')
           else if (cmd === 'MAIL') {

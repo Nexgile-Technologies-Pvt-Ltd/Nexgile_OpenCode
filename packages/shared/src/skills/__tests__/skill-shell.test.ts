@@ -3,7 +3,7 @@
  * may run them, and what takes their place. Cases follow the Coding Agent's skillShell.spec.ts.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -25,6 +25,7 @@ import {
   type SkillShellSource,
 } from '../skill-shell.ts';
 import { runSkillShellProcess } from '../skill-shell-process.ts';
+import { setCommandLauncher, type LaunchRequest } from '../../sandbox/command-launcher.ts';
 import { createSkillShellHost, SKILL_SHELL_APPROVAL_REASON } from '../../agent/core/skill-shell-host.ts';
 import type { ScriptCallCheckDeps } from '../../agent/tool-script/check-call.ts';
 import type { PreToolUseInput } from '../../agent/core/pre-tool-use.ts';
@@ -409,6 +410,20 @@ describe('runSkillShellProcess', () => {
     const started = Date.now();
     await runSkillShellProcess({ command: sleep5, cwd: dir, signal: controller.signal });
     expect(Date.now() - started).toBeLessThan(3_000);
+  });
+
+  it.skipIf(windows)('a stop while the sandbox is made lets no command begin', async () => {
+    const controller = new AbortController();
+    setCommandLauncher(Object.assign(async (request: LaunchRequest) => {
+      controller.abort();
+      return { file: '/bin/sh', args: ['-c', request.command], env: { PATH: process.env.PATH ?? '' } };
+    }));
+    try {
+      expect(await runSkillShellProcess({ command: 'touch ran; echo ran', cwd: dir, signal: controller.signal })).toEqual({ stdout: '', stderr: 'Stopped before it ran.', exitCode: 1 });
+      expect(existsSync(join(dir, 'ran'))).toBe(false);
+    } finally {
+      setCommandLauncher(null);
+    }
   });
 
   it('does not wait for what a command left running in the background', async () => {

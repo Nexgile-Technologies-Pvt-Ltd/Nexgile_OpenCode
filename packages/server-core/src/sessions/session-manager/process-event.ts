@@ -20,9 +20,11 @@ import { generateMessageId, isValidBrowserSessionName, normalizeBrowserSessionNa
 import { withoutRetractedMessages, type Message, type ToolDisplayMeta } from '@nexgile/core/types'
 import { formatPathsToRelative, formatToolInputPaths } from '@nexgile/shared/utils'
 import { noteLargeResultFileUse } from '../../decisions/large-results'
-import { countOpenTurn, countTurnUsage } from './turn-usage-count'
+import { countOpenTurn, countTurnUsage, openTurnUsd } from './turn-usage-count'
+import { noteStep } from '../../look-back/recorder'
 import { stopTurnAtCostLimit } from './chat-cost-limit'
 import { noteToolOutcome } from './model-settings'
+import { onlyGivenEvent } from './data-words'
 import { stepEnded } from './moves'
 import { isEmptySearchResult, isEmptyConflictMarkerResult } from '@nexgile/core/utils'
 import { allowInvestigatorRecovery } from './investigator-recovery'
@@ -38,7 +40,7 @@ import { lastUserMessageContent, buildActivationRetryMessage, labelSystemNotice 
 import type { SessionManager } from '../SessionManager'
 import { agentTelemetry, telemetryContext } from '../../telemetry'
 import { isAutoModel } from '@nexgile/shared/agent/model-router'
-import { answersWithFileText, sessionSecretMask } from '@nexgile/shared/agent/secret-output'
+import { sessionSecretMask, showsSecrets } from '@nexgile/shared/agent/secret-output'
 import { keptUnderRules, messageRulesOf } from '@nexgile/shared/message-rules'
 import { artifactRefFromDelete, artifactRefFromToolResult, referenceArtifactCardVersion } from '../../artifacts/tool-callbacks'
 
@@ -51,6 +53,8 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
     const input = managed.messages.find(m => m.toolUseId === toolUseId)?.toolInput
     event = { ...event, result: await keptUnderRules(sessionId, { tool: event.toolName ?? '', id: toolUseId, ...(input && { input }) }, event.result) }
   }
+  // ACR-6: no number of the agent's own in a chat about data
+  event = await onlyGivenEvent(managed, event)
   const workspaceId = managed.workspace.id
   this.notifySessionActivity(sessionId, event)
   // OpenTelemetry export of agent activity (#80): a no-op unless export is turned on
@@ -360,7 +364,8 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
 
       // Format absolute paths to relative paths for better readability
       // The values of secrets by their names: also in a failed command's output, which the Claude engine cannot replace
-      const mask = event.result && !answersWithFileText(toolName) ? sessionSecretMask(managed.envOverrides) : null
+      const toolInput = managed.messages.find(m => m.toolUseId === event.toolUseId)?.toolInput
+      const mask = event.result && !showsSecrets(toolName, toolInput, managed.workingDirectory ?? '/') ? sessionSecretMask(managed.envOverrides) : null
       const result = mask ? mask(event.result) : event.result
       const rawFormattedResult = result ? formatPathsToRelative(result, managed.workingDirectory) : ''
 
@@ -372,7 +377,6 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
         : rawFormattedResult
 
       // Some backends omit explicit isError but still prefix with [ERROR].
-      const toolInput = managed.messages.find(m => m.toolUseId === event.toolUseId)?.toolInput
       const emptySearch = isEmptySearchResult(toolName, toolInput, formattedResult)
         || isEmptyConflictMarkerResult(toolName, toolInput, formattedResult)
       const inferredError = !emptySearch && (event.isError === true || /^\s*(\[ERROR\]|Error:|error:)/.test(formattedResult))
@@ -419,6 +423,7 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
         existingToolMsg.toolResult = formattedResult
         existingToolMsg.toolStatus = inferredError ? 'error' : 'completed'
         existingToolMsg.isError = inferredError
+        if (!wasAlreadyComplete) noteStep(managed, existingToolMsg, openTurnUsd(managed))
         if (toolDiffStats) existingToolMsg.toolDiffStats = toolDiffStats
         if (underRules) existingToolMsg.underRules = underRules
         if (redactedToolInput) existingToolMsg.toolInput = redactedToolInput
@@ -792,6 +797,9 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
         ? (managed.backgroundTaskRegistry.get(event.taskId)
           ?? [...managed.backgroundTaskRegistry.values()].find(t => t.workflowId === event.taskId))
         : undefined
+      // A command or an agent that its tool call waited for was never in the background: the call's result
+      // told its end. Above all, one that a Stop ended must not wake the chat that was just stopped.
+      if (!priorEntry && event.inForeground) break
       // Only the session's own tasks may wake it below: one registered at launch and still
       // running, or (launch unseen) one whose starting tool call was the agent's own. A
       // completion for anything else (a subagent's task) is recorded, never surfaced.

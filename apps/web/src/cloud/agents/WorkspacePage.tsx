@@ -63,22 +63,32 @@ import { ShellHeaderEnd } from '../../shell/ShellHeaderEnd'
 import { useWholeTitle } from '../../shell/titles'
 import { agentsProblem, type AgentsProblem } from './agents-errors'
 import { pullRequestReview } from '../review/PullRequestReview'
+import { ClosedOr } from '../repository-rights/ClosedForYou'
 import { hostOwnUse } from '../../budgets/OwnUse'
 import { answerHandoffs } from './answer-handoffs'
 import { threadMachines } from '../threads/ThreadMachine'
 import { hostAllWork } from '../all-work/waiting'
+import { CoworkTours } from '../tours'
+import { hostOverviews } from './cowork-places'
+import { hostTalk, useMayTalk } from '../../talk/host'
+import { hostCompanyMap } from '../data/host-company-map'
 import { hostDatabases } from '../data/host-databases'
+import { hostComputers } from '../computers/host-computers'
 import { hostChatShares } from '../shared/host-chat-shares'
 import { hostRules } from '../../rule-sets/host-rules'
+import { hostBrowserSignIns } from '../browser-sign-ins/host'
 import { hostComputer } from '../chat-moves/host-computer'
 import { workspacePreviews } from '../previews/ShareApp'
 import { hostPublishing } from '../published/host-publishing'
 import { BesideEditor } from '../web-editor/BesideEditor'
 import { mayHaveEditor, workspaceWebEditor } from '../web-editor/web-editor'
+import { workspaceComputerEditor } from '../tunnels/computer-editor'
+import { OnYourComputerQuestion } from '../tunnels/OnYourComputerQuestion'
 import { agentsGonePath, agentsPath, mayInWorkspace, workspacePath } from './agents-model'
 import { firstScreenRoute, hasAppRoute, hrefWithRoute, projectsOf } from './first-screen'
 import { isWorkspaceStatus } from './startup-phases'
 import { DiskFullNotice } from './DiskFullNotice'
+import { MachineEndsNotice } from './MachineEndsNotice'
 import { NewerEnvironmentNotice } from './WorkspaceEnvironment'
 import { TimeZoneNotice } from './TimeZoneNotice'
 import { mayKeepTimeZone } from './timezone-notice'
@@ -413,6 +423,8 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
   // WIS-4: the databases that its chats ask
   const mayAsk = memberAllows(org, 'data.ask')
   const databases = useMemo(() => hostDatabases({ client: platform, orgId: org.orgId, slug: org.slug, workspaceId, mayAsk }), [org.orgId, org.slug, workspaceId, mayAsk])
+  // USE-2: what a chat asked the company map on a computer, before it came here
+  const companyMap = useMemo(() => hostCompanyMap({ orgId: org.orgId, slug: org.slug, userId: memberId }), [memberId, org.orgId, org.slug])
   // SHW-4: one of its chats for people who have no place in it. In a personal space there is nobody to share with
   const mayShare = !org.personal && mayInWorkspace(knownWorkspace, 'cowork.threads.start')
   const chatShares = useMemo(() => hostChatShares({ client: platform, orgId: org.orgId, orgSlug: org.slug, orgName: org.name, workspaceId, mayShare }), [mayShare, org.orgId, org.name, org.slug, workspaceId])
@@ -420,6 +432,13 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
   const rules = useMemo(() => hostRules({ orgId: org.orgId, orgName: org.name, workspaceId }), [org.orgId, org.name, workspaceId])
   // CLI-8: the list of all chats and threads
   const allWork = useMemo(() => hostAllWork(org.orgId, org.slug), [org.orgId, org.slug])
+  // LST-6: the pages that go over all workspaces
+  const overviews = useMemo(() => hostOverviews(org), [org])
+  // EVR-4: a talk about one of its chats
+  const mayTalk = useMayTalk()
+  const talk = useMemo(() => hostTalk(org.slug, workspaceId, mayTalk), [org.slug, workspaceId, mayTalk])
+  // CLI-7: the person's own computers whose folders their chats may use
+  const ownComputers = useMemo(() => hostComputers({ client: platform, orgId: org.orgId, slug: org.slug }), [org.orgId, org.slug])
   // SHW-2: the apps that it shares
   const previews = useMemo(() => workspacePreviews({ client: platform, orgId: org.orgId, orgName: org.name, isPersonal: org.personal, userId: memberId, workspaceId }), [memberId, org.orgId, org.name, org.personal, workspaceId])
   // SHW-3: its creations at an address
@@ -427,9 +446,14 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
   const publishing = useMemo(() => hostPublishing({ orgId: org.orgId, orgSlug: org.slug, workspaceId, isAllowed: mayPublish }), [mayPublish, org.orgId, org.slug, workspaceId])
   // CLI-6: its chats go on at the person's computer
   const computer = useMemo(() => hostComputer({ client: platform, orgId: org.orgId, orgSlug: org.slug, workspaceId }), [org.orgId, org.slug, workspaceId])
+  // SHW-9: a sign-in of its browser for the whole organisation
+  const isManager = memberAllows(org, 'org.update')
+  const browserSignIns = useMemo(() => hostBrowserSignIns({ client: platform, orgId: org.orgId, orgName: org.name, isManager }), [org.orgId, org.name, isManager])
   // SHW-6: the editor in the browser
   const mayEdit = mayHaveEditor(access, knownWorkspace?.myRights)
   const webEditor = useMemo(() => workspaceWebEditor({ client: platform, orgId: org.orgId, workspaceId, isAllowed: mayEdit }), [org.orgId, workspaceId, mayEdit])
+  // CLI-4: the editor on the person's own computer
+  const computerEditor = useMemo(() => workspaceComputerEditor({ client: platform, orgId: org.orgId, isAllowed: mayEdit }), [org.orgId, mayEdit])
   const openApp = useCallback(() => {
     // Whoever opens the workspace here stays in it: a reload does not send them back
     if (backTo) forgetTrustReturn()
@@ -459,7 +483,8 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
     return menu
   }, [org, workspaceId, store, sessionScope])
 
-  if (phase === 'notFound' || (screen === 'notFound' && !appRan)) return <NotFoundPage />
+  // CTL-5: or closed for this person, because of a repository that they may not read at its Git host
+  if (phase === 'notFound' || (screen === 'notFound' && !appRan)) return <ClosedOr orgId={org.orgId} slug={org.slug} workspaceId={workspaceId}><NotFoundPage /></ClosedOr>
 
   // A retained workspace has a live app and may have another session selected.
   // Keep its host mounted until the private chat has its own session address.
@@ -537,18 +562,25 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
         previews={previews}
         publishing={publishing}
         computer={computer}
+        browserSignIns={browserSignIns}
         webEditor={creation ? undefined : webEditor.host}
+        computerEditor={creation ? undefined : computerEditor.host}
         sourceSignIns={sourceSignIns}
         databases={databases}
+        companyMap={companyMap}
         chatShares={chatShares}
         rules={rules}
         allWork={allWork}
+        overviews={overviews}
+        talk={talk}
+        ownComputers={ownComputers}
       />
     )
     return (
       <div className="relative flex h-full w-full flex-col">
         {access === 'viewer' && <ViewOnlyBanner />}
         <DiskFullNotice runner={startupRunner} />
+        {knownWorkspace && !creation && <MachineEndsNotice key={`ends-${knownWorkspace.id}`} workspace={knownWorkspace} orgId={org.orgId} />}
         {mayKeepTimeZone(access) && !creation && <TimeZoneNotice api={host.api} workspaceId={workspaceId} clock={workspace?.timeZone} />}
         {workspace && !creation && workspace.repositories.length > 0 && <NewerEnvironmentNotice key={workspace.id} workspace={workspace} orgId={org.orgId} orgSlug={org.slug} />}
         <div className="relative flex min-h-0 flex-1 flex-col" data-cowork-host="">
@@ -557,7 +589,9 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
           </AppBox>
           {!overlay && pending && <div className="absolute inset-0 z-10">{pending}</div>}
         </div>
+        {knownWorkspace && !creation && <OnYourComputerQuestion editor={computerEditor} workspace={knownWorkspace} />}
         {overlay}
+        {memberId && !creation && !overlay && !pending && <CoworkTours orgId={org.orgId} userId={memberId} />}
       </div>
     )
   }

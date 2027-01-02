@@ -138,13 +138,15 @@ export interface RoomRow {
   showsReports: boolean
   showsCode: boolean
   showsCost: boolean
+  /** USE-4: answers about the sources of the organisation, with what everybody in it may see. */
+  showsData: boolean
   version: number
 }
 
 export const ROOM = (tx: OrgTx) => tx.fragment`
   r.id, r.program_id as "programId", r.outside_id as "outsideId", r.name, r.is_private as "isPrivate", r.is_there as "isThere", r.is_archived as "isArchived", r.is_shared as "isShared",
   case when g.removed_at is null then r.repository_id end as "repositoryId", case when g.removed_at is null then g.full_name end as repository, r.who, r.people::text[] as people,
-  r.shows_reports as "showsReports", r.shows_code as "showsCode", r.shows_cost as "showsCost", r.version`
+  r.shows_reports as "showsReports", r.shows_code as "showsCode", r.shows_cost as "showsCost", r.shows_data as "showsData", r.version`
 export const ROOM_FROM = (tx: OrgTx) => tx.fragment`cowork_chat_rooms r left join repositories g on g.org_id = r.org_id and g.id = r.repository_id`
 
 /** Whether the settings of a channel let this person start something there. */
@@ -208,12 +210,12 @@ export async function teamNames(tx: OrgTx): Promise<{ programId: string; id: str
     from cowork_chat_rooms where org_id = ${tx.orgId} and outside_id like '%/%' and name like '% / %' order by program_id, split_part(outside_id, '/', 1), updated_at desc`
 }
 
-export async function saveRoom(tx: OrgTx, id: string, set: Partial<Pick<RoomRow, 'repositoryId' | 'who' | 'people' | 'showsReports' | 'showsCode' | 'showsCost'>>, by: string, at: Date): Promise<void> {
+export async function saveRoom(tx: OrgTx, id: string, set: Partial<Pick<RoomRow, 'repositoryId' | 'who' | 'people' | 'showsReports' | 'showsCode' | 'showsCost' | 'showsData'>>, by: string, at: Date): Promise<void> {
   const people = set.people === undefined ? null : `{${set.people.join(',')}}`
   await tx.named('cowork_chat.save_room')`
     update cowork_chat_rooms set repository_id = case when ${set.repositoryId === undefined} then repository_id else ${set.repositoryId ?? null}::uuid end, who = coalesce(${set.who ?? null}, who),
       people = coalesce(${people}::uuid[], people), shows_reports = coalesce(${set.showsReports ?? null}, shows_reports), shows_code = coalesce(${set.showsCode ?? null}, shows_code),
-      shows_cost = coalesce(${set.showsCost ?? null}, shows_cost), version = version + 1, updated_by = ${by}, updated_at = ${at}
+      shows_cost = coalesce(${set.showsCost ?? null}, shows_cost), shows_data = coalesce(${set.showsData ?? null}, shows_data), version = version + 1, updated_by = ${by}, updated_at = ${at}
     where org_id = ${tx.orgId} and id = ${id}`
 }
 
@@ -451,13 +453,17 @@ export async function dropEvents(tx: OrgTx, w: Waiting, result: string): Promise
   return (await tx.named('cowork_chat.drop')`update cowork_chat_events set content = null, result = ${result} where ${waiting(tx, w)} returning id`).length
 }
 
-/** Whether somebody talks with the bot in this place, or is about to. */
+/** Whether somebody talks with the bot in this place, or is about to. The change of a message that never came is no talk. */
 export async function isKnownPlace(tx: OrgTx, programId: string, place: string): Promise<boolean> {
   const rows = await tx.named('cowork_chat.known_place')`
     select 1 from cowork_chat_conversations where org_id = ${tx.orgId} and program_id = ${programId} and place = ${place}
-    union all select 1 from cowork_chat_events where org_id = ${tx.orgId} and program_id = ${programId} and place = ${place} and content is not null limit 1`
+    union all select 1 from cowork_chat_events where org_id = ${tx.orgId} and program_id = ${programId} and place = ${place} and content is not null
+      and result is distinct from 'words_changed' limit 1`
   return rows.length > 0
 }
+
+/** A chat program may send the same event again until then, and its button may be pressed. */
+export const KEPT_MS = 30 * 86_400_000
 
 /** What became of an event; null: nobody told it yet. */
 export async function resultOfEvent(tx: OrgTx, programId: string, key: string): Promise<{ result: string | null; waits: boolean } | null> {

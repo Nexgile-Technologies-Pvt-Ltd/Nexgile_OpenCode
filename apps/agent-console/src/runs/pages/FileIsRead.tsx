@@ -1,7 +1,14 @@
 import { useTexts } from '../../state/console.tsx'
 
+export interface FileIsReadProps {
+  /** Null: whoever looks may not see it. */
+  name: string | null
+  pages: { read: number; of: number }
+  then: 'run' | 'answer'
+}
+
 /** A long scan of which the pages are read behind the run: how far it is. The page asks for it again and again. `then`: what comes of it. */
-export function FileIsRead({ name, pages: { read, of }, then }: { /** Null: whoever looks may not see it. */ name: string | null; pages: { read: number; of: number }; then: 'run' | 'answer' }) {
+export function FileIsRead({ name, pages: { read, of }, then }: FileIsReadProps) {
   const { t, language } = useTexts()
   const title = name === null ? t('runs.reads.unnamed') : t('runs.reads.file', { file: t('runs.quoted', { text: name }) })
   const far = t('runs.reads.far', { read, of })

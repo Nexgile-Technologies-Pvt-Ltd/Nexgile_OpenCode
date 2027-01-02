@@ -13,7 +13,7 @@ import { PersonTokens, type UserToken } from './person-tokens.ts'
 import { SecurityAlerts } from './alerts.ts'
 import { Rulesets } from './rulesets.ts'
 import { Signatures } from './signatures.ts'
-import { bareRepoPath, branchSha, buildEmptyRepo, buildFixtureRepo, commits, git, isAncestor, listBranches, revParse } from './repos.ts'
+import { bareRepoPath, branchSha, buildEmptyRepo, buildFixtureRepo, commits, git, listBranches, revParse } from './repos.ts'
 
 export const INSTALLATION_TOKEN_MINUTES = 60
 
@@ -216,6 +216,17 @@ export class FakeState {
   /** Installations whose `GET /user/installations` lists this person. */
   userInstallations(login: string): FixtureInstallation[] {
     return this.fixtures.installations.filter(i => !i.users || i.users.some(u => u.toLowerCase() === login.toLowerCase()))
+  }
+
+  /** The organisations this person is in, and as what. */
+  memberships(login: string): { account: FixtureAccount; role: 'admin' | 'member' }[] {
+    const seen = new Set(this.userInstallations(login).map(i => i.account.toLowerCase()))
+    return this.fixtures.accounts.flatMap(account => {
+      if (account.type !== 'Organization') return []
+      const named = Object.entries(account.people ?? {}).find(([who]) => who.toLowerCase() === login.toLowerCase())
+      const role = named ? named[1] : seen.has(account.login.toLowerCase()) ? 'admin' as const : null
+      return role ? [{ account, role }] : []
+    })
   }
 
   // ─── tokens ───────────────────────────────────────────────────────────
@@ -518,7 +529,16 @@ export class FakeState {
   // ─── pull requests ────────────────────────────────────────────────────
 
   pullsOf(fullName: string): Pull[] {
-    return this.pulls.filter(p => p.repo.toLowerCase() === fullName.toLowerCase())
+    const own = this.pulls.filter(p => p.repo.toLowerCase() === fullName.toLowerCase())
+    // PRQ-10, https://docs.github.com/en/pull-requests/collaborating-with-pull-requests (read 2027-01-01): where the branch goes that a pull request goes into,
+    // it goes into what that one was merged into, or is closed when nobody merged it
+    for (const p of own) {
+      const below = p.state === 'open' ? own.findLast(one => one.head === p.base) : undefined
+      if (!below || this.sha(p.repo, p.base)) continue
+      if (below.merged) p.base = below.base
+      else Object.assign(p, { state: 'closed', closedAt: this.iso(), frozenHeadSha: this.sha(p.repo, p.head), frozenBaseSha: below.frozenHeadSha })
+    }
+    return own
   }
 
   pull(fullName: string, number: number): Pull | undefined {
@@ -540,7 +560,6 @@ export class FakeState {
     if (!head || !base) return 'UNKNOWN'
     return this.ofCommits(`merge ${p.repo} ${base} ${head}`, () => {
       const dir = this.gitDir(p.repo)
-      if (isAncestor(dir, base, head)) return 'MERGEABLE'
       const r = git(['merge-tree', '--write-tree', '--no-messages', base, head], { cwd: dir })
       return r.code === 0 ? 'MERGEABLE' : r.code === 1 ? 'CONFLICTING' : 'UNKNOWN'
     }, found => found !== 'UNKNOWN')

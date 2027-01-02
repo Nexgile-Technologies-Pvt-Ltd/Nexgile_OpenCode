@@ -3,6 +3,7 @@
  * somebody else, sees each skill that stands there, and takes several in with one press. They wait for a second person. Below stands what is newer where
  * the skills of the library come from, and which addresses the organisation allows.
  */
+import { startOfMaybe } from '@nexgile/agent-spec/cut'
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, CircleCheck } from 'lucide-react'
@@ -90,7 +91,7 @@ function Details({ skill, choice, onChoose, isAsked, disabled }: { skill: Studio
         </fieldset>
       )}
       {choice.as === 'own' && (
-        <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+        <div role="group" aria-label={written(name)} className="grid min-w-0 gap-3 sm:grid-cols-2">
           <TextField id={`${id}-title`} label={t('studio.texts.form.title')} value={choice.title} maxLength={STUDIO_PROJECT_LIMITS.title} dir="auto" autoComplete="off" disabled={disabled} error={fault === 'title' ? t(FAULTS.title) : null} onChange={({ target }) => onChoose({ ...choice, title: target.value })} data-look-title="" />
           <TextField id={`${id}-name`} label={t('studio.skills.takeIn.name')} value={choice.name} maxLength={64} dir="ltr" autoComplete="off" spellCheck={false} disabled={disabled} className="min-w-0 font-mono" error={fault === 'name' || fault === 'sameName' ? t(FAULTS[fault]) : null} onChange={({ target }) => onChoose({ ...choice, name: target.value })} data-look-name="" />
         </div>
@@ -155,7 +156,7 @@ function FromAddress({ client, onTaken }: { client: StudioClient; onTaken(): voi
   const id = useId()
   const search = useShellSearch()
   // the address of the page keeps the link: a reload, or a sign-in in between, brings it back
-  const [address, setAddress] = useState(() => new URLSearchParams(search).get('address')?.slice(0, STUDIO_SKILL_SOURCE_LIMITS.address) ?? '')
+  const [address, setAddress] = useState(() => startOfMaybe(new URLSearchParams(search).get('address'), STUDIO_SKILL_SOURCE_LIMITS.address) ?? '')
   const [isMissing, setMissing] = useState(false)
   const [seen, setSeen] = useState<Seen | null>(null)
   const [choices, setChoices] = useState<Choices>(new Map())
