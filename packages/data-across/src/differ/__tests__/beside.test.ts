@@ -189,14 +189,14 @@ describe('an answer that is not about single records', () => {
     expect(sayCounted({ used: country!.one, numbers, ...counted }, TELLING)).toEqual(['Country: the systems say two different things about 12 of 11,870 records of "Customer". ERP counts. Counted on 2026-12-31.'])
     expect(sayCounted({ used: limit!.one, numbers: { ...numbers, field: 'credit_limit', parts: { ...numbers.parts, erp: { ...numbers.parts['erp']!, missing: 7 } } }, ...counted }, TELLING)).toEqual([
       'Credit limit: the systems say two different things about 12 of 11,870 records of "Customer". ERP counts, and nothing of another system is in this sum. Counted on 2026-12-31.',
-      'Credit limit: 7 of 11,970 records of "Customer" have none in ERP and one in another system. That one is not in this answer, because ERP counts.',
+      'Credit limit: 7 of 11,970 records of "Customer" have none in ERP, but another system has a value for each of these 7. Those values are not in this answer, because ERP counts.',
     ])
     expect(sayCounted({ used: country!.one, numbers: { ...numbers, differ: 0 }, ...counted }, TELLING)).toEqual([])
     expect(sayCounted({ used: country!.one, numbers: null, ...counted }, TELLING)).toEqual([])
     const single = { ...numbers, compared: 1, differ: 1, parts: { ...numbers.parts, erp: { ...numbers.parts['erp']!, missing: 1 } } }
     expect(sayCounted({ used: country!.one, numbers: single, ...counted, things: 2 }, TELLING)).toEqual([
       'Country: the systems say two different things about 1 of 1 record of "Customer". ERP counts. Counted on 2026-12-31.',
-      'Country: 1 of 2 records of "Customer" has none in ERP and one in another system. That one is not in this answer, because ERP counts.',
+      'Country: 1 of 2 records of "Customer" has none in ERP, but another system has a value for it. That value is not in this answer, because ERP counts.',
     ])
   })
   test('another system leads since they were counted: what is missing is what that one does not have', async () => {
@@ -205,7 +205,7 @@ describe('an answer that is not about single records', () => {
     const since = { ...one, table: { ...one.table, thing: { ...thing, from: { ...thing.from, country: { ...thing.from['country']!, part: 'crm' } } } } }
     expect(sayCounted({ used: since, numbers, ...counted }, TELLING)).toEqual([
       'Country: the systems say two different things about 12 of 11,870 records of "Customer". CRM counts. Counted on 2026-12-31.',
-      'Country: 25 of 11,970 records of "Customer" have none in CRM and one in another system. That one is not in this answer, because CRM counts.',
+      'Country: 25 of 11,970 records of "Customer" have none in CRM, but another system has a value for each of these 25. Those values are not in this answer, because CRM counts.',
     ])
   })
   test('nobody has decided: who can, also before anybody has counted', async () => {
