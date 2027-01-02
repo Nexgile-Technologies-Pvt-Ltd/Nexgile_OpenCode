@@ -81,6 +81,7 @@ export async function computer(run: WorkflowRun, work: Work<ComputerStep>): Prom
       result = { code: error.code, message: error.says, attemptId: null }
     }
     if (ask !== undefined && !reads) hasActed(step.id, frame.stretch)
+    if ('nowhere' in result) run.hasWritten(result)
     if ('code' in result && result.code === 'overdue') {
       await run.durable(`${key}@over`, async () => (await computers!.end(scope, name.key, false), null))
       return OVERDUE

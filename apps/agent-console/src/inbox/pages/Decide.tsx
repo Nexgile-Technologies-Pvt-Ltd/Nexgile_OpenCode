@@ -250,8 +250,8 @@ export function Decide({ place, view, at, refresh, times, card }: DecideProps) {
             {view.computer ? t('inbox.decide.press', { on: visible(String((view.input as { on?: unknown }).on ?? '')) }) : deed}
           </Button>
         )}
-        {you.may && otherReadings(view, language).map(({ written, value, wanted }) => (
-          <Button key={value} disabled={isOff} aria-describedby={ids.about} onClick={() => no(t('inbox.decide.other.reason', { written, value }), wanted)}>{t('inbox.decide.other', { value })}</Button>
+        {you.may && otherReadings(view, language).map(({ kind, written, value, wanted }) => (
+          <Button key={value} disabled={isOff} aria-describedby={ids.about} onClick={() => no(t(kind === 'address' ? 'inbox.decide.other.address' : 'inbox.decide.other.reason', { written, value }), wanted)} className="max-w-full text-left break-words">{t('inbox.decide.other', { value: visible(value) })}</Button>
         ))}
         {you.may && opener('no')}
         {you.may && textsOf(view).length > 0 && opener('text', 'inbox.agent.text')}

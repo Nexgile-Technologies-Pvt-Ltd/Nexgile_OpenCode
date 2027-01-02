@@ -286,7 +286,7 @@ actions:
     version: "2"
     part: mail
     title: { en: Send a mail, de: Eine E-Mail senden }
-    about: { en: "It goes out at once, in the name of the person. Its files have at most 25 MB together.", de: "Sie geht sofort hinaus, im Namen der Person. Ihre Dateien haben zusammen höchstens 25 MB." }
+    about: { en: "It goes out at once, in the name of the person. Its files have at most 25 MB together. Everybody reads the addresses in to and cc, and nobody those in bcc.", de: "Sie geht sofort hinaus, im Namen der Person. Ihre Dateien haben zusammen höchstens 25 MB. Jeder liest die Adressen in to und cc, und niemand die in bcc." }
     words:
       en: [write an email, email somebody, mail a file, send a message by email, let somebody know by mail, tell the customer by mail, inform a supplier by mail, send an invoice by mail]
       de: [E-Mail schreiben, jemanden anschreiben, Datei per E-Mail schicken, per E-Mail Bescheid geben, Mail verschicken, den Kunden per E-Mail informieren, Rechnung per E-Mail senden]
@@ -295,6 +295,7 @@ actions:
     undo: null
     no_way_back: sent
     repeat: key
+    asks_first: &strangers [{ because: strangers, when: { see_each_other: [to, cc] } }]
     right: *mail_write
     input:
       type: object
@@ -316,7 +317,7 @@ actions:
     version: "2"
     part: mail
     title: { en: Answer a mail, de: Eine E-Mail beantworten }
-    about: { en: "It goes out at once and stands in the same conversation, with the same subject. Say to whom, so everybody sees it before it goes.", de: "Sie geht sofort hinaus und steht in derselben Konversation, mit demselben Betreff. Sag, an wen, damit es jeder vorher sieht." }
+    about: { en: "It goes out at once and stands in the same conversation, with the same subject. Say to whom, so everybody sees it before it goes. Everybody reads the addresses in to and cc, and nobody those in bcc.", de: "Sie geht sofort hinaus und steht in derselben Konversation, mit demselben Betreff. Sag, an wen, damit es jeder vorher sieht. Jeder liest die Adressen in to und cc, und niemand die in bcc." }
     words:
       en: [reply to an email, respond to a mail, write back, reply to all]
       de: [auf eine E-Mail antworten, zurückschreiben, allen antworten]
@@ -326,6 +327,7 @@ actions:
     no_way_back: sent
     repeat: key
     answered: { code: answered-since, shown_by: [read-conversation] }
+    asks_first: *strangers
     right: *mail_write
     input:
       type: object
@@ -492,7 +494,7 @@ actions:
     version: "1"
     part: calendar
     title: { en: Make an event and invite people, de: Einen Termin anlegen und einladen }
-    about: { en: "Every guest gets an invitation at once.", de: "Jeder Gast bekommt sofort eine Einladung." }
+    about: { en: "Every guest gets an invitation at once. Every guest sees who else is invited.", de: "Jeder Gast bekommt sofort eine Einladung. Jeder Gast sieht, wer noch eingeladen ist." }
     words:
       en: [schedule a meeting, book an appointment, invite somebody, put something on the calendar, video call, recurring meeting, arrange a meeting with a customer]
       de: [Besprechung ansetzen, Termin eintragen, jemanden einladen, in den Kalender schreiben, Videokonferenz, Serientermin, Termin vereinbaren]
@@ -500,6 +502,7 @@ actions:
     changes: true
     undo: cancel-event
     repeat: key
+    asks_first: [{ because: strangers, when: { see_each_other: [guests] } }]
     right: &events_write https://www.googleapis.com/auth/calendar.events
     input:
       type: object
@@ -535,6 +538,7 @@ actions:
     undo: null
     no_way_back: before
     repeat: key
+    asks_first: [{ because: strangers, when: { see_each_other: [addGuests] } }]
     right: *events_write
     record: "event/{event}"
     input:
@@ -2450,7 +2454,7 @@ older:
     - version: "1"
       part: mail
       title: { en: Send a mail, de: Eine E-Mail senden }
-      about: { en: "It goes out at once, in the name of the person. Its files have at most 25 MB together.", de: "Sie geht sofort hinaus, im Namen der Person. Ihre Dateien haben zusammen höchstens 25 MB." }
+      about: { en: "It goes out at once, in the name of the person. Its files have at most 25 MB together. Everybody reads the addresses in to and cc, and nobody those in bcc.", de: "Sie geht sofort hinaus, im Namen der Person. Ihre Dateien haben zusammen höchstens 25 MB. Jeder liest die Adressen in to und cc, und niemand die in bcc." }
       words:
         en: [write an email, email somebody, mail a file, send a message by email, let somebody know by mail, tell the customer by mail, inform a supplier by mail, send an invoice by mail]
         de: [E-Mail schreiben, jemanden anschreiben, Datei per E-Mail schicken, per E-Mail Bescheid geben, Mail verschicken, den Kunden per E-Mail informieren, Rechnung per E-Mail senden]
@@ -2459,6 +2463,7 @@ older:
       undo: null
       no_way_back: sent
       repeat: key
+      asks_first: *strangers
       right: *mail_write
       input:
         type: object
@@ -2479,7 +2484,7 @@ older:
       answered: { code: answered-since, shown_by: [read-conversation] }
       part: mail
       title: { en: Answer a mail, de: Eine E-Mail beantworten }
-      about: { en: "It goes out at once and stands in the same conversation, with the same subject. Say to whom, so everybody sees it before it goes.", de: "Sie geht sofort hinaus und steht in derselben Konversation, mit demselben Betreff. Sag, an wen, damit es jeder vorher sieht." }
+      about: { en: "It goes out at once and stands in the same conversation, with the same subject. Say to whom, so everybody sees it before it goes. Everybody reads the addresses in to and cc, and nobody those in bcc.", de: "Sie geht sofort hinaus und steht in derselben Konversation, mit demselben Betreff. Sag, an wen, damit es jeder vorher sieht. Jeder liest die Adressen in to und cc, und niemand die in bcc." }
       words:
         en: [reply to an email, respond to a mail, write back, reply to all]
         de: [auf eine E-Mail antworten, zurückschreiben, allen antworten]
@@ -2488,6 +2493,7 @@ older:
       undo: null
       no_way_back: sent
       repeat: key
+      asks_first: *strangers
       right: *mail_write
       input:
         type: object

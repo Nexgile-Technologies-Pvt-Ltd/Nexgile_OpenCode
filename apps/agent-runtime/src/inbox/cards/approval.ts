@@ -56,10 +56,10 @@ export async function answerApproval(runtime: Runtime, { areaId, channel, person
 export const reasonIn = (fields: Readonly<Record<string, string>>): string => (Object.hasOwn(fields, WHY) ? fields[WHY]! : '')
 
 /** With another one of these, nobody may say yes with what they have seen before. What is left of a limit and the time are not in it: the gateway holds both. */
-function aboutOf({ title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike, run, changes, hasMoreChanges, questions, decisions, checks, hasOpenDocuments, isMarked, twoWays, unfinished, answered, inFiles, files, peopleNeeded, ownAllowed, cameAgain }: ApprovalView, now: Now | null): string {
+function aboutOf({ title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike, run, changes, hasMoreChanges, questions, decisions, checks, hasOpenDocuments, isMarked, twoWays, unfinished, unread, answered, inFiles, files, peopleNeeded, ownAllowed, cameAgain }: ApprovalView, now: Now | null): string {
   return JSON.stringify([
     title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike && [readsAlike.key, readsAlike.at], run.caseKey, run.subject, run.isTest, changes, hasMoreChanges, questions.map(({ id, text, answer }) => [id, text, answer]), decisions.map(({ person, answer }) => [person, answer]),
-    checks, hasOpenDocuments, isMarked, twoWays, unfinished, answered, now?.answered ?? [], inFiles, files.map(({ id }) => id), peopleNeeded, ownAllowed, now && now.kind !== 'same' ? [now.kind, now.why, now.changes, now.isCut] : null, ...aboutNews(cameAgain),
+    checks, hasOpenDocuments, isMarked, twoWays, unfinished, unread, answered, now?.answered ?? [], inFiles, files.map(({ id }) => id), peopleNeeded, ownAllowed, now && now.kind !== 'same' ? [now.kind, now.why, now.changes, now.isCut] : null, ...aboutNews(cameAgain),
   ])
 }
 
@@ -171,6 +171,10 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
         return `${which} ${say(`two_by_${tells}`, { by: tells === 'language' ? writer.languageName(by ?? '') : written(by ?? '') })}`
       }),
       ...view.unfinished.map(({ path, kind, written: there }) => say(`open_${kind}`, { field: written(nameOf(wayOf(path), view.inputFields)), written: written(there) })),
+      ...view.unread.map(({ path, address, near }) => {
+        const words = { field: written(nameOf(wayOf(path), view.inputFields)), address: written(address) }
+        return near.length === 0 ? say('unread', words) : say('unread_near', { ...words, near: writer.list(near.map((one) => written(one))) })
+      }),
       say(view.effect),
       ...(view.realSystem === undefined ? [] : [say('real_system', { system: written(view.realSystem) })]),
       ...(view.takesBack ? [say('takes_back')] : []),

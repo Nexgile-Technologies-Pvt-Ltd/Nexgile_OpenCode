@@ -53,6 +53,7 @@ export const FIRST_WORDS: Record<AskReason, string> = {
   costs: 'This costs money.',
   starts: 'This starts a program over there, which can do more.',
   team: 'This changes what a whole team works with.',
+  strangers: 'People who do not know each other would read the addresses of one another.',
   for_good: 'Nobody can ever bring this back, so a second person always decides.',
 }
 
@@ -162,6 +163,7 @@ export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<Ask
   }
   for (const { kind, path, written } of request.unfinished ?? []) lines.push(`Not finished: ${line(path.slice(1))}. ${UNFINISHED_WORDS[kind]}: ${line(written)}`)
   for (const { by, at, text } of request.answered ?? []) lines.push(`Answered already: ${by === null ? 'somebody of the company' : line(by)} has written to the customer at ${at}${text === '' ? '' : `: “${line(text)}”`}`)
+  for (const { path, address, near } of request.unread ?? []) lines.push(`Read nowhere: ${line(path.slice(1))}. The agent has read “${line(address)}” in nothing of this case.${near.length === 0 ? '' : ` It has read ${near.map((one) => `“${line(one)}”`).join(' and ')}.`}`)
   lines.push(`Case: ${line(request.scope.caseId)}`)
   lines.push(`Action: ${request.actionId}`)
   for (const [name, value] of Object.entries(request.input)) {

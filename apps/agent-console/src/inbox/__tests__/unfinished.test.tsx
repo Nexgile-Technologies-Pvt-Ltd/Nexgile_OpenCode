@@ -1,4 +1,7 @@
-/** What a person reads above the buttons when nobody has finished a letter (docs/agents/unfinished-letters.md), and which texts they can change. */
+/**
+ * What a person reads above the buttons when nobody has finished a letter (docs/agents/unfinished-letters.md), and which texts they can change. And of an
+ * address that the agent has read nowhere (docs/agents/who-gets-it.md).
+ */
 import { expect, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { Language } from '../../i18n/all.ts'
@@ -12,7 +15,7 @@ import { standsOut } from '../read-first.ts'
 import type { Approval } from '../words.ts'
 
 const AT = '2027-01-05T10:00:00.000Z'
-const view = { farAbove: [], cameAgain: null, amount: null, inputFields: { titles: { text: 'The letter' }, forms: {} }, mailSender: null, readsAlike: null, twoWays: [], answered: [], isAnswer: false, state: 'open', agent: 'writer' } as unknown as Parameters<typeof FarAbove>[0]['view']
+const view = { farAbove: [], cameAgain: null, amount: null, inputFields: { titles: { text: 'The letter' }, forms: {} }, mailSender: null, readsAlike: null, twoWays: [], unfinished: [], unread: [], answered: [], isAnswer: false, state: 'open', agent: 'writer' } as unknown as Parameters<typeof FarAbove>[0]['view']
 const open = (...unfinished: Approval['unfinished']) => ({ ...view, unfinished })
 
 function read(language: Language, of: typeof view): string {
@@ -45,6 +48,15 @@ test('a number that the agent has read nowhere is no gap: whoever knows it can s
 
 test('a word that turns the text around does nothing here', () => {
   expect(read('en', open({ kind: 'gap', path: ['text'], written: '[\u202eemaN]' }))).not.toContain('\u202e')
+})
+
+test('an address that the agent has read nowhere stands there, with the one that it has read', () => {
+  const unread = (...all: Approval['unread']) => ({ ...view, unread: all })
+  const of = unread({ path: ['to', '0'], address: 'mara@hil.test', near: ['mara@hill.test', 'mark@hil.test'] }, { path: ['text'], address: 'bo@harbour.test', near: [] })
+  expect(read('en', of)).toBe('to › 1: the agent has read this address nowhere “mara@hil.test” stands in nothing that the agent had for this work. It has read mara@hill.test and mark@hil.test. The letter: the agent has read this address nowhere “bo@harbour.test” stands in nothing that the agent had for this work: no document, no email, no message. If it is wrong, what is sent to it reaches somebody else. Look it up before you say yes.')
+  expect(read('de', of)).toContain('mara@hill.test und mark@hil.test')
+  expect([standsOut(of as never), standsOut(unread() as never)]).toEqual([true, false])
+  expect(read('en', unread({ path: ['to'], address: 'moc.\u202etset@aram', near: ['\u202emara@hill.test'] }))).not.toContain('\u202e')
 })
 
 test('the text with the open place can be changed there, also where its system shows nothing of it', () => {

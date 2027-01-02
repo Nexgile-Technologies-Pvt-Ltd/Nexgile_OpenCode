@@ -837,7 +837,8 @@
       "is_about_you": [70,"bool"],
       "unfinished": [71,"list .Approval.Unfinished"],
       "reads_alike": [72,".Approval.ReadsAlike"],
-      "came_again": [73,".CameAgain"]
+      "came_again": [73,".CameAgain"],
+      "unread": [74,"list .Approval.Unread"]
     },
     "Approval.Limit": {
       "name": [1,"string"],
@@ -1584,6 +1585,11 @@
     },
     "CameAgain.Last.DiffersList": {
       "items": [1,"list .CameAgain.Last.Differ"]
+    },
+    "Approval.Unread": {
+      "path": [1,"list string"],
+      "address": [2,"string"],
+      "near": [3,"list string"]
     }
   },
   "calls": {

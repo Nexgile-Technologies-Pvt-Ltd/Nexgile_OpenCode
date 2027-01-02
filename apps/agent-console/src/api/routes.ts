@@ -32156,7 +32156,7 @@ export interface ApiRoutes {
           words: string | null
         } | null
       }>
-      asksFirst: Array<"public" | "many" | "deletes" | "rights" | "costs" | "starts" | "team" | "for_good">
+      asksFirst: Array<"public" | "many" | "deletes" | "rights" | "costs" | "starts" | "team" | "strangers" | "for_good">
       hasOpenDocuments: boolean
       isMarked: boolean
       isCalculated: boolean
@@ -32295,6 +32295,11 @@ export interface ApiRoutes {
         text: string
       }>
       isAnswer: boolean
+      unread: Array<{
+        path: Array<string>
+        address: string
+        near: Array<string>
+      }>
       notReached: Array<{
         name: string
         isYou: boolean
@@ -32871,7 +32876,7 @@ export interface ApiRoutes {
             words: string | null
           } | null
         }>
-        asksFirst: Array<"public" | "many" | "deletes" | "rights" | "costs" | "starts" | "team" | "for_good">
+        asksFirst: Array<"public" | "many" | "deletes" | "rights" | "costs" | "starts" | "team" | "strangers" | "for_good">
         hasOpenDocuments: boolean
         isMarked: boolean
         isCalculated: boolean
@@ -33010,6 +33015,11 @@ export interface ApiRoutes {
           text: string
         }>
         isAnswer: boolean
+        unread: Array<{
+          path: Array<string>
+          address: string
+          near: Array<string>
+        }>
         notReached: Array<{
           name: string
           isYou: boolean
@@ -33455,7 +33465,7 @@ export interface ApiRoutes {
             words: string | null
           } | null
         }>
-        asksFirst: Array<"public" | "many" | "deletes" | "rights" | "costs" | "starts" | "team" | "for_good">
+        asksFirst: Array<"public" | "many" | "deletes" | "rights" | "costs" | "starts" | "team" | "strangers" | "for_good">
         hasOpenDocuments: boolean
         isMarked: boolean
         isCalculated: boolean
@@ -33594,6 +33604,11 @@ export interface ApiRoutes {
           text: string
         }>
         isAnswer: boolean
+        unread: Array<{
+          path: Array<string>
+          address: string
+          near: Array<string>
+        }>
         notReached: Array<{
           name: string
           isYou: boolean
@@ -34037,7 +34052,7 @@ export interface ApiRoutes {
             words: string | null
           } | null
         }>
-        asksFirst: Array<"public" | "many" | "deletes" | "rights" | "costs" | "starts" | "team" | "for_good">
+        asksFirst: Array<"public" | "many" | "deletes" | "rights" | "costs" | "starts" | "team" | "strangers" | "for_good">
         hasOpenDocuments: boolean
         isMarked: boolean
         isCalculated: boolean
@@ -34176,6 +34191,11 @@ export interface ApiRoutes {
           text: string
         }>
         isAnswer: boolean
+        unread: Array<{
+          path: Array<string>
+          address: string
+          near: Array<string>
+        }>
         notReached: Array<{
           name: string
           isYou: boolean

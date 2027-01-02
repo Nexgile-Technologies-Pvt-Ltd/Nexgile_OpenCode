@@ -165,6 +165,12 @@ export class PreparedRelease {
     return whyNotToday(this.pkg, entry, valid, day, active)
   }
 
+  /** Whether one of its files says this text, in small letters: what the company has written there itself, such as where copies go. */
+  says(text: string): boolean {
+    const { agents, workflows, actions, skills } = this.pkg
+    return [agents, workflows, actions, skills].some((files) => Object.values(files).some((file) => JSON.stringify(file).toLowerCase().includes(text)))
+  }
+
   agent(id: string): Holder | null {
     const agent = own(this.pkg.agents, id)
     return agent && this.holder(`agent/${id}`, () => {

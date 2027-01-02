@@ -12,9 +12,10 @@ export type Group = (typeof GROUPS)[number]
 /**
  * Why a person has to say yes before a change, also when no package asks for one: everybody can see it, it goes to many people, something is gone for
  * good, it changes who may do what, it costs money, it starts something over there that does more than the action itself, or a whole team works with what it changes.
+ * `strangers`: people of several companies, or private persons, would see each other's address. Only an agent is asked, and only when they do not know each other yet.
  * `for_good`: nobody in the world can bring it back, such as a person who is forgotten. No setting lets it go alone, and nobody says yes to their own request.
  */
-export const ASKS_FIRST = ['public', 'many', 'deletes', 'rights', 'costs', 'starts', 'team', 'for_good'] as const
+export const ASKS_FIRST = ['public', 'many', 'deletes', 'rights', 'costs', 'starts', 'team', 'strangers', 'for_good'] as const
 export type AsksFirst = (typeof ASKS_FIRST)[number]
 /** Why nothing takes an action back. The page of a system has a sentence for each. */
 export const NO_WAY_BACK = ['sent', 'gone', 'bin', 'before', 'history', 'one_way', 'by_hand', 'takes_back', 'spent'] as const

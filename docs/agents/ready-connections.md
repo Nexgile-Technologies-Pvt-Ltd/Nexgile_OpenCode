@@ -491,15 +491,18 @@ What everybody can see, what goes to many people and what is gone for good waits
 asks_first: [{ because: public }]                                            # every time
 asks_first: [{ because: many, when: { field: to, more_than: 1 } }]           # only for more than one receiver
 asks_first: [{ because: public, when: { field: shown_to, is: [everybody] } }]
+asks_first: [{ because: strangers, when: { see_each_other: [to, cc] } }]      # everybody in these fields reads the addresses of the others
 ```
 
-`because` is `public`, `many`, `deletes`, `rights` (it changes who may do what), `costs`, `starts` (it starts something over there that does more than the action itself, such as a workflow) `team` (a whole team works with what it changes, such as a sprint) or `for_good` (nobody can ever bring it back, such as a person who is forgotten). `when` looks at one field of the input: `more_than` counts the entries of a list or takes a number, `is` names values, `given: true` means that the field says anything, and `given: false` that it says nothing, for a system that then takes a value of its own. With several entries, each one that holds is a reason. The check of the description refuses a condition that no input can meet.
+`because` is `public`, `many`, `deletes`, `rights` (it changes who may do what), `costs`, `starts` (it starts something over there that does more than the action itself, such as a workflow) `team` (a whole team works with what it changes, such as a sprint) or `for_good` (nobody can ever bring it back, such as a person who is forgotten), and `strangers` for what people get together who may not know each other. `when` looks at one field of the input: `more_than` counts the entries of a list or takes a number, `is` names values, `given: true` means that the field says anything, and `given: false` that it says nothing, for a system that then takes a value of its own. With several entries, each one that holds is a reason. The check of the description refuses a condition that no input can meet.
+
+`strangers` stands beside `see_each_other` alone, which names the fields with email addresses that everybody reads who gets it. It asks only about an action of an agent, and only when [the people in them do not know each other](who-gets-it.md#people-who-do-not-know-each-other). Hidden copies do not belong there.
 
 The [gateway](gateway.md#approvals) asks then, and the person reads the reason. Those decide whom the approval of the package names. Where it names nobody, those who answer for the action (`owner`) are asked, and the operators when no answer comes. Nobody is asked a second time when the package asks already. Only an administrator of the area lets such an action go out without a yes: with `asks_nobody` in the settings of the connection, action by action, or on the page of the connection under "Without asking a person first". A connection that is there already gets one more only when a second administrator agrees. For `for_good`, nobody can let it go: the settings refuse it, the page does not offer it, and also where a package lets people decide alone about [something of their own](approvals.md), somebody else says yes.
 
 **What an area has to name.** `when_named: true` marks an action that is more private than the rest of its system, such as the notes of a meeting. "Everything" does not open it: the settings of the area name it in `actions`, or somebody ticks it on the page of the connection, which says so beside it. The right for it is asked for only then.
 
-An action that was there without `asks_first` gets it only with a [new version](#change-an-action-or-a-start), so that a release behaves as it was tested.
+An action that was there without `asks_first` gets it only with a [new version](#change-an-action-or-a-start), so that a release behaves as it was tested. Only `strangers` may be added to a version that is there: an agent hears it before anybody is asked.
 
 #### Whether somebody has answered already
 

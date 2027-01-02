@@ -434,6 +434,7 @@ class PlannedWork {
       const leftMs = step.timeout === undefined ? Infinity : lengthOf(step.timeout) - this.usedMs
       const asked: AgentStepRequest = { ...lastOf(request, { part, things: this.things, limits: this.limits(request, {}, leftMs) }), budgets }
       const result = await runAgentStep(asked, this.services)
+      run.hasWritten(result)
       this.usedMs += result.use.activeMs
       if (result.kind === 'failed' && result.code === 'overdue') return OVERDUE
       // nobody was asked, because what is left of the budget has no room for so long a text: with a shorter one there is still an answer

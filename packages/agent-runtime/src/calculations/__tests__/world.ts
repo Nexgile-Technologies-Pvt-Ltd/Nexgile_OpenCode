@@ -1,10 +1,12 @@
 /** Runs of an agent that calculates, with the real gateway, the real check of amounts, and programs that run as processes of this machine. */
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { ProcessBoxes } from '../../box/testing/index.ts'
+import { APPS } from '@nexgile/agent-connectors/all'
+import { asksFirstOf, seeEachOther } from '@nexgile/agent-connectors/calls'
 import { type CameAlong, type Json, type JsonObject, placeOfFile, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
 import { type ContentPolicy, createContentChecks, DEFAULT_CONTENT_POLICY, storedHiddenValues } from '../../content-checks/index.ts'
 import { StoredCameAlong } from '../../files/index.ts'
-import { attemptEvents, Gateway, SaidAmounts, StoredFacts, TakenFromTexts, UnfinishedTexts, type WrittenInArea } from '../../gateway/index.ts'
+import { attemptEvents, Gateway, Recipients, SaidAmounts, StoredFacts, TakenFromTexts, UnfinishedTexts, type WrittenInArea } from '../../gateway/index.ts'
 import { PostgresLedger } from '../../ledger/index.ts'
 import { StoredObservations } from '../../observations/index.ts'
 import { StoredCaseFiles, StoredFilesToSend } from '../../people/index.ts'
@@ -31,6 +33,10 @@ export class CalculatingWorld {
   /** What the system says beside the note of an order, such as when it was written. */
   besideNote: JsonObject = {}
   readonly moved: JsonObject[] = []
+  /** What the mailbox answers to a read, what went out of it, and the addresses in the settings of its connection. */
+  inbox: Json = []
+  readonly mails: JsonObject[] = []
+  ours: string[] = []
   /** How people write to this area. */
   written: WrittenInArea = {}
   readonly papers: Array<{ name: string; type: string; begin: string }> = []
@@ -62,6 +68,9 @@ export class CalculatingWorld {
     this.note = ''
     this.besideNote = {}
     this.moved.length = 0
+    this.inbox = []
+    this.mails.length = 0
+    this.ours = []
     this.written = {}
     this.connect()
   }
@@ -76,7 +85,7 @@ export class CalculatingWorld {
     this.w.outside.gateway = new Gateway({
       packages, facts: new StoredFacts(store), policy: createPolicyDecider({ packages }), content, stops, approvals, record, clock, log: { warn: () => {} }, observations,
       ledger: new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store) }),
-      saidAmounts, taken: new TakenFromTexts({ store, clock: this.w.clock, approvals: this.w.approvals, said: saidAmounts, writtenIn: () => this.written }), unfinished: new UnfinishedTexts(store), connectors: { of: async () => this.shop() }, cameAlong: new StoredCameAlong({ store, files: this.w.files, clock, record }),
+      saidAmounts, taken: new TakenFromTexts({ store, clock: this.w.clock, approvals: this.w.approvals, said: saidAmounts, writtenIn: () => this.written }), unfinished: new UnfinishedTexts(store), recipients: new Recipients({ store, said: saidAmounts }), connectors: { of: async (_area, name) => (name === 'mail' ? this.mail() : this.shop()) }, cameAlong: new StoredCameAlong({ store, files: this.w.files, clock, record }),
       filesToSend: new StoredFilesToSend({ store, keys: KEYS, texts: new StoredCaseFiles({ store, keys: KEYS }), rulesFor: async () => 'nothing' }), rights: new StoredRights({ store, clock }),
     })
   }
@@ -117,8 +126,27 @@ export class CalculatingWorld {
     return await this.w.sql`select id, name, type, size::int as size, given_as as "givenAs", given_by as "givenBy", step, request_key as "requestKey", newer, state from files where run_id = ${runId} order by added_at, name`
   }
 
+  private done(output: Json): ToolOutcome {
+    return { kind: 'done', output, at: this.w.clock.now().toISOString(), version: null, more: false, notes: [] }
+  }
+
+  /** A connection to Gmail, by its description in the catalogue. */
+  private mail(): ToolConnector {
+    const of = ({ action }: JsonObject) => APPS['google-workspace']!.actions[action as string]!
+    return {
+      kind: 'app',
+      read: async () => this.done(this.inbox),
+      write: async ({ operation, input }) => {
+        this.mails.push({ action: operation.action!, ...input })
+        return this.done({ mail: `M-${this.mails.length}` })
+      },
+      asksFirst: ({ operation, input }) => asksFirstOf(of(operation), input),
+      seeEachOther: ({ operation, input }) => ({ addresses: seeEachOther(of(operation), input), ours: this.ours }),
+    }
+  }
+
   private shop(): ToolConnector {
-    const done = (output: Json): ToolOutcome => ({ kind: 'done', output, at: this.w.clock.now().toISOString(), version: null, more: false, notes: [] })
+    const done = (output: Json): ToolOutcome => this.done(output)
     return {
       kind: 'http',
       opens: ({ operation, input }) => (operation.path === '/papers' ? [String(input.paper)] : []),

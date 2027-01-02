@@ -131,6 +131,13 @@ export interface UnfinishedText {
   written: string
 }
 
+/** An address that stands in nothing that the agent was told. `path`: where it is in the input, such as `/to/0`. `near`: what it has read and looks like it, the most alike first. */
+export interface UnreadAddress {
+  path: string
+  address: string
+  near: string[]
+}
+
 /** A day or a number of an input that stands in a text of the case where it can be read in two ways: "03/04/2027", "1.234". `readTwoWays` of `@nexgile/agent-spec/claims` finds them. */
 export interface TwoWays {
   /** `/day`, `/parts/1/on` */
@@ -203,6 +210,8 @@ export interface ApprovalRequest {
    * the one that was taken. `askedBy` is `reading-check` when a person is asked because of it alone.
    */
   twoWays?: TwoWays[]
+  /** Addresses of the input that the agent has read nowhere. `askedBy` is `address-check` when a person is asked because of it alone. */
+  unread?: UnreadAddress[]
   /**
    * What in its texts nobody has finished (docs/agents/unfinished-letters.md): a gap such as "[Customer Name]", an attachment that is not there, words of the
    * model for whoever works with it, a telephone number that the agent has read nowhere. `askedBy` is `letter-check` when a person is asked because of it alone.

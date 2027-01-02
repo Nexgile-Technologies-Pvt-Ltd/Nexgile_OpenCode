@@ -1,7 +1,8 @@
 /** What a description may not say, each with the words that its author reads. */
 import { expect, test } from 'bun:test'
 import { readApp } from '../../scripts/read.ts'
-import { asksFirstOf } from '../calls/index.ts'
+import { APPS } from '../all/index.ts'
+import { asksFirstOf, seeEachOther } from '../calls/index.ts'
 import { type AppDescription, AppDescriptionSchema, leavesRecord } from '../schema/index.ts'
 
 const good = readApp('todoist')
@@ -124,6 +125,14 @@ function withAsks(a: Record<string, any>): Record<string, any>[] {
   ])
 }
 
+/** Everybody who gets it reads the addresses of the others. */
+function withReaders(a: Record<string, any>): Record<string, any> {
+  const address = { type: 'string', title: 'Address', format: 'email' }
+  Object.assign(a.actions['make-task'].input.properties, { to: { type: 'array', title: 'To', items: address }, cc: address, bcc: address, names: { type: 'array', title: 'Names', items: { type: 'string' } } })
+  a.actions['make-task'].asks_first = [{ because: 'strangers', when: { see_each_other: ['to', 'cc'] } }]
+  return a.actions['make-task'].asks_first[0]
+}
+
 /** The terms of the vendor say how long an answer may stay with us. */
 const withTerms = (a: Record<string, any>): Record<string, any> => (a.leaves_record = { after: 'run', stays: ['task'], docs: 'https://todoist.com/terms', about: { en: 'It may not be kept.', de: 'Es darf nicht bleiben.' } })
 
@@ -144,6 +153,11 @@ const REFUSED: Array<[string, Change, string]> = [
   ['a condition that counts a text', (a) => { withAsks(a)[1]!.when.field = 'title' }, 'asks_first.1.when: "title" is no number and no list'],
   ['a condition with a value that never comes', (a) => { withAsks(a)[0]!.when.is = ['public'] }, 'asks_first.0.when.is: "shown_to" never says "public".'],
   ['a condition that takes a text for yes or no', (a) => { withAsks(a)[4]!.when.is = ['true'] }, 'asks_first.4.when.is: "loud" never says "true".'],
+  ['readers who know each other, without the fields with their addresses', (a) => { delete withReaders(a).when }, 'actions.make-task.asks_first.0.when: Only "strangers" says which addresses see each other, and it has to'],
+  ['readers of each other for another reason', (a) => { withReaders(a).because = 'many' }, 'actions.make-task.asks_first.0.when: Only "strangers" says which addresses see each other'],
+  ['strangers by what a field says', (a) => { withReaders(a).when = { field: 'to', more_than: 1 } }, 'actions.make-task.asks_first.0.when: Only "strangers" says which addresses see each other'],
+  ['readers in a field without addresses', (a) => { withReaders(a).when.see_each_other = ['to', 'names'] }, 'asks_first.0.when.see_each_other: "names" is no field of the input with addresses ("format: email").'],
+  ['readers in a field that is not there', (a) => { withReaders(a).when.see_each_other = ['copy'] }, 'asks_first.0.when.see_each_other: "copy" is no field of the input with addresses ("format: email").'],
   ['a condition that says two things', (a) => { withAsks(a)[1]!.when.given = true }, 'Say when: { field: to, more_than: 1 }'],
   ['terms without the page where they stand', (a) => { delete withTerms(a).docs }, 'leaves_record.docs'],
   ['terms at an address without encryption', (a) => { withTerms(a).docs = 'http://todoist.com/terms' }, 'Write a full address that begins with "https:".'],
@@ -484,6 +498,32 @@ test('a person is asked for each reason once, by what the input says', () => {
   expect(ask({ count: 'eleven' })).toEqual(['costs'])
   expect(asksFirstOf({ asks_first: [{ because: 'deletes' }] }, {})).toEqual(['deletes'])
   expect(asksFirstOf({}, {})).toEqual([])
+})
+
+test('who reads whose address stands in the fields that the description names, each once and in small letters', () => {
+  const app = structuredClone(good) as unknown as Record<string, any>
+  withReaders(app)
+  const action = AppDescriptionSchema.parse(app).actions['make-task']!
+  const all = { to: ['Mara@hill.test', 'Bo Berg <bo@harbour.test>'], cc: 'mara@hill.test', bcc: 'cleo@gmail.com' }
+  expect(seeEachOther(action, all)).toEqual(['mara@hill.test', 'bo@harbour.test'])
+  expect(asksFirstOf(action, all)).toEqual(['strangers'])
+  for (const alone of [{ to: ['mara@hill.test'], bcc: 'cleo@gmail.com' }, { to: [] }, {}, { to: 'nobody' }]) expect(asksFirstOf(action, alone)).toEqual([])
+  expect(seeEachOther({}, all)).toEqual([])
+})
+
+test('each action that sends something to several addresses says who reads whom, or asks a person anyway, in each of its versions', () => {
+  // whoever is in a draft reads it only after a person has sent it, a meeting tells nobody, a contract is for all who sign it, and a task is for colleagues
+  const quiet = ['google-workspace draft-mail', 'microsoft-365 draft-mail', 'microsoft-365 make-online-meeting', 'microsoft-365 make-plan-task', 'microsoft-365 change-plan-task', 'docusign send-for-signing', 'docusign send-template']
+  const holds = (schema: any): boolean => schema !== undefined && (schema.format === 'email' || holds(schema.items) || Object.values(schema.properties ?? {}).some(holds))
+  const open = new Set<string>()
+  for (const [id, app] of Object.entries(APPS)) {
+    for (const [name, action] of [...Object.entries(app.actions), ...Object.entries(app.older ?? {}).flatMap(([name, all]) => all.map((one) => [name, one] as const))]) {
+      const lists = Object.entries(action.input.properties).filter(([field, schema]: [string, any]) => schema.type === 'array' && holds(schema) && !/^(bcc|remove|rooms)/.test(field)).map(([field]) => field)
+      const named = (action.asks_first ?? []).flatMap(({ because, when }) => (when && 'see_each_other' in when ? when.see_each_other : because === 'strangers' ? [] : lists))
+      if (action.changes && lists.some((field) => !named.includes(field))) open.add(`${id} ${name}`)
+    }
+  }
+  expect([...open].filter((one) => !quiet.includes(one))).toEqual([])
 })
 
 test('the type of a description is the one that the programs use', () => {

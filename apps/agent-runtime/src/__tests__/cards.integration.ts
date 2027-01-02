@@ -329,6 +329,26 @@ describe('what stands on a card', () => {
     expect(await notesOf({}, 'de')).toMatch(/Das wurde schon für eine Nummer ausgeführt, die sich genauso liest: RE 2027 O815, 1\.048,07\s€|EUR/)
   })
 
+  test('whoever is asked reads on the card which address the agent has read nowhere, and who sees whom', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const id = await askApproval(program, {
+      run: await openRun(program), role, input: { to: ['mara@hil.test', 'bo@harbour.test'] }, asksFirst: ['strangers'],
+      unread: [{ path: '/to/0', address: 'mara@hil.test', near: ['mara@hill.test', 'mark@hil.test'] }, { path: '/to/1', address: 'bo@harbour.test', near: [] }],
+    })
+    const notes = async (language: 'en' | 'de') => open(await look(mia, id, { language })).card.notes.filter((note) => /@|addresses|Adressen/.test(note))
+    expect(await notes('en')).toEqual([
+      'to › 1: “mara@hil.test” stands in nothing that the agent has read. It has read mara@hill.test and mark@hil.test.',
+      'to › 2: “bo@harbour.test” stands in nothing that the agent has read. If it is wrong, what is sent to it reaches somebody else.',
+      'People of different companies get this, and each of them sees the addresses of the others, so a person says yes first.',
+    ])
+    expect(await notes('de')).toEqual([
+      'to › 1: „mara@hil.test“ steht in nichts, was der Agent gelesen hat. Gelesen hat er mara@hill.test und mark@hil.test.',
+      'to › 2: „bo@harbour.test“ steht in nichts, was der Agent gelesen hat. Wenn sie falsch ist, kommt bei jemand anderem an, was dorthin geht.',
+      'Das geht an Menschen verschiedener Firmen, und alle sehen die Adressen der anderen, deshalb sagt zuerst ein Mensch Ja.',
+    ])
+  })
+
   test('whoever is asked reads on the card that something in it was marked, such as a hidden order', async () => {
     const role = newRole()
     const mia = await addPerson(program, 'Mia', { finance: [role] })

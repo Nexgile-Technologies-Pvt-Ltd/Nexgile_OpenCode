@@ -1202,7 +1202,7 @@ message Approval {
   string asked_by = 19;
   optional string agent = 20;
   repeated Check checks = 21;
-  // One of: public, many, deletes, rights, costs, starts, team, for_good.
+  // One of: public, many, deletes, rights, costs, starts, team, strangers, for_good.
   repeated string asks_first = 22;
   bool has_open_documents = 23;
   bool is_marked = 24;
@@ -1257,6 +1257,7 @@ message Approval {
   repeated Unfinished unfinished = 71;
   ReadsAlike reads_alike = 72;
   CameAgain came_again = 73;
+  repeated Unread unread = 74;
 
   message InputFields {
     map<string, string> titles = 1;
@@ -1511,6 +1512,12 @@ message Approval {
     optional string by = 1;
     string at = 2;
     string text = 3;
+  }
+
+  message Unread {
+    repeated string path = 1;
+    string address = 2;
+    repeated string near = 3;
   }
 
   message Earlier {

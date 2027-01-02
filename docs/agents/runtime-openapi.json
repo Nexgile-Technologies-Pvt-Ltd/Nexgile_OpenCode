@@ -250583,6 +250583,7 @@
                           "costs",
                           "starts",
                           "team",
+                          "strangers",
                           "for_good"
                         ]
                       }
@@ -251309,6 +251310,34 @@
                     },
                     "isAnswer": {
                       "type": "boolean"
+                    },
+                    "unread": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "address": {
+                            "type": "string"
+                          },
+                          "near": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "address",
+                          "near"
+                        ]
+                      }
                     },
                     "notReached": {
                       "type": "array",
@@ -252527,6 +252556,7 @@
                     "unfinished",
                     "answered",
                     "isAnswer",
+                    "unread",
                     "notReached",
                     "askedAt",
                     "until",
@@ -255134,6 +255164,7 @@
                               "costs",
                               "starts",
                               "team",
+                              "strangers",
                               "for_good"
                             ]
                           }
@@ -255860,6 +255891,34 @@
                         },
                         "isAnswer": {
                           "type": "boolean"
+                        },
+                        "unread": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "address": {
+                                "type": "string"
+                              },
+                              "near": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "address",
+                              "near"
+                            ]
+                          }
                         },
                         "notReached": {
                           "type": "array",
@@ -257078,6 +257137,7 @@
                         "unfinished",
                         "answered",
                         "isAnswer",
+                        "unread",
                         "notReached",
                         "askedAt",
                         "until",
@@ -258698,6 +258758,7 @@
                               "costs",
                               "starts",
                               "team",
+                              "strangers",
                               "for_good"
                             ]
                           }
@@ -259424,6 +259485,34 @@
                         },
                         "isAnswer": {
                           "type": "boolean"
+                        },
+                        "unread": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "address": {
+                                "type": "string"
+                              },
+                              "near": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "address",
+                              "near"
+                            ]
+                          }
                         },
                         "notReached": {
                           "type": "array",
@@ -260642,6 +260731,7 @@
                         "unfinished",
                         "answered",
                         "isAnswer",
+                        "unread",
                         "notReached",
                         "askedAt",
                         "until",
@@ -262243,6 +262333,7 @@
                               "costs",
                               "starts",
                               "team",
+                              "strangers",
                               "for_good"
                             ]
                           }
@@ -262969,6 +263060,34 @@
                         },
                         "isAnswer": {
                           "type": "boolean"
+                        },
+                        "unread": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "address": {
+                                "type": "string"
+                              },
+                              "near": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "address",
+                              "near"
+                            ]
+                          }
                         },
                         "notReached": {
                           "type": "array",
@@ -264187,6 +264306,7 @@
                         "unfinished",
                         "answered",
                         "isAnswer",
+                        "unread",
                         "notReached",
                         "askedAt",
                         "until",

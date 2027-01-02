@@ -95,7 +95,7 @@ describe('a step that works', () => {
     const said = { from: '14:30', mail: 'mia@münchen.example' }
     const gateway = invoice()
     const request = stepRequest()
-    const agent = { ...request.agent, tools: [{ ...readInvoice, input: jsonSchemaOf(data) }], outputSchema: jsonSchemaOf(data), output: data }
+    const agent = { ...request.agent, instructions: 'The invoices of mia@münchen.example.', tools: [{ ...readInvoice, input: jsonSchemaOf(data) }], outputSchema: jsonSchemaOf(data), output: data }
     const { result } = await runOnce(new PlayedModel([says('', calls(['get-invoice', said])), says(JSON.stringify(said))]), gateway, { ...request, agent })
     expect(result).toMatchObject({ kind: 'done', output: said, use: { modelCalls: 2 } })
     expect(gateway.requests.map(({ input }) => input)).toEqual([said])

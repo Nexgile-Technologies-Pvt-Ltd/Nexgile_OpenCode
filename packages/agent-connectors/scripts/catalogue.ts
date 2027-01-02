@@ -27,11 +27,15 @@ const sorted = (value: unknown): unknown =>
 const byName = (a: AppSummary, b: AppSummary): number => (a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1)
 const digestOf = (value: unknown): string => createHash('sha256').update(JSON.stringify(sorted(value))).digest('hex').slice(0, 16)
 
-/** Without the words for people: a better title is no other action. */
+/**
+ * Without the words for people: a better title is no other action. Whether people who do not know each other would see each other's address is a look of ours
+ * at what an agent wants, and the action does the same as before, so the releases that are at work get it too.
+ */
 function formOf(one: ActionDescription | StartDescription): string {
   const bare = (value: unknown): unknown => (Array.isArray(value) ? value.map(bare) : typeof value === 'object' && value !== null ? Object.fromEntries(Object.entries(value).filter(([name, inside]) => !((name === 'title' || name === 'description') && typeof inside === 'string')).map(([name, inside]) => [name, bare(inside)])) : value)
   const { input, output } = one
-  return digestOf({ input: bare(input), output: bare(output), rights: rightsOf(one), ...(one.right_with && { right_with: one.right_with }), ...('changes' in one ? { changes: one.changes, undo: one.undo ?? null, repeat: one.repeat ?? null, ...(one.asks_first && { asks_first: one.asks_first }) } : { id: one.ask.id }) })
+  const asks = 'changes' in one ? (one.asks_first ?? []).filter(({ because }) => because !== 'strangers') : []
+  return digestOf({ input: bare(input), output: bare(output), rights: rightsOf(one), ...(one.right_with && { right_with: one.right_with }), ...('changes' in one ? { changes: one.changes, undo: one.undo ?? null, repeat: one.repeat ?? null, ...(asks.length > 0 && { asks_first: asks }) } : { id: one.ask.id }) })
 }
 
 export function versionsOf(app: AppDescription): Record<string, string> {

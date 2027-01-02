@@ -1,6 +1,6 @@
 /** Which connector belongs to a connection of an area, with the Runtime's own tables and a real database of a company. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import type { ToolCall, ToolConnector } from '../../contracts/index.ts'
+import type { JsonObject, ToolCall, ToolConnector } from '../../contracts/index.ts'
 import { SecretUnreadable } from '../../secrets/unreadable.ts'
 import { confirmToolChange, deleteConnection, putConnection, putPerson, putSecret, putToolChange, StoreError, type AreaTx } from '../../store/index.ts'
 import { createTestStore, type TestStore } from '../../store/testing/index.ts'
@@ -241,6 +241,23 @@ test('a ready system asks a person first where its catalogue says so, and the ar
   expect([await why('publish-release'), await why('delete-release-draft')]).toEqual([[], ['deletes']])
   await save()
   expect(await why('publish-release')).toEqual(['public'])
+})
+
+test('a ready mailbox says who reads whose address, whose it is itself, and an administrator who lets its mails go is asked nothing about it', async () => {
+  const settings = (asks_nobody?: string[]) => ({ app: 'google-workspace', sign_in: { service_account: { acts_for: ['Post@acme.test', 'mia@acme-group.test'] } }, ...(asks_nobody && { asks_nobody }) })
+  const save = (more?: string[]) => inSales((tx) => putConnection(tx, { name: 'post', kind: 'app', settings: settings(more), by: 'olivia', at }))
+  const mail = (input: JsonObject, values?: JsonObject) => ({ operation: { app: 'google-workspace', action: 'send-mail', version: '1', ...(values && { values }) }, input: { subject: 'Your lamps', text: 'On their way.', ...input } })
+  await save()
+  const post = (await connectors.of('sales', 'post'))!
+  const all = { to: ['Mara@hill.test'], cc: ['bo@harbour.test'], bcc: ['cleo@gmail.com'] }
+  expect(post.seeEachOther!(mail(all))).toEqual({ addresses: ['mara@hill.test', 'bo@harbour.test'], ours: ['post@acme.test', 'mia@acme-group.test'] })
+  expect(post.asksFirst!(mail(all))).toEqual(['strangers'])
+  // by the names of the action, also where the package writes some of them down itself
+  expect(post.seeEachOther!(mail({ whom: 'mara@hill.test' }, { to: ['${input.whom}'], cc: ['office@acme.test'] }))).toMatchObject({ addresses: ['mara@hill.test', 'office@acme.test'] })
+  // what cannot be sent is told by the call itself
+  expect(post.seeEachOther!(mail({ to: 'nobody' }))).toMatchObject({ addresses: [] })
+  await save(['send-mail'])
+  expect((await connectors.of('sales', 'post'))!.asksFirst!(mail(all))).toEqual([])
 })
 
 test('what nobody can ever bring back asks a person first, also where a row of the store says something else', async () => {

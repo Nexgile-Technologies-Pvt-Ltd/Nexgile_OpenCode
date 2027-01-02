@@ -5,6 +5,7 @@
 import type { DoorNeeds } from '@nexgile/agent-connectors/proof'
 import type { SystemSession } from '@nexgile/document-systems/session'
 import { skillKey } from '@nexgile/agent-spec/a2a'
+import { addressesAt } from '@nexgile/agent-spec/mail-addresses'
 import type { ConnectionTest, GitRepositories, LinkedSystems, TestAsked, ToolConnector } from '../contracts/index.ts'
 import type { DocumentReader } from '../documents/index.ts'
 import type { MayCall } from '../http/index.ts'
@@ -318,7 +319,12 @@ export function connectorsOf({ store, secretOf, botOf, people, accounts, toolCha
         return insteadOf?.(areaId, connection, own) ?? own
       }
       if (row?.kind === 'app') {
-        const own: ToolConnector = { ...app, asksFirst: (call) => app.asksFirst!(call).filter((one) => one === 'for_good' || !asksNobodyIn(row.settings, call.operation)) }
+        const own: ToolConnector = {
+          ...app,
+          asksFirst: (call) => app.asksFirst!(call).filter((one) => one === 'for_good' || !asksNobodyIn(row.settings, call.operation)),
+          // an administrator has written these: the mailbox that it works in, and those for whom it may
+          seeEachOther: (call) => ({ ...app.seeEachOther!(call), ours: addressesAt(row.settings).map(({ address }) => address) }),
+        }
         return insteadOf?.(areaId, connection, own) ?? own
       }
       const connector = row && byKind.get(row.kind)

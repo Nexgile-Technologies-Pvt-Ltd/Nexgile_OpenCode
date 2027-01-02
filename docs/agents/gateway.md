@@ -38,6 +38,8 @@ The code is `packages/agent-runtime/src/gateway`, and the ledger is `packages/ag
 
 Before all of this, the step of an agent can refuse its own action with `not_true`: a text in it says that something was done, and [nothing shows it](sources-of-answers.md#in-the-text-of-an-action). With `not_finished` it refuses a text that [nobody has finished](unfinished-letters.md), such as "Dear [Customer Name]". The gateway is not asked then.
 
+Two refusals are only a word to the agent: `address_not_read`, when [it has read an address of the input nowhere](who-gets-it.md), and `strangers`, when people who do not know each other would read each other's addresses. Nothing happened, and nothing counts against a limit. When the agent sends exactly the same once more, a person is asked.
+
 When an agent works as the [helper](teams.md) of another one, the checks 1, 3, 4 and 6 are asked about both, and one no is enough. A limit for each agent counts for both.
 
 A read goes through 1 to 6, without the writer. What it saw is kept as an [observation](observations.md), and its number is the receipt. When it cannot be kept, nobody gets it.

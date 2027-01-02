@@ -146,7 +146,8 @@ function Form({ area, app, connection: { name: connection, ready }, id, one, exa
       ({ id: number }) => {
         setRound(round + 1)
         voice.say(t('connections.try.began', { action: one.title[language] }))
-        onTried({ id: number, action: id, title: one.title, schema, output: one.output, connection, input: written, asksFirst: asksFirstOf(one, written), undo: undoOf(app, one) })
+        // whoever tries it has chosen the people themselves: only what an agent sends to strangers asks a person
+        onTried({ id: number, action: id, title: one.title, schema, output: one.output, connection, input: written, asksFirst: asksFirstOf(one, written).filter((because) => because !== 'strangers'), undo: undoOf(app, one) })
       },
     )
   }
