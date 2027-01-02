@@ -34,7 +34,7 @@ export { EVERY_TIME, type History, historyOf, saysHowLong } from './histories.ts
 export { nearerGroup } from './ways.ts'
 export { atLastDays, EVERY_READING, LAST_DAY, lastDaysToSay, mayFind, NoLastTime, numberAtLastDays, ON_LAST_DAY, ON_LAST_PERIOD, sayLastDay, standingOf } from './standings.ts'
 export { CHOSEN_BY, COUNTED_ALWAYS, COUNTED_NUMBERS, GONE_SINCE, isDay, LEFT_OUT, OWN_NAMES } from './slips.ts'
-export { type FlagColumn, flagsUnsaid, type KindColumn, kindsBehind, kindsCounted, kindsIn, valueSaid, wordsApart, wordsLeft } from './kinds.ts'
+export { type FlagColumn, flagsUnsaid, type KindColumn, kindsBehind, kindsCounted, kindsElsewhere, kindsIn, valueSaid, wordsApart, wordsLeft } from './kinds.ts'
 export { IN_ORDER_OF, ONE_UNIT } from './units.ts'
 export { type LedElsewhere, ledElsewhere, numberOfRows } from './of-the-company.ts'
 export { type InPlaceOf, inPlaceOfNames } from './closed-names.ts'

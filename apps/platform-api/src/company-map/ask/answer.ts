@@ -875,8 +875,8 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
           isToldOfLast = true
           hints.push('query is the one of the question before, word for word, and its answer stands there already. What does this question ask for that is different: another time, another part, another number? Write that into it. When it asks for the same once more, count again as it is.')
         }
-        // who puts one of them right and forgets the other hears of that one again
-        if (isMore !== null && (toldOfMore === null || isMore.length < toldOfMore.length)) {
+        // who puts one of them right and forgets the other hears of that one again. What is looked for in a wrong place is put right first, and its conditions afterwards
+        if (isMore !== null && !(stands.theirs !== null && !isToldOfThrough && isMore.startsWith(LOOKED_IN_MORE)) && (toldOfMore === null || isMore.length < toldOfMore.length)) {
           toldOfMore = isMore
           hints.push(isMore.startsWith(LOOKED_IN_MORE) ? `${isMore} Write these conditions inside of EXISTS too. When all these rows are meant, count again as it is.` : `${isMore} Take the number of the company that fits, or write these conditions too, also inside of EXISTS. When all these rows are meant, count again as it is.`)
         }
@@ -914,7 +914,9 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         if (!isToldOfThrough && stands.theirs !== null) {
           isToldOfThrough = true
           const { counted, of, looked, by } = stands.theirs
-          hints.push(`query takes every ${counted} of each ${of} that has any ${looked} in EXISTS, also those that have nothing to do with it. ${by === null || by === counted ? `The map has a link between ${counted} and ${looked} itself` : `Each ${by} leads to its own ${looked}, and belongs to one ${counted}`}: begin with ${by === null || by === counted ? looked : by} in EXISTS, and hold it against ${counted} in its WHERE, not against ${of}. Keep all the rest of query as it is, such as the number of the company. When everything of each ${of} is meant, count again as it is.`)
+          const isItself = looked === counted
+          const way = isItself ? `Hold the one inside against the one that is counted by the key of ${counted}, not by ${of}, and it is the same row` : by === null || by === counted ? `The map has a link between ${counted} and ${looked} itself: begin with ${looked} in EXISTS, and hold it against ${counted} in its WHERE, not against ${of}` : `Each ${by} leads to its own ${looked}, and belongs to one ${counted}: begin with ${by} in EXISTS, and hold it against ${counted} in its WHERE, not against ${of}`
+          hints.push(`query takes every ${counted} of each ${of} that has ${isItself ? 'one such' : `any ${looked}`} in EXISTS, also those that have nothing to do with it. ${way}. Keep all the rest of query as it is, such as the number of the company. When everything of each ${of} is meant, count again as it is.`)
         }
         const linesOfNumbers = numbers.flatMap((number) => lineOf(map!.text, number) ?? [])
         const said = isToldOfSaid ? null : notWritten(look.question, query, [...linesOfNumbers, ...stands.turned], dayIn(now(), q.timeZone), days)
@@ -925,7 +927,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         }
         if (!isToldOfSaid && stands.part !== null) {
           isToldOfSaid = true
-          hints.push(`The question says "${stands.part.said}", and query takes every row: nothing in it chooses a part. Look which column of the map says it, such as a kind, a class or a name, also in a table that a link leads to, and with look_with_map how it is written there. Then choose it in WHERE, and say so in title. When query takes only these already, or the words name no part of the rows, count again as it is.`)
+          hints.push(`The question says "${stands.part.said}", and query takes every row: nothing in it chooses a part. ${stands.part.at === undefined ? 'Look which column of the map says it, such as a kind, a class or a name, also in a table that a link leads to, and with look_with_map how it is written there. Then choose it in WHERE' : `${stands.part.at}. Follow the links of the map from what is counted to there, and choose it in WHERE, such as with EXISTS`}, and say so in title. When query takes only these already, or the words name no part of the rows, count again as it is.`)
         }
         const rest = isToldOfRest ? null : restAsked(look.question, query, linesOfNumbers)
         if (rest !== null) {

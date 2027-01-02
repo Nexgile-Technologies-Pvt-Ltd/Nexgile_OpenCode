@@ -29,6 +29,9 @@ test('the customers of a lift have other invoices too: it is said which line lea
   expect(found(`${BY_CUSTOMER}exists (select 1 from rental r where r.kunnr = c.kunnr and r.kind = 'lift') group by c.region`)).toEqual({ counted: 'invoice', of: 'customer', looked: 'rental', by: 'invoice_line' })
   // what is looked for can also lead to what is counted
   expect(found(`${BY_CUSTOMER}${ofWhom('claim')} group by c.region`)).toEqual({ counted: 'invoice', of: 'customer', looked: 'claim', by: null })
+  // the invoices themselves, held against the customer
+  const again = "exists (select 1 from invoice j join invoice_line l on l.no = j.no join rental r on l.vnr = r.vnr where j.kunnr = c.kunnr and r.kind = 'lift')"
+  expect(found(`${BY_CUSTOMER}${again} group by c.region`)).toEqual({ counted: 'invoice', of: 'customer', looked: 'invoice', by: null })
   // the link can be written down from the other side
   expect(found(`${BY_CUSTOMER}${ofWhom('tour')} group by c.region`)).toEqual({ counted: 'invoice', of: 'customer', looked: 'tour', by: 'invoice' })
   // and the lines themselves are counted
@@ -37,7 +40,7 @@ test('the customers of a lift have other invoices too: it is said which line lea
 test('nothing is said where the query looks from there, or nothing leads from there', () => {
   for (const query of [
     `select sum(i.net) as t from invoice i where exists (select 1 from invoice_line l join rental r on l.vnr = r.vnr where l.no = i.no and r.kind = 'lift')`, `select sum(i.net) as t from invoice i where exists (select 1 from claim x where x.no = i.no)`,
-    `${BY_CUSTOMER}${ofWhom('visit')} group by c.region`, `${BY_CUSTOMER}${ofWhom('invoice')} group by c.region`, `${BY_CUSTOMER}not ${ofWhom('rental')} group by c.region`, `${BY_CUSTOMER}exists (select 1 from region g where g.region = c.region and g.size = 'L') group by c.region`, `select count(*) as n from customer c where ${ofWhom('rental')}`,
+    `${BY_CUSTOMER}${ofWhom('visit')} group by c.region`, `${BY_CUSTOMER}not ${ofWhom('rental')} group by c.region`, `${BY_CUSTOMER}exists (select 1 from region g where g.region = c.region and g.size = 'L') group by c.region`, `select count(*) as n from customer c where ${ofWhom('rental')}`,
     `${BY_CUSTOMER}c.region = 'North' group by c.region`, `select sum(l.price) as t from invoice_line l join rental r on l.vnr = r.vnr where r.kind = 'lift'`,
   ]) expect([query, found(query)]).toEqual([query, null])
 })

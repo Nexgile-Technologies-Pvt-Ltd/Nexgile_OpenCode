@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { link, number, object, thing } from '../../meanings/across/__tests__/company.ts'
 import type { MapForNumbers } from '../../meanings/index.ts'
-import { type Askable, askableOf, checkQuestion, flagsUnsaid, kindsBehind, kindsCounted, kindsIn, valueSaid, wordsApart, wordsLeft } from '../index.ts'
+import { type Askable, askableOf, checkQuestion, flagsUnsaid, kindsBehind, kindsCounted, kindsElsewhere, kindsIn, valueSaid, wordsApart, wordsLeft } from '../index.ts'
 
 type Field = Record<string, unknown>
 const text = (title?: string, more: Field = {}): Field => ({ type: 'string', ...(title && { title }), agents_may: ['show', 'group'], ...more })
@@ -197,6 +197,26 @@ describe('a kind that stands behind the rows of a query, and nobody has explaine
     for (const more of [{ enum: ['E', 'C'] }]) expect([more, behind(['excavators'], undefined, world({ machine: { class: text('Class', more) } }))]).toEqual([more, []])
     expect(behind(['excavators'], 'select count(*) from job j join machine m on j.machine_no = m.machine_no')).toEqual([])
     expect(behind(['recalls'], 'select count(*) from machine')).toEqual([])
+  })
+})
+
+describe('a kind in a table that a query does not use', () => {
+  const elsewhere = (query: string, askable: Askable): string[] => kindsElsewhere(query, checked(query, askable), askable).map(({ table, column }) => `${table}.${column}`)
+  test('is found also where a row can have several of them, and where the map knows its values', () => {
+    expect(elsewhere('select count(*) from machine', world())).toEqual(['job.kind'])
+    expect(elsewhere('select count(*) from machine', world({ job: { kind: text('Kind', { enum: ['repair', 'recall'] }) } }))).toEqual(['job.kind'])
+    expect(elsewhere('select count(*) from job', world({ machine: { class: text('Class') } }))).toEqual(['machine.class'])
+  })
+  test('not in a table of the query, also in EXISTS, nor by the name of a thing a second time', () => {
+    const askable = world({ machine: { class: text('Class') }, things: { crane: thing('crane', { erp: { object: 'machine', key: 'machine_no' } }) } })
+    expect(elsewhere('select count(*) from job', askable)).toEqual(['machine.class'])
+    expect(elsewhere("select count(*) from machine m where exists (select 1 from job j where j.machine_no = m.machine_no)", askable)).toEqual([])
+    expect(elsewhere('select count(*) from crane', askable)).toEqual(['job.kind'])
+  })
+  test('nor in another source, which would be asked for nothing', () => {
+    const objects = { job: object('job', 'erp', ['id'], JOB), call: object('call', 'desk', ['id'], { id: key('Number'), kind: text('Kind') }) }
+    const askable = askableOf({ objects, links: {}, numbers: {}, things: {}, matches: {}, examples: {} } as never, Object.keys(objects), () => true, ['sales'], { things: [], connections: ['erp', 'desk'] })
+    expect([elsewhere('select count(*) from job', askable), elsewhere('select count(*) from call', askable)]).toEqual([[], []])
   })
 })
 
