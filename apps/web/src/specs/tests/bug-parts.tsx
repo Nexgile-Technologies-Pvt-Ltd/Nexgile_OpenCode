@@ -18,6 +18,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEven
 import { useTranslation } from 'react-i18next'
 import { TEST_BUG_LIMITS, TEST_BUG_STATUSES, type CreateTestBugBody, type TestBugAnswer, type TestBugStatus, type TestBugSummary, type TestsAction } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
+import { formatDateTime } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { nameProps } from '../../shell/display'
@@ -225,7 +226,7 @@ export function BugTable({ orgSlug, projectKey, items, now, showRun = true }: { 
                   </span>
                 )}
               </td>
-              <td data-field={t('specs.tests.bugs.filed')} className="whitespace-nowrap py-2" title={bug.createdAt}>{relativeTime(bug.createdAt, now, i18n.language) ?? ''}</td>
+              <td data-field={t('specs.tests.bugs.filed')} className="whitespace-nowrap py-2" title={formatDateTime(bug.createdAt)}>{relativeTime(bug.createdAt, now, i18n.language) ?? ''}</td>
             </tr>
           ))}
         </tbody>

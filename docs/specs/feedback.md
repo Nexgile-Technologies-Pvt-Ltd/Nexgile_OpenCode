@@ -303,7 +303,7 @@ People who told you about something hear once that it is there (FDB-3). In **Con
 **A theme is live** when every work item it is linked to is Done and each is in a [release](releases.md) that is out. A release with a
 date of its own is out on that day (UTC). A merged pull request alone does not count: the code is there, but nobody has it yet. Where a
 project has no releases, a person says it: **Mark as live**, in Connected, under the decision once its work is done, or in the menu of the theme, with the day
-and, if there is one, the version. **It is not live** takes that back.
+and, if there is one, the version. The day is the one it is where you are, and nothing later. **It is not live** takes that back.
 
 At the top then stands **Live since 12 January, with 4.12**, in the place of the question, and under it the message as a draft.
 Whoever looks after the theme gets a notice in Nexgile that it waits, unless the theme is open in front of them.

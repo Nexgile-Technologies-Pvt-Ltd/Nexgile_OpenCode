@@ -37,7 +37,7 @@ import { ArrowLeft, Bot, Bug, CircleCheck, CirclePlay, Download, Pencil, SquareT
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { TEST_EXECUTION_GROUPS, TEST_RESULTS, type PlatformClient, type SkippedTestCase, type SpecProjectDetail, type TestAgentRunAnswer, type TestExecutionGroupCount, type TestExecutionListQuery, type TestExecutionSummary, type TestResult, type TestRun, type TestRunAnswer } from '@nexgile/platform-client'
-import { browserTimeZone, formatNumber } from '../../format'
+import { browserTimeZone, formatDateTime, formatNumber } from '../../format'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import type { ProjectVariants } from '@nexgile/spec-model/variant-marks'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -338,7 +338,7 @@ function ExecutionRows({ selectAll, items, tick, selected, now, onToggle, onOpen
                   {e.result !== 'untested' && e.recordedSource === 'agent' && <AgentMark />}
                 </span>
               </td>
-              <td data-field={e.finishedAt ? t('specs.tests.execution.finished') : undefined} className="whitespace-nowrap py-2" title={e.finishedAt ?? undefined}>{e.finishedAt ? relativeTime(e.finishedAt, now, i18n.language) ?? '' : ''}</td>
+              <td data-field={e.finishedAt ? t('specs.tests.execution.finished') : undefined} className="whitespace-nowrap py-2" title={e.finishedAt ? formatDateTime(e.finishedAt) : undefined}>{e.finishedAt ? relativeTime(e.finishedAt, now, i18n.language) ?? '' : ''}</td>
             </tr>
           ))}
         </tbody>

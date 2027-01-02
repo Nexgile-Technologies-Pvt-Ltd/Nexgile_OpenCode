@@ -13,7 +13,7 @@ import type { OrgTx } from '@nexgile/db'
 import { feedbackKey, THEME_ANSWER_LIMITS, type FeedbackAround, type FeedbackAroundQuery, type FeedbackKind, type FeedbackMetadata, type FeedbackSource, type FeedbackStatus, type ThemeCover, type ThemeOften, type ThemeReports } from '@nexgile/platform-client'
 import { isBefore, reportVersion } from '@nexgile/spec-model/feedback-verdict'
 import { ApiError } from '../http/errors.ts'
-import { livesOf } from './lives.ts'
+import { countsFrom, livesOf } from './lives.ts'
 import { uuidArray, type ThemeRow } from './store.ts'
 
 export const WEEK_MS = 7 * 86_400_000
@@ -221,7 +221,7 @@ export async function reportsOfTheme(tx: OrgTx, theme: Pick<ThemeRow, 'id'>, q: 
   const last = page.at(-1)
   // FDB-3: who writes after the fix and has an older version needs an update, and nothing else
   const [life] = await livesOf(tx, theme.id)
-  const fix = life && (life.ended === null || life.ended === 'came_back') ? { version: life.version, at: new Date(life.liveAt).getTime() } : null
+  const fix = life && (life.ended === null || life.ended === 'came_back') ? { version: life.version, at: countsFrom(life) } : null
   return {
     items: page.map((r) => ({
       id: r.id,

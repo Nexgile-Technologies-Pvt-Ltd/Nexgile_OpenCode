@@ -161,7 +161,7 @@ const Version = z
   .trim()
   .refine((s) => s === '' || (/\d/.test(s) && /^[\p{L}\p{N} ._()+/:#-]+$/u.test(s)), { message: 'must be a version, such as 4.12' })
 
-/** `on`: the UTC day since which it is live, not after today; today without one. */
+/** `on`: the day since which it is live, as the person names it where they are: not one that has begun nowhere yet; today (UTC) without one. */
 export const MarkThemeLiveBody = z.strictObject({ on: z.iso.date().optional(), version: Version.nullish().transform((v) => v || null) })
 export type MarkThemeLiveBody = z.infer<typeof MarkThemeLiveBody>
 export type MarkThemeLiveInput = z.input<typeof MarkThemeLiveBody>

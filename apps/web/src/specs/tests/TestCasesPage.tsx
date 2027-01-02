@@ -14,7 +14,7 @@
  *
  * Titles and label names are plain text. The list is read again after a change of its own.
  */
-import { formatNumber } from '../../format'
+import { formatDateTime, formatNumber } from '../../format'
 import { serverNow } from '../../server-clock'
 import { useKeptLines, useMoreAgain } from '../../shell/kept-place'
 import { LineSearch } from '../components/ListSearch'
@@ -369,7 +369,7 @@ function CaseRows({ selectAll, orgSlug, projectKey, items, rights, selected, now
                 <td data-field={t('specs.tests.field.assignee')} className="py-2 pr-3">{assignee ? <span className="break-words" {...nameProps(assignee, 120)} /> : <span className="text-foreground/65">{t('specs.tests.assignee.none')}</span>}</td>
                 <td data-field={t('specs.tests.field.labels')} className="max-w-56 py-2 pr-3"><LabelChips labels={c.labels} /></td>
                 <td data-field={t('specs.tests.field.steps')} className="py-2 pr-3 tabular-nums">{formatNumber(c.stepCount)}</td>
-                <td data-field={t('specs.tests.field.updated')} className="whitespace-nowrap py-2" title={c.updatedAt}>{relativeTime(c.updatedAt, now, i18n.language) ?? ''}</td>
+                <td data-field={t('specs.tests.field.updated')} className="whitespace-nowrap py-2" title={formatDateTime(c.updatedAt)}>{relativeTime(c.updatedAt, now, i18n.language) ?? ''}</td>
               </tr>
             )
           })}
