@@ -10,6 +10,10 @@ const list = (words: string): Set<string> => new Set(words.split(' ').map(fold))
 /** In front of what is meant, and for Japanese, Korean, Hindi and Arabic behind it. English and the Romance languages have it on both sides. */
 const ONLY = list('only solely exclusively nur ausschließlich lediglich seulement uniquement exclusivement solo sólo solamente únicamente exclusivamente soltanto esclusivamente unicamente só somente apenas केवल सिर्फ सिर्फ़ فقط')
 const FOR = list('for with für mit pour avec para con per com بالنسبة')
+/** In front of what is counted too: "with the deleted ones" wants all of them. */
+const TOO = list('with mit avec con com')
+/** "stornierten" is "storniert". */
+const isOfMarked = (word: string): boolean => [word, word.replace(/(?:e[nmrs]?|s)$/u, '')].some((one) => isMark(one, {} as Parameters<typeof isMark>[1]))
 /** They join what stands beside them, and end it when something stood there already. */
 const BESIDE = list('a an the of in on at by to from and or but that which who as is are was were per der die das den dem des ein eine einer eines einem einen von vom zu zum zur aus bei beim im am an auf um und oder aber als ist sind war waren pro je nach '
   + 'le la les l un une des du de d au aux et ou dans en sur chez par el los las unos unas del al y o e que es son i gli lo uno della dello delle degli dei nel nella su da dal dalla sono os um uma uns umas do dos das no na nos nas em ao às são को का की के में से और हैं है في من على إلى و')
@@ -68,7 +72,7 @@ export function partsAsked(question: string): Array<{ said: string; words: strin
   const named = pieces.flatMap(({ word }, at) => {
     if (!ONLY.has(word) && !FOR.has(word)) return []
     const sides = ONLY.has(word) ? [beside(pieces, at, 1), beside(pieces, at, -1)] : [beside(pieces, at, 1)]
-    return sides.filter((found) => found.length > 0 && !found.some((one) => EACH.has(one.word))).map((found) => made(at, found)).slice(0, 1)
+    return sides.filter((found) => found.length > 0 && !found.some((one) => EACH.has(one.word)) && !(TOO.has(word) && found.length < 3 && found.some((one) => isOfMarked(one.word)))).map((found) => made(at, found)).slice(0, 1)
   })
   return [...named, ...JOINED.flatMap((pattern) => { const found = pattern.exec(question); return found ? [{ said: found[0].replace(/^[はがをにでとのも、。\s]/u, ''), words: wordsOf(found[1]!), isSure: true }] : [] })]
 }

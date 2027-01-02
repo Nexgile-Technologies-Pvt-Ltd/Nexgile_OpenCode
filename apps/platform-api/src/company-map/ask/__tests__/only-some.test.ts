@@ -80,3 +80,8 @@ test('a word that stands in the query is found', () => {
   expect(left('Revenue only for bills', 'SELECT sum(net) FROM bill')).toBeNull()
   expect(partsAsked('Revenue with VAT, for forklifts, and only in the north')).toEqual([{ said: 'with VAT', words: ['vat'], isSure: true }, { said: 'for forklifts', words: ['forklifts'], isSure: true }, { said: 'only in the north', words: ['north'], isSure: true }])
 })
+
+test('whoever asks with the deleted ones wants all of them, and whoever asks for them alone wants a part', () => {
+  for (const question of ['How many bills are there, with the deleted ones?', 'Revenue by month with cancelled bills', 'Umsatz nach Monat, mit den stornierten', 'Chiffre par mois, avec les annulées', 'Ventas por mes, con los cancelados', 'Revenue in 2026 with test customers']) expect([question, partsAsked(question)]).toEqual([question, []])
+  for (const [question, said] of [['Revenue by month, only the deleted ones', 'only the deleted ones'], ['Umsatz nur mit stornierten', 'nur mit stornierten'], ['Revenue with forklifts', 'with forklifts']] as const) expect([question, partsAsked(question).map((one) => one.said)[0]]).toEqual([question, said])
+})
