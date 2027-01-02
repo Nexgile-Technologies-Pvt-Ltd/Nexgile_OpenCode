@@ -375,8 +375,8 @@ Rows live in `spec_search_chunks` (migration `0075_specs_search.sql`, [../cloud/
   keys. A deleted thing never shows in search, even for a moment.
 - **New documents** are indexed as soon as they are made, before anybody edits them: a spec's, a design or product document, a
   skill and an API contract, also those the agent or an import made. A contract that gets another name is indexed again.
-- **Restores**: a restored spec is indexed again by its `specs.spec.restored` activity, and in any case by its next
-  revision.
+- **Restores**: a restored spec is indexed again by its `specs.spec.restored` activity, and a document of the project or an API contract, each with its
+  comments, by `specs.project_document.restored`, `specs.design_document.restored` and `specs.contract.restored`.
 - **Catch-up**: `specs.search.verify` runs every 10 minutes. It indexes again whatever changed in the last hour, one
   organisation at a time, and writes only chunks that differ from their source. When it did not come through for longer
   than that, it looks back to its last run that did, at most a week: an index that is a day behind catches up within 10

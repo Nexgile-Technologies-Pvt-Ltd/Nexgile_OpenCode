@@ -403,3 +403,11 @@ export async function indexSpec(tx: OrgTx, specId: string, contracts?: Contracts
   for (const i of items) out = addWrites(out, await indexWorkItem(tx, i.id))
   return out
 }
+
+/** A document that was brought back, with the discussions in it: the trigger `spec_search_forget` took them out of the index when it was deleted. */
+export async function indexRestoredDocument(tx: OrgTx, documentId: string, contracts?: ContractsRead): Promise<IndexWrite> {
+  const threads = await tx.named('specs.search.document_threads')<{ id: string }>`select id from spec_comment_threads where org_id = ${tx.orgId} and document_id = ${documentId} order by id`
+  let out = await indexDocument(tx, documentId, contracts)
+  for (const t of threads) out = addWrites(out, await indexThread(tx, t.id))
+  return out
+}

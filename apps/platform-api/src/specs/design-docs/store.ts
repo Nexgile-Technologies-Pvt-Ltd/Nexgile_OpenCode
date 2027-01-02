@@ -7,10 +7,9 @@
  *   as `unchecked` (or `ok` for a document link, `outside_repo` for a path leaving the repository). It runs under an
  *   advisory lock per document and reads the document's text inside it, so the last one to run stores the latest
  *   text's links. When the links are the same as stored (most edits), nothing is written.
- * - When a document's file appears at a path (a system design document or an API contract made, or its path changed), the
- *   project's links to that path become document links to it (`documentAtPath`); when it leaves (deleted, moved),
- *   the links to it become code links again (`documentLeft`). "Linked from" also finds links by path, so a link made
- *   before its target existed is listed too.
+ * - When a document of any kind is there (made, named another way, moved, brought back), the project's links to its file
+ *   become document links to it (`documentArrived`, `documentAtPath`); when it leaves (deleted, moved), the links to
+ *   it become code links again (`documentLeft`). "Linked from" also finds links by path.
  *
  * Paths are those of the project's first connected repository (`.nexgile/specs` and `.nexgile/steering` without one);
  * a system design document's file is its export path.
@@ -31,9 +30,11 @@ import { decisionFieldsOf, type DesignScope } from '@nexgile/spec-model/project-
 import { SKILL_FILE, SKILLS_ROOT } from '@nexgile/spec-model/skills'
 import { repositoryUrlSql } from '../code-imports/address.ts'
 import { filePage, folderPage } from '../repo-sync/host-pages.ts'
+import { IN_TX } from '../activity.ts'
 import { DEFAULT_STEERING_ROOT } from '../store.ts'
 import { designRoots, documentFilePath, type DesignRoots, type PathDocument } from './export-path.ts'
 import { candidatePaths, linksOfMarkdown, namedTargets, repositoryFileKey, resolveLink, type FoundLink, type ResolvedLink } from './links.ts'
+import { linkCheckJob } from './link-job.ts'
 import { connectionsByName, documentRepositorySql, linkFilePathSql, linkFileRepositorySql, linkRepositorySql } from './link-repository.ts'
 import { rebuildDocumentMentions, storeMentionsOfNew } from './mentions.ts'
 import { rebuildDocumentBlocks, storeBlocksOfNew } from './registry.ts'
@@ -53,39 +54,41 @@ export async function documentFileOf(tx: OrgTx, documentId: string): Promise<str
   return doc ? documentFilePath(await designRoots(tx, doc.projectId), doc) : null
 }
 
-/** The live documents of the project whose files are at `paths`, each with the repository its file is in. */
+/** Where each live document of the project has its file, and where it had one before (`isFormer`): links that were written to that place lead to it too. */
+const filesOfDocuments = (tx: OrgTx, projectId: string, roots: DesignRoots) => tx.fragment`
+  select d.id, ${documentRepositorySql(tx)} as "repositoryId",
+    case
+      when d.kind = 'contract' then ${roots.specsRoot} || '/' || s.slug || '/' || ${CONTRACT_FOLDER} || '/' || d.name
+      when d.spec_id is not null then ${roots.specsRoot} || '/' || s.slug || '/' || d.kind || '.md'
+      when d.kind = 'system_design' then coalesce(d.export_path, ${roots.steeringRoot} || '/design-' || d.name || '.md')
+      when d.kind in ('product', 'steering') then ${roots.steeringRoot} || '/' || d.name || '.md'
+      when d.kind = 'feature' then ${FEATURES_ROOT} || '/' || d.name || '.md'
+      when d.kind = 'skill' then ${SKILLS_ROOT} || '/' || d.name || '/' || ${SKILL_FILE}
+    end as path, false as "isFormer"
+  from spec_documents d
+  left join specs s on s.org_id = d.org_id and s.id = d.spec_id and s.deleted_at is null
+  where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and (d.spec_id is null or s.id is not null)
+  union all
+  select d.id, ${documentRepositorySql(tx)},
+    case d.kind
+      when 'feature' then ${FEATURES_ROOT} || '/' || former || '.md'
+      when 'skill' then ${SKILLS_ROOT} || '/' || former || '/' || ${SKILL_FILE}
+      else ${roots.steeringRoot} || '/' || former || '.md'
+    end, true
+  from spec_documents d cross join unnest(d.former_names) former
+  where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and d.kind in ('product', 'steering', 'feature', 'skill')
+  union all
+  -- DPH-7: a spec that was joined with its feature: its text and its design are there now
+  select d.id, ${documentRepositorySql(tx)}, ${roots.specsRoot} || '/' || j.spec_slug || '/' || f.name || '.md', true
+  from feature_joins j cross join lateral (values ('requirements', j.feature_id), ('tasks', j.feature_id), ('design', j.design_id)) as f(name, id)
+    join spec_documents d on d.org_id = j.org_id and d.id = f.id and d.deleted_at is null left join specs s on false
+  where j.org_id = ${tx.orgId} and j.project_id = ${projectId} and j.state = 'joined'`
+
+/** The live documents of the project whose files are at `paths`, each with the repository its file is in; the one that is there today comes last. */
 async function documentsAtPaths(tx: OrgTx, projectId: string, roots: DesignRoots, paths: readonly string[]): Promise<Array<{ id: string; path: string; repositoryId: string | null }>> {
   if (paths.length === 0) return []
   return tx.named('specs.design_docs.documents_at_paths')<{ id: string; path: string; repositoryId: string | null }>`
-    select id, path, "repositoryId" from (
-      select d.id, ${documentRepositorySql(tx)} as "repositoryId",
-        case
-          when d.kind = 'contract' then ${roots.specsRoot} || '/' || s.slug || '/' || ${CONTRACT_FOLDER} || '/' || d.name
-          when d.spec_id is not null then ${roots.specsRoot} || '/' || s.slug || '/' || d.kind || '.md'
-          when d.kind = 'system_design' then coalesce(d.export_path, ${roots.steeringRoot} || '/design-' || d.name || '.md')
-          when d.kind in ('product', 'steering') then ${roots.steeringRoot} || '/' || d.name || '.md'
-          when d.kind = 'feature' then ${FEATURES_ROOT} || '/' || d.name || '.md'
-          when d.kind = 'skill' then ${SKILLS_ROOT} || '/' || d.name || '/' || ${SKILL_FILE}
-        end as path, false as "isFormer"
-      from spec_documents d
-      left join specs s on s.org_id = d.org_id and s.id = d.spec_id and s.deleted_at is null
-      where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and (d.spec_id is null or s.id is not null)
-      union all
-      select d.id, ${documentRepositorySql(tx)},
-        case d.kind
-          when 'feature' then ${FEATURES_ROOT} || '/' || former || '.md'
-          when 'skill' then ${SKILLS_ROOT} || '/' || former || '/' || ${SKILL_FILE}
-          else ${roots.steeringRoot} || '/' || former || '.md'
-        end, true
-      from spec_documents d cross join unnest(d.former_names) former
-      where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and d.kind in ('product', 'steering', 'feature', 'skill')
-      union all
-      -- DPH-7: a spec that was joined with its feature: its text and its design are there now
-      select d.id, ${documentRepositorySql(tx)}, ${roots.specsRoot} || '/' || j.spec_slug || '/' || f.name || '.md', true
-      from feature_joins j cross join lateral (values ('requirements', j.feature_id), ('tasks', j.feature_id), ('design', j.design_id)) as f(name, id)
-        join spec_documents d on d.org_id = j.org_id and d.id = f.id and d.deleted_at is null left join specs s on false
-      where j.org_id = ${tx.orgId} and j.project_id = ${projectId} and j.state = 'joined'
-    ) docs
+    select id, path, "repositoryId" from (${filesOfDocuments(tx, projectId, roots)}) docs
     where path in (select jsonb_array_elements_text((${{ v: [...paths] }}::jsonb) -> 'v'))
     order by "isFormer" desc`
 }
@@ -171,14 +174,16 @@ export async function rebuildDocumentLinks(tx: OrgTx, documentId: string, opts: 
     const { repository, anchor } = codeReferenceTarget(l.referencePath)
     return repository === stored.repository && !(anchor !== '' && stored.targetPath?.endsWith(anchor))
   }
-  if (!opts.force && storable.length === existing.length && storable.every((l, i) => same(l, existing[i]!))) {
-    return { changed: false, links: existing.length, codeLinks: existing.filter((l) => l.kind === 'code' && l.targetPath !== null).length }
-  }
+  const unchanged = { changed: false, links: existing.length, codeLinks: existing.filter((l) => l.kind === 'code' && l.targetPath !== null).length }
+  const asBefore = !opts.force && storable.length === existing.length && storable.every((l, i) => same(l, existing[i]!))
+  if (asBefore && unchanged.codeLinks === 0) return unchanged
 
   const roots = await designRoots(tx, doc.projectId)
   const from = { ...doc, id: documentId, ownPath: ownPathOf(roots, doc, documentId), storable, existing }
   const near = await linkedNear(tx, doc.projectId, roots, [from])
   const rows = linkRowsOf(from, near)
+  // #2531: earlier releases left a link to a document that came after it a code link
+  if (asBefore && !rows.some((row, i) => row.kind === 'document' && existing[i]!.kind === 'code')) return unchanged
   await tx.named('specs.design_docs.links.clear')`delete from spec_document_links where org_id = ${tx.orgId} and document_id = ${documentId}`
   await insertLinks(tx, doc.projectId, rows)
   return { changed: true, links: rows.length, codeLinks: rows.filter((r) => r.kind === 'code' && r.target_path !== null).length }
@@ -293,12 +298,24 @@ export async function storeLinksOfNew(tx: OrgTx, projectId: string, ids: readonl
   await insertLinks(tx, projectId, linking.flatMap((d) => linkRowsOf(d, near)))
 }
 
+const arrivalsOf = (projectId: string) => `spec-links-arrivals:${projectId}`
+
+/**
+ * Waits until every document that arrives at this moment is there. A page whose links are stored while a document is made sees nothing of
+ * that document, nor does the document of the links: whoever stored links looks at them again after this, in another transaction (index.ts).
+ */
+export async function documentsThatArriveAreThere(tx: OrgTx, projectId: string): Promise<void> {
+  await tx.named('specs.design_docs.links.arrived')`select pg_advisory_xact_lock(hashtextextended(${arrivalsOf(projectId)}, 0))`
+}
+
 /**
  * The project's links to `path` become document links to `documentId` (its file is now there). A link that names a
  * repository, only when the document's file is in that repository; one without, unless it already points at another
- * document of the same path in its own document's repository.
+ * document of the same path in its own document's repository. A link that leads to a document which is there, in the
+ * same repository, stays with it: that one had the name before (#1865), and the link was written for it.
  */
 export async function documentAtPath(tx: OrgTx, projectId: string, path: string, documentId: string): Promise<void> {
+  await tx.named('specs.design_docs.links.arriving')`select pg_advisory_xact_lock_shared(hashtextextended(${arrivalsOf(projectId)}, 0))`
   const repositoryId = (await documentRepositoryOf(tx, documentId))?.repositoryId ?? null
   await tx.named('specs.design_docs.links.target_arrived')`
     update spec_document_links l set kind = 'document', target_document_id = ${documentId}, status = 'ok', checked_commit_sha = null, checked_at = null
@@ -306,7 +323,21 @@ export async function documentAtPath(tx: OrgTx, projectId: string, path: string,
     where l.org_id = ${tx.orgId} and l.project_id = ${projectId} and l.target_path = ${path} and l.kind <> 'external' and l.document_id <> ${documentId}
       and d.org_id = l.org_id and d.id = l.document_id
       and (l.link_repository_id = ${repositoryId}::uuid
-           or (l.link_repository is null and (l.target_document_id is null or ${documentRepositorySql(tx)} is not distinct from ${repositoryId}::uuid)))`
+           or (l.link_repository is null and (l.target_document_id is null or ${documentRepositorySql(tx)} is not distinct from ${repositoryId}::uuid)))
+      and not exists (
+        select 1 from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
+        where d.org_id = l.org_id and d.id = l.target_document_id and d.id <> ${documentId} and d.deleted_at is null and s.deleted_at is null
+          and ${documentRepositorySql(tx)} is not distinct from ${repositoryId}::uuid)`
+}
+
+/**
+ * A document of any kind is there now: somebody made it, gave it another name, or brought it back. The links of the project's other
+ * documents to its file lead to it, also those to a name that it had before.
+ */
+export async function documentArrived(tx: OrgTx, projectId: string, documentId: string): Promise<void> {
+  const files = await tx.named('specs.design_docs.files_of_document')<{ path: string }>`
+    select path from (${filesOfDocuments(tx, projectId, await designRoots(tx, projectId))}) docs where id = ${documentId} and path is not null order by "isFormer"`
+  for (const { path } of files) await documentAtPath(tx, projectId, path, documentId)
 }
 
 /** BIG-1: the same for many documents that this transaction made, each with the path of its file. */
@@ -322,6 +353,18 @@ export async function documentsAtTheirPaths(tx: OrgTx, projectId: string, places
       and d.org_id = l.org_id and d.id = l.document_id
       and (l.link_repository_id = n.repository_id
            or (l.link_repository is null and (l.target_document_id is null or ${documentRepositorySql(tx)} is not distinct from n.repository_id)))`
+}
+
+/**
+ * Documents that this transaction made, of a new spec or of the project: the links, mentions and design blocks of the text that they start with
+ * are known at once, a look at their links into the repository is queued, and the links of the project's other documents to them lead there.
+ */
+export async function documentsMade(tx: OrgTx, projectId: string, ids: readonly string[], now: number): Promise<void> {
+  await storeLinksOfNew(tx, projectId, ids)
+  const withCode = await tx.named('specs.design_docs.links.code_of_new')<{ id: string }>`
+    select distinct document_id as id from spec_document_links where org_id = ${tx.orgId} and document_id = any(${`{${ids.join(',')}}`}::uuid[]) and kind = 'code' and target_path is not null`
+  for (const { id } of withCode) await IN_TX.enqueue(linkCheckJob(id, now, 'revision'), tx)
+  for (const id of ids) await documentArrived(tx, projectId, id)
 }
 
 /** The links to `documentId` become code links again (it was deleted, or its file moved). */
