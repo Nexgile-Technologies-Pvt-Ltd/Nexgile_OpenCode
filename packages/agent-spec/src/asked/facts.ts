@@ -14,6 +14,8 @@ type Asked = Pick<CheckedQuestion, 'columns' | 'keys' | 'isGrouped' | 'today' | 
 const MOST_FACTS = 12
 /** Of the lines that went down, or up. More of them say nothing. */
 const MOST_NAMED = 3
+/** So many names that share the highest or the lowest place are all said. */
+const MOST_SHARING = 5
 const MOST_GROUPS = 6
 /** Fewer lines than that everybody sees at once. */
 const LEAST_LINES = 3
@@ -229,6 +231,13 @@ function spanOf(placed: readonly Placed[], isNow: boolean): string {
 
 // lines beside each other
 
+/** Three customers with four claims each: none of them alone has the most. */
+function sharing(names: readonly string[]): string {
+  const [first] = names
+  if (names.length === 1) return first!
+  return names.length > MOST_SHARING ? `${names.length} of them, each with the same, such as ${first!}` : `${names.slice(0, -1).join('; ')} and ${names.at(-1)!} alike`
+}
+
 function ofAll({ columns, keys }: Asked, lines: readonly AnswerLine[], { column, at }: Numbered): string[] {
   if (lines.length < 2) return []
   const values = lines.map((line) => valueOf(line, at))
@@ -242,9 +251,11 @@ function ofAll({ columns, keys }: Asked, lines: readonly AnswerLine[], { column,
   known.sort((a, b) => compare(b.value, a.value))
   const [highest, lowest] = [known[0]!, known.at(-1)!]
   if (compare(highest.value, lowest.value) === 0) return [...facts, `${column.title} is the same in each line.`]
+  const namesOf = (shared: Exact): string[] => known.flatMap(({ name, value }) => (compare(value, shared) === 0 ? [name] : []))
+  const first = namesOf(highest.value)
   // a part of a whole makes no sense when something in it goes the other way
-  const share = total && total.num > 0n && lowest.value.num >= 0n ? `, which is ${percent(highest.value, total)} % of all` : ''
-  return [...facts, `${column.title} is highest for ${highest.name} (${withUnit(highest.value, column)}${share}) and lowest for ${lowest.name} (${withUnit(lowest.value, column)}).`]
+  const share = total && total.num > 0n && lowest.value.num >= 0n ? `, ${first.length === 1 ? 'which' : 'each'} is ${percent(highest.value, total)} % of all` : ''
+  return [...facts, `${column.title} is highest for ${sharing(first)} (${withUnit(highest.value, column)}${share}) and lowest for ${sharing(namesOf(lowest.value))} (${withUnit(lowest.value, column)}).`]
 }
 
 /** `SELECT sum(x) FILTER (this year), sum(x) FILTER (last year)`: one line with two amounts of one kind. */

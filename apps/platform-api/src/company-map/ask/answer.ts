@@ -15,7 +15,7 @@
  * Kept are the question and how it was counted. Nothing of a question, a statement, a row or an answer is logged.
  */
 import type { Message } from '@earendil-works/pi-ai'
-import { type CentsLimit, COUNTS_BACK, LOOKED_IN_MORE, ofOneLine, ofSameWeight } from '@nexgile/agent-spec/asked'
+import { type CentsLimit, COUNTS_BACK, LOOKED_IN_MORE, ofOneLine, ofSameWeight, SHARED_PLACE, WITHOUT_NONE } from '@nexgile/agent-spec/asked'
 import { isDbUnavailable, type OrgTx, patiently, throughOutage } from '@nexgile/db'
 import { type CoworkRulesKnown, DATA_LIMITS, type DataAnswerCard, type DataAnswerLook, MAP_ASK_LIMITS, MAP_ASK_REASONS, type MapAnswer, type MapAskExample, type MapAskLine, type MapAskReason } from '@nexgile/platform-client'
 import { oneLine, SAY_WHERE_FROM, shortId } from '@nexgile/shared/databases'
@@ -417,6 +417,8 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfAverage = false
     let isToldOfOneLine = false
     let isToldOfWeight = false
+    let isToldOfShared = false
+    let isToldOfNone = false
     let isToldOfOne = false
     let isToldOfOrder = false
     let isToldOfGone = false
@@ -1021,6 +1023,14 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         if (!isToldOfWeight && ofSameWeight(card.says ?? [])) {
           isToldOfWeight = true
           hints.push("Each line counts the same in the average of query, and each line is a share or an average itself: a month with 10 orders counts as much there as one with 10,000. For the number of everything together, such as the rate of a whole year, take the same number once, without the SELECT behind FROM and its GROUP BY. When the question asks for an average month, or for the average of whatever else the lines are, count again as it is.")
+        }
+        if (!isToldOfShared && card.says?.includes(SHARED_PLACE)) {
+          isToldOfShared = true
+          hints.push('Others have the same number as the last line of query, and the LIMIT leaves them out. So that one is not the first alone. Take a larger LIMIT, such as 20, with row all, and name all that share the place, or say how many they are. When a few out of many are enough, count again as it is.')
+        }
+        if (!isToldOfNone && card.says?.includes(WITHOUT_NONE)) {
+          isToldOfNone = true
+          hints.push('Who or what has none at all has no row where query looks, so it has no line, though it has the least. When the question means them too ("fewer than three orders", "what sells least"), begin with their own table, FROM customer c LEFT JOIN order o ON … with the conditions of the orders behind ON, and count(o.order_no): then they have 0. Or count them by themselves with NOT EXISTS, and name both. When only those with at least one are meant, when there are none without, or when each line is a day or a weekday, which have no table of their own, count again as it is.')
         }
         const average = isToldOfAverage ? null : averageOfOther(map!.text, map!.names, look.question, query, numbers)
         if (average !== null) {

@@ -75,10 +75,10 @@ test('a connection that opens too late is closed again', async () => {
   expect(closed).toContain('again')
 })
 
-test('rows up to the limit, a word when there is one more, and no answer that is too large', () => {
+test('rows up to the limit, the one behind them when there are more, and no answer that is too large', () => {
   const rows = new Rows(2)
   expect([rows.add(['1']), rows.add(['2']), rows.add(['3'])]).toEqual([true, true, false])
-  expect(rows.answer).toEqual({ rows: [['1'], ['2']], more: true })
+  expect(rows.answer).toEqual({ rows: [['1'], ['2']], more: true, next: ['3'] })
   const exactly = new Rows(2)
   exactly.add(['1']); exactly.add([null])
   expect(exactly.answer).toEqual({ rows: [['1'], [null]], more: false })

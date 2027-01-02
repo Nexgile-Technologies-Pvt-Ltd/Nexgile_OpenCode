@@ -169,9 +169,9 @@ export function madeFor(asked: AskedOperation, described: ReadonlyMap<string, Ta
 export const mostBytesOf = (settings: SqlSettings): number | null => (SAYS_BEFORE.has(settings.system) ? bytesOf((settings as { most_megabytes?: number }).most_megabytes ?? MOST_MEGABYTES) : null)
 const SAYS_BEFORE: ReadonlySet<SqlSettings['system']> = new Set(['postgresql', 'mysql', 'mariadb', 'snowflake', 'bigquery', 'mongodb'])
 
-export function answerOf({ asks }: AskedOperation, { lines }: MadeQuestion, { rows, more }: Pick<RawAnswer, 'rows' | 'more'>): ReturnType<typeof questionAnswer> {
+export function answerOf({ asks }: AskedOperation, { lines }: MadeQuestion, { rows, more, next }: Pick<RawAnswer, 'rows' | 'more' | 'next'>): ReturnType<typeof questionAnswer> {
   try {
-    return questionAnswer(asks, lines(rows), more)
+    return questionAnswer(asks, lines(rows), more, next && lines([next])[0])
   } catch (error) {
     throw error instanceof TooManyLines ? new SqlFailure('refused', 'too_many_rows', error.message) : error
   }

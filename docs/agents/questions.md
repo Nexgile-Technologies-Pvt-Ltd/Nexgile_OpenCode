@@ -545,6 +545,10 @@ select 100 * sum(turnover) filter (where place <= 10) / sum(turnover) from (sele
 - The answer says what its number is made of: "Worked out of 12 lines, one for each "month"."
 - **The average of averages.** In `avg(orders_on_time)` over the months, a month with 10 orders counts as much as one with 10,000. For "an average month" that is right, and the rate of the whole year is another number. So the
   answer says that each line counts the same (`packages/agent-spec/src/asked/same-weight.ts`). Not of sums or of how many there are.
+- **Who has the most.** With `limit 1`, one of three customers with the same number stands there by chance. Each source gives one line more than it was asked for. When that one has the same number as the last line of the
+  answer, the answer says that others have it too (`packages/agent-spec/src/asked/shared-place.ts`).
+- **Who has the fewest.** A customer without an order has no row among the orders, so no line either, and nobody has fewer. The answer says so for the smallest ones and for `having count(*) < 3`. Counted from the customers with
+  a `left join` they are in it. `count(*)` over the customers beside `exists (an order)` is 1 for each of them, so it is refused with the way to count the orders (`packages/agent-spec/src/asked/fewest.ts`).
 - **The largest order** is one number out of all orders, so the key of the order may stand inside also where it may only be shown. `select turnover from order order by turnover desc limit 1` would be the turnover of all orders
   together, so it is refused with the way to write it. In the cloud product one number can come out of up to 50,000 lines, in an agent out of as many as its read lets through.
 - **A place among one line is refused.** `where region = 'South'` beside `rank()` would leave the South alone, and it would always come first. Its place is worked out among all regions, and the condition stands around them.

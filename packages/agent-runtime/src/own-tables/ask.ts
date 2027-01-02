@@ -33,7 +33,8 @@ export interface TablesAsked { asks: CheckedQuestion; asker: Asker; tables: Tabl
 /** At most one line more than the question allows. `broken`: the id of a table whose files do not hold what its fields say. */
 export type TablesSaid = { lines: Array<Array<string | null>> } | { broken: string }
 
-export type TablesAnswer = { ok: true; lines: Array<Array<string | null>>; more: boolean } | { ok: false; why: 'too_much' | 'no_room' | 'broken' } | { ok: false; why: 'broken_table'; table: string }
+/** `next`: with `more`, the first line behind them. */
+export type TablesAnswer = { ok: true; lines: Array<Array<string | null>>; more: boolean; next?: Array<string | null> } | { ok: false; why: 'too_much' | 'no_room' | 'broken' } | { ok: false; why: 'broken_table'; table: string }
 
 /** Rejects when the signal ends it. `among`: for a part of a question over several sources, only the rows that belong to these keys. */
 export async function askTables({ asks, asker, tables, among = null }: { asks: CheckedQuestion; asker: Asker; tables: readonly FileTable[]; among?: AnswerAmong | null }, signal?: AbortSignal, worker: OwnProcess = workers): Promise<TablesAnswer> {
@@ -44,7 +45,8 @@ export async function askTables({ asks, asker, tables, among = null }: { asks: C
   if (!answer.ok) return { ok: false, why: answer.why }
   const said = JSON.parse(answer.said) as TablesSaid
   if ('broken' in said) return { ok: false, why: 'broken_table', table: said.broken }
-  return { ok: true, lines: said.lines.slice(0, asks.limit), more: said.lines.length > asks.limit }
+  const next = said.lines[asks.limit]
+  return { ok: true, lines: said.lines.slice(0, asks.limit), more: next !== undefined, ...(next && { next }) }
 }
 
 const workers = ownProcess({ child: fileURLToPath(new URL('./child.ts', import.meta.url)), atOnce: AT_ONCE, mostMs: MOST_MS, mostMemory: MOST_MEMORY })

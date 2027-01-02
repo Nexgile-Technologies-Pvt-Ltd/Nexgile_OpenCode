@@ -47,6 +47,19 @@ test('by how many percent something has changed has no number where it was a los
   }
 })
 
+test('of several with the same number one stands there by chance, and the answer says so: of one system, of two, and with the number of the company', async () => {
+  const SHARED = 'Others have the same value as the last one here and are not in this answer. So which of them stands here is by chance.'
+  // each customer has three invoices, and no two invoices are of the same amount
+  for (const query of ['SELECT customer_no, %s FROM invoice GROUP BY customer_no ORDER BY n DESC LIMIT 2', 'SELECT c.name, %s FROM invoice i JOIN customer c ON c.customer_no = i.customer_no GROUP BY c.name ORDER BY n DESC LIMIT 2']) {
+    for (const [what, isShared] of [['count(*) AS n', 1], ['sum(amount) AS n', 0]] as const) {
+      const { answer, question } = await a.ask(query.replace('%s', what))
+      expect([query, what, question.message, answer?.rows.length, answer?.notes.filter((note) => note === SHARED).length, answer && 'next' in answer]).toEqual([query, what, null, 2, isShared, false])
+    }
+  }
+  // the turnover of each region is another one
+  expect((await a.ask('SELECT region, turnover FROM customer GROUP BY region ORDER BY turnover DESC LIMIT 1')).answer!.notes).not.toContain(SHARED)
+})
+
 test('of the customers with the largest sums, out of more lines than an answer shows', async () => {
   // no line of an answer is left for a share of the whole when the source gives a few at once
   await a.limits(a.erp, { rows: 50 })

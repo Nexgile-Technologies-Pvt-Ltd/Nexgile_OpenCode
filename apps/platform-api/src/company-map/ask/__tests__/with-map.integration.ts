@@ -516,6 +516,26 @@ describe('a question over two systems', () => {
     expect(told()).toContain('without GROUP BY there is only one, with the number of all rows together')
   })
 
+  test('the first place that several share, the fewest without those that have none, and customers counted for their invoices: the model is told each once (#2481)', async () => {
+    // each customer has three invoices
+    const most = withMap({ query: 'SELECT c.name, count(*) AS n FROM invoice i JOIN customer c ON c.customer_no = i.customer_no GROUP BY c.name ORDER BY n DESC LIMIT 1', row: 'first', value_column: 'n', label_column: 'name', no_check: 'No other table has it.', period: null })
+    model.reset(first([most], [most]))
+    const card = (await ask('Who has sent us the most invoices?')).answer!.card!
+    expect([model.asked.length, card.says?.filter((one) => one.startsWith('Others have the same value as the last one')).length]).toEqual([2, 1])
+    expect(told()).toContain('Others have the same number as the last line of query, and the LIMIT leaves them out')
+
+    const few = withMap({ query: 'SELECT i.customer_no FROM invoice i JOIN customer c ON c.customer_no = i.customer_no GROUP BY i.customer_no HAVING count(*) < 4', row: 'how_many', unit: 'customers', no_check: 'No other table has it.', period: null })
+    model.reset(first([few], [few]))
+    const { card: other } = (await ask('How many customers have fewer than four invoices?')).answer!
+    expect([model.asked.length, other!.says?.filter((one) => one.startsWith('Those that have none at all')).length]).toEqual([2, 1])
+    expect(told()).toContain('Who or what has none at all has no row where query looks')
+
+    const ofItself = withMap({ query: 'SELECT c.customer_no FROM customer c WHERE EXISTS (SELECT 1 FROM invoice i WHERE i.customer_no = c.customer_no) GROUP BY c.customer_no HAVING count(*) < 3', row: 'how_many', unit: 'customers', no_check: 'No other table has it.', period: null })
+    model.reset(first([ofItself], [few], [few]))
+    expect((await ask('How many customers have fewer than three invoices?')).answer!.card).toMatchObject({ value: other!.value })
+    expect(model.asked.flatMap(({ talk }) => talk).join(' ')).toContain('Each line is one row of "customer", so count(*) is 1 in each of them')
+  })
+
   test('one number was asked for and each region has one: the model is told once, and is free to stay with it', async () => {
     const regions = withMap({ query: BY_REGION, row: 'all', no_check: 'There is only one table of them.' })
     model.reset(first([regions], [withMap({ query: 'SELECT turnover FROM invoice' })]))

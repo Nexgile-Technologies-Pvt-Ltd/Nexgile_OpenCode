@@ -12,6 +12,8 @@ export type { AskedAcross, CheckedChoice, CheckedColumn, CheckedKey, CheckedQues
 export { columnsFor, type AskedOnce } from './columns.ts'
 export { factsOf, type AnswerLine } from './facts.ts'
 export { inTitles } from './in-titles.ts'
+export { WITHOUT_NONE } from './fewest.ts'
+export { SHARED_PLACE, sharedPlace } from './shared-place.ts'
 export { fromNothing, ofOneLine, ofSameWeight, OUT_OF_LINES, type OverLines, TooManyLines, type WorkedOn, workOnLines } from './over-lines.ts'
 export { timesWithoutLine } from './no-lines.ts'
 export { OWN_DAY } from './outside.ts'

@@ -12,6 +12,7 @@ import { withTablesBeside } from './beside.ts'
 import { choiceIn, Choices, joined } from './choice.ts'
 import { aboutCents, isKeptInCents, unitOr } from './cents.ts'
 import { dayIn } from './days.ts'
+import { countsItself, WITHOUT_NONE, withoutNone } from './fewest.ts'
 import { parseQuery, type AskedExpr, type AskedQuery, type ParsedQuery } from './parse.ts'
 import { misreadIn } from './misread.ts'
 import { checkBeside, checkNumbers, insideAll } from './numbers.ts'
@@ -253,11 +254,13 @@ function checkLines(text: string, parsed: ParsedQuery, askable: Askable, options
   const checked = { ok: true as const, question: { ...last.question, notes: [...held.question.notes, ...last.said.map(sayLastDay)] } }
   const sorted = sortedAlone(query, checked.question, askable, options.overLines !== undefined)
   if (sorted !== null) return { ok: false, problems: [sorted] }
+  const ofItself = countsItself(query, checked.question, askable)
+  if (ofItself !== null) return { ok: false, problems: [ofItself] }
   const misread = misreadIn(text, query, askable, options.overLines !== undefined)
   if (misread.length > 0) return { ok: false, problems: misread }
   const allDays = ofAllDays(checked.question, askable)
   const ofYear = aboutYear(checked.question.used.periods, checked.question.keys.flatMap((key) => (key.kind === 'part' ? [key.part] : [])), checked.question.today, askable.businessYears)
-  return { ok: true, question: { ...checked.question, ...(allDays.length > 0 && { allDays }), notes: [...checked.question.notes, ...ofYear, ...aboutTax(checked.question.columns), ...aboutCents(checked.question.columns), ...chosenBy(query, checked.question, askable), ...byAllDays(query, checked.question, askable), ...slipsIn(text, checked.question, askable)] } }
+  return { ok: true, question: { ...checked.question, ...(allDays.length > 0 && { allDays }), notes: [...checked.question.notes, ...ofYear, ...aboutTax(checked.question.columns), ...aboutCents(checked.question.columns), ...chosenBy(query, checked.question, askable), ...(withoutNone(query, checked.question, askable) === null ? [] : [WITHOUT_NONE]), ...byAllDays(query, checked.question, askable), ...slipsIn(text, checked.question, askable)] } }
 }
 
 function checkParsed(text: string, query: AskedQuery, askable: Askable, options: QuestionOptions): QuestionCheck {

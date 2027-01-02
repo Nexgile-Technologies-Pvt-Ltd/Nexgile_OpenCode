@@ -19,6 +19,7 @@ import { insideAll } from './numbers.ts'
 import { isOfHundred, notOfHundred, type Part } from './of-hundred.ts'
 import { digitsOf, isZero } from './outside.ts'
 import { type AskedExpr, type AskedItem, type AskedQuery, BEST_OF_EACH, type CompareSign, MAX_ITEMS } from './parse.ts'
+import { SHARED_PLACE, sharedPlace } from './shared-place.ts'
 import { QueryError, type QueryCode } from './problem.ts'
 import { outOfEach } from './scope.ts'
 import { saysTax } from './tax.ts'
@@ -495,9 +496,9 @@ export class TooManyLines extends Error {
 export interface WorkedOn { question: CheckedQuestion; rows: Array<Array<string | null>>; more: boolean; notes: string[] }
 
 /** What comes out of the lines. `isCut`: the sources have more of them. Without `over` in the question the lines stay as they are. Throws `TooManyLines`. */
-export function workOnLines(question: CheckedQuestion, lines: readonly AnswerLine[], isCut: boolean): WorkedOn {
+export function workOnLines(question: CheckedQuestion, lines: readonly AnswerLine[], isCut: boolean, next?: AnswerLine): WorkedOn {
   const { over, ...asked } = question
-  if (over === undefined) return { question, rows: lines.map((line) => [...line]), more: isCut, notes: fromNothing(question, lines) }
+  if (over === undefined) return { question, rows: lines.map((line) => [...line]), more: isCut, notes: [...fromNothing(question, lines), ...sharedPlace(question, lines, next)] }
   // (a source can give fewer lines at once than the query takes)
   if (isCut && (over.isOfAll || lines.length < asked.limit)) throw new TooManyLines(lines.length)
   const sameWeight = (made: readonly LineColumn[], madeOf: readonly LineColumn[] | null): string[] => (lines.length > 1 && isAverageOfRates(made.map(({ from }) => from), question, madeOf?.map(({ from }) => from) ?? null) ? [SAME_WEIGHT] : [])
@@ -506,8 +507,13 @@ export function workOnLines(question: CheckedQuestion, lines: readonly AnswerLin
     const { columns, order, limit, kept } = over.each
     const made = new Lines(now.rows, asked)
     const all = made.sorted(order).filter((at) => kept === undefined || made.passes(kept, at))
+    const sharedLast = (of: readonly LineColumn[], [first]: typeof order, sorted: readonly number[]): string[] => {
+      const by = first && of.find((one) => isSameShape(one.from, first.by))
+      const [last, next] = [sorted[limit - 1], sorted[limit]].map((at) => (by === undefined || at === undefined ? null : made.written(by, at, false)))
+      return by !== undefined && NUMBERS.has(by.column.kind) && last != null && last === next ? [SHARED_PLACE] : []
+    }
     now = { question: { ...asked, columns: columns.map(({ column }) => column), ...(order.some(({ by }) => by.is !== 'cell') && { order: [] }) }, rows: all.slice(0, limit).map((at) => columns.map((one) => made.written(one, at, over.one !== null))), more: all.length > limit, notes: [] }
-    now.notes = over.one ? [] : [...fromNothing(question, now.rows, columns), ...sameWeight(columns, null)]
+    now.notes = over.one ? [] : [...fromNothing(question, now.rows, columns), ...sameWeight(columns, null), ...sharedLast(columns, order, all)]
   }
   if (over.one) {
     const made = new Lines(now.rows, now.question)

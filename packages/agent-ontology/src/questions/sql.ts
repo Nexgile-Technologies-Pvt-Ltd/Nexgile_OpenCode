@@ -39,6 +39,11 @@ export interface QuestionSql {
    * says to the letter what is the same. Undefined: nothing in such a column is ever written so. Null: `same` asks the index already, or only it can say.
    */
   ownType?(sort: ColumnSort, text: string, place: PlaceText): string | null | undefined
+  /**
+   * Whether the value of `ownType` is the same as this text to the letter, so that `same` behind it says nothing more. It is not only longer: PostgreSQL knows how many rows have `"SPRAS" = 'E'`, and takes
+   * one of 200 for `"SPRAS"::text = 'E'` behind it, because nothing is known of what is worked out. With a 200th of the rows it chose a way for a few, and a question of 0.1 s ended after a minute (#2481).
+   */
+  isToTheLetter?(sort: ColumnSort, text: string): boolean
   /** That a column is one of these values of `ownType`, for a system in which a type of a column has an equal sign of its own. */
   isOne?(name: string, sort: ColumnSort, values: readonly string[]): string | null
   /** The same for two columns, which can have different orders of letters. */
@@ -156,6 +161,8 @@ const postgres: QuestionSql = {
   // whoever gave a column this type said that capitals do not count in it, and each report of the company counts it so
   same: (name, sort, text) => (CITEXT.test(sort.type) ? `lower(${postgres.text(name, sort)}) = lower(${text()})` : `${postgres.text(name, sort)} = ${text()}`),
   ownType: ({ kind, type }, text, place) => (kind === 'integer' ? wholeIn(text) : kind === 'uuid' ? uuidIn(text, 'uuid') : /^character\(/.test(type) ? `${place()}::text::bpchar` : CITEXT.test(type) ? `${place()}::text::${type}` : null),
+  // 0017 is no 17, an id in capitals is another text, and the blanks behind a text with a fixed length are not there for the text, and are for the one that is looked for
+  isToTheLetter: ({ kind, type }, text) => (kind === 'integer' ? /^(?:0|-?[1-9]\d{0,17})$/.test(text) : kind === 'uuid' ? text === text.toLowerCase() : /^character\(/.test(type) && !text.endsWith(' ')),
   // a question looks for nothing outside of the schemas that it names, and the equal sign of this type lives in the schema of the type
   isOne: (name, { type }, values) => {
     const schema = CITEXT.exec(type)?.[1]

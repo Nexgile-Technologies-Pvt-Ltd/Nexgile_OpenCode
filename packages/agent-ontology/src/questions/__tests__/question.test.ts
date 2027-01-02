@@ -191,9 +191,13 @@ describe('one row by its number', () => {
   }
 
   test('is asked in the type of the column first, so that its index finds the row, and then to the letter', () => {
-    expect(condition('postgresql', { kind: 'uuid', type: 'uuid' }, ID)).toEqual({ where: `(t0."ctry_cd" = cast('${ID}' as uuid) and t0."ctry_cd"::text = {0})`, values: [ID] })
+    expect(condition('postgresql', { kind: 'uuid', type: 'uuid' }, ID)).toEqual({ where: `t0."ctry_cd" = cast('${ID}' as uuid)`, values: [] })
+    expect(condition('postgresql', { kind: 'uuid', type: 'uuid' }, ID.toUpperCase())).toEqual({ where: `(t0."ctry_cd" = cast('${ID.toUpperCase()}' as uuid) and t0."ctry_cd"::text = {0})`, values: [ID.toUpperCase()] })
     expect(condition('postgresql', { kind: 'integer', type: 'bigint' }, '0017')).toEqual({ where: '(t0."ctry_cd" = 17 and t0."ctry_cd"::text = {0})', values: ['0017'] })
-    expect(condition('postgresql', { type: 'character(10)' }, 'K-17').where).toBe('(t0."ctry_cd" = {0}::text::bpchar and t0."ctry_cd"::text = {1})')
+    expect(condition('postgresql', { type: 'character(10)' }, 'K-17 ').where).toBe('(t0."ctry_cd" = {0}::text::bpchar and t0."ctry_cd"::text = {1})')
+    // where the first one says it to the letter it stands alone: with the second one PostgreSQL takes 200 times fewer rows for it than there are (#2481)
+    expect(condition('postgresql', { type: 'character(10)' }, 'K-17')).toEqual({ where: 't0."ctry_cd" = {0}::text::bpchar', values: ['K-17'] })
+    for (const [text, isAlone] of [['17', true], ['0', true], ['-4', true], ['-0', false], ['017', false], ['17 ', false]] as const) expect([text, condition('postgresql', { kind: 'integer', type: 'bigint' }, text).where.includes('::text')]).toEqual([text, !isAlone])
     expect(condition('oracle', { type: 'CHAR(10)' }, 'K-17').where).toBe('(t0."ctry_cd" = cast({0} as char(2000)) and rtrim(t0."ctry_cd") = {1})')
     expect(condition('sqlserver', { type: 'varchar(40)' }, 'K-17').where).toStartWith('(t0.[ctry_cd] = cast({0} as varchar(8000)) and (t0.[ctry_cd] = {1} and ')
     expect(condition('mysql', { type: 'varchar(40)', signs: { set: 'latin1', order: 'latin1_german1_ci' } }, 'Łódź').where).toStartWith('(t0.`ctry_cd` = convert(cast({0} as char) using latin1) collate latin1_german1_ci and (upper(')

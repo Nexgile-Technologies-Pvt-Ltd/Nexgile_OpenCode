@@ -255,6 +255,8 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     key: ([, , keys]) => (keys === undefined ? 'dataAnswer.says.outOfLines' : 'dataAnswer.says.outOfLinesEach'), is: /^Worked out of (\d+) lines?(?:, one for each (".+"))?\.$/,
     read: ([, count, keys], language) => ({ number: number(count!, language), ...(keys !== undefined && { keys: quotedList(keys, language) }) }),
   },
+  { key: 'dataAnswer.says.withoutNone', is: /^Those that have none at all are not in this answer, though they have the least\.$/, read: () => ({}) },
+  { key: 'dataAnswer.says.sharedPlace', is: /^Others have the same value as the last one here and are not in this answer\. So which of them stands here is by chance\.$/, read: () => ({}) },
   { key: 'dataAnswer.says.sameWeight', is: /^Each line counts the same in this average, and each of them is a share or an average itself\. So the number of everything together can be another one\.$/, read: () => ({}) },
   { key: 'dataAnswer.says.rowOfToday', is: /^"(.+)" has a row for each time in which something held, and of each one the row of today counts here\.$/, read: ([, of]) => ({ of: of! }) },
   { key: 'dataAnswer.says.twice', is: /^([\d,]+) rows? of "(.+)" ha(?:s|ve) a key that another row there has too, and only one row of each key counts here\.$/, read: ([, count, table], language) => ({ count: number(count!, language), table: table! }) },

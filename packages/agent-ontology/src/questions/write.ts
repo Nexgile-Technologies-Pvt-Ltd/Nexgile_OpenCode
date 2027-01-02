@@ -231,7 +231,7 @@ export class RowsWriter {
     if (typed?.length === 0) return NEVER
     const first = typed === null ? keyIsOneOf(engine, text, keys, put) : this.isOne(name, sort, typed)
     if (this.sql.exactly) return `${first} and ${keyIsOneOf(engine, this.sql.exactly(text), keys, put)}`
-    return typed === null ? first : `${first} and ${keyIsOneOf(engine, text, keys, put)}`
+    return typed === null || keys.every((key) => this.sql.isToTheLetter?.(sort, key)) ? first : `${first} and ${keyIsOneOf(engine, text, keys, put)}`
   }
 
   /** The same for somebody who reads the query: which column, and how many keys. */
@@ -398,6 +398,7 @@ export class RowsWriter {
     const place = () => this.place(text)
     const own = this.sql.ownType === undefined ? null : this.sql.ownType(sort, text, place)
     if (own === undefined) return NEVER
+    if (own !== null && this.sql.isToTheLetter?.(sort, text)) return this.isOne(name, sort, [own])
     const exactly = this.sql.same(name, sort, place)
     return own === null ? exactly : `(${this.isOne(name, sort, [own])} and ${exactly})`
   }
