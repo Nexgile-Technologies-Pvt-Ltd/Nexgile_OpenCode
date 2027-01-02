@@ -2,8 +2,8 @@
  * "How many repairs did the workshop open?" counted every job, because nobody had written down that a job can be an inspection too, and "What did we charge for transport?" added francs to euros
  * (#2519). Which columns a query did not look at, the map says. What stands there, only the sources say. They are asked like by any other question, with the rights of whoever asks.
  */
-import { type Askable, type AllOfTheirs, allOfTheirs, asItStandsIn, type CentsLimit, centsLimits, type CheckedQuestion, checkQuestion, codesChosen, explainsCodes, type FlagColumn, flagsUnsaid, inPlaceOfNames, type InPlaceOf, isFormOf, isOnlyOfToday, type KindColumn, lateForOpen, kindsBehind, kindsCounted, kindsElsewhere, kindsIn, linesOfWhom, type LedElsewhere, ledElsewhere, nearerGroup, numberOfRows, type OtherDay, otherDayIn, type RoundAbout, roundAbout, speaksOfCents, type TwoDays, twoDaysIn, valueSaid, type WordChosen, wordsApart, wordsChosen, wordsLeft, wordsOf } from '@nexgile/agent-spec/asked'
-import { allOfTheirRows, closedInPlace, codeChosen, ofItsKind, wordLeftOut } from '@nexgile/shared/databases/answer-notes'
+import { type Askable, type AllOfTheirs, allOfTheirs, asItStandsIn, type CentsLimit, centsLimits, type CheckedQuestion, checkQuestion, codesChosen, explainsCodes, type FlagColumn, flagsUnsaid, inPlaceOfNames, type InPlaceOf, isFormOf, isOnlyOfToday, type KindColumn, lateForOpen, kindsBehind, kindsCounted, kindsElsewhere, kindsIn, linesOfWhom, type LedElsewhere, ledElsewhere, nearerGroup, numberOfRows, type OtherDay, otherDayIn, type RoundAbout, roundAbout, speaksOfCents, type TwoDays, twoDaysIn, withoutOwnNames, valueSaid, type WordChosen, wordsApart, wordsChosen, wordsLeft, wordsOf } from '@nexgile/agent-spec/asked'
+import { allOfTheirRows, closedInPlace, codeChosen, goesByDay, goesByTwoDays, ofItsKind, withoutValues, wordLeftOut } from '@nexgile/shared/databases/answer-notes'
 import { judgedIn, languageOf } from '@nexgile/shared/databases/asked-in'
 import { GivenNumbers, plainDigits } from '@nexgile/shared/databases/given-numbers'
 import { memberNow } from '../../authz/own-roles.ts'
@@ -68,6 +68,8 @@ export interface StandsThere {
   round: RoundAbout | null
   /** Another day of the same rows than the one by which the query goes, and the question names it: "finished in December", of jobs that were planned for December. Or the query goes by two days at once. */
   day: string | null
+  /** The same for the card, when the query stays with its day. */
+  daySaid: string | null
   /** A list by something else than what the question names, because the names of that are closed: teams in place of technicians. */
   inPlace: { tell: string; /** For whoever reads the answer. */ says: string } | null
   /** The query counts the rows of a table by hand, and the company has a number that says who is one of them. */
@@ -86,7 +88,7 @@ export interface StandsThere {
   words: WordChosen[]
   /** The number of what is late, where the question asks for all that is not paid. */
   late: string | null
-  /** Those that it leaves out, for whoever reads the answer. Only where the question is in English: in another language it can have said so. */
+  /** Those that it leaves out, for whoever reads the answer. Beside a number of the company only where the question is in English: in another language it can have said so. */
   wordsOut: string[]
 }
 /** A query that counts or adds up something itself, and not only as a number of the company does it. */
@@ -160,7 +162,7 @@ const phrases = (asked: readonly string[], words: readonly string[]): number => 
 /** A query that was asked already, read once more for what it says. No source gets it, so it may be one whose lines are only counted: one for each customer, by the number of it. */
 export const READ_AGAIN = { limit: 1, overLines: 1, isCounted: true } as const
 /** `asking`: what the person wrote. `ask` puts one small question. */
-export async function whatStandsThere(env: DataEnv, { orgId, userId, readers, mapAt }: AskingMap, { query, asking, unit, numbers, notes, seen }: { query: string; asking: string; /** What the answer says that it counts. */ unit: string | null; /** The ids of the numbers of the company that it uses. */ numbers: readonly string[]; /** What the answer says already. That some amounts are added up as they stand is in it only when they are in several currencies. */ notes: readonly string[]; seen: SeenThere }, ask: (query: string) => Promise<{ answer: AcrossAnswer | null }>): Promise<StandsThere> {
+export async function whatStandsThere(env: DataEnv, { orgId, userId, readers, mapAt }: AskingMap, { query, asking, goesOnFrom = '', unit, numbers, notes, seen }: { query: string; asking: string; /** The questions from which it goes on, when they counted the same. */ goesOnFrom?: string | undefined; /** What the answer says that it counts. */ unit: string | null; /** The ids of the numbers of the company that it uses. */ numbers: readonly string[]; /** What the answer says already. That some amounts are added up as they stand is in it only when they are in several currencies. */ notes: readonly string[]; seen: SeenThere }, ask: (query: string) => Promise<{ answer: AcrossAnswer | null }>): Promise<StandsThere> {
   const found = await env.db.withOrg(orgId, async (tx) => {
     const standing = await memberNow(tx, userId)
     if (!standing) return null
@@ -173,12 +175,15 @@ export async function whatStandsThere(env: DataEnv, { orgId, userId, readers, ma
     const isOfToday = isOnlyOfToday(query, checked.question, askable)
     const unsaid = (notWritten(asking, query, [...ofNumbers, ...limits.turned], today) ?? restAsked(asking, query, ofNumbers))?.said ?? (isOfToday ? null : timeLeftOut(asking, query, today)) ?? leftOut(linesOfWhom(askable), asking, query)?.title ?? null
     const part = unsaid === null ? partLeftOut(asking, query, checked.question, askable, unit) : null
-    const left = wordsLeft(asking, query, checked.question, askable).filter((word) => !namesSource(asking, word, askable.tables))
+    const leftOf = (text: string, words = asking): string[] => wordsLeft(words, text, checked.question, askable).filter((word) => !namesSource(words, word, askable.tables))
+    const left = leftOf(query)
     const apart = wordsApart(asking, query, checked.question, askable)
     const [judges, yes] = [judgedIn(asking), flagsUnsaid(asking, query, checked.question, askable)]
     // a number of the company says itself which rows count. "Umsatz im Norden" says 'North' in its own language: only what is left out is strange there
     const isEnglish = languageOf(asking) === 'en'
-    const chosen = numbers.length === 0 || addsUp(query, numbers) ? [] : wordsChosen(asking, query, checked.question, askable).filter(({ isOut }) => isEnglish || isOut)
+    // who counts by hand may well leave something out, and only the card says what: pieces that were used, without the jobs that were cancelled (#2557)
+    const isByHand = numbers.length === 0 || addsUp(query, numbers)
+    const chosen = wordsChosen(asking, query, checked.question, askable).filter(({ isOut }) => isOut || (isEnglish && !isByHand))
     const meant = judges === null && yes.length === 0 && chosen.length === 0 ? [] : meantBy(asking, (await countingEntries(tx, { userId, standing, isPerson: false }, { now: env.now(), kinds: ['word'], ...(mapAt !== undefined && { at: mapAt }) })).entries)
     const flags = yes.filter(({ column, title }) => !meant.some((text) => hasWords(text, column.replaceAll('_', ' ')) || hasWords(text, title)))
     const words = chosen.flatMap((one) => { const values = one.values.filter((value) => !meant.some((text) => hasWords(text, value))); return values.length === 0 ? [] : [{ ...one, values }] })
@@ -189,13 +194,13 @@ export async function whatStandsThere(env: DataEnv, { orgId, userId, readers, ma
     // "only mobile cranes" stands in the query as 'Mobilkran': what is left of the question was found, in the language of the source
     const isFound = phrases(wordsOf(asking), open) <= wordsChosen(asking, query, checked.question, askable).filter(({ isOut }) => !isOut).flatMap(({ values }) => values).length
     const late = lateForOpen(asking, counting.flatMap(({ kind, id, title, content }) => (kind === 'number' && numbers.includes(id) ? [{ title, also: (content as { also?: string[] }).also ?? [] }] : [])))
-    const all = { limits, isOfToday, guessed: codesChosen(asking, query, checked.question, askable), counted: kindsCounted(asking, query, checked.question, askable), isFound, behind: open.length === 0 || isFound ? [] : kindsBehind(open, query, checked.question, askable), unsaid, part, elsewhere: part === null ? [] : mostOf(kindsElsewhere(query, checked.question, askable)), theirs: theirsIn(asking, query, checked.question, askable), round: roundAbout(checked.question, askable), own: numbers.length > 0 ? null : numberOfRows(query, askable), led: ledElsewhere(query, checked.question, askable), judged, flags, words, late, inPlace: inPlaceOfNames(asking, checked.question, askable), day: otherDayIn(left, query, checked.question, askable), twoDays: twoDaysIn(query, checked.question, askable), amounts: asItStandsIn(query, checked.question, askable).filter(({ note }) => notes.includes(note)), left, apart, kinds: left.length + apart.length === 0 ? [] : kindsIn(query, checked.question, askable) }
+    const all = { limits, isOfToday, guessed: codesChosen(asking, query, checked.question, askable), counted: kindsCounted(asking, query, checked.question, askable), isFound, behind: open.length === 0 || isFound ? [] : kindsBehind(open, query, checked.question, askable), unsaid, part, isByHand, elsewhere: part === null ? [] : mostOf(kindsElsewhere(query, checked.question, askable)), theirs: theirsIn(asking, query, checked.question, askable), round: roundAbout(checked.question, askable), own: numbers.length > 0 ? null : numberOfRows(query, askable), led: ledElsewhere(query, checked.question, askable), judged, flags, words, late, inPlace: inPlaceOfNames(asking, checked.question, askable), day: otherDayIn(leftOf(withoutOwnNames(query)), query, checked.question, askable, { before: leftOf(withoutOwnNames(query), goesOnFrom), asking }), twoDays: twoDaysIn(query, checked.question, askable, asking), amounts: asItStandsIn(query, checked.question, askable).filter(({ note }) => notes.includes(note)), left, apart, kinds: left.length + apart.length === 0 ? [] : kindsIn(query, checked.question, askable) }
     const looksAt = [...all.amounts.flatMap(({ saidIn }) => saidIn ?? []), ...all.kinds, ...all.counted.kinds, ...all.behind, ...all.elsewhere]
     const hidden = new Set<string>()
     for (const table of askable.tables.filter(({ name }) => looksAt.some((one) => one.table === name))) for (const column of await hiddenIn(env, tx, table, { userId, manages: false, readers })) hidden.add(JSON.stringify([table.name, column]))
     return { ...all, hidden }
   }, { name: 'map_ask.what_stands_there' })
-  const all: StandsThere = { isOfToday: found?.isOfToday ?? false, inCents: found?.limits.inCents ?? [], turned: found?.limits.turned ?? [], currencies: [], named: [], open: [], codes: [], guessed: found?.guessed.map(({ title, of, values }) => codeChosen(title, of, values)) ?? [], unsaid: found?.unsaid ?? null, part: found?.part ?? null, theirs: found?.theirs ?? null, round: found?.round ?? null, own: found?.own ?? null, led: found?.led ?? null, judged: found?.judged ?? null, flags: found?.flags ?? [], words: found?.words ?? [], late: found?.late ?? null, wordsOut: languageOf(asking) !== 'en' ? [] : (found?.words ?? []).filter(({ isOut }) => isOut).map(({ title, of, values }) => wordLeftOut(title, of, values)), day: found?.day ? tellDay(found.day) : found?.twoDays ? tellTwoDays(found.twoDays) : null, inPlace: found?.inPlace ? { tell: tellInPlace(found.inPlace), says: closedInPlace(found.inPlace.closed, found.inPlace.by) } : null }
+  const all: StandsThere = { isOfToday: found?.isOfToday ?? false, inCents: found?.limits.inCents ?? [], turned: found?.limits.turned ?? [], currencies: [], named: [], open: [], codes: [], guessed: found?.guessed.map(({ title, of, values }) => codeChosen(title, of, values)) ?? [], unsaid: found?.unsaid ?? null, part: found?.part ?? null, theirs: found?.theirs ?? null, round: found?.round ?? null, own: found?.own ?? null, led: found?.led ?? null, judged: found?.judged ?? null, flags: found?.flags ?? [], words: found === null || found.isByHand ? [] : found.words, late: found?.late ?? null, wordsOut: found === null || (!found.isByHand && languageOf(asking) !== 'en') ? [] : found.words.filter(({ isOut }) => isOut).map(({ title, of, values }) => (found.isByHand ? withoutValues : wordLeftOut)(title, of, values)), day: found?.day ? tellDay(found.day) : found?.twoDays ? tellTwoDays(found.twoDays) : null, daySaid: found?.day ? goesByDay(found.day.by, found.day.word) : found?.twoDays ? goesByTwoDays(found.twoDays.chosen, found.twoDays.line) : null, inPlace: found?.inPlace ? { tell: tellInPlace(found.inPlace), says: closedInPlace(found.inPlace.closed, found.inPlace.by) } : null }
   if (found === null) return all
 
   const valuesOf = async ({ table, column }: { table: string; column: string }): Promise<readonly string[] | null> => {
@@ -239,8 +244,10 @@ export async function whatStandsThere(env: DataEnv, { orgId, userId, readers, ma
   return all
 }
 const tellOf = ({ table, column }: KindColumn, values: readonly string[]): string => `${column} of ${table} has the value ${[...new Set(values)].map(text).join(' and ')}, and query does not look there: it takes all the others too.`
-const tellDay = ({ by, table, column, word }: OtherDay): string => `The question says "${word}", and query goes by "${by}". ${column} of ${table} is another day of the same rows. When the question asks by that day, choose the time with it in WHERE, such as during(that_day, '2026-12'), also in check_query. When not, count again as it is.`
-const tellTwoDays = ({ number, chosen, line }: TwoDays): string => `during without a column goes by "${chosen}", the day of ${number}, and query gives a line for each "${line}": two days of the same rows. Write date_trunc('month') without a column too, and both go by the day of ${number}. When the question means the other day, name it in both. When it means two days, count again as it is.`
+const tellDay = ({ by, table, column, word, isOfBefore }: OtherDay): string => `The question ${isOfBefore ? 'goes on from one that ' : ''}says "${word}", and query goes by "${by}". ${column} of ${table} is another day of the same rows. When the question asks by that day, choose the time with it in WHERE, such as during(that_day, '2026-12'), also in check_query. When not, count again as it is.`
+const tellTwoDays = ({ number, chosen, line, column, word }: TwoDays): string => `during without a column goes by "${chosen}", the day of ${number}, and query gives a line for each "${line}": two days of the same rows. ${word === null
+  ? `Write date_trunc('month') without a column too, and both go by the day of ${number}. When the question means the other day, name it in both.`
+  : `The question says "${word}", so choose the time by that day as well: during(${column}, '2026-12'), also in check_query.`} When it means two days, count again as it is.`
 const tellInPlace = ({ by, of, closed, isNames }: InPlaceOf): string => {
   const why = `${inWords(closed.map((one) => `"${one}"`))} ${closed.length === 1 ? 'is' : 'are'} closed for every question.`
   return isNames ? `The question names "${of}", and query groups by "${by}", which several of them have in common. ${why}` : `The question asks by ${inWords(closed.map((one) => `"${one}"`))}, and query groups by "${by}" of "${of}" in place of it. ${why}`

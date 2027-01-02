@@ -77,6 +77,8 @@ export interface MapQuestion {
   seen?: SeenThere | undefined
   /** What the sources have said for this answer already. */
   before?: SaidBefore | undefined
+  /** The questions from which it goes on, when they counted the same. */
+  goesOnFrom?: string | undefined
 }
 /**
  * What the sources have answered while one question of a person is worked on, by what they were asked. A model hears of its own count what may be wrong about it, and most often sends the same once more:
@@ -111,7 +113,7 @@ export async function lookOnce(env: DataEnv, asking: AskingMap, before: SaidBefo
 }
 
 /** Throws `forbidden` when they may not ask any more. */
-export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, query: said, checkQuery, look, noteIds, isCount: isOfRows = false, isAgain, leavesOutCheck = false, ids, seen = new Map(), before }: MapQuestion, signal: AbortSignal): Promise<MapAnswered> {
+export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, query: said, checkQuery, look, noteIds, isCount: isOfRows = false, isAgain, leavesOutCheck = false, ids, seen = new Map(), before, goesOnFrom }: MapQuestion, signal: AbortSignal): Promise<MapAnswered> {
   const lookNow = (question: Looking): Promise<AskedAcross> => lookOnce(env, asking, before, question, signal)
   const own = countedIn(said, isOfRows)
   const { query } = own
@@ -144,7 +146,7 @@ export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, 
   if (isNoCount(asked, isCount)) return { no: { why: 'other', message: TOO_MANY }, isForModel: true }
   if (checked && isNoCount(checked, other?.isCount)) return { no: { why: 'other', message: TOO_MANY }, isForModel: true, isOfCheck: true }
   const numbers = asked.question.uses.flatMap(({ kind, id }) => (kind === 'number' ? [id] : []))
-  const stands = await whatStandsThere(env, asking, { query: asked.question.question, asking: look.question, unit: look.unit, numbers, notes: asked.answer.notes, seen }, (small) => lookNow({ title: `${title} (what stands there)`, query: small }))
+  const stands = await whatStandsThere(env, asking, { query: asked.question.question, asking: look.question, goesOnFrom, unit: look.unit, numbers, notes: asked.answer.notes, seen }, (small) => lookNow({ title: `${title} (what stands there)`, query: small }))
   const asksMore = secondAsked(look.question) !== null
   const beside = isCount ? null : numbersBeside(asked.answer, look, query, { isAgain, asksMore })
   // the model says one unit, and "54 credit notes" says nothing about their amount. The same number at two times has one
@@ -193,7 +195,7 @@ export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, 
   // a list answers more than one thing, and a number with a name beside it too: "which customer paid the most, and how much?"
   const isHalf = (asksMore || missesEach(look.question, query) || asksWho(look.question)) && made.card.kind === 'number' && !made.card.points
   const unlike = asksMore && !isCount ? countsOtherRows(query) : null
-  const says = [...(isHalf ? [ASKS_MORE] : []), ...(unlike === null ? [] : [ofOtherRows(called(columns[unlike.all.at]!), called(columns[unlike.some.at]!))]), ...ofYear, ...(stands.unsaid === null || otherTime?.includes(stands.unsaid) || over?.includes(stands.unsaid) ? [] : [notNamed(stands.unsaid)]), ...(stands.part?.isSure ? [notNamed(stands.part.said)] : []), ...(stands.theirs === null ? [] : [stands.theirs.says]), ...stands.inCents.map(({ title, cents }) => heldInCents(title, cents)), ...(stands.own === null ? [] : [`${OWN_NUMBER}: ${stands.own.name} (${stands.own.title}).`]), ...(stands.led === null ? [] : [leadsElsewhere(stands.led.title, stands.led.of, stands.led.from)]), ...(stands.judged === null || notes.some(({ about, note }) => hasWords(`${about} ${note}`, stands.judged!)) ? [] : [judged(stands.judged)]), ...stands.flags.map(({ title, of }) => onlyYes(title, of)), ...(others.length > 0 ? [onlyOne(called(columns[at]!), others.map(called))] : []), ...(over === null ? [] : [notOfTime(over)]), ...never, ...leftIn, ...withoutLine(query, asked.answer), ...(stands.inPlace === null ? [] : [stands.inPlace.says]), ...stands.named.map((one) => one.says), ...stands.guessed, ...stands.wordsOut, ...(stands.late === null ? [] : [onlyLate(stands.late)])]
+  const says = [...(isHalf ? [ASKS_MORE] : []), ...(unlike === null ? [] : [ofOtherRows(called(columns[unlike.all.at]!), called(columns[unlike.some.at]!))]), ...ofYear, ...(stands.unsaid === null || otherTime?.includes(stands.unsaid) || over?.includes(stands.unsaid) ? [] : [notNamed(stands.unsaid)]), ...(stands.part?.isSure ? [notNamed(stands.part.said)] : []), ...(stands.theirs === null ? [] : [stands.theirs.says]), ...stands.inCents.map(({ title, cents }) => heldInCents(title, cents)), ...(stands.own === null ? [] : [`${OWN_NUMBER}: ${stands.own.name} (${stands.own.title}).`]), ...(stands.led === null ? [] : [leadsElsewhere(stands.led.title, stands.led.of, stands.led.from)]), ...(stands.judged === null || notes.some(({ about, note }) => hasWords(`${about} ${note}`, stands.judged!)) ? [] : [judged(stands.judged)]), ...stands.flags.map(({ title, of }) => onlyYes(title, of)), ...(others.length > 0 ? [onlyOne(called(columns[at]!), others.map(called))] : []), ...(over === null ? [] : [notOfTime(over)]), ...never, ...leftIn, ...withoutLine(query, asked.answer), ...(stands.inPlace === null ? [] : [stands.inPlace.says]), ...stands.named.map((one) => one.says), ...stands.guessed, ...stands.wordsOut, ...(stands.daySaid === null ? [] : [stands.daySaid]), ...(stands.late === null ? [] : [onlyLate(stands.late)])]
   // the unit beside the number says it already, and a column that the card does not show is no matter of it
   const shown = [...says, ...(made.card.says ?? []).filter((note) => !isAboutToday(note, look.question) && ((beside !== null && made.card.unit !== CENTS) || !note.endsWith(`${IN_CENTS}.`)))]
   // the sources say it with their names before it, and the card says it as of one source (ACR-5)

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { WHOM } from '@nexgile/agent-spec/asked'
-import { askedAbout, beginsElsewhere, belongsToOne, callsNumber, countsOthers, countsOtherThan, explainedInMap, leftOut, namedInMap, notChosen, notLookedAt, numberAsked, numberInMap, numbersIn, onlyThrough, otherLanguage, otherNumber } from '../named-in-map.ts'
+import { askedAbout, beginsElsewhere, belongsToOne, callsNumber, countsOthers, countsOtherThan, countsTheSame, explainedInMap, leftOut, namedInMap, notChosen, notLookedAt, numberAsked, numberInMap, numbersIn, onlyThrough, otherLanguage, otherNumber } from '../named-in-map.ts'
 
 const TOLD = `## claim: Claim
 One row for each claim_no.
@@ -238,4 +238,7 @@ test('the numbers of the company in a query, with what the map says of them', ()
   expect(numbersIn(told, 'SELECT turnover_north FROM order').map(({ name }) => name)).toEqual(['turnover_north'])
   expect(numbersIn(told, 'SELECT turnover / turnover_north FROM order')).toEqual([{ name: 'turnover', title: 'Turnover', line: '- turnover: Turnover. sum of the amounts.' }, { name: 'turnover_north', title: 'Turnover of the North', line: '- turnover_north: Turnover of the North. Only there.' }])
   expect(numbersIn(told, 'SELECT count(*) FROM order')).toEqual([])
+  // the same number, or rows of the same table
+  for (const [one, other, is] of [['SELECT turnover FROM order', 'SELECT region, turnover FROM customer GROUP BY region', true], ['SELECT count(*) FROM job', 'SELECT jobs FROM "job"', true], ['SELECT count(*) FROM customer', 'SELECT turnover FROM order', false], ['SELECT turnover_north FROM customer', 'SELECT turnover FROM order', false]] as const)
+    expect([one, other, countsTheSame(told, [one, other])]).toEqual([one, other, is])
 })

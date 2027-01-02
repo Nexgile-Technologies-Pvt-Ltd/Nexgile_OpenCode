@@ -44,10 +44,10 @@ import { isByAge, isOfSomeTime, looksInAllDays, twoAtOnce } from './its-time.ts'
 import { dayIn as dayOf, daysOfRows } from './since.ts'
 import { byCalendar } from './business-year.ts'
 import { averageOfOther, endOfPlace, firstOfAll, linesOf, oneForEach } from './one-for-each.ts'
-import { goesOn, notYetCome, speaksOfThat, takesSome, timeOfCard, timeOfNobody, withoutAnswered, yearOfNobody } from './time-before.ts'
+import { goesOn, notYetCome, speaksOfThat, takesSome, timeDropped, timeOfCard, timeOfNobody, withoutAnswered, yearOfNobody } from './time-before.ts'
 import { moneyNotCounted } from './money-asked.ts'
 import { countriesIn, countryInMap, countryOfNobody } from './countries.ts'
-import { askedAbout, beginsElsewhere, belongsToOne, callsNumber, countsOthers, countsOtherThan, explainedInMap, leftOut, namedInMap, notChosen, notLookedAt, numberAsked, numberInMap, numbersIn, onlyThrough, otherLanguage, otherNumber } from './named-in-map.ts'
+import { askedAbout, beginsElsewhere, belongsToOne, callsNumber, countsOthers, countsOtherThan, countsTheSame, explainedInMap, leftOut, namedInMap, notChosen, notLookedAt, numberAsked, numberInMap, numbersIn, onlyThrough, otherLanguage, otherNumber } from './named-in-map.ts'
 import { noneFits, notWritten, restAsked, takesThoseThatHave } from './not-written.ts'
 import { asksForAnotherDay, canBeCounted, goesByToday, isForAnotherDay, takesItTwice, withoutToday } from './on-another-day.ts'
 import * as asked from './store.ts'
@@ -347,9 +347,9 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
   }
 
   /** The same through the map: as many sources as it needs, each with the rights of this person. */
-  async function countMapPlan(plan: asked.Plan, { isAgain, mark, names, leavesOutCheck = false, seen, before }: { isAgain: boolean; mark: string; names: readonly TableNames[]; leavesOutCheck?: boolean; seen?: SeenThere; before?: SaidBefore }) {
+  async function countMapPlan(plan: asked.Plan, { isAgain, mark, names, leavesOutCheck = false, seen, before, goesOnFrom }: { isAgain: boolean; mark: string; names: readonly TableNames[]; leavesOutCheck?: boolean; seen?: SeenThere; before?: SaidBefore; goesOnFrom?: string }) {
     await inOrg('plan', (tx) => asked.putPlan(tx, id, by, { connectionId: null, plan, notes: mark }))
-    const counted = await throughOutage(() => askMapForAnswer(env, askingMap, { title: plan.look.question, query: plan.statement, checkQuery: plan.checkStatement, look: plan.look, noteIds: plan.noteIds, isCount: plan.isCount, isAgain, leavesOutCheck, seen, before }, signal), { forMs: OUTAGE_MS })
+    const counted = await throughOutage(() => askMapForAnswer(env, askingMap, { title: plan.look.question, query: plan.statement, checkQuery: plan.checkStatement, look: plan.look, noteIds: plan.noteIds, isCount: plan.isCount, isAgain, leavesOutCheck, seen, before, goesOnFrom }, signal), { forMs: OUTAGE_MS })
     signal.throwIfAborted()
     if (!('card' in counted)) return counted
     q.onPart?.(counted.part)
@@ -684,12 +684,15 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       return claimed === null ? null : `Your statement gives out the text "${claimed}". A label only says what its row is: no claim, no address, no order and no number of your own.`
     }
     /** A question that goes on, and a month without a year, hold for the time that is meant: counted at another one, they are told so once. */
-    function otherTime(days: string | undefined): string | null {
+    function otherTime(days: string | undefined, query: string): string | null {
       const before = earlier.findLast(({ plan }) => plan?.days !== undefined && plan.days !== '')?.plan?.days
       const last = isToldOfLast || !goesOn(question) ? null : timeOfNobody(question, days, earlier.at(-1)?.plan?.days)
       const year = isToldOfLast || last !== null ? null : yearOfNobody(question, days, before, dayIn(now(), q.timeZone))
-      if (last === null && year === null) return null
+      const plan = earlier.at(-1)?.plan
+      const dropped = isToldOfLast || last !== null || year !== null || !goesOn(question) || plan?.statement == null || !countsTheSame(map!.text, [query, plan.statement]) ? null : timeDropped(question, days, plan.days)
+      if (last === null && year === null && dropped === null) return null
       isToldOfLast = true
+      if (dropped !== null) return `The question goes on from the one before it, which was about ${dropped}, and names no time of its own, and query counts the same of all times. Write ${dropped}. When the question does mean all times, count again as it is.`
       return year === null
         ? `The question goes on from the one before it, which was about ${last}, and names no time of its own, and query counts another one. Write ${last}. When the question does mean other days, count again as it is.`
         : `The question says "${year.said}" and no year, and query counts the one of ${year.was}. The last one that there was is ${year.meant}. Write this one. When the question does mean another year, count again as it is.`
@@ -818,7 +821,8 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       const noteIds = [...new Set([...map!.notes.items, ...sources.flatMap(({ notes }) => notes)].map(({ id: note }) => note))].filter((note) => named.has(shortId(note))).slice(0, 20)
       const plan: asked.Plan = { statement: query, checkStatement: checkQuery, look, noteIds, isMap: true, ...(args.row === 'how_many' && { isCount: true as const }) }
       q.emit({ step: { do: 'count', source: null } })
-      const counted = await countMapPlan(plan, { isAgain: false, mark, names: map!.names, leavesOutCheck: wrongChecks > 0 || isLast, seen: seenThere, before: saidBefore })
+      const alike = goesOn(question) ? earlier.flatMap((one) => (one.plan?.statement != null && countsTheSame(map!.text, [query, one.plan.statement]) ? [one.plan.look.question] : [])) : []
+      const counted = await countMapPlan(plan, { isAgain: false, mark, names: map!.names, leavesOutCheck: wrongChecks > 0 || isLast, seen: seenThere, before: saidBefore, goesOnFrom: alike.join(' ') })
       const otherYear = (days: string): string => `The question names a year, and query counts other days${days === '' ? '' : ` (${days})`}. Write the days that the question names. When other days are meant after all, count again as it is.`
       if ('no' in counted) {
         const { no, isForModel, isTooMuch, fewer } = counted
@@ -827,7 +831,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
           isToldOfTime = true
           return { tell: otherYear(counted.days) }
         }
-        const other = isLast ? null : otherTime(counted.days)
+        const other = isLast ? null : otherTime(counted.days, query)
         if (other !== null) return { tell: other }
         const one = counted.isWithoutPartner && !isLast && !isToldOfJoin ? belongsToOne(map!.names, `${query} ${checkQuery ?? ''}`) : null
         if (one !== null) {
@@ -901,7 +905,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
           isToldOfYear = true
           hints.push(ofYear)
         }
-        const last = otherTime(days)
+        const last = otherTime(days, query)
         if (last !== null) hints.push(last)
         const before = earlier.at(-1)
         if (last === null && !isToldOfLast && goesOn(question) && before?.plan?.statement != null && oneLine(before.plan.statement) === oneLine(query) && oneLine(before.question) !== oneLine(question)) {

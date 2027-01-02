@@ -57,14 +57,16 @@ beforeEach(async () => {
 
 const count = (query: string, more: object = {}): Call => ['count_with_map', { query, row: 'last', no_check: 'No other table has it.', ...more }] as Call
 /** What the model was told before its last step, and the card. */
-async function ask(question: string, ...queries: Array<string | Call>): Promise<{ told: string[]; card: DataAnswerCard; rounds: number }> {
+async function ask(asked: string | { question: string; follows: string }, ...queries: Array<string | Call>): Promise<{ id: string; told: string[]; card: DataAnswerCard; rounds: number }> {
+  const { question, follows } = typeof asked === 'string' ? { question: asked, follows: null } : asked
+  const id = Bun.randomUUIDv7()
   model.reset(first(...queries.map((query) => [typeof query === 'string' ? count(query) : query])))
   const lines: MapAskLine[] = []
-  await askTheMap(app.deps, env, { orgId: w.x.A, userId: w.editor.userId, manages: false, question, follows: null, timeZone: 'Europe/Berlin', mayGoOn: async () => true, signal: AbortSignal.timeout(60_000), emit: (line) => { lines.push(line) }, id: Bun.randomUUIDv7() })
+  await askTheMap(app.deps, env, { orgId: w.x.A, userId: w.editor.userId, manages: false, question, follows, timeZone: 'Europe/Berlin', mayGoOn: async () => true, signal: AbortSignal.timeout(60_000), emit: (line) => { lines.push(line) }, id })
   const card = lines.flatMap((line) => ('answer' in line ? [line.answer] : []))[0]?.card
   const told = (model.asked.at(-1)?.talk ?? []).filter((one) => one.startsWith('tool: ')).map((one) => one.slice(6))
   if (!card) throw new Error(JSON.stringify([lines, told]).slice(0, 3_000))
-  return { told, card, rounds: model.asked.length }
+  return { id, told, card, rounds: model.asked.length }
 }
 const howMany = async (title: string): Promise<number> => Number((await w.sql`select count(*) as n from data_questions_across where title like ${`%${title}`}`)[0]!.n)
 let isWithContracts = false
@@ -255,14 +257,34 @@ test('the question names another day of the same rows than the number goes by: t
   const [{ euros }] = await w.erpShop.admin.query("select sum(amount)::text as euros from sales.invoices where sent_on + 40 between '2026-05-01' and '2026-05-31'").then(({ rows }) => rows as [{ euros: string }])
   expect([right.rounds, Number(right.card.value)]).toEqual([2, Number(euros)])
   // it was told once, and what nobody asked is not told
-  expect((await ask('Which amount did customers pay in May 2026, by the day when it was paid?', sent, sent)).rounds).toBe(2)
-  expect((await ask('What was our turnover in May 2026?', sent)).rounds).toBe(1)
+  const stays = await ask('Which amount did customers pay in May 2026, by the day when it was paid?', sent, sent)
+  expect([stays.rounds, stays.card.says]).toEqual([2, ['The time here goes by "sent_on", and the question says "paid".']])
+  // a column that the model calls "paid" is no reason to believe it
+  const called = await ask('What was paid in May 2026 in all?', "SELECT turnover AS amount_paid FROM invoice WHERE during('2026-05')", paid)
+  expect([called.rounds, Number(called.card.value), called.card.says ?? []]).toEqual([2, Number(euros), []])
+  const plain = await ask('What was our turnover in May 2026?', sent)
+  expect(plain.rounds).toBe(1)
+  // a question that goes on from one that named the day keeps it, and hears once when it does not
+  const [bySent, byPaid] = ['', 'paid_on, '].map((day) => count(`SELECT customer_no, turnover FROM invoice WHERE during(${day}'2026-05') GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 5`, { row: 'all', label_column: 'customer_no', whole_question: 'The five largest amounts by customer in May 2026' })) as [Call, Call]
+  const goesOn = (follows: string, question = 'by customer please'): { question: string; follows: string } => ({ question, follows })
+  const split = await ask(goesOn(right.id), bySent, byPaid)
+  expect(split.told[0]).toContain('The question goes on from one that says "paid", and query goes by "sent_on". paid_on of invoice is another day of the same rows.')
+  expect([split.rounds, split.card.says ?? []]).toEqual([2, []])
+  expect((await ask(goesOn(right.id, 'and the same by customer'), bySent, bySent)).card.says).toEqual(['The time here goes by "sent_on", and the question says "paid".'])
+  expect((await ask(goesOn(plain.id), bySent)).rounds).toBe(1)
 
   // a time by the day of the number, and a line for each month of the other one
   const [mixed, one] = ["SELECT date_trunc('month', paid_on) AS month, turnover FROM invoice WHERE during('2026') GROUP BY 1", "SELECT date_trunc('month') AS month, turnover FROM invoice WHERE during('2026') GROUP BY 1"]
   const months = await ask('Turnover of 2026 by month', mixed, one)
   expect(months.told[0]).toContain('during without a column goes by "sent_on", the day of turnover, and query gives a line for each "Paid on": two days of the same rows.')
   expect(months.rounds).toBe(2)
+  // the question names the day of the lines: it is that one
+  const both = "SELECT date_trunc('month', paid_on) AS month, turnover FROM invoice WHERE during(paid_on, '2026') GROUP BY 1"
+  const byPayment = await ask('How much was paid in each month of 2026?', mixed, both)
+  expect(byPayment.told[0]).toContain(`The question says "paid", so choose the time by that day as well: during(paid_on, '2026-12'), also in check_query.`)
+  expect([byPayment.rounds, (byPayment.card.says ?? []).filter((one) => one.startsWith('The time here'))]).toEqual([2, []])
+  // who stays with both: the card says so
+  expect((await ask('Turnover of 2026, a line for each month', mixed, mixed)).card.says).toContain('The time here goes by "sent_on", and each line goes by "Paid on".')
   expect((await ask('Turnover of each month of 2026', one)).rounds).toBe(1)
 })
 

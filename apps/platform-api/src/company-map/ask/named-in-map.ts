@@ -105,6 +105,12 @@ export function otherNumber(told: string, tables: readonly TableNames[], questio
 /** The numbers of the company in a query, each with the line of the map that says what it counts. */
 export const numbersIn = (told: string, query: string): Array<{ name: string; title: string; line: string }> =>
   numbersOf(told).filter(({ name }) => new RegExp(String.raw`(?<![\w.])${name}(?![\w(])`).test(query)).map(({ name, title, line }) => ({ name, title, line }))
+/** Whether two queries count the same: one number of the company stands in both, or both begin with the rows of one table. */
+export function countsTheSame(told: string, [one, other]: readonly [string, string]): boolean {
+  const others = numbersIn(told, other).map(({ name }) => name)
+  const from = (query: string): string | undefined => /\bfrom\s+"?([\p{L}_][\p{L}\p{M}\p{N}_]*)/iu.exec(query)?.[1]?.toLowerCase()
+  return numbersIn(told, one).some(({ name }) => others.includes(name)) || (from(one) !== undefined && from(one) === from(other))
+}
 
 /** The table of the map that a question names: a small model said of "How many open claims do we have from customers in Germany?" that it is about nothing that stands in the sources. Null: it names none. */
 export function askedAbout(tables: readonly TableNames[], question: string): string | null {

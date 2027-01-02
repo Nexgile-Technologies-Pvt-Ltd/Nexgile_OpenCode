@@ -75,7 +75,13 @@ export const call = (name: string, args: Expr[], { from, to }: Spot): Expr => ({
 export const both = (parts: readonly Expr[]): Expr | null => (parts.length === 0 ? null : parts.reduce((left, right) => ({ kind: 'logic', op: 'and', left, right, from: left.from, to: right.to })))
 export const not = (of: Expr): Expr => ({ kind: 'not', of, from: of.from, to: of.to })
 export const compare = (op: CompareOp, left: Expr, right: Expr, { from, to }: Spot): Expr => ({ kind: 'compare', op, left, right, from, to })
-const either = (parts: readonly Expr[]): Expr => parts.reduce((left, right) => ({ kind: 'logic', op: 'or', left, right, from: left.from, to: right.to }))
+/** In halves, and not one around the other: of 45 names in a list the last one stood inside of 44 brackets, and the reader of the statement gave up at the number 40 or so, while 200 are allowed (#2481). */
+const either = (parts: readonly Expr[]): Expr => {
+  if (parts.length === 1) return parts[0]!
+  const half = Math.ceil(parts.length / 2)
+  const [left, right] = [either(parts.slice(0, half)), either(parts.slice(half))]
+  return { kind: 'logic', op: 'or', left, right, from: left.from, to: right.to }
+}
 
 type HasHolders = Pick<Scope, 'used' | 'joins' | 'askable'>
 /**
