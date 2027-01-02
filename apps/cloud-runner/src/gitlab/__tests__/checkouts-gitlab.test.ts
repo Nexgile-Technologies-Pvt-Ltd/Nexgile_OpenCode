@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import type { GitCredentialsResponse, RunnerRepository } from '@nexgile/platform-client/internal'
 import { startFakeGitLab, type FakeGitLab } from '../../../../platform-api/test/fakes/fake-gitlab.ts'
-import { lineIn } from '../../__tests__/helpers/line-in.ts'
+import { lineIn, shortFolder } from '../../__tests__/helpers/line-in.ts'
 import { clearSecretValues, setLogWriters } from '../../log.ts'
 import type { PlatformApi } from '../../platform-api.ts'
 import { Checkouts, classifyGitError, repositoryKey, validateRepository } from '../../github/checkouts.ts'
@@ -77,7 +77,7 @@ beforeAll(async () => {
     allows: () => false,
     refused: () => false,
   }
-  const sock = lineIn(mkdtempSync('/tmp/cogl-'), 'git.sock')
+  const sock = lineIn(shortFolder('cogl-'), 'git.sock')
   socket = await startCredentialSocket({ path: sock, broker, host: hostOf(GITHUB), allowHttp: true, hostTokens })
   env = { ...process.env, HOME: join(dir, 'home'), NEXGILE_GIT_CREDENTIAL_SOCKET: sock, GIT_CONFIG_NOSYSTEM: '1', http_proxy: '', HTTP_PROXY: '', https_proxy: '', HTTPS_PROXY: '' }
 }, 60_000)

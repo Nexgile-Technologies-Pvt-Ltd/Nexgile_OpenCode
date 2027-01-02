@@ -50,6 +50,9 @@ const ask = (path: string) => new Promise<void>((resolve, reject) => {
   socket.write(`GET ${path} HTTP/1.1\r\nHost: docker\r\n\r\n`)
 })
 
+/** A computer with Windows has no Docker of a workspace (docs/cloud/own-machines-windows-macos.md), and these tests use programs, links and file rights of Linux. What the others try is right there, too. */
+const notOnWindows = it.skipIf(process.platform === 'win32')
+
 describe('Docker as the runner has it', () => {
   it('has none until the platform offers it, and tells each change', async () => {
     const machine = make()
@@ -70,7 +73,7 @@ describe('Docker as the runner has it', () => {
     expect(machine.state()).toMatchObject({ docker: { status: 'off' }, packages: { status: 'off' } })
   })
 
-  it('has it for its first command when the platform said so as it registered', async () => {
+  notOnWindows('has it for its first command when the platform said so as it registered', async () => {
     const machine = make(OFFER)
     await machine.prepare()
     expect(machine.state()).toMatchObject({ docker: { status: 'ready', memoryMb: 3072, diskGb: 12 }, packages: { status: 'ready' } })
@@ -98,7 +101,7 @@ describe('Docker as the runner has it', () => {
     expect(existsSync(disk)).toBe(false)
   })
 
-  it('tells the platform what a person changed, and only what did change', async () => {
+  notOnWindows('tells the platform what a person changed, and only what did change', async () => {
     const machine = make(OFFER)
     await machine.prepare()
     const changes = () => told.filter(({ type }) => type === 'containers.changed').map(({ userId, data }) => [userId, data])
@@ -142,7 +145,7 @@ describe('the folder of Docker', () => {
     expect(existsSync(join(files().ports, '8080'))).toBe(false)
   })
 
-  it('has `docker` as the offer says: the program, the reason, or nothing', () => {
+  notOnWindows('has `docker` as the offer says: the program, the reason, or nothing', () => {
     prepareFolder(files())
     const run = (name: string) => Bun.spawnSync([join(files().bin, name), 'ps'])
     offerPrograms(files(), { from: join(root, 'home/client') })

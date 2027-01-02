@@ -39,8 +39,11 @@ function save(name: string, text: string, at = '', preload = true) {
 const read = (name: string) => readFileSync(join(project, name), 'utf8')
 const noted = () => (existsSync(halves) ? readdirSync(halves) : [])
 
+/** A computer with Windows has no editor in the browser (docs/cloud/own-machines-windows-macos.md), and these tests use file rights and names of files that it does not have. What the others try is right there, too. */
+const notOnWindows = test.skipIf(process.platform === 'win32')
+
 describe('a file that VS Code saves', () => {
-  test('holds the new text, with the rights that it had, and nothing lies beside it', () => {
+  notOnWindows('holds the new text, with the rights that it had, and nothing lies beside it', () => {
     writeFileSync(join(project, 'run.sh'), 'old\n')
     chmodSync(join(project, 'run.sh'), 0o750)
     expect(save('run.sh', 'new\n').out).toBe('saved')
@@ -50,7 +53,7 @@ describe('a file that VS Code saves', () => {
     expect(noted()).toEqual([])
   })
 
-  test('is as it was when the workspace is killed in the middle, and the next start takes the rest away', () => {
+  notOnWindows('is as it was when the workspace is killed in the middle, and the next start takes the rest away', () => {
     for (const at of ['opened', 'written']) {
       writeFileSync(join(project, 'log.txt'), 'one\ntwo\n')
       expect(save('log.txt', 'one\ntwo\nthree\n', at).signal).toBe('SIGKILL')
@@ -87,7 +90,7 @@ describe('a file that VS Code saves', () => {
     expect(readdirSync(project)).toEqual([name])
   })
 
-  test('keeps its old text when the new one does not fit, and VS Code hears why', () => {
+  notOnWindows('keeps its old text when the new one does not fit, and VS Code hears why', () => {
     writeFileSync(join(project, 'big.txt'), 'old text')
     const limited = spawnSync('sh', ['-c', 'ulimit -f 8; trap "" XFSZ; exec node --require "$0" --input-type=module -e "$1" "$2" "$3"', PRELOAD, SAVE, join(project, 'big.txt'), 'x'.repeat(60_000)], { env: { PATH: process.env.PATH, NEXGILE_HALVES: halves }, encoding: 'utf8' })
     expect(limited.stdout).not.toContain('saved')
@@ -116,7 +119,7 @@ describe('what VS Code keeps of a text that is not saved', () => {
   }
   beforeEach(() => rmSync(join(dir, 'User'), { recursive: true, force: true }))
 
-  test('goes with the save of that file, also when the workspace is killed right after it, and only that one', () => {
+  notOnWindows('goes with the save of that file, also when the workspace is killed right after it, and only that one', () => {
     writeFileSync(join(project, 'grüße 1.txt'), 'old')
     writeFileSync(join(project, 'empty.txt'), '')
     keep('one', join(project, 'grüße 1.txt'), 'old and more')
@@ -130,7 +133,7 @@ describe('what VS Code keeps of a text that is not saved', () => {
     expect(readdirSync(kept).sort()).toEqual(['four', 'two'])
   })
 
-  test('stays when the save does not get there, and when it was kept after the save began', () => {
+  notOnWindows('stays when the save does not get there, and when it was kept after the save began', () => {
     writeFileSync(join(project, 'log.txt'), 'one\n')
     keep('one', join(project, 'log.txt'), 'one\ntwo\n')
     expect(save('log.txt', 'one\ntwo\n', 'written').signal).toBe('SIGKILL')

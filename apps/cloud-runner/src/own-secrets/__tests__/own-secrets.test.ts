@@ -75,8 +75,11 @@ function made(options: { timeScale?: number } = {}) {
 const settle = () => Bun.sleep(20)
 const down = async (): Promise<never> => { throw new PlatformApiError('personal-secrets', 503, 'unavailable', 'the store is away') }
 
+/** Nobody has secrets of their own on a computer with Windows (docs/cloud/own-machines-windows-macos.md), and these tests read them as bash on Linux does. What the others try is right there, too. */
+const notOnWindows = test.skipIf(process.platform === 'win32')
+
 describe('whose secrets a command has', () => {
-  test('two people have the same name with their own values, and work of nobody has none', async () => {
+  notOnWindows('two people have the same name with their own values, and work of nobody has none', async () => {
     const { own, says } = made()
     own.onHeartbeat('ps_1')
     expect(await own.turnBegins('chat')).toEqual({ names: ['DATABASE_PASSWORD'], missing: [] })
@@ -87,7 +90,7 @@ describe('whose secrets a command has', () => {
     expect(own.commandEnv('of an event')).toEqual({})
   })
 
-  test('nobody but the runner itself can read the folder', async () => {
+  notOnWindows('nobody but the runner itself can read the folder', async () => {
     const { own } = made()
     own.onHeartbeat('ps_1')
     await own.turnBegins('chat')
@@ -96,7 +99,7 @@ describe('whose secrets a command has', () => {
     expect(statSync(join(own.root, 'known.json')).mode & 0o777).toBe(0o600)
   })
 
-  test('somebody else writes into the running turn: the value is gone before anything else happens', async () => {
+  notOnWindows('somebody else writes into the running turn: the value is gone before anything else happens', async () => {
     const { own, world, says } = made()
     own.onHeartbeat('ps_1')
     await own.turnBegins('chat')
@@ -109,7 +112,7 @@ describe('whose secrets a command has', () => {
     expect([says('chat'), existsSync(join(before, 'env.sh')), ownSecretsPlace('chat', own.root)]).toEqual(['none', false, null])
   })
 
-  test('the next turn of somebody else has another folder, and what the first one left running sees nothing in its own', async () => {
+  notOnWindows('the next turn of somebody else has another folder, and what the first one left running sees nothing in its own', async () => {
     const { own, world, says } = made()
     own.onHeartbeat('ps_1')
     await own.turnBegins('chat')
@@ -121,7 +124,7 @@ describe('whose secrets a command has', () => {
     expect([bens === annas, existsSync(annas), says('chat')]).toEqual([false, false, 'ben-pass-word-2'])
   })
 
-  test('between two turns nothing lies there, and the folder stays the same for the next one of the same person', async () => {
+  notOnWindows('between two turns nothing lies there, and the folder stays the same for the next one of the same person', async () => {
     const { own, says } = made({ timeScale: 0.005 })
     own.onHeartbeat('ps_1')
     await own.turnBegins('chat')
@@ -136,7 +139,7 @@ describe('whose secrets a command has', () => {
     expect([own.commandEnv('chat'), says('chat')]).toEqual([place, 'anna-pass-word-1'])
   })
 
-  test('a turn that begins soon after the last one is not ended with it, and somebody else is never waited for', async () => {
+  notOnWindows('a turn that begins soon after the last one is not ended with it, and somebody else is never waited for', async () => {
     const { own, world, says } = made({ timeScale: 0.005 })
     own.onHeartbeat('ps_1')
     await own.turnBegins('chat')
@@ -153,7 +156,7 @@ describe('whose secrets a command has', () => {
     expect(says('chat')).toBe('ben-pass-word-2')
   })
 
-  test('a program that goes on after its turn keeps what it began with, in every shell that it starts, until it is taken away', async () => {
+  notOnWindows('a program that goes on after its turn keeps what it began with, in every shell that it starts, until it is taken away', async () => {
     const { own, world, run } = made({ timeScale: 0.005 })
     world.of[ANNA] = { DATABASE_PASSWORD: 'anna-pass-word-1', OTHER: 'anna-other-1' }
     world.everybodys = { OTHER: 'of-everybody' }
@@ -216,7 +219,7 @@ describe('whose secrets a command has', () => {
 })
 
 describe('the values', () => {
-  test('come through as they are: line breaks, quotes, signs of the shell, 60 KB, and nothing', async () => {
+  notOnWindows('come through as they are: line breaks, quotes, signs of the shell, 60 KB, and nothing', async () => {
     const values = { LINES: '-----BEGIN KEY-----\nabc\n\ndef\n', QUOTES: `it's "so" \`id\` $(id) $HOME \\n %s !!`, LARGE: 'x'.repeat(60 * 1024), EMPTY: '', EMOJI: 'grüße 🗝️', EQUAL: 'a=b=c' }
     const { own, world, run } = made()
     world.of[ANNA] = values
@@ -230,7 +233,7 @@ describe('the values', () => {
     expect(onlyVariables({ GOOD: '1', PATH: '/x', BASH_ENV: '/x', PROMPT_COMMAND: 'id', HTTPS_PROXY: 'http://x', 'A;id': '1', NUL: 'a\0b' })).toEqual({ GOOD: '1' })
   })
 
-  test('the own one counts more than the workspace\'s of the same name, and the workspace\'s comes back when it ends', async () => {
+  notOnWindows('the own one counts more than the workspace\'s of the same name, and the workspace\'s comes back when it ends', async () => {
     const { own, world, says, run } = made()
     world.everybodys = { DATABASE_PASSWORD: 'everybodys-pass' }
     own.onHeartbeat('ps_1')
@@ -247,14 +250,14 @@ describe('the values', () => {
     expect(says(shellOf('t'))).toBe('everybodys-pass')
   })
 
-  test('what a command sets for itself stays, also in a bash inside it', async () => {
+  notOnWindows('what a command sets for itself stays, also in a bash inside it', async () => {
     const { own, run } = made()
     own.onHeartbeat('ps_1')
     await own.turnBegins('chat')
     expect(run('chat', 'DATABASE_PASSWORD=mine bash -c \'echo "$DATABASE_PASSWORD"\'; bash -c \'echo "$DATABASE_PASSWORD"\'').out.split('\n')).toEqual(['mine', 'anna-pass-word-1'])
   })
 
-  test('as long as nothing is different a shell hears nothing, whatever it set for itself, and the same person goes on with the same file', async () => {
+  notOnWindows('as long as nothing is different a shell hears nothing, whatever it set for itself, and the same person goes on with the same file', async () => {
     const { own, world } = made()
     own.onHeartbeat('ps_1')
     await own.shellOpens('chat', 'chat', ANNA)
@@ -274,7 +277,7 @@ describe('the values', () => {
     expect(text).toContain('[ -z "${NEXGILE_OWN_STATE:-}" ] || unset -v OF_THE_PROJECT')
   })
 
-  test('those that a set of rules takes away are not there, and come back with the rules', async () => {
+  notOnWindows('those that a set of rules takes away are not there, and come back with the rules', async () => {
     const { own, world, says } = made()
     world.of[ANNA] = { DATABASE_PASSWORD: 'anna-pass-word-1', DEPLOY_KEY: 'anna-deploy-key' }
     world.ruledOut = ['DEPLOY_KEY']
@@ -303,7 +306,7 @@ describe('the values', () => {
 })
 
 describe('current within a minute', () => {
-  test('a new value, a new name and one that ended count for the next command, in a chat and in a shell that is open', async () => {
+  notOnWindows('a new value, a new name and one that ended count for the next command, in a chat and in a shell that is open', async () => {
     const { own, world, run, says } = made()
     own.onHeartbeat('ps_1')
     await own.turnBegins('chat')
@@ -328,7 +331,7 @@ describe('current within a minute', () => {
     expect(world.asked).toEqual([ANNA, ANNA])
   })
 
-  test('one that ends is gone at that moment, also when the platform does not answer then', async () => {
+  notOnWindows('one that ends is gone at that moment, also when the platform does not answer then', async () => {
     const { own, world, run } = made()
     world.nextEnd = new Date(world.clock + 200).toISOString()
     own.onHeartbeat('ps_1')
@@ -358,7 +361,7 @@ describe('current within a minute', () => {
     expect(world.asked.length).toBe(asked)
   })
 
-  test('the platform cannot say what is new: nothing is given in place of it, and the command names what is missing', async () => {
+  notOnWindows('the platform cannot say what is new: nothing is given in place of it, and the command names what is missing', async () => {
     const { own, world, run, says } = made()
     own.onHeartbeat('ps_1')
     await own.turnBegins('chat')
@@ -375,7 +378,7 @@ describe('current within a minute', () => {
     expect(says('chat')).toBe('anna-pass-word-1')
   })
 
-  test('the platform takes too long to say what is new: the turn begins without, and has it when the answer comes', async () => {
+  notOnWindows('the platform takes too long to say what is new: the turn begins without, and has it when the answer comes', async () => {
     // a quarter of the time: the wait for the answer ends long before the time without a heartbeat
     const { own, world, says } = made({ timeScale: 0.25 })
     own.onHeartbeat('ps_1')
@@ -408,7 +411,7 @@ describe('current within a minute', () => {
     expect(says('chat')).toBe('none')
   })
 
-  test('the platform fails, and its heartbeats say that nothing changed: what is there is still right', async () => {
+  notOnWindows('the platform fails, and its heartbeats say that nothing changed: what is there is still right', async () => {
     const { own, world, says } = made()
     own.onHeartbeat('ps_1')
     await own.turnBegins('chat')
@@ -418,7 +421,7 @@ describe('current within a minute', () => {
     expect(says('chat')).toBe('anna-pass-word-1')
   })
 
-  test('the new value cannot be written, because the disk is full: nothing is given, never the one of before, and it is there once there is room', async () => {
+  notOnWindows('the new value cannot be written, because the disk is full: nothing is given, never the one of before, and it is there once there is room', async () => {
     const { own, world, says } = made()
     own.onHeartbeat('ps_1')
     await own.turnBegins('chat')
@@ -436,7 +439,7 @@ describe('current within a minute', () => {
     expect(says('chat')).toBe('anna-pass-word-3')
   })
 
-  test('nobody knows whether the person has any: it is said, without a name', async () => {
+  notOnWindows('nobody knows whether the person has any: it is said, without a name', async () => {
     const { own, world, run } = made()
     world.instead = down
     own.onHeartbeat('ps_1')
@@ -444,7 +447,7 @@ describe('current within a minute', () => {
     expect(run('chat', 'true').err).toBe("nexgile: your own secrets are not here right now, because Nexgile's service does not answer. This goes on without.")
   })
 
-  test('no heartbeat for more than a minute: everything is taken back, and comes back with the next one', async () => {
+  notOnWindows('no heartbeat for more than a minute: everything is taken back, and comes back with the next one', async () => {
     const { own, says } = made({ timeScale: 0.01 })
     own.onHeartbeat('ps_1')
     await own.turnBegins('chat')
@@ -487,7 +490,7 @@ describe('the switch', () => {
     expect([world.asked, readdirSync(own.root)]).toEqual([[], []])
   })
 
-  test('it goes off while people work: a command that starts has nothing, a shell loses it at its next prompt, and both get it back', async () => {
+  notOnWindows('it goes off while people work: a command that starts has nothing, a shell loses it at its next prompt, and both get it back', async () => {
     const { own, says, run } = made()
     own.onHeartbeat('ps_1')
     await own.turnBegins('chat')
