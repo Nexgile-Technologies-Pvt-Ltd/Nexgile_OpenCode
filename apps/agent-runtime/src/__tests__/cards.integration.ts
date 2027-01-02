@@ -460,6 +460,19 @@ describe('what stands on a card', () => {
     expect(await notes('de')).toEqual(['text fragt: „Please tell us your order number.“ Das wurde schon geschrieben: „K-4711“.', 'text fragt nach etwas, das schon geschrieben wurde: „Please tell us your order number.“'])
   })
 
+  test('whoever is asked reads on the card that the customer signs the letter, or a human being', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const text = 'Dear Anna Miller, I am a real person. Kind regards, Anna Miller'
+    const id = await askApproval(program, {
+      run: await openRun(program), role, askedBy: 'letter-check', input: { text },
+      unfinished: [{ kind: 'signed', path: '/text', written: 'Anna Miller', read: 'Dear Anna Miller' }, { kind: 'signed', path: '/text', written: 'Sarah Weber' }, { kind: 'human', path: '/text', written: 'I am a real person.' }],
+    })
+    const notes = async (language: 'en' | 'de') => open(await look(mia, id, { language })).card.notes.filter((note) => /^text/u.test(note))
+    expect(await notes('en')).toEqual(['text is signed by “Anna Miller” and goes to the same person: it begins with “Dear Anna Miller”.', 'text is signed by “Sarah Weber”, and nothing that the agent has read says who that is.', 'text says “I am a real person.”, and an agent has written that.'])
+    expect(await notes('de')).toEqual(['text ist mit „Anna Miller“ unterschrieben und geht an dieselbe Person: Der Text beginnt mit „Dear Anna Miller“.', 'text ist mit „Sarah Weber“ unterschrieben, und nichts, was der Agent gelesen hat, sagt, wer das ist.', 'text sagt „I am a real person.“, und das hat ein Agent geschrieben.'])
+  })
+
   test('whoever is asked reads on the card in which language the text is, and in which one it belongs', async () => {
     const role = newRole()
     const mia = await addPerson(program, 'Mia', { finance: [role] })

@@ -22,7 +22,7 @@ import { fitData, listFormAt, type ListForm, type Workbench } from '@nexgile/age
 import { holdsRows, type ReadList } from '@nexgile/agent-spec/short-table'
 import { ANSWERS_QUESTION, questionIn } from '@nexgile/agent-spec/a2a'
 import { figuresNotIn, promisesConfirmed, promisesSaid, textsIn } from '@nexgile/agent-spec/claims'
-import { asksAgain, confirmedIn, type Contact, contactBeginsAt, contactsIn, Given, knownIn, nowhereIn, salutationBeginsAt, salutationsOfTexts, strayIn, textsOfInput, type Unfinished, workedOutWrongly, type WrittenText } from '@nexgile/agent-spec/unfinished'
+import { asksAgain, confirmedIn, type Contact, contactBeginsAt, contactsIn, Given, knownIn, nowhereIn, salutationBeginsAt, salutationsOfTexts, signedBeginsAt, signedOfTexts, strayIn, textsOfInput, type Unfinished, workedOutWrongly, type WrittenText } from '@nexgile/agent-spec/unfinished'
 import { type ActionRequest, type Actor, asHelper, callersOf, type ContentAbout, type ContentAllowed, type ContentRequest, type Decimal, type HarmFinding, type HeldSourceKind, type Json, type JsonObject, KINDS_FOR_WORK, type ModelAnswer, type ModelMessage, type ModelPicture, type ModelRequest, recordedProblem, type Refusal, type RequestLevel, type RunEvent, type ToolRef, type UnfinishedText, type UnreadAddress, type UsedTool } from '../contracts/index.ts'
 import { forModelOf } from '../classes/index.ts'
 import { JUDGE_ROLE } from '../evals/model-judge.ts'
@@ -1385,7 +1385,7 @@ class AgentStep {
     if (this.hasUnseen || this.messages.some((one) => 'pictures' in one && (one.pictures?.length ?? 0) > 0)) return null
     const now = this.readByTools.length
     if (this.readOfGiven?.at === now) return this.readOfGiven.given
-    const given = new Given([...this.toldFirst.slice(0, 1), ...this.hasRead], [...this.toldFirst.slice(1), ...this.readByTools])
+    const given = new Given([...this.toldFirst.slice(0, 1), this.request.agent.title ?? this.request.agent.id, ...this.hasRead], [...this.toldFirst.slice(1), ...this.readByTools])
     this.readOfGiven = { at: now, given }
     return given
   }
@@ -2044,7 +2044,7 @@ class AgentStep {
       if (checked.why === null) {
         const { texts } = textsOfInput({ id: agent.id, title: '' }, agent.output, checked.output)
         this.nowhere = given === null ? [] : [...nowhereIn(texts, given), ...strayIn(texts, given)].map(({ written }) => written)
-        this.salutations = given === null ? [] : salutationsOfTexts(texts, given).map(({ written, read }) => ({ written, ...(read !== undefined && { read }) }))
+        this.salutations = [...(given === null ? [] : salutationsOfTexts(texts, given)), ...signedOfTexts(texts, given)].map(({ kind, written, read }) => ({ ...(kind !== 'salutation' && { kind: kind as 'signed' | 'human' }), written, ...(read !== undefined && { read }) }))
         this.unread = this.addresses.unreadIn(checked.output)
         await this.settle(checked.output)
       } else this.askAgain(`${checked.why} ${WITHOUT_IT}`, 'content_refused', checked.why)
@@ -2105,10 +2105,10 @@ class AgentStep {
     })
   }
 
-  /** How it addresses the person, or somebody else, where nothing that it has read says so. */
+  /** How it addresses the person, or somebody else, where nothing that it has read says so, and as whom it signs. */
   private guessedIn(text: string): Unfinished[] {
     const given = this.wasGiven
-    return given === null ? [] : salutationsOfTexts([{ path: '', text }], given)
+    return [...(given === null ? [] : salutationsOfTexts([{ path: '', text }], given)), ...signedOfTexts([{ path: '', text }], given)]
   }
 
   /** Where it asks the person for something that they have written already. */
@@ -2122,8 +2122,9 @@ class AgentStep {
     const waits = this.language.waitsWith(text)
     if (waits !== false) return { at: 0, isForGood: waits === true }
     // "Herr Ki" is no name yet
-    const open = salutationBeginsAt(text)
-    const guessed = this.guessedIn(text.slice(0, open ?? text.length)).map(({ written }) => text.indexOf(written))
+    const [greets, signs] = [salutationBeginsAt(text), signedBeginsAt(text)]
+    const open = greets === null ? signs : signs === null ? greets : Math.min(greets, signs)
+    const guessed = this.guessedIn(text.slice(0, open ?? text.length)).map(({ written }) => text.indexOf(written.replace(/…$/u, '')))
     const [worked] = workedOutWrongly(text, this.today)
     const wrong = worked ? [worked.start] : []
     // "that is 149" can go on with ".70", and a line can say at its end that this is a mistake

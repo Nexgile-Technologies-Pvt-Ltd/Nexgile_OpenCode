@@ -73,6 +73,17 @@ test('a question that they have answered already stands there with what they hav
   expect(read('en', open(asks, { kind: 'gap', path: ['text'], written: '[date]' }))).toStartWith('The text is not finished ')
 })
 
+test('a name below the letter that is the one of the customer, or of nobody, and a human being who has not written it', () => {
+  const theirs = { kind: 'signed' as const, path: ['text'], written: 'Anna Miller', read: 'Dear Anna Miller' }
+  const human = { kind: 'human' as const, path: ['text'], written: 'I am a real person.' }
+  expect(read('en', open(theirs))).toBe('Who has written it is not right The letter is signed by “Anna Miller” and goes to the same person: it begins with “Dear Anna Miller”. Whoever gets the text should know who has written it. Change it, or say no and write what belongs there. Then the agent can write it anew.')
+  expect(read('de', open(theirs))).toBe('Wer das geschrieben hat, stimmt nicht The letter ist mit „Anna Miller“ unterschrieben und geht an dieselbe Person: Der Text beginnt mit „Dear Anna Miller“. Wer den Text bekommt, soll wissen, von wem er ist. Ändern Sie ihn, oder sagen Sie Nein und schreiben Sie, was dort hingehört. Dann kann der Agent ihn neu schreiben.')
+  expect(read('en', { ...open(human), agent: null })).toBe('Who has written it is not right The letter says “I am a real person.”, and an agent has written that. Say yes only when this is right.')
+  expect(read('en', open({ kind: 'signed', path: ['text'], written: 'Sarah Weber' }, human))).toContain('The letter is signed by “Sarah Weber”, and nothing that the agent has read says who that is. The letter says “I am a real person.”')
+  // what makes the letter worse stands first
+  expect(read('en', open(theirs, { kind: 'gap', path: ['text'], written: '[date]' }))).toStartWith('The text is not finished ')
+})
+
 test('something for colleagues stands by itself, with where the agent has read it', () => {
   const price = { kind: 'for_colleagues' as const, path: ['text'], written: '31.20 EUR', read: 'purchase_price', inField: true }
   const march = { kind: 'for_colleagues' as const, path: ['text'], written: 'the batch of March was faulty', read: 'do not tell customers', inField: false }

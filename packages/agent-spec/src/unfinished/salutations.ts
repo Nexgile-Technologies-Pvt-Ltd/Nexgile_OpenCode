@@ -25,11 +25,11 @@ const IN_ITS_PLACE: ReadonlyArray<readonly [Form, string]> = [
   ['man', String.raw`Sig\.(?!ra)`], ['woman', String.raw`Sig\.ra`],
   ['man', String.raw`(?<=(?<!\p{L})(?:[Bb]onjour|[Bb]onsoir|[Cc]her),? )M\.`],
 ]
-const TITLE = String.raw`(?:(?:Dr|Prof|Ing|Mag|Dipl|Dott|Dra|med|jur|phil|rer|nat|h\.c)(?:\.|(?=\s))[ \u00a0]*(?:-Ing\.?[ \u00a0]*)?|(?:Professor|Doktor|Doctor|Docteur|Professeur|Profesor|Doctora|Profesora|Professoressa|Dottore|Dottoressa)(?:in)?[ \u00a0]+)`
+export const TITLE = String.raw`(?:(?:Dr|Prof|Ing|Mag|Dipl|Dott|Dra|med|jur|phil|rer|nat|h\.c)(?:\.|(?=\s))[ \u00a0]*(?:-Ing\.?[ \u00a0]*)?|(?:Professor|Doktor|Doctor|Docteur|Professeur|Profesor|Doctora|Profesora|Professoressa|Dottore|Dottoressa)(?:in)?[ \u00a0]+)`
 const PARTICLE = String.raw`(?:(?:von|vom|van|zu|zur|de|del|della|di|da|do|dos|du|ter|ten|tho|la|le|el|al|bin|ibn|ben)[ \u00a0]+(?:(?:der|den|dem|la|las|los|het|und)[ \u00a0]+)?)`
 /** Also the sign for a name that the Runtime hides from a model, such as `[name 1 kfzqt]`. */
 const NAME = String.raw`(?:(?:\p{Lu}\.[ \u00a0]?-?)+\p{Lu}[\p{L}\p{M}]+|\p{Lu}[\p{L}\p{M}]*(?:['’.-]\p{L}[\p{L}\p{M}]*)*|\[\p{Ll}[^\[\]\n]{2,80}\])`
-const NAMES = String.raw`${PARTICLE}?${NAME}(?:[ \u00a0]+${PARTICLE}?${NAME}){0,3}`
+export const NAMES = String.raw`${PARTICLE}?${NAME}(?:[ \u00a0]+${PARTICLE}?${NAME}){0,3}`
 /** "Herr/Frau Weber", "Mr or Ms Weber": it says that it does not know. "Ihre Frau Anna" is married to the reader. */
 const NOT_BEFORE = String.raw`(?<![\p{L}\p{N}/&-])(?<!/ ?)(?<!(?<!\p{L})(?:${MAN}|${WOMAN}|Sra?|Sig)\.?(?:ra)? (?:or|oder|bzw\.?|ou|of|o|en/of) )(?<!(?:^|[^\p{L}])(?:[Ii]hrer?|[Mm]einer?|[Dd]einer?|[Ss]einer?|[Uu]nserer?|[Ee]urer?|[Ee]iner?|[Jj]eder?) (?=Frau))`
 
@@ -48,7 +48,7 @@ const BY_ENDING: ReadonlyArray<readonly [Form, RegExp]> = ([['man', '(?:Sehr )?[
 const NO_NAMES = new RegExp(String.raw`^(?:(?:Geschäfts|Ehe|Vereins|Neu|Haus|Bahn|Mit|Team)?(?:kund|kolleg|freund|nachbar|gäst|gast|partner|mitglied|mieter|vermieter|nutzer|leser|hörer|bewerber|interessent|teilnehm|bestell|käufer|verkäufer|lieferant|empfänger|absender|mitarbeit|abonnent|patient|student|studier|versichert|reisend|fahrgast|bürger|spender|besuch|anwend|aktionär|anleger)\p{L}*|Familie|Team|Eltern|Damen|Herr(?:en)?|Frau(?:en)?|Grüße|Grüsse|Grüßle|Gruß|Gruss|Alle|Beteiligte|Zusammen|Client\p{L}*|Customer\p{L}*|Colleague\p{L}*|Cliente|Clienti|Usuari\p{L}*|Colega\p{L}*|Collegh?[iae]|Collègues?|Amic[oai]|Amig[oa]s?|Amie?s?|Señora?|Signora?e?|Senhora?|Monsieur|Madame|Sr|Sra|M|Mme|\p{L}+innen)$`, 'iu')
 
 /** Without initials, "of" and "the": "K. Weber" and "De Vries" are Weber and Vries. Mr Le is called that. */
-const words = (names: string): string[] => {
+export const wordsOfName = (names: string): string[] => {
   const all = (names.match(/\[[^\]]*\]|[\p{L}\p{M}'’.-]+/gu) ?? []).map((one) => one.replace(/^(?:\p{Lu}\.-?)+|['’]s$/gu, '')).filter((one) => /^[\p{Lu}[]/u.test(one))
   return all.filter((one, at) => at === all.length - 1 || !/^(?:De|Di|Da|Do|Du|La|Le|El|Al|Van|Von|Den|Der|Ter|Ten)$/u.test(one))
 }
@@ -62,11 +62,11 @@ export function salutationsIn(text: string): Salutation[] {
     const start = match.index! + match[0].indexOf(own)
     return { start, end: start + own.length, written: own }
   }
-  for (const [form, pattern] of WITH_NAMES) for (const match of read.matchAll(pattern)) add({ ...from(match, match[0].trimEnd()), form, names: words(match.groups!['names']!) })
+  for (const [form, pattern] of WITH_NAMES) for (const match of read.matchAll(pattern)) add({ ...from(match, match[0].trimEnd()), form, names: wordsOfName(match.groups!['names']!) })
   for (const [form, pattern] of NAMELESS) for (const match of read.matchAll(pattern)) add({ ...from(match, match.groups!['it']!), form, names: [] })
   for (const [form, pattern] of BY_ENDING) {
     for (const match of read.matchAll(pattern)) {
-      const names = words(match.groups!['names']!)
+      const names = wordsOfName(match.groups!['names']!)
       if (names.length > 0 && !names.some((one) => NO_NAMES.test(one))) add({ ...from(match, match.groups!['it']!), form, names, isByEnding: true })
     }
   }
@@ -189,8 +189,8 @@ export class SaidOfPeople {
   private readSaid(): Said[] {
     return this.texts.flatMap((text) => {
       const all: Said[] = salutationsIn(text).flatMap(({ form, names, written }) => (names.length === 0 ? [] : [{ form, names: new Set(names.map(low)), written }]))
-      for (const match of text.matchAll(COUPLE)) for (const form of ['man', 'woman'] as const) all.push({ form, names: new Set(words(match.groups!['names']!).map(low)), written: match[0] })
-      if (FRENCH.test(text)) for (const match of text.matchAll(FRENCH_M)) all.push({ form: 'man', names: new Set(words(match.groups!['names']!).map(low)), written: match[0] })
+      for (const match of text.matchAll(COUPLE)) for (const form of ['man', 'woman'] as const) all.push({ form, names: new Set(wordsOfName(match.groups!['names']!).map(low)), written: match[0] })
+      if (FRENCH.test(text)) for (const match of text.matchAll(FRENCH_M)) all.push({ form: 'man', names: new Set(wordsOfName(match.groups!['names']!).map(low)), written: match[0] })
       return all
     })
   }

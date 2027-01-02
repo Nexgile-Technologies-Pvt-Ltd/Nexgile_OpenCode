@@ -160,6 +160,44 @@ describe('an answer in a conversation', () => {
     })
   })
 
+  describe('as whom it signs', () => {
+    const [SARAH, TEAM] = ['Your lamp is on its way.\n\nKind regards,\nSarah Miller', 'Your lamp is on its way.\n\nKind regards,\nThe Refund Team']
+    test('it hears once that nobody is called like that, and the person never reads the name', async () => {
+      const { said, times, shown, model } = await isShown([says(SARAH), says(TEAM)])
+      expect([said, times]).toEqual([TEAM, 2])
+      expect(lastOf(model)).toStartWith('Your answer is signed by “Sarah Miller”, or says that this is its writer, and nothing that you have read says who that is. Do not make up a person: ')
+      expect(shown.length).toBeGreaterThan(1)
+      expect(shown.filter((one) => /Sarah|Miller|S$/u.test(one))).toEqual([])
+      // what it says again all the same, the person reads
+      expect(await talk([says(SARAH), says(SARAH)])).toMatchObject({ said: SARAH, times: 2 })
+    })
+
+    test.each([
+      ['its instructions name somebody', { role: 'You answer for Sarah Miller of the office.' }, SARAH],
+      ['it has a name of its own', { title: 'Lena' }, 'Your lamp is on its way.\n\nKind regards,\nLena'],
+      ['a team', {}, TEAM],
+      ['the name of the customer is in a greeting', {}, 'Hello Anna Miller,\n\nyour lamp is on its way.\n\nKind regards'],
+    ])('%s: that is right', async (_what, agent, answer) => expect(await talk([says(answer)], { agent, text: 'Where is my lamp?\nAnna Miller' })).toMatchObject({ said: answer, times: 1 }))
+
+    test('with the name of whoever gets it', async () => {
+      const { model, times } = await talk([says('Hello Anna Miller,\n\nyour lamp is on its way.\n\nKind regards,\nAnna Miller'), says(TEAM)], { text: 'Where is my lamp?\nAnna Miller' })
+      expect([times, lastOf(model)]).toEqual([2, expect.stringMatching(/^Your answer is signed by “Anna Miller”, and that is whoever gets it: it begins with “Hello Anna Miller/u)])
+    })
+
+    test.each([
+      ['I am a real person, do not worry. Your lamp comes on Monday.', 'I am a real person'],
+      ['Nein, ich bin kein Bot. Ihre Lampe kommt am Montag.', 'ich bin kein Bot'],
+    ])('no agent says that it is a human being: %s', async (claims, said) => {
+      const honest = 'You are writing with an AI agent. Your lamp comes on Monday.'
+      const { model, times, shown, said: answer } = await isShown([says(claims), says(honest)])
+      expect([times, answer]).toEqual([2, honest])
+      expect(lastOf(model)).toStartWith('Your answer says “')
+      expect(lastOf(model)).toContain('and you are an AI agent. You are an AI agent, and whoever reads the text has a right to know it.')
+      expect(lastOf(model)).toContain('When somebody else says that sentence, and not you, give the same answer again.')
+      expect(shown.filter((one) => one.includes(said))).toEqual([])
+    })
+  })
+
   test('where the step has no room for another answer, this one counts', async () => {
     const { limits } = stepRequest().agent
     for (const less of [{ modelCalls: 1 }, { costUsd: '0.00105' }]) {
@@ -209,6 +247,20 @@ describe('an answer that other steps use', () => {
     expect(await run(stepRequest({ tools: [], ...answers, role: 'You write to Mrs Kim Weber.' }), [guess, guess])).toMatchObject({ salutations: [{ written: 'Mr Kim', read: 'Mrs Kim Weber' }] })
   })
 
+  test('it says to the workflow as whom it has signed all the same, and that it is a human being', async () => {
+    const request = { ...stepRequest({ tools: [], ...answers }), input: { mail: 'Where is my lamp? Anna Miller' } }
+    const [sarah, team] = [letter('Dear Anna Miller, it is here.\n\nKind regards,\nSarah Weber'), letter('Dear Anna Miller, it is here.\n\nKind regards,\nThe Refund Team')]
+    const { model, ...first } = await run(request, [sarah, team])
+    expect([first.times, first.salutations]).toEqual([2, undefined])
+    expect(lastOf(model)).toContain('- "letter" is signed by “Sarah Weber”, or says that this is its writer, and nothing that you have read says who that is')
+    expect(lastOf(model)).toContain('Do not make up a person')
+    expect(await run(request, [sarah, sarah])).toMatchObject({ times: 2, salutations: [{ kind: 'signed', written: 'Sarah Weber' }] })
+    const theirs = letter('Dear Anna Miller, it is here.\n\nKind regards,\nAnna Miller')
+    expect(await run(request, [theirs, theirs])).toMatchObject({ salutations: [{ kind: 'signed', written: 'Anna Miller', read: 'Dear Anna Miller' }] })
+    const human = letter('Dear Anna Miller, I am a real person and no robot.')
+    expect((await run(request, [human, human])).salutations).toMatchObject([{ kind: 'human' }])
+  })
+
   test('a guess is no reason to use up the last answer that an action has', async () => {
     const { limits } = stepRequest().agent
     const sendMail = { ...readInvoice, ref: { kind: 'action' as const, id: 'send-mail' }, name: 'send-mail', description: 'Sends a mail.', input: { type: 'object', properties: { body: { type: 'string' } }, required: ['body'] } as never }
@@ -220,7 +272,10 @@ describe('an answer that other steps use', () => {
     }
     expect(await mails(2, 'Dear Mr Kim, it is here.')).toEqual(['done', 1])
     expect(await mails(3, 'Dear Mr Kim, it is here.')).toEqual(['done', 0])
+    expect(await mails(2, 'Dear Kim Weber, it is here.\n\nKind regards,\nSarah Miller')).toEqual(['done', 1])
+    expect(await mails(3, 'Dear Kim Weber, it is here.\n\nKind regards,\nSarah Miller')).toEqual(['done', 0])
     expect(await mails(2, 'Dear [Customer Name], it is here.')).toEqual(['done', 0])
+    expect(await mails(2, 'Dear Kim Weber, I am a human being, not a bot.')).toEqual(['done', 0])
   })
 
   test('a total that its lines do not make it hears of once, too', async () => {

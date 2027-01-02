@@ -1,6 +1,6 @@
 /**
  * What stands in a text that waits for a yes and that nobody would send on purpose: a gap, a number that nobody has read, a wrong sum, something of another
- * customer, something for colleagues, another language, a promise that nobody has made.
+ * customer, something for colleagues, another language, a promise that nobody has made, a writer who does not exist.
  */
 import { nameOf, wayOf } from '@nexgile/agent-spec/values'
 import { useTexts } from '../../state/console.tsx'
@@ -31,7 +31,7 @@ const HAS_ITS_OWN: ReadonlyArray<Open['kind']> = ['promised', 'of_another', 'for
 
 function titleOf(all: readonly Open[]): Exclude<keyof typeof ASKS, 'inbox.far.confirms' | 'inbox.far.ofAnother' | 'inbox.far.forColleagues' | 'inbox.far.language'> {
   const has = (...kinds: Array<Open['kind']>): boolean => all.every(({ kind }) => kinds.includes(kind))
-  return has('salutation') ? 'inbox.far.salutation' : has('known') ? 'inbox.far.known' : has('nowhere', 'letters', 'salutation') ? 'inbox.far.nowhere' : has('sum', 'weekday') ? 'inbox.far.worked' : 'inbox.far.open'
+  return has('salutation') ? 'inbox.far.salutation' : has('known') ? 'inbox.far.known' : has('signed', 'human') ? 'inbox.far.writer' : has('nowhere', 'letters', 'salutation', 'signed') ? 'inbox.far.nowhere' : has('sum', 'weekday') ? 'inbox.far.worked' : 'inbox.far.open'
 }
 
 const ASKS = {
@@ -41,6 +41,7 @@ const ASKS = {
   'inbox.far.language': ['inbox.far.language.agent', 'inbox.far.language.step'],
   'inbox.far.salutation': ['inbox.far.nowhere.agent', 'inbox.far.nowhere.step'],
   'inbox.far.known': ['inbox.far.known.agent', null],
+  'inbox.far.writer': ['inbox.far.writer.agent', 'inbox.far.writer.step'],
   'inbox.far.nowhere': ['inbox.far.nowhere.agent', 'inbox.far.nowhere.step'],
   'inbox.far.worked': ['inbox.far.worked.agent', 'inbox.far.worked.step'],
   // what a step of the workflow sends nobody writes anew
@@ -51,7 +52,7 @@ function wordsOf({ kind, read, is, inField }: Open) {
   if (kind === 'sum' || kind === 'weekday') return is === null ? (`inbox.far.open.${kind}.unknown` as const) : (`inbox.far.open.${kind}` as const)
   if (read === null) return `inbox.far.open.${kind}` as const
   if (kind === 'for_colleagues') return inField ? 'inbox.far.open.for_colleagues.field' : 'inbox.far.open.for_colleagues.read'
-  return kind === 'of_another' ? 'inbox.far.open.of_another.read' : kind === 'known' ? 'inbox.far.open.known.read' : 'inbox.far.open.salutation.read'
+  return kind === 'of_another' ? 'inbox.far.open.of_another.read' : kind === 'known' ? 'inbox.far.open.known.read' : kind === 'signed' ? 'inbox.far.open.signed.read' : 'inbox.far.open.salutation.read'
 }
 
 function Together({ all, says, view: { inputFields, agent } }: { all: readonly Open[]; says: keyof typeof ASKS; view: Pick<Approval, 'inputFields' | 'agent'> }) {

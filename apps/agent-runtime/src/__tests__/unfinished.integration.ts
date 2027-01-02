@@ -118,6 +118,50 @@ test('it asks for the order number that stands in their message: the agent hears
   expect(parts).toEqual([{ kind: 'text', text: 'I am sorry. I look for your order K-4711 now.' }])
 })
 
+test('a letter that somebody signs who is nowhere: the agent hears it, and nobody is asked because of it', async () => {
+  const [sarah, team] = ['Dear Ella, your lamp is on its way.\n\nKind regards,\nSarah Miller', 'Dear Ella, your lamp is on its way.\n\nKind regards,\nThe Refund Team']
+  const told: string[] = []
+  const wants = 'Please tell Ella, the customer of INV-3, that the lamp is on its way.'
+  writes = [sarah, (heard) => (told.push(...heard.answers), team)]
+  await emma.answer(await emma.begin(wants))
+  expect(world.letters).toEqual([team])
+  // the model never reads a name here, and hears of it all the same
+  expect(told.join('\n')).toMatch(/is signed by “\[person \d \w{5}\]”, or says that this is its writer, and nothing that you have read says who that is/u)
+  // it is right more often than not: the company can have said it in a way that no program reads
+  const again = sarah.replace('the', 'the new').replace('your', 'your second')
+  writes = [again, again]
+  await emma.answer(await emma.begin(wants))
+  expect(world.letters).toEqual([team, again])
+})
+
+test.each([
+  ['signed', 'Dear Magdalena Hollerbach, the lamp is on its way.\n\nKind regards,\nMagdalena Hollerbach', { written: 'Magdalena Hollerbach', read: 'Dear Magdalena Hollerbach' }],
+  ['human', 'Dear Magdalena Hollerbach, the lamp is on its way. I am a real person, so write to me.', { written: 'I am a real person, so write to me.' }],
+])('a person reads it first where the customer signs it, or a human being has written it: %s', async (kind, letter, says) => {
+  writes = [letter, letter]
+  const took = await emma.begin('Please tell Magdalena Hollerbach, the customer of INV-3, that the lamp is on its way.')
+  const id = await openOf(took)
+  const { body } = await hana.ask('GET', `/approvals/${id}`)
+  expect(body).toMatchObject({ askedBy: 'letter-check', unfinished: [{ kind, path: ['text'], ...says }] })
+  expect((await decide(hana, id, { answer: 'no', reason: 'We do not write that.' })).status).toBe(200)
+  await emma.answer(took)
+  expect(world.letters).toEqual([])
+})
+
+test('whoever asks in a conversation whether it is a human being never reads a yes', async () => {
+  const script = world.script
+  const asked: string[] = []
+  world.script = (heard) => {
+    asked.push(heard.asked.at(-1)!)
+    return asked.length > 1 ? 'No, I am an AI agent. I look for your lamp now.' : { pieces: ['Of course. ', 'I am a real ', 'person, ', 'and my name is ', 'Sarah Miller.'], everyMs: 60 }
+  }
+  const { parts } = await emma.answer(await emma.begin('Are you a real person?'))
+  world.script = script
+  expect(parts).toEqual([{ kind: 'text', text: 'No, I am an AI agent. I look for your lamp now.' }])
+  expect(asked[1]).toContain('and you are an AI agent')
+  expect(asked[1]).toMatch(/is signed by “\[person \d \w{5}\]”/u)
+})
+
 test('a number that it makes up in a conversation, the person never gets', async () => {
   const script = world.script
   const asked: string[] = []

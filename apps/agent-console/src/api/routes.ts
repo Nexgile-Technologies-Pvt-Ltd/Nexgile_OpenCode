@@ -33734,7 +33734,7 @@ export interface ApiRoutes {
       } | null
       unfinished: Array<{
         path: Array<string>
-        kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another" | "language" | "letters" | "promised" | "for_colleagues" | "known"
+        kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another" | "language" | "letters" | "promised" | "for_colleagues" | "known" | "signed" | "human"
         written: string
         read: string | null
         is: string | null
@@ -34651,7 +34651,7 @@ export interface ApiRoutes {
         } | null
         unfinished: Array<{
           path: Array<string>
-          kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another" | "language" | "letters" | "promised" | "for_colleagues" | "known"
+          kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another" | "language" | "letters" | "promised" | "for_colleagues" | "known" | "signed" | "human"
           written: string
           read: string | null
           is: string | null
@@ -35433,7 +35433,7 @@ export interface ApiRoutes {
         } | null
         unfinished: Array<{
           path: Array<string>
-          kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another" | "language" | "letters" | "promised" | "for_colleagues" | "known"
+          kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another" | "language" | "letters" | "promised" | "for_colleagues" | "known" | "signed" | "human"
           written: string
           read: string | null
           is: string | null
@@ -36217,7 +36217,7 @@ export interface ApiRoutes {
         } | null
         unfinished: Array<{
           path: Array<string>
-          kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another" | "language" | "letters" | "promised" | "for_colleagues" | "known"
+          kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another" | "language" | "letters" | "promised" | "for_colleagues" | "known" | "signed" | "human"
           written: string
           read: string | null
           is: string | null
@@ -36999,7 +36999,7 @@ export interface ApiRoutes {
         } | null
         unfinished: Array<{
           path: Array<string>
-          kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another" | "language" | "letters" | "promised" | "for_colleagues" | "known"
+          kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another" | "language" | "letters" | "promised" | "for_colleagues" | "known" | "signed" | "human"
           written: string
           read: string | null
           is: string | null

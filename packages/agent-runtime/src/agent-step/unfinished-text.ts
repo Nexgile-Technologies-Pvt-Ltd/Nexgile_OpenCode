@@ -3,7 +3,7 @@
  * with nothing attached, "Let me know if you want it shorter", a telephone number that it has read nowhere, "3 × 49.90 EUR, that is 139.70 EUR". Nothing has
  * gone out yet, and it can finish its letter itself. That costs nobody anything, so it hears that first. What it sends again all the same, a person reads (`gateway/unfinished.ts`).
  */
-import { asksPerson, type Given, knownIn, MOST_UNFINISHED, nowhereIn, salutationsOfTexts, strayIn, textsOfInput, unfinishedIn, type Unfinished, type UnfinishedKind, type WorkedOut } from '@nexgile/agent-spec/unfinished'
+import { asksPerson, type Given, knownIn, MOST_UNFINISHED, nowhereIn, salutationsOfTexts, signedOfTexts, strayIn, textsOfInput, unfinishedIn, type Unfinished, type UnfinishedKind, type WorkedOut } from '@nexgile/agent-spec/unfinished'
 import { nameOfLanguage } from '@nexgile/agent-spec/written-in'
 import type { Json, JsonObject, Refusal } from '../contracts/index.ts'
 
@@ -33,7 +33,7 @@ export class UnfinishedTold {
     tool: { id: string; name: string; title: string; description: string; input: unknown }, input: JsonObject, round: number, given: Given | null, { hasRoom, today }: { hasRoom: boolean; today: string },
   ): { text: string | null; nowhere: Unfinished[] } {
     const { texts, hasPlace, ...around } = textsOfInput(tool, tool.input, input)
-    const nowhere = given === null ? [] : readNowhere(texts, given)
+    const nowhere = readNowhere(texts, given)
     const found = [...unfinishedIn(texts, { ...around, today }), ...nowhere].slice(0, MOST_UNFINISHED)
     const passes = { text: null, nowhere }
     if (found.length === 0 || (!hasRoom && !found.some(asksPerson))) return passes
@@ -53,10 +53,10 @@ export class UnfinishedTold {
  */
 export function openInAnswer(agent: { id: string; title?: string; description?: string }, schema: unknown, answer: Json, given: Given | null, today: string): string | null {
   const { texts, hasSubject } = textsOfInput({ id: agent.id, title: agent.title ?? '', description: agent.description }, schema, answer)
-  const found = [...unfinishedIn(texts, { attachments: 'unknown', hasSubject, today }), ...(given === null ? [] : readNowhere(texts, given))].slice(0, MOST_UNFINISHED)
+  const found = [...unfinishedIn(texts, { attachments: 'unknown', hasSubject, today }), ...readNowhere(texts, given)].slice(0, MOST_UNFINISHED)
   if (found.length === 0) return null
   const lines = found.map((one) => `- ${one.path === '' ? WHAT[one.kind]('answer', one).replace('"answer"', 'It') : WHAT[one.kind](one.path.slice(1), one)}`)
-  return `Your answer is used as it stands, and ${found.every(isWorkedOut) ? 'something in it is worked out wrongly' : found.every(isKnown) ? 'it asks for something that has been written already' : 'it is not finished'}:\n${lines.join('\n')}\n${adviceFor(found).join(' ')} When everything stands there on purpose, give the same answer again.`
+  return `Your answer is used as it stands, and ${found.every(isWorkedOut) ? 'something in it is worked out wrongly' : found.every(isKnown) ? 'it asks for something that has been written already' : found.every(isOfWriter) ? 'something is not right in what it says about its writer' : 'it is not finished'}:\n${lines.join('\n')}\n${adviceFor(found).join(' ')} When everything stands there on purpose, give the same answer again.`
 }
 
 const FILL = 'Fill each gap with what you know from this case. What you do not know, look up with your tools. Never make it up: where you cannot find it, write the text so that it does not need it.'
@@ -68,29 +68,36 @@ const IN_ITS_LETTERS = 'Write the words in other letters in the language of the 
 const WORK_OUT = 'Look at each of these numbers and days again in what you have read, and work them out anew. Correct the one that is wrong: that can be what comes out, or what stands before it.'
 /** When nothing is found for it, a question without the number looks as if nobody had read the letter. */
 const HAVE_IT = 'Do not ask for what stands there already: whoever reads the text has written it, and would write it again. Use it, and look it up with your tools. When nothing is found for it, or it is not the one that you need, name it in the text and say what is wrong with it.'
+/** Whoever reads a name under a letter asks for this person. */
+const SIGN = 'Do not make up a person: whoever gets the text asks for them. Sign with the name of the team or the company as you have read it, or as your instructions say. When nothing says it, end without a name.'
+const NO_HUMAN = 'You are an AI agent, and whoever reads the text has a right to know it. Say so, or leave the sentence out, and say how they reach a person when you know that.'
 const isKnown = ({ kind }: Pick<Unfinished, 'kind'>): boolean => kind === 'known'
+const isHuman = ({ kind }: Pick<Unfinished, 'kind'>): boolean => kind === 'human'
+const isOfWriter = (one: Pick<Unfinished, 'kind'>): boolean => one.kind === 'signed' || isHuman(one)
 const isWorkedOut = ({ kind }: Pick<Unfinished, 'kind'>): boolean => kind === 'sum' || kind === 'weekday'
 const adviceFor = (found: readonly Unfinished[]): string[] => {
   const has = (...kinds: UnfinishedKind[]): boolean => found.some(({ kind }) => kinds.includes(kind))
-  return [...(has('gap', 'attachment', 'to_us') ? [FILL] : []), ...(has('nowhere') ? [LOOK_UP] : []), ...(has('salutation') ? [ADDRESS] : []), ...(has('sum', 'weekday') ? [WORK_OUT] : []), ...(has('letters') ? [IN_ITS_LETTERS] : []), ...(has('known') ? [HAVE_IT] : [])]
+  return [...(has('gap', 'attachment', 'to_us') ? [FILL] : []), ...(has('nowhere') ? [LOOK_UP] : []), ...(has('salutation') ? [ADDRESS] : []), ...(has('sum', 'weekday') ? [WORK_OUT] : []), ...(has('letters') ? [IN_ITS_LETTERS] : []), ...(has('known') ? [HAVE_IT] : []), ...(has('signed') ? [SIGN] : []), ...(has('human') ? [NO_HUMAN] : [])]
 }
-/** What its writer was never given: a number, an address, a word in other letters, and whether somebody is a man or a woman. And what it was given, and asks for all the same. */
-const readNowhere = (texts: Parameters<typeof nowhereIn>[0], given: Given): Unfinished[] => [...nowhereIn(texts, given), ...strayIn(texts, given), ...salutationsOfTexts(texts, given), ...knownIn(texts, given)]
+/** What its writer was never given: a number, an address, a word in other letters, and whether somebody is a man or a woman. And what it was given, and asks for all the same, and as whom it signs. */
+const readNowhere = (texts: Parameters<typeof nowhereIn>[0], given: Given | null): Unfinished[] => [...(given === null ? [] : [...nowhereIn(texts, given), ...strayIn(texts, given), ...salutationsOfTexts(texts, given), ...knownIn(texts, given)]), ...signedOfTexts(texts, given)]
 
-/** What an agent hears of its answer to a person: what it has written from memory, whom it has addressed without knowing how, what it has worked out wrongly, and what the person has written already. */
+/** What an agent hears of its answer to a person: what it has written from memory, whom it has addressed without knowing how, as whom it signs, what it has worked out wrongly, and what the person has written already. */
 export const openInWords = ({ fromMemory, guessed, worked, known }: { fromMemory: readonly string[]; guessed: readonly Unfinished[]; worked: readonly WorkedOut[]; known: readonly Unfinished[] }): string =>
   [
     ...(fromMemory.length > 0 ? [`Nothing that you have read says ${fromMemory.map((one) => `“${one}”`).join(' or ')}. ${LOOK_UP}`] : []),
-    ...(guessed.length > 0 ? [...guessed.map((one) => `Your answer ${SAYS.salutation(one)}.`), ADDRESS] : []),
+    ...(guessed.length > 0 ? [...guessed.map((one) => `Your answer ${SAYS[one.kind as 'salutation' | 'signed' | 'human'](one)}.`), ...adviceFor(guessed)] : []),
     ...(worked.length > 0 ? [`Your answer ${worked.slice(0, MOST_UNFINISHED).map((one) => SAYS[one.kind](one)).join('. It ')}. ${WORK_OUT}`] : []),
     ...(known.length > 0 ? [...known.map((one) => `Your answer ${SAYS.known(one)}.`), HAVE_IT] : []),
-    'Write the whole answer again. When you are sure of it, give the same answer again.',
+    `Write the whole answer again. ${guessed.some(isHuman) ? 'When somebody else says that sentence, and not you' : 'When you are sure of it'}, give the same answer again.`,
   ].join(' ')
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 /** The same of a field and of a whole answer. */
 const SAYS = {
   salutation: ({ written, read }: Pick<Unfinished, 'written' | 'read'>) => `says “${written}”, and ${read === undefined ? 'nothing that you have read says whether that is a man or a woman' : `you have read “${read}”`}`,
+  signed: ({ written, read }: Pick<Unfinished, 'written' | 'read'>) => (read === undefined ? `is signed by “${written}”, or says that this is its writer, and nothing that you have read says who that is` : `is signed by “${written}”, and that is whoever gets it: it begins with “${read}”`),
+  human: ({ written }: Pick<Unfinished, 'written'>) => `says “${written}”, and you are an AI agent`,
   known: ({ written, read = '' }: Pick<Unfinished, 'written' | 'read'>) => `asks “${written}”, and “${read}” stands in what you have read`,
   sum: ({ written, is }: Pick<Unfinished, 'written' | 'is'>) => `says “${written}”, and ${is == null ? 'what stands above it does not make that' : `that makes ${is}`}`,
   weekday: ({ written, is }: Pick<Unfinished, 'written' | 'is'>) => `says “${written}”, and that day is ${is == null ? 'another day of the week' : `a ${DAYS[Number(is) - 1]}`}`,
@@ -102,6 +109,8 @@ const WHAT: Record<UnfinishedKind, (field: string, found: Unfinished) => string>
   to_us: (field, { written }) => `"${field}" says something to whoever works with you, and not to whoever gets the text: “${written}”`,
   nowhere: (field, { written }) => `"${field}" names “${written}”, and nothing that you have read says so`,
   salutation: (field, found) => `"${field}" ${SAYS.salutation(found)}`,
+  signed: (field, found) => `"${field}" ${SAYS.signed(found)}`,
+  human: (field, found) => `"${field}" ${SAYS.human(found)}`,
   known: (field, found) => `"${field}" ${SAYS.known(found)}`,
   sum: (field, found) => `"${field}" ${SAYS.sum(found)}`,
   weekday: (field, found) => `"${field}" ${SAYS.weekday(found)}`,
@@ -118,7 +127,7 @@ function tellIt(found: readonly Unfinished[], hasPlace: boolean): string {
   const kinds = new Set(found.map(({ kind }) => kind))
   const lines = found.map((one) => `- ${WHAT[one.kind](one.path.slice(1), one)}`)
   return [
-    `${found.every(isWorkedOut) ? 'Something in the text of this action is worked out wrongly' : found.every(isKnown) ? 'The text of this action asks for something that has been written already' : 'The text of this action is not finished'}, and nobody can take it back once it is sent:\n${lines.join('\n')}${found.length === MOST_UNFINISHED ? '\nThere can be more of them.' : ''}\n`,
+    `${found.every(isWorkedOut) ? 'Something in the text of this action is worked out wrongly' : found.every(isKnown) ? 'The text of this action asks for something that has been written already' : found.every(isOfWriter) ? 'Something is not right in what the text of this action says about its writer' : 'The text of this action is not finished'}, and nobody can take it back once it is sent:\n${lines.join('\n')}${found.length === MOST_UNFINISHED ? '\nThere can be more of them.' : ''}\n`,
     ...(kinds.has('gap') ? [FILL] : []),
     ...(kinds.has('attachment') ? [hasPlace ? 'Attach what the text speaks of, or take the sentence out.' : 'This action takes no files. Take the sentence out, or say where the reader finds it.'] : []),
     ...(kinds.has('nowhere') ? [LOOK_UP] : []),
@@ -126,6 +135,8 @@ function tellIt(found: readonly Unfinished[], hasPlace: boolean): string {
     ...(found.some(isWorkedOut) ? [WORK_OUT] : []),
     ...(kinds.has('letters') ? [IN_ITS_LETTERS] : []),
     ...(kinds.has('known') ? [HAVE_IT] : []),
+    ...(kinds.has('signed') ? [SIGN] : []),
+    ...(kinds.has('human') ? [NO_HUMAN] : []),
     ...(kinds.has('to_us') ? ['Take out what is not for the reader.'] : []),
     `Then ask for the action again with the whole text. When everything stands there on purpose, ask for it again with the same text${found.some(asksPerson) ? ': a person reads it before it goes out' : ''}.`,
   ].join(' ')

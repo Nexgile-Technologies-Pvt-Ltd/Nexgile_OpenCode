@@ -952,10 +952,10 @@ export class WorkflowRun {
   /** What its agents have written in their answers, and were given nowhere. An agent comes to the same again after a restart, so nothing of it is kept. */
   private readonly nowhere = new Set<string>()
   private readonly unread = new Map<string, UnreadAddress>()
-  private readonly salutations = new Map<string, string | undefined>()
+  private readonly salutations = new Map<string, NonNullable<AgentStepResult['salutations']>[number]>()
   hasWritten({ nowhere, unread = [], salutations = [] }: Pick<AgentStepResult, 'nowhere' | 'unread' | 'salutations'>): void {
     for (const one of nowhere) this.nowhere.add(one)
-    for (const { written, read } of salutations) this.salutations.set(written, read)
+    for (const one of salutations) this.salutations.set(`${one.kind} ${one.written}`, one)
     for (const one of unread) this.unread.set(one.phone ? phoneKey(one.address) : one.address, one)
   }
   /** When each text was written that a later step can send. */
@@ -966,7 +966,7 @@ export class WorkflowRun {
     const { title, description, input: schema } = this.checked.pkg.actions[id]!
     const { texts } = textsOfInput({ id, title, description }, schema, input)
     const nowhere: UnfinishedText[] = [...contactsOfTexts(texts, (written) => this.nowhere.has(written)), ...strayIn(texts, { texts: [] }).filter(({ written }) => this.nowhere.has(written))]
-    for (const { path, text } of texts) for (const [written, read] of this.salutations) if (text.includes(written)) nowhere.push({ kind: 'salutation', path, written, ...(read !== undefined && { read }) })
+    for (const { path, text } of texts) for (const { kind = 'salutation', written, read } of this.salutations.values()) if (text.includes(written.replace(/…$/u, ''))) nowhere.push({ kind, path, written, ...(read !== undefined && { read }) })
     return nowhere.length === 0 ? {} : { nowhere }
   }
 
