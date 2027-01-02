@@ -9482,6 +9482,7 @@
   "dataAnswer.says.lastPeriodAt": "Jede Zeile von „{{of}}“ sagt, wie es in einer Periode stand. Deshalb werden die Perioden hier nicht zusammengezählt: Es zählt die letzte ({{period}}).",
   "dataAnswer.says.lastPeriodOfEach": "Jede Zeile von „{{of}}“ sagt, wie es in einer Periode stand. Deshalb werden die Perioden hier nicht zusammengezählt: In jeder Zeile dieser Antwort zählt die letzte.",
   "dataAnswer.says.leadsElsewhere": "„{{field}}“ stammt hier aus „{{of}}“. Dein Unternehmen hat entschieden, dass „{{from}}“ dafür richtig ist.",
+  "dataAnswer.says.ledElsewhere": "Hier sagt {{source}}, welche „{{of}}“ es gibt. Wer mehr Quellen abfragen darf, kann andere bekommen.",
   "dataAnswer.says.leftOutWith": "Hier nicht gezählt: Zeilen von „{{of}}“, bei denen {{fields}} ausgefüllt ist.",
   "dataAnswer.says.leftOutYes": "Hier nicht gezählt: Zeilen von „{{of}}“, bei denen {{fields}} auf Ja steht.",
   "dataAnswer.says.limitInCents": "„{{of}}“ wird hier mit {{cents}} Cent verglichen, und das sind {{money}} in der Währung selbst.",

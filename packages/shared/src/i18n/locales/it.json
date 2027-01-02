@@ -9952,6 +9952,7 @@
   "dataAnswer.says.lastPeriodAt": "Ogni riga di «{{of}}» dice com’era la situazione in un periodo. Per questo qui i periodi non vengono sommati: conta l’ultimo ({{period}}).",
   "dataAnswer.says.lastPeriodOfEach": "Ogni riga di «{{of}}» dice com’era la situazione in un periodo. Per questo qui i periodi non vengono sommati: in ogni riga di questa risposta conta l’ultimo.",
   "dataAnswer.says.leadsElsewhere": "«{{field}}» qui viene da «{{of}}». La tua azienda ha stabilito che «{{from}}» è quello giusto.",
+  "dataAnswer.says.ledElsewhere": "Qui {{source}} dice quali «{{of}}» esistono. Chi può interrogare più fonti può ottenerne altri.",
   "dataAnswer.says.leftOutWith": "Non contate qui: le righe di «{{of}}» in cui {{fields}} è compilato.",
   "dataAnswer.says.leftOutYes": "Non contate qui: le righe di «{{of}}» in cui {{fields}} è sì.",
   "dataAnswer.says.limitInCents": "«{{of}}» qui è confrontato con {{cents}} centesimi, cioè {{money}} nella valuta stessa.",

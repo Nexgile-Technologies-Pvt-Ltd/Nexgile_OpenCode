@@ -9012,6 +9012,7 @@
   "dataAnswer.says.lastPeriodAt": "“{{of}}”的每一行都说明某一期间的状态。因此这里不把各期间相加，只取最后一个期间（{{period}}）。",
   "dataAnswer.says.lastPeriodOfEach": "“{{of}}”的每一行都说明某一期间的状态。因此这里不把各期间相加，此回答的每一行都只取最后一个期间。",
   "dataAnswer.says.leadsElsewhere": "“{{field}}”来自这里的“{{of}}”。你的公司已决定“{{from}}”适合它。",
+  "dataAnswer.says.ledElsewhere": "这里以 {{source}} 为准来确定有哪些“{{of}}”。可以向更多来源提问的人可能会得到不同的结果。",
   "dataAnswer.says.leftOutWith": "“{{of}}”中已填写 {{fields}} 的行未计入此处。",
   "dataAnswer.says.leftOutYes": "“{{of}}”中 {{fields}} 为“是”的行未计入此处。",
   "dataAnswer.says.limitInCents": "这里将“{{of}}”与 {{cents}} 分进行比较，以货币本身计为 {{money}}。",

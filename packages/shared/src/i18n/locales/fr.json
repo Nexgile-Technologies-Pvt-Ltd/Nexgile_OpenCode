@@ -9952,6 +9952,7 @@
   "dataAnswer.says.lastPeriodAt": "Chaque ligne de « {{of}} » indique la situation d’une période. Les périodes ne sont donc pas additionnées ici : seule la dernière compte ({{period}}).",
   "dataAnswer.says.lastPeriodOfEach": "Chaque ligne de « {{of}} » indique la situation d’une période. Les périodes ne sont donc pas additionnées ici : dans chaque ligne de cette réponse, seule la dernière compte.",
   "dataAnswer.says.leadsElsewhere": "Ici, « {{field}} » provient de « {{of}} ». Votre entreprise a décidé que « {{from}} » lui convient.",
+  "dataAnswer.says.ledElsewhere": "Ici, {{source}} dit quels « {{of}} » existent. Quiconque peut interroger plus de sources peut en obtenir d’autres.",
   "dataAnswer.says.leftOutWith": "Non comptées ici : les lignes de « {{of}} » où {{fields}} est rempli.",
   "dataAnswer.says.leftOutYes": "Non comptées ici : les lignes de « {{of}} » où {{fields}} vaut oui.",
   "dataAnswer.says.limitInCents": "« {{of}} » est comparé ici à {{cents}} centimes, soit {{money}} dans la devise elle-même.",

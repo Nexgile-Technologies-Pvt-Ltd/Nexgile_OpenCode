@@ -9520,6 +9520,7 @@
   "dataAnswer.says.lastPeriodAt": "Each row of “{{of}}” says how it stood in one period. So the periods are not added up here: the last one counts ({{period}}).",
   "dataAnswer.says.lastPeriodOfEach": "Each row of “{{of}}” says how it stood in one period. So the periods are not added up here: in each row of this answer, the last one counts.",
   "dataAnswer.says.leadsElsewhere": "“{{field}}” comes from “{{of}}” here. Your company has decided that “{{from}}” is right for it.",
+  "dataAnswer.says.ledElsewhere": "Here {{source}} says which ones of “{{of}}” there are. Whoever may ask more sources can get other ones.",
   "dataAnswer.says.leftOutWith": "Not counted here: rows of “{{of}}” that have {{fields}}.",
   "dataAnswer.says.leftOutYes": "Not counted here: rows of “{{of}}” where {{fields}} is yes.",
   "dataAnswer.says.limitInCents": "“{{of}}” is held against {{cents}} cents here, and that is {{money}} in the currency itself.",

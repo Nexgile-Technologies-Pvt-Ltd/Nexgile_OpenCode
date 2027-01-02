@@ -9012,6 +9012,7 @@
   "dataAnswer.says.lastPeriodAt": "「{{of}}」の各行は、ある期間の状態を示します。そのため、ここでは期間ごとの値を合計せず、最後の期間 ({{period}}) の値を使います。",
   "dataAnswer.says.lastPeriodOfEach": "「{{of}}」の各行は、ある期間の状態を示します。そのため、ここでは期間ごとの値を合計せず、この回答の各行で最後の期間の値を使います。",
   "dataAnswer.says.leadsElsewhere": "ここでは「{{field}}」は「{{of}}」に由来します。あなたの会社は「{{from}}」が適切だと判断しました。",
+  "dataAnswer.says.ledElsewhere": "ここでは、どの「{{of}}」があるかは {{source}} によります。より多くのソースに質問できるメンバーは、別の結果を得ることがあります。",
   "dataAnswer.says.leftOutWith": "「{{of}}」のうち {{fields}} が入力されている行は、ここでは数えていません。",
   "dataAnswer.says.leftOutYes": "「{{of}}」のうち {{fields}} が「はい」の行は、ここでは数えていません。",
   "dataAnswer.says.limitInCents": "ここでは「{{of}}」を{{cents}}セントと比べています。通貨そのものでは{{money}}です。",

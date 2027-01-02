@@ -16,6 +16,8 @@ export interface Cut {
   more: boolean
   /** Fields of a thing for which a part counts that is left out. Its name is not said, only that the value here is the one of another part. */
   elsewhere?: string[]
+  /** The part that leads is left out, so another one says here which ones of the thing there are. */
+  ledElsewhere?: true
 }
 
 /**
@@ -50,13 +52,14 @@ export function cutThing(content: EntryContent, open: OpenSources, objects: Read
   const { id, title, description, in: all, leading, leads, source, ...rest } = content
   const shown = new Set(parts.filter(isSeen).map(({ name }) => name))
   const elsewhere = isGroup(leads) ? Object.keys(leads).filter((field) => closed.some(({ name }) => name === leads[field])) : []
+  const isLed = closed.some(({ name }) => name === (typeof leading === 'string' ? leading : parts[0]!.name))
   return {
     content: {
       id, title, ...(description !== undefined && { description }), in: Object.fromEntries(Object.entries(all as Record<string, unknown>).filter(([name]) => shown.has(name))), ...withoutIn(rest, names),
       ...(leading !== undefined && !away.has(String(leading)) && { leading }), ...(isGroup(leads) && { leads: withoutIn(leads, away) }),
       ...(source !== undefined && { source: Array.isArray(source) ? source.filter((one) => !closedSources.includes(one)) : source }),
     },
-    more: true, ...(elsewhere.length > 0 && { elsewhere }),
+    more: true, ...(elsewhere.length > 0 && { elsewhere }), ...(isLed && { ledElsewhere: true }),
   }
 }
 

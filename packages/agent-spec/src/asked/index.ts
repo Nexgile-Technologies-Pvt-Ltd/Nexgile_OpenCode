@@ -4,7 +4,7 @@
  */
 export { askableOf, objectsOfNumber, objectsOnWay, openColumns, queryName, rowsFor } from './askable.ts'
 export type { AcrossSources, Askable, AskableAcross, AskableExample, AskableLink, AskableNumber, AskableTable, InUse, MapEntries, OverThings, RowsSeen } from './askable.ts'
-export { evenly, keyOfPart, matchesAmong, matchesOfThing, objectsOf, openNote, saysWhichRow, tablesOfSums, withMatches } from './things.ts'
+export { evenly, keyOfPart, ledNote, matchesAmong, matchesOfThing, objectsOf, openNote, saysWhichRow, tablesOfSums, withMatches } from './things.ts'
 export type { AskablePart, AskableThing, CommonKey, MatchOfMap, PairedBy, PairedPart } from './things.ts'
 export { aboutYear, speaksOfYear, tellYear, usesYearOfCompany, whyNoYear, yearOf, yearsDiffer, yearsSaid, type SaidYear } from './business-year.ts'
 export { checkQuestion, COUNTS_FEWER, everyTableOf, FIRST_MONDAY, OWN_NUMBER, withNames } from './check.ts'
