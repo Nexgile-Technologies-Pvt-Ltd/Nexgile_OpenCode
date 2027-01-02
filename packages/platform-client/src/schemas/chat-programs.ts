@@ -28,7 +28,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, PageQuery, Timestamp } from './common.ts'
+import { Id, NAME_CURSOR_CHARS, PageQuery, Timestamp } from './common.ts'
 
 export const CHAT_PROGRAM_LIMITS = {
   /** Programs of an organisation. */
@@ -154,7 +154,7 @@ export const ChatRoom = z.strictObject({
 export type ChatRoom = z.infer<typeof ChatRoom>
 
 const SearchQuery = PageQuery.extend({ q: z.string().max(200).optional() })
-const counted = <T extends z.ZodType>(item: T) => z.strictObject({ items: z.array(item).max(100), nextCursor: z.string().min(1).max(512).nullable(), /** All that the search finds, on every page. */ total: z.number().int().min(0) })
+const counted = <T extends z.ZodType>(item: T) => z.strictObject({ items: z.array(item).max(100), nextCursor: z.string().min(1).max(NAME_CURSOR_CHARS).nullable(), /** All that the search finds, on every page. */ total: z.number().int().min(0) })
 export const ChatRoomList = counted(ChatRoom)
 export type ChatRoomList = z.infer<typeof ChatRoomList>
 export const ChatRoomDetails = z.strictObject({ item: ChatRoom, repositories: z.array(Repository).max(CHAT_PROGRAM_LIMITS.repositories), people: z.array(Person).max(CHAT_PROGRAM_LIMITS.people) })

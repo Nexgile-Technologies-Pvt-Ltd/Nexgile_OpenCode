@@ -21,7 +21,7 @@ async function said(text: string, change: Partial<ActionRequest>, next: typeof w
   w.finance.writes.length = 0
   w.finance.next = next
   const ofStep = change.agentId === null
-  const request = book(await w.newRun(), { tool: { kind: 'action', id: ofStep ? 'close-month' : 'send-letter' }, ...change })
+  const request = book(await w.newRun(undefined, ofStep ? 'workflow' : undefined), { tool: { kind: 'action', id: ofStep ? 'close-month' : 'send-letter' }, ...change })
   expect(await w.gateway.act({ ...request, input: { ...(!ofStep && { invoiceId: request.input.invoiceId! }), text } })).toMatchObject({ kind: 'done' })
   return w.finance.writes.map(({ aiWords }) => aiWords)
 }

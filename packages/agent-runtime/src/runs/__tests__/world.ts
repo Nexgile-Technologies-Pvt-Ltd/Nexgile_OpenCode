@@ -37,6 +37,7 @@ import { StoredOthers } from '../../others/index.ts'
 import { known, MadeUpProtectKeys, MemoryComputers, MemoryGateway, MemoryWorkbenches, ScriptedModel } from '../../testing/index.ts'
 import { MemoryBases } from '../../testing/memory-bases.ts'
 import { LiveTalks, type LiveTalksOptions, StoredChatTurns } from '../../conversations/index.ts'
+import { StoredDeeds } from '../../deeds/index.ts'
 import { Repeats, StoredRepeatSupport } from '../../repeats/index.ts'
 import { type ProtectKeys, StoredProtectedFiles } from '../../protect/index.ts'
 import { StoredWrittenFiles } from '../../written-files/index.ts'
@@ -227,7 +228,7 @@ export class RunsWorld {
       gateway: { act: (...args) => this.outside.gateway.act(...args) },
       functions: { call: (...args) => this.outside.functions(...args) },
       pictureModels: { of: async (...args) => (await this.outside.pictures?.of(...args)) ?? null, make: (...args) => this.outside.pictures!.make(...args) },
-      bases: basesOfRuns(() => this.outside.bases ?? this.nobodysBases), content, harm: this.harm, computers: this.computers, workbenches: this.workbenches, people: peopleOfRuns(new StoredFacts(store)), chats: new StoredChatTurns({ store, keys: KEYS, clock, live: this.live, observations: this.observations, cancel: (run) => cancelRun({ ...this.services, engine }, run) }),
+      bases: basesOfRuns(() => this.outside.bases ?? this.nobodysBases), content, harm: this.harm, computers: this.computers, workbenches: this.workbenches, people: peopleOfRuns(new StoredFacts(store)), deeds: new StoredDeeds({ store }), chats: new StoredChatTurns({ store, keys: KEYS, clock, live: this.live, observations: this.observations, cancel: (run) => cancelRun({ ...this.services, engine }, run) }),
     }
     this.keeper = new StopKeeper({ store, record, engine, clock, cancel: run => cancelRun({ ...this.services, engine }, run), log: { warn: (event, details) => void this.warnings.push(`${event} ${JSON.stringify(details)}`) } })
     registerInterpreter(engine, this.services)

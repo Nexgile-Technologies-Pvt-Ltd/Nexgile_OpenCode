@@ -4,6 +4,9 @@
  * command, or a word that the clouds do not know, is found. The browser tests use it too, which run in Node.
  */
 import { execFile } from 'node:child_process'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { promisify } from 'node:util'
 import type { AwsAccount } from './aws.ts'
 import type { AzureTenant } from './azure.ts'
@@ -21,7 +24,10 @@ const PROGRAMS = ['gcloud', 'az', 'vault']
 const NOTE = `note() { printf '%s\\0' "$#" "$@"; case " $* " in *' - '*) cat;; esac; printf '\\0'; }\n${PROGRAMS.map((name) => `${name}() { note ${name} "$@"; }`).join('\n')}\n`
 
 export async function typed(text: string): Promise<Typed[]> {
-  const { stdout, stderr } = await promisify(execFile)('bash', ['--norc', '--noprofile', '-e', '-u', '-c', NOTE + text], { env: { PATH: process.env.PATH ?? '' } })
+  // as a file: on Windows a command line halves the backslashes
+  const folder = mkdtempSync(join(tmpdir(), 'typed-'))
+  writeFileSync(join(folder, 'typed.sh'), NOTE + text)
+  const { stdout, stderr } = await promisify(execFile)('bash', ['--norc', '--noprofile', '-e', '-u', 'typed.sh'], { cwd: folder, env: { PATH: process.env.PATH ?? '' } }).finally(() => rmSync(folder, { recursive: true }))
   if (stderr) throw new Error(`the shell said ${stderr}`)
   const parts = stdout.split('\0')
   const calls: Typed[] = []

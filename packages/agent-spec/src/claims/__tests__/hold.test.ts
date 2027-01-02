@@ -136,6 +136,30 @@ describe('what no source says, a program finds', () => {
     for (const some of [away, home]) for (const wrong of ['Ring 0431 123457.', 'Ring +49 131 123456.', 'Ring 0131 123456.']) expect(missingIn(wrong, some)).toHaveLength(1)
   })
 
+  test('a day or a number that can be two is one only, where the same text shows how it is written (#2215)', () => {
+    const of = (text: string, more = {}) => new ReadIndex([{ title: 'Letter', parts: text.split('|').map((text) => ({ place: '', text })), ...more }])
+    const april = 'We deliver it on 3 April 2027.'
+    const march = 'We deliver it on 4 March 2027.'
+    // nothing says it: both are there
+    for (const sentence of [april, march]) expect(missingIn(sentence, of('Please deliver it on 03/04/2027.'))).toEqual([])
+    for (const text of ['I ordered it on 28/03/2027. Please deliver it on 03/04/2027.', 'I ordered it on 28/03/2027.|Please deliver it on 03/04/2027.', 'Please deliver it on Saturday, 03/04/2027.']) {
+      expect({ text, april: missingIn(april, of(text)), march: missingIn(march, of(text)) }).toEqual({ text, april: [], march: ['4 March 2027'] })
+    }
+    expect(missingIn(march, of('I ordered it on 03/28/2027. Please deliver it on 03/04/2027.'))).toEqual([])
+    expect(missingIn(april, of('I ordered it on 03/28/2027. Please deliver it on 03/04/2027.'))).toEqual(['3 April 2027'])
+    const french = of('Merci de livrer la commande R-1 le 03/04/2027 à notre entrepôt.')
+    expect([missingIn(april, french), missingIn(march, french)]).toEqual([[], ['4 March 2027']])
+    // whoever writes it as it stands there says what the letter says
+    expect(missingIn('We deliver it on 03/04/2027.', of('I ordered it on 03/28/2027. Please deliver it on 03/04/2027.'))).toEqual([])
+    // a letter that writes it in both ways says nothing, and neither do the rows of a system, which can have a writer each
+    expect(missingIn(march, of('From 28/03/2027 or 03/29/2027, and deliver it on 03/04/2027.'))).toEqual([])
+    expect(missingIn(march, of('{"a":"28/03/2027","b":"03/04/2027"}', { isData: true }))).toEqual([])
+
+    expect(missingIn('It weighs 1234 kg.', of('The load weighs 1.234 kg and costs 12,50 EUR.'))).toEqual([])
+    expect(missingIn('It weighs 1234 kg.', of('The load weighs 1.234 kg and costs 12.50 EUR.'))).toEqual(['1234 kg'])
+    expect(missingIn('It weighs 1.234 kg.', of('The load weighs 1.234 kg and costs 12,50 EUR.'))).toEqual([])
+  })
+
   test('nothing was read: every number is missing', () => expect(missingIn('You get 5 euros on 4 May.', new ReadIndex([]))).toEqual(['5 euros', '4 May']))
 
   test('the passages that say it have to be those that were named, or stand beside them', () => {

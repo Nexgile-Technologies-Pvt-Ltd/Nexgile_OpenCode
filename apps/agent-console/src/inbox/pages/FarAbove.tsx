@@ -1,20 +1,21 @@
 /**
- * What of a request somebody does not see by themselves: that nothing proves who has sent the email behind it, and what of it is far above the ones before it
- * that got their yes.
+ * What of a request somebody does not see by themselves: that nothing proves who has sent the email behind it, which day or number of it can be read in two
+ * ways in the text that it comes from, and what of it is far above the ones before it that got their yes.
  */
-import { moneyIn } from '@nexgile/agent-spec/values'
+import { decimalIn, moneyIn, nameOf, wayOf } from '@nexgile/agent-spec/values'
 import type { Times } from '../../runs/times.ts'
 import { useTexts } from '../../state/console.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
+import { longDayIn } from '../../ui/time.ts'
 import type { Approval } from '../words.ts'
 
 export interface FarAboveProps {
-  view: Pick<Approval, 'farAbove' | 'amount' | 'mailSender'>
+  view: Pick<Approval, 'farAbove' | 'amount' | 'inputFields' | 'mailSender' | 'twoWays'>
   times: Times
 }
 
-export function FarAbove({ view: { farAbove, amount, mailSender }, times }: FarAboveProps) {
+export function FarAbove({ view: { farAbove, amount, inputFields, mailSender, twoWays }, times }: FarAboveProps) {
   const { t, language } = useTexts()
   const currency = amount?.currency ?? ''
   const far = farAbove.map(({ what, before, highest, half, since }) => {
@@ -32,7 +33,21 @@ export function FarAbove({ view: { farAbove, amount, mailSender }, times }: FarA
           <p>{t(`inbox.far.mail.${mailSender}.more`)}</p>
         </Notice>
       )}
+      {twoWays.map((one) => (
+        <Notice key={one.path.join('/')} title={t('inbox.far.two', { field: visible(nameOf(wayOf(one.path), inputFields)) })}>
+          <p className="break-words">
+            <InTwoWays {...one} /> {t(`inbox.far.two.${one.tells}`, { by: one.tells === 'language' && one.by !== null ? (new Intl.DisplayNames(language, { type: 'language' }).of(one.by) ?? one.by) : visible(one.by ?? '') })}
+          </p>
+        </Notice>
+      ))}
       {far}
     </>
   )
+}
+
+function InTwoWays({ kind, written, took, other }: Approval['twoWays'][number]) {
+  const { t, language } = useTexts()
+  if (kind === 'day') return t('inbox.far.two.day', { written: visible(written), took: longDayIn(language, took), other: longDayIn(language, other) })
+  const isWhole = !took.includes('.')
+  return t(isWhole ? 'inbox.far.two.whole' : 'inbox.far.two.part', { written: visible(written), whole: isWhole ? took : other, part: decimalIn(language, isWhole ? other : took) })
 }

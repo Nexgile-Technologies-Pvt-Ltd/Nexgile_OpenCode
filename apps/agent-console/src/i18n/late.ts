@@ -301,6 +301,7 @@ export const LATE = [
   'work',
   'workTime',
   'workbenches',
+  'writing',
   'written',
   'wrong',
 ] as const

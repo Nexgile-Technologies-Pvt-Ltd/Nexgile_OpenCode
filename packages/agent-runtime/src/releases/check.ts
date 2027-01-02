@@ -11,7 +11,7 @@ import { SHAPES_BY_CHOICE } from '@nexgile/agent-spec/content-rules'
 import { JUDGE_ROLE } from '@nexgile/agent-spec/judges'
 import { howToTurnOn } from '@nexgile/agent-spec/parts'
 import { MAIL_KINDS, type MailKind } from '@nexgile/agent-spec/mails'
-import { type Agent, type AgentPackage, agentsOfTeam, isAppCall, LIST_PLACES, listFormAt, modelLabelsOf, needsApproval, OWN_KINDS, type Read, scriptsOfWork, walkSteps, type Workbench } from '@nexgile/agent-spec/schema'
+import { type Agent, type AgentPackage, agentsOfTeam, holdsAnswer, isAppCall, LIST_PLACES, listFormAt, modelLabelsOf, needsApproval, OWN_KINDS, type Read, scriptsOfWork, walkSteps, type Workbench } from '@nexgile/agent-spec/schema'
 import { linksFiles, movesFiles } from '@nexgile/agent-spec/places'
 import { filesBeside } from '@nexgile/agent-spec/skills'
 import { levelsOf, otherCalls } from '@nexgile/agent-spec/others'
@@ -201,9 +201,9 @@ const writesFiles = ({ agents, workflows }: AgentPackage): boolean => {
   return found
 }
 const holdsSentences = ({ agents, workflows }: AgentPackage): boolean => {
-  if (Object.values(agents).some(({ sources }) => sources?.every_sentence)) return true
+  if (Object.values(agents).some(({ sources }) => holdsAnswer(sources))) return true
   let found = false
-  for (const workflow of Object.values(workflows)) walkSteps(workflow, (step) => void (found ||= step.kind === 'agent' && step.sources?.every_sentence === true))
+  for (const workflow of Object.values(workflows)) walkSteps(workflow, (step) => void (found ||= step.kind === 'agent' && holdsAnswer(step.sources)))
   return found
 }
 function usesComputers({ workflows }: Pick<AgentPackage, 'workflows'>): boolean {

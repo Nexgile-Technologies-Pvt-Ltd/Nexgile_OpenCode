@@ -15,6 +15,9 @@ const input = (more: Partial<SandboxPlanInput> = {}): SandboxPlanInput => ({
   backend: 'bwrap', file: 'true', args: [], cwd: '/data/workspace', writable: ['/data/workspace'], readable: [], hidden: [{ path: '/run/nexgile', isDirectory: true }], tmpDir: '/tmp/x', network: 'blocked', ...more,
 })
 
+/** The tree of the system that is mounted into a sandbox is one of Linux, or of a Mac in a test: Windows has no such paths. */
+const itHere = it.skipIf(process.platform === 'win32')
+
 describe('the mounts', () => {
   it('come right after the image, so that everything that is hidden stays hidden', () => {
     const { args } = buildSandboxPlan(input({ system: TREE }))
@@ -37,7 +40,7 @@ describe('the mounts', () => {
     expect(binds.indexOf('--ro-bind /opt/node /opt/node')).toBeGreaterThan(binds.indexOf('--ro-bind /data/system/opt /opt'))
   })
 
-  it('have the certificates that a machine of the customer brings', () => {
+  itHere('have the certificates that a machine of the customer brings', () => {
     const folder = mkdtempSync('/tmp/nx-system-')
     const before = process.env[SANDBOX_TRUSTED_ENV]
     const live = (files: string) => {
@@ -66,7 +69,7 @@ describe('the mounts', () => {
     expect(trustedFiles({ SSL_CERT_FILE: '/etc/gone.pem' })).toEqual([])
   })
 
-  it('are there once the runner says that they are ready', () => {
+  itHere('are there once the runner says that they are ready', () => {
     const folder = mkdtempSync('/tmp/nx-system-')
     try {
       expect([systemTree(null), systemTree(''), systemTree(folder)]).toEqual([null, null, null])

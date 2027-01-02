@@ -63,8 +63,23 @@ export class CardWriter {
     return new Intl.NumberFormat(LOCALE[this.language]).format(Number(number))
   }
 
+  /** `1.234` as people of this language write it. */
+  decimal(number: string): string {
+    return decimalIn(this.language, number)
+  }
+
+  /** `3 April 2027`, with the month as a word: nobody can take it for 4 March. */
+  longDay(day: string): string {
+    return new Intl.DateTimeFormat(LOCALE[this.language], { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`))
+  }
+
   day(day: string): string {
     return new Intl.DateTimeFormat(LOCALE[this.language], { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`))
+  }
+
+  /** `French` */
+  languageName(code: string): string {
+    return new Intl.DisplayNames(LOCALE[this.language], { type: 'language' }).of(code) ?? code
   }
 
   list(names: readonly string[]): string {

@@ -229,6 +229,9 @@ export interface ApiRoutes {
           least: string
           below: "person" | "say_so" | "try_again"
         } | null
+        whatWasDone: {
+          below: "person" | "say_so" | "try_again"
+        } | null
         onlyTopics: Array<{
           topics: Array<{
             name: string
@@ -27180,6 +27183,10 @@ export interface ApiRoutes {
           held: number
           percent: number
           least: string
+          deeds?: {
+            said: number
+            held: number
+          } | null
           became: "enough" | "said" | "let_go" | "taken_out"
           without: string | null
           sentences: Array<{
@@ -27190,6 +27197,7 @@ export interface ApiRoutes {
             missing: Array<string>
             by: Array<number>
             says?: string
+            deed?: "did" | "will"
           }>
           passages: Array<{
             source: number
@@ -27207,6 +27215,7 @@ export interface ApiRoutes {
               version: string
               address: string
             }
+            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
             number?: number
           }>
         } | {
@@ -27325,6 +27334,10 @@ export interface ApiRoutes {
           held: number
           percent: number
           least: string
+          deeds?: {
+            said: number
+            held: number
+          } | null
           became: "enough" | "said" | "let_go" | "taken_out"
           without: string | null
           sentences: Array<{
@@ -27335,6 +27348,7 @@ export interface ApiRoutes {
             missing: Array<string>
             by: Array<number>
             says?: string
+            deed?: "did" | "will"
           }>
           passages: Array<{
             source: number
@@ -27352,6 +27366,7 @@ export interface ApiRoutes {
               version: string
               address: string
             }
+            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
             number?: number
           }>
         } | {
@@ -27822,6 +27837,10 @@ export interface ApiRoutes {
           held: number
           percent: number
           least: string
+          deeds?: {
+            said: number
+            held: number
+          } | null
           became: "enough" | "said" | "let_go" | "taken_out"
           without: string | null
           sentences: Array<{
@@ -27832,6 +27851,7 @@ export interface ApiRoutes {
             missing: Array<string>
             by: Array<number>
             says?: string
+            deed?: "did" | "will"
           }>
           passages: Array<{
             source: number
@@ -27849,6 +27869,7 @@ export interface ApiRoutes {
               version: string
               address: string
             }
+            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
             number?: number
           }>
         } | {
@@ -27967,6 +27988,10 @@ export interface ApiRoutes {
           held: number
           percent: number
           least: string
+          deeds?: {
+            said: number
+            held: number
+          } | null
           became: "enough" | "said" | "let_go" | "taken_out"
           without: string | null
           sentences: Array<{
@@ -27977,6 +28002,7 @@ export interface ApiRoutes {
             missing: Array<string>
             by: Array<number>
             says?: string
+            deed?: "did" | "will"
           }>
           passages: Array<{
             source: number
@@ -27994,6 +28020,7 @@ export interface ApiRoutes {
               version: string
               address: string
             }
+            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
             number?: number
           }>
         } | {
@@ -28307,6 +28334,10 @@ export interface ApiRoutes {
           held: number
           percent: number
           least: string
+          deeds?: {
+            said: number
+            held: number
+          } | null
           became: "enough" | "said" | "let_go" | "taken_out"
           without: string | null
           sentences: Array<{
@@ -28317,6 +28348,7 @@ export interface ApiRoutes {
             missing: Array<string>
             by: Array<number>
             says?: string
+            deed?: "did" | "will"
           }>
           passages: Array<{
             source: number
@@ -28334,6 +28366,7 @@ export interface ApiRoutes {
               version: string
               address: string
             }
+            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
             number?: number
           }>
         } | {
@@ -28452,6 +28485,10 @@ export interface ApiRoutes {
           held: number
           percent: number
           least: string
+          deeds?: {
+            said: number
+            held: number
+          } | null
           became: "enough" | "said" | "let_go" | "taken_out"
           without: string | null
           sentences: Array<{
@@ -28462,6 +28499,7 @@ export interface ApiRoutes {
             missing: Array<string>
             by: Array<number>
             says?: string
+            deed?: "did" | "will"
           }>
           passages: Array<{
             source: number
@@ -28479,6 +28517,7 @@ export interface ApiRoutes {
               version: string
               address: string
             }
+            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
             number?: number
           }>
         } | {
@@ -31789,6 +31828,10 @@ export interface ApiRoutes {
         held: number
         percent: number
         least: string
+        deeds?: {
+          said: number
+          held: number
+        } | null
         below: "person" | "say_so" | "try_again"
         became: "enough" | "said" | "again" | "asks" | "let_go" | "taken_out" | "stopped"
         without: string | null
@@ -31804,6 +31847,7 @@ export interface ApiRoutes {
           missing: Array<string>
           by: Array<number>
           says?: string
+          deed?: "did" | "will"
         }>
         passages: Array<{
           source: number
@@ -31821,6 +31865,7 @@ export interface ApiRoutes {
             version: string
             address: string
           }
+          state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
           number?: number
         }>
       }>
@@ -31948,6 +31993,15 @@ export interface ApiRoutes {
         since: string
       }>
       mailSender: "not_proven" | "failed" | null
+      twoWays: Array<{
+        path: Array<string>
+        kind: "day" | "number"
+        written: string
+        took: string
+        other: string
+        tells: "text" | "area" | "language" | "nothing"
+        by: string | null
+      }>
       notReached: Array<{
         name: string
         isYou: boolean
@@ -32413,6 +32467,10 @@ export interface ApiRoutes {
           held: number
           percent: number
           least: string
+          deeds?: {
+            said: number
+            held: number
+          } | null
           below: "person" | "say_so" | "try_again"
           became: "enough" | "said" | "again" | "asks" | "let_go" | "taken_out" | "stopped"
           without: string | null
@@ -32428,6 +32486,7 @@ export interface ApiRoutes {
             missing: Array<string>
             by: Array<number>
             says?: string
+            deed?: "did" | "will"
           }>
           passages: Array<{
             source: number
@@ -32445,6 +32504,7 @@ export interface ApiRoutes {
               version: string
               address: string
             }
+            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
             number?: number
           }>
         }>
@@ -32572,6 +32632,15 @@ export interface ApiRoutes {
           since: string
         }>
         mailSender: "not_proven" | "failed" | null
+        twoWays: Array<{
+          path: Array<string>
+          kind: "day" | "number"
+          written: string
+          took: string
+          other: string
+          tells: "text" | "area" | "language" | "nothing"
+          by: string | null
+        }>
         notReached: Array<{
           name: string
           isYou: boolean
@@ -32912,6 +32981,10 @@ export interface ApiRoutes {
           held: number
           percent: number
           least: string
+          deeds?: {
+            said: number
+            held: number
+          } | null
           below: "person" | "say_so" | "try_again"
           became: "enough" | "said" | "again" | "asks" | "let_go" | "taken_out" | "stopped"
           without: string | null
@@ -32927,6 +33000,7 @@ export interface ApiRoutes {
             missing: Array<string>
             by: Array<number>
             says?: string
+            deed?: "did" | "will"
           }>
           passages: Array<{
             source: number
@@ -32944,6 +33018,7 @@ export interface ApiRoutes {
               version: string
               address: string
             }
+            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
             number?: number
           }>
         }>
@@ -33071,6 +33146,15 @@ export interface ApiRoutes {
           since: string
         }>
         mailSender: "not_proven" | "failed" | null
+        twoWays: Array<{
+          path: Array<string>
+          kind: "day" | "number"
+          written: string
+          took: string
+          other: string
+          tells: "text" | "area" | "language" | "nothing"
+          by: string | null
+        }>
         notReached: Array<{
           name: string
           isYou: boolean
@@ -33409,6 +33493,10 @@ export interface ApiRoutes {
           held: number
           percent: number
           least: string
+          deeds?: {
+            said: number
+            held: number
+          } | null
           below: "person" | "say_so" | "try_again"
           became: "enough" | "said" | "again" | "asks" | "let_go" | "taken_out" | "stopped"
           without: string | null
@@ -33424,6 +33512,7 @@ export interface ApiRoutes {
             missing: Array<string>
             by: Array<number>
             says?: string
+            deed?: "did" | "will"
           }>
           passages: Array<{
             source: number
@@ -33441,6 +33530,7 @@ export interface ApiRoutes {
               version: string
               address: string
             }
+            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
             number?: number
           }>
         }>
@@ -33568,6 +33658,15 @@ export interface ApiRoutes {
           since: string
         }>
         mailSender: "not_proven" | "failed" | null
+        twoWays: Array<{
+          path: Array<string>
+          kind: "day" | "number"
+          written: string
+          took: string
+          other: string
+          tells: "text" | "area" | "language" | "nothing"
+          by: string | null
+        }>
         notReached: Array<{
           name: string
           isYou: boolean
@@ -34020,6 +34119,10 @@ export interface ApiRoutes {
         held: number
         percent: number
         least: string
+        deeds?: {
+          said: number
+          held: number
+        } | null
         below: "person" | "say_so" | "try_again"
         became: "enough" | "said" | "again" | "asks" | "let_go" | "taken_out" | "stopped"
         without: string | null
@@ -34035,6 +34138,7 @@ export interface ApiRoutes {
           missing: Array<string>
           by: Array<number>
           says?: string
+          deed?: "did" | "will"
         }>
         passages: Array<{
           source: number
@@ -34052,6 +34156,7 @@ export interface ApiRoutes {
             version: string
             address: string
           }
+          state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
           number?: number
         }>
       } | null
@@ -34245,6 +34350,10 @@ export interface ApiRoutes {
           held: number
           percent: number
           least: string
+          deeds?: {
+            said: number
+            held: number
+          } | null
           below: "person" | "say_so" | "try_again"
           became: "enough" | "said" | "again" | "asks" | "let_go" | "taken_out" | "stopped"
           without: string | null
@@ -34260,6 +34369,7 @@ export interface ApiRoutes {
             missing: Array<string>
             by: Array<number>
             says?: string
+            deed?: "did" | "will"
           }>
           passages: Array<{
             source: number
@@ -34277,6 +34387,7 @@ export interface ApiRoutes {
               version: string
               address: string
             }
+            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
             number?: number
           }>
         } | null

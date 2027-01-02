@@ -111,7 +111,7 @@ describe('the sentences of Studio and Specs with names in Arabic', () => {
     expect(i18n.t('studio.rounds.keep.first', { user: 'شركة', wish: 'قسم' })).toBe('شركة: قسم')
     expect(namesInPlace.process('شركة, 3 Jan', ['settings.a'] as never, { name: 'شركة' }, undefined as never)).toBe('شركة, 3 Jan')
     // the message of a version in the code of every page
-    const sent = [...new Bun.Glob('**/*.{ts,tsx}').scanSync({ cwd: join(import.meta.dir, '../studio') })].filter((file) => !file.includes('__tests__'))
+    const sent = [...new Bun.Glob('**/*.{ts,tsx}').scanSync({ cwd: join(import.meta.dir, '../studio') })].map((file) => file.replaceAll('\\', '/')).filter((file) => !file.includes('__tests__'))
       .flatMap((file) => [...readFileSync(join(import.meta.dir, '../studio', file), 'utf8').matchAll(/\bmessage(?:: | = )[^\n]*?\bt\((?<key>[^{\n)]*)/g)].flatMap(({ groups }) => [...groups!.key!.matchAll(/'(studio\.[^']+)'/g)].map(([, key]) => ({ file, key: key! }))))
       // these two only show it
       .filter(({ file }) => !['edit/use-editing.ts', 'tables/ColumnDialog.tsx'].includes(file))

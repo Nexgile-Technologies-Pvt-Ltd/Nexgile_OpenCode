@@ -1,6 +1,7 @@
 /** Which sentences of an answer have a source (SAF-5), and what opens beside the conversation for each of them. */
 import type { Texts } from '../i18n/index.ts'
 import { sourceName } from '../runs/source-name.ts'
+import { isAboutWork } from '../sentences/share.ts'
 import { visible } from '../ui/outside.ts'
 import type { AnswerMessage, Part } from './talk.ts'
 
@@ -12,7 +13,7 @@ type Source = Part<'source'>
 export type Opened =
   | (Omit<Source, 'number'> & { /** Of its sign in the text. Null: it has none. */ number: number | null; /** The passages that say the sentence, by which the page finds them in the text. */ marks?: readonly string[] })
   | { kind: 'words'; title: string; quotes: readonly string[] }
-  | { kind: 'unsourced'; is: 'none' | 'unknown'; text: string; missing: readonly string[]; says: string; sources: readonly SourceOfSentence[] }
+  | { kind: 'unsourced'; is: 'none' | 'unknown'; /** It says that something was done, or that somebody is going to do it. */ deed: Sentence['deed']; text: string; missing: readonly string[]; says: string; sources: readonly SourceOfSentence[] }
 
 export interface SourceOfSentence {
   name: string
@@ -28,14 +29,14 @@ export function sourcesOfSentence(texts: Pick<Texts, 't'>, held: Held, { by }: P
     if (passage && held.sources[passage.source]) own.set(passage.source, [...(own.get(passage.source) ?? []), passage])
   }
   return [...own].map(([at, passages]): SourceOfSentence => {
-    const { kind, title, tool, receipt, document, number } = held.sources[at]!
+    const { kind, title, tool, receipt, document, number, state } = held.sources[at]!
     const places = [...new Set(passages.map(({ place }) => place).filter((place) => place !== ''))]
     if (kind === 'person') {
       const quotes = passages.flatMap(({ quote }) => (quote === null ? [] : [quote]))
       const name = texts.t('sentences.source.you')
       return { name, opens: quotes.length === 0 ? null : { kind: 'words', title: name, quotes } }
     }
-    const name = visible(sourceName(texts, { kind, title, place: places.length === 1 ? places[0]! : '' }))
+    const name = visible(sourceName(texts, { kind, title, place: places.length === 1 ? places[0]! : '', state }))
     if (receipt === null) return { name, opens: null }
     const same = cited.find((one) => one.number === number) ?? cited.find((one) => one.receipt === receipt && (one.document?.page ?? null) === (document?.page ?? null))
     return {
@@ -49,10 +50,16 @@ export function sourcesOfSentence(texts: Pick<Texts, 't'>, held: Held, { by }: P
   })
 }
 
-/** What is said below an answer about all of its sentences. */
-export function heldInWords({ t }: Pick<Texts, 't'>, { claims, held, became, without }: Held): string {
-  const all = claims === 0 ? t('sentences.state.nothing') : held === claims ? t('sentences.state.all') : t('sentences.state.some', { held, claims })
-  return [all, became === 'let_go' && t('sentences.state.letGo'), became === 'taken_out' && t('sentences.state.takenOut'), without !== null && held < claims && t('sentences.state.without')].filter(Boolean).join(' ')
+/** What is said below an answer about all of its sentences. Empty: it says nothing of its own work, and nobody had to look at the others. */
+export function heldInWords({ t }: Pick<Texts, 't'>, { claims, held, least, became, without, deeds }: Held): string {
+  const isOfWork = isAboutWork({ claims, least, deeds })
+  if (claims === 0 && isOfWork) return ''
+  const sourced = claims === 0 ? t('sentences.state.nothing') : held === claims ? t('sentences.state.all') : t('sentences.state.some', { held, claims })
+  const ofWork = !deeds || deeds.said === 0 ? '' : deeds.held === deeds.said ? t('sentences.work.all') : t('sentences.work.some', { count: deeds.said, held: deeds.held })
+  return [
+    !isOfWork && sourced, ofWork, became === 'let_go' && t('sentences.state.letGo'), became === 'taken_out' && t(isOfWork ? 'sentences.work.takenOut' : 'sentences.state.takenOut'),
+    without !== null && held < claims && t('sentences.state.without'),
+  ].filter(Boolean).join(' ')
 }
 
 export const isUnsourced = ({ is }: Pick<Sentence, 'is'>): boolean => is === 'none' || is === 'unknown'

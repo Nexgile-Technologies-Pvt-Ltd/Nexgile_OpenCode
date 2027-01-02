@@ -48,6 +48,8 @@ export function checkWords(t: TFunction, id: string, { places, away, found }: On
 
 /** "At least 80%", as the choice says it. A share that is none is shown as it is. */
 export const leastWord = (t: TFunction, least: string): string => (Number(least) === 1 ? t('studio.contentRules.sources.whole') : Number.isFinite(Number(least)) ? t('studio.contentRules.sources.atLeast', { least: formatPercent(Number(least) * 100) }) : least)
+/** The same for an answer that says that something was done, when nothing shows it. */
+export const workWord = (t: TFunction, below: string): string => (below === 'say_so' ? t('studio.contentRules.work.saySo') : belowWord(t, below))
 export const belowWord = (t: TFunction, below: string): string => t(`studio.contentRules.sources.then.${below}`, { defaultValue: below })
 
 /** A maker or a place that this page does not know has its id. */
@@ -127,7 +129,7 @@ function valueWord(t: TFunction, { part, what }: StudioContentRulesChange, value
   if (value === null && (part === 'judged_question' || part === 'judged_places')) return t('studio.contentRules.judged.notAsked')
   // whoever hides a date and does not say how hides all of it
   if (value === null && part === 'hidden_as') return t(`studio.contentRules.hiddenAs.${what}.whole`)
-  if (value === null && (part === 'sources' || part === 'sources_below')) return t('studio.contentRules.sources.agents')
+  if (value === null && (part === 'sources' || part === 'sources_below' || part === 'what_was_done')) return t('studio.contentRules.sources.agents')
   if (value === null && part === 'class_unmarked') return t('studio.contentRules.classes.noClass')
   if (value === null && part.startsWith('class')) return t('studio.contentRules.difference.notNamed')
   if (value === null) return t(part === 'kind' || part === 'mark' || part === 'outside' || part === 'memory' || part === 'outside_places' || part === 'clouds' || (part === 'harm' && what !== undefined) || part === 'harm_away' ? 'studio.contentRules.areasDecide' : 'studio.contentRules.difference.nothing')
@@ -140,6 +142,7 @@ function valueWord(t: TFunction, { part, what }: StudioContentRulesChange, value
     case 'memory_service': case 'cloud_service': case 'outside_place': return t('studio.contentRules.difference.allowed')
     case 'sources': return leastWord(t, value)
     case 'sources_below': return belowWord(t, value)
+    case 'what_was_done': return workWord(t, value)
     case 'only_topic': return t('studio.contentRules.difference.allowed')
     case 'only_topics': case 'sense': return fitWord(t, 'then', value)
     case 'only_topics_sure': return fitWord(t, 'sure', value)
@@ -295,6 +298,7 @@ export function summaryOf(t: TFunction, changes: readonly StudioContentRulesChan
   if (changes.some(({ part }) => part.startsWith('class_'))) words.push(t('studio.contentRules.summary.classes'))
   if (changes.some(({ part }) => part.startsWith('judged_'))) words.push(t('studio.contentRules.summary.judged'))
   if (has('sources', 'sources_below')) words.push(t('studio.contentRules.summary.sources'))
+  if (has('what_was_done')) words.push(t('studio.contentRules.summary.work'))
   if (has('memory', 'memory_service')) words.push(t('studio.contentRules.summary.memory'))
   if (has('outside_places', 'outside_place')) words.push(t('studio.contentRules.summary.runs'))
   if (has('clouds', 'cloud_service')) words.push(t('studio.contentRules.summary.clouds'))
@@ -323,7 +327,7 @@ export function reachWords(t: TFunction, { reach, lastSeenAt, problem }: StudioC
 }
 
 const WHYS = ['not_known', 'not_allowed', 'no_server', 'no_places', 'no_judge', 'no_part'] as const
-const PARTS: Readonly<Record<string, string>> = { 'content.topics': 'studio.contentRules.topics.title', 'content.sources': 'studio.contentRules.sources.title', 'content.onlyTopics': 'studio.contentRules.onlyTopics.title', 'content.sense': 'studio.contentRules.sense.title', 'content.severity': 'studio.contentRules.severity.title', 'content.judged': 'studio.contentRules.judged.title', memory: 'studio.contentRules.memory.title', outside: 'studio.contentRules.runs.title', clouds: 'studio.contentRules.clouds.title' }
+const PARTS: Readonly<Record<string, string>> = { 'content.topics': 'studio.contentRules.topics.title', 'content.sources': 'studio.contentRules.sources.title', 'content.whatWasDone': 'studio.contentRules.work.title', 'content.onlyTopics': 'studio.contentRules.onlyTopics.title', 'content.sense': 'studio.contentRules.sense.title', 'content.severity': 'studio.contentRules.severity.title', 'content.judged': 'studio.contentRules.judged.title', memory: 'studio.contentRules.memory.title', outside: 'studio.contentRules.runs.title', clouds: 'studio.contentRules.clouds.title' }
 /** A part of the rules by the title of its card, and everything else by its own name. */
 export const partName = (t: TFunction, what: string): string => (PARTS[what] ? t(PARTS[what]) : written(what))
 export function notHeldWords(t: TFunction, { what, why }: StudioContentRulesRuntime['notHeld'][number]): string {

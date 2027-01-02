@@ -113,6 +113,31 @@ export interface SaidOutside {
   answer?: JsonObject
 }
 
+/** A day or a number of an input that stands in a text of the case where it can be read in two ways: "03/04/2027", "1.234". `readTwoWays` of `@nexgile/agent-spec/claims` finds them. */
+export interface TwoWays {
+  /** `/day`, `/parts/1/on` */
+  path: string
+  kind: 'day' | 'number'
+  /** As it stands in the text. */
+  written: string
+  took: string
+  other: string
+  /** What says that the other one is meant: the same text, with `by`; what the area says about how people write there; the language of the text, in `by`, such as `fr`; or nothing. */
+  tells: 'text' | 'area' | 'language' | 'nothing'
+  by?: string
+}
+
+/** What somebody of the company has written to a customer since the work began that wants to answer them too: by hand, or with another program. */
+export interface AnsweredMeanwhile {
+  /** Its number in that system. */
+  message: string
+  /** As the system calls them. Null: it does not say who. */
+  by: string | null
+  at: Time
+  /** How it begins. */
+  text: string
+}
+
 export interface ApprovalRequest {
   scope: RunScope
   requestKey: string
@@ -153,6 +178,15 @@ export interface ApprovalRequest {
    * `askedBy` is `calculation-check` then, unless there is another reason too.
    */
   isCalculated?: boolean
+  /**
+   * Days and numbers of the input that somebody took out of a text where they can be two, such as "03/04/2027", and nothing in the case says that it is
+   * the one that was taken. `askedBy` is `reading-check` when a person is asked because of it alone.
+   */
+  twoWays?: TwoWays[]
+  /**
+   * Others have answered the customer already, and nobody here has read it: the newest first. `askedBy` is `answered-check` when a person is asked because of it alone.
+   */
+  answered?: AnsweredMeanwhile[]
   /**
    * Why the system itself wants a person to say yes, also when the package asks nobody: everybody can see it, it goes to many, and so on. `askedBy` is
    * `system-check` then, unless there is another reason too.

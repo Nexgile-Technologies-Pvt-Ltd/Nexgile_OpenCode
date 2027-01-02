@@ -156,6 +156,7 @@ describe('a question', () => {
     expect(asked('SELECT line_no, quantity, uom FROM order_line LIMIT 5')).toEqual(['line_no: -, Quantity: by t0.uom, Unit: -'])
     expect(asked('SELECT line_no, quantity, uom FROM order_line ORDER BY quantity DESC LIMIT 5').slice(1)).toEqual(['The lines are in the order of "Quantity", whatever unit each of them has. So the first one need not be the most.'])
     expect(asked("SELECT line_no, quantity FROM order_line WHERE uom = 'kg' ORDER BY quantity DESC LIMIT 5")).toEqual(['line_no: -, Quantity: kg'])
+    expect(asked('SELECT line_no, uom FROM order_line ORDER BY quantity DESC LIMIT 5').slice(1)).toEqual(['The lines are in the order of "Quantity", whatever unit each of them has. So the first one need not be the most.'])
   })
   test('over several systems puts only what is counted in one unit together, however each of them writes it', () => {
     expect(asked('SELECT region, kilos_sold, sent_weight, kilos_sold - sent_weight AS open FROM customer GROUP BY region')).toEqual(['region: -, Kilos sold: kg, Weight sent: KGM, open: kg'])

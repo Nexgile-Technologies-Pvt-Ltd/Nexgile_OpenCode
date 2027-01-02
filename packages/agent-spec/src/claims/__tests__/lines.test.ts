@@ -25,9 +25,15 @@ describe('the sentences as a person reads them', () => {
 
   test('with the places that say it, and without those that nobody knows', () => {
     expect(lineOf('## Refund', { by: [1, 0, 2, 7] }).by).toEqual([
-      { kind: 'tool', title: 'Orders', tool: 'orders.read', receipt: 'r1', place: 'order 7', quote: null, document: null },
-      { kind: 'document', title: 'Refund rules', tool: null, receipt: null, place: 'page 3', quote: 'Up to EUR 500.00 nobody is asked.', document: { page: 'p1', version: 'v2', address: '/library/p1' } },
+      { kind: 'tool', title: 'Orders', tool: 'orders.read', receipt: 'r1', place: 'order 7', quote: null, document: null, state: null },
+      { kind: 'document', title: 'Refund rules', tool: null, receipt: null, place: 'page 3', quote: 'Up to EUR 500.00 nobody is asked.', document: { page: 'p1', version: 'v2', address: '/library/p1' }, state: null },
     ])
+  })
+
+  test('whether a sentence says that something was done, and how that stood', () => {
+    const done: CheckedTexts = { texts: [{ field: '', text: 'I have paid it.' }], sentences: [{ field: '', start: 0, end: 15, is: 'none', missing: [], by: [0], says: 'it waits', deed: 'did' }], passages: [{ source: 0, place: '', quote: 'number: R-1' }], sources: [{ kind: 'action', title: 'Pay', tool: 'action:pay', receipt: 'a1', state: 'open' }] }
+    expect(linesOf(done)).toMatchObject([{ deed: 'did', by: [{ title: 'Pay', state: 'open' }] }])
+    expect(lineOf('## Refund').deed).toBeNull()
   })
 
   test('what no source says, and what they say instead', () => {
@@ -36,6 +42,6 @@ describe('the sentences as a person reads them', () => {
   })
 
   test('a field that is gone leaves an empty line, and the others keep theirs', () => {
-    expect(linesOf({ texts: [], sentences: [{ field: 'letter', start: 0, end: 5, is: 'held', missing: [], by: [] }], passages, sources })).toEqual([{ field: 'letter', text: '', is: 'held', missing: [], says: '', by: [] }])
+    expect(linesOf({ texts: [], sentences: [{ field: 'letter', start: 0, end: 5, is: 'held', missing: [], by: [] }], passages, sources })).toEqual([{ field: 'letter', text: '', is: 'held', missing: [], says: '', deed: null, by: [] }])
   })
 })

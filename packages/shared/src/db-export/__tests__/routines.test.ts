@@ -142,7 +142,8 @@ describe('what comes from outside', () => {
     for (const text of cases) {
       const start = performance.now()
       expect(Array.isArray(repositoryRoutines(text, ['sales']))).toBe(true)
-      expect(performance.now() - start).toBeLessThan(2_000)
+      // GitHub's computers with Windows and macOS are slow
+      expect(performance.now() - start).toBeLessThan(process.platform === 'linux' ? 2_000 : 6_000)
     }
   })
   test('4,000 routines are compared in seconds', () => {

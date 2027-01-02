@@ -396,6 +396,7 @@ const SAMPLES: Record<SettingOfPages, { key?: string; value: unknown }> = {
   usage: { value: { months: 12, byPerson: false } },
   work: { value: { name: 'Acme agents' } },
   workingTime: { value: { week: { mon: '08:00-16:00' }, holidays: 'de-be' } },
+  writing: { value: { days: 'day_first', numbers: 'comma' } },
 }
 
 describe('each setting of a page', () => {

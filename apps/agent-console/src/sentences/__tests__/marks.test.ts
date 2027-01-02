@@ -58,6 +58,9 @@ describe('the signs around the sentences', () => {
 
 test('for whoever takes the text along, words stand behind a sentence without a source', () => {
   const text = '- You get it back.\n- It comes soon.\n\n| Lamp | EUR 12.00 |'
-  expect(withWords(text, sentencesOf(text).slice(1), '(no source says this)')).toBe('- You get it back.\n- It comes soon. (no source says this)\n\n| Lamp | EUR 12.00 (no source says this) |')
-  expect(withWords(text, [], '(no source says this)')).toBe(text)
+  expect(withWords(text, sentencesOf(text).slice(1), () => '(no source says this)')).toBe('- You get it back.\n- It comes soon. (no source says this)\n\n| Lamp | EUR 12.00 (no source says this) |')
+  const [first, second] = sentencesOf(text)
+  // each sentence has its own words, also when they come in another order
+  expect(withWords(text, [{ ...second!, nth: 2 }, { ...first!, nth: 1 }], ({ nth }) => `(${nth})`)).toBe('- You get it back. (1)\n- It comes soon. (2)\n\n| Lamp | EUR 12.00 |')
+  expect(withWords(text, [], () => '(no source says this)')).toBe(text)
 })

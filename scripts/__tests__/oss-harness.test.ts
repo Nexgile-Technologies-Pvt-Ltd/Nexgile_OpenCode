@@ -117,7 +117,8 @@ describe('coverage', () => {
     expect(accounts.routes.missing).toContain(second)
     expect(accounts.routes.missing).not.toContain(first)
     expect(accounts.routes.missing).not.toContain(third)
-  })
+    // it reads all routes of the platform: 17 seconds on GitHub's Windows
+  }, 60_000)
 
   it('has no route that only a runner, a webhook or an operator calls', () => {
     expect(personRoutes().filter(id => /^(runner|webhooks|ops)\./.test(id))).toEqual([])

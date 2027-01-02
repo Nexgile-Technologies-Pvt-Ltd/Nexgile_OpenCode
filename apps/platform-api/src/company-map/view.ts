@@ -143,13 +143,14 @@ export const closedFor = async (tx: OrgTx, { userId }: Viewer, row: Pick<MapRow,
 
 const withoutSourceOf = ({ source: _source, ...content }: EntryContent): Record<string, unknown> => content
 
-/** Those of some texts for an entry that this person may see, each by what it rests on itself. */
+/** Those of some texts for an entry that this person may see, each by what it rests on itself. One that has a part which is not for them is left out whole: nobody takes over what they do not see. */
 export async function openOnes<T extends { content: EntryContent }>(tx: OrgTx, open: OpenSources, kind: CompanyMapKind, texts: readonly T[]): Promise<T[]> {
   if (open.all || texts.length === 0) return [...texts]
   const names = new Map(texts.map((one) => [one, namesIn(kind, one.content)]))
   const there = await readEntries(tx, [...names.values()].flat())
   const closed = new Set(there.filter(({ needs }) => !isOpen(open, needs)).map(({ entry }) => nameOf({ kind: entry.kind, id: entry.content.id })))
-  return texts.filter((one) => isOpen(open, ownNeeds(kind, one.content)) && !names.get(one)!.some((key) => closed.has(nameOf(key))))
+  const cut = await withoutClosedParts(tx, open, 'entries', texts.map(({ content }) => ({ kind, content })))
+  return texts.filter((one, index) => !cut[index]!.more && isOpen(open, ownNeeds(kind, one.content)) && !names.get(one)!.some((key) => closed.has(nameOf(key))))
 }
 
 /** From which projects of Studio these were given, each with its name for whoever may open it. That it was one is said to everybody who sees the draft. */

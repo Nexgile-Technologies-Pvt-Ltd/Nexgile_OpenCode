@@ -17,9 +17,7 @@ const NOTHING_BELOW: Readonly<Record<string, string>> = {
   'do-not-touch/MarksBeside.tsx': 'drawn into the cards of the text',
   'drawings/DrawingsOfDocument.tsx': 'entries of a menu',
   'pages/SpecsHomePage.tsx': 'the archived projects, the last part of the start page',
-  'programmes/ProgrammesBlock.tsx': 'a block of the start page',
   'restricted/DocumentMark.tsx': 'a card of the document says it',
-  'shares/SharedWithMe.tsx': 'a block of the start page',
   'skills-library/SkillsLibraryPage.tsx': 'the settings, the last part of the page',
   'summaries/OnePage.tsx': 'entries of a menu',
 }

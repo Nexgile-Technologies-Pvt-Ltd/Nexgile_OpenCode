@@ -245,8 +245,9 @@ describe('runTask', () => {
     }
   })
 
-  // Bun keeps a `--` that stands first for itself, so the command of the documents arrives without it
-  test.each([
+  // Bun keeps a `--` that stands first for itself, so the command of the documents arrives without it.
+  // The made-up kubectl is a script of a shell, which Windows starts by no name
+  test.skipIf(process.platform === 'win32').each([
     ['--', 'admin', 'flags', 'list'],
     ['--service', 'platform-api', '--', 'admin', 'flags', 'list'],
     ['admin', 'flags', 'list', '--', 'more'],

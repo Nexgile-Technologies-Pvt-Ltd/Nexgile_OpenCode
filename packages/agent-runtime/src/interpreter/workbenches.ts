@@ -11,6 +11,7 @@ import type { StoredWorkbenches } from '../workbenches/desk.ts'
 import { onRepositories, workbenchTools } from '../workbenches/tools.ts'
 import { benchRules } from '../workbenches/words.ts'
 import { repositoriesOfWork, type RepositoryOfWork, workOnBench } from '../workbenches/work.ts'
+import { withDeeds } from './deeds.ts'
 import { agentRequest, askedByRules, type AskedByRules, mustFit } from './attempts.ts'
 import { budgetsOver, sharedBudgets } from './budgets.ts'
 import { lengthOf } from './checked.ts'
@@ -56,7 +57,7 @@ export async function workbench(run: WorkflowRun, work: Work<WorkbenchStep>): Pr
 
   for (let attempt = 1; ; attempt++) {
     const key = attempt === 1 ? name.key : `${name.key}/attempt-${attempt}`
-    const { agent: { team: _team, workbench: _own, ...whole }, ...request } = agentRequest(run, step, key, value, rests, asks)
+    const { agent: { team: _team, workbench: _own, ...whole }, ...request } = await withDeeds(run, work, agentRequest(run, step, key, value, rests, asks))
     const { agent, git } = repositories === null ? { agent: whole, git: null } : onRepositories(whole, repositories)
     const begins1 = {
       title: step.title, mostMs, mostUsd: ofStep.costUsd, forPerson: start.forPerson,

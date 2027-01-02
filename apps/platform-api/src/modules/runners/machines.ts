@@ -38,6 +38,13 @@ export interface MachineRunners {
   /** How the machine is now, and the image that runners start from there. */
   presenceOf(tx: OrgTx, machineId: string): Promise<{ presence: MachinePresence; image: string | null }>
   /**
+   * Whether the machine says something to what it is asked now: its line stands while its Docker hangs. It is asked outside of a transaction, before one that waits for
+   * it. False: it counts as away for the reconciler until it says something again.
+   */
+  answers(of: MachineOf): Promise<boolean>
+  /** Whether it kept somebody waiting for nothing lately. */
+  isDoubtful(machineId: string): boolean
+  /**
    * Every start asks here, also of a workspace that is in our cloud: a rule of a pool (MCH-10) may keep it out of there. Throws a 409 that says why it cannot
    * start now. `canWait`: it asks for a place in line, so a pool that is full or away is no reason. True: it runs on a machine of the organisation, and
    * `place` gives it one when it has none. The caller holds the organisation's limit lock.

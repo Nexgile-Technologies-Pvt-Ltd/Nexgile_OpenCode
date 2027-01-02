@@ -6,6 +6,7 @@ import { toolNeedsPerson } from '../changes/person-need.ts'
 import { atPath, isSaidBefore, personalIn, visitorsAgents } from '../public-agents/index.ts'
 import {
   type Agent, BELOW, filePath, type ProblemPath, PUBLIC_LANGUAGES, type PublicAgent, type Read, toolOf, USUAL_BELOW, VISITOR_ROLE, type Workflow,
+  holdsAnswer,
 } from '../schema/index.ts'
 import { type Add, HERE, listed } from './finding.ts'
 import type { Known } from './known.ts'
@@ -51,8 +52,8 @@ function checkMore(agent: Visited, add: Add): void {
   if (agent.open_to) refuse(['open_to'], 'agents of other packages may ask it', 'They cannot prove who somebody is.', without('open_to'))
   if (agent.chat.sheets) refuse(['chat', 'sheets'], 'it puts something beside the chat', 'The window shows words only.', without('sheets'))
   if (agent.chat.knows) refuse(['chat', 'knows'], 'the model hears who writes', 'Nobody knows the name or the address of a visitor.', `Take "knows" out ${HERE}.`)
-  if (agent.sources?.every_sentence && (agent.sources.below ?? USUAL_BELOW) === 'person') {
-    refuse(['sources', ...(agent.sources.below === undefined ? [] : ['below'])], 'a person looks at an answer with too few sources', 'A visitor would wait for them in front of the window.',
+  if (agent.sources && holdsAnswer(agent.sources) && (agent.sources.below ?? USUAL_BELOW) === 'person') {
+    refuse(['sources', ...(agent.sources.below === undefined ? [] : ['below'])], agent.sources.every_sentence ? 'a person looks at an answer with too few sources' : 'a person looks at an answer that says something was done', 'A visitor would wait for them in front of the window.',
       `Write ${BELOW.filter((one) => one !== 'person').map((one) => `below: ${one}`).join(' or ')} ${HERE}.`)
   }
 }

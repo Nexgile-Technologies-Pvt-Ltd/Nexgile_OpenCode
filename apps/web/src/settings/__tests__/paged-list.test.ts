@@ -334,3 +334,113 @@ describe('PagedList', () => {
     expect(calls).toHaveLength(1)
   })
 })
+
+describe('a list whose next page begins at a number of rows', () => {
+  /** A list in pages of three. `then` changes it before the answer with this number. */
+  function counted(all: string[], then: Record<number, () => void> = {}) {
+    const calls: number[] = []
+    const fetchPage = async (cursor: string | undefined): Promise<PageAnswer<string>> => {
+      const start = Number(cursor ?? 0)
+      then[calls.push(start)]?.()
+      return { items: all.slice(start, start + 3), nextCursor: start + 3 < all.length ? String(start + 3) : null }
+    }
+    return { calls, list: new PagedList(fetchPage, { keyOf: (row) => row, counts: true }) }
+  }
+  const shown = (list: PagedList<string>) => list.getSnapshot().items.join('')
+
+  test('the last row is read once more with the next page, and stands there once', async () => {
+    const { calls, list } = counted([...'abcdefgh'])
+    await list.load()
+    await list.loadMore()
+    expect(shown(list)).toBe('abcde')
+    await list.loadMore()
+    await list.loadMore()
+    expect(shown(list)).toBe('abcdefgh')
+    expect(list.getSnapshot()).toMatchObject({ hasMore: false, loadingMore: false })
+    expect(calls).toEqual([0, 2, 4, 6])
+  })
+
+  test('somebody took a row away that was read already: none of those behind it is left out', async () => {
+    const all = [...'abcdefgh']
+    const { list } = counted(all)
+    await list.load()
+    all.splice(1, 1)
+    await list.loadMore()
+    expect(shown(list)).toBe('acdef'.slice(0, shown(list).length))
+    while (list.getSnapshot().hasMore) await list.loadMore()
+    expect(shown(list)).toBe('acdefgh')
+  })
+
+  test('a row that got another place, with as many rows as before, is noticed too', async () => {
+    const all = [...'abcdefgh']
+    const { list } = counted(all)
+    await list.load()
+    all.push(`${all.shift()}`)
+    while (list.getSnapshot().hasMore) await list.loadMore()
+    expect(shown(list)).toBe('bcdefgha')
+  })
+
+  test('the row was taken away on this page: the next one does not begin one too late', async () => {
+    const all = [...'abcdefgh']
+    const { list } = counted(all)
+    await list.load()
+    all.splice(2, 1)
+    list.update((items) => items.filter((row) => row !== 'c'))
+    while (list.getSnapshot().hasMore) await list.loadMore()
+    expect(shown(list)).toBe('abdefgh')
+  })
+
+  test('a refresh of several pages notices it as well, and the rest of the list went meanwhile', async () => {
+    const all = [...'abcdefgh']
+    const { list } = counted(all, { 5: () => all.splice(0, 1) })
+    await list.load()
+    await list.loadMore()
+    await list.loadMore()
+    await list.refresh()
+    expect(shown(list)).toBe('bcdefgh')
+    all.splice(2)
+    await list.refresh()
+    expect(shown(list)).toBe('bc')
+    expect(list.getSnapshot().hasMore).toBe(false)
+  })
+
+  test('a list that never stands still is read to its end all the same', async () => {
+    const all = [...'abcdefgh']
+    let number = 0
+    const { calls, list } = counted(all, Object.fromEntries(Array.from({ length: 100 }, (_, at) => [at + 1, () => all.unshift(`${number++}`)])))
+    await list.load(8)
+    expect(new Set(list.getSnapshot().items).size).toBe(list.getSnapshot().items.length)
+    expect(list.getSnapshot()).toMatchObject({ status: 'ready', loadingMore: false })
+    expect(calls.length).toBeLessThan(15)
+  })
+
+  test('a place in base64, as the reports give it, is read the same way', async () => {
+    const all = Array.from({ length: 30 }, (_, n) => `row ${n}`)
+    const packed = (n: number) => Buffer.from(String(n)).toString('base64url')
+    const places: Array<string | undefined> = []
+    const list = new PagedList(async (cursor: string | undefined) => {
+      places.push(cursor)
+      const start = cursor === undefined ? 0 : Number(Buffer.from(cursor, 'base64url').toString())
+      return { items: all.slice(start, start + 10), nextCursor: start + 10 < all.length ? packed(start + 10) : null }
+    }, { keyOf: (row) => row, counts: true })
+    await list.load()
+    all.splice(4, 1)
+    while (list.getSnapshot().hasMore) await list.loadMore()
+    expect(list.getSnapshot().items).toEqual(all)
+    expect(places.slice(0, 2)).toEqual([undefined, packed(9)])
+  })
+
+  test('the page does not answer while the list is read anew: the rows stay, and the press can be repeated', async () => {
+    const all = [...'abcdefgh']
+    let isOff = true
+    const { list } = counted(all, { 3: () => { if (isOff) throw new Error('offline') } })
+    await list.load()
+    all.splice(0, 1)
+    await list.loadMore()
+    expect(list.getSnapshot()).toMatchObject({ items: ['a', 'b', 'c'], loadingMore: false, hasMore: true })
+    expect(String(list.getSnapshot().error)).toContain('offline')
+    isOff = false
+    await list.loadMore()
+    expect(shown(list).startsWith('bcd')).toBe(true)
+  })
+})

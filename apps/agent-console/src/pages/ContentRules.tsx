@@ -26,7 +26,7 @@ interface Props extends Pick<ConsolePageProps, 'area' | 'me'> {
 }
 
 export function ContentRules({ area, me, content, refresh }: Props) {
-  const { places, marks, own, topics, limits, readable, sources } = content
+  const { places, marks, own, topics, limits, readable, sources, whatWasDone } = content
   const { t, language } = useTexts()
   const all = keysOf<Place>(places)
   const from = fromOf(content)
@@ -119,6 +119,16 @@ export function ContentRules({ area, me, content, refresh }: Props) {
           </h3>
           <p className="max-w-3xl text-secondary">
             {Number(sources.least) === 1 ? t('content.sources.whole') : t('content.sources.least', { least: new Intl.NumberFormat(language === 'en' ? 'en-GB' : 'de-DE', { style: 'percent', maximumFractionDigits: 0 }).format(Number(sources.least)) })} {t(`content.sources.${sources.below}`)}
+          </p>
+        </>
+      )}
+      {whatWasDone && (
+        <>
+          <h3 className="mt-4 mb-2 font-medium">
+            {t('content.work')} {from.has('whatWasDone') && <OfOrganization />}
+          </h3>
+          <p className="max-w-3xl text-secondary">
+            {t('content.work.held')} {t(`content.work.${whatWasDone.below}`)}
           </p>
         </>
       )}

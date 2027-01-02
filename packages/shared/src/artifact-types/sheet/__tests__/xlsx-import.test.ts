@@ -67,6 +67,12 @@ describe('xlsxToSheetContent (ART-44)', () => {
     expect(dropped.some((d) => d.startsWith('shared formulas'))).toBe(true)
   })
 
+  it('has a line break of a cell as one sign, also where a program on Windows has written the workbook', () => {
+    const files = { ...unzipSync(handWorkbook()) }
+    files['xl/worksheets/sheet1.xml'] = strToU8('<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>two\r\nlines</t></is></c><c r="B1" t="str"><v>a\r\n&lt;b&gt;</v></c></row></sheetData></worksheet>')
+    expect(xlsxToSheetContent(zipSync(files)).content.sheets[0]!.cells).toEqual({ A1: { v: 'two\nlines' }, B1: { v: 'a\n<b>' } })
+  })
+
   it('refuses a file that is not a workbook', () => {
     expect(() => xlsxToSheetContent(strToU8('not a zip'))).toThrow(XlsxImportError)
     expect(() => xlsxToSheetContent(zipSync({ 'word/document.xml': strToU8('<w/>') }))).toThrow('not an Excel workbook')

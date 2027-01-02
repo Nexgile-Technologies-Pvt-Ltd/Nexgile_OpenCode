@@ -229,6 +229,31 @@ describe('what stands on a card', () => {
     expect((await cardOf()).saw).not.toContain('email')
   })
 
+  test('whoever is asked reads on the card which day and which number can be two, and what speaks for the other one', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const day = { path: '/day', kind: 'day', written: '03/04/2027', took: '2027-04-03', other: '2027-03-04' } as const
+    const weight = { path: '/weight', kind: 'number', written: '1.234' } as const
+    const id = await askApproval(program, {
+      run: await openRun(program), role, input: { day: '2027-04-03', weight: '1234' },
+      twoWays: [
+        { ...day, tells: 'nothing' }, { ...day, tells: 'language', by: 'fr' },
+        { ...weight, took: '1234', other: '1.234', tells: 'text', by: '12,50' }, { ...weight, took: '1.234', other: '1234', tells: 'area' },
+      ],
+    })
+    const notes = async (language: 'en' | 'de') => open(await look(mia, id, { language })).card.notes.filter((note) => note.includes('03/04/2027') || note.includes('1.234'))
+    expect(await notes('en')).toEqual([
+      'day: “03/04/2027” can be 3 April 2027 or 4 March 2027. This request takes it as 3 April 2027. Nothing in the text says which one is meant.',
+      'day: “03/04/2027” can be 3 April 2027 or 4 March 2027. This request takes it as 3 April 2027. The text is in French, and there the day comes first.',
+      'weight: “1.234” can be a whole number, 1234, or one with three places behind the sign, 1.234. This request takes the whole number. “12,50” stands in the same text, and that speaks for the other one.',
+      'weight: “1.234” can be a whole number, 1234, or one with three places behind the sign, 1.234. This request takes the one with three places. The settings of this area say how people write here, and by them it is the other one.',
+    ])
+    expect((await notes('de')).slice(0, 2)).toEqual([
+      'day: „03/04/2027“ kann der 3. April 2027 oder der 4. März 2027 sein. Diese Anfrage nimmt den 3. April 2027. Nichts im Text sagt, was davon gemeint ist.',
+      'day: „03/04/2027“ kann der 3. April 2027 oder der 4. März 2027 sein. Diese Anfrage nimmt den 3. April 2027. Der Text ist auf Französisch geschrieben, und da steht der Tag vorn.',
+    ])
+  })
+
   test('whoever is asked reads on the card that something in it was marked, such as a hidden order', async () => {
     const role = newRole()
     const mia = await addPerson(program, 'Mia', { finance: [role] })

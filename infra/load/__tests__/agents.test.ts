@@ -206,7 +206,8 @@ describe('where a load test may run', () => {
   })
 })
 
-describe('memory and processor', () => {
+// The load is made on Linux or a Mac: what a process has used is read from `/proc` or from `ps`
+describe.skipIf(process.platform === 'win32')('memory and processor', () => {
   it('reads those of a process, and says nothing about one that is gone', async () => {
     const usage = usageOf(process.pid)!
     expect(usage.memoryBytes).toBeGreaterThan(10_000_000)

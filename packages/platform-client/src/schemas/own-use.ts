@@ -13,7 +13,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BudgetPeriod, BudgetPerson, SPEND_WORKS, SpendWork } from './budgets.ts'
-import { Id, Page, Timestamp } from './common.ts'
+import { Id, NAME_CURSOR_CHARS, Page, Timestamp } from './common.ts'
 
 export const OWN_USE_LIMITS = {
   /** Models and workspaces that an answer names; what the others used is in one line after them. */
@@ -108,7 +108,7 @@ export type UseOfEach = z.infer<typeof UseOfEach>
 
 const Org = z.strictObject({ orgId: Id })
 const PlaceId = z.string().min(1).max(200).optional()
-const Cursor = z.string().min(1).max(512).optional()
+const Cursor = z.string().min(1).max(NAME_CURSOR_CHARS).optional()
 const read = { method: 'GET', params: Org, auth: 'session_or_token', scope: 'org', scopes: ['usage:read'] } as const
 
 export const OWN_USE_ROUTES = {

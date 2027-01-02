@@ -36,14 +36,21 @@ export class SeenFiles {
     if (isWhole || !this.prints.has(place) || this.told.has(place)) this.know(place, print);
   }
 
+  /** The model looked at a file that is too large to keep in mind: from now on it is one that it never looked at, and is replaced as ever. */
+  forgets(path: string): void {
+    const place = placeOf(path);
+    this.told.delete(place);
+    if (this.prints.delete(place)) this.keep();
+  }
+
   /** Throws when `bytes`, which stand there now, are not what the model saw last. */
-  mayBeReplaced(path: string, bytes: Uint8Array): void {
+  mayBeReplaced(path: string, bytes: Uint8Array, by: 'write' | 'command' = 'write'): void {
     const place = placeOf(path);
     const print = this.prints.get(place);
     if (print === undefined || print === printOf(bytes)) return;
     this.told.add(place);
     throw new Error(
-      `Nothing was written: ${path} has changed since you last read or wrote it. A person, another agent or a command did that, and your text would take it away. `
+      `${by === 'write' ? 'Nothing was written' : 'The command was not run'}: ${path} has changed since you last read or wrote it. A person, another agent or a command did that, and your text would take it away. `
       + 'Read the file again with the read tool, keep what is new in it, and write it then. An edit of only the lines in question is safer.',
     );
   }

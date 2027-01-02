@@ -666,7 +666,8 @@
       "texts": [9,"list .SentenceCheck.Text"],
       "sentences": [10,"list .SentenceCheck.Sentence"],
       "passages": [11,"list .SentenceCheck.Passage"],
-      "sources": [12,"list .SentenceCheck.Source"]
+      "sources": [12,"list .SentenceCheck.Source"],
+      "deeds": [13,".SentenceCheck.Deeds"]
     },
     "SentenceCheck.Text": {
       "field": [1,"string"],
@@ -679,7 +680,8 @@
       "is_what": [4,"string"],
       "missing": [5,"list string"],
       "by": [6,"list int64"],
-      "says": [7,"string"]
+      "says": [7,"string"],
+      "deed": [8,"string"]
     },
     "SentenceCheck.Passage": {
       "source": [1,"int64"],
@@ -693,7 +695,8 @@
       "tool": [3,"string"],
       "receipt": [4,"string"],
       "document": [5,".SentenceCheck.Source.Document"],
-      "number": [6,"int64"]
+      "number": [6,"int64"],
+      "state": [7,"string"]
     },
     "SentenceCheck.Source.Document": {
       "page": [1,"string"],
@@ -819,7 +822,8 @@
       "not_reached": [61,"list .Question.NotReached"],
       "passed_on": [62,"bool"],
       "far_above": [63,"list .Approval.FarAbove"],
-      "mail_sender": [64,"string"]
+      "mail_sender": [64,"string"],
+      "two_ways": [65,"list .Approval.TwoWay"]
     },
     "Approval.Limit": {
       "name": [1,"string"],
@@ -1490,6 +1494,19 @@
       "highest": [3,"string"],
       "half": [4,"string"],
       "since": [5,"string"]
+    },
+    "Approval.TwoWay": {
+      "path": [1,"list string"],
+      "kind": [2,"string"],
+      "written": [3,"string"],
+      "took": [4,"string"],
+      "other": [5,"string"],
+      "tells": [6,"string"],
+      "by": [7,"string"]
+    },
+    "SentenceCheck.Deeds": {
+      "said": [1,"int64"],
+      "held": [2,"int64"]
     }
   },
   "calls": {

@@ -24,7 +24,7 @@ import { programmeProblem, PROGRAMMES_FLAG, programmesStore } from './model'
 export function ProgrammesView({ orgSlug, snapshot, mayCreate, onRetry }: { orgSlug: string; snapshot: ListSnapshot<ProgrammeListItem>; mayCreate: boolean; onRetry(): void }) {
   const { t } = useTranslation()
   const items = snapshot.items
-  if (snapshot.status === 'loading') return null
+  if (snapshot.status === 'loading') return <div data-answer-waits="" />
   if (items.length === 0 && snapshot.error === null && !mayCreate) return null
   return (
     <section aria-labelledby="specs-programmes-heading" className={`min-w-0 ${SPECS_PANEL}`} data-programmes={items.length}>

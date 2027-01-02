@@ -293,7 +293,7 @@ function FileView(p: KnowledgeFileViewProps) {
       <div className="flex min-w-0 flex-col gap-4 font-sans text-foreground" data-knowledge-file-page={file.id} data-knowledge-file-status={file.status}>
         <div className="flex min-w-0 flex-col gap-3 empty:hidden" data-knowledge-trouble=""><FileTrouble {...row} /></div>
         {!p.isPart && !file.private && <FileDecisions key={`decided:${file.id}`} orgId={actions.orgId} orgSlug={p.orgSlug} projectId={p.projectId} projectKey={p.projectKey} fileId={file.id} client={client} />}
-        {stillWorking([file]) && <LoadingStatus data-knowledge-file-reading="">{t(readingLine(file))}</LoadingStatus>}
+        {stillWorking([file]) && <LoadingStatus data-knowledge-file-reading="" data-answer-waits={undefined}>{t(readingLine(file))}</LoadingStatus>}
         {canListen(file) && <MeetingPlayer key={file.id} ref={meeting?.player ?? null} src={recordingPath(actions.orgId, file.id)} name={file.name} seconds={file.recording!.seconds} />}
         <MeetingOf {...p} meeting={meeting} />
         {(file.status === 'ready' || place.version !== null) && (

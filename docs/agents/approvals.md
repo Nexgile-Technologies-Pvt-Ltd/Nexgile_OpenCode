@@ -19,6 +19,39 @@ An approval is for one action with one input. It is bound to a digest (SHA-256) 
 
 When an agent has [calculated with code](calculate.md#what-it-says-about-a-decision) and asks for an action with an amount of money that nobody else has said, a person is asked, also where the package asks for no approval. The page of the approval says so, and shows the program beside the values on which the action rests. The people who approve this action otherwise decide. Where the package names nobody, those who answer for the action (`owner`) are asked.
 
+## A day or a number that can be read in two ways
+
+A letter says "Please deliver it on 03/04/2027". In London that is 3 April, in Chicago 4 March. "1.234 kg" is more than a ton in Berlin and a little more than a kilogram in Dublin. An agent that takes such a value over has chosen one of two, and a delivery that was moved to the wrong month looks like every other one.
+
+So before an action is done, the Runtime looks for each day and each number of its input in the texts of the case: what started it, what people wrote, what the systems answered and the files. Where it stands there only in a way that can be read in two ways, this is what happens:
+
+| What says which one is meant | What happens |
+| --- | --- |
+| The text itself says the one that the agent took: "Saturday 03/04/2027", "28/03/2027" beside it, "3 April 2027" in another place, "1.234,50 kg" | Nobody is asked for this |
+| The text itself says **the other one** | A person is asked, in every area, whatever the package says |
+| Nothing in the texts but the language: in a French or a German letter the day comes first | A person is asked only when the agent took the month first, in every area. English says nothing |
+| Nothing in the texts, and the area says how people write here | As the area says it: a person is asked only when the agent took the other one |
+| Nothing in the texts, and the area says `ask` | A person is asked |
+| Nothing at all | Nobody is asked for this alone. Where a person decides about the action anyway, they read it |
+
+Whoever is asked reads above the buttons: "The text says “03/04/2027”. That can be 3 April 2027 or 4 March 2027. This request takes it as 3 April 2027." So do the cards in a conversation and in a [chat program](#in-a-chat-program). The button "No, take 4 March 2027" says no and gives the agent the input with the other day, and the agent can go on with it. Nobody is asked about the same day twice in a run. Such a request is never decided together with others (`approval.together`). The people who approve this action otherwise decide, also where somebody decides alone about what they asked for. Where the package names nobody, those who answer for the action (`owner`) are asked.
+
+**Say once how people write here.** An administrator chooses it on the first page of the area, under **How people write days and numbers here** (with the part `settings`), or writes it into the settings file:
+
+```yaml
+areas:
+  orders:
+    writing:
+      days: day_first      # 03/04/2027 is 3 April. month_first: 4 March. ask: people write both here, so a person decides
+      numbers: comma       # 1.234 is more than a thousand, and 1.234,50 has a comma. point: 1,234.50. ask: a person decides
+```
+
+- **What can be two.** A day whose day and month are both 12 or less and not the same, with a year, or without one behind a word such as "on" or "by". With points, as in 03.04.2027, and with the year first it is never two. A number of one to three digits, one sign and three digits: `1.234`, `12,345`. An amount of money in euros or dollars is not one of them, because nobody writes a thousandth of a cent: EUR 1.234 is more than a thousand. Nor is a number of pieces or people.
+- **What counts as one text.** A letter, a file, an email, all that one person wrote in a conversation. The values that a system gives are one text, and a letter in a field of it is a text of its own: each has a writer, and each writer one way.
+- **What the texts say counts more than the setting.** One customer from Chicago writes 03/28/2027 in a letter to Dublin, and the other days of this letter are read like it. Where the setting says `month_first` and a letter is in French, each says something else, so a person is asked.
+- **Only actions are looked at**, and only fields of the input that are a day (`format: date`), a moment (`format: date-time`), a decimal or a whole number. An answer that names its sources is held to them: where the document shows how it writes its days, [only the one that it means counts](sources-of-answers.md).
+- **A day that an agent works out** stands in no text, so mostly nothing is said about it. By chance it can be the other one: 30 days after 04/03/2027 is 3 April. Then it is looked at like one that was taken over, and whoever is asked sees what it is.
+
 ## What a system asks for by itself
 
 Some changes wait for a person, also where the package asks for no approval: a post that everybody can see, a mail to many people, something that is gone for good. The [description of the ready connection](ready-connections.md#a-person-says-yes-first) says which ones and why, and the page of the approval tells the reason. The people who approve this action otherwise decide. Where the package names nobody, those who answer for the action (`owner`) are asked. An administrator can write actions that need no yes in this area into the settings of the connection (`asks_nobody`). Whoever takes something back has decided it themselves, so nobody else is asked for that reason.
@@ -394,6 +427,7 @@ await new InboxClockwork(deps, { mail }).run(signal) // reminders, stand-ins, en
 - `approvals.useIn(tx, …)` uses an approval inside the transaction that claims the key of the action. `approvalDigest(subject)` makes the digest.
 - A decision, its event and its emails are one transaction. The signal to the run follows (`approval:<id>`, `question:<id>`). When the engine does not take it, the clockwork sends it again; the engine knows it by its id.
 - `fileMailer(folder)` writes each email as a file, for a developer's machine.
+- `readTwoWays` of `@nexgile/agent-spec/claims` finds the days and numbers that can be two and says what speaks for the other one. `TakenFromTexts` of `@nexgile/agent-runtime/gateway` gives it the texts of a case, and the gateway keeps what it found as `twoWays` of the request.
 - `listInbox` and `countInbox` of the store give what waits for a person. `namesOf(person)` gives the names under which a person can be asked.
 
 ### A question of the Runtime itself

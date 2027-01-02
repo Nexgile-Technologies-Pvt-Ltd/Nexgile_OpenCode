@@ -26,12 +26,30 @@ export interface NewStart {
   begunAt?: Date
   /** The trigger has a limit: `letStartsIn` decides when the run begins. */
   waits: boolean
+  /** When it happened over there, for a run that something in a ready connection has begun. Left out: nobody knows it, or nothing has. */
+  happenedAt?: Date
 }
 
 export async function addStart(tx: AreaTx, start: NewStart): Promise<void> {
   await sqlOf(tx)`
-    insert into starts (area_id, run_id, trigger_id, for_person, access_key, content, asked_at, begun_at)
-    values (${tx.area}, ${start.runId}, ${start.triggerId}, ${start.forPerson}, ${start.accessKey}, ${start.content === null ? null : JSON.stringify(start.content)}::text::jsonb, ${start.at}, ${start.waits ? null : (start.begunAt ?? start.at)})`
+    insert into starts (area_id, run_id, trigger_id, for_person, access_key, content, asked_at, begun_at, happened_at)
+    values (${tx.area}, ${start.runId}, ${start.triggerId}, ${start.forPerson}, ${start.accessKey}, ${start.content === null ? null : JSON.stringify(start.content)}::text::jsonb, ${start.at}, ${start.waits ? null : (start.begunAt ?? start.at)}, ${start.happenedAt ?? null})`
+}
+
+/**
+ * Since when somebody can have done the work of this run by hand: since what began it, or the run above it, or the one that it repeats. What had happened
+ * over there counts from that time, also when it was fetched days later. `forPerson`: in whose name the run works. Null: there is no such run.
+ */
+export async function beginningOf(tx: AreaTx, runId: string): Promise<{ since: Date; forPerson: string | null } | null> {
+  const row = one(await sqlOf(tx)<{ since: Date | null; forPerson: string | null }>`
+    with recursive up as (
+      select id, parent_run_id, repeats_run_id, created_at, 1 as level from runs where area_id = ${tx.area} and id = ${runId}
+      union all
+      select r.id, r.parent_run_id, r.repeats_run_id, r.created_at, up.level + 1 from up join runs r on r.area_id = ${tx.area} and r.id in (up.parent_run_id, up.repeats_run_id) where up.level < 100
+    )
+    select min(least(up.created_at, s.asked_at, s.happened_at)) as since, (array_agg(s.for_person order by up.level) filter (where s.run_id is not null))[1] as "forPerson"
+    from up left join starts s on s.area_id = ${tx.area} and s.run_id = up.id`)
+  return row && row.since !== null ? { since: row.since, forPerson: row.forPerson } : null
 }
 
 /** How a run was started that no step has started. Null: nobody has started it so, such as the try of a draft, but for one of a chat. */

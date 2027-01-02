@@ -143,6 +143,7 @@ function Answered({ entry: { message, blocks, isFirst, isLast }, place, conversa
   const tools = partsOf(message, 'tool')
   const sources = partsOf(message, 'source')
   const held = heldOf(message)
+  const heldWords = held ? heldInWords(texts, held) : ''
   const isWritten = isLast && message.state === 'works'
   return (
     <article aria-label={t('chat.agent.at', { agent, at: times.moment(message.at) })} data-tour-at={isLast ? 'answer' : undefined} className="flex min-w-0 gap-3">
@@ -164,7 +165,7 @@ function Answered({ entry: { message, blocks, isFirst, isLast }, place, conversa
             <OpenPage key={block.asked.id} page={QUESTION} place={place} asked={block.asked} times={times} />
           ),
         )}
-        {isLast && held && <p className="text-label text-secondary">{heldInWords(texts, held)}</p>}
+        {isLast && heldWords !== '' && <p className="text-label text-secondary">{heldWords}</p>}
         {isLast && message.isReadable && tablesOf(message).map(({ id }) => <OpenPage key={id} page={TABLE} area={place.area.id} conversation={conversation} id={id} />)}
         {isLast && message.isReadable && sheetsOf(message).length > 0 && <OpenPage page={SHEETS} shown={sheetsOf(message)} {...sheets} />}
         {isLast && partsOf(message, 'file').map((file) => <OpenPage key={file.id} page={MADE} area={place.area.id} file={file} />)}

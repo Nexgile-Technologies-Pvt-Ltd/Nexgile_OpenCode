@@ -1,11 +1,11 @@
 /** The facts of `GatewayFacts`, from the database of the Runtime. Each is read again for every request: an answer of a second ago is no permission. */
 import { chatAgentOf } from '@nexgile/agent-spec/chats'
 import { withChosen } from '../connection-choices/choose.ts'
-import type { ActionRequest, RunScope, SeenThrough } from '../contracts/index.ts'
+import type { ActionRequest, RunScope, SeenThrough, Time } from '../contracts/index.ts'
 import { baseOfAccount, groupOfAccount } from '../connectors/knowledge/account.ts'
 import { Eyes, talkersOf } from '../observations/index.ts'
 import { personIn } from '../people/testers.ts'
-import { type AreaTx, basesOfGroup, BY_ITS_DAYS, FINAL_RUN_STATES, getArea, getBase, getConnection, getObservations, getRecovery, getRelease, getRun, hasIdentity, isRunMarked, listAccounts, listChangedBehind, listConnections, listEntryStates, listRunsAround, listStarters, listTalkers, makersOfDoorRun, makerOfStart, ownChanges, type RunRow, type RunState, type Store } from '../store/index.ts'
+import { type AreaTx, basesOfGroup, beginningOf, BY_ITS_DAYS, FINAL_RUN_STATES, getArea, getBase, getConnection, getObservations, getRecovery, getRelease, getRun, hasIdentity, isRunMarked, listAccounts, listChangedBehind, listConnections, listEntryStates, listRunsAround, listStarters, listTalkers, makersOfDoorRun, makerOfStart, ownChanges, type RunRow, type RunState, type Store } from '../store/index.ts'
 import { reasonOfTool } from '../watch/words.ts'
 import type { Accounts, DocumentReads, GatewayFacts, NamedEntry, PersonFacts, RunFacts } from './parts.ts'
 
@@ -48,6 +48,11 @@ export class StoredFacts implements GatewayFacts {
   /** With which connections of the area a run works, where several stand under one name. */
   connectionsOf(areaId: string, runId: string): Promise<RunFacts['connections']> {
     return this.store.inArea(areaId, async (tx) => (await getRun(tx, runId))?.connections ?? null, 'gateway.connections')
+  }
+
+  async beginningOf(areaId: string, runId: string): Promise<{ since: Time; forPerson: string | null } | null> {
+    const began = await this.store.inArea(areaId, (tx) => beginningOf(tx, runId), 'gateway.beginning')
+    return began && { ...began, since: began.since.toISOString() }
   }
 
   talkers(areaId: string, runIds: readonly string[]): Promise<ReadonlyMap<string, string>> {

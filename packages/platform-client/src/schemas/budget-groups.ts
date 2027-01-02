@@ -16,7 +16,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BUDGET_WARN_PERCENT, BUDGET_WORKS, BudgetAmount, BudgetPeriod, BudgetPerson, BudgetState, BudgetWork } from './budgets.ts'
-import { Id, Page, SpreadsheetQuery, Timestamp } from './common.ts'
+import { Id, NAME_CURSOR_CHARS, Page, SpreadsheetQuery, Timestamp } from './common.ts'
 
 /** `shared`: one amount for the people of the group together; `each`: one for each of them, in place of what holds for each person. */
 export const BUDGET_SHARES = ['shared', 'each'] as const
@@ -30,7 +30,7 @@ const Usd = z.number().min(0)
 const WarnPercent = z.number().int().min(1).max(100)
 const Version = z.number().int().min(1).max(2_147_483_647)
 const Q = z.string().max(200).optional()
-const Cursor = z.string().min(1).max(512).optional()
+const Cursor = z.string().min(1).max(NAME_CURSOR_CHARS).optional()
 
 export const BudgetGroup = z.strictObject({ id: Id, name: z.string().max(256), fromDirectory: z.boolean() })
 export type BudgetGroup = z.infer<typeof BudgetGroup>

@@ -6,6 +6,7 @@ import { type AgentStepRequest, type AgentStepResult, decideAfter, fitsBefore, m
 import { filesOf } from '../agent-step/input-files.ts'
 import type { Json, JsonObject } from '../contracts/index.ts'
 import * as scores from '../scores/index.ts'
+import { withDeeds } from './deeds.ts'
 import { agentRequest, askedByRules, type AskedByRules, FINAL_FOR_AGENTS, later, mayGoAgain, mustFit } from './attempts.ts'
 import { budgetsOver, sharedBudgets } from './budgets.ts'
 import { lengthOf } from './checked.ts'
@@ -65,7 +66,7 @@ export async function improve(run: WorkflowRun, work: Work<ImproveStep>): Promis
       ctx: run.ctx,
       record: services.record,
       make: async (key, draft, observationIds) => {
-        const request = agentRequest(run, step, key, value, observationIds, { sourcesRule })
+        const request = await withDeeds(run, work, agentRequest(run, step, key, value, observationIds, { sourcesRule }))
         const { limits } = request.agent
         const activeMs = step.timeout === undefined ? limits.activeMs : Math.min(limits.activeMs, lengthOf(step.timeout))
         const asked: AgentStepRequest = { ...request, asksOther: asksOther(run, work), draft, ...ofAll, ...(fits?.only && { onlyPart: fits.only }), ...(tellsThings && { tellsThings }), agent: { ...request.agent, limits: { ...limits, activeMs } } }

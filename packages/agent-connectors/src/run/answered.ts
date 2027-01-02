@@ -25,6 +25,8 @@ export interface AnsweredThere {
   conversation: string
   /** The newest first. */
   answers: WrittenThere[]
+  /** When this piece of work has written there last. Not there: never. */
+  oursAt?: string
 }
 /** What this piece of work has written over there itself. It is no answer of somebody else. */
 export interface WrittenByUs {
@@ -69,8 +71,13 @@ function isOurs({ message, text, at, mark }: FoundThere, ours: readonly WrittenB
 /** Those that count, of everything that the company has written to the customer there. */
 export function answersOf(conversation: string, all: readonly FoundThere[], { since, ours }: Pick<AnsweredParts, 'since' | 'ours'>): AnsweredThere {
   const from = Date.parse(since)
-  const answers = all.filter((one) => one.at > from && !isOurs(one, ours)).sort((a, b) => b.at - a.at).slice(0, MOST_ANSWERS)
-  return { conversation, answers: answers.map(({ message, by, at, text }) => ({ message, by, at: new Date(at).toISOString(), text: startOf(text.trim(), MOST_TEXT) })) }
+  const [own, others]: [FoundThere[], FoundThere[]] = [[], []]
+  for (const one of all) if (one.at > from) (isOurs(one, ours) ? own : others).push(one)
+  const answers = others.sort((a, b) => b.at - a.at).slice(0, MOST_ANSWERS)
+  return {
+    conversation, answers: answers.map(({ message, by, at, text }) => ({ message, by, at: new Date(at).toISOString(), text: startOf(text.trim(), MOST_TEXT) })),
+    ...(own.length > 0 && { oursAt: new Date(Math.max(...own.map(({ at }) => at))).toISOString() }),
+  }
 }
 
 const domainOf = (address: string): string => address.slice(address.lastIndexOf('@') + 1).toLowerCase()

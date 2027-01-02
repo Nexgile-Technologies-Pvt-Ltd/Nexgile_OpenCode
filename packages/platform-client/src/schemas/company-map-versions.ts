@@ -17,7 +17,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, NAME_CURSOR_CHARS, noBidiControls, Timestamp } from './common.ts'
 import { COMPANY_MAP_KINDS, COMPANY_MAP_LIMITS, COMPANY_MAP_REFUSALS, CompanyMapEnds, CompanyMapEntry, CompanyMapKey, CompanyMapVersionMark } from './company-map.ts'
 import { StudioMapChange } from './studio-map.ts'
 import { StudioPerson } from './studio-projects.ts'
@@ -217,7 +217,7 @@ export const COMPANY_MAP_VERSION_ROUTES = {
   /** Without `to`: what counts now. Without `from`: the version before `to`. */
   'companyMapVersions.changes': defineRoute({
     ...reads, id: 'companyMapVersions.changes', method: 'GET', path: `${MAP}/versions/changes`, params: ofOrg,
-    query: z.strictObject({ from: at.optional(), to: at.optional(), entry: Name.optional(), after: z.string().min(1).max(200).optional(), limit: limit.default(20) }), response: CompanyMapVersionChanges,
+    query: z.strictObject({ from: at.optional(), to: at.optional(), entry: Name.optional(), after: z.string().min(1).max(NAME_CURSOR_CHARS).optional(), limit: limit.default(20) }), response: CompanyMapVersionChanges,
   }),
   /** The text of an entry that counted at a moment. */
   'companyMapVersions.entry': defineRoute({

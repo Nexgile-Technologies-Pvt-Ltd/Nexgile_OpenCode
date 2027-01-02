@@ -326,7 +326,7 @@ function Cases({ open: { store, state }, meeting, client, at, address }: FoundPr
   if (looking > 0) {
     return (
       <div className="flex min-w-0 flex-col items-start gap-1" data-meeting-cases="looking">
-        <LoadingStatus>{t('specs.knowledge.meeting.needs.looking', { count: looking })}</LoadingStatus>
+        <LoadingStatus data-answer-waits={undefined}>{t('specs.knowledge.meeting.needs.looking', { count: looking })}</LoadingStatus>
         <p className={QUIET}>{t('specs.knowledge.meeting.needs.takeAlready')}</p>
       </div>
     )
@@ -401,7 +401,7 @@ function Progress({ open, meeting, reading, client, at, address }: FoundProps) {
       <div className="flex min-w-0 flex-col items-start gap-2" data-meeting-progress={`${reading.partsRead}/${reading.parts}`}>
         {waits.card}
         {waits.live}
-        {!waits.card && <LoadingStatus>{t(reading.parts > 1 ? 'specs.knowledge.meeting.readingPart' : 'specs.knowledge.meeting.reading', { part: reading.partsRead + 1, parts: reading.parts })}</LoadingStatus>}
+        {!waits.card && <LoadingStatus data-answer-waits={undefined}>{t(reading.parts > 1 ? 'specs.knowledge.meeting.readingPart' : 'specs.knowledge.meeting.reading', { part: reading.partsRead + 1, parts: reading.parts })}</LoadingStatus>}
         <p className={QUIET}>{t(meeting.points.length > 0 ? 'specs.knowledge.meeting.soFar' : 'specs.knowledge.meeting.mayLeave')}</p>
         {reading.jobId !== null && mayRead && !waits.card && <SecondaryButton onClick={() => void store.stop(reading.jobId!)} disabled={isBusy} data-meeting-stop="">{t('specs.knowledge.meeting.stop')}</SecondaryButton>}
       </div>

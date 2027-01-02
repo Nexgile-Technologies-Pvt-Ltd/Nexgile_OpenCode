@@ -20,12 +20,15 @@ export class MachineCallError extends Error {
 /** The machine has no connection, or it broke before the machine answered. Whether it did the work is not known. */
 export class MachineAwayError extends RunnersAwayError {}
 
+/** Its connection stands, and no answer came in time. */
+export class MachineSilentError extends MachineAwayError {}
+
 /** One message as the answer, or what went wrong. */
 export function oneAnswer(stream: MuxStream, timeoutMs: number): Promise<string | Uint8Array> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       stream.close(1000, 'too late', { now: true })
-      reject(new MachineAwayError(`the machine did not answer within ${Math.round(timeoutMs / 1000)} s`))
+      reject(new MachineSilentError(`the machine did not answer within ${Math.round(timeoutMs / 1000)} s`))
     }, timeoutMs)
     stream.handle({
       onMessage(message) {

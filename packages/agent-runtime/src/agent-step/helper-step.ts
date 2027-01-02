@@ -8,6 +8,8 @@ import { type Actor, asHelperOf, type Json, type JsonObject, type Problem, recor
 import type { Decided } from '../knowledge/compare.ts'
 import type { SharedBudget } from './budget.ts'
 import { markAsData, MAX_TOOL_TEXT, shorten } from './data-text.ts'
+import type { Deed } from '../claims/index.ts'
+import { inputInShort } from './older-messages.ts'
 import { fitsShort } from './short-lists.ts'
 import { type OtherAnswer, type OtherHelper, ofOther } from './other-helper.ts'
 import type { Places } from './places.ts'
@@ -35,6 +37,8 @@ interface HelperTool {
   writes: boolean
   /** Every sentence of its answer needs a source, so it hears what the agent that asks has read. */
   needsSources?: true
+  /** What its answer says that was done has to be true, so it hears what was done before. */
+  needsDeeds?: true
   /** The objects that it may change while it works. */
   handsOver: readonly string[]
 }
@@ -60,6 +64,8 @@ export interface Asking {
   /** What the agent that asks has read so far, and whether it needs to hear what its helpers read. */
   things: readonly ReadThing[]
   collects: boolean
+  /** What was done before this call, by whoever asks too. */
+  deeds: readonly Deed[]
   /** `runAgentStep`. */
   run: (request: AgentStepRequest, services: AgentStepServices) => Promise<AgentStepResult>
 }
@@ -69,6 +75,8 @@ export type HeardOfHelper = Pick<AgentStepResult, 'costUsd' | 'models' | 'observ
   use: Pick<AgentStepResult['use'], 'tokens' | 'unsaid'>
   /** The actions that it and its own helpers have done, by the names of their tools. */
   did: readonly string[]
+  /** The same with what it was done with, and with what did not work. */
+  deeds: readonly Deed[]
   /** The time of the run is over, and it says so. */
   overdue: string | null
 }
@@ -149,14 +157,14 @@ export async function askHelper(asking: Asking, call: HelperCall): Promise<Helpe
 /** `end`: for the record. */
 type Asked = HelperAnswer & { heard: HeardOfHelper; end: { output: Json } | { code: string; message: string } }
 
-async function askOwn({ request, services, budgets, sameQuestions, places, leftMs, things, collects, run }: Asking, { helper }: HelperCall, of: AgentStepRequest): Promise<Asked> {
+async function askOwn({ request, services, budgets, sameQuestions, places, leftMs, things, collects, deeds, run }: Asking, { helper }: HelperCall, of: AgentStepRequest): Promise<Asked> {
   const { agent, until = null, waitsForModel = false, waitsForRepair = [], isWatched, reader, asksOther, allowed } = request
   const { agentId } = helper
   const { limits } = of.agent
   const result = await run(
     {
       ...of, ...asHelperOf(agent.id, request), until, allowed, waitsForModel, waitsForRepair, budgets, sameQuestions, places,
-      ...(isWatched && { isWatched }), ...(reader && { reader }), ...(asksOther && { asksOther }), ...(collects && { readBefore: things, tellsThings: true }),
+      ...(isWatched && { isWatched }), ...(reader && { reader }), ...(asksOther && { asksOther }), ...(collects && { readBefore: things, tellsThings: true }), ...(deeds.length > 0 && { done: deeds }),
       agent: { ...of.agent, limits: { ...limits, activeMs: Math.min(limits.activeMs, leftMs) } },
     },
     services,
@@ -174,7 +182,7 @@ async function askOwn({ request, services, budgets, sameQuestions, places, leftM
 }
 
 /** One of another package: it takes from the budgets of whoever asks, and what it needed stands in its own run. */
-async function askOther({ request, budgets, collects }: Asking, { helper: { agentId }, key, input, observationIds }: HelperCall, other: OtherHelper): Promise<Asked> {
+async function askOther({ request, budgets, collects }: Asking, { helper: { agentId, title = agentId }, key, input, observationIds }: HelperCall, other: OtherHelper): Promise<Asked> {
   const { agent, asksOther, waitsForModel = false } = request
   const answer: OtherAnswer = asksOther
     ? await asksOther({ helper: other, key, input, observationIds, asked: asHelperOf(agent.id, request), budgets, waitsForModel })
@@ -183,6 +191,7 @@ async function askOther({ request, budgets, collects }: Asking, { helper: { agen
   const mayHaveActed = other.expects.changes === true && runId !== null
   const heard: HeardOfHelper = {
     costUsd: '0', use: { tokens: 0, unsaid: 0 }, models: [], observationIds: seen, did: [],
+    deeds: mayHaveActed ? [{ title, tool: null, receipt: runId, when: 'now', state: answer.kind === 'done' ? 'done' : 'unknown', with: inputInShort(input), said: answer.kind === 'done' ? inputInShort(answer.output) : null }] : [],
     // whoever asks does not begin anew when something may have been done. What it was, the other run knows
     receipts: mayHaveActed ? [runId] : [],
     things: collects && answer.kind === 'done' ? [ofOther(other, answer.output)] : [],

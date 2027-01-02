@@ -1,4 +1,6 @@
 export { askOutside, type OutsideQuestion } from './ask-outside.ts'
 export { type AskedAnswer, type AskModel, holdAnswer } from './hold-answer.ts'
 export { INSTRUCTIONS } from './question.ts'
-export { unsourcedIn, withWords } from './in-words.ts'
+export { type Unsourced, unsourcedIn, type UnsourcedWords, withWords } from './in-words.ts'
+export { type Deed, DEED_INSTRUCTIONS } from './deeds.ts'
+export { type DeedQuestion, holdWithDeeds, isEnoughWith } from './with-deeds.ts'

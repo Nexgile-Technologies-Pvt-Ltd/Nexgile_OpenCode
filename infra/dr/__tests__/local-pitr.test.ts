@@ -139,12 +139,13 @@ describe('the WAL archive', () => {
   test("the stack's archive_command keeps a segment only once a base backup is there or being written", async () => {
     const compose = Bun.YAML.parse(readFileSync(join(import.meta.dir, '../../compose.yaml'), 'utf8')) as { services: { postgres: { command: string[] } } }
     const line = compose.services.postgres.command.find((c) => c.startsWith('archive_command='))!
-    const dir = mkdtempSync(join(tmpdir(), 'nexgile-wal-'))
+    // written with `/`, as the shell reads it on every system
+    const dir = mkdtempSync(join(tmpdir(), 'nexgile-wal-')).replaceAll('\\', '/')
     dirs.push(dir)
     for (const name of ['base', 'wal']) mkdirSync(join(dir, name))
     writeFileSync(join(dir, 'segment'), 'x'.repeat(100))
     const archived = async (file: string) => {
-      const script = line.slice('archive_command='.length).replaceAll('$$', '$').replaceAll('/var/lib/postgresql/backup', dir).replaceAll('%p', join(dir, 'segment')).replaceAll('%f', file)
+      const script = line.slice('archive_command='.length).replaceAll('$$', '$').replaceAll('/var/lib/postgresql/backup', dir).replaceAll('%p', `${dir}/segment`).replaceAll('%f', file)
       expect(await Bun.spawn(['sh', '-c', script], { stdout: 'inherit', stderr: 'inherit' }).exited).toBe(0)
       return readdirSync(join(dir, 'wal'))
     }

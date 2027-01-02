@@ -164,7 +164,7 @@ test('somebody asks what it brought: the numbers with what they do not show, one
   await page.locator('[data-benefit-by]').selectOption('month')
   await expect(page.locator('tr[data-benefit-line]')).toHaveCount(3)
   const saved = await file(page)
-  expect(saved.name).toMatch(/^benefit-.*month.*\.csv$/)
+  expect(saved.name).toMatch(new RegExp(`^${org.slug}-benefit-by-month-.*\\.csv$`))
   const months = await linesOf(page.request, org, 'month', { group: groups[2]!, repository: repositories[1]! })
   expect(saved.text.trim().split(/\r?\n/)).toHaveLength(months.length + 1)
   expect(months.reduce((sum, { agents }) => sum + agents!.merged, 0)).toBe(both.agents!.merged)
@@ -646,7 +646,8 @@ test('@speed 1,000 repositories can be searched, and open in under a second', as
   await open(page, pagePath(org, '?by=repository'))
   await expect(page.locator('tr[data-benefit-line]')).toHaveCount(50)
   await page.locator('[data-benefit-more]').click()
-  await expect(page.locator('tr[data-benefit-line]')).toHaveCount(100)
+  // the last row of the first page comes once more with the second, which shows whether one before it was taken away
+  await expect(page.locator('tr[data-benefit-line]')).toHaveCount(99)
   const search = page.locator('[data-benefit-lines]').getByRole('searchbox', { name: w('lines.search') })
   await search.fill('part-777')
   await expect(page.locator('tr[data-benefit-line]')).toHaveCount(1)

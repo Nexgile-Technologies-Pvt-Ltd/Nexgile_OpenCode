@@ -40,7 +40,8 @@ describe('a folder that goes', () => {
   test.skipIf(process.platform !== 'win32')('once the file in it that is open is closed, and not before', async () => {
     const folder = made('held')
     const file = openSync(join(folder, 'deep', 'file'), 'r')
-    const holder = spawn('cmd.exe', ['/d', '/c', 'ping -n 3 127.0.0.1 > nul'], { cwd: folder })
+    const holder = spawn('cmd.exe', ['/d', '/c', 'echo here& ping -n 3 127.0.0.1 > nul'], { cwd: folder })
+    await new Promise((resolve) => holder.stdout.once('data', resolve))
     closeSync(file)
     expect(() => removeFolderNow(folder, 200)).toThrow()
     await removeFolder(folder, 10_000)
