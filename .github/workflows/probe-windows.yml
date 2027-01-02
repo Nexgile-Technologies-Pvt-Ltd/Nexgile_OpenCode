@@ -1,0 +1,69 @@
+# On this branch only, and never on main: what of the kit and the Runtime is red on Windows (END-5, #2215)
+name: Probe, the kit on Windows
+
+on:
+  push:
+    branches: [claude/project-thread-s59cep]
+    paths: [.github/workflows/probe-windows.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: Probe, ${{ matrix.part }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025]
+        part: [kit, format, runtime, program, started]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      - name: The tests
+        run: |
+          mkdir -p logs
+          case "${{ matrix.part }}" in
+            kit) set -- packages/adk ;;
+            format) set -- packages/agent-spec packages/agent-ontology packages/agent-connectors packages/data-across packages/file-readers packages/protect ;;
+            runtime) set -- packages/agent-runtime/src ;;
+            program) set -- apps/agent-runtime/src ;;
+            started)
+              "$PGBIN/initdb" -D "$RUNNER_TEMP/pg" -U postgres -A trust -E UTF8 --no-locale > logs/initdb.log 2>&1
+              "$PGBIN/pg_ctl" -D "$RUNNER_TEMP/pg" -o "-p 5433 -c max_connections=300" -l logs/postgres.log -w start
+              export TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5433/postgres
+              (cd packages/adk && bun run build)
+              for f in apps/agent-runtime/src/__tests__/{command-line,command-line-check,command-line-map,command-line-things,dev,dev-bases,dev-replay,dev-runs,dev-servers,dev-worker,development,kits,test-command}.integration.ts; do
+                echo "== $f"; timeout 400 bun test --timeout 90000 "./$f" > "logs/$(basename $f).log" 2>&1; grep -aE "^\(fail\)| pass$| fail$|^error:" "logs/$(basename $f).log" | sort | uniq -c | head -40
+              done
+              exit 0 ;;
+          esac
+          timeout 2400 bun test --timeout 60000 "$@" > "logs/${{ matrix.part }}.log" 2>&1 || true
+          grep -aE "^\(fail\)| pass$| fail$|^Ran |^error:" "logs/${{ matrix.part }}.log" | sort | uniq -c | sort -rn | head -150
+
+      - name: Keep everything that it wrote
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logs-${{ matrix.part }}-${{ matrix.os }}
+          path: logs
+          retention-days: 3
