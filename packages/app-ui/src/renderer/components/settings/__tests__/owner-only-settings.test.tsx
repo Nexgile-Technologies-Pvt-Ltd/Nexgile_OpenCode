@@ -53,7 +53,7 @@ describe('the rows of a settings page', () => {
     ['a menu', changes => <SettingsMenuSelect value="a" onValueChange={nothing} options={[{ value: 'a', label: 'A' }]} changes={changes} />, /disabled=""/],
     ['a list', changes => <SettingsSelect value="a" onValueChange={nothing} options={[{ value: 'a', label: 'A' }]} changes={changes} />, /disabled=""/],
     ['a choice', changes => <SettingsRadioCard value="a" label="A" selected={false} onClick={nothing} changes={changes} />, /disabled=""/],
-    ['a row of choices', changes => <SettingsSegmentedControl value="a" onValueChange={nothing} options={[{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }]} changes={changes} />, /disabled=""/],
+    ['a row of choices', changes => <SettingsSegmentedControl aria-label="Choice" value="a" onValueChange={nothing} options={[{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }]} changes={changes} />, /disabled=""/],
     ['a line of text', changes => <SettingsInput label="A" value="a" onChange={nothing} changes={changes} />, /readonly=""/i],
     ['a key', changes => <SettingsSecretInput label="A" value="a" onChange={nothing} changes={changes} />, /readonly=""/i],
     ['a text', changes => <SettingsTextarea label="A" value="a" onChange={nothing} changes={changes} />, /readonly=""/i],

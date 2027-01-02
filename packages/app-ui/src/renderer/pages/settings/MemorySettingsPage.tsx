@@ -217,7 +217,7 @@ export default function MemorySettingsPage() {
       </div>
 
       <SettingsSection title={t('settings.memory.modeTitle')} description={t('settings.memory.modeDesc')}>
-        <SettingsRadioGroup<MemoryMode> value={overview.settings.mode} onValueChange={(mode) => { void updateSettings({ mode }) }}>
+        <SettingsRadioGroup<MemoryMode> label={t('settings.memory.modeTitle')} value={overview.settings.mode} onValueChange={(mode) => { void updateSettings({ mode }) }}>
           <SettingsRadioCard value="learn" label={t('settings.memory.modes.learn')} description={t('settings.memory.modes.learnDesc')} />
           <SettingsRadioCard value="read" label={t('settings.memory.modes.read')} description={t('settings.memory.modes.readDesc')} />
           <SettingsRadioCard value="off" label={t('settings.memory.modes.off')} description={t('settings.memory.modes.offDesc')} />

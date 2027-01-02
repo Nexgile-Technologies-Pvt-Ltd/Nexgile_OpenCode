@@ -48,6 +48,8 @@ function RadioIndicator({ selected, className }: { selected: boolean; className?
 // ============================================
 
 export interface SettingsRadioGroupProps<T extends string = string> {
+  /** What is chosen here: the words above the group, for those who do not see that it stands below them */
+  label: string
   /** Currently selected value */
   value: T
   /** Change handler */
@@ -62,12 +64,13 @@ export interface SettingsRadioGroupProps<T extends string = string> {
  * SettingsRadioGroup - Container for radio card options
  *
  * @example
- * <SettingsRadioGroup value={model} onValueChange={setModel}>
+ * <SettingsRadioGroup label={t('…')} value={model} onValueChange={setModel}>
  *   <SettingsRadioCard value="opus" label="Opus 4.8" description="Most capable" />
  *   <SettingsRadioCard value="sonnet" label="Sonnet 4.6" description="Balanced" />
  * </SettingsRadioGroup>
  */
 export function SettingsRadioGroup<T extends string = string>({
+  label,
   value,
   onValueChange,
   children,
@@ -84,6 +87,7 @@ export function SettingsRadioGroup<T extends string = string>({
     >
       <div
         role="radiogroup"
+        aria-label={label}
         className={cn(
           'rounded-lg bg-raised shadow-elev-1 overflow-hidden',
           className
