@@ -1,4 +1,4 @@
-/** What stands in a text that waits for a yes and that nobody would send on purpose: a gap, a number that nobody has read, a wrong sum, something of another customer, another language. */
+/** What stands in a text that waits for a yes and that nobody would send on purpose: a gap, a number that nobody has read, a wrong sum, something of another customer, another language, a promise that nobody has made. */
 import { nameOf, wayOf } from '@nexgile/agent-spec/values'
 import { useTexts } from '../../state/console.tsx'
 import { Notice } from '../../ui/Notice.tsx'
@@ -10,22 +10,28 @@ type Open = Approval['unfinished'][number]
 
 export function OpenTexts({ view }: { view: Pick<Approval, 'unfinished' | 'inputFields' | 'agent'> }) {
   const { unfinished } = view
-  const rest = unfinished.filter(({ kind }) => kind !== 'of_another' && kind !== 'language')
+  const ofKind = (wanted: Open['kind']): Open[] => unfinished.filter(({ kind }) => kind === wanted)
+  const rest = unfinished.filter(({ kind }) => !HAS_ITS_OWN.includes(kind))
   return (
     <>
-      <Together all={unfinished.filter(({ kind }) => kind === 'of_another')} says="inbox.far.ofAnother" view={view} />
-      <Together all={unfinished.filter(({ kind }) => kind === 'language')} says="inbox.far.language" view={view} />
+      <Together all={ofKind('promised')} says="inbox.far.confirms" view={view} />
+      <Together all={ofKind('of_another')} says="inbox.far.ofAnother" view={view} />
+      <Together all={ofKind('language')} says="inbox.far.language" view={view} />
       <Together all={rest} says={titleOf(rest)} view={view} />
     </>
   )
 }
 
-function titleOf(all: readonly Open[]): Exclude<keyof typeof ASKS, 'inbox.far.ofAnother' | 'inbox.far.language'> {
+/** What no agent has left open by mistake in its writing stands in a notice of its own. */
+const HAS_ITS_OWN: ReadonlyArray<Open['kind']> = ['promised', 'of_another', 'language']
+
+function titleOf(all: readonly Open[]): Exclude<keyof typeof ASKS, 'inbox.far.confirms' | 'inbox.far.ofAnother' | 'inbox.far.language'> {
   const has = (...kinds: Array<Open['kind']>): boolean => all.every(({ kind }) => kinds.includes(kind))
   return has('salutation') ? 'inbox.far.salutation' : has('nowhere', 'letters', 'salutation') ? 'inbox.far.nowhere' : has('sum', 'weekday') ? 'inbox.far.worked' : 'inbox.far.open'
 }
 
 const ASKS = {
+  'inbox.far.confirms': ['inbox.far.confirms.agent', 'inbox.far.confirms.step'],
   'inbox.far.ofAnother': ['inbox.far.ofAnother.agent', 'inbox.far.ofAnother.step'],
   'inbox.far.language': ['inbox.far.language.agent', 'inbox.far.language.step'],
   'inbox.far.salutation': ['inbox.far.nowhere.agent', 'inbox.far.nowhere.step'],

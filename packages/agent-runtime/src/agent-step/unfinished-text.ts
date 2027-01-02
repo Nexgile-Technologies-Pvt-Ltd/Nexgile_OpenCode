@@ -99,7 +99,8 @@ const WHAT: Record<UnfinishedKind, (field: string, found: Unfinished) => string>
   salutation: (field, found) => `"${field}" ${SAYS.salutation(found)}`,
   sum: (field, found) => `"${field}" ${SAYS.sum(found)}`,
   weekday: (field, found) => `"${field}" ${SAYS.weekday(found)}`,
-  // the gateway finds it, and tells it in its own words (`gateway/of-others.ts`)
+  // the gateway finds these two, and tells them in its own words (`gateway/confirmed.ts`, `gateway/of-others.ts`)
+  promised: (field, { written }) => `"${field}" says that we have promised something: “${written}”`,
   of_another: (field, { written, read }) => `"${field}" names “${written}”, and that belongs to ${read ?? 'somebody else'}`,
   letters: (field, { written, language = '' }) => `"${field}" says “${written}” with the letters of ${nameOfLanguage(language)}, and nothing that you have read says so`,
   // the gateway knows that, and not the step

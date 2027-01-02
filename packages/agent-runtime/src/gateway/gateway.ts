@@ -84,6 +84,8 @@ import { type About, asksPerson as asksPersonAbout, besideEachOther, CHANGED_SIN
 import { asReadAlike } from './reads-alike.ts'
 import { ONLY_PROMISED, type PromisedFit, promisedDetails, saysPromised, tellPromised } from './promised.ts'
 import { type AmountGiven, amountsIn, moneyIn } from './said-amounts.ts'
+import { CONFIRMS_PROMISE, confirmedDetails, type ConfirmedFit } from './confirmed.ts'
+import { tellConfirmed } from './told-of-promises.ts'
 import { asUnfinished, OF_SOMEBODY_ELSE, type OfOthers, othersDetails, tellOfOthers } from './of-others.ts'
 import { detailsOf, ONE_OF_SEVERAL, type SeveralFit, tellAgent } from './several.ts'
 import { momentsIn, type Taken, takenIn } from './taken.ts'
@@ -766,6 +768,10 @@ export class Gateway implements ActionGateway {
     const ofOthers = p.undoes === null ? await this.ofOthers(p, tool, input) : null
     if (ofOthers && request.agentId !== null && request.approvalId === undefined && !ofOthers.isHeard) throw new Refused(OF_SOMEBODY_ELSE, tellOfOthers(ofOthers.all), othersDetails(ofOthers.all))
     if (ofOthers) unfinished.push(...asUnfinished(ofOthers))
+    // "as my colleague promised you", where only the customer says so
+    const confirmed = p.undoes === null ? await this.confirmed(p, tool, input) : null
+    if (confirmed && request.agentId !== null && request.approvalId === undefined && !confirmed.isHeard) throw new Refused(CONFIRMS_PROMISE, tellConfirmed(confirmed.all), confirmedDetails(confirmed))
+    if (confirmed) unfinished.push(...confirmed.all)
     // values out of two papers of one scan. An agent hears that first, and then a person decides
     const papers = p.undoes === null && p.run.piles?.length ? ((await this.parts.papers?.look(request.scope, p.run.piles, tool.input, input.value, request.observationIds)) ?? null) : null
     if (papers?.isMixed && request.hearsPapers && request.approvalId === undefined) throw outOfSeveral(papers)
@@ -1609,6 +1615,13 @@ export class Gateway implements ActionGateway {
       scope, requestKey, tool, input: shown, addresses: addressesAt(value).map(({ address }) => address), observationIds, isTheirs: this.isTheirs(p), nameOf: (read) => p.release.nameOf(read), isNamed: (address) => p.release.says(address), isAnswered: approvalId !== undefined,
       ...(agentId === null && chosenByAi && { fields: chosenByAi }),
     })
+  }
+
+  /** What in a text of the input tells somebody that we have promised it, when only they say so (`PromisesConfirmed`). */
+  private async confirmed(p: Passage, tool: PreparedAction, { shown }: CheckedInput): Promise<ConfirmedFit | null> {
+    const { scope, requestKey, agentId, observationIds, chosenByAi, approvalId } = p.request
+    if (!this.parts.confirmed || p.by.kind === 'person' || (agentId === null && !chosenByAi?.length)) return null
+    return this.parts.confirmed.look({ scope, requestKey, tool, input: shown, observationIds, isAnswered: approvalId !== undefined, ...(agentId === null && chosenByAi && { fields: chosenByAi }) })
   }
 
   /** Whether a record of the input was taken out of several that fit just as well (`SeveralRecords`). What a step takes from a system or from its start, no model has chosen. */

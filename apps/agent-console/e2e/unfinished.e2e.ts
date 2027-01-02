@@ -23,7 +23,7 @@ test('whoever is asked reads what is open in the letter, and writes it right', a
   await expect(title).toBeVisible()
   await expect(main.getByText('text: “[Customer Name]” is a gap that nobody has filled in.')).toBeVisible()
   await expect(main.getByText('text speaks of an attachment, and nothing is attached: “Please find the return label attached.”')).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Why you are asked' })).toContainText('Something in the text of this request is open, does not add up, or belongs to somebody else, so a person looks at it before it goes out.')
+  await expect(page.getByRole('region', { name: 'Why you are asked' })).toContainText('Something in the text of this request is open, does not add up, belongs to somebody else, is in another language or confirms a promise, so a person looks at it before it goes out.')
   const change = main.getByRole('button', { name: 'Change the text' })
   expect((await title.boundingBox())!.y).toBeLessThan((await change.boundingBox())!.y)
   for (const colorScheme of ['dark', 'light'] as const) {

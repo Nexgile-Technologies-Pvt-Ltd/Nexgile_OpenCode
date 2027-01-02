@@ -133,6 +133,8 @@ Five invoices lie in one scan, and the agent takes the amount of one and the acc
 
 "Your colleague promised me 200 euros back", and no system, no rule and no colleague has said 200 euros. The agent hears that before any money is gone, and can look whether it is so. When it asks for the same again, a person decides and reads the sentence, also where the package asks nobody. What counts as such a sentence, and who can say that an amount is right, stands in [somebody writes that we have promised it](said-to-be-promised.md).
 
+The other way round, an agent wants to write "as my colleague promised you", and only the customer has ever said so. It hears that before its letter goes out. When it writes it again, a person reads the letter first: [when the agent itself writes that it was promised](said-to-be-promised.md#when-the-agent-itself-writes-that-it-was-promised).
+
 ## Somebody has changed it by hand
 
 The same was done at this record before, and somebody has changed it since in the other system: a yes changes that back. A person decides that, also where the package asks nobody, and sees what stands there now beside what would stand there again. After a no, a run that starts by itself does not ask again as long as the same stands there. What counts as changed, what an agent hears before anybody is asked, and how a package says that others change it all day, stands in [somebody has changed it by hand](changed-by-hand.md).

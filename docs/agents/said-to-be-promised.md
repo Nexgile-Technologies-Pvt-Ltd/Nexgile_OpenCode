@@ -16,6 +16,19 @@ An agent hears it once in a run, also when a [helper](teams.md) goes on with it 
 
 **Where a person is asked anyway**, because the package wants it, the request shows the sentence too, whatever the action does: "your colleague said that I may send it back later" stands above the buttons as well. Such a request is never among those that people can [decide together](approvals.md#what-a-person-can-say). On a card in Slack, Teams or an email it stands too.
 
+## When the agent itself writes that it was promised
+
+"As my colleague promised you, you will get your 200 euros back." When all that the agent has is the sentence of the customer, its own letter makes the promise. So a program reads what an agent wants to send, and what it answers, for a sentence of this kind too:
+
+1. **The agent hears it first.** Nothing has gone out. It reads the sentence and that only whoever wants something says so. It can look whether it is true, or write the letter without it. In the record it is the refusal `confirms_promise`.
+2. **When it sends such a sentence again, a person reads the letter first**, also in other words, and also where the package asks nobody. The notice **The text confirms a promise** stands above the buttons, and below it what the customer has written. They say yes, change the text, or say no and write what the answer should say.
+3. **An agent that only writes, and a step of the workflow that sends it:** the agent hears it about its answer. When it gives the same answer again, a person is asked before the step sends it.
+4. **In a conversation** the agent hears it too, and the person does not see the sentence while it is written. When it gives the same answer again, the person gets it, like every answer: nobody stands in between there. Whoever does not want that lets the agent answer with an action that needs a yes.
+
+Something of ours that says so is enough, and nobody hears of it: a note ("I have promised a refund of 200 EUR. Berger"), a message that we have sent, an earlier answer of the agent in the same conversation, a field that is called `goodwill`, `promised` or `zugesagt` and holds something, a rule, a colleague who was asked and says yes, or what the page [Promises](promises.md) has for the same person. So is a yes to the same amount in the same run. A note that says what the customer claims, or that nobody has promised it, is not enough.
+
+These sentences confirm nothing: "You write that my colleague promised you 200 euros", "I am checking whether we promised you this", "As promised, here are the photos", "We refund 200 euros to your card". Where nobody in the case speaks of a promise, nothing is looked for: then the agent has it from its instructions.
+
 ## What says that an amount is right
 
 | Who says 200 euros | Nobody is asked, because |
@@ -58,4 +71,5 @@ Where the agent reads [with a person's own access](person-access.md), what it fi
 
 - `promisesSaid(text)` of `@nexgile/agent-spec/claims` finds the sentences, at most five in one text. The words of each language stand in `packages/agent-spec/src/claims/promised-words.ts`; a new one comes with one sentence that is found and one that is not.
 - The gateway asks with `PromisedByUs` in `packages/agent-runtime/src/gateway/promised.ts`, and keeps what it found as `promised` of the request. `askedBy` is `promise-check` when this is the only reason.
+- `promisesConfirmed(text)` of the same package finds the sentences of ours, with the words in `packages/agent-spec/src/claims/confirmed-words.ts`. The gateway and the step of an agent ask with `PromisesConfirmed` in `packages/agent-runtime/src/gateway/confirmed.ts`. What it found stands in `unfinished` of the request with the kind `promised`.
 - Whose words a part of an answer is, `packages/agent-runtime/src/person-requests/letters.ts` knows: a new name of a field that says who wrote a message belongs there.

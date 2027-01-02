@@ -89,6 +89,8 @@ export interface InterpreterBase {
   promises: NonNullable<InterpreterServices['promises']> & NonNullable<ConstructorParameters<typeof StoredChatTurns>[0]['promises']>
   /** And what says that somebody was hurt, or can be. */
   dangers: NonNullable<InterpreterServices['dangers']>
+  /** Knows whether an answer confirms a promise of which only somebody else speaks. */
+  confirmed: NonNullable<InterpreterServices['confirmed']>
   /** What steps put into knowledge bases. */
   bases: NonNullable<InterpreterServices['bases']>
   /** Finds what agents remember by its meaning, and hears of new entries. */

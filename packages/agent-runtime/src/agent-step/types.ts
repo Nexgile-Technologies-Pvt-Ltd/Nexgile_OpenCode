@@ -6,6 +6,7 @@ import type { Danger } from '@nexgile/agent-spec/danger'
 import type { OwnDataAsk } from '@nexgile/agent-spec/own-data'
 import type { DataSchema, AgentLanguages, DocumentUse, GitAction, Lists, ObjectData, Workbench } from '@nexgile/agent-spec/schema'
 import type { SheetKind } from '@nexgile/agent-spec/sheets'
+import type { Unfinished, WrittenText } from '@nexgile/agent-spec/unfinished'
 import type {
   ActionGateway,
   AskedAsHelper,
@@ -396,6 +397,18 @@ export interface PapersOfValues {
   look(scope: RunScope, piles: readonly string[], schema: DataSchema, value: JsonObject, observationIds: readonly string[]): Promise<OutOfPapers | null>
 }
 
+/** Finds the sentences of an answer that say that we have promised something, where only somebody else says so (#2215). */
+export interface ConfirmedPromises {
+  /**
+   * `observationIds`: what the agent has read.
+   *
+   * - Repeat: the same, as long as nobody of ours has said more about it.
+   * - Restart: it is looked up again.
+   * - Cancel: it ends by itself, after what was said in the case is read.
+   */
+  unfounded(scope: RunScope, texts: readonly WrittenText[], observationIds: readonly string[]): Promise<Unfinished[]>
+}
+
 export interface AgentStepServices {
   ctx: DurableContext
   models: ModelClient
@@ -421,6 +434,8 @@ export interface AgentStepServices {
   files: CaseFiles
   /** Out of which papers of a scan the values of its answer are. Left out: nobody looks. */
   papers?: PapersOfValues
+  /** Whether its answer confirms a promise that only somebody else speaks of. Left out: nobody looks. */
+  confirmed?: ConfirmedPromises
   /** The same files as pictures, for a model that can see. Without it, and in an area that does not allow it, an agent reads only their text. */
   pictures?: CasePictures
   /** Says by meaning to which topics a text belongs, for an area without a model `judge`. Left out: nobody can. */

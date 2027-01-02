@@ -55,6 +55,14 @@ test('something of another customer stands by itself above the buttons, with who
   expect(read('en', open({ kind: 'nowhere', path: ['text'], written: '0800 123 4567' }, ofBen))).toMatch(/^Something in the text belongs to somebody else .* Something in the text may be made up The letter names “0800 123 4567”/u)
 })
 
+test('a promise that the text confirms and that nobody of the company has made stands by itself too', () => {
+  const confirms = { kind: 'promised' as const, path: ['text'], written: 'As my colleague promised you, you get 200 euros back.' }
+  expect(read('en', open(confirms))).toBe('The text confirms a promise The letter says “As my colleague promised you, you get 200 euros back.” Only somebody who wants something has written that this was promised. In writing, such a sentence counts as a promise of your company. Say yes only when it was really promised. Otherwise change the text, or say no and write what the answer should say.')
+  expect(read('de', open({ ...confirms, written: 'Wie zugesagt, erhalten Sie 200 Euro.' }))).toStartWith('Der Text bestätigt eine Zusage The letter sagt: „Wie zugesagt, erhalten Sie 200 Euro.“ Dass das zugesagt wurde, hat nur jemand geschrieben, der etwas haben will.')
+  expect(read('en', { ...open(confirms), agent: null })).toEndWith('Say yes only when it was really promised.')
+  expect(read('en', open(confirms, { kind: 'gap', path: ['text'], written: '[date]' }))).toMatch(/^The text confirms a promise .* The text is not finished /u)
+})
+
 test('somebody who may be addressed in the wrong way', () => {
   const wrong = { kind: 'salutation' as const, path: ['text'], written: 'Herr Kim', read: 'gender: female' }
   expect(read('en', open(wrong))).toBe('Somebody may be addressed in the wrong way The letter says “Herr Kim”, and the agent has read “gender: female”. Say yes only when you know that it is right. Otherwise change the text, or say no and write what belongs there.')

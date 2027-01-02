@@ -146,7 +146,7 @@ const UNFINISHED_WORDS: Record<IsUnfinished['kind'], (is: IsUnfinished['is']) =>
   sum: (is) => (is == null ? 'The lines above it do not make that' : `That makes ${line(is)}`),
   weekday: (is) => (is == null ? 'That day is another day of the week' : `That day is a ${DAYS_OF_THE_WEEK[Number(is) - 1]}`),
   of_another: () => 'It belongs to somebody who does not get this',
-  language: () => 'In another language than the one of whoever gets it', letters: () => 'In other letters than the rest of the text',
+  language: () => 'In another language than the one of whoever gets it', letters: () => 'In other letters than the rest of the text', promised: () => 'Only somebody who wants something says that this was promised',
 }
 
 function promisedLines({ sentences, more, isTheirs, amounts }: NonNullable<ApprovalRequest['promised']>): string[] {
@@ -235,7 +235,7 @@ export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<Ask
   for (const one of request.oneOf ?? []) lines.push(...severalLines(one))
   if (request.promised) lines.push(...promisedLines(request.promised))
   for (const { kind, path, written, read, is } of request.unfinished ?? []) {
-    lines.push(`${kind === 'sum' || kind === 'weekday' ? 'Worked out wrongly' : 'Not finished'}: ${line(path.slice(1))}. ${read === undefined ? UNFINISHED_WORDS[kind](is) : kind === 'of_another' ? `It belongs to ${line(read)}, who does not get this` : `The agent has read “${line(read)}”`}: ${line(written)}`)
+    lines.push(`${kind === 'sum' || kind === 'weekday' ? 'Worked out wrongly' : kind === 'promised' ? 'Confirms a promise' : 'Not finished'}: ${line(path.slice(1))}. ${read === undefined ? UNFINISHED_WORDS[kind](is) : kind === 'of_another' ? `It belongs to ${line(read)}, who does not get this` : `The agent has read “${line(read)}”`}: ${line(written)}`)
   }
   if (request.papers && (request.papers.isMixed || request.papers.parts.length === 1)) {
     const { file, documents, isMixed, parts } = request.papers

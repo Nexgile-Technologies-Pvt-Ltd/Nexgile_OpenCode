@@ -1657,7 +1657,7 @@ message Approval {
 
   message Unfinished {
     repeated string path = 1;
-    // One of: gap, attachment, to_us, nowhere, salutation, sum, weekday, of_another, language, letters.
+    // One of: gap, attachment, to_us, nowhere, salutation, sum, weekday, of_another, language, letters, promised.
     string kind = 2;
     string written = 3;
     optional string read = 4;

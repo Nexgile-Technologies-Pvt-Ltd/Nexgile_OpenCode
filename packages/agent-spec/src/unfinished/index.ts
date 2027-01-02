@@ -3,6 +3,7 @@
  * not there, what a model has said to us and not to whoever gets the letter, and what it has worked out wrongly. A program finds them, so it costs nothing,
  * and it is narrow on purpose: whoever is asked about an honest letter three times does not read the fourth.
  */
+import { promisesConfirmed } from '../claims/confirmed.ts'
 import { sentencesOf, type Stretch } from '../claims/sentences.ts'
 import { type WorkedOut, wronglyWorkedOut } from './adds-up.ts'
 import { speaksOfAttachments } from './attachments.ts'
@@ -17,7 +18,7 @@ export { type Contact, contactBeginsAt, contactsIn, Given } from './contacts.ts'
 export { salutationBeginsAt } from './salutations.ts'
 export { type ActionWithTexts, type InputTexts, textsOfInput } from './fields.ts'
 
-export const UNFINISHED_KINDS = ['gap', 'attachment', 'to_us', 'nowhere', 'salutation', 'sum', 'weekday', 'of_another', 'language', 'letters'] as const
+export const UNFINISHED_KINDS = ['gap', 'attachment', 'to_us', 'nowhere', 'salutation', 'sum', 'weekday', 'of_another', 'language', 'letters', 'promised'] as const
 export type UnfinishedKind = (typeof UNFINISHED_KINDS)[number]
 
 export interface WrittenText {
@@ -124,6 +125,12 @@ export function salutationsOfTexts(texts: readonly WrittenText[], given: Given):
   }
   return all.slice(0, MOST_UNFINISHED)
 }
+/** Where a text tells whoever reads it that we have promised something. Whether somebody has, only the case can say. A template is written by a person. */
+export const confirmedIn = (texts: readonly WrittenText[]): Unfinished[] =>
+  texts.flatMap(({ path, text, isTemplate }) => {
+    const own = withoutOlder(text)
+    return isTemplate ? [] : promisesConfirmed(own).map(({ start, end }): Unfinished => ({ kind: 'promised', path, written: cut(own.slice(start, end).replace(/\s+/gu, ' ').trim()) }))
+  }).slice(0, MOST_UNFINISHED)
 /** Whether a person is asked because of it, when nobody asks for another reason. */
 export const asksPerson = ({ kind, read }: Pick<Unfinished, 'kind' | 'read'>): boolean => kind !== 'salutation' || read !== undefined
 

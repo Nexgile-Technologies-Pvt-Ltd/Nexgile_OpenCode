@@ -45,3 +45,46 @@ test('whoever is asked reads that only the letter says so, and says no', async (
   await expect(main.getByRole('blockquote')).toHaveCount(0)
   await fits(page)
 })
+
+test('the letter itself says that it was promised: whoever is asked reads that, and gives the agent another text', async ({ context, bench }) => {
+  const role = `writers-${crypto.randomUUID().slice(0, 8)}`
+  const confirms = 'As my colleague promised you, you will get your 200 euros back.'
+  const text = `Dear Anna Miller,\n\nthank you for your letter. ${confirms} It takes three days.\n\nKind regards\nYour lamp shop`
+  const asked = await bench.tell('ask', {
+    role, caseKey: 'P-3', title: 'Write to the customer P-3', input: { text, invoiceId: 'INV-3' }, amount: null, limits: [], agent: 'writer', askedBy: 'letter-check', because: null,
+    unfinished: [{ kind: 'promised', path: '/text', written: confirms }], promised: { sentences: [SAID.sentences[0]!], more: 0, isTheirs: false, amounts: [] },
+  })
+  await bench.signInAs(context, 'Mia Meyer', { [AREA]: ['approver', role] })
+  const page = await context.newPage()
+  const main = page.getByRole('main')
+  await page.goto(`${bench.address}/areas/${AREA}/inbox/${asked.id}`)
+  const title = main.getByText('The text confirms a promise', { exact: true })
+  await expect(title).toBeVisible()
+  await expect(main.getByText(`text says “${confirms}” Only somebody who wants something has written that this was promised.`)).toBeVisible()
+  await expect(main.getByText('In writing, such a sentence counts as a promise of your company. Say yes only when it was really promised.')).toBeVisible()
+  // what the customer has written stands there too
+  await expect(main.getByRole('blockquote').filter({ hasText: SAID.sentences[0]! })).toBeVisible()
+  await expect(main.getByText('The text is not finished', { exact: true })).toHaveCount(0)
+  const change = main.getByRole('button', { name: 'Change the text' })
+  expect((await title.boundingBox())!.y).toBeLessThan((await change.boundingBox())!.y)
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await expectAccessible(page)
+    if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/confirms-${colorScheme}.png`, fullPage: true })
+  }
+  await page.setViewportSize(PHONE)
+  await fits(page)
+  await page.getByLabel('Language').selectOption('de')
+  await expect(main.getByText('Der Text bestätigt eine Zusage', { exact: true })).toBeVisible()
+  await fits(page)
+  if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/confirms-phone.png`, fullPage: true })
+  await page.getByLabel('Sprache').selectOption('en')
+
+  await change.click()
+  const right = text.replace(confirms, 'A colleague looks at your wish this week.')
+  await main.getByRole('textbox', { name: 'text', exact: true }).fill(right)
+  await main.getByRole('button', { name: 'Give the agent this text' }).click()
+  await expect(page.getByText('the agent has your text')).toBeVisible()
+  const said = await page.request.get(`${bench.address}/api/v1/areas/${AREA}/approvals/${asked.id}`)
+  expect(await said.json()).toMatchObject({ state: 'refused', unfinished: [{ kind: 'promised', written: confirms }], decisions: [{ answer: 'no', wanted: { text: right, invoiceId: 'INV-3' } }] })
+})

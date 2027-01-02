@@ -21,8 +21,8 @@ import type { Validator } from '@earendil-works/pi-schema'
 import { fitData, listFormAt, type ListForm, type Workbench } from '@nexgile/agent-spec/schema'
 import { holdsRows, type ReadList } from '@nexgile/agent-spec/short-table'
 import { ANSWERS_QUESTION, questionIn } from '@nexgile/agent-spec/a2a'
-import { figuresNotIn, promisesSaid, textsIn } from '@nexgile/agent-spec/claims'
-import { type Contact, contactBeginsAt, contactsIn, Given, nowhereIn, salutationBeginsAt, salutationsOfTexts, strayIn, textsOfInput, type Unfinished, workedOutWrongly } from '@nexgile/agent-spec/unfinished'
+import { figuresNotIn, promisesConfirmed, promisesSaid, textsIn } from '@nexgile/agent-spec/claims'
+import { confirmedIn, type Contact, contactBeginsAt, contactsIn, Given, nowhereIn, salutationBeginsAt, salutationsOfTexts, strayIn, textsOfInput, type Unfinished, workedOutWrongly, type WrittenText } from '@nexgile/agent-spec/unfinished'
 import { type ActionRequest, type Actor, asHelper, callersOf, type ContentAbout, type ContentAllowed, type ContentRequest, type Decimal, type HarmFinding, type HeldSourceKind, type Json, type JsonObject, KINDS_FOR_WORK, type ModelAnswer, type ModelMessage, type ModelPicture, type ModelRequest, recordedProblem, type Refusal, type RequestLevel, type RunEvent, type ToolRef, type UnfinishedText, type UnreadAddress, type UsedTool } from '../contracts/index.ts'
 import { forModelOf } from '../classes/index.ts'
 import { JUDGE_ROLE } from '../evals/model-judge.ts'
@@ -70,6 +70,7 @@ import { hearOlder, SUMMARY_TOKENS } from './summary-step.ts'
 import { FILE_OVERDUE, stepWithFile } from './long-file.ts'
 import { readOrStep, RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
 import { holdTextOfAction, refusal, told } from './text-of-action.ts'
+import { answerConfirms } from '../gateway/told-of-promises.ts'
 import { NOT_FINISHED, openInAnswer, openInWords, UnfinishedTold } from './unfinished-text.ts'
 import { languageInAnswer, TalkLanguage } from './language.ts'
 import { AddressesRead, inTexts, unreadForHelper, unreadInAnswer } from './addresses-read.ts'
@@ -1943,7 +1944,7 @@ class AgentStep {
     const given = reading.ok && !cut ? this.wasGiven : null
     const unread = reading.ok && !cut ? this.addresses.unreadIn(reading.value) : []
     const other = reading.ok && !cut && this.mayHearOfOpen ? await this.inOtherLanguage(reading.value) : []
-    const open = reading.ok && !cut && this.mayHearOfOpen ? [openInAnswer(agent, agent.output, reading.value, given, this.today), unread.length > 0 ? unreadInAnswer(unread) : null, await this.outOfPapers(reading.value), other.length > 0 ? languageInAnswer(other) : null].filter((one) => one !== null).join('\n\n') : ''
+    const open = reading.ok && !cut && this.mayHearOfOpen ? [openInAnswer(agent, agent.output, reading.value, given, this.today), unread.length > 0 ? unreadInAnswer(unread) : null, await this.outOfPapers(reading.value), other.length > 0 ? languageInAnswer(other) : null, await this.confirmsIn(textsOfInput({ id: agent.id, title: agent.title ?? '' }, agent.output, reading.value).texts)].filter((one) => one !== null).join('\n\n') : ''
     if (reading.ok && open !== '') return this.tellOfOpen(open, () => this.takeAnswer(reading.value, given))
     if (reading.ok && !cut) return this.takeAnswer(reading.value, given)
     const message = cut
@@ -1974,6 +1975,18 @@ class AgentStep {
       return []
     }
   }
+
+  /** What it hears when its answer says that we have promised something, and only whoever wants it says so. Null: it says nothing of the kind, or it is true. */
+  private async confirmsIn(texts: readonly WrittenText[]): Promise<string | null> {
+    const { ctx, confirmed } = this.services
+    const { key, scope } = this.request
+    if (!confirmed || confirmedIn(texts).length === 0) return null
+    return ctx.step(`${key}/promises-${++this.lookedForPromises}`, async (): Promise<string | null> => {
+      const found = await confirmed.unfounded(scope, texts, this.receipts)
+      return found.length === 0 ? null : answerConfirms(found)
+    }, TOOL_OPTIONS)
+  }
+  private lookedForPromises = 0
 
   private async takeAnswer(value: Json, given: Given | null): Promise<void> {
     const { agent } = this.request
@@ -2016,12 +2029,13 @@ class AgentStep {
       return this.askAgain(madeUp, 'answer_invalid', madeUp)
     }
     const takesIt = () => this.takeWords(answer)
-    const open = this.mayHearOfOpen ? { fromMemory: this.fromMemory(answer.text).map(({ written }) => written), guessed: this.guessedIn(answer.text), worked: workedOutWrongly(answer.text, this.today) } : null
-    const wrong = [open !== null && open.fromMemory.length + open.guessed.length + open.worked.length > 0 ? openInWords(open) : null, this.mayHearOfOpen ? this.language.wrongIn(answer.text) : null].filter((one) => one !== null)
-    if (wrong.length === 0) return takesIt()
+    if (!this.mayHearOfOpen) return takesIt()
+    const open = { fromMemory: this.fromMemory(answer.text).map(({ written }) => written), guessed: this.guessedIn(answer.text), worked: workedOutWrongly(answer.text, this.today) }
+    const hears = [open.fromMemory.length + open.guessed.length + open.worked.length === 0 ? null : openInWords(open), this.language.wrongIn(answer.text), await this.confirmsIn([{ path: '', text: answer.text }])].filter((one) => one !== null)
+    if (hears.length === 0) return takesIt()
     // it writes the whole answer again
     this.said = ''
-    this.tellOfOpen(wrong.join('\n\n'), takesIt)
+    this.tellOfOpen(hears.join('\n\n'), takesIt)
   }
 
   private async takeWords(answer: ChatAnswer): Promise<void> {
@@ -2049,7 +2063,7 @@ class AgentStep {
     return given === null ? [] : salutationsOfTexts([{ path: '', text }], given)
   }
 
-  /** What of an answer nobody reads yet while it is written: from a number that the agent has read nowhere on, one that is not whole yet, and a sum that is wrong. */
+  /** What of an answer nobody reads yet while it is written: from a number that the agent has read nowhere on, one that is not whole yet, a sum that is wrong, and a promise that it confirms. */
   private waitsFrom(text: string): { at: number; isForGood: boolean } | null {
     const waits = this.language.waitsWith(text)
     if (waits !== false) return { at: 0, isForGood: waits === true }
@@ -2059,7 +2073,7 @@ class AgentStep {
     const [worked] = workedOutWrongly(text, this.today)
     const wrong = worked ? [worked.start] : []
     // "that is 149" can go on with ".70", and a line can say at its end that this is a mistake
-    const forGood = [...this.fromMemory(text).map(({ start }) => start), ...guessed, ...(worked && text.includes('\n', worked.end) ? wrong : [])]
+    const forGood = [...this.fromMemory(text).map(({ start }) => start), ...guessed, ...(this.services.confirmed ? promisesConfirmed(text).map(({ start }) => start) : []), ...(worked && text.includes('\n', worked.end) ? wrong : [])]
     if (forGood.length > 0) return { at: Math.min(...forGood, ...wrong), isForGood: true }
     const waiting = [contactBeginsAt(text), open, ...wrong].filter((at) => at !== null)
     return waiting.length === 0 ? null : { at: Math.min(...waiting), isForGood: false }

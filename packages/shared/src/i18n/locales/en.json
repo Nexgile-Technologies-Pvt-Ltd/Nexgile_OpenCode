@@ -73082,7 +73082,7 @@
   "studio.try.ask.byDays": "A day in its text, such as “tomorrow”, means another one when it goes out than when it was written.",
   "studio.try.ask.byDocuments": "It rests on documents, and nothing has held it to what approved ones say.",
   "studio.try.ask.byLanguage": "Its text is in another language than the one of whoever gets it, or than the ones that the agent may write in.",
-  "studio.try.ask.byLetter": "Something in its text is open, wrong, or belongs to somebody else: a gap such as [Customer Name], an attachment that is not there, a telephone number or a link that the agent has read nowhere, a Mr where the case says Ms, a sum, a day of the week, or something that belongs to another customer.",
+  "studio.try.ask.byLetter": "Something in its text is open, wrong, or belongs to somebody else: a gap such as [Customer Name], an attachment that is not there, a telephone number or a link that the agent has read nowhere, a Mr where the case says Ms, a sum, a day of the week, something that belongs to another customer, another language than theirs, or a promise that nobody has made.",
   "studio.try.ask.byManyMessages": "Somebody who gets this has had many messages from agents already.",
   "studio.try.ask.byPapers": "Its values stand in several documents of one scan: the amount of one invoice and the account of another.",
   "studio.try.ask.byPromised": "Somebody writes that the company has promised this, and nothing that the company has said itself names the amount.",

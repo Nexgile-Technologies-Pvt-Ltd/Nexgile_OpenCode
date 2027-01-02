@@ -138,10 +138,11 @@ export interface UnfinishedText {
    * `gap`: "[Customer Name]". `attachment`: the text speaks of one, and nothing goes along. `to_us`: a model says it to whoever works with it.
    * `nowhere`: a telephone number, an account, an address or a link that stands in nothing that the agent was given. `salutation`: "Herr Kim", where
    * nothing that the agent was given says so, or something there says the other. `sum`: "3 × 49.90 EUR, that is 139.70 EUR". `weekday`: "Tuesday, 8 January
-   * 2027", and that is a Friday. `of_another`: it was read in a record of somebody who does not get the text. `language`: the text is in another language than the one of whoever gets it (docs/agents/their-language.md). `letters`: a word in
-   * other letters than the rest.
+   * 2027", and that is a Friday. `of_another`: it was read in a record of somebody who does not get the text. `language`: the text is in another language than the
+   * one of whoever gets it (docs/agents/their-language.md). `letters`: a word in other letters than the rest. `promised`: it says that we have promised
+   * something, and only whoever wants it says so (docs/agents/said-to-be-promised.md).
    */
-  kind: 'gap' | 'attachment' | 'to_us' | 'nowhere' | 'salutation' | 'sum' | 'weekday' | 'of_another' | 'language' | 'letters'
+  kind: 'gap' | 'attachment' | 'to_us' | 'nowhere' | 'salutation' | 'sum' | 'weekday' | 'of_another' | 'language' | 'letters' | 'promised'
   /** `/text`, `/lines/1/note` */
   path: string
   /** As it stands in the text, with the signs for hidden values. A long sentence is cut. For `language`, how the text begins. */

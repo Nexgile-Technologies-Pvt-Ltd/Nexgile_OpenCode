@@ -91,7 +91,7 @@ interface FoundPromise { sentence: string | null; isAboutMoney: boolean }
  * What came with the case has one writer: the letter, its files, and whoever talks with the agent. When they say that something was promised, none of their
  * sentences says that it is so. A field with a value beside them, such as the sum that a shop sends along, was not written by them.
  */
-function partOf(all: readonly Said[], isTheirs: PromisedAsked['isTheirs']): { promises: FoundPromise[]; ours: string[] } {
+export function partOf(all: readonly Said[], isTheirs: PromisedAsked['isTheirs']): { promises: FoundPromise[]; ours: string[] } {
   const promises = new Map<string, FoundPromise>()
   const ours: string[] = []
   const add = (found: readonly SaidPromise[], isHidden: boolean): void => {
@@ -131,7 +131,7 @@ interface Pieces {
 }
 
 /** `isAllTheirs`: every sentence in it was written to us, also where nothing in it says that we have promised something. */
-function piecesOf(value: Json, isAllTheirs = false): Pieces {
+export function piecesOf(value: Json, isAllTheirs = false): Pieces {
   const pieces: Pieces = { theirs: [], ours: [] }
   let left = MOST_LOOKED
   const look = (text: string): SaidPromise[] => {

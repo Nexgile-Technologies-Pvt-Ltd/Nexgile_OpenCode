@@ -100,6 +100,8 @@ export interface Outside {
   /** The keys of the area. Left out: made-up ones for every step of the packages. */
   protectKeys?: ProtectKeys
   settledTo: NonNullable<ContentChecks['settledTo']>
+  /** What knows whether an answer confirms a promise of which only somebody else speaks. Left out: nobody looks. */
+  confirmed?: NonNullable<InterpreterServices['confirmed']>
   shownToPeople?: readonly ContentKind[]
   harm: HarmDesk
 }
@@ -228,6 +230,7 @@ export class RunsWorld {
       gateway: { act: (...args) => this.outside.gateway.act(...args), inOtherLanguage: async (request) => (await this.outside.gateway.inOtherLanguage?.(request)) ?? [] },
       functions: { call: (...args) => this.outside.functions(...args) },
       pictureModels: { of: async (...args) => (await this.outside.pictures?.of(...args)) ?? null, make: (...args) => this.outside.pictures!.make(...args) },
+      confirmed: { unfounded: async (...args) => (await this.outside.confirmed?.unfounded(...args)) ?? [] },
       bases: basesOfRuns(() => this.outside.bases ?? this.nobodysBases), content, harm: this.harm, computers: this.computers, workbenches: this.workbenches, people: peopleOfRuns(new StoredFacts(store)), deeds: new StoredDeeds({ store }), chats: new StoredChatTurns({ store, keys: KEYS, clock, live: this.live, observations: this.observations, cancel: (run) => cancelRun({ ...this.services, engine }, run) }),
     }
     this.keeper = new StopKeeper({ store, record, engine, clock, cancel: run => cancelRun({ ...this.services, engine }, run), log: { warn: (event, details) => void this.warnings.push(`${event} ${JSON.stringify(details)}`) } })

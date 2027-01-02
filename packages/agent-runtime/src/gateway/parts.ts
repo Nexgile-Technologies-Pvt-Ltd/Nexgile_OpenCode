@@ -25,6 +25,7 @@ import type { SaidAmounts } from './said-amounts.ts'
 import type { NightRests } from '../night-rest/index.ts'
 import type { Recipients } from './recipients.ts'
 import type { LettersOfOthers } from './of-others.ts'
+import type { PromisesConfirmed } from './confirmed.ts'
 import type { PromisedByUs } from './promised.ts'
 import type { ChangesBack } from './changed-back.ts'
 import type { SeveralRecords } from './several.ts'
@@ -418,6 +419,8 @@ export interface GatewayParts {
   moving?: Pick<DaysThatMove, 'isHeard'>
   /** Without it, nobody hears that an action would change back what somebody has changed since the last one. */
   changesBack?: Pick<ChangesBack, 'isHeard'>
+  /** Without it, nobody looks whether a text of an agent confirms a promise that only somebody else speaks of. */
+  confirmed?: Pick<PromisesConfirmed, 'look'>
   clock: Clock
   log: GatewayLog
 }

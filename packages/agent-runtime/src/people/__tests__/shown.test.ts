@@ -394,3 +394,8 @@ describe('words that hold only for some days', () => {
     expect(shownText({ ...request, moving: { words: [tomorrow], timeZone: 'UTC' } })).toBe(shownText(request))
   })
 })
+
+test('whoever decided read that the text confirms a promise that only somebody who wants something speaks of', () => {
+  const text = shownText({ ...request, input: { text: 'As my colleague promised you, you get 200 euros.' }, askedBy: 'letter-check', unfinished: [{ kind: 'promised', path: '/text', written: 'As my colleague promised you, you get 200 euros.' }] })
+  expect(text).toContain('Confirms a promise: text. Only somebody who wants something says that this was promised: As my colleague promised you, you get 200 euros.')
+})
