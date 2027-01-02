@@ -58,14 +58,15 @@ export const Run = z.object({
    * the function that no action worker takes at the moment; of an `agent` of another platform, its name and the connection; of a `connection` whose
    * sign-in is refused, its name, and when the settings do not have it, the kind that it has to have; of a `file` whose pages are read for
    * the run, its name, null for whoever may not see the values of a case, and in `pages` how many are read of how many; of a `stop`, the id of what
-   * it covers, null for the area and the whole Runtime, and in `key` what that is, such as `connection`. The key of an event is null for whoever may
+   * it covers, null for the area and the whole Runtime, and in `key` what that is, such as `connection`. A `model` has neither: its vendor takes only so many
+   * questions in a minute, and the run waits for its turn. The key of an event is null for whoever may
    * not see the values of a case, and when the area hides it. Whoever may has to know it, as they have to know what an action was called with.
    * `until`: when nobody is asked or waited for any longer, of a `time` when the step goes on by itself, and of a `stop` when it ends by itself. Of many steps that wait at the same
    * time, the first ones stand here.
    */
   waitsFor: z.array(
     z.object({
-      about: z.enum(['approval', 'question', 'event', 'time', 'worker', 'agent', 'connection', 'file', 'stop']), id: Id, role: z.string().nullable(), people: z.array(z.string()), name: z.string().nullable(), key: z.string().nullable(), since: Time,
+      about: z.enum(['approval', 'question', 'event', 'time', 'worker', 'agent', 'connection', 'file', 'stop', 'model']), id: Id, role: z.string().nullable(), people: z.array(z.string()), name: z.string().nullable(), key: z.string().nullable(), since: Time,
       until: Time.nullable(), pages: z.object({ read: z.int(), of: z.int() }).nullable(),
     }),
   ),

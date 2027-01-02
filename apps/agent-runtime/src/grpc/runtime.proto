@@ -354,7 +354,7 @@ message Starter {
 }
 
 message Waiting {
-  // One of: approval, question, event, time, worker, agent, connection, file, stop.
+  // One of: approval, question, event, time, worker, agent, connection, file, stop, model.
   string about = 1;
   string id = 2;
   optional string role = 3;

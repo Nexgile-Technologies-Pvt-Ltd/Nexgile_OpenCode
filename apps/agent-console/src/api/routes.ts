@@ -28673,7 +28673,7 @@ export interface ApiRoutes {
         deadlineAt: string | null
         costUsd: string
         waitsFor: Array<{
-          about: "approval" | "question" | "event" | "time" | "worker" | "agent" | "connection" | "file" | "stop"
+          about: "approval" | "question" | "event" | "time" | "worker" | "agent" | "connection" | "file" | "stop" | "model"
           id: string
           role: string | null
           people: Array<string>
@@ -28741,7 +28741,7 @@ export interface ApiRoutes {
       deadlineAt: string | null
       costUsd: string
       waitsFor: Array<{
-        about: "approval" | "question" | "event" | "time" | "worker" | "agent" | "connection" | "file" | "stop"
+        about: "approval" | "question" | "event" | "time" | "worker" | "agent" | "connection" | "file" | "stop" | "model"
         id: string
         role: string | null
         people: Array<string>
@@ -30119,7 +30119,7 @@ export interface ApiRoutes {
           endedAt: string | null
           deadlineAt: string | null
           waitsFor: Array<{
-            about: "approval" | "question" | "event" | "time" | "worker" | "agent" | "connection" | "file" | "stop"
+            about: "approval" | "question" | "event" | "time" | "worker" | "agent" | "connection" | "file" | "stop" | "model"
             id: string
             role: string | null
             people: Array<string>
@@ -30396,7 +30396,7 @@ export interface ApiRoutes {
             endedAt: string | null
             deadlineAt: string | null
             waitsFor: Array<{
-              about: "approval" | "question" | "event" | "time" | "worker" | "agent" | "connection" | "file" | "stop"
+              about: "approval" | "question" | "event" | "time" | "worker" | "agent" | "connection" | "file" | "stop" | "model"
               id: string
               role: string | null
               people: Array<string>

@@ -66,6 +66,7 @@ export const TROUBLES = [
   'model.not_for_agent',
   'model.not_set_up',
   'model.not_tested',
+  'model.takes_turns',
   'outside.closed',
   'outside.not_asked',
   'outside.not_delivered',

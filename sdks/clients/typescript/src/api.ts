@@ -1149,7 +1149,7 @@ export interface RunRowWaitsForPages {
 
 /** Of `runs.list`. */
 export interface RunRowWaitsFor {
-  about: 'approval' | 'question' | 'event' | 'time' | 'worker' | 'agent' | 'connection' | 'file' | 'stop' | (string & {})
+  about: 'approval' | 'question' | 'event' | 'time' | 'worker' | 'agent' | 'connection' | 'file' | 'stop' | 'model' | (string & {})
   id: string
   role: string | null
   people: Array<string>
@@ -1235,7 +1235,7 @@ export interface RunInfoWaitsForPages {
 
 /** Of `runs.get`. */
 export interface RunInfoWaitsFor {
-  about: 'approval' | 'question' | 'event' | 'time' | 'worker' | 'agent' | 'connection' | 'file' | 'stop' | (string & {})
+  about: 'approval' | 'question' | 'event' | 'time' | 'worker' | 'agent' | 'connection' | 'file' | 'stop' | 'model' | (string & {})
   id: string
   role: string | null
   people: Array<string>

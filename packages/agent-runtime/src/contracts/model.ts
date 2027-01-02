@@ -87,8 +87,6 @@ export interface ModelRequest {
   tellsWhenCut?: true
   /** Somebody sits in front of a screen and waits for the answer: where the maker takes only so many questions in a minute, this one goes before the others. */
   isWatched?: true
-  /** Hears that the question waits for its turn now (`comesBackIn`), and that it does not wait any more. That is no time of whoever asks. */
-  waitsInLine?: (isWaiting: boolean) => void
   /** Of whoever asks the same again after a while: since when nothing has answered. It is for the operators, and no vendor sees it. */
   awaySince?: Date
   /**
@@ -296,6 +294,12 @@ export type OfTexts = Pick<ModelRequest, 'runId' | 'textsOf' | 'ofClass'>
 export type WhyNotTo = (areaId: string, of: OfTexts, system: string) => Promise<string | null>
 
 /** Calls a model (RTM-5). Which one, with which key and at which price, stands in the settings of the area, not in a package. */
+/** The wait of a run for its turn at a vendor that takes only so many questions in a minute has this name, and behind it the key of the step. No signal ends it: it is over at its time. */
+export const IN_LINE = 'line:'
+
+/** Is told that a question waits now for its turn at a vendor that takes only so many in a minute, and that it does not wait any more: that is no time of whoever asks. */
+export type TellsOfLine = (isWaiting: boolean) => void
+
 export interface ModelClient {
   /**
    * The most that this call can cost, for the check of a budget before it is made. `price_unknown` when the settings hold no price: an agent
@@ -361,10 +365,12 @@ export interface ModelClient {
    * One call. A failure is an answer, not an exception; it rejects only for a cancel. It repeats what may pass (429, 5xx, no connection) by
    * itself for a short time, and takes another model of the list, or the reserve, only when the settings and the release allow it.
    *
+   * `inLine`: hears that the question waits for its turn.
+   *
    * - Repeat: a second call costs money again. The caller keeps the answer as a durable step.
    * - Restart: an answer that was not kept is lost and paid.
    * - Cancel: ends the call at the vendor and rejects with the reason of `signal`. With `tellsWhenCut`, it answers with the failure `canceled`, and
    *   `tries` is empty when nothing was sent.
    */
-  call(request: ModelRequest, signal?: AbortSignal, watch?: ModelWatch): Promise<ModelAnswer>
+  call(request: ModelRequest, signal?: AbortSignal, watch?: ModelWatch, inLine?: TellsOfLine): Promise<ModelAnswer>
 }

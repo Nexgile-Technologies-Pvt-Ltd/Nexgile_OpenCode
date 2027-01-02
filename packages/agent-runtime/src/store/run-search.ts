@@ -1,4 +1,5 @@
 /** Runs as people look for them (CNS-3): by the key of the case or a number in another system, with whom they wait for, and the names that ids stand for. */
+import { IN_LINE } from '../contracts/index.ts'
 import { spelled } from '../ledger/key.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import type { ReleaseState } from './releases.ts'
@@ -41,9 +42,9 @@ const MOST_NAMED = 10
 /** Whom or what a run waits for now. */
 export interface RunWaitsFor {
   runId: string
-  /** `time`: a step that goes on by itself. `worker`: no action worker is there that can take a call. `agent`: one of another platform has a task of the run, and is not done. `file`: the pages of one of its files are read. `stop`: somebody has stopped or paused what comes next. `connection`: the system refuses its sign-in, or the settings do not have it. */
-  about: 'approval' | 'question' | 'event' | 'time' | 'worker' | 'agent' | 'connection' | 'file' | 'stop'
-  /** Of an event and a time, the key of the step. Of an agent, our number of the task. */
+  /** `time`: a step that goes on by itself. `worker`: no action worker is there that can take a call. `agent`: one of another platform has a task of the run, and is not done. `file`: the pages of one of its files are read. `stop`: somebody has stopped or paused what comes next. `connection`: the system refuses its sign-in, or the settings do not have it. `model`: its vendor takes only so many questions in a minute, and others stand before this one. */
+  about: 'approval' | 'question' | 'event' | 'time' | 'worker' | 'agent' | 'connection' | 'file' | 'stop' | 'model'
+  /** Of an event, a time and a model, the key of the step. Of an agent, our number of the task. */
   id: string
   /** The role that was asked, or null when an approver asked somebody back. */
   role: string | null
@@ -92,6 +93,11 @@ export async function listWaitsFor(tx: AreaTx, runIds: readonly string[]): Promi
         union all
         (select distinct on (w.run_id, w.stop_id) w.run_id, 'stop', w.stop_id, nullif(s.target, ''), s.covers, w.since, s.until, null::int, null::int
           from stopped_runs w join stops s on s.id = w.stop_id and s.ended_at is null where w.area_id = ${tx.area} and w.told_at is null and w.run_id in (select id from asked) order by w.run_id, w.stop_id, w.since)
+        union all
+        -- it comes back for its turn again and again, and each time is a wait of its own
+        (select distinct on (w.run_id) w.run_id, 'model', substr(w.signal_name, length(${IN_LINE}::text) + 1), null, null,
+            (select min(before.opened_at) from agent_engine.waits before where before.run_id = w.run_id and before.signal_name = w.signal_name), null::timestamptz, null::int, null::int
+          from agent_engine.waits w where w.outcome is null and starts_with(w.signal_name, ${IN_LINE}) and w.run_id in (select id from asked) order by w.run_id, w.opened_at)
       ) one
     )
     -- a yes for a later time was said: it waits for that time and for no person

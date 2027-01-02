@@ -5,7 +5,7 @@ import { plainWord, type Texts } from '../i18n/index.ts'
 export type WaitsFor = Answer<'runs.list'>['runs'][number]['waitsFor'][number]
 
 
-/** One sentence for each approval, question, event, time, worker, agent of another platform, broken connection, file that is read and stop, in the order of the answer. `moment` writes a time for people. */
+/** One sentence for each approval, question, event, time, worker, agent of another platform, broken connection, file that is read, stop and model, in the order of the answer. `moment` writes a time for people. */
 export function waitSentences({ t, language }: Pick<Texts, 't' | 'language'>, waitsFor: readonly WaitsFor[], moment: (at: string) => string): Array<{ id: string; text: string }> {
   const either = new Intl.ListFormat(language, { type: 'disjunction' })
   const quoted = (text: string | null): string => t('runs.quoted', { text: text ?? '' })
@@ -32,6 +32,8 @@ export function waitSentences({ t, language }: Pick<Texts, 't' | 'language'>, wa
         const values = { name: quoted(name), since, until }
         return { id, text: t(end === null ? (hasName ? 'runs.waits.stop' : 'runs.waits.held') : hasName ? 'runs.waits.stopUntil' : 'runs.waits.heldUntil', values) }
       }
+      case 'model':
+        return { id, text: t('runs.waits.model', { since }) }
       case 'approval':
       case 'question': {
         const who = either.format(new Set(asked.flatMap(({ role, people }) => (role === null || role.startsWith('person:') ? people : [quoted(role.replaceAll('-', ' '))]))))

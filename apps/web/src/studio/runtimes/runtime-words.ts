@@ -88,6 +88,7 @@ const TROUBLES: Readonly<Record<string, string>> = {
   'model.not_for_agent': 'studio.runtimes.trouble.model.not_for_agent',
   'model.not_set_up': 'studio.runtimes.trouble.model.not_set_up',
   'model.not_tested': 'studio.runtimes.trouble.model.not_tested',
+  'model.takes_turns': 'studio.runtimes.trouble.model.takes_turns',
   'outside.closed': 'studio.runtimes.trouble.outside.closed',
   'outside.not_asked': 'studio.runtimes.trouble.outside.not_asked',
   'outside.not_delivered': 'studio.runtimes.trouble.outside.not_delivered',

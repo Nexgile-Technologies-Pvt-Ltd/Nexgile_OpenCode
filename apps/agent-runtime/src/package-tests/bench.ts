@@ -602,10 +602,10 @@ export class ProgramBench implements Bench {
       ...(client.hasModel && { hasModel: (request) => client.hasModel!(request) }),
       ...(client.levelsFor && { levelsFor: (request) => client.levelsFor!(request) }),
       // a step of a test does not come back for its turn: the time of the test would be over before that of the vendor has gone on
-      call: async (request, signal, watch) => {
+      call: async (request, signal, watch, inLine) => {
         // a run that is still open would hear so from its tools, and ask what to do now
         if (this.over.has(request.areaId)) return { kind: 'failed', code: 'bad_request', message: 'The test is over.', retryAfterMs: null, model: null, usage: null, costUsd: '0', tries: [] }
-        const answer = await callInItsTurn(client, [request, signal, watch])
+        const answer = await callInItsTurn(client, [request, signal, watch, inLine])
         if (answer.kind === 'answer' && answer.model.version !== null) this.versions.set(request.level ? `${request.role} ${request.level}` : request.role, answer.model.version)
         return answer
       },

@@ -55,7 +55,7 @@ export class RoundMoney {
       ...(client.takeRepair && { takeRepair: (run) => client.takeRepair!(run) }),
       ...(client.comesBackIn && { comesBackIn: (request) => client.comesBackIn!(request) }),
       highestCost: (request) => client.highestCost(request),
-      call: async (request, signal = NEVER, watch) => {
+      call: async (request, signal = NEVER, watch, inLine) => {
         const most = await client.highestCost(request)
         if (most.kind === 'price_unknown') return refused('price_unknown', `Nobody has set a price for the model "${most.model.model}", so a round with a limit of money cannot use it.`)
         const hold = await this.hold(most.usdOfTwo ?? most.usd, most.usd, signal).catch((error: unknown) => {
@@ -67,7 +67,7 @@ export class RoundMoney {
         // when it rejects, somebody has stopped it, and nobody knows what the vendor counts for that
         let cost: Decimal = hold.usd
         try {
-          const answer = await client.call(hold.isForTwo ? request : { ...request, onePaid: true }, signal, watch)
+          const answer = await client.call(hold.isForTwo ? request : { ...request, onePaid: true }, signal, watch, inLine)
           cost = answer.costUsd ?? hold.usd
           this.count(request, answer, cost)
           return answer

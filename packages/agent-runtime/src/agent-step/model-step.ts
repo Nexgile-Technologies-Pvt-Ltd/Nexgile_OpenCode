@@ -3,7 +3,7 @@
  * step as the call, right before it. What is saved is the answer with its cost, so a restart never pays for it again.
  */
 
-import { type Decimal, type DurableContext, type Json, type ModelAnswer, type ModelClient, type ModelName, type ModelRequest, type ModelWatch, RunCanceled, type RunScope, type StopQuestion, type Stops } from '../contracts/index.ts'
+import { type Decimal, type DurableContext, IN_LINE, type Json, type ModelAnswer, type ModelClient, type ModelName, type ModelRequest, type ModelWatch, RunCanceled, type RunScope, type StopQuestion, type Stops } from '../contracts/index.ts'
 import { LONGEST_TIMER_MS } from '../engine/settings.ts'
 import { untilContinued } from '../stops/index.ts'
 import { type Budgets, type CallUse, type SharedBudget, unweighable } from './budget.ts'
@@ -28,6 +28,8 @@ const WATCHED_RETRY_AFTER_MS = [3_000, 10_000]
 export const LONGEST_WATCHED_MS = 20_000
 /** A provider that asks for a longer wait gets this one: the deadline of the workflow decides about the rest. */
 const LONGEST_WAIT_MS = 3_600_000
+/** So often a question comes back to the line of its vendor after it was refused there. Then the waiting times above hold for it. */
+const MOST_REFUSED = 6
 /** Waiting times before a budget is asked again in which the calls of other agents hold what is left. The last one counts for all after it. */
 export const CROWDED_MS = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000]
 /** After its time limit, a call has this long to end before nobody waits for its rest any more. */
@@ -170,6 +172,9 @@ export async function callModel(input: ModelStepInput): Promise<ModelStepResult>
     if (waiting.for !== what) Object.assign(waiting, { for: what, since: ctx.now(), times: 0 })
     return RETRY_AFTER_MS[waiting.times++] ?? awayPauseMs(ctx.now().getTime() - waiting.since.getTime())
   }
+  /** Nobody gives this signal: by its name, the page of the run says what it waits for. */
+  const waitInLine = (time: Date) => ctx.waitFor(IN_LINE + input.key, { until: latest(time) })
+  let refusedInLine = 0
   let crowded = 0
   let hasWaited = false
   let hasWaitedForRoom = false
@@ -205,7 +210,7 @@ export async function callModel(input: ModelStepInput): Promise<ModelStepResult>
     if (saved.kind === 'in_line') {
       // the vendor answers: nothing is away, and no time of waiting for that is used up
       waiting.for = null
-      await ctx.sleepUntil(latest(new Date(saved.until)))
+      await waitInLine(new Date(saved.until))
       continue
     }
     if (saved.kind === 'stopped') {
@@ -232,9 +237,10 @@ export async function callModel(input: ModelStepInput): Promise<ModelStepResult>
     // they have read the beginning of an answer that broke off: another one would take it back, so they decide
     if (saved.isShown) return { kind: 'failed', answer, triedOften: false, isShown: true }
     if (input.goesElsewhere) return { kind: 'failed', answer, triedOften: false }
-    if (answer.inLine && canComeBack(input)) {
+    // one question that is refused again and again, while the vendor takes those of others, is too much for the account by itself
+    if (answer.inLine && canComeBack(input) && ++refusedInLine < MOST_REFUSED) {
       waiting.for = null
-      await ctx.sleepUntil(latest(later(ctx.now(), retryWait(0, answer.retryAfterMs))))
+      await waitInLine(later(ctx.now(), retryWait(0, answer.retryAfterMs)))
       continue
     }
     const what = waitsFor(answer.code)
@@ -371,7 +377,7 @@ async function oneCall(input: ModelStepInput, key: string, stopped: Pick<StopQue
       /** What came of it. Null: whoever makes the call only broke it off. */
       let answer: ModelAnswer | null = null
       try {
-        const call = () => models.call({ ...asSent(request), tellsWhenCut: true, ...(input.isWatched && { isWatched: true as const }), waitsInLine: time.rests, ...(waiting.for === 'vendor' && { awaySince: waiting.since }), ...(weight.ofTwo !== null && highest !== weight.ofTwo && { onePaid: true as const }) }, AbortSignal.any([stepSignal, timer.signal]), watch)
+        const call = () => models.call({ ...asSent(request), tellsWhenCut: true, ...(input.isWatched && { isWatched: true as const }), ...(waiting.for === 'vendor' && { awaySince: waiting.since }), ...(weight.ofTwo !== null && highest !== weight.ofTwo && { onePaid: true as const }) }, AbortSignal.any([stepSignal, timer.signal]), watch, time.rests)
         answer = await (watch?.during?.(call) ?? call())
         if (!stepSignal.aborted && !(answer.kind === 'failed' && answer.code === 'canceled')) {
           answered = answer
@@ -491,7 +497,7 @@ function timeAtWork(mostMs: number, isOver: () => void) {
   let before = 0
   let since: number | null = performance.now()
   const ms = () => before + (since === null ? 0 : performance.now() - since)
-  const begin = () => setTimeout(isOver, Math.min(Math.max(0, mostMs - ms()), LONGEST_TIMER_MS))
+  const begin = () => setTimeout(isOver, Math.min(Math.max(0, mostMs - before), LONGEST_TIMER_MS))
   let timeout = begin()
   return {
     ms: () => Math.round(ms()),

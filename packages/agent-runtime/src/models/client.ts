@@ -12,7 +12,7 @@ import type { AssistantMessage } from '@earendil-works/pi-ai'
 import { normalizeContext } from '@earendil-works/pi-ai/utils/transcript'
 import type { ClassDesk } from '../classes/index.ts'
 import { AtOnce, pause } from '../clock/index.ts'
-import type { Clock, Decimal, LeftOutValue, ModelAnswer, ModelClient, ModelFailure, ModelRequest, ModelTry, ModelUsage, ModelWatch, OfTexts, PassedOverReason, Stops } from '../contracts/index.ts'
+import type { Clock, Decimal, LeftOutValue, ModelAnswer, ModelClient, ModelFailure, ModelRequest, ModelTry, ModelUsage, ModelWatch, OfTexts, PassedOverReason, Stops, TellsOfLine } from '../contracts/index.ts'
 import { asSentence, whyBroken } from '../http/broken.ts'
 import type { Network } from '../http/index.ts'
 import { numberThere, saidNumberThere } from '../http/number-there.ts'
@@ -159,6 +159,9 @@ const NOTHING_USED: ModelUsage = { input: 0, output: 0, cacheRead: 0, cacheWrite
 
 type Failed = Extract<ModelAnswer, { kind: 'failed' }>
 
+/** Waits for a turn at one model, for `mostMs` at the most. */
+type Line = (pace: Pace, mostMs: number) => Promise<Turn>
+
 interface Asking {
   signal?: AbortSignal | undefined
   /** Somebody who reads the words when they come. */
@@ -278,9 +281,9 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     return { kind: 'cost', usd: highest(costs), model }
   }
 
-  async function call(request: ModelRequest, signal?: AbortSignal, reader?: ModelWatch): Promise<ModelAnswer> {
+  async function call(request: ModelRequest, signal?: AbortSignal, reader?: ModelWatch, inLine?: TellsOfLine): Promise<ModelAnswer> {
     const watch = parts.measures?.(request.areaId) ? new CallWatch(parts.clock.now()) : null
-    const answer = await answerTo(request, signal, reader)
+    const answer = await answerTo(request, signal, reader, inLine)
     const measured = watch?.ends(answer.measured, answer.tries)
     const normalUsd = request.level === undefined ? undefined : await normalCostOf(request, answer)
     return { ...answer, ...(measured && { measured }), ...(normalUsd !== undefined && { normalUsd }), ...(shown.has(request) && { hadPictures: true as const }) }
@@ -293,7 +296,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     return prices && costOf(prices, usage, parts.clock.now())
   }
 
-  async function answerTo(request: ModelRequest, signal?: AbortSignal, reader?: ModelWatch): Promise<ModelAnswer> {
+  async function answerTo(request: ModelRequest, signal?: AbortSignal, reader?: ModelWatch, inLine?: TellsOfLine): Promise<ModelAnswer> {
     if (!request.tellsWhenCut) signal?.throwIfAborted()
     const main = await chosenFor(request, request.role)
     if (!main) {
@@ -309,13 +312,14 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
       return answer
     }
     const next = await nextOf(request, main)
-    if (next.length > 0) return inTurn(request, main, next, signal, reader)
+    const line = lineFor(request, signal, reader, inLine)
+    if (next.length > 0) return inTurn(request, main, next, line, signal, reader)
     const tries: ModelTry[] = []
-    const first = await withRepeats(request, main, tries, signal, reader)
+    const first = await withRepeats(request, main, tries, line, signal, reader)
     if (!first.goesOn) return first.answer
     const reserve = await reserveFor(request, main)
     if (!reserve) return first.answer
-    const second = await withRepeats(request, reserve, tries, signal, reader)
+    const second = await withRepeats(request, reserve, tries, line, signal, reader)
     // Neither answers now: the first one says when to come back, because the next call begins with it again
     return second.goesOn || second.isStopped ? { ...first.answer, tries } : second.answer
   }
@@ -343,9 +347,8 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     return (await isReserveTested(request, one, true)) ? null : 'not_tested'
   }
 
-  function inTurn(request: ModelRequest, main: Chosen, next: readonly NextChosen[], signal?: AbortSignal, reader?: ModelWatch): Promise<ModelAnswer> {
+  function inTurn(request: ModelRequest, main: Chosen, next: readonly NextChosen[], line: Line, signal?: AbortSignal, reader?: ModelWatch): Promise<ModelAnswer> {
     const { areaId, role } = request
-    const line = lineFor(request, signal, reader)
     return askInTurn(
       {
         clock: parts.clock,
@@ -395,16 +398,16 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
   }
 
   /** The turns of one question. However often it asks for one, all of its time in the line together is no longer than `mostMs`. */
-  function lineFor(request: ModelRequest, signal?: AbortSignal, reader?: ModelWatch): (pace: Pace, mostMs: number) => Promise<Turn> {
+  function lineFor(request: ModelRequest, signal?: AbortSignal, reader?: ModelWatch, tells?: TellsOfLine): Line {
     let waited = 0
     return async (pace, mostMs) => {
       const since = parts.clock.now().getTime()
       const isWaiting = pace.hasLine
-      if (isWaiting) request.waitsInLine?.(true)
+      if (isWaiting) tells?.(true)
       try {
         return await pace.turn(asksOf(request, reader, Math.max(0, mostMs - waited)), oneOf([signal, reader?.enough]))
       } finally {
-        if (isWaiting) request.waitsInLine?.(false)
+        if (isWaiting) tells?.(false)
         waited += Math.max(0, parts.clock.now().getTime() - since)
       }
     }
@@ -445,7 +448,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
   }
 
   /** `goesOn`: the reserve model may answer in its place. */
-  async function withRepeats(request: ModelRequest, chosen: Chosen, tries: ModelTry[], signal?: AbortSignal, reader?: ModelWatch): Promise<{ answer: ModelAnswer; goesOn: boolean; isStopped?: true }> {
+  async function withRepeats(request: ModelRequest, chosen: Chosen, tries: ModelTry[], line: Line, signal?: AbortSignal, reader?: ModelWatch): Promise<{ answer: ModelAnswer; goesOn: boolean; isStopped?: true }> {
     const begun = parts.clock.now()
     const isAwayNow = async (answer: Failed, words: string) => {
       await noteAway(request, chosen, begun, words)
@@ -454,7 +457,6 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     }
     const isCut = () => signal?.aborted === true && request.tellsWhenCut === true
     const pace = paceOf(chosen)
-    const line = lineFor(request, signal, reader)
     let refused = 0
     for (let count = 1; ; count++) {
       if (isCut()) return { answer: failed('canceled', chosen, '', tries), goesOn: false }

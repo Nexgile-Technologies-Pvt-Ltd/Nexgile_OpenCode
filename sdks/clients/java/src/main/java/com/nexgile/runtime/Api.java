@@ -1479,7 +1479,7 @@ public final class Api {
 
     /**
      * Of {@code runs.list}.
-     * @param about approval, question, event, time, worker, agent, connection, file, stop
+     * @param about approval, question, event, time, worker, agent, connection, file, stop, model
      * @param role can be null
      * @param name can be null
      * @param key can be null
@@ -1591,7 +1591,7 @@ public final class Api {
 
     /**
      * Of {@code runs.get}.
-     * @param about approval, question, event, time, worker, agent, connection, file, stop
+     * @param about approval, question, event, time, worker, agent, connection, file, stop, model
      * @param role can be null
      * @param name can be null
      * @param key can be null
