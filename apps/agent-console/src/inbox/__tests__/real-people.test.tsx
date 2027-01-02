@@ -10,7 +10,7 @@ import { PagesForTests } from '../../ui/ForTests.tsx'
 import { HowReal } from '../pages/HowReal.tsx'
 import { RealNow, ToMe } from '../pages/RealNow.tsx'
 import { isForReal } from '../read-first.ts'
-import { realNow, toMeIn } from '../real-people.ts'
+import { toMeIn } from '../real-people.ts'
 import { askerOf } from '../asker.ts'
 import { loadTexts, textsOf } from '../../i18n/index.ts'
 
@@ -75,7 +75,6 @@ test('there is no such press where it would not help: no agent, no address of th
   // the value of a hidden address, and a field that is gone
   expect(toMeIn(view({ to: ['[email 1]'] }, { at: ['/to/0'] }), MIA)).toBeNull()
   expect(toMeIn(view({}, { at: ['/to/0'] }), MIA)).toBeNull()
-  expect(realNow({ checks: [{ name: 'a test for real people', reason: 'Something else.', isAway: false, judged: null }] as View['checks'], input: {} })).toBeNull()
 })
 
 test('in a list it says why a person is asked', async () => {

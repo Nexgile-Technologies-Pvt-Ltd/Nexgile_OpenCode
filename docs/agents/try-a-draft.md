@@ -149,7 +149,7 @@ areas:
   system fails.
 - A Runtime for [development](dev.md) has made-up people and is for tests as a whole, with all its connections.
 
-A release that is activated in an area for tests is something else. It was signed and installed, and it may use every connection of that area.
+A release that is activated in an area for tests is something else. It was signed and installed, and it may use every connection of that area. Before it writes to somebody outside of the company, [a person decides](only-a-test.md).
 
 ## What is different from a run of a release
 

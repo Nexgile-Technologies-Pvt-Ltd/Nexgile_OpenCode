@@ -317,6 +317,10 @@ A telephone number can have the wrong country in front, be one that costs some e
 
 The same happens when the letter is in German and whoever gets it writes in Polish. The agent writes it again in their language. When it stays with it, a person reads which language it is, and says yes, or no with the language that they want. Nobody is asked about it a second time in this case. [The language of whoever reads it](their-language.md) says what counts.
 
+## In an area for tests, somebody outside would get it
+
+An agent is tried with a real letter, and the area has a real mailbox. So a person decides before something goes from an area with `forTests` to somebody outside of the company, reads who that is, and has it sent to themselves with one press: [A test writes to a real customer](only-a-test.md).
+
 ## A rule that asks too often
 
 Somebody who is asked 400 times and says yes 400 times does not read the next one either. The page **Which rules ask people most** (`inbox/asked-often`, a link below the list of the inbox, for builders, operators, auditors and administrators) shows each rule of the last 30 or 90 days or the last year, the one that asks most first: how often people said yes and no, how often nobody answered, and when the rule asks. For rules with an amount, a table says what a limit would change:

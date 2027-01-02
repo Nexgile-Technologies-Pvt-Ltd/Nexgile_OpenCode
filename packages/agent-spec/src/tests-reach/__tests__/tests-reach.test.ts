@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { checkIn } from '../../content-rules/index.ts'
-import { problemOfTester, REAL_PEOPLE_CHECK, reachesNobody, type RealPeople, realPeopleIn, realPeopleOf, realPeopleWords, TestsReachSchema } from '../index.ts'
+import { problemOfTester, REAL_PEOPLE_CHECK, reachesNobody, realNow, type RealPeople, realPeopleIn, realPeopleOf, realPeopleWords, TestsReachSchema } from '../index.ts'
 
 const NOBODY: RealPeople = { at: [], inPackage: false, answers: false, everybody: false }
 const problemsOf = (value: unknown): string[] => TestsReachSchema.safeParse(value).error?.issues.map(({ path, message }) => `${path.join('.')}: ${message}`) ?? []
@@ -46,5 +46,30 @@ describe('who may get something from tests', () => {
   test('is not asked about a domain that belongs to nobody', () => {
     for (const nobody of ['anna@shop.test', 'anna@example.com', 'anna@mail.example.org', 'anna@x.example', 'a@b.invalid', 'a@localhost', 'Anna@EXAMPLE.net.']) expect([nobody, reachesNobody(nobody)]).toEqual([nobody, true])
     for (const real of ['anna@gmail.com', 'anna@test.de', 'anna@myexample.com', 'anna@example.com.evil.org', 'test@contest']) expect([real, reachesNobody(real)]).toEqual([real, false])
+  })
+})
+
+describe('who gets it, as it stands in the request', () => {
+  const said = (real: Partial<RealPeople>, input: unknown, name = REAL_PEOPLE_CHECK) => realNow([{ name: 'size', reason: null }, { name, reason: realPeopleWords({ at: [], inPackage: false, answers: false, everybody: false, ...real }) }], input)
+
+  test('what stands in the fields that the check names, each once', () => {
+    expect(said({ at: ['/to/0', '/to/2', '/cc'] }, { to: ['anna@lampworld.com', 'mia@acme.com', 'ben@agency.com'], cc: 'anna@lampworld.com' })).toEqual({
+      stands: [{ path: ['to', '0'], written: 'anna@lampworld.com' }, { path: ['to', '2'], written: 'ben@agency.com' }, { path: ['cc'], written: 'anna@lampworld.com' }],
+      written: ['anna@lampworld.com', 'ben@agency.com'], hasMore: false, inPackage: false, answers: false, everybody: false,
+    })
+    expect(said({ at: ['/people/0/phone'] }, { people: [{ phone: 491701234567 }] })?.written).toEqual(['491701234567'])
+  })
+
+  test('whoever does not see the values reads none, and of a field that is gone that there are others', () => {
+    for (const nothing of [null, undefined, {}, 'text', { to: [] }]) expect(said({ at: ['/to/0'] }, nothing)).toMatchObject({ stands: [], written: [], hasMore: false })
+    expect(said({ at: ['/to/0', '/cc'] }, { to: ['anna@lampworld.com'] })).toMatchObject({ written: ['anna@lampworld.com'], hasMore: true })
+    expect(said({ at: ['/constructor/name', '/to'] }, { to: { anna: 1 } })).toMatchObject({ written: [] })
+  })
+
+  test('without the check, and for a sentence that is not ours, there is nothing', () => {
+    expect(said({ at: ['/to'] }, { to: 'anna@lampworld.com' }, 'another check')).toBeNull()
+    expect(realNow([{ name: REAL_PEOPLE_CHECK, reason: 'Something else.' }], {})).toBeNull()
+    expect(realNow([{ name: REAL_PEOPLE_CHECK, reason: null }], {})).toBeNull()
+    expect(realNow([], {})).toBeNull()
   })
 })

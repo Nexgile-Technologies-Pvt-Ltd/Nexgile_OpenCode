@@ -5,6 +5,7 @@ import type { ApprovalRequest, JsonObject, OneOfSeveral } from '@nexgile/agent-r
 import { deletePersonalData } from '@nexgile/agent-runtime/record'
 import { listTroubles, moveRun, takeRole } from '@nexgile/agent-runtime/store'
 import { askedAbout, titleOfPress, wordsOfField } from '@nexgile/agent-spec/own-questions'
+import { realPeopleWords } from '@nexgile/agent-spec/tests-reach'
 import { type AnswersThere, asksIn, NOTHING_THERE } from '../inbox/cards/index.ts'
 import type { Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
@@ -1056,6 +1057,13 @@ describe('an area for tests', () => {
       expect(card.notes).toEqual(['This cannot be undone.', 'It comes from an area for tests, but nothing says that the system behind “ledgerly” is one for tests too. So it can happen for real.'])
       expect((await look(first, 'de')).notes.at(-1)).toBe('Es kommt aus einem Testbereich, aber nirgends steht, dass auch das System hinter „ledgerly“ eines für Tests ist. Es kann also in echt geschehen.')
       expect((await call(first, mia, 'GET', `${AREA}/approvals/${id}`)).body).toMatchObject({ realSystem: 'ledgerly' })
+
+      // somebody outside would get it: that says more, and it stands there once
+      const checks = [{ check: 'a test for real people', says: 'ask' as const, reason: realPeopleWords({ at: ['/to/0'], inPackage: false, answers: true, everybody: false }) }]
+      const letter = await askApproval(first, { role, run: await openRun(first, { release: { id: await installedRelease(first), package: 'refund' } }), input: { to: ['anna@lampworld.com', 'mia@acme.test'] }, title: 'Send the letter', amount: null, limits: [], checks })
+      const notes = async (language: 'en' | 'de') => open(await asksIn(() => first.runtime, () => ALL).look({ areaId: 'finance', channel: 'chat', personId: mia.id, about: 'approval', id: letter, language, onlyName: false }, { looksAgain: false })).card.notes
+      expect(await notes('en')).toEqual(['This comes from an area for tests, but after a yes it goes out for real, to: anna@lampworld.com and whoever is answered.', 'This cannot be undone.'])
+      expect(await notes('de')).toEqual(['Das kommt aus einem Testbereich, aber nach einem Ja geht es wirklich hinaus, an: anna@lampworld.com und die Person, der geantwortet wird.', 'Das lässt sich nicht rückgängig machen.'])
       await first.stop()
 
       // somebody has marked it

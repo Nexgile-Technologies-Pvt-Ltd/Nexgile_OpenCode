@@ -38,8 +38,6 @@ import { AnsweredAlready, type AnsweredAlreadyProps } from './AnsweredAlready.ts
 import { MixedPapers } from './MixedPapers.tsx'
 import { RealNow } from './RealNow.tsx'
 
-export { ToMe } from './RealNow.tsx'
-
 export interface FarAboveProps {
   area: string
   view: Pick<Approval, 'checks' | 'input' | 'danger' | 'died' | 'farAbove' | 'elsewhere' | 'amount' | 'inputFields' | 'mailSender' | 'notNow' | 'state' | 'readsAlike' | 'putsBack' | 'keepsOtherwise' | 'twoWays' | 'oneOf' | 'promised' | 'otherDay' | 'notAttached' | 'cameIn' | 'speaksFor' | 'appointment' | 'unfinished' | 'papers' | 'files' | 'moving' | 'goesAt' | 'agent' | 'cameAgain' | 'wanted' | 'until' | 'countsAt' | 'run' | 'unread'> & AnsweredAlreadyProps['view']

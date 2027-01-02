@@ -7,6 +7,7 @@ import { inboxLink } from '@nexgile/agent-runtime/people'
 import { getPersonInArea } from '@nexgile/agent-runtime/store'
 import { isMay, isShownMoment } from '@nexgile/agent-spec/shown-before'
 import { checkIn, nameOfRuleIn } from '@nexgile/agent-spec/content-rules'
+import { REAL_PEOPLE_CHECK, type RealNow, realNow } from '@nexgile/agent-spec/tests-reach'
 import { SEVERITY_WORDS, titleOfApprovalIn } from '@nexgile/agent-spec/own-questions'
 import { calculate, insideOf, nameOf, NO_FIELDS, type Fields, wayOf } from '@nexgile/agent-spec/values'
 import { written } from '@nexgile/agent-spec/signs'
@@ -126,6 +127,7 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
   const fieldsOf = ({ in: part, source }: Pick<Change, 'in' | 'source'>): Fields => (part === 'input' ? view.inputFields : (part === 'data' && view.seen.find((one) => one.source.id === source)?.fields) || NO_FIELDS)
   const fromTo = (before: string, after: string): string => say('from_to', { before, now: after })
   const came = cameOnCard(view.cameAgain, writer)
+  const real = realNow(view.checks, view.input)
   const openIn = (isOfThese: (one: ApprovalView['unfinished'][number]) => boolean): string[] =>
     view.unfinished.filter(isOfThese).map(({ path, kind, written: there, read, is, language = '', theirs = [], inField }) => {
       const words = { field: written(nameOf(wayOf(path), view.inputFields)), written: written(there) }
@@ -177,6 +179,7 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
       ...(view.danger.some(({ file }) => file !== null) ? [say('danger_in_file')] : []),
       ...(now?.kind === 'changed' ? [say('changed'), ...(now.isCut ? [say('more_changed')] : [])] : now?.kind === 'cannot_tell' ? [say(`cannot_tell_${now.why ?? 'unavailable'}`)] : []),
       ...came.notes,
+      ...(real === null ? [] : [say('real_people', { who: realOnCard(real, writer) })]),
       ...[...(now?.answered ?? []), ...view.answered].map(({ by, at, text }) => say(text === '' ? 'answered_hidden' : 'answered', { who: written(by ?? say('somebody')), at: writer.moment(at), text: writer.text(text) })),
       ...(now?.answered?.length ? [say('answered_since')] : []),
       ...(view.isAnswer && now !== null && now.kind !== 'cannot_tell' && now.answered === null ? [say('answered_unknown')] : []),
@@ -227,7 +230,7 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
         return `${country === null ? say('phone_unknown', words) : say(isHome ? 'phone_home' : 'phone_in', words)}${kind === null ? '' : ` ${say(`phone_kind_${kind}`)}`}`
       }),
       say(view.effect),
-      ...(view.realSystem === undefined ? [] : [say('real_system', { system: written(view.realSystem) })]),
+      ...(view.realSystem === undefined || real !== null ? [] : [say('real_system', { system: written(view.realSystem) })]),
       ...(view.takesBack ? [say('takes_back')] : []),
       ...(view.takenBack ? [say('taken_back', { who: written(view.takenBack.person ?? say('somebody')), at: writer.moment(view.takenBack.at) })] : []),
       ...(view.inParts ? [partsOnCard(view.inParts, writer)] : []),
@@ -242,7 +245,7 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
       ...(view.isMarked ? [say('marked')] : []),
       ...(view.hasOpenDocuments ? [say('documents')] : []),
       ...view.inFiles.flatMap((file) => inFileOnCard(file, writer)),
-      ...view.checks.flatMap(({ name: by, reason: said, isAway, judged }) => {
+      ...view.checks.filter(({ name: by }) => real === null || by !== REAL_PEOPLE_CHECK).flatMap(({ name: by, reason: said, isAway, judged }) => {
         if (judged !== null) return againstRule(by, said, judged, writer)
         const { name, reason } = checkIn(language, by, said)
         return reason !== null ? [say('check_says', { name: written(name), reason: writer.text(reason) })] : isAway ? [say('check_away', { name: written(name) })] : []
@@ -348,6 +351,13 @@ function oddTimeOnCard({ from, until, isSeries, timeZone, taken, more, isPast, f
     ...(free.length > 0 ? [say('time_free', { free: free.map((one) => writer.span(one.from, one.until)).join('; ') })] : []),
     ...(busy.length > 0 ? [say('time_look')] : []),
   ].join(' ')
+}
+
+/** In an area for tests: who would get it for real all the same. */
+function realOnCard({ written: there, hasMore, inPackage, answers, everybody }: RealNow, writer: CardWriter): string {
+  const others = ([['more', hasMore], ['in_package', inPackage], ['answers', answers], ['everybody', everybody]] as const).flatMap(([name, is]) => (is ? [writer.say(`real_${name}`)] : []))
+  const who = [...there.map((one) => written(one)), ...others]
+  return who.length === 0 ? writer.say('real_somebody') : writer.list(who)
 }
 
 /** It names one of several that fit just as well. */

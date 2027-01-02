@@ -70,8 +70,8 @@ test('whoever is outside of the company would get it for real: a person reads th
     const card = await asksIn(() => world.program.runtime, () => there).look({ areaId: 'finance', channel: 'chat', personId, about: 'approval', id: approval.id, language, onlyName: false }, { looksAgain: false })
     return card.kind === 'open' ? JSON.stringify(card.card) : card.kind
   }
-  expect(await onCard('en')).toContain('somebody outside of the company would get this for real')
-  expect(await onCard('de')).toContain('Das ist ein Testbereich, und jemand außerhalb des Unternehmens bekäme das wirklich: „to“. Ein Mensch entscheidet.')
+  expect(await onCard('en')).toContain(`This comes from an area for tests, but after a yes it goes out for real, to: ${ANNA}.`)
+  expect(await onCard('de')).toContain(`Das kommt aus einem Testbereich, aber nach einem Ja geht es wirklich hinaus, an: ${ANNA}.`)
   expect(sent(text)).toBe(0)
   expect((await answer(approval.id, 'yes')).body).toMatchObject({ outcome: 'taken' })
   expect([(await isOver(id)).state, sent(text)]).toEqual(['done', 1])

@@ -15,7 +15,7 @@ const AT = '2027-01-20T10:00:00.000Z'
 type OtherDay = NonNullable<Approval['otherDay']>
 const TERMS: OtherDay['documents'][number] = { title: 'Terms of sale', address: 'https://docs.acme.test/terms', from: '2027-01-01', until: null }
 const FOUND: OtherDay = { says: ['14 days'], documents: [TERMS], of: { kind: 'order', day: '2026-12-28' }, askedOn: null }
-const view = { danger: [], died: [], farAbove: [], elsewhere: null, speaksFor: null, cameAgain: null, wanted: null, amount: null, inputFields: { titles: {}, forms: {} }, mailSender: null, notNow: null, papers: null, readsAlike: null, putsBack: null, keepsOtherwise: [], twoWays: [], unfinished: [], unread: [], oneOf: [], promised: null, otherDay: null, notAttached: null, cameIn: null, appointment: null, answered: [], isAnswer: false, state: 'open', agent: 'writer' } as unknown as Parameters<typeof FarAbove>[0]['view'] & Parameters<typeof standsOut>[0]
+const view = { checks: [], danger: [], died: [], farAbove: [], elsewhere: null, speaksFor: null, cameAgain: null, wanted: null, amount: null, inputFields: { titles: {}, forms: {} }, mailSender: null, notNow: null, papers: null, readsAlike: null, putsBack: null, keepsOtherwise: [], twoWays: [], unfinished: [], unread: [], oneOf: [], promised: null, otherDay: null, notAttached: null, cameIn: null, appointment: null, answered: [], isAnswer: false, state: 'open', agent: 'writer' } as unknown as Parameters<typeof FarAbove>[0]['view'] & Parameters<typeof standsOut>[0]
 
 function markup(language: Language, change: Partial<OtherDay> | null = {}): string {
   const memory = createMemory()
