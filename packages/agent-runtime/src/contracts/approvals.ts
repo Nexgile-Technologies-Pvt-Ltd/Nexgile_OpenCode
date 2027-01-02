@@ -179,6 +179,33 @@ export interface UnreadAddress {
   path: string
   address: string
   near: string[]
+  /** It is a telephone number. Left out: an address of an email. */
+  phone?: OddPhone
+}
+/**
+ * What is odd about a telephone number (docs/agents/telephone-numbers.md). `nowhere`: it stands in nothing that the agent was told. `added`: it stands there
+ * without a country, and nothing says that it is this one. `other_country`: it stands there with another one. `dropped`: it stands there with a country, or
+ * beside one, and was given without it. `landline`: a text message goes to a telephone at the wall.
+ */
+export interface OddPhone {
+  is: 'nowhere' | 'added' | 'other_country' | 'dropped' | 'landline'
+  /** Of the number as it was given, by ISO 3166. Null: it says none, or nobody can tell. */
+  country: string | null
+  /** As it stands in what the agent was told, for `added`, `other_country` and `dropped`. */
+  read?: string
+}
+/** A telephone that an action reaches. */
+export interface PhoneReached {
+  /** `/to`, `/people/1/phone` */
+  path: string
+  /** By ISO 3166. Null: it belongs to no country, or nobody can tell. */
+  country: string | null
+  /** `costly`: to ring it costs more than an ordinary call. Null: nobody can tell, such as in the United States. */
+  kind: 'mobile' | 'landline' | 'costly' | 'satellite' | null
+  /** It says no country itself, so `country` is where such a number is at home in this area. */
+  isHome?: true
+  /** Who has said this number in the case. `title`: of the tool that has read it. `package`: it stands in the package itself. Left out: nobody. */
+  from?: { by: 'system' | 'person' | 'answer' | 'others' | 'package'; title?: string }
 }
 
 /** A day or a number of an input that stands in a text of the case where it can be read in two ways: "03/04/2027", "1.234". `readTwoWays` of `@nexgile/agent-spec/claims` finds them. */
@@ -334,8 +361,10 @@ export interface ApprovalRequest {
    * the one that was taken. `askedBy` is `reading-check` when a person is asked because of it alone.
    */
   twoWays?: TwoWays[]
-  /** Addresses of the input that the agent has read nowhere. `askedBy` is `address-check` when a person is asked because of it alone. */
+  /** Addresses of the input that the agent has read nowhere. `askedBy` is `address-check` when a person is asked because of it alone, and `phone-check` when it is only about telephone numbers. */
   unread?: UnreadAddress[]
+  /** The telephones that it reaches: where each of them is, and who has said its number. */
+  phones?: PhoneReached[]
   /**
    * What in its texts nobody has finished (docs/agents/unfinished-letters.md): a gap such as "[Customer Name]", an attachment that is not there, words of the
    * model for whoever works with it, a telephone number that the agent has read nowhere, a wrong "Mr", a sum or a day of the week that is wrong. `askedBy` is

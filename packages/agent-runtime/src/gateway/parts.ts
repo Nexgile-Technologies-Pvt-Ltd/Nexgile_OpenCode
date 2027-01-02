@@ -24,6 +24,7 @@ import type { WriteRights } from '../teams/rights.ts'
 import type { ActivePackages } from './later-days.ts'
 import type { SaidAmounts } from './said-amounts.ts'
 import type { NightRests } from '../night-rest/index.ts'
+import type { Telephones } from '../telephones/index.ts'
 import type { Recipients } from './recipients.ts'
 import type { LettersForColleagues } from './for-colleagues.ts'
 import type { LettersOfOthers } from './of-others.ts'
@@ -401,13 +402,15 @@ export interface GatewayParts {
   /** Every run is a test, and somebody waits for its result: a connection that the settings lack is a failure at once. */
   isTest?: boolean
   /** Without it, each action with money that rests on a program of an agent waits for a person. */
-  saidAmounts?: Pick<SaidAmounts, 'unsaid'>
+  saidAmounts?: Pick<SaidAmounts, 'each' | 'unsaid'>
   /** Without it, nobody hears that a day or a number could have been read as another one. */
   taken?: Pick<TakenFromTexts, 'look'>
   /** Without it, a text that nobody has finished goes out as it is. */
   unfinished?: Pick<UnfinishedTexts, 'look'>
   /** Without it, an action goes out at any hour, also one that makes a telephone ring. */
   nightRest?: Pick<NightRests, 'look' | 'isLetOut'>
+  /** Without it, nobody looks which telephones an action reaches. */
+  telephones?: Pick<Telephones, 'look'>
   /** Without it, nobody hears that a letter is in another language than the one of whoever gets it. */
   theirLanguage?: Pick<TheirLanguage, 'look'>
   /** Without it, nobody hears that an agent shows people who do not know each other the addresses of one another. */

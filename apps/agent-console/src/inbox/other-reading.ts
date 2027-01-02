@@ -1,7 +1,7 @@
 /**
  * What somebody can give the agent in place of what it took, with one press: of a day or a number that can be read in two ways the other one ("No, take
  * 4 March 2027"), of a time by the clock of somebody else the one that the text means, and of an address that the agent has read nowhere one that it did
- * read and that is nearly the same.
+ * read and that is nearly the same, and of a telephone number the one that is meant most likely.
  */
 import { decimalIn } from '@nexgile/agent-spec/values'
 import type { Language } from '../i18n/index.ts'
@@ -9,7 +9,7 @@ import { asWrittenIn, longDayIn } from '../ui/time.ts'
 import type { Approval } from './words.ts'
 
 export interface OtherReading {
-  kind: 'reading' | 'address'
+  kind: 'reading' | 'address' | 'phone'
   written: string
   /** As people read it. */
   value: string
@@ -32,13 +32,13 @@ export function otherReadings({ agent, takesBack, input, twoWays, unread }: Pick
       return [{ kind: 'reading', written, value: kind === 'day' ? longDayIn(language, other) : sign + decimalIn(language, other), along: [], wanted: { ...input, [name]: typeof now === 'number' ? Number(other) : sign + other } }]
     }),
     ...otherTimes(input, twoWays.filter(({ kind, took, other }) => kind === 'moment' && took !== other), language),
-    ...unread.flatMap(({ path, address, near }) =>
+    ...unread.flatMap(({ path, address, near, phone }) =>
       near.flatMap((one): OtherReading[] => {
         const wanted = changedAt(input, path, (now) => {
           const at = typeof now === 'string' ? now.toLowerCase().indexOf(address) : -1
           return at < 0 ? undefined : (now as string).slice(0, at) + one + (now as string).slice(at + address.length)
         })
-        return wanted === undefined ? [] : [{ kind: 'address', written: address, value: one, along: [], wanted: wanted as Record<string, unknown> }]
+        return wanted === undefined ? [] : [{ kind: phone === null ? 'address' : 'phone', written: address, value: one, along: [], wanted: wanted as Record<string, unknown> }]
       }),
     ),
   ]

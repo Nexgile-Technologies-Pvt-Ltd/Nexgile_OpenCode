@@ -1,4 +1,5 @@
 /** What the interpreter needs from the other parts of the Runtime, and how a run is started. */
+import type { Telephones } from '../telephones/index.ts'
 import type { KeptValues } from '../kept-values/index.ts'
 import type { RunPerson, StepResult } from '@nexgile/agent-spec/expr'
 import type { Danger } from '@nexgile/agent-spec/danger'
@@ -411,6 +412,8 @@ export interface InterpreterServices {
   papers?: PapersOfValues
   /** Whether an agent's answer confirms a promise that only somebody else speaks of. Left out: nobody looks. */
   confirmed?: ConfirmedPromises
+  /** Where a telephone number is at home that says no country. Left out: nobody looks at the numbers that an agent gives on. */
+  telephones?: Pick<Telephones, 'homeOf'>
   /** The files that people gave with an answer in this case, for an agent whose input names one. */
   files: CaseFiles
   /** Those that steps have written from data. Left out: a step `write-file` fails here. */

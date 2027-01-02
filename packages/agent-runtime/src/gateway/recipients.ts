@@ -6,6 +6,7 @@
 import { isOneOf, partyOf } from '@nexgile/agent-spec/mail-addresses'
 import type { RunScope, UnreadAddress } from '../contracts/index.ts'
 import { type Store, whoIsOurs } from '../store/index.ts'
+import { howToGoOn, toldOdd } from '../telephones/told.ts'
 import type { SaidAmounts } from './said-amounts.ts'
 
 const MOST_NAMED = 10
@@ -14,11 +15,11 @@ const named = (all: readonly string[]): string => `${all.slice(0, MOST_NAMED).jo
 /** What an agent reads when its addresses are odd, and how it goes on. `strangers`: those that it may read, which can be none. */
 export function addressesRefused(unread: readonly UnreadAddress[], areStrangers: boolean, strangers: readonly string[]): string {
   return [
-    ...unread.slice(0, MOST_NAMED).map(({ address, near }) => `Nothing that you have read says "${address}".${near.length === 0 ? '' : ` You have read ${near.map((one) => `"${one}"`).join(' and ')}.`}`),
-    ...(unread.length === 0 ? [] : ['Take each address from where you have read it, sign by sign. When you have read none, look for it or ask for it, and never work one out from a name.']),
+    ...unread.slice(0, MOST_NAMED).map(toldOdd),
+    howToGoOn(unread),
     ...(areStrangers ? [`Everybody would read the addresses of all the others${strangers.length === 0 ? '' : ` (${named(strangers)})`}, and nothing that you have read says that they know each other. Send each of them one of their own, or put them into a hidden copy where there is one.`] : []),
     'When it is right as it is, send exactly the same once more: then a person decides.',
-  ].join(' ')
+  ].filter((one) => one !== '').join(' ')
 }
 
 export interface RecipientsParts {

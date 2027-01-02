@@ -39,7 +39,7 @@ const longestInTalkMs = (result: ActionResult): number => (result.kind === 'fail
 /** And for what somebody has open over there, also a change: the person in the conversation can have it open themselves, or can ask who has. */
 const isHeardInTalk = (result: ActionResult, kind: ActionRequest['tool']['kind']): boolean => kind === 'read' || (result.kind === 'failed' && result.code === IN_USE)
 
-const OF_ADDRESSES: ReadonlySet<string> = new Set(['address_not_read', 'strangers'] satisfies Refusal[])
+const OF_ADDRESSES: ReadonlySet<string> = new Set(['address_not_read', 'odd_phone', 'strangers'] satisfies Refusal[])
 
 /** What the model is told, and what the step needs to know about it. */
 export type ToolOutcome =

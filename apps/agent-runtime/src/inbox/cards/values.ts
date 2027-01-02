@@ -3,6 +3,7 @@ import type { AskCard, Language } from '@nexgile/agent-runtime/channels'
 import { firstWords } from '@nexgile/agent-runtime/for-tests'
 import { chatAgentOf } from '@nexgile/agent-spec/chats'
 import { lookAlikes, nameOfSign, written } from '@nexgile/agent-spec/signs'
+import { countryIn } from '@nexgile/agent-spec/telephones'
 import { decimalIn, type Fields, insideOf, moneyIn, nameOf, type Row, rowsOf } from '@nexgile/agent-spec/values'
 import { askedOnCard, type CardWord, sayOnCard } from './words.ts'
 
@@ -100,6 +101,11 @@ export class CardWriter {
 
   day(day: string): string {
     return new Intl.DateTimeFormat(LOCALE[this.language], { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`))
+  }
+
+  /** `Germany` */
+  countryName(country: string | null): string {
+    return countryIn(this.language, country)
   }
 
   /** `French` */

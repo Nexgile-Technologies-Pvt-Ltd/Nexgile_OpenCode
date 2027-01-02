@@ -61,7 +61,7 @@ export interface ActionRequest extends AskedAsHelper {
   answersQuestion?: { question: string; text: string }
   /** The approval that an earlier `waiting` named, once it is given. */
   approvalId?: string
-  /** For an action of an agent: the addresses in its input that stand in nothing that the agent was told. */
+  /** For an action of an agent: the addresses and telephone numbers in its input that stand in nothing that the agent was told. Of the numbers only those count that reach a telephone. */
   unread?: UnreadAddress[]
   /** The agent has heard what is odd about these addresses, and sends them once more as they are. Then a person is asked, and it is not told again. */
   insists?: true
@@ -198,6 +198,8 @@ export const REFUSALS = {
   not_at_this_hour: 'It would make a telephone ring at night, or on a day on which the area lets none ring',
   said_no: 'It is about somebody who has said no to what agents do with them',
   address_not_read: 'It goes to an address that the agent has read nowhere',
+  odd_phone: 'It reaches a telephone whose number the agent has read nowhere or has changed, or a text message goes to a landline',
+  phone_not_allowed: 'It would reach a telephone that costs more than an ordinary call, or one in a country that the area has not named',
   other_language: 'The text is in another language than the one of whoever gets it',
   strangers: 'People who do not know each other would read the addresses of one another',
   not_approved: 'The entry of the business map is not approved',

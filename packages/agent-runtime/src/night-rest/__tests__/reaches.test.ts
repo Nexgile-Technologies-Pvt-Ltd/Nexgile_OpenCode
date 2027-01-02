@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { JsonObject } from '../../contracts/index.ts'
-import { type ActionNames, mayReach, reachedBy, writersIn } from '../reaches.ts'
+import { type ActionNames, mayReach, phonesAt, phonesInText, reachedBy, reachesPhones, sendsText, writersIn } from '../reaches.ts'
 
 const action = (id: string, more: Partial<ActionNames> = {}): ActionNames => ({ id, title: 'Do it', connection: 'shop', operation: { operation: id }, ...more })
 const of = (names: ActionNames, input: JsonObject): string => {
@@ -87,4 +87,31 @@ test('what can be said of an action before it is done', () => {
   expect(mayReach(action('pay'), shape('amount', 'order'))).toBeNull()
   expect(mayReach(action('log-call'), shape('phone', 'text'))).toBeNull()
   expect(mayReach(action('send-sms'), { properties: { recipients: { type: 'array', items: { properties: { msisdn: { type: 'integer' } } } } } })).toBe('phone')
+})
+
+describe('where each telephone stands', () => {
+  test('in the input of an action, in a list and in a record too, and only those of whoever gets it', () => {
+    expect(reachedBy(action('send-sms'), { from: '+49 30 1', recipients: [{ msisdn: 491701234567 }, { msisdn: '+81 3 1234 5678' }], to: '0170 1234567', text: 'Call +49 30 1234567' }).at).toEqual([
+      { path: '/recipients/0/msisdn', written: '491701234567' }, { path: '/recipients/1/msisdn', written: '+81 3 1234 5678' }, { path: '/to', written: '0170 1234567' },
+    ])
+    expect(reachedBy(action('send-mail'), { to: 'otto@northwind.test' }).at).toEqual([])
+  })
+  test('in an answer only those that a field names, or that say their country', () => {
+    const answer = { order: '4711000123', phone: '0170 1234567', other: '+49 30 1234567', people: [{ mobile: '+43 664 1234567' }], text: 'Call +49 30 7654321 or 0171 2345678.' }
+    expect(phonesAt(answer, { isNamed: true })).toEqual([{ path: '/phone', written: '0170 1234567' }, { path: '/other', written: '+49 30 1234567' }, { path: '/people/0/mobile', written: '+43 664 1234567' }])
+    expect(phonesAt(undefined)).toEqual([])
+    expect(phonesInText(answer.text)).toEqual(['+49 30 7654321'])
+  })
+})
+
+test('a text message is read and not heard, a call and a chat program reach a telephone at the wall too', () => {
+  const of = (id: string, title = 'Do it') => sendsText(action(id, { title }))
+  expect([of('send-sms'), of('send-text'), of('send-message', 'Send a text message')]).toEqual([true, true, true])
+  expect([of('start-call'), of('send-text', 'Read a text aloud in a call'), of('send-whatsapp'), of('notify')]).toEqual([false, false, false, false])
+})
+
+test('a package reaches telephones only when one of its actions does', () => {
+  const pack = (id: string, title: string, fields: object) => ({ actions: { [id]: { title, connection: 'shop', call: { operation: id }, input: { type: 'object', properties: fields } } }, connections: null }) as unknown as Parameters<typeof reachesPhones>[0]
+  expect(reachesPhones(pack('send-sms', 'Send a text message', { to: { type: 'string' }, text: { type: 'string' } }))).toBe(true)
+  expect(reachesPhones(pack('create-customer', 'Save a customer', { name: { type: 'string' }, phone: { type: 'string' } }))).toBe(false)
 })

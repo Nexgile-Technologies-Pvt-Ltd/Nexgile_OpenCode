@@ -3,6 +3,7 @@
  * a telephone number in the field that says who gets it, or a number beside the word "SMS". A customer whose number is only saved somewhere hears nothing of it.
  * Pure: nothing is asked.
  */
+import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject } from '../contracts/json.ts'
 import { getsIt, wordsOf } from '../said-no/marks.ts'
 
@@ -27,6 +28,8 @@ export interface Reached {
   emails: string[]
   /** Each of these telephones and chats as it stands there, without anything between its digits: by it the one who has just written is known again. */
   asWritten: string[]
+  /** Where each of these telephones stands in the input: `/to`, `/people/1/phone`. A chat is none. */
+  at: Array<{ path: string; written: string }>
 }
 
 /** These say that a telephone rings. */
@@ -69,11 +72,12 @@ function phoneIn(value: string): { digits: string | null; isSure: boolean } | nu
   return { digits: digits.length >= 11 ? digits : null, isSure: false }
 }
 
-function* leaves(value: Json, path: readonly string[] = []): Generator<{ path: readonly string[]; value: string }> {
-  if (typeof value === 'string') yield { path, value }
-  else if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) yield { path, value: String(value) }
-  else if (Array.isArray(value)) for (const one of value) yield* leaves(one, path)
-  else if (value !== null && typeof value === 'object') for (const [name, one] of Object.entries(value)) yield* leaves(one, [...path, name])
+/** `path`: the names of the fields alone. `at`: with the places in lists too, `/people/1/phone`. */
+function* leaves(value: Json, path: readonly string[] = [], at = ''): Generator<{ path: readonly string[]; at: string; value: string }> {
+  if (typeof value === 'string') yield { path, at, value }
+  else if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) yield { path, at, value: String(value) }
+  else if (Array.isArray(value)) for (const [place, one] of value.entries()) yield* leaves(one, path, `${at}/${place}`)
+  else if (value !== null && typeof value === 'object') for (const [name, one] of Object.entries(value)) yield* leaves(one, [...path, name], `${at}/${name}`)
 }
 
 const has = (words: readonly string[], among: ReadonlySet<string>): boolean => words.some((word) => among.has(word))
@@ -94,7 +98,7 @@ function meantIn(path: readonly string[], { byPhone, tells }: { byPhone: boolean
 
 /** Whom an action reaches with this input. */
 export function reachedBy(action: ActionNames, input: JsonObject): Reached {
-  const reached: Reached = { phones: [], isNearby: false, emails: [], asWritten: [] }
+  const reached: Reached = { phones: [], isNearby: false, emails: [], asWritten: [], at: [] }
   const chat = action.app !== undefined && Object.hasOwn(CHATS, action.app) ? CHATS[action.app]! : null
   if (chat) {
     const to = input[chat.to]
@@ -110,7 +114,7 @@ export function reachedBy(action: ActionNames, input: JsonObject): Reached {
   const phones = new Set<string>()
   const emails = new Set<string>()
   const written = new Set<string>()
-  for (const { path, value } of found) {
+  for (const { path, at, value } of found) {
     const meant = meantIn(path, { byPhone, tells: has(all, TELLS) && !isByEmail })
     if (meant === null) continue
     if (meant === 'gets_it') for (const [address] of value.matchAll(EMAILS)) emails.add(address.toLowerCase())
@@ -119,8 +123,18 @@ export function reachedBy(action: ActionNames, input: JsonObject): Reached {
     if (phone.digits === null) reached.isNearby = true
     else phones.add(phone.digits)
     written.add(bare(value))
+    reached.at.push({ path: at, written: value.trim() })
   }
   return { ...reached, phones: [...phones], emails: [...emails], asWritten: [...written] }
+}
+
+/** These say that it is read and not heard. */
+const AS_TEXT = new Set(['sms', 'mms', 'rcs', 'text', 'texts'])
+const AS_CALL = new Set(['call', 'calls', 'dial', 'ring', 'voice', 'speak', 'anruf', 'anrufen', 'telefonat', 'voicebot', 'voicemail', 'whatsapp', 'fax'])
+/** A text message goes out, and no call and no message of a chat program: those reach a landline too. */
+export function sendsText(action: ActionNames): boolean {
+  const { all } = wordsOfAction(action)
+  return has(all, AS_TEXT) && !has(all, AS_CALL)
 }
 
 /** `+49 (0)170 1234567`, `0049 170 1234567` and `whatsapp:+491701234567` are one telephone. */
@@ -128,6 +142,22 @@ function bare(value: string): string {
   const phone = phoneIn(value)
   return phone === null ? value.trim().toLowerCase() : (phone.digits ?? value.replace(/\D/g, ''))
 }
+
+/**
+ * Every value that can be a telephone number, whatever it is for. `isNamed`: only those whose field says so, and those that say their country with a `+`: an
+ * answer holds numbers of orders too, and nobody knows yet what becomes of them.
+ */
+export function phonesAt(value: Json | undefined, { isNamed = false }: { isNamed?: boolean } = {}): Array<{ path: string; written: string }> {
+  return value === undefined ? [] : [...leaves(value)].flatMap(({ path, at, value: one }) => {
+    const phone = phoneIn(one)
+    return phone !== null && (!isNamed || one.trim().startsWith('+') || has(path.flatMap(wordsOf), IS_PHONE)) ? [{ path: at, written: one.trim() }] : []
+  })
+}
+/** In the middle of a text, those that say their country. */
+export const phonesInText = (text: string): string[] => (text.match(/(?<![\p{L}\p{N}+])(?:\+|00)[1-9](?:[ \u00a0().\/-]{0,2}\d){6,16}(?!\d)/gu) ?? [])
+/** Whether anything in a package can make a telephone ring, or send it a text. */
+export const reachesPhones = ({ actions, connections }: Pick<AgentPackage, 'actions' | 'connections'>): boolean =>
+  Object.entries(actions).some(([id, { title, connection, call, input }]) => ['phone', 'maybe'].includes(mayReach({ id, title, connection, app: connections?.connections[connection]?.app, operation: call }, input) ?? ''))
 
 /** Who has written something that came in: `from` in what a service for text messages sends, and the chat of a person. */
 const WROTE = new Set(['from', 'sender', 'von', 'absender', 'author', 'chat'])

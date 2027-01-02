@@ -29768,6 +29768,23 @@ export interface ApiRoutes {
     }
     answer: null
   }
+  /** Which telephones agents and workflows of the area reach: in which country a number is at home that says none, to which countries nothing goes, and what happens with a number that costs more than an ordinary call. An administrator says it with the setting `telephones`. Countries stand here by ISO 3166. */
+  'telephones.get': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      home: string | null
+      usualHome: string | null
+      countries: Array<string> | null
+      beyond: "ask" | "refuse"
+      costly: "ask" | "refuse"
+      numbers: number
+      choices: Array<string>
+    }
+  }
   /** The short tours of the Console that were offered to you in any area, and the step at which you left each one. */
   'my_tours.list': {
     params: {
@@ -33695,6 +33712,16 @@ export interface ApiRoutes {
           fields: Array<Array<string>>
         }>
       } | null
+      phones: Array<{
+        path: Array<string>
+        country: string | null
+        kind: "mobile" | "landline" | "costly" | "satellite" | null
+        isHome: boolean
+        from: {
+          by: "system" | "person" | "answer" | "others" | "package"
+          title: string | null
+        } | null
+      }>
       danger: Array<{
         id: string
         says: Array<"hurt" | "gas" | "fire" | "shock" | "could">
@@ -33728,6 +33755,11 @@ export interface ApiRoutes {
         path: Array<string>
         address: string
         near: Array<string>
+        phone: {
+          is: "nowhere" | "added" | "other_country" | "dropped" | "landline"
+          country: string | null
+          read: string | null
+        } | null
       }>
       notReached: Array<{
         name: string
@@ -34580,6 +34612,16 @@ export interface ApiRoutes {
             fields: Array<Array<string>>
           }>
         } | null
+        phones: Array<{
+          path: Array<string>
+          country: string | null
+          kind: "mobile" | "landline" | "costly" | "satellite" | null
+          isHome: boolean
+          from: {
+            by: "system" | "person" | "answer" | "others" | "package"
+            title: string | null
+          } | null
+        }>
         danger: Array<{
           id: string
           says: Array<"hurt" | "gas" | "fire" | "shock" | "could">
@@ -34613,6 +34655,11 @@ export interface ApiRoutes {
           path: Array<string>
           address: string
           near: Array<string>
+          phone: {
+            is: "nowhere" | "added" | "other_country" | "dropped" | "landline"
+            country: string | null
+            read: string | null
+          } | null
         }>
         notReached: Array<{
           name: string
@@ -35330,6 +35377,16 @@ export interface ApiRoutes {
             fields: Array<Array<string>>
           }>
         } | null
+        phones: Array<{
+          path: Array<string>
+          country: string | null
+          kind: "mobile" | "landline" | "costly" | "satellite" | null
+          isHome: boolean
+          from: {
+            by: "system" | "person" | "answer" | "others" | "package"
+            title: string | null
+          } | null
+        }>
         danger: Array<{
           id: string
           says: Array<"hurt" | "gas" | "fire" | "shock" | "could">
@@ -35363,6 +35420,11 @@ export interface ApiRoutes {
           path: Array<string>
           address: string
           near: Array<string>
+          phone: {
+            is: "nowhere" | "added" | "other_country" | "dropped" | "landline"
+            country: string | null
+            read: string | null
+          } | null
         }>
         notReached: Array<{
           name: string
@@ -36082,6 +36144,16 @@ export interface ApiRoutes {
             fields: Array<Array<string>>
           }>
         } | null
+        phones: Array<{
+          path: Array<string>
+          country: string | null
+          kind: "mobile" | "landline" | "costly" | "satellite" | null
+          isHome: boolean
+          from: {
+            by: "system" | "person" | "answer" | "others" | "package"
+            title: string | null
+          } | null
+        }>
         danger: Array<{
           id: string
           says: Array<"hurt" | "gas" | "fire" | "shock" | "could">
@@ -36115,6 +36187,11 @@ export interface ApiRoutes {
           path: Array<string>
           address: string
           near: Array<string>
+          phone: {
+            is: "nowhere" | "added" | "other_country" | "dropped" | "landline"
+            country: string | null
+            read: string | null
+          } | null
         }>
         notReached: Array<{
           name: string
@@ -36832,6 +36909,16 @@ export interface ApiRoutes {
             fields: Array<Array<string>>
           }>
         } | null
+        phones: Array<{
+          path: Array<string>
+          country: string | null
+          kind: "mobile" | "landline" | "costly" | "satellite" | null
+          isHome: boolean
+          from: {
+            by: "system" | "person" | "answer" | "others" | "package"
+            title: string | null
+          } | null
+        }>
         danger: Array<{
           id: string
           says: Array<"hurt" | "gas" | "fire" | "shock" | "could">
@@ -36865,6 +36952,11 @@ export interface ApiRoutes {
           path: Array<string>
           address: string
           near: Array<string>
+          phone: {
+            is: "nowhere" | "added" | "other_country" | "dropped" | "landline"
+            country: string | null
+            read: string | null
+          } | null
         }>
         notReached: Array<{
           name: string
@@ -41849,6 +41941,7 @@ work.get 1work
 working_time.get 1working-time
 night_rest.get 1night-rest
 runs.let_out +1runs/{run}/* oa
+telephones.get 1telephones
 my_tours.list 1my-tours
 .keep =2{tour}
 broken_pages.tell +0/api/v1/broken-pages -

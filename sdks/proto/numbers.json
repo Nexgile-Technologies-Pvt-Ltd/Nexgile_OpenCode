@@ -862,7 +862,8 @@
       "take_back_seconds": [83,"int64"],
       "puts_back": [84,".Approval.PutsBack"],
       "wanted": [85,".WantedDay"],
-      "other_day": [86,".Approval.OtherDay"]
+      "other_day": [86,".Approval.OtherDay"],
+      "phones": [87,"list .Approval.Phone"]
     },
     "Approval.Limit": {
       "name": [1,"string"],
@@ -1625,7 +1626,8 @@
     "Approval.Unread": {
       "path": [1,"list string"],
       "address": [2,"string"],
-      "near": [3,"list string"]
+      "near": [3,"list string"],
+      "phone": [4,".Approval.Unread.Phone"]
     },
     "SentenceCheck.Asks": {
       "asked": [1,"int64"],
@@ -1800,6 +1802,22 @@
     "Approval.OtherDay.Of": {
       "kind": [1,"string"],
       "day": [2,"string"]
+    },
+    "Approval.Phone": {
+      "path": [1,"list string"],
+      "country": [2,"string"],
+      "kind": [3,"string"],
+      "is_home": [4,"bool"],
+      "from_where": [5,".Approval.Phone.From"]
+    },
+    "Approval.Phone.From": {
+      "by": [1,"string"],
+      "title": [2,"string"]
+    },
+    "Approval.Unread.Phone": {
+      "is_what": [1,"string"],
+      "country": [2,"string"],
+      "read": [3,"string"]
     }
   },
   "calls": {

@@ -74,7 +74,7 @@ import { answerConfirms } from '../gateway/told-of-promises.ts'
 import { NOT_FINISHED, openInAnswer, openInWords, UnfinishedTold } from './unfinished-text.ts'
 import { colleaguesInAnswer, TalkInside } from './for-colleagues.ts'
 import { languageInAnswer, TalkLanguage } from './language.ts'
-import { AddressesRead, inTexts, unreadForHelper, unreadInAnswer } from './addresses-read.ts'
+import { AddressesRead, inActions, inTexts, type PhonesHere, unreadForHelper, unreadInAnswer } from './addresses-read.ts'
 import { callTool, type HearsWaits, type ToolOutcome, type ToolStepInput } from './tool-step.ts'
 import { dataFile, dataTool, filledFile, fillTool, ownFile, type StepTemplate, type StepWrites, type Wanted, withWritten, writeFile, writeTool, type WritingTools, type WroteFile } from './write-step.ts'
 import type { AsksForPictures, PictureModel } from '../pictures/index.ts'
@@ -284,7 +284,9 @@ class AgentStep {
   /** What it was told before its first word, with what it has answered before in the conversation. */
   private toldFirst: readonly string[] = []
   /** The addresses that it has read. What an action has answered to say that it was not done quotes the agent itself, and is not among it. What a person says with their no is. */
-  private readonly addresses = new AddressesRead(() => ({ instructions: this.system, texts: this.hasRead, isWhole: !this.hasUnseen }))
+  private readonly addresses = new AddressesRead(() => ({ instructions: this.system, texts: this.hasRead, isWhole: !this.hasUnseen }), () => this.phones)
+  /** Null: nothing of its package reaches a telephone, or it is a test of one, which comes out the same in every area. */
+  private phones: PhonesHere | null = null
   /** A file came of which no program could read all, and the model may see more in it. */
   private hasUnseen = false
   private readonly readByTools: string[] = []
@@ -483,6 +485,16 @@ class AgentStep {
     return messages
   }
 
+  /** Kept with the step: an administrator may say another country while it works, and after a restart it has to come to the same. */
+  private async findPhonesHome(): Promise<Pick<PromptParts, 'phonesAtHome'>> {
+    const { ctx, telephones } = this.services
+    const { key, scope: { areaId }, agent } = this.request
+    if (!agent.phones || !telephones) return {}
+    const home = await ctx.step(`${key}/telephones`, async () => telephones.homeOf(areaId), TOOL_OPTIONS)
+    this.phones = { home: home?.country ?? null }
+    return home?.isSaid ? { phonesAtHome: home.country } : {}
+  }
+
   async run(): Promise<AgentStepResult> {
     const serverPrompts = (await this.hasNoBench()) ? null : await this.readPrompts()
     const files = serverPrompts && (await this.readFiles())
@@ -493,7 +505,7 @@ class AgentStep {
       const draws = await this.offerPictures()
       const parts = { ...this.parts, serverPrompts, folder: await this.openFolder(), ...(draws !== null && { writing: { ...(this.parts.writing ?? NOTHING_TO_WRITE), draws } }) }
       this.collect(serverPrompts, files.texts, older)
-      const { text, shared } = buildInstructions(parts)
+      const { text, shared } = buildInstructions({ ...parts, ...(await this.findPhonesHome()) })
       const { chat, promised } = this.request
       const people = withPeople(this.request)
       this.system = [text, ...(fits!.only ? [onlyThisPart(fits!.only, chat !== undefined)] : []), ...(people === null ? [] : [people]), ...(promised ? [aboutPromises(promised)] : []), ...(this.holdsPromise(files.texts) ? [ABOUT_PROMISES] : [])].join('\n\n')
@@ -1264,13 +1276,13 @@ class AgentStep {
     const { ctx, gateway, stops } = this.services
     const { agent, scope, workflowId, forPerson, until, about, seenBy, pinned, reader, ends } = this.request
     const isAction = tool.kind === 'action'
-    const unread = isAction ? this.addresses.unreadIn(input) : []
-    const insists = isAction && this.addresses.hasHeard(tool.id, input)
+    const unread = isAction ? this.addresses.unreadIn(input, inActions) : []
+    const insists = isAction && this.addresses.hasHeard(tool.id, input, inActions)
     const heard = this.heardOfPapers.get(tool.id) ?? new Set<string>()
     const asked = JSON.stringify(input)
     const hearsPapers = isAction && heard.size < MOST_OF_PAPERS && !heard.has(asked)
     const outcome = await callTool({ ctx, gateway, stops, workflowId, until, ...(agent.lists && { lists: agent.lists }), ...(reader && { enough: reader.enough }), ...(ends && { isEnded: () => hasEnded(ends) }), ...more, request: { scope, requestKey, tool, input, agentId: agent.id, ...asHelper(this.request), forPerson, observationIds, ...(seenBy && { seenBy }), ...(about && { about }), ...(answersQuestion && { answersQuestion }), ...(nowhere && { nowhere }), ...(hearsPapers && { hearsPapers }), ...(pinned && { pinned }), ...(unread.length > 0 && { unread }), ...(insists && { insists }), ...(isAction && this.heardLanguage.has(tool.id) && { keepsLanguage: true as const }) } })
-    if (isAction && outcome.kind === 'told' && outcome.ofAddresses) this.addresses.hears(tool.id, input)
+    if (isAction && outcome.kind === 'told' && outcome.ofAddresses) this.addresses.hears(tool.id, input, inActions)
     if (hearsPapers && outcome.kind === 'told' && outcome.text.startsWith('Refused (mixed_papers)')) this.heardOfPapers.set(tool.id, heard.add(asked))
     if (outcome.kind === 'told' && outcome.ofLanguage) this.heardLanguage.add(tool.id)
     return outcome

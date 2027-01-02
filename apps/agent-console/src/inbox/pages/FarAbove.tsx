@@ -4,7 +4,7 @@
  * two ways in the text that it comes from, which time goes by another clock there, which record of it is one of several that fit, that it waits for the morning
  * because it would wake somebody now, what
  * somebody writes that we have promised, which text of it holds on other days than the one of the order, what in its text nobody has finished, belongs to somebody else or is in another language, which day in it is another one by now, which address of it the agent has
- * read nowhere, and what of it is far above the
+ * read nowhere, which telephone number of it has another country than the one that was read, and what of it is far above the
  * ones before it that got their yes.
  */
 import { decimalIn, moneyIn, nameOf, wayOf } from '@nexgile/agent-spec/values'
@@ -24,6 +24,7 @@ import { OpenTexts } from './OpenTexts.tsx'
 import { MovedDays } from './MovedDays.tsx'
 import { ChangedBack } from './ChangedBack.tsx'
 import { WantedBy } from './WantedBy.tsx'
+import { OddPhone } from './OddPhone.tsx'
 import { AnsweredAlready, type AnsweredAlreadyProps } from './AnsweredAlready.tsx'
 import { MixedPapers } from './MixedPapers.tsx'
 
@@ -76,7 +77,7 @@ export function FarAbove({ area, view, times, mayLetOut = false }: FarAboveProps
       {otherDay !== null && <HoldsThen otherDay={otherDay} />}
       <OpenTexts view={view} />
       <MovedDays view={view} times={times} />
-      {unread.map(({ path, address, near }) => (
+      {unread.map(({ path, address, near, phone }) => (phone !== null ? <OddPhone key={path.join('/')} path={path} address={address} near={near} phone={phone} field={visible(nameOf(wayOf(path), inputFields))} /> :
         <Notice key={path.join('/')} title={t('inbox.far.unread', { field: visible(nameOf(wayOf(path), inputFields)) })}>
           <p className="break-words">
             {near.length === 0 ? t('inbox.far.unread.none', { address: visible(address) }) : t('inbox.far.unread.near', { address: visible(address), near: list(near.map(visible)) })}

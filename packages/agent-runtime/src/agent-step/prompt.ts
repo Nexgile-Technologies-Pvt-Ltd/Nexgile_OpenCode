@@ -11,6 +11,7 @@ import type { Danger } from '@nexgile/agent-spec/danger'
 import type { OwnDataAsk } from '@nexgile/agent-spec/own-data'
 import type { AgentLanguages, ListForm, Lists } from '@nexgile/agent-spec/schema'
 import type { SheetKind } from '@nexgile/agent-spec/sheets'
+import { callingCodeOf, countryIn } from '@nexgile/agent-spec/telephones'
 import { PROMISED_THERE } from '../gateway/told-of-promises.ts'
 import { nameOfLanguage } from '@nexgile/agent-spec/written-in'
 import { tellOfDanger } from '../danger/told.ts'
@@ -106,6 +107,8 @@ export interface PromptParts {
   lists?: Lists
   /** Those in which it writes to people. Left out: nobody has said anything about it. */
   languages?: AgentLanguages
+  /** The country of a telephone number that says none, by ISO 3166. Left out: nobody has said it, or the agent has nothing to do with telephones. */
+  phonesAtHome?: string
   /** How a list may stand in its answer. Left out: as JSON. */
   answersIn?: ListForm
   input: Json
@@ -198,6 +201,7 @@ export function buildInstructions(parts: PromptParts): { text: string; shared: n
   const always = alwaysReadWords(parts.skills.filter(({ isAlwaysRead }) => isAlwaysRead), { read: parts.skillTool, programs: parts.programTool ?? null })
   const sections = [always, parts.role.trim(), parts.instructions.trim(), ...(parts.serverPrompts ?? []).map((one) => serverPrompt(one, parts.isChat ?? false))]
   if (parts.languages) sections.push(`# Languages\n\n${languageRule(parts.languages)}`)
+  if (parts.phonesAtHome !== undefined) sections.push(`# Telephone numbers\n\n${phoneRule(parts.phonesAtHome)}`)
   const objects = parts.knowledge.filter((entry) => entry.kind === 'object')
   const rules = parts.knowledge.filter((entry) => entry.kind === 'rule')
   if (objects.length > 0) sections.push(entries('Business objects', objects))
@@ -227,6 +231,10 @@ export function buildInstructions(parts: PromptParts): { text: string; shared: n
   return { text, shared: same?.length ?? text.length }
 }
 const joined = (sections: readonly string[]): string => sections.filter((section) => section !== '').join('\n\n')
+
+/** People write a number as they dial it at home, and a service that sends a message wants to know where that is. */
+const phoneRule = (country: string): string =>
+  `A telephone number that says no country belongs to ${countryIn('en', country)} (+${callingCodeOf(country)}), unless what stands beside it says another country. Where a tool wants a number with its country, put that in front, and take every other digit as it stands. When nobody can tell the country, ask for it.`
 
 /** The company writes in these and in no other. What the answer is held against stands in `language.ts`. */
 function languageRule({ only, others = only[0]! }: AgentLanguages): string {

@@ -21,6 +21,7 @@ import { roleName } from '../../ui/role-name.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { COMES_OF_IT } from '../comes-of-it.ts'
 import { FAR_ABOVE } from '../far-above.ts'
+import { PHONES_REACHED } from '../phones-reached.ts'
 import { type InLanguage, InLanguageContext, READ_IN } from '../in-language.tsx'
 import { NOT_REACHED } from '../not-reached.ts'
 import { oftenFor } from '../often.ts'
@@ -35,6 +36,7 @@ import type { BeforeProps } from './Before.tsx'
 import { Changes } from './Changes.tsx'
 import { Decide } from './Decide.tsx'
 import type { FarAboveProps } from './FarAbove.tsx'
+import type { PhonesReachedProps } from './PhonesReached.tsx'
 import { FilesBehind } from './FilesBehind.tsx'
 import type { ComesOfItProps } from './ComesOfIt.tsx'
 import type { NotReachedProps } from './NotReached.tsx'
@@ -191,6 +193,7 @@ function Basis({ place, view, times, refresh, first }: { place: InboxPlace; view
           <OutsideBox source={t('inbox.input.source', { action: toolName(view.names, 'action', view.action) })} note={t('inbox.fromOutside')}>
             <Values value={view.input} fields={view.inputFields} times={times} />
           </OutsideBox>
+          {view.phones.length > 0 && <OpenPage<PhonesReachedProps> page={PHONES_REACHED} view={view} />}
         </Section>
       )}
       {view.sentences.map((one, index) => <Sentences key={index} nth={index} view={one} />)}

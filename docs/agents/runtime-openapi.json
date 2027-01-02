@@ -310,6 +310,9 @@
       "name": "telemetry"
     },
     {
+      "name": "telephones"
+    },
+    {
       "name": "tools"
     },
     {
@@ -232563,6 +232566,185 @@
         "x-feature": "flows"
       }
     },
+    "/api/v1/areas/{area}/telephones": {
+      "get": {
+        "tags": [
+          "telephones"
+        ],
+        "operationId": "telephones.get",
+        "summary": "Which telephones agents and workflows of the area reach: in which country a number is at home that says none, to which countries nothing goes, and what happens with a number that costs more than an ordinary call. An administrator says it with the setting `telephones`. Countries stand here by ISO 3166.",
+        "description": "Needs a role in the area, also one that only a package names. Not with an access key. Only where the area has the part \"flows\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "home": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "pattern": "^[A-Z]{2}$"
+                    },
+                    "usualHome": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "pattern": "^[A-Z]{2}$"
+                    },
+                    "countries": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[A-Z]{2}$"
+                      }
+                    },
+                    "beyond": {
+                      "type": "string",
+                      "enum": [
+                        "ask",
+                        "refuse"
+                      ]
+                    },
+                    "costly": {
+                      "type": "string",
+                      "enum": [
+                        "ask",
+                        "refuse"
+                      ]
+                    },
+                    "numbers": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "choices": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[A-Z]{2}$"
+                      }
+                    }
+                  },
+                  "required": [
+                    "home",
+                    "usualHome",
+                    "countries",
+                    "beyond",
+                    "costly",
+                    "numbers",
+                    "choices"
+                  ]
+                },
+                "example": {
+                  "home": "DE",
+                  "usualHome": "DE",
+                  "countries": [
+                    "AT",
+                    "CH",
+                    "DE"
+                  ],
+                  "beyond": "ask",
+                  "costly": "refuse",
+                  "numbers": 1,
+                  "choices": [
+                    "AT",
+                    "CH",
+                    "DE",
+                    "FR"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "flows"
+      }
+    },
     "/api/v1/areas/{area}/my-tours": {
       "get": {
         "tags": [
@@ -261917,6 +262099,77 @@
                         "parts"
                       ]
                     },
+                    "phones": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "country": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "kind": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "enum": [
+                              "mobile",
+                              "landline",
+                              "costly",
+                              "satellite",
+                              null
+                            ]
+                          },
+                          "isHome": {
+                            "type": "boolean"
+                          },
+                          "from": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "by": {
+                                "type": "string",
+                                "enum": [
+                                  "system",
+                                  "person",
+                                  "answer",
+                                  "others",
+                                  "package"
+                                ]
+                              },
+                              "title": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "by",
+                              "title"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "country",
+                          "kind",
+                          "isHome",
+                          "from"
+                        ]
+                      }
+                    },
                     "danger": {
                       "type": "array",
                       "items": {
@@ -262117,12 +262370,48 @@
                             "items": {
                               "type": "string"
                             }
+                          },
+                          "phone": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "is": {
+                                "type": "string",
+                                "enum": [
+                                  "nowhere",
+                                  "added",
+                                  "other_country",
+                                  "dropped",
+                                  "landline"
+                                ]
+                              },
+                              "country": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "read": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "is",
+                              "country",
+                              "read"
+                            ]
                           }
                         },
                         "required": [
                           "path",
                           "address",
-                          "near"
+                          "near",
+                          "phone"
                         ]
                       }
                     },
@@ -263380,6 +263669,7 @@
                     "otherDay",
                     "unfinished",
                     "papers",
+                    "phones",
                     "danger",
                     "moving",
                     "answered",
@@ -267525,6 +267815,77 @@
                             "parts"
                           ]
                         },
+                        "phones": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "country": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "kind": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "mobile",
+                                  "landline",
+                                  "costly",
+                                  "satellite",
+                                  null
+                                ]
+                              },
+                              "isHome": {
+                                "type": "boolean"
+                              },
+                              "from": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "by": {
+                                    "type": "string",
+                                    "enum": [
+                                      "system",
+                                      "person",
+                                      "answer",
+                                      "others",
+                                      "package"
+                                    ]
+                                  },
+                                  "title": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "by",
+                                  "title"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "country",
+                              "kind",
+                              "isHome",
+                              "from"
+                            ]
+                          }
+                        },
                         "danger": {
                           "type": "array",
                           "items": {
@@ -267725,12 +268086,48 @@
                                 "items": {
                                   "type": "string"
                                 }
+                              },
+                              "phone": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "is": {
+                                    "type": "string",
+                                    "enum": [
+                                      "nowhere",
+                                      "added",
+                                      "other_country",
+                                      "dropped",
+                                      "landline"
+                                    ]
+                                  },
+                                  "country": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "read": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "is",
+                                  "country",
+                                  "read"
+                                ]
                               }
                             },
                             "required": [
                               "path",
                               "address",
-                              "near"
+                              "near",
+                              "phone"
                             ]
                           }
                         },
@@ -268988,6 +269385,7 @@
                         "otherDay",
                         "unfinished",
                         "papers",
+                        "phones",
                         "danger",
                         "moving",
                         "answered",
@@ -272119,6 +272517,77 @@
                             "parts"
                           ]
                         },
+                        "phones": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "country": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "kind": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "mobile",
+                                  "landline",
+                                  "costly",
+                                  "satellite",
+                                  null
+                                ]
+                              },
+                              "isHome": {
+                                "type": "boolean"
+                              },
+                              "from": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "by": {
+                                    "type": "string",
+                                    "enum": [
+                                      "system",
+                                      "person",
+                                      "answer",
+                                      "others",
+                                      "package"
+                                    ]
+                                  },
+                                  "title": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "by",
+                                  "title"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "country",
+                              "kind",
+                              "isHome",
+                              "from"
+                            ]
+                          }
+                        },
                         "danger": {
                           "type": "array",
                           "items": {
@@ -272319,12 +272788,48 @@
                                 "items": {
                                   "type": "string"
                                 }
+                              },
+                              "phone": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "is": {
+                                    "type": "string",
+                                    "enum": [
+                                      "nowhere",
+                                      "added",
+                                      "other_country",
+                                      "dropped",
+                                      "landline"
+                                    ]
+                                  },
+                                  "country": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "read": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "is",
+                                  "country",
+                                  "read"
+                                ]
                               }
                             },
                             "required": [
                               "path",
                               "address",
-                              "near"
+                              "near",
+                              "phone"
                             ]
                           }
                         },
@@ -273582,6 +274087,7 @@
                         "otherDay",
                         "unfinished",
                         "papers",
+                        "phones",
                         "danger",
                         "moving",
                         "answered",
@@ -276712,6 +277218,77 @@
                             "parts"
                           ]
                         },
+                        "phones": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "country": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "kind": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "mobile",
+                                  "landline",
+                                  "costly",
+                                  "satellite",
+                                  null
+                                ]
+                              },
+                              "isHome": {
+                                "type": "boolean"
+                              },
+                              "from": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "by": {
+                                    "type": "string",
+                                    "enum": [
+                                      "system",
+                                      "person",
+                                      "answer",
+                                      "others",
+                                      "package"
+                                    ]
+                                  },
+                                  "title": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "by",
+                                  "title"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "country",
+                              "kind",
+                              "isHome",
+                              "from"
+                            ]
+                          }
+                        },
                         "danger": {
                           "type": "array",
                           "items": {
@@ -276912,12 +277489,48 @@
                                 "items": {
                                   "type": "string"
                                 }
+                              },
+                              "phone": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "is": {
+                                    "type": "string",
+                                    "enum": [
+                                      "nowhere",
+                                      "added",
+                                      "other_country",
+                                      "dropped",
+                                      "landline"
+                                    ]
+                                  },
+                                  "country": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "read": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "is",
+                                  "country",
+                                  "read"
+                                ]
                               }
                             },
                             "required": [
                               "path",
                               "address",
-                              "near"
+                              "near",
+                              "phone"
                             ]
                           }
                         },
@@ -278175,6 +278788,7 @@
                         "otherDay",
                         "unfinished",
                         "papers",
+                        "phones",
                         "danger",
                         "moving",
                         "answered",
@@ -281306,6 +281920,77 @@
                             "parts"
                           ]
                         },
+                        "phones": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "country": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "kind": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "mobile",
+                                  "landline",
+                                  "costly",
+                                  "satellite",
+                                  null
+                                ]
+                              },
+                              "isHome": {
+                                "type": "boolean"
+                              },
+                              "from": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "by": {
+                                    "type": "string",
+                                    "enum": [
+                                      "system",
+                                      "person",
+                                      "answer",
+                                      "others",
+                                      "package"
+                                    ]
+                                  },
+                                  "title": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "by",
+                                  "title"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "country",
+                              "kind",
+                              "isHome",
+                              "from"
+                            ]
+                          }
+                        },
                         "danger": {
                           "type": "array",
                           "items": {
@@ -281506,12 +282191,48 @@
                                 "items": {
                                   "type": "string"
                                 }
+                              },
+                              "phone": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "is": {
+                                    "type": "string",
+                                    "enum": [
+                                      "nowhere",
+                                      "added",
+                                      "other_country",
+                                      "dropped",
+                                      "landline"
+                                    ]
+                                  },
+                                  "country": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "read": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "is",
+                                  "country",
+                                  "read"
+                                ]
                               }
                             },
                             "required": [
                               "path",
                               "address",
-                              "near"
+                              "near",
+                              "phone"
                             ]
                           }
                         },
@@ -282769,6 +283490,7 @@
                         "otherDay",
                         "unfinished",
                         "papers",
+                        "phones",
                         "danger",
                         "moving",
                         "answered",

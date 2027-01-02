@@ -5,6 +5,7 @@ import type { KeptDesk } from '@nexgile/agent-runtime/kept-values'
 import type { DangerDesk } from '@nexgile/agent-runtime/danger'
 import type { AskDesk, RequestDesk } from '@nexgile/agent-runtime/person-requests'
 import type { MorningWaits, NightRests } from '@nexgile/agent-runtime/night-rest'
+import type { Telephones } from '@nexgile/agent-runtime/telephones'
 import type { PromiseDesk } from '@nexgile/agent-runtime/promises'
 import type { SaidNoDesk } from '@nexgile/agent-runtime/said-no'
 import type { RemoteBoxes } from '@nexgile/agent-runtime/box'
@@ -206,6 +207,7 @@ export interface Runtime {
   readonly saidNo: SaidNoDesk
   /** Whether an agent may make a telephone ring at this hour. */
   readonly nightRests: NightRests
+  readonly telephones: Telephones
   /** Messages that wait for the morning: somebody lets one of them out before. */
   readonly morningWaits: MorningWaits
   /** Whether code may run in an area, and the only way for it to run: in a sealed box. */

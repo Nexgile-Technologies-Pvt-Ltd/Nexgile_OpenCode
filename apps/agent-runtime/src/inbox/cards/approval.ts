@@ -62,11 +62,11 @@ export async function takeBackThere(runtime: Runtime, { areaId, channel, personI
 export const reasonIn = (fields: Readonly<Record<string, string>>): string => (Object.hasOwn(fields, WHY) ? fields[WHY]! : '')
 
 /** With another one of these, nobody may say yes with what they have seen before. What is left of a limit and the time are not in it: the gateway holds both. */
-function aboutOf({ title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike, putsBack, elsewhere, run, changes, hasMoreChanges, questions, decisions, checks, hasOpenDocuments, isMarked, twoWays, oneOf, promised, otherDay, unfinished, papers, moving, unread, danger, answered, inFiles, files, peopleNeeded, ownAllowed, cameAgain, wanted }: ApprovalView, now: Now | null): string {
+function aboutOf({ title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike, putsBack, elsewhere, run, changes, hasMoreChanges, questions, decisions, checks, hasOpenDocuments, isMarked, twoWays, oneOf, promised, otherDay, unfinished, papers, moving, unread, phones, danger, answered, inFiles, files, peopleNeeded, ownAllowed, cameAgain, wanted }: ApprovalView, now: Now | null): string {
   return JSON.stringify([
     title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike && [readsAlike.key, readsAlike.at], putsBack && [putsBack.at, putsBack.fields], elsewhere && [elsewhere.kind, elsewhere.to, elsewhere.for, elsewhere.count], run.caseKey, run.subject, run.isTest, changes, hasMoreChanges, questions.map(({ id, text, answer }) => [id, text, answer]), decisions.filter(counts).map(({ person, answer }) => [person, answer]),
     // a card of Monday says what "tomorrow" means on Monday: on Wednesday nobody may say yes with it
-    checks, hasOpenDocuments, isMarked, twoWays, oneOf, promised, ...(otherDay ? [otherDay] : []), unfinished, ...(papers ? [papers] : []), movedOf(moving).map(({ path, written: there, reads }) => [path, there, reads]), unread, answered, now?.answered ?? [], inFiles, files.map(({ id }) => id), peopleNeeded, ownAllowed, now && now.kind !== 'same' ? [now.kind, now.why, now.changes, now.isCut] : null, ...aboutNews(cameAgain), ...danger.map(({ id, says, sentences }) => [id, says, sentences]),
+    checks, hasOpenDocuments, isMarked, twoWays, oneOf, promised, ...(otherDay ? [otherDay] : []), unfinished, ...(papers ? [papers] : []), movedOf(moving).map(({ path, written: there, reads }) => [path, there, reads]), unread, ...(phones.length > 0 ? [phones] : []), answered, now?.answered ?? [], inFiles, files.map(({ id }) => id), peopleNeeded, ownAllowed, now && now.kind !== 'same' ? [now.kind, now.why, now.changes, now.isCut] : null, ...aboutNews(cameAgain), ...danger.map(({ id, says, sentences }) => [id, says, sentences]),
   ...aboutWanted(wanted),
   ])
 }
@@ -199,9 +199,17 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
         if (says === 'moment' || says === 'date') return say(there === null ? 'moved_field_over' : 'moved_over', { ...words, meant: named(meant) })
         return say(reads === null ? 'moved_either' : 'moved', { ...words, meant: named(meant), ...(reads !== null && { reads: named(reads) }) })
       }),
-      ...view.unread.map(({ path, address, near }) => {
+      ...view.unread.map(({ path, address, near, phone }) => {
         const words = { field: written(nameOf(wayOf(path), view.inputFields)), address: written(address) }
+        if (phone !== null && phone.is !== 'nowhere') {
+          const meant = near.length === 0 || phone.is === 'other_country' ? '' : ` ${say('phone_meant', { near: writer.either(near.map((one) => written(one))) })}`
+          return say(`phone_${phone.is}`, { ...words, read: written(phone.read ?? ''), country: writer.countryName(phone.country) }) + meant
+        }
         return near.length === 0 ? say('unread', words) : say('unread_near', { ...words, near: writer.list(near.map((one) => written(one))) })
+      }),
+      ...view.phones.map(({ path, country, kind, isHome }) => {
+        const words = { field: written(nameOf(wayOf(path), view.inputFields)), country: writer.countryName(country) }
+        return `${country === null ? say('phone_unknown', words) : say(isHome ? 'phone_home' : 'phone_in', words)}${kind === null ? '' : ` ${say(`phone_kind_${kind}`)}`}`
       }),
       ...papersOnCard(view, writer),
       // the letter itself stands on the page: a card goes to another program

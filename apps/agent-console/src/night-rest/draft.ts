@@ -36,7 +36,7 @@ export type NightRestField = 'hours' | 'freeDays' | 'numbers'
 const MIDNIGHT = '00:00'
 const USUAL = { hours: '08:00-20:00', freeDays: ['sun', 'holidays'] } as const
 export const nameOf = ({ package: of, action }: Pick<Action, 'package' | 'action'>): string => `${of}/${action}`
-const linesOf = (text: string): string[] => text.split('\n').map((line) => line.trim()).filter((line) => line !== '')
+export const linesOf = (text: string): string[] => text.split('\n').map((line) => line.trim()).filter((line) => line !== '')
 const inOrder = (days: readonly FreeDay[]): FreeDay[] => FREE_DAYS.filter((day) => days.includes(day))
 
 export function draftOf(value: unknown): NightRestDraft {
@@ -68,7 +68,8 @@ export function withAction(names: readonly string[], action: Action, isOn: boole
 }
 
 const PHONE = /^(?:\+|00)[1-9][\d\s().\/-]*$/
-const isPhone = (text: string): boolean => PHONE.test(text) && ((digits) => digits >= 7 && digits <= 15)(text.replace(/^00/, '').replace(/\(0\)/, '').replace(/\D/g, '').length)
+/** With its country. */
+export const isPhone = (text: string): boolean => PHONE.test(text) && ((digits) => digits >= 7 && digits <= 15)(text.replace(/^00/, '').replace(/\(0\)/, '').replace(/\D/g, '').length)
 
 /** What is wrong, by the field in which it stands. `line`: which telephone. */
 export function problemsOfDraft({ isSaid, from, until, freeDays, numbers }: NightRestDraft): ReadonlyMap<NightRestField, { text: TextKey; line?: string }> {

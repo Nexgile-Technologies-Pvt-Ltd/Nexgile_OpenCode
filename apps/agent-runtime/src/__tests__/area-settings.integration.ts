@@ -377,6 +377,7 @@ const SAMPLES: Record<SettingOfPages, { key?: string; value: unknown }> = {
   modelFacts: { key: 'large', value: { connection: 'house', model: 'large', prices: { input: '1.00', output: '2.00' } } },
   models: { key: 'judge', value: { connection: 'house', model: 'small' } },
   nightRest: { value: { hours: '08:00-20:00', freeDays: ['sun'] } },
+  telephones: { value: { home: 'DE', countries: ['DE', 'AT'] } },
   filePasswords: { value: { ask: 'finance-lead', hours: 8 } },
   observationDays: { value: 30 },
   callMakers: { value: ['finance-lead'] },

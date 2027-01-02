@@ -130,11 +130,11 @@ test('a word that turns the text around does nothing here', () => {
 
 test('an address that the agent has read nowhere stands there, with the one that it has read', () => {
   const unread = (...all: Approval['unread']) => ({ ...view, unread: all })
-  const of = unread({ path: ['to', '0'], address: 'mara@hil.test', near: ['mara@hill.test', 'mark@hil.test'] }, { path: ['text'], address: 'bo@harbour.test', near: [] })
+  const of = unread({ path: ['to', '0'], address: 'mara@hil.test', near: ['mara@hill.test', 'mark@hil.test'], phone: null }, { path: ['text'], address: 'bo@harbour.test', near: [], phone: null })
   expect(read('en', of)).toBe('to › 1: the agent has read this address nowhere “mara@hil.test” stands in nothing that the agent had for this work. It has read mara@hill.test and mark@hil.test. The letter: the agent has read this address nowhere “bo@harbour.test” stands in nothing that the agent had for this work: no document, no email, no message. If it is wrong, what is sent to it reaches somebody else. Look it up before you say yes.')
   expect(read('de', of)).toContain('mara@hill.test und mark@hil.test')
   expect([standsOut(of as never), standsOut(unread() as never)]).toEqual([true, false])
-  expect(read('en', unread({ path: ['to'], address: 'moc.\u202etset@aram', near: ['\u202emara@hill.test'] }))).not.toContain('\u202e')
+  expect(read('en', unread({ path: ['to'], address: 'moc.\u202etset@aram', near: ['\u202emara@hill.test'], phone: null }))).not.toContain('\u202e')
 })
 
 test('the text with the open place can be changed there, also where its system shows nothing of it', () => {

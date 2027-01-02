@@ -34,6 +34,7 @@ import type {
   ToolRef, UnfinishedText, UnreadAddress,
   Time,
 } from '../contracts/index.ts'
+import type { Telephones } from '../telephones/index.ts'
 import type { Budgets, SharedBudget } from './budget.ts'
 import type { TopicsByMeaning } from './fitting-step.ts'
 import type { StepHelper } from './helper-step.ts'
@@ -231,6 +232,8 @@ export interface AgentStepRequest extends AskedAsHelper {
     lists?: Lists
     /** Those in which it writes to people. Left out: in every one. */
     languages?: AgentLanguages
+    /** An action of its package reaches telephones, so each number that it gives on is held against what it has read (docs/agents/telephone-numbers.md). */
+    phones?: true
     /** The same as the package writes it: it also knows amounts, which a JSON Schema cannot compare. */
     output?: ObjectData
     maxOutputTokens: number
@@ -444,6 +447,8 @@ export interface AgentStepServices {
   papers?: PapersOfValues
   /** Whether its answer confirms a promise that only somebody else speaks of. Left out: nobody looks. */
   confirmed?: ConfirmedPromises
+  /** Where a telephone number is at home that says no country. Left out: nobody looks at the numbers that an agent gives on. */
+  telephones?: Pick<Telephones, 'homeOf'>
   /** The same files as pictures, for a model that can see. Without it, and in an area that does not allow it, an agent reads only their text. */
   pictures?: CasePictures
   /** Says by meaning to which topics a text belongs, for an area without a model `judge`. Left out: nobody can. */

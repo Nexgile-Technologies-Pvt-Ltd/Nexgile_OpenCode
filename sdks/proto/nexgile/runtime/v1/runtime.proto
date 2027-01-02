@@ -1332,6 +1332,7 @@ message Approval {
   PutsBack puts_back = 84;
   WantedDay wanted = 85;
   OtherDay other_day = 86;
+  repeated Phone phones = 87;
 
   message InputFields {
     map<string, string> titles = 1;
@@ -1730,6 +1731,21 @@ message Approval {
     }
   }
 
+  message Phone {
+    repeated string path = 1;
+    optional string country = 2;
+    // One of: mobile, landline, costly, satellite.
+    optional string kind = 3;
+    bool is_home = 4;
+    From from_where = 5 [json_name = "from"];
+
+    message From {
+      // One of: system, person, answer, others, package.
+      string by = 1;
+      optional string title = 2;
+    }
+  }
+
   message Danger {
     string id = 1;
     // One of: hurt, gas, fire, shock, could.
@@ -1770,6 +1786,14 @@ message Approval {
     repeated string path = 1;
     string address = 2;
     repeated string near = 3;
+    Phone phone = 4;
+
+    message Phone {
+      // One of: nowhere, added, other_country, dropped, landline.
+      string is_what = 1 [json_name = "is"];
+      optional string country = 2;
+      optional string read = 3;
+    }
   }
 
   message Earlier {

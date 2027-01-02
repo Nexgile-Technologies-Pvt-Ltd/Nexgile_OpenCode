@@ -281,6 +281,8 @@ Anybody can write any address into an email. When such a mail began the run, or 
 
 An agent can write an address wrongly or make one up, and it can put customers of different companies into one line "To". It hears both once and can do it better. When it stays with it, a person is asked, and reads above the buttons which address stands nowhere and which one the agent has read. The button "No, take mara@hill.test" gives it the right one. [Who gets this email, and who sees whom](who-gets-it.md) says what counts.
 
+A telephone number can have the wrong country in front, be one that costs some euros a minute, or belong to a country where you have no customers. [The right telephone, in the right country](telephone-numbers.md) says what the agent hears, and when a person decides. Below the values of each request that reaches a telephone stands in which country it is, and where its number is from.
+
 The same happens when the letter is in German and whoever gets it writes in Polish. The agent writes it again in their language. When it stays with it, a person reads which language it is, and says yes, or no with the language that they want. Nobody is asked about it a second time in this case. [The language of whoever reads it](their-language.md) says what counts.
 
 ## A rule that asks too often

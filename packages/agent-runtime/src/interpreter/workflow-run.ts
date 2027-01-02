@@ -26,6 +26,7 @@ import { timeLimit } from '../engine/time-limit.ts'
 import { keptInAnswer } from '../files/in-answer.ts'
 import { isKeyAway } from '../keys/not-here.ts'
 import type { KeptPlace } from '../kept-values/index.ts'
+import { phonesAt } from '../night-rest/reaches.ts'
 import { type AskedWords, askedWords } from '../people/asked-words.ts'
 import { addressesOfNever } from '../people/never.ts'
 import { timesOfAnswer } from '../work-time/index.ts'
@@ -58,6 +59,9 @@ export const WRITING: StepOptions = { timeoutMs: 60_000, attempts: Number.MAX_SA
 
 /** How a run ended, as its program gives it back to the engine. */
 export type RunOutcome = { result: RunResult['result']; end: { step: string; result: string; message: string | null } | null }
+
+/** A step can write the same number in another way than the answer did: without its spaces. */
+const phoneKey = (written: string): string => `phone ${written.replace(/\D/g, '')}`
 
 export class WorkflowRun {
   readonly actor: Actor
@@ -952,7 +956,7 @@ export class WorkflowRun {
   hasWritten({ nowhere, unread = [], salutations = [] }: Pick<AgentStepResult, 'nowhere' | 'unread' | 'salutations'>): void {
     for (const one of nowhere) this.nowhere.add(one)
     for (const { written, read } of salutations) this.salutations.set(written, read)
-    for (const one of unread) this.unread.set(one.address, one)
+    for (const one of unread) this.unread.set(one.phone ? phoneKey(one.address) : one.address, one)
   }
   /** When each text was written that a later step can send. */
   readonly written = new WrittenEarlier()
@@ -969,7 +973,8 @@ export class WorkflowRun {
   /** To which of them it goes. Whoever sends something there asks a person first. */
   unreadIn(input: JsonObject): Pick<ActionRequest, 'unread' | 'insists'> {
     if (this.unread.size === 0) return {}
-    const unread = addressesAt(input).flatMap(({ path, address }) => (this.unread.has(address) ? [{ ...this.unread.get(address)!, path }] : []))
+    const at = (key: string, path: string): UnreadAddress[] => (this.unread.has(key) ? [{ ...this.unread.get(key)!, path }] : [])
+    const unread = [...addressesAt(input).flatMap(({ path, address }) => at(address, path)), ...phonesAt(input).flatMap(({ path, written }) => at(phoneKey(written), path))]
     return unread.length === 0 ? {} : { unread, insists: true }
   }
 

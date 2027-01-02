@@ -60,6 +60,7 @@ import { whoOf } from '../people/who.ts'
 import { holdsFile } from './file-step.ts'
 import type { StepHelper } from './helper-step.ts'
 import { filesOf } from './input-files.ts'
+import { reachesPhones } from '../night-rest/reaches.ts'
 import { namesInMap } from '../own-tables/index.ts'
 import { askableAtStart, asksGiven, QUERY_INPUT } from './asked-step.ts'
 import { asMoney, type LimitHit, moneyToBillionths, type StepLimits } from './limits.ts'
@@ -225,6 +226,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
       outputSchema: jsonSchemaOf(agent.output),
       ...(agent.lists && { lists: agent.lists }),
       ...(agent.languages && { languages: agent.languages }),
+      ...(reachesPhones(pkg) && { phones: true }),
       maxOutputTokens: agent.max_answer_tokens ?? DEFAULTS.answerTokens,
       limits: limitsOf(agent, dollarsFor),
     },

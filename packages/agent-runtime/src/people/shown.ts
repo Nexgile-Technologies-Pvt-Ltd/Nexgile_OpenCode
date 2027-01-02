@@ -6,8 +6,9 @@ import { pagesOfDocument } from '@nexgile/agent-spec/documents'
 import { isMoved, type MovingWord, readAt, readsOn } from '@nexgile/agent-spec/moved-days'
 import { isMay, type May, shownBefore, type StandsFor } from '@nexgile/agent-spec/shown-before'
 import { lookAlikes, nameOfSign, written } from '@nexgile/agent-spec/signs'
+import { countryIn } from '@nexgile/agent-spec/telephones'
 import type { News } from '../came-again/index.ts'
-import type { ApprovalRequest, AskReason, Json, JsonObject, LetterDanger, ShownBefore } from '../contracts/index.ts'
+import type { ApprovalRequest, AskReason, Json, JsonObject, LetterDanger, OddPhone, PhoneReached, ShownBefore } from '../contracts/index.ts'
 import { fileIdsIn } from '../files/in-input.ts'
 import type { LimitLeft } from '../ledger/index.ts'
 import type { FarAbove, SenderDoubt } from '../store/index.ts'
@@ -44,6 +45,21 @@ export const EFFECT_WORDS: Record<ApprovalRequest['effect'], string> = {
   reversible: 'Can be undone.',
   compensated: 'Cannot be undone. A second action can make up for it.',
   final: 'Cannot be undone.',
+}
+
+const KINDS_OF_PHONE = { mobile: 'a mobile telephone', landline: 'a landline', costly: 'it costs more than an ordinary call', satellite: 'a satellite telephone, which costs more than an ordinary call' } as const satisfies Record<NonNullable<PhoneReached['kind']>, string>
+const placeOfPhone = (country: string | null, kind: PhoneReached['kind']): string => `${country === null ? 'Nobody can tell in which country it is' : countryIn('en', country)}${kind === null ? '' : `, ${KINDS_OF_PHONE[kind]}`}`
+const phoneFrom = (from: PhoneReached['from']): string =>
+  from === undefined ? 'Nobody in the case has said this number' : from.by === 'system' ? `Its number is from ${from.title === undefined ? 'a business system' : `“${line(from.title)}”`}` : from.by === 'package' ? 'Its number stands in the package' : from.by === 'others' ? 'Its number is from what the case began with' : 'A person has said its number'
+function oddPhoneLine(path: string, address: string, near: readonly string[], { is, country, read }: OddPhone): string {
+  const meant = near.length === 0 ? '' : ` Most likely ${near.map((one) => `“${line(one)}”`).join(' or ')} is meant.`
+  const there = `“${line(read ?? '')}”`
+  const place = country === null ? 'nobody can tell which' : countryIn('en', country)
+  const says = {
+    nowhere: '', added: `The agent has read ${there} without a country, and has put one in front by itself (${place}).`, other_country: `The agent has read ${there}, and this belongs to another country (${place}).`,
+    dropped: `It says no country, and by what the agent has read it is not one of here: ${there}.`, landline: `It is a landline (${place}), and nobody reads a text message there.`,
+  }[is]
+  return `Telephone number: ${line(path.slice(1))}, “${line(address)}”. ${says}${is === 'other_country' ? '' : meant}`
 }
 
 /** Why the system itself wants a person to say yes (`ApprovalRequest.asksFirst`). */
@@ -254,7 +270,8 @@ export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<Ask
   }
   if (request.moving && goesOut) lines.push(...movedLines(request.moving, goesOut))
   for (const { by, at, text } of request.answered ?? []) lines.push(`Answered already: ${by === null ? 'somebody of the company' : line(by)} has written to the customer at ${at}${text === '' ? '' : `: “${line(text)}”`}`)
-  for (const { path, address, near } of request.unread ?? []) lines.push(`Read nowhere: ${line(path.slice(1))}. The agent has read “${line(address)}” in nothing of this case.${near.length === 0 ? '' : ` It has read ${near.map((one) => `“${line(one)}”`).join(' and ')}.`}`)
+  for (const { path, address, near, phone } of request.unread ?? []) lines.push(phone && phone.is !== 'nowhere' ? oddPhoneLine(path, address, near, phone) : `Read nowhere: ${line(path.slice(1))}. The agent has read “${line(address)}” in nothing of this case.${near.length === 0 ? '' : ` It has read ${near.map((one) => `“${line(one)}”`).join(' and ')}.`}`)
+  for (const { path, country, kind, isHome, from } of request.phones ?? []) lines.push(`Telephone: ${line(path.slice(1))}. ${placeOfPhone(country, kind)}${isHome ? ', because the number says no country' : ''}. ${phoneFrom(from)}`)
   for (const { what } of request.danger ?? []) lines.push(`A letter behind it may say: ${what.map((one) => DANGER_WORDS[one]).join(', ')}`)
   lines.push(`Case: ${line(request.scope.caseId)}`)
   lines.push(`Action: ${request.actionId}`)
