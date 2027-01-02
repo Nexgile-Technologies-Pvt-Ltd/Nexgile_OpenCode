@@ -103,8 +103,9 @@ describe('PLT-12: unsubscribe', () => {
       if (r.path === '/api/v1/notifications/unsubscribe') return { status: 200, body: { ok: true } }
       return null
     })
-    expect((await describeToken(c, TOKEN)).step).toBe('confirm')
-    expect(await unsubscribeWithToken(c, TOKEN)).toEqual({ step: 'done' })
+    const described = await describeToken(c, TOKEN)
+    if (described.step !== 'confirm') throw new Error(`the page asks nothing: ${described.step}`)
+    expect(await unsubscribeWithToken(c, TOKEN, described.description)).toEqual({ step: 'done' })
     expect(requests.map(r => [r.method, r.path, r.body])).toEqual([
       ['POST', '/api/v1/notifications/unsubscribe/describe', { t: TOKEN }],
       ['POST', '/api/v1/notifications/unsubscribe', { t: TOKEN }],
