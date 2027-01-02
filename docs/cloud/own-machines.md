@@ -300,8 +300,9 @@ was removed never started, holds nothing, and can only be deleted. Over the API 
 does not move to another machine, because its disk does not.
 
 While somebody works there, the page asks when it stops: in 10, 30 or 60 minutes, or now. With minutes, whoever may change files in one of its workspaces is told at once, above the open workspace, in the app and
-by email, and can push until then. The machine takes no new workspace meanwhile. **Resume** calls it off, and another time takes the place of the first. An agent that works for a project is not waited for: its work
-goes on elsewhere in the pool. **Remove** asks for the same first when somebody works there, because a workspace of a machine that was removed cannot start any more.
+by email, and can push until then. The machine takes no new workspace meanwhile. **Resume** calls it off, and another time takes the place of the first. The workspace of a project's agent
+stops with the others and works again after **Resume**; nobody is told of it, because it holds only copies of what is in Git. **Remove** asks for the same first when somebody works there, because a workspace of a
+machine that was removed cannot start any more.
 
 A pool is not a border between people: whoever may use a machine is set on the machine (**trusted people only**), and the rule of the pool and that list both have to fit.
 

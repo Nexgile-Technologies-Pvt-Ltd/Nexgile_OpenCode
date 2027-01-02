@@ -358,7 +358,7 @@ export class OwnMachines {
       where org_id = ${tx.orgId} and id = ${m.id}`
     await this.deps.auditSink.record({ ...actorOf(who), action: 'machine.empty_planned', target: { type: 'machine', id: m.id }, outcome: 'success', details: { workspaces: running.length, minutes } }, tx)
     for (const ws of running) {
-      // a project's agent holds only checkouts, and its work goes on elsewhere
+      // that of an agent holds only copies of what is in Git: nobody has to push
       if (isAgentWorkspace(ws.kind)) continue
       await this.deps.notifier.notify(tx, {
         type: 'workspace.machine_ending',
