@@ -302,6 +302,9 @@ the same address since before the change, as a colleague has it. It is given twe
 on the tab that stood open, `anew` only on the other, and `followed` says how many seconds it took. Many pages of settings read once on purpose; a chat, a workstream
 and every page that says "by itself" have to follow. Both switches can be on in one run.
 
+`NEXGILE_E2E_ASLEEP=1`, together with `NEXGILE_E2E_OPEN_BESIDE`, lets the computer of that second tab sleep while the change is made: its line is gone, and the server has forgotten
+it when it comes back, as after a night. Nothing is sent once more then, so what is missing on the tab is something that the page has to ask for again by itself.
+
 ### Wider spaces, a contrast theme, and what is too pale
 
 ```bash

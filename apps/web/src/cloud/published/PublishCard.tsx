@@ -3,14 +3,16 @@
  *
  * What is chosen here waits for a button: an address that people have already must not open to more of them by a slip.
  */
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, ExternalLink, TriangleAlert } from 'lucide-react'
 import { memberAllows, type PublicationDetail, type PublicationLook, type PublicationMay } from '@nexgile/platform-client'
 import { focusSoon } from '@nexgile/ui/focus-soon'
+import { steadyNow } from '@nexgile/ui/steady-clock'
+import { OLD_MS, onBack } from '../../last-use'
 import { PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
-import { detailString, detailsOf } from '../../shell/errors'
+import { codeOf, detailString, detailsOf } from '../../shell/errors'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { ShellLink } from '../../shell/ShellLink'
 import type { AgentsProblem } from '../agents/agents-errors'
@@ -36,11 +38,13 @@ export interface PublishCardProps {
   /** The page is another one now, or it was read again. */
   onDetail(detail: PublicationDetail): void
   onEnded(): void
+  /** Somebody else ended it while this page stood open. */
+  onEndedMeanwhile(): void
   /** Reads it again; null when it is not there any more. */
   readAgain(): Promise<PublicationDetail | null>
 }
 
-export function PublishCard({ client, org, userId, workspaceId, creationId, detail, may, creation, onDetail, onEnded, readAgain }: PublishCardProps) {
+export function PublishCard({ client, org, userId, workspaceId, creationId, detail, may, creation, onDetail, onEnded, onEndedMeanwhile, readAgain }: PublishCardProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const id = useId()
@@ -95,6 +99,33 @@ export function PublishCard({ client, org, userId, workspaceId, creationId, deta
       setBusy(null)
     }
   }
+  // What a colleague published or ended meanwhile stands here for whoever comes back to the page; who is choosing or pressing just now is not disturbed, theirs is joined then
+  const isChoosing = picked !== null && JSON.stringify(picked.choice) !== JSON.stringify(picked.of)
+  const now = { isOpen: !isChoosing && isBusy === null && !isEnding && !isMoving && isAsking === null, revision: publication?.revision, creation, onDetail, onEndedMeanwhile, readAgain }
+  const latest = useRef(now)
+  useEffect(() => { latest.current = now })
+  const readAt = useRef(0)
+  useEffect(() => { readAt.current = steadyNow() }, [detail])
+  useEffect(() => {
+    let isOver = false
+    const off = onBack(() => {
+      if (!latest.current.isOpen || steadyNow() - readAt.current < OLD_MS) return
+      readAt.current = steadyNow()
+      const may = (): boolean => !isOver && latest.current.isOpen
+      void latest.current.readAgain().then(
+        (theirs) => {
+          if (!theirs || !may()) return
+          const { revision, creation: { ask }, onDetail: show } = latest.current
+          // Theirs may be the version that stands here to be published
+          if (theirs.publication.revision !== revision) ask(false)
+          setPicked(null)
+          show(theirs)
+        },
+        (error: unknown) => { if (may() && codeOf(error) === 'not_found') latest.current.onEndedMeanwhile() },
+      )
+    })
+    return () => { isOver = true; off() }
+  }, [])
   const publish = (hasSeenPersonalData: boolean) => act('publish', async () => {
     if (!look || workspaceId === null) return
     const settings = publication

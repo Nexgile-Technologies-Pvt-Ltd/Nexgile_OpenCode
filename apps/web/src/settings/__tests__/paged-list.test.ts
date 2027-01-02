@@ -52,6 +52,32 @@ describe('PagedList', () => {
     expect(fewer.getSnapshot()).toMatchObject({ status: 'ready', items: ['a', 'b', 'c'], hasMore: false })
   })
 
+  test('for somebody who comes back to the page, old rows are read again behind those that are shown; fresh ones are not, and a failure is not told', async () => {
+    const rows = ['a', 'b', 'c', 'd', 'e']
+    let isOff = false
+    const { fetchPage, calls } = pages(() => rows)
+    const list = new PagedList(async (cursor: string | undefined) => {
+      if (isOff) throw new Error('offline')
+      return fetchPage(cursor)
+    })
+    await list.refreshOld(0)
+    expect(calls).toEqual([])
+    await list.load()
+    await list.loadMore()
+    await list.refreshOld(60_000)
+    expect(calls).toHaveLength(2)
+    rows.splice(0, 1)
+    const seen = new Set<string>()
+    list.subscribe(() => seen.add(`${list.getSnapshot().status} ${list.getSnapshot().items.join('')}`))
+    await list.refreshOld(0)
+    expect([...seen]).toEqual(['ready bcde'])
+    isOff = true
+    await list.refreshOld(0)
+    expect(list.getSnapshot()).toMatchObject({ status: 'ready', items: ['b', 'c', 'd', 'e'], error: null })
+    await list.refresh()
+    expect(String(list.getSnapshot().error)).toContain('offline')
+  })
+
   test('an empty list is ready with no rows', async () => {
     const list = new PagedList(pages(() => []).fetchPage)
     await list.load()

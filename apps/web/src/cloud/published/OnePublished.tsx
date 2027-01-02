@@ -79,7 +79,7 @@ export function OnePublished({ client, of }: { client: VisitClient; of: OneOf })
   }, [client, creationId, orgId, publicationId, round, slug, workspaceId])
 
   if (state.status === 'loading') return <LoadingScreen />
-  if (state.status === 'ready') return <Manage client={client} known={state.known} onKnown={(known) => setState({ status: 'ready', known })} />
+  if (state.status === 'ready') return <Manage client={client} known={state.known} onKnown={(known) => setState({ status: 'ready', known })} onEndedMeanwhile={() => setState({ status: 'gone' })} />
   return (
     <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-center" data-published-one={state.status}>
       <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none wrap-anywhere">{t(state.status === 'gone' ? 'cloud.published.gone.title' : 'cloud.published.failed.title')}</h1>
@@ -90,7 +90,7 @@ export function OnePublished({ client, of }: { client: VisitClient; of: OneOf })
   )
 }
 
-function Manage({ client, known, onKnown }: { client: VisitClient; known: Known; onKnown(known: Known): void }) {
+function Manage({ client, known, onKnown, onEndedMeanwhile }: { client: VisitClient; known: Known; onKnown(known: Known): void; onEndedMeanwhile(): void }) {
   const leadOn = useWayFromHere()
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
@@ -107,7 +107,8 @@ function Manage({ client, known, onKnown }: { client: VisitClient; known: Known;
   const { visit, look, again, onGone, onSeen } = usePublished(client, publication ? nameOf(publication.url) : null, true, round)
   const onDetail = useCallback((next: PublicationDetail) => {
     if (publication === null) navigateShell(publishedPath(org.slug, next.publication.id), { replace: true })
-    setRound((n) => n + 1)
+    // Somebody opened it meanwhile: that is no other page
+    if (next.publication.revision !== publication?.revision) setRound((n) => n + 1)
     onKnown({ detail: next, may: next.may, workspaceId: next.publication.workspaceId, creationId: next.publication.creationId })
   }, [onKnown, org.slug, publication])
   const readAgain = useCallback(async () => {
@@ -141,7 +142,7 @@ function Manage({ client, known, onKnown }: { client: VisitClient; known: Known;
       </div>
       <div className="flex min-w-0 flex-col gap-4">
         <PublishCard
-          client={client} org={org} userId={session?.user.id} workspaceId={workspaceId} creationId={creationId} detail={detail} may={may} creation={creation} onDetail={onDetail} readAgain={readAgain}
+          client={client} org={org} userId={session?.user.id} workspaceId={workspaceId} creationId={creationId} detail={detail} may={may} creation={creation} onDetail={onDetail} readAgain={readAgain} onEndedMeanwhile={onEndedMeanwhile}
           onEnded={() => leadOn(publishedPagesPath(org.slug), { replace: true })}
         />
         {detail && <VersionsCard client={client} orgId={org.orgId} detail={detail} onDetail={onDetail} />}

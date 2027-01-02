@@ -14,6 +14,8 @@
  *   page would leave one out, and nobody would see it. So the last row that is there is read with each page once more, and
  *   when another one stands in its place, the list is read from its start.
  */
+import { steadyNow } from '@nexgile/ui/steady-clock'
+
 export interface PageAnswer<T> {
   items: readonly T[]
   nextCursor: string | null
@@ -62,12 +64,16 @@ interface Reading {
   done: Promise<void>
   /** The refresh after this one, for everybody who asked meanwhile. */
   next: Promise<void> | null
+  /** Nobody asked for it: when it fails, the list stays as it is and nothing is said. */
+  quiet: boolean
 }
 
 export class PagedList<T, P extends PageAnswer<T> = PageAnswer<T>> {
   private snap: PagedListSnapshot<T, P> = { items: [], status: 'loading', error: null, hasMore: false, loadingMore: false, page: null }
   private generation = 0
   private running: Reading | null = null
+  /** When the rows that are shown were read, or read again. */
+  private readAt = 0
   private readonly listeners = new Set<() => void>()
 
   constructor(private readonly fetchPage: FetchPage<T, P>, private readonly options: PagedListOptions<T, P> = {}) {}
@@ -149,8 +155,14 @@ export class PagedList<T, P extends PageAnswer<T> = PageAnswer<T>> {
     return this.begin(this.snap.items.length + (this.snap.loadingMore ? 1 : 0))
   }
 
-  private begin(want: number): Promise<void> {
-    const reading: Reading = { want, from: performance.now(), done: Promise.resolve(), next: null }
+  /** Somebody comes back to the page: rows that are older than `ms` are read again behind what is shown. */
+  async refreshOld(ms: number): Promise<void> {
+    if (this.snap.status !== 'ready' || this.snap.loadingMore || this.running || steadyNow() - this.readAt < ms) return
+    return this.begin(this.snap.items.length, true)
+  }
+
+  private begin(want: number, quiet = this.options.quiet === true): Promise<void> {
+    const reading: Reading = { want, from: performance.now(), done: Promise.resolve(), next: null, quiet }
     this.running = reading
     reading.done = this.read(reading, ++this.generation)
     return reading.done
@@ -174,13 +186,14 @@ export class PagedList<T, P extends PageAnswer<T> = PageAnswer<T>> {
       }
       if (generation !== this.generation) return
       this.running = null
+      this.readAt = steadyNow()
       this.show(page)
     } catch (error) {
       if (generation !== this.generation) return
       this.running = null
       if (this.snap.status === 'loading') this.set({ status: 'error', error })
       // Somebody who pressed "Load more" waits for this answer
-      else if (!this.options.quiet || this.snap.loadingMore) this.set({ error, loadingMore: false })
+      else if (!reading.quiet || this.snap.loadingMore) this.set({ error, loadingMore: false })
     }
   }
 

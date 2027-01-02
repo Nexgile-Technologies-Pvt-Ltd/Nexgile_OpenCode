@@ -7,6 +7,9 @@ const lastUse = watchUse()
 /** Calls `listener` with the first sign of somebody on a page that nobody had touched for ten minutes, and when the computer wakes up. Gives what ends it. */
 export const { onReturn } = lastUse
 
+/** What was read so recently is not read again for somebody who comes back. */
+export const OLD_MS = 30_000
+
 /** Calls `listener` when somebody comes back to the page: from another tab, from another window, to a screen that was left, or with a computer that wakes up. Gives what ends it. */
 export function onBack(listener: () => void): () => void {
   const back = (): void => { if (document.visibilityState === 'visible') listener() }

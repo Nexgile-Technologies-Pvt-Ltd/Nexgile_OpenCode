@@ -1,8 +1,10 @@
 /**
  * `PagedList` in a component: made once per `key`, its first page read on mount and when `key` changes. Whoever opens one of its items and goes
- * Back, or reloads, gets as many as there were, where the area keeps places (`shell/kept-place.ts`).
+ * Back, or reloads, gets as many as there were, where the area keeps places (`shell/kept-place.ts`). Whoever comes back to the tab after a while sees what
+ * others did meanwhile: the rows are read again behind those that are shown.
  */
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import { OLD_MS, onBack } from '../../last-use'
 import { keptCount, useKeepPlace } from '../../shell/kept-place'
 import { PagedList, type FetchPage, type PageAnswer, type PagedListOptions, type PagedListSnapshot } from './paged-list'
 
@@ -17,6 +19,7 @@ export function usePagedList<T, P extends PageAnswer<T> = PageAnswer<T>>(key: st
     void list.load(keptCount(name))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `name` comes from the same key
   }, [list])
+  useEffect(() => onBack(() => void list.refreshOld(OLD_MS)), [list])
   const snap = useSyncExternalStore(list.subscribe, list.getSnapshot, list.getSnapshot)
   useKeepPlace(name, snap.status === 'ready' ? snap.items.length : keptCount(name) || undefined)
   return [snap, list]

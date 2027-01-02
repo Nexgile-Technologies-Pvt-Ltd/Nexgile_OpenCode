@@ -566,6 +566,70 @@ test.describe('who looks after it', () => {
     await expect(page.locator('[data-published-badge]')).toHaveText(p('badge', { version: 2 }))
   })
 
+  test('a page that stood open shows what a colleague did meanwhile to whoever comes back to it, takes no choice away, and says when it was unpublished', async ({ page, org, consoleGuard }) => {
+    consoleGuard.allow(TRIES)
+    consoleGuard.allow(/status of 404/)
+    await publishedOn(org)
+    await world(page)
+    const w = await keeper(page, org.id)
+    let isEnded = false, reads = 0
+    await page.route(url => url.pathname === `/api/v1/orgs/${org.id}/publications/${ID}`, (route) => {
+      if (route.request().method() !== 'GET') return route.fallback()
+      reads++
+      return isEnded ? route.fulfill({ status: 404, json: { error: { code: 'not_found', message: 'x', requestId: 'r' } } }) : route.fallback()
+    })
+    // They come back from another window after `ms`
+    const back = async (ms: number) => {
+      await page.clock.fastForward(ms)
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    }
+    const theirs = (more: Partial<Publication>) => {
+      const was = w.detail
+      w.detail = { ...was, versions: [{ ...was.versions[0]!, n: 4 }, ...was.versions.filter(({ n }) => n !== 4)], publication: { ...was.publication, ...more, revision: was.publication.revision + 1 } }
+    }
+    const badge = page.locator('[data-published-badge]'), write = card(page).getByRole('switch')
+    await page.clock.install()
+    await gotoReady(page, managePath(org), () => expect(now(page)).toHaveText(p('publish.version', { version: 4 })))
+    await expect(badge).toHaveText(p('badge', { version: 3 }))
+
+    // A moment later nothing is asked; after a while the colleague's version is there, and is not offered once more
+    theirs({ version: 4 })
+    const before = reads
+    await back(5_000)
+    await expect(badge).toHaveText(p('badge', { version: 3 }))
+    expect(reads).toBe(before)
+    await back(31_000)
+    await expect(badge).toHaveText(p('badge', { version: 4 }))
+    await expect(look(page)).toContainText(p('look.isOut', { version: 4 }))
+    await expect(page.locator('[data-version-back="3"]')).toBeVisible()
+
+    // Who is choosing just now keeps the choice, and nothing moves under their hands
+    await expect(write).toBeChecked()
+    await write.click()
+    theirs({ version: 2 })
+    const asked = reads
+    await back(31_000)
+    await expect(write).not.toBeChecked()
+    await expect(badge).toHaveText(p('badge', { version: 4 }))
+    expect(reads).toBe(asked)
+    await write.click()
+    await back(31_000)
+    await expect(badge).toHaveText(p('badge', { version: 2 }))
+
+    // No answer: what stands there stays
+    w.fails = true
+    consoleGuard.allow(/status of 503/)
+    await back(31_000)
+    await expect.poll(() => reads).toBe(asked + 2)
+    await expect(badge).toHaveText(p('badge', { version: 2 }))
+    w.fails = false
+    isEnded = true
+    await back(31_000)
+    await expect(page.locator('[data-published-one="gone"]')).toBeVisible()
+    await expect(page.getByText(p('gone.manage'))).toBeVisible()
+    await expectNoSeriousViolations(page)
+  })
+
   test('the workspace sleeps, does not answer or is gone; the page cannot be read, and the way back; who may only end it', async ({ page, org, consoleGuard }) => {
     consoleGuard.allow(TRIES)
     consoleGuard.allow(/status of 503/)
