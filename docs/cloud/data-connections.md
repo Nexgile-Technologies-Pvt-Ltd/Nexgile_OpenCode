@@ -99,6 +99,9 @@ A column can be hidden, in one table or in every table that has a column with th
 | What stands behind the @ | `acme.example` |
 
 A hidden column is hidden everywhere in a statement: a question cannot sort, compare, group or join by it either, because that would tell what is in it.
+Of a column that is shown in part, a statement has that part and nothing else: what it compares or counts are the last four letters. The answer says which columns these are. A question to the
+[company map](questions-over-several-sources.md) goes further: it shows the part of a text in a list, and where it would need the whole value, to compare, group, sort, count or bring rows
+together, or for a number or a day, it gives no answer and says which column it is. Two customers with the same four letters at the end would be one otherwise.
 
 Two things need a look of yours, and are closed until then. They are listed under **To look at**:
 

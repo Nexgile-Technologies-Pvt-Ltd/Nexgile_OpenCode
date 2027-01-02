@@ -20,7 +20,7 @@ import { type AskableTable, asItStandsIn, checkQuestion, type CheckedColumn, typ
 import { lookBeside, sayBeside } from '@nexgile/data-across/differ'
 import type { Row } from '@nexgile/data-across/join'
 import { answerNumbers, firstQuestions, isAcross } from '@nexgile/data-across/numbers'
-import { type Plan, PLAN_LIMITS, type PlanPart, planQuestion, sayRights, tellPlan, tellPlans } from '@nexgile/data-across/plan'
+import { neededWhole, type Plan, PLAN_LIMITS, type PlanPart, planQuestion, sayRights, tellPlan, tellPlans } from '@nexgile/data-across/plan'
 import { type NoPairs, type PartnersFound, runPlan, sayNoPairs } from '@nexgile/data-across/run'
 import { isDbUnavailable, type OrgTx, patiently } from '@nexgile/db'
 import { DATA_ACROSS_LIMITS, DATA_DEFAULTS, DATA_LIMITS, type DataAcrossNumber, type DataAcrossReason, type DataQuestionState, isDataApp } from '@nexgile/platform-client'
@@ -594,6 +594,9 @@ const WHY: Readonly<Record<Exclude<Extract<Awaited<ReturnType<typeof runPlan>>, 
   no_room: 'no_room', stopped: 'no_room', broken: 'failed',
 }
 
+const IN_WORDS = new Intl.ListFormat('en')
+const lowNames = (names: readonly string[]): Set<string> => new Set(names.map((name) => name.toLowerCase()))
+
 /** Steps 1 and 2: the question, its plan, and where each part lies. Nothing is asked. Throws `No`. */
 async function prepare(env: DataEnv, asking: AskingAcross, who: Viewer & { userId: string; manages: boolean }, map: OpenMap): Promise<Ready> {
   const { orgId, userId } = asking
@@ -611,14 +614,14 @@ async function prepare(env: DataEnv, asking: AskingAcross, who: Viewer & { userI
   }
   const objects = withPartners(askable, objectsOf(askable, checked.question))
   const { found, email } = await env.db.withOrg(orgId, async (tx) => {
-    const found = new Map<string, { name: string; row: ConnectionRow | null; tables: Map<string, { described: NonNullable<ReturnType<typeof describeTable>>; hidden: ReadonlySet<string>; rows: number | null } | null> }>()
+    const found = new Map<string, { name: string; row: ConnectionRow | null; tables: Map<string, { described: NonNullable<ReturnType<typeof describeTable>>; hidden: ReadonlySet<string>; inPart: ReadonlySet<string>; rows: number | null } | null> }>()
     for (const { id, connection, place } of objects) {
       const known = found.get(connection) ?? { ...(await placeFor(env, tx, connection, who)), tables: new Map() }
       found.set(connection, known)
       const table = known.row && (await tableOf(tx, known.row, { table: place }))
       // the description has hidden columns too, so that the question is refused with the name of the column, and not as a mistake of the map
       const described = table && describeTable({ ...table, hidden: {} }, known.row!.system)
-      known.tables.set(id, described ? { described, hidden: new Set(Object.keys(table.hidden).map((name) => name.toLowerCase())), rows: table.state === 'seen' ? table.rows : null } : null)
+      known.tables.set(id, described ? { described, hidden: lowNames(Object.keys(table.hidden)), inPart: lowNames(Object.keys(table.hidden).filter((name) => table.hidden[name] !== 'nothing')), rows: table.state === 'seen' ? table.rows : null } : null)
     }
     const [user] = await tx.named('data_across.email')<{ email: string | null }>`select case when email_verified then primary_email::text end as email from users where id = ${userId}`
     return { found, email: user?.email ?? null }
@@ -646,6 +649,13 @@ async function prepare(env: DataEnv, asking: AskingAcross, who: Viewer & { userI
       }
       for (const { id, title, place } of tables) if (!known.get(id)) throw new No('refused', 'part', `"${row.name}" shows no table "${place}", in which the rows of "${title}" lie. It was renamed or taken out, or it is not open. Whoever looks after the source can say it.`)
       places.set(connection, placeIn(connection))
+    }
+    // a number that is made of the last four letters of something looks as right as every other one
+    const cut = neededWhole(plan).filter(({ connection, object, column }) => found.get(connection)!.tables.get(object)!.inPart.has(column.toLowerCase()))
+    if (cut.length > 0) {
+      const names = [...Map.groupBy(cut, ({ object }) => object).values()].map((all) => `${IN_WORDS.format(all.map(({ title }) => `"${title}"`))} of "${all[0]!.of}"`)
+      const sources = IN_WORDS.format(new Set(cut.map(({ connection }) => `"${found.get(connection)!.name}"`)))
+      throw new No('refused', 'not_possible', `Only a part of ${IN_WORDS.format(names)} is shown in ${sources}. A list can show that part of a text, but to compare, group, sort, count or bring together by it, or to work with a number or a day, the whole value is needed. Ask without it. Whoever looks after the source can say why it is hidden.`)
     }
     return plan
   }

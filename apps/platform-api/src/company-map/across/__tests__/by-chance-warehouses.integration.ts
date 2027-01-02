@@ -24,6 +24,6 @@ const pairs: ReadonlyArray<readonly [title: string, open: OpenShops]> = [
 ]
 for (const [title, open] of pairs) {
   chanceTests(title, open, QUESTIONS)
-  chanceTests(`${title}, for somebody who gets only some rows of each`, open, Math.ceil(QUESTIONS / 2), { seesSome: true })
+  chanceTests(`${title}, for somebody who gets only some rows of each`, open, Math.ceil(QUESTIONS / 2), { seesSome: true, hides: true })
   numberTests(title, open, NUMBERS)
 }

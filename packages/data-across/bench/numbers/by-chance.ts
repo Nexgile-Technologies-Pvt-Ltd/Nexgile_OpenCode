@@ -42,12 +42,12 @@ export class NumbersByChance {
   private readonly words: <T>(value: T) => T
 
   /** `ignoresCase`: `Open` and `open` are one word in some of the sources, and the count by hand holds every letter, so no two words may differ in capitals alone. */
-  constructor(seed: number, count: number, ignoresCase = false) {
+  constructor(private readonly seed: number, private readonly size: number, private readonly ignoresCase = false) {
     this.words = ignoresCase ? withOtherWords : (value) => value
     this.roll = dice(seed * 7_919)
     this.rows = this.words(rowsBy(seed, this.roll, 60))
     const depths = new Map<string, number>()
-    for (let at = 0; this.written.length < count; at++) {
+    for (let at = 0; this.written.length < size; at++) {
       const before = this.written.slice(-12).filter(({ id }) => depths.get(id)! < 2)
       const number = this.words(this.roll.chance(0.25) ? moneyBy(this.roll, `n-${at}`, before) : numberBy(this.roll, `n-${at}`, before))
       if (checkAcross(number.id, mapWith([...this.written, number]) as unknown as MapForNumbers).number === null) continue
@@ -58,6 +58,9 @@ export class NumbersByChance {
   }
 
   map(): MapEntries { return mapWith(this.written) }
+
+  /** The same numbers, and nothing asked yet. */
+  again(): NumbersByChance { return new NumbersByChance(this.seed, this.size, this.ignoresCase) }
 
   /** What somebody asks about each number: whole, by a field or two, with a condition, of some days, and by months. `rows`: as the sources have them. */
   questions(rows: Rows): NumberAsked[] {

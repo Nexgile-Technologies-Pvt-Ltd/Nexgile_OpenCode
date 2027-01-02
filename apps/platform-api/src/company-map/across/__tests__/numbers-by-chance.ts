@@ -27,17 +27,30 @@ export function numberTests(title: string, open: OpenShops, count: number, { rat
     }, 400_000)
     afterAll(() => company?.close(), 60_000)
 
-    test('each is what somebody counts by hand', async () => {
-      const wanted = numbers.questions(Object.fromEntries(Object.entries(company.rows).map(([id, lines]) => [id.replace('-', '_'), lines])))
+    /** `who`: what stands in the line that says how it went. */
+    const held = async (rows: Company['rows'], who: string): Promise<NumbersByChance> => {
+      const now = numbers.again()
+      const wanted = now.questions(Object.fromEntries(Object.entries(rows).map(([id, lines]) => [id.replace('-', '_'), lines])))
       const ask = async (one: NumberAsked): Promise<void> => {
         const { question, answer } = await company.a.ask(one.text)
-        numbers.hold(one, answer ? { lines: answer.rows, notes: answer.notes } : { why: `${question.state} ${question.reason}: ${question.message}` })
+        now.hold(one, answer ? { lines: answer.rows, notes: answer.notes } : { why: `${question.state} ${question.reason}: ${question.message}` })
       }
       let next = 0
       await Promise.all(Array.from({ length: AT_ONCE }, async () => { for (let at = next++; at < wanted.length; at = next++) await ask(wanted[at]!) }))
-      console.log(`[numbers] ${title}: ${count} numbers, ${wanted.length} questions, ${numbers.wrong.length} wrong`, JSON.stringify(numbers.tally))
-      expect(numbers.wrong.slice(0, 6)).toEqual([])
-      expect(numbers.tally['lines with a value']).toBeGreaterThan(count)
+      console.log(`[numbers] ${title}${who}: ${count} numbers, ${wanted.length} questions, ${now.wrong.length} wrong`, JSON.stringify(now.tally))
+      return now
+    }
+
+    test('each is what somebody counts by hand', async () => {
+      const { wrong, tally } = await held(company.rows, '')
+      expect(wrong.slice(0, 6)).toEqual([])
+      expect(tally['lines with a value']).toBeGreaterThan(count)
+    }, Math.max(120_000, count * 10_000))
+
+    test('and for somebody who gets only some rows of each source, what they count in those', async () => {
+      const { wrong, tally } = await held(await company.seesSome(), ', for somebody who gets only some rows')
+      expect(wrong.slice(0, 6)).toEqual([])
+      expect(tally['lines with a value']).toBeGreaterThan(count / 2)
     }, Math.max(120_000, count * 10_000))
   })
 }

@@ -97,7 +97,7 @@ for (const [crm, support] of BOTH) chanceTests(`${crm}, ${support} and a Postgre
 for (const system of DATA_APPS) {
   const beside = async () => ({ crm: appShop(system), support: await postgresShop(), close: async () => undefined })
   chanceTests(`${system} and two PostgreSQL`, beside, QUESTIONS)
-  chanceTests(`${system} and two PostgreSQL, for somebody who gets only some rows of each`, beside, QUESTIONS, { seesSome: true })
+  chanceTests(`${system} and two PostgreSQL, for somebody who gets only some rows of each`, beside, QUESTIONS, { seesSome: true, hides: true })
   // an amount has two digits there, and a rate more
   numberTests(`${system} and two PostgreSQL`, beside, Math.ceil(QUESTIONS / 2), { ratesAt: 'desk', ignoresCase: system !== 'sap' })
 }

@@ -22,5 +22,5 @@ const two: OpenShops = async () => {
   return { crm: await shopOf('sqlserver', await open(machine)), support: await shopOf('sqlserver', await open(machine)), close: () => machine.stop() }
 }
 chanceTests('two SQL Server databases and a PostgreSQL', two, Number(process.env.TEST_CHANCE_QUESTIONS ?? 150))
-chanceTests('two SQL Server databases and a PostgreSQL, for somebody who gets only some rows of each', two, Number(process.env.TEST_CHANCE_QUESTIONS ?? 80), { seesSome: true })
+chanceTests('two SQL Server databases and a PostgreSQL, for somebody who gets only some rows of each', two, Number(process.env.TEST_CHANCE_QUESTIONS ?? 80), { seesSome: true, hides: true })
 numberTests('two SQL Server databases and a PostgreSQL', two, Number(process.env.TEST_CHANCE_QUESTIONS ?? 40), { ignoresCase: true })
