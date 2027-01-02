@@ -1,17 +1,22 @@
 /**
- * The lists that an agent may write as a file and that people change on the app's pages at the same time: the automations (scheduled tasks stand among them), the labels, the statuses and
- * the permissions. `Write` puts a whole file in the place of another. Written from what the agent read a minute ago, it takes away what somebody added since, and nobody hears of it. So such
- * a file is only replaced while it is as this session last read or wrote it: else the agent is told to read it again.
+ * The lists that an agent may write as a file and that people change on the app's pages at the same time: the automations (scheduled tasks stand among them), the labels, the statuses,
+ * the permissions, the MCP servers and the hooks. `Write` puts a whole file in the place of another. Written from what the agent read a minute ago, it takes away what somebody added
+ * since, and nobody hears of it. So such a file is only replaced while it is as this session last read or wrote it: else the agent is told to read it again. This holds for each engine, and
+ * for a list that the agent never looked at too; any other file is looked after by the engine itself (`pi-agent-server/src/tools/seen-files.ts`).
  */
 import { createHash } from 'node:crypto';
 import { realpathSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 import { AUTOMATIONS_CONFIG_FILE } from '../../automations/constants.ts';
 import { detectConfigFileType } from '../../config/validators.ts';
+import { HOOKS_JSON_FILE_NAME } from '../../hooks/hooks-file.ts';
+import { MCP_CONFIG_FILE_NAME } from '../../mcp-config/index.ts';
 import { existsSync, readFileSync } from '../../utils/guarded-fs.ts';
 import { extractBashWriteTarget } from '../mode-manager.ts';
 
 const LISTS: ReadonlySet<string> = new Set(['automations', 'labels', 'statuses', 'permissions']);
+/** In the app's own folder, and in the `.nexgile` of a project. */
+const NAMES: ReadonlySet<string> = new Set([AUTOMATIONS_CONFIG_FILE, MCP_CONFIG_FILE_NAME, HOOKS_JSON_FILE_NAME]);
 
 const printOf = (text: string): string => createHash('sha256').update(text).digest('hex');
 
@@ -52,7 +57,7 @@ export class SeenSettings {
   }
 
   private isList(path: string): boolean {
-    return basename(path) === AUTOMATIONS_CONFIG_FILE || LISTS.has(detectConfigFileType(path, this.workspaceRootPath)?.type ?? '');
+    return NAMES.has(basename(path)) || LISTS.has(detectConfigFileType(path, this.workspaceRootPath)?.type ?? '');
   }
 
   private add(path: string, text: string): void {
