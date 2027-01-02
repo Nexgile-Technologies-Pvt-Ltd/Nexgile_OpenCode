@@ -28,6 +28,8 @@
  *   the document defines otherwise (`SPEC_TERM_MEANING`), both hints, in every document but a skill;
  * - `mapWords`, when the caller passes what the company map says (USE-5): its words not to use (`SPEC_MAP_TERM`, a hint), and where the
  *   document says something else of a word than the map does (`SPEC_MAP_MEANING`, a warning), as far as a program can tell;
+ * - `twoWays`, when the caller turns it on (#2547): a day or an amount that can be two and that nothing in the document settles
+ *   (`SPEC_TWO_WAYS`, `two-ways.ts`), with both readings in `readings`, in every document but a skill;
  * - `secrets`, when the caller passes one: ART-23's credential check (it lives in `@nexgile/shared`, which this
  *   package may not import), as `SPEC_SECRET` with the rule's name, never the value.
  *
@@ -62,6 +64,7 @@ import { writtenAnchorId } from './source-anchors.ts';
 import { mapMeaningDifferences, type CompareMeanings } from './map-meaning.ts';
 import { termsOfMap, type MapWord } from './map-words.ts';
 import { findTermUses, TERM_LANGUAGES, termLanguageOf, termMeaningDifferences, type Term } from './terms.ts';
+import { SPEC_TWO_WAYS, twoWaysIn } from './two-ways.ts';
 import { variantFindings } from './variant-checks.ts';
 import type { ProjectVariants } from './variant-marks.ts';
 import { bodyOfMarkdown, frontMatterFieldIssues, frontMatterOfMarkdown, readFrontMatter, type FrontMatterFieldIssue, type FrontMatterProblem } from './steering/front-matter-rules.ts';
@@ -79,9 +82,9 @@ export interface SpecCheckFile {
 export type SpecCheckSeverity = 'error' | 'warning' | 'info';
 
 /** Which check found it; the Checks tab groups findings by it. */
-export type SpecCheckSource = 'grammar' | 'ears' | 'analysis' | 'variants' | 'bugfix' | 'migration' | 'placeholder' | 'quality' | 'ai' | 'terms' | 'sources' | 'frontMatter' | 'secret' | 'contract';
+export type SpecCheckSource = 'grammar' | 'ears' | 'analysis' | 'values' | 'variants' | 'bugfix' | 'migration' | 'placeholder' | 'quality' | 'ai' | 'terms' | 'sources' | 'frontMatter' | 'secret' | 'contract';
 
-export const SPEC_CHECK_SOURCES: readonly SpecCheckSource[] = ['grammar', 'ears', 'analysis', 'variants', 'bugfix', 'migration', 'placeholder', 'quality', 'ai', 'terms', 'sources', 'frontMatter', 'secret', 'contract'];
+export const SPEC_CHECK_SOURCES: readonly SpecCheckSource[] = ['grammar', 'ears', 'analysis', 'values', 'variants', 'bugfix', 'migration', 'placeholder', 'quality', 'ai', 'terms', 'sources', 'frontMatter', 'secret', 'contract'];
 
 export interface SpecCheckFinding {
   /** `EARS005`, `SPEC104`, `EARS_FORM`, `ANALYZE_AMBIGUITY`, `BUGFIX_MISSING`, `SPEC_PLACEHOLDER`, `SPEC_SECRET`, … */
@@ -106,6 +109,8 @@ export interface SpecCheckFinding {
   suggestion?: string;
   /** What the text of `column` and `length` can be replaced by, as it stands (`SPEC_TERM`: the agreed word). */
   replacement?: string;
+  /** What the text of `column` and `length` can mean, each as it can be written instead (`SPEC_TWO_WAYS`: "3 April 2027" and "4 March 2027"). */
+  readings?: readonly [string, string];
   /** SCP-5: the topic of the catalogue of quality targets that puts a number to the vague word it is about. */
   qualityTopic?: QualityTopic;
   /** TRC-7: the place a source is missing at (`3`, `REQ-CHK-003`, `3~2`), where **Add source** puts one. */
@@ -158,6 +163,8 @@ export interface SpecChecksOptions {
    * words without a measure, what is written twice. Without it (`specs.full_depth` is off) nothing is said about them.
    */
   featureRequirements?: boolean;
+  /** #2547: days and amounts that can be two are found. Without it (`specs.two_ways` is off) nothing is said about them. */
+  twoWays?: boolean;
 }
 
 export interface SpecFrontMatterCheck {
@@ -559,6 +566,25 @@ export function runSpecChecks(files: readonly SpecCheckFile[], options: SpecChec
         column: p.column,
         length: p.placeholder.length,
       });
+    }
+
+    if (options.twoWays && kind !== 'skill') {
+      for (const value of twoWaysIn(markdown, { project: options.language })) {
+        const [first, second] = value.readings;
+        findings.push({
+          code: SPEC_TWO_WAYS,
+          source: 'values',
+          severity: 'warning',
+          file: kind,
+          line: value.line,
+          message: `${value.written} can be read in two ways: ${first}, or ${second}.`,
+          messageKey: value.kind === 'day' ? 'specs.productDocs.checks.twoWays.day' : 'specs.productDocs.checks.twoWays.amount',
+          values: { found: value.written, first, second },
+          column: value.column,
+          length: value.written.length,
+          readings: value.readings,
+        });
+      }
     }
 
     if (options.terms && options.terms.length > 0 && kind !== 'skill') {

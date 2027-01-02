@@ -15,7 +15,12 @@ export interface ShownFinding extends SpecCheckFinding {
   underlined: boolean
   /** DSI-4: a pending suggestion already proposes another word here. */
   suggested?: boolean
+  /** The words that it proposes, of a finding that has several to choose from (`readings`). */
+  proposed?: string
 }
+
+/** What can be suggested in place of a finding's words: the agreed word, or each thing that they can mean. */
+export const choicesOf = ({ readings, replacement }: Pick<SpecCheckFinding, 'readings' | 'replacement'>): readonly string[] => readings ?? (replacement === undefined ? [] : [replacement])
 
 export type ChecksStatus = 'idle' | 'running' | 'ready' | 'unavailable'
 
@@ -50,7 +55,7 @@ export const EMPTY_CHECKS_VIEW: ChecksView = Object.freeze({
 
 interface Entry {
   view: ChecksView
-  actions: { retry(): void; reveal(id: string): void; replace(id: string): Promise<void> } | null
+  actions: { retry(): void; reveal(id: string): void; replace(id: string, text?: string): Promise<void> } | null
 }
 
 const entries = new Map<string, Entry>()
@@ -86,9 +91,9 @@ export const checksStore = {
   reveal(documentId: string, id: string): void {
     entries.get(documentId)?.actions?.reveal(id)
   },
-  /** Proposes the finding's `replacement` as a suggestion (DSI-4); rejects when it could not be made. */
-  replace(documentId: string, id: string): Promise<void> {
-    return entries.get(documentId)?.actions?.replace(id) ?? Promise.reject(new Error('the document is not checked'))
+  /** Proposes the finding's `replacement`, or the one of its `readings` that somebody chose, as a suggestion (DSI-4); rejects when it could not be made. */
+  replace(documentId: string, id: string, text?: string): Promise<void> {
+    return entries.get(documentId)?.actions?.replace(id, text) ?? Promise.reject(new Error('the document is not checked'))
   },
   subscribe(documentId: string, listener: () => void): () => void {
     let set = listeners.get(documentId)
