@@ -26,6 +26,7 @@ describe('fileErrorText: why a file could not be read or written, for people (#1
   test('what never left is told from what was under way, also after the error got its words', () => {
     for (const [message, never] of [
       ['Not connected (channel: sessions:sendMessage)', true], ['WebSocket error during connection setup', true],
+      ['WebSocket error during connection setup: Could not reach Nexgile Cloud at https://cloud.test.', true],
       ['Connection timeout after 10000ms', true], ['Connection lost before handshake', true],
       ['Connection lost', false], ['Request timeout: sessions:sendMessage (30000ms)', false],
     ] as const) {
