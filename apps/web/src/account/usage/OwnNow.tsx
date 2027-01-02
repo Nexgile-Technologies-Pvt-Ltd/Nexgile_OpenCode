@@ -23,6 +23,7 @@ import { spaceName } from '../../shell/spaces'
 import { NOW_KEYS, placeHref, placeName } from './model'
 import { AskButton, OwnAsks } from './OwnAsks'
 import { AsOf, Line } from './parts'
+import { useDrawnEachMinute } from '../../shell/use-now'
 
 export const REFRESH_MS = 30_000
 const TOP = 5
@@ -69,6 +70,7 @@ export function OwnNow({ space, isAlone, onShow }: { space: Membership; /** It i
 export const clockTime = (at: string | null, locale: string): string => dateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(at ? new Date(at) : serverNow())
 
 export function OwnUse({ own, places, asks, orgId, orgSlug, onShow, onChanged }: Now & { orgId: string; orgSlug: string; onShow(period: BudgetPeriod): void; onChanged(): void }) {
+  useDrawnEachMinute()
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const now = serverNow()

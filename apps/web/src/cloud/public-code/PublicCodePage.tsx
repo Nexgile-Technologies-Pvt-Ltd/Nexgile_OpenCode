@@ -35,6 +35,7 @@ import { PublicCodeSettings } from './PublicCodeSettings'
 import { RemoveServiceDialog, ServiceDialog } from './ServiceDialogs'
 import { useChecks, useOverview, type PublicCodeClient } from './use-public-code'
 import { againstWords, byWeight, counted, KIND_KEYS, setWords, STATE_KEYS, WHY_KEYS } from './words'
+import { useDrawnEachMinute } from '../../shell/use-now'
 
 const REFRESH_MS = 60_000
 const PAGE = 'mx-auto flex w-full max-w-[100rem] min-w-0 flex-col gap-4 px-4 pt-4 pb-8 font-sans wrap-break-word text-foreground sm:px-8 sm:pt-5'
@@ -97,6 +98,7 @@ function Against({ overview: { set, setProblem, settings: { service }, mayManage
 }
 
 function Entry({ check }: { check: PublicCodeCheck }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const { pullRequest, hits, whys } = check
   const isLink = pullRequest !== null && /^https?:\/\//i.test(pullRequest.url)

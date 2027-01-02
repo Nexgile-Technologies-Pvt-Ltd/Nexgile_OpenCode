@@ -13,10 +13,12 @@ import { NotRead, StatusMark } from './parts'
 import { searchRefusal } from './problems'
 import { useSearchRows, type SearchesClient } from './use-searches'
 import { byWords, KIND_KEYS, SCOPE_KEYS, STATUS_KEYS } from './words'
+import { useDrawnEachMinute } from '../../shell/use-now'
 
 const REFRESH_MS = 60_000
 
 function Entry({ row, href, isShown, withRepository }: { row: CodeSearchRow; href: string; isShown: boolean; withRepository: boolean }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const about = t('web.searches.history.about', { kind: t(KIND_KEYS[row.search].name), scope: t(SCOPE_KEYS[row.scope]) })
   return (

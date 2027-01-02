@@ -3,6 +3,7 @@ import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PushDevice } from '@nexgile/platform-client'
 import { activeLanguage, dateTimeFormat, formatDate, formatDateTime } from '../../format'
+import { useToday } from '../../shell/use-now'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import type { DeviceIs } from '../../push/device'
 import type { PushSnapshot } from '../../push/store'
@@ -47,6 +48,7 @@ export interface DevicesCardProps {
 }
 
 export function DevicesCard({ snap, device, now = serverNow(), onAllow, onTry, onEnd }: DevicesCardProps) {
+  useToday()
   const { t } = useTranslation()
   const id = useId()
   const P = 'web.notifications.push.devices'

@@ -4,8 +4,10 @@ import type { TaskCheckTried } from '@nexgile/platform-client'
 import { formatRelative } from '../../../format'
 import { StateChip } from '../parts'
 import { ANSWERS, saidWords } from './check-words'
+import { useDrawnEachMinute } from '../../../shell/use-now'
 
 export function TriedList({ results }: { results: TaskCheckTried['results'] }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   return (
     <ul aria-label={t('cloud.taskStarts.check.tried.list')} className="flex min-w-0 flex-col divide-y divide-separator rounded-md bg-fill-hover px-3">

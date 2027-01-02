@@ -7,8 +7,10 @@ import { SecondaryButton } from '../pages/page-parts'
 import { ConfirmDialog } from '../settings/components/ConfirmDialog'
 import { SELECT, TALL } from './looks'
 import { benefitProblem, dayWords, monthsBefore } from './model'
+import { useDrawnEachMinute } from '../shell/use-now'
 
 export function CountAgain({ report, month, mayChange, onAsk }: { report: BenefitReport; /** The month that it is now. */ month: string; mayChange: boolean; onAsk(from: string): Promise<void> }) {
+  useDrawnEachMinute()
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const id = useId()

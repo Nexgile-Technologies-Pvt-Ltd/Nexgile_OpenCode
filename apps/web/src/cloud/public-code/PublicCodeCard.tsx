@@ -12,6 +12,7 @@ import { ActionMark, mark, marked, NewLines, NotRead } from './parts'
 import { publicCodeProblem } from './problems'
 import { useOverview, type PublicCodeClient } from './use-public-code'
 import { againstWords, byWeight, counted, fileName, linesOf, projectWords, WHY_KEYS } from './words'
+import { useDrawnEachMinute } from '../../shell/use-now'
 
 const REFRESH_MS = 60_000
 
@@ -40,6 +41,7 @@ function Found({ hit, check }: { hit: PublicCodeHit; check: PublicCodeCheck }) {
 }
 
 function Newest({ check }: { check: PublicCodeCheck }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const hit = byWeight(check.hits)[0]
   return (

@@ -26,12 +26,14 @@ import { ChecksPill, NotRead, Pill, ReviewPill, Size, StatePill } from './parts'
 import { HOST_PROBLEM_KEYS, pullRequestRefusal } from './problems'
 import { useList, type ListAbout, type PullRequestClient } from './use-pull-requests'
 import { authorWord, CHECKS_KEYS, filesWord, nameOf, numberWord, REVIEW_KEYS, SORT_KEYS, VIEW_KEYS } from './words'
+import { useDrawnEachMinute } from '../../shell/use-now'
 
 const REFRESH_MS = 30_000
 /** While the Git hosts are read. */
 const READING_MS = 2_500
 
 function Entry({ entry, href }: { entry: PullRequestEntry; href: string }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const { repository, number, title, author, state, checks, review, waitsForMe, openedAt, files } = entry
   return (
@@ -91,6 +93,7 @@ function Filters({ asked, about, onAsked }: { asked: Asked; about: ListAbout | n
 
 /** How new the list is, and which repositories could not be read. */
 function HowNew({ look, busy, onRead }: { look: ListAbout['look']; busy: boolean; onRead(): void }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   return (
     <div className="flex min-w-0 flex-col gap-1 border-t border-border px-4 py-2.5 text-label-sm text-secondary" data-look={look.isReading ? 'reading' : 'read'}>

@@ -14,6 +14,7 @@ import { DraftCard } from './writing/DraftCard'
 import { RepairButton, RepairLine } from './writing/Repair'
 import type { Writing } from './writing/use-writing'
 import { CHECK_KEYS, CHECKS_KEYS, nameOf, REVIEWER_KEYS } from './words'
+import { useDrawnEachMinute } from '../../shell/use-now'
 
 const CHECK_LOOK: Readonly<Record<PullRequestCheck['state'], readonly [LucideIcon, string]>> = { passed: [CircleCheck, 'text-success'], failed: [CircleX, 'text-destructive'], pending: [CircleDashed, 'text-info'], skipped: [CircleMinus, 'text-secondary'] }
 const REVIEWER_LOOK: Readonly<Record<PullRequestPageAnswer['reviewers'][number]['state'], readonly [LucideIcon, string]>> = {
@@ -49,6 +50,7 @@ function Folds({ all }: { all: readonly Fold[] }) {
 }
 
 function Commits({ client, at, head }: { client: PullRequestClient; at: At; head: string }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const read = useCommits(client, at, head)
   if (read.error !== null) return <NotRead error={read.error} reading={read.reading} onRetry={read.again} />

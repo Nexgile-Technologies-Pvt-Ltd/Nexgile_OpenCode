@@ -13,6 +13,7 @@ import { ShellLink } from '../shell/ShellLink'
 import { AskInChat } from './AskForMore'
 import { BUDGETS_FLAG, renewWords, usd, type Say } from './model'
 import { ownBudgets, signOf } from './own-use'
+import { useDrawnEachMinute } from '../shell/use-now'
 
 const LEFT_KEYS = {
   own: { day: 'web.budgets.sign.left.day', week: 'web.budgets.sign.left.week', month: 'web.budgets.sign.left.month' },
@@ -42,6 +43,7 @@ function SignOfMember(props: SignProps & { isQuiet: boolean }) {
 }
 
 function Sign({ orgId, slug, works, isCompact = false, isWorking = false, className = '', isQuiet }: SignProps & { isQuiet: boolean }) {
+  useDrawnEachMinute()
   const { t, i18n } = useTranslation()
   const own = useSyncExternalStore(ownBudgets.subscribe, () => ownBudgets.of(orgId), () => null)
   useEffect(() => ownBudgets.watch(orgId), [orgId])

@@ -24,6 +24,7 @@ import { DIRECTORY_LIST_HINTS, DIRECTORY_LIST_KEYS, directoryConnection, directo
 import { CopyValue, useWrite } from './sso-parts'
 import { ssoProblem } from './sso-model'
 import { holdsWords } from '../../shell/find-words'
+import { useDrawnEachMinute } from '../../shell/use-now'
 
 const ROLE_KEYS = { owner: 'web.orgs.role.owner', admin: 'web.orgs.role.admin', editor: 'web.orgs.role.editor', viewer: 'web.orgs.role.viewer' } as const
 const SEARCH_PAUSE_MS = 300
@@ -31,6 +32,7 @@ const HEADING = 'text-label-sm font-medium'
 const PART = 'flex min-w-0 flex-col gap-3 border-t border-border pt-4'
 
 export function DirectorySection({ settings, onChange }: { settings: DirectorySettings; onChange(): void }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const [naming, setNaming] = useState(false)
@@ -173,6 +175,7 @@ function NameDialog({ first, onClose, onMade }: { first: boolean; onClose(): voi
 }
 
 function Tokens({ tokens, full, onNew, onChange }: { tokens: readonly ApiToken[]; full: boolean; onNew(): void; onChange(): void }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const [removing, setRemoving] = useState<ApiToken | null>(null)

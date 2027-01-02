@@ -15,12 +15,14 @@ import type { SecurityClient } from '../use-findings'
 import { severityWord } from '../words'
 import type { RepositoryRow } from './use-packages'
 import { ageWords, counted, namesOf, placeWords, whenWithin } from './words'
+import { useDrawnEachMinute } from '../../../shell/use-now'
 
 function Mark({ icon: Icon, look, children, name }: { icon: LucideIcon; look: string; children: ReactNode; name: string }) {
   return <span className={`inline-flex max-w-full shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-label-sm font-medium ${look}`} data-mark={name}><Icon aria-hidden="true" className="size-3.5 shrink-0" />{children}</span>
 }
 
 export function News({ overview, slug }: { overview: PackageOverview; slug: string }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const id = useId()
   const { news, weaknesses } = overview

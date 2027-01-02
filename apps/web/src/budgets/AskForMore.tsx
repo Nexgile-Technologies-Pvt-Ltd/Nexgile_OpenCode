@@ -17,6 +17,7 @@ import { apart } from '../shell/display'
 import { platform } from '../shell/platform'
 import { askBody, askedWords, askProblem, askProblems, budgetOfEnd, newAskForm, untilWords, type AskField, type AskForm, type AskProblem, type OwnAskBudget } from './groups-model'
 import { ownBudgets } from './own-use'
+import { useDrawnEachMinute } from '../shell/use-now'
 
 const FIELDS: readonly AskField[] = ['amount', 'until']
 const AREA = 'min-h-20 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-3 py-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
@@ -107,6 +108,7 @@ const ANSWER_MS = 10_000
  * `onGiven`: there is more now, and the chat goes on; without it, it waits for the person's next message.
  */
 export function AskInChat({ orgId, end, onGiven }: { orgId: string; end: { scope: string; work: string; period: string }; onGiven?(): void }) {
+  useDrawnEachMinute()
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const [own, setOwn] = useState<OwnAsks | null>(null)

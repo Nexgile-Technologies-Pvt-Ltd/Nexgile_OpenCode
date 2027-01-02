@@ -13,6 +13,7 @@ import type { Read } from '../use-answer'
 import type { Spot } from './address'
 import { EXPLANATION_PROBLEM_KEYS, FOR_GOOD, OF_THE_MODEL, pullRequestRefusal } from './problems'
 import { placeWord } from './words'
+import { useDrawnEachMinute } from '../../shell/use-now'
 
 /** Names a file of the page in short, and the address of lines in it; null: the page does not have this file. */
 export interface Places {
@@ -56,6 +57,7 @@ export interface ExplanationProps {
   onWrite(isAgain: boolean): void
 }
 export function Explanation({ read, head, mayExplain, busy, refused, places, onWrite }: ExplanationProps) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const explanation = read.isOther ? null : read.value

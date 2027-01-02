@@ -1,6 +1,7 @@
 /** The words about notes (WIS-7) that the look and the lists of a memory share: the day, who wrote one, when it was used, and names inside a sentence. */
 import { useCallback, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useToday } from '@nexgile/ui/each-minute'
 import { hostNow } from '@nexgile/ui/host-clock'
 import type { TidyNote, TidyView } from '@nexgile/shared/memory/tidy/types'
 
@@ -10,6 +11,7 @@ const dayOf = (at: number) => new Date(at).setHours(0, 0, 0, 0)
 /** "today", "yesterday", "4 June", "4 June 2025" */
 export function useDay(): (at: string | number) => string {
   const { t, i18n } = useTranslation()
+  const today = useToday()
   return useCallback((at) => {
     // A day without a time is that day everywhere
     const isDay = typeof at === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(at)
@@ -18,7 +20,8 @@ export function useDay(): (at: string | number) => string {
     if (back === 0) return t('memoryTidy.today')
     if (back === 1) return t('memoryTidy.yesterday')
     return new Intl.DateTimeFormat(i18n.resolvedLanguage, { day: 'numeric', month: 'long', ...(date.getFullYear() !== new Date(hostNow()).getFullYear() ? { year: 'numeric' } : {}) }).format(date)
-  }, [t, i18n.resolvedLanguage])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- after midnight "today" is another day
+  }, [t, i18n.resolvedLanguage, today])
 }
 
 /** "4 June, Eddie", "2 October, the agent": when a note was written and by whom, as far as somebody knows it. */

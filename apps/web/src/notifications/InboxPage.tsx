@@ -24,6 +24,7 @@ import { useShellSearch } from '../shell/router'
 import { useSession } from '../shell/session'
 import { everySpaceWording, spaceWording, wordingOfSpace } from '../shell/space-wording'
 import { spaceName } from '../shell/spaces'
+import { useToday } from '../shell/use-now'
 import { lineWords, linesOf, notificationTypeInfo, titleKeyOf, type NotificationCategory } from './catalogue'
 import { badgeText, dayKey, dayLabel, relativeTime } from './format'
 import { useInboxStore, type InboxItem, type InboxStore } from './inbox-store'
@@ -85,6 +86,7 @@ export default function InboxPage() {
     target.focus({ preventScroll: box.top >= 0 && box.bottom <= window.innerHeight })
   }, [inbox.loadingMore, inbox.hasMore])
 
+  const today = useToday()
   const groups = useMemo(() => {
     const out: Array<{ key: string; label: string; items: InboxItem[] }> = []
     for (const item of inbox.items) {
@@ -94,7 +96,8 @@ export default function InboxPage() {
       else out.push({ key, label: dayLabel(item.createdAt, new Date(serverNow()), locale, { today: t('web.notifications.inbox.today'), yesterday: t('web.notifications.inbox.yesterday') }), items: [item] })
     }
     return out
-  }, [inbox.items, locale, t])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new day is another "Today"
+  }, [today, inbox.items, locale, t])
 
   const orgName = (id: string) => {
     const space = memberships.find(m => m.orgId === id)

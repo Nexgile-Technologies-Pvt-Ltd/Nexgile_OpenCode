@@ -13,10 +13,12 @@ import type { SettingsProblem } from '../../settings-errors'
 import { isChangedMeanwhile, pluginProblem, shortPlace } from './model'
 import { LINK, PlaceProblem, ROW_BUTTON, StandingPill } from './parts'
 import type { PluginRulesHere } from './use-plugins'
+import { useDrawnEachMinute } from '../../../shell/use-now'
 
 type Ask = { kind: 'allowed' | 'forbidden' | 'remove'; one: OrgPluginMarketplace }
 
 export function MarketplacesCard({ orgId, marketplaces, here, onShow, onAdd }: { orgId: string; marketplaces: readonly OrgPluginMarketplace[]; here: PluginRulesHere; /** The plugins of one. */ onShow(one: { id: string; name: string }): void; onAdd(): void }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const [ask, setAsk] = useState<Ask | null>(null)
   const [said, setSaid] = useState('')

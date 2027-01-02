@@ -25,6 +25,7 @@ import { useStep } from '../use-step'
 import { type ChatProblemSaid, programShort } from './model'
 import { canHost, FIRST_WHEN, foundHomes, heldKey, homeProblem, homeRoom, isTime, sameWhen, waitsForSomebody, type When, whenText } from './workstreams-model'
 import { holdsWords } from '../../shell/find-words'
+import { useDrawnEachMinute } from '../../shell/use-now'
 
 const REREAD_MS = 30_000
 const SEARCH_MS = 300
@@ -96,6 +97,7 @@ export function Workstreams({ orgId, programs, onTold }: { orgId: string; progra
 function Home({ home, orgId, program, programs, onChanged, onStale, onTold, onOpen }: {
   home: ChatHome; orgId: string; program: ChatProgram | undefined; programs: readonly ChatProgram[]; onChanged(home: ChatHome): void; onStale(): void; onTold(words: string): void; onOpen(what: 'when' | 'remove'): void
 }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const { busy, error, run } = useStep()
   const { workstream, room, held, owner, lastAt, nextAt } = home

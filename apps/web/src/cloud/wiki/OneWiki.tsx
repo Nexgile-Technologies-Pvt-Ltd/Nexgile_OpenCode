@@ -16,6 +16,7 @@ import { isBusyElsewhere } from '../../shell/page-heading'
 import { wayFromHere, onLinkWithin } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { useShellTitle } from '../../shell/titles'
+import { EachMinute } from '../../shell/use-now'
 import { useTypedSearch } from '../../shell/use-typed-search'
 import { useMedia } from '../../specs/hooks/use-media'
 import { CARD, LINK } from '../looks'
@@ -279,7 +280,7 @@ export function OneWiki({ client, repositoryId, page: named, isWrongAddress, onO
                       <header className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
                         <h1 id="wiki-page-title" ref={heading} tabIndex={-1} lang={language} dir="auto" className={PAGE_TITLE}>{written(page.title)}</h1>
                         <span className="flex flex-wrap items-center gap-2">
-                          <span className="inline-flex items-center gap-1 rounded-full bg-success-tint px-2.5 py-0.5 text-label-sm font-medium text-success" title={t('web.wiki.page.rightTitle', { commit: page.commit, when: formatDateTime(page.checkedAt) })} data-right-at={page.commit}><BadgeCheck aria-hidden="true" className="size-3.5 shrink-0" />{t('web.wiki.page.right', { commit: shortCommit(page.commit), when: formatRelative(page.checkedAt) })}</span>
+                          <span className="inline-flex items-center gap-1 rounded-full bg-success-tint px-2.5 py-0.5 text-label-sm font-medium text-success" title={t('web.wiki.page.rightTitle', { commit: page.commit, when: formatDateTime(page.checkedAt) })} data-right-at={page.commit}><BadgeCheck aria-hidden="true" className="size-3.5 shrink-0" /><EachMinute>{() => t('web.wiki.page.right', { commit: shortCommit(page.commit), when: formatRelative(page.checkedAt) })}</EachMinute></span>
                           {may.edit && <SecondaryButton onClick={() => { step.clear(); setEditing(page.slug) }} disabled={step.busy} data-change="">{t('web.wiki.edit.button')}</SecondaryButton>}
                         </span>
                       </header>

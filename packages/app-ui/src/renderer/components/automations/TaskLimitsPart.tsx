@@ -8,6 +8,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircleAlert, Hourglass, Info, PauseCircle } from 'lucide-react'
+import { useToday } from '@nexgile/ui/each-minute'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { TaskLimits, TaskLimitsView } from '@nexgile/shared/automations/task-limits'
 import { Info_Alert, Info_Section } from '@/components/info'
@@ -34,6 +35,7 @@ export interface TaskLimitsPartProps {
 
 /** Above the page of a task that is off: that it did that itself, and why. */
 export function SwitchedItselfOff({ off, onSwitchOn }: { off: NonNullable<TaskLimitsView['off']>; onSwitchOn?: (() => void) | undefined }) {
+  useToday()
   const { t, i18n } = useTranslation()
   return (
     <Info_Alert variant="info" icon={<PauseCircle aria-hidden />} data-testid="task-limits-off">
@@ -77,6 +79,7 @@ export function Problem({ children, ...rest }: { children: ReactNode; id?: strin
 }
 
 function Limits({ workspaceId, taskId, limits: state, outside = null, view: said }: TaskLimitsPartProps & { view: TaskLimitsView }) {
+  useToday()
   const { t, i18n } = useTranslation()
   // it got its address or a trigger just now: the workspace hears of it with the first message, and has the stricter standards from then on
   const view = useMemo(() => (outside?.canStart && !said.chosen && said.outside ? { ...said, limits: said.outside } : said), [said, outside?.canStart])

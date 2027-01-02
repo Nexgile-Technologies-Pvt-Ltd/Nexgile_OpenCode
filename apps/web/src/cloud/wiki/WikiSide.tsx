@@ -12,6 +12,7 @@ import { CARD, LINK } from '../looks'
 import { FOR_GOOD, OF_THE_MODEL, PROBLEM_KEYS } from './problems'
 import { amount } from '../amount'
 import { holds } from './words'
+import { useDrawnEachMinute } from '../../shell/use-now'
 
 const SHOWN = 3
 export const isWriting = (wiki: Pick<Wiki, 'run'>): boolean => wiki.run?.state === 'waiting' || wiki.run?.state === 'running'
@@ -61,6 +62,7 @@ function Row({ name, children, isLong = false }: { name: string; children: React
 
 export type SideStep = 'settings' | 'repository' | 'again' | 'write' | 'stop'
 export function WikiSide({ wiki, orgSlug, busy, onStep }: { wiki: Wiki; orgSlug: string; busy: boolean; onStep(step: SideStep): void }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const { settings, file, lastUpdate, month, pullRequest, may, unread, run } = wiki
   const problem = problemOf(wiki)

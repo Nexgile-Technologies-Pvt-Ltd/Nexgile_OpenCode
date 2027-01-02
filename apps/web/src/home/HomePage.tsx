@@ -25,7 +25,7 @@ import { useCurrentOrg } from '../shell/OrgRoute'
 import { usePageHeadingFocus } from '../shell/page-heading'
 import { platform } from '../shell/platform'
 import { sessionStore, useKnownSession } from '../shell/session'
-import { serverNow } from '../server-clock'
+import { useNow } from '../shell/use-now'
 import { forgetDraft, type HomeDraft } from './draft'
 import { greetingFor } from './greeting'
 import { HOME_REFRESH_MS, HomeStore } from './home-store'
@@ -147,6 +147,7 @@ export function HomeView({ person, org, products: on, home, setup, now }: HomeVi
 }
 
 export default function HomePage() {
+  const [now] = useNow()
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const user = useKnownSession().session?.user
@@ -163,5 +164,5 @@ export default function HomePage() {
       ? <LoadingRows className="w-full p-4 sm:p-8" label={t('web.home.loading')} />
       : <ErrorScreen title={t('web.home.failed')} message={t('web.home.failedHint')} onRetry={() => void store.read()} />
   }
-  return <HomeView key={key} person={user} org={{ ...org, personal: org.personal === true }} products={{ specs: specsOn, studio: studioOn, ai: aiOn }} home={home} setup={setup} now={serverNow()} />
+  return <HomeView key={key} person={user} org={{ ...org, personal: org.personal === true }} products={{ specs: specsOn, studio: studioOn, ai: aiOn }} home={home} setup={setup} now={now} />
 }

@@ -23,6 +23,7 @@ import { useLateHeadingFocus } from '../../shell/page-heading'
 import { onLinkWithin } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { useShellTitle } from '../../shell/titles'
+import { EachMinute } from '../../shell/use-now'
 import { useTypedSearch } from '../../shell/use-typed-search'
 import { useMedia } from '../../specs/hooks/use-media'
 import { CARD, LINK } from '../looks'
@@ -377,7 +378,7 @@ export function OnePullRequest({ client, repositoryId, number, onOff }: OnePullR
         </h1>
         <span className="flex flex-wrap items-center gap-1.5" data-pills="">{page.state !== 'open' && <StatePill state={page.state} />}<ChecksPill checks={page.checksAre} />{isOpen && <ReviewPill review={page.review} missing={page.approvalsMissing} />}</span>
       </header>
-      {problem && <Notice tone="info"><span data-known-before="">{t(HOST_PROBLEM_KEYS[problem], { host })} <span title={formatDateTime(knownAt)}>{t('web.pullRequests.page.knownAt', { when: formatRelative(knownAt) })}</span></span></Notice>}
+      {problem && <Notice tone="info"><span data-known-before="">{t(HOST_PROBLEM_KEYS[problem], { host })} <span title={formatDateTime(knownAt)}><EachMinute>{() => t('web.pullRequests.page.knownAt', { when: formatRelative(knownAt) })}</EachMinute></span></span></Notice>}
       {spot && shown && spotIndex < 0 && <Notice tone="info"><span data-no-spot="">{t('web.pullRequests.page.noSpot', { path: nameOf(spot.path) })}</span></Notice>}
       <div className={`grid min-w-0 items-start gap-3 ${hasPanel ? 'grid-cols-[16rem_minmax(0,1fr)_19rem]' : hasOrder ? 'grid-cols-[17.5rem_minmax(0,1fr)]' : ''}`}>
         {side && (hasOrder ? <div className="sticky top-3 flex max-h-[calc(100dvh-5.5rem)] min-w-0 flex-col">{side}</div> : (

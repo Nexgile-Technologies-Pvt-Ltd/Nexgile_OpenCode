@@ -16,4 +16,4 @@ export function useNow(): [number, Dispatch<SetStateAction<number>>] {
 }
 
 /** For a part whose words take the time as they are drawn (`formatRelative`): it is drawn again when a minute is over, also when nothing else on the page changes. */
-export { useDrawnEachMinute } from '@nexgile/ui/each-minute'
+export { EachMinute, useDrawnEachMinute, useToday } from '@nexgile/ui/each-minute'

@@ -24,6 +24,7 @@ import { DraftCard, Other, rowsOf, shortPlace, Stored } from './DraftCard'
 import { NotStored, REVIEW, type OwnReview, type OwnReviewStore, type Text } from './own-review'
 import type { StartRepair } from './Repair'
 import { ACCOUNT_KEYS, canLink, stoppedWord, WAY_KEYS, writingRefusal } from './words'
+import { useDrawnEachMinute } from '../../../shell/use-now'
 
 const DECIDED_KEYS: Readonly<Record<PullRequestDecision, string>> = { comment: 'web.pullRequests.decide.sent.comment', approve: 'web.pullRequests.decide.sent.approve', ask_for_changes: 'web.pullRequests.decide.sent.changes' }
 
@@ -169,6 +170,7 @@ export function Decide({ client, at, store, own, page, head, host, places, ways,
 }
 
 function Sending({ sending, host }: { sending: NonNullable<NonNullable<OwnReview['answer']>['sending']>; host: string }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const { state, decision, total, there, at, asMe } = sending
   const values = { host, there: formatNumber(there), total: formatNumber(total), count: total, when: formatRelative(at) }

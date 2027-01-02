@@ -10,7 +10,7 @@ import { ArrowUpRight, FileSearch } from 'lucide-react'
 import type { HostedCodeFilter, HostedCodeIndex, RouteResponse, ROUTES } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
-import { serverNow } from '../../server-clock'
+import { useNow } from '../../shell/use-now'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { apart } from '../../shell/display'
@@ -83,11 +83,11 @@ export function CodeIndexPanel() {
   }), [])
   const areAll = items.length > 0 && chosen.length === items.length
   const toggleAll = useCallback(() => setTicked(areAll ? new Set() : new Set(items.map(keyOf))), [areAll, items])
-  const now = serverNow()
+  const [now] = useNow()
   const columns = useMemo(
     () => codeIndexColumns(now, t, mayManage ? { chosen: ticked, areAll, isBusy, toggle, toggleAll } : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the words of a language and the time of an answer; both are others at each render
-    [i18n.language, items, mayManage, ticked, areAll, isBusy, toggle, toggleAll],
+    [now, i18n.language, items, mayManage, ticked, areAll, isBusy, toggle, toggleAll],
   )
 
   const isHere = useRef(true)

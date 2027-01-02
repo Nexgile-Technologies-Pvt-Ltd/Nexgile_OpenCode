@@ -17,6 +17,7 @@ import { SettingsCard } from '../components/SettingsCard'
 import { ListCount } from '../components/SettingsList'
 import type { MembersProblem } from './members-model'
 import type { AllAccepted } from './requests-model'
+import { useDrawnEachMinute } from '../../shell/use-now'
 
 export interface PersonRequest {
   id: string
@@ -45,6 +46,7 @@ export interface RequestsCardProps<R extends PersonRequest> {
 }
 
 export function RequestsCard<R extends PersonRequest>({ id, icon, title, description, requests, list, words, before, beforeAll, accept, decline, acceptAll, problemOf }: RequestsCardProps<R>) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const [busy, setBusy] = useState<string | null>(null)
   const [done, setDone] = useState(0)

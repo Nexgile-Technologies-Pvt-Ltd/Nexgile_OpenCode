@@ -24,6 +24,7 @@ import { PROBLEM_KEYS, wikiRefusal } from './problems'
 import { shortCommit } from './shape'
 import { useOrgWikis, useWikiRows, type WikiClient } from './use-wiki'
 import { OrgWikiSettingsDialog } from './WikiSettingsDialogs'
+import { useDrawnEachMinute } from '../../shell/use-now'
 
 const REFRESH_MS = 60_000
 const WRITING_MS = 5_000
@@ -36,6 +37,7 @@ const STATE: Readonly<Record<WikiEntry['state'], { icon: LucideIcon; look: strin
 }
 
 function Entry({ entry, href }: { entry: WikiEntry; href: string }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const { icon: Icon, look, key } = STATE[entry.state]
   return (

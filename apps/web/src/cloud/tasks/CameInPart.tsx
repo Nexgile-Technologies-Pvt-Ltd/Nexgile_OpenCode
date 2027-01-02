@@ -25,6 +25,7 @@ import { goesByItself, REASONS, stateOf, STATES, taskProblem, WAITS } from './ta
 import { whyWords } from './triggers/trigger-words'
 import { useMessages } from './use-messages'
 import { checkedWords, isByCheck, isSaid } from './check/check-words'
+import { useDrawnEachMinute } from '../../shell/use-now'
 
 type OpenRun = (run: HostTaskRun) => void
 
@@ -66,6 +67,7 @@ export function CameInPart({ client, place, store, onOpenRun }: TaskPartProps & 
 }
 
 function Waits({ waiting }: { waiting: NonNullable<TaskOverview['waiting']> }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   return (
     <div className="px-3.5 pt-3">
@@ -156,6 +158,7 @@ const About = ({ about }: { about: readonly string[] }) => about.map((one, i) =>
 const wasSkipped = ({ state, reason, check, hasContent }: TaskMessage): boolean => state === 'skipped' && isByCheck(reason) && check?.decidedAt === null && hasContent
 
 function MessageRow({ message, client, place, mayRun, onChanged, onOpen, onOpenRun }: Deciding & { message: TaskMessage; onOpen(): void; onOpenRun: OpenRun }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const { key, tone } = stateOf(message)
   const about = useAbout(message)

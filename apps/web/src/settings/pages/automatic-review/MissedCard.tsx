@@ -14,11 +14,13 @@ import type { SettingsProblem } from '../../settings-errors'
 import { formatShortDateTime } from '../../format'
 import { HostLink } from './parts'
 import { missedKey, nameOfRepository, reviewSettingsProblem } from './review-model'
+import { useDrawnEachMinute } from '../../../shell/use-now'
 
 /** So many stand here before somebody asks for the rest. */
 const SHOWN = 5
 
 export function MissedCard({ orgId, missed, more, repositories, onQueued }: { orgId: string; missed: readonly ReviewMissed[]; more: boolean; repositories: readonly ReviewOverviewRepository[]; onQueued(count: number): void }) {
+  useDrawnEachMinute()
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const [isAll, setAll] = useState(false)

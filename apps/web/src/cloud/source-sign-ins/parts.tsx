@@ -13,6 +13,7 @@ import { invalidPaths, isHandledBySession } from '../../shell/errors'
 import { ENDINGS } from './message'
 import { isSecretPart, partLabel, sourceProblem } from './model'
 import type { OwnSignInSaid } from './use-own-sign-in'
+import { useDrawnEachMinute } from '../../shell/use-now'
 
 const day = (at: string): string => formatLongDay(at, dayHere(serverNow()))
 
@@ -21,6 +22,7 @@ export const isBusy = (said: OwnSignInSaid | null): boolean => said?.at === 'ope
 
 /** "mia@acme.test, until 3 March", "Not signed in", or a chip that says since when it has ended. */
 export function SignedInAs({ mine }: { mine: PersonSignIn }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   if (mine.state === 'none') return <span className="text-secondary" data-own-sign-in="none">{t('web.ownSignIns.notSignedIn')}</span>
   if (mine.state === 'ended') {

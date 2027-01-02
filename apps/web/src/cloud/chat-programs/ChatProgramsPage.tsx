@@ -32,6 +32,7 @@ import { accountSaid, appPlaceOf, chatProblem, installedSaid, lastMessageOf, nam
 import { RoomDialog } from './RoomDialog'
 import { Workstreams } from './Workstreams'
 import { WORKSTREAMS_FLAG } from './workstreams-model'
+import { useDrawnEachMinute } from '../../shell/use-now'
 
 const REREAD_MS = 30_000
 const SEARCH_MS = 300
@@ -144,6 +145,7 @@ const SMALL = 'min-h-9 !px-3 !text-label-sm max-sm:min-h-11'
 function ProgramCard({ program, mayChange, kind, onChanged, onStale, onTold, onLogin, onLooked, onRemoved }: {
   program: ChatProgram; mayChange: boolean; kind: ChatProgramList['kinds'][number] | null; onChanged(program: ChatProgram): void; onStale(): void; onTold(words: string): void; onLogin(): void; onLooked(): void; onRemoved(): void
 }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const { orgId } = useCurrentOrg()
   const params = { orgId, programId: program.id }
@@ -220,6 +222,7 @@ function ProgramCard({ program, mayChange, kind, onChanged, onStale, onTold, onL
 
 /** What went wrong last, the newest first. */
 function Problems({ program }: { program: ChatProgram }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const { orgId } = useCurrentOrg()
   const { state, reload } = useLoaded(`chat-problems:${program.id}`, async () => (await platform.call('chatPrograms.problems', { params: { orgId, programId: program.id } })).items)
@@ -352,6 +355,7 @@ function Mine({ all, onUnlinked }: { all: ChatProgramList; onUnlinked(accountId:
 }
 
 function People({ orgId, programs, onUnlinked }: { orgId: string; programs: readonly ChatProgram[]; onUnlinked(): void }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const [text, setText] = useState('')
   const search = useSettled(text.trim(), SEARCH_MS)

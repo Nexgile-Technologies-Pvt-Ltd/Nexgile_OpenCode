@@ -24,6 +24,7 @@ import { reportSettingsProblem } from '../../settings-crash'
 import type { SettingsProblem } from '../../settings-errors'
 import { HostLink, LINK } from './parts'
 import { nameOfRepository, reviewSettingsProblem, type ReviewSettingsProblem } from './review-model'
+import { useDrawnEachMinute } from '../../../shell/use-now'
 
 /** The words for a file that was not read, or not to its end. */
 const STATE_KEYS: Readonly<Partial<Record<ReviewRuleState, string>>> = {
@@ -81,6 +82,7 @@ export function RulesCard({ orgId, repository, choices, canDecide, onChoose, onD
 }
 
 function Files({ rules, host, locale, onRetry }: { rules: ReviewRules; host: string; locale: string; onRetry(): void }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const { files, branch, commit, readAt, problem } = rules
   // the one at the top of the repository first: it holds for everything

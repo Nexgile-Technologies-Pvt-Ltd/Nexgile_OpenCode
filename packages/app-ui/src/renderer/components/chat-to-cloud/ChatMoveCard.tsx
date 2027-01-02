@@ -3,6 +3,7 @@ import * as React from 'react'
 import { useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { ArrowDownToLine, ArrowUpToLine } from 'lucide-react'
+import { useToday } from '@nexgile/ui/each-minute'
 import { hostNow } from '@nexgile/ui/host-clock'
 import type { ChatMoveMark } from '@nexgile/core/types'
 import type { CloudChat } from '@nexgile/shared/chat-moves/to-computer'
@@ -30,6 +31,7 @@ export function cloudChatOfMark({ way, other }: ChatMoveMark): CloudChat | null 
 /** `isBack`: the chat had gone out from here before. `isLast`: nothing moved after it, so that it can be brought back. */
 export function ChatMoveCard({ move, isBack = false, isLast = false }: { move: ChatMoveMark; isBack?: boolean; isLast?: boolean }) {
   const { t, i18n } = useTranslation()
+  useToday()
   const home = useHomeFolder()
   const ask = useAskToComputer()
   const canBring = useAtomValue(chatsToComputerAtom).offeredBy.length > 0

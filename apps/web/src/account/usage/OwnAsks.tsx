@@ -13,6 +13,7 @@ import { ProblemNotice } from '../../settings/components/ProblemNotice'
 import { serverNow } from '../../server-clock'
 import { apart } from '../../shell/display'
 import { platform } from '../../shell/platform'
+import { useDrawnEachMinute } from '../../shell/use-now'
 
 /** Beside a budget: the button, or that it was pressed. `onChanged`: the page reads again. */
 export function AskButton({ orgId, own, budgetId, onChanged }: { orgId: string; own: Own; budgetId: string; onChanged(): void }) {
@@ -56,6 +57,7 @@ export function OwnAsks({ orgId, own, onChanged }: { orgId: string; own: Own; on
 }
 
 function One({ orgId, own, ask, onChanged }: { orgId: string; own: Own; ask: BudgetAsk; onChanged(): void }) {
+  useDrawnEachMinute()
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const [busy, setBusy] = useState(false)

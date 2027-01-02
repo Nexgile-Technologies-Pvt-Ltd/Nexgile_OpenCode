@@ -15,6 +15,7 @@ import { useLoaded } from '../../settings/components/use-loaded'
 import { reasonOf } from '../../shell/errors'
 import { shortName } from '../../shell/display'
 import { isGone, shownAddress, signInProblem } from './model'
+import { useDrawnEachMinute } from '../../shell/use-now'
 
 type Days = ShareBrowserSignInBody['days']
 const DAYS: ReadonlyArray<{ days: Days; key: string }> = [
@@ -44,6 +45,7 @@ export default function ShareSignInDialog({ client, orgId, orgName, offerId, onC
 }
 
 function Question({ client, orgId, orgName, offer, onChanged, onGone, onClose }: Omit<ShareSignInDialogProps, 'offerId'> & { offer: BrowserSignInOffer; onChanged(): void; onGone(): void }) {
+  useDrawnEachMinute()
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const id = useId()

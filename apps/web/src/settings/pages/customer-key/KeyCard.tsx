@@ -22,6 +22,7 @@ import { KeySteps } from './KeySteps'
 import { FAULT_KEYS, isMoving, KEY_CLOUD_NAMES, KIND_KEYS, REASON_KEYS, STEP_KEYS, WAY_KEYS } from './model'
 import { NameKeyDialog } from './NameKeyDialog'
 import { isKeyChanged, keyProblem } from './problems'
+import { useDrawnEachMinute } from '../../../shell/use-now'
 
 const PILL = 'inline-block rounded-full px-2.5 py-0.5 text-caption font-medium'
 const LINK = 'font-medium text-accent underline underline-offset-4'
@@ -148,6 +149,7 @@ function Row({ name, children }: { name: string; children: ReactNode }) {
 }
 
 function Rows({ orgId, value, mayChange, onPage, onStale }: { orgId: string; value: CustomerKey; mayChange: boolean } & Pick<KeyCardProps, 'onPage' | 'onStale'>) {
+  useDrawnEachMinute()
   const { t, i18n } = useTranslation()
   const [isBusy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SettingsProblem | null>(null)

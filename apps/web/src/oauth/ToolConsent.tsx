@@ -14,6 +14,7 @@ import { Notice, PageColumn, PrimaryButton, SecondaryButton } from '../pages/pag
 import { apart, nameProps } from '../shell/display'
 import { useEverySpaceWording } from '../shell/space-wording'
 import { chosenWithout, OAUTH_SCOPE_KEYS, orderedScopes, readOnlyScopes, scopeGroups, type ScopeArea } from './consent'
+import { useDrawnEachMinute } from '../shell/use-now'
 
 /** What a person has to know of an app before they allow it. */
 export function AboutApp({ request: { client, redirectHost, loopbackOnly, device }, email }: { request: Pick<OAuthConsentRequest, 'client' | 'redirectHost' | 'loopbackOnly' | 'device'>; email: string | null | undefined }) {
@@ -37,6 +38,7 @@ export function AboutApp({ request: { client, redirectHost, loopbackOnly, device
  * and says what an answer gives away. What the program calls itself is its own word.
  */
 function AboutDevice({ device: { userCode, askedFrom, isHere, askedAt, program }, email }: { device: NonNullable<OAuthConsentRequest['device']>; email: string | null | undefined }) {
+  useDrawnEachMinute()
   const { t, i18n } = useTranslation()
   const rows = [
     { id: 'code', label: t('web.oauth.device.code'), value: <strong className="font-mono text-label tracking-widest" dir="ltr">{userCode}</strong> },

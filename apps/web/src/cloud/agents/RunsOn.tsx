@@ -8,6 +8,7 @@ import type { Workspace } from '@nexgile/platform-client'
 import { formatDateTime, formatRelative } from '../../format'
 import { serverNow } from '../../server-clock'
 import { apart } from '../../shell/display'
+import { useDrawnEachMinute } from '../../shell/use-now'
 
 type Place = NonNullable<Workspace['runsOn']>
 
@@ -35,6 +36,7 @@ export function runsOnWords(place: Place, now: number, locale: string, isInLine 
 }
 
 export function RunsOn({ ws, className = '' }: { ws: Pick<Workspace, 'runsOn' | 'line'>; className?: string }) {
+  useDrawnEachMinute()
   const { t, i18n } = useTranslation()
   if (!ws.runsOn) return null
   const { key, values } = runsOnWords(ws.runsOn, serverNow(), i18n.language || 'en', ws.line !== undefined)

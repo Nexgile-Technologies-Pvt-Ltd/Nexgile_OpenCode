@@ -16,6 +16,7 @@ import { SettingsTable, type SettingsColumn } from '../../components/SettingsTab
 import type { SettingsProblem } from '../../settings-errors'
 import { LINK, RepositoryName, useLongList } from './parts'
 import { missingKey, STRICTNESS_KEYS, whenWords } from './review-model'
+import { useDrawnEachMinute } from '../../../shell/use-now'
 
 export interface RepositoriesCardProps {
   repositories: readonly ReviewOverviewRepository[]
@@ -32,6 +33,7 @@ export interface RepositoriesCardProps {
 }
 
 export function RepositoriesCard({ repositories, canEdit, gitPath, busy, problem, onPut, onChange, onRules }: RepositoriesCardProps) {
+  useDrawnEachMinute()
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const list = useLongList(repositories)

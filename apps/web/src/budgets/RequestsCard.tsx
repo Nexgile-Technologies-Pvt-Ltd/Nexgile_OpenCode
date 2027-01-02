@@ -24,6 +24,7 @@ import { platform } from '../shell/platform'
 import { amountProblem, askProblem, lessOf, outcomeWords, untilWords, whoseWords, workWords, type AskProblem } from './groups-model'
 import { amountOf, PERIOD_KEYS, usd } from './model'
 import { BOX } from './parts'
+import { useDrawnEachMinute } from '../shell/use-now'
 
 const REFRESH_MS = 15_000
 const SEARCH_FROM = 8
@@ -92,6 +93,7 @@ export function Outcome({ ask }: { ask: Parameters<typeof outcomeWords>[0] }) {
 
 /** What a request says: how much, until when and why; for what. */
 function Asked({ request: r, timeZone }: { request: BudgetAskToAnswer; timeZone: string }) {
+  useDrawnEachMinute()
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const until = untilWords(r.untilDay, timeZone, serverNow(), locale, t)
@@ -110,6 +112,7 @@ function Asked({ request: r, timeZone }: { request: BudgetAskToAnswer; timeZone:
 }
 
 function Waiting({ orgId, request: r, timeZone, onAnswered }: { orgId: string; request: BudgetAskToAnswer; timeZone: string; onAnswered(): void }) {
+  useDrawnEachMinute()
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const id = useId()
@@ -175,6 +178,7 @@ function Waiting({ orgId, request: r, timeZone, onAnswered }: { orgId: string; r
 }
 
 function Answered({ request: r, timeZone }: { request: BudgetAskToAnswer; timeZone: string }) {
+  useDrawnEachMinute()
   const { t, i18n } = useTranslation()
   const name = r.user.name.trim() || t('web.budgets.somebody')
   return (

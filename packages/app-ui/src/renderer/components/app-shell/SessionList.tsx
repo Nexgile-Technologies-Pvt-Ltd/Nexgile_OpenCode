@@ -33,6 +33,7 @@ import type { ViewConfig } from "@nexgile/shared/views"
 import type { SessionStatusId, SessionStatus } from "@/config/session-status-config"
 import { buildCollapsedGroupsScopeSuffix } from "@/utils/session-list-collapse"
 import { ancestorIds, flatRow, type SessionListRow } from "@/utils/session-tree"
+import { useToday } from "@nexgile/ui/each-minute"
 import { FlipOnChange, SPRING } from "@nexgile/ui/motion"
 import { useListReorderFlip } from "@/hooks/useListReorderFlip"
 import { useOptionalAppShellContext } from "@/context/AppShellContext"
@@ -299,6 +300,8 @@ export function SessionList({
     scrollViewportRef,
   })
 
+  // A list that stays open over midnight says "Yesterday" over the chats of the day before
+  const today = useToday()
   const rowData = useMemo(() => {
     if (isSearchMode) {
       const matchingRows: SessionListRow[] = matchingFilterItems.map(flatRow)
@@ -541,7 +544,7 @@ export function SessionList({
       rows,
       groups: orderedGroups,
     }
-  }, [isSearchMode, matchingFilterItems, otherResultItems, visibleRows, groupingMode, sessionStatuses, projects, collapsedGroupsMeta, families, t, i18n.resolvedLanguage])
+  }, [isSearchMode, matchingFilterItems, otherResultItems, visibleRows, groupingMode, sessionStatuses, projects, collapsedGroupsMeta, families, t, i18n.resolvedLanguage, today])
 
   const flatRows = rowData.rows
 

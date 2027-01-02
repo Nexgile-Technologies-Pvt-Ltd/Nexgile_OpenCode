@@ -4,6 +4,7 @@ import { TriangleAlert } from 'lucide-react'
 import type { OrgPluginProblem, PluginBrings, PluginChanges } from '@nexgile/platform-client'
 import { formatNumber, formatRelative } from '../../../format'
 import { bringsGroups, PLACE_PROBLEM_KEYS, type Standing, STANDING_KEYS, STANDING_TONES } from './model'
+import { useDrawnEachMinute } from '../../../shell/use-now'
 
 const PILL = 'inline-block shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-caption font-medium'
 /** A link, or a button that looks like one, that stands for itself: a thumb hits it. */
@@ -29,6 +30,7 @@ export function Trouble({ children, name }: { children: string; name: string }) 
 
 /** Since when a place cannot be read, why, and what was said there. */
 export function PlaceProblem({ problem }: { problem: OrgPluginProblem }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   return <Trouble name={problem.code}>{`${t(PLACE_PROBLEM_KEYS[problem.code], { when: formatRelative(problem.at) })}${problem.words ? ` ${t('web.settings.plugins.place.said', { words: problem.words })}` : ''}`}</Trouble>
 }

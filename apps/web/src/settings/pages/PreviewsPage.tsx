@@ -29,6 +29,7 @@ import { useSettled } from '../components/use-settled'
 import { formatShortDateTime } from '../format'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
 import { isSameRules, isStricter, nameOfPreview, openToWords, REACH_KEYS, reachesFor, rulesWithTheirs, visitorWords } from './previews-model'
+import { useDrawnEachMinute } from '../../shell/use-now'
 
 type Asked = { one: OrgPreview } | { all: true }
 const SEARCH_MS = 300
@@ -47,6 +48,7 @@ export default function PreviewsPage() {
 }
 
 function OpenOnes({ orgId, orgName, round }: { orgId: string; orgName: string; round: number }) {
+  useDrawnEachMinute()
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const [text, setText] = useState('')

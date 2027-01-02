@@ -5,6 +5,7 @@
 
 /** The time today, the date and time on another day ('' for a date that does not parse). */
 import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
+import { useToday } from '../../lib/each-minute'
 import { hostNow } from '../../lib/host-clock'
 
 export function formatMessageTime(at: number | string | Date, now: Date = new Date(hostNow())): string {
@@ -23,6 +24,7 @@ export interface MessageTimeProps {
 
 /** A message's time as a `<time>` element, with its whole date for a pointer on it and for paper; nothing for a date that does not parse. */
 export function MessageTime({ at, className }: MessageTimeProps) {
+  useToday()
   const text = formatMessageTime(at)
   if (!text) return null
   const date = new Date(at)

@@ -1,5 +1,8 @@
 /** #1865: what a page says of a time goes on by itself: one timer for all parts, none while nobody sees the page or nobody listens. */
 import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { Glob } from 'bun'
 import { MINUTE_MS, onEachMinute } from '../use-now'
 
 const before = (globalThis as { document?: unknown }).document
@@ -58,4 +61,22 @@ describe('each minute', () => {
     expect(told).toBe(1)
     off()
   })
+})
+
+/** Parts that are drawn by another one of the same page, which goes on with the minutes and gives them the time. */
+const DRAWN_BY: Readonly<Record<string, string>> = {
+  'home/WorkParts.tsx': 'home/HomePage.tsx',
+  'settings/code-index/code-index-columns.tsx': 'settings/code-index/CodeIndexPanel.tsx',
+}
+/** Specs, Studio and the company map have their own ways to read again. */
+const ELSEWHERE = /^(specs|studio|company-map|agent-store)\/|__tests__/
+
+test('every page that says how long ago something was goes on with the minutes (#2305)', () => {
+  const src = join(import.meta.dir, '../..')
+  const read = (file: string) => readFileSync(join(src, file), 'utf8')
+  const goesOn = (file: string) => /\b(useNow|useDrawnEachMinute|EachMinute)\b/.test(read(file))
+  const says = [...new Glob('**/*.tsx').scanSync(src)].filter((file) => !ELSEWHERE.test(file) && /\bformatRelative\(/.test(read(file)))
+  expect(says.length).toBeGreaterThan(40)
+  expect(says.filter((file) => !goesOn(DRAWN_BY[file] ?? file)).sort()).toEqual([])
+  expect(Object.keys(DRAWN_BY).filter((file) => !says.includes(file))).toEqual([])
 })

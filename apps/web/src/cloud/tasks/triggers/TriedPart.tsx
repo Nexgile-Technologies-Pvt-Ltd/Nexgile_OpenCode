@@ -6,9 +6,11 @@ import type { TaskTriggerTried, TriggerSystem } from '@nexgile/platform-client'
 import { formatRelative } from '../../../format'
 import { StateChip } from '../parts'
 import { checkWords } from './trigger-words'
+import { useDrawnEachMinute } from '../../../shell/use-now'
 
 /** `system`: the host or the tool that it was asked of, whose words these are. */
 export function Tried({ type, tried, system = null }: { type: string; tried: TaskTriggerTried; system?: TriggerSystem | null }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const box = useRef<HTMLDivElement>(null)
   // it stands below the fields, and the button that asked for it below the fold

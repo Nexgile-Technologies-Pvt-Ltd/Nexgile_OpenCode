@@ -26,6 +26,7 @@ import { TriggerDialog, type TriggerDialogProps } from './TriggerDialog'
 import { TriggerIcon } from './TriggerIcon'
 import { Tried } from './TriedPart'
 import { detailWords, lookWords, problemKey, systemOf, triggerName } from './trigger-words'
+import { useDrawnEachMinute } from '../../../shell/use-now'
 
 type Own = Pick<ComponentProps<HostTaskStarts['When']>, 'own' | 'onOwn' | 'hasGitHub'>
 type Open = { form: TriggerDialogProps['of'] } | { try: ShownTaskTrigger } | { remove: ShownTaskTrigger } | null
@@ -146,6 +147,7 @@ function StartRow({ type, name, details, chip, note, actions, ...rest }: { type:
 }
 
 function TriggerRow({ client, place, store, may, trigger, onOpen }: TaskPartProps & { may: TaskOverview['may']; trigger: ShownTaskTrigger; onOpen(open: Open): void }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const change = useChange()
   const { type, enabled, problem } = trigger

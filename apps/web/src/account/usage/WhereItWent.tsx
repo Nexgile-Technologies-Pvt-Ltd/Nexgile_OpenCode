@@ -21,6 +21,7 @@ import type { Membership } from '../../shell/session'
 import { after, before, namelessWorkspace, placeHref, placeKind, placeName, spanWords, timeWords, workspaceHref } from './model'
 import { clockTime, REFRESH_MS } from './OwnNow'
 import { AsOf, Line, Lines, PeriodChoice } from './parts'
+import { useDrawnEachMinute } from '../../shell/use-now'
 
 interface WhereProps {
   space: Membership
@@ -106,6 +107,7 @@ function Sums({ use, today, orgSlug, onDay }: { use: OwnUse; today: string; orgS
 const SEARCH_FROM = 8
 
 function Places({ space, period, at, isEmpty }: Omit<WhereProps, 'onChoose'> & { isEmpty: boolean }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const id = useId()
   const [search, setSearch] = useState('')

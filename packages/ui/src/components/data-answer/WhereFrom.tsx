@@ -8,6 +8,7 @@ import { ListOrdered, TriangleAlert } from 'lucide-react'
 import type { AnswerCard } from '@nexgile/shared/databases/answer'
 import { type AnswerMissing, behindWords, fromWords, isBeside, keysWords, type MissingWords, missingWords, notCountedInWords } from '@nexgile/shared/databases/missing'
 import { isBesideNote, noteInWords } from '@nexgile/shared/databases/answer-notes'
+import { useToday } from '../../lib/each-minute'
 import { cn } from '../../lib/utils'
 import { DataAnswerWorkedOutContext } from './actions'
 import { dayOf, isToday, timeOfDay } from './answer-format'
@@ -37,6 +38,7 @@ export function Missing({ missing, says = [], isTinted = false }: { missing: rea
 }
 
 export function WhereFrom({ card: { from = [], missing = [], notCounted = [], says: notes = [], across } }: { card: Pick<AnswerCard, 'from' | 'missing' | 'notCounted' | 'says' | 'across'> }) {
+  useToday()
   const { t, i18n } = useTranslation()
   const say = useSaying()
   const worked = React.useContext(DataAnswerWorkedOutContext)

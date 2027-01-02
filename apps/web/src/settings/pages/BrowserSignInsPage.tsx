@@ -26,6 +26,7 @@ import { usePagedList } from '../components/use-paged-list'
 import { usePeriodicRefresh } from '../components/use-periodic-refresh'
 import { useSettled } from '../components/use-settled'
 import { formatShortDateTime } from '../format'
+import { useDrawnEachMinute } from '../../shell/use-now'
 
 const SEARCH_MS = 300
 /** A sign-in that is made new, or that somebody ends in another tab, shows after so long. */
@@ -191,6 +192,7 @@ function Change({ orgId, asked: { what, one }, onClose, onDone }: { orgId: strin
 
 /** Which workspaces opened it, the last one first. */
 function Uses({ orgId, orgSlug, one, onClose }: { orgId: string; orgSlug: string; one: BrowserSignIn; onClose(): void }) {
+  useDrawnEachMinute()
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const [uses, list] = usePagedList<BrowserSignInUse>(`browser-sign-in-uses:${one.id}`, (cursor) => platform.call('browserSignIns.uses', { params: { orgId, signInId: one.id }, query: { ...(cursor && { cursor }) } }))

@@ -16,6 +16,7 @@ import { FieldsDialog, RepeatedDialog, SignatureDialog } from './AddressDialogs'
 import { FormDialog, Problem, StateChip, useChange, useCopy } from './parts'
 import { useTaskPage, type TaskPageStore, type TaskPlace, type TasksClient } from './task-page'
 import { curlOf, fieldsToShow, taskProblem } from './task-words'
+import { useDrawnEachMinute } from '../../shell/use-now'
 
 /** Where the card stands on the page: a search of starts leads to it (AUT-2). */
 export const addressPartId = (taskId: string): string => `task-address-${taskId}`
@@ -211,6 +212,7 @@ function Address({ client, place, store, overview }: TaskPartProps & { overview:
 const hiddenAddress = (address: TaskAddress): string => `${window.location.origin}/api/v1/starts/nxs_…${address.ends}`
 
 function MadeBy({ address }: { address: TaskAddress }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const day = formatDate(address.madeAt)
   const made = address.madeBy ? t('cloud.taskStarts.address.madeBy', { day, name: address.madeBy.name }) : t('cloud.taskStarts.address.madeOn', { day })

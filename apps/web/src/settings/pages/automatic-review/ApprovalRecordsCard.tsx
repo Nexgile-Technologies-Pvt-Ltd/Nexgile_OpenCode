@@ -17,6 +17,7 @@ import { SettingsTable, type SettingsColumn } from '../../components/SettingsTab
 import { formatShortDateTime } from '../../format'
 import { decidedWords, requestWords, STATE_KEYS, whyWords } from './approval-model'
 import { LINK } from './parts'
+import { useDrawnEachMinute } from '../../../shell/use-now'
 
 const TONES: Readonly<Record<ApprovalState, string>> = {
   waits: 'bg-sunken text-secondary', no: 'bg-sunken text-secondary', would: 'bg-info-tint text-info', approving: 'bg-success-tint text-success', approved: 'bg-success-tint text-success',
@@ -46,6 +47,7 @@ export interface ApprovalRecordsCardProps {
 }
 
 export function ApprovalRecordsCard({ snapshot, total, view, search, only, onView, onSearch, onAll, onMore, onRetry, onDetails }: ApprovalRecordsCardProps) {
+  useDrawnEachMinute()
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const nameOf = useCallback((r: ApprovalRecord) => requestWords(r, t), [t])

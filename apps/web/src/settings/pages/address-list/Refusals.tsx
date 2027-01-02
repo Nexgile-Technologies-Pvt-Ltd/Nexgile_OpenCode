@@ -13,6 +13,7 @@ import { usePeriodicRefresh } from '../../components/use-periodic-refresh'
 import { useSettled } from '../../components/use-settled'
 import { formatShortDateTime } from '../../format'
 import { callerWords, deviceWords, entryFor, rangeFor, whenWords } from './model'
+import { useDrawnEachMinute } from '../../../shell/use-now'
 
 const SEARCH_MS = 300
 /** Somebody who turns the list on looks here for the first refusals. */
@@ -34,6 +35,7 @@ export function Refusals({ orgId, list, onAdd }: { orgId: string; list: AddressL
 }
 
 function RefusalList({ orgId, list, onAdd }: { orgId: string; list: AddressList; onAdd(range: string, groups: readonly CallerGroup[]): void }) {
+  useDrawnEachMinute()
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const id = useId()

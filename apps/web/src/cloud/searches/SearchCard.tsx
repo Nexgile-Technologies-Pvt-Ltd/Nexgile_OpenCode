@@ -14,6 +14,7 @@ import { StatusMark } from './parts'
 import { REASON_KEYS } from './problems'
 import { isAtWork } from './use-searches'
 import { byWords, KIND_KEYS, leftOutWords, notReadKey, resultWords, SCOPE_KEYS, stageNumbers, stageWords, statusWords, testsWords, unknownWords, whereWords } from './words'
+import { useDrawnEachMinute } from '../../shell/use-now'
 
 const NOT_READ_SHOWN = 3
 const DOT = { works: 'bg-info', waits: 'bg-foreground/25' } as const
@@ -123,6 +124,7 @@ export function SearchCard({ search, busy, isOther, findingsHref, aiSettingsHref
   onContinue(): void
   refused: ReactNode
 }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const { status, reason, waitsUntil } = search
   const isOver = status === 'completed' || status === 'failed'

@@ -11,6 +11,7 @@ import { LineLink, LineLinks } from './LineLinks'
 import { isRows, isShownWithNext, withoutEnd } from './shape'
 import { WikiPicture } from './WikiPicture'
 import { personName } from './words'
+import { useDrawnEachMinute } from '../../shell/use-now'
 
 const CODE = 'rounded bg-sunken px-1 py-0.5 font-mono text-[0.9em] wrap-anywhere'
 
@@ -90,6 +91,7 @@ export const partId = (anchor: string): string => `part-${anchor}`
 
 /** `language`: the one that the wiki is written in, for whoever has it read aloud. */
 export function WikiPart({ section, language, hrefOf }: { section: WikiSection; language?: string; hrefOf(anchor: string): string }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const { heading, anchor, byHand } = section
   const says = written(heading)

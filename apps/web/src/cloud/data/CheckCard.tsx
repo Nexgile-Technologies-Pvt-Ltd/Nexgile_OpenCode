@@ -9,6 +9,7 @@ import { SettingsCard } from '../../settings/components/SettingsCard'
 import { useStep } from '../use-step'
 import { Refused } from './parts'
 import { checkWords, systemTitle } from './words'
+import { useDrawnEachMinute } from '../../shell/use-now'
 
 const LOOKS = { yes: { Icon: Check, tone: 'text-success' }, no: { Icon: X, tone: 'text-destructive' }, not_tested: { Icon: CircleDashed, tone: 'text-secondary' } } as const
 
@@ -19,6 +20,7 @@ interface CheckCardProps {
   onConfirm(): Promise<void>
 }
 export function CheckCard({ connection, onCheck, onConfirm }: CheckCardProps) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const { proof, isChecking, state, confirmed } = connection
   const { busy, error, run } = useStep()

@@ -11,6 +11,7 @@ import { nameProps } from '../../shell/display'
 import { hostNameKey } from '../../shell/git-host-name'
 import { platform } from '../../shell/platform'
 import { ShellLink } from '../../shell/ShellLink'
+import { useDrawnEachMinute } from '../../shell/use-now'
 import { gitSettingsPath } from './agents-model'
 import { useNoneWords } from '../repository-rights/my-rights'
 import { RightsNote } from '../repository-rights/RightsNote'
@@ -41,6 +42,7 @@ export function CodePicker({ orgId, orgSlug, userId, value, onChange, mayConnect
   /** The person said that there is code, and nothing yet of which: where there is only one, that is chosen. */
   takesOnly?: boolean
 }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const id = useId()
   const search = useMemo(() => new RepositorySearch(platform, orgId), [orgId])

@@ -45,6 +45,7 @@ import { ReportCard } from './ReportCard'
 import { RequestsCard } from './RequestsCard'
 import { RuleCard } from './RuleCard'
 import { amountWords, BUDGETS_FLAG, budgetProblem, budgetRows, forWords, monthOf, newBudgetForm, renewWords, usd, WORK_KEYS, type BudgetForm } from './model'
+import { useDrawnEachMinute, useNow } from '../shell/use-now'
 
 const REFRESH_MS = 30_000
 
@@ -238,7 +239,7 @@ function BudgetTable({ list, exceptions, people, onChange, onRemove }: { list: B
   const id = useId()
   const rows = budgetRows(list, exceptions)
   const isSearching = people.search.trim() !== ''
-  const now = serverNow()
+  const [now] = useNow()
   if (rows.length === 0 && list.exceptions === 0) {
     return <p className="mt-4 border-t border-border pt-4 text-label-sm text-secondary" data-budgets-empty="">{t(onChange ? 'web.budgets.table.empty' : 'web.budgets.table.emptyToRead')}</p>
   }
@@ -314,6 +315,7 @@ function Row({ budget, timeZone, now, locale, onChange, onRemove }: { budget: Bu
 
 /** Whoever is warned or at the end now. */
 function Near({ near, timeZone }: { near: readonly PersonBudget[]; timeZone: string }) {
+  useDrawnEachMinute()
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const id = useId()

@@ -19,6 +19,7 @@ import { ShellLink } from '../../../shell/ShellLink'
 import { agentsProblem } from '../agents-errors'
 import { gitSettingsPath } from '../agents-model'
 import { shortNames, shownRepositories, withoutRepository, type Look, type LookedIn } from './code-chat'
+import { useDrawnEachMinute } from '../../../shell/use-now'
 import '../chat-parts.css'
 import './code-chat.css'
 
@@ -121,6 +122,7 @@ export function LookIn({ orgId, slug, look, onChange, onReady, isBusy }: { orgId
 }
 
 function Picker({ orgId, chosen, onChange, onClose }: { orgId: string; chosen: Look['repositories']; onChange(chosen: Look['repositories']): void; onClose(): void }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const [text, setText] = useState('')
   const query = useSettled(text.trim().slice(0, 100), 300)

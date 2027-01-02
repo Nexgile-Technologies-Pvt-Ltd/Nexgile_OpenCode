@@ -29,6 +29,7 @@ import { keepEdits } from '../../keep-edits'
 import { reportSettingsProblem } from '../../settings-crash'
 import { settingsProblem, type SettingsProblem } from '../../settings-errors'
 import { bodyOf, formOf, isSame, namesFault, stateKey, type RulesForm } from './model'
+import { useDrawnEachMinute } from '../../../shell/use-now'
 
 const SEARCH_MS = 250
 /** A pattern for names, the same in every language. */
@@ -246,6 +247,7 @@ function Day({ at }: { at: string }) {
 
 /** How old the value is: that of a replaced one begins anew, and then the first day stands below. */
 function Age({ one }: { one: PersonalSecretOfPerson }) {
+  useDrawnEachMinute()
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   return (

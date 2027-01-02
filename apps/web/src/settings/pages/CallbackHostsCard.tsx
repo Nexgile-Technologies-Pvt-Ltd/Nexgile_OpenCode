@@ -17,6 +17,7 @@ import { serverNow } from '../../server-clock'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { mayStandThere } from '../../shell/errors'
 import { platform } from '../../shell/platform'
+import { useToday } from '../../shell/use-now'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { LoadFailed } from '../components/LoadFailed'
 import { ProblemNotice } from '../components/ProblemNotice'
@@ -103,6 +104,7 @@ export function HostPart({ host, now, onRenew, onRemove }: { host: CallbackHost;
 type Dialog = { kind: 'renew' | 'remove'; host: CallbackHost }
 
 export function CallbackHostsCard() {
+  useToday()
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const id = useId()

@@ -10,8 +10,10 @@ import { Marks } from '../Marks'
 import { nameOf, REVIEWER_KEYS } from '../words'
 import { RepairButton, RepairLine, type StartRepair } from './Repair'
 import { linesWord } from './words'
+import { useDrawnEachMinute } from '../../../shell/use-now'
 
 function Comment({ comment, host }: { comment: PullRequestComment; host: string }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const { author, body, isCut, at, url, verdict } = comment
   const name = author.name === null ? t('web.pullRequests.talk.nobody') : nameOf(author.name)
