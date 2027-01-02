@@ -405,7 +405,7 @@ What always holds is put in by the program, and nobody can take it out: the rows
 
 What is refused, each time with a sentence that says what to write instead:
 
-- everything but one `SELECT`: two of them, one inside of another, `with`, `union`, a function over a window, and every word that changes something;
+- everything but one `SELECT`: two of them, `union`, one inside of another but for [what is worked out of its lines](#out-of-the-lines-of-an-answer), and every word that changes something;
 - a table, a column or a function that is not in the map, and a column that is `never`, also in a condition, in an order, through `*`, or under another name;
 - a join that is no link of the map, and one by which a row would count several times in a sum. A price of the other table
   beside a value of the row, `sum(line.pieces * part.price)`, belongs to that row and is worked out, and so do the days between the two,
@@ -414,6 +414,33 @@ What is refused, each time with a sentence that says what to write instead:
 - a sum of a column without `add_up`, and a sum over several currencies;
 - a table of which the person sees no row;
 - a number, a group or a condition of a value that the [database hides from the connection](databases.md#what-the-database-hides-from-the-login). Its sum would be a plain 0, and nobody would notice.
+
+### Out of the lines of an answer
+
+Some numbers are made of the lines of an answer, and not of the rows of a table: the share that each region has of everything, a sum that grows from month to month, the average month. The databases are
+asked for the lines as for every other question, and a program works out the rest with exact numbers. So it is the same over one table, over several systems, and in every kind of database.
+
+```sql
+select region, turnover, 100 * turnover / sum(turnover) over () as share from order group by region
+select date_trunc('month', order_day) as month, sum(turnover) over (order by month) as so_far from order group by 1
+select avg(turnover) from (select date_trunc('month', order_day) as month, turnover from order group by 1)
+select sum(share) from (select customer, 100 * turnover / sum(turnover) over () as share from order group by customer order by share desc limit 10)
+select median(net_amount) from order
+```
+
+| In a query | What it does |
+| --- | --- |
+| `sum(x) over ()`, also `avg`, `min`, `max`, `count` and `median` | beside each line what comes out of all of them |
+| `… over (partition by region)` | out of the lines with the same region alone |
+| `… over (order by month)` | out of the lines up to this one. Lines with the same month count together |
+| `select avg(x) from (select …)`, or `with lines as (select …) select avg(x) from lines` | one number out of all lines. A `limit` inside takes the first ones of its order |
+| `median(x)`, `percentile_cont(0.5) within group (order by x)` | the middle one, or the average of the two in the middle. Alone it goes over the rows |
+
+- **All lines, or none.** When there are more lines than the read lets through, there is no number: an average of a part would be a wrong one. The answer then says to take a shorter time or larger groups.
+- **What may not be added up is not added up here either**: averages, the customers of two months, amounts in several currencies. Shares of all lines may be: together they are 100 %.
+- **A month without an order has no line**, so it is in no average. The answer names the months that are missing.
+- The answer says what its number is made of: "Worked out of 12 lines, one for each "month"."
+- Other functions over a window, such as `row_number`, `rank` and `lag`, are refused. For the first ones, sort and take `limit`. For a change, ask for both times in one line: `turnover filter (where during('this year'))`.
 
 ### A year that does not begin in January
 

@@ -108,6 +108,9 @@ one of its other words. The model hears the same of every other question. When i
 
 **A time that was forgotten.** When the question names one ("2026", "last quarter") and nothing in what the model wrote chooses days, the model is told once. The card never names a time that nobody chose. A name is no time: `SELECT turnover AS turnover_2022` counts all years.
 
+**A share, an average, a median or a sum so far that was forgotten.** When the question asks for one of them and the query gives plain amounts, the model is told once how such a query is written
+([out of the lines of an answer](../agents/questions.md#out-of-the-lines-of-an-answer)). When it means the amounts after all, it stays with them. The card says of how many lines its number is made.
+
 **A question in another language than the map.** People ask in their own language, and the map stays as the company wrote it (`packages/shared/src/databases/asked-in.ts`).
 
 - No word of the question stands in the map then. The model hears the names of the words that the company explained, and in a map that is too long to be told in full it can look for entries by words of the map (`read_map` with `words`).

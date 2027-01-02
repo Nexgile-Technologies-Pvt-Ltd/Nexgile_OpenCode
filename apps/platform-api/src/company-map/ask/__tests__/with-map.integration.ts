@@ -448,6 +448,37 @@ describe('a question over two systems', () => {
     expect(model.asked).toHaveLength(2)
   })
 
+  test('the median, the average month, a sum so far and the largest together are worked out of the lines, and who forgets it is told once (#2481)', async () => {
+    const cents = INVOICES.map(({ cents }) => cents).toSorted((a, b) => a - b), half = cents.length / 2
+    const months = [...Map.groupBy(INVOICES, ({ no }) => 1 + (no % 12))].toSorted(([a], [b]) => a - b).map(([, all]) => all.reduce((sum, one) => sum + one.cents, 0))
+    const MONTHS = "SELECT date_trunc('month') AS month, turnover FROM invoice GROUP BY 1"
+    const byMonth = withMap({ query: MONTHS, row: 'all', period: null })
+    const money = (value: number) => String(Number(value.toFixed(2)))
+
+    model.reset(first([withMap({ query: 'SELECT avg(amount) AS middle FROM invoice', no_check: 'One way.' })], [withMap({ query: 'SELECT median(amount) AS middle FROM invoice', no_check: 'One way.' })]))
+    expect((await ask('What is the median of our invoices?')).answer!.card).toMatchObject({ kind: 'number', value: money((cents[half - 1]! + cents[half]!) / 200), unit: 'EUR' })
+    expect(told()).toContain('The question asks for the median')
+
+    model.reset(first([byMonth], [withMap({ query: `SELECT avg(turnover) AS average FROM (${MONTHS})`, period: null })]))
+    const { card } = (await ask('How much turnover do we make in a month on average?')).answer!
+    expect(card).toMatchObject({ kind: 'number', value: money(months.reduce((sum, one) => sum + one, 0) / 1200), unit: 'EUR', points: null, says: expect.arrayContaining(['Worked out of 12 lines, one for each "month".']) })
+    expect(told()).toContain('The question asks for an average')
+    // for the average of the months there have to be months
+    expect(told()).not.toContain('Leave out GROUP BY')
+
+    model.reset(first([byMonth], [withMap({ query: "SELECT date_trunc('month') AS month, sum(turnover) OVER (ORDER BY month) AS so_far FROM invoice GROUP BY 1", row: 'all', period: null })]))
+    const grown = (await ask('Show the running total of our turnover by month')).answer!.card!
+    let sum = 0
+    expect(grown.points!.series[0]!.values).toEqual(months.map((one) => money((sum += one) / 100)))
+    expect([grown.points!.labels.length, grown.unit]).toEqual([12, 'EUR'])
+    expect(told()).toContain('The question asks for a sum that grows')
+
+    // what the two largest regions have of everything is everything
+    model.reset(first([withMap({ query: 'SELECT sum(share) AS together FROM (SELECT region, 100 * turnover / sum(turnover) OVER () AS share FROM invoice i JOIN customer c ON c.customer_no = i.customer_no GROUP BY region ORDER BY share DESC LIMIT 2)' })]))
+    expect((await ask('What share of our turnover do the two largest regions have together, in percent?')).answer!.card).toMatchObject({ kind: 'number', value: '100', unit: '%' })
+    expect(model.asked).toHaveLength(1)
+  })
+
   test('one number was asked for and each region has one: the model is told once, and is free to stay with it', async () => {
     const regions = withMap({ query: BY_REGION, row: 'all', no_check: 'There is only one table of them.' })
     model.reset(first([regions], [withMap({ query: 'SELECT turnover FROM invoice' })]))

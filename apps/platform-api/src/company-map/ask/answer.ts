@@ -52,7 +52,7 @@ import * as asked from './store.ts'
 import type { SeenThere } from './what-stands-there.ts'
 import { askMapForAnswer, type AskingMap, countedIn, lookInMap, markOfMap, THE_MAP, toldOfMap } from './with-map.ts'
 import { languageOf } from '@nexgile/shared/databases/asked-in'
-import { asksForOne, asksForShare, asksHowMany, asksWhichIsMore, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, partOf, saidAsToday, shown, splitNotIn, thisOneIn, timeIn, unseenIn, unseenLeftOut, yearOverIn } from '@nexgile/shared/databases/model-words'
+import { asksForOne, asksForShare, asksHowMany, asksWhichIsMore, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, notWorkedOut, partOf, saidAsToday, shown, splitNotIn, thisOneIn, timeIn, unseenIn, unseenLeftOut, yearOverIn, type WorkedOut } from '@nexgile/shared/databases/model-words'
 
 /** Questions to the model, and how long it may look before it has to end. */
 const ROUNDS = 9
@@ -406,6 +406,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfNow = false
     /** And once of a share that the question asks for, when the query gives amounts. */
     let isToldOfShare = false
+    let isToldOfWorked = false
     let isToldOfEach = false
     let isToldOfTwice = false
     let isToldOfOne = false
@@ -911,7 +912,9 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
           isToldOfTwice = true
           hints.push(`${isTwice} When these numbers themselves are meant, count again as it is.`)
         }
-        const isList = (card.points?.labels.length ?? 0) > 1 && asksForOne(look.question)
+        const worked = isToldOfWorked ? null : notWorkedOut(look.question, query, numbers.flatMap((number) => lineOf(map!.text, number) ?? []))
+        // for the average of the months there have to be months
+        const isList = (card.points?.labels.length ?? 0) > 1 && worked === null && asksForOne(look.question)
         if (!isToldOfEach && (isEach.length > 0 || isList)) {
           isToldOfEach = true
           hints.push(isEach.length > 0 ? `${isEach.slice(0, 5).join(', ')} beside the number splits it: there is one row for each, and no total. When the question wants one number, leave ${isEach.length === 1 ? 'it' : 'them'} out of SELECT. When it wants a row for each, count again with row all, and name label_column.`
@@ -928,7 +931,11 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         }
         if (!isToldOfShare && asksForShare(look.question) && card.unit !== '%' && !query.includes('/')) {
           isToldOfShare = true
-          hints.push('The question asks for a share or a change in percent, and query gives amounts or counts. Work it out in query: 100 * turnover FILTER (WHERE …) / turnover for a share, 100 * (now - before) / before for a change. When an amount was asked for after all, count again as it is.')
+          hints.push("The question asks for a share or a change in percent, and query gives amounts or counts. Work it out in query: 100 * turnover FILTER (WHERE …) / turnover for the share of some rows, 100 * (now - before) / before for a change. What each line has of all of them is 100 * turnover / sum(turnover) OVER (), and what the ten largest have together is SELECT sum(share) FROM (SELECT name, 100 * turnover / sum(turnover) OVER () AS share FROM … GROUP BY name ORDER BY share DESC LIMIT 10). When an amount was asked for after all, count again as it is.")
+        }
+        if (worked !== null) {
+          isToldOfWorked = true
+          hints.push(`${WORKED[worked]} When the question means something else, count again as it is.`)
         }
       }
       if (hints.length > 0) {
@@ -976,6 +983,12 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
 const TRY_FIRST: Partial<Record<MapAskReason, string>> = {
   list: 'The first few by a number are no list, such as the three with the largest amount: they are counted, with one row for each, ORDER BY and LIMIT. "What did they buy" is no list either, as long as nobody says "which products": it asks how much, so count the turnover of theirs in that time, as one number.',
   missing: 'You have not tried to count it yet. What is asked for needs no number of its own: often it is a column, a condition on one, whether a day stands there or not, or the span between two days. Look at the columns of the tables that are about it, and count it with them. Do so only when they say the very thing that the question asks, such as where something happened: a number near it, with that part left out, is a wrong one.',
+}
+/** What the question names and the query does not give. */
+const WORKED: Readonly<Record<WorkedOut, string>> = {
+  median: 'The question asks for the median, the one in the middle, and query has none. An average is another number. Of the rows: SELECT median(net_amount) FROM … WHERE …. Of what each customer, month or other line has: SELECT median(turnover) FROM (SELECT name, turnover FROM … GROUP BY name).',
+  so_far: "The question asks for a sum that grows from line to line, and query gives each line by itself. All lines up to this one: SELECT date_trunc('month') AS month, sum(turnover) OVER (ORDER BY month) AS so_far FROM … WHERE … GROUP BY 1 ORDER BY 1.",
+  average: "The question asks for an average, and query gives sums or counts. Of the months, weeks, days or customers: SELECT avg(turnover) FROM (SELECT date_trunc('month') AS month, turnover FROM … WHERE … GROUP BY 1). Of the rows: avg(net_amount). With a number for each line the other way round: turnover / orders.",
 }
 /** How a query says what the question says in digits. */
 const WRITTEN_AS = {
