@@ -100,7 +100,7 @@ const plainOf = (text: string): string => withoutQuotes(
     .replace(/`[^`\n]+`/gu, ' ')
     .replace(/^[ \t]*>.*$/gmu, ' ')
     .replace(/<[a-z!/][^>\n]{0,200}>/giu, ' ')
-    .replace(/\b(?:https?:\/\/|www\.)\S+|\S+@\S+|\$?\{[^}\n]{0,100}\}/giu, ' '),
+    .replace(/\b(?:https?:\/\/|www\.)\S+|(?<!\S)\S+@\S+|\$?\{[^}\n]{0,100}\}/giu, ' '),
 )
 
 /** What speaks for each language that is written in Latin or Cyrillic letters, the most first. */

@@ -50,14 +50,14 @@ export class TheirReading {
   /** For one action, with the values that stand beside its letter. */
   beside(input: unknown): TheirReading {
     const own = new TheirReading(this.given, this.here, this.timeZone)
-    own.withMoment = this.hasMoment || HAS_MOMENT.test(JSON.stringify(input) ?? '')
+    own.withMoment = this.hasMoment || saysMoment(JSON.stringify(input) ?? '')
     own.said = { ...this.read, given: this.read.given.with(input) }
     return own
   }
 
   /** A day and a time stand in it somewhere. Most cases have none, and then nobody reads them for it. */
   get hasMoment(): boolean {
-    return (this.withMoment ??= this.given.texts.some((text) => HAS_MOMENT.test(text)))
+    return (this.withMoment ??= this.given.texts.some(saysMoment))
   }
   private withMoment: boolean | null = null
   get there(): SaidThere {
@@ -99,7 +99,11 @@ export class TheirReading {
 }
 
 /** And it goes by the clock of Greenwich, or can. */
-const HAS_MOMENT = /\d{8}T\d{4,6}Z|\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}[^]{0,12}?(?:\dZ|UTC|GMT|[+-]00)|\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}[^]*(?:UTC|Utc|utc|GMT|gmt)|(?:UTC|Utc|utc|GMT|gmt)[^]*\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/u
+const HAS_MOMENT = /\d{8}T\d{4,6}Z|\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}[^]{0,12}?(?:\dZ|UTC|GMT|[+-]00)/u
+const GREENWICH = /UTC|Utc|utc|GMT|gmt/u
+const MOMENT = /\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/u
+/** A log has thousands of moments, so the two are looked for one after the other. */
+const saysMoment = (text: string): boolean => HAS_MOMENT.test(text) || (GREENWICH.test(text) && MOMENT.test(text))
 const MAY_BE_ONE = /(?<!\d)\d{1,2}([./-])\s?\d{1,2}\1\s?(?:\d{4}|\d{2})(?!\d)|\d[.,]\d{3}(?!\d)/u
 /** What stands before a day in languages that are not English. */
 const BEFORE_DAY = /(?<!\p{L})(?:am|zum|vom|bis|ab|seit|dem|den|le|du|au|dès|el|del|al|desde|hasta|il|dal|entro|op|vanaf|tot|em|até|dia|día|dnia|dne|d\.)\s+$/iu

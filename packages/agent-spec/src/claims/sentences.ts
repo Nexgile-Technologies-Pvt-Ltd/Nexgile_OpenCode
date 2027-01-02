@@ -97,7 +97,7 @@ function* partsOf(text: string): Generator<Sentence> {
     }
     const before: string = text.slice(open.start, open.end).trimEnd()
     const last = before.slice(before.lastIndexOf('\n') + 1)
-    if (!/[.!?…:;。！？]["'”“’»«)\]]*$/u.test(before) && (/^\s*\p{Ll}/u.test(said) || last.length >= FULL_LINE)) open.end = end
+    if (!/[.!?…:;。！？]["'”“’»«)\]]*$/u.test(last) && (/^\s*\p{Ll}/u.test(said) || last.length >= FULL_LINE)) open.end = end
     else {
       yield open
       open = { start: from, end }

@@ -14,7 +14,7 @@ const FLAGS = String.raw`\u{1f3f4}\u{e0067}\u{e0062}(?:\u{e0065}\u{e006e}\u{e006
 const PICTURE = String.raw`${sets.PICTURE}[\u{1f3fb}-\u{1f3ff}]?[\ufe0e\ufe0f]?`
 /** Where such a sign belongs to what is written. */
 const BELONGS = new RegExp(
-  [FLAGS, String.raw`${PICTURE}(?:\u200d${PICTURE})*`, String.raw`[0-9#*]\ufe0f\u20e3`, String.raw`(?<=${sets.JOINED}${sets.MARK}*)[\u200c\u200d](?=${sets.JOINED})`, String.raw`(?<=${sets.MONGOLIAN})[\u180b-\u180d\u180f]`].join('|'), 'gu',
+  [FLAGS, String.raw`${PICTURE}(?:\u200d${PICTURE})*`, String.raw`[0-9#*]\ufe0f\u20e3`, String.raw`(?=[\u200c\u200d])(?<=${sets.JOINED}${sets.MARK}*)[\u200c\u200d](?=${sets.JOINED})`, String.raw`(?<=${sets.MONGOLIAN})[\u180b-\u180d\u180f]`].join('|'), 'gu',
 )
 
 /**

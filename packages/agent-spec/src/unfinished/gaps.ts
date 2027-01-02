@@ -107,7 +107,7 @@ const BY_HAND = /sign|fill (?:in|out)|complete|unterschr|unterzeichn|ausfüll|au
 
 /** Code is meant as it stands there. Same length, so that each place stays where it is. */
 export const withoutCode = (text: string): string =>
-  text.replace(/```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|`[^`\n]+`|<(code|pre|script|style)\b[\s\S]*?<\/\1>/giu, (code) => code.replace(/[^\n]/gu, ' '))
+  text.replace(/```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|`[^`\n]+`|<(code|pre|script|style)\b(?:(?!<\1\b)[\s\S])*?<\/\1>/giu, (code) => code.replace(/[^\n]/gu, ' '))
 
 const lineAround = (text: string, at: number): string => text.slice(text.lastIndexOf('\n', at - 1) + 1, text.indexOf('\n', at) === -1 ? text.length : text.indexOf('\n', at))
 

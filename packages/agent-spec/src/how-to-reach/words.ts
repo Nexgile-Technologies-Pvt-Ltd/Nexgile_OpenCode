@@ -166,7 +166,7 @@ const FR: Wishes = {
   asks: /(?<!\p{L})(?:s'il vous plait|svp|veuillez|merci de|uniquement|seulement|appelez[- ]moi|rappelez[- ]moi|joignable|me joindre|m'appeler|contactez[- ]moi|ne m'appelez)(?!\p{L})/u,
   from: String.raw`(?:apres|a partir de|des|pas avant|de)`, until: String.raw`(?:avant|jusqu'a|pas apres)`, between: [String.raw`(?:entre|de)`, String.raw`(?:et|a|-|–)`],
   // "ne m'appelez qu'après 17 h": only then
-  neg: /(?<!\p{L})(?:(?:pas|jamais)(?!\p{L})|(?:ne(?!\p{L})|n')(?![^,;]*(?<!\p{L})qu(?:e(?!\p{L})|')))/u,
+  neg: /(?<!\p{L})(?:(?:pas|jamais)(?!\p{L})|(?:ne(?!\p{L})|n')(?![^,;]{0,200}(?<!\p{L})qu(?:e(?!\p{L})|')))/u,
   story: /^(?:pourquoi|quand|qui|comment|si|bien que|parce que)(?!\p{L})(?!.*(?:s'il vous plait|svp|veuillez))|(?<!\p{L})(?:personne ne|vous ne|ils ne|elle ne|il ne|vous m'avez|on m'a)(?!\p{L})/u,
   forGood: /(?<!\p{L})(?:jamais|plus|desormais|a l'avenir)(?!\p{L})/u,
 }
@@ -234,7 +234,7 @@ const IT: Wishes = {
   reached: /(?<!\p{L})(?:chiam\p{L}*|telefon\p{L}*|raggiung\p{L}*|contatt\p{L}*|reperibile|disponibile|richiam\p{L}*)(?!\p{L})/u,
   asks: /(?<!\p{L})(?:per favore|per cortesia|cortesemente|solo|soltanto|chiamatemi|mi chiami|mi chiamate|sono (?:reperibile|disponibile|raggiungibile|a casa|libero|libera)|potete chiamarmi|puo chiamarmi|raggiungermi|non mi chiam\p{L}+)(?!\p{L})/u,
   from: String.raw`(?:dopo|a partire dalle|dalle|non prima delle|dall')(?: le)?(?: ore)?`, until: String.raw`(?:prima delle|fino alle|entro le|non dopo le|prima)(?: le)?(?: ore)?`, between: [String.raw`(?:tra|fra|dalle)(?: le)?(?: ore)?`, String.raw`(?:e|alle|-|–)(?: le)?(?: ore)?`],
-  neg: /(?<!\p{L})(?:mai|non(?![^,;]*(?<!\p{L})che(?!\p{L})))(?!\p{L})/u,
+  neg: /(?<!\p{L})(?:mai|non(?![^,;]{0,200}(?<!\p{L})che(?!\p{L})))(?!\p{L})/u,
   story: /^(?:perche|quando|chi|come|se|anche se|sebbene)(?!\p{L})(?!.*per (?:favore|cortesia))|(?<!\p{L})(?:nessuno|voi non|mi avete chiamat|mi hanno chiamat|mi ha chiamat|non mi (?:avete|ha|hanno))/u,
   forGood: /(?<!\p{L})(?:mai|mai piu|non (?:\p{L}+ ){0,3}piu|d'ora in poi|in futuro)(?!\p{L})/u,
 }
