@@ -6,7 +6,7 @@ import { toolName } from './tool-name.ts'
 import type { PackageNames } from './words.ts'
 
 /** `action:book-refund`, `rule:who-approves`, `computer:fetch`, `workbench:repair`, `content-check`, `calculation-check`, `documents-check`, `reading-check`, `letter-check`, `papers-check`, `address-check`, `one-of-several-check`, `promise-check`, `answered-check`, `taken-back-check`, `reads-alike-check`, `company-check`, `said-no`, `system-check`: who wanted that a person looks. */
-export function askerOf({ t }: Texts, askedBy: string, names: PackageNames): string {
+export function askerOf({ t }: Texts, askedBy: string, names: Pick<PackageNames, 'tools' | 'rules'>): string {
   if (askedBy === 'content-check') return t('inbox.why.content')
   if (askedBy === 'documents-check') return t('inbox.why.documents')
   if (askedBy === 'taken-back-check') return t('inbox.why.takenBack')
