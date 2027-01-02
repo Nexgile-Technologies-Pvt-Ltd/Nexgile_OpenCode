@@ -92,7 +92,8 @@ copy of MySQL or SQL Server. Enter its address as you would enter the one of the
 - Make the account on the main server. The copy gets it from there, as it gets the tables. An account that could change something on the main server is refused here too, although nobody can
   write on the copy: the rights count.
 - An answer says when the copy is behind, and how far: "up to 3 minutes". PostgreSQL says this itself. Other databases do not say it to an account that can only read, and then the answer says that the
-  copy can be a little behind. After the copy lost its main server it goes on with what it has, and the time grows until somebody repairs it.
+  copy can be a little behind. It stands on the card, in the line below an answer of [`nexgile data`](../terminal/data.md), and in the text that goes along into Cowork. After the copy lost
+  its main server it goes on with what it has, and the time grows until somebody repairs it.
 - A copy has to write what changed on the main server, and ends a question that is in the way: when a table gets another column at this moment, or old versions of its rows are cleared
   away. The question is then asked again by itself, up to three times within the [time of one question](#the-limits-of-a-question). Who asked sees only that it took longer.
 - When that happens often, let questions finish first. In PostgreSQL set `max_standby_streaming_delay` on the copy above the time of your longest question, such as `60s`, or

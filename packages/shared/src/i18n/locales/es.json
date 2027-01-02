@@ -9945,6 +9945,7 @@
   "dataAnswer.says.nobodys": "Lo que no tiene {{of}} no aparece aquí: {{values}}.",
   "dataAnswer.says.noneInAYear": "«{{of}}» no tiene ninguna fila de los últimos 12 meses («{{field}}»), así que aquí no se cuenta nada más reciente.",
   "dataAnswer.says.noneInAYearSeen": "Entre las filas de «{{of}}» que puedes ver no hay ninguna de los últimos 12 meses («{{field}}»), así que aquí no se cuenta nada más reciente.",
+  "dataAnswer.says.notKnownBefore": "Lo que se cuenta empieza el {{day}}. De lo anterior no se sabe nada aquí, así que no hay cifra. Un 0 sería erróneo.",
   "dataAnswer.says.notNamed": "Tu pregunta dice «{{said}}», y lo que se contó no lo menciona. Fíjate en cómo se contó antes de usar este número.",
   "dataAnswer.says.notOfTime": "La pregunta menciona {{time}}, y este número no corresponde a ese momento. Cuenta lo que hay ahora.",
   "dataAnswer.says.notSeen": "Cuando una fila de «{{of}}» no tiene «{{partner}}» aquí, puede haber una que no ves: solo ves algunas filas de «{{partner}}».",

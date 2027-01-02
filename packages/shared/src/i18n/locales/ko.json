@@ -9003,6 +9003,7 @@
   "dataAnswer.says.nobodys": "{{of}}이(가) 없는 항목은 여기에 표시되지 않습니다: {{values}}.",
   "dataAnswer.says.noneInAYear": "“{{of}}”에는 최근 12개월의 행이 없습니다(“{{field}}”). 따라서 더 새로운 것은 여기서 세지 않습니다.",
   "dataAnswer.says.noneInAYearSeen": "볼 수 있는 “{{of}}”의 행 중 최근 12개월의 행이 없습니다(“{{field}}”). 따라서 더 새로운 것은 여기서 세지 않습니다.",
+  "dataAnswer.says.notKnownBefore": "집계는 {{day}}부터 시작됩니다. 그 이전 기간은 알 수 없으므로 숫자가 없습니다. 0으로 표시하면 잘못된 값입니다.",
   "dataAnswer.says.notNamed": "질문에 “{{said}}”라고 하셨지만, 집계된 항목에는 그 이름이 없습니다. 이 숫자를 사용하기 전에 어떻게 집계되었는지 확인하세요.",
   "dataAnswer.says.notOfTime": "질문에서 {{time}}을(를) 말했지만 이 숫자는 그 시점의 값이 아닙니다. 지금 있는 값을 셉니다.",
   "dataAnswer.says.notSeen": "“{{of}}”의 행 중 여기에 “{{partner}}”가 없는 행이 있으면, 보이지 않는 행이 있을 수 있습니다. “{{partner}}”의 일부 행만 보입니다.",

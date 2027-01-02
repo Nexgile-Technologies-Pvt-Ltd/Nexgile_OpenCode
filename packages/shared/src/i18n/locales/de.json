@@ -9474,6 +9474,7 @@
   "dataAnswer.says.nobodys": "Was kein {{of}} hat, wird hier nicht angezeigt: {{values}}.",
   "dataAnswer.says.noneInAYear": "„{{of}}“ hat keine Zeile der letzten 12 Monate („{{field}}“), daher wird hier nichts Neueres gezählt.",
   "dataAnswer.says.noneInAYearSeen": "Unter den Zeilen von „{{of}}“, die du sehen darfst, ist keine der letzten 12 Monate („{{field}}“), daher wird hier nichts Neueres gezählt.",
+  "dataAnswer.says.notKnownBefore": "Was gezählt wird, beginnt am {{day}}. Über die Zeit davor ist hier nichts bekannt, deshalb gibt es dafür keine Zahl. 0 wäre eine falsche.",
   "dataAnswer.says.notNamed": "Deine Frage nennt „{{said}}“, und das Gezählte benennt es nicht. Sieh dir an, wie gezählt wurde, bevor du diese Zahl verwendest.",
   "dataAnswer.says.notOfTime": "Die Frage nennt {{time}}, und diese Zahl gehört nicht zu dieser Zeit. Sie zählt, was jetzt da ist.",
   "dataAnswer.says.notSeen": "Wo eine Zeile von „{{of}}“ hier keinen „{{partner}}“ hat, kann es einen geben, den du nicht siehst: Du siehst nur einige Zeilen von „{{partner}}“.",

@@ -223,12 +223,19 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     key: (found) => `dataAnswer.notCounted.${NOT_COUNTED.find(([is]) => is.test(found[2]!))![1]}`, is: /^Nobody counted (how many rows of .+), because (.+)\. They would not be in this answer, or stand in it without what comes from there\.$/,
     read: ([, pairs], language, t) => ({ pairs: new Intl.ListFormat(language).format([...pairs!.matchAll(PAIR)].map(([, of, where, partner, partnerIn]) => t('dataAnswer.notCounted.pair', { of: of!, in: where!, partner: partner!, partnerIn: partnerIn! }))) }),
   },
+  {
+    // in the place of a number, and never beside one
+    key: 'dataAnswer.says.notKnownBefore', is: /^The first row of what was counted is of (\d{4}-\d{2}-\d{2})\. Nothing is known here of the time before, so there is no number of it\. 0 would be a wrong one\.$/,
+    read: ([, day], language) => ({ day: dayOf(day!, language) }),
+  },
   { key: 'dataAnswer.says.noMatch', is: /^The match "(.+?)" finds records that have no number in common with the others, and it gives no pairs now\. .*So these records are not in this answer, or stand in it without a partner\.$/, read: ([, match]) => ({ match: match! }) },
 ];
 
 /** A card has one number for each row. Whoever asked for two of them has to read that the other one was counted too, and is not here. */
 export const onlyOne = (shown: string, others: readonly string[]): string => { const all = others.map((one) => `"${one}"`); return `Only "${shown}" stands here. Ask for this by itself: ${all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0]}.`; };
 
+/** July 2025, where the first row of a table is of October 2026: this stands there in the place of a 0. */
+export const notKnownBefore = (first: string): string => `The first row of what was counted is of ${first}. Nothing is known here of the time before, so there is no number of it. 0 would be a wrong one.`;
 /** A number of today below a question for 2025. */
 export const notOfTime = (years: string): string => `The question names ${years}, and nothing here is of that time: it counts what is there now.`;
 /** 0 for "L-20", where the source writes "Lamp L-20". */

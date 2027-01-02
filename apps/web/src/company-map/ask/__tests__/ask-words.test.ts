@@ -71,6 +71,11 @@ describe('an answer as the text of a chat', () => {
   test('out of several sources, each is named, as the card names them', () => {
     expect(answerText({ card: card({ connection: 'CRM, ERP', across: { id: ID }, tables: [] }), connection: null }, t)).toContain('CRM, ERP · ')
   })
+  test('a copy of a database goes along as one, with how old it is', () => {
+    const from = (source: string, behind?: number) => ({ source, about: 'Orders', rows: 3, at: '2027-01-01T10:00:00.000Z', ...(behind !== undefined && { behind }) })
+    const text = answerText({ card: card({ connection: 'CRM, ERP', across: { id: ID }, tables: [], from: [from('*CRM*', 90_000), from('ERP')] }), connection: null }, t)
+    expect(text).toContain('\\*CRM\\* (a copy that is up to 2 days behind), ERP · ')
+  })
   test('what is missing in the number goes along with it, and a number of the company map is called what the card calls it', () => {
     const says = ['Only "Turnover" stands here. Ask for this by itself: "Complaints".']
     const text = answerText({ card: card({ connection: 'CRM, ERP', across: { id: ID }, tables: [], checkedNumber: 'turnover', ownRows: true, differs: ['The ERP says 3 and the CRM says *4*.'], says, check: { state: 'none', value: null, statement: null, how: null, because: null } } as Partial<Card>), connection: null }, t)

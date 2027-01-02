@@ -61,8 +61,6 @@ export function daysOfRows(statement: string): DaysOfRows | null {
 }
 const firstDayIn = (day: string, from: string): string => `SELECT min(${day}) AS first_day FROM ${from}`
 const fromIn = (question: string): string | null => /\bfrom\b(?!\s+[\w".]+\s*\))([\s\S]+?)(?=\bwhere\b|\bgroup\s+by\b|\border\s+by\b|\bhaving\b|\blimit\b|;|$)/i.exec(question)?.[1]?.trim() || null
-/** What is said in the place of a 0. */
-export const notKnownBefore = (first: string): string => `The first row of what was counted is of ${first}. Nothing is known here of the time before, so there is no number of it. 0 would be a wrong one.`
 /** The day at the beginning of what a source gives. Null: it gives none. */
 export const dayIn = (value: unknown): string | null => (typeof value === 'string' && /^\d{4}-\d\d-\d\d/.test(value) ? value.slice(0, 10) : null)
 

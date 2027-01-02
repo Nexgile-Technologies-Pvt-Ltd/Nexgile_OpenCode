@@ -1,6 +1,7 @@
 /** USE-4 (#2468): what the bot says about a question for a number: each sentence, what stands in none of them, and when a chart is drawn. */
 import { describe, expect, test } from 'bun:test'
 import type { DataAnswerCard, MapAnswer } from '@nexgile/platform-client'
+import { notKnownBefore } from '@nexgile/shared/databases/answer-notes'
 import { type AloneWhy, answerShown, askedBack, askLink, chartIn, type DataContent, dataMessage, holdsAnswer, noNumber, noteMessage, type NotWhy, partInWords, type Shown, whyAlone } from '../data/words.ts'
 
 const ID = '01a2cff0-0e42-7729-948c-402626926955'
@@ -84,6 +85,9 @@ describe('no answer', () => {
     expect(plain(noNumber(no, shown()))).not.toContain('sales.orders')
     expect(plain(noNumber(no, shown({ to: 'me' })))).toContain('sales.orders')
     expect(labelsOf(noNumber({ ...no, no: { why: 'away', message: '' } }, shown()))).toEqual(['Try again'])
+    // when the first row is, only whoever asked hears: nobody else there knows what they may see
+    const before = { ...no, no: { why: 'no_rows' as const, message: notKnownBefore('2026-10-01') } }
+    expect([plain(noNumber(before, shown())), plain(noNumber(before, shown({ to: 'me' })))]).toEqual([expect.not.stringContaining('2026-10-01'), expect.stringContaining('The first row of what was counted is of 2026-10-01.')])
     // CMP-8: everybody hears that it is stopped, and whoever asked alone what it is
     const stopped = { ...no, no: { why: 'stopped' as const, message: '“Turnover”: The column "total" of the table "sales.orders" is gone.' } }
     expect(plain(noNumber(stopped, shown()))).toContain('has changed in its source or was stopped')

@@ -7,6 +7,7 @@
 import { type Button, type Chart, CHART_LIMITS, type Message, plain } from '@nexgile/agent-runtime/chat'
 import type { DataAnswerCard, DataNoAnswer, MapAnswer, MapAskReason } from '@nexgile/platform-client'
 import { OWN_ROWS } from '@nexgile/shared/databases/answer'
+import { isKnownNote } from '@nexgile/shared/databases/answer-notes'
 import { changeOf, EMPTY_LINE, isInTime, isSafe, unitBeside } from '@nexgile/shared/databases/answer-words'
 import { insteadInWords } from '@nexgile/shared/databases/missing'
 import type { RowsPart } from '../../../data-connections/ask.ts'
@@ -237,7 +238,7 @@ const NO: Readonly<Record<DataNoAnswer['why'], string>> = {
 export function noNumber({ result, reasons, no, closest }: Pick<MapAnswer, 'result' | 'reasons' | 'no' | 'closest'>, { id, agent, to, link, aside, isLess }: Pick<Shown, 'id' | 'agent' | 'to' | 'link' | 'aside' | 'isLess'>): Message {
   const instead = no?.instead && (to === 'me' || no.instead.missing) ? insteadInWords(no.instead, 'en', (key, values) => String(emailTranslator()(key, values))).map((one) => said(one, 700)).join(' ') : ''
   const why = result === 'none' ? reasons.map((one) => REASON[one.why](one.of === null ? null : `“${said(one.of, 100)}”`)).join(' ') 
-    : no === null ? null : no.instead?.missing ? instead : no.why === 'away' && no.source !== undefined && to === 'me' ? [`“${said(no.source, 100)}” does not answer now. Try it again in a moment.`, instead].filter(Boolean).join(' ') : `${NO[no.why]}${to === 'me' && ['changed', 'stopped', 'limit', 'other'].includes(no.why) ? ` ${said(no.message, 400)}` : ''}`
+    : no === null ? null : no.instead?.missing ? instead : no.why === 'away' && no.source !== undefined && to === 'me' ? [`“${said(no.source, 100)}” does not answer now. Try it again in a moment.`, instead].filter(Boolean).join(' ') : to === 'me' && no.why === 'no_rows' && isKnownNote(no.message) ? said(no.message, 400) : `${NO[no.why]}${to === 'me' && ['changed', 'stopped', 'limit', 'other'].includes(no.why) ? ` ${said(no.message, 400)}` : ''}`
   return {
     text: lines(aside, '**I have no number for this.**', why, to === 'me' && closest.length > 0 ? `Closest that can be answered: ${closest.map(({ text }) => `“${said(text, 200)}”`).join(', ')}.` : null),
     agent,

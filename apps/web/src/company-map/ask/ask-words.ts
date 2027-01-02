@@ -3,7 +3,7 @@ import type { TFunction } from 'i18next'
 import { MAP_ASK_LIMITS, type MapAnswer } from '@nexgile/platform-client'
 import type { AnswerCard } from '@nexgile/shared/databases/answer'
 import { checkOf, lineName, numberInWords } from '@nexgile/shared/databases/answer-words'
-import { restsInWords } from '@nexgile/shared/databases/missing'
+import { restsInWords, sourceInWords, sourcesIn } from '@nexgile/shared/databases/missing'
 import { numberWords as inWords } from '@/components/company-map/asked-words'
 import { activeLanguage, formatDateTime } from '../../format'
 import { mapPath } from '../paths'
@@ -44,8 +44,10 @@ export function answerText({ card, connection }: Pick<MapAnswer, 'card' | 'conne
   const { beside, below } = restsInWords(card, activeLanguage(), (key, values) => t(key, values))
   const said = (all: readonly string[]) => (all.length === 0 ? [] : [all.map(plain).join('\n\n')])
   const rows = card.points === null ? [] : card.points.labels.slice(0, 20).map((label, at) => `- ${plain(lineName(label, (key) => t(key)))}: ${card.points!.series.map(({ name, values }) => [name && `${plain(name)} `, numberInWords(values[at] ?? '', card.unit, activeLanguage())].join('')).join(', ')}`)
+  // whoever goes on in the chat reads there too that a source is a copy, and how old it is
+  const sources = card.from?.length ? sourcesIn(card.from).map((one) => sourceInWords(one, activeLanguage(), (key, values) => t(key, values))) : [connection?.name ?? card.connection]
   const facts = [
-    [connection?.name ?? card.connection, ...card.tables].filter(Boolean).map((name) => plain(name!)).join(', '),
+    [...sources, ...card.tables].filter(Boolean).map(plain).join(', '),
     card.askedAt === null ? null : t('dataAnswer.askedAt', { time: formatDateTime(card.askedAt) }),
     card.checkedNumber !== undefined && card.check.state === 'none' ? t('dataAnswer.checkedNumber') : plain(t(checked.key, checked.values)),
   ].filter(Boolean)

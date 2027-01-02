@@ -1,7 +1,7 @@
 /** What an answer says beside its rows, for whoever reads it (ACR-6): in the language of the app, without what only an agent has to hear, and nothing twice on a card. */
 import { describe, expect, it } from 'bun:test';
 import { resolve } from 'node:path';
-import { databaseHides, databaseMayHide, databaseShows, isBesideNote, isKnownNote, neverLeftOut, neverThere, noLineFor, notNamed, onlyYes, judged, noteInWords, notesForReaders, notesInWords, notOfTime, onlyOne } from '../answer-notes.ts';
+import { databaseHides, databaseMayHide, databaseShows, isBesideNote, isKnownNote, neverLeftOut, neverThere, noLineFor, notKnownBefore, notNamed, onlyYes, judged, noteInWords, notesForReaders, notesInWords, notOfTime, onlyOne } from '../answer-notes.ts';
 import { makeAnswer } from '../answer.ts';
 import { type AnswerMissing, type AnswerNotCounted, missingText, missingWords, notCountedInWords, notCountedText, restsInWords } from '../missing.ts';
 
@@ -72,6 +72,8 @@ const NOTES: ReadonlyArray<[note: string, says: string]> = [
   ['A day of "Letter" begins by the clock of Europe/London, and one of "Order" by the clock of Europe/Berlin. So their months are not the same time. Write the same "time_zone" into both of their files.', 'No months or years: a day of “Letter” begins by the clock of Europe/London, and one of “Order” by the clock of Europe/Berlin.'],
   ['Nothing is added up in this number.', 'No months or years: nothing is added up in this number.'],
   ['Name the field with the day, and there is a value for a month and for a year.', 'Choose the day on which a row counts, and there is a value for a month and for a year.'],
+  // in the place of a number
+  [notKnownBefore('2026-10-01'), 'What was counted begins on Oct 1, 2026. Nothing is known here of the time before, so there is no number of it. 0 would be a wrong one.'],
   [notOfTime('2025'), 'The question names 2025, and this number is not of that time. It counts what is there now.'],
   [notOfTime('2024, 2025'), 'The question names 2024 and 2025, and this number is not of that time. It counts what is there now.'],
   [neverThere('Product names', 'L-20', 'Name'), 'Nothing in “Product names” has “L-20” as “Name”. That is why it counts to 0.'],

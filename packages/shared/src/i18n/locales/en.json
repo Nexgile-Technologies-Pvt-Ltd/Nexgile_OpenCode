@@ -9512,6 +9512,7 @@
   "dataAnswer.says.nobodys": "What has no {{of}} is not shown here: {{values}}.",
   "dataAnswer.says.noneInAYear": "“{{of}}” has no row of the last 12 months (“{{field}}”), so nothing newer is counted here.",
   "dataAnswer.says.noneInAYearSeen": "Among the rows of “{{of}}” that you may see is none of the last 12 months (“{{field}}”), so nothing newer is counted here.",
+  "dataAnswer.says.notKnownBefore": "What was counted begins on {{day}}. Nothing is known here of the time before, so there is no number of it. 0 would be a wrong one.",
   "dataAnswer.says.notNamed": "Your question says “{{said}}”, and what was counted does not name it. Look at how it was counted before you use this number.",
   "dataAnswer.says.notOfTime": "The question names {{time}}, and this number is not of that time. It counts what is there now.",
   "dataAnswer.says.notSeen": "Where a row of “{{of}}” has no “{{partner}}” here, there can be one that you may not see: you see only some rows of “{{partner}}”.",
