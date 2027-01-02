@@ -9601,6 +9601,7 @@
   "dataAnswer.says.sameWeight": "Jeder dieser Werte zählt in diesem Durchschnitt gleich viel, obwohl jeder selbst ein Anteil oder ein Durchschnitt ist. Für alles zusammen kann die Zahl deshalb anders sein.",
   "dataAnswer.says.shareOfAllDays": "An allen Tagen gemessen: {{numbers}}. Nur der obere Teil dieses Anteils hat den Zeitraum der Frage, das Ganze darunter zählt jeden Tag.",
   "dataAnswer.says.sharedPlace": "Andere haben denselben Wert wie der letzte hier und stehen nicht in dieser Antwort. Welcher von ihnen hier steht, ist also Zufall.",
+  "dataAnswer.says.sortedAsText": "Die Zeilen sind nach „{{field}}“ von „{{of}}“ als Text sortiert, und es ließ sich nicht prüfen, ob dort Zahlen stehen. Als Text kommt 9 nach 10, deshalb gehören vielleicht andere Zeilen an den Anfang.",
   "dataAnswer.says.splitByQuarters": "Die Zeilen sind nach Quartalen des Kalenders geteilt. Das Geschäftsjahr beginnt im {{month}}, also sind das nicht seine Quartale.",
   "dataAnswer.says.splitByYears": "Die Zeilen sind nach Kalenderjahren geteilt. Das Geschäftsjahr beginnt im {{month}}, also sind das keine Geschäftsjahre.",
   "dataAnswer.says.takenOffTwice": "„{{amount}}“ von „{{of}}“ wird hier abgezogen, obwohl der Betrag schon unter null liegt. Dadurch wird das Ergebnis größer.",

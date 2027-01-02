@@ -9,8 +9,11 @@ import { type FakeBusiness, startFakeBusiness } from '../../../../../../infra/de
 import type { FakeDoor } from '../../../../../../infra/dev/fake-door.ts'
 import { shownRows, whole } from '../../../../../../packages/agent-runtime/src/connectors/sql/apps/__tests__/compare.ts'
 import { type AppConnection, behindDoors, CONNECTIONS } from '../../../../../../packages/agent-runtime/src/connectors/sql/apps/__tests__/connections.ts'
+import { idOf as inDynamics } from '../../../../../../packages/agent-runtime/src/connectors/sql/apps/__tests__/dynamics-world.ts'
 import { asked, fill } from '../../../../../../packages/agent-runtime/src/connectors/sql/apps/__tests__/duck.ts'
-import { inWordsOf } from '../../../../../../packages/agent-runtime/src/connectors/sql/apps/__tests__/random-questions.ts'
+import { company, inWordsOf } from '../../../../../../packages/agent-runtime/src/connectors/sql/apps/__tests__/random-questions.ts'
+import { idOf as inSalesforce } from '../../../../../../packages/agent-runtime/src/connectors/sql/apps/__tests__/salesforce-world.ts'
+import { idOf as inServiceNow } from '../../../../../../packages/agent-runtime/src/connectors/sql/apps/__tests__/servicenow-world.ts'
 import { DATA_APPS, type DataApp, type DataConnection } from '@nexgile/platform-client'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { type DataWorld, dataWorld, openShop } from '../../../data-connections/__tests__/data-world.ts'
@@ -25,6 +28,9 @@ import { type AskedAcross, askAcross } from '../ask.ts'
 const ZONE = 'Europe/Berlin'
 const HEAD = { description: 'Made up.', source: { kind: 'person', ref: 'Adam' }, owner: 'role:finance-lead', valid: { from: '2026-01-01', until: null } }
 const may = (...agents_may: string[]) => ({ agents_may })
+/** As `CONNECTIONS` has it, and its eight people are called 5 to 12: a number that somebody keeps as a text. */
+const IDS = { salesforce: inSalesforce, servicenow: inServiceNow, dynamics: inDynamics, sap: undefined } as const
+const withNumbers = (system: DataApp) => company(3, 320, IDS[system]).map((table) => (table.name === 'Person' ? { ...table, rows: table.rows.map(([id, _, city], at) => [id!, String(at + 5), city!]) } : table))
 
 interface AppWorld {
   made: AppConnection
@@ -50,7 +56,7 @@ beforeAll(async () => {
   await x.w.deps.flags.refresh()
 
   for (const system of DATA_APPS) {
-    const made = await CONNECTIONS[system]({ apps, business }, { time_zone: ZONE })
+    const made = await CONNECTIONS[system]({ apps, business }, { time_zone: ZONE }, withNumbers(system))
     const all = await whole(made.tables, ZONE, made.ignoresCase, made.digits)
     const accounts = made.tables.find(({ name }) => name === 'Account')!
     const numbers = accounts.rows.map(([id]) => `D-${id}`)
@@ -94,6 +100,7 @@ function entriesOf(system: DataApp): Record<string, Record<string, unknown>> {
   return {
     [`object/account-${system}`]: { title: 'Account', table: `${schema}.${inWordsOf('Account', names)}`, key: ['number'], questions: lies(system), fields: { number: text('Id'), name: text('Name'), region: text('Region__c'), revenue: { ...amount, ...may('show', 'group', 'add_up'), ...column('Revenue') } } },
     [`object/deal-${system}`]: { title: 'Deal', table: `${schema}.${inWordsOf('Opportunity', names)}`, key: ['number'], questions: lies(system), fields: { number: text('Id'), account: text('AccountId'), stage: text('StageName'), worth: { ...amount, ...column('Amount') }, closes: { ...day, ...column('CloseDate') } } },
+    [`object/person-${system}`]: { title: 'Person', table: `${schema}.${inWordsOf('Person', names)}`, key: ['number'], questions: lies(system), fields: { number: text('Id'), name: text('Name') } },
     [`object/debtor-${system}`]: { title: 'Debtor', table: `sales.debtors_${system}`, key: ['customer_no'], questions: lies('erp'), fields: { customer_no: text(), limit: amount } },
     [`object/invoice-${system}`]: { title: 'Invoice', table: `sales.invoices_${system}`, key: ['no'], questions: lies('erp'), fields: { no: { type: 'integer', description: 'Its number.', ...may('show', 'group') }, customer_no: text(), amount, sent_on: day } },
     [`thing/customer-${system}`]: { title: 'Customer', in: { [system]: { object: `account-${system}`, key: 'number' }, erp: { object: `debtor-${system}`, key: 'customer_no', strip: 'D-' } }, leading: system, leads: {} },
@@ -153,6 +160,12 @@ describe.each(DATA_APPS.map((system) => [system] as const))('%s and the ERP', (s
     }
   }, 60_000)
 
+  test('numbers that it keeps as texts: nobody is told that 9, 8 and 7 are the highest of 12 (#2561)', async () => {
+    const cut = await ask(`select p.name from "person-${system}" p order by p.name desc limit 3`)
+    expect([cut.question.state, cut.question.reason, cut.question.message]).toEqual(['refused', 'not_possible', expect.stringContaining('"name" of "Person" holds numbers, and the source keeps them as texts.')])
+    expect((await ask(`select p.name from "person-${system}" p order by p.name desc`)).answer!.rows).toEqual(['12', '11', '10', '9', '8', '7', '6', '5'].map((name) => [name]))
+  })
+
   test('the calls stand in the record, at most 20 for each question to the system, and no key and no row', async () => {
     const { question, answer } = await ask(QUESTIONS[0]![1](system))
     const sent = (await x.w.t.admin`select connection_name as name, state, calls, statement from data_questions where across_id = ${question.id} order by asked_at`) as unknown as Array<{ name: string; state: string; calls: number | null; statement: string }>
@@ -197,17 +210,21 @@ describe.each(DATA_APPS.map((system) => [system] as const))('%s and the ERP', (s
   })
 })
 
+/** From now on, the question with this number to the system waits for longer than a small one beside an answer may take. Gives what ends it. */
+function lateAt({ doors, seen }: AppWorld, at: number): () => void {
+  const from = seen().length
+  for (const door of doors) Object.defineProperty(door, 'waitMs', { configurable: true, get: () => (seen().length - from === at ? 6_000 : 0) })
+  return () => { for (const door of doors) Object.defineProperty(door, 'waitMs', { configurable: true, writable: true, value: 0 }) }
+}
 test('all values of the column come too late: each way of writing keeps its own line, the answer says so, and nothing is in a line without a name', async () => {
-  const { doors, seen } = worlds.sap
+  const { seen } = worlds.sap
   const asks = 'select a.region, count(*) as customers from "account-sap" a group by a.region order by a.region limit 4'
   // the first question reads what the tables look like, too
   await ask(asks)
-  let from = seen().length
+  const from = seen().length
   const soon = await ask(asks)
   // the list, all values of its column, and the list once more
-  const ofList = (seen().length - from - 1) / 2
-  from = seen().length
-  const watch = setInterval(() => { for (const door of doors) door.waitMs = seen().length - from === ofList ? 6_000 : 0 }, 1)
+  const ends = lateAt(worlds.sap, (seen().length - from - 1) / 2 + 1)
   try {
     const { answer } = await ask(asks)
     expect(soon.answer!.rows.map(([region]) => region)).toEqual(['100%', 'Berlin', 'Bern', 'C:\\Ulm\\'])
@@ -215,8 +232,24 @@ test('all values of the column come too late: each way of writing keeps its own 
     expect(Number(answer!.rows[1]![1]) + Number(answer!.rows[2]![1])).toBe(Number(soon.answer!.rows[1]![1]))
     expect(answer!.notes.filter((note) => note.endsWith('such as "Berlin" and "BERLIN", and each of them has a line of its own here.'))).toHaveLength(1)
   } finally {
-    clearInterval(watch)
-    for (const door of doors) door.waitMs = 0
+    ends()
+  }
+}, 60_000)
+
+test('nobody can look whether a text holds numbers: the first lines stay as they came, and the answer says so', async () => {
+  const { seen } = worlds.sap
+  const asks = 'select p.name from "person-sap" p order by p.name desc limit 3'
+  await ask(asks)
+  const from = seen().length
+  await ask(asks)
+  // the list, and all values of its column
+  const ends = lateAt(worlds.sap, (seen().length - from) / 2 + 1)
+  try {
+    const { question, answer } = await ask(asks)
+    expect([question.state, answer?.rows]).toEqual(['ok', [['9'], ['8'], ['7']]])
+    expect(answer!.notes).toContain('"name" of "Person" is sorted as a text here, and nobody could look whether it holds numbers. As texts, "9" comes after "10", so other lines can be the first ones.')
+  } finally {
+    ends()
   }
 }, 60_000)
 

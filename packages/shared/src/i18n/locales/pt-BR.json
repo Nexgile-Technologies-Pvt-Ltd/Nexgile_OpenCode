@@ -10071,6 +10071,7 @@
   "dataAnswer.says.sameWeight": "Cada um destes valores conta o mesmo nesta média, embora cada um seja, por sua vez, uma parcela ou uma média. Por isso, o número do conjunto pode ser diferente.",
   "dataAnswer.says.shareOfAllDays": "Comparado com todos os dias: {{numbers}}. Só a parte de cima desta proporção tem o período da pergunta; o total abaixo conta todos os dias.",
   "dataAnswer.says.sharedPlace": "Outros têm o mesmo valor que o último mostrado aqui e não estão nesta resposta. Portanto, qual deles aparece aqui é por acaso.",
+  "dataAnswer.says.sortedAsText": "As linhas estão ordenadas por “{{field}}” de “{{of}}” como texto, e não foi possível verificar se há números ali. Como texto, 9 vem depois de 10, então talvez outras linhas devam vir primeiro.",
   "dataAnswer.says.splitByQuarters": "As linhas estão divididas por trimestres do calendário. O exercício começa em {{month}}, portanto estes não são os seus trimestres.",
   "dataAnswer.says.splitByYears": "As linhas estão divididas por anos do calendário. O exercício começa em {{month}}, portanto estes não são exercícios.",
   "dataAnswer.says.takenOffTwice": "“{{amount}}” de “{{of}}” é subtraído aqui, embora já esteja abaixo de zero. Por isso o resultado aumenta.",

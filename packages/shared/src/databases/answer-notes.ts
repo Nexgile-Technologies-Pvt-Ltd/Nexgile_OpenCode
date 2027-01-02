@@ -174,6 +174,10 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     read: ([, field, of, values, , all], language, t) => ({ field: field!, of: of!, values: new Intl.ListFormat(language).format(values!.slice(1, -1).split(/", "|" and "/).map((value) => t('dataAnswer.says.ways.way', { value }))), ...(all && { all: number(all, language) }) }),
   },
   {
+    key: 'dataAnswer.says.sortedAsText', isBeside: true, is: /^"(.+)" of "(.+)" is sorted as a text here, and nobody could look whether it holds numbers\. As texts, "9" comes after "10", so other lines can be the first ones\.$/,
+    read: ([, field, of]) => ({ field: field!, of: of! }),
+  },
+  {
     key: ([, , , , values]) => (values === undefined ? 'dataAnswer.says.looksPast' : 'dataAnswer.says.looksPastSome'), isBeside: true,
     is: /^The map says of "(.+?)" of "(.+?)": "(.+)" Nothing here looks at that, and every row counts(?:: (".*" \d+))?\.$/,
     read: ([, field, of, text, values], language) => ({ field: field!, of: of!, text: text!, ...(values !== undefined && { values: countsIn(values, language) }) }),

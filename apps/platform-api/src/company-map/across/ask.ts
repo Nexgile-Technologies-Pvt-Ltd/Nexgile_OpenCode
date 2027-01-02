@@ -285,7 +285,8 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
     const counted = isAcross(question) ? await numbers(question) : await (asking.isForCount || over?.isOfAll ? everyOneOf(first[0]!, question.limit) : linesOf(first[0]!))
     const oneLine = beside === null ? await linesAlike(question, counted, asking.isForCount === true || over?.isOfAll === true) : null
     const { partners: found, next, ...came } = oneLine?.lines ?? counted
-    const all = over || asking.isForCount ? came : { ...came, rows: await sortedByNumber(question, came) }
+    const sorted = over || asking.isForCount ? null : await sortedByNumber(question, came)
+    const all = sorted === null ? came : { ...came, rows: sorted.rows }
     const begun = [...planned.values()].filter(({ isBegun }) => isBegun)
     const nameOf = (connection: string): string => places.get(connection)!.row.name
     const partners = missingOf(found, nameOf)
@@ -303,7 +304,7 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
     // what has no line is not in the average either
     const gone = asking.isForCount ? [] : timesWithoutLine(question, lines.rows, lines.isCut, { begin: said.notes.some((note) => note.startsWith(KNOWN_SINCE)), end: until.length > 0 })
     const changed = worked ? [] : [...fromNothing(question, lines.rows), ...sharedPlace(question, lines.rows, next)]
-    answer = { ...lines, partners, part: begun.flatMap(({ source }) => source.part()), from: fromOf(begun.flatMap(({ records: own }) => [...own.values()]), new Date(env.now()).toISOString()), facts: factsOf(question, lines.rows, lines.isCut), orderedBy: orderOf(question), ...said, notes: [...changed, ...until, ...said.notes.flatMap((note) => (told.has(note) ? told.get(note) ?? [] : [note])), ...(oneLine?.notes ?? []), ...nothings, ...gone] }
+    answer = { ...lines, partners, part: begun.flatMap(({ source }) => source.part()), from: fromOf(begun.flatMap(({ records: own }) => [...own.values()]), new Date(env.now()).toISOString()), facts: factsOf(question, lines.rows, lines.isCut), orderedBy: orderOf(question), ...said, notes: [...changed, ...until, ...said.notes.flatMap((note) => (told.has(note) ? told.get(note) ?? [] : [note])), ...(sorted?.notes ?? []), ...(oneLine?.notes ?? []), ...nothings, ...gone] }
     if (worked) answer = { ...answer, columns: [...worked.question.columns], rows: worked.rows, isCut: worked.more, facts: factsOf(worked.question, worked.rows, worked.more), orderedBy: orderOf(worked.question), notes: [...worked.notes, ...answer.notes] }
   } catch (error) {
     no = await whyNot(error)
@@ -426,13 +427,17 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
     return rows
   }
   /** Amounts that a source keeps as texts stand in the order of their signs. All lines are put right here. When only the first ones came, they are the wrong ones, and there is no answer (#2481). */
-  async function sortedByNumber(question: CheckedQuestion, { rows, isCut }: Pick<Lines, 'rows' | 'isCut'>): Promise<readonly Row[]> {
-    if (!isCut && rows.length < question.limit) return inOrderOfNumbers(question, rows)
+  async function sortedByNumber(question: CheckedQuestion, { rows, isCut }: Pick<Lines, 'rows' | 'isCut'>): Promise<{ rows: readonly Row[]; notes: string[] }> {
+    if (!isCut && rows.length < question.limit) return { rows: inOrderOfNumbers(question, rows), notes: [] }
     const first = firstByText(question, rows, ready.askable)
-    const problem = first?.problem((await askBeside(first.values, AbortSignal.any([signal, AbortSignal.timeout(QUICK_MS)])).catch(() => null)) ?? []) ?? null
+    if (first === null) return { rows, notes: [] }
+    const until = AbortSignal.any([signal, AbortSignal.timeout(QUICK_MS)])
+    const valuesOf = (one: CheckedQuestion | null, tables?: readonly AskableTable[]) => (one === null ? null : askBeside(one, until, null, tables, { ofApps: true }).catch(() => null))
+    const found = (await valuesOf(first.values)) ?? (await valuesOf(first.alone, tablesOfSums(ready.askable.tables)))
     if (signal.aborted) throw stopped()
+    const problem = first.problem(found ?? [])
     if (problem !== null) throw new No('refused', 'not_possible', problem)
-    return rows
+    return { rows, notes: found === null ? [first.unseen] : [] }
   }
   /**
    * What the notes of a question say once its sources were asked, each with a small question beside it. Null: nobody has to hear of it. Amounts that are added up as they stand although a column names the

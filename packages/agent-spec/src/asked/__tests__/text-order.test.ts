@@ -18,6 +18,21 @@ const sorted = (amounts: Array<string | null>, query = ALL): Array<string | null
 const FIRST = 'select no, net from invoice order by net desc limit 2'
 /** Why the first two lines are not believed, when these came and those are among the rows. */
 const problem = (came: string[], among: string[], query = FIRST): string | null => firstByText(asked(query), came.map((net, at) => [String(at), net]), askable)?.problem(among.map((net) => [net, '1'])) ?? null
+/** The company of two systems that know nothing of each other: bills lie in the ERP, and where a buyer lives is in the CRM. */
+const both = askableOf({
+  objects: {
+    bill: object('bill', 'erp', ['no'], { no: text('Number'), buyer: text('Buyer', { agents_may: ['show', 'group', 'join'] }), week: text('Week'), is_open: { type: 'boolean', title: 'Open', agents_may: ['show', 'group'] } } as never),
+    debtor: object('debtor', 'erp', ['no'], { no: text('Number', { agents_may: ['show', 'group', 'join'] }) } as never),
+    person: object('person', 'crm', ['no'], { no: text('Number', { agents_may: ['show', 'group', 'join'] }), town: text('Town'), floor: text('Floor') } as never),
+  },
+  links: { 'bill-debtor': { id: 'bill-debtor', title: 'is for', from: { object: 'bill', fields: ['buyer'] }, to: { object: 'debtor', fields: ['no'] }, many: 'from' } }, numbers: {},
+  things: { buyer: { id: 'buyer', title: 'Buyer', in: { crm: { object: 'person', key: 'no' }, erp: { object: 'debtor', key: 'no' } }, leading: 'crm', leads: {} } }, matches: {}, examples: {},
+} as never, ['bill', 'debtor', 'person'], () => true, ['sales'], { things: ['buyer'], connections: ['crm', 'erp'] })
+const askedBoth = (query: string): CheckedQuestion => {
+  const found = checkQuestion(query, both, { today: '2026-12-31', limit: 500 })
+  if (!found.ok) throw new Error(found.problems.map(({ message }) => message).join(' '))
+  return found.question
+}
 
 describe('all lines of an answer', () => {
   test.each([
@@ -66,9 +81,26 @@ describe('only the first lines', () => {
   ])('are believed when %s', (_, came, among) => expect(problem(came, among)).toBeNull())
   test('a list of names costs its source nothing more', () => {
     expect(firstByText(asked(FIRST), [['1', 'Zoe'], ['2', 'Yan']], askable)).toBeNull()
-    expect(firstByText(asked(FIRST), [['1', '999'], ['2', '998']], askable)?.values.limit).toBe(200)
+    expect(firstByText(asked(FIRST), [['1', '999'], ['2', '998']], askable)).toMatchObject({ values: { limit: 200 }, alone: null })
   })
   test.each(['select no, net from invoice order by day desc limit 2', 'select no, paid from invoice order by paid desc limit 2', 'select customer, count(*) from invoice group by customer order by 2 desc limit 2', 'select no, net from invoice limit 2'])('%s is not looked at', (query) => {
     expect(firstByText(asked(query), [['1', '999'], ['2', '998']], askable)).toBeNull()
+  })
+})
+
+describe('only the first lines, over two systems', () => {
+  const looks = (query: string, ...rows: Array<Array<string | null>>) => firstByText(askedBoth(query), rows, both)!
+  test('the one table with the column is asked, with the conditions that are about its rows alone', () => {
+    const { alone, problem, unseen } = looks(`select b.week, count(*) as n from bill b join buyer p on p.no = b.buyer where b.is_open and p.town = 'Ulm' group by b.week order by b.week desc limit 3`, ['9', '4'], ['8', '4'], ['7', '4'])
+    expect(alone!.tables).toEqual([{ as: 't0', id: 'bill', isOptional: false, on: null }])
+    expect(alone!.keys).toEqual([{ kind: 'field', field: 't0.week' }])
+    expect(JSON.stringify(alone!.where)).toContain('t0.is_open')
+    expect(JSON.stringify(alone)).not.toMatch(/town|Ulm/)
+    expect(problem([['12', '4'], ['9', '4']])).toStartWith('"Week" of "Bills" holds numbers, and the source keeps them as texts.')
+    expect([problem([]), problem([['9', '4'], ['8', '4'], ['1', '4']])]).toEqual([null, null])
+    expect(unseen).toBe('"Week" of "Bills" is sorted as a text here, and nobody could look whether it holds numbers. As texts, "9" comes after "10", so other lines can be the first ones.')
+  })
+  test('a field of something that both systems know is asked for where it lies', () => {
+    expect(looks('select floor, count(*) as n from buyer group by floor order by floor desc limit 2', ['9', '2'], ['8', '2']).alone).toMatchObject({ tables: [{ id: 'person' }], keys: [{ field: 't0.floor' }], limit: 200 })
   })
 })

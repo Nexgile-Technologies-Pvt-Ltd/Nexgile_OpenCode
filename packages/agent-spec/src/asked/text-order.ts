@@ -4,6 +4,7 @@
  */
 import { guessWriting, readCell, type Writing } from '../make-tests/past/read-cell.ts'
 import type { Askable } from './askable.ts'
+import { fieldOf, needsItsTable, ofItsTable, sideOf } from './asked-beside.ts'
 import type { CheckedQuestion } from './check.ts'
 import { valuesOf } from './looks-past.ts'
 import { titleOf } from './unexplained.ts'
@@ -63,26 +64,36 @@ export function inOrderOfNumbers<T extends Line>(question: CheckedQuestion, rows
 }
 
 export interface TextOrder {
-  /** Values of the column among the rows of the question. */
-  values: CheckedQuestion
+  /**
+   * Values of the column, among the rows of the question. When no single source can be asked that, because another one says which rows count, `alone` asks the one table that has the column, which is one
+   * of `tablesOfSums`. Null: there is no such question.
+   */
+  values: CheckedQuestion | null
+  alone: CheckedQuestion | null
   /** Why nobody can say which are the first. Null: the order is right. */
   problem: (rows: readonly Line[]) => string | null
+  /** What the answer says when nobody could look. */
+  unseen: string
 }
 /** For a question of which only the first lines came: what else to look at before they are believed. Null: it is sorted by no text, or by words. */
 export function firstByText(question: CheckedQuestion, rows: readonly Line[], askable: Askable): TextOrder | null {
-  const first = question.across ? null : firstOrder(question)
+  const first = firstOrder(question)
   if (first === null) return null
   const { field, at } = first
-  const [as, name] = [field.slice(0, field.lastIndexOf('.')), field.slice(field.lastIndexOf('.') + 1)]
-  const table = askable.tables.find(({ id }) => id === question.tables.find((one) => one.as === as)?.id)
+  const name = fieldOf(field)
+  const table = askable.tables.find(({ id }) => id === question.tables.find((one) => one.as === sideOf(field))?.id)
   const of = table?.fields[name]
   if (!table || of?.type !== 'string' || of.format !== undefined) return null
   const shown = at === null ? [] : rows.flatMap((row) => row[at]?.trim() || [])
   // a list of names costs its source nothing more
   if (shown.length > 0 && !shown.some((text) => /\d/.test(text) && numberIn(text, guessWriting([text])) !== null)) return null
+  const itself = ofItsTable(question, table, field, question.where)
+  const column = `"${titleOf(name, of)}" of "${table.title}"`
   return {
-    values: { ...valuesOf(question, field, question.where), limit: MOST_LOOKED_AT },
+    values: question.across ? null : { ...valuesOf(question, field, question.where), limit: MOST_LOOKED_AT },
+    alone: question.across || needsItsTable(question, table) ? { ...valuesOf(itself.question, itself.path, itself.rows), limit: MOST_LOOKED_AT } : null,
     problem: (more) => (readAsNumbers([...new Set([...shown, ...more.flatMap(([value]) => value ?? [])])]) === null ? null
-      : `"${titleOf(name, of)}" of "${table.title}" holds numbers, and the source keeps them as texts. Texts are sorted sign by sign, so "9" comes after "10", and nobody can say which lines are the first ones by it. Sort by a column that is a number or a day, when one says the same. When there is none, this cannot be answered: the source has to give it as a number first, for example in a view of the database. When the order does not matter, leave it out.`),
+      : `${column} holds numbers, and the source keeps them as texts. Texts are sorted sign by sign, so "9" comes after "10", and nobody can say which lines are the first ones by it. Sort by a column that is a number or a day, when one says the same. When there is none, this cannot be answered: the source has to give it as a number first, for example in a view of the database. When the order does not matter, leave it out.`),
+    unseen: `${column} is sorted as a text here, and nobody could look whether it holds numbers. As texts, "9" comes after "10", so other lines can be the first ones.`,
   }
 }

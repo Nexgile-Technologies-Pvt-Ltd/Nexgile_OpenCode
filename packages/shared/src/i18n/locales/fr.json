@@ -10071,6 +10071,7 @@
   "dataAnswer.says.sameWeight": "Chacune de ces valeurs compte autant dans cette moyenne, alors que chacune est elle-même une part ou une moyenne. Le chiffre pour l’ensemble peut donc être différent.",
   "dataAnswer.says.shareOfAllDays": "Rapporté à tous les jours : {{numbers}}. Seule la partie supérieure de cette part suit la période de la question ; le total en dessous compte tous les jours.",
   "dataAnswer.says.sharedPlace": "D’autres ont la même valeur que le dernier affiché ici et ne figurent pas dans cette réponse. C’est donc le hasard qui détermine lequel apparaît ici.",
+  "dataAnswer.says.sortedAsText": "Les lignes sont triées par « {{field}} » de « {{of}} » en tant que texte, et il n’a pas été possible de vérifier si cette colonne contient des nombres. En tant que texte, 9 vient après 10 : d’autres lignes devraient donc peut-être figurer en premier.",
   "dataAnswer.says.splitByQuarters": "Les lignes sont réparties par trimestres civils. L’exercice commence en {{month}}, ce ne sont donc pas ses trimestres.",
   "dataAnswer.says.splitByYears": "Les lignes sont réparties par années civiles. L’exercice commence en {{month}}, ce ne sont donc pas des exercices.",
   "dataAnswer.says.takenOffTwice": "« {{amount}} » de « {{of}} » est soustrait ici, alors que ce montant est déjà inférieur à zéro. Le résultat en est donc plus grand.",

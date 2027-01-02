@@ -10071,6 +10071,7 @@
   "dataAnswer.says.sameWeight": "Cada uno de estos valores cuenta lo mismo en este promedio, aunque cada uno es a su vez un porcentaje o un promedio. Por eso, la cifra del conjunto puede ser distinta.",
   "dataAnswer.says.shareOfAllDays": "Comparado con todos los días: {{numbers}}. Solo la parte superior de esta proporción tiene el periodo de la pregunta; el total de abajo cuenta todos los días.",
   "dataAnswer.says.sharedPlace": "Otros tienen el mismo valor que el último que aparece aquí y no están en esta respuesta. Así que cuál de ellos aparece aquí es casualidad.",
+  "dataAnswer.says.sortedAsText": "Las filas están ordenadas por «{{field}}» de «{{of}}» como texto, y no se pudo comprobar si contiene números. Como texto, 9 va después de 10, así que quizá otras filas deban ir primero.",
   "dataAnswer.says.splitByQuarters": "Las filas están divididas por trimestres del calendario. El ejercicio empieza en {{month}}, así que no son sus trimestres.",
   "dataAnswer.says.splitByYears": "Las filas están divididas por años naturales. El ejercicio empieza en {{month}}, así que no son ejercicios.",
   "dataAnswer.says.takenOffTwice": "«{{amount}}» de «{{of}}» se resta aquí, aunque ya está por debajo de cero. Por eso el resultado aumenta.",

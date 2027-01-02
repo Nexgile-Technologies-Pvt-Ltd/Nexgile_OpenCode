@@ -9131,6 +9131,7 @@
   "dataAnswer.says.sameWeight": "이 평균에서는 각 값이 같은 비중으로 계산됩니다. 각 값 자체가 비율이거나 평균이므로 전체를 합쳐 계산한 수치는 다를 수 있습니다.",
   "dataAnswer.says.shareOfAllDays": "모든 날짜에 대한 비율입니다: {{numbers}}. 질문의 기간은 비율의 분자에만 적용되고, 분모는 모든 날짜를 셉니다.",
   "dataAnswer.says.sharedPlace": "여기에 표시된 마지막 항목과 값이 같은 항목이 더 있지만 이 답변에는 들어 있지 않습니다. 따라서 그중 어느 것이 여기에 표시되는지는 우연입니다.",
+  "dataAnswer.says.sortedAsText": "행은 “{{of}}”의 “{{field}}” 기준으로 텍스트 순서로 정렬되었으며, 여기에 숫자가 들어 있는지 확인할 수 없었습니다. 텍스트로 정렬하면 9가 10 뒤에 오므로 다른 행이 먼저 와야 할 수도 있습니다.",
   "dataAnswer.says.splitByQuarters": "행은 달력 분기별로 나뉘어 있습니다. 회계연도는 {{month}}에 시작하므로 이것은 회계연도의 분기가 아닙니다.",
   "dataAnswer.says.splitByYears": "행은 달력 연도별로 나뉘어 있습니다. 회계연도는 {{month}}에 시작하므로 이것은 회계연도가 아닙니다.",
   "dataAnswer.says.takenOffTwice": "“{{of}}”의 “{{amount}}”은(는) 이미 0보다 작은데 여기서 다시 뺐습니다. 그래서 결과가 더 커집니다.",

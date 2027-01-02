@@ -97,6 +97,8 @@ A table that is filled from a file often keeps everything as text, also `1.234,5
 - **It cannot be added up or compared.** `sum(net_amount)` and `net_amount > 5000` are refused with a sentence that says why.
 - **The first lines by it are refused too.** As texts, `9994.41` comes after `10721.52`, so `ORDER BY net_amount DESC LIMIT 1` would name a wrong invoice. This is told by the values: when the source has numbers of
   different lengths there, nobody can say which are the first ones. Codes of one length, such as `80331`, and words are sorted as before.
+  When the question goes over several sources, the table with this column is asked, and Salesforce, ServiceNow, Dynamics and SAP are asked too. When a source does not say it within five seconds, the lines stand
+  there as they came, and the answer says that nobody could look.
 - **When all lines are there, they are put in order by what the numbers are worth**, such as the weeks 1, 2, 10 and 11.
 
 Let the database give a number, for example in a view: in PostgreSQL `replace(replace(net_amount, '.', ''), ',', '.')::numeric`. Then take the view into the map in place of the table.
