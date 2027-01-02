@@ -126,11 +126,14 @@ export interface Claim {
   place?: PlaceUse & { isAgreed?: boolean }
   /** To whom it goes, where a rule counts that over all agents. */
   messages?: MessagesUse
-  /** What will stand there afterwards, so that a later one knows when it would change something back. `isSeen`: whoever claims has heard what the last one has left there. */
-  leaves?: LeftUse & { isSeen?: boolean }
+  /**
+   * What will stand there afterwards, so that a later one knows when it would change something back. `isSeen`: whoever claims has heard what the last one has left there.
+   * `agreedAt`: a person has said yes to this one although two of ours set it in turns (`InTurns`).
+   */
+  leaves?: LeftUse & { isSeen?: boolean; agreedAt?: Date | null }
 }
 
-/** The last action has left the same at a record, as another one would now. Nobody has looked yet whether it still stands there. */
+/** What was left before at a record is what this one would leave. Nobody has looked yet what stands there now. */
 export interface SameLeft {
   attemptId: string
   runId: string
@@ -140,12 +143,31 @@ export interface SameLeft {
   undoneBy: string | null
   /** A person has said that what stood there then is to stay. `now`: a digest of it. */
   kept: { at: Date; approvalId: string; now: string } | null
+  /** Another one of ours has set something else there since. Null: nothing of ours has, so it was somebody in the system. */
+  turns: InTurns | null
 }
 
-/** Where an action leaves something, and what. `record`: whatever says which fields of which record. */
+/** Two of ours that do not agree: one sets a field to this, the other one to something else, and the first one to this again. */
+export interface InTurns {
+  /** How often in `TURNS_MS` this stood there already, and the other one has set something else. */
+  times: number
+  /** Who has set the field, the newest first. `isSame`: to what this one would set it. `isAgreed`: after a person had said yes to it. */
+  by: Array<{ runId: string; at: Date; isSame: boolean; isAgreed: boolean; by: OneOfOurs }>
+  /** When a person has said that this one may set it, whatever the other one does. It holds for `AGREED_MS`. */
+  agreedAt: Date | null
+}
+/** Who does something here: an agent of a workflow, or with `agent: null` a step of it. */
+export interface OneOfOurs { package: string; workflow: string; agent: string | null; release: string }
+
+/** Where an action leaves something, and what. */
 export interface LeftUse {
+  /** Whatever says which record it is. */
   record: readonly string[]
+  /** The fields of it, and what stands in each then. Null: nobody can say, as with something that is on a list. */
+  fields: ReadonlyArray<{ name: string; value: string | null }>
+  /** What tells this from anything else that the same action could leave there. */
   value: readonly string[]
+  agent: string | null
 }
 
 export type ClaimResult =

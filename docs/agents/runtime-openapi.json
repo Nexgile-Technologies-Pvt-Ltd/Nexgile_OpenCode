@@ -260385,6 +260385,74 @@
                           ],
                           "minLength": 1,
                           "maxLength": 200
+                        },
+                        "inTurns": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "times": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "by": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "at": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  "isSame": {
+                                    "type": "boolean"
+                                  },
+                                  "isAgreed": {
+                                    "type": "boolean"
+                                  },
+                                  "package": {
+                                    "type": "string"
+                                  },
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "workflow",
+                                      "agent"
+                                    ]
+                                  },
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "runId": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "minLength": 1,
+                                    "maxLength": 200
+                                  }
+                                },
+                                "required": [
+                                  "at",
+                                  "isSame",
+                                  "isAgreed",
+                                  "package",
+                                  "kind",
+                                  "id",
+                                  "title",
+                                  "runId"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "times",
+                            "by"
+                          ]
                         }
                       },
                       "required": [
@@ -260394,7 +260462,8 @@
                         "isTheirs",
                         "takenBack",
                         "saidNo",
-                        "runId"
+                        "runId",
+                        "inTurns"
                       ]
                     },
                     "elsewhere": {
@@ -265893,6 +265962,74 @@
                               ],
                               "minLength": 1,
                               "maxLength": 200
+                            },
+                            "inTurns": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "times": {
+                                  "type": "integer",
+                                  "format": "int64"
+                                },
+                                "by": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "at": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                      },
+                                      "isSame": {
+                                        "type": "boolean"
+                                      },
+                                      "isAgreed": {
+                                        "type": "boolean"
+                                      },
+                                      "package": {
+                                        "type": "string"
+                                      },
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "workflow",
+                                          "agent"
+                                        ]
+                                      },
+                                      "id": {
+                                        "type": "string"
+                                      },
+                                      "title": {
+                                        "type": "string"
+                                      },
+                                      "runId": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ],
+                                        "minLength": 1,
+                                        "maxLength": 200
+                                      }
+                                    },
+                                    "required": [
+                                      "at",
+                                      "isSame",
+                                      "isAgreed",
+                                      "package",
+                                      "kind",
+                                      "id",
+                                      "title",
+                                      "runId"
+                                    ]
+                                  }
+                                }
+                              },
+                              "required": [
+                                "times",
+                                "by"
+                              ]
                             }
                           },
                           "required": [
@@ -265902,7 +266039,8 @@
                             "isTheirs",
                             "takenBack",
                             "saidNo",
-                            "runId"
+                            "runId",
+                            "inTurns"
                           ]
                         },
                         "elsewhere": {
@@ -270387,6 +270525,74 @@
                               ],
                               "minLength": 1,
                               "maxLength": 200
+                            },
+                            "inTurns": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "times": {
+                                  "type": "integer",
+                                  "format": "int64"
+                                },
+                                "by": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "at": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                      },
+                                      "isSame": {
+                                        "type": "boolean"
+                                      },
+                                      "isAgreed": {
+                                        "type": "boolean"
+                                      },
+                                      "package": {
+                                        "type": "string"
+                                      },
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "workflow",
+                                          "agent"
+                                        ]
+                                      },
+                                      "id": {
+                                        "type": "string"
+                                      },
+                                      "title": {
+                                        "type": "string"
+                                      },
+                                      "runId": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ],
+                                        "minLength": 1,
+                                        "maxLength": 200
+                                      }
+                                    },
+                                    "required": [
+                                      "at",
+                                      "isSame",
+                                      "isAgreed",
+                                      "package",
+                                      "kind",
+                                      "id",
+                                      "title",
+                                      "runId"
+                                    ]
+                                  }
+                                }
+                              },
+                              "required": [
+                                "times",
+                                "by"
+                              ]
                             }
                           },
                           "required": [
@@ -270396,7 +270602,8 @@
                             "isTheirs",
                             "takenBack",
                             "saidNo",
-                            "runId"
+                            "runId",
+                            "inTurns"
                           ]
                         },
                         "elsewhere": {
@@ -274880,6 +275087,74 @@
                               ],
                               "minLength": 1,
                               "maxLength": 200
+                            },
+                            "inTurns": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "times": {
+                                  "type": "integer",
+                                  "format": "int64"
+                                },
+                                "by": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "at": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                      },
+                                      "isSame": {
+                                        "type": "boolean"
+                                      },
+                                      "isAgreed": {
+                                        "type": "boolean"
+                                      },
+                                      "package": {
+                                        "type": "string"
+                                      },
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "workflow",
+                                          "agent"
+                                        ]
+                                      },
+                                      "id": {
+                                        "type": "string"
+                                      },
+                                      "title": {
+                                        "type": "string"
+                                      },
+                                      "runId": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ],
+                                        "minLength": 1,
+                                        "maxLength": 200
+                                      }
+                                    },
+                                    "required": [
+                                      "at",
+                                      "isSame",
+                                      "isAgreed",
+                                      "package",
+                                      "kind",
+                                      "id",
+                                      "title",
+                                      "runId"
+                                    ]
+                                  }
+                                }
+                              },
+                              "required": [
+                                "times",
+                                "by"
+                              ]
                             }
                           },
                           "required": [
@@ -274889,7 +275164,8 @@
                             "isTheirs",
                             "takenBack",
                             "saidNo",
-                            "runId"
+                            "runId",
+                            "inTurns"
                           ]
                         },
                         "elsewhere": {
@@ -279374,6 +279650,74 @@
                               ],
                               "minLength": 1,
                               "maxLength": 200
+                            },
+                            "inTurns": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "times": {
+                                  "type": "integer",
+                                  "format": "int64"
+                                },
+                                "by": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "at": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                      },
+                                      "isSame": {
+                                        "type": "boolean"
+                                      },
+                                      "isAgreed": {
+                                        "type": "boolean"
+                                      },
+                                      "package": {
+                                        "type": "string"
+                                      },
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "workflow",
+                                          "agent"
+                                        ]
+                                      },
+                                      "id": {
+                                        "type": "string"
+                                      },
+                                      "title": {
+                                        "type": "string"
+                                      },
+                                      "runId": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ],
+                                        "minLength": 1,
+                                        "maxLength": 200
+                                      }
+                                    },
+                                    "required": [
+                                      "at",
+                                      "isSame",
+                                      "isAgreed",
+                                      "package",
+                                      "kind",
+                                      "id",
+                                      "title",
+                                      "runId"
+                                    ]
+                                  }
+                                }
+                              },
+                              "required": [
+                                "times",
+                                "by"
+                              ]
                             }
                           },
                           "required": [
@@ -279383,7 +279727,8 @@
                             "isTheirs",
                             "takenBack",
                             "saidNo",
-                            "runId"
+                            "runId",
+                            "inTurns"
                           ]
                         },
                         "elsewhere": {

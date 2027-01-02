@@ -424,7 +424,7 @@ export interface GatewayParts {
   /** Without it, "tomorrow" goes out on each day on which the action does. */
   moving?: Pick<DaysThatMove, 'isHeard'>
   /** Without it, nobody hears that an action would change back what somebody has changed since the last one. */
-  changesBack?: Pick<ChangesBack, 'isHeard'>
+  changesBack?: Pick<ChangesBack, 'isHeard' | 'disagree'>
   /** Without it, nobody looks whether a text of an agent confirms a promise that only somebody else speaks of. */
   confirmed?: Pick<PromisesConfirmed, 'look'>
   clock: Clock

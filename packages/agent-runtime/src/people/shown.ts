@@ -127,12 +127,16 @@ function partsLine({ before, over, currency, same }: NonNullable<ApprovalRequest
 }
 
 /** What would be changed back, with what stands there now beside it. */
-function backLines({ at, fields, isTheirs, takenBack, saidNo }: NonNullable<ApprovalRequest['putsBack']>): string[] {
+function backLines({ at, fields, isTheirs, takenBack, saidNo, inTurns }: NonNullable<ApprovalRequest['putsBack']>): string[] {
   const value = (one: string | null): string => (one === null ? 'nothing' : valueLine(one))
   return [
     `Changes back what somebody has changed since: the same was done here at ${at}${takenBack ? `, and taken back${takenBack.person === null ? '' : ` by ${line(takenBack.person)}`} at ${takenBack.at}` : ''}.`,
     ...fields.map(({ field, now, wanted }) => `${line(field)} now: ${value(now)}.${wanted === null ? '' : ` After a yes: ${value(wanted)}.`}`),
     ...(fields.length > 0 ? [] : [isTheirs ? 'What stands there now was read with the own access of a person, so it is not shown.' : 'What was done is not there any more.']),
+    ...(inTurns ? [
+      `Another one of ours sets this to something else: ${inTurns.times} times to and fro in the last seven days. The newest first:`,
+      ...inTurns.by.map((one) => `  ${one.at}: the ${one.kind} “${line(one.title)}” (${line(one.package)}) ${one.isSame ? 'to what is asked for here' : 'to something else'}${one.isAgreed ? ', after somebody said yes' : ''}`),
+    ] : []),
     ...(saidNo ? [`Somebody was asked about the same at ${saidNo.at} and said no, so that it stays as it is now.`] : []),
   ]
 }

@@ -8,6 +8,7 @@ export type Trouble = Answer<'troubles.list'>['troubles'][number]
 /** Each has a text `problems.about.<code>`. One that is not here yet is shown too, with its code. */
 export const TROUBLES = [
   'a2a.agent_gone',
+  'action.in_turns',
   'agent.silent',
   'alert.agent_gone',
   'alert.not_sent',

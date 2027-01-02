@@ -106,7 +106,7 @@ This line stands in `approval`, beside `when`. Then a person [is asked about eac
 
 ## What others change by hand
 
-An agent closes a ticket, and a colleague opens it again. An agent sets a credit limit, and finance lowers it. The next run does not simply change that back: the agent hears it, and about a value or money a person [is asked](../changed-by-hand.md). You write nothing for it. What counts is the `expect` of the check, so let it ask for the value that the action sets, and not only whether the record is there:
+An agent closes a ticket, and a colleague opens it again. An agent sets a credit limit, and finance lowers it. The next run does not simply change that back: the agent hears it, and about a value or money a person [is asked](../changed-by-hand.md). The same goes for [two of your agents](../changed-by-hand.md#two-agents-that-do-not-agree) that set one field to different values: let only one of them set it. You write nothing for it. What counts is the `expect` of the check, so let it ask for the value that the action sets, and not only whether the record is there:
 
 ```yaml
 check: { read: get-customer, with: { customerId: "${input.customerId}" }, expect: "decimal(${output.credit_limit}) == decimal(${input.limit})" }
