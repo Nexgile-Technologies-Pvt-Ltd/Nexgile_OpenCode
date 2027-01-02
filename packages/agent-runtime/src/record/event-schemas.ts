@@ -48,6 +48,7 @@ const count = z.int().min(0)
 const v1 = z.literal(1)
 const v2 = z.literal(2)
 const v3 = z.literal(3)
+const v4 = z.literal(4)
 
 const tool = z.strictObject({ kind: z.enum(['read', 'action']), id: name })
 const problem = z.strictObject({ code: name, message: words, details: json.optional() })
@@ -190,6 +191,7 @@ const sentencesCheckedWithDeeds = sentencesChecked.extend({
   deeds: z.strictObject({ said: count, held: count }).nullable(),
   output: personal(checkedSentences.extend({ sentences: z.array(sentenceWithDeed), sources: z.array(heldSource.extend({ state: z.enum(DEED_STATES).optional() })) })),
 })
+const withStates = checkedSentences.extend({ sentences: z.array(sentenceWithDeed), sources: z.array(heldSource.extend({ state: z.enum([...DEED_STATES, 'with_it']).optional() })) })
 
 const computerOpened = z.strictObject({ type: z.literal('computer.opened'), v: v1, step: name, times: count, sites: hosts, never: hosts, forms: hosts, ms: milliseconds, place: name.optional() })
 const databaseAsked = z.strictObject({
@@ -599,7 +601,15 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
     3: sentencesCheckedWithDeeds.extend({
       v: v3,
       action: z.strictObject({ id: name, requestKey: name }),
-      output: personal(checkedSentences.extend({ sentences: z.array(sentenceWithDeed), sources: z.array(heldSource.extend({ state: z.enum([...DEED_STATES, 'with_it']).optional() })) })),
+      output: personal(withStates),
+    }),
+    // it was held against what was asked
+    4: sentencesChecked.extend({
+      v: v4,
+      asks: z.strictObject({ asked: count, answered: count }).nullable(),
+      deeds: z.strictObject({ said: count, held: count }).nullable().optional(),
+      action: z.strictObject({ id: name, requestKey: name }).optional(),
+      output: personal(withStates.extend({ asked: z.array(z.strictObject({ quote: words, says: words, is: z.enum(['answered', 'put_off', 'left_out']), by: z.array(count) })) })),
     }),
   },
   'fit.checked': {
@@ -1303,7 +1313,7 @@ export function newerEvent({ type, v, ...fields }: JsonObject, personal: JsonObj
 export const asWritten = (event: RunEvent | NewerEvent): JsonObject =>
   event.type === 'newer' ? joined({ ...event.wrote, ...event.fields }, event.personal ?? {}) : (event as unknown as JsonObject)
 
-const EMPTY: readonly Json[] = [null, '', [], {}, { texts: [], sentences: [], passages: [], sources: [] }]
+const EMPTY: readonly Json[] = [null, '', [], {}, { texts: [], sentences: [], passages: [], sources: [] }, { texts: [], sentences: [], passages: [], sources: [], asked: [] }]
 
 /** Each of these fields that the event has room for, with its emptiest value. One that may be missing is left out. */
 function emptied(clear: JsonObject, which: 'personal' | 'unmarked'): JsonObject {

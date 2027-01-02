@@ -27,8 +27,8 @@ export interface Kind extends Titles, Said {
 
 /** Sentences that a question has or not: `{+later}`. */
 export const SENTENCES = {
-  en: { later: ' When the area is opened, it is done without another question.', help: ' If somebody may be in danger, help comes first.', noModel: ' The model that compares the meaning could not be asked, so sentences may be here that have a source.', noLook: ' The model that compares them could not be asked, so sentences may be here that are true.' },
-  de: { later: ' Wird der Bereich geöffnet, geschieht sie ohne weitere Frage.', help: ' Wenn jemand in Gefahr sein kann, geht die Hilfe vor.', noModel: ' Das Modell, das die Bedeutung vergleicht, konnte nicht gefragt werden. Also können hier Sätze stehen, die eine Quelle haben.', noLook: ' Das Modell, das sie vergleicht, konnte nicht gefragt werden. Also können hier Sätze stehen, die stimmen.' },
+  en: { later: ' When the area is opened, it is done without another question.', help: ' If somebody may be in danger, help comes first.', noModel: ' The model that compares the meaning could not be asked, so sentences may be here that have a source.', noLook: ' The model that compares them could not be asked, so sentences may be here that are true.', leftOut: ' Something is missing, so a person decides.', noReading: ' The model that looks for that could not be asked, so a person decides.' },
+  de: { later: ' Wird der Bereich geöffnet, geschieht sie ohne weitere Frage.', help: ' Wenn jemand in Gefahr sein kann, geht die Hilfe vor.', noModel: ' Das Modell, das die Bedeutung vergleicht, konnte nicht gefragt werden. Also können hier Sätze stehen, die eine Quelle haben.', noLook: ' Das Modell, das sie vergleicht, konnte nicht gefragt werden. Also können hier Sätze stehen, die stimmen.', leftOut: ' Etwas fehlt, also entscheidet eine Person.', noReading: ' Das Modell, das danach sieht, konnte nicht gefragt werden. Also entscheidet eine Person.' },
 } as const
 
 const RESTORED_SAID = {
@@ -91,6 +91,26 @@ const SAID = {
     de: {
       said: 'Der Text dieser Aktion sagt, dass etwas getan wurde oder dass jemand es tun wird. Nichts, was in diesem Vorgang oder Gespräch getan wurde, zeigt das. Also entscheidet eine Person, bevor der Text hinausgeht.{+noLook}',
       theirs: { from: 'Der Text', text: 'Das zeigt nichts, was getan oder gelesen wurde:\n{lines}\n\nDer ganze Text:\n{answer}' },
+    },
+  },
+  asks: {
+    en: {
+      said: 'Everything that somebody has asked for has to be in the answer before it goes on.{+leftOut}{+noReading}',
+      theirs: { from: 'The answer', text: 'The answer says nothing about this:\n{lines}\n\nThe whole answer:\n{answer}' },
+    },
+    de: {
+      said: 'Alles, worum jemand gebeten hat, muss in der Antwort stehen, bevor sie weitergeht.{+leftOut}{+noReading}',
+      theirs: { from: 'Die Antwort', text: 'Dazu sagt die Antwort nichts:\n{lines}\n\nDie ganze Antwort:\n{answer}' },
+    },
+  },
+  asks_text: {
+    en: {
+      said: 'The text of this action is for whoever asked. Everything that they have asked for has to be in it before it goes out.{+leftOut}{+noReading}',
+      theirs: { from: 'The text', text: 'The text says nothing about this:\n{lines}\n\nThe whole text:\n{answer}' },
+    },
+    de: {
+      said: 'Der Text dieser Aktion ist für die Person, die gefragt hat. Alles, worum sie gebeten hat, muss darin stehen, bevor er hinausgeht.{+leftOut}{+noReading}',
+      theirs: { from: 'Der Text', text: 'Dazu sagt der Text nichts:\n{lines}\n\nDer ganze Text:\n{answer}' },
     },
   },
   sources: {

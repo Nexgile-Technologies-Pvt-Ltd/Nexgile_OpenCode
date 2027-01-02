@@ -23,7 +23,7 @@ import { webToolsOf } from './web-tools'
 import { isAboutMail, MailPreview } from './MailPreview'
 import type { TemplateFor } from './NewTemplateDialog'
 import { GroupsRow } from './GroupsRow'
-import { isOnlyWork, SourcesRow } from './SourcesRow'
+import { hasNoShare, SourcesRow } from './SourcesRow'
 import { publicIn } from './visitors'
 import { VisitorsRow } from './VisitorsRow'
 import { textsKnown } from './texts-known'
@@ -71,8 +71,8 @@ const ALIKE_OPENED = ['cases', 'most_difference'] as const
 /** The row has a box for each of them. */
 const isCompared = (at: StepPath): boolean => at.join('.') === 'expect.alike.compare'
 /** The switches of the row say it. */
-const isSwitch = (at: StepPath): boolean => at.at(-1) === 'every_sentence' || at.at(-1) === 'what_was_done'
-/** Where only what was done is looked at, no share counts: each sentence of these has to be true. */
+const isSwitch = (at: StepPath): boolean => at.at(-1) === 'every_sentence' || at.at(-1) === 'what_was_done' || at.at(-1) === 'every_question'
+/** Where no sentence needs a source, no share counts: what was done has to be true in each sentence, and nothing that was asked may be missing. */
 const isSwitchOrShare = (at: StepPath): boolean => isSwitch(at) || at.at(-1) === 'least'
 const SITES = ['sites'] as const
 const APPROVAL: StepPath = ['approval']
@@ -166,7 +166,7 @@ export function ThingForm({ editing, file, path, step, stepDepth = path.length, 
   const sourcesHint = findings.find((one) => one.code === 'NO_SENTENCES_TO_HOLD' && one.file === file && one.path.join('.') === sourcesAt.join('.'))?.message ?? null
   const sourcesRow = () => (groupsOn.has('saf') || sources !== undefined || ofAgent !== undefined) && (
     <SourcesRow value={sources} ofAgent={ofAgent} disabled={isLocked} problem={problems.get(sourcesAt.join('.')) ?? null} hint={sourcesHint} onSet={(value) => void onSet(sourcesAt, value, t('studio.edit.sources'))}>
-      <ThingForm editing={editing} file={file} path={sourcesAt} step={step} stepDepth={stepDepth} title={t('studio.edit.sources')} isHidden={isOnlyWork(sources) ? isSwitchOrShare : isSwitch} onOpen={onOpen} onNew={onNew} onRenamed={onRenamed} opened={ENOUGH} />
+      <ThingForm editing={editing} file={file} path={sourcesAt} step={step} stepDepth={stepDepth} title={t('studio.edit.sources')} isHidden={hasNoShare(sources) ? isSwitchOrShare : isSwitch} onOpen={onOpen} onNew={onNew} onRenamed={onRenamed} opened={ENOUGH} />
     </SourcesRow>
   )
   const textsRow = () => texts && (

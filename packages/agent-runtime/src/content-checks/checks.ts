@@ -716,8 +716,8 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
 
   async function sourcesRule(of: ContentOf): Promise<SentencesRule | null> {
     if (!holdsSentences(of.areaId)) return null
-    const { sources, whatWasDone } = await policyOf(of.areaId, of)
-    return ruleOfAnswers(sources, whatWasDone)
+    const { sources, whatWasDone, everyQuestion } = await policyOf(of.areaId, of)
+    return ruleOfAnswers(sources, whatWasDone, everyQuestion)
   }
 
   async function fitRules(of: ContentOf): Promise<FitRules | null> {

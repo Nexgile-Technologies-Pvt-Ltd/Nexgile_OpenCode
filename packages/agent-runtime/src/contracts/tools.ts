@@ -708,6 +708,10 @@ export interface ToolConnector {
   /**
    * With the reason `strangers`: the addresses that everybody reads who gets this, in small letters, and those that stand in the settings of the connection
    * and so are of the company itself. Who of them know each other, this does not know. It only looks at the call, as `asksFirst`.
+   *
+   * - Repeat: the same answer.
+   * - Restart: call again.
+   * - Cancel: does not concern it.
    */
   seeEachOther?(call: Pick<ToolCall, 'operation' | 'input' | 'person'>): { addresses: string[]; ours: string[] }
 

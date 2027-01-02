@@ -91,7 +91,7 @@ export class Sources {
  * The answer with the signs that a check has found (SAF-5) in place of those that the model wrote at its sentences: none at a sentence that no source says, and
  * at the others those of the sources that say them. Of a source that has no number, such as what the person wrote, there is no sign.
  */
-export function signedAgain({ text, sources }: { text: string; sources: readonly AnswerSource[] }, { sentences, passages, sources: read }: HeldSentences, known: readonly Source[]): { text: string; sources: AnswerSource[]; held: HeldSentences } {
+export function signedAgain({ text, sources }: { text: string; sources: readonly AnswerSource[] }, { sentences, passages, sources: read, asked }: HeldSentences, known: readonly Source[]): { text: string; sources: AnswerSource[]; held: HeldSentences } {
   const named: Source[] = []
   const numberOf = (source: Source): number => {
     if (!named.includes(source)) named.push(source)
@@ -133,7 +133,7 @@ export function signedAgain({ text, sources }: { text: string; sources: readonly
   return {
     text: signed,
     sources: named.map((source, index) => ({ ...(({ number: _, ...rest }: Source & { number?: number }) => rest)(source), number: index + 1 })),
-    held: { sentences: now, passages, sources: read.map((one, index) => { const source = ofRead[index]; const number = source && numbers.get(source); return { ...one, ...(number !== undefined && { number }) } }) },
+    held: { ...(asked && { asked }), sentences: now, passages, sources: read.map((one, index) => { const source = ofRead[index]; const number = source && numbers.get(source); return { ...one, ...(number !== undefined && { number }) } }) },
   }
 }
 

@@ -349,7 +349,7 @@ if (file) await sql`insert into files (area_id, id, run_id, case_id, state, name
     talk: ({ workflow }) => workflow === 'chat:clerk', person: (run) => personOf(run) !== null, score: ({ scores }) => scores.length > 0, wait: ({ personMs }) => (personMs ?? 0) > 0, tool: ({ toolCalls }) => (toolCalls ?? 0) > 0, cache: ({ savedUsd }) => savedUsd !== null && savedUsd !== 0,
     file: ({ file }) => file === 'ready',
     // no run of these asks several sources: the test further down has those that do
-    sources: () => false, sources_refused: () => false, sources_unmatched: () => false, answers_unsourced: () => false, answers_untrue: () => false,
+    sources: () => false, sources_refused: () => false, sources_unmatched: () => false, answers_unsourced: () => false, answers_untrue: () => false, answers_incomplete: () => false,
     // and none has done anything outside: that is in `run-left.integration.ts`
     left: () => false, half_done: () => false,
     // and nothing came later for a case: that is in `triggers/__tests__/came-again.integration.ts`
@@ -596,6 +596,33 @@ asks: [{ ...ASKS[kinds[turn % kinds.length]!](), ...(Math.floor(turn++ / kinds.l
     const found = async (has: store.RunHas) => [...(await inFinance((tx) => store.findRuns(tx, { has, from: new Date('2026-12-21T00:00:00Z'), to: new Date('2026-12-22T00:00:00Z'), limit: 50 })))].sort()
     expect(await found('answers_unsourced')).toEqual(['said-let-go', 'said-nobody-knows', 'said-older', 'said-one-unsourced', 'said-untrue'])
     expect(await found('answers_untrue')).toEqual(['said-let-go', 'said-untrue'])
+    expect(await found('answers_incomplete')).toEqual([])
+  })
+
+  test('answers that went on although something that was asked is not in them', async () => {
+    const at = '2026-12-23T12:00:00Z'
+    type Checked = Extract<RunEvent, { type: 'sentences.checked'; v: 4 }>
+    const told = (became: Checked['became'], asks: Checked['asks'], more: Partial<Checked> = {}): RunEvent =>
+      ({ type: 'sentences.checked', v: 4, step: 'reply', answer: 1, claims: 0, held: 0, percent: 100, least: '1', below: 'person', became, person: null, without: asks === null ? 'unavailable' : null, asks, output: { texts: [], sentences: [], passages: [], sources: [], asked: [] }, ...more })
+    const RUNS: Record<string, RunEvent[]> = {
+      'asks-none': [told('enough', { asked: 0, answered: 0 })], 'asks-all': [told('enough', { asked: 3, answered: 3 })], 'asks-said': [told('said', { asked: 3, answered: 2 })],
+      'asks-let-go': [told('asks', { asked: 2, answered: 0 }), told('let_go', { asked: 2, answered: 0 })], 'asks-again': [told('again', { asked: 2, answered: 1 }), told('enough', { asked: 2, answered: 2 })],
+      'asks-stopped': [told('asks', { asked: 2, answered: 1 }), told('stopped', { asked: 2, answered: 1 })],
+      // a sentence was taken out, and what was left out is left out all the same
+      'asks-taken-out': [told('asks', { asked: 1, answered: 0 }, { claims: 3, held: 2 }), told('taken_out', { asked: 1, answered: 0 }, { claims: 2, held: 2 })],
+      // ten and nine are numbers, not words
+      'asks-many': [told('said', { asked: 10, answered: 9 })], 'asks-many-all': [told('said', { asked: 10, answered: 10 }, { claims: 3, held: 1 })],
+      'asks-nobody-knows': [told('said', null)],
+      'asks-in-a-mail': [told('said', { asked: 2, answered: 1 }, { action: { id: 'mail', requestKey: 'k' } }), told('enough', { asked: 2, answered: 2 })],
+    }
+    for (const [id, events] of Object.entries(RUNS)) {
+      await addRun({ id, at })
+      await tell(id, events.map((event, i) => ({ key: `${id} ${i}`, at, event })))
+    }
+    const found = async (has: store.RunHas) => [...(await inFinance((tx) => store.findRuns(tx, { has, from: new Date('2026-12-23T00:00:00Z'), to: new Date('2026-12-24T00:00:00Z'), limit: 50 })))].sort()
+    expect(await found('answers_incomplete')).toEqual(['asks-in-a-mail', 'asks-let-go', 'asks-many', 'asks-said', 'asks-taken-out'])
+    expect(await found('answers_untrue')).toEqual([])
+    expect(await found('answers_unsourced')).toEqual(['asks-many-all'])
   })
 
   test('a time is given to a hundredth, and never as shorter than it was, so that no run of the half worked longer than this', () => {

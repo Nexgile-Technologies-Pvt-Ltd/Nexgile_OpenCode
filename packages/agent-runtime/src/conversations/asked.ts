@@ -48,7 +48,7 @@ export function approvalPart(row: TurnApproval, { votes, names, reader }: AskedO
   }
 }
 
-const ABOUT_AN_ANSWER: ReadonlySet<string | null> = new Set(['sentences', 'deeds', 'deed_text'])
+const ABOUT_AN_ANSWER: ReadonlySet<string | null> = new Set(['sentences', 'deeds', 'deed_text', 'asks', 'asks_text'])
 
 export function questionPart(row: TurnQuestion, { names, reader }: AskedOfTurns): Omit<QuestionPart, 'from'> {
   const { id, call, title, toPeople, about, askedBy, answeredBy, state, at, until, endedAt } = row

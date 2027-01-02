@@ -49,7 +49,7 @@ import { PersonalPage } from './PersonalPage'
 import { SetPage } from './SetPage'
 import { setIn, Sets, SetsAdd } from './Sets'
 import { fitRulesOf, rulesOf, withFit } from './rules'
-import { Sources, WorkInAnswers } from './Sources'
+import { AskedInAnswers, Sources, WorkInAnswers } from './Sources'
 import { type AskedReport, askedIn } from './time'
 import { PapersPage } from './papers/PapersPage'
 import { TimeReportPage } from './TimeReportPage'
@@ -83,6 +83,7 @@ const Rules = ({ slug, ...props }: CardProps & { slug: string | null }) => (
       <Readable {...props} />
       <Sources {...props} />
       <WorkInAnswers {...props} />
+      <AskedInAnswers {...props} />
       <Memory {...props} />
       <RunsOutside {...props} />
       <Clouds {...props} />

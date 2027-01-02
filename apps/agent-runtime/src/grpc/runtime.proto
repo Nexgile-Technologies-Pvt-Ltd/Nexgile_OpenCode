@@ -1029,6 +1029,8 @@ message SentenceCheck {
   repeated Source sources = 12;
   Deeds deeds = 13;
   Action action = 14;
+  Asks asks = 15;
+  repeated Asked asked = 16;
 
   message Action {
     string id = 1;
@@ -1037,6 +1039,11 @@ message SentenceCheck {
   message Deeds {
     int64 said = 1;
     int64 held = 2;
+  }
+
+  message Asks {
+    int64 asked = 1;
+    int64 answered = 2;
   }
 
   message Text {
@@ -1055,6 +1062,14 @@ message SentenceCheck {
     optional string says = 7;
     // One of: did, will.
     optional string deed = 8;
+  }
+
+  message Asked {
+    optional string quote = 1;
+    string says = 2;
+    // One of: answered, put_off, left_out.
+    string is_what = 3 [json_name = "is"];
+    repeated int64 by = 4;
   }
 
   message Passage {

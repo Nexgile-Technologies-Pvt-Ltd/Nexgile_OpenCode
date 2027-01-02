@@ -1,12 +1,12 @@
 /**
  * Every sentence of an answer rests on a source, for all agents (SAF-5): how many of them need one, and what follows with fewer. And what follows when an answer
- * says that something was done, and nothing shows it (docs/agents/sources-of-answers.md#what-was-done).
+ * says that something was done, and nothing shows it, or leaves out something that was asked (docs/agents/sources-of-answers.md#what-was-done).
  */
 import { useTranslation } from 'react-i18next'
 import { BELOW, type Below, USUAL_LEAST } from '@nexgile/agent-spec/schema'
 import { Card, type CardProps, Choice, Fact } from './parts'
-import { sourcesOf, withSources, withWork, workOf } from './rules'
-import { belowWord, leastWord, workWord } from './words'
+import { askedOf, sourcesOf, withAsked, withSources, withWork, workOf } from './rules'
+import { askedWord, belowWord, leastWord, workWord } from './words'
 
 /** Another share comes from a version that somebody has written elsewhere, and stays until it is changed. */
 const SHARES = ['0.5', '0.6', '0.7', USUAL_LEAST, '0.9', '0.95', '1']
@@ -45,6 +45,23 @@ export function WorkInAnswers({ rules, edit }: CardProps) {
           onChange={(below) => edit.choose(withWork(below === 'agents' ? null : { below }))}
         />
       ) : <Fact name="what-was-done" label={t('studio.contentRules.work.below')}>{asks ? workWord(t, asks.below) : agents}</Fact>}
+    </Card>
+  )
+}
+
+export function AskedInAnswers({ rules, edit }: CardProps) {
+  const { t } = useTranslation()
+  const asks = askedOf(rules)
+  const agents = t('studio.contentRules.sources.agents')
+  return (
+    <Card title={t('studio.contentRules.asked.title')} name="what-was-asked">
+      <p className="text-label-sm text-secondary">{t('studio.contentRules.asked.about')}</p>
+      {edit ? (
+        <Choice<Below | 'agents'>
+          name="what-was-asked" label={t('studio.contentRules.asked.below')} value={asks?.below ?? 'agents'} isLong options={[['agents', agents] as const, ...BELOW.map((below) => [below, askedWord(t, below)] as const)]}
+          onChange={(below) => edit.choose(withAsked(below === 'agents' ? null : { below }))}
+        />
+      ) : <Fact name="what-was-asked" label={t('studio.contentRules.asked.below')}>{asks ? askedWord(t, asks.below) : agents}</Fact>}
     </Card>
   )
 }

@@ -87,6 +87,24 @@ describe('at an agent', () => {
     expect(textOf(formOfStep(ofAgent({ every_sentence: false, what_was_done: true })))).toContain('When nothing shows it, a person decides, as the file of the agent says Change it here')
   })
 
+  test('everything that was asked is a third switch below them, with one button for what follows at the first that is on', () => {
+    const said = (value: Json) => textOf(formOf(ofAgent(value)))
+    expect(textOf(formOf(refund))).toContain('Everything that was asked has to be in the answer “And please send the invoice to my new address” is not overlooked')
+    const alone = formOf(ofAgent({ every_sentence: false, every_question: true }))
+    expect([/data-sources="(\w+)"/, /data-work="(\w+)"/, /data-asked="(\w+)"/].map((mark) => mark.exec(alone)?.[1])).toEqual(['off', 'off', 'on'])
+    expect(textOf(alone)).toContain('Everything that was asked has to be in the answer When something is missing, a person decides What follows')
+    expect(alone).toContain('What follows when the agent leaves out something that was asked')
+    const all = said({ every_sentence: true, what_was_done: true, every_question: true, below: 'try_again' })
+    expect(all).toContain('When something is missing, the agent answers once more, then a person decides')
+    expect(all).not.toContain('What follows')
+    const two = formOf(ofAgent({ every_sentence: false, what_was_done: true, every_question: true, below: 'say_so' }))
+    expect(textOf(two).match(/What follows/g)).toHaveLength(1)
+    expect(two).toContain('What follows when nothing shows what the agent says was done')
+    expect(textOf(two)).toContain('When something is missing, the answer says so')
+    expect(said({ every_sentence: false, every_question: true, below: 'nobody' })).toContain('It does not say yet what follows when something is missing')
+    expect(textOf(formOfStep(ofAgent({ every_sentence: false, every_question: true })))).toContain('When something is missing, a person decides, as the file of the agent says Change it here')
+  })
+
   test('says so when the answer of the agent has no text that could need one', () => {
     const none = 'Every sentence of the agent &quot;letter-reader&quot; needs a source, and its answer has no field with a text.'
     expect(textOf(formOf(ofAgent({ every_sentence: true })))).toContain(none)
@@ -127,8 +145,8 @@ describe('at a step that starts an agent', () => {
 
 describe('a press', () => {
   type Press = 'onTurn' | 'onOpen'
-  /** `of`: the first switch is about the sources, the second one about what was done. */
-  const press = (value: Json | undefined, agent?: Json, which: Press = 'onTurn', of: 0 | 1 = 0) => {
+  /** `of`: the first switch is about the sources, the second one about what was done, the third one about what was asked. */
+  const press = (value: Json | undefined, agent?: Json, which: Press = 'onTurn', of: 0 | 1 | 2 = 0) => {
     const written: Array<Json | undefined> = []
     let isPressed = false
     const Probe = () => {
@@ -186,5 +204,30 @@ describe('a press', () => {
     expect(press(undefined, WORK)).toEqual([{ every_sentence: true, what_was_done: true }])
     expect(press(undefined, { ...OWN, what_was_done: true })).toEqual([{ ...WORK, below: 'say_so' }])
     expect(press(undefined, WORK, 'onOpen', 1)).toEqual([WORK])
+  })
+
+  const ASKED = { every_sentence: false, every_question: true }
+  const turnAsked = (value: Json | undefined, agent?: Json) => press(value, agent, 'onTurn', 2)
+
+  test('on the third switch asks for what was asked alone, beside the others, and leaves what stands there', () => {
+    expect(turnAsked(undefined)).toEqual([ASKED])
+    expect(turnAsked(ASKED)).toEqual([undefined])
+    expect(turnAsked(OWN)).toEqual([{ ...OWN, every_question: true }])
+    expect(turnAsked({ ...WORK, below: 'say_so' })).toEqual([{ ...WORK, below: 'say_so', every_question: true }])
+    expect(turn({ ...WORK, every_question: true })).toEqual([ASKED])
+    expect(turn(ASKED)).toEqual([{ ...WORK, every_question: true }])
+    // without the sources there is no share, and the two others stay
+    expect(press({ ...OWN, what_was_done: true, every_question: true })).toEqual([{ ...WORK, every_question: true, below: 'say_so' }])
+    expect(press({ ...OWN, every_question: true })).toEqual([{ ...ASKED, below: 'say_so' }])
+    const saysWhy = set(refund, READER, ['output', 'properties', 'why'], { type: 'string' })
+    expect(checkPackage(set(saysWhy, READER, ['sources'], ASKED)).findings).toEqual(checkPackage(saysWhy).findings)
+  })
+
+  test('on the third switch at a step takes over what its agent says, and back again it says nothing', () => {
+    expect(turnAsked(undefined, OWN)).toEqual([{ ...OWN, every_question: true }])
+    expect(turnAsked({ ...OWN, every_question: true }, OWN)).toEqual([undefined])
+    expect(turnAsked(undefined, ASKED)).toEqual([OFF])
+    expect(turnAsked(OFF, ASKED)).toEqual([undefined])
+    expect(press(undefined, ASKED, 'onOpen', 2)).toEqual([ASKED])
   })
 })

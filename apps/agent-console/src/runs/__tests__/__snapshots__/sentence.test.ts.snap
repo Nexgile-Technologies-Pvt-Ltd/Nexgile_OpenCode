@@ -2707,6 +2707,158 @@ exports[`every event has a sentence in every language en 1`] = `
     The meaning was not compared for every sentence: unavailable"
 ,
   
+"sentences.checked: The answer of “Letter reader” was held against what was asked: it deals with 2 of 3 things that were asked.
+    (plain)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it"
+,
+  
+"sentences.checked: The answer of “Letter reader” goes on and says what is missing: it deals with 2 of 3 things that were asked.
+    (plain)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it"
+,
+  
+"sentences.checked: “Letter reader” answers once more: it deals with 2 of 3 things that were asked.
+    (plain)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it"
+,
+  
+"sentences.checked: A person decides about the answer of “Letter reader”: it deals with 2 of 3 things that were asked.
+    (waiting)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it"
+,
+  
+"sentences.checked: The answer of “Letter reader” does not go on, because nobody decided in time: it deals with 2 of 3 things that were asked.
+    (bad)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it"
+,
+  
+"sentences.checked: Eddie Editor sent the answer back, and “Letter reader” answers once more: it deals with 2 of 3 things that were asked.
+    (plain)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it"
+,
+  
+"sentences.checked: Eddie Editor let the answer of “Letter reader” go on as it is: it deals with 2 of 3 things that were asked.
+    (plain)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it"
+,
+  
+"sentences.checked: Eddie Editor took sentences out of the answer of “Letter reader”: it deals with 2 of 3 things that were asked.
+    (plain)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it"
+,
+  
+"sentences.checked: Eddie Editor stopped the answer of “Letter reader”: it deals with 2 of 3 things that were asked.
+    (bad)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it"
+,
+  
+"sentences.checked: The answer of “Letter reader” goes on and says what is missing: nobody could look whether it deals with everything that was asked.
+    (plain)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it
+    The model that looks for it could not be asked: unavailable"
+,
+  
+"sentences.checked: The text for “refund” was held against what was asked: it deals with 2 of 3 things that were asked.
+    (plain)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it"
+,
+  
+"sentences.checked: The text for “refund” goes out all the same: it deals with 2 of 3 things that were asked.
+    (plain)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it"
+,
+  
+"sentences.checked: “Letter reader” hears what is missing in the text for “refund”: it deals with 2 of 3 things that were asked. Nothing was done.
+    (plain)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it"
+,
+  
+"sentences.checked: A person decides about the text for “refund”: it deals with 2 of 3 things that were asked.
+    (waiting)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it"
+,
+  
+"sentences.checked: Nobody decided in time about the text for “refund”: it deals with 2 of 3 things that were asked. Nothing was done.
+    (bad)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it"
+,
+  
+"sentences.checked: “Letter reader” hears what is missing in the text for “refund”: it deals with 2 of 3 things that were asked. Nothing was done.
+    (plain)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it"
+,
+  
+"sentences.checked: Eddie Editor let the text for “refund” go out as it is: it deals with 2 of 3 things that were asked.
+    (plain)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it"
+,
+  
+"sentences.checked: Eddie Editor took sentences out of the text for “refund”: it deals with 2 of 3 things that were asked.
+    (plain)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it"
+,
+  
+"sentences.checked: Eddie Editor said no to the text for “refund”: it deals with 2 of 3 things that were asked. Nothing was done.
+    (bad)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it"
+,
+  
+"sentences.checked: The text for “refund” goes out all the same: nobody could look whether it deals with everything that was asked.
+    (plain)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it
+    The model that looks for it could not be asked: unavailable"
+,
+  
+"sentences.checked: The answer of “Letter reader” was held against what was asked: nothing was asked.
+    (plain)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it"
+,
+  
+"sentences.checked: The answer of “Letter reader” was held against what was asked: it deals with everything that was asked.
+    (plain)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it"
+,
+  
+"sentences.checked: The answer of “Letter reader” was held against what was asked: it says nothing about what was asked.
+    (plain)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it"
+,
+  
+"sentences.checked: In the answer of “Letter reader”, 1 of 3 sentences have a source. It goes on and says which have none.
+    (plain)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it"
+,
+  
+"sentences.checked: The answer of “Letter reader” goes on and says what is missing: it deals with 1 of 2 things that were asked.
+    (plain)
+    Was asked for, and is missing: send the invoice to Ada Example “Call Ada Example, and send the invoice.”
+    Was asked for, and is in it: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example somebody comes back to it"
+,
+  
 "sources.compared: The approved sources were compared, and they say clearly what holds.
     (plain)
     What holds: days 14
@@ -6869,6 +7021,158 @@ exports[`every event has a sentence in every language de 1`] = `
     Nichts zeigt, dass das getan wurde oder getan wird: „We have refunded Ada Example EUR 129.00“ (nichts von dem, was getan wurde, enthält: EUR 129.00)
     Stimmt über die eigene Arbeit: Ask somebody to call A colleague will call Ada Example.
     Der Sinn wurde nicht bei jedem Satz verglichen: unavailable"
+,
+  
+"sentences.checked: Die Antwort von „Letter reader“ wurde mit dem verglichen, was gefragt war: auf 2 von 3 Anliegen geht sie ein.
+    (plain)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum"
+,
+  
+"sentences.checked: Die Antwort von „Letter reader“ geht weiter und sagt, was fehlt: auf 2 von 3 Anliegen geht sie ein.
+    (plain)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum"
+,
+  
+"sentences.checked: „Letter reader“ antwortet noch einmal: auf 2 von 3 Anliegen geht sie ein.
+    (plain)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum"
+,
+  
+"sentences.checked: Ein Mensch entscheidet über die Antwort von „Letter reader“: auf 2 von 3 Anliegen geht sie ein.
+    (waiting)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum"
+,
+  
+"sentences.checked: Die Antwort von „Letter reader“ geht nicht weiter, weil niemand rechtzeitig entschieden hat: auf 2 von 3 Anliegen geht sie ein.
+    (bad)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum"
+,
+  
+"sentences.checked: Eddie Editor hat die Antwort zurückgegeben, und „Letter reader“ antwortet noch einmal: auf 2 von 3 Anliegen geht sie ein.
+    (plain)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum"
+,
+  
+"sentences.checked: Eddie Editor hat die Antwort von „Letter reader“ so weitergehen lassen, wie sie ist: auf 2 von 3 Anliegen geht sie ein.
+    (plain)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum"
+,
+  
+"sentences.checked: Eddie Editor hat Sätze aus der Antwort von „Letter reader“ herausgenommen: auf 2 von 3 Anliegen geht sie ein.
+    (plain)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum"
+,
+  
+"sentences.checked: Eddie Editor hat die Antwort von „Letter reader“ angehalten: auf 2 von 3 Anliegen geht sie ein.
+    (bad)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum"
+,
+  
+"sentences.checked: Die Antwort von „Letter reader“ geht weiter und sagt, was fehlt: niemand konnte nachsehen, ob sie auf alles eingeht, was gefragt war.
+    (plain)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum
+    Das Modell, das danach sucht, konnte nicht gefragt werden: unavailable"
+,
+  
+"sentences.checked: Der Text für „refund“ wurde mit dem verglichen, was gefragt war: auf 2 von 3 Anliegen geht er ein.
+    (plain)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum"
+,
+  
+"sentences.checked: Der Text für „refund“ geht trotzdem hinaus: auf 2 von 3 Anliegen geht er ein.
+    (plain)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum"
+,
+  
+"sentences.checked: „Letter reader“ erfährt, was im Text für „refund“ fehlt: auf 2 von 3 Anliegen geht er ein. Nichts wurde getan.
+    (plain)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum"
+,
+  
+"sentences.checked: Ein Mensch entscheidet über den Text für „refund“: auf 2 von 3 Anliegen geht er ein.
+    (waiting)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum"
+,
+  
+"sentences.checked: Niemand hat rechtzeitig über den Text für „refund“ entschieden: auf 2 von 3 Anliegen geht er ein. Nichts wurde getan.
+    (bad)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum"
+,
+  
+"sentences.checked: „Letter reader“ erfährt, was im Text für „refund“ fehlt: auf 2 von 3 Anliegen geht er ein. Nichts wurde getan.
+    (plain)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum"
+,
+  
+"sentences.checked: Eddie Editor hat den Text für „refund“ so hinausgehen lassen, wie er ist: auf 2 von 3 Anliegen geht er ein.
+    (plain)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum"
+,
+  
+"sentences.checked: Eddie Editor hat Sätze aus dem Text für „refund“ herausgenommen: auf 2 von 3 Anliegen geht er ein.
+    (plain)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum"
+,
+  
+"sentences.checked: Eddie Editor hat Nein zum Text für „refund“ gesagt: auf 2 von 3 Anliegen geht er ein. Nichts wurde getan.
+    (bad)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum"
+,
+  
+"sentences.checked: Der Text für „refund“ geht trotzdem hinaus: niemand konnte nachsehen, ob er auf alles eingeht, was gefragt war.
+    (plain)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum
+    Das Modell, das danach sucht, konnte nicht gefragt werden: unavailable"
+,
+  
+"sentences.checked: Die Antwort von „Letter reader“ wurde mit dem verglichen, was gefragt war: gefragt war nichts.
+    (plain)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum"
+,
+  
+"sentences.checked: Die Antwort von „Letter reader“ wurde mit dem verglichen, was gefragt war: auf alles, was gefragt war, geht sie ein.
+    (plain)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum"
+,
+  
+"sentences.checked: Die Antwort von „Letter reader“ wurde mit dem verglichen, was gefragt war: auf das, was gefragt war, geht sie nicht ein.
+    (plain)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum"
+,
+  
+"sentences.checked: In der Antwort von „Letter reader“ haben 1 von 3 Sätzen eine Quelle. Sie geht weiter und sagt, welche keine haben.
+    (plain)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum"
+,
+  
+"sentences.checked: Die Antwort von „Letter reader“ geht weiter und sagt, was fehlt: auf 1 von 2 Anliegen geht sie ein.
+    (plain)
+    War gefragt und fehlt: send the invoice to Ada Example „Call Ada Example, and send the invoice.“
+    War gefragt und steht darin: where the money is We have refunded Ada Example EUR 129.00 · call Ada Example jemand kümmert sich darum"
 ,
   
 "sources.compared: Die freigegebenen Quellen wurden verglichen, und sie sagen klar, was gilt.

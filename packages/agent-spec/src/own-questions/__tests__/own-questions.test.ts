@@ -21,6 +21,8 @@ const VALUES: { [K in OwnKind]: ValuesOf<K> } = {
   sentences: { agent: 'Refunds', without: '1', claims: '3', sentences: 'sentences', have: 'has', percent: '66', least: '80', noModel: true, lines: '1. It comes tomorrow.\n   No source says "tomorrow".\n2. It is blue.\n   What there is about it: It is red.', answer: 'It comes tomorrow.\n\nIt is blue.' },
   deeds: { agent: 'Refunds', without: '2', noLook: true, lines: '1. You got EUR 200 back.\n   What there is about it: nothing of it was done\n2. A colleague calls you.', answer: 'You got EUR 200 back. A colleague calls you.' },
   deed_text: { agent: 'Refunds', action: 'Send a mail', without: '1', noLook: false, lines: '1. You got EUR 200 back.\n   Nothing that was done has "EUR 200".\n   What there is about it: nothing of it was done', answer: 'You got EUR 200 back.\n\nYour lamp was broken.' },
+  asks: { agent: 'Refunds', open: '2', leftOut: true, noReading: false, lines: '1. Please send the invoice to my new address.\n   This is asked: send the invoice\n2. change the colour', answer: 'Your parcel comes on Friday.\n\nKind regards' },
+  asks_text: { agent: 'Refunds', action: 'Send a mail', open: '?', leftOut: false, noReading: true, lines: 'Nobody could look.', answer: 'Your parcel comes on Friday.' },
   sources: { fields: 'Days to send it back, May it be opened', sources: SOURCES },
   plan: { workers: '4', most: '10', atOnce: '3', goal: 'A list of all\nsuppliers', why: 'Each country by itself.', jobs: '1. Read\nRead the register\n(3 workers, one for each: DE, AT, CH; may use: The register)\n\n2. Check\nHold them against the list\n(1 worker; waits for: Read)' },
   restored_not_there: { action: 'Book a refund', key: 'R-77, 480.00', later: true, why: 'The read "find-refund" does not show it.' },

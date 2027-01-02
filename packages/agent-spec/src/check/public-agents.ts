@@ -53,7 +53,7 @@ function checkMore(agent: Visited, add: Add): void {
   if (agent.chat.sheets) refuse(['chat', 'sheets'], 'it puts something beside the chat', 'The window shows words only.', without('sheets'))
   if (agent.chat.knows) refuse(['chat', 'knows'], 'the model hears who writes', 'Nobody knows the name or the address of a visitor.', `Take "knows" out ${HERE}.`)
   if (agent.sources && holdsAnswer(agent.sources) && (agent.sources.below ?? USUAL_BELOW) === 'person') {
-    refuse(['sources', ...(agent.sources.below === undefined ? [] : ['below'])], agent.sources.every_sentence ? 'a person looks at an answer with too few sources' : 'a person looks at an answer that says something was done', 'A visitor would wait for them in front of the window.',
+    refuse(['sources', ...(agent.sources.below === undefined ? [] : ['below'])], agent.sources.every_sentence ? 'a person looks at an answer with too few sources' : agent.sources.what_was_done ? 'a person looks at an answer that says something was done' : 'a person looks at an answer that leaves something out', 'A visitor would wait for them in front of the window.',
       `Write ${BELOW.filter((one) => one !== 'person').map((one) => `below: ${one}`).join(' or ')} ${HERE}.`)
   }
 }

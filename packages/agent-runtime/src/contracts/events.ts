@@ -10,7 +10,7 @@ import type { ComputerReason } from './computers.ts'
 import type { Decimal, Json, JsonObject, Time } from './json.ts'
 import type { ModelMeasured, ModelName, ModelUsage, RequestLevel } from './model.ts'
 import type { Problem, ToolRef } from './scope.ts'
-import type { BelowLeast, CheckedSentences, DeedShare, SentenceShare } from './sentences.ts'
+import type { AskShare, BelowLeast, CheckedSentences, DeedShare, HeldAsk, SentenceShare } from './sentences.ts'
 import type { ExchangeMark, LeavesRecord, ReadUse } from './tools.ts'
 
 /**
@@ -72,6 +72,7 @@ export type RunEvent =
   | SentencesCheckedAlone
   | SentencesCheckedWithDeeds
   | SentencesCheckedOfAction
+  | SentencesCheckedWithAsks
   | FitChecked
   | CodeAsked
   | CodeEnded
@@ -896,7 +897,7 @@ interface MemoryProposed {
  * The sentences of an answer were held against what its agent has read (SAF-5). It is written for each answer that was looked at, and once more when
  * a person has decided: the last one of a step says what holds.
  */
-interface SentencesCheckedAlone extends Omit<SentenceShare, 'deeds'> {
+interface SentencesCheckedAlone extends Omit<SentenceShare, 'deeds' | 'asks'> {
   type: 'sentences.checked'
   v: 1
   step: string
@@ -929,6 +930,17 @@ interface SentencesCheckedOfAction extends Omit<SentencesCheckedWithDeeds, 'v'> 
   v: 3
   /** The name of its tool, and the key of the call. */
   action: { id: string; requestKey: string }
+}
+
+/** The answer, or the text of an action, was held against what was asked: each question and each wish of whoever wrote. */
+interface SentencesCheckedWithAsks extends Omit<SentencesCheckedAlone, 'v' | 'output'> {
+  v: 4
+  asks: AskShare
+  /** Left out: what it says of its own work was not looked at. */
+  deeds?: DeedShare
+  /** Left out: it is an answer. */
+  action?: { id: string; requestKey: string }
+  output: CheckedSentences & { asked: HeldAsk[] }
 }
 
 /**
@@ -2170,7 +2182,7 @@ export const RUN_EVENTS = {
   'kept.found': [1],
   'knowledge.kept': [1],
   'sources.compared': [1],
-  'sentences.checked': [1, 2, 3],
+  'sentences.checked': [1, 2, 3, 4],
   'fit.checked': [1],
   'code.asked': [1],
   'code.ended': [1, 2],

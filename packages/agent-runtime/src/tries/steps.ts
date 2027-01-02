@@ -6,14 +6,14 @@ import { namedWay } from '@nexgile/agent-ontology/questions'
 import type { AgentPackage, ObjectData, ScriptLanguage, Step } from '@nexgile/agent-spec/schema'
 import { agentOfStep, walkSteps } from '@nexgile/agent-spec/schema'
 import { CHAT_STEP } from '@nexgile/agent-spec/chats'
-import { linesOf } from '@nexgile/agent-spec/claims'
+import { askLinesOf, linesOf } from '@nexgile/agent-spec/claims'
 import { startOf, startOfMaybe } from '@nexgile/agent-spec/cut'
 import { stateOfJob, ToldPlan, type ToldVersion, workerIn } from '@nexgile/agent-spec/plans'
 import { shownBefore, type ShownBeforeView } from '@nexgile/agent-spec/shown-before'
 import { MOST_ROWS_SAID, placeOfKey, TRY_LIMITS as L, TRY_TOLD, trySheetKey, type TryAnswer, type TryAsk, type TryCode, type TryComputer, type TryFit, type TryLists, type TryPlan, type TryProposed, type TrySentences, type TryStep, type TryTool, type TryValue, type TryWorkbench } from '@nexgile/agent-spec/studio-link'
 import { errorIn } from '../code/index.ts'
 import { fileIdsIn } from '../files/index.ts'
-import type { Approval, ApprovalState, Clock, Decimal, Json, JsonObject, KeptEvent, Question, RunEvent } from '../contracts/index.ts'
+import type { Approval, ApprovalState, AskShare, Clock, Decimal, DeedShare, Json, JsonObject, KeptEvent, Question, RunEvent } from '../contracts/index.ts'
 import { fieldOfComputer } from '../computers/index.ts'
 import { personIn, roleOfPlayed, whoOf } from '../people/index.ts'
 import { sum } from '../models/decimal.ts'
@@ -338,13 +338,15 @@ export class TrySteps {
       }
       case 'sentences.checked': {
         // the text of an action: the action stands there as refused, and its text in it
-        if (event.v === 3) return
+        if ('action' in event && event.action) return
         const { answer, claims, held, percent, least, became, without } = event
-        const deeds = 'deeds' in event ? event.deeds : undefined
+        const { deeds, asks } = event as { deeds?: DeedShare; asks?: AskShare }
         const lines = linesOf(event.output)
         const short = (text: string): string => startOf(text, 300)
         about(event.step).sentences = {
-          answer, claims, held, percent, least, became, without, ...(deeds !== undefined && { deeds }), more: Math.max(0, lines.length - L.perStep),
+          answer, claims, held, percent, least, became, without, ...(deeds !== undefined && { deeds }),
+          ...(asks !== undefined && { asks, asked: askLinesOf(event.output).slice(0, L.perStep).map(({ quote, says, is, by }) => ({ quote: startOf(quote ?? '', L.text), says: short(says), is, by: by.slice(0, 8).map((one) => startOf(one, L.text)) })) }),
+          more: Math.max(0, lines.length - L.perStep),
           lines: lines.slice(0, L.perStep).map(({ field, text, is, missing, says, deed, by }) => ({
             field: short(field), text: startOf(text, L.text), is, ...(deed && { deed }), missing: missing.slice(0, 20).map(short), says: startOf(says, L.text),
             by: by.slice(0, 8).map(({ kind, title, tool, place, quote, state }) => ({ kind, title: short(title), tool: tool && short(tool), place: short(place), quote: startOf(quote ?? '', L.text), ...(state && { state }) })),

@@ -53,7 +53,7 @@ const AFTER: OrganizationRules = {
   content: {
     places: { input: { birth_date: 'hide' }, to_model: { birth_date: 'hide' } }, harm: { places: { input: { hate: { low: 'ask', high: 'refuse' } } }, away: 'go_on', says: { refused: { any: 'We cannot take this text in at all.' } }, tell: ['approver'] },
     own: [{ name: 'Projects', words: ['Bluebird', 'Heron', 'Stork'], pattern: 'P-[0-9]{4}', then: 'refuse' }], topics: [{ name: 'Prices', about: 'Prices and discounts.', then: 'note' }, { name: 'Plans', about: 'Plans that are not public.' }],
-    readable: ['Example Corp', 'Example GmbH'], shownToPeople: ['email'], notKept: ['card'], hiddenAs: { date: 'moved', link: 'person' }, outsideCheckFails: 'refuse', sources: { least: '0.95', below: 'try_again' }, whatWasDone: { below: 'try_again' },
+    readable: ['Example Corp', 'Example GmbH'], shownToPeople: ['email'], notKept: ['card'], hiddenAs: { date: 'moved', link: 'person' }, outsideCheckFails: 'refuse', sources: { least: '0.95', below: 'try_again' }, whatWasDone: { below: 'try_again' }, everyQuestion: { below: 'say_so' },
     onlyTopics: { topics: [{ name: 'Computers', about: 'Laptops and screens.' }, { name: 'Network', about: 'WLAN and VPN.', examples: ['VPN asks again'] }], sure: 'strict', several: 'refuse', then: 'refuse', away: 'wait', says: { any: 'I help with computers.' } },
     sense: { least: '0.9', then: 'say', says: { any: 'What did you mean?' } },
     severity: { then: { medium: 'ask', critical: 'refuse' }, asks: 'auditor', of: { iban: 'critical', speaks_to_model: 'critical', 'claims-human': 'critical' } },
@@ -191,6 +191,9 @@ describe('what is different', () => {
     const below = 'When an answer says that something was done, and nothing shows it'
     expect(lines({}, { content: { whatWasDone: {} } })).toEqual([[below, 'Each agent decides', 'A person decides']])
     expect(lines({ content: { whatWasDone: { below: 'try_again' } } }, { content: { whatWasDone: { below: 'say_so' } } })).toEqual([[below, 'The agent answers once more, then a person decides', 'The answer goes on and says which sentences nothing shows']])
+    const missing = 'When something that was asked is missing in an answer'
+    expect(lines({}, { content: { everyQuestion: {} } })).toEqual([[missing, 'Each agent decides', 'A person decides']])
+    expect(lines({ content: { everyQuestion: { below: 'try_again' } } }, { content: { everyQuestion: { below: 'say_so' } } })).toEqual([[missing, 'The agent answers once more, then a person decides', 'The answer goes on and says what is missing']])
   })
 
   test('sources of answers: the share in percent, and what follows with fewer', () => {
@@ -240,6 +243,7 @@ describe('what somebody changed, in one sentence', () => {
     expect(summary(BEFORE, AFTER)).toBe('“Dates of birth” from only counted to hidden, one topic added, one topic changed, and more')
     expect(summary({}, { content: { sources: {} } })).toBe('sources of answers changed')
     expect(summary({}, { content: { whatWasDone: {} } })).toBe('what an answer says was done changed')
+    expect(summary({}, { content: { everyQuestion: {} } })).toBe('what was asked changed')
     expect(summary({}, { content: { readable: ['Example Corp'] } }, 7)).toBe('what stays readable changed and more')
   })
 })
@@ -272,6 +276,7 @@ describe('where a version works', () => {
     expect(line('content.topics', 'no_judge')).toBe('Does not hold there: Topics. The area has no model that looks for them.')
     expect(line('content.sources', 'no_part')).toBe('Does not hold there: Sources of answers. This part is switched off in the area.')
     expect(line('content.whatWasDone', 'no_part')).toBe('Does not hold there: What an answer says was done. This part is switched off in the area.')
+    expect(line('content.everyQuestion', 'no_part')).toBe('Does not hold there: What was asked. This part is switched off in the area.')
     expect(line('checks.azure-ai-language', 'not_allowed')).toBe('Does not hold there: Azure AI Language. These rules do not allow this service.')
     expect(line('content.pictures', 'not_known')).toBe('Does not hold there: content.pictures. Its program is too old for it.')
     expect(line('content.pictures', 'made_up')).toBe('Does not hold there: content.pictures (made_up).')

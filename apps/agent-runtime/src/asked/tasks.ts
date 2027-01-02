@@ -1,5 +1,5 @@
 /** A run as somebody else sees it: a task of the protocol, with its state, what it asks, and what it brought out (OPN-4). */
-import { unsourcedIn, withWords } from '@nexgile/agent-runtime/claims'
+import { leftOutIn, unsourcedIn, withWords } from '@nexgile/agent-runtime/claims'
 import { AtOnce } from '@nexgile/agent-runtime/clock'
 import type { Json, JsonObject } from '@nexgile/agent-runtime/contracts'
 import type { HeldPart, MessageView } from '@nexgile/agent-runtime/conversations'
@@ -230,13 +230,15 @@ export async function answerIn({ conversations }: Pick<Runtime, 'conversations'>
 /** Its text, with a word behind each sentence that has no source, and what the signs in it stand for. */
 export function partsOf(said: AnswerView): { text: string; data: JsonObject | null } {
   const held = said.parts.find((part) => part.kind === 'held')
-  const text = said.parts.flatMap((part) => (part.kind === 'text' ? [withWords(part.text, unsourcedIn(part.text, held), NO_SOURCE)] : [])).join('\n\n')
+  const answer = said.parts.flatMap((part) => (part.kind === 'text' ? [withWords(part.text, unsourcedIn(part.text, held), NO_SOURCE)] : [])).join('\n\n')
+  const leftOut = leftOutIn(held)
+  const text = answer === '' || leftOut.length === 0 ? answer : `${answer}\n\n(This answer says nothing about: ${leftOut.join('; ')})`
   const sources = said.parts.flatMap((part) => (part.kind === 'source' ? [(({ kind: _, ...source }) => source)(part)] : []))
   const data = { ...(sources.length > 0 && { sources }), ...(held && { held: heldOf(held) }) }
   return { text, data: Object.keys(data).length === 0 ? null : (data as unknown as JsonObject) }
 }
 
-const heldOf = ({ claims, held, percent, least, became, deeds }: HeldPart): object => ({ claims, held, percent, least, became, ...(deeds !== undefined && { deeds }) })
+const heldOf = ({ claims, held, percent, least, became, deeds, asks }: HeldPart): object => ({ claims, held, percent, least, became, ...(deeds !== undefined && { deeds }), ...(asks !== undefined && { asks }) })
 
 /**
  * What the workflow gives as data, and as a text the sentence with which it ended: many callers read no data at all. Without a sentence it is the one

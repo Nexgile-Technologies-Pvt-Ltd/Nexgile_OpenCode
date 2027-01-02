@@ -31,9 +31,9 @@ const said = <T extends object>(fields: T): T => Object.fromEntries(Object.entri
 
 /** Whatever says nothing any more is left out, so that a version never holds an empty list. */
 export function withContent(rules: Rules, change: Partial<Content>): Rules {
-  const { harm, sources, whatWasDone, sense, ...others } = { ...rules.content, ...change }
-  // an empty `harm` says something: somebody looks for self-harm. So does an empty `sources`: the usual share, and a person. And an empty `whatWasDone`, and an empty `sense`: the usual rule about texts without any
-  return said({ ...rules, content: { ...said(others), ...(harm !== undefined && harm !== null && { harm }), ...(sources && { sources }), ...(whatWasDone && { whatWasDone }), ...(sense && { sense }) } })
+  const { harm, sources, whatWasDone, everyQuestion, sense, ...others } = { ...rules.content, ...change }
+  // an empty `harm` says something: somebody looks for self-harm. So does an empty `sources`: the usual share, and a person. And an empty `whatWasDone` or `everyQuestion`, and an empty `sense`: the usual rule about texts without any
+  return said({ ...rules, content: { ...said(others), ...(harm !== undefined && harm !== null && { harm }), ...(sources && { sources }), ...(whatWasDone && { whatWasDone }), ...(everyQuestion && { everyQuestion }), ...(sense && { sense }) } })
 }
 
 // ── kinds of data ────────────────────────────────────────────────────────────
@@ -116,6 +116,10 @@ export const withSources = (change: Partial<SourcesRule> | null): Change => (rul
 /** What follows when an answer says that something was done, and nothing shows it. Null: the version says nothing about that, and each agent decides. */
 export const workOf = ({ content }: Rules): WorkRule | null => (content?.whatWasDone ? workRuleOf(content.whatWasDone) : null)
 export const withWork = (rule: WorkRule | null): Change => (rules) => withContent(rules, { whatWasDone: rule ?? undefined })
+
+/** What follows when an answer leaves out something that was asked. Null: the version says nothing about that, and each agent decides. */
+export const askedOf = ({ content }: Rules): WorkRule | null => (content?.everyQuestion ? workRuleOf(content.everyQuestion) : null)
+export const withAsked = (rule: WorkRule | null): Change => (rules) => withContent(rules, { everyQuestion: rule ?? undefined })
 
 // ── only these topics, and texts without sense ───────────────────────────────
 

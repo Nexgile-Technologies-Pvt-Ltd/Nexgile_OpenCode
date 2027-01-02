@@ -192,6 +192,9 @@ test('from an empty page to a version that works in a Runtime, and back again in
   // What an answer says was done is a rule beside it
   await expect(choice(page, 'what-was-done')).toHaveValue('agents')
   await choice(page, 'what-was-done').selectOption('say_so')
+  // And what follows when something that was asked is missing is another one
+  await expect(choice(page, 'what-was-asked')).toHaveValue('agents')
+  await choice(page, 'what-was-asked').selectOption('try_again')
   await choice(page, 'outside').selectOption('refuse')
   // Where agents remember: the choice begins with every service, and without the last one it is nowhere outside
   await expect(choice(page, 'memory')).toHaveValue('areas')
@@ -216,7 +219,7 @@ test('from an empty page to a version that works in a Runtime, and back again in
   expect(written).toMatchObject({
     content: {
       places: { to_model: { name: 'hide', iban: 'hide' }, to_system: { birth_date: 'refuse' } }, harm: { tell: ['approver'], says: { refused: { en: 'We cannot take this text in. Ask the works council.' } } }, topics: [{ name: 'Prices', places: ['input', 'from_outside', 'to_model', 'to_system'] }], marks: { invisible_characters: 'approval' },
-      own: [{ name: 'Projects', words: ['Bluebird', 'Kingfisher'], pattern: 'P-[0-9]{4}', secret: true }], readable: ['Example Corp', 'Example GmbH'], shownToPeople: ['email'], outsideCheckFails: 'refuse', sources: { least: '0.95', below: 'try_again' }, whatWasDone: { below: 'say_so' },
+      own: [{ name: 'Projects', words: ['Bluebird', 'Kingfisher'], pattern: 'P-[0-9]{4}', secret: true }], readable: ['Example Corp', 'Example GmbH'], shownToPeople: ['email'], outsideCheckFails: 'refuse', sources: { least: '0.95', below: 'try_again' }, whatWasDone: { below: 'say_so' }, everyQuestion: { below: 'try_again' },
     },
     checks: { 'model-armor': { places: ['input'] }, 'export-control': { away: 'ask' } }, models: { names: ['claude-*'] }, memory: { services: ['agentcore', 'vertex'] }, outside: { places: ['e2b'] },
   })
@@ -288,6 +291,7 @@ test('from an empty page to a version that works in a Runtime, and back again in
   await expect(card(page, 'sources')).toContainText(en('studio.contentRules.sources.then.try_again'))
   await expect(card(page, 'sources')).toContainText('At least 95%')
   await expect(card(page, 'what-was-done')).toContainText(en('studio.contentRules.work.saySo'))
+  await expect(card(page, 'what-was-asked')).toContainText(en('studio.contentRules.sources.then.try_again'))
   await expect(page.locator('[data-rules-choice], [data-rules-add]')).toHaveCount(0)
   await expectAccessible(page)
   await shot(page, 'older')

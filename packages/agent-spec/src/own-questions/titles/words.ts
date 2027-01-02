@@ -24,6 +24,8 @@ export interface Titles {
 /** Of a page on the web, as `hostOf` says it. */
 const SITE = /[\w.:[\]-]+/
 const NUMBER = /\d{1,9}/
+/** `?`: nobody could look. */
+const HOW_MANY = /\d{1,9}|\?/
 const HANDS = {
   en: { answer: { title: 'Is it done?', options: { done: 'It is done', cannot: 'It cannot be done' } }, words: { title: 'What the agent should know' } },
   de: { answer: { title: 'Ist es erledigt?', options: { done: 'Es ist erledigt', cannot: 'Es geht nicht' } }, words: { title: 'Was der Agent wissen sollte' } },
@@ -33,6 +35,9 @@ const RESTORED = {
   de: { answer: { title: 'Was geschehen soll', options: { do_it: 'Es ist nicht geschehen. Jetzt tun', it_happened: 'Es ist geschehen. Nicht noch einmal tun', leave_it: 'Gar nicht tun' } }, where: { title: 'Wo Sie nachgesehen haben und was dort stand' } },
 } as const
 const LET_THROUGH = { en: { letThrough: { title: 'May it go to the model?' } }, de: { letThrough: { title: 'Darf es an das Modell gehen?' } } } as const
+
+/** For an answer that leaves out something that was asked, as long as its agent can write another one. */
+const AGAIN = { en: 'The agent writes it again, with what is missing', de: 'Der Agent schreibt sie noch einmal, mit dem, was fehlt' } as const
 
 export const TITLES = {
   /** Whether a text goes to the model of an agent (SHP-3). */
@@ -53,20 +58,32 @@ export const TITLES = {
   /** Whether an answer goes on although too few of its sentences have a source (SAF-5). */
   sentences: {
     shapes: { without: NUMBER, claims: NUMBER, sentences: /sentences?/, have: /has|have/, percent: NUMBER, least: NUMBER },
-    en: { title: 'May the answer of "{agent}" go on? {without} of its {claims} {sentences} {have} no source.', fields: { answer: { title: 'What becomes of the answer?', options: { go: 'It goes on as it is', without: 'It goes on without sentences that have no source', stop: 'It does not go on' } }, take_out: { title: 'Which of them are taken out? If you tick none, all of them' } } },
-    de: { title: 'Darf die Antwort von „{agent}“ weitergehen? Sätze ohne Quelle: {without} von {claims}', fields: { answer: { title: 'Was wird aus der Antwort?', options: { go: 'Sie geht weiter, wie sie ist', without: 'Sie geht ohne Sätze weiter, die keine Quelle haben', stop: 'Sie geht nicht weiter' } }, take_out: { title: 'Welche davon werden herausgenommen? Wenn Sie keinen ankreuzen, alle' } } },
+    en: { title: 'May the answer of "{agent}" go on? {without} of its {claims} {sentences} {have} no source.', fields: { answer: { title: 'What becomes of the answer?', options: { go: 'It goes on as it is', without: 'It goes on without sentences that have no source', again: AGAIN.en, stop: 'It does not go on' } }, take_out: { title: 'Which of them are taken out? If you tick none, all of them' } } },
+    de: { title: 'Darf die Antwort von „{agent}“ weitergehen? Sätze ohne Quelle: {without} von {claims}', fields: { answer: { title: 'Was wird aus der Antwort?', options: { go: 'Sie geht weiter, wie sie ist', without: 'Sie geht ohne Sätze weiter, die keine Quelle haben', again: AGAIN.de, stop: 'Sie geht nicht weiter' } }, take_out: { title: 'Welche davon werden herausgenommen? Wenn Sie keinen ankreuzen, alle' } } },
   },
   /** The same for an answer that says that something was done, or that somebody will do it, and nothing shows it. */
   deeds: {
     shapes: { without: NUMBER },
-    en: { title: 'May the answer of "{agent}" go on? Sentences about work that nothing shows: {without}', fields: { answer: { title: 'What becomes of the answer?', options: { go: 'It goes on as it is', without: 'It goes on without these sentences', stop: 'It does not go on' } }, take_out: { title: 'Which of them are taken out? If you tick none, all of them' } } },
-    de: { title: 'Darf die Antwort von „{agent}“ weitergehen? Sätze über Arbeit, die nichts zeigt: {without}', fields: { answer: { title: 'Was wird aus der Antwort?', options: { go: 'Sie geht weiter, wie sie ist', without: 'Sie geht ohne diese Sätze weiter', stop: 'Sie geht nicht weiter' } }, take_out: { title: 'Welche davon werden herausgenommen? Wenn Sie keinen ankreuzen, alle' } } },
+    en: { title: 'May the answer of "{agent}" go on? Sentences about work that nothing shows: {without}', fields: { answer: { title: 'What becomes of the answer?', options: { go: 'It goes on as it is', without: 'It goes on without these sentences', again: AGAIN.en, stop: 'It does not go on' } }, take_out: { title: 'Which of them are taken out? If you tick none, all of them' } } },
+    de: { title: 'Darf die Antwort von „{agent}“ weitergehen? Sätze über Arbeit, die nichts zeigt: {without}', fields: { answer: { title: 'Was wird aus der Antwort?', options: { go: 'Sie geht weiter, wie sie ist', without: 'Sie geht ohne diese Sätze weiter', again: AGAIN.de, stop: 'Sie geht nicht weiter' } }, take_out: { title: 'Welche davon werden herausgenommen? Wenn Sie keinen ankreuzen, alle' } } },
   },
   /** The same before an action is done whose text says it, such as a mail. */
   deed_text: {
     shapes: { without: NUMBER },
     en: { title: 'May the agent "{agent}" do this with its text: {action}? Sentences about work that nothing shows: {without}', fields: { answer: { title: 'What becomes of it?', options: { go: 'It is done, with the text as it is', without: 'It is done without these sentences', stop: 'It is not done' } }, take_out: { title: 'Which of them are taken out? If you tick none, all of them' } } },
     de: { title: 'Darf „{agent}“ das mit diesem Text tun: {action}? Sätze über Arbeit, die nichts zeigt: {without}', fields: { answer: { title: 'Was wird daraus?', options: { go: 'Es wird getan, mit dem Text, wie er ist', without: 'Es wird ohne diese Sätze getan', stop: 'Es wird nicht getan' } }, take_out: { title: 'Welche davon werden herausgenommen? Wenn Sie keinen ankreuzen, alle' } } },
+  },
+  /** Whether an answer goes on that leaves out something that was asked (docs/agents/sources-of-answers.md#what-was-asked). */
+  asks: {
+    shapes: { open: HOW_MANY },
+    en: { title: 'May the answer of "{agent}" go on? Asked for, and not in it: {open}', fields: { answer: { title: 'What becomes of the answer?', options: { go: 'It goes on as it is', again: AGAIN.en, stop: 'It does not go on' } } } },
+    de: { title: 'Darf die Antwort von „{agent}“ weitergehen? Gefragt und nicht darin: {open}', fields: { answer: { title: 'Was wird aus der Antwort?', options: { go: 'Sie geht weiter, wie sie ist', again: AGAIN.de, stop: 'Sie geht nicht weiter' } } } },
+  },
+  /** The same before an action is done whose text answers whoever wrote, such as a mail. */
+  asks_text: {
+    shapes: { open: HOW_MANY },
+    en: { title: 'May the agent "{agent}" do this with its text: {action}? Asked for, and not in it: {open}', fields: { answer: { title: 'What becomes of it?', options: { go: 'It is done, with the text as it is', stop: 'It is not done' } } } },
+    de: { title: 'Darf „{agent}“ das mit diesem Text tun: {action}? Gefragt und nicht darin: {open}', fields: { answer: { title: 'Was wird daraus?', options: { go: 'Es wird getan, mit dem Text, wie er ist', stop: 'Es wird nicht getan' } } } },
   },
   /** Which of two approved sources is right (KNW-6). */
   sources: {

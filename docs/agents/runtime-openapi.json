@@ -2752,6 +2752,25 @@
                             "below"
                           ]
                         },
+                        "everyQuestion": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "below": {
+                              "type": "string",
+                              "enum": [
+                                "person",
+                                "say_so",
+                                "try_again"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "below"
+                          ]
+                        },
                         "onlyTopics": {
                           "type": "array",
                           "items": {
@@ -5431,6 +5450,7 @@
                         "hiddenAs",
                         "sources",
                         "whatWasDone",
+                        "everyQuestion",
                         "onlyTopics",
                         "sense",
                         "severity",
@@ -212825,6 +212845,26 @@
                                             "held"
                                           ]
                                         },
+                                        "asks": {
+                                          "type": [
+                                            "object",
+                                            "null"
+                                          ],
+                                          "properties": {
+                                            "asked": {
+                                              "type": "integer",
+                                              "format": "int64"
+                                            },
+                                            "answered": {
+                                              "type": "integer",
+                                              "format": "int64"
+                                            }
+                                          },
+                                          "required": [
+                                            "asked",
+                                            "answered"
+                                          ]
+                                        },
                                         "became": {
                                           "type": "string",
                                           "enum": [
@@ -212895,6 +212935,41 @@
                                               "end",
                                               "is",
                                               "missing",
+                                              "by"
+                                            ]
+                                          }
+                                        },
+                                        "asked": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "quote": {
+                                                "type": "string"
+                                              },
+                                              "says": {
+                                                "type": "string"
+                                              },
+                                              "is": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "answered",
+                                                  "put_off",
+                                                  "left_out"
+                                                ]
+                                              },
+                                              "by": {
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "integer",
+                                                  "format": "int64"
+                                                }
+                                              }
+                                            },
+                                            "required": [
+                                              "quote",
+                                              "says",
+                                              "is",
                                               "by"
                                             ]
                                           }
@@ -213737,6 +213812,26 @@
                                             "held"
                                           ]
                                         },
+                                        "asks": {
+                                          "type": [
+                                            "object",
+                                            "null"
+                                          ],
+                                          "properties": {
+                                            "asked": {
+                                              "type": "integer",
+                                              "format": "int64"
+                                            },
+                                            "answered": {
+                                              "type": "integer",
+                                              "format": "int64"
+                                            }
+                                          },
+                                          "required": [
+                                            "asked",
+                                            "answered"
+                                          ]
+                                        },
                                         "became": {
                                           "type": "string",
                                           "enum": [
@@ -213807,6 +213902,41 @@
                                               "end",
                                               "is",
                                               "missing",
+                                              "by"
+                                            ]
+                                          }
+                                        },
+                                        "asked": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "quote": {
+                                                "type": "string"
+                                              },
+                                              "says": {
+                                                "type": "string"
+                                              },
+                                              "is": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "answered",
+                                                  "put_off",
+                                                  "left_out"
+                                                ]
+                                              },
+                                              "by": {
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "integer",
+                                                  "format": "int64"
+                                                }
+                                              }
+                                            },
+                                            "required": [
+                                              "quote",
+                                              "says",
+                                              "is",
                                               "by"
                                             ]
                                           }
@@ -217267,6 +217397,26 @@
                                             "held"
                                           ]
                                         },
+                                        "asks": {
+                                          "type": [
+                                            "object",
+                                            "null"
+                                          ],
+                                          "properties": {
+                                            "asked": {
+                                              "type": "integer",
+                                              "format": "int64"
+                                            },
+                                            "answered": {
+                                              "type": "integer",
+                                              "format": "int64"
+                                            }
+                                          },
+                                          "required": [
+                                            "asked",
+                                            "answered"
+                                          ]
+                                        },
                                         "became": {
                                           "type": "string",
                                           "enum": [
@@ -217337,6 +217487,41 @@
                                               "end",
                                               "is",
                                               "missing",
+                                              "by"
+                                            ]
+                                          }
+                                        },
+                                        "asked": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "quote": {
+                                                "type": "string"
+                                              },
+                                              "says": {
+                                                "type": "string"
+                                              },
+                                              "is": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "answered",
+                                                  "put_off",
+                                                  "left_out"
+                                                ]
+                                              },
+                                              "by": {
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "integer",
+                                                  "format": "int64"
+                                                }
+                                              }
+                                            },
+                                            "required": [
+                                              "quote",
+                                              "says",
+                                              "is",
                                               "by"
                                             ]
                                           }
@@ -218179,6 +218364,26 @@
                                             "held"
                                           ]
                                         },
+                                        "asks": {
+                                          "type": [
+                                            "object",
+                                            "null"
+                                          ],
+                                          "properties": {
+                                            "asked": {
+                                              "type": "integer",
+                                              "format": "int64"
+                                            },
+                                            "answered": {
+                                              "type": "integer",
+                                              "format": "int64"
+                                            }
+                                          },
+                                          "required": [
+                                            "asked",
+                                            "answered"
+                                          ]
+                                        },
                                         "became": {
                                           "type": "string",
                                           "enum": [
@@ -218249,6 +218454,41 @@
                                               "end",
                                               "is",
                                               "missing",
+                                              "by"
+                                            ]
+                                          }
+                                        },
+                                        "asked": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "quote": {
+                                                "type": "string"
+                                              },
+                                              "says": {
+                                                "type": "string"
+                                              },
+                                              "is": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "answered",
+                                                  "put_off",
+                                                  "left_out"
+                                                ]
+                                              },
+                                              "by": {
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "integer",
+                                                  "format": "int64"
+                                                }
+                                              }
+                                            },
+                                            "required": [
+                                              "quote",
+                                              "says",
+                                              "is",
                                               "by"
                                             ]
                                           }
@@ -220726,6 +220966,26 @@
                                             "held"
                                           ]
                                         },
+                                        "asks": {
+                                          "type": [
+                                            "object",
+                                            "null"
+                                          ],
+                                          "properties": {
+                                            "asked": {
+                                              "type": "integer",
+                                              "format": "int64"
+                                            },
+                                            "answered": {
+                                              "type": "integer",
+                                              "format": "int64"
+                                            }
+                                          },
+                                          "required": [
+                                            "asked",
+                                            "answered"
+                                          ]
+                                        },
                                         "became": {
                                           "type": "string",
                                           "enum": [
@@ -220796,6 +221056,41 @@
                                               "end",
                                               "is",
                                               "missing",
+                                              "by"
+                                            ]
+                                          }
+                                        },
+                                        "asked": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "quote": {
+                                                "type": "string"
+                                              },
+                                              "says": {
+                                                "type": "string"
+                                              },
+                                              "is": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "answered",
+                                                  "put_off",
+                                                  "left_out"
+                                                ]
+                                              },
+                                              "by": {
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "integer",
+                                                  "format": "int64"
+                                                }
+                                              }
+                                            },
+                                            "required": [
+                                              "quote",
+                                              "says",
+                                              "is",
                                               "by"
                                             ]
                                           }
@@ -221638,6 +221933,26 @@
                                             "held"
                                           ]
                                         },
+                                        "asks": {
+                                          "type": [
+                                            "object",
+                                            "null"
+                                          ],
+                                          "properties": {
+                                            "asked": {
+                                              "type": "integer",
+                                              "format": "int64"
+                                            },
+                                            "answered": {
+                                              "type": "integer",
+                                              "format": "int64"
+                                            }
+                                          },
+                                          "required": [
+                                            "asked",
+                                            "answered"
+                                          ]
+                                        },
                                         "became": {
                                           "type": "string",
                                           "enum": [
@@ -221708,6 +222023,41 @@
                                               "end",
                                               "is",
                                               "missing",
+                                              "by"
+                                            ]
+                                          }
+                                        },
+                                        "asked": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "quote": {
+                                                "type": "string"
+                                              },
+                                              "says": {
+                                                "type": "string"
+                                              },
+                                              "is": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "answered",
+                                                  "put_off",
+                                                  "left_out"
+                                                ]
+                                              },
+                                              "by": {
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "integer",
+                                                  "format": "int64"
+                                                }
+                                              }
+                                            },
+                                            "required": [
+                                              "quote",
+                                              "says",
+                                              "is",
                                               "by"
                                             ]
                                           }
@@ -250280,6 +250630,26 @@
                               "held"
                             ]
                           },
+                          "asks": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "asked": {
+                                "type": "integer",
+                                "format": "int64"
+                              },
+                              "answered": {
+                                "type": "integer",
+                                "format": "int64"
+                              }
+                            },
+                            "required": [
+                              "asked",
+                              "answered"
+                            ]
+                          },
                           "below": {
                             "type": "string",
                             "enum": [
@@ -250379,6 +250749,44 @@
                                 "end",
                                 "is",
                                 "missing",
+                                "by"
+                              ]
+                            }
+                          },
+                          "asked": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "quote": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "says": {
+                                  "type": "string"
+                                },
+                                "is": {
+                                  "type": "string",
+                                  "enum": [
+                                    "answered",
+                                    "put_off",
+                                    "left_out"
+                                  ]
+                                },
+                                "by": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "integer",
+                                    "format": "int64"
+                                  }
+                                }
+                              },
+                              "required": [
+                                "quote",
+                                "says",
+                                "is",
                                 "by"
                               ]
                             }
@@ -254861,6 +255269,26 @@
                                   "held"
                                 ]
                               },
+                              "asks": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "asked": {
+                                    "type": "integer",
+                                    "format": "int64"
+                                  },
+                                  "answered": {
+                                    "type": "integer",
+                                    "format": "int64"
+                                  }
+                                },
+                                "required": [
+                                  "asked",
+                                  "answered"
+                                ]
+                              },
                               "below": {
                                 "type": "string",
                                 "enum": [
@@ -254960,6 +255388,44 @@
                                     "end",
                                     "is",
                                     "missing",
+                                    "by"
+                                  ]
+                                }
+                              },
+                              "asked": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "quote": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "says": {
+                                      "type": "string"
+                                    },
+                                    "is": {
+                                      "type": "string",
+                                      "enum": [
+                                        "answered",
+                                        "put_off",
+                                        "left_out"
+                                      ]
+                                    },
+                                    "by": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "integer",
+                                        "format": "int64"
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "quote",
+                                    "says",
+                                    "is",
                                     "by"
                                   ]
                                 }
@@ -258455,6 +258921,26 @@
                                   "held"
                                 ]
                               },
+                              "asks": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "asked": {
+                                    "type": "integer",
+                                    "format": "int64"
+                                  },
+                                  "answered": {
+                                    "type": "integer",
+                                    "format": "int64"
+                                  }
+                                },
+                                "required": [
+                                  "asked",
+                                  "answered"
+                                ]
+                              },
                               "below": {
                                 "type": "string",
                                 "enum": [
@@ -258554,6 +259040,44 @@
                                     "end",
                                     "is",
                                     "missing",
+                                    "by"
+                                  ]
+                                }
+                              },
+                              "asked": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "quote": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "says": {
+                                      "type": "string"
+                                    },
+                                    "is": {
+                                      "type": "string",
+                                      "enum": [
+                                        "answered",
+                                        "put_off",
+                                        "left_out"
+                                      ]
+                                    },
+                                    "by": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "integer",
+                                        "format": "int64"
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "quote",
+                                    "says",
+                                    "is",
                                     "by"
                                   ]
                                 }
@@ -262030,6 +262554,26 @@
                                   "held"
                                 ]
                               },
+                              "asks": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "asked": {
+                                    "type": "integer",
+                                    "format": "int64"
+                                  },
+                                  "answered": {
+                                    "type": "integer",
+                                    "format": "int64"
+                                  }
+                                },
+                                "required": [
+                                  "asked",
+                                  "answered"
+                                ]
+                              },
                               "below": {
                                 "type": "string",
                                 "enum": [
@@ -262129,6 +262673,44 @@
                                     "end",
                                     "is",
                                     "missing",
+                                    "by"
+                                  ]
+                                }
+                              },
+                              "asked": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "quote": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "says": {
+                                      "type": "string"
+                                    },
+                                    "is": {
+                                      "type": "string",
+                                      "enum": [
+                                        "answered",
+                                        "put_off",
+                                        "left_out"
+                                      ]
+                                    },
+                                    "by": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "integer",
+                                        "format": "int64"
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "quote",
+                                    "says",
+                                    "is",
                                     "by"
                                   ]
                                 }
@@ -266449,6 +267031,26 @@
                             "held"
                           ]
                         },
+                        "asks": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "asked": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "answered": {
+                              "type": "integer",
+                              "format": "int64"
+                            }
+                          },
+                          "required": [
+                            "asked",
+                            "answered"
+                          ]
+                        },
                         "below": {
                           "type": "string",
                           "enum": [
@@ -266548,6 +267150,44 @@
                               "end",
                               "is",
                               "missing",
+                              "by"
+                            ]
+                          }
+                        },
+                        "asked": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "quote": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "says": {
+                                "type": "string"
+                              },
+                              "is": {
+                                "type": "string",
+                                "enum": [
+                                  "answered",
+                                  "put_off",
+                                  "left_out"
+                                ]
+                              },
+                              "by": {
+                                "type": "array",
+                                "items": {
+                                  "type": "integer",
+                                  "format": "int64"
+                                }
+                              }
+                            },
+                            "required": [
+                              "quote",
+                              "says",
+                              "is",
                               "by"
                             ]
                           }
@@ -268237,6 +268877,26 @@
                                 "held"
                               ]
                             },
+                            "asks": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "asked": {
+                                  "type": "integer",
+                                  "format": "int64"
+                                },
+                                "answered": {
+                                  "type": "integer",
+                                  "format": "int64"
+                                }
+                              },
+                              "required": [
+                                "asked",
+                                "answered"
+                              ]
+                            },
                             "below": {
                               "type": "string",
                               "enum": [
@@ -268336,6 +268996,44 @@
                                   "end",
                                   "is",
                                   "missing",
+                                  "by"
+                                ]
+                              }
+                            },
+                            "asked": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "quote": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "says": {
+                                    "type": "string"
+                                  },
+                                  "is": {
+                                    "type": "string",
+                                    "enum": [
+                                      "answered",
+                                      "put_off",
+                                      "left_out"
+                                    ]
+                                  },
+                                  "by": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "integer",
+                                      "format": "int64"
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "quote",
+                                  "says",
+                                  "is",
                                   "by"
                                 ]
                               }

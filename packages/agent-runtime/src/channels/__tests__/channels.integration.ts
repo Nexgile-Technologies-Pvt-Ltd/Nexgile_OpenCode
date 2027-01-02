@@ -518,6 +518,13 @@ describe('when something fails', () => {
     expect(beside!.text.replaceAll('\\', '')).toContain('Plan[U+202E]')
   })
 
+  test('what was asked and is not in the answer stands below it, with no sign that changes the text around it', async () => {
+    await w.link('ada')
+    w.talks.answer = () => ({ kind: 'done', answer: saying('It comes on Friday.', { leftOut: ['send the invoice to the new address', 'the \u202ecolour'] }) })
+    await w.write({ text: 'Where is it? And please send the invoice to my new address.' })
+    expect(w.chat.sent.at(-1)!.message.text.replaceAll('\\', '')).toBe('It comes on Friday.\n\n*This answer says nothing about: send the invoice to the new address; the [U+202E]colour*')
+  })
+
   test('the agent is stopped: its sentence comes in place of an answer', async () => {
     await w.link('ada')
     w.talks.refuses = 'The agent is stopped at the moment.'

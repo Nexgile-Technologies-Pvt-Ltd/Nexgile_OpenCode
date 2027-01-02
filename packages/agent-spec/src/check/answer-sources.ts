@@ -15,7 +15,7 @@ export function checkAnswerSources(known: Known, add: Add): void {
     if (!holdsAnswer(sources) || agent.chat || hasText(agent.output)) return
     add({
       code: 'NO_SENTENCES_TO_HOLD', file, path,
-      message: sources?.every_sentence ? `Every sentence of the agent "${agent.id}" needs a source, and its answer has no field with a text.` : `What the agent "${agent.id}" says that was done has to be true, and its answer has no field with a text.`,
+      message: sources?.every_sentence ? `Every sentence of the agent "${agent.id}" needs a source, and its answer has no field with a text.` : sources?.what_was_done ? `What the agent "${agent.id}" says that was done has to be true, and its answer has no field with a text.` : `The agent "${agent.id}" has to answer everything that is asked, and its answer has no field with a text.`,
       fix: `Take "sources" out ${HERE}, or give "output" in ${filePath('agents', agent.id)} a field with a text, such as "reason".`,
     })
   }

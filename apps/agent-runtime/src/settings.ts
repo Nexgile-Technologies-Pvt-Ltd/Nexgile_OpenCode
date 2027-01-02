@@ -1159,6 +1159,8 @@ function checkModels({ models, areas = [] }: Partial<Settings>, problem: (path: 
 
 /** Of the rule about what an answer says of its own work. */
 export const WORK_NEEDS_ANSWER_SOURCES = 'needs "answer_sources" under "features" of the area: this part holds what an answer says was done against what was really done'
+/** Of the rule about what was asked. */
+export const QUESTIONS_NEED_ANSWER_SOURCES = 'needs "answer_sources" under "features" of the area: this part holds an answer against what was asked'
 export const NEEDS_ANSWER_SOURCES = 'needs "answer_sources" under "features" of the area: this part holds the sentences of an answer against what was read'
 export const NEEDS_ORGANIZATION_RULES = 'needs "organization_rules" under "features" of the area: this part looks at what a text says before an agent is asked'
 export const CLASSES_NEED_ORGANIZATION_RULES = 'needs "organization_rules" under "features" of the area: this part keeps a text with a class from models, systems and people'
@@ -1183,6 +1185,7 @@ function checkParts({ areas = [] }: Partial<Settings>, problem: (path: string[],
   for (const { id, features, content } of areas) {
     if (content.sources && !features.includes('answer_sources')) problem(['areas', id, 'content', 'sources'], NEEDS_ANSWER_SOURCES)
     if (content.whatWasDone && !features.includes('answer_sources')) problem(['areas', id, 'content', 'whatWasDone'], WORK_NEEDS_ANSWER_SOURCES)
+    if (content.everyQuestion && !features.includes('answer_sources')) problem(['areas', id, 'content', 'everyQuestion'], QUESTIONS_NEED_ANSWER_SOURCES)
     if (!features.includes('organization_rules')) for (const { path, message } of waitingRules(content)) problem(['areas', id, 'content', ...path], message)
   }
 }

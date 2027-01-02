@@ -93,6 +93,7 @@ export function addRules(rules: OrganizationRules, more: OrganizationRules): Org
       : undefined,
     sources: a.sources && b.sources ? joinSourcesRules(sourcesRuleOf(a.sources), sourcesRuleOf(b.sources))! : (a.sources ?? b.sources),
     whatWasDone: a.whatWasDone && b.whatWasDone ? joinWorkRules(workRuleOf(a.whatWasDone), workRuleOf(b.whatWasDone))! : (a.whatWasDone ?? b.whatWasDone),
+    everyQuestion: a.everyQuestion && b.everyQuestion ? joinWorkRules(workRuleOf(a.everyQuestion), workRuleOf(b.everyQuestion))! : (a.everyQuestion ?? b.everyQuestion),
   }) as Content | undefined
   return { ...(content && { content }), ...(rules.checks && { checks: rules.checks }), ...(rules.models && { models: rules.models }), ...(rules.memory && { memory: rules.memory }), ...(rules.outside && { outside: rules.outside }), ...(rules.clouds && { clouds: rules.clouds }) }
 }

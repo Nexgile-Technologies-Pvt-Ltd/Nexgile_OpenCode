@@ -232,6 +232,9 @@ export interface ApiRoutes {
         whatWasDone: {
           below: "person" | "say_so" | "try_again"
         } | null
+        everyQuestion: {
+          below: "person" | "say_so" | "try_again"
+        } | null
         onlyTopics: Array<{
           topics: Array<{
             name: string
@@ -27324,6 +27327,10 @@ export interface ApiRoutes {
             said: number
             held: number
           } | null
+          asks?: {
+            asked: number
+            answered: number
+          } | null
           became: "enough" | "said" | "let_go" | "taken_out"
           without: string | null
           sentences: Array<{
@@ -27335,6 +27342,12 @@ export interface ApiRoutes {
             by: Array<number>
             says?: string
             deed?: "did" | "will"
+          }>
+          asked?: Array<{
+            quote: string
+            says: string
+            is: "answered" | "put_off" | "left_out"
+            by: Array<number>
           }>
           passages: Array<{
             source: number
@@ -27475,6 +27488,10 @@ export interface ApiRoutes {
             said: number
             held: number
           } | null
+          asks?: {
+            asked: number
+            answered: number
+          } | null
           became: "enough" | "said" | "let_go" | "taken_out"
           without: string | null
           sentences: Array<{
@@ -27486,6 +27503,12 @@ export interface ApiRoutes {
             by: Array<number>
             says?: string
             deed?: "did" | "will"
+          }>
+          asked?: Array<{
+            quote: string
+            says: string
+            is: "answered" | "put_off" | "left_out"
+            by: Array<number>
           }>
           passages: Array<{
             source: number
@@ -27978,6 +28001,10 @@ export interface ApiRoutes {
             said: number
             held: number
           } | null
+          asks?: {
+            asked: number
+            answered: number
+          } | null
           became: "enough" | "said" | "let_go" | "taken_out"
           without: string | null
           sentences: Array<{
@@ -27989,6 +28016,12 @@ export interface ApiRoutes {
             by: Array<number>
             says?: string
             deed?: "did" | "will"
+          }>
+          asked?: Array<{
+            quote: string
+            says: string
+            is: "answered" | "put_off" | "left_out"
+            by: Array<number>
           }>
           passages: Array<{
             source: number
@@ -28129,6 +28162,10 @@ export interface ApiRoutes {
             said: number
             held: number
           } | null
+          asks?: {
+            asked: number
+            answered: number
+          } | null
           became: "enough" | "said" | "let_go" | "taken_out"
           without: string | null
           sentences: Array<{
@@ -28140,6 +28177,12 @@ export interface ApiRoutes {
             by: Array<number>
             says?: string
             deed?: "did" | "will"
+          }>
+          asked?: Array<{
+            quote: string
+            says: string
+            is: "answered" | "put_off" | "left_out"
+            by: Array<number>
           }>
           passages: Array<{
             source: number
@@ -28475,6 +28518,10 @@ export interface ApiRoutes {
             said: number
             held: number
           } | null
+          asks?: {
+            asked: number
+            answered: number
+          } | null
           became: "enough" | "said" | "let_go" | "taken_out"
           without: string | null
           sentences: Array<{
@@ -28486,6 +28533,12 @@ export interface ApiRoutes {
             by: Array<number>
             says?: string
             deed?: "did" | "will"
+          }>
+          asked?: Array<{
+            quote: string
+            says: string
+            is: "answered" | "put_off" | "left_out"
+            by: Array<number>
           }>
           passages: Array<{
             source: number
@@ -28626,6 +28679,10 @@ export interface ApiRoutes {
             said: number
             held: number
           } | null
+          asks?: {
+            asked: number
+            answered: number
+          } | null
           became: "enough" | "said" | "let_go" | "taken_out"
           without: string | null
           sentences: Array<{
@@ -28637,6 +28694,12 @@ export interface ApiRoutes {
             by: Array<number>
             says?: string
             deed?: "did" | "will"
+          }>
+          asked?: Array<{
+            quote: string
+            says: string
+            is: "answered" | "put_off" | "left_out"
+            by: Array<number>
           }>
           passages: Array<{
             source: number
@@ -32093,6 +32156,10 @@ export interface ApiRoutes {
           said: number
           held: number
         } | null
+        asks?: {
+          asked: number
+          answered: number
+        } | null
         below: "person" | "say_so" | "try_again"
         became: "enough" | "said" | "again" | "asks" | "let_go" | "taken_out" | "stopped"
         without: string | null
@@ -32109,6 +32176,12 @@ export interface ApiRoutes {
           by: Array<number>
           says?: string
           deed?: "did" | "will"
+        }>
+        asked?: Array<{
+          quote: string | null
+          says: string
+          is: "answered" | "put_off" | "left_out"
+          by: Array<number>
         }>
         passages: Array<{
           source: number
@@ -32813,6 +32886,10 @@ export interface ApiRoutes {
             said: number
             held: number
           } | null
+          asks?: {
+            asked: number
+            answered: number
+          } | null
           below: "person" | "say_so" | "try_again"
           became: "enough" | "said" | "again" | "asks" | "let_go" | "taken_out" | "stopped"
           without: string | null
@@ -32829,6 +32906,12 @@ export interface ApiRoutes {
             by: Array<number>
             says?: string
             deed?: "did" | "will"
+          }>
+          asked?: Array<{
+            quote: string | null
+            says: string
+            is: "answered" | "put_off" | "left_out"
+            by: Array<number>
           }>
           passages: Array<{
             source: number
@@ -33402,6 +33485,10 @@ export interface ApiRoutes {
             said: number
             held: number
           } | null
+          asks?: {
+            asked: number
+            answered: number
+          } | null
           below: "person" | "say_so" | "try_again"
           became: "enough" | "said" | "again" | "asks" | "let_go" | "taken_out" | "stopped"
           without: string | null
@@ -33418,6 +33505,12 @@ export interface ApiRoutes {
             by: Array<number>
             says?: string
             deed?: "did" | "will"
+          }>
+          asked?: Array<{
+            quote: string | null
+            says: string
+            is: "answered" | "put_off" | "left_out"
+            by: Array<number>
           }>
           passages: Array<{
             source: number
@@ -33989,6 +34082,10 @@ export interface ApiRoutes {
             said: number
             held: number
           } | null
+          asks?: {
+            asked: number
+            answered: number
+          } | null
           below: "person" | "say_so" | "try_again"
           became: "enough" | "said" | "again" | "asks" | "let_go" | "taken_out" | "stopped"
           without: string | null
@@ -34005,6 +34102,12 @@ export interface ApiRoutes {
             by: Array<number>
             says?: string
             deed?: "did" | "will"
+          }>
+          asked?: Array<{
+            quote: string | null
+            says: string
+            is: "answered" | "put_off" | "left_out"
+            by: Array<number>
           }>
           passages: Array<{
             source: number
@@ -34691,6 +34794,10 @@ export interface ApiRoutes {
           said: number
           held: number
         } | null
+        asks?: {
+          asked: number
+          answered: number
+        } | null
         below: "person" | "say_so" | "try_again"
         became: "enough" | "said" | "again" | "asks" | "let_go" | "taken_out" | "stopped"
         without: string | null
@@ -34707,6 +34814,12 @@ export interface ApiRoutes {
           by: Array<number>
           says?: string
           deed?: "did" | "will"
+        }>
+        asked?: Array<{
+          quote: string | null
+          says: string
+          is: "answered" | "put_off" | "left_out"
+          by: Array<number>
         }>
         passages: Array<{
           source: number
@@ -34957,6 +35070,10 @@ export interface ApiRoutes {
             said: number
             held: number
           } | null
+          asks?: {
+            asked: number
+            answered: number
+          } | null
           below: "person" | "say_so" | "try_again"
           became: "enough" | "said" | "again" | "asks" | "let_go" | "taken_out" | "stopped"
           without: string | null
@@ -34973,6 +35090,12 @@ export interface ApiRoutes {
             by: Array<number>
             says?: string
             deed?: "did" | "will"
+          }>
+          asked?: Array<{
+            quote: string | null
+            says: string
+            is: "answered" | "put_off" | "left_out"
+            by: Array<number>
           }>
           passages: Array<{
             source: number

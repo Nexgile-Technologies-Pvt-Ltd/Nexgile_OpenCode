@@ -31,7 +31,7 @@ test('the address holds the whole filter, and the same address is the same filte
   expect(addressOf({ last: '7d' })).toBe('')
   expect(addressOf({ last: '7d' }, { isList: true })).toBe('?show=list')
   expect(addressOf({})).toBe('?time=all')
-  for (const has of ['sources', 'sources_refused', 'sources,-sources_unmatched', 'answers_untrue', 'answers_unsourced,-answers_untrue']) expect(read(addressOf({ has }))).toEqual({ has })
+  for (const has of ['sources', 'sources_refused', 'sources,-sources_unmatched', 'answers_untrue', 'answers_unsourced,-answers_untrue', 'answers_incomplete']) expect(read(addressOf({ has }))).toEqual({ has })
   // an address that somebody has kept since long keeps its words
   expect(addressOf({ state: 'done', endedWithinHours: '24' })).toBe('?state=done&ended=24')
 })

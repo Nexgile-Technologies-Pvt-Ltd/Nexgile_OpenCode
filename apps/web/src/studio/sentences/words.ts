@@ -82,21 +82,44 @@ export function sourceName(t: TFunction, { kind, title, place }: { kind: string;
 
 /** Nobody has looked for a source of the other sentences, or there is none. */
 export const isAboutWork = ({ claims, deeds }: Pick<TrySentences, 'claims' | 'deeds'>): boolean => !!deeds && deeds.said > 0 && deeds.said === claims
+/** Something that was asked is not in the answer, or nobody could look. */
+export const lacksAnswers = ({ asks }: Pick<TrySentences, 'asks'>): boolean => asks !== undefined && (asks === null || asks.answered < asks.asked)
 /** Of what it says was done, each sentence has to be true. Null: nobody could look. */
-export const isGoodTry = ({ claims, held, least, deeds }: Pick<TrySentences, 'claims' | 'held' | 'least' | 'deeds'>): boolean => isEnough({ claims, held }, least) && (deeds === undefined || (deeds !== null && deeds.held >= deeds.said))
+const hasGoodSentences = ({ claims, held, least, deeds }: Pick<TrySentences, 'claims' | 'held' | 'least' | 'deeds'>): boolean => isEnough({ claims, held }, least) && (deeds === undefined || (deeds !== null && deeds.held >= deeds.said))
+export const isGoodTry = (view: Pick<TrySentences, 'claims' | 'held' | 'least' | 'deeds' | 'asks'>): boolean => hasGoodSentences(view) && !lacksAnswers(view)
+/** Nobody has looked at anything but what was asked, or there was nothing else. */
+const isOnlyAsked = ({ claims, deeds, asks }: Pick<TrySentences, 'claims' | 'deeds' | 'asks'>): boolean => asks !== undefined && claims === 0 && !deeds?.said
+/** Its title and its number are about what was asked. */
+export const isAboutAsks = (view: Pick<TrySentences, 'claims' | 'held' | 'least' | 'deeds' | 'asks'>): boolean => isOnlyAsked(view) || (lacksAnswers(view) && hasGoodSentences(view))
 
 const BECAME: Readonly<Record<string, string>> = { enough: 'enough', said: 'say_so', again: 'again', asks: 'person', let_go: 'letGo', taken_out: 'takenOut', stopped: 'stopped' }
-export function becameLines(t: TFunction, view: Pick<TrySentences, 'claims' | 'held' | 'percent' | 'least' | 'became' | 'without' | 'deeds'>): string[] {
-  const { claims, held, percent, least, became, without, deeds } = view
+export function becameLines(t: TFunction, view: Pick<TrySentences, 'claims' | 'held' | 'percent' | 'least' | 'became' | 'without' | 'deeds' | 'asks'>): string[] {
+  const { claims, held, percent, least, became, without, deeds, asks } = view
   const end = BECAME[became] ?? 'other'
   const isWrong = !!deeds && deeds.held < deeds.said
   // what follows is said once: where it comes from a sentence about the work, or after a person has decided about one
   const ofWork = isWrong || (isAboutWork(view) && end !== 'enough') ? end : 'enough'
   const work = deeds && deeds.said > 0 ? [workLine(t, deeds, ofWork)] : deeds === null ? [t('studio.sentences.work.unknown')] : []
   const ofSources = became === 'taken_out' ? t(claims > 0 ? 'studio.sentences.end.takenOut' : 'studio.sentences.end.allTakenOut', { percent: formatPercent(percent) }) : shareLine(t, view, isWrong && isEnough({ claims, held }, least) ? 'enough' : end)
-  return [...(isAboutWork(view) ? [] : [ofSources]), ...work, ...(without !== null && held < claims ? [withoutLine(t, without)] : [])]
+  return [...(isAboutWork(view) || (isOnlyAsked(view) && became !== 'taken_out') ? [] : [ofSources]), ...work, ...(asks === undefined ? [] : asksLines(t, asks, end, isOnlyAsked(view), without)), ...(without !== null && held < claims ? [withoutLine(t, without)] : [])]
+}
+/** Nothing that was asked may be missing, so what follows is said here whenever something is. */
+function asksLines(t: TFunction, asks: NonNullable<TrySentences['asks']> | null, end: string, isAlone: boolean, without: string | null): string[] {
+  if (asks === null) return [t('studio.sentences.asked.unknown'), t(without === 'no_model' ? 'studio.sentences.asked.noModel' : 'studio.sentences.asked.away')]
+  const { asked, answered } = asks
+  if (asked === 0) return isAlone ? [t('studio.sentences.asked.nothing')] : []
+  if (answered >= asked) return [t('studio.sentences.asked.all')]
+  return [t(WORK_ENDS.has(end) ? `studio.sentences.asked.share.${end}` : 'studio.sentences.asked.share', { answered: formatNumber(answered), asked: formatNumber(asked) })]
 }
 const WORK_ENDS: ReadonlySet<string> = new Set(['say_so', 'again', 'person', 'letGo', 'takenOut', 'stopped'])
+/** The same in short, in the line of a step: what stands there has to be worth opening. */
+export function shortLines(t: TFunction, view: Pick<TrySentences, 'claims' | 'held' | 'deeds' | 'asks'>): string[] {
+  const { claims, held, asks } = view
+  return [
+    ...(claims > 0 ? [t(isAboutWork(view) ? 'studio.sentences.work.share' : 'studio.sentences.done', { held: formatNumber(held), claims: formatNumber(claims) })] : []),
+    ...(asks && asks.asked > 0 ? [t('studio.sentences.asked.share', { answered: formatNumber(asks.answered), asked: formatNumber(asks.asked) })] : []),
+  ]
+}
 const workLine = (t: TFunction, { said, held }: { said: number; held: number }, end: string): string =>
   t(WORK_ENDS.has(end) ? `studio.sentences.work.share.${end}` : 'studio.sentences.work.share', { claims: formatNumber(said), held: formatNumber(held) })
 

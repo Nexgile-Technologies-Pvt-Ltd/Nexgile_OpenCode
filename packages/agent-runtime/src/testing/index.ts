@@ -47,7 +47,7 @@ export { MemoryWorkbenches, type MadeUpWorkbench } from './memory-workbenches.ts
 export { MemoryPlanTalk } from './memory-plan-talk.ts'
 export { likelyLetter, type LikelyText, logprobsOf, sayingHowLikely } from './made-up-chances.ts'
 export * from './made-up-vectors.ts'
-export { asksForDeeds, asksForSources, deedsFor, type Knows, type KnowsDeeds, verdictsFor } from './made-up-verdicts.ts'
+export { asksForAsks, asksFor, asksForDeeds, asksForSources, deedsFor, type Knows, type KnowsAsks, type KnowsDeeds, verdictsFor } from './made-up-verdicts.ts'
 export { asksForTopics, type KnowsTopics, topicsFor } from './made-up-topics.ts'
 export * from './machine-clock.ts'
 export * from './manual-clock.ts'

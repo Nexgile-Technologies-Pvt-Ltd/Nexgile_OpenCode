@@ -37,8 +37,8 @@ export const MOST_VALUES = 50
 export const PROOFS = ['texts', 'approvals', 'answers', 'decisions', 'stops', 'classes', 'faults'] as const satisfies ReadonlyArray<Asked['proof']>
 /** Only where agents ask several sources with one question. */
 export const OF_SOURCES = ['sources', 'sources_refused', 'sources_unmatched'] as const
-/** Only where the sentences of answers are held against what was read, or what was done. */
-export const OF_ANSWERS = ['answers_unsourced', 'answers_untrue'] as const
+/** Only where answers are held against what was read, what was done, or what was asked. */
+export const OF_ANSWERS = ['answers_unsourced', 'answers_untrue', 'answers_incomplete'] as const
 /** What a run has when one of the numbers above the list is counted from it. */
 export const HAS = ['time', 'first_word', 'tokens', 'cost', 'talk', 'person', 'score', 'wait', 'tool', 'cache', 'file', 'left', 'half_done', 'came_again', ...OF_SOURCES, ...OF_ANSWERS] as const satisfies ReadonlyArray<Asked['has']>
 /** The time beside which the numbers stand: the one right before, or the same days a year ago. */
