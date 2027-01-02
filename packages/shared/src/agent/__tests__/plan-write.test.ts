@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpath
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { validateBashCommand, validateWriteTo } from '../bash-validator.ts';
+import { readsAlikeInEveryShell } from '../command-shell.ts';
 import { shouldAllowToolInMode } from '../mode-manager.ts';
 import type { CompiledBashPattern } from '../mode-types.ts';
 import { plainPowerShellWriteTarget } from '../powershell-plan-write.ts';
@@ -62,11 +63,16 @@ const WHOLE_NAMES = [
   'python3 --version', 'bunx tsc --noEmit', 'git commit --help', 'grep a-b src/a-b.ts', 'sort a-b.txt', 'echo $((1 + 2))', '(ls)', '{ ls; }', '(ls) 2>/dev/null', '(ls; pwd) 2>&1 | head', 'cat < src/a.ts',
 ];
 
+/** Two signs that end no command in bash: it looks for a program whose name holds them, and there is none. */
+const ENDS_NOTHING = /[\r\v]/;
+
 describe('a line that only reads', () => {
   it.each(WAYS_TO_WRITE)('cannot write with %j', line => {
     const file = join(project, 'made').replaceAll('\\', '/');
     const command = line.replaceAll('W', () => file);
-    if (reads(command)) expect(bash ? leavesBehind(command) : command).toEqual(bash ? [] : 'refused');
+    if (reads(command)) expect(bash ? leavesBehind(command) : ENDS_NOTHING.test(command)).toEqual(bash ? [] : true);
+    // PowerShell may read them in another way, so there such a line goes to its own parser
+    if (ENDS_NOTHING.test(command)) expect(readsAlikeInEveryShell(command)).toBe(false);
     expect(existsSync(file)).toBe(false);
   });
 

@@ -16,6 +16,8 @@
  */
 
 import { tmpdir } from 'node:os';
+import { dirname, posix, win32 } from 'node:path';
+import { isNetworkPath, realPlace } from '../../utils/file-place.ts';
 import { ansiCText, bashQuoteRemoval, parseBash } from '../bash-parse.ts';
 
 export interface ShellRedirect {
@@ -806,14 +808,63 @@ export function isDeviceTarget(word: string): boolean {
  * Git Bash (MSYS), where `/c/x` and `/cygdrive/c/x` are `C:\x` and `/tmp` is the
  * user's temp folder; Node's path functions read `/c/x` as `C:\c\x` (Windows QA
  * run, item 5). Other words, and every word on other systems, come back as given.
+ * Git Bash works out `..` before it looks for a drive, so `/usr/../c/x` is `C:\x` too, as is `/proc/cygdrive/c/x`.
  */
 export function shellPathToNative(word: string, platform: NodeJS.Platform = process.platform, tempDir: string = tmpdir()): string {
   if (platform !== 'win32') return word;
-  const drive = /^\/(?:cygdrive\/)?([a-zA-Z])(\/.*)?$/.exec(word);
+  // Windows' own long form
+  const long = /^[\\/]{2}[?.][\\/]([a-zA-Z]:[\\/].*)$/.exec(word);
+  if (long) return long[1]!.replace(/\//g, '\\');
+  const path = /^\/(?!\/)/.test(word) ? posix.normalize(word.replace(/\\/g, '/')) : word;
+  const drive = /^\/(?:proc\/(?:self|\d+)\/root\/)?(?:(?:proc\/)?cygdrive\/)?([a-zA-Z])(\/.*)?$/.exec(path);
   if (drive) return `${drive[1]!.toUpperCase()}:${(drive[2] ?? '/').replace(/\//g, '\\')}`;
-  const tmp = /^\/tmp(\/.*)?$/.exec(word);
+  const tmp = /^\/tmp(\/.*)?$/.exec(path);
   if (tmp) return `${tempDir.replace(/[\\/]+$/, '')}${(tmp[1] ?? '').replace(/\//g, '\\')}`;
   return word;
+}
+
+/** The folder that a command runs in and the top of the disk, as `/proc` names them; nobody else knows which command asks. */
+const OWN_FOLDER = /^\/proc\/(?:self|thread-self|\$\$|\$BASHPID)\/cwd(?=\/|$)/;
+const TOP_OF_DISK = /^\/proc\/(?:self|thread-self|\d+|\$\$|\$BASHPID|\$PPID)\/root(?=\/|$)/;
+
+/**
+ * The file that a command opens for a path word, when it runs in the folder `base`. A program goes through a link before it goes up: where `docs` is a link to
+ * `/srv/wiki/docs`, `docs/../key` is `/srv/wiki/key` and no file beside `docs`. `cd` of the shell does not (`goesIn`), it takes the folder before the `/..` away.
+ */
+export function shellPathFrom(base: string, word: string, platform: NodeJS.Platform = process.platform, goesIn = false): string {
+  const given = word.replace(OWN_FOLDER, () => base).replace(TOP_OF_DISK, '') || '/';
+  const written = writtenPathFrom(base, given, platform);
+  if (goesIn || platform !== process.platform || !/(?:^|[\\/])\.\.(?:[\\/]|$)/.test(given) || isNetworkPath(written)) return written;
+  const [first = '', ...names] = (platform === 'win32' ? given.replace(/\\/g, '/') : given).split('/');
+  const isDrive = platform === 'win32' && /^[a-z]:$/i.test(first);
+  let at = first === '' ? '/' : isDrive ? `${first}/` : platform === 'win32' ? base.replace(/\\/g, '/') : base;
+  if (first !== '' && !isDrive) names.unshift(first);
+  for (const name of names) {
+    if (name === '' || name === '.') continue;
+    if (name !== '..') at = posix.join(at, name);
+    // Git Bash's own folders, `/tmp` and the drives lie in `/`
+    else if (platform === 'win32' && at.startsWith('/') && (shellPathToNative(at, platform) === at || posix.dirname(at) === '/')) at = posix.dirname(at);
+    else {
+      const folder = realPlace(writtenPathFrom(base, at, platform));
+      const above = dirname(folder);
+      at = platform !== 'win32' ? above : above === folder ? '/' : above.replace(/\\/g, '/');
+    }
+  }
+  const opened = writtenPathFrom(base, at, platform);
+  // The same file: in the words of the line
+  return realPlace(opened) === realPlace(written) ? written : opened;
+}
+
+/**
+ * The same as it is written. In Git Bash the drives lie beside each other in `/`, so from `C:\work` the word `../../d/x` is `D:\x`.
+ * A path without a drive (`/x`) is on the drive of `base`, whatever drive this program was started on.
+ */
+function writtenPathFrom(base: string, word: string, platform: NodeJS.Platform): string {
+  if (platform !== 'win32') return posix.resolve(base, word);
+  const native = shellPathToNative(word, platform);
+  const drive = /^([a-zA-Z]):[\\/]/.exec(base)?.[1];
+  if (!drive || win32.isAbsolute(native) || /^[a-zA-Z]:/.test(native)) return win32.resolve(base, native);
+  return win32.resolve(base, shellPathToNative(`/${drive}/${base.slice(3)}/${native}`, platform));
 }
 
 /** The commands inside `$(...)` and backquotes of an expanded text (balanced, nested ones kept whole). In a word with its quotes, `'…'` is no such text. */

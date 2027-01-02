@@ -46,7 +46,9 @@ describe('the file of a call', () => {
 
   // The tool itself says what it opens: a way that it learns with an update must be known to the rules too
   it.each([
-    secret, '../secret/key.txt', pathToFileURL(secret).href, pathToFileURL(secret).href.replace('key', '%6bey'), '`x`/../../secret/key.txt', '$(x)/../../secret/key.txt', '-x/../../secret/key.txt', 'a://../../secret/key.txt',
+    secret, '../secret/key.txt', pathToFileURL(secret).href, pathToFileURL(secret).href.replace('key', '%6bey'), '`x`/../../secret/key.txt', '$(x)/../../secret/key.txt', '-x/../../secret/key.txt',
+    // On Windows this is the drive A:
+    ...(process.platform === 'win32' ? [] : ['a://../../secret/key.txt']),
     '~x/../../secret/key.txt', `${root}/secret/\`/../key.txt`,
   ])('is the one that the tool opens: %s', async (path) => {
     const tool = createReadToolDefinition(cwd);
