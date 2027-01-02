@@ -4,7 +4,7 @@
  * comes out of approved entries of the package: no value of a row, and nothing that whoever asks has written.
  */
 import { startOf } from '../cut/index.ts'
-import { isMoneyField, rightsOf, splitsOf, type TaxSaid } from '../meanings/index.ts'
+import { factorOf, isMoneyField, keptOf, rightsOf, splitsOf, type TaxSaid } from '../meanings/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import { openColumns, type Askable, type AskableAcross, type AskableLink, type AskableNumber, type AskableTable } from './askable.ts'
 import { sayHistory } from './histories.ts'
@@ -101,7 +101,7 @@ export function tellTables(askable: Askable, words: readonly string[], most = MO
       ...(onlyNamed.length > 0 ? [`More tables, by their names. Look one up before you ask it:\n${onlyNamed.map((table) => `- ${nameLine(askable, table)}`).join('\n')}${nearest === null ? '' : `\n- and ${others.length - onlyNamed.length} others${isStrange ? '. No word of the question stands in any of them: it may be written in another language than the map. Search with words of the language that you see here, such as the thing that is counted.' : ' that fit less. Search with other words to see them.'}`}`] : []),
       ...ofNoTable(askable, question),
       ...codesIn(words, askable.tables),
-      ...(askable.businessYears || words.some(speaksOfYear) ? [tellYear(askable.businessYears)] : []),
+      ...(askable.businessYears || words.some(speaksOfYear) ? [tellYear(askable.businessYears, told.map(({ table }) => table))] : []),
       ...(examples.length > 0 ? [examplesText(examples)] : []),
       ...(meant ? [...settledInWords(meant.settled), ...clearInWords(meant.clear), ...askBack(meant.several.map(({ word, means }) => ({ word, means: means.map(meaningInWords) })))] : doubts(askable, question)),
     ].filter((part) => part !== '').join('\n\n'),
@@ -185,14 +185,20 @@ const hasTime = ({ fields }: AskableTable): boolean => Object.values(fields).som
 const TAX_IN = { included: ', with the tax in it', excluded: ', without the tax', alone: ', the tax alone' } as const
 const taxIn = (tax: TaxSaid | null | undefined): string => (tax ? TAX_IN[tax] : '')
 
+/** Its name says cents or thousands more often than not, and a model that reads it makes euros of it by itself. */
+const inFull = (field: ObjectField): string => {
+  const kept = keptOf(field)
+  if (kept === null) return ''
+  return `, in full: ${'moves' in kept && kept.moves > 0 ? `never multiply it by ${factorOf(kept.moves)}` : `never divide it by ${'moves' in kept ? factorOf(-kept.moves) : '100'}`}`
+}
 const unitIn = ({ unit, unit_field: holder }: { unit?: string | undefined; unit_field?: string | undefined }): string => (unit !== undefined ? ` in ${unit}` : holder !== undefined ? ` in the unit that ${holder} names` : '')
 
 function kindOf(field: ObjectField): string {
   if (field.type === 'string') {
     if (field.format === 'date') return 'day'
     if (field.format === 'date-time') return 'time, counted by its day'
-    if (field.format === 'decimal' && !isMoneyField(field)) return `${field.tax ? 'amount' : 'number'}${unitIn(field)}${taxIn(field.tax)}`
-    if (field.format === 'decimal') return `${field.currency !== undefined ? `amount in ${field.currency}` : `amount in the currency that ${field.currency_field} names`}${taxIn(field.tax)}`
+    if (field.format === 'decimal' && !isMoneyField(field)) return `${field.tax ? 'amount' : 'number'}${unitIn(field)}${taxIn(field.tax)}${inFull(field)}`
+    if (field.format === 'decimal') return `${field.currency !== undefined ? `amount in ${field.currency}` : `amount in the currency that ${field.currency_field} names`}${taxIn(field.tax)}${inFull(field)}`
     return 'text'
   }
   if (field.type === 'integer') return `whole number${unitIn(field)}`

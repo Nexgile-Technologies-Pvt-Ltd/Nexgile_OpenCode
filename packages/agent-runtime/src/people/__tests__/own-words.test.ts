@@ -33,6 +33,12 @@ describe('a value that somebody wants instead', () => {
     expect(isTheirs(refund, { actionId: 'book-refund', input: { amount: '300.00', invoice: 'inv-4', note: '' } })).toBe(true)
   })
 
+  test('is theirs when they have typed the account number in groups of four, and the action got it without spaces', () => {
+    const change = { actionId: 'change-account', refused: { supplier: 's-1', account: 'GB82WEST12345698765432' }, wanted: { supplier: 's-1', account: 'IBAN de89 3704 0044 0532 0130 00' } }
+    expect(isTheirs(change, { actionId: 'change-account', input: { supplier: 's-1', account: 'DE89370400440532013000' } })).toBe(true)
+    expect(isTheirs(change, { actionId: 'change-account', input: { supplier: 's-1', account: 'AT611904300234573201' } })).toBe(false)
+  })
+
   test('is not theirs for another invoice, another amount or another action: a number or a name alone is nobody’s', () => {
     for (const input of [{ invoice: 'inv-5', amount: '300.00' }, { invoice: 'inv-4', amount: '300.01' }, { invoice: 'inv-4', amount: '300.00', note: 'For the lamp' }, {}] as JsonObject[]) expect(isTheirs(refund, { actionId: 'book-refund', input })).toBe(false)
     expect(isTheirs(refund, { actionId: 'charge', input: refund.wanted })).toBe(false)

@@ -61,7 +61,10 @@ const PARTS = (Object.keys(PACKAGE_PARTS) as PartName[]).filter((part) => part !
 const OF_THE_WEB: Readonly<Record<string, string>> = { since: 'week', until: '2027-03-31', country: 'DE', language: 'de' }
 /** From where on a pair of a match is sure, and from where on somebody looks. Whoever writes something else hears which shares are possible. */
 const SHARES: Readonly<Record<string, string>> = { sure: '0.95', look: '0.5' }
-function filled({ input, value, name }: FormField): Json | undefined {
+/** Who must not decide, by their email address: another text says nothing about anybody. */
+const SOMEBODY = 'mia@acme.test'
+function filled({ input, value, name, path }: FormField): Json | undefined {
+  if (path.at(-2) === 'never_by') return SOMEBODY
   if (input.kind === 'text' && input.form === 'lines' && typeof name === 'string' && name in OF_THE_WEB) return OF_THE_WEB[name]
   if (input.kind === 'text' && typeof name === 'string' && name in SHARES) return SHARES[name]
   switch (input.kind) {
@@ -108,26 +111,31 @@ describe('every field of the format', () => {
     expect([...silent].sort()).toMatchSnapshot('without a sentence')
     expect([...open].sort()).toMatchSnapshot('any value')
   })
-  test('takes what a person can fill in: the file says it, and the format finds nothing wrong at this place', () => {
-    const done = new Set<string>()
+  /** Each place once, with what a person fills in there. */
+  const toFill = new Map<string, { files: PackageFiles; file: string; part: PartName; path: StepPath; value: Json }>()
+  for (const [files, forms] of shown) for (const { file, fields } of forms) for (const field of fields) {
+    const { part } = partOfPath(file)!
+    const { path, name } = field
+    const value = filled(field)
+    const what = `${part} ${path.filter((one) => typeof one === 'string').slice(-3).join('.')} ${field.input.kind}`
+    // The id of a file and of a step goes along to who uses it, and `edit` has its own tests for that
+    if (value === undefined || field.isUnknown || field.isIdle || toFill.has(what) || name === 'id' || (part === 'skills' && name === 'name')) continue
+    toFill.set(what, { files, file, part, path, value })
+  }
+  const filledParts = PARTS.filter((part) => [...toFill.values()].some((one) => one.part === part))
+  test('there are many that a person can fill in, in nearly every part', () => expect([toFill.size > 250, filledParts.length > 20]).toEqual([true, true]))
+
+  // one test for each part, because all of them together take half a minute
+  test.each(filledParts)('%s: takes what a person can fill in, the file says it, and the format finds nothing wrong at this place', (only) => {
     const wrong: string[] = []
-    for (const [files, forms] of shown) for (const { file, fields } of forms) {
-      const { part } = partOfPath(file)!
-      for (const field of fields) {
-        const value = filled(field)
-        const { path, name } = field
-        const what = `${part} ${path.filter((one) => typeof one === 'string').slice(-3).join('.')} ${field.input.kind}`
-        // The id of a file and of a step goes along to who uses it, and `edit` has its own tests for that
-        if (value === undefined || field.isUnknown || field.isIdle || done.has(what) || name === 'id' || (part === 'skills' && name === 'name')) continue
-        done.add(what)
-        const next = edit(files, { do: 'setField', file, path, value })
-        if (!next.ok) throw new Error(`${what}: ${next.problem.message}`)
-        const read = readPart(PACKAGE_PARTS[part].schema, valueOfFile(file, next.files.get(file)!))
-        for (const problem of read.ok ? [] : read.problems) if (problem.path.join('/').startsWith(path.join('/')) && !BETWEEN.test(problem.message)) wrong.push(`${what} ${JSON.stringify(value)}: ${problem.message}`)
-      }
+    for (const [what, { files, file, part, path, value }] of toFill) {
+      if (part !== only) continue
+      const next = edit(files, { do: 'setField', file, path, value })
+      if (!next.ok) throw new Error(`${what}: ${next.problem.message}`)
+      const read = readPart(PACKAGE_PARTS[part].schema, valueOfFile(file, next.files.get(file)!))
+      for (const problem of read.ok ? [] : read.problems) if (problem.path.join('/').startsWith(path.join('/')) && !BETWEEN.test(problem.message)) wrong.push(`${what} ${JSON.stringify(value)}: ${problem.message}`)
     }
     expect(wrong).toEqual([])
-    expect(done.size).toBeGreaterThan(250)
   }, 30_000)
 })
 
@@ -258,14 +266,26 @@ describe('a field that would say nothing', () => {
     expect(idle('tests/x.yaml', 'id: x\n')).toEqual([])
     expect(idle('tests/x.yaml', 'id: x\nrule: may-close\n')).toEqual(['action', 'agent', 'workflow'])
     const field = (rest: string) => idle('ontology/objects/x.yaml', `id: x\nfields:\n  a: { type: string${rest} }\n`, ['fields', 'a'])
-    expect(field('')).toEqual(['currency', 'currency_field', 'database', 'max_bytes', 'maximum', 'minimum', 'reading', 'sent_as', 'tax', 'types', 'unit', 'unit_field', 'written'])
+    expect(field('')).toEqual(['currency', 'currency_field', 'database', 'kept_in', 'max_bytes', 'maximum', 'minimum', 'reading', 'sent_as', 'tax', 'types', 'unit', 'unit_field', 'written'])
     expect(field(', format: decimal')).toEqual(['database', 'max_bytes', 'reading', 'types', 'written'])
     expect(field(', format: decimal, currency: EUR')).toEqual(['currency_field', 'database', 'max_bytes', 'reading', 'types', 'unit', 'unit_field', 'written'])
     expect(field(', format: decimal, currency_field: b')).toEqual(['currency', 'database', 'max_bytes', 'reading', 'types', 'unit', 'unit_field', 'written'])
     expect(field(', format: decimal, unit: kg')).toEqual(['currency', 'currency_field', 'database', 'max_bytes', 'reading', 'types', 'unit_field', 'written'])
     expect(idle('ontology/objects/x.yaml', 'id: x\nfields:\n  a: { type: integer, unit_field: b }\n', ['fields', 'a'])).toEqual(['unit'])
-    expect(field(', format: file')).toEqual(['currency', 'currency_field', 'database', 'maximum', 'minimum', 'sent_as', 'tax', 'unit', 'unit_field', 'written'])
+    expect(field(', format: file')).toEqual(['currency', 'currency_field', 'database', 'kept_in', 'maximum', 'minimum', 'sent_as', 'tax', 'unit', 'unit_field', 'written'])
     expect(field(', format: sql')).not.toContain('database')
+  })
+  test('is not offered: the smallest coin, where no currency says what it is', () => {
+    const offered = (rest: string) => {
+      const { input } = form(new Map([['ontology/objects/x.yaml', bytes(`id: x\nfields:\n  a: { type: string, format: decimal${rest} }\n`)]]), 'ontology/objects/x.yaml', ['fields', 'a', 'kept_in'])
+      return input.kind === 'choice' ? input.options : []
+    }
+    expect(offered(', currency: EUR')).toContain('minor_units')
+    expect(offered(', currency_field: b')).toContain('minor_units')
+    for (const rest of ['', ', unit: kg', ', currency_field: order.currency']) {
+      expect(offered(rest)).not.toContain('minor_units')
+      expect(offered(rest)).toContain('hundredths')
+    }
   })
   test('is not offered: the age of a document counts in one way and by one day', () => {
     const age = (says: string) => idle('ontology/reads/x.yaml', `id: x\ncall: { connection: handbook, search: "\${input.question}", age: {${says}} }\n`, ['call', 'age'])

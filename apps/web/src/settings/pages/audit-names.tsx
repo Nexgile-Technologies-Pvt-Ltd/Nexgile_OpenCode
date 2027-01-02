@@ -7,6 +7,12 @@ import { auditTextIfAny } from './audit-overview/words'
 
 const nameFor = (event: AuditEventSummary, id: string): AuditNamed | undefined => event.names?.[id.toLowerCase()]
 
+/** What tells this entry apart from others of the same action, for somebody who hears only the names of the buttons: when it was, whose it is, and what it is about. */
+export function auditEntryInWords(event: AuditEventSummary, actor: string, locale: string): string {
+  const named = event.target && nameFor(event, event.target.id)
+  return [formatShortDateTime(event.occurredAt, locale), actor, named?.name ?? event.target?.id].filter(Boolean).join(' · ')
+}
+
 /** Whatever there is once in an organisation has its number, and there is no second one that it could be taken for. */
 const ONE_OF_A_KIND = new Set(['organization', 'org', 'studio_registry', 'studio_all_runtimes'])
 /** Whether "everything that happened to it" is a question: what happened to the organisation itself is no one thing. */

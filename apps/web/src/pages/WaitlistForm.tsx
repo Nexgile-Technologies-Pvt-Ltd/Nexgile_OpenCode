@@ -53,9 +53,7 @@ export function WaitlistForm({ client = platform }: { client?: Parameters<typeof
       : outcome?.kind === 'rateLimited'
         ? t('web.common.rateLimited', { seconds: outcome.seconds })
         : outcome?.kind === 'unexpected'
-          ? outcome.requestId
-            ? t('web.common.unexpectedWithId', { requestId: outcome.requestId })
-            : t('web.common.unexpected')
+          ? t(outcome.words.key, outcome.words.values)
           : null
   const useCaseError = errorOf('useCase')
   const set = (field: WaitlistField) => (event: { target: { value: string } }) => setInput(prev => ({ ...prev, [field]: event.target.value }))

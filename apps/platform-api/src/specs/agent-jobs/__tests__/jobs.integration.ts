@@ -26,6 +26,7 @@
  * and a final job keeping no passage's text.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
+import { switchOff } from '../../../../test/helpers/switched-off.ts'
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { AgentJob, DocumentCaseStates, SpecCommentThreadList, type HeldText, type SpecCommentThread } from '@nexgile/platform-client'
 import { createHash } from 'node:crypto'
@@ -36,6 +37,7 @@ import { join } from 'node:path'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
 import { DEFAULT_REQUIREMENTS_STANDARD } from '@nexgile/spec-model/requirement-ids'
 import { findTermUses } from '@nexgile/spec-model/terms'
+import { twoWaysRules } from '@nexgile/spec-model/two-ways-rules'
 import { gateBlockReason, lintEarsRequirements, parseRequirementsMd, parseWorkflowState, type SpecAgentJobRequest, type SpecAgentJobResult, type SpecAgentJobStop } from '@nexgile/spec-model'
 import { setDefaultAiConnection, shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { firstTimes, whileDbAway } from '../../../../test/helpers/db-away.ts'
@@ -1969,6 +1971,45 @@ describe('the kill switch specs.agent_drafting', () => {
   })
 })
 
+describe('#2548: the system of the project is switched off', () => {
+  test('a job that waits does not begin, one at work ends within seconds and writes nothing, and a new one is refused; opened again, the next goes through', async () => {
+    // the jobs of the tests before count in the person's hour
+    w.clock.now += 3_600_000
+    const [waits, works, answers] = [await newSpec(), await newSpec(), await newSpec({ markdown: { requirements: DRAFT_MD } })]
+    script = () => null
+    const asked = (spec: { specId: string }) => created(P.owner, { kind: 'draft', target: 'requirements', specId: spec.specId })
+    const [worksId, answersId] = [await asked(works), await asked(answers)]
+    await runQueued()
+    expect([(await jobRow(worksId))!.status, (await jobRow(answersId))!.status]).toEqual(['running', 'running'])
+    const waitsId = await asked(waits)
+    const before = await docRow(answers.docs.requirements!)
+    const open = await switchOff(w.t.admin, A, projectId)
+    try {
+      // the answer that comes before anybody looked again
+      runner.push('specs:agentJobFinished', [ENGINE_WS, result(answersId, { reply: replyWith(DRAFT_MD.replace('for 24 hours.', 'for 48 hours.')) })])
+      await until(async () => (await jobRow(answersId))!.finishedAt !== null, 'the job whose answer came')
+      expect(await jobRow(answersId)).toMatchObject({ status: 'canceled', errorCode: 'project_read_only', suggestionCount: 0, costUsd: expect.any(Number) })
+      expect(await suggestionsOf(answers.docs.requirements!)).toEqual([])
+      expect(await docRow(answers.docs.requirements!)).toEqual(before)
+      await until(async () => (await jobRow(worksId))!.finishedAt !== null, 'the job at work')
+      expect(await jobRow(worksId)).toMatchObject({ status: 'canceled', errorCode: 'project_read_only' })
+      expect(stopsOf(worksId)).toHaveLength(1)
+      const calls = callsOf('specs:runAgentJob').length
+      await dispatchAll()
+      expect(await jobRow(waitsId)).toMatchObject({ status: 'refused', errorCode: 'project_read_only', costUsd: null })
+      expect(callsOf('specs:runAgentJob').length).toBe(calls)
+      const refused = await create(P.owner, { kind: 'draft', target: 'requirements', specId: waits.specId })
+      expect([refused.status, refused.body.error.code]).toEqual([403, 'forbidden'])
+    } finally {
+      await open()
+    }
+    script = () => ({ reply: replyWith(`${ONE_LINE}\nOpen again.\n`) })
+    const next = await asked(waits)
+    await dispatchAll()
+    expect(await jobRow(next)).toMatchObject({ status: 'succeeded', errorCode: null })
+  })
+})
+
 // ── ACC-2: the agent needs an AI connection ─────────────────────────────────
 
 describe('ACC-2: the AI connection the agent works on', () => {
@@ -3838,6 +3879,29 @@ describe('guesses (GRN-6.2)', () => {
     expect(finished!.data.guess_count).toBe(3)
     expect(JSON.stringify(finished!.data)).not.toContain('fifteen')
     expect(Number(((await w.t.admin`select guess_count from agent_jobs where id = ${id}`) as Array<{ guess_count: number }>)[0]!.guess_count)).toBe(3)
+  }, 60_000)
+
+  test('#2547: a draft is told to ask for a day that can be two, as a guess or as a question, and hears nothing of it while the switch is off', async () => {
+    const prompt = async () => {
+      const spec = await newSpec()
+      script = () => ({ reply: replyWith(DRAFTED) })
+      const res = await create(P.editor, { kind: 'draft', target: 'requirements', specId: spec.specId, instruction: 'The limit holds from 05/06/2027.' })
+      expect(res.status).toBe(202)
+      await dispatchAll()
+      return requestOf(res.body.job.id as string)!.prompt
+    }
+    const [asGuess, before] = [await prompt(), flag.fullDepth]
+    expect(asGuess).toContain(twoWaysRules('guess'))
+    expect(asGuess).toContain('- 05/06/2027 in the instruction: 5 June 2027 or 6 May 2027')
+    try {
+      flag.fullDepth = true
+      expect(await prompt()).toContain(twoWaysRules('question'))
+      configureAgentJobs({ ...env, flagEnabled: (key) => key !== 'specs.two_ways' && flag.on })
+      expect(await prompt()).not.toContain('can be two')
+    } finally {
+      flag.fullDepth = before
+      withFlags()
+    }
   }, 60_000)
 
   test('a guess that cannot be placed is left out and the job still succeeds: not in the document, in it twice, a credential, the same guess twice; the first ten only', async () => {

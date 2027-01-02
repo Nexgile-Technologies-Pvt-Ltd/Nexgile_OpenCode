@@ -21,10 +21,12 @@ import { QueryError, type QueryCode, type QueryProblem } from './problem.ts'
 import { both, compare, countOf, day, not, onlyOneIn, Rows, typeOf, wordsUsed } from './rows.ts'
 import { found, listOf, outOfEach, Scope, type UsedColumn, type UsedTable, wordOf } from './scope.ts'
 import { idOfThing, objectsOf, openNote, placeOf, renamed } from './things.ts'
+import { byLines } from './by-lines.ts'
 import { oneOfEach } from './ways.ts'
 import { saysTax } from './tax.ts'
+import { within } from './walk.ts'
 import { saysUnit } from './units.ts'
-import { wordsFor } from './words.ts'
+import { wordsFor, wordsOf } from './words.ts'
 
 /** So many sums are asked for one question. Each of them is a question to a source, and some are two. */
 const MOST_SUMS = 24
@@ -76,6 +78,9 @@ export function checkBeside(text: string, query: AskedQuery, askable: Askable, o
   return beside.ok || tables.size > 1 || (!check.hasOneOf(tables) && !check.hasOwnSum()) || check.hasChoiceBehind() ? beside : plain
 }
 
+/** `count()`, and nothing else: how many orders there are. */
+const isCountOfRows = ({ parts }: AcrossNumber): boolean => parts.length === 1 && parts[0]!.calls.length === 1 && parts[0]!.calls[0]!.name === 'count' && parts[0]!.calls[0]!.args.length === 0
+
 class Numbers {
   private readonly text: string
   private readonly query: AskedQuery
@@ -126,7 +131,10 @@ class Numbers {
       return work()
     } catch (error) {
       if (!(error instanceof QueryError)) throw error
-      if (this.problems.length < MOST_PROBLEMS && !this.problems.some(({ message }) => message === error.message)) this.problems.push(error.problem)
+      // `SELECT machine.class, turnover FROM customer`: the machines are missing, and no JOIN brings them to the customers
+      const alone = error.code === 'unknown_table' ? this.aloneIn() : ''
+      const message = alone === '' ? error.message : `${error.message.replace(/ Bring .+ in with JOIN\.$/, '')}${alone}`
+      if (this.problems.length < MOST_PROBLEMS && !this.problems.some((one) => one.message === message)) this.problems.push({ ...error.problem, message })
       return null
     }
   }
@@ -171,7 +179,10 @@ class Numbers {
       return table !== undefined && table.id === number.table && !hasColumn(table, expr.name) ? number : null
     }
     const allIn = (expr: AskedExpr): Mentioned[] => { const one = oneOf(expr); return one ? [one] : insideOf(expr).flatMap(allIn) }
-    return [...items.map(({ expr }) => expr), ...(having ? [having] : []), ...orderBy.map(({ expr }) => expr)].flatMap(allIn)
+    // `sum(net) AS turnover … ORDER BY turnover` is about that column of the answer, also where the company has a number of this name
+    const isOfAnswer = (expr: AskedExpr): boolean => expr.kind === 'name' && expr.table === null && items.some((item) => item.as !== null && wordOf(item.as) === wordOf(expr.name))
+    const besideAnswer = (expr: AskedExpr): Mentioned[] => (isOfAnswer(expr) ? [] : oneOf(expr) ? [oneOf(expr)!] : insideOf(expr).flatMap(besideAnswer))
+    return [...items.flatMap(({ expr }) => allIn(expr)), ...[...(having ? [having] : []), ...orderBy.map(({ expr }) => expr)].flatMap(besideAnswer)]
   }
 
   /** A number of the map, also one of a single table: beside the others it is worked out like them. */
@@ -294,10 +305,40 @@ class Numbers {
       if (part.kind === 'compare' && part.op === '=' && part.left.kind === 'name' && part.right.kind === 'name') pairs.push([part.left, part.right].map((side) => this.scope.column(side.table, side.name, side)) as [UsedColumn, UsedColumn])
       else others.push(part)
     }
-    const by = this.scope.link(table, join.on === null ? null : pairs, join)
+    const by = this.linked(() => this.scope.link(table, join.on === null ? null : pairs, join))
     this.scope.joins.set(table, by)
     if (join.isLeft && others.length > 0) this.fail('not_allowed', 'Behind ON of a LEFT JOIN a condition would take nothing out. Write it in WHERE.', others[0]!)
     return others
+  }
+  /**
+   * `FROM customer JOIN machine ON 1 = 1`, or `FROM customer` alone, for the turnover by class of machine: nobody asks anything of the customers, to whom the number belongs. Whoever only hears that no
+   * link is there, or that the machines are missing, looks for a link, and gives up. Empty: it is not sure that everything is asked of one table.
+   */
+  private aloneIn(): string {
+    const { from, joins, items, where, groupBy, having, orderBy } = this.query
+    const all = [...items.map(({ expr }) => expr), ...(where ? [where] : []), ...groupBy, ...(having ? [having] : []), ...orderBy.map(({ expr }) => expr)].flatMap(within)
+    const isNumber = ({ table, name }: Extract<AskedExpr, { kind: 'name' }>): boolean => {
+      const number = this.scope.acrossNamed(name) ?? this.scope.numberNamed(name)
+      return number !== null && (table === null || this.scope.used.some((one) => wordOf(one.called) === wordOf(table) && one.table.id === number.table))
+    }
+    const columns = all.flatMap((expr) => (expr.kind === 'name' && !isNumber(expr) && this.itemOf(expr) === null ? [expr.table] : []))
+    const [only, ...others] = new Set(columns.map((table) => (table === null ? null : wordOf(table))))
+    // a column without its table can be one of any of them, and so can what stands inside of EXISTS
+    if (only === undefined || others.length > 0 || all.some(({ kind }) => kind === 'rows')) return ''
+    const named = [...(from ? [from] : []), ...joins]
+    const there = named.find(({ name, as }) => wordOf(as ?? name) === only) ?? this.scope.askable.tables.find(({ name }) => wordOf(name) === only)
+    const idle = named.filter((one) => one !== there).map(({ as, name }) => as ?? name)
+    if (there === undefined) return ''
+    const write = `number of the company brings its own tables along: write FROM ${there.name}${'as' in there && there.as !== null ? ` ${there.as}` : ''}`
+    return idle.length === 0 ? ` A ${write}.` : ` Nothing is asked of ${listOf(idle)} here, and a ${write} without ${idle.length === 1 ? 'it' : 'them'}.`
+  }
+  private linked<T>(link: () => T): T {
+    try {
+      return link()
+    } catch (error) {
+      if (!(error instanceof QueryError) || error.code !== 'unknown_link') throw error
+      throw new QueryError(error.code, `${error.message}${this.aloneIn()}`, error.from, error.to)
+    }
   }
   /** As they stand in the query, for whoever reads how it was asked. */
   private named(): CheckedTable[] {
@@ -381,7 +422,7 @@ class Numbers {
       if (choice) { chosen.push(this.chosenBy(choice)); continue }
       if (part.kind === 'call' && part.name === 'during') {
         const isNamed = part.args[0] !== undefined && part.args[0].kind !== 'text'
-        if (!isNamed || this.isOwnDay(this.fieldAt(this.rows.dayColumn(part.args[0]!)), 'during(\'last month\')', part, numbers)) {
+        if (!isNamed || this.isOwnDay(this.fieldAt(this.rows.dayOfDuring(part.args)), 'during(\'last month\')', part, numbers)) {
           this.needsDays(part, numbers)
           const days = part.args.slice(isNamed ? 1 : 0)
           if (days.length === 0) this.fail('wrong_arguments', 'Say which days: during(\'last month\').', part)
@@ -625,7 +666,7 @@ class Numbers {
           const { title, by, ...at } = of as Exclude<Key['of'], 'own day'>
           // (that a day may be split by its months was looked at with its rights, in mayByTime)
           const why = whyNotSplit(known.map, number, at, known.reach, this.scope.isCounted || by !== undefined)
-          if (why !== null) this.fail('counted_twice', `${why}${this.oneOf(at.object) ?? ` Ask for it without "${title}", or split it by something else.${this.linesOf(number, at, known)}`}`, spot)
+          if (why !== null) this.fail('counted_twice', `${why}${this.splitHelp(number, at, title, known, expr)}`, spot)
           return { ...at, name: `${at.object}.${at.field}`, title, ...(by !== undefined && { by }), ways: new Map(number.parts.map((part) => [part.name, this.way(part, at, title, spot, known)])) }
         }),
         day: day ?? null, days, where: expr === null ? null : this.onlyWhere(number, expr, known), ...(choices.length > 0 && { chosen: choices }), known: false,
@@ -639,11 +680,15 @@ class Numbers {
 
   /**
    * Turnover by product: an order has several, and each of its lines has one. A small model that hears only "it cannot be split" gives up, though the lines have an amount of their own. Only a table whose
-   * key begins with the one that it belongs to is a part of it: a complaint leads to an order too, and its amount is no turnover.
+   * key begins with the one that it belongs to is a part of it: a complaint leads to an order too, and its amount is no turnover. How many orders there are is no amount: their lines say which of them has one
+   * of the product. An average or a share is neither.
    */
   private linesOf(number: AcrossNumber, { object, field, over }: FieldAt, { map, reach }: Ways): string {
     const [from, ...others] = [...new Set(number.parts.map((part) => part.object))]
-    for (const { id, name, fields, title } of from === undefined || others.length > 0 ? [] : this.scope.askable.tables) {
+    const calls = number.parts.flatMap((part) => part.calls)
+    const isCount = isCountOfRows(number)
+    for (const line of from === undefined || others.length > 0 || !(isCount || calls.every((call) => call.name === 'sum')) ? [] : this.scope.askable.tables) {
+      const { id, name, fields, title } = line
       const [step, ...more] = ((way) => (isWay(way) ? way : []))(reach.to(id, from!))
       const key = map.objects[id]?.key ?? []
       const link = step === undefined || step.link === null || more.length > 0 ? undefined : map.links[step.link]
@@ -653,10 +698,16 @@ class Numbers {
       if (!isWay(way)) continue
       const added = Object.keys(fields).filter((field) => rightsOf(fields[field]!).includes('add_up'))
       const amount = added.find((field) => namesMoney(`${field} ${fields[field]!.title ?? ''}`)) ?? added[0]
-      if (amount === undefined) continue
-      const [sum, rows] = [`sum(${name}.${amount})`, this.fromOf(id, [step!, ...way])]
-      const split = `${this.nameOf(object)}.${field}`
-      return ` Or add up the amounts of ${name} ("${title}"): each row there is a part of one "${map.objects[from!]!.title}" and has one of these. Write ${rows === '' ? sum : `SELECT ${split}, ${sum}${rows} GROUP BY ${split}`}, and into WHERE which rows "${this.titleOf(number.id)}" leaves out.`
+      const mine = isCount && by.length === 1 && Object.hasOwn(fields, by[0]!) && rightsOf(fields[by[0]!]!).some((right) => right !== 'join') ? by[0]! : undefined
+      if ((isCount ? mine : amount) === undefined) continue
+      const [sum, rows] = [isCount ? `count(DISTINCT ${name}.${mine!})` : `sum(${name}.${amount!})`, this.fromOf(id, [step!, ...way])]
+      const [split, called] = [`${this.nameOf(object)}.${field}`, `"${this.titleOf(number.id)}"`]
+      const begins = ` Or ${isCount ? 'count them in' : 'add up the amounts of'} ${name} ("${title}"): each row there is a part of one "${map.objects[from!]!.title}" and has one of these.${isCount ? ` One that has several of them counts in each, so these lines are no parts of a whole.` : ''} Write `
+      // with its rules written out, nobody has to find them: a small model forgets one of three
+      const all = byLines(number, this.scope.askable.tables, { line, amount: amount ?? null, count: mine ?? null })
+      const whole = all === null ? '' : this.fromOf(id, [step!, ...way, ...all.steps])
+      if (all && whole !== '') return `${begins}SELECT ${split}, ${all.sum}${whole}${all.where === null ? '' : ` WHERE ${all.where}`} GROUP BY ${split}: that is ${called} by its lines.${all.day === null ? '' : ` Its time stands in WHERE too, as in during(${all.day}, '2026').`}`
+      return `${begins}${rows === '' ? sum : `SELECT ${split}, ${sum}${rows} GROUP BY ${split}`}, and into WHERE which rows ${called} leaves out.`
     }
     return ''
   }
@@ -698,19 +749,43 @@ class Numbers {
     }
     return more
   }
-  /** What helps when a table has a row for each language: one of them. */
-  private oneOf(object: string): string | null {
-    const used = this.scope.used.find(({ table }) => table.id === object)
-    const each = used && this.scope.askable.links.flatMap(({ from, to }) => [from, to]).flatMap(({ table, fields }) => (table === object ? (oneOfEach(used.table, fields) ?? []) : []))[0]
-    return each ? ` ${used.called} has a row for each ${each.name}. Take one of them with ${used.called}.${each.name} = ${each.first}.` : null
+  /** What else can be asked, when a number cannot be split by this. Of a table with a row for each language: one of them, unless that is said already or does not help. */
+  private splitHelp(number: AcrossNumber, at: FieldAt, title: string, known: Ways, only: Expr | null): string {
+    const fixed = this.fixedBy(only)
+    const used = this.scope.used.find(({ table }) => table.id === at.object)
+    const each = used && this.scope.askable.links.flatMap(({ from, to }) => [from, to]).flatMap(({ table, fields }) => (table === at.object ? (oneOfEach(used.table, fields) ?? []) : []))[0]
+    const isOpen = each !== undefined && !fixed.get(at.object)?.has(each.name)
+    const map = isOpen ? mapOfOne(known.map, fixed.set(at.object, new Set([...(fixed.get(at.object) ?? []), each.name]))) : known.map
+    const reach = map === known.map ? known.reach : new Reach(map)
+    const canSplit = (one: AcrossNumber): boolean => whyNotSplit(map, one, at, reach, this.scope.isCounted) === null
+    const one = isOpen ? ` ${used!.called} has a row for each ${each.name}. Take one of them with ${used!.called}.${each.name} = ${each.first}.` : ''
+    if (one !== '' && canSplit(number)) return one
+    const others = this.alike(number.id).filter(({ made }) => isCountOfRows(made) === isCountOfRows(number) && canSplit(made)).slice(0, 3).map(({ name, title }) => `${name} ("${title}")`)
+    return ` Ask for it without "${title}", or split it by something else.${others.length > 0 ? ` This can be split by it: ${others.join(', ')}.${one}` : this.linesOf(number, at, known)}`
   }
-  private leadsFor(only: Expr | null): Leads {
+  /** The numbers of the company in the same unit whose title has a word of this one: "Turnover of products" beside "Turnover". */
+  private alike(id: string): Array<{ name: string; title: string; made: AcrossNumber }> {
+    const all = [...this.over.numbers, ...this.scope.askable.numbers]
+    const own = all.find((one) => one.id === id)
+    const words = new Set(own === undefined ? [] : wordsOf(own.title))
+    return all.filter((one) => one.id !== id && one.unit === own?.unit && wordsOf(one.title).some((word) => word.length > 3 && words.has(word))).flatMap(({ id, name, title }) => {
+      const over = this.over.numbers.find((one) => one.id === id)
+      const made = over ? over.number : checkAcross(id, this.over.map, this.over.reach).number
+      return made === null || objectsOfNumber(made).some((object) => this.isClosed(object)) ? [] : [{ name, title, made }]
+    })
+  }
+  /** The fields of each object of which only one value counts. */
+  private fixedBy(only: Expr | null): Map<string, Set<string>> {
     const fixed = new Map<string, Set<string>>()
     for (const path of onlyOneIn(only)) {
       const { used, name } = this.columnAt(path)
       const { object, field } = placeOf(used.table, name)
       fixed.set(object, (fixed.get(object) ?? new Set()).add(field))
     }
+    return fixed
+  }
+  private leadsFor(only: Expr | null): Leads {
+    const fixed = this.fixedBy(only)
     const map = mapOfOne(this.over.map, fixed)
     return map === this.over.map ? this.over : { map, reach: new Reach(map) }
   }

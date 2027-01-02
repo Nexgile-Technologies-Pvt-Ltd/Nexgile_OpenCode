@@ -95,6 +95,31 @@ The agent or the step gets the code `data_changed` and a sentence that names wha
 - When the read or its system is [stopped](stops.md), it is not asked, and the action is refused as `stopped`.
 - A record that cannot be read any more is named by its key, and an answer without a key as "the whole answer".
 
+## When somebody else has answered the customer
+
+A customer asks where the order is. The agent writes an answer, and it waits for a yes. Meanwhile a colleague opens the ticket in the help desk and answers by hand. Without this, the customer would get two answers, and perhaps two that say something else. Nobody has changed a record that the agent has read, so the comparison above finds nothing.
+
+So right before an answer to a customer goes out, the Runtime asks the system who of the company has written to this customer since the work began. It does so in [ten systems](customer-systems.md#has-somebody-answered-already) of the ready connections, and no package has to say anything for it.
+
+| What it finds | What happens |
+| --- | --- |
+| Nobody has | The answer goes out |
+| A message that this run has written itself | It does not count. What another run has written does |
+| A message that the agent or the step has read already, before it decided | It does not count: they have decided with it |
+| A message that they have not read, and the workflow or the agent can read the conversation | The action is refused with `data_changed`, and the run reads again and decides anew, [as below](#when-it-is-different) |
+| The same, and the package has no read that shows the conversation | A person decides, with the message above the buttons. Those who approve this action otherwise are asked, or those who answer for it (`owner`) |
+| The same, and the words of the answer stand fixed in the package, such as "We have got your letter" | It goes out. No model has written it, and no person is asked about it otherwise |
+| The system does not answer | Nothing goes out, and the run waits and asks again, as before every write |
+| The system says no to this question, such as for a right that is missing | Nobody can tell it. It holds nothing back: whether the answer itself goes out, the system says then. Whoever has to say yes reads that nobody can tell |
+
+- **Since when.** Since the customer wrote, when the run began with the message: a mailbox that was away over the weekend hands over the letter of Friday on Monday, and the answer of Saturday counts. In a conversation with an agent, since the agent has looked there first.
+- **After a yes.** Whoever says yes reads on the page what was written until then, and that counts as seen. When a colleague writes between the page and the yes, or the page was not loaded again, nothing goes out, and a person is asked once more or the run reads again.
+- **What counts as an answer.** What the customer gets and somebody of the company has written, by hand or with another program. Notes for colleagues, mails that were passed on to somebody else, and what a system writes by itself, such as "We have got your request", do not count.
+- **The clocks.** The clock of the system is not ours. A message that came less than a minute before the read counts as not read, unless the answer of the read shows it.
+- **It is one more read** for each answer, and a second one when something was found. It counts against the limits of the system.
+- **The mailbox of a person.** When the action is done with the [access of a person](person-access.md), others see that there is an answer and since when, and not its words or who wrote it.
+- In a [test](tests.md) of a package nobody is asked this, because its systems are prepared. The record of a run says that the action was refused and why, without names and words. What a person was shown stands with their decision.
+
 ## While an approval waits
 
 Hours can lie between the request and the yes. The page of an approval shows the data as the run read it, and that stays so for ever. While the approval is open, the Runtime also asks the business system what the check before the write would ask, and marks at each source what is different: the field, what it was and what it is.
@@ -105,6 +130,7 @@ Hours can lie between the request and the yes. The page of an approval shows the
 | Something is different now | It is marked. A yes does no harm: the action is refused as `data_changed`, and the run reads again and decides anew |
 | Nobody could look | A person [stopped](stops.md) the run, the action or the system, the account of a person has to be connected again, or the system does not answer |
 
+- For an answer to a customer the page says above the buttons who has [answered already](#when-somebody-else-has-answered-the-customer), when, and how the answer begins. When nobody has, it says that too, and when the system was asked. When the system does not say it, the page tells whoever decides to look there first.
 - It is asked with the same account as the read, when the page opens, once a minute, and when somebody presses **Ask the system again**. Whoever looks within ten seconds of another person gets the same answer, so many open pages are one question.
 - Who may not read a value does not read the new one either. For data that was read with the access of a person, others see only that something changed: [the rule](database.md#who-reads-what-was-read).
 - Nothing of it stands in the record, because the decision does not rest on it. The second read before the write does, when it finds a change.

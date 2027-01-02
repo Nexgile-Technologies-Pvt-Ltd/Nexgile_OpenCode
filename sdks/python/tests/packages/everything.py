@@ -70,7 +70,7 @@ DIGEST = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcde
 LEAD, HEAD, MIA = role("shop-lead"), role("shop-head"), person("mia@acme.test")
 SHOP = source("code", "shop")
 NOON = datetime(2028, 2, 29, 9, tzinfo=UTC)
-FROM, UNTIL = "2027-01-01", date(2027, 12, 31)
+FROM, UNTIL = "2027-01-01", date(2099, 12, 31)
 OF_2028 = date(2028, 2, 29)
 
 finance = connection("finance", "http", title="Finance", description="Invoices and refunds.", access="itself")
@@ -102,6 +102,8 @@ order = business_object(
         "price": data.field(data.decimal("EUR", minimum="0.00", maximum=Decimal("9.99"), sent_as_number=True), tax="included"),
         "other": data.field(data.decimal(currency_field="currency"), tax="excluded"),
         "vat": data.field(data.decimal("EUR"), tax="alone"),
+        "freight": data.field(data.decimal("EUR"), column="FRACHT_CT", kept_in="hundredths"),
+        "paid": data.field(data.decimal(currency_field="currency"), kept_in="minor_units"),
         "currency": data.text(),
         "weight": data.field(data.decimal(), unit="kg"),
         "quantity": data.field(data.integer(), unit_field="uom"),
@@ -114,6 +116,11 @@ order = business_object(
         "open": data.field(data.boolean(title="Open", description="Still open.", nullable=False), column="OPEN", personal=False, ignore_changes=True),
         "asked": data.sql("postgres", max=4000),
         "contract": data.openapi(),
+        "account": data.iban(title="Account", description="Where the money goes.", nullable=True),
+        "bank": data.bic(),
+        "bankOfTheUs": data.routing_number(),
+        "taxNumber": data.vat_id(),
+        "article": data.gtin(title="Number under the bar code"),
         "tags": data.field(
             data.list(data.text(), min=0, max=5, title="Tags", description="Words.", nullable=True), column="TAGS", personal=False, ignore_changes=True
         ),
@@ -311,6 +318,7 @@ by_tool = action(
     approval=approval.needed(
         when=lambda c: c.input.amount == Decimal("1.00"), by=LEAD, deadline="1m", stand_in=HEAD,
         in_parts=approval.added_up("amount", money("10.00", "USD"), within="7d", same=lambda c: [c.run.case_id, c.input.amount], name="sums"),
+        never_by=lambda c: ["mia@shop.test", f"{c.run.case_id}@shop.test"],
     ),
     state="tested", source=SHOP, owner=LEAD, valid_from=FROM, valid_until=UNTIL,
 )  # fmt: skip
@@ -548,6 +556,7 @@ def everything(w: Steps) -> Mapping[str, Value]:
         stand_in=HEAD,
         give_up="3h",
         clock="working_hours",
+        never_by=[f"{w.run.case_id}@shop.test"],
         on_failure="stop",
     )
     fork = w.choose("fork", description="Then.", after=[ask], when=True, on_failure="stop")

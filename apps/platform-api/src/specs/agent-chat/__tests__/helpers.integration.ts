@@ -22,6 +22,7 @@ import { AgentChatHelper, AgentChatHelperEvent, AgentChatHelperWithResult, Agent
 import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { checkSpecAgentChatRequest, type SpecAgentChatEvent, type SpecAgentChatRequest } from '@nexgile/shared/specs/agent-chat-runner'
 import { checkSpecAgentChatHelperStop, SPEC_AGENT_HELPER_TOOLS, type SpecAgentChatHelper } from '@nexgile/shared/specs/agent-helpers'
+import { twoWaysRules } from '@nexgile/spec-model/two-ways-rules'
 import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { whileDbAway } from '../../../../test/helpers/db-away.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../../test/helpers/fake-runner-calls.ts'
@@ -440,6 +441,9 @@ describe('the request of an answer', () => {
     expect(helpers!.token).not.toBe(mcp!.token)
     expect(helpers!.prompt).toContain('# Helper of the Specs agent')
     expect(helpers!.prompt).toContain('You only read.')
+    // #2547: both are told of a day that can be two, each with what it can do about it
+    expect(helpers!.prompt).toContain(twoWaysRules('tell'))
+    expect(['flag', 'comment', 'tell'].filter((way) => prompt.includes(twoWaysRules(way as 'flag')))).toHaveLength(1)
     expect(helpers!.prompt).toContain(`id="${T.docId}"`)
     expect(helpers!.prompt).toContain(`organisation "${orgSlug()}"`)
     expect(helpers!.prompt).not.toContain(T.hiddenDocId)

@@ -45,7 +45,7 @@ import type { UsageRecorder } from '../../modules/usage/record.ts'
 import type { Counter, Histogram } from '../../observability/metrics.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { recordSpecsEvent, type SpecsEventContext, type SpecsRequestMeta } from '../activity.ts'
-import { effectiveRole, findLiveDocumentProject, findLiveProject, runsProject, type SpecsActor, type SpecsCheck } from '../authz.ts'
+import { effectiveRole, findLiveDocumentProject, findLiveProject, refuseReadOnly, runsProject, type SpecsActor, type SpecsCheck } from '../authz.ts'
 import type { SuggestionsEnv } from '../suggestions.ts'
 import type { StoredReference } from '../agent-chat/references.ts'
 import type { CommentsEnv } from '../comments.ts'
@@ -93,7 +93,7 @@ export interface AgentJobsEnv {
    * REG-1's `specs.open_points` is `openPoints`' own.
    */
   flagEnabled: (
-    key: 'specs.agent_drafting' | 'specs.full_depth' | 'specs.model_words' | 'specs.agent_chat_models' | 'specs.agent_job_tools' | 'specs.mcp' | 'specs.knowledge' | 'specs.knowledge_drawings' | 'specs.knowledge_outline' | 'specs.knowledge_chapters' | 'specs.agent_job_sources' | 'specs.agent_job_guesses' | 'specs.skill_rules' | 'specs.requirement_sources' | 'specs.terms' | 'cloud.company_map' | 'specs.rule_states' | 'specs.past_versions' | 'specs.rule_evidence' | 'specs.rule_certainty' | 'specs.open_repository' | 'specs.rule_why' | 'specs.compare_systems' | 'specs.restricted_sources' | 'specs.connected_systems' | 'specs.knowledge_connections',
+    key: 'specs.agent_drafting' | 'specs.full_depth' | 'specs.model_words' | 'specs.agent_chat_models' | 'specs.agent_job_tools' | 'specs.mcp' | 'specs.knowledge' | 'specs.knowledge_drawings' | 'specs.knowledge_outline' | 'specs.knowledge_chapters' | 'specs.agent_job_sources' | 'specs.agent_job_guesses' | 'specs.two_ways' | 'specs.skill_rules' | 'specs.requirement_sources' | 'specs.terms' | 'cloud.company_map' | 'specs.rule_states' | 'specs.past_versions' | 'specs.rule_evidence' | 'specs.rule_certainty' | 'specs.open_repository' | 'specs.rule_why' | 'specs.compare_systems' | 'specs.restricted_sources' | 'specs.connected_systems' | 'specs.knowledge_connections',
     ctx: { orgId: string; userId?: string },
   ) => boolean
   /**
@@ -375,6 +375,8 @@ export interface AgentJobBuildContext {
   skillRules?: boolean
   /** DPH-3: `specs.full_depth` is on for the person who asked: the project's list of cases stands under the rules of requirements. */
   fullDepth?: boolean
+  /** #2547: `specs.two_ways` is on for the person who asked: a day or an amount that can be two is asked and never chosen. */
+  twoWays?: boolean
   /**
    * DSI-4: the project's agreed terms that occur in these texts or in the features the spec changes, for the prompt
    * (terms.ts `promptTerms`: none while `specs.terms` is off). Absent: the prompt says nothing about terms.
@@ -421,6 +423,8 @@ export interface AgentJobKind {
   openFilesOnly?: boolean
   /** KNW-4: the one file that a job of an `openFilesOnly` kind gets all the same: its result is shown only to who may open that one. */
   aboutFile?(tx: OrgTx, job: Pick<AgentJobRow, 'result'>): Promise<string | null>
+  /** RPL-9: nothing of its answer comes into the project, so it also works in one whose system was switched off. */
+  writesNothing?: boolean
   /** DRD-8: the kind may work in the organisation's knowledge project (KB-3) besides a project of people. */
   knowledgeProject?: boolean
   /** Checks the input and the person's permission and finds the target, in the request's transaction; throws the refusals of step 4. */
@@ -537,6 +541,7 @@ export async function createAgentJobWith(env: AgentJobsEnv, tx: OrgTx, input: Cr
 
   const actor: SpecsActor = { userId: input.requestedBy, source: input.source === 'automation' ? 'automation' : 'person' }
   const target = await kind.authorize(tx, actor, input, env)
+  if (!kind.writesNothing) await refuseReadOnly(tx, input.projectId)
   // GRN-6.1: each source checked with the person's rights before anything is queued or counted
   const leftOut = input.again?.leftOutFiles ?? input.leftOutFiles ?? []
   const same = (input.again?.sources ?? []).filter((s) => s.kind !== 'knowledgeFile' || !leftOut.includes(s.id))

@@ -423,6 +423,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     measurements: flags.isEnabled('specs.measurements', { orgId }),
     shared: flags.isEnabled('specs.shared_requirements', { orgId }),
     differences: flags.isEnabled('specs.drift_differences', { orgId }),
+    twoWays: flags.isEnabled('specs.two_ways', { orgId }),
   }))
   // SEE-5: on which days a member was here last
   const days = overrides.memberDays ?? memberDays({ db, now, logger, isOn: (orgId, userId) => flags.isEnabled('studio.gaps.org', { orgId, userId }) })

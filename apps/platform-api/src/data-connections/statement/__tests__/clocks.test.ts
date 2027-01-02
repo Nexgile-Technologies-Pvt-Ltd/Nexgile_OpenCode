@@ -14,13 +14,16 @@ import { withValues } from '../values.ts'
 const FRONT: Partial<Record<SystemKind, string>> = { snowflake: 'DB', bigquery: 'proj-1', databricks: 'main' }
 const MOMENT: Partial<Record<SystemKind, string>> = { sqlserver: 'datetime2', bigquery: 'datetime', snowflake: 'timestamp_ntz(9)', databricks: 'timestamp_ntz' }
 const TIMES = ['opened', 'due', 'closed', 'changed']
+/** All that an order has gone through. */
+const STEPS = Array.from({ length: 12 }, (_, at) => `step_${at + 1}`)
 const field = (type: object) => ({ ...type, nullable: true, agents_may: ['show', 'group', 'filter'] })
-const fields = { no: field({ type: 'integer' }), state: field({ type: 'string' }), ...Object.fromEntries(TIMES.map((name) => [name, field({ type: 'string', format: 'date-time' })])) }
+const fields = { no: field({ type: 'integer' }), state: field({ type: 'string' }), ...Object.fromEntries([...TIMES, ...STEPS].map((name) => [name, field({ type: 'string', format: 'date-time' })])) }
 const ticket = { title: 'Ticket', table: 'sales.tickets', key: ['no'], fields, questions: { connection: 'c', time_zone: 'UTC', rows: [{ who: 'all', all: true }] } }
 const askable = askableOf({ objects: { ticket }, links: {}, numbers: {}, examples: {} } as never, ['ticket'], () => true)
 
 const ASKED = [
   `select ${TIMES.join(', ')}, state from ticket order by opened desc limit 20`,
+  `select no, ${[...TIMES, ...STEPS].join(', ')} from ticket order by opened desc limit 20`,
   "select date_trunc('month', opened) as month, count(*) as n from ticket group by 1 order by 1",
   "select date_trunc('month', opened) as month, date_trunc('month', closed) as until, count(*) as n from ticket group by 1, 2 order by 1, 2",
   'select state, avg(minutes_between(opened, closed)) as minutes, max(changed) as last from ticket group by state',
@@ -34,10 +37,10 @@ const CLOCKS = [
 describe.each([...DATA_SYSTEMS])('%s', (system) => {
   const path = [...(FRONT[system] ? [FRONT[system]] : []), 'sales', 'tickets']
   const shows: Shows = { system, schema: 'sales', schemas: ['sales'], tables: [{ path, columns: Object.keys(fields), hidden: new Map(), isListed: false }] }
-  const columns = Object.keys(fields).map((name) => (TIMES.includes(name) ? { name, kind: 'moment', type: MOMENT[system] ?? 'timestamp without time zone' } : name === 'no' ? { name, kind: 'integer', type: 'integer' } : { name, kind: 'text', type: 'varchar(20)' }))
+  const columns = Object.keys(fields).map((name) => ([...TIMES, ...STEPS].includes(name) ? { name, kind: 'moment', type: MOMENT[system] ?? 'timestamp without time zone' } : name === 'no' ? { name, kind: 'integer', type: 'integer' } : { name, kind: 'text', type: 'varchar(20)' }))
   const table = { schema: 'sales', name: 'tickets', columns, key: ['no'], uniques: [], indexes: [], links: [] } as unknown as QuestionTable['table']
 
-  test.each(CLOCKS)('a list with four times and a number for each month pass the check, with the clock of $from in the source and that of $to in the company', async (clocks) => {
+  test.each(CLOCKS)('a list with sixteen times and a number for each month pass the check, with the clock of $from in the source and that of $to in the company', async (clocks) => {
     for (const query of ASKED) {
       const checked = checkQuestion(query, askable, { today: '2027-01-01', limit: 100 })
       if (!checked.ok) throw new Error(checked.problems[0]!.message)

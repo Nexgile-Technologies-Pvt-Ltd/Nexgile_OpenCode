@@ -6,7 +6,7 @@ import { z } from 'zod'
 import type { ObjectData } from './data.ts'
 import { type FormField, formShape } from './forms.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
-import { FieldNameSchema, IdSchema, text } from './text.ts'
+import { EMAIL_PATTERN, FieldNameSchema, IdSchema, MOST_OF_EMAIL, text } from './text.ts'
 import { didYouMean } from './unknown-field.ts'
 import { AnswerTimeSchema, durationMs, TemplateSchema } from './values.ts'
 
@@ -93,6 +93,20 @@ const outsideFields = {
   end: AnswerTimeSchema.describe('So long after the email, their link ends, and people of the area are asked. Not longer than the deadline, which holds without it.').optional(),
   files: z.array(TemplateSchema).min(1).max(PACKAGE_LIMITS.outsideFiles).describe('Files of the case that they may open on the page: ["${input.offer}"]. They see no others.').optional(),
 }
+
+/** "person:mia@acme.test" and "mailto:mia@acme.test" have the form of an address, and nobody has such a one: then nobody would be kept out. */
+export const isAddressOfPerson = (text: string): boolean => text.length <= MOST_OF_EMAIL && EMAIL_PATTERN.test(text) && !/[:;,<>()[\]\\"]/.test(text)
+
+/**
+ * Whom the package keeps out of a decision: who gets the money, or whose leave it is. What comes from another system was started by nobody, so only the data
+ * say who that is.
+ */
+export const NeverBySchema = z
+  .array(TemplateSchema.refine((value) => value.includes('${') || isAddressOfPerson(value), { error: 'Say where the email address of this person stands: "${input.employeeEmail}".' }))
+  .min(1)
+  .max(PACKAGE_LIMITS.neverBy)
+  .describe('Who must not decide, by their email address: ["${input.employeeEmail}"]. For what somebody gets themselves, such as an expense report, a leave or a pay rise. They are not asked, and nothing lifts it: not "own", and not that they stand in. A list of addresses is fine too. Without an address it is refused, because nobody can tell who it is.')
+
 const ABOUT_OUTSIDE = 'People outside the company who may answer, without an account. They need "mail".'
 /** Beside the approval of an action, where yes and no are the only answers. */
 export const ApprovalOutsideSchema = z.strictObject(outsideFields).superRefine(ruleFits).describe(ABOUT_OUTSIDE)

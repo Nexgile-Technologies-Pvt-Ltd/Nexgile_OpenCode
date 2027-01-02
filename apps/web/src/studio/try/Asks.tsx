@@ -8,6 +8,7 @@ import type { TFunction } from 'i18next'
 import { FlaskConical } from 'lucide-react'
 import { STUDIO_TRY_FILE_LIMITS, type StudioTryFile } from '@nexgile/platform-client'
 import { answerOf, fieldsOf, wordsOf, type FieldDetails, type FormField, type Written } from '@nexgile/agent-spec/answers'
+import { isCheckedNumber } from '@nexgile/agent-spec/checked-numbers'
 import type { PackageModel } from '@nexgile/agent-spec/files'
 import type { Step } from '@nexgile/agent-spec/schema'
 import { asksToPress, loadOf, pressOf, type TryAsk, type TryLoad, type TryPress } from '@nexgile/agent-spec/studio-link'
@@ -44,7 +45,7 @@ interface AskProps {
 const EFFECTS: Readonly<Record<'reversible' | 'compensated' | 'final', string>> = { reversible: 'studio.canvas.effect.reversible', compensated: 'studio.canvas.effect.compensated', final: 'studio.canvas.effect.final' }
 
 /** Who asks when it is not the action of the package. */
-const CHECKS: Readonly<Record<string, string>> = { 'content-check': 'studio.try.ask.byContent', 'documents-check': 'studio.try.ask.byDocuments', 'reading-check': 'studio.try.ask.byReading', 'said-no': 'studio.try.ask.bySaidNo', 'system-check': 'studio.try.ask.bySystem', 'taken-back-check': 'studio.try.ask.byTakenBack' }
+const CHECKS: Readonly<Record<string, string>> = { 'answered-check': 'studio.try.ask.byAnswered', 'content-check': 'studio.try.ask.byContent', 'documents-check': 'studio.try.ask.byDocuments', 'letter-check': 'studio.try.ask.byLetter', 'reading-check': 'studio.try.ask.byReading', 'reads-alike-check': 'studio.try.ask.byReadsAlike', 'said-no': 'studio.try.ask.bySaidNo', 'system-check': 'studio.try.ask.bySystem', 'taken-back-check': 'studio.try.ask.byTakenBack' }
 
 /** Why a person has to say yes before an agent presses something on its computer. */
 const PRESSES: Readonly<Record<TryPress['for'], string>> = { send: 'studio.try.press.send', buy: 'studio.try.press.buy', delete: 'studio.try.press.delete', terms: 'studio.try.press.terms' }
@@ -330,6 +331,7 @@ function AnswerField({ field, value, isUnclear, disabled, onWrite, files, onFile
         </select>
       ) : kind === 'text' ? <textarea {...common} dir="auto" rows={2} className={`${FIELD} w-full resize-y py-1.5`} />
       : kind === 'integer' || kind === 'decimal' ? <input {...common} {...numberKeys({ isWhole: kind === 'integer', least: field.least })} autoComplete="off" className={`${FIELD} h-9 w-full`} />
+      : isCheckedNumber(kind) ? <input {...common} autoComplete="off" autoCapitalize="characters" autoCorrect="off" spellCheck={false} className={`${FIELD} h-9 w-full`} />
       : <input {...common} type={INPUTS[kind]} className={`${FIELD} h-9 w-full`} />}
       {wrong}
     </div>

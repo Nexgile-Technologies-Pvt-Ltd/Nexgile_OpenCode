@@ -55,10 +55,13 @@ test('a number that adds up cents and calls them EUR says so, and can be approve
     await put('number/turnover', { ...WORDS.number('turnover'), title: 'Turnover', formula: 'sum(net_ct)', unit: 'EUR', ...more })
     return (await m.entry('number/turnover', m.owner)).open.filter(({ code }) => code === 'in_cents').flatMap(({ field, text }) => [field, text])
   }
-  expect(await cents({})).toEqual(['unit', '"Net in cents" of "Invoices" is kept in cents, and the unit of this number is "EUR". So it reads a hundred times too large. Divide the formula by 100, or write "cents" as the unit.'])
+  expect(await cents({})).toEqual(['unit', '"Net in cents" of "Invoices" is kept in cents, and the unit of this number is "EUR". So it reads a hundred times too large. Say of "Net in cents" in the table that it is kept in cents: then every answer has it in full. Or divide the formula by 100, or write "cents" as the unit.'])
   const { digest, revision } = await m.entry('number/turnover', m.owner)
   expect((await m.w.call(m.owner, 'POST', m.url('/entries/number/turnover'), { decision: 'approve', seen: digest, revision })).status).toBe(200)
   expect([await cents({ formula: 'sum(net_ct) / 100' }), await cents({ unit: 'cents' })]).toEqual([[], []])
+  // once the table says it, the same formula is right
+  await put('object/invoice', { ...rest, fields: { ...(fields as Content), net_ct: { type: 'string', format: 'decimal', title: 'Net', kept_in: 'hundredths', agents_may: ['show', 'add_up'] } } })
+  expect(await cents({})).toEqual([])
 })
 test('plain kinds are no reason to say anything, and neither is a table that agents may not ask', async () => {
   await put('object/invoice', invoice({ description: 'web: from the shop in the web. shop: from one of our shops.' }))

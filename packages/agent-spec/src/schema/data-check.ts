@@ -3,11 +3,15 @@
  *
  * `checkData` refuses a field that the schema does not name: use it for everything that goes into an action, an agent or a workflow.
  * `fitData` leaves such fields out and turns a JSON number into the text of an amount where the schema says `sent_as: number`: use it for
- * what comes back from a business system. `sentData` is the other way: what goes to one. `jsonSchemaOf` gives plain JSON Schema for a
- * model or an editor.
+ * what comes back from a program of ours or is given by somebody who may send more. `fitAnswer` does the same with what a business system says. `sentData` is
+ * the other way: what goes to one. `jsonSchemaOf` gives plain JSON Schema for a model or an editor.
+ *
+ * A number with check digits has one spelling in a run, whoever wrote it with spaces: `plainData`, and the last three do that too. A wrong one is a problem,
+ * but for `fitAnswer`: a record with a wrong account number is there, and nobody could read anything of it any more.
  */
 import type { DataSchema, ObjectData, TextData } from './data.ts'
 import { compareDecimals } from './data.ts'
+import { type CheckedNumber, hiddenNumberProblem, isCheckedNumber, isSignOfHidden, numberProblem, plainNumber, spelled } from '../checked-numbers/index.ts'
 import { openApiProblem } from '../openapi/index.ts'
 import { nameOfSign, nameWritten, strangeIn, written } from '../signs/index.ts'
 import { sqlProblem } from '../sql/index.ts'
@@ -20,6 +24,8 @@ export interface DataProblem {
   path: (string | number)[]
   code: 'missing' | 'unknown_field' | 'wrong_type' | 'wrong_value'
   message: string
+  /** What may be said when nobody here may see the value. Left out: only that it does not fit. */
+  whenHidden?: string
 }
 
 /** No more problems than a person or a model can use. */
@@ -29,6 +35,8 @@ const MOST_LEVELS = 64
 interface Work {
   /** `check`: the value stays as it is. `fit`: what is not named is left out, and numbers become amounts. `send`: amounts become numbers. */
   way: 'check' | 'fit' | 'send'
+  /** A number whose check digits do not fit stays as it is: another program has said it, and its record is there. */
+  keepsWrong: boolean
   problems: DataProblem[]
 }
 
@@ -70,17 +78,25 @@ function textProblemOf(schema: TextData, value: string): string | null {
     case 'openapi':
       return openApiProblem(value)
     default:
-      return null
+      return isCheckedNumber(schema.format) ? numberProblem(schema.format, value) : null
   }
 }
 
 function look(schema: DataSchema, value: unknown, path: (string | number)[], work: Work): Json {
-  const report = (code: DataProblem['code'], message: string, at = path) => {
-    if (work.problems.length < MOST_PROBLEMS) work.problems.push({ path: at, code, message })
+  const report = (code: DataProblem['code'], message: string, at = path, whenHidden?: string) => {
+    if (work.problems.length < MOST_PROBLEMS) work.problems.push({ path: at, code, message, ...(whenHidden !== undefined && { whenHidden }) })
     return null
   }
   if (path.length > MOST_LEVELS) return report('wrong_value', 'This value is too deep.')
   if (value === null || value === undefined) return schema.nullable === true && value === null ? null : report('wrong_type', `Here has to be ${wantedBy(schema)}, not ${value === null ? 'nothing (null)' : 'nothing'}.`)
+  const numberOf = (text: TextData, kind: CheckedNumber, given: string): Json => {
+    if (isSignOfHidden(given)) return given
+    const plain = work.way === 'check' ? given : plainNumber(kind, given)
+    const problem = textProblemOf(text, plain)
+    if (problem === null) return plain
+    if (work.keepsWrong && textProblemOf({ ...text, format: undefined }, given) === null) return given
+    return report('wrong_value', problem, path, hiddenNumberProblem(kind))
+  }
   const wrong = () => report('wrong_type', `Here has to be ${wantedBy(schema)}, not ${kindOf(value)}.`)
   switch (schema.type) {
     case 'string': {
@@ -95,6 +111,7 @@ function look(schema: DataSchema, value: unknown, path: (string | number)[], wor
         return report('wrong_type', `An amount is a text, so that no digit is lost.${suggestion ? ` Write "${suggestion}".` : ''}`)
       }
       if (typeof value !== 'string') return wrong()
+      if (isCheckedNumber(schema.format)) return numberOf(schema, schema.format, value)
       const problem = textProblemOf(schema, value)
       if (problem) return report('wrong_value', problem)
       if (work.way !== 'send' || schema.format !== 'decimal' || schema.sent_as !== 'number') return value
@@ -140,21 +157,47 @@ function look(schema: DataSchema, value: unknown, path: (string | number)[], wor
 
 /** What is wrong with a value, or an empty list. A field that the schema does not name is wrong. */
 export function checkData(schema: DataSchema, value: unknown): DataProblem[] {
-  const work: Work = { way: 'check', problems: [] }
+  return checked(schema, value, false)
+}
+/** The same for a value that stands for what a system says (`fitAnswer`). */
+export const checkAnswer = (schema: DataSchema, value: unknown): DataProblem[] => checked(schema, value, true)
+
+function checked(schema: DataSchema, value: unknown, keepsWrong: boolean): DataProblem[] {
+  const work: Work = { way: 'check', keepsWrong, problems: [] }
   look(schema, value, [], work)
   return work.problems
 }
 
 type Changed = { ok: true; value: Json } | { ok: false; problems: DataProblem[] }
 
-function changed(way: 'fit' | 'send', schema: DataSchema, value: unknown): Changed {
-  const work: Work = { way, problems: [] }
+function changed(way: 'fit' | 'send', schema: DataSchema, value: unknown, keepsWrong = false): Changed {
+  const work: Work = { way, keepsWrong, problems: [] }
   const result = look(schema, value, [], work)
   return work.problems.length === 0 ? { ok: true, value: result } : { ok: false, problems: work.problems }
 }
 
 /** The value as the schema names it: other fields are left out, and an amount that came as a JSON number is a text. */
 export const fitData = (schema: DataSchema, value: unknown): Changed => changed('fit', schema, value)
+
+/** The same for what a business system says. A number in it whose check digits do not fit stays as it is: where it is used, it is found. */
+export const fitAnswer = (schema: DataSchema, value: unknown): Changed => changed('fit', schema, value, true)
+
+/**
+ * The same value with each right number in the one spelling that every system takes, so that an IBAN in groups of four is the same one for a key, a limit and
+ * a rule. Everything else is as it was, also what does not fit.
+ */
+export function plainData<T extends Json>(schema: DataSchema, value: T): T
+export function plainData(schema: DataSchema, value: Json): Json {
+  if (value === null || value === undefined) return value
+  if (schema.type === 'string') return typeof value === 'string' && isCheckedNumber(schema.format) ? spelled(schema.format, value) : value
+  if (schema.type === 'array' && Array.isArray(value)) {
+    const items = value.map((one) => plainData(schema.items, one))
+    return items.some((one, at) => one !== value[at]) ? items : value
+  }
+  if (schema.type !== 'object' || typeof value !== 'object' || Array.isArray(value)) return value
+  const fields = Object.entries(value).map(([name, one]): [string, Json] => [name, Object.hasOwn(schema.properties, name) ? plainData(schema.properties[name]!, one) : one])
+  return fields.some(([name, one]) => one !== value[name]) ? Object.fromEntries(fields) : value
+}
 
 /**
  * The value as a business system takes it: an amount with `sent_as: number` is a JSON number. One whose digits a number cannot hold is a

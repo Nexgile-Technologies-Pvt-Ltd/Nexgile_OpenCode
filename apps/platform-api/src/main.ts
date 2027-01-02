@@ -369,6 +369,7 @@ import { registerCompareJob } from './knowledge/copies/compare-job.ts'
 import { registerStatesJob } from './knowledge/states/read.ts'
 import { registerReadDaysJob } from './knowledge/validity/read.ts'
 import { FIGMA_FRAMES_FLAG, registerFigmaJobs } from './specs/frames/read.ts'
+import { startOpenAgain } from './specs/open-again.ts'
 import { PUBLISHED_EDITS_FLAG, PUBLISHING_FLAG, registerPublishJobs, startPublishing } from './specs/publishing/job.ts'
 import { registerValidityJob } from './specs/source-changes/ending.ts'
 import { registerSourceChangesJob } from './specs/source-changes/job.ts'
@@ -1076,7 +1077,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     deps.lifecycle.onShutdown('specs.work_items', async () => stopWorkItems())
     // SRC-17: an approval, and a phase that is reopened, make the spec due where its project publishes (a job)
     const stopPublishing = startPublishing({ db, now: deps.now })
+    const stopOpenAgain = startOpenAgain({ db, now: deps.now })
     deps.lifecycle.onShutdown('specs.publishing', async () => stopPublishing())
+    deps.lifecycle.onShutdown('specs.open_again', async () => stopOpenAgain())
     // SPC-12: links made on an item and repositories connected start reads (both roles enqueue them); GitHub deliveries
     // are taken where the github.webhook job runs (worker)
     const stopPrSync = startPrSync(prSyncEnv(deps), config.roles.has('worker') ? deps.git.bus : null)

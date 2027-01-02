@@ -11,7 +11,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { OrgTx } from '@nexgile/db'
-import { DEFAULT_APPROVAL_POLICY, DOCX_CONTENT_TYPE } from '@nexgile/platform-client'
+import { DEFAULT_APPROVAL_POLICY, DOCX_CONTENT_TYPE, SPEC_OWN_LETTERS } from '@nexgile/platform-client'
 import { createSpec as createDesktopSpec, getSpecDir, getSpecWorkflow } from '@nexgile/shared/specs'
 import { SPEC_DOC_FILE_NAMES, type SpecDocKind } from '@nexgile/spec-model/types'
 import type { DesignLevel, SpecFlow } from '@nexgile/spec-model/flows'
@@ -2325,6 +2325,22 @@ describe('project keys', () => {
     expect({ status: locked.status, code: locked.body.error.code }).toEqual({ status: 409, code: 'key_locked' })
     // The same key again is no change, so it is not refused.
     expect((await api(P.owner, 'PATCH', `${org()}/spec-projects/${other.projectId}`, { key: renamed.body.key, name: 'Still here' })).status).toBe(200)
+  })
+
+  test('422 key_reserved for letters that the app uses in every project, such as TC for its test cases; a project that has them from before keeps them', async () => {
+    const s = await scene()
+    for (const [key, means] of Object.entries(SPEC_OWN_LETTERS)) {
+      const made = await api(P.editor, 'POST', `${org()}/spec-projects`, { name: 'Ticket Center', key, visibility: 'private' })
+      expect([made.status, made.body.error]).toEqual([422, expect.objectContaining({ code: 'key_reserved', details: { key, means } })])
+      const renamed = await api(P.owner, 'PATCH', `${org()}/spec-projects/${s.projectId}`, { key })
+      expect([renamed.status, renamed.body.error?.code]).toEqual([422, 'key_reserved'])
+    }
+    await w.t.admin`update spec_projects set key = 'TC' where id = ${s.projectId}`
+    const kept = await api(P.owner, 'PATCH', `${org()}/spec-projects/${s.projectId}`, { key: 'TC', name: 'Ticket Center' })
+    expect([kept.status, kept.body.key, kept.body.name]).toEqual([200, 'TC', 'Ticket Center'])
+    expect((await api(P.owner, 'PATCH', `${org()}/spec-projects/${s.projectId}`, { key: 'TC2' })).body.key).toBe('TC2')
+    // and does not get them back
+    expect((await api(P.owner, 'PATCH', `${org()}/spec-projects/${s.projectId}`, { key: 'TC' })).body.error.code).toBe('key_reserved')
   })
 
   test('#2523: two people change the name, the description or the key from the same moment: the second one is told, and nothing is overwritten', async () => {

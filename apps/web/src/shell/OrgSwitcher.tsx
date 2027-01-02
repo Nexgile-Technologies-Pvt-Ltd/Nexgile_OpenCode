@@ -147,13 +147,13 @@ export function OrgSwitcher() {
           autoMirrorHoverToOpen={false}
           className="group/switcher flex h-8 w-full max-w-60 min-w-0 items-center justify-between gap-0.5 rounded-lg border border-border bg-background px-1 text-label-sm text-foreground hover:bg-fill-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent data-[state=open]:border-accent/30 data-[state=open]:bg-accent-tint sm:h-9 sm:gap-2 sm:px-2.5"
           aria-label={guestOf ? guestReadOut(guestOf.name, t) : !current ? t('web.orgs.switcher.choose') : t('web.orgs.switcher.label', { ...spaceWording(current), current: `${currentName}, ${roleLabel(current.role)}` })}
-          title={currentName ? `${currentName}${role ? ` · ${role}` : ''}` : undefined}
+          title={currentName ? `${currentName}${role ? ` · ${role}` : ''}` : label}
           data-org-switcher=""
         >
           <SpaceIcon aria-hidden="true" className="hidden size-4 shrink-0 text-muted-foreground sm:block" />
           <span className="min-w-0 truncate" dir="auto">
-            <span className={`font-semibold${currentName ? '' : ' max-sm:hidden'}`}>{label}</span>
-            {!currentName && <span className="font-semibold sm:hidden">{t('web.orgs.switcher.chooseShort')}</span>}
+            <span className={`font-semibold${currentName ? '' : ' max-lg:hidden'}`}>{label}</span>
+            {!currentName && <span className="font-semibold lg:hidden">{t('web.orgs.switcher.chooseShort')}</span>}
             {role && <span className="hidden text-muted-foreground sm:inline">{` · ${role}`}</span>}
           </span>
           <ChevronDown aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground group-data-[state=open]/switcher:rotate-180 group-data-[state=open]/switcher:text-accent motion-safe:transition-transform" />

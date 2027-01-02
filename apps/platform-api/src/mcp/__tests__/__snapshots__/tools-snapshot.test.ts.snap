@@ -4037,6 +4037,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                         "minItems": 2,
                         "type": "array",
                       },
+                      "source": {
+                        "maxLength": 300,
+                        "type": "string",
+                      },
                       "written": {
                         "maxLength": 100,
                         "type": "string",
@@ -4897,6 +4901,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                 "items": {
                                   "additionalProperties": false,
                                   "properties": {
+                                    "isBug": {
+                                      "const": true,
+                                      "type": "boolean",
+                                    },
                                     "key": {
                                       "maxLength": 40,
                                       "type": "string",

@@ -1,5 +1,6 @@
 /** What a person writes when they make a knowledge base or say who may do what with it: how it begins, what is missing in it, and what of it is sent. */
 import { wholeNumberOf } from '../ui/whole-number.ts'
+import type { SavedBase } from './saved-base.ts'
 import { isRelease } from './wanted-by.ts'
 import type { Base } from './words.ts'
 import { EVERY_AGENT } from './words.ts'
@@ -69,6 +70,10 @@ export function writtenOf({ title, about, labels, examples, owner, editors, sear
   const isForAll = agents.includes(EVERY_AGENT)
   return { title, about, labels: labels.join(', '), examples: examples.join('\n'), owner, editors, searchers, isForAll, packages: isForAll ? [] : agents, writers, needsApproval, forTests, keepDays: String(keepDays) }
 }
+
+/** What a saved base says of a new one. Whose it is, and who may do what with it, somebody says anew where it arrives. */
+export const writtenFrom = ({ title, about, labels, examples, needsApproval, keepDays }: SavedBase['base']): Partial<Written> =>
+  ({ title, about, labels: labels.join(', '), examples: examples.join('\n'), needsApproval, ...(keepDays !== null && { keepDays: String(keepDays) }) })
 
 /** Whole days, as the Runtime takes them. */
 function daysOf(text: string): number | null {

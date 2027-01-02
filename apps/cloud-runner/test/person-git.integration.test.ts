@@ -236,7 +236,9 @@ describe.skipIf(!!skipReason)('PRQ-6 on a running runner', () => {
     await olivia.invoke('window:switchWorkspace', workspace)
     await olivia.invoke('LLM_Connection:save', { slug: 'fake-llm', name: 'Fake model', providerType: 'pi_compat', authType: 'api_key_with_endpoint', createdAt: Date.now() })
     await olivia.invoke('settings:setupLlmConnection', { slug: 'fake-llm', credential: 'sk-prq6-fake', baseUrl: llm.baseUrl, customEndpoint: { api: 'openai-completions' }, defaultModel: MODEL, models: [MODEL] })
-    const [project] = await olivia.invoke<Array<{ config: { id: string } }>>('projects:get', workspace)
+    // the one at GitHub: the two are fetched side by side, and either can be the first
+    const projects = await olivia.invoke<Array<{ config: { id: string; workingDirectory?: string } }>>('projects:get', workspace)
+    const project = projects.find(({ config }) => config.workingDirectory?.endsWith(`/${REPO}`))
     chat = (await olivia.invoke<{ id: string }>('sessions:create', workspace, { projectId: project!.config.id, permissionMode: 'allow-all', llmConnection: 'fake-llm' })).id
   }, 120_000)
 

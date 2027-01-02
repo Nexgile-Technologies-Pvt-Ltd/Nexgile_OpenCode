@@ -36,6 +36,10 @@ Where the feature is switched off (`cloud.person_commits`) every organisation is
 | Bitbucket Cloud | an [OAuth consumer](https://support.atlassian.com/bitbucket-cloud/docs/use-oauth-on-bitbucket-cloud/) of the workspace | what the consumer has: `account`, `email`, `pullrequest:write` | 2 hours | 3 months without use |
 | Bitbucket Data Center | an incoming [application link](https://confluence.atlassian.com/bitbucketserver0811/bitbucket-oauth-2-0-provider-api-1252006018.html) | `REPO_WRITE` | 2 hours | 3 months without use |
 
+A renewal that ends within 14 days is asked for by a daily job, so that somebody who was away for months finds their account as they left it. It is a job of
+each organisation by itself (`git.person_accounts.look_after`): an organisation whose own key is away, or whose server says nothing, holds up no other
+one. One server of an organisation is asked for two minutes at most, for four people at a time; who is left has 13 more days.
+
 ## The applications at the other servers
 
 At GitHub our App brings its sign-in. At each other server an Owner or Admin registers an application once and enters its id and secret under

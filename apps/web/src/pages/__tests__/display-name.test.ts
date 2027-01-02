@@ -54,6 +54,6 @@ describe('saveDisplayName', () => {
     expect(await out(errorAnswer(429, 'rate_limited', { retryAfterSeconds: 45 }, { 'retry-after': '45' }))).toEqual({ kind: 'rateLimited', seconds: 45 })
     expect(await out(errorAnswer(401, 'unauthenticated'))).toEqual({ kind: 'session' })
     expect(await out(errorAnswer(403, 'legal_not_accepted'))).toEqual({ kind: 'session' })
-    expect(await out(errorAnswer(500, 'internal'))).toEqual({ kind: 'unexpected', requestId: 'req_test_1' })
+    expect(await out(errorAnswer(500, 'internal'))).toEqual({ kind: 'unexpected', words: { key: 'web.common.unexpectedWithId', values: { requestId: 'req_test_1' } } })
   })
 })

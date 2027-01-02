@@ -5,6 +5,23 @@ export interface Chosen {
   name: string
   file: File
 }
+/** What a saved knowledge base knows about a document beside its file (`saved-base.ts`). */
+export interface SaidOfFile {
+  title: string
+  address: string | null
+  changedOn: string | null
+  madeOn: string | null
+  fields: Record<string, string[]>
+  readers: 'all' | string[]
+  /** Of its information. Null: it has none. */
+  class: string | null
+  /** Of its bytes. Null: nobody knows it. */
+  digest: string | null
+  /** In bytes. */
+  size: number
+  /** Its bytes, when it is its turn. */
+  open(): Promise<File>
+}
 export interface Choice {
   chosen: Chosen[]
   /** So many files of a folder belong to the computer and not to its person, such as `.DS_Store`. */

@@ -6,6 +6,9 @@ import type { CommandLauncher, LaunchRequest } from '@nexgile/shared/sandbox/com
 import { PhonePrograms } from '../program.ts'
 import { until } from './support.ts'
 
+/** The emulator runs in a workspace, which is Linux. Its two programs are scripts of bash here. */
+const notOnWindows = test.skipIf(process.platform === 'win32')
+
 let folder = ''
 let programs: PhonePrograms
 const ended: string[] = []
@@ -40,7 +43,7 @@ afterEach(async () => {
   rmSync(folder, { recursive: true, force: true })
 })
 
-test('one sandbox for all phones, with the processor\'s virtualisation and no secrets; the emulator is told what it is', async () => {
+notOnWindows('one sandbox for all phones, with the processor\'s virtualisation and no secrets; the emulator is told what it is', async () => {
   made()
   await programs.start('phone-1', 0, 'android-15')
   await programs.start('phone-2', 1, 'android-11')
@@ -61,7 +64,7 @@ test('one sandbox for all phones, with the processor\'s virtualisation and no se
   expect(programs.isKnown('phone-1', 'android-15')).toBe(false)
 })
 
-test('stop: it may put away what it has, nobody hears of it, and the next one of that name waits for it', async () => {
+notOnWindows('stop: it may put away what it has, nobody hears of it, and the next one of that name waits for it', async () => {
   made({ emulator: 'trap "sleep 0.3; echo ended >> $HERE/calls; exit 0" TERM; while [ -d $HERE ]; do sleep 0.05; done' })
   await programs.start('phone-1', 0, 'android-15')
   await until(() => calls().length === 2)
@@ -73,7 +76,7 @@ test('stop: it may put away what it has, nobody hears of it, and the next one of
   expect(ended).toEqual([])
 })
 
-test('links that somebody who came out of a phone left in its folder lead the runner nowhere', async () => {
+notOnWindows('links that somebody who came out of a phone left in its folder lead the runner nowhere', async () => {
   made()
   const other = join(folder, 'other')
   mkdirSync(join(other, 'phone-1-android-15.avd'), { recursive: true })
@@ -104,7 +107,7 @@ test('links that somebody who came out of a phone left in its folder lead the ru
   isAsItWas()
 })
 
-test('one that ends by itself says so with its last words; without a phone the sandbox goes, and comes again', async () => {
+notOnWindows('one that ends by itself says so with its last words; without a phone the sandbox goes, and comes again', async () => {
   made({ emulator: 'echo "FATAL | no room"; exit 1' })
   await programs.start('phone-1', 0, 'android-15')
   await until(() => ended.length === 1)
@@ -115,7 +118,7 @@ test('one that ends by itself says so with its last words; without a phone the s
   await expect(programs.open(5037)).rejects.toThrow('The phone went away.')
 })
 
-test('without virtualisation it is told to calculate the processor', async () => {
+notOnWindows('without virtualisation it is told to calculate the processor', async () => {
   made({ isSlow: true })
   await programs.start('phone-1', 0, 'android-15')
   await until(() => calls().length === 2)
@@ -124,7 +127,7 @@ test('without virtualisation it is told to calculate the processor', async () =>
   expect(calls().find(one => one.startsWith('emulator'))).toContain('-accel off')
 })
 
-test('the emulator hears nothing of the sandbox\'s proxy: it would take it for the phone\'s own way to the workspace', async () => {
+notOnWindows('the emulator hears nothing of the sandbox\'s proxy: it would take it for the phone\'s own way to the workspace', async () => {
   const names = ['http_proxy', 'HTTP_PROXY', 'https_proxy', 'HTTPS_PROXY', 'all_proxy', 'ALL_PROXY']
   const before = names.map(name => process.env[name])
   for (const name of names) process.env[name] = 'http://127.0.0.1:3128'
@@ -141,14 +144,14 @@ test('the emulator hears nothing of the sandbox\'s proxy: it would take it for t
   }
 })
 
-test('a bridge that does not stay up ends the phone with its words', async () => {
+notOnWindows('a bridge that does not stay up ends the phone with its words', async () => {
   made({ bridge: 'echo "F adb: listening on specified hostname currently unsupported" >&2; exit 134' })
   await programs.start('phone-1', 0, 'android-15')
   await until(() => ended.length === 1)
   expect(ended).toEqual(['phone-1 exit 134 adb: F adb: listening on specified hostname currently unsupported'])
 })
 
-test('a bridge that a command ended comes again, however often', async () => {
+notOnWindows('a bridge that a command ended comes again, however often', async () => {
   made({ bridge: 'exit 0' })
   await programs.start('phone-1', 0, 'android-15')
   await until(() => calls().filter(one => one.startsWith('adb')).length === 6)

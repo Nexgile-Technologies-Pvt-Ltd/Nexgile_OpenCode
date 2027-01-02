@@ -4,6 +4,7 @@ import type { EntryContent } from '../entry/entry.ts'
 import { idFrom } from '../entry/map.ts'
 import type { Find } from '../entry/merge.ts'
 import type { OpenPoint } from '../entry/open.ts'
+import { keptsIn, withKept } from '../columns/kept.ts'
 import { taxesIn } from '../columns/tax.ts'
 import { unitsIn } from '../columns/units.ts'
 import { codesIn, type CodeWord } from './codes.ts'
@@ -11,7 +12,7 @@ import { columnOf, columnsPlace, placeOf, tableKey, type ColumnKind, type Databa
 import { asUsual, descriptionFrom, fieldsOf, isOrder, shapeOf, type FieldDraft } from './fields.ts'
 import { shareOf, type OpenQuestion, type Reason, type TableLink } from './links.ts'
 import { proposedRight } from './meanings.ts'
-import { amountsOfDays } from './kept-days.ts'
+import { amountsOfDays, periodsOf } from './kept-days.ts'
 import { Names, plainName, singular, titleFrom } from './names.ts'
 import { DAY_AS } from './written-days.ts'
 
@@ -120,12 +121,16 @@ export function objectDraft(reader: Pick<DatabaseReader, 'name'>, names: Names, 
     // The words of the people who made the table count more than those of a model, unless the readers of the map may not understand them
     if (said.description !== undefined && (field.description === undefined || said.isBetter)) field.description = said.description
   }
-  for (const [amount, currency] of meaning?.currencies ?? []) {
-    const field = fields[fieldNames.get(amount) ?? '']
-    const other = fieldNames.get(currency)
-    if (field?.type === 'string' && field.format === 'decimal' && other !== undefined) field.currency_field = other
-  }
   const ofColumn = new Map([...fieldNames].map(([column, name]) => [name, column]))
+  // a whole number of cents is an amount as well, and the column beside it has its currency. A number that says which row it is stays one
+  const isPart = (name: string): boolean => { const column = ofColumn.get(name) ?? name; return linked.has(column) || key?.columns.includes(column) === true }
+  const currencyOf = new Map([...(meaning?.currencies ?? [])].flatMap(([amount, currency]) => { const [own, other] = [fieldNames.get(amount), fieldNames.get(currency)]; return own !== undefined && other !== undefined ? [[own, other] as const] : [] }))
+  const { kepts, guess: ofKept } = keptsIn(Object.fromEntries(Object.entries(fields).flatMap(([name, field]) => (isPart(name) ? [] : [[name, { ...field, ...(currencyOf.has(name) && { currency_field: currencyOf.get(name) }) }] as const]))), (name) => ofColumn.get(name) ?? name)
+  for (const [name, kept] of Object.entries(kepts)) fields[name] = withKept(fields[name]!, kept)
+  for (const [name, other] of currencyOf) {
+    const field = fields[name]!
+    if (field.type === 'string' && field.format === 'decimal') field.currency_field = other
+  }
   const { taxes, guess: ofTax } = taxesIn(fields, (name) => ofColumn.get(name) ?? name)
   for (const [name, tax] of Object.entries(taxes)) fields[name]!.tax = tax
   const byName = new Map(table.columns.map((column) => [column.name, column]))
@@ -148,6 +153,7 @@ export function objectDraft(reader: Pick<DatabaseReader, 'name'>, names: Names, 
   if (noticed !== null) open.push({ kind: 'warning', code: 'seen_in_documents', field: 'fields', risk: 'low', text: noticed })
   if (ofTax !== null) open.push({ kind: 'guess', code: 'tax', field: 'fields', risk: 'middle', ...ofTax })
   if (ofUnit !== null) open.push({ kind: 'guess', code: 'unit', field: 'fields', risk: 'middle', ...ofUnit })
+  if (ofKept !== null) open.push({ kind: 'guess', code: 'kept_in', field: 'fields', risk: 'middle', ...ofKept })
   const days = writtenDaysIn(table, fieldNames)
   if (days !== null) open.push({ kind: 'warning', code: 'written_days', field: 'fields', risk: 'low', text: days })
   if (ask !== undefined) {
@@ -206,13 +212,16 @@ function addRights(table: TableDescription, fields: Record<string, FieldDraft>, 
   const unsaid: string[] = []
   const times: string[] = []
   const standing = amountsOfDays(table)
+  const periods = periodsOf(table)
   for (const column of table.columns) {
     const name = names.get(column.name)
     const field = name === undefined ? undefined : fields[name]
     if (!field) continue
-    const proposed = proposedRight(table, column, joins.has(column.name))
+    // whole cents are an amount, and no number of something
+    const proposed = proposedRight(table, field.kept_in === undefined ? column : { ...column, kind: 'decimal' }, joins.has(column.name))
     // a whole number is only shown as long as nothing says that it counts something, and here the table says it
-    const right = column.kind === 'integer' && standing.has(column.name) && Array.isArray(proposed) && !proposed.includes('join') && !proposed.includes('group') ? ['show' as const, 'add_up' as const] : proposed
+    const right = column.kind === 'integer' && standing.has(column.name) && Array.isArray(proposed) && !proposed.includes('join') && !proposed.includes('group') ? ['show' as const, 'add_up' as const]
+      : periods.has(column.name) && Array.isArray(proposed) && !proposed.includes('group') ? ['show' as const, 'group' as const, ...proposed.filter((one) => one === 'join')] : proposed
     // An amount with more digits than a package has is a text there, and texts are not added up
     const isAmount = field.type === 'integer' || (field.type === 'string' && field.format === 'decimal')
     if (right === null) unsaid.push(name!)

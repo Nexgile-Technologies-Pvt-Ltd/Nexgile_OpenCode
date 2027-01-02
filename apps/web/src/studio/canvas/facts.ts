@@ -358,6 +358,7 @@ export function rowsOf(context: Context, step: PictureStep): Row[] {
   if (mail) say('mail', t('studio.canvas.row.mail'), mailWords(t, mail, titles))
   const outside = QuestionOutsideSchema.safeParse(value.outside).data
   if (outside) say('outside', t('studio.canvas.row.outside'), [...outsideWords(t, outside, titles), ...outsideRule(t, outside), ...outsideFiles(t, outside, titles)])
+  if (Array.isArray(value.never_by)) say('never_by', t('studio.canvas.row.never'), value.never_by.map((one) => templateWords(t, textOf(one), titles)))
   if (value.give_up) say('give_up', t('studio.canvas.row.giveUp'), durationWords(t, textOf(value.give_up)))
   say('when', t('studio.canvas.row.when'), step.when && whenWords(context, step.when))
   if (Array.isArray(value.after)) say('after', t('studio.canvas.row.after'), value.after.length > 0 ? value.after.map((id) => titles.get(textOf(id)) ?? textOf(id)) : t('studio.canvas.afterNothing'))

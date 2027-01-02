@@ -25,6 +25,7 @@ import { FakeGitRepository, type FileContent } from '../../../../test/fakes/git-
 import { answeredOrWaiting } from '../../../../test/helpers/at-once.ts'
 import { githubConfigOf } from '../../../../test/helpers/github.ts'
 import { testFixtures } from '../../../../test/helpers/github-world.ts'
+import { switchOff } from '../../../../test/helpers/switched-off.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { JobRegistry, type JobContext } from '../../../jobs/registry.ts'
@@ -314,6 +315,24 @@ describe('the links of a document about a release', () => {
     expect((await w.call(P.viewer, 'POST', `${org()}/documents/${id}/links/check`)).status).toBe(202)
     await runChecks()
     expect([(await links(id)).check.error, found(await links(id))]).toEqual([null, ['ok', 'ok', 'ok']])
+  })
+
+  test('of a project whose system was switched off are not checked when the branch of their release moves, and are again once it is open', async () => {
+    const m = await aProject()
+    repo.shop.setRef('refs/heads/release/7', AT.v5, null)
+    const release = await aRelease(m, 'Release 7', { shop: ['branch', 'release/7'] })
+    const id = await aDesign(m, LINKS, release.id)
+    await runChecks()
+    expect(found(await links(id))).toEqual(['ok', 'ok', 'missing'])
+    const open = await switchOff(w.t.admin, A, m.projectId)
+    const fix = repo.shop.write('release/7', { 'src/auth/limits.ts': 'export {}\n' }, { message: 'Backport' })!
+    await pushTo('refs/heads/release/7', fix)
+    expect(await runChecks()).toBe(0)
+    expect(found(await links(id))).toEqual(['ok', 'ok', 'missing'])
+    await open()
+    await pushTo('refs/heads/release/7', repo.shop.write('release/7', { 'README.md': '# Shop 7\n' }, { message: 'Words' })!)
+    expect(await runChecks()).toBe(1)
+    expect(found(await links(id))).toEqual(['ok', 'ok', 'ok'])
   })
 
   test('are checked again when the release names something else, and when it is deleted', async () => {

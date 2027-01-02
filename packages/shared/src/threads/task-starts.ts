@@ -297,7 +297,8 @@ export function taskStartTitle(name: string, start: Pick<TaskStart, 'number' | '
   return `${cutAt(base, nameRoom)} · ${cutAt(suffix.slice(3), whatRoom)}`
 }
 
-function cutAt(text: string, max: number): string {
+/** A text within `max` signs, the last of them "…" when something is missing. */
+export function cutAt(text: string, max: number): string {
   if (text.length <= max) return text
   let end = max - 1
   // never half of a character

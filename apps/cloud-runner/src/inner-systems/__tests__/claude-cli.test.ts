@@ -2,9 +2,12 @@
  * MCH-12 (#2337): the Claude CLI makes the sandbox of its commands itself, so the systems reach them through a `bwrap` of ours that it finds first on
  * its PATH. That hangs on how the CLI does it (the name, the order of its options, the port of its proxy inside), so the real CLI is run here, with a
  * model that is made up: it has the CLI run commands, and answers "done". A new version of the CLI that does it another way fails here.
+ *
+ * It starts as in a workspace, through `agent-view`: a folder that the CLI does not see itself, it cannot hand to its commands either.
  */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import net from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -12,16 +15,22 @@ import { query } from '@anthropic-ai/claude-agent-sdk'
 import type { RunnerSystems } from '@nexgile/platform-client/internal'
 import { getDefaultOptions } from '@nexgile/shared/agent'
 import { detectSandboxBackend, normalizeSandboxSettings, SandboxSystems, SessionSandbox } from '@nexgile/shared/sandbox'
+import { setAgentView, throughAgentView } from '@nexgile/shared/sandbox/agent-view'
+import { ownChatPorts, SANDBOX_CHAT_PORTS_ENV } from '@nexgile/shared/sandbox/chat-ports'
 import { TunnelFailed } from '@nexgile/tunnel'
+import { agentView } from '../../agent-view.ts'
 import { dockerFiles, prepareFolder } from '../../containers/folder.ts'
 import { InnerSystems } from '../index.ts'
 
 const canRun = process.platform === 'linux' && (await detectSandboxBackend()).kind === 'bwrap' && ['socat', 'node'].every((p) => Bun.which(p) !== null)
 if (!canRun) console.log('[inner-systems] no bubblewrap, socat or Node.js here: the Claude CLI is not tried')
 
+// Without the rights that the view takes away the CLI makes no sandbox for root. A runner never is root
+const isRoot = process.getuid?.() === 0
 const work = mkdtempSync(join(tmpdir(), 'nx-cli-'))
 const folder = join(work, 'systems')
 const docker = dockerFiles(join(work, 'docker'))
+const chatsPorts = join(work, 'chats-ports')
 const before = process.env.NEXGILE_SANDBOX_SYSTEMS
 const CLOSED = 'wiki.acme.internal is not open for this workspace. Ask Adam Admin.'
 let list: RunnerSystems = { version: 'none', open: [], closed: [], authorities: [], openers: [] }
@@ -30,7 +39,7 @@ let systems: InnerSystems
 let sandbox: SessionSandbox
 
 beforeAll(async () => {
-  for (const name of ['code', 'home']) mkdirSync(join(work, name))
+  for (const name of ['code', 'home', 'data', 'chats-ports']) mkdirSync(join(work, name))
   process.env.NEXGILE_SANDBOX_SYSTEMS = folder
   echo = net.createServer((socket) => (socket.on('error', () => undefined), socket.pipe(socket)))
   await new Promise<void>((resolve) => echo.listen(0, '127.0.0.1', resolve))
@@ -54,8 +63,13 @@ beforeAll(async () => {
     loadSettings: () => normalizeSandboxSettings({ enabled: true, network: 'limited', allowedDomains: ['allowed.example'] }),
     systems: new SandboxSystems(folder, 'chat-1'),
   })
+  setAgentView(agentView({
+    dataDir: join(work, 'data'), configDir: join(work, 'data', 'config'), homeDir: join(work, 'home'), workspaceRoot: join(work, 'code'),
+    systemsFolder: folder, dockerFolder: docker.shared, chatsPortsFolder: chatsPorts,
+  }))
 })
 afterAll(async () => {
+  setAgentView(null)
   if (before === undefined) delete process.env.NEXGILE_SANDBOX_SYSTEMS
   else process.env.NEXGILE_SANDBOX_SYSTEMS = before
   echo.close()
@@ -64,8 +78,11 @@ afterAll(async () => {
   rmSync(work, { recursive: true, force: true })
 })
 
+/** Without a runner that names one: the program of the SDK, where the SDK itself finds it. */
+const claudeProgram = (): string => createRequire(createRequire(import.meta.url).resolve('@anthropic-ai/claude-agent-sdk')).resolve(`@anthropic-ai/claude-agent-sdk-linux-${process.arch}/claude`)
+
 /** One chat in which the model has these commands run, one after the other; `between` happens before each. */
-async function chat(commands: string[], between: (i: number) => Promise<void>): Promise<string[]> {
+async function chat(commands: string[], between: (i: number) => Promise<void>, more: Record<string, string> = {}): Promise<string[]> {
   const results: string[] = []
   const model = Bun.serve({
     port: 0,
@@ -90,19 +107,20 @@ async function chat(commands: string[], between: (i: number) => Promise<void>): 
     },
   })
   try {
-    const { env: _env, pathToClaudeCodeExecutable, ...rest } = getDefaultOptions()
+    const { env: _env, pathToClaudeCodeExecutable = claudeProgram(), ...rest } = getDefaultOptions()
     const variables = Object.fromEntries(Object.entries(_env ?? {}).filter(([name]) => !/proxy|_CA_|CERT|^(?:ANTHROPIC|CLAUDE)|JAVA/i.test(name)))
+    const seen = isRoot ? { program: pathToClaudeCodeExecutable, env: {} } : throughAgentView(pathToClaudeCodeExecutable, 'chat-1')!
     for await (const _ of query({
       prompt: 'go',
       options: {
         ...rest,
-        ...(pathToClaudeCodeExecutable ? { pathToClaudeCodeExecutable } : {}),
+        pathToClaudeCodeExecutable: seen.program,
         cwd: join(work, 'code'),
         permissionMode: 'default',
         canUseTool: async (_name, input) => ({ behavior: 'allow', updatedInput: input }),
         settingSources: [],
         maxTurns: commands.length + 1,
-        env: { ...variables, HOME: join(work, 'home'), CLAUDE_CONFIG_DIR: join(work, 'home', '.claude'), ANTHROPIC_BASE_URL: `http://127.0.0.1:${model.port}`, ANTHROPIC_API_KEY: 'made-up', IS_SANDBOX: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' },
+        env: { ...variables, ...seen.env, ...more, HOME: join(work, 'home'), CLAUDE_CONFIG_DIR: join(work, 'home', '.claude'), ANTHROPIC_BASE_URL: `http://127.0.0.1:${model.port}`, ANTHROPIC_API_KEY: 'made-up', IS_SANDBOX: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' },
         sandbox: { enabled: true, failIfUnavailable: true, autoAllowBashIfSandboxed: false, allowUnsandboxedCommands: false, network: { httpProxyPort: await sandbox.getEgressProxyPort(), allowLocalBinding: true, allowAllUnixSockets: true }, filesystem: { allowWrite: [work], denyRead: [docker.root], allowRead: [docker.shared] } },
       },
     })) {
@@ -153,4 +171,31 @@ test.if(canRun)('a container\'s port is reached as localhost while it is open, a
     own.close()
     await engine.stop(true)
   }
+}, 90_000)
+
+// The same for a server that the chat started with `dev_server`: its port is in a folder of this chat alone
+test.if(canRun)('a server of the chat is reached as localhost from the moment it runs, and gone when it is stopped', async () => {
+  const own = ownChatPorts({ chat: 'chat-1' }, chatsPorts)!
+  const ports = net.createServer({ allowHalfOpen: true }, (socket) => {
+    socket.on('error', () => undefined)
+    socket.once('data', (line) => socket.end(line.toString() === 'PORT 4000\n' ? 'OK\nfrom the api\n' : 'ERR\n'))
+  })
+  const open = async () => {
+    await new Promise<void>((resolve) => ports.listen(join(own, 'ports.sock'), resolve))
+    writeFileSync(join(own, '4000'), '')
+  }
+  const ask = '(exec 3<>/dev/tcp/127.0.0.1/4000 && cat <&3) 2>/dev/null'
+  const command = `${ask} || echo closed; echo "port \${HTTPS_PROXY##*:} \${NEXGILE_SANDBOX_CHAT_PORTS:-none}"`
+  // The second command runs before the server does, as tests do that run again on each change
+  const waits = `echo waits; for i in $(seq 100); do ${ask} && break; sleep 0.1; done`
+  const got = await chat([command, waits, command, command], async (i) => {
+    if (i === 1) setTimeout(() => void open(), 1_500)
+    if (i === 3) {
+      rmSync(join(own, '4000'))
+      rmSync(join(own, 'ports.sock'))
+    }
+  }, { [SANDBOX_CHAT_PORTS_ENV]: own })
+  ports.close()
+  const line = 'port 3127 none'
+  expect(got.map((text) => text.trim())).toEqual([`closed\n${line}`, 'waits\nfrom the api', `from the api\n${line}`, `closed\n${line}`])
 }, 90_000)

@@ -26,6 +26,11 @@ export interface AskedPeople {
    * work, they become as many working days.
    */
   ours?: true
+  /**
+   * Who must not decide (`never_by`), by their email addresses, or by the signs of those that the area hides. They are not asked, nothing lifts it, and for everybody else
+   * it stands beside the request.
+   */
+  never?: string[]
 }
 
 /** Which part of the time counts for an answer: the words of a package (docs/agents/approvals.md#only-while-people-work). */
@@ -113,6 +118,19 @@ export interface SaidOutside {
   answer?: JsonObject
 }
 
+/** Something in a text of an input that nobody has finished. `unfinishedIn` of `@nexgile/agent-spec/unfinished` finds it. */
+export interface UnfinishedText {
+  /**
+   * `gap`: "[Customer Name]". `attachment`: the text speaks of one, and nothing goes along. `to_us`: a model says it to whoever works with it.
+   * `nowhere`: a telephone number, an account, an address or a link that stands in nothing that the agent was given.
+   */
+  kind: 'gap' | 'attachment' | 'to_us' | 'nowhere'
+  /** `/text`, `/lines/1/note` */
+  path: string
+  /** As it stands in the text, with the signs for hidden values. A long sentence is cut. */
+  written: string
+}
+
 /** A day or a number of an input that stands in a text of the case where it can be read in two ways: "03/04/2027", "1.234". `readTwoWays` of `@nexgile/agent-spec/claims` finds them. */
 export interface TwoWays {
   /** `/day`, `/parts/1/on` */
@@ -125,6 +143,17 @@ export interface TwoWays {
   /** What says that the other one is meant: the same text, with `by`; what the area says about how people write there; the language of the text, in `by`, such as `fr`; or nothing. */
   tells: 'text' | 'area' | 'language' | 'nothing'
   by?: string
+}
+
+/** What somebody of the company has written to a customer since the work began that wants to answer them too: by hand, or with another program. */
+export interface AnsweredMeanwhile {
+  /** Its number in that system. */
+  message: string
+  /** As the system calls them. Null: it does not say who. */
+  by: string | null
+  at: Time
+  /** How it begins. */
+  text: string
 }
 
 export interface ApprovalRequest {
@@ -173,6 +202,15 @@ export interface ApprovalRequest {
    */
   twoWays?: TwoWays[]
   /**
+   * What in its texts nobody has finished (docs/agents/unfinished-letters.md): a gap such as "[Customer Name]", an attachment that is not there, words of the
+   * model for whoever works with it, a telephone number that the agent has read nowhere. `askedBy` is `letter-check` when a person is asked because of it alone.
+   */
+  unfinished?: UnfinishedText[]
+  /**
+   * Others have answered the customer already, and nobody here has read it: the newest first. `askedBy` is `answered-check` when a person is asked because of it alone.
+   */
+  answered?: AnsweredMeanwhile[]
+  /**
    * Why the system itself wants a person to say yes, also when the package asks nobody: everybody can see it, it goes to many, and so on. `askedBy` is
    * `system-check` then, unless there is another reason too.
    */
@@ -196,6 +234,12 @@ export interface ApprovalRequest {
    * ask for one. `askedBy` is `taken-back-check` then. `attemptId`: what took it back.
    */
   takenBack?: { attemptId: string; person: string | null; at: Time }
+  /**
+   * Money goes out with it, and the same action was done for a number that reads like this one: `RE 2027 0815` after `RE-2027-0815`. So a person says whether it is
+   * the same work, also when the package does not ask for one. `askedBy` is `reads-alike-check` then, unless there is another reason too. `key`: how the number
+   * stands there, null when the values of that case are hidden or gone. `isDone`: false as long as nobody knows yet whether it happened.
+   */
+  readsAlike?: { attemptId: string; runId: string; at: Time; key: string | null; amount: { value: Decimal; currency: string } | null; isDone: boolean }
   /** The condition of that rule, as the package has it: `decimal(${input.amount}) > 500`. Null when it asks every time. */
   because?: string | null
   /**
@@ -204,6 +248,8 @@ export interface ApprovalRequest {
    * why somebody is asked.
    */
   inParts?: { before: PartsBefore | null; over: Decimal; currency: string | null; withinMs: number; same: string[] }
+  /** The email addresses in its input, as `keyOfAddress` gives them: whoever decides about something with their own address in it reads that, and the decision keeps it. */
+  named?: string[]
   /** Who started it or in whose name it happens. They cannot approve it, unless `ownAllowed` says so. */
   excluded: string[]
   /** The package lets those of `excluded` approve it all the same, for this reason. The reason is kept with the decision. */

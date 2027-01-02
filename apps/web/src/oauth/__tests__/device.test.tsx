@@ -19,8 +19,8 @@ test('a refusal', () => {
   const refusal = (status: number, code: string) => ({ status, code, requestId: 'r-1' })
   expect(deviceProblem(refusal(404, 'not_found'))).toEqual({ kind: 'unknown' })
   expect(deviceProblem(refusal(403, 'feature_disabled'))).toEqual({ kind: 'off' })
-  expect(deviceProblem(refusal(500, 'internal'))).toEqual({ kind: 'unexpected', requestId: 'r-1' })
-  expect(deviceProblem(new TypeError('fetch failed'))).toEqual({ kind: 'unexpected' })
+  expect(deviceProblem(refusal(500, 'internal'))).toEqual({ kind: 'unexpected', words: { key: 'web.common.unexpectedWithId', values: { requestId: 'r-1' } } })
+  expect(deviceProblem(new TypeError('fetch failed'))).toEqual({ kind: 'unexpected', words: { key: 'web.common.unexpected' } })
 })
 
 describe('what is known of the program', () => {

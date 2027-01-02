@@ -1,7 +1,7 @@
 /** Approvals and questions as cards in a chat program (CHN-5), with the real inbox, settings and record behind them: what stands on a card, and what an answer there does. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { AskCard, AskNow, Message } from '@nexgile/agent-runtime/channels'
-import type { JsonObject } from '@nexgile/agent-runtime/contracts'
+import type { ApprovalRequest, JsonObject } from '@nexgile/agent-runtime/contracts'
 import { deletePersonalData } from '@nexgile/agent-runtime/record'
 import { listTroubles, moveRun, takeRole } from '@nexgile/agent-runtime/store'
 import { askedAbout, titleOfPress, wordsOfField } from '@nexgile/agent-spec/own-questions'
@@ -164,6 +164,23 @@ describe('what stands on a card', () => {
     expect(open(await look(mia, id, { language: 'de' })).saw).toContain('Das können alle sehen, deshalb sagt zuerst ein Mensch Ja.')
   })
 
+  test('whoever is asked reads on the card that a colleague has answered the customer already: who, when and what', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const said = { message: '12', by: 'Kim *Example*', at: '2027-01-02T09:12:00.000Z', text: 'It is\non its way.' }
+    const ask = async (answered: object[]) => askApproval(program, { run: await openRun(program), role, askedBy: 'answered-check', answered } as never)
+    const id = await ask([said])
+    const now = open(await look(mia, id))
+    const [note] = now.card.notes.filter((text) => text.includes('answered the customer'))
+    expect(note).toMatch(/^Kim .*Example.* has answered the customer already, .+: “It is\s+on its way\.”$/)
+    expect(now.answers.map(({ answer }) => answer)).toEqual(['yes', 'no'])
+    expect(open(await look(mia, id, { language: 'de' })).saw).toContain('hat dem Kunden schon geantwortet')
+    // what stands in the mailbox of one person is not told to others
+    expect(open(await look(mia, await ask([{ ...said, by: null, text: '' }]))).card.notes).toContainEqual(expect.stringMatching(/^Somebody of the company has answered the customer already, .+ only they read it\.$/))
+    // another answer is another thing to say yes to
+    expect(open(await look(mia, await ask([{ ...said, text: 'It is lost.' }]))).about).not.toBe(now.about)
+  })
+
   test('whoever is asked reads what would come of a yes: the finished text in rows, who gets it and who is left out, and what is too long leads to the Console', async () => {
     const role = newRole()
     const mia = await addPerson(program, 'Mia', { finance: [role] })
@@ -252,6 +269,36 @@ describe('what stands on a card', () => {
       'day: „03/04/2027“ kann der 3. April 2027 oder der 4. März 2027 sein. Diese Anfrage nimmt den 3. April 2027. Nichts im Text sagt, was davon gemeint ist.',
       'day: „03/04/2027“ kann der 3. April 2027 oder der 4. März 2027 sein. Diese Anfrage nimmt den 3. April 2027. Der Text ist auf Französisch geschrieben, und da steht der Tag vorn.',
     ])
+  })
+
+  test('whoever is asked reads on the card what in the text nobody has finished', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const text = 'Sure! Here is the letter:\nDear [Name], the label is attached.'
+    const id = await askApproval(program, {
+      run: await openRun(program), role, input: { text }, unfinished: [{ kind: 'gap', path: '/text', written: '[Name]' }, { kind: 'attachment', path: '/text', written: 'the label is attached.' }, { kind: 'to_us', path: '/text', written: 'Sure! Here is the letter:' }, { kind: 'nowhere', path: '/text', written: '0800 123 4567' }],
+    })
+    const notes = async (language: 'en' | 'de') => open(await look(mia, id, { language })).card.notes.filter((note) => /^text /u.test(note))
+    expect(await notes('en')).toEqual([
+      'text is not finished: “[Name]” is a gap that nobody has filled in.', 'text speaks of an attachment, and nothing is attached: “the label is attached.”',
+      'text says something to whoever works with the agent, and not to whoever gets it: “Sure! Here is the letter:”', 'text names “0800 123 4567”, and the agent has read that nowhere.',
+    ])
+    expect(await notes('de')).toEqual([
+      'text ist nicht fertig: „[Name]“ ist eine Lücke, die niemand gefüllt hat.', 'text spricht von einem Anhang, und es hängt nichts an: „the label is attached.“',
+      'text sagt etwas zu denen, die mit dem Agenten arbeiten, und nicht zu denen, die den Text bekommen: „Sure! Here is the letter:“', 'text nennt „0800 123 4567“, und der Agent hat das nirgends gelesen.',
+    ])
+  })
+
+  test('whoever is asked reads on the card what was done for a number that reads like this one', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const readsAlike = { attemptId: 'attempt-1', runId: 'run-1', at: '2027-01-04T09:00:00.000Z', key: 'RE 2027 O815', amount: { value: '1048.07', currency: 'EUR' }, isDone: true }
+    const notesOf = async (change: Partial<NonNullable<ApprovalRequest['readsAlike']>>, language: 'en' | 'de' = 'en') =>
+      open(await look(mia, await askApproval(program, { run: await openRun(program), role, readsAlike: { ...readsAlike, ...change } }), { language })).card.notes.join('\n')
+    expect(await notesOf({})).toMatch(/The same was done for a number that reads like this one: RE 2027 O815, EUR\s1,048\.07,? and 4 Jan.* Look whether it is the same/)
+    expect(await notesOf({})).not.toContain('Nobody knows yet')
+    expect(await notesOf({ key: null, amount: null, isDone: false })).toMatch(/reads like this one: 4 Jan.*Nobody knows yet whether that happened\./s)
+    expect(await notesOf({}, 'de')).toMatch(/Das wurde schon für eine Nummer ausgeführt, die sich genauso liest: RE 2027 O815, 1\.048,07\s€|EUR/)
   })
 
   test('whoever is asked reads on the card that something in it was marked, such as a hidden order', async () => {
@@ -379,6 +426,21 @@ describe('a question', () => {
     expect(again.card!.problem).toMatch(/^The right query: A program has to read this, and it cannot\. Line 1, place 12: .*Write LIMIT 10 at the end in place of TOP 10\.$/)
     await press(mia, again, 'Send the answer', { query: 'select name from customers limit 5' })
     expect((await cardAt(mia, (one) => !isOpen(one))).card!.text).toMatch(/^Mia answered this at/)
+  }, 20_000)
+
+  test('an account number is taken in groups of four, and of a wrong digit the card says so', async () => {
+    const role = newRole()
+    const mia = await linked('Mia', role)
+    const id = await askQuestion(program, { role, form: { type: 'object', properties: { account: { type: 'string', title: 'The right account', format: 'iban' } }, required: ['account'] } })
+    const card = await cardAt(mia, isOpen)
+    expect(card.card!.fields).toMatchObject([{ name: 'account', kind: 'text', hint: 'As it stands there, with or without spaces.' }])
+    await press(mia, card, 'Send the answer', { account: 'DE89 3704 0044 0532 0138 00' })
+    const again = await cardAt(mia, ({ card: one }) => one?.problem !== undefined)
+    expect(again.card!.problem).toBe('The right account: At least one digit or letter in this number is wrong or missing. Compare it with the paper or the message that it comes from.')
+    await press(mia, again, 'Send the answer', { account: 'DE89 3704 0044 0532 0130 00' })
+    expect((await cardAt(mia, (one) => !isOpen(one))).card!.text).toMatch(/^Mia answered this at/)
+    const { answer } = (await call(program, mia, 'GET', `${AREA}/questions/${id}`)).body
+    expect(answer.account).toMatch(/^(?:DE89370400440532013000|\[iban 1 [a-z]{5}\])$/)
   }, 20_000)
 
   test('a file that the question names is called by its name, and one of another case keeps its number', async () => {

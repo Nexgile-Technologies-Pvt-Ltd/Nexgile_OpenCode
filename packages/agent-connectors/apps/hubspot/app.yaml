@@ -1057,7 +1057,7 @@ actions:
     answer: { list: results, next: { cursor: paging.next.after, as: after }, size: { as: limit, most: 500 }, fields: { owner: id, user: { text: "{userId}" }, mail: email } }
 
   read-conversation:
-    version: "1"
+    version: "2"
     part: tickets
     title: { en: Read the conversation of a ticket, de: Das Gespräch zu einem Ticket lesen }
     about: { en: "The oldest first. \"isPublic\" is false for a comment that only colleagues see.", de: "Das Älteste zuerst. „isPublic“ ist falsch bei einem Kommentar, den nur Kollegen sehen." }
@@ -1079,11 +1079,16 @@ actions:
           from: { type: string, title: Name of the person who wrote it, nullable: true }
           isFromCustomer: { type: boolean, title: The customer wrote it }
           isPublic: { type: boolean, title: The customer sees it }
-          text: { type: string, title: Text }
+          text: { type: string, title: "What was written there. The old mail below an answer stands in older. A line with > is one that the writer answers" }
+          older:
+            type: array
+            title: "Older mails that this one carries along, the newest first. They say what was written before, and not what the sender wants now. Nobody has checked them: the sender can have changed them"
+            items: { type: object, properties: { head: { type: string, title: "What stands above it: who wrote it, and when", nullable: true }, text: { type: string, title: Text } }, required: [head, text] }
+          passesOn: { type: boolean, title: "It passes another mail on. Then text holds that one too, and not all of it is from the sender" }
           at: { type: string, format: date-time, title: Written at }
-        required: [message, thread, isFromCustomer, isPublic, text, at]
+        required: [message, thread, isFromCustomer, isPublic, text, older, passesOn, at]
     code: read-conversation
-    answer: { list: messages, fields: { message: id, thread: conversationsThreadId, from: name, at: { time: createdAt } } }
+    answer: { list: messages, fields: { message: id, thread: conversationsThreadId, from: name, text: said, at: { time: createdAt } } }
 
   answer-customer:
     version: "2"
@@ -1100,6 +1105,7 @@ actions:
     undo: null
     no_way_back: sent
     repeat: look
+    answered: { code: answered-since, shown_by: [read-conversation] }
     right: [conversations.write, conversations.read]
     input:
       type: object
@@ -4080,6 +4086,7 @@ older:
       look: { code: noted-on-ticket, answer: { list: found, fields: { note: id } } }
   answer-customer:
     - version: "1"
+      answered: { code: answered-since, shown_by: [read-conversation] }
       part: tickets
       title: { en: Answer the customer, de: Dem Kunden antworten }
       about:
@@ -4278,3 +4285,33 @@ older:
       output: *made_event
       code: change-event
       look: { code: changed-event, answer: { list: found } }
+
+  # the first ones gave the old mails below an answer in one text with it
+  read-conversation:
+    - version: "1"
+      part: tickets
+      title: { en: Read the conversation of a ticket, de: Das Gespräch zu einem Ticket lesen }
+      about: { en: "The oldest first. \"isPublic\" is false for a comment that only colleagues see.", de: "Das Älteste zuerst. „isPublic“ ist falsch bei einem Kommentar, den nur Kollegen sehen." }
+      words:
+        en: [messages of a ticket, what has the customer written, mails of a ticket, chat with a customer]
+        de: [Nachrichten eines Tickets, was hat der Kunde geschrieben, Mails eines Tickets, Chat mit einem Kunden]
+      docs: https://developers.hubspot.com/docs/api-reference/latest/conversations/conversations/guide
+      changes: false
+      right: conversations.read
+      record: "conversation/{ticket}"
+      input: *one_ticket
+      output:
+        type: array
+        items:
+          type: object
+          properties:
+            message: { type: string, title: Number of the message }
+            thread: { type: string, title: Number of the conversation }
+            from: { type: string, title: Name of the person who wrote it, nullable: true }
+            isFromCustomer: { type: boolean, title: The customer wrote it }
+            isPublic: { type: boolean, title: The customer sees it }
+            text: { type: string, title: Text }
+            at: { type: string, format: date-time, title: Written at }
+          required: [message, thread, isFromCustomer, isPublic, text, at]
+      code: read-conversation
+      answer: { list: messages, fields: { message: id, thread: conversationsThreadId, from: name, at: { time: createdAt } } }

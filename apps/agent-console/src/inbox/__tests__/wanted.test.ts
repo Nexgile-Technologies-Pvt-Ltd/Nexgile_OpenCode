@@ -23,4 +23,16 @@ describe('what somebody would have wanted instead of what an agent asked for', (
     for (const typed of ['1.000', '1,000', '1,250']) for (const name of ['amount', 'rate', 'count']) expect(read({ [name]: typed })).toEqual({ wrong: { name, isUnclear: true } })
     for (const typed of ['', 'less', '1e3']) expect(read({ note: 'x', count: typed })).toEqual({ wrong: { name: 'count', isUnclear: false } })
   })
+  test('an account number: a wrong digit is told before it is sent, and spaces make no other one', () => {
+    for (const was of ['DE89370400440532013000', '[iban 1 kfzqt]']) {
+      const before = { ...BEFORE, input: { ...BEFORE.input, to: was } }
+      const readTo = (to: string) => wantedIn(before, { to }, 'en')
+      expect(readTo('AT61 1904 3002 3457 3210')).toEqual({ wrong: { name: 'to', isUnclear: false, isWrongDigit: true } })
+      expect(readTo('AT61 1904 3002 3457 3201')).toMatchObject({ wanted: { to: 'AT61 1904 3002 3457 3201' } })
+      // somebody may also want words there
+      expect(readTo('ask them again')).toMatchObject({ wanted: { to: 'ask them again' } })
+    }
+    expect(wantedIn({ ...BEFORE, input: { to: 'DE89370400440532013000' } }, { to: 'DE89 3704 0044 0532 0130 00' }, 'en')).toEqual({ wanted: null })
+    expect(wanted({ note: 'DE89 3704 0044 0532 0138 00' })).toMatchObject({ note: 'DE89 3704 0044 0532 0138 00' })
+  })
 })

@@ -13,6 +13,7 @@ import { existsSync, mkdirSync, readdirSync } from 'node:fs'
 import { join, posix } from 'node:path'
 import { engineTempFolder, OTHER_COMMANDS, sessionGitName, WORK_FOLDERS, workFolder } from '@nexgile/shared/sandbox'
 import type { AgentView } from '@nexgile/shared/sandbox/agent-view'
+import { ownChatPorts } from '@nexgile/shared/sandbox/chat-ports'
 import { runnerHiddenPaths, type RunnerSandboxPaths } from './sandbox-launcher.ts'
 
 const foldersIn = (folder: string): string[] => {
@@ -34,7 +35,7 @@ export function agentView(paths: RunnerSandboxPaths): AgentView {
   const ofChats = [paths.sessionGitDir, paths.sessionIdentityDir, paths.ownSecretsDir].filter((folder): folder is string => !!folder)
   const tops = [paths.dataDir, paths.configDir]
   const hidden = [...new Set([
-    ...tops, ...runnerHiddenPaths(paths).filter(path => !itsOwn.has(path)), ...ofChats, WORK_FOLDERS, posix.join(paths.configDir, 'browser'), ...(paths.tokenFiles ?? []),
+    ...tops, ...runnerHiddenPaths(paths).filter(path => !itsOwn.has(path)), ...ofChats, ...(paths.chatsPortsFolder ? [paths.chatsPortsFolder] : []), WORK_FOLDERS, posix.join(paths.configDir, 'browser'), ...(paths.tokenFiles ?? []),
   ])]
   // The part of the containers, the phones and the databases that every command has
   const ofAll = [paths.dockerFolder, paths.phonesFolder, paths.servicesFolder].filter((folder): folder is string => !!folder)
@@ -51,7 +52,9 @@ export function agentView(paths: RunnerSandboxPaths): AgentView {
       // A folder that is made later would not be in the view of a program that runs for hours
       for (const folder of own) mkdirSync(folder, { recursive: true, mode: 0o700 })
       const engineTemp = engineTempFolder(sessionId)
-      return [...tops.flatMap(foldersIn), ...ofAll, ...own, workFolder(sessionId), ...(engineTemp ? [engineTemp] : [])].filter(folder => existsSync(folder))
+      // Where its commands find the chat's servers: the Claude program hands the folder to them
+      const ports = ownChatPorts({ chat: sessionId }, paths.chatsPortsFolder)
+      return [...tops.flatMap(foldersIn), ...ofAll, ...own, ...(ports ? [ports] : []), workFolder(sessionId), ...(engineTemp ? [engineTemp] : [])].filter(folder => existsSync(folder))
     },
   }
 }

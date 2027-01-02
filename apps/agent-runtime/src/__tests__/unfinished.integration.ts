@@ -1,0 +1,110 @@
+/**
+ * "Dear [Customer Name], please find the label attached" in the whole program (docs/agents/unfinished-letters.md): the agent hears it first, a person reads
+ * what is open, and the agent sends what this person writes in its place. Who may not read the values does not read them here either.
+ */
+import { afterAll, beforeAll, beforeEach, expect, setDefaultTimeout, test } from 'bun:test'
+import type { Program } from '../program.ts'
+import { addPerson } from './callers.ts'
+import { asksFor, decide, helpdeskFiles, helpdeskIn, HelpdeskWorld, type Heard, Talker, type Took, withLetters } from './helpdesk.ts'
+import { createInstallation, type TestInstallation } from './test-program.ts'
+
+setDefaultTimeout(60_000)
+const CONTENT = `    content:
+      places: { input: { name: hide }, from_outside: { name: hide }, to_model: { name: hide } }
+`
+const GAP = 'Dear [Customer Name], your lamp is on its way.'
+const DONE = 'Dear Ada, your lamp is on its way.'
+
+const world = new HelpdeskWorld()
+let t: TestInstallation
+let program: Program
+let emma: Talker
+let hana: Talker
+let aldo: Talker
+/** The letters that the agent wants to send, one after the other. */
+let writes: Array<string | ((heard: Heard) => string)> = []
+
+beforeAll(async () => {
+  t = await createInstallation((text) => world.settings(text).replace(/^(  finance:\n)/mu, `$1${CONTENT}`))
+  program = await t.start({ fetch: world.fetch })
+  world.invoices.set('INV-3', { invoiceId: 'INV-3', customerId: 'C-1', amount: '120.00', status: 'paid' })
+  const files = withLetters(helpdeskFiles())
+  files.delete('tests/a-talk-about-a-refund.yaml')
+  const path = 'ontology/actions/write-to-customer.yaml'
+  files.set(path, new TextEncoder().encode(new TextDecoder().decode(files.get(path)!).replace(/^approval: .*$/mu, 'approval: { when: never, reason: A letter is only an answer. }')))
+  await helpdeskIn(program, { files })
+  const talker = async (name: string, ...roles: string[]) => new Talker(() => program, await addPerson(program, name, { finance: roles }))
+  ;[emma, hana, aldo] = await Promise.all([talker('Emma', 'employee'), talker('Hana', 'finance-head'), talker('Aldo', 'auditor')])
+  world.script = (heard) => {
+    const next = writes[heard.answers.length]
+    return next === undefined ? 'It is done.' : { tool: 'write-to-customer', input: { invoiceId: 'INV-3', text: typeof next === 'string' ? next : next(heard) } }
+  }
+})
+afterAll(async () => {
+  await t?.drop()
+  await world.stop()
+})
+beforeEach(() => {
+  world.letters.length = 0
+})
+/** The same letter is done once in a case, so each test writes another one. */
+const openOf = async (took: Took): Promise<string> => asksFor(emma, took)
+
+test('the agent fills the gap in once it has heard of it, and nobody is asked', async () => {
+  writes = [GAP, DONE]
+  const took = await emma.begin('Please tell the customer of INV-3 that the lamp is on its way.')
+  await emma.answer(took)
+  expect(world.letters).toEqual([DONE])
+})
+
+test('the owner of the action reads what is open, writes what belongs there, and the agent sends that', async () => {
+  writes = [`${GAP} 2`, `${GAP} 2`, 'Dear Bo, your lamp is on its way. 2']
+  const took = await emma.begin('Please tell the customer of INV-3 that the second lamp is on its way.')
+  const id = await openOf(took)
+  const { body } = await hana.ask('GET', `/approvals/${id}`)
+  expect(body).toMatchObject({ askedBy: 'letter-check', role: 'finance-head', agent: 'refunds', you: { may: true }, unfinished: [{ kind: 'gap', path: ['text'], written: '[Customer Name]' }] })
+  const { body: theirs } = await aldo.ask('GET', `/approvals/${id}`)
+  expect([theirs.values, theirs.unfinished.length]).toEqual(theirs.values === 'shown' ? ['shown', 1] : [theirs.values, 0])
+  const wanted = { ...body.input, text: writes[2] as string }
+  expect((await decide(hana, id, { answer: 'no', reason: 'Please take my text.', wanted })).status).toBe(200)
+  await emma.answer(took)
+  expect(world.letters).toEqual([wanted.text])
+})
+
+test('the sentence that is shown has the name, where the model has read a sign', async () => {
+  const letter = ({ asked }: Heard) => `Dear ${/\[person 1 \w{5}\]/u.exec(asked.join('\n'))![0]}, the label for ${/\[person 1 \w{5}\]/u.exec(asked.join('\n'))![0]} is attached.`
+  writes = [letter, letter]
+  const took = await emma.begin('Please send the label for INV-3 to Magdalena Hollerbach.')
+  const { body } = await hana.ask('GET', `/approvals/${await openOf(took)}`)
+  expect(body).toMatchObject({ trueValues: ['name'], unfinished: [{ kind: 'attachment', written: 'Dear Magdalena Hollerbach, the label for Magdalena Hollerbach is attached.' }] })
+})
+
+test('a number that the agent has read nowhere: in a letter a person reads it first, and one that the person has written is right', async () => {
+  const [made, right] = ['Dear Cleo, your lamp is on its way. Call us at 0800 765 4321.', 'Dear Cleo, your lamp is on its way. Call us at 0800 123 4567.']
+  writes = [made, made]
+  const took = await emma.begin('Please tell the customer of INV-3 that the third lamp is on its way.')
+  const id = await openOf(took)
+  const { body } = await hana.ask('GET', `/approvals/${id}`)
+  expect(body).toMatchObject({ askedBy: 'letter-check', unfinished: [{ kind: 'nowhere', path: ['text'], written: '0800 765 4321' }] })
+  expect((await decide(hana, id, { answer: 'no', reason: 'That is not our number.' })).status).toBe(200)
+  await emma.answer(took)
+  expect(world.letters).toEqual([])
+
+  writes = [right]
+  const again = await emma.begin('Please tell the customer of INV-3 that it is on its way, with our number +49 800 1234567.')
+  await emma.answer(again)
+  expect(world.letters).toEqual([right])
+})
+
+test('a number that it makes up in a conversation, the person never gets', async () => {
+  const script = world.script
+  const asked: string[] = []
+  world.script = (heard) => {
+    asked.push(heard.asked.at(-1)!)
+    return asked.length > 1 ? 'Your lamp comes on Monday.' : { pieces: ['Your lamp comes on ', 'Monday. Call 0800 ', '765 ', '4321 ', 'when it is late.'], everyMs: 60 }
+  }
+  const { parts } = await emma.answer(await emma.begin('When does my lamp come?'))
+  world.script = script
+  expect(parts).toEqual([{ kind: 'text', text: 'Your lamp comes on Monday.' }])
+  expect(asked[1]).toContain('Nothing that you have read says “0800 765 4321”.')
+})

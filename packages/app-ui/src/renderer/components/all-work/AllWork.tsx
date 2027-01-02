@@ -350,7 +350,7 @@ const Row = memo(function Row({ item, group, now, isChosen, isManyOrganisations,
   }
   const props = {
     onClick, onDoubleClick: open, tabIndex: isChosen ? 0 : -1, 'aria-current': isChosen ? ('true' as const) : undefined, 'data-work-row': item.key, 'data-testid': 'all-work-row', 'data-state': item.state,
-    className: cn('grid w-full grid-cols-[0.75rem_minmax(0,1fr)_auto] items-start gap-x-2 rounded-lg px-1.5 py-2 text-start outline-none focus-visible:ring-2 focus-visible:ring-accent @3xl:grid-cols-[0.75rem_minmax(0,1.3fr)_minmax(0,1fr)_4rem]', isChosen ? 'bg-accent-tint' : 'hover:bg-fill-hover'),
+    className: cn('grid w-full grid-cols-[0.75rem_minmax(0,1fr)_auto] items-start gap-x-2 rounded-lg px-1.5 py-2 text-start outline-none focus-visible:ring-2 focus-visible:ring-accent @max-[16rem]:grid-cols-[0.75rem_minmax(0,1fr)] @3xl:grid-cols-[0.75rem_minmax(0,1.3fr)_minmax(0,1fr)_4rem]', isChosen ? 'bg-accent-tint' : 'hover:bg-fill-hover'),
   }
   const inside = (
     <>
@@ -361,7 +361,7 @@ const Row = memo(function Row({ item, group, now, isChosen, isManyOrganisations,
         <span className="sr-only">{stateWords(t, item)}</span>
       </span>
       <span dir="auto" className="col-start-2 row-start-2 line-clamp-2 text-label text-secondary wrap-anywhere @3xl:col-start-3 @3xl:row-start-1">{middle}</span>
-      <span className="col-start-3 row-start-1 text-end text-label-sm text-secondary tabular-nums @3xl:col-start-4">{cost}</span>
+      <span className="col-start-3 row-start-1 text-end text-label-sm text-secondary tabular-nums @max-[16rem]:col-start-2 @max-[16rem]:row-start-3 @max-[16rem]:text-start @3xl:col-start-4">{cost}</span>
     </>
   )
   return <li className="border-b border-border/60 [contain-intrinsic-size:auto_3.5rem] [content-visibility:auto] last:border-b-0">{href ? <a href={href} {...props}>{inside}</a> : <button type="button" {...props}>{inside}</button>}</li>

@@ -19,6 +19,7 @@ const SIGNS = ['<>', '!=', '<=', '>=', '==', '::', '||', '->', '<', '>', '=', '(
 const WORD = /[\p{L}_][\p{L}\p{M}\p{N}_$]*/uy
 const NUMBER = /\d+(?:\.\d+)?/y
 
+const AS_IN_A_PAGE = /&lt;(?:=|&gt;)?|&gt;=?/y
 export function tokensOf(text: string): Token[] {
   if (text.length > MAX_QUERY) throw new QueryError('too_long', `A query has at most ${MAX_QUERY.toLocaleString('en-US')} characters. Ask for less at once.`, 0, 0)
   const tokens: Token[] = []
@@ -27,6 +28,7 @@ export function tokensOf(text: string): Token[] {
     if (at >= text.length) return [...tokens, { kind: 'end', from: at, to: at }]
     const from = at
     const sign = text[at]!
+    if (text.startsWith('...', at) || sign === '…') throw new QueryError('unexpected', '"..." leaves a part of the query out. Write all of it.', from, from + 1)
     if (text.startsWith('--', at) || text.startsWith('/*', at) || sign === '#') throw new QueryError('not_allowed', 'A query has no comments. Take it out.', from, from + 2)
     if (sign === "'") {
       const { value, to } = quoted(text, at, "'")
@@ -56,6 +58,14 @@ export function tokensOf(text: string): Token[] {
       if (/[\p{L}_.]/u.test(text[at] ?? '')) throw new QueryError('bad_number', 'A number has only digits and at most one point: 1250.50.', from, at + 1)
       if (number.length > MAX_DIGITS) throw new QueryError('bad_number', `A number has at most ${MAX_DIGITS} digits.`, from, at)
       tokens.push({ kind: 'number', value: number, from, to: at })
+      continue
+    }
+    // `&lt;=` is `<=`, as a page writes it, and a model sometimes does too
+    AS_IN_A_PAGE.lastIndex = at
+    const page = AS_IN_A_PAGE.exec(text)?.[0]
+    if (page !== undefined) {
+      at += page.length
+      tokens.push({ kind: 'sign', text: page.replaceAll('&lt;', '<').replaceAll('&gt;', '>'), from, to: at })
       continue
     }
     const known = SIGNS.find((one) => text.startsWith(one, at))

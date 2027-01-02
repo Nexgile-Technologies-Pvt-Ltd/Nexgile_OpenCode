@@ -3,6 +3,7 @@ import { signsOf } from '@nexgile/agent-ontology/questions'
 import { askedTests } from './asked-tests.ts'
 import { byNumberTests } from './by-number-tests.ts'
 import { farDaysTests } from './far-days-tests.ts'
+import { keptInTests } from './kept-in-tests.ts'
 import { keyRuleTests } from './key-rules-tests.ts'
 import { keySqlTests } from './key-sql-tests.ts'
 import { placeOn } from './meanings-servers.ts'
@@ -22,3 +23,4 @@ keySqlTests('mysql', () => placeOn('mysql'))
 keySqlTests('mysql', () => placeOn('mysql'), 500, IN_LATIN)
 partsTests('mysql', () => placeOn('mysql'))
 writtenDaysTests('mysql', () => placeOn('mysql'))
+keptInTests('mysql', () => placeOn('mysql'))

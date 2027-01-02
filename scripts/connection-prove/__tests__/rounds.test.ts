@@ -29,7 +29,7 @@ const STAYS: Readonly<Record<string, readonly string[]>> = {
 }
 /** Nobody can bring these about, so they are only asked, and tell nothing. */
 const ONLY_ASKED: Readonly<Record<string, readonly string[]>> = {
-  'sap-s4hana': ['purchase-order-changed'], github: ['workflow-run-failed'], 'github-server': ['workflow-run-failed'], dynamics: ['mail-came'], salesforce: ['mail-came'], stripe: ['refund-failed', 'dispute-opened'],
+  'sap-s4hana': ['purchase-order-changed'], github: ['workflow-run-failed'], 'github-server': ['workflow-run-failed'], dynamics: ['mail-came', 'records-merged'], salesforce: ['mail-came', 'records-merged'], hubspot: ['records-merged'], stripe: ['refund-failed', 'dispute-opened'],
 }
 /** Microsoft lets a program neither open a workbook nor write in Teams: https://learn.microsoft.com/en-us/graph/api/resources/excel */
 const ONLY_A_PERSON = /^(find-in-site|list-recent-files)$|cell|sheet|table|chart|row|column|calculate|named-ranges|notes-in-workbook|to-do|channel|chat|team|message|member|meeting|answers$|thread|reaction/

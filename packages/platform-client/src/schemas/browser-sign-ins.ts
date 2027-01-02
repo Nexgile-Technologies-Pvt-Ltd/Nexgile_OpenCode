@@ -198,5 +198,6 @@ export const BROWSER_SIGN_IN_ROUTES = {
     response: One,
     auth: 'session',
     scope: 'org',
+    idempotency: 'supported',
   }),
 } as const

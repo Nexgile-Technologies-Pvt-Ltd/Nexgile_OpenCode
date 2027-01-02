@@ -23,8 +23,8 @@ describe('the form', () => {
     const answer = (error: unknown) => scriptedClient({ 'legal.subprocessors.subscribe': () => Promise.reject(error) })
     expect(await subscribeToList(answer(refused(400, 'validation_failed')), 'ana@example.test')).toEqual({ kind: 'invalid' })
     expect(await subscribeToList(answer(Object.assign(refused(429, 'rate_limited'), { retryAfterSeconds: 120 })), 'ana@example.test')).toEqual({ kind: 'rateLimited', seconds: 120 })
-    expect(await subscribeToList(answer(Object.assign(refused(500, 'internal'), { requestId: 'req-1' })), 'ana@example.test')).toEqual({ kind: 'unexpected', requestId: 'req-1' })
-    expect(await subscribeToList(answer(new TypeError('Failed to fetch')), 'ana@example.test')).toEqual({ kind: 'unexpected' })
+    expect(await subscribeToList(answer(Object.assign(refused(500, 'internal'), { requestId: 'req-1' })), 'ana@example.test')).toEqual({ kind: 'unexpected', words: { key: 'web.common.unexpectedWithId', values: { requestId: 'req-1' } } })
+    expect(await subscribeToList(answer(new TypeError('Failed to fetch')), 'ana@example.test')).toEqual({ kind: 'unexpected', words: { key: 'web.common.unexpected' } })
   })
 })
 

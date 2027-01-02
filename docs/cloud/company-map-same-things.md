@@ -58,6 +58,8 @@ What speaks against it:
 
 One part leads: it says which customers there are. It is the one that most tables of its system name, that has the most rows and says most about them, and that is looked after. For a field in which two systems say something else, nobody but you can know who is right, unless [a document of yours says it](company-map-drafts.md#documents). Until you say it, an answer shows both.
 
+Somebody who may not ask the system that leads gets the customers of another one, and another number of them. The answer says so: "Here Billing says which ones of 'Customer' there are. Whoever may ask more sources can get other ones."
+
 **Closed in one system and open in another.** The CRM calls its table `customer`, so the name in it is kept back from agents as personal. The billing calls its table `partner`, and the same name is open there. The proposal says so, and you decide for both, because the customers of many companies are companies.
 
 ## What was not proposed

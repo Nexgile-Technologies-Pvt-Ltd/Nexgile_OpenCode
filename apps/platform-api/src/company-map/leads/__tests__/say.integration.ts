@@ -25,7 +25,7 @@ describe('below an answer over many records', () => {
     expect(answer!.rows).toEqual([['AT', String(PLANTED.country)], ['DE', String(inBoth - PLANTED.country - PLANTED.countryEmpty)], [null, String(CLIENTS + PLANTED.withoutKey - inBoth + PLANTED.countryEmpty)]])
     expect(answer!.differs).toEqual([
       `Country: the systems say two different things about ${PLANTED.country} of ${many(inBoth - PLANTED.countryEmpty)} records of "Client". ERP counts. Counted on ${day}.`,
-      `Country: ${PLANTED.countryEmpty + PLANTED.onlyInCrm} of ${many(CLIENTS)} records of "Client" have none in ERP and one in another system. That one is not in this answer, because ERP counts.`,
+      `Country: ${PLANTED.countryEmpty + PLANTED.onlyInCrm} of ${many(CLIENTS)} records of "Client" have none in ERP, but another system has a value for each of these ${PLANTED.countryEmpty + PLANTED.onlyInCrm}. Those values are not in this answer, because ERP counts.`,
     ])
     // out of numbers that are there already: each source was asked once
     expect([...new Set((await w.a.sent(question.id)).map(({ part, name }) => `${part} ${name}`))]).toHaveLength(2)

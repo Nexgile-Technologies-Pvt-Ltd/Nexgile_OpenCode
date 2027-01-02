@@ -4,7 +4,7 @@ import { ProcessBoxes } from '../../box/testing/index.ts'
 import { type CameAlong, type Json, type JsonObject, placeOfFile, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
 import { type ContentPolicy, createContentChecks, DEFAULT_CONTENT_POLICY, storedHiddenValues } from '../../content-checks/index.ts'
 import { StoredCameAlong } from '../../files/index.ts'
-import { attemptEvents, Gateway, SaidAmounts, StoredFacts, TakenFromTexts, type WrittenInArea } from '../../gateway/index.ts'
+import { attemptEvents, Gateway, SaidAmounts, StoredFacts, TakenFromTexts, UnfinishedTexts, type WrittenInArea } from '../../gateway/index.ts'
 import { PostgresLedger } from '../../ledger/index.ts'
 import { StoredObservations } from '../../observations/index.ts'
 import { StoredCaseFiles, StoredFilesToSend } from '../../people/index.ts'
@@ -73,7 +73,7 @@ export class CalculatingWorld {
     this.w.outside.gateway = new Gateway({
       packages, facts: new StoredFacts(store), policy: createPolicyDecider({ packages }), content, stops, approvals, record, clock, log: { warn: () => {} }, observations,
       ledger: new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store) }),
-      saidAmounts, taken: new TakenFromTexts({ store, approvals: this.w.approvals, said: saidAmounts, writtenIn: () => this.written }), connectors: { of: async () => this.shop() }, cameAlong: new StoredCameAlong({ store, files: this.w.files, clock, record }),
+      saidAmounts, taken: new TakenFromTexts({ store, approvals: this.w.approvals, said: saidAmounts, writtenIn: () => this.written }), unfinished: new UnfinishedTexts(store), connectors: { of: async () => this.shop() }, cameAlong: new StoredCameAlong({ store, files: this.w.files, clock, record }),
       filesToSend: new StoredFilesToSend({ store, keys: KEYS, texts: new StoredCaseFiles({ store, keys: KEYS }), rulesFor: async () => 'nothing' }), rights: new StoredRights({ store, clock }),
     })
   }

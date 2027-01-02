@@ -491,7 +491,7 @@ required: [invoiceId, amount]
 
 Each of them may have `title`, `description` and `nullable`.
 
-- `format` is one of `decimal`, `date`, `date-time`, `time`, `email`, `uri`, `file`, `sql` and `openapi`.
+- `format` is one of `decimal`, `date`, `date-time`, `time`, `email`, `uri`, `file`, `sql`, `openapi`, `iban`, `bic`, `routing-number`, `vat-id` and `gtin`.
 - `format: file` holds the number of a file: one with which the run begins, or one that a person gave with an answer. An agent
   with such a field in its `input` [reads the text of the file](agent-step.md#a-file-in-the-input). Everybody else gets the
   number alone, and the check [says so](checks.md#files-that-people-give) when a field does not say that it holds a file.
@@ -499,6 +499,8 @@ Each of them may have `title`, `description` and `nullable`.
   (at most 104857600, and never more than [the area takes](files.md#how-large-files-can-be): 50 MB until somebody changes it). What a file is, is found out by looking into it, not by its name.
 - `format: sql` with `database` (`postgres`, `sqlserver`, `mysql`, `mariadb` or `oracle`), and `format: openapi`: see
   [What the text holds](#what-the-text-holds).
+- `format: iban`, `bic`, `routing-number`, `vat-id` and `gtin` hold the number of an account, a bank, a company that pays taxes or an article. It is held
+  against its own check digits, and spaces in it do not matter: see [One digit of an account number is wrong](checked-numbers.md). A Runtime from before refuses a package with one of them, and names it.
 - There is no type `number`. An amount is `type: string` with `format: decimal`. When the business system wants a JSON
   number, add `sent_as: number`: then it is changed on the way out and on the way in. An amount has at most 18 digits before the point
   and 6 behind it. For a number of an answer with more of them, such as a coordinate, leave `format` out: then it is a text with every digit.
@@ -506,6 +508,8 @@ Each of them may have `title`, `description` and `nullable`.
   out of an output.
 - `currency_field: currency` says that the field `currency` beside this one holds the currency. In an object it can also be a field of another
   table, `currency_field: order.currency` for the lines of an order ([Amounts in several currencies](questions.md#amounts-in-several-currencies)).
+- A number of an object that its source keeps in cents, in thousands or in millions says so with `kept_in: hundredths`, `kept_in: thousands` and so on. It is `type: string` with `format: decimal`, also where the source has whole numbers, and every
+  question and every number of the company has it in full ([Cents and thousands](questions.md#cents-and-thousands)). A Runtime from before refuses a package with this field, and names it.
 - An amount of an object says with `tax: included`, `tax: excluded` or `tax: alone` whether the tax is in it. Amounts with the tax and without it are then
   never added up or compared as if they were the same ([With the tax, or without it](questions.md#with-the-tax-or-without-it)). A Runtime from before refuses a package with this field, and names it.
 - A number of an object that is no money says with `unit: kg` in what it is counted, or with `unit_field: uom` which field names the unit of each row. Two units are then never added up or compared
@@ -892,6 +896,7 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | `stand_in` |  | text | Who is asked when nobody answered before the deadline. |
 | `give_up` |  | text | After this time the step fails. Twice the deadline when nothing is written. |
 | `clock` |  | `working_days`, `working_hours` | Which part of the time counts for the times here: "working_days" leaves out the days on which nobody works in the area, and "working_hours" the nights too, so "16h" are two days of eight hours. Without it all of the time counts, also nights and weekends. |
+| `never_by` |  | list: text | Who must not decide, by their email address: ["${input.employeeEmail}"]. For what somebody gets themselves, such as an expense report, a leave or a pay rise. They are not asked, and nothing lifts it: not "own", and not that they stand in. A list of addresses is fine too. Without an address it is refused, because nobody can tell who it is. |
 | `mail` |  | fields | The email that says it waits, in your own words. Without it, the email says only that something waits, and where. |
 | `mail.texts` | yes | fields | The subject and the text in each language. People of the area get the first one. |
 | `mail.texts.en` |  | fields | In English. |
@@ -1307,7 +1312,7 @@ number the text of an amount, a file its number, with which [an agent reads it](
       - { id: back, title: Sent back, kind: end, result: returned }
 ```
 
-When the deadline is over, `stand_in` is asked too. When nobody answers until `give_up`, the step fails.
+When the deadline is over, `stand_in` is asked too. When nobody answers until `give_up`, the step fails. `never_by: ["${input.employee}"]` keeps out the one [whom it is about](approvals.md#when-it-is-about-somebody-of-your-own).
 
 <!-- fields: form -->
 
@@ -1871,7 +1876,7 @@ table:
 state: approved
 source: { kind: document, ref: refund-policy.pdf, place: page 2, quote: Only paid invoices can be refunded. }
 owner: role:finance-head
-valid: { from: 2027-01-01, until: 2027-12-31 }
+valid: { from: 2027-01-01, until: null }
 ```
 
 <!-- end -->
@@ -2111,6 +2116,7 @@ reason: The rule decides, and the amount is below 500 euros.
 | `stand_in` | yes | text | Who is asked when nobody decided before the deadline. |
 | `give_up` |  | text | After this time the step fails. Twice the deadline when nothing is written. No answer is never a yes. |
 | `clock` |  | `working_days`, `working_hours` | Which part of the time counts for the times here: "working_days" leaves out the days on which nobody works in the area, and "working_hours" the nights too, so "16h" are two days of eight hours. Without it all of the time counts, also nights and weekends. |
+| `never_by` |  | list: text | Who must not decide, by their email address: ["${input.employeeEmail}"]. For what somebody gets themselves, such as an expense report, a leave or a pay rise. They are not asked, and nothing lifts it: not "own", and not that they stand in. A list of addresses is fine too. Without an address it is refused, because nobody can tell who it is. |
 | `in_parts` |  | fields | A person is also asked when several small ones are a large one together. With "when", each action is looked at alone. |
 | `in_parts.over` | yes | `none` | Nothing is added up: several small ones are fine. |
 | `in_parts.reason` | yes | text | Why this was decided. A person reads it at the release. |

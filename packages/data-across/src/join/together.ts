@@ -122,6 +122,13 @@ function typeOf(part: Part, field: string, { capitals }: Letters): { type: Colum
   return { type: sort.type, column: { name: '', kind: sort.kind, type: sort.type, nullable: true } }
 }
 
+/** What a source keeps in cents came out of it in full. */
+function inFull(field: Part['fields'][string]): Part['fields'][string] {
+  if (field.type !== 'string' || field.kept_in === undefined) return field
+  const { kept_in: _, ...own } = field
+  return own
+}
+
 /** A part as a table: what the closed process gets, and what the program that writes the SQL has to know. */
 function tableOf(part: Part, at: number, letters: Letters): { closed: ClosedTable; asked: Omit<QuestionTable, 'alias'>; first: NonNullable<ClosedWork['first']>; named: string; places: ReadonlyMap<string, string> } {
   const fields = Object.keys(part.fields)
@@ -163,7 +170,7 @@ function tableOf(part: Part, at: number, letters: Letters): { closed: ClosedTabl
     named, places,
     closed: { name: [SCHEMA, nameOfPart(at)], columns: given.map((field) => ({ name: places.get(field)!, type: types.get(field)!.type })), rows: part.rows },
     asked: {
-      fields: Object.fromEntries(fields.map((field) => [field, { ...part.fields[field]!, column: places.get(field)! }])),
+      fields: Object.fromEntries(fields.map((field) => [field, { ...inFull(part.fields[field]!), column: places.get(field)! }])),
       table: { kind: 'table', schema: SCHEMA, name: nameOfPart(at), columns: fields.map((field) => ({ ...types.get(field)!.column, name: places.get(field)! })), primaryKey: null, uniqueKeys: [], foreignKeys: [], rows: { count: null, how: 'unknown' }, readable: true },
       clocks: { from: part.timesBy ?? part.zone, to: part.zone },
       seen: part.seen,

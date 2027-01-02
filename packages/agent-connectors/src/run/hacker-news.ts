@@ -6,11 +6,11 @@
  * was taken away, and does not know in which order the page shows them.
  */
 import { BadInput } from '../calls/fill.ts'
+import { asText, decoded } from '../calls/html.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { each, got, type Asks } from './asking.ts'
 import { isText, mostOf } from './common.ts'
 import type { AppFunctions, FunctionParts } from './index.ts'
-import { textOfPage, withoutNames } from './texts/page.ts'
 
 /** So many calls are on their way at once: `at_once` of the description. */
 const AT_ONCE = 20
@@ -45,7 +45,7 @@ const timeOf = (seconds: number | undefined): string => {
 }
 
 /** The service begins each part with "<p>" and never ends one. Code keeps its lines. */
-const wordsOf = (html: string): string => html.split(/<pre><code>([^<]*)<\/code><\/pre>/).map((part, index) => (index % 2 === 1 ? withoutNames(part).trimEnd() : textOfPage(part.replaceAll('<p>', '</p><p>')))).filter((part) => part !== '').join('\n')
+const wordsOf = asText
 
 /** Null: there is no such number. */
 async function itemOf(asks: Asks, id: string | number): Promise<Item | null> {
@@ -65,7 +65,7 @@ const kindOf = ({ type, title = '' }: Pick<Item, 'type' | 'title'>): string => (
 function storyFrom(item: Item): JsonObject {
   if (!isText(item.title)) throw half()
   return {
-    story: String(item.id), title: withoutNames(item.title), kind: kindOf(item), ...(isText(item.url) && { address: item.url }), by: item.by ?? '', at: timeOf(item.time),
+    story: String(item.id), title: decoded(item.title), kind: kindOf(item), ...(isText(item.url) && { address: item.url }), by: item.by ?? '', at: timeOf(item.time),
     points: item.score ?? 0, comments: item.descendants ?? 0, link: linkOf(item.id),
   }
 }
@@ -77,7 +77,7 @@ const storyFromHit = ({ objectID, title, url, author, points, num_comments: comm
   if (!isText(objectID) || !isText(title ?? undefined)) throw half()
   const type = tags.includes('job') ? 'job' : tags.includes('poll') ? 'poll' : 'story'
   return {
-    story: objectID, title: withoutNames(title!), kind: kindOf({ type, title: title! }), ...(isText(url ?? undefined) && { address: url! }), by: author ?? '', at: timeOf(at),
+    story: objectID, title: decoded(title!), kind: kindOf({ type, title: title! }), ...(isText(url ?? undefined) && { address: url! }), by: author ?? '', at: timeOf(at),
     points: points ?? 0, comments: comments ?? 0, link: linkOf(objectID),
   }
 }

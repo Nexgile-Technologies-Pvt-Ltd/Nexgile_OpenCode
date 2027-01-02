@@ -37,7 +37,7 @@ export function NewChatSuggestions({ suggestions, onSelect }: {
             type="button"
             onClick={() => onSelect(suggestion)}
             title={label}
-            className="motion-press inline-flex h-control-lg max-w-full items-center gap-2 rounded-full border border-default bg-paper px-3.5 text-label text-secondary hover:bg-fill-hover hover:text-foreground active:bg-fill-pressed in-data-compact:h-auto in-data-compact:min-h-control-lg in-data-compact:py-1.5 in-data-compact:text-left"
+            className="motion-press inline-flex min-h-control-lg max-w-full items-center gap-2 rounded-full border border-default bg-paper px-3.5 py-1 text-label text-secondary hover:bg-fill-hover hover:text-foreground active:bg-fill-pressed in-data-compact:py-1.5 in-data-compact:text-left"
           >
             <Icon aria-hidden className="size-4 shrink-0 text-tertiary" />
             {/* A phone has no pointer to show the rest of a shortened question */}

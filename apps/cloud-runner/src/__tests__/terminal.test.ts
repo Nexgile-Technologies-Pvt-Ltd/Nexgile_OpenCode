@@ -311,7 +311,7 @@ describe('dev servers through the launcher', () => {
     expect(launched[0]!.interactive).toBeUndefined()
     expect(pty.ptys[0]!.args).toEqual(['--nproc=100', 'bwrap', '--die-with-parent', '--', BASH, '-c', 'bun --version && sleep 600'])
     expect(pty.ptys[0]!.options.env).toMatchObject({ NEXGILE_SANDBOX: 'bwrap', WORKSPACE_SECRET: 's3cret', NEXGILE_SESSION_ID: 's1' })
-    // Its tool tells the agent that a command in Bash does not see the ports of servers and terminals
+    // Its tool tells the agent which ports a command in Bash reaches
     expect(terminals.devServers.separateNetworks!()).toBe(true)
     // and a workstream's Run asks the port router for them, not the runner's own localhost (#1260)
     expect(await terminals.devServers.answers!(5173)).toBe(true)
@@ -340,6 +340,16 @@ describe('dev servers through the launcher', () => {
     ])
     await terminals.devServers.stop('s1', started.server.id)
     expect(terminals.inboundSockets()).toEqual([shell])
+  })
+
+  it('a server and a shell are announced before they start, and the ports are looked at once a server runs or has ended', async () => {
+    const told: string[] = []
+    const chatPorts = { starts: async (owner: string, inbound: string) => { told.push(`${owner} starts ${inbound}`) }, look: async () => { told.push('look') } }
+    const { terminals, launched, rpc } = setup({ chatPorts })
+    await rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's1', { cols: 120, rows: 30 })
+    const started = await terminals.devServers.start('s1', { command: 'bun run dev' })
+    await terminals.devServers.stop('s1', started.server.id)
+    expect(told).toEqual([`s1 starts ${launched[0]!.inbound!.id}`, `s1 starts ${launched[1]!.inbound!.id}`, 'look', 'look'])
   })
 
   it('a 5th dev server in a session is refused with the limit message, counted as refused', async () => {
@@ -661,6 +671,8 @@ describe('a terminal of one\'s own, where people have secrets of their own (CTL-
     expect([terminals.peopleAt(a), terminals.peopleAt('s1').sort()]).toEqual([[A.sub], [A.sub, B.sub]])
     expect([terminals.runs(a), terminals.runs(ownShellId('s1', C.sub)), terminals.runs('s1')]).toEqual([true, false, true])
     expect(terminals.inboundSockets().map(({ owner, terminalId }) => [owner, terminalId])).toEqual([['s1', a], ['s1', b]])
+    // What runs there is not for the commands of the chat (chat-ports.ts)
+    expect(terminals.inboundSockets().every(({ isOwn }) => isOwn)).toBe(true)
   })
 
   it('a shell that everybody uses goes on, without anybody\'s secrets, until somebody starts it again', async () => {

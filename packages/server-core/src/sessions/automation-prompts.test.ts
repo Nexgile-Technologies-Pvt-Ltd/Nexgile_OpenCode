@@ -85,4 +85,26 @@ describe('automation prompt batches', () => {
     expect(runs.retried).toMatchObject({ ok: true, sessionId: 'retried' })
     expect(runs.retried.error).toBeUndefined()
   })
+
+  it('tells the next run of a scheduled task what the chats of those before it said', async () => {
+    const chat = (id: string, said: string, triggeredBy: object, more: object = {}) =>
+      (sm as any).sessions.set(id, { id, workspace: { id: 'ws' }, triggeredBy, messagesLoaded: true, messages: [{ role: 'user', content: 'go' }, { role: 'assistant', content: 'I look.', isIntermediate: true }, { role: 'assistant', content: said }], ...more })
+    chat('first', 'INV-1 is open.', { automationId: 'invoices', timestamp: 1_000 })
+    chat('other', 'The pot is missing.', { automationId: 'stock', timestamp: 2_000 })
+    chat('ticket', 'Ada Berg wrote.', { automationId: 'invoices', timestamp: 3_000, startId: 'start-1' })
+    chat('script', 'Build 42 failed.', { automationId: 'invoices', timestamp: 4_000 }, { messages: [{ role: 'user', content: 'go <script_message>\nx\n</script_message>' }, { role: 'assistant', content: 'Build 42 failed.' }] })
+    chat('now', 'I begin.', { automationId: 'invoices', timestamp: 5_000 }, { isProcessing: true })
+    ;(sm as any).waitForSessionsLoaded = async () => {}
+    const told: string[] = []
+    ;(sm as any).executePromptAutomation = async (opts: { prompt: string }) => { told.push(opts.prompt); return { sessionId: 'first' } }
+
+    await (sm as any).runReadyPrompts('ws', tmpRoot, [{ ...pending('invoices', 'Tell me about new ones.'), event: 'SchedulerTick' }])
+    await (sm as any).runReadyPrompts('ws', tmpRoot, [{ ...pending('fresh', 'Tell me about new ones.'), event: 'SchedulerTick' }])
+    await (sm as any).runReadyPrompts('ws', tmpRoot, [pending('invoices', 'Tell me about new ones.')])
+
+    expect(told[0]).toMatch(/^Tell me about new ones\.\n[^]*finished\. “INV-1 is open\.”/)
+    for (const word of ['pot', 'Ada', 'Build', 'I begin']) expect(told[0]).not.toContain(word)
+    // the first run of a task, and what an event of the app starts, are as before
+    expect(told.slice(1)).toEqual(['Tell me about new ones.', 'Tell me about new ones.'])
+  })
 })

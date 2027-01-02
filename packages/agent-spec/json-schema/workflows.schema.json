@@ -769,7 +769,12 @@
                 "uri",
                 "file",
                 "sql",
-                "openapi"
+                "openapi",
+                "iban",
+                "bic",
+                "routing-number",
+                "vat-id",
+                "gtin"
               ],
               "description": "What the text holds. \"decimal\" is an exact number, such as an amount."
             },
@@ -1721,6 +1726,17 @@
                 "working_hours"
               ],
               "description": "Which part of the time counts for the times here: \"working_days\" leaves out the days on which nobody works in the area, and \"working_hours\" the nights too, so \"16h\" are two days of eight hours. Without it all of the time counts, also nights and weekends."
+            },
+            "never_by": {
+              "minItems": 1,
+              "maxItems": 10,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 10000
+              },
+              "description": "Who must not decide, by their email address: [\"${input.employeeEmail}\"]. For what somebody gets themselves, such as an expense report, a leave or a pay rise. They are not asked, and nothing lifts it: not \"own\", and not that they stand in. A list of addresses is fine too. Without an address it is refused, because nobody can tell who it is."
             },
             "mail": {
               "type": "object",

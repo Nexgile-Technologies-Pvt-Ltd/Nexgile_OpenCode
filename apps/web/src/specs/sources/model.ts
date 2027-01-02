@@ -347,6 +347,8 @@ const CONFLICT_KEYS: Readonly<Record<string, string>> = {
   no_frame: 'specs.sources.errors.noFrame',
   no_row: 'specs.sources.errors.noRow',
   no_measurement: 'specs.sources.errors.noMeasurement',
+  no_such_value: 'specs.sources.errors.noSuchValue',
+  said_otherwise: 'specs.sources.errors.saidOtherwise',
   // lines that become a difference instead (difference-from-source.ts)
   place_not_found: 'specs.sources.errors.anchorNotFound',
   repository_not_connected: 'specs.sources.errors.repositoryNotConnected',

@@ -65,7 +65,7 @@ export const refundAllowed = rule('refund-allowed', {
   },
   ...APPROVED,
   source: { kind: 'document', ref: 'refund-policy.pdf', place: 'page 2', quote: 'Only paid invoices can be refunded.' },
-  valid: { from: '2027-01-01', until: '2027-12-31' },
+  valid: { from: '2027-01-01', until: null },
 })
 
 export const bookRefund = action('book-refund', {

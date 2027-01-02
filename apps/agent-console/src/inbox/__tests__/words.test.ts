@@ -13,8 +13,8 @@ const NAMES = { ...NO_NAMES, tools: { 'action:book-refund': 'Book a refund' }, r
 const LIMIT = { name: 'refunds/book-refund/0/agent:refunder', per: 'day', max: '5000.00', takes: '800.00', left: '5000', currency: 'EUR', until: null }
 
 test('every reason of the Runtime for a no has a sentence of its own in each language', () => {
-  const refusals: Record<InboxRefusal, true> = { no_later: true, time_wrong: true, time_over: true, time_too_late: true, not_found: true, not_here: true, not_asked: true, not_yet: true, own: true, wanted: true, reason_missing: true, question_missing: true, too_long: true, bad_character: true, wanted_with_yes: true, wanted_unusable: true, said_before: true, too_many_questions: true, no_stand_in: true, answer_refused: true, content_refused: true, unknown_field: true, unknown_group: true, file_empty: true, file_too_large: true, file_kind: true, file_name: true, file_refused: true, file_not_looked_at: true, changed: true, used_before: true, said_no: true, nobody_answered: true, withdrawn: true, stopped: true }
-  const fields: Record<AnswerProblemCode, true> = { unknown_field: true, missing: true, wrong_kind: true, not_an_option: true, not_possible: true, too_small: true, too_large: true, too_short: true, too_long: true, bad_character: true, file_unknown: true, not_taken: true }
+  const refusals: Record<InboxRefusal, true> = { no_later: true, time_wrong: true, time_over: true, time_too_late: true, not_found: true, not_here: true, not_asked: true, not_yet: true, own: true, wanted: true, kept_out: true, reason_missing: true, question_missing: true, too_long: true, bad_character: true, wanted_with_yes: true, wanted_unusable: true, said_before: true, too_many_questions: true, no_stand_in: true, answer_refused: true, content_refused: true, unknown_field: true, unknown_group: true, file_empty: true, file_too_large: true, file_kind: true, file_name: true, file_refused: true, file_not_looked_at: true, changed: true, used_before: true, said_no: true, nobody_answered: true, withdrawn: true, stopped: true }
+  const fields: Record<AnswerProblemCode, true> = { unknown_field: true, missing: true, wrong_kind: true, not_an_option: true, not_possible: true, too_small: true, too_large: true, too_short: true, too_long: true, wrong_digit: true, bad_character: true, file_unknown: true, not_taken: true }
   for (const language of LANGUAGES) {
     for (const code of [...Object.keys(refusals), 'said_yes']) expect(problemText(textsOf(language), code)).toMatch(/[.]$/)
     for (const code of Object.keys(fields)) expect([language, code, Object.hasOwn(LOCALES[language], `inbox.field.${code}`)]).toEqual([language, code, true])
@@ -47,8 +47,10 @@ test('who asks for a person: the action, a rule, a check of the Runtime, or that
   expect(askerOf(en, 'documents-check', NAMES)).toStartWith('This rests on documents')
   expect(askerOf(en, 'taken-back-check', NAMES)).toStartWith('A person has to say')
   expect([askerOf(en, 'said-no', NAMES), askerOf(de, 'said-no', NAMES)]).toEqual(['Somebody whom this is about has said no to what agents do with them.', 'Jemand, um den es hier geht, hat Nein dazu gesagt, was Agenten mit ihm tun.'])
+  expect(askerOf(en, 'answered-check', NAMES)).toStartWith('Somebody else has answered the customer already')
   expect([askerOf(en, 'system-check', NAMES), askerOf(de, 'system-check', NAMES)]).toEqual(['Before this change, a person always says yes first.', 'Vor dieser Änderung sagt immer zuerst ein Mensch Ja.'])
   expect(askerOf(de, 'taken-back-check', NAMES)).toStartWith('Ein Mensch muss')
+  expect([askerOf(en, 'reads-alike-check', NAMES), askerOf(de, 'reads-alike-check', NAMES)]).toEqual([expect.stringContaining('its number reads like one that was done already'), expect.stringContaining('Nummer')])
 })
 
 test('a role of the Runtime has its name, and one of a package is read as words', () => {

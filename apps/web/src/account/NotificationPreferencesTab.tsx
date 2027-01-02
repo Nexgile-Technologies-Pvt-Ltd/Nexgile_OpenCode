@@ -22,6 +22,7 @@ import { ChoiceMenu } from '../shell/ChoiceMenu'
 import { SecondaryButton } from '../pages/page-parts'
 import { descriptionKeyOf, KIND_SWITCHES, typesListedFor, type NotificationTypeInfo } from '../notifications/catalogue'
 import { browserNotifications, browserNotificationSwitch, inboxStores, toastError } from '../notifications/runtime'
+import { lastWords, wasMaybeDone } from '../shell/errors'
 import { SettingsCard } from '../settings/components/SettingsCard'
 import { SettingsTableSkeleton } from '../settings/components/SettingsLoading'
 import { platform } from '../shell/platform'
@@ -103,7 +104,7 @@ export default function NotificationPreferencesTab() {
   const memberships = session?.memberships ?? []
   const [scope, setScope] = useState<string>(EVERY_ORG)
   const orgId = scope === EVERY_ORG || !memberships.some(m => m.orgId === scope) ? null : scope
-  const store = useMemo(() => new PreferencesStore({ client: platform, failed: kind => toastError(FAILED_KEYS[kind]), confirmed: rows => pushStore.noteRows(rows) }), [])
+  const store = useMemo(() => new PreferencesStore({ client: platform, failed: (kind, error) => toastError(wasMaybeDone(error) ? lastWords(error).key : FAILED_KEYS[kind]), confirmed: rows => pushStore.noteRows(rows) }), [])
   const snap = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
   const push = useSyncExternalStore(pushStore.subscribe, pushStore.snapshot, pushStore.snapshot)
   const pushIs = useFlagInAny('cloud.push', memberships.map(m => m.orgId))

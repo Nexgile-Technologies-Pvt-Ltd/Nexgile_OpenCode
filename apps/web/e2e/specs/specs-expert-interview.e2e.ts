@@ -385,6 +385,8 @@ test('RUL-5: five questions answered by keyboard at 320 px, with days in between
 
   // #2544: once the system is switched off the Editor reads the questions and answers still, and nothing of it can be changed
   await switchOffSystem(team.orgId, projectId)
+  await openShown(other, team, at(team, '/checks'), other.locator('[data-expert-read-only]'))
+  await expect(other.locator('[data-expert-read-only]')).toHaveText(en('specs.closing.note.onlyRead'))
   await openShown(editor, team, at(team, '/checks/progress'), editor.locator(`[data-interview="${id}"]`))
   await expect(editor.locator('[data-ask-expert]')).toHaveCount(0)
   await editor.locator(`[data-interview="${id}"]`).getByRole('link').click()

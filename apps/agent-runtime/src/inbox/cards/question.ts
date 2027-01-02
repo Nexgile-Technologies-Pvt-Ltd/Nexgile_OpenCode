@@ -4,6 +4,7 @@ import type { Json } from '@nexgile/agent-runtime/contracts'
 import { inboxLink } from '@nexgile/agent-runtime/people'
 import { getQuestion } from '@nexgile/agent-runtime/store'
 import { answerOf, fieldsOf, type FormField, wordsOf, type Written } from '@nexgile/agent-spec/answers'
+import { isCheckedNumber } from '@nexgile/agent-spec/checked-numbers'
 import { momentOf, parseDay } from '@nexgile/agent-spec/expr'
 import { fieldsIn, type Language, ownQuestion, titleIn } from '@nexgile/agent-spec/own-questions'
 import { written } from '@nexgile/agent-spec/signs'
@@ -12,7 +13,7 @@ import { withNamesOfFiles } from '../given-file.ts'
 import { type QuestionView, questionView } from '../question-view.ts'
 import { hiddenSign } from '../true-values.ts'
 import type { AnswersThere } from './settings.ts'
-import { type CardWriter, caseOnCard, fitted, sawOn } from './values.ts'
+import { type CardWriter, caseOnCard, fitted, neverOnCard, sawOn } from './values.ts'
 import { type CardWord, refusedOnCard, roleOnCard } from './words.ts'
 
 const MOST_FIELDS = 10
@@ -59,7 +60,7 @@ export async function lookAtQuestion(runtime: Runtime, { areaId, personId, id }:
   const { card, fits } = fitted({
     title: writer.titled(written(words.title)), asked: writer.asked(view), text: writer.text(text),
     rows: [...rows, { name: say('until'), value: writer.moment(view.until) }], fields: [],
-    notes: [...(view.system === null ? [] : [say('from_system', { name: written(view.system) })]), ...(view.you.asStandIn && view.role !== null ? [say('stand_in', { role: roleOnCard(writer.language, view.role) })] : []), ...(view.run.isTest ? [say('test')] : [])],
+    notes: [...(view.system === null ? [] : [say('from_system', { name: written(view.system) })]), ...neverOnCard(view.neverBy, writer), ...(view.you.asStandIn && view.role !== null ? [say('stand_in', { role: roleOnCard(writer.language, view.role) })] : []), ...(view.run.isTest ? [say('test')] : [])],
   })
   const hidden = hiddenSign(runtime, areaId, [view.title, text, view.about?.title, view.run.caseKey, view.run.subject, view.form, view.details])
   const why = needsConsole ? say(needsConsole) : hidden !== null ? say('hidden', { sign: hidden }) : fits ? null : say('too_much')
@@ -109,7 +110,7 @@ function fieldsOnCard(field: FormField, writer: CardWriter): CardField[] {
   const say = writer.say.bind(writer)
   const label = `${written(title)}${currency === null ? '' : ` (${currency})`}${isRequired ? '' : ` (${say('not_needed')})`}`
   const days = kind === 'date' && (least !== null || most !== null) ? say(least === null ? 'field_until' : most === null ? 'field_from' : 'field_between', { least: least === null ? '' : writer.day(least), most: most === null ? '' : writer.day(most) }) : null
-  const hint = [description === null ? null : written(description), days, kind === 'decimal' ? say('field_decimal') : null, kind === 'date-time' ? say('field_zone', { zone: writer.timeZone }) : null].filter((part) => part !== null).join('. ')
+  const hint = [description === null ? null : written(description), days, kind === 'decimal' ? say('field_decimal') : null, isCheckedNumber(kind) ? say('field_number') : null, kind === 'date-time' ? say('field_zone', { zone: writer.timeZone }) : null].filter((part) => part !== null).join('. ')
   const about = { name, label, isRequired, ...(hint !== '' && { hint }) }
   switch (kind) {
     case 'yes_no': return [{ ...about, kind: 'choice', options: [{ value: 'yes', label: say('yes_value') }, { value: 'no', label: say('no_value') }] }]

@@ -413,6 +413,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'requirement_source_shared.different_by',
     'requirement_sources.confirmed_by',
     'requirement_sources.created_by',
+    'requirement_sources.read_as_by',
     'requirement_sources.removed_by',
     'requirement_sources.said_by',
     'requirement_sources.valid_set_by',

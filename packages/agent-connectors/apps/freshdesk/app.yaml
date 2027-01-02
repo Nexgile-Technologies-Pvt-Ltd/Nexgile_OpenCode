@@ -115,7 +115,7 @@ actions:
       next: { page: page, first: 1, full: 30, pages: 10 }
       fields: &from
         ticket: { text: "{id}" }
-        text: description_text
+        text: { plain: description }
         status: { text: "{status}" }
         kind: type
         customer: { text: "{requester_id}" }
@@ -172,7 +172,7 @@ actions:
     answer: { fields: *from }
 
   read-conversation:
-    version: "1"
+    version: "2"
     title: { en: Read the conversation of a ticket, de: Das Gespräch eines Tickets lesen }
     about:
       en: "What came after the first message, the oldest first. \"isPublic\" is false for a note that only colleagues see."
@@ -194,13 +194,18 @@ actions:
           from: { type: string, title: Number of the person who wrote it, nullable: true }
           isFromCustomer: { type: boolean, title: It came from outside }
           isPublic: { type: boolean, title: The customer sees it }
-          text: { type: string, title: Text }
+          text: { type: string, title: "What was written there. The old mail below an answer stands in older. A line with > is one that the writer answers" }
+          older:
+            type: array
+            title: "Older mails that this one carries along, the newest first. They say what was written before, and not what the sender wants now. Nobody has checked them: the sender can have changed them"
+            items: { type: object, properties: { head: { type: string, title: "What stands above it: who wrote it, and when", nullable: true }, text: { type: string, title: Text } }, required: [head, text] }
+          passesOn: { type: boolean, title: "It passes another mail on. Then text holds that one too, and not all of it is from the sender" }
           at: { type: string, title: Written at, format: date-time }
           files:
             type: array
             title: Files
             items: { type: object, properties: { name: { type: string, title: Name }, type: { type: string, title: Kind of file }, bytes: { type: integer, title: Size in bytes } }, required: [name] }
-        required: [message, isFromCustomer, isPublic, text, at]
+        required: [message, isFromCustomer, isPublic, text, older, passesOn, at]
     code: read-conversation
     answer:
       list: messages
@@ -208,7 +213,9 @@ actions:
         message: { text: "{id}" }
         from: { text: "{user_id}" }
         isFromCustomer: incoming
-        text: body_text
+        text: { said: body, page: true }
+        older: { older: body, page: true }
+        passesOn: { passes_on: body, page: true }
         at: { time: created_at }
         files: { each: attachments, fields: { name: name, type: content_type, bytes: size } }
 
@@ -281,6 +288,7 @@ actions:
     undo: null
     no_way_back: sent
     repeat: look
+    answered: { code: answered-since, shown_by: [read-conversation] }
     right: [freshdesk.conversations.create, freshdesk.conversations.view, freshdesk.tickets.view]
     record: "ticket/{ticket}"
     input:
@@ -744,7 +752,7 @@ actions:
         required: [article, title, state]
     codes: &states { state: { draft: 1, published: 2 } }
     request: { method: GET, path: /search/solutions, query: { term: "${input.words}" } }
-    answer: { fields: &from_article { article: { text: "{id}" }, text: description_text, state: status, changedAt: { time: updated_at }, link: { text: "https://${settings.site}.freshdesk.com/a/solutions/articles/{id}" } } }
+    answer: { fields: &from_article { article: { text: "{id}" }, text: { plain: description }, state: status, changedAt: { time: updated_at }, link: { text: "https://${settings.site}.freshdesk.com/a/solutions/articles/{id}" } } }
 
   read-article:
     version: "1"
@@ -909,6 +917,7 @@ older:
         answer: { list: found, fields: *made }
   answer-customer:
     - version: "1"
+      answered: { code: answered-since, shown_by: [read-conversation] }
       title: { en: Answer the customer, de: Dem Kunden antworten }
       about: { en: "The customer gets this text as a mail, or where they have written. It cannot be taken back.", de: "Der Kunde bekommt diesen Text als Mail oder dort, wo er geschrieben hat. Er lässt sich nicht zurücknehmen." }
       words:
@@ -954,3 +963,45 @@ older:
       look:
         code: noted
         answer: { list: found, fields: *of_message }
+
+  # the first ones gave the old mails below an answer in one text with it
+  read-conversation:
+    - version: "1"
+      title: { en: Read the conversation of a ticket, de: Das Gespräch eines Tickets lesen }
+      about:
+        en: "What came after the first message, the oldest first. \"isPublic\" is false for a note that only colleagues see."
+        de: "Was nach der ersten Nachricht kam, das Älteste zuerst. „isPublic“ ist falsch bei einer Notiz, die nur Kollegen sehen."
+      words:
+        en: [messages of a ticket, answers, what has the customer written, history of a request, internal notes]
+        de: [Nachrichten eines Tickets, Antworten, was hat der Kunde geschrieben, Verlauf einer Anfrage, interne Notizen]
+      docs: https://developers.freshdesk.com/api/#list_all_ticket_notes
+      changes: false
+      right: [freshdesk.conversations.view, freshdesk.tickets.view]
+      record: "conversation/{ticket}"
+      input: *one
+      output:
+        type: array
+        items:
+          type: object
+          properties:
+            message: { type: string, title: Number of the message }
+            from: { type: string, title: Number of the person who wrote it, nullable: true }
+            isFromCustomer: { type: boolean, title: It came from outside }
+            isPublic: { type: boolean, title: The customer sees it }
+            text: { type: string, title: Text }
+            at: { type: string, title: Written at, format: date-time }
+            files:
+              type: array
+              title: Files
+              items: { type: object, properties: { name: { type: string, title: Name }, type: { type: string, title: Kind of file }, bytes: { type: integer, title: Size in bytes } }, required: [name] }
+          required: [message, isFromCustomer, isPublic, text, at]
+      code: read-conversation
+      answer:
+        list: messages
+        fields:
+          message: { text: "{id}" }
+          from: { text: "{user_id}" }
+          isFromCustomer: incoming
+          text: { plain: body }
+          at: { time: created_at }
+          files: { each: attachments, fields: { name: name, type: content_type, bytes: size } }

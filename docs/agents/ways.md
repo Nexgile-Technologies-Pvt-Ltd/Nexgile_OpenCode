@@ -48,6 +48,8 @@ release names the areas, and before a release the page counts only those among t
 
 Runtimes that are older than this do not know the areas of a release and offer it in all of them. Nothing is installed or put to work by itself, neither there nor here: a person at the Runtime does that ([connect Studio](connect-studio.md)).
 
+A release brings no documents of a [knowledge base](knowledge-bases.md) along. Whoever looks after the base takes them from the area of one step to the area of the next one [as a file](knowledge-bases.md#a-base-as-a-file).
+
 ## Values of a step
 
 Some things are different on purpose: the limit in "Test" is 100, in "Live" it is 2,000. The connection leads to the test system here and to the real one there. Such a place is named once as a **value of the step**: a single setting in a file, or a whole

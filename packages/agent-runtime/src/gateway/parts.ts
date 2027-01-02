@@ -19,6 +19,7 @@ import type { WriteRights } from '../teams/rights.ts'
 import type { ActivePackages } from './later-days.ts'
 import type { SaidAmounts } from './said-amounts.ts'
 import type { TakenFromTexts } from './taken.ts'
+import type { UnfinishedTexts } from './unfinished.ts'
 import type { HeardCall } from './systems.ts'
 
 export interface RunFacts {
@@ -71,6 +72,8 @@ export interface GatewayFacts {
   /** Null: there is no such run in this area. */
   run(areaId: string, runId: string): Promise<RunFacts | null>
   person(areaId: string, personId: string): Promise<PersonFacts | null>
+  /** Since when somebody can have done the work of this run by hand, and in whose name it works, as `beginningOf` of the store says it. Null: there is no such run. */
+  beginningOf(areaId: string, runId: string): Promise<{ since: Time; forPerson: string | null } | null>
   /** Of these runs, those in which somebody talks with an agent, and those that such a run has started: whoever wrote the message. */
   talkers(areaId: string, runIds: readonly string[]): Promise<ReadonlyMap<string, string>>
   /**
@@ -362,6 +365,8 @@ export interface GatewayParts {
   saidAmounts?: Pick<SaidAmounts, 'unsaid'>
   /** Without it, nobody hears that a day or a number could have been read as another one. */
   taken?: Pick<TakenFromTexts, 'look'>
+  /** Without it, a text that nobody has finished goes out as it is. */
+  unfinished?: Pick<UnfinishedTexts, 'look'>
   clock: Clock
   log: GatewayLog
 }

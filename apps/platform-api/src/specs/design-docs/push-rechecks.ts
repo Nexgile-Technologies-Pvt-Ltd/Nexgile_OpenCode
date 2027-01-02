@@ -31,6 +31,7 @@ import type { JobRegistry } from '../../jobs/registry.ts'
 import type { GitEvent, GitEventBus } from '../../modules/git/event-bus.ts'
 import { defaultBranchCommit, PUSH_EVENTS, pushKey, pushOf } from '../../modules/git/push.ts'
 import type { Logger } from '../../observability/logger.ts'
+import { isStillOpen, ofClosedProject } from '../authz.ts'
 import { keepsOwners, type OwnersAfterPush } from '../code-owners/pushes.ts'
 import { checkDocumentsOfRef } from './document-release.ts'
 import { LINK_CHECK_JOB, LINK_CHECK_MAX_ATTEMPTS } from './jobs.ts'
@@ -80,12 +81,12 @@ export interface LinkRecheckPushOptions {
   queue?: JobQueue
 }
 
-/** The projects' connections to a Git repository (`repositories.id`). */
+/** The connections to a Git repository (`repositories.id`) of the projects that can be changed. */
 async function connectionsOf(tx: OrgTx, gitRepositoryId: string): Promise<Array<{ projectId: string; repositoryId: string }>> {
   return tx.named('specs.links.push_connections')<{ projectId: string; repositoryId: string }>`
     select c.project_id as "projectId", c.id as "repositoryId"
     from spec_project_repositories c
-    where c.org_id = ${tx.orgId} and c.git_repository_id = ${gitRepositoryId}
+    where c.org_id = ${tx.orgId} and c.git_repository_id = ${gitRepositoryId} and not ${ofClosedProject(tx, tx.fragment`c.org_id`, tx.fragment`c.project_id`)}
     order by c.project_id, c.id`
 }
 
@@ -209,7 +210,7 @@ export function registerLinkRecheckJobs(registry: JobRegistry, deps: LinkRecheck
     async handler(payload, ctx) {
       const orgId = ctx.orgId
       const p = recheckPayloadOf(payload)
-      if (!orgId || !p || !deps.enabled(orgId)) return
+      if (!orgId || !p || !deps.enabled(orgId) || !(await isStillOpen(ctx.db, orgId, p.projectId))) return
       const documents = await runLinkRecheck(ctx.db, orgId, p, ctx.now(), ctx.log, ctx.jobId)
       if (documents === 0) await deps.owners?.(orgId, p)
     },

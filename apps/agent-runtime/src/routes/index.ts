@@ -60,6 +60,7 @@ import { knowledgeQuestionRoutes } from './knowledge-questions.ts'
 import { knowledgeAroundRoutes } from './knowledge-around.ts'
 import { knowledgeRecordRoutes } from './knowledge-records.ts'
 import { knowledgeScanRoutes } from './knowledge-scans.ts'
+import { wholeBaseRoutes } from './knowledge-whole.ts'
 import { knowledgeSourceRoutes } from './knowledge-sources.ts'
 import { keptValueRoutes } from './kept-values.ts'
 import { libraryRoutes } from './libraries.ts'
@@ -200,6 +201,7 @@ export const ROUTES: readonly Route[] = [
   ...knowledgeGraphRoutes,
   ...knowledgeGroupRoutes,
   ...knowledgeQuestionRoutes,
+  ...wholeBaseRoutes,
   ...knowledgeFactRoutes,
   ...wholeFactRoutes,
   ...knowledgeSourceRoutes,

@@ -809,6 +809,8 @@ export const threadRecordSchema = z.object({
     trigger: z.enum(['schedule', 'run_now', 'wake_link', 'github']),
     /** Each run continues this thread (the task's `inside_thread`): when its latest run started. */
     lastRunAt: z.string().optional(),
+    /** LST-3: each run has a thread of its own, so nothing more comes to this one. Absent in a thread from before this, and where runs continue one. */
+    ownThread: z.literal(true).optional().catch(undefined),
     /**
      * AUT-1: what came in from outside and started its latest run (`trigger` then says `wake_link`, for a release from before
      * this one). `id` is the platform's: the same start again finds this thread and starts nothing.

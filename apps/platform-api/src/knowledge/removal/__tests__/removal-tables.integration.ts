@@ -501,7 +501,8 @@ describe('what the report reads', () => {
     // `opening_sentence` is worked out from the text, which is read, and again whenever the text changes
     spec_documents: 'kind name former_names markdown_sha256 lock sources_since_version design_scope export_path skill_source position repository_path authors_since_version agent_chats_since_version criterion_ids id_letters case_counts opening_sentence',
     spec_document_versions: 'kind name state markdown_sha256 source authors sources agent_chats requirement_sources',
-    requirement_sources: 'anchor anchor_text kind url label heading_path quote_sha256 origin source source_ref wording_key confirm_note valid_seen_step valid_told_step',
+    // `read_as`: a day or an amount, and what it means
+    requirement_sources: 'anchor anchor_text kind url label heading_path quote_sha256 origin source source_ref wording_key confirm_note valid_seen_step valid_told_step read_as',
     requirement_source_files: 'passage_key state now_heading_path now_key now_quote',
     requirement_source_shared: '',
     shared_requirements: 'anchor requirement_id',

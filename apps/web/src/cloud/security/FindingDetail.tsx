@@ -259,8 +259,8 @@ export function FindingDetail({ finding, isOther, mayWrite, mayRepair, isPersona
             <ul role="list" className="flex min-w-0 flex-col gap-1.5">
               {similar.items.map((one) => (
                 <li key={one.id} className="min-w-0 text-label-sm">
-                  <ShellLink href={hrefOf(one.id)} dir="auto" className={`${LINK} wrap-anywhere`}>{written(one.title)}</ShellLink>
-                  <span dir="auto" className="block text-secondary wrap-anywhere">{[written(one.repository.fullName), placeWords(one)].filter(Boolean).join(' · ')}</span>
+                  <ShellLink href={hrefOf(one.id)} dir="auto" className={`${LINK} wrap-anywhere`} aria-describedby={`similar-${one.id}-where`}>{written(one.title)}</ShellLink>
+                  <span id={`similar-${one.id}-where`} dir="auto" className="block text-secondary wrap-anywhere">{[written(one.repository.fullName), placeWords(one)].filter(Boolean).join(' · ')}</span>
                 </li>
               ))}
             </ul>

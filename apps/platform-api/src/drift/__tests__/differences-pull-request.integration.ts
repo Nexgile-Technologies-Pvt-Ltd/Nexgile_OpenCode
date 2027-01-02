@@ -4,6 +4,7 @@
  * `drift.integration.ts` and the suites of the other hosts.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { switchOff } from '../../../test/helpers/switched-off.ts'
 import type { DriftDifference, DriftDocument } from '@nexgile/spec-model/agent-jobs-drift'
 import type { GitEvent } from '../../modules/git/event-bus.ts'
 import { connectRepository } from '../../specs/store.ts'
@@ -445,6 +446,27 @@ describe('the end of a pull request', () => {
     expect(await run(DIFFERENCES_PULL_REQUEST_JOB)).toEqual([null])
     expect(await stateOf(s)).toEqual([[1, 'open', false]])
     expect(await lookAtOpenPullRequests(env)).toBe(0)
+  })
+
+  test('a project whose system was switched off: its merge settles nothing there, and the daily look does it once the project is open again', async () => {
+    const s = await shop()
+    const pr = open(s)
+    await check(pr, [said(s)])
+    await ends()
+    await w.t.admin`delete from jobs where kind = ${DIFFERENCES_PULL_REQUEST_JOB}`
+    const again = await switchOff(w.t.admin, A, s.projectId)
+    mergeOnHost(pr)
+    const asked = gh.requests.length
+    await deps.git.bus.publish(says(pr, 'merged'))
+    expect(await run(DIFFERENCES_PULL_REQUEST_JOB)).toEqual([])
+    expect(await read(pr)).toBe('nothing')
+    expect(await lookAtOpenPullRequests(env)).toBe(0)
+    expect(gh.requests.length).toBe(asked)
+    expect(await stateOf(s)).toEqual([[1, 'open', true]])
+    await again()
+    expect(await lookAtOpenPullRequests(env)).toBe(1)
+    expect(await run(DIFFERENCES_PULL_REQUEST_JOB)).toEqual([null])
+    expect(await stateOf(s)).toEqual([[1, 'open', false]])
   })
 
   test('a pull request that is no longer there was not merged', async () => {

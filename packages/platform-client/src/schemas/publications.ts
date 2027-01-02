@@ -363,6 +363,7 @@ export const PUBLICATION_ROUTES = {
   /** At once, for everybody; the copies and what visitors wrote go with it. Asked again it answers the same. */
   'publications.end': defineRoute({
     id: 'publications.end', method: 'DELETE', path: '/api/v1/orgs/:orgId/publications/:publicationId', params: PublicationParams, response: z.strictObject({ ended: z.literal(true) }), ...WRITES,
+    idempotency: 'supported',
   }),
   'publications.rules': defineRoute({ id: 'publications.rules', method: 'GET', path: '/api/v1/orgs/:orgId/publication-rules', params: OrgParams, response: PublicationRulesResponse, ...RULES }),
   'publications.saveRules': defineRoute({

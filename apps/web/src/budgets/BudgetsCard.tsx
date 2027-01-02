@@ -237,7 +237,7 @@ function BudgetTable({ list, exceptions, people, onChange, onRemove }: { list: B
   }
   return (
     <div className="mt-4 flex min-w-0 flex-col gap-3">
-      {(list.exceptions > 5 || isSearching) && <ListSearch label={t('web.budgets.table.search')} value={people.search} onChange={people.onSearch} />}
+      {(list.exceptions > 5 || isSearching) && <ListSearch isWide label={t('web.budgets.table.search')} value={people.search} onChange={people.onSearch} />}
       <div className="relative overflow-x-auto rounded-md border border-border" role="region" aria-labelledby={`${id}-caption`} tabIndex={0}>
         <table className="w-full border-collapse text-left text-label-sm" data-budget-rows={rows.length}>
           <caption id={`${id}-caption`} className="sr-only">{t('web.budgets.table.caption')}</caption>

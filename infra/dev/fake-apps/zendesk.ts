@@ -550,7 +550,12 @@ export function createZendesk(around: Around): AppService {
     }
     if ((parts = at('GET', '/tickets/{ticket}/comments'))) {
       asks(call, 'tickets:read')
-      return byCursor(ticketOf(parts.ticket!).comments, call, 'comments', ({ id, author, body, isPublic, at: when, files }) => ({ id, type: 'Comment', author_id: author, body, plain_body: body, html_body: `<div class="zd-comment">${body.replaceAll('&', '&amp;').replaceAll('<', '&lt;')}</div>`, public: isPublic, created_at: when, attachments: files.map(file => ({ id: file.id, file_name: file.name, content_type: file.type, size: file.size, content_url: `https://${HOST}/attachments/token/made-up/?name=${encodeURIComponent(file.name)}` })) }))
+      const ticket = ticketOf(parts.ticket!)
+      const comments = query.get('sort') === '-created_at' ? [...ticket.comments].reverse() : ticket.comments
+      const page = byCursor(comments, call, 'comments', ({ id, author, body, isPublic, at: when, files }) => ({ id, type: 'Comment', audit_id: ticket.audits.find(one => one.at === when && one.author === author)?.id, via: { channel: 'web', source: { from: {}, to: {}, rel: null } }, author_id: author, body, plain_body: body, html_body: `<div class="zd-comment" dir="auto">${body.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('\n', '<br>')}</div>`, public: isPublic, created_at: when, attachments: files.map(file => ({ id: file.id, file_name: file.name, content_type: file.type, size: file.size, content_url: `https://${HOST}/attachments/token/made-up/?name=${encodeURIComponent(file.name)}` })) }))
+      if (query.get('include') !== 'users') return page
+      const { comments: shownOnes } = page.body as { comments: Array<{ author_id: number }> }
+      return { ...page, body: { ...(page.body as object), users: users.filter(({ id }) => shownOnes.some(one => one.author_id === id)).map(shownUser) } }
     }
     if ((parts = at('GET', '/tickets/{ticket}/audits'))) {
       asks(call, 'tickets:read')

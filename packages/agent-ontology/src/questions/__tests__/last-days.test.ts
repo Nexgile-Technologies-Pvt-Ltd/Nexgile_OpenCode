@@ -42,3 +42,28 @@ describe('no database gets a query inside of a sum, which some of them refuse', 
     expect(inner).not.toMatch(/(?:sum|count)\(/i)
   })
 })
+
+describe('a year and its period are one number', () => {
+  const whole = { type: 'integer', agents_may: ['show', 'group'] }
+  const ledger = ObjectSchema.parse({
+    state: 'approved', owner: 'role:finance', valid: { from: '2026-01-01', until: null }, source: { kind: 'person', ref: 'finance' }, id: 'ledger', title: 'Ledger', table: 'shop.ledger', key: ['account_no', 'fiscal_year', 'period'],
+    fields: { account_no: text, fiscal_year: whole, period: whole, balance: { type: 'integer', agents_may: ['show', 'add_up'] } }, questions: { connection: 'erp', rows: [{ who: 'role:boss', all: true }, { who: 'role:south', where: 'account_no == "S-1"' }] },
+  })
+  const kinds: Record<string, string> = { account_no: 'text', fiscal_year: 'integer', period: 'integer', balance: 'integer' }
+  const described = { ...table, name: 'ledger', columns: Object.entries(kinds).map(([name, kind]) => ({ name, kind, type: kind, nullable: true })), primaryKey: ['account_no', 'fiscal_year', 'period'] } as TableDescription
+  const sqlOf = (query: string, engine: SqlEngine, role = 'boss') => {
+    const askable = askableOf({ objects: { ledger }, links: {}, numbers: {}, examples: {} } as never, ['ledger'], () => true, [role])
+    const found = checkQuestion(query, askable, { today: '2026-12-15', limit: 100 })
+    if (!found.ok) throw new Error(found.problems.map(({ message }) => message).join(' '))
+    const own: QuestionTable = { alias: 't0', fields: ledger.fields, table: described, clocks: { from: 'UTC', to: 'UTC' }, seen: askable.tables[0]!.seen?.where ?? null }
+    return writeQuestion(QUESTION_SQL[engine], found.question, new Map([['t0', own]]), { today: '2026-12-15', person: { id: 'u-1', email: null } }).parts.map((one) => (typeof one === 'string' ? one : `{${one}}`)).join('').replace(/\s+/g, ' ')
+  }
+  test.each(SQL_ENGINES.map((engine) => [engine]))('%s', (engine) => {
+    const all = sqlOf('SELECT sum(balance) FROM ledger', engine as SqlEngine, 'south')
+    const [, time, inner] = /where (?:.* and )?(\(.+?\* 100.+?\)) = \(select max\((.+?\* 100.+?\))\) from /.exec(all) ?? []
+    expect([time === undefined, inner === time]).toEqual([false, true])
+    // only the rows that somebody may see say which one is the last
+    expect(all.match(/account_no.{0,40}?\{\d+\}/g)!.length).toBe(2)
+    expect(sqlOf('SELECT fiscal_year, sum(balance) FROM ledger GROUP BY fiscal_year', engine as SqlEngine)).toMatch(/ in \(select max\(.+ group by t0\..fiscal_year.\)/)
+  })
+})

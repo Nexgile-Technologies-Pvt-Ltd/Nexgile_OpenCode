@@ -597,6 +597,7 @@ const NOT_PERSONAL: Record<string, string> = {
   'action_attempts.request_key': 'names the step and the call',
   'action_attempts.action': 'of the package',
   'action_attempts.key': 'made once more with a key that is not in the database (forgotten.integration.ts)',
+  'action_attempts.reads_as': 'made with a key that is not in the database (ledger/__tests__/reads-alike.integration.ts)',
   'action_attempts.release_digest': 'of the package',
   'action_attempts.effect': 'a word of ours',
   'action_attempts.agent': 'of the package',
@@ -689,7 +690,7 @@ const NOT_PERSONAL: Record<string, string> = {
 }
 /** What a search for a person does not read: it stands in another column of the same row, or is the address of a system for tests.
  * The note of a recheck is encrypted, and no plain word is read there: "is found where somebody said it" looks for a real one. */
-const NOT_LOOKED_AT = ['action_attempts.input_canonical', 'class_marks.mark', 'recheck_runs.note', 'runs.search_subject', 'try_worlds.place', 'try_worlds.url', 'try_worlds.urls']
+const NOT_LOOKED_AT = ['action_attempts.input_canonical', 'approvals.never_by', 'class_marks.mark', 'questions.never_by', 'recheck_runs.note', 'runs.search_subject', 'try_worlds.place', 'try_worlds.url', 'try_worlds.urls']
 /** A digest beside its value goes with it. Any other needs a line: whoever has it can try values until one fits. */
 const isKept = (table: string, column: string): boolean => /(^|_)(id|undoes|about_approval)$/.test(column) || `${table}.*` in NOT_PERSONAL || `${table}.${column}` in NOT_PERSONAL
 

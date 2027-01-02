@@ -5,13 +5,19 @@
  */
 import { isTypedIn } from './typed-in'
 
-const wordsOf = (field: Element): string => ('value' in field ? String(field.value) : (field.textContent ?? '')).trim()
+/** Whether there is a word in a field. In a text of 300 pages the first one is enough: it is asked at every key (#2549). */
+function hasWords(field: Element): boolean {
+  if ('value' in field) return String(field.value).trim() !== ''
+  const texts = field.ownerDocument.createTreeWalker(field, 4 /* NodeFilter.SHOW_TEXT */)
+  while (texts.nextNode()) if ((texts.currentNode.nodeValue ?? '').trim() !== '') return true
+  return false
+}
 
 export function installPulledDown(target: Document = document): () => void {
   const written = new Set<Element>()
   const pages = [target.documentElement, target.body]
   const look = (): void => {
-    for (const field of written) if (!field.isConnected || wordsOf(field) === '') written.delete(field)
+    for (const field of written) if (!field.isConnected || !hasWords(field)) written.delete(field)
     for (const page of pages) page.style.overscrollBehaviorY = written.size > 0 ? 'none' : ''
   }
   const wrote = (event: Event): void => {

@@ -1,6 +1,6 @@
 /** What waits in an inbox, made through the parts of the program as a run makes it: approvals, questions, and results that nobody knows. */
 import type { ApprovalRequest, JsonObject, Problem, QuestionRequest, RunEvent } from '@nexgile/agent-runtime/contracts'
-import { approvalDigest } from '@nexgile/agent-runtime/people'
+import { approvalDigest, namedIn } from '@nexgile/agent-runtime/people'
 import { addObservation } from '@nexgile/agent-runtime/store'
 import type { Program } from '../program.ts'
 import { addPerson } from './callers.ts'
@@ -45,10 +45,12 @@ export interface AskOptions extends Partial<Omit<ApprovalRequest, 'scope' | 'dig
   standIn?: string | null
   /** Hours until the stand-in is asked, or until it is over. */
   hours?: number
+  /** The email addresses of whom it is about, as the package takes them out of the data: they must not decide. */
+  never?: string[]
 }
 
 /** `book-refund` over 800.00 EUR, which waits for `role`. Returns its id. */
-export async function askApproval(program: Program, { run, area = 'finance', role = 'approver', standIn = null, hours = 48, ...more }: AskOptions = {}): Promise<string> {
+export async function askApproval(program: Program, { run, area = 'finance', role = 'approver', standIn = null, hours = 48, never, ...more }: AskOptions = {}): Promise<string> {
   const scope = await scopeOf(program, run ?? (await openRun(program, { area })), area)
   const request = {
     requestKey: 'book', actionId: 'book-refund', input: { invoice_id: 'INV-1', amount: '800.00', currency: 'EUR' }, title: 'Book the refund', amount: { value: '800.00', currency: 'EUR' }, effect: 'final' as const,
@@ -56,8 +58,8 @@ export async function askApproval(program: Program, { run, area = 'finance', rol
     excluded: [], twoPeople: false, together: null, ...more,
   } satisfies Omit<ApprovalRequest, 'scope' | 'digest' | 'people'>
   const digest = approvalDigest({ scope, actionId: request.actionId, input: request.input, amount: request.amount, seen: request.observationIds })
-  const people = { role: `role:${role}`, standInRole: standIn && `role:${standIn}`, deadline: ago(program, hours * HOUR), end: ago(program, (standIn ? 2 : 1) * hours * HOUR) }
-  return (await program.runtime.approvals.ask({ ...request, scope, digest, people })).approvalId
+  const people = { role: `role:${role}`, standInRole: standIn && `role:${standIn}`, deadline: ago(program, hours * HOUR), end: ago(program, (standIn ? 2 : 1) * hours * HOUR), ...(never && { never }) }
+  return (await program.runtime.approvals.ask({ ...request, ...namedIn(request.input), scope, digest, people })).approvalId
 }
 
 export const ADDRESS_FORM: JsonObject = {
@@ -70,9 +72,9 @@ export const ADDRESS_FORM: JsonObject = {
   required: ['address'],
 }
 
-export async function askQuestion(program: Program, { run, area = 'finance', role = 'approver', standIn = null, hours = 48, ours, ...more }: { run?: string; area?: string; role?: string; standIn?: string | null; hours?: number; ours?: true } & Partial<Omit<QuestionRequest, 'scope'>> = {}): Promise<string> {
+export async function askQuestion(program: Program, { run, area = 'finance', role = 'approver', standIn = null, hours = 48, ours, never, ...more }: { run?: string; area?: string; role?: string; standIn?: string | null; hours?: number; ours?: true; never?: string[] } & Partial<Omit<QuestionRequest, 'scope'>> = {}): Promise<string> {
   const scope = await scopeOf(program, run ?? (await openRun(program, { area })), area)
-  const people = { role: `role:${role}`, standInRole: standIn && `role:${standIn}`, deadline: ago(program, hours * HOUR), end: ago(program, (standIn ? 2 : 1) * hours * HOUR), ...(ours && { ours }) }
+  const people = { role: `role:${role}`, standInRole: standIn && `role:${standIn}`, deadline: ago(program, hours * HOUR), end: ago(program, (standIn ? 2 : 1) * hours * HOUR), ...(ours && { ours }), ...(never && { never }) }
   return (await program.runtime.questions.ask({ scope, requestKey: 'ask', title: 'Which address is right?', text: 'The letter of the customer has another address than the master data.', form: ADDRESS_FORM, people, ...more })).questionId
 }
 

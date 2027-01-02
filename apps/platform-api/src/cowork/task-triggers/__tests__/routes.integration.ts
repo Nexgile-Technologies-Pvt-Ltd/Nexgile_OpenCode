@@ -370,6 +370,19 @@ describe('adding, changing and removing', () => {
     expect(t.must(await change(ws, one.id, { version: 2, enabled: true, trigger: item(other) })).trigger).toMatchObject({ enabled: true, problem: null })
     expect(t.must(await remove(ws, one.id))).toEqual({ deleted: true })
   })
+  test('whoever asks for its removal once more, because the answer got lost, hears that it is done; it was removed once', async () => {
+    const p = await t.project()
+    const ws = await t.tasks()
+    const one = await t.add(ws, 't1', item(p))
+    const key = { 'Idempotency-Key': 'removed-once' }
+    const ask = (who: Person = t.P.owner) => t.call(who, 'DELETE', at(ws, `/${one.id}`), undefined, key)
+    const both = [await ask(), await ask()]
+    expect(both.map((a) => [a.status, a.body])).toEqual([[200, { deleted: true }], [200, { deleted: true }]])
+    expect((await audits(ws)).filter((r) => r.action === 'workspace.task_trigger_removed')).toHaveLength(1)
+    // a press of its own, and somebody else with the same key
+    expect(codeOf(await remove(ws, one.id))).toEqual([404, 'not_found'])
+    expect((await ask(t.P.editor)).status).toBe(403)
+  })
   test('what came through one that was removed stays in the list, and can be started again', async () => {
     const p = await t.project()
     const ws = await t.tasks()

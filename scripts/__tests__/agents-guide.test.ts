@@ -8,6 +8,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { APPS } from '@nexgile/agent-connectors/all'
 import SUMMARIES from '../../packages/agent-connectors/src/catalogue/files/summaries.ts'
+import { COMMANDS as OF_RUNTIME } from '../../apps/agent-runtime/src/help.ts'
 import { GUIDE_AREA_PARTS, GUIDE_GROUPS } from '../../infra/acceptance/first-week-parts.ts'
 import { AREA_PARTS, STUDIO_GROUPS } from '../../packages/agent-spec/src/parts/index.ts'
 import { z } from 'zod'
@@ -104,7 +105,7 @@ test.each([...pagesIn(DOCS), ...GUIDE])('$name: every request that it names is t
 
 /** The rows of the page about the command line, which has every command with every option (page.test.ts of the kit). */
 const COMMANDS = Map.groupBy(readFileSync(join(DOCS, 'command-line.md'), 'utf8').match(/^\| `[a-z][^\n]*/gm)!, (row) => /[a-z-]+/.exec(row)![0])
-const OF_THE_RUNTIME = new Set(/const COMMANDS = '([^']+)'/.exec(readFileSync(join(ROOT, 'apps/agent-runtime/src/main.ts'), 'utf8'))![1]!.split(', '))
+const OF_THE_RUNTIME = new Set<string>(Object.keys(OF_RUNTIME))
 const TYPED = /(nexgile-agents|nexgile-agent-runtime|agent-runtime\/src\/main\.ts) ([a-z][a-z-]*)([^`|&#\n]*)/g
 
 test.each([...pagesIn(DOCS), ...GUIDE])('$name: every command that somebody types is there, with its options', ({ text }) => {

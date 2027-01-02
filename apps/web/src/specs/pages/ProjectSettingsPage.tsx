@@ -106,6 +106,7 @@ import { copyText } from '../components/copy-text'
 import { useSearchAndAgent } from '../components/useSearchAndAgent'
 import { projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
 import { useUnsavedSettings } from '../hooks/useUnsaved'
+import { ownLettersWords } from '../key-suggest'
 import { feedbackConnectPath, projectHistoryPath, projectPath, projectSettingsPath, type SettingsTab } from '../paths'
 import { canCreateProject, projectAllows, seesLess, settingsOpenedBy, visibleSettingsTabs } from '../permissions'
 import { checkProject, projectChanges, projectValues, PROJECT_DESCRIPTION_MAX, PROJECT_NAME_MAX, type GeneralValues, type ProjectFault } from '../project-form'
@@ -328,7 +329,7 @@ function GeneralSettings({ org, project, client, controls }: { org: CurrentOrg; 
   const changes = projectChanges(project, values)
   const dirty = Object.keys(changes).length > 0
   useUnsavedSettings(dirty && !busy)
-  const faults: ProjectFault[] = touched ? checkProject(values) : []
+  const faults: ProjectFault[] = touched ? checkProject(values, { kept: project.key }) : []
   const faultOf = (field: ProjectFault['field']) => faults.find(f => f.field === field)
   const fieldError = (field: ProjectFault['field']) => {
     const fault = faultOf(field)
@@ -351,7 +352,7 @@ function GeneralSettings({ org, project, client, controls }: { org: CurrentOrg; 
     event?.preventDefault()
     if (running.current || !dirty) return
     setTouched(true)
-    const found = checkProject(values)
+    const found = checkProject(values, { kept: project.key })
     if (found.length > 0) {
       const field = found[0]!.field
       ;(field === 'name' ? nameRef : field === 'key' ? keyRef : descriptionRef).current?.focus()
@@ -415,7 +416,10 @@ function GeneralSettings({ org, project, client, controls }: { org: CurrentOrg; 
             onKey={key => change({ key })}
             className={`${SPECS_FIELD} font-mono uppercase ${keyError ? 'border-destructive' : ''}`}
           />
-          <p id={`${id}-key-hint`} className="text-label-sm text-foreground/70">{t('specs.project.settings.keyHint')}</p>
+          <p id={`${id}-key-hint`} className="text-label-sm text-foreground/70">
+            {t('specs.project.settings.keyHint')}
+            {ownLettersWords(project.key) && <span className="mt-1 block" data-key-of-the-app="">{t('specs.project.settings.keyReserved', { key: project.key })}</span>}
+          </p>
           {keyError && <p id={`${id}-key-error`} className="text-label-sm text-destructive">{keyError}</p>}
         </div>
         <div className="col-span-full flex flex-col gap-1.5">
@@ -540,7 +544,9 @@ function SettingsBar({ org, project, client, controls }: { org: CurrentOrg; proj
         title={t('specs.project.settings.label')}
         headingRef={heading}
         state={org.personal ? undefined : { label: t(isPrivate ? 'specs.project.form.visibilityPrivate' : 'specs.project.form.visibilityOrganisation'), icon: isPrivate ? Lock : Building2, tone: isPrivate ? 'neutral' : 'accent' }}
-        fact={t('specs.pageBar.settings.fact', { name: apart(project.name), projectKey: project.key, role: t(ROLE_KEYS[project.myRole]) })}
+        fact={project.switchedOff
+          ? t('specs.pageBar.settings.factOnlyRead', { name: apart(project.name), projectKey: project.key })
+          : t('specs.pageBar.settings.fact', { name: apart(project.name), projectKey: project.key, role: t(ROLE_KEYS[project.myRole]) })}
         people={people.map(person => ({ id: person.userId, name: person.displayName ?? t('specs.versions.someone') }))}
         peopleLabel={t('specs.pageBar.settings.people')}
         actions={actions}

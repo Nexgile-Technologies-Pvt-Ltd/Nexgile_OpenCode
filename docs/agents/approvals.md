@@ -10,6 +10,7 @@ An approval is for one action with one input. It is bound to a digest (SHA-256) 
 - A yes stays when nothing was done with it. A pause, or the end of the program, can hold the action back in the last moment, when its approval was already marked as used. Then the approval is given again, and whichever step asks next uses it. It stays used as soon as a call has left, whatever came of it.
 - Two steps of a run that ask for exactly the same thing at the same time wait for one answer. The yes is for both, and it happens once.
 - When a person has taken the action back since, a yes of before does not fit any more, and the page says that it [was done before](gateway.md#asked-again-after-it-was-taken-back).
+- When the same was done for [a number that reads like this one](gateway.md#a-number-that-reads-like-one-that-was-done), a person is asked, and reads what was done then.
 - When a run asks again for exactly the same after a no, it gets the no of before. An agent cannot wear a person down.
 - When an operator lets a failed step [go again](console.md), a no from before that does not count for the steps of the workflow, and nor does a request that nobody answered: people are asked once more, and see what was said before. For an agent the no still counts.
 - When a step asks for something else than before, what it asked for first is taken back.
@@ -64,6 +65,10 @@ areas:
 - **What the texts say counts more than the setting.** One customer from Chicago writes 03/28/2027 in a letter to Dublin, and the other days of this letter are read like it. Where the setting says `month_first` and a letter is in French, each says something else, so a person is asked.
 - **Only actions are looked at**, and only fields of the input that are a day (`format: date`), a moment (`format: date-time`), a decimal or a whole number. An answer that names its sources is held to them: where the document shows how it writes its days, [only the one that it means counts](sources-of-answers.md).
 - **A day that an agent works out** stands in no text, so mostly nothing is said about it. By chance it can be the other one: 30 days after 04/03/2027 is 3 April. Then it is looked at like one that was taken over, and whoever is asked sees what it is.
+
+## A text that nobody has finished
+
+"Dear [Customer Name], please find the label attached", and there is no label. Or "call us at 0800 123 4567", and the agent has read that number nowhere. An agent hears that before its letter goes out and can finish it. What it sends again all the same, and what a step of the workflow sends, a person reads first, also where the package asks nobody. What is found, and what to write where a system fills the gaps in itself, stands in [a letter that nobody has finished](unfinished-letters.md).
 
 ## What a system asks for by itself
 
@@ -127,6 +132,17 @@ In the kit for TypeScript it is `inParts: { sumOf: 'amount', over: money('500.00
 
 It needs a Runtime that knows the field. An older one refuses the release and says so.
 
+## A colleague has answered already
+
+An answer to a customer waits for a yes, and meanwhile a colleague answers by hand in the help desk. The page says so above the buttons: "Eddie Editor has answered the customer already", with the time and the beginning of what they wrote. So do the cards in a conversation and in a [chat program](#in-a-chat-program). While the page is open, the system is asked once a minute, and when nobody has answered, the page says that too, and when it asked.
+
+- **It was there when this was asked.** Then a person is asked because of it (`answered-check`), also where the package asks for no approval. They say yes only when this still has to be said. Such a request is never decided together with others (`approval.together`).
+- **It came afterwards.** After a yes the answer does not go out like this. The run reads the conversation and decides anew, or, where the package has no read for that, a person is asked once more with the new message on the page.
+- **Nobody can tell.** When the system does not say it, the page tells whoever decides to look there first.
+- **In the mailbox of a person** only they read what stands there. Others read that there is an answer and since when.
+
+The decision keeps what stood there. [When somebody else has answered the customer](observations.md#when-somebody-else-has-answered-the-customer) says what counts as an answer, and [which systems can tell it](customer-systems.md#has-somebody-answered-already).
+
 ## An email stands behind it
 
 Anybody can write any address into an email. When such a mail began the run, or the run has read one, and nothing proves that it comes from this address, the page says so above the buttons: "Nothing proves who sent the email behind this." So do the list and the cards. Whoever sees it asks the person another way before they say yes. [An email says that it comes from Anna. Does it?](who-sent-it.md) says which mails count, and what a package can do before anybody is asked.
@@ -158,6 +174,7 @@ The package names a role or a person (`approval.by`), and somebody who stands in
 | Started the run, or it happens in their name | No, unless the package allows it (`own`) with a reason. The reason is kept with the decision |
 | Has the role, and somebody else wants it for themselves alone (`own.only`) | No, and they do not see it. See below |
 | Said no before and wanted this instead | Never: it is [their own request](#what-a-person-can-say) now |
+| Is the one whom it is about, and the package says so (`never_by`) | Never, and they do not see it. [See below](#when-it-is-about-somebody-of-your-own) |
 | Has no role in the area any more, or a closed account | No |
 
 With `people: 2`, two different persons have to say yes. One no is enough for a no.
@@ -179,6 +196,55 @@ approval:
 - When a check of the Runtime has found something, such as an address in a text that leaves, the stand-in decides and not the person who wrote it.
 - That the agent has looked into a guide before is no such finding: the person still decides alone, and their card says when the words rest on a page that nobody has approved.
 - It does not go together with `people: 2`.
+
+## When it is about somebody of your own
+
+Anna leads the finances. Her expense report comes out of the travel program, an agent reads the receipts, and the payment waits for a yes of `role:finance-lead`. That is Anna. Nobody started the run, because a system did, so `own` keeps nobody out, and Anna says yes to her own 840 euros. The same happens with a pay rise of the head of personnel, with the leave of a manager, and with a voucher for somebody in the support.
+
+Only the data know whom it is about. So the package says where their address stands there, and the Runtime keeps this person out of the decision:
+
+```yaml
+approval:
+  when: always
+  by: role:finance-lead
+  deadline: 48h
+  stand_in: role:finance-head
+  never_by: ["${input.employee}"]
+```
+
+- **They are not asked, and they find nothing of it:** no email, no card, no line in the inbox. Its address answers as one that does not exist, because it can be their own pay rise. Who sees every case of the area, such as an operator, sees this one too, and reads why they cannot decide.
+- **Nothing lifts it.** Not `own` with its reason, not that they stand in, not a stand-in for somebody who is away, not an approver who gives it to them, and not that two people decide. Who takes part in it through a card in a chat program is the same person there.
+- **Whoever is left decides.** When nobody else has the role, the stand-in is asked at once and not after two days. When it is about the stand-in too, the time runs out, and the operators hear that nobody can decide, as with every request that nobody can.
+- **The others read it:** "Not asked, because it is about this person: anna@acme.test." So nobody forwards it to Anna to hurry her up. The record keeps the sentence with the decision.
+- **It is the person who counts, and not how the address is written.** Capital letters make no difference. Who got another address since they were asked is kept out, and so is who signs in for the first time after that. Somebody with two accounts is kept out with both, when the directory of the company [says that they are one person](change-sign-in.md).
+- **When nobody can tell who it is, nothing happens.** The field is empty, or a name stands there in the place of an address: then the action is refused, nobody is asked, and the agent or the operators read which field it was. A yes of anybody would be a guess. Where there can be nobody, say so with a second action without `never_by`, or ask for the address first.
+
+A value is an email address, or a list of them: the travellers of a team, the two people of a swapped shift. `never_by` takes up to 10 such values, also an address as it is, and keeps out at most 1,000 people. It can stand in each needed approval, beside `own`, `only` and [`in_parts`](#a-large-amount-in-small-parts), and in each [question](#questions) of a workflow:
+
+```yaml
+- id: fits
+  title: Ask whether the receipts are all right
+  kind: ask
+  to: role:finance-lead
+  never_by: ["${input.employee}"]
+  question: "Two receipts are above our limit. Are these paid too?"
+  form:
+    - { id: decision, label: Are these paid too?, kind: choice, required: true, options: [{ value: "yes", label: "Yes" }, { value: "no", label: "No" }] }
+  deadline: 48h
+```
+
+In the kit for TypeScript it is `neverBy: ({ input }) => [input.employee]`, and in the one for Python `never_by=lambda c: [c.input.employee]`. Studio has a field for it in the form of an action and of a question.
+
+**Where the package says nothing, people hear it all the same.** When the email address of whoever decides stands in the input of an action, their page and their card say: "This may be about you. Your own email address stands in this request." They can still decide, because an address can also stand there as the one who wrote the order. The decision then keeps that their address stood in it, and everybody who sees it later reads that. The [check of a package](checks.md#approval_of_own) warns where an input has a field for somebody of the company and nothing is said.
+
+What it does not do:
+
+- It knows a person by the address that your sign-in service or your directory says. A private address of Anna in the travel program is somebody else for it. Take the address out of the system that has the right one.
+- Two people who say yes for each other look like any two people. Nobody but you can see that, in the decisions of the record.
+- The plan of an agent, what it does on a computer, and a change that it wants to push are decided without it. The actions that they lead to have their own approval with their own `never_by`.
+- When somebody [takes an action back](gateway.md#taking-an-action-back) and that needs a yes, an address that nobody can read keeps nobody out. Otherwise a mistake would stay.
+
+The database holds no address for this beside the request: only a digest of each, and the numbers of the accounts that had it. They go with the personal data of the case. It needs a Runtime that knows the field. An older one refuses the release and says so.
 
 ## Time
 
@@ -303,7 +369,7 @@ The [record](record.md) keeps each yes with its time (`approval.said`, `goesAt`)
 
 ## Questions
 
-A step of the kind `ask` has a form: choices, numbers, dates, texts, yes or no, files. The first answer that fits the form is the output of the step. An answer that does not fit is refused with a sentence for each field, and the question stays open. Who started the run may answer, because a question is not a permission. An answer is [looked at](content-checks.md) before it is kept: what the area hides stands as a sign in the inbox, in the record and in the output of the step, also for the person who wrote it.
+A step of the kind `ask` has a form: choices, numbers, dates, texts, yes or no, files. The first answer that fits the form is the output of the step. An answer that does not fit is refused with a sentence for each field, and the question stays open. Who started the run may answer, because a question is not a permission. Where the answer is one all the same, such as whether a receipt is all right, [`never_by`](#when-it-is-about-somebody-of-your-own) says who is not asked because it is about them. An answer is [looked at](content-checks.md) before it is kept: what the area hides stands as a sign in the inbox, in the record and in the output of the step, also for the person who wrote it.
 
 | Limit | |
 | --- | --- |

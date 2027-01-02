@@ -13,7 +13,7 @@ const whole = { type: 'integer', agents_may: ['show', 'group', 'add_up'] } as co
 
 describe('which tables say how something stood', () => {
   const table = (name: string, key: string[], fields: Record<string, object>, title = name) => ({ name, title, key, fields }) as unknown as Parameters<typeof standingOf>[0]
-  const amountsOf = (one: Parameters<typeof standingOf>[0]): string => { const found = standingOf(one); return found ? `${found.day}: ${found.amounts.join(', ')}` : 'none' }
+  const amountsOf = (one: Parameters<typeof standingOf>[0]): string => { const found = standingOf(one); return found ? `${found.times.join(' ')}: ${found.amounts.join(', ')}` : 'none' }
   test.each([
     ['the name of the table says it', table('container_levels', ['day', 'site'], { day, site: text, containers: whole }), 'day: containers'],
     ['the name of the column says it, and others came in on that day', table('daily', ['day', 'product'], { day, product: text, on_hand: whole, received: whole, sold: whole }), 'day: on_hand'],
@@ -39,7 +39,6 @@ describe('which tables say how something stood', () => {
     ['tickets by level of service', table('service_levels', ['day', 'team'], { day, team: text, met: whole })],
     ['exams that somebody has passed', table('pruefungen', ['tag', 'kurs_nr'], { tag: day, kurs_nr: text, bestanden: whole })],
     ['how it stands now, without a day', table('stock', ['site', 'product'], { site: text, product: text, pieces: whole, counted_on: day })],
-    ['several readings of one day', table('tank_levels', ['read_at', 'tank'], { read_at: time, tank: text, level: whole })],
     ['orders with a day and a number of their own', table('orders', ['order_no'], { order_no: text, ordered_on: day, stock: whole })],
     ['a row that holds from a day until another one', table('stock_targets', ['product', 'valid_from'], { product: text, valid_from: day, valid_to: day, stock: whole })],
     ['two days in the key', table('stock_plan', ['planned_on', 'day'], { planned_on: day, day, stock: whole })],
@@ -117,7 +116,7 @@ describe('the last day counts', () => {
   test('in thousands it is the same, and not an average', () => expect(lastIn('SELECT sum(pieces) / 1000.0 FROM stock_level').says).toEqual([ALL]))
   test('times that are made with CASE have no last day that somebody knows, and the query hears what to write', () => {
     const found = checkQuestion("SELECT CASE WHEN during(day, '2026-11') THEN 'now' ELSE 'before' END, sum(pieces) FROM stock_level GROUP BY 1", over, { today: '2026-12-31', limit: 100 })
-    expect(found.ok ? [] : found.problems.map(({ message }) => message)).toEqual(["stock_level says how it stood on each day, and these times are made with CASE, so nobody knows the last day of each. Take a column for each of them: sum(pieces) FILTER (WHERE during('…'))."])
+    expect(found.ok ? [] : found.problems.map(({ message }) => message)).toEqual(["stock_level says how it stood on one day (day), and these times are made with CASE, so nobody knows the last one of each. Take a column for each of them: sum(pieces) FILTER (WHERE during('…'))."])
   })
   test('nobody adds the months up, and the sites are', () => {
     const facts = (query: string, rows: string[][]) => factsOf(checked(query), rows, false).filter((one) => one.includes('added up') || one.includes('together') || one.includes('comes to') || /\b60\b/.test(one))

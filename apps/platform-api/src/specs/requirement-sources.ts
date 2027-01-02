@@ -44,7 +44,7 @@
  * JSY-3: a source of the kind `ticket` names words of a ticket copied from the organisation's Jira, or of a comment of it
  * (trackers/quotes.ts), read by people with a role on the project. Kill switch `specs.tracker_comments`.
  *
- * Nothing here ever changes a document. Events: `specs.source.added`, `specs.source.removed`, `specs.source.confirmed`, `specs.source.dated` with ids and the kind,
+ * Nothing here ever changes a document. Events: `specs.source.added`, `specs.source.removed`, `specs.source.confirmed`, `specs.source.dated`, `specs.source.meant` with ids and the kind,
  * never a name, a quote or an address. Kill switch `specs.requirement_sources`: while off nothing can be added and
  * nothing is listed; rows keep following their text.
  */
@@ -73,6 +73,7 @@ import {
   type RequirementSourceMeasurement,
   type RequirementSourceObservation,
   type RequirementSourceTicket,
+  type RequirementSourceTwoWays,
   type NamedSourceKind,
   type SourceValidity,
   type SPECS_SOURCES_ROUTES,
@@ -98,6 +99,7 @@ import {
 } from '@nexgile/spec-model'
 import { parseFeatureRules, ruleKey, statementsOf } from '@nexgile/spec-model/feature-rules'
 import { RULE_REASON_MAX_CHARS } from '@nexgile/spec-model/rule-certainty'
+import { sourceValueKey, type SourceWithValues } from '@nexgile/spec-model/source-readings'
 import * as Y from 'yjs'
 import { memberIdOf, scopesOf } from '../authz/authorize.ts'
 import { scopesCover } from '../authz/scopes.ts'
@@ -143,13 +145,15 @@ import { DESCRIPTION_NAME, writtenForProduct, type Written } from './recovery/ne
 import { nameForWordsOfNow, wordingKey } from './rule-certainty.ts'
 import { changeJson, changesOf, lockFilesOf, stillHolds, takePassageOfNow, withdrawnSources, type StoredChange } from './source-changes/rows.ts'
 import { knownDifferences, type KnownDifference } from './source-changes/known-differences.ts'
-import { configChangesShown, frameChangesShown, knownDifferencesShown, measurementChangesShown, sharedChangesShown } from './source-changes/switch.ts'
+import { configChangesShown, frameChangesShown, knownDifferencesShown, measurementChangesShown, sharedChangesShown, sourceTwoWaysShown } from './source-changes/switch.ts'
 import { answerValidity, hiddenValidity, holdsOn, setSourceValidity, validityOfSources } from './source-changes/validity.ts'
 import { lockSourceDocument, replaceSourcesInTx } from './source-rows.ts'
+import { keepReading, sourcesWithValues, twoWaysOfSources } from './source-two-ways.ts'
 import { keepsSpeakerNames, pathWithoutNames } from './speaker-names.ts'
 import { isBlockHeading, spokenOf } from './spoken-sources.ts'
 import type { SpecsChangeActor } from './store.ts'
 import { projectWritingStandard } from './templates.ts'
+import { TWO_WAYS_FLAG } from './two-ways.ts'
 import { versionResource } from './versions/store.ts'
 
 const L = REQUIREMENT_SOURCE_LIMITS
@@ -744,6 +748,10 @@ export interface SourceRow {
   saidByName: string | null
   /** DPH-8: the part of a picture. */
   part?: StoredPart | null
+  /** #2547: what people said that a value of the quote means, by `sourceValueKey`. */
+  readAs?: Record<string, string> | null
+  readAsAt?: Date | null
+  readAsByName?: string | null
 }
 
 export const SOURCE_COLUMNS = (tx: OrgTx) => tx.fragment`
@@ -751,7 +759,8 @@ export const SOURCE_COLUMNS = (tx: OrgTx) => tx.fragment`
   r.file_id as "fileId", r.file_version as "fileVersion", r.missing_file_id as "missingFileId", r.ref_id as "refId", r.url, r.label, r.heading_path as "headingPath", r.quote,
   r.origin, r.suggestion_id as "suggestionId", r.text_changed as "textChanged", r.source, r.source_ref as "sourceRef", r.created_by as "createdBy", u.display_name as "createdByName",
   r.created_at as "createdAt", r.activated_at as "activatedAt", r.removed_at as "removedAt",
-  r.confirmed_at as "confirmedAt", r.confirmed_by as "confirmedBy", r.confirm_note as "confirmNote", r.passage_removed_at as "passageRemovedAt", (select v.display_name from users v where v.id = r.confirmed_by) as "confirmedByName", r.said_at as "saidAt", (select v.display_name from users v where v.id = r.said_by) as "saidByName", r.part`
+  r.confirmed_at as "confirmedAt", r.confirmed_by as "confirmedBy", r.confirm_note as "confirmNote", r.passage_removed_at as "passageRemovedAt", (select v.display_name from users v where v.id = r.confirmed_by) as "confirmedByName", r.said_at as "saidAt", (select v.display_name from users v where v.id = r.said_by) as "saidByName", r.part,
+  r.read_as as "readAs", r.read_as_at as "readAsAt", (select v.display_name from users v where v.id = r.read_as_by) as "readAsByName"`
 
 export interface NewSource {
   /** Its id, when that says where it came from (an import); otherwise a new one. */
@@ -1009,6 +1018,10 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
     change: (id) => open === null || (id !== null && open.has(id)),
   }
 
+  // #2547: of the words that the reader may read, and not in a version: it shows what was written then
+  const twoWays = at || !sourceTwoWaysShown(tx.orgId) ? new Map<string, RequirementSourceTwoWays>()
+    : await twoWaysOfSources(tx, reader.userId, projectId, rows.flatMap((r) => (r.removedAt || !opensSource(r, may) ? [] : [r.kind === 'comment' ? { ...r, quote: commentWords(comments.get(r.refId ?? '')?.body ?? '') } : r])))
+
   return rows.map((r) => {
     const base = {
       id: r.id,
@@ -1047,6 +1060,7 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
       change: null,
       withdrawn: null,
       ...(r.part ? { part: shownPart(r.part) } : {}),
+      ...(twoWays.has(r.id) ? { twoWays: twoWays.get(r.id)! } : {}),
       ...(r.saidAt ? { said: { byName: r.saidByName?.slice(0, 200) ?? null, at: r.saidAt.toISOString() } } : {}),
       confirmed: r.confirmedAt && !at ? { at: r.confirmedAt.toISOString(), by: r.confirmedBy, byName: r.confirmedByName?.slice(0, 200) ?? null, note: r.confirmNote } : null,
       ...over,
@@ -1321,7 +1335,7 @@ async function checkWrite(tx: OrgTx, principal: Principal, documentId: string, s
   return doc
 }
 
-function sourceEvent(verb: 'specs.source.added' | 'specs.source.removed' | 'specs.source.confirmed' | 'specs.source.dated', id: string, doc: SourceDocument, data: { kind: RequirementSourceKind; proposed: boolean }) {
+function sourceEvent(verb: 'specs.source.added' | 'specs.source.removed' | 'specs.source.confirmed' | 'specs.source.dated' | 'specs.source.meant', id: string, doc: SourceDocument, data: { kind: RequirementSourceKind; proposed: boolean }) {
   return {
     projectId: doc.projectId,
     verb,
@@ -1667,6 +1681,56 @@ export async function dateSource(env: RequirementSourcesEnv, principal: Principa
   )
 }
 
+/** #2547: a person says which of two a day or an amount of the quoted passage means. Whoever said something else before is named with `instead`. */
+export async function saySourceMeans(
+  env: RequirementSourcesEnv, principal: Principal, actor: SpecsChangeActor, orgId: string, documentId: string, sourceId: string, { written, value, instead }: NonNullable<ConfirmRequirementSourceBody['reading']>,
+): Promise<{ projectId: string; source: RequirementSource }> {
+  return env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const access = await documentActionsOf(tx, principal, documentId)
+      const doc = access ? await readSourceDocument(tx, documentId) : null
+      if (!access || !doc) throw new ApiError('not_found')
+      const reader = readerOf(principal)
+      if (!mayConfirmSources(access) || !(await hasProjectRole(tx, reader, doc.projectId))) throw new ApiError('forbidden')
+      if (!sourceTwoWaysShown(orgId)) throw new ApiError('feature_disabled', undefined, { details: { flag: TWO_WAYS_FLAG } })
+      // two people say it at the same moment: the second reads what the first one said
+      await tx.named('specs.sources.read_as_lock')`select id from requirement_sources where org_id = ${tx.orgId} and document_id = ${documentId} and removed_at is null and quote is not null order by id for update`
+      const read = async () => {
+        const row = (await readRows(tx, [sourceId])).find((r) => r.documentId === documentId && r.removedAt === null)
+        if (!row) throw await removedBy(tx, documentId, sourceId)
+        return { row, source: (await sourcesFor(tx, reader, doc.id, doc.projectId, [row]))[0]! }
+      }
+      const { row, source } = await read()
+      if (!source.readable) throw new ApiError('forbidden', 'You cannot open the file of this source.')
+      const found = source.twoWays?.values.find((one) => one.written === written && one.values.includes(value))
+      if (!found) throw new ApiError('conflict', 'The passage does not say this in two ways any more. Look at it once more.', { details: { reason: 'no_such_value' } })
+      if (found.meant === value) return { projectId: doc.projectId, source }
+      if (found.meant !== undefined && found.meant !== instead) throw new ApiError('conflict', 'Somebody said meanwhile that it means the other one.', { details: { reason: 'said_otherwise', by: source.twoWays!.said?.byName ?? null } })
+      await keepReading(tx, actor.userId, row, sourceValueKey(found), value, new Date(env.now()))
+      await recordSpecsEvent(tx, env.events, { ...sourceEvent('specs.source.meant', sourceId, doc, { kind: row.kind, proposed: row.activatedAt === null }), ...eventActor(actor), meta: actor.meta })
+      return { projectId: doc.projectId, source: (await read()).source }
+    },
+    { userId: actor.userId, name: 'specs.sources.read_as' },
+  )
+}
+
+/** #2547: for the checks: the active sources of documents whose words can be read in two ways, as far as the reader may read them. */
+export async function sourceValuesOf(tx: OrgTx, reader: SourceReader, projectId: string, documents: ReadonlyArray<{ id: string; kind: string }>): Promise<Array<SourceWithValues & { kind: string }>> {
+  if (documents.length === 0 || !sourceTwoWaysShown(tx.orgId)) return []
+  const rows = await tx.named('specs.sources.with_two_ways')<SourceRow>`
+    select ${SOURCE_COLUMNS(tx)} from requirement_sources r left join users u on u.id = r.created_by
+    where r.org_id = ${tx.orgId} and r.document_id = any(${uuidArray(documents.map(({ id }) => id))}::uuid[]) and r.removed_at is null and r.activated_at is not null and r.anchor_gone_at is null
+      and (r.kind = 'comment' or r.quote ~ '[0-9]/[0-9]|[0-9][.,][0-9]{3}')
+    order by r.id`
+  const found: Array<SourceWithValues & { kind: string }> = []
+  for (const { id, kind } of documents) {
+    const own = rows.filter((r) => r.documentId === id)
+    if (own.length > 0) found.push(...sourcesWithValues(await sourcesFor(tx, reader, id, projectId, own)).map((one) => ({ ...one, kind })))
+  }
+  return found
+}
+
 // ── the routes ──────────────────────────────────────────────────────────────
 
 /** `specs.sources.toCheck` is in source-changes/to-check.ts. */
@@ -1745,7 +1809,9 @@ export function requirementSourceHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
-        const { projectId, source } = await confirmSource(env(), ctx.principal, actorOf(ctx), params.orgId, params.documentId, params.sourceId, body)
+        const { projectId, source } = body.reading
+          ? await saySourceMeans(env(), ctx.principal, actorOf(ctx), params.orgId, params.documentId, params.sourceId, body.reading)
+          : await confirmSource(env(), ctx.principal, actorOf(ctx), params.orgId, params.documentId, params.sourceId, body)
         traceProject(ctx, projectId)
         return source
       },

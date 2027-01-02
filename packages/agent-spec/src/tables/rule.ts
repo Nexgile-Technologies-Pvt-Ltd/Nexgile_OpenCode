@@ -280,7 +280,11 @@ function partFor({ variants, ...basis }: Extract<CheckedRule['way'], { by: 'tabl
 export function evaluateRule(checked: CheckedRule, input: Json, run: NonNullable<ExprValues['run']>, hides?: ExprValues['hides']): RuleResult {
   const { rule, way } = checked
   const [wrong] = checkData(rule.input, input)
-  if (wrong) return { ok: false, code: 'input', message: `The input does not fit the rule "${rule.id}"${wrong.path.length > 0 ? `, at "${wrong.path.join('.')}"` : ''}. ${wrong.message}` }
+  if (wrong) {
+    const sent = wrong.path.reduce<unknown>((inside, part) => (inside as Record<string, unknown> | undefined)?.[part], input)
+    const says = wrong.whenHidden !== undefined && typeof sent === 'string' && hides?.(sent) ? wrong.whenHidden : wrong.message
+    return { ok: false, code: 'input', message: `The input does not fit the rule "${rule.id}"${wrong.path.length > 0 ? `, at "${wrong.path.join('.')}"` : ''}. ${says}` }
+  }
   const values: ExprValues = { input, run, ...(hides && { hides }) }
   if (way.by !== 'table' || !way.variants) return resultOf(checked, way, values)
   const part = partFor(way, input)

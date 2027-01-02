@@ -4,7 +4,7 @@
  */
 import type { ApprovalDecision, Json, JsonObject } from '../contracts/index.ts'
 import {
-  addNotices, endApproval, endQuestion, findConversationOfRun, getApproval, getQuestion, listAbsent, listDecisions, listNotReached, listPeopleFor, moveApproval, moveQuestion, outsideIdOf,
+  accountsAt, addNotices, endApproval, endQuestion, findConversationOfRun, getApproval, getQuestion, listAbsent, listDecisions, listNotReached, listPeopleFor, moveApproval, moveQuestion, outsideIdOf,
   type ApprovalRow, type AreaTx, type DecisionRow, type InboxKind, type Kept, type NoticeKind, type PersonInArea, type QuestionRow,
 } from '../store/index.ts'
 import { OPERATOR_ROLE, type PeopleDeps, scopeOf, timesIn } from './deps.ts'
@@ -12,21 +12,25 @@ import { closeOutside, isOpenOutside } from './outside/invite.ts'
 import { isInTime, MISSED, NOT_THEIRS_NOW } from './later.ts'
 import { personIn, TESTER_ROLE } from './testers.ts'
 import { nextStep, planHandedOver, stepDue } from './times.ts'
-import { mayDecide, type Asked } from './who.ts'
+import { isKeptOut, keyOfAddress, mayDecide, type Asked } from './who.ts'
 
-export const askedOf = (row: Pick<ApprovalRow, 'role' | 'standIn' | 'standInAskedAt' | 'notBy' | 'ownAllowed' | 'wantedBy'>): Asked => ({
+export const askedOf = (row: Pick<ApprovalRow, 'role' | 'standIn' | 'standInAskedAt' | 'notBy' | 'ownAllowed' | 'wantedBy' | 'neverBy'>): Asked => ({
   role: row.role,
   standInRole: row.standIn,
   standInAsked: row.standInAskedAt !== null,
   excluded: row.notBy,
   ownAllowed: row.ownAllowed,
   wantedBy: row.wantedBy,
+  neverBy: row.neverBy,
 })
 
 /** A question asks for knowledge and not for a permission: who started the run may answer it. */
-export const askedOfQuestion = (row: Pick<QuestionRow, 'role' | 'standIn' | 'standInAskedAt'>): Asked => ({
-  role: row.role ?? '', standInRole: row.standIn, standInAsked: row.standInAskedAt !== null, excluded: [], ownAllowed: null, wantedBy: [],
+export const askedOfQuestion = (row: Pick<QuestionRow, 'role' | 'standIn' | 'standInAskedAt' | 'neverBy'>): Asked => ({
+  role: row.role ?? '', standInRole: row.standIn, standInAsked: row.standInAskedAt !== null, excluded: [], ownAllowed: null, wantedBy: [], neverBy: row.neverBy,
 })
+
+/** For `neverBy`: who is at these addresses now, by all their accounts, and the addresses, for whoever comes here later. */
+export const keptOutBy = async (tx: AreaTx, addresses: readonly string[]): Promise<string[]> => [...new Set([...addresses.map(keyOfAddress), ...(await accountsAt(tx, addresses))])]
 
 /** Everybody whom these names mean (`whoOf`), as they are now. */
 export async function peopleNamed(tx: AreaTx, names: ReadonlyArray<string>): Promise<PersonInArea[]> {
@@ -69,9 +73,16 @@ async function hereOf<Person extends Pick<PersonInArea, 'id'>>(tx: AreaTx, peopl
   return people.filter(({ id }) => !absent.has(id))
 }
 
-/** Waiting for the deadline brings nobody back: with too few of those who are asked first, and somebody of them away, the stand-in is asked now. */
-export const goesOnAtOnce = ({ standIn, standInAskedAt }: Pick<ApprovalRow, 'standIn' | 'standInAskedAt'>, { can, here, needed }: { can: number; here: number; needed: number }): boolean =>
-  standIn !== null && standInAskedAt === null && here < needed && here < can
+/**
+ * Waiting for the deadline brings nobody back: with too few of those who are asked first, and somebody of them away, the stand-in is asked now. So they are when somebody of them
+ * is kept out (`isShorter`): it is about them on the last day too.
+ */
+export const goesOnAtOnce = ({ standIn, standInAskedAt }: Pick<ApprovalRow, 'standIn' | 'standInAskedAt'>, { can, here, needed, isShorter }: { can: number; here: number; needed: number; isShorter: boolean }): boolean =>
+  standIn !== null && standInAskedAt === null && here < needed && (here < can || isShorter)
+
+/** Whether the package keeps somebody out who would be asked first. */
+const isShorter = async (tx: AreaTx, { role, neverBy }: ApprovalRow | QuestionRow): Promise<boolean> =>
+  neverBy.length > 0 && role !== null && (await peopleNamed(tx, [role])).some((person) => isKeptOut(neverBy, person))
 
 /** The stand-in is asked before the deadline. The last end stays. `by`: the person who hands it over. Null: too few of those who are asked first are here. */
 export async function passOn<Row extends ApprovalRow | QuestionRow>(deps: SeesClasses & Pick<PeopleDeps, 'workTimes'>, tx: AreaTx, kind: InboxKind, row: Row, by: string | null, now: Date): Promise<Row> {
@@ -90,7 +101,7 @@ export async function passOn<Row extends ApprovalRow | QuestionRow>(deps: SeesCl
 export async function passOnIfAway<Row extends ApprovalRow | QuestionRow>(deps: PeopleDeps, tx: AreaTx, kind: InboxKind, row: Row, now: Date): Promise<Row> {
   if (row.state !== 'open' || ('goesAt' in row && row.goesAt !== null) || row.role === TESTER_ROLE) return row
   const people = await firstOf(deps, tx, row)
-  const found = { can: people.length, here: (await hereOf(tx, people, now)).length, needed: await stillNeeded(tx, row) }
+  const found = { can: people.length, here: (await hereOf(tx, people, now)).length, needed: await stillNeeded(tx, row), isShorter: await isShorter(tx, row) }
   return goesOnAtOnce(row, found) ? await passOn(deps, tx, kind, row, null, now) : row
 }
 
@@ -117,13 +128,14 @@ export async function askFirst<Row extends ApprovalRow | QuestionRow>(deps: Sees
   await addNotices(tx, on, 'asked', there.map(p => p.id), later)
   // whoever talks with the agent is there, whatever they have said before
   const here = there.length + (await hereOf(tx, others, now)).length
-  if (goesOnAtOnce(row, { can: people.length, here, needed })) return await passOn(deps, tx, kind, row, null, now)
+  if (goesOnAtOnce(row, { can: people.length, here, needed, isShorter: here < needed && (await isShorter(tx, row)) })) return await passOn(deps, tx, kind, row, null, now)
   if (here < needed) await tellOperators(tx, on, 'nobody', now)
   return row
 }
 
 async function answerers(deps: SeesClasses, tx: AreaTx, row: QuestionRow, names: ReadonlyArray<string>): Promise<PersonInArea[]> {
-  return await whoSee(deps, tx, row, await peopleNamed(tx, [...names, ...(row.toPeople ?? []).map(id => `person:${id}`)]))
+  const people = await whoSee(deps, tx, row, await peopleNamed(tx, [...names, ...(row.toPeople ?? []).map(id => `person:${id}`)]))
+  return people.filter(person => !isKeptOut(row.neverBy, person))
 }
 
 type SeesClasses = Pick<PeopleDeps, 'classes'>

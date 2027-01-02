@@ -12,6 +12,7 @@
  */
 import { BadInput } from '../calls/fill.ts'
 import type { Json, JsonObject } from '../json.ts'
+import { type Answered, answersOf } from './answered.ts'
 import { attemptAt, CLOCKS_MS, inAnswer, isSameText, isText } from './common.ts'
 import type { AppFunction, Prepare, PrepareParts } from './index.ts'
 import type { Show } from './shown.ts'
@@ -27,6 +28,7 @@ import * as starts from './hubspot/starts.ts'
 import { KINDS } from './hubspot/kinds.ts'
 import { askedFor, CRM, HUBSPOT_MARK, is, type Kind, link, namesOf, numberOf, since, time, usualOf, withOwn, written } from './hubspot/shared.ts'
 import { htmlIn, isOurs, wordsIn } from './texts/letter.ts'
+import { saidApart, wholeGiven } from './texts/mail.ts'
 
 export { HUBSPOT_MARK } from './hubspot/shared.ts'
 export { FIELDS } from './hubspot/kinds.ts'
@@ -113,7 +115,7 @@ const noted = (kind: Kind): AppFunction => async ({ input, run, ask }) => {
 
 interface Thread { id: string; assignedTo?: string | null; latestMessageTimestamp?: string; spam?: boolean; archived?: boolean }
 interface Party { actorId?: string; name?: string; deliveryIdentifier?: { type: string; value: string } }
-interface Message { id: string; conversationsThreadId: string; type: string; createdAt: string; text?: string; subject?: string; direction?: string; channelId?: string; channelAccountId?: string; senders?: Party[]; recipients?: Party[] }
+interface Message { id: string; conversationsThreadId: string; type: string; createdAt: string; text?: string; richText?: string; subject?: string; direction?: string; channelId?: string; channelAccountId?: string; senders?: Party[]; recipients?: Party[]; status?: { statusType?: string } }
 
 /** The newest first. A ticket can have more than one, when the customer wrote in two ways. */
 async function threadsOf({ input, ask }: Pick<PrepareParts, 'input' | 'ask'>): Promise<Thread[]> {
@@ -138,9 +140,9 @@ const readConversation: AppFunction = async (parts) => {
   const all: Message[] = []
   for (const { id } of (await threadsOf(parts)).slice(0, 10)) all.push(...(await messagesOf(parts, inAnswer(id, 'the number of a conversation'))))
   return {
-    messages: all.filter(({ type }) => SAID.includes(type)).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)).map(({ id, conversationsThreadId, type, createdAt, text = '', direction, senders = [] }) => ({
-      id, conversationsThreadId, createdAt, text, name: senders[0]?.name ?? null, isFromCustomer: direction === 'INCOMING', isPublic: type === 'MESSAGE',
-    })),
+    messages: saidApart(all.filter(({ type }) => SAID.includes(type)).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)).map(({ id, conversationsThreadId, type, createdAt, text = '', richText: page, subject, direction, senders = [] }) => ({
+      id, conversationsThreadId, createdAt, text: wholeGiven({ plain: text, page: page ?? null }), given: { plain: text, page: page ?? null, subject: subject ?? null }, name: senders[0]?.name ?? null, isFromCustomer: direction === 'INCOMING', isPublic: type === 'MESSAGE',
+    }))),
   }
 }
 
@@ -168,6 +170,19 @@ const answerCustomer: AppFunction = async (parts) => {
   })
   return value!
 }
+
+/**
+ * People, programs and the agent of HubSpot itself: https://developers.hubspot.com/docs/api-reference/latest/conversations/conversations/guide. What HubSpot
+ * writes by itself, such as a word of welcome, answers nobody.
+ */
+const isOfSystem = ({ actorId = '' }: Party): boolean => actorId.startsWith('S-')
+const answeredSince: Answered = async (parts) => {
+  const found: Message[] = []
+  for (const { id } of (await threadsOf(parts)).slice(0, 10)) found.push(...(await messagesOf(parts, inAnswer(id, 'the number of a conversation'), 1)))
+  const those = found.filter(({ type, direction, senders = [], status }) => type === 'MESSAGE' && direction === 'OUTGOING' && !senders.some(isOfSystem) && status?.statusType !== 'FAILED')
+  return answersOf(String(parts.input.ticket), those.map(({ id, createdAt, text = '', senders = [] }) => ({ message: id, by: senders[0]?.name ?? null, text, at: Date.parse(createdAt) })), parts)
+}
+export const ANSWERED: Readonly<Record<string, Answered>> = { 'answered-since': answeredSince }
 
 const answered: AppFunction = async (parts) => {
   const from = Date.parse(attemptAt(parts.run)) - CLOCKS_MS

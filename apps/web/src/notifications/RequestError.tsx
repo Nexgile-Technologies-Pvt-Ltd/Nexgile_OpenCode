@@ -4,7 +4,7 @@ import { Check, Copy } from 'lucide-react'
 import { Notice } from '../pages/page-parts'
 import { isTransientError, useRequestToasts } from './request-toasts'
 
-interface RequestProblem {
+export interface RequestProblem {
   key: string
   values?: Record<string, string | number>
   silent?: boolean

@@ -16,6 +16,7 @@ import type { Json, JsonObject } from '../json.ts'
 import { fieldNameOf } from '../names.ts'
 import { asHtml, attemptAt, CLOCKS_MS, filled, inAnswer, isNotThere, isSameText, isText, isTooEarly, squeezed, textOrNull } from './common.ts'
 import { type FieldType, type KindName, noKind, type RecordField, type RecordKind, writtenFields } from './fields.ts'
+import { type Answered, answersOf } from './answered.ts'
 import type { AppFunction, FieldReader, FunctionParts, Prepare, PrepareParts } from './index.ts'
 import { htmlIn, isOurs, wordsIn } from './texts/letter.ts'
 
@@ -255,7 +256,7 @@ export const PREPARE: Readonly<Record<string, Prepare>> = {
 
 // ── Messages ───────────────────────────────────────────────────────────────────
 
-interface Part { id: string; part_type: string; body: string | null; created_at: number; author: { type: string; id: string; name: string | null }; attachments?: Json }
+interface Part { id: string; part_type: string; body: string | null; created_at: number; author: { type: string; id: string; name: string | null; is_ai_answer?: boolean }; attachments?: Json }
 type Place = 'conversation' | 'ticket'
 const PATHS: Readonly<Record<Place, string>> = { conversation: '/conversations/{conversation}', ticket: '/tickets/{ticket}' }
 /** A colleague who opens a conversation again with a note has a part of a kind of its own. */
@@ -290,6 +291,14 @@ const said = (place: Place, isPrivate: boolean): AppFunction => async (parts) =>
   }
   return { found: [] }
 }
+/** What its bots write by themselves, such as "We are back at nine", answers nobody. What its own agent has answered does. */
+const isAnswer = (one: Part): boolean => !isNote(one) && isText(one.body ?? undefined) && (['admin', 'team'].includes(one.author.type) || one.author.is_ai_answer === true)
+const answeredSince = (place: Place): Answered => async (parts) => {
+  const { value } = await parts.ask({ method: 'GET', path: PATHS[place] })
+  const found = partsIn(place, value).filter(isAnswer)
+  return answersOf(String(parts.input[place]), found.map(({ id, author, body, created_at: at }) => ({ message: String(id), by: isText(author.name ?? undefined) ? author.name : null, text: asText(body!), at: at * 1000 })), parts)
+}
+export const ANSWERED: Readonly<Record<string, Answered>> = { 'answered-since': answeredSince('conversation'), 'ticket-answered-since': answeredSince('ticket') }
 const MOST_PARTS = 500
 const messagesOf = (parts: Part[]): JsonObject[] =>
   parts.filter(({ body }) => isText(body ?? undefined)).map((one) => ({

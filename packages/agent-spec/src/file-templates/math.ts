@@ -201,13 +201,15 @@ function trimmed(words: readonly Words[]): Words[] {
   return all.filter(({ text }) => text !== '')
 }
 
+const SAYS_FORMULA = /\\[A-Za-z]|[\^_{=<>+]/
 /** So long is no formula, but two amounts of dollars far from each other. */
 const LONGEST = 2_000
 /** What begins here, if it is a formula. `$5 and $10` is none, and `$HOME/$USER` is none either. */
 export function mathAt(src: string): { raw: string; latex: string } | null {
   const some = src.slice(0, LONGEST)
   const [raw, double, round, square] = /^(?:\$\$([^$]+)\$\$|\\\(([\s\S]+?)\\\)|\\\[([\s\S]+?)\\\])/.exec(some) ?? []
-  if (raw !== undefined) return { raw, latex: (double ?? round ?? square)! }
+  // "\\[EXTERNAL\\]" is a word in brackets that somebody wrote by the rules
+  if (raw !== undefined) return square !== undefined && !SAYS_FORMULA.test(square.replace(/\\[^A-Za-z]/g, '')) ? null : { raw, latex: (double ?? round ?? square)! }
   const [single, latex] = /^\$(?![\s$])((?:\\[\s\S]|[^\\$\n]|\n(?!\s*\n))+?)(?<!\s)\$(?![\d\p{L}])/u.exec(some) ?? []
-  return single !== undefined && (/\\[A-Za-z]|[\^_{=<>+]/.test(latex!) || /^[A-Za-z]$/.test(latex!)) && !/^[A-Z][A-Z0-9_]{2,}/.test(latex!) ? { raw: single, latex: latex! } : null
+  return single !== undefined && (SAYS_FORMULA.test(latex!) || /^[A-Za-z]$/.test(latex!)) && !/^[A-Z][A-Z0-9_]{2,}/.test(latex!) ? { raw: single, latex: latex! } : null
 }

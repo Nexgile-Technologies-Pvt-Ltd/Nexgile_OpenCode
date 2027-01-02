@@ -1,6 +1,6 @@
 /** USE-10: what of a model's words may stand on a card, and which numbers a statement may bring along. */
 import { describe, expect, test } from 'bun:test'
-import { asksForOne, asksForShare, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, notWorkedOut, partOf, shown, splitNotIn, thisOneIn, turnedAround, yearOverIn, timeIn, unseenIn, unseenLeftOut } from '../model-words.ts'
+import { asksForOne, asksForShare, asksWho, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesEach, missesThisOne, notWorkedOut, partOf, shown, splitNotIn, thisOneIn, turnedAround, yearOverIn, timeIn, unseenIn, unseenLeftOut } from '../model-words.ts'
 
 const known = () => new Known().add('How many customers had an order in November 2026?', 'sales.orders', 'customer_no, order_date')
 
@@ -77,7 +77,25 @@ describe('words of a model on a card', () => {
       ['What was our turnover by sales office?', null], ['Turnover by office', null], ['Turnover per sales offices in March', null], ['By how many percent did our turnover change?', null], ['What was our turnover in 2026?', null], ['Paid by 1 March', null], ['', null],
     ] as const) expect([question, splitNotIn(question, query)]).toEqual([question, wanted])
     expect(splitNotIn('What were the opportunities worth that we won in 2026, by branch of the customer?', 'SELECT branch, won FROM customer GROUP BY branch')).toBeNull()
+    for (const [question, wanted] of [
+      ['How many active contracts are there in each city?', 'city'], ['How many readings at every meter?', 'meter'], ['Wie viele Verträge gibt es in jeder Stadt?', 'Stadt'],
+      ['How many people bought in each of the last three months?', null], ['How many calls in every second week?', null], ['How much is it in each case?', null],
+    ] as const) expect([question, splitNotIn(question, query)]).toEqual([question, wanted])
+    // and one number of everything is not all that was asked for
+    const one = 'SELECT active_customers FROM customer'
+    for (const question of ['How many active contracts are there in each city?', 'Turnover for every branch', 'Wie viele Verträge gibt es in jeder Stadt?']) expect([question, missesEach(question, one), missesEach(question, query)]).toEqual([question, true, false])
+    for (const question of ['How many orders do we have for each customer on average?', 'How many products are sold in every country?', 'How much is it in each case?', 'How many customers do we have?']) expect([question, missesEach(question, one)]).toEqual([question, false])
     expect(splitNotIn('Turnover by countries', 'select c.country, turnover from customer c group by 1')).toBeNull()
+  })
+  test('which one of several is asked for by its name, and not only by the number that it has', () => {
+    for (const question of [
+      'Which technician finished the most field jobs in December 2026?', 'Who bought the least last year?', 'In which city do we have the most customers?', 'Which five customers have the largest turnover?', 'Which customers have the oldest contract?',
+      'Welcher Techniker hat im Dezember die meisten Aufträge erledigt?', 'Wer hat am wenigsten gekauft, und wer das meiste?', 'In welcher Stadt gibt es die meisten Verträge?', 'Bei welchem Kunden ist der höchste Betrag offen?',
+    ]) expect([question, asksWho(question)]).toEqual([question, true])
+    for (const question of [
+      'How many jobs did our best technician finish?', 'What is our largest invoice?', 'Which share of the turnover comes from our largest customer?', 'Which is the highest price that we took?', 'Which customers are on hold?', 'Which requests came in the last week?',
+      'Who works in the west?', 'Wie viele Aufträge hat der beste Techniker?', 'Welchen Anteil hat der größte Kunde?', 'Welche Bestellungen sind offen?', 'Wer hat bestellt?', '',
+    ]) expect([question, asksWho(question)]).toEqual([question, false])
   })
   test('a year that is over, when the question names no other one', () => {
     for (const [question, year] of [

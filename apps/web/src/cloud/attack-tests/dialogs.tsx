@@ -6,6 +6,7 @@ import { ATTACK_TEST_CHECKS, ATTACK_TEST_LIMITS as L, type AttackTest, type Atta
 import { activeLanguage, browserTimeZone, dateTimeFormat, formatNumber, typedNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { mayStandThere } from '../../shell/errors'
 import { amount, dollarsIn } from '../amount'
 import { Labelled, saidOf } from '../Labelled'
 import { FIELD } from '../looks'
@@ -23,11 +24,13 @@ const weekdayName = (day: number): string => dateTimeFormat(activeLanguage(), { 
 const guessZone = (): string => browserTimeZone() ?? 'UTC'
 
 /** Add a target you own. The token to place, with the exact place, comes back and is shown once. */
-export function AddTargetDialog({ client, orgId, onClose, onAdded }: {
+export function AddTargetDialog({ client, orgId, onClose, onAdded, onOld }: {
   client: { call: AttackClient }
   orgId: string
   onClose(): void
   onAdded(address: string, detail: AttackTestProofDetail): void
+  /** The list is older than what it is about. */
+  onOld(): void
 }) {
   const { t } = useTranslation()
   const id = useId()
@@ -38,7 +41,10 @@ export function AddTargetDialog({ client, orgId, onClose, onAdded }: {
   const { busy, error, run } = useStep()
   const trimmed = address.trim()
   const submit = () => run(async () => {
-    const detail = await client.call('attackTests.targets.add', { params: { orgId }, body: { address: trimmed, proof, repositoryId } })
+    const detail = await client.call('attackTests.targets.add', { params: { orgId }, body: { address: trimmed, proof, repositoryId } }).catch((error: unknown) => {
+      if (mayStandThere(error, 'address_taken')) onOld()
+      throw error
+    })
     onAdded(trimmed, detail)
   })
   return (

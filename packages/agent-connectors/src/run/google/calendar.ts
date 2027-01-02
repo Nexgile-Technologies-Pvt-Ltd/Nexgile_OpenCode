@@ -4,6 +4,7 @@
  * It knows no key against repeats, but it takes the number of a new event from us, and never the same one twice.
  */
 import { BadInput } from '../../calls/fill.ts'
+import { asText } from '../../calls/html.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import type { AppFunction } from '../index.ts'
 import { asPage, askedTimes, freeTimes, looksLikePage, mustKeepDay, mustKnow } from '../calendars.ts'
@@ -11,7 +12,6 @@ import { dateOf, dayAt, dayOf, minuteAt, momentAt, written, zoneIn } from '../cl
 import { addressesIn, type Asks, got, sent, timeIn } from '../asking.ts'
 import { isText } from '../common.ts'
 import { listed } from './common.ts'
-import { textOfPage } from '../texts/page.ts'
 
 interface When { date?: string; dateTime?: string; timeZone?: string }
 interface Guest { email: string; displayName?: string; responseStatus?: string; organizer?: boolean; self?: boolean; resource?: boolean; optional?: boolean }
@@ -54,7 +54,7 @@ function shown(event: Event, zone: string): JsonObject {
   const isCancelled = event.status === 'cancelled'
   const text = event.description ?? ''
   return {
-    event: event.id, title: event.summary ?? '', from: at(event.start), until: at(event.end), isAllDay, where: event.location ?? null, text: looksLikePage(text) ? textOfPage(text) : text,
+    event: event.id, title: event.summary ?? '', from: at(event.start), until: at(event.end), isAllDay, where: event.location ?? null, text: looksLikePage(text) ? asText(text) : text,
     organizer: event.organizer?.email ?? null,
     guests: (event.attendees ?? []).map(({ email, displayName, responseStatus = 'needsAction', resource, optional }) => ({ mail: email, name: displayName ?? null, answer: ANSWERS[responseStatus] ?? 'open', isRoom: resource === true, isOptional: optional === true })),
     meeting: event.hangoutLink ?? null, link: event.htmlLink ?? null, series: event.recurringEventId ?? null, isRepeated: event.recurrence !== undefined || event.recurringEventId !== undefined, isCancelled,
@@ -109,7 +109,7 @@ const readEvent: AppFunction = async (parts) => {
 // ── Writing ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** What a person wrote stays what they wrote: a calendar shows its text as HTML. */
-const asText = (text: string): string => (looksLikePage(text) ? asPage(text) : text)
+const asWritten = (text: string): string => (looksLikePage(text) ? asPage(text) : text)
 /** https://developers.google.com/workspace/calendar/api/v3/reference/events */
 const MOST_GUESTS = 200
 const EVERY: Readonly<Record<string, string>> = { day: 'FREQ=DAILY', 'work-day': 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR', week: 'FREQ=WEEKLY', 'two-weeks': 'FREQ=WEEKLY;INTERVAL=2', month: 'FREQ=MONTHLY', year: 'FREQ=YEARLY' }
@@ -139,7 +139,7 @@ const makeEvent: AppFunction = async (parts) => {
   const last = isText(input.lastDay) ? (isAllDay ? input.lastDay.replaceAll('-', '') : written(momentAt(dayOf(input.lastDay) + 1, 0, zone) - 1000, 'UTC').replace(/[-:]/g, '')) : null
   const id = run.uuid!.replaceAll('-', '')
   const body: JsonObject = {
-    id, summary: String(input.title), ...(isText(input.text) && { description: asText(input.text) }), ...(isText(input.where) && { location: input.where }), ...(times(from, until, isAllDay, zone) as unknown as JsonObject),
+    id, summary: String(input.title), ...(isText(input.text) && { description: asWritten(input.text) }), ...(isText(input.where) && { location: input.where }), ...(times(from, until, isAllDay, zone) as unknown as JsonObject),
     ...(guests.length > 0 && { attendees: guests.map((email) => ({ email })) }), ...(every !== undefined && { recurrence: [`RRULE:${every}${last === null ? '' : `;UNTIL=${last}`}`] }),
     ...(input.isMeeting === true && { conferenceData: { createRequest: { requestId: id, conferenceSolutionKey: { type: 'hangoutsMeet' } } } }),
   }
@@ -176,7 +176,7 @@ function changesOf(event: Event, input: JsonObject, add: readonly string[], away
   const body: JsonObject = {}
   if (typeof input.title === 'string' && input.title !== (event.summary ?? '')) body.summary = input.title
   if (typeof input.where === 'string' && input.where !== (event.location ?? '')) body.location = input.where
-  if (typeof input.text === 'string' && asText(input.text) !== (event.description ?? '')) body.description = asText(input.text)
+  if (typeof input.text === 'string' && asWritten(input.text) !== (event.description ?? '')) body.description = asWritten(input.text)
   if (isText(input.from) || isText(input.until)) {
     const [begins, ends] = [momentIn(event.start, zone), momentIn(event.end, zone)]
     const from = isText(input.from) ? timeIn(input.from, 'from') : begins

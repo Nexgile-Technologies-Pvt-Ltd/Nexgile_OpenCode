@@ -18,6 +18,7 @@ import { visible } from '../../ui/outside.ts'
 import { useHeard } from '../../ui/Voice.tsx'
 import { type AddedFile, type Adding, type Arrived, type BaseDesk, limitsOf } from '../adding.ts'
 import { type Choice, fromDrop, fromInput } from '../choosing.ts'
+import { isSaved } from '../saved-base.ts'
 import { whyUnreadable } from '../words.ts'
 import { Refused } from './Refused.tsx'
 
@@ -61,15 +62,23 @@ function useDropped(onDrop: (choice: Choice) => void): boolean {
 }
 
 /** Large while nothing is in the base, and one line above the list later. `everyKind`: the area has the part `files`, so an Excel file is read here too. */
-export function DropPlace({ desk, most, isFirst, everyKind, classes }: { desk: BaseDesk; most: number; isFirst: boolean; everyKind: boolean; /** What somebody can say of the class of a file here. */ classes: readonly NamedClass[] }) {
+export function DropPlace({ desk, most, isFirst, everyKind, classes, onSaved }: { desk: BaseDesk; most: number; isFirst: boolean; everyKind: boolean; /** What somebody can say of the class of a file here. */ classes: readonly NamedClass[]; /** They are a saved knowledge base, and not documents. */ onSaved(files: readonly File[]): void }) {
   const { t, language } = useTexts()
   const files = useRef<HTMLInputElement>(null)
   const folder = useRef<HTMLInputElement | null>(null)
+  const saved = useRef<HTMLInputElement>(null)
   const [note, setNote] = useState<string | null>(null)
   const [ofClass, setOfClass] = useState(desk.ofClass)
   const add = (choice: Choice): void => {
     setNote(choice.chosen.length === 0 ? t(choice.leftOut > 0 || choice.lost > 0 ? 'bases.add.nothingLeft' : 'bases.add.nothing') : null)
-    if (choice.chosen.length > 0) desk.add(choice, most)
+    void (async () => {
+      // whoever drops a saved knowledge base means what is in it
+      const whole = new Set<File>()
+      for (const { file } of choice.chosen) if (await isSaved(file)) whole.add(file)
+      const chosen = choice.chosen.filter(({ file }) => !whole.has(file))
+      if (chosen.length > 0) desk.add({ ...choice, chosen }, most)
+      if (whole.size > 0) onSaved([...whole])
+    })()
   }
   const isOver = useDropped(add)
   const input = {
@@ -98,6 +107,7 @@ export function DropPlace({ desk, most, isFirst, everyKind, classes }: { desk: B
         <Button className="max-sm:pointer-coarse:hidden" onClick={() => folder.current?.click()}>
           {t('bases.add.folder')}
         </Button>
+        <Button onClick={() => saved.current?.click()}>{t('bases.add.saved')}</Button>
       </div>
       {classes.length > 0 && (
         <div className="basis-full text-start">
@@ -119,6 +129,14 @@ export function DropPlace({ desk, most, isFirst, everyKind, classes }: { desk: B
           field?.setAttribute('webkitdirectory', '')
         }}
         data-chooser="folder"
+      />
+      <input
+        ref={saved} type="file" accept=".zip,application/zip" multiple className="hidden" tabIndex={-1} data-chooser="saved"
+        onChange={({ currentTarget }) => {
+          const chosen = [...(currentTarget.files ?? [])]
+          currentTarget.value = ''
+          onSaved(chosen)
+        }}
       />
     </div>
   )

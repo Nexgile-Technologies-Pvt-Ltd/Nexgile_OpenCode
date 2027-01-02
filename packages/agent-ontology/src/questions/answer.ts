@@ -2,11 +2,11 @@
  * What a question comes to, worked out without a database and without SQL (DAT-5): the rows of the tables one by one, and exact numbers. The program that
  * writes the SQL is held against it, so nothing of that program is used here except the arithmetic of fractions, which has tests of its own.
  */
-import { type CheckedColumn, type CheckedKey, type CheckedQuestion, type CheckedTable, everyTableOf, FIRST_MONDAY, ON_LAST_DAY } from '@nexgile/agent-spec/asked'
+import { type CheckedColumn, type CheckedKey, type CheckedQuestion, type CheckedTable, everyTableOf, FIRST_MONDAY, ON_LAST_DAY, ON_LAST_PERIOD } from '@nexgile/agent-spec/asked'
 import { clockAt, minuteOf, parseDay, parseMoment, writeDay, type Expr } from '@nexgile/agent-spec/expr'
 import { commonKeyMaker } from '@nexgile/agent-spec/key-rules'
-import { columnOf as pathOf, type Columns } from '@nexgile/agent-spec/meanings'
-import type { KeyReading } from '@nexgile/agent-spec/schema'
+import { columnOf as pathOf, type Columns, columnsIn, factorOf, keptOf, placesOfCoin } from '@nexgile/agent-spec/meanings'
+import type { KeyReading, ObjectField } from '@nexgile/agent-spec/schema'
 import { by, exactOf, minus, plus, times, written, writtenWith, type Exact } from './exact.ts'
 
 export type AnswerValue = string | number | boolean | null
@@ -46,6 +46,14 @@ export function answerOf(question: CheckedQuestion, tables: (id: string) => Answ
     const { day, time } = clockAt(parseMoment(String(value))!, zone)
     return { day: writeDay(day), minutes: Number(time / 60_000_000_000n) }
   }
+  /** A number as it is meant, also where the file has cents or thousands. */
+  const inFull = (path: string, line: Line): Exact | null => {
+    const [as, name] = place(path)
+    const row = line[as]
+    const number = row == null || (row[name] ?? null) === null ? null : exactOf(String(row[name]))
+    const kept = number === null ? null : keptOf(tables(ids.get(as)!).fields[name] as ObjectField)
+    return kept === null ? number : times(number!, exactOf(factorOf('moves' in kept ? kept.moves : -placesOfCoin(String(row![kept.byCurrencyIn] ?? ''))))!)
+  }
   const side = (expr: Expr, line: Line): Side => {
     switch (expr.kind) {
       case 'literal': return expr.type === 'text' ? { is: 'text', value: expr.value } : expr.type === 'date' ? { is: 'day', value: expr.value } : expr.type === 'boolean' ? { is: 'flag', value: String(expr.value) } : { is: 'number', value: exactOf(String(expr.value)) }
@@ -57,7 +65,7 @@ export function answerOf(question: CheckedQuestion, tables: (id: string) => Answ
         const { type, format, zone } = shape(path)
         const value = line[as]?.[name] ?? null
         if (type === 'boolean') return { is: 'flag', value: value === null ? null : String(value) }
-        if (type === 'integer' || format === 'decimal') return { is: 'number', value: value === null ? null : exactOf(String(value)) }
+        if (type === 'integer' || format === 'decimal') return { is: 'number', value: inFull(path, line) }
         if (format === 'date-time') return { is: 'day', value: value === null ? null : local(value, zone).day }
         return { is: format === 'date' ? 'day' : 'text', value: value as string | null }
       }
@@ -115,8 +123,29 @@ export function answerOf(question: CheckedQuestion, tables: (id: string) => Answ
     }
     return lastDays.get(expr)!.has(String(line[as]?.[name] ?? ''))
   }
+  /** The same for a year and a month. */
+  const lastPeriods = new Map<Expr, ReadonlySet<string>>()
+  const onLastPeriod = (expr: Extract<Expr, { kind: 'call' }>, line: Line): boolean => {
+    const [time, when, ...parts] = expr.args as [Expr, Expr, ...Expr[]]
+    const [as] = place(columnsIn(time)[0]!)
+    const ofLine = (one: Line): string => parts.map((part) => written(numberOf(part, one) ?? ZERO, 20)).join(' ')
+    if (!lastPeriods.has(expr)) {
+      const last = new Map<string, Exact>()
+      for (const row of tables(ids.get(as)!).rows) {
+        const one = { [as]: row }
+        const at = numberOf(time, one)
+        if (at === null || !sees(as, row) || !holds(when, one)) continue
+        const before = last.get(ofLine(one))
+        if (!before || order(at, before) > 0) last.set(ofLine(one), at)
+      }
+      lastPeriods.set(expr, new Set([...last.values()].map((at) => written(at, 20))))
+    }
+    const own = line[as] === undefined || line[as] === null ? null : numberOf(time, line)
+    return own !== null && lastPeriods.get(expr)!.has(written(own, 20))
+  }
   const holds = (expr: Expr, line: Line): boolean => {
     if (expr.kind === 'call' && expr.name === ON_LAST_DAY) return onLastDay(expr, line)
+    if (expr.kind === 'call' && expr.name === ON_LAST_PERIOD) return onLastPeriod(expr, line)
     switch (expr.kind) {
       case 'not': return !holds(expr.of, line)
       case 'logic': return expr.op === 'and' ? holds(expr.left, line) && holds(expr.right, line) : holds(expr.left, line) || holds(expr.right, line)
@@ -191,7 +220,7 @@ export function answerOf(question: CheckedQuestion, tables: (id: string) => Answ
     if (key.kind === 'part') { const day = format === 'date-time' ? local(value, zone).day : String(value); const text = partOfDay(key.part, day); return { text, rank: /^\d+$/.test(text) ? exactOf(text) : text } }
     if (type === 'boolean') return { text: String(value), rank: exactOf(value === true ? '1' : '0') }
     if (format === 'date-time') { const { day, minutes } = local(value, zone); const text = `${day} ${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`; return { text, rank: text } }
-    if (type === 'integer' || format === 'decimal') { const number = exactOf(String(value))!; return { text: written(number, isPart ? ALL_DIGITS : 10), rank: number } }
+    if (type === 'integer' || format === 'decimal') { const number = inFull(key.field, line)!; return { text: written(number, isPart ? ALL_DIGITS : 10), rank: number } }
     return { text: String(value), rank: String(value) }
   }
   const shown = (number: Exact, column: CheckedColumn | undefined, isDivided: boolean): string => {

@@ -578,7 +578,7 @@ test('what is different now of such data: that something is, and neither the rec
   const at = expect.any(String)
   const mine = { receipt: `invoice-${run}`, record: INVOICE, field: 'text', isGone: false, values: 'shown', before: INVOICE, now: `${INVOICE} now` }
   for (const caller of [who['finance-lead'], who.operator]) {
-    expect((await get(`/approvals/${id}/now`, caller)).body).toEqual({ kind: 'changed', why: null, at, isCut: false, changes: [{ receipt: `mail-${run}`, record: null, field: null, isGone: false, values: 'other_person' }, mine] })
+    expect((await get(`/approvals/${id}/now`, caller)).body).toEqual({ kind: 'changed', why: null, at, isCut: false, answered: [], changes: [{ receipt: `mail-${run}`, record: null, field: null, isGone: false, values: 'other_person' }, mine] })
   }
   for (const caller of [who.auditor, who.ivan]) expect((await get(`/approvals/${id}/now`, caller)).body.changes).toEqual([{ ...mine, receipt: `mail-${run}`, record: MAIL, before: MAIL, now: `${MAIL} now` }, mine])
   // the stand-in is not asked yet, and somebody who only started it sees no values

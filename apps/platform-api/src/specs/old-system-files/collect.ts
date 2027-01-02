@@ -311,7 +311,8 @@ export async function collect(tx: OrgTx, system: SystemRow, projectKey: string, 
       // the file says no more than what stands: words that an agent wrote are no rule before somebody accepts them
       checked: checkedToday(checked, known),
       ...(checked === 'to_accept' && { newWords: true as const }),
-      codeToday: known.map(forFile).map(({ differences: projectDifferences, ...c }) => ({ ...c, projectDifferences })),
+      // the form of the file is kept by others, who may refuse a field that it did not have
+      codeToday: known.map(forFile).map(({ differences: projectDifferences, work, ...c }) => ({ ...c, projectDifferences, work: work.map(({ key, title }) => ({ key, title })) })),
       otherwise: (otherwise.get(rule.id) ?? []).map(({ at: said, right, codeWrong }) => ({ by: null, at: said.toISOString(), right, codeWrong })),
       code: codeOf(rule.evidence),
       codeRead: rule.earlier && { text: rule.earlier.text, code: codeOf(rule.earlier.evidence) },

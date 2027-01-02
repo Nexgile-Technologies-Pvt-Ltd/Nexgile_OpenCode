@@ -9,7 +9,7 @@
 import { writeFileSync } from 'node:fs'
 import type { Locator, Page, TestInfo } from '@playwright/test'
 import { offeredToolName, toolResultTexts } from '../../electron/e2e/support/fake-llm-server.ts'
-import { setChatPrograms } from './support/chat-programs.ts'
+import { comesBackTo, setChatPrograms } from './support/chat-programs.ts'
 import { bash, note, plays, report, turnDoors } from './support/door.ts'
 import { expect, test } from './support/fixtures.ts'
 import { THE_CHATS } from './support/made-up-chats.ts'
@@ -46,6 +46,9 @@ async function wrongSecrets(form: Locator): Promise<void> {
   await expect(form.locator('[data-chat-refused]')).toHaveText(words('word.badProof'))
 }
 
+/** What the person writes after the stop: whole, since a few words of it can stand in what the thread is told at its start. */
+const AGAIN = 'Do it once more from the beginning, and stop at zero'
+
 /** A made-up picture, as somebody takes one of a page. */
 async function basket(page: Page): Promise<string> {
   const other = await page.context().newPage()
@@ -63,7 +66,7 @@ test('a mistake with a picture in a channel: mentioned, asked, answered in own w
     // the same thread goes on after the stop, so what was asked before it counts too
     const asked = toolResultTexts(body).filter((one) => one.startsWith('Report recorded (blocked)')).length
     const done = all - asked
-    if (!text.includes('from the beginning')) {
+    if (!text.includes(AGAIN)) {
       const asks = (text: string, suggestions: string[]) => ({ toolCalls: [{ name: offeredToolName(body, /report_to_project$/)!, arguments: { outcome: 'blocked', summary: 'The voucher is taken off twice.', did: 'Read the basket.', waits_on: 'a decision', question: { text, suggestions } } }] })
       return asked === 0 ? asks('What is the lowest total that an order may have?', []) : asks('For which countries?', ['Austria', 'All of them'])
     }
@@ -80,14 +83,14 @@ test('a mistake with a picture in a channel: mentioned, asked, answered in own w
   const repo = installed.repositories[0]!.fullName
   await connectTeams(page, org, wrongSecrets)
 
-  // an owner takes the app into the team, and agrees there. The channel gets the repository in the settings
+  // an owner takes the app into the team while the settings are open in another window, and agrees there. The channel gets the repository in the settings
+  await page.goto(`/o/${org.slug}/settings/chat-programs`)
   await teams.does('team', { name: TEAM, owner: 'adam', channels: [CHANNEL] })
   await teams.does('join', { person: 'mia', in: PLACE })
   await teams.does('install', { person: 'adam', in: PLACE })
   await teams.waitFor(PLACE, null, 'Hello.')
-  await page.goto(`/o/${org.slug}/settings/chat-programs`)
   const row = page.getByRole('table', { name: words('rooms.title') }).getByRole('row').filter({ hasText: CHANNEL })
-  await expect(row).toBeVisible()
+  await comesBackTo(page, row)
   await row.locator('[data-chat-change]').click()
   const form = page.getByRole('dialog')
   await form.locator('select').first().selectOption({ label: repo })
@@ -118,7 +121,7 @@ test('a mistake with a picture in a channel: mentioned, asked, answered in own w
   // stopped, and begun again: written without the name of the bot, because the team has agreed that it reads there
   await teams.does('say', { person: 'mia', in: PLACE, text: 'stop', reply_to: root, mention: false })
   await teams.waitFor(PLACE, root, /stopped/i)
-  await teams.does('say', { person: 'mia', in: PLACE, text: 'Do it once more from the beginning, and stop at zero', reply_to: root })
+  await teams.does('say', { person: 'mia', in: PLACE, text: AGAIN, reply_to: root })
   const finished = await teams.waitFor(PLACE, root, 'The discount was taken off twice.')
   expect(finished.text).toContain('Pull request #1 waits for a review.')
   expect((await fakeGithub.pullRequests(repo)).map((one) => [one.title, one.state])).toEqual([['The total stops at zero', 'open']])

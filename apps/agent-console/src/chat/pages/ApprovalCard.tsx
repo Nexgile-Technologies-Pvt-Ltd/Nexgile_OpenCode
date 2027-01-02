@@ -15,6 +15,7 @@ import { SAY_NO } from '../../inbox/say-no.ts'
 import type { ComesOfItProps } from '../../inbox/pages/ComesOfIt.tsx'
 import type { FarAboveProps } from '../../inbox/pages/FarAbove.tsx'
 import { AddedUp } from '../../inbox/pages/AddedUp.tsx'
+import { WhoNot } from '../../inbox/pages/WhoNot.tsx'
 import { GoesOut } from '../../inbox/pages/GoesOut.tsx'
 import { HowReal } from '../../inbox/pages/HowReal.tsx'
 import type { MoreToKnowProps } from '../../inbox/pages/MoreToKnow.tsx'
@@ -83,11 +84,12 @@ function Known({ place, asked, tool, deed, times }: CardProps<'approval'> & { de
         <Values value={view.input} fields={view.inputFields} times={times} behind={<RuledRow name={t('chat.card.undo')}><Undo effect={view.effect} /></RuledRow>} />
       </div>
       {view.shows && <div className="text-label"><OpenPage<ComesOfItProps> page={COMES_OF_IT} area={place.area.id} view={view} times={times} onShown={first.onText} /></div>}
-      {view.state === 'open' && standsOut(view) && <OpenPage<FarAboveProps> page={FAR_ABOVE} view={view} times={times} onShown={first.onFar} />}
+      {view.state === 'open' && standsOut(view) && <OpenPage<FarAboveProps> page={FAR_ABOVE} area={place.area.id} view={view} times={times} onShown={first.onFar} />}
       <TrueValues kinds={view.trueValues} />
       {view.takesBack && <p className="text-label">{t('inbox.what.takesBack')}</p>}
       {view.takenBack && <Notice title={t('inbox.takenBack', { who: view.takenBack.person ?? t('inbox.somebody'), at: times.moment(view.takenBack.at) })}>{t('inbox.takenBack.yes')}</Notice>}
       <AddedUp view={view} times={times} />
+      <WhoNot view={view} />
       {view.state === 'open' && view.goesAt !== null ? (
         <Later place={place} asked={asked} view={view} goesAt={view.goesAt} times={times} />
       ) : view.state === 'open' && asked.state === 'open' ? first.isRead && <Open place={place} asked={asked} view={view} known={known} sending={sending} say={setSaid} tellFast={() => setFast(true)} deed={deed} times={times} /> : <Over view={view} times={times} />}
@@ -242,7 +244,7 @@ function Open({ place, asked, view, known, sending: { state, send }, say, tellFa
           )}
         </>
       ) : (
-        <p className="text-label break-words">{you.why === 'own' || you.why === 'wanted' ? t(`inbox.problem.${you.why}`) : t('chat.card.others', { who: whomInWords(texts, asked) })}{asked.isUnreached && ` ${t('chat.card.unreached')}`}</p>
+        <p className="text-label break-words">{you.why === 'own' || you.why === 'wanted' || you.why === 'kept_out' ? t(`inbox.problem.${you.why}`) : t('chat.card.others', { who: whomInWords(texts, asked) })}{asked.isUnreached && ` ${t('chat.card.unreached')}`}</p>
       )}
       <p className="text-label text-secondary">
         <Until until={asked.until} times={times} now={now} />

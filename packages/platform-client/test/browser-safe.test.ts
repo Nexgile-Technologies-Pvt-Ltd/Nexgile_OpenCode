@@ -1248,6 +1248,8 @@
  * What a colleague changed meanwhile in the same words of Specs (#2523), and an email that never arrives (END-5: who hears of it, and the right address), 3 KB together, make it 2,364 KB and 582 KB.
  * The same for 20 more routes of Specs (what the person saw of the words they change, #2523, 2 KB) makes it 2,366 KB and 582 KB.
  * A key for 110 more changes of Cowork and the settings, so that one whose answer got lost is not refused the second time (#2305, 1 KB), makes it 2,369 KB and 583 KB.
+ * The same for 25 deletions that answer something (#2305, 1 KB) makes it 2,370 KB and 583 KB.
+ * The same for the secrets and for what counts what it did, and a 403 or 404 that may come from the own press (#2305, 1 KB), make it 2,371 KB and 583 KB.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -1263,7 +1265,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 2369 * 1024, gzipBytes: 583 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 2371 * 1024, gzipBytes: 583 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

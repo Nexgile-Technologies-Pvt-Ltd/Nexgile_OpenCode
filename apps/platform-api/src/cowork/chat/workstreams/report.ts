@@ -1,6 +1,7 @@
 /** The summary of a workstream in its channel (AUT-8), at its time each day or week: what it says is worked out in `summary.ts`. No workspace is started for it, and no AI model asked. */
 import type { Db, OrgTx } from '@nexgile/db'
 import { nextCronTime } from '@nexgile/shared/automations/cron-next'
+import { isOpenOrg } from '../../../authz/halted.ts'
 import type { ChatEnv } from '../env.ts'
 import { enqueueLives, enqueueSend } from '../queue.ts'
 import { changeMessage, namesOf, readRoom } from '../store.ts'
@@ -52,11 +53,18 @@ export async function sayReport(tx: OrgTx, env: Pick<ChatEnv, 'now' | 'publicUrl
 
 const AT_ONCE = 200
 /** The summaries whose time has come. Two processes that look at the same moment say each once: the row is locked, and has its next time when the second one looks. */
-export async function reportsDue(db: Db, env: Pick<ChatEnv, 'now' | 'publicUrl' | 'workstreams'>): Promise<number> {
+export async function reportsDue(db: Db, env: Pick<ChatEnv, 'now' | 'publicUrl' | 'workstreams' | 'logger'>): Promise<number> {
   const due = await db.system(
-    'cowork_chat.due', (tx) => tx.named('cowork_chat.reports_due')<{ id: string; orgId: string }>`select id, org_id as "orgId" from cowork_chat_homes where next_at <= ${new Date(env.now())} order by next_at, id limit ${AT_ONCE}`, { name: 'cowork_chat.reports_due' },
+    'cowork_chat.due', (tx) => tx.named('cowork_chat.reports_due')<{ id: string; orgId: string }>`select id, org_id as "orgId" from cowork_chat_homes where next_at <= ${new Date(env.now())} and ${isOpenOrg(tx, tx.fragment`org_id`)} order by next_at, id limit ${AT_ONCE}`, { name: 'cowork_chat.reports_due' },
   )
   let said = 0
-  for (const { id, orgId } of due) if (await db.withOrg(orgId, (tx) => sayReport(tx, env, id, env.workstreams(orgId)), { name: 'cowork_chat.report' })) said++
+  for (const { id, orgId } of due) {
+    try {
+      if (await db.withOrg(orgId, (tx) => sayReport(tx, env, id, env.workstreams(orgId)), { name: 'cowork_chat.report' })) said++
+    } catch (error) {
+      // one workstream keeps no other from its summary, and nothing of what the clock does after them; the next minute tries it again
+      env.logger.error('The summary of a workstream could not be said', { event: 'cowork_chat.report_failed', org_id: orgId, home_id: id, err: error })
+    }
+  }
   return said
 }

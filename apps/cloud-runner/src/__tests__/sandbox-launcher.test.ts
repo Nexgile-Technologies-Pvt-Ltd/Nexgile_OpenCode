@@ -58,15 +58,16 @@ describe('commandEnv', () => {
 
   it('names the runner\'s files and puts them in the environment for every session sandbox', () => {
     const paths = { dataDir: '/data', configDir: '/data/config', homeDir: '/data/home', workspaceRoot: '/data/workspace', gitCredentialSocket: '/run/nexgile/git-credentials.sock', tokenFiles: ['/srv/dev-token'] }
-    expect(runnerHiddenPaths(paths)).toEqual(['/run/nexgile', '/run/nexgile-bootstrap', '/run/nexgile-dev', '/tmp/nexgile-screen', '/tmp/.nexgile-systems', '/tmp/.nexgile-cloud', '/tmp/.nexgile-git', '/tmp/.nexgile-own', join(tmpdir(), '.nexgile-claude'), '/tmp/.nexgile-docker', '/tmp/.nexgile-phones', '/tmp/.nexgile-services', '/opt/nexgile/git-sandbox', '/data/.nexgile-volume.json', '/data/.lease', '/data/containers', '/data/side-services', '/data/.phones', '/data/.nexgile-editor', '/data/.nexgile-ssh', '/data/home/.claude', '/data/home/.terminal/people', '/data/home/.nexgile', '/srv/dev-token'])
+    expect(runnerHiddenPaths(paths)).toEqual(['/run/nexgile', '/run/nexgile-bootstrap', '/run/nexgile-dev', '/tmp/nexgile-screen', '/tmp/.nexgile-systems', '/tmp/.nexgile-cloud', '/tmp/.nexgile-git', '/tmp/.nexgile-own', join(tmpdir(), '.nexgile-claude'), '/tmp/.nexgile-docker', '/tmp/.nexgile-phones', '/tmp/.nexgile-services', '/tmp/.nexgile-chats-ports', '/opt/nexgile/git-sandbox', '/data/.nexgile-volume.json', '/data/.lease', '/data/containers', '/data/side-services', '/data/.phones', '/data/.nexgile-editor', '/data/.nexgile-ssh', '/data/home/.claude', '/data/home/.terminal/people', '/data/home/.nexgile', '/srv/dev-token'])
     expect(sandboxEnv(paths)).toEqual({
-      NEXGILE_SANDBOX_EXTRA_HIDDEN: `/run/nexgile:/run/nexgile-bootstrap:/run/nexgile-dev:/tmp/nexgile-screen:/tmp/.nexgile-systems:/tmp/.nexgile-cloud:/tmp/.nexgile-git:/tmp/.nexgile-own:${join(tmpdir(), '.nexgile-claude')}:/tmp/.nexgile-docker:/tmp/.nexgile-phones:/tmp/.nexgile-services:/opt/nexgile/git-sandbox:/data/.nexgile-volume.json:/data/.lease:/data/containers:/data/side-services:/data/.phones:/data/.nexgile-editor:/data/.nexgile-ssh:/data/home/.claude:/data/home/.terminal/people:/data/home/.nexgile:/srv/dev-token`,
+      NEXGILE_SANDBOX_EXTRA_HIDDEN: `/run/nexgile:/run/nexgile-bootstrap:/run/nexgile-dev:/tmp/nexgile-screen:/tmp/.nexgile-systems:/tmp/.nexgile-cloud:/tmp/.nexgile-git:/tmp/.nexgile-own:${join(tmpdir(), '.nexgile-claude')}:/tmp/.nexgile-docker:/tmp/.nexgile-phones:/tmp/.nexgile-services:/tmp/.nexgile-chats-ports:/opt/nexgile/git-sandbox:/data/.nexgile-volume.json:/data/.lease:/data/containers:/data/side-services:/data/.phones:/data/.nexgile-editor:/data/.nexgile-ssh:/data/home/.claude:/data/home/.terminal/people:/data/home/.nexgile:/srv/dev-token`,
       NEXGILE_SANDBOX_EXTRA_BINDS: '/run/nexgile/git-credentials.sock',
     })
     expect(sandboxEnv({ ...paths, sessionGitDir: '/run/nexgile/git' }).NEXGILE_SANDBOX_SESSION_GIT).toBe('/run/nexgile/git:/run/nexgile/git-credentials.sock')
     expect(sandboxEnv({ ...paths, screenSocketDir: '/tmp/.X11-unix' }).NEXGILE_SANDBOX_SCREEN).toBe('/tmp/.X11-unix')
     expect(sandboxEnv({ ...paths, dockerFolder: '/tmp/.nexgile-docker/shared' }).NEXGILE_SANDBOX_DOCKER).toBe('/tmp/.nexgile-docker/shared')
     expect(sandboxEnv({ ...paths, servicesFolder: '/tmp/.nexgile-services/shared' }).NEXGILE_SANDBOX_SERVICES).toBe('/tmp/.nexgile-services/shared')
+    expect(sandboxEnv({ ...paths, chatsPortsFolder: '/tmp/.nexgile-chats-ports' }).NEXGILE_SANDBOX_CHATS_PORTS).toBe('/tmp/.nexgile-chats-ports')
     // Certificates that a machine brings are for the workspace's own system folders, and none from a folder that is hidden
     const certificates = ['/etc/ssl/certs/ca-certificates.crt', '/run/nexgile-bootstrap/rpc-ca.crt']
     expect(sandboxEnv({ ...paths, systemFolder: '/data/system' }, certificates)).toMatchObject({ NEXGILE_SANDBOX_SYSTEM: '/data/system', NEXGILE_SANDBOX_TRUSTED: certificates[0] })
@@ -414,7 +415,7 @@ describe('createSandboxLauncher with a stand-in sandbox', () => {
     const asked: string[] = []
     try {
       const launcher = createSandboxLauncher({
-        paths, env: { ...rules, workspaceSecrets: getSecretCommandEnv }, limitRun: () => [], terminalRules: id => { asked.push(id); return { secrets: [] } },
+        paths, env: { ...rules, workspaceSecrets: getSecretCommandEnv }, limitRun: () => [], terminalRules: id => { asked.push(id); return strict([]) },
         createSandbox: () => ({ wrapSpawn: async (f, a) => ({ file: 'bwrap', args: ['--', f, ...a], env: {}, sandboxed: true }), dispose: async () => {} }),
       })
       const secrets = async (over: Partial<LaunchRequest>) => { const { env } = await launcher.launch(req(over)); return ['NPM_TOKEN', 'STRIPE_KEY'].filter(name => name in env) }
@@ -600,7 +601,7 @@ linux('createSandboxLauncher for real (bubblewrap)', () => {
     const launcher = createSandboxLauncher({
       paths, env: rules, limitRun: () => [],
       signsIn: async (id, isShell) => { asked.push(`signs in ${id} ${isShell}`) },
-      terminalRules: (sessionId, terminalId) => { asked.push(`rules ${sessionId} ${terminalId}`); return {} },
+      terminalRules: (sessionId, terminalId) => { asked.push(`rules ${sessionId} ${terminalId}`); return { rules: {}, saidBy: {} } },
     })
     const where = async (over: Partial<LaunchRequest>): Promise<string | undefined> => (await launcher.launch({ command: 'true', shell: true, cwd: paths.workspaceRoot, env: { PATH: '/usr/bin' }, purpose: 'other', ...over })).env[OWN_SECRETS_ENV]
     const shell = { sessionId: 'chat', purpose: 'terminal', interactive: true } as const

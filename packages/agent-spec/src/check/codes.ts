@@ -980,6 +980,11 @@ export const CODES = codes({
     says: 'An action needs an approval above an amount, and the amount can also be below zero.',
     why: 'Many systems keep a credit note as -4000.00. That is not above 500, so nobody is asked, although it is as much money as 4000.00.',
   },
+  APPROVAL_OF_OWN: {
+    group: 'approvals', severity: 'warning',
+    says: 'An action is for somebody of the company, and nothing keeps this person from saying yes to it.',
+    why: 'The head of finance hands in an expense report, and it waits for the head of finance. What another system sends was started by nobody, so only the data say whose it is.',
+  },
   BRANCH_BY_A_WORD: {
     group: 'approvals', severity: 'warning',
     says: 'A branch or a step is taken only when an agent has written a certain word, and its answer can hold any text there.',
@@ -1104,6 +1109,7 @@ export const EXPRESSION_CODES = {
   wrong_currency: 'Amounts in two currencies are compared or added.',
   wrong_tax: 'An amount with the tax in it and one without it are put together.',
   wrong_unit: 'Numbers in two units, such as kilograms and pieces, are added or compared.',
+  made_twice: 'A number comes in full, because the map knows that its source keeps cents or thousands, and the formula makes euros of it once more.',
   never_equal: 'A field is compared with a value that it never has.',
   not_allowed: 'A formula or a condition over the rows of a table uses something that is not possible there, or a column that agents may not use for it.',
   unknown_function: 'There is no function with this name.',

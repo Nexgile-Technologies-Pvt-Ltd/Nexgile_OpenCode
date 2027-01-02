@@ -155,6 +155,14 @@ const HOW_MANY_ANYWHERE = /何[件個社人枚本台回点箱]|いくつ|いく�
 /** Whether a question asks for a count or an amount, and for no part of a hundred: "how many of them came over the web?". */
 export const asksHowMany = (question: string): boolean => (HOW_MANY.test(question) || HOW_MANY_ANYWHERE.test(question)) && !asksForShare(question)
 
+const WHICH_ONES = new RegExp(String.raw`^[^\p{L}\p{N}]*(?:(?:and|so|und|et|y|e|en)\s+)?(?:(?:for|from|with|of|in|at|by|für|von|mit|bei|aus|pour|dans|avec|de|chez|para|con|per|di|da|com|em|voor|van|met)\s+)?(?:${[
+  'which|who|whose', 'welche[rnsm]?|wer|wem|wessen', 'quel(?:le)?s|qui', 'cu[aá]les|qu[eé](?= \\p{L}+s )|qui[eé]n(?:es)?', 'quali|chi', 'quais|quem', 'welke',
+].join('|')})(?!\p{L})`, 'iu')
+/** In these languages the word for it stands wherever its noun does. */
+const WHICH_ONES_ANYWHERE = /どの(?!くらい|ぐらい|程度)|どれ(?!くらい|ぐらい|だけ|ほど)|どちら|誰|哪|谁|誰|어느|어떤|누구|누가|(?<![\p{L}\p{M}])(?:कौन|किन|किस)|(?<!\p{L})[أا]ي(?!\p{L})|^[^\p{L}]*من هم(?!\p{L})/u
+/** Whether a question asks which ones there are, and not how many: "which product groups make more than ten percent?". "6" is no answer to it. */
+export const asksWhichOnes = (question: string): boolean => (WHICH_ONES.test(question) || WHICH_ONES_ANYWHERE.test(question)) && !asksHowMany(question)
+
 /** "More lamps than chairs": up to four words stand in between. */
 const WHAT = String.raw`(?: [\p{L}\p{M}\p{N}-]+){0,4}`
 const COMPARES = new RegExp([
@@ -241,7 +249,7 @@ export function turnedAround(question: string, query: string): 'min' | 'max' | n
   return long === short || min === max ? null : long && min ? 'min' : short && max ? 'max' : null
 }
 
-const SPLIT_BY = /(?<!\p{L})(?:by|per|for each|je|pro|(?<!(?:tage?n?|wochen?|monate?n?|stunden?|kurz|erst) )nach)\s+(?:(?:the|each|every|jede[mnrs]?|de[mnr]|ogni)\s+)?((?!(?:how|(?:de[mnr] )?(?:tag der|ablauf|fälligkeit|eingang|erhalt|lieferung|versand|bestellung|allem|abzug|steuern|meinung|angaben|wissen))(?!\p{L}))\p{L}[\p{L} -]{2,60}?)(?=[,.;:?!]|\s+(?:of|from|for|and|on|im|von|und|am|aus)(?!\p{L})|\s+in\s+(?:\d|the|our|all)|\s+\d|$)/iu
+const SPLIT_BY = /(?<!\p{L})(?:by|per|for each|(?:in|at|on|within)(?=\s+(?:each|every)\s+(?!of|case|other|second|third|two|three|few)\p{L})|(?:in|an|bei|auf)(?=\s+jede[mnrs]?\s)|je|pro|(?<!(?:tage?n?|wochen?|monate?n?|stunden?|kurz|erst) )nach)\s+(?:(?:the|each|every|jede[mnrs]?|de[mnr]|ogni)\s+)?((?!(?:how|(?:de[mnr] )?(?:tag der|ablauf|fälligkeit|eingang|erhalt|lieferung|versand|bestellung|allem|abzug|steuern|meinung|angaben|wissen))(?!\p{L}))\p{L}[\p{L} -]{2,60}?)(?=[,.;:?!]|\s+(?:of|from|for|and|on|im|von|und|am|aus)(?!\p{L})|\s+in\s+(?:\d|the|our|all)|\s+\d|$)/iu
 /**
  * How the other languages say it. "Par", "por" and "per" are also "with" and "over": "passées par téléphone". So behind them only what the map has counts (the second group), and behind "pour chaque" and "según"
  * everything.
@@ -273,10 +281,25 @@ export function splitNotIn(question: string, query: string, { told, isSplit = /\
   if (own !== undefined && !/\p{L}{4,}/u.test(wanted)) return null
   if (isIn(wanted, has)) return null
   // the sentences around the words of every map are English ones
-  const isEnglish = /^(?:by|for each)\s/i.test(by ?? '') || languageOf(text) === 'en'
+  const isEnglish = /^(?:by|for each|(?:in|at|on|within) (?:each|every))\s/i.test(by ?? '') || languageOf(text) === 'en'
   const isOther = told !== undefined ? !isEnglish && !isIn(text.replace(wanted, ' '), `${has} ${plain(told)}`) : own === undefined
   return isOther && isSplit ? null : wanted
 }
+
+/** "In each city", "for every site", "in jeder Stadt". What is sold "in every country" can be one number: of what is sold in all of them. */
+const FOR_EACH = /(?<!\p{L})(?:(?:for\s+(?:each|every)|(?:in|at|on|within)\s+each)\s+(?!case|other|second|third|two|three|few)\p{L}|(?:für|in|an|bei|auf)\s+jede[mnrs]?\s+(?!fall)\p{L})/iu
+/** The question wants a number for each of several, and the query has one of everything. An average has one for all of them. */
+export const missesEach = (question: string, query: string): boolean => FOR_EACH.test(question) && !asksForAverage(question) && !/\b(?:group\s+by|partition\s+by|union)\b/i.test(query)
+
+const AMOUNTS = 'share|part|percentage|proportion|amount|number|sum|total|value|turnover|revenue|price'
+const MENGEN = 'Anteil|Teil|Prozentsatz|Betrag|Zahl|Anzahl|Menge|Summe|Wert|Umsatz|Erlös|Preis'
+/** "Which technician finished the most jobs?", "Who bought the least?", "Welcher Kunde hat die meisten Verträge?". What is asked for is a name, and not only the number that it has. */
+const WHICH_ONE = [
+  [new RegExp(String.raw`^[^\p{L}\p{N}]*(?:(?:in|on|at|for|from|with|by|of|to) )?(?:which(?: (?:one|two|three|four|five|ten|\d+))? (?!(?:is|was|are|were|${AMOUNTS})(?!\p{L}))\p{L}|who(?:se|m)? )`, 'iu'), /(?<!\p{L})(?:most|fewest|least|(?:larg|bigg|high|low|small|long|short|lat|earli|old|new|fast|slow|cheap)est|best|worst)(?!\p{L})/iu],
+  [new RegExp(String.raw`^[^\p{L}\p{N}]*(?:(?:in|an|bei|mit|von|für|aus|zu) )?(?:welche[mnrs]? (?!(?:ist|war|sind|waren|${MENGEN})(?!\p{L}))\p{L}|(?:wer|wem|wen|wessen) )`, 'iu'), /(?<!\p{L})(?:(?:meist|wenigst|größt|höchst|niedrigst|kleinst|längst|kürzest|teuerst|billigst|ältest|neuest|schnellst|langsamst|schlechtest)e[nrs]?|beste[nrs]?)(?!\p{L})/iu],
+] as const
+/** Whether a question asks which one of several is first or last. */
+export const asksWho = (question: string): boolean => WHICH_ONE.some(([begins, compares]) => begins.test(question.normalize('NFC')) && compares.test(question.normalize('NFC')))
 
 const withoutComments = (statement: string): string => statement.replace(/--[^\n]*|\/\*[\s\S]*?\*\//g, ' ')
 /** What a statement calls something itself: behind AS, before `AS (`, and behind a bracket without AS. */

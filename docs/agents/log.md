@@ -32,6 +32,12 @@ One JSON object a line, on the standard output:
 
 What is wrong in an area also stands on the page of its troubles in the Console, in words for its people ([runtime.md](runtime.md#what-an-operator-has-to-repair)). Your alerts can rest on both: [alerts.md](alerts.md), [telemetry.md](telemetry.md#charts-and-alerts).
 
+### When the log itself cannot be written
+
+No agent stands still for it. When the disk with the log is full, the Runtime says so once on the error output and goes on. What it would have written in the meantime is lost, and the record of the runs has everything all the same. As soon as there is room again, the log goes on by itself, and `log_lines_lost` says how many `lines` are missing `since` when.
+
+When the program that takes the log has ended, as after `… run | logger`, the Runtime goes on too. But nobody can give it a new one: start it again when you need the log. So let the system take the log that also starts the program, such as systemd, Docker or Kubernetes.
+
 ### From a number to the line
 
 Somebody says that it did not work. Ask for the number: it is on each page and in each message where something went wrong here, and one tap selects all of it.
@@ -84,6 +90,7 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `part_failed_to_start` | error | One `part` did not start, so the program ends | Look at `code`. Start it again when the reason is gone |
 | `part_failed_to_stop` | error | One `part` broke while the program was ending | Nothing. What it had in its hands goes on at the next start |
 | `part_did_not_stop` | warn | One `part` was not done when the time of the stop was over | Nothing. Comes it at each stop, then give the program more time ([runtime.md](runtime.md#the-stop)) |
+| `log_lines_lost` | warn | The log could not be written for some time: so many `lines` are missing, `since` when | See why its disk was full ([more](#when-the-log-itself-cannot-be-written)) |
 | `part_is_down` | warn | `/health/ready` has found that a `part` (`database`, `objects` or `engine`) does not answer | Repair that part. The runs wait and go on by themselves |
 | `part_is_full` | warn | The disk of the object store is full | Make room ([runtime.md](runtime.md#the-object-store)) |
 | `part_not_followed` | warn | A change of a switch or a setting was not carried out everywhere yet: `what` | Nothing |
@@ -213,6 +220,7 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | --- | --- | --- | --- |
 | `connector_failed` | warn | A call to a system ended with a mistake in our connector | The run shows it as an action without a clear end: [runbook](../runbooks/agent-action-unknown.md). Tell us |
 | `action_answer_does_not_fit` | warn | The answer of a system is not as the tool describes it: `problem` says where. The action was done, and the agent gets no answer | Correct `output` of the tool in the package |
+| `answered_not_known` | warn | Before an answer went out to a customer, the system could not say whether a colleague has answered already (`code`) | Nothing for one: the answer goes its way, and whoever has to say yes reads that it is not known. When it goes on, look at the connection |
 | `action_answer_not_checked` | warn | The answer of a system came, and could not be looked at before the agent reads it | Look at `problem`. The action was done, the agent gets no answer, and nobody does it again |
 | `action_result_not_written` | warn | An action was done, and its end could not be written down. It is looked up later | Nothing. When it stays open: [runbook](../runbooks/agent-action-unknown.md) |
 | `action_not_looked_after`, `actions_not_looked_after` | warn | Nobody could look what became of an action without an answer | Nothing. When it goes on: [runbook](../runbooks/agent-action-unknown.md) |

@@ -20,6 +20,7 @@ import type { PendingPrompt } from '@nexgile/shared/automations'
 import { SessionManager, type SessionCompletionEvent } from '../sessions/SessionManager'
 import { mayRaiseTaskLimits } from '../handlers/task-limit-rights'
 import { setSessionRuntimeHooks, sessionRuntimeHooks } from '../sessions/session-manager/runtime'
+import type { AskedModel } from './runner'
 import { ThreadsService } from './service'
 
 let dir: string
@@ -288,7 +289,7 @@ describe('a run stops at what it may cost', () => {
   it('the next request is asked for before it leaves: none goes out once the limit is reached, however fast the agent is', async () => {
     const { asked, call, done, service } = await working()
     const [chat] = [...heard.keys()]
-    const mayAsk = () => service.runner.mayAskModel(chat!)
+    const mayAsk = async () => !!(await service.runner.mayAskModel(chat!))
     expect(await mayAsk()).toBe(true)
     await asked(1.5)
     call('one')
@@ -305,6 +306,23 @@ describe('a run stops at what it may cost', () => {
     expect(await service.runner.mayAskModel('another')).toBe(true)
   })
 
+  it('its agent asks once more when its turn is over: not at the limit, before its end is worked through and after it; with more money it may, and the end of a turn waits for nobody', async () => {
+    const { asked, service, end } = await working()
+    const [chat] = [...heard.keys()]
+    await asked(2.5)
+    expect(await service.runner.mayAskModel(chat!)).toBe(false)
+    expect(stopped).toHaveLength(1)
+    end('interrupted')
+    await until(() => !!threads()[0]!.budget!.ask)
+    expect(await service.runner.mayAskModel(chat!)).toBe(false)
+    updateThreads(root, project.slug, list => { for (const one of list) one.budget!.usd = 5 })
+    for (let i = 0; i < 2; i++) {
+      const since = performance.now()
+      expect(await service.runner.mayAskModel(chat!)).toBe(true)
+      expect(performance.now() - since).toBeLessThan(1_000)
+    }
+  })
+
   it('a step without calls that reached the limit: the next request does not leave', async () => {
     const { asked, service } = await working()
     await asked(2.5)
@@ -315,7 +333,7 @@ describe('a run stops at what it may cost', () => {
 
   it('what the last request cost is heard after the next one: that waits for it', async () => {
     const { asked, call, service } = await working()
-    const mayAsk = () => service.runner.mayAskModel([...heard.keys()][0]!)
+    const mayAsk = async () => !!(await service.runner.mayAskModel([...heard.keys()][0]!))
     expect(await mayAsk()).toBe(true)
     const next = mayAsk()
     // the machine is busy: the agent asked long before its words are read
@@ -325,14 +343,42 @@ describe('a run stops at what it may cost', () => {
     expect([await next, stopped.length]).toEqual([false, 0])
   })
 
-  it('a request that failed costs nothing and says nothing: the next one waits for two seconds, not longer', async () => {
+  it('a request of which nobody hears how it ended: the next one waits for two seconds, not longer. One that failed is not waited for', async () => {
     const { service } = await working()
     const mayAsk = () => service.runner.mayAskModel([...heard.keys()][0]!)
-    expect(await mayAsk()).toBe(true)
-    const since = performance.now()
-    expect(await mayAsk()).toBe(true)
-    expect(performance.now() - since).toBeWithin(1_900, 4_000)
+    const took = async (): Promise<[AskedModel, number]> => {
+      const since = performance.now()
+      const may = await mayAsk()
+      if (typeof may !== 'object') throw new Error(`may it: ${may}`)
+      return [may, performance.now() - since]
+    }
+    await took()
+    const [second, waited] = await took()
+    expect(waited).toBeWithin(1_900, 4_000)
+    second.ended(null)
+    expect((await took())[1]).toBeWithin(0, 1_000)
   })
+
+  it('the agent is far behind: a request whose cost is known by its way waits for the word of the agent where that will reach the limit, and only there', async () => {
+    const { asked, call, service } = await working()
+    const mayAsk = async () => {
+      const may = await service.runner.mayAskModel([...heard.keys()][0]!)
+      return typeof may === 'object' ? may : null
+    }
+    const first = (await mayAsk())!
+    first.ended(0.8)
+    // not at the limit of 2 with it: on, though nobody has said it yet
+    const second = (await mayAsk())!
+    second.ended(1.3)
+    const third = mayAsk()
+    await new Promise(resolve => setTimeout(resolve, 2_600))
+    await asked(0.8)
+    await new Promise(resolve => setTimeout(resolve, 300))
+    expect(await Promise.race([third, 'waits'])).toBe('waits')
+    await asked(2.1)
+    call('one')
+    expect([await third, stopped.length]).toEqual([null, 0])
+  }, 15_000)
 
   it('a call of the last step that asks a model itself gets nothing, and the turn stops when it has ended', async () => {
     const { asked, call, done, service } = await working()

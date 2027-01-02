@@ -106,6 +106,16 @@ jobs:
       # uv runs the Office tools (docx_tool.py, xlsx_tool.py) that the export tests call; without it they skip
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
+      # Ubuntu lets only programs with an AppArmor profile make a user namespace. bubblewrap has one, `unshare`, which
+      # hides other agents' folders (apps/cloud-runner/bin/agent-view), has none. In a workspace the image's own profile
+      # allows it: checks 49 and 50 of infra/runner/breakout hold that against the real thing
+      - name: Let `unshare` make user namespaces
+        if: runner.os == 'Linux'
+        run: |
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+
       - name: Run this part of the tests
         shell: bash
         run: |

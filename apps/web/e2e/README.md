@@ -168,6 +168,9 @@ NEXGILE_WALK_LOG=1 NEXGILE_E2E_PICTURES=/tmp/pages bun run test:e2e:web -- every
 is delivered off on, and with all of them off. It reads the pages from the lists of the app, so a new one is looked at from its first day. Pages of one test alone:
 `NEXGILE_WALK_ONLY='searches,settings git'`. With `NEXGILE_WALK_LOG` each finding is said at once, and the pictures are for your own eyes.
 
+`full-pages.e2e.ts` opens the same pages in an organisation that is full: 40 people, 18 workspaces, 40 pieces of work, 67 findings, and names that are long, one word or in
+another script. `support/full-org.ts` fills it in about ten seconds and says what it could not put in. A new list belongs in there too.
+
 ### Every page, when one question has no answer
 
 ```bash

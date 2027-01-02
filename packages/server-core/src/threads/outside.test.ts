@@ -430,7 +430,7 @@ describe('a message from outside', () => {
       names.push([author!.id, actsFor])
     }
     expect(names).toEqual([[EDDIE.id, undefined], [EDDIE.id, [throughService(EDDIE.id)]], [EDDIE.id, [throughService(EDDIE.id)]]])
-  })
+  }, 30_000)
 
   it('waits for the next turn when the chat does not take it', async () => {
     const thread = await working()

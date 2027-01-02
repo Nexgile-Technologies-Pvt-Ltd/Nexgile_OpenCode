@@ -51,7 +51,8 @@ From then on
 
 - the points stay as they are; only a proof that was missing can still be given;
 - **the old system's project can only be read.** Each of its pages says "Switched off on 1 December 2026; replaced by New shop.", also above
-  a document, the map of the designs and Knowledge, and so does the list of projects. Nobody changes anything in it, whatever their role is, and [guests](guests.md) only read too. It can still be read,
+  a document, the map of the designs and Knowledge, and so does the list of projects. Nobody changes anything in it, whatever their role is, and [guests](guests.md) only read too. What took the system's
+  place is named only for who may see that project, so a guest reads the day alone. It can still be read,
   searched and exported. Whoever could edit its documents also still reads what only they could read before: the
   [questions for people](question-sets.md) with their answers, the [questions to experts](expert-interviews.md), the
   [progress of the checks](rule-checks.md) and who graded which rule of a sample. A viewer and a commenter see as little of that as before. Its owners can still manage who sees it, and people can still take back what is their own, such as a deputy or a running
@@ -60,6 +61,11 @@ From then on
   written, and pull requests move no work item. A pull request with the label for [urgent fixes](urgent-fixes.md) is recorded in the next project that is
   connected to the same repository. No project of Jira or another tracker and no file of [Figma](connect-figma.md) can be added there. Those that are
   connected are not read any more, and they can be removed;
+- **its specifications stay as they were on that day, also when its code goes on changing.** A push to its [repositories](repository.md), a
+  release or a merge changes nothing there: the [evidence of the rules](rule-evidence.md), the differences between code and text, the links to code,
+  the marks of an impact analysis and the lines that were recovered stay, and no draft is written for a fix that was merged. Its published pages are
+  not changed any more, a [retirement](features.md#retiring-a-feature) that was planned for a later day waits, and it is not asked about a new
+  version of a [shared requirement](shared-requirements.md);
 - **its [knowledge](knowledge.md) stays as it was on that day**: the files of its connected folders are kept, and nothing is copied again. Where the source
   says [who reads the copies](knowledge.md#who-reads-the-copies), it is still asked every day, so a file that is deleted there opens for nobody any more. An
   Owner or Admin of the organisation who wants to keep such files chooses the people who read them before the folder is deleted. Sources that
@@ -71,10 +77,17 @@ From then on
   system is opened again;
 - **its [automations](automations.md#limits-and-switches) rest**: none starts, and what one was doing is canceled within a minute, as nobody could turn
   them off there. They go on when the system is opened again;
+- **its agents stop**: one that is at work ends within seconds and writes nothing more, one that waits for its turn does not begin, and work that goes
+  on by itself for hours, such as [recovering specs from code](recovery-runs.md), pauses. Work handed to an agent in the cloud stops too, and what the agent did so far stays on its branch.
+  What they wrote before stays, and what an agent is asked in [Ask the agent](ask-the-agent.md) about the project is answered as before. An answer that
+  waits until its person [lets it through](restricted-sources.md) waits on. When the system is opened again, whoever needs them starts them again;
 - the later dates are planned.
 
 **Open it again** gives everybody their rights back and takes away the later dates that were planned and that nobody has ticked off. It needs the same
 people as closing.
+
+Within a few minutes the project catches up: its repositories and their pull requests are read once more, and it is asked about the newest version of each
+shared requirement that it uses. Nobody has to push for that. No automation starts because of it.
 
 Good to know:
 
@@ -82,7 +95,7 @@ Good to know:
   also not the person who was asked by name.
 - When the plan compares two states of **one** project, closing makes nothing read-only: the new system lives there.
 - An old project that was archived before stays archived, and gets no note.
-- When the plan or the new project is deleted for good, the old project can be changed again.
+- When the new project is deleted for good, the old project can be changed again, and catches up as when it is opened again.
 
 ## Later dates
 

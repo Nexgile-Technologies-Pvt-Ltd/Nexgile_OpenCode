@@ -49,6 +49,8 @@ export const SpecCheckFinding = z.strictObject({
   qualityTopic: z.enum(QUALITY_ENTRY_TOPICS).optional(),
   /** TRC-7: the place a source is missing at (`SPEC_NO_SOURCE`). */
   anchor: z.string().max(200).optional(),
+  /** The source whose passage can be read in two ways (`SPEC_SOURCE_TWO_WAYS`). */
+  sourceId: Id.optional(),
 })
 
 /**

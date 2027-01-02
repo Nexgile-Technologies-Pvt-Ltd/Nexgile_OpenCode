@@ -2,7 +2,7 @@
  * The script of a step in its box (SBX-2). The program is the text of the package itself, with a few lines of ours below it that read the
  * input, call "run" (of a judge: "judge", EVA-5) and write down what it gives. So a line in an error is the line of the file, and the record shows what a person has written.
  */
-import { type DataSchema, fitData, type ScriptLanguage } from '@nexgile/agent-spec/schema'
+import { type DataSchema, fitAnswer, type ScriptLanguage } from '@nexgile/agent-spec/schema'
 import { MARK_FIELDS } from '@nexgile/agent-spec/judges'
 import type { FunctionName } from '@nexgile/agent-spec/scripts'
 import type { BoxFile, Json, JsonObject, Problem } from '../contracts/index.ts'
@@ -192,7 +192,7 @@ function keptOf(bytes: Uint8Array, output: DataSchema): Kept {
   const written = writtenIn(bytes)
   if (written === null) return { nothing: true }
   if ('refused' in written) return { problem: whyRefused(written.refused, namesIn(output)) }
-  const fits = fitData(output, written.result)
+  const fits = fitAnswer(output, written.result)
   if (fits.ok) return { result: fits.value }
   const { path, message } = fits.problems[0]!
   return { problem: `${path.length === 0 ? '' : `, at "${path.join('.')}"`}. ${message}` }

@@ -6,7 +6,9 @@
 import { afterAll, beforeAll, beforeEach, expect, setDefaultTimeout, test } from 'bun:test'
 import { chatWorld, type ChatWorld, type Spot } from '../../../../test/helpers/chat-world.ts'
 import { slackLine, type SlackChat } from '../../../../test/helpers/slack-chat.ts'
+import { createOrg, uniqueEmail } from '../../../../test/helpers/two-orgs.ts'
 import { DEV_SLACK_APP } from '../../../../../../infra/dev/fake-apps.ts'
+import { channelOf } from '../env.ts'
 import { holdLines } from '../lines.ts'
 
 setDefaultTimeout(60_000)
@@ -101,6 +103,68 @@ test('two copies hold a line each: everything is done once, and nothing is lost 
   for (let i = 0; i < 2; i++) await tells(`Later ${i}`)
   expect(W.T.at.size).toBe(before + 10)
   expect(W.errors).toEqual([])
+})
+
+/** Another organisation with a program that has a line: a copy of this one, whose login no key opens. */
+async function withoutLogin(): Promise<string> {
+  const admin = W.T.w.t.admin
+  const org = await createOrg(W.T.w, await W.T.w.signIn(uniqueEmail('elsewhere')), 'Elsewhere', `elsewhere-${Date.now().toString(36)}`)
+  await admin`
+    insert into cowork_chat_programs (id, org_id, kind, outside_id, name, settings, credential_encrypted, created_at, updated_at)
+    select gen_random_uuid(), ${org.id}, kind, outside_id, name, settings, credential_encrypted, created_at - interval '1 day', updated_at from cowork_chat_programs where id = ${W.programId}`
+  return org.id
+}
+
+test('a program whose login does not open keeps no other from its line, and is named once', async () => {
+  const orgId = await withoutLogin()
+  const warned: unknown[] = []
+  const logger = { ...W.env.logger, warn: (_said: string, fields: Record<string, unknown>) => void (fields.event === 'cowork_chat.line_not_begun' && warned.push(fields.org_id)) } as unknown as typeof W.env.logger
+  const before = sockets()
+  const three = holdLines({ ...W.env, logger, enabled: () => true }, 3_600_000)
+  try {
+    await three.look()
+    await until(() => sockets() === before + 1, 'the line of the program that is fine')
+    await three.look()
+    expect(warned).toEqual([orgId])
+  } finally {
+    await three.stop()
+    await W.T.w.t.admin`delete from cowork_chat_programs where org_id = ${orgId}`
+  }
+  await until(() => sockets() === before, 'its end')
+})
+
+test('with more bots than a process keeps, a line stays the one it is', async () => {
+  const admin = W.T.w.t.admin
+  const orgId = W.T.A
+  const many = (await admin`
+    insert into cowork_chat_programs (id, org_id, kind, outside_id, name, settings, credential_encrypted, created_at, updated_at)
+    select gen_random_uuid(), org_id, kind, outside_id || n, name, settings - 'way', credential_encrypted, created_at, updated_at from cowork_chat_programs, generate_series(1, 501) n where id = ${W.programId}
+    returning id, kind, outside_id as "outsideId", settings`) as Array<Parameters<typeof channelOf>[2]>
+  const plain = new TextEncoder().encode(JSON.stringify({ botToken: 'xoxb-1', appToken: 'xapp-1' }))
+  let begun = 0
+  const slack = W.env.kinds.get('slack')!
+  const open: typeof slack.open = (program, deps) => {
+    const channel = slack.open(program, deps)
+    return Object.assign(Object.create(channel) as typeof channel, { listen: async (_heard: unknown, signal: AbortSignal) => (begun++, new Promise<void>((over) => signal.addEventListener('abort', () => over()))) })
+  }
+  const env = { ...W.env, kinds: new Map([['slack', { ...slack, open }]]), decryptForOrg: async () => plain }
+  const four = holdLines(env, 3_600_000)
+  try {
+    await four.look()
+    const first = begun
+    expect(first).toBeGreaterThan(0)
+    await env.db.withOrg(orgId, async (tx) => { for (const program of many) await channelOf(env, tx, program) })
+    await four.look()
+    expect(begun).toBe(first)
+    // another login is another line
+    await admin`update cowork_chat_programs set settings = settings || '{"note": "another"}' where id = ${W.programId}`
+    await four.look()
+    expect(begun).toBe(first + 1)
+  } finally {
+    await four.stop()
+    await admin`update cowork_chat_programs set settings = settings - 'note' where id = ${W.programId}`
+    await admin`delete from cowork_chat_programs where id <> ${W.programId} and org_id = ${orgId}`
+  }
 })
 
 test('Slack asks for a new line, or cuts it: another one stands, and the page does not call it broken', async () => {

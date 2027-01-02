@@ -2,6 +2,7 @@
  * What the model of Studio's assistant is told (STU-3). Pure. A session of the runner gets `assistantPrompt` once, and after that only what
  * is new (`nextMessage`). The rules of the format are not in it: the model reads them with `read_package_format` when it needs them.
  */
+import { CHECKED_NUMBERS } from '@nexgile/agent-spec/checked-numbers'
 import { FUNCTIONS_FOR_DATA, type GroupsOn, type NewPartsGroup } from '@nexgile/agent-spec/new-parts'
 import { STUDIO_ASSISTANT_LIMITS as L, type AgentChatQuestion, type StudioAssistantNote, type StudioChatDocument, type StudioNeed } from '@nexgile/platform-client'
 import { renderAgentChatQuestions } from '@nexgile/shared/specs/agent-chat-prompt'
@@ -61,6 +62,7 @@ An object with "questions" is a table that agents may be asked about, and a numb
 - Which rows a role sees, and what a question may do with a column, is for the person to say. Ask for it, never allow more than they said, and say in your answer which role sees every row.
 - A column that says something about a person is "personal: true" and "agents_may: never", unless the person wants it otherwise.
 - A day that its source keeps as digits is "type: string" with "format: date" and "written: yyyymmdd" for 20261104, or "written: yyyy-mm-dd" for 2026-11-04 in a text. Without "written", no question can ask such a column for a month.
+- An amount that its source keeps in cents, in thousands or in millions is "type: string" with "format: decimal" and "kept_in", such as hundredths for cents or thousands for TEUR, also where the source has a whole number. Every answer has it in full then, so no formula divides or multiplies it, and every limit is written in full. When you add it to a field, take the division out of each number that has one.
 - An amount says with "tax" whether the tax is in it: included, excluded or alone. Write it only where a comment, a description or the person says it, and never because of a guess.
 - A number that is no money says in what it is counted: "unit" when that is the same in every row, such as kg, or "unit_field" with the field that names the unit of each row. Then nobody adds up kilograms and pieces. Write it only where the source or the person says it.
 - A formula, what counts and the known answer come from the person. Never make up a known answer: leave it out, and ask for one.
@@ -142,7 +144,7 @@ const WITHOUT: ReadonlyArray<readonly [NewPartsGroup, string]> = [
   ['mem', 'steps of the kind "remember", and the fields "kept" of a workflow and "propose" of a memory'],
   ['opn', 'connections of the kind "a2a"'],
   ['qua', 'files in judges/, personas/ and wishes/, and the field "recorded" of a test'],
-  ['saf', 'the formats "sql" and "openapi" of a text'],
+  ['saf', 'the formats "sql", "openapi", ' + CHECKED_NUMBERS.map((kind) => `"${kind}"`).join(', ') + ' of a text, and the function is_right_number'],
 ]
 const without = (on: GroupsOn): string => {
   const off = WITHOUT.filter(([group]) => !on.has(group))

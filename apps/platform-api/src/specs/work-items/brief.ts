@@ -23,6 +23,8 @@ import { contractPath } from '@nexgile/spec-model/contracts/files'
 import type { Logger } from '../../observability/logger.ts'
 import { wordsOfBrief } from '../map-words/for-builders.ts'
 import type { TermsEnv } from '../terms.ts'
+import { sourceValuesOf } from '../requirement-sources.ts'
+import { projectWritingStandard } from '../templates.ts'
 import { twoWaysOfBrief } from '../two-ways.ts'
 import type { LinesOf } from './lines.ts'
 import { criterionName, type DependencyView, type SpecInfo, type SubItemView } from './records.ts'
@@ -308,7 +310,8 @@ export async function buildBrief(tx: OrgTx, input: BriefInput, viewerId: string,
   const tests = input.tests ?? (await testsOf(tx, input, viewerId, opts))
   const core = briefCore(tests ? { ...input, tests } : input)
   const parts = [core]
-  const values = opts.twoWays ? twoWaysOfBrief(core, input.spec?.documents ?? []) : null
+  const documents = input.spec?.documents ?? []
+  const values = opts.twoWays ? twoWaysOfBrief(core, documents, (await projectWritingStandard(tx, input.item.projectId)).language, await sourceValuesOf(tx, { userId: viewerId }, input.item.projectId, documents.flatMap(({ id, kind }) => (id ? [{ id, kind }] : [])))) : null
   if (values !== null) parts.push(values)
   // right behind the criteria, where a long brief loses nothing of it
   const { words: env } = opts

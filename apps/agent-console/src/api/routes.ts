@@ -4288,6 +4288,7 @@ export interface ApiRoutes {
                 withinMs: number
                 same: Array<string>
               } | null
+              neverBy: Array<string>
             } | null
             limits: Array<{
               per: "hour" | "day" | "week" | "month" | "case"
@@ -16791,6 +16792,44 @@ export interface ApiRoutes {
       at: string
     }
   }
+  /** What goes along when somebody saves this knowledge base as a file: the documents of the version that answers which people and programs have brought, and which the caller may read. For whoever reads in the base and changes its documents. */
+  'knowledge_bases.whole': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      version: number
+      documents: number
+      bytes: number
+      hidden: number
+      fromSources: number
+      fromCases: number
+      lost: number
+      parts: Array<{
+        after: string | null
+        to: string | null
+        documents: number
+        bytes: number
+      }>
+    }
+  }
+  /** The knowledge base as a ZIP archive: the files of its documents as somebody gave them, its known questions as a table, and `knowledge-base.json` with everything that is said about each document, and with who may read it. That somebody has taken it stands in the record of the area. */
+  'knowledge_bases.whole_file': {
+    params: {
+      area: string
+      base: string
+    }
+    query: {
+      version?: number
+      after?: string
+      to?: string
+    }
+    body: undefined
+    answer: unknown
+  }
   /** The facts of a knowledge base: which kinds of things and links are approved, how many facts there are and how many wait for a person, and the last readings of its documents. For whoever may search in the base or change its documents. */
   'knowledge_facts.view': {
     params: {
@@ -27337,7 +27376,7 @@ export interface ApiRoutes {
           }>
           you: {
             may: boolean
-            why: "closed" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "said_yes" | null
+            why: "closed" | "not_here" | "not_asked" | "not_yet" | "kept_out" | "own" | "wanted" | "said_yes" | null
             sees: "shown" | "not_yet" | "no_right" | null
           } | null
         } | {
@@ -27358,7 +27397,7 @@ export interface ApiRoutes {
           answeredBy: string | null
           you: {
             may: boolean
-            why: "closed" | "not_here" | "not_asked" | "not_yet" | null
+            why: "closed" | "not_here" | "not_asked" | "not_yet" | "kept_out" | null
             sees: "shown" | "not_yet" | "no_right" | null
           } | null
         }>
@@ -27488,7 +27527,7 @@ export interface ApiRoutes {
           }>
           you: {
             may: boolean
-            why: "closed" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "said_yes" | null
+            why: "closed" | "not_here" | "not_asked" | "not_yet" | "kept_out" | "own" | "wanted" | "said_yes" | null
             sees: "shown" | "not_yet" | "no_right" | null
           } | null
         } | {
@@ -27509,7 +27548,7 @@ export interface ApiRoutes {
           answeredBy: string | null
           you: {
             may: boolean
-            why: "closed" | "not_here" | "not_asked" | "not_yet" | null
+            why: "closed" | "not_here" | "not_asked" | "not_yet" | "kept_out" | null
             sees: "shown" | "not_yet" | "no_right" | null
           } | null
         }>
@@ -27991,7 +28030,7 @@ export interface ApiRoutes {
           }>
           you: {
             may: boolean
-            why: "closed" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "said_yes" | null
+            why: "closed" | "not_here" | "not_asked" | "not_yet" | "kept_out" | "own" | "wanted" | "said_yes" | null
             sees: "shown" | "not_yet" | "no_right" | null
           } | null
         } | {
@@ -28012,7 +28051,7 @@ export interface ApiRoutes {
           answeredBy: string | null
           you: {
             may: boolean
-            why: "closed" | "not_here" | "not_asked" | "not_yet" | null
+            why: "closed" | "not_here" | "not_asked" | "not_yet" | "kept_out" | null
             sees: "shown" | "not_yet" | "no_right" | null
           } | null
         }>
@@ -28142,7 +28181,7 @@ export interface ApiRoutes {
           }>
           you: {
             may: boolean
-            why: "closed" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "said_yes" | null
+            why: "closed" | "not_here" | "not_asked" | "not_yet" | "kept_out" | "own" | "wanted" | "said_yes" | null
             sees: "shown" | "not_yet" | "no_right" | null
           } | null
         } | {
@@ -28163,7 +28202,7 @@ export interface ApiRoutes {
           answeredBy: string | null
           you: {
             may: boolean
-            why: "closed" | "not_here" | "not_asked" | "not_yet" | null
+            why: "closed" | "not_here" | "not_asked" | "not_yet" | "kept_out" | null
             sees: "shown" | "not_yet" | "no_right" | null
           } | null
         }>
@@ -28488,7 +28527,7 @@ export interface ApiRoutes {
           }>
           you: {
             may: boolean
-            why: "closed" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "said_yes" | null
+            why: "closed" | "not_here" | "not_asked" | "not_yet" | "kept_out" | "own" | "wanted" | "said_yes" | null
             sees: "shown" | "not_yet" | "no_right" | null
           } | null
         } | {
@@ -28509,7 +28548,7 @@ export interface ApiRoutes {
           answeredBy: string | null
           you: {
             may: boolean
-            why: "closed" | "not_here" | "not_asked" | "not_yet" | null
+            why: "closed" | "not_here" | "not_asked" | "not_yet" | "kept_out" | null
             sees: "shown" | "not_yet" | "no_right" | null
           } | null
         }>
@@ -28639,7 +28678,7 @@ export interface ApiRoutes {
           }>
           you: {
             may: boolean
-            why: "closed" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "said_yes" | null
+            why: "closed" | "not_here" | "not_asked" | "not_yet" | "kept_out" | "own" | "wanted" | "said_yes" | null
             sees: "shown" | "not_yet" | "no_right" | null
           } | null
         } | {
@@ -28660,7 +28699,7 @@ export interface ApiRoutes {
           answeredBy: string | null
           you: {
             may: boolean
-            why: "closed" | "not_here" | "not_asked" | "not_yet" | null
+            why: "closed" | "not_here" | "not_asked" | "not_yet" | "kept_out" | null
             sees: "shown" | "not_yet" | "no_right" | null
           } | null
         }>
@@ -32060,7 +32099,19 @@ export interface ApiRoutes {
         currency: string | null
         same: Array<string>
       } | null
+      readsAlike: {
+        at: string
+        key: string | null
+        amount: {
+          value: string
+          currency: string
+        } | null
+        isDone: boolean
+        runId: string | null
+      } | null
       because: string | null
+      neverBy: Array<string>
+      isAboutYou: boolean
       ownAllowed: string | null
       together: string | null
       peopleNeeded: number
@@ -32087,6 +32138,17 @@ export interface ApiRoutes {
         tells: "text" | "area" | "language" | "nothing"
         by: string | null
       }>
+      unfinished: Array<{
+        path: Array<string>
+        kind: "gap" | "attachment" | "to_us" | "nowhere"
+        written: string
+      }>
+      answered: Array<{
+        by: string | null
+        at: string
+        text: string
+      }>
+      isAnswer: boolean
       notReached: Array<{
         name: string
         isYou: boolean
@@ -32120,6 +32182,7 @@ export interface ApiRoutes {
           at: string
           goesAt: string | null
           channel: string | null
+          isAboutThem: boolean
           saw: string
         }>
       }>
@@ -32153,6 +32216,7 @@ export interface ApiRoutes {
         at: string
         goesAt: string | null
         channel: string | null
+        isAboutThem: boolean
         saw: string
       }>
       outside: Array<{
@@ -32230,7 +32294,7 @@ export interface ApiRoutes {
       }
       you: {
         may: boolean
-        why: "closed" | "said_yes" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | null
+        why: "closed" | "said_yes" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "kept_out" | null
         asStandIn: boolean
         mayAskBack: boolean
         mayHandOver: boolean
@@ -32307,6 +32371,11 @@ export interface ApiRoutes {
         now?: unknown
       }>
       isCut: boolean
+      answered: Array<{
+        by: string | null
+        at: string
+        text: string
+      }> | null
     }
   }
   /** What an approval says, in the language of whoever reads it: each text that is in another one, paragraph by paragraph, by a model of the area. What is decided on stays the text itself. The record of the run keeps who has read what. For whoever sees the values of the approval. */
@@ -32424,7 +32493,7 @@ export interface ApiRoutes {
     answer: {
       outcome: "taken" | "late" | "refused"
       problem: {
-        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "no_later" | "time_wrong" | "time_over" | "time_too_late" | "answer_refused" | "content_refused" | "unknown_field" | "unknown_group" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
+        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "kept_out" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "no_later" | "time_wrong" | "time_over" | "time_too_late" | "answer_refused" | "content_refused" | "unknown_field" | "unknown_group" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
         message: string
         say?: string
         fields?: Array<{
@@ -32712,7 +32781,19 @@ export interface ApiRoutes {
           currency: string | null
           same: Array<string>
         } | null
+        readsAlike: {
+          at: string
+          key: string | null
+          amount: {
+            value: string
+            currency: string
+          } | null
+          isDone: boolean
+          runId: string | null
+        } | null
         because: string | null
+        neverBy: Array<string>
+        isAboutYou: boolean
         ownAllowed: string | null
         together: string | null
         peopleNeeded: number
@@ -32739,6 +32820,17 @@ export interface ApiRoutes {
           tells: "text" | "area" | "language" | "nothing"
           by: string | null
         }>
+        unfinished: Array<{
+          path: Array<string>
+          kind: "gap" | "attachment" | "to_us" | "nowhere"
+          written: string
+        }>
+        answered: Array<{
+          by: string | null
+          at: string
+          text: string
+        }>
+        isAnswer: boolean
         notReached: Array<{
           name: string
           isYou: boolean
@@ -32772,6 +32864,7 @@ export interface ApiRoutes {
             at: string
             goesAt: string | null
             channel: string | null
+            isAboutThem: boolean
             saw: string
           }>
         }>
@@ -32805,6 +32898,7 @@ export interface ApiRoutes {
           at: string
           goesAt: string | null
           channel: string | null
+          isAboutThem: boolean
           saw: string
         }>
         outside: Array<{
@@ -32882,7 +32976,7 @@ export interface ApiRoutes {
         }
         you: {
           may: boolean
-          why: "closed" | "said_yes" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | null
+          why: "closed" | "said_yes" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "kept_out" | null
           asStandIn: boolean
           mayAskBack: boolean
           mayHandOver: boolean
@@ -32951,7 +33045,7 @@ export interface ApiRoutes {
     answer: {
       outcome: "taken" | "late" | "refused"
       problem: {
-        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "no_later" | "time_wrong" | "time_over" | "time_too_late" | "answer_refused" | "content_refused" | "unknown_field" | "unknown_group" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
+        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "kept_out" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "no_later" | "time_wrong" | "time_over" | "time_too_late" | "answer_refused" | "content_refused" | "unknown_field" | "unknown_group" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
         message: string
         say?: string
         fields?: Array<{
@@ -33239,7 +33333,19 @@ export interface ApiRoutes {
           currency: string | null
           same: Array<string>
         } | null
+        readsAlike: {
+          at: string
+          key: string | null
+          amount: {
+            value: string
+            currency: string
+          } | null
+          isDone: boolean
+          runId: string | null
+        } | null
         because: string | null
+        neverBy: Array<string>
+        isAboutYou: boolean
         ownAllowed: string | null
         together: string | null
         peopleNeeded: number
@@ -33266,6 +33372,17 @@ export interface ApiRoutes {
           tells: "text" | "area" | "language" | "nothing"
           by: string | null
         }>
+        unfinished: Array<{
+          path: Array<string>
+          kind: "gap" | "attachment" | "to_us" | "nowhere"
+          written: string
+        }>
+        answered: Array<{
+          by: string | null
+          at: string
+          text: string
+        }>
+        isAnswer: boolean
         notReached: Array<{
           name: string
           isYou: boolean
@@ -33299,6 +33416,7 @@ export interface ApiRoutes {
             at: string
             goesAt: string | null
             channel: string | null
+            isAboutThem: boolean
             saw: string
           }>
         }>
@@ -33332,6 +33450,7 @@ export interface ApiRoutes {
           at: string
           goesAt: string | null
           channel: string | null
+          isAboutThem: boolean
           saw: string
         }>
         outside: Array<{
@@ -33409,7 +33528,7 @@ export interface ApiRoutes {
         }
         you: {
           may: boolean
-          why: "closed" | "said_yes" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | null
+          why: "closed" | "said_yes" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "kept_out" | null
           asStandIn: boolean
           mayAskBack: boolean
           mayHandOver: boolean
@@ -33476,7 +33595,7 @@ export interface ApiRoutes {
     answer: {
       outcome: "taken" | "late" | "refused"
       problem: {
-        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "no_later" | "time_wrong" | "time_over" | "time_too_late" | "answer_refused" | "content_refused" | "unknown_field" | "unknown_group" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
+        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "kept_out" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "no_later" | "time_wrong" | "time_over" | "time_too_late" | "answer_refused" | "content_refused" | "unknown_field" | "unknown_group" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
         message: string
         say?: string
         fields?: Array<{
@@ -33764,7 +33883,19 @@ export interface ApiRoutes {
           currency: string | null
           same: Array<string>
         } | null
+        readsAlike: {
+          at: string
+          key: string | null
+          amount: {
+            value: string
+            currency: string
+          } | null
+          isDone: boolean
+          runId: string | null
+        } | null
         because: string | null
+        neverBy: Array<string>
+        isAboutYou: boolean
         ownAllowed: string | null
         together: string | null
         peopleNeeded: number
@@ -33791,6 +33922,17 @@ export interface ApiRoutes {
           tells: "text" | "area" | "language" | "nothing"
           by: string | null
         }>
+        unfinished: Array<{
+          path: Array<string>
+          kind: "gap" | "attachment" | "to_us" | "nowhere"
+          written: string
+        }>
+        answered: Array<{
+          by: string | null
+          at: string
+          text: string
+        }>
+        isAnswer: boolean
         notReached: Array<{
           name: string
           isYou: boolean
@@ -33824,6 +33966,7 @@ export interface ApiRoutes {
             at: string
             goesAt: string | null
             channel: string | null
+            isAboutThem: boolean
             saw: string
           }>
         }>
@@ -33857,6 +34000,7 @@ export interface ApiRoutes {
           at: string
           goesAt: string | null
           channel: string | null
+          isAboutThem: boolean
           saw: string
         }>
         outside: Array<{
@@ -33934,7 +34078,7 @@ export interface ApiRoutes {
         }
         you: {
           may: boolean
-          why: "closed" | "said_yes" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | null
+          why: "closed" | "said_yes" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "kept_out" | null
           asStandIn: boolean
           mayAskBack: boolean
           mayHandOver: boolean
@@ -34115,7 +34259,7 @@ export interface ApiRoutes {
         id: string
         outcome: "taken" | "late" | "refused" | "not_together"
         problem: {
-          code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "no_later" | "time_wrong" | "time_over" | "time_too_late" | "answer_refused" | "content_refused" | "unknown_field" | "unknown_group" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
+          code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "kept_out" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "no_later" | "time_wrong" | "time_over" | "time_too_late" | "answer_refused" | "content_refused" | "unknown_field" | "unknown_group" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
           message: string
           say?: string
           fields?: Array<{
@@ -34237,6 +34381,7 @@ export interface ApiRoutes {
       connects: string | null
       computer: "sign_in" | "code" | null
       system: string | null
+      neverBy: Array<string>
       sentences: {
         step: string
         action?: {
@@ -34309,7 +34454,7 @@ export interface ApiRoutes {
       }
       you: {
         may: boolean
-        why: "closed" | "not_here" | "not_asked" | "not_yet" | null
+        why: "closed" | "not_here" | "not_asked" | "not_yet" | "kept_out" | null
         asStandIn: boolean
       }
     }
@@ -34360,7 +34505,7 @@ export interface ApiRoutes {
     answer: {
       outcome: "taken" | "late" | "refused"
       problem: {
-        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "no_later" | "time_wrong" | "time_over" | "time_too_late" | "answer_refused" | "content_refused" | "unknown_field" | "unknown_group" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
+        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "kept_out" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "no_later" | "time_wrong" | "time_over" | "time_too_late" | "answer_refused" | "content_refused" | "unknown_field" | "unknown_group" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
         message: string
         say?: string
         fields?: Array<{
@@ -34471,6 +34616,7 @@ export interface ApiRoutes {
         connects: string | null
         computer: "sign_in" | "code" | null
         system: string | null
+        neverBy: Array<string>
         sentences: {
           step: string
           action?: {
@@ -34543,7 +34689,7 @@ export interface ApiRoutes {
         }
         you: {
           may: boolean
-          why: "closed" | "not_here" | "not_asked" | "not_yet" | null
+          why: "closed" | "not_here" | "not_asked" | "not_yet" | "kept_out" | null
           asStandIn: boolean
         }
       }
@@ -34564,7 +34710,7 @@ export interface ApiRoutes {
     answer: {
       outcome: "taken" | "late" | "refused"
       problem: {
-        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "no_later" | "time_wrong" | "time_over" | "time_too_late" | "answer_refused" | "content_refused" | "unknown_field" | "unknown_group" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
+        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "kept_out" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "no_later" | "time_wrong" | "time_over" | "time_too_late" | "answer_refused" | "content_refused" | "unknown_field" | "unknown_group" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
         message: string
         say?: string
         fields?: Array<{
@@ -35158,7 +35304,7 @@ export interface ApiRoutes {
     answer: {
       outcome: "taken" | "late" | "refused"
       problem: {
-        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "no_later" | "time_wrong" | "time_over" | "time_too_late" | "answer_refused" | "content_refused" | "unknown_field" | "unknown_group" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
+        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "kept_out" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "no_later" | "time_wrong" | "time_over" | "time_too_late" | "answer_refused" | "content_refused" | "unknown_field" | "unknown_group" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
         message: string
         say?: string
         fields?: Array<{
@@ -35261,7 +35407,7 @@ export interface ApiRoutes {
     answer: {
       outcome: "taken" | "late" | "refused"
       problem: {
-        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "no_later" | "time_wrong" | "time_over" | "time_too_late" | "answer_refused" | "content_refused" | "unknown_field" | "unknown_group" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
+        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "kept_out" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "no_later" | "time_wrong" | "time_over" | "time_too_late" | "answer_refused" | "content_refused" | "unknown_field" | "unknown_group" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
         message: string
         say?: string
         fields?: Array<{
@@ -35460,7 +35606,7 @@ export interface ApiRoutes {
       outcome: "done" | "late" | "many" | "not_asked" | "refused"
       why: "address" | "twice" | "domain" | "account" | "no_mail" | "content" | "said_no" | null
       problem: {
-        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "no_later" | "time_wrong" | "time_over" | "time_too_late" | "answer_refused" | "content_refused" | "unknown_field" | "unknown_group" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
+        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "kept_out" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "no_later" | "time_wrong" | "time_over" | "time_too_late" | "answer_refused" | "content_refused" | "unknown_field" | "unknown_group" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
         message: string
         say?: string
         fields?: Array<{
@@ -38297,7 +38443,9 @@ knowledge_bases.questions 1knowledge-bases/{base}/*
 .measurement_file 5file
 .people 3*
 .search_of_run 1runs/{run}/searches/{receipt}
-knowledge_facts.view 1knowledge-bases/{base}/facts
+.whole 1knowledge-bases/{base}/*
+.whole_file 4file
+knowledge_facts.view 3facts
 .set_kinds =4kinds
 .read +4readings
 .change_reading +5{number}

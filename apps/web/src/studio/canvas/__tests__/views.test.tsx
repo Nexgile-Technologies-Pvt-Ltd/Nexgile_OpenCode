@@ -339,7 +339,7 @@ describe('the words about a step', () => {
     })
     expect(raw).toEqual([])
     expect(labels('close')).toEqual(['What happens', 'The action', 'Can it be taken back?', 'Limit', 'Approval', 'Taken back by', 'When it is done', 'Begins after', 'What it gets', 'Attempts', 'Longest time of one attempt', 'If it fails'])
-    expect(labels('ask')).toEqual(['What happens', 'The question', 'What the person fills in', 'Without any answer it fails after', 'When it is done', 'Begins after', 'If it fails'])
+    expect(labels('ask')).toEqual(['What happens', 'The question', 'What the person fills in', 'Not asked, because it is about them', 'Without any answer it fails after', 'When it is done', 'Begins after', 'If it fails'])
   })
   test('a flow of another project: which one, which releases, what it wants and what comes back, in words (FLW-5)', () => {
     const step = newOffer.picture.steps.find(({ value }) => value.package === 'credit-check')!

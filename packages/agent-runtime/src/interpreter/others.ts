@@ -5,7 +5,7 @@
  */
 import { holdsText } from '@nexgile/agent-spec/ai-words'
 import { ASKED_STEP, askedWorkflowId, misfitOf } from '@nexgile/agent-spec/others'
-import { type AgentPackage, type DataSchema, fitData, NOTHING_EXPECTED, type ObjectData, withFilesAs, type WorkflowStep } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, type DataSchema, fitAnswer, NOTHING_EXPECTED, type ObjectData, withFilesAs, type WorkflowStep } from '@nexgile/agent-spec/schema'
 import type { AsksOther } from '../agent-step/index.ts'
 import { type ContentNote, saysSomething } from '../content-checks/note.ts'
 import { callersOf, type Json, type JsonObject } from '../contracts/index.ts'
@@ -60,7 +60,7 @@ export async function lookedAtByOther(run: WorkflowRun, work: Work, { digest, pk
 /** The fields that this package expects, looked at with its own rules like everything that comes from outside. */
 export async function broughtByOther(run: WorkflowRun, work: Work, expected: ObjectData | undefined, output: Json, who: string, signal: AbortSignal): Promise<Json> {
   if (expected === undefined) return null
-  const fitted = fitData(expected ?? NOTHING_EXPECTED, output)
+  const fitted = fitAnswer(expected ?? NOTHING_EXPECTED, output)
   if (!fitted.ok) {
     const [{ path }] = fitted.problems as [(typeof fitted.problems)[number], ...typeof fitted.problems]
     // the words of the other package stay there: they can hold a value

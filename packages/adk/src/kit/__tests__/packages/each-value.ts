@@ -5,11 +5,11 @@
  * It is no sensible process: the format can read it, and its checks find a lot in it (an action on a draft, no policy).
  */
 import { CONTENT_HARMS, CONTENT_SHAPES, ORDER_MARKS, QUESTION_IDS, questionOf, SETS_WITH_QUESTIONS } from '@nexgile/agent-spec/content-rules'
-import { action, agent, agentPackage, askTables, date, dateTime, document, email, example, fields, file, fromPerson, judge, judgeProgram, kept, link, list, match, money, number, object, optional, otherAgent, read, role, rule, sql, template, testCase, text, thing, time, wish, word, workflow } from '@nexgile/adk'
+import { action, agent, agentPackage, askTables, date, dateTime, decimal, document, email, example, fields, file, fromPerson, judge, judgeProgram, kept, link, list, match, money, number, object, optional, otherAgent, read, role, rule, sql, template, testCase, text, thing, time, wish, word, workflow } from '@nexgile/adk'
 import type { ColumnSpec, Language, RuleSpec, Shape } from '@nexgile/adk'
 import { INFORMATION_CLASSES } from '@nexgile/agent-spec/classes'
 import { LANGUAGE_NAMES } from '@nexgile/agent-spec/expr'
-import { COLUMN_TYPES, JUDGE_LANGUAGES, JUDGE_PERSONAL, READY_JUDGES } from '@nexgile/agent-spec/schema'
+import { COLUMN_TYPES, JUDGE_LANGUAGES, JUDGE_PERSONAL, KEPT_IN, READY_JUDGES } from '@nexgile/agent-spec/schema'
 
 const LEAD = role('store-lead')
 const OWNED = { owner: LEAD, valid: { from: '2027-01-01', until: null } } as const
@@ -34,6 +34,11 @@ export const box = object('box', {
 })
 export const boxes = number('boxes', { object: box, formula: ({ count }) => count(), state: 'approved', ...OWNED, source: [FOUND, { ...FOUND, place: 'boxes' }] })
 export const howManyBoxes = example('how-many-boxes', { question: 'How many boxes do we have?', query: 'SELECT boxes FROM box', state: 'outdated', ...OWNED, source: [{ kind: 'person', ref: 'the store' }, FOUND] })
+
+/** An amount for each way in which a source does not keep it in full. */
+export const ledger = object('ledger', {
+  key: ['hundredths'], fields: Object.fromEntries(KEPT_IN.map((way) => [way, decimal({ currency: 'EUR' })])), keptIn: Object.fromEntries(KEPT_IN.map((way) => [way, way])), state: 'draft', ...OWNED, source: FOUND,
+})
 
 export const shelf = object('shelf', { key: ['shelfId'], fields: { shelfId: 'text', partId: 'text', cold: 'boolean' }, state: 'outdated', ...OWNED, source: { ...FOUND, foundBy: { method: 'description' } } })
 
@@ -353,5 +358,5 @@ export default agentPackage({
   },
   connections: { stock: { kind: 'http', access: 'itself' }, carrier: { kind: 'a2a', access: 'itself' }, warehouse: { kind: 'sql', access: 'person' }, desk: { kind: 'servicenow', access: 'itself' }, code: { kind: 'git', access: 'itself' }, manuals: { kind: 'sharepoint', access: 'person' }, papers: { kind: 'documents', access: 'itself' }, rules: { kind: 'knowledge', base: 'parts', access: 'itself' } },
   models: { main: { testedWith: 'maker/model-large-1' } },
-  contents: [byProgram, store, ...papersOf, ...casesOf, boxes, howManyBoxes, partShelf, shelfPart, partPart, keptPart, keptWord, ...keptYears, readManual, byItsWords!, byItsMeaning!, byAnyAge!, byTheNewest!, byFields, fieldsOfText, askParts, partInJson, partsWithCommas!, partsWithLines!, askCarrier, boxPart, filePart, readChecks, tellCarrier, waits, judged, rowsBack, sameForAll, asker, ...manyRows, ...variants, ...wishes],
+  contents: [byProgram, store, ...papersOf, ...casesOf, ledger, boxes, howManyBoxes, partShelf, shelfPart, partPart, keptPart, keptWord, ...keptYears, readManual, byItsWords!, byItsMeaning!, byAnyAge!, byTheNewest!, byFields, fieldsOfText, askParts, partInJson, partsWithCommas!, partsWithLines!, askCarrier, boxPart, filePart, readChecks, tellCarrier, waits, judged, rowsBack, sameForAll, asker, ...manyRows, ...variants, ...wishes],
 })

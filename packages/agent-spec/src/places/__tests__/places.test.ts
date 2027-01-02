@@ -369,6 +369,16 @@ describe('actions and reads', () => {
     expect(errors(placesOfAction(ActionSchema.parse({ ...book, approval: { ...approval, when: 'always' } }), known))).toEqual([])
   })
 
+  test('who must not decide is a text or a list of texts', () => {
+    const { approval, input } = book
+    const fields = { guests: { type: 'array', items: { type: 'string' } }, trip: { type: 'object', properties: { guests: { type: 'array', items: { type: 'object', properties: { mail: { type: 'string' } } } } } }, days: { type: 'integer' } }
+    const never = (...never_by: string[]) => placesOfAction(ActionSchema.parse({ ...book, input: { ...input, properties: { ...input.properties, ...fields } }, approval: { ...approval, never_by } }), known)
+    expect(errors(never('${input.invoiceId}', '${input.guests}', '${input.invoiceId}@acme.test', 'mia@acme.test'))).toEqual([])
+    expect(errors(never('mia@acme.test', '${input.trip}', '${input.trip.guests}', '${input.days}', '${input.nobody}'))).toEqual(['wrong_type at approval.never_by.1', 'wrong_type at approval.never_by.2', 'wrong_type at approval.never_by.3', 'unknown_field at approval.never_by.4'])
+    const messages = never('${input.trip}', '${input.trip.guests}').flatMap((place) => checkPlace(place).errors.map(({ message }) => message))
+    expect(messages).toEqual(['A text or a list of texts is needed here, and this is an object.', 'An item of this list is an object, and it has to be a text.'])
+  })
+
   test('the check compares with what its read gives', () => {
     expect(errors(placesOfAction(ActionSchema.parse({ ...book, check: { read: 'get-refund', expect: '${output.state} == "booked"' } }), known))).toEqual(['unknown_field at check.expect'])
     expect(errors(placesOfAction(ActionSchema.parse({ ...book, check: { read: 'get-refund', with: { invoice: 'a' }, expect: 'true' } }), known))).toEqual(['missing at check.with', 'unknown_field at check.with.invoice'])

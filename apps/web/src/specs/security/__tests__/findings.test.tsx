@@ -8,6 +8,7 @@
 import { describe, expect, test } from 'bun:test'
 import { SECURITY_FINDING_KINDS, SECURITY_FINDING_LIMITS, SECURITY_FINDING_SEVERITIES, SECURITY_FINDING_STATES, type SecurityContacts, type SecurityFinding, type SecurityFindingSummary } from '@nexgile/platform-client'
 import type { PagedListSnapshot } from '../../../settings/components/paged-list'
+import { OnlyRead } from '../../components/only-read'
 import { en, i18n, PROJECT_ID, render, textOf } from '../../__tests__/fixtures'
 import { fileOf, findingProblem, KIND_KEYS, placeLine, SEVERITY_KEYS, STATE_KEYS, stateFilterOf, stateFilterSearch } from '../model'
 import { ContactsView } from '../SecurityContactsSettings'
@@ -43,8 +44,9 @@ const list = (items: SecurityFindingSummary[], overrides: Partial<PagedListSnaps
 const noop = () => {}
 const showList = (options: { items?: SecurityFindingSummary[]; contact?: boolean; state?: 'open' | null; snapshot?: Partial<PagedListSnapshot<SecurityFindingSummary>> } = {}) =>
   render(<FindingsView orgSlug="acme-dev" projectKey="NEX" list={list(options.items ?? [], options.snapshot)} contact={options.contact ?? false} state={options.state ?? null} now={NOW} onState={noop} onMore={noop} onRetry={noop} />)
-const showFinding = (f: SecurityFinding, props: Partial<FindingViewProps> = {}) =>
-  render(<FindingView orgSlug="acme-dev" projectKey="NEX" finding={f} me={ME} people={{ status: 'loading' }} now={NOW} busy={false} problem={null} said="" onChange={noop} onAdd={async () => true} onRemove={noop} onMakeWorkItem={noop} {...props} />)
+const view = (f: SecurityFinding, props: Partial<FindingViewProps> = {}) =>
+  <FindingView orgSlug="acme-dev" projectKey="NEX" finding={f} me={ME} people={{ status: 'loading' }} now={NOW} busy={false} problem={null} said="" onChange={noop} onAdd={async () => true} onRemove={noop} onMakeWorkItem={noop} {...props} />
+const showFinding = (...of: Parameters<typeof view>) => render(view(...of))
 
 describe('the words', () => {
   test('every kind, severity and status has its English word', () => {
@@ -148,6 +150,9 @@ describe('a finding', () => {
     const viewer = showFinding(finding({ mayChange: false, mayMakeWorkItem: false, someoneMayChange: false }))
     expect(viewer).toContain('data-finding-reads="nobody"')
     expect(textOf(viewer)).toContain(en('specs.security.page.nobodyMayChange'))
+    // #2550: no role helps once the system is switched off
+    const off = textOf(render(<OnlyRead.Provider value>{view(finding({ mayChange: false, mayMakeWorkItem: false, someoneMayChange: false }))}</OnlyRead.Provider>))
+    expect([off.includes(en('specs.closing.note.onlyRead')), off.includes(en('specs.security.page.nobodyMayChange'))]).toEqual([true, false])
   })
 
   test('the last person cannot be taken off; a full list offers no one more', () => {

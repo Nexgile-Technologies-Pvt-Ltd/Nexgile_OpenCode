@@ -36795,13 +36795,20 @@
                                           "withinMs",
                                           "same"
                                         ]
+                                      },
+                                      "neverBy": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        }
                                       }
                                     },
                                     "required": [
                                       "when",
                                       "by",
                                       "people",
-                                      "inParts"
+                                      "inParts",
+                                      "neverBy"
                                     ]
                                   },
                                   "limits": {
@@ -131554,6 +131561,363 @@
         "x-feature": "knowledge"
       }
     },
+    "/api/v1/areas/{area}/knowledge-bases/{base}/whole": {
+      "get": {
+        "tags": [
+          "knowledge_bases"
+        ],
+        "operationId": "knowledge_bases.whole",
+        "summary": "What goes along when somebody saves this knowledge base as a file: the documents of the version that answers which people and programs have brought, and which the caller may read. For whoever reads in the base and changes its documents.",
+        "description": "Needs a role in the area, also one that only a package names. Only where the area has the part \"knowledge\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "base",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "version": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "documents": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "bytes": {
+                      "type": "number"
+                    },
+                    "hidden": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "fromSources": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "fromCases": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "lost": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "parts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "after": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "to": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "documents": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "bytes": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "after",
+                          "to",
+                          "documents",
+                          "bytes"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "version",
+                    "documents",
+                    "bytes",
+                    "hidden",
+                    "fromSources",
+                    "fromCases",
+                    "lost",
+                    "parts"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "knowledge"
+      }
+    },
+    "/api/v1/areas/{area}/knowledge-bases/{base}/whole/file": {
+      "get": {
+        "tags": [
+          "knowledge_bases"
+        ],
+        "operationId": "knowledge_bases.whole_file",
+        "summary": "The knowledge base as a ZIP archive: the files of its documents as somebody gave them, its known questions as a table, and `knowledge-base.json` with everything that is said about each document, and with who may read it. That somebody has taken it stands in the record of the area.",
+        "description": "Needs a role in the area, also one that only a package names. Only where the area has the part \"knowledge\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "base",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A ZIP archive",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "knowledge"
+      }
+    },
     "/api/v1/areas/{area}/knowledge-bases/{base}/facts": {
       "get": {
         "tags": [
@@ -212696,6 +213060,7 @@
                                                 "not_here",
                                                 "not_asked",
                                                 "not_yet",
+                                                "kept_out",
                                                 "own",
                                                 "wanted",
                                                 "said_yes",
@@ -212846,6 +213211,7 @@
                                                 "not_here",
                                                 "not_asked",
                                                 "not_yet",
+                                                "kept_out",
                                                 null
                                               ]
                                             },
@@ -213606,6 +213972,7 @@
                                                 "not_here",
                                                 "not_asked",
                                                 "not_yet",
+                                                "kept_out",
                                                 "own",
                                                 "wanted",
                                                 "said_yes",
@@ -213756,6 +214123,7 @@
                                                 "not_here",
                                                 "not_asked",
                                                 "not_yet",
+                                                "kept_out",
                                                 null
                                               ]
                                             },
@@ -217134,6 +217502,7 @@
                                                 "not_here",
                                                 "not_asked",
                                                 "not_yet",
+                                                "kept_out",
                                                 "own",
                                                 "wanted",
                                                 "said_yes",
@@ -217284,6 +217653,7 @@
                                                 "not_here",
                                                 "not_asked",
                                                 "not_yet",
+                                                "kept_out",
                                                 null
                                               ]
                                             },
@@ -218044,6 +218414,7 @@
                                                 "not_here",
                                                 "not_asked",
                                                 "not_yet",
+                                                "kept_out",
                                                 "own",
                                                 "wanted",
                                                 "said_yes",
@@ -218194,6 +218565,7 @@
                                                 "not_here",
                                                 "not_asked",
                                                 "not_yet",
+                                                "kept_out",
                                                 null
                                               ]
                                             },
@@ -220589,6 +220961,7 @@
                                                 "not_here",
                                                 "not_asked",
                                                 "not_yet",
+                                                "kept_out",
                                                 "own",
                                                 "wanted",
                                                 "said_yes",
@@ -220739,6 +221112,7 @@
                                                 "not_here",
                                                 "not_asked",
                                                 "not_yet",
+                                                "kept_out",
                                                 null
                                               ]
                                             },
@@ -221499,6 +221873,7 @@
                                                 "not_here",
                                                 "not_asked",
                                                 "not_yet",
+                                                "kept_out",
                                                 "own",
                                                 "wanted",
                                                 "said_yes",
@@ -221649,6 +222024,7 @@
                                                 "not_here",
                                                 "not_asked",
                                                 "not_yet",
+                                                "kept_out",
                                                 null
                                               ]
                                             },
@@ -249691,11 +250067,74 @@
                         "same"
                       ]
                     },
+                    "readsAlike": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "at": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "key": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "amount": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "value",
+                            "currency"
+                          ]
+                        },
+                        "isDone": {
+                          "type": "boolean"
+                        },
+                        "runId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "minLength": 1,
+                          "maxLength": 200
+                        }
+                      },
+                      "required": [
+                        "at",
+                        "key",
+                        "amount",
+                        "isDone",
+                        "runId"
+                      ]
+                    },
                     "because": {
                       "type": [
                         "string",
                         "null"
                       ]
+                    },
+                    "neverBy": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "isAboutYou": {
+                      "type": "boolean"
                     },
                     "ownAllowed": {
                       "type": [
@@ -249846,6 +250285,66 @@
                           "by"
                         ]
                       }
+                    },
+                    "unfinished": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "gap",
+                              "attachment",
+                              "to_us",
+                              "nowhere"
+                            ]
+                          },
+                          "written": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "kind",
+                          "written"
+                        ]
+                      }
+                    },
+                    "answered": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "by": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "text": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "by",
+                          "at",
+                          "text"
+                        ]
+                      }
+                    },
+                    "isAnswer": {
+                      "type": "boolean"
                     },
                     "notReached": {
                       "type": "array",
@@ -250037,6 +250536,9 @@
                                     "null"
                                   ]
                                 },
+                                "isAboutThem": {
+                                  "type": "boolean"
+                                },
                                 "saw": {
                                   "type": "string"
                                 }
@@ -250051,6 +250553,7 @@
                                 "at",
                                 "goesAt",
                                 "channel",
+                                "isAboutThem",
                                 "saw"
                               ]
                             }
@@ -250236,6 +250739,9 @@
                               "null"
                             ]
                           },
+                          "isAboutThem": {
+                            "type": "boolean"
+                          },
                           "saw": {
                             "type": "string"
                           }
@@ -250250,6 +250756,7 @@
                           "at",
                           "goesAt",
                           "channel",
+                          "isAboutThem",
                           "saw"
                         ]
                       }
@@ -250749,6 +251256,7 @@
                             "not_yet",
                             "own",
                             "wanted",
+                            "kept_out",
                             null
                           ]
                         },
@@ -251035,7 +251543,10 @@
                     "push",
                     "takenBack",
                     "inParts",
+                    "readsAlike",
                     "because",
+                    "neverBy",
+                    "isAboutYou",
                     "ownAllowed",
                     "together",
                     "peopleNeeded",
@@ -251048,6 +251559,9 @@
                     "farAbove",
                     "mailSender",
                     "twoWays",
+                    "unfinished",
+                    "answered",
+                    "isAnswer",
                     "notReached",
                     "askedAt",
                     "until",
@@ -251249,6 +251763,35 @@
                     },
                     "isCut": {
                       "type": "boolean"
+                    },
+                    "answered": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "by": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "text": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "by",
+                          "at",
+                          "text"
+                        ]
+                      }
                     }
                   },
                   "required": [
@@ -251256,7 +251799,8 @@
                     "why",
                     "at",
                     "changes",
-                    "isCut"
+                    "isCut",
+                    "answered"
                   ]
                 }
               }
@@ -252201,6 +252745,7 @@
                             "not_yet",
                             "own",
                             "wanted",
+                            "kept_out",
                             "reason_missing",
                             "question_missing",
                             "too_long",
@@ -253898,11 +254443,74 @@
                             "same"
                           ]
                         },
+                        "readsAlike": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "at": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "key": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "amount": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": "string"
+                                },
+                                "currency": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "value",
+                                "currency"
+                              ]
+                            },
+                            "isDone": {
+                              "type": "boolean"
+                            },
+                            "runId": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "minLength": 1,
+                              "maxLength": 200
+                            }
+                          },
+                          "required": [
+                            "at",
+                            "key",
+                            "amount",
+                            "isDone",
+                            "runId"
+                          ]
+                        },
                         "because": {
                           "type": [
                             "string",
                             "null"
                           ]
+                        },
+                        "neverBy": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "isAboutYou": {
+                          "type": "boolean"
                         },
                         "ownAllowed": {
                           "type": [
@@ -254053,6 +254661,66 @@
                               "by"
                             ]
                           }
+                        },
+                        "unfinished": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "gap",
+                                  "attachment",
+                                  "to_us",
+                                  "nowhere"
+                                ]
+                              },
+                              "written": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "kind",
+                              "written"
+                            ]
+                          }
+                        },
+                        "answered": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "by": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "text": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "by",
+                              "at",
+                              "text"
+                            ]
+                          }
+                        },
+                        "isAnswer": {
+                          "type": "boolean"
                         },
                         "notReached": {
                           "type": "array",
@@ -254244,6 +254912,9 @@
                                         "null"
                                       ]
                                     },
+                                    "isAboutThem": {
+                                      "type": "boolean"
+                                    },
                                     "saw": {
                                       "type": "string"
                                     }
@@ -254258,6 +254929,7 @@
                                     "at",
                                     "goesAt",
                                     "channel",
+                                    "isAboutThem",
                                     "saw"
                                   ]
                                 }
@@ -254443,6 +255115,9 @@
                                   "null"
                                 ]
                               },
+                              "isAboutThem": {
+                                "type": "boolean"
+                              },
                               "saw": {
                                 "type": "string"
                               }
@@ -254457,6 +255132,7 @@
                               "at",
                               "goesAt",
                               "channel",
+                              "isAboutThem",
                               "saw"
                             ]
                           }
@@ -254956,6 +255632,7 @@
                                 "not_yet",
                                 "own",
                                 "wanted",
+                                "kept_out",
                                 null
                               ]
                             },
@@ -255242,7 +255919,10 @@
                         "push",
                         "takenBack",
                         "inParts",
+                        "readsAlike",
                         "because",
+                        "neverBy",
+                        "isAboutYou",
                         "ownAllowed",
                         "together",
                         "peopleNeeded",
@@ -255255,6 +255935,9 @@
                         "farAbove",
                         "mailSender",
                         "twoWays",
+                        "unfinished",
+                        "answered",
+                        "isAnswer",
                         "notReached",
                         "askedAt",
                         "until",
@@ -255456,6 +256139,7 @@
                             "not_yet",
                             "own",
                             "wanted",
+                            "kept_out",
                             "reason_missing",
                             "question_missing",
                             "too_long",
@@ -257153,11 +257837,74 @@
                             "same"
                           ]
                         },
+                        "readsAlike": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "at": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "key": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "amount": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": "string"
+                                },
+                                "currency": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "value",
+                                "currency"
+                              ]
+                            },
+                            "isDone": {
+                              "type": "boolean"
+                            },
+                            "runId": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "minLength": 1,
+                              "maxLength": 200
+                            }
+                          },
+                          "required": [
+                            "at",
+                            "key",
+                            "amount",
+                            "isDone",
+                            "runId"
+                          ]
+                        },
                         "because": {
                           "type": [
                             "string",
                             "null"
                           ]
+                        },
+                        "neverBy": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "isAboutYou": {
+                          "type": "boolean"
                         },
                         "ownAllowed": {
                           "type": [
@@ -257308,6 +258055,66 @@
                               "by"
                             ]
                           }
+                        },
+                        "unfinished": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "gap",
+                                  "attachment",
+                                  "to_us",
+                                  "nowhere"
+                                ]
+                              },
+                              "written": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "kind",
+                              "written"
+                            ]
+                          }
+                        },
+                        "answered": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "by": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "text": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "by",
+                              "at",
+                              "text"
+                            ]
+                          }
+                        },
+                        "isAnswer": {
+                          "type": "boolean"
                         },
                         "notReached": {
                           "type": "array",
@@ -257499,6 +258306,9 @@
                                         "null"
                                       ]
                                     },
+                                    "isAboutThem": {
+                                      "type": "boolean"
+                                    },
                                     "saw": {
                                       "type": "string"
                                     }
@@ -257513,6 +258323,7 @@
                                     "at",
                                     "goesAt",
                                     "channel",
+                                    "isAboutThem",
                                     "saw"
                                   ]
                                 }
@@ -257698,6 +258509,9 @@
                                   "null"
                                 ]
                               },
+                              "isAboutThem": {
+                                "type": "boolean"
+                              },
                               "saw": {
                                 "type": "string"
                               }
@@ -257712,6 +258526,7 @@
                               "at",
                               "goesAt",
                               "channel",
+                              "isAboutThem",
                               "saw"
                             ]
                           }
@@ -258211,6 +259026,7 @@
                                 "not_yet",
                                 "own",
                                 "wanted",
+                                "kept_out",
                                 null
                               ]
                             },
@@ -258497,7 +259313,10 @@
                         "push",
                         "takenBack",
                         "inParts",
+                        "readsAlike",
                         "because",
+                        "neverBy",
+                        "isAboutYou",
                         "ownAllowed",
                         "together",
                         "peopleNeeded",
@@ -258510,6 +259329,9 @@
                         "farAbove",
                         "mailSender",
                         "twoWays",
+                        "unfinished",
+                        "answered",
+                        "isAnswer",
                         "notReached",
                         "askedAt",
                         "until",
@@ -258692,6 +259514,7 @@
                             "not_yet",
                             "own",
                             "wanted",
+                            "kept_out",
                             "reason_missing",
                             "question_missing",
                             "too_long",
@@ -260389,11 +261212,74 @@
                             "same"
                           ]
                         },
+                        "readsAlike": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "at": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "key": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "amount": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": "string"
+                                },
+                                "currency": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "value",
+                                "currency"
+                              ]
+                            },
+                            "isDone": {
+                              "type": "boolean"
+                            },
+                            "runId": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "minLength": 1,
+                              "maxLength": 200
+                            }
+                          },
+                          "required": [
+                            "at",
+                            "key",
+                            "amount",
+                            "isDone",
+                            "runId"
+                          ]
+                        },
                         "because": {
                           "type": [
                             "string",
                             "null"
                           ]
+                        },
+                        "neverBy": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "isAboutYou": {
+                          "type": "boolean"
                         },
                         "ownAllowed": {
                           "type": [
@@ -260544,6 +261430,66 @@
                               "by"
                             ]
                           }
+                        },
+                        "unfinished": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "gap",
+                                  "attachment",
+                                  "to_us",
+                                  "nowhere"
+                                ]
+                              },
+                              "written": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "kind",
+                              "written"
+                            ]
+                          }
+                        },
+                        "answered": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "by": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "text": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "by",
+                              "at",
+                              "text"
+                            ]
+                          }
+                        },
+                        "isAnswer": {
+                          "type": "boolean"
                         },
                         "notReached": {
                           "type": "array",
@@ -260735,6 +261681,9 @@
                                         "null"
                                       ]
                                     },
+                                    "isAboutThem": {
+                                      "type": "boolean"
+                                    },
                                     "saw": {
                                       "type": "string"
                                     }
@@ -260749,6 +261698,7 @@
                                     "at",
                                     "goesAt",
                                     "channel",
+                                    "isAboutThem",
                                     "saw"
                                   ]
                                 }
@@ -260934,6 +261884,9 @@
                                   "null"
                                 ]
                               },
+                              "isAboutThem": {
+                                "type": "boolean"
+                              },
                               "saw": {
                                 "type": "string"
                               }
@@ -260948,6 +261901,7 @@
                               "at",
                               "goesAt",
                               "channel",
+                              "isAboutThem",
                               "saw"
                             ]
                           }
@@ -261447,6 +262401,7 @@
                                 "not_yet",
                                 "own",
                                 "wanted",
+                                "kept_out",
                                 null
                               ]
                             },
@@ -261733,7 +262688,10 @@
                         "push",
                         "takenBack",
                         "inParts",
+                        "readsAlike",
                         "because",
+                        "neverBy",
+                        "isAboutYou",
                         "ownAllowed",
                         "together",
                         "peopleNeeded",
@@ -261746,6 +262704,9 @@
                         "farAbove",
                         "mailSender",
                         "twoWays",
+                        "unfinished",
+                        "answered",
+                        "isAnswer",
                         "notReached",
                         "askedAt",
                         "until",
@@ -262671,6 +263632,7 @@
                                   "not_yet",
                                   "own",
                                   "wanted",
+                                  "kept_out",
                                   "reason_missing",
                                   "question_missing",
                                   "too_long",
@@ -263538,6 +264500,12 @@
                         "null"
                       ]
                     },
+                    "neverBy": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
                     "sentences": {
                       "type": [
                         "object",
@@ -263947,6 +264915,7 @@
                             "not_here",
                             "not_asked",
                             "not_yet",
+                            "kept_out",
                             null
                           ]
                         },
@@ -263986,6 +264955,7 @@
                     "connects",
                     "computer",
                     "system",
+                    "neverBy",
                     "sentences",
                     "askedAt",
                     "until",
@@ -264427,6 +265397,7 @@
                             "not_yet",
                             "own",
                             "wanted",
+                            "kept_out",
                             "reason_missing",
                             "question_missing",
                             "too_long",
@@ -265154,6 +266125,12 @@
                             "null"
                           ]
                         },
+                        "neverBy": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
                         "sentences": {
                           "type": [
                             "object",
@@ -265563,6 +266540,7 @@
                                 "not_here",
                                 "not_asked",
                                 "not_yet",
+                                "kept_out",
                                 null
                               ]
                             },
@@ -265602,6 +266580,7 @@
                         "connects",
                         "computer",
                         "system",
+                        "neverBy",
                         "sentences",
                         "askedAt",
                         "until",
@@ -265814,6 +266793,7 @@
                             "not_yet",
                             "own",
                             "wanted",
+                            "kept_out",
                             "reason_missing",
                             "question_missing",
                             "too_long",
@@ -269559,6 +270539,7 @@
                             "not_yet",
                             "own",
                             "wanted",
+                            "kept_out",
                             "reason_missing",
                             "question_missing",
                             "too_long",
@@ -270199,6 +271180,7 @@
                             "not_yet",
                             "own",
                             "wanted",
+                            "kept_out",
                             "reason_missing",
                             "question_missing",
                             "too_long",
@@ -272026,6 +273008,7 @@
                             "not_yet",
                             "own",
                             "wanted",
+                            "kept_out",
                             "reason_missing",
                             "question_missing",
                             "too_long",

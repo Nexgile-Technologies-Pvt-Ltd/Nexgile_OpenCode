@@ -49,7 +49,7 @@ export function SaidBefore({ view, times }: { view: Approval; times: Times }) {
   )
 }
 
-export function DecisionLine({ decision: { person, answer, reason, wanted, at, goesAt, channel }, fields, times }: { decision: Decision; fields: Fields; times: Times }) {
+export function DecisionLine({ decision: { person, answer, reason, wanted, at, goesAt, channel, isAboutThem }, fields, times }: { decision: Decision; fields: Fields; times: Times }) {
   const texts = useTexts()
   const { t } = texts
   return (
@@ -61,6 +61,7 @@ export function DecisionLine({ decision: { person, answer, reason, wanted, at, g
           {channel && ` · ${t('inbox.said.in', { channel: channelName(texts, channel) })}`}
         </span>
       </p>
+      {isAboutThem && <p className="text-secondary">{t('inbox.said.aboutThem')}</p>}
       {reason && <Quote text={reason} />}
       {wanted && (
         <div className="mt-1">

@@ -153,7 +153,7 @@ export function SettingsTable<T>({ caption, columns, snapshot, rowKey, rowLabel,
           <table className="w-full border-collapse text-left text-label-sm">
             <caption id={`${id}-caption`} className="sr-only">{caption}</caption>
             <thead className="bg-foreground/[0.03] text-foreground/70">
-              <tr>
+              <tr className="max-[16rem]:flex max-[16rem]:flex-wrap">
                 {columns.map(column => (
                   <th key={column.key} scope="col" aria-sort={column.sorted} className={`px-3 py-2 font-medium ${hiddenBelow(column.wideOnly)}`}>{column.header}</th>
                 ))}
@@ -215,7 +215,8 @@ function SettingsRowView<T>({ row, rowKey, index, focusable, columns, rowLabel, 
       aria-label={rowLabel(row)}
       onFocus={(event) => { if (event.target === event.currentTarget) onRowFocus(index) }}
       onKeyDown={event => onRowKey(event, index)}
-      className="border-t border-border align-middle outline-none focus-visible:bg-foreground/[0.04] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+      // with letters of twice the size a phone has no room for two columns: one cell stands below the other
+      className="border-t border-border align-middle outline-none max-[16rem]:flex max-[16rem]:flex-col focus-visible:bg-foreground/[0.04] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
     >
       {columns.map(column => (
         <td key={column.key} className={`px-3 py-2 ${hiddenBelow(column.wideOnly)} ${column.className ?? ''}`}>{column.cell(row)}</td>

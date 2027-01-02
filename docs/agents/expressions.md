@@ -83,6 +83,7 @@ A field of an object in an object is written with another point: `${input.custom
 | `month_end(date)` | The last day of the month in which this date is: month_end(2028-02-10) is 2028-02-29. |
 | `format_date(date, "dd.MM.yyyy") or format_date(time, "dd.MM.yyyy HH:mm", "Europe/Berlin", "de")` | The date or time as a text with this pattern. Behind it a time zone, a language or both can stand. Without them it is the time zone of the workflow, and English for the names of months and days. |
 | `parse_date(text, "dd.MM.yyyy") or parse_date(text, "dd.MM.yyyy HH:mm", "Europe/Berlin", "de")` | The date that the text holds, written with this pattern. With hours in the pattern it is a time, by the clock of the time zone, or of the workflow without one. Everything else is an error with its place, and never another day. |
+| `is_right_number(text, "iban")` | True when the text is such a number, its form is right and its check digits fit. The kinds are "iban", "bic", "routing-number", "vat-id", "gtin". Spaces, dots and small letters do not matter. Whose number it is, nobody can see in it. |
 | `hash(text) or hash(text, "name of a key") or hash(text, "name of a key", "base64")` | The SHA-256 of the text as 64 hexadecimal digits: the same for the same text, and nobody can read the text out of it. With a name, the HMAC with this hash key of the area, for a signature. Only a step "data" can use a key. |
 | `base64_encode(text)` | The text in base64, as some systems want it: base64_encode("a:b") is "YTpi". |
 | `base64_decode(text)` | The text that stands in base64. Something that is no base64 or no text is an error. |
@@ -95,10 +96,11 @@ A field of an object in an object is written with another point: `${input.custom
 | `parse_short_table(text)` | The value that stands in a text of the short form that to_short_table writes. A number with digits after the point becomes a text such as "12.50", as amounts are. Say its shape with "schema" in a step "data", so that later steps can use its fields. A text that is not written like this is an error that names the line. |
 | `format_number(number, "de") or format_number(number, "de", 2)` | The number or amount as people write it in this language: format_number(1234.5, "de", 2) is "1.234,50". With digits it is rounded to so many after the point, and without them it keeps its own. |
 | `parse_number(text, "de")` | The exact number that people wrote in this language: parse_number("1.234,50", "de") is 1234.50. Everything else is an error, and never another number. |
+| `write_as(text, "K-0000000")` | The number of a customer or an order as your system writes it, where each 0 is the place of a digit: write_as("k 4711", "K-0000000") is "K-0004711", and so is write_as("4711", "K-0000000"). Other letters or too many digits are an error, and never another number. |
 | `one_of(value, a, b, …)` | True when the value is one of those that follow: one_of(${input.country}, "DE", "AT"). |
 | `is_missing(${input.field})` | True when there is no value: the field is not there or is null, or its step was skipped. An empty text is a value. |
 
-[Reshape data](reshape-data.md) has an example with its result for each function from `merge` to `parse_number`, and the letters of a pattern for days.
+[Reshape data](reshape-data.md) has an example with its result for each function from `merge` to `write_as`, and the letters of a pattern for days.
 
 A pattern of `matches` may hold characters, `.`, `[a-z]`, `[^a-z]`, `\d \D \w \W \s \S \t \n \r`, `( )`, `|`, `*`, `+`, `?`, `{2}`, `{2,}`, `{2,5}`, `^` and `$`. It cannot point back to a bracket or look around, and it is written in the package and never taken from a value. Its time grows with the length of the text and not faster, whatever the pattern is. A text above 10,000 characters is an error.
 

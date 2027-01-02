@@ -65,9 +65,19 @@ function readHeading(node: ProseMirrorNode): Heading {
   return heading
 }
 
-/** **Acceptance Criteria:** as a line in bold, or with its colon, in the place of the heading. */
+const labels = new WeakMap<ProseMirrorNode, boolean>()
+
+/** Whether a block is such a label: read once for each paragraph, for every key asks it of the whole text. */
 function isCriteriaLabel(block: ProseMirrorNode): boolean {
-  if (block.type.name !== N.paragraph || block.childCount === 0 || !isWholeCriteriaHeading(block.textContent)) return false
+  if (block.type.name !== N.paragraph || block.childCount === 0) return false
+  let is = labels.get(block)
+  if (is === undefined) labels.set(block, (is = readLabel(block)))
+  return is
+}
+
+/** **Acceptance Criteria:** as a line in bold, or with its colon, in the place of the heading. */
+function readLabel(block: ProseMirrorNode): boolean {
+  if (!isWholeCriteriaHeading(block.textContent)) return false
   if (block.textContent.trim().endsWith(':')) return true
   let isBold = true
   block.forEach((child) => {

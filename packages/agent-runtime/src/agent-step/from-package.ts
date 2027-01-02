@@ -26,6 +26,7 @@ import {
   connectionsOfRead,
   type GitAction,
   isGitCall,
+  type KeptIn,
   PACKAGE_LIMITS,
   type PageRules,
   PICTURE_KIND,
@@ -518,8 +519,9 @@ export function knowledgeOfAgents(pkg: AgentPackage, agents: readonly string[]):
 /** What an object is. Where it lies in its source and who answers for it does not help a model. */
 function tellObject({ description, key, fields }: BusinessObject): Json {
   const shape = (field: ObjectField) => {
-    const { column: _, personal: __, ignore_changes: ___, written: ____, tax: _____, unit: ______, unit_field: _______, ...rest } = field as typeof field & { unit?: string; unit_field?: string }
-    return jsonSchemaOf(rest)
+    const { column: _, personal: __, ignore_changes: ___, written: ____, tax: _____, unit: ______, unit_field: _______, kept_in: kept, ...rest } = field as typeof field & { unit?: string; unit_field?: string; kept_in?: KeptIn }
+    // an agent reads what stands in the source, and only a question over the map has it in full
+    return jsonSchemaOf(kept === undefined ? rest : { ...rest, description: [rest.description, `Its source keeps it in ${kept === 'minor_units' ? 'the smallest coin of its currency' : kept.replaceAll('_', ' ')}, and a read gives it like that.`].filter(Boolean).join(' ') })
   }
   return withoutGaps({ description, key, fields: Object.fromEntries(Object.entries(fields).map(([name, field]) => [name, shape(field)])) })
 }

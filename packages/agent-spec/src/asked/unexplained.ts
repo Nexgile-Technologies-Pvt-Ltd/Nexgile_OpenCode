@@ -4,7 +4,7 @@
  * so, and a model that asks hears it once before anybody gets the number.
  */
 import type { Expr } from '../expr/tree.ts'
-import { columnsIn, partsOf, rightsOf } from '../meanings/index.ts'
+import { columnsIn, fixedIn, partsOf, rightsOf } from '../meanings/index.ts'
 import { CURRENCIES, isCurrency, isExchangeRate, namesMoney, nameWords } from '../names/index.ts'
 import { isObjectLink } from '../schema/links.ts'
 import type { ObjectField } from '../schema/objects.ts'
@@ -241,24 +241,51 @@ export interface AsItStands {
   /** Where the currency stands, by the names that a query has for it. Null: nobody can ask for that table by itself. */
   saidIn: { table: string; column: string } | null
 }
+/** With this begins the note of amounts of which a query takes those in one currency. */
+export const ONE_CURRENCY = 'Only amounts in'
+export const onlyIn = (currency: string, title: string): string => `${ONE_CURRENCY} ${currency} count here, and what "${title}" has in another currency is left out.`
+/**
+ * The one currency that a query takes, in its WHERE or in the condition of each sum of this amount. "Turnover by class" with `currency = 'EUR'` was 1.1 million too low, and nothing said so: a column of
+ * whole cents has no currency in the map. Null: it takes several, or each line of the answer names its own.
+ */
+function oneTaken({ tables, where, columns, having }: CheckedQuestion, askable: Askable, amount: { of: string; name: string }, currency: { of: string; name: string }): string | null {
+  const ids = new Map(tables.map(({ as, id }) => [as, id]))
+  const isAt = (path: string, { of, name }: { of: string; name: string }): boolean => {
+    const table = askable.tables.find(({ id }) => id === ids.get(sideOf(path)))
+    const place = table && placeOf(table, path.slice(path.lastIndexOf('.') + 1))
+    return place?.object === of && place.field === name
+  }
+  const takenIn = (only: Expr | null | undefined): string | null => [...fixedIn([only])].find(([path]) => isAt(path, currency))?.[1] ?? null
+  const everywhere = takenIn(where)
+  if (everywhere !== null) return everywhere
+  const sums = [...columns.map(({ from }) => ('formula' in from ? from.formula : null)), having].flatMap((one) => (one ? [...partsOf(one)] : []))
+  const taken = new Set(sums.flatMap((one) => (one.kind === 'call' && ADDS.has(one.name) && one.args[0] && columnsIn(one.args[0]).some((path) => isAt(path, amount)) ? [takenIn(one.args[1])] : [])))
+  return taken.size === 1 ? [...taken][0]! : null
+}
+
 /** In the note of such an amount. */
 export const AS_IT_STANDS = 'is added up as it stands, whatever currency'
 /**
  * 13,000 invoices in cents, 800 of them in Swiss francs: `sum(net)` adds francs to euros, and the number looks right (#2519). A whole number has no currency in the map, and the lines of an invoice do
- * not say theirs. Silent when the sum takes an exchange rate, and when the query looks at the currency.
+ * not say theirs. Silent when the sum takes an exchange rate, and when the query looks at the currency: whoever takes one of them alone hears that the others are left out.
  */
 export function asItStandsIn(text: string, question: CheckedQuestion, askable: Askable): AsItStands[] {
   const { named, rows, added } = lookedAt(text, question, askable)
   const found = rows.flatMap((table) => added.flatMap(({ of, name, with: beside }): AsItStands[] => {
     const field = table.fields[name]
-    if (of !== table.id || field === undefined || !isOpenAmount(name, field) || beside.some(([where, other]) => isRate(tableAt(where, askable)?.fields[other], other, name))) return []
+    if (of !== table.id || field === undefined || !isOpenAmount(name, field)) return []
+    const isChanged = beside.some(([where, other]) => isRate(tableAt(where, askable)?.fields[other], other, name))
     for (const place of [table, ...wholesOf(table, askable)]) {
       const currencies = Object.entries(place.fields).filter(([other, one]) => one.type === 'string' && one.format === undefined && isNamed(isCurrency, other, one))
       if (currencies.length === 0) continue
-      if (currencies.some(([other, one]) => named.has(other.toLowerCase()) || ('enum' in one && one.enum?.length === 1))) return []
-      const [column, one] = currencies[0]!
-      const canBeAsked = askable.tables.some(({ id }) => id === place.id) && rightsOf(one).includes('group')
-      return [{ note: `"${titleOf(name, field)}" of "${table.title}" ${AS_IT_STANDS} "${titleOf(column, one)}" of "${place.title}" names.`, saidIn: canBeAsked ? { table: place.name, column } : null }]
+      if (currencies.some(([, one]) => 'enum' in one && one.enum?.length === 1)) return []
+      const noteOf = ([column, one]: (typeof currencies)[number], note: string): AsItStands[] => [{ note, saidIn: askable.tables.some(({ id }) => id === place.id) && rightsOf(one).includes('group') ? { table: place.name, column } : null }]
+      const looked = currencies.find(([other]) => named.has(other.toLowerCase()))
+      if (looked !== undefined) {
+        const taken = oneTaken(question, askable, { of, name }, { of: place.id, name: looked[0] })
+        return taken === null ? [] : noteOf(looked, onlyIn(taken, place.title))
+      }
+      return isChanged ? [] : noteOf(currencies[0]!, `"${titleOf(name, field)}" of "${table.title}" ${AS_IT_STANDS} "${titleOf(...currencies[0]!)}" of "${place.title}" names.`)
     }
     return []
   }))

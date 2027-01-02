@@ -18,6 +18,7 @@ import { useTranslation } from 'react-i18next'
 import { ExternalLink, FileCheck2, FileText, LoaderCircle } from 'lucide-react'
 import type { LegalRequired, LegalRequirement } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../pages/page-parts'
+import { codeOf, lastWords, wasMaybeDone } from '../shell/errors'
 import { LoadingScreen } from '../shell/LoadingScreen'
 import { usePageHeadingFocus } from '../shell/page-heading'
 import { platform } from '../shell/platform'
@@ -44,7 +45,7 @@ export default function AcceptScreen() {
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [checked, setChecked] = useState(false)
   const [sending, setSending] = useState(false)
-  const [problem, setProblem] = useState<'failed' | 'outdated' | null>(null)
+  const [problem, setProblem] = useState<{ key: string; values?: { requestId: string } } | null>(null)
   // It stands in for another page: the tab would keep the name of that one, and at `/` "Loading" for as long as somebody fills in the form
   useShellTitle(load.status === 'loading' ? null : load.status === 'newcomer' ? 'web.titles.welcome' : 'web.legal.accept.title')
 
@@ -75,12 +76,12 @@ export default function AcceptScreen() {
       await platform.call('legal.accept', { body: load.required.map(({ document, version }) => ({ document, version })) })
       await sessionStore.refresh()
     } catch (error) {
-      const code = (error as { code?: unknown } | null)?.code
-      if (code === 'legal_version_outdated') {
+      if (codeOf(error) === 'legal_version_outdated') {
         setChecked(false)
-        setProblem('outdated')
+        setProblem({ key: 'web.legal.accept.outdated' })
         await read()
-      } else setProblem('failed')
+        // nobody knows whether it was saved when no answer came
+      } else setProblem(wasMaybeDone(error) ? lastWords(error) : { key: 'web.legal.accept.failed' })
       setSending(false)
     }
   }
@@ -144,7 +145,7 @@ export default function AcceptScreen() {
               </li>
             ))}
           </ul>
-          {problem && <Notice>{t(problem === 'outdated' ? 'web.legal.accept.outdated' : 'web.legal.accept.failed')}</Notice>}
+          {problem && <Notice>{t(problem.key, problem.values)}</Notice>}
           <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border border-border bg-sunken p-3 text-label-sm font-medium has-[:checked]:border-accent/40 has-[:checked]:bg-accent-tint sm:px-4">
             <input
               type="checkbox"

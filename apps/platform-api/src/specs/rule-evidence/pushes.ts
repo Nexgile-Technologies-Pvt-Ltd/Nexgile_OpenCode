@@ -50,6 +50,7 @@ import type { GitEvent, GitEventBus } from '../../modules/git/event-bus.ts'
 import type { CommitChanges, ComparedFileChanges } from '../../modules/git/github/client.ts'
 import { defaultBranchCommit, PUSH_EVENTS, pushKey, pushOf } from '../../modules/git/push.ts'
 import type { Logger } from '../../observability/logger.ts'
+import { isStillOpen, ofClosedProject } from '../authz.ts'
 import { treeOf } from '../design-docs/tree-cache.ts'
 import { listOfCommit } from '../design-docs/tree-store.ts'
 import { rememberFirstCommits } from '../feature-rechecks/commits.ts'
@@ -124,7 +125,7 @@ export async function evidenceJobsForPush(o: Omit<EvidencePushOptions, 'bus'>, e
       if (!commit) return []
       const connections = await tx.named('specs.rule_evidence.push_connections')<{ projectId: string; repositoryId: string }>`
         select c.project_id as "projectId", c.id as "repositoryId" from spec_project_repositories c join repositories g on g.org_id = c.org_id and g.id = c.git_repository_id
-        where c.org_id = ${tx.orgId} and c.git_repository_id = ${gitRepositoryId}
+        where c.org_id = ${tx.orgId} and c.git_repository_id = ${gitRepositoryId} and not ${ofClosedProject(tx, tx.fragment`c.org_id`, tx.fragment`c.project_id`)}
           and exists (select 1 from requirement_source_code x where x.org_id = c.org_id and x.project_id = c.project_id
                         and (x.repository_id = c.id or (x.repository_id is null and lower(x.repository) = lower(g.full_name))))
         order by c.project_id, c.id`
@@ -685,6 +686,7 @@ export function registerEvidencePushJobs(registry: JobRegistry, deps: EvidencePu
       const p = evidencePushPayloadOf(payload)
       if (!ctx.orgId || !p || !deps.enabled(ctx.orgId)) return
       const env = deps.env()
+      if (!(await isStillOpen(env.db, ctx.orgId, p.projectId))) return
       try {
         await followEvidence(env, ctx.orgId, p)
       } catch (err) {

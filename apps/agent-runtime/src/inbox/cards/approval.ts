@@ -15,7 +15,7 @@ import { type ApprovalView, approvalView } from '../approval-view.ts'
 import { type Now, whatIsNow } from '../look-again.ts'
 import { hiddenSign } from '../true-values.ts'
 import { maySayYesThere, type AnswersThere } from './settings.ts'
-import { type CardWriter, caseOnCard, fitted, LONGEST_VALUE, sawOn } from './values.ts'
+import { type CardWriter, caseOnCard, fitted, LONGEST_VALUE, neverOnCard, sawOn } from './values.ts'
 import { type CardWord, refusedOnCard, roleOnCard } from './words.ts'
 
 /** The name of the field for the reason, which is also what the event of the chat program has for it. */
@@ -37,7 +37,7 @@ export async function lookAtApproval(runtime: Runtime, { areaId, personId, id }:
   const person = looksAgain && view.you.may ? await runtime.store.inArea(areaId, (tx) => getPersonInArea(tx, personId), 'inbox.person') : null
   const now = person && (await whatIsNow(runtime, areaId, { id, runId: view.run.id }, person, { keepsSigns: true }))
   const { card, fits } = cardThatFits(view, now, writer, personId)
-  const hidden = hiddenSign(runtime, areaId, [view.title, view.input, view.shows, view.questions, view.checks.map(({ judged }) => judged?.sentence ?? null), view.changes, view.run.caseKey, view.run.subject, now?.changes])
+  const hidden = hiddenSign(runtime, areaId, [view.title, view.input, view.shows, view.questions, view.checks.map(({ judged }) => judged?.sentence ?? null), view.changes, view.run.caseKey, view.run.subject, view.answered, now?.changes, now?.answered])
   const mayAnswer = fits && hidden === null && view.you.may
   const notes = [...card.notes, ...(hidden === null ? [] : [writer.say('hidden', { sign: hidden })]), ...(fits ? [] : [writer.say('too_much')])]
   const whole: AskCard = { ...card, notes, fields: mayAnswer ? [{ name: WHY, kind: 'text', label: writer.say('why'), longest: LONGEST_REASON, isLong: true }] : [] }
@@ -55,10 +55,10 @@ export async function answerApproval(runtime: Runtime, { areaId, channel, person
 export const reasonIn = (fields: Readonly<Record<string, string>>): string => (Object.hasOwn(fields, WHY) ? fields[WHY]! : '')
 
 /** With another one of these, nobody may say yes with what they have seen before. What is left of a limit and the time are not in it: the gateway holds both. */
-function aboutOf({ title, amount, input, shows, effect, takesBack, takenBack, inParts, run, changes, hasMoreChanges, questions, decisions, checks, hasOpenDocuments, isMarked, twoWays, inFiles, files, peopleNeeded, ownAllowed }: ApprovalView, now: Now | null): string {
+function aboutOf({ title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike, run, changes, hasMoreChanges, questions, decisions, checks, hasOpenDocuments, isMarked, twoWays, unfinished, answered, inFiles, files, peopleNeeded, ownAllowed }: ApprovalView, now: Now | null): string {
   return JSON.stringify([
-    title, amount, input, shows, effect, takesBack, takenBack, inParts, run.caseKey, run.subject, run.isTest, changes, hasMoreChanges, questions.map(({ id, text, answer }) => [id, text, answer]), decisions.map(({ person, answer }) => [person, answer]),
-    checks, hasOpenDocuments, isMarked, twoWays, inFiles, files.map(({ id }) => id), peopleNeeded, ownAllowed, now && now.kind !== 'same' ? [now.kind, now.why, now.changes, now.isCut] : null,
+    title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike && [readsAlike.key, readsAlike.at], run.caseKey, run.subject, run.isTest, changes, hasMoreChanges, questions.map(({ id, text, answer }) => [id, text, answer]), decisions.map(({ person, answer }) => [person, answer]),
+    checks, hasOpenDocuments, isMarked, twoWays, unfinished, answered, now?.answered ?? [], inFiles, files.map(({ id }) => id), peopleNeeded, ownAllowed, now && now.kind !== 'same' ? [now.kind, now.why, now.changes, now.isCut] : null,
   ])
 }
 
@@ -151,21 +151,28 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
     ],
     notes: [
       ...(now?.kind === 'changed' ? [say('changed'), ...(now.isCut ? [say('more_changed')] : [])] : now?.kind === 'cannot_tell' ? [say(`cannot_tell_${now.why ?? 'unavailable'}`)] : []),
+      ...[...(now?.answered ?? []), ...view.answered].map(({ by, at, text }) => say(text === '' ? 'answered_hidden' : 'answered', { who: written(by ?? say('somebody')), at: writer.moment(at), text: writer.text(text) })),
+      ...(now?.answered?.length ? [say('answered_since')] : []),
+      ...(view.isAnswer && now !== null && now.kind !== 'cannot_tell' && now.answered === null ? [say('answered_unknown')] : []),
       ...(view.mailSender === null ? [] : [say(`mail_${view.mailSender}`)]),
       ...view.farAbove.map(({ what, before, highest, half, since }) => {
         const size = (value: string): string => (what === 'amount' ? writer.money({ value, currency: view.amount?.currency ?? '' }) : what === 'currency' ? written(value) : writer.number(value))
         return say(`far_${what}`, { count: writer.number(String(before)), highest: size(highest), half: size(half ?? ''), since: writer.dayOf(since) })
       }),
+      ...(view.readsAlike === null ? [] : [say('reads_alike', { what: writer.list([...(view.readsAlike.key === null ? [] : [writer.text(view.readsAlike.key)]), ...(view.readsAlike.amount === null ? [] : [writer.money(view.readsAlike.amount)]), writer.moment(view.readsAlike.at)]) }), ...(view.readsAlike.isDone ? [] : [say('reads_alike_open')])]),
       ...view.twoWays.map(({ path, kind, written: there, took, other, tells, by }) => {
         const words = { field: written(nameOf(wayOf(path), view.inputFields)), written: written(there) }
         const which = kind === 'day' ? say('two_day', { ...words, took: writer.longDay(took), other: writer.longDay(other) }) : say(took.includes('.') ? 'two_part' : 'two_whole', { ...words, whole: took.includes('.') ? other : took, part: writer.decimal(took.includes('.') ? took : other) })
         return `${which} ${say(`two_by_${tells}`, { by: tells === 'language' ? writer.languageName(by ?? '') : written(by ?? '') })}`
       }),
+      ...view.unfinished.map(({ path, kind, written: there }) => say(`open_${kind}`, { field: written(nameOf(wayOf(path), view.inputFields)), written: written(there) })),
       say(view.effect),
       ...(view.realSystem === undefined ? [] : [say('real_system', { system: written(view.realSystem) })]),
       ...(view.takesBack ? [say('takes_back')] : []),
       ...(view.takenBack ? [say('taken_back', { who: written(view.takenBack.person ?? say('somebody')), at: writer.moment(view.takenBack.at) })] : []),
       ...(view.inParts ? [partsOnCard(view.inParts, writer)] : []),
+      ...neverOnCard(view.neverBy, writer),
+      ...(view.isAboutYou ? [say('about_you')] : []),
       ...(view.hasMoreChanges ? [say('more_changed')] : []),
       ...(view.goesAt ? [say('put_off', { who: writer.list([...new Set(view.decisions.filter(({ answer }) => answer === 'yes').map(({ person }) => written(person)))]), at: writer.moment(view.goesAt) })] : view.you.why === 'said_yes' ? [say('said_yes')] : view.peopleNeeded > 1 ? [say('people', { needed: String(view.peopleNeeded), have: String(yeses) })] : []),
       ...(view.you.asStandIn ? [say('stand_in', { role: roleOnCard(language, view.role) })] : []),

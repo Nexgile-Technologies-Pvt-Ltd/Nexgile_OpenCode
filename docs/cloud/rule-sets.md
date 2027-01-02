@@ -54,7 +54,7 @@ Who types in a terminal of the workspace is a person like any other: the termina
 `mergeWhenReady` is about the switch in this product. Whoever turns on the same thing on the page of the Git server itself does that with their own rights there, and
 the rules of the protected branch decide.
 
-`network` never cuts off the Git host of the workspace's repositories, the platform itself or the services of the AI connections: without them nothing would work at
+`network` never cuts off the Git host of the workspace's repositories (with its interface, where that has an address of its own), the platform itself or the services of the AI connections: without them nothing would work at
 all. Everything else that is not named is refused, also for commands of the agent and for the tests that they run.
 
 Two sets stand ready to begin with: **Strict** (asks before everything, packages only, four threads, nothing is shared or merges by itself) and **Trying things out**
@@ -62,7 +62,8 @@ Two sets stand ready to begin with: **Strict** (asks before everything, packages
 
 ## Who tried it
 
-When a rule keeps an agent, a terminal or a schedule from something, whoever wanted it reads the sentence that says so and names the set. Administrators read it in the
+When a rule keeps an agent, a terminal or a schedule from something, whoever wanted it reads the sentence that says so and names the set. A thread that reports that it waits for a
+key or an address which the rules hold back is told once which set it is, so that the person reads it too. Whether somebody entered that key is not said: not everybody may know which secrets there are. Administrators read it in the
 [audit log](audit-log.md) as `workspace.work_refused`: when, in which workspace and chat, for whom, which rule, and for `network` which address. The same row says when a
 [right was missing](roles.md#what-the-agent-may-do-for-somebody) (`by`: `right`). No command, file name or message is in it.
 

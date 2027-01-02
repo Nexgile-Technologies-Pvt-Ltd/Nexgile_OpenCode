@@ -696,7 +696,9 @@ describe('the rules of a project', () => {
     await write(f.id, FEATURE(`${f.ref(1)}: ${FEE_RIGHT}`, `${f.ref(2)}: ${OWN}`), OWN)
     const [fee] = ok(await app.call(P.viewer, 'GET', `${org()}/documents/${f.id}/rules`), FeatureRuleList).items
     expect(fee!.codeCheck).toMatchObject({ verdict: 'agrees', suggested: false })
-    expect((await suggestionsIn(f.id)).map((x) => x.status)).toEqual(['outdated', 'outdated'])
+    // the suggestions are looked at after the text was stored
+    await until(async () => (await suggestionsIn(f.id)).every((x) => x.status === 'outdated'))
+    expect(await suggestionsIn(f.id)).toHaveLength(2)
     expect((await get(s, runId)).rules).toMatchObject({ all: 2, agree: 1, writtenAgain: 1, toAccept: 0, decided: 1 })
     expect(await verdicts(s, runId, 'agrees')).toMatchObject([{ ref: f.ref(1), text: FEE_RIGHT, suggested: false, turnedDown: false, changedSince: false }])
     expect(await verdicts(s, runId, 'decided')).toMatchObject([{ ref: f.ref(2), text: OWN, suggested: false, turnedDown: false, changedSince: true, decidedBy: null, decidedAt: null }])

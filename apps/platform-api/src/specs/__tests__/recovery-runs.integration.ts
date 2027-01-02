@@ -24,6 +24,7 @@ import { startFakeGitHub, type FakeGitHub } from '../../../../../infra/dev/fake-
 import { shareAiConnection, setDefaultAiConnection, type SharedAiConnection } from '../../../test/helpers/ai-connection.ts'
 import { githubConfigOf } from '../../../test/helpers/github.ts'
 import { testFixtures } from '../../../test/helpers/github-world.ts'
+import { switchOff } from '../../../test/helpers/switched-off.ts'
 import { issueTestGrant } from '../../../test/helpers/oauth.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
@@ -693,6 +694,32 @@ describe('what changed since (RPO-7.1, step 9)', () => {
     marks.push(await mark(), await mark())
     expect([marks[0] === marks[1], marks[1] === marks[2], marks[2] === marks[3]]).toEqual([true, false, true])
     await push(ALPHA, { 'src/orders/later.ts': null })
+  })
+
+  test('a project whose system was switched off: a push does not count its areas again, also not one that waited; opened again, the next push does', async () => {
+    const m = await started({ filesPerArea: 30 })
+    await work(holding(await areas(m), 'src/orders/'), 'done', 1)
+    ok(await call(P.editor, 'specs.recovery.stop', m))
+    await compareRun(env, A, m.runId, FIRST)
+    const changed = async () => holding(await areas(m), 'src/orders/').changedFiles
+    const event = (deliveryId: string) =>
+      ({ provider: 'github', orgId: A, repositoryId: git.alpha, event: 'push', action: null, deliveryId, payload: { ref: 'refs/heads/main', before: '1'.repeat(40), after: '3'.repeat(40), repository: { default_branch: 'main' } } }) as unknown as GitEvent
+    const on = { db: w.t.db, enabled: () => true }
+    await push(ALPHA, { 'src/orders/closed.ts': 'export const closed = 1\n' })
+    sharedTrees.clear()
+    const open = await switchOff(w.t.admin, A, m.projectId)
+    try {
+      expect(await comparesForPush(on, event('closed-1'))).not.toContain(m.runId)
+      // one that was queued before that day
+      await compareRun(env, A, m.runId, FIRST)
+      expect(await changed()).toBe(0)
+    } finally {
+      await open()
+    }
+    expect(await comparesForPush(on, event('closed-2'))).toContain(m.runId)
+    await compareRun(env, A, m.runId, FIRST)
+    expect(await changed()).toBe(1)
+    await push(ALPHA, { 'src/orders/closed.ts': null })
   })
 
   test('a run that has not ended is not compared, and one that ends without a finished area queues nothing', async () => {

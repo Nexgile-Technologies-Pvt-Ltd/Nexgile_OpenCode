@@ -7,7 +7,7 @@
  */
 import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput } from '../../calls/fill.ts'
-import { asText, decoded } from '../../calls/html.ts'
+import { asText } from '../../calls/html.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { asHtml, isText, textOrNull } from '../common.ts'
 import type { PrepareParts } from '../index.ts'
@@ -121,10 +121,5 @@ export function letterOf(template: Pick<Template, 'subject' | 'html' | 'text' | 
     return at < 0 ? whole : write(theirs[at] ?? '')
   })
   const html = template.html === null ? null : fill(template.html, inHtml)
-  return { subject: fill(template.subject, (value) => value.replace(/\s+/g, ' ')).trim(), html, text: html === null ? fill(template.text, (value) => value) : textOf(html) }
+  return { subject: fill(template.subject, (value) => value.replace(/\s+/g, ' ')).trim(), html, text: html === null ? fill(template.text, (value) => value) : asText(html) }
 }
-/** What a person reads of a page, with the address behind each link. */
-export const textOf = (html: string): string => asText(html.replace(/<a\b[^<>]*?\bhref\s*=\s*(?:"([^"]*)"|'([^']*)')[^<>]*>([^]*?)<\/a\s*>/gi, (whole, double: string | undefined, single: string | undefined, inside: string) => {
-  const [link, words] = [(double ?? single ?? '').trim(), asText(inside)]
-  return link === '' || link.startsWith('#') || words.includes(decoded(link).replace(/^mailto:/i, '')) ? whole : `${inside} (${link})`
-}))

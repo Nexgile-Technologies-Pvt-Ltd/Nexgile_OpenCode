@@ -184,6 +184,11 @@ export class FarThreads {
         if (!at?.thread.machine || (at.thread.resolvedAt && !live.notes.waiting.length)) return
         try {
           const seen = await this.host.line.start({ threadId: live.threadId, ...(at.thread.machine.size ? { size: at.thread.machine.size } : {}), userId: this.host.personOf(at.thread) })
+          if (!this.at(live)?.thread.machine) {
+            // Stopped, or back in the workspace, before the platform answered: nobody else knows of this machine
+            await this.host.line.rest(seen.id, 'now', null).catch((error: unknown) => { this.host.log?.warn(`[threads] the machine of thread ${live.threadId}, which left it, was not deleted: ${words(error)}`) })
+            return
+          }
           this.see(live, seen)
           this.lookSoon()
           return

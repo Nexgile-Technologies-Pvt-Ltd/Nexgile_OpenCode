@@ -1,3 +1,4 @@
+import type { UnfinishedText } from './approvals.ts'
 import type { SourceDocument } from './documents.ts'
 import type { Json, JsonObject, Time } from './json.ts'
 import type { AskedAsHelper, RunScope, ToolRef } from './scope.ts'
@@ -22,6 +23,8 @@ export interface ActionRequest extends AskedAsHelper {
    * An agent that asks writes its input itself, and nobody has to say it.
    */
   aiWords?: true
+  /** For an action: telephone numbers, accounts, addresses and links in its texts that stand in nothing that the agent who wrote them was given (docs/agents/unfinished-letters.md). */
+  nowhere?: readonly UnfinishedText[]
   /** The agent that asks; null: a step of the workflow asks itself. */
   agentId: string | null
   /**
@@ -166,6 +169,7 @@ export const REFUSALS = {
   key_reused: 'The same key was used with another input',
   approval_refused: 'The approval was refused, is over, or belongs to something else',
   not_true: 'The text of the action says that something was done or will be done, and nothing shows it',
+  not_finished: 'The text of the action is not finished: it has a gap, speaks of an attachment that is not there, says something to whoever works with the agent, or names a telephone number or a link that the agent has read nowhere',
   not_answered: 'The business system asked something before it did the work, and nobody answered',
   data_changed: 'What the decision rests on has changed since it was read',
   over_limit: 'The limit does not leave this amount',

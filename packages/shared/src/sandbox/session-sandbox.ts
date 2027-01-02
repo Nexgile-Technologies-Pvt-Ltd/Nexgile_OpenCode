@@ -16,14 +16,14 @@ import { homedir, tmpdir } from 'os';
 import { delimiter, dirname, join, posix, resolve, win32 } from 'path';
 import { CONFIG_DIR } from '../config/paths.ts';
 import { ORG_PLUGINS_DIR } from '../plugins/paths.ts';
-import { hostAllowedByRules, rulesOfSession } from '../rule-sets/in-force.ts';
+import { addressRuledOut, hostAllowedByRules, type RulesInForce, rulesInForce } from '../rule-sets/in-force.ts';
 import { noteRefusedWork } from '../rule-sets/refused-work.ts';
-import type { HeldRules } from '../rule-sets/join.ts';
 import { buildSandboxPlan, detectSandboxBackend, SANDBOX_INBOUND_SOCKET_NAME, type SandboxBackendInfo, type SandboxBackendKind, type SandboxMount, type SandboxPlan } from './backends.ts';
 import { startEgressProxy, type EgressDecision, type EgressPortRoute, type EgressProxy } from './egress-proxy.ts';
 import { ANDROID_TOOLS_FOLDER, applyForcedSandboxSettings, DOCKER_PORTS_FOLDER, DOCKER_SOCKET_NAME, dockerCommandEnv, egressPortAllowed, isHostAllowed, isSandboxForced, phoneCommandEnv, readSandboxSettings, SANDBOX_BASH_ENV_ENV, SANDBOX_DOCKER_ENV, SANDBOX_PHONES_ENV, SANDBOX_SCREEN_ENV, SANDBOX_SERVICES_ENV, screenCommandEnv, type SandboxNetworkMode, type SandboxSettings } from './settings.ts';
 import { gitWriteFolders, threadWorktreeTop } from './git-folders.ts';
 import { CARD_FOLDER, cardCommandEnv, cardDevices, SANDBOX_CARD_ENV } from './graphics.ts';
+import { ownChatPorts } from './chat-ports.ts';
 import { sessionGitPlace, sessionGitPlaces, type SessionGitPlace } from './session-git.ts';
 import { sessionIdentityEnv, sessionIdentityPlace } from './session-identity.ts';
 import { ownSecretsEnv, ownSecretsPlace } from './session-secrets.ts';
@@ -105,7 +105,7 @@ export function inboundFolderName(id: string): string {
 export interface SessionSandboxOptions {
   sessionId: string;
   /** CTL-6: the rules that say which hosts are reached, asked at each connection; false: none, for the runner's own Git. Default: those of the chat `sessionId`. */
-  rulesOf?: (() => HeldRules) | false;
+  rulesOf?: (() => RulesInForce) | false;
   /** LST-3: told of each host that these rules keep from the command. Default: those of the chat `sessionId` go to whoever listens in this process. */
   onRuledOut?: (host: string) => void;
   /** The session's folder (writable inside the sandbox). */
@@ -160,6 +160,11 @@ export interface SessionSandboxOptions {
    * command, default `NEXGILE_SANDBOX_SERVICES`, and none for a session without `workspaceRootPath`.
    */
   services?: () => string | null;
+  /**
+   * The chat whose servers the commands reach at `localhost` (`chat-ports.ts`), or null for commands that reach none. Default: `sessionId`, and none for a
+   * session without `workspaceRootPath`.
+   */
+  portsOf?: () => string | null;
   /**
    * The folder of the workspace's own system folders (MCH-5, `system-tree.ts`), or null for commands that get the image's. As
    * with the screen: read on every command, default `NEXGILE_SANDBOX_SYSTEM`, and none for a session without
@@ -523,6 +528,12 @@ export class SessionSandbox {
     return dir && existsSync(dir) ? resolve(dir) : null;
   }
 
+  /** The folder with the ports of the chat's servers; of its other ones for a server itself, which `inbound` names. */
+  private chatPorts(inbound?: string): string | null {
+    const chat = this.options.portsOf ? this.options.portsOf() : this.options.workspaceRootPath ? this.options.sessionId : null;
+    return chat === null ? null : ownChatPorts(inbound === undefined ? { chat } : { server: inbound });
+  }
+
   /** The workspace's own system folders, once the runner has them ready. */
   private systemTree(): SystemTree | null {
     return systemTree(this.options.system ? this.options.system() : this.options.workspaceRootPath ? process.env[SANDBOX_SYSTEM_ENV] : null);
@@ -576,14 +587,15 @@ export class SessionSandbox {
    * The network policy in force right now (read on every connection). In forced mode a host the workspace's list
    * names only with ports is reached on those ports alone (`egressPortAllowed`, #474).
    */
-  private egressAllowed(host: string, port: number): boolean {
+  private egressAllowed(host: string, port: number): boolean | { note: string } {
     const settings = this.settings();
     // CTL-6: the rules of the chat narrow whatever the settings say
     const { rulesOf, sessionId, onRuledOut } = this.options;
-    if (rulesOf !== false && !hostAllowedByRules(rulesOf ? rulesOf() : rulesOfSession(sessionId), host, port)) {
+    const held = rulesOf === false ? null : rulesOf ? rulesOf() : rulesInForce(sessionId);
+    if (held && !hostAllowedByRules(held.rules, host, port)) {
       if (onRuledOut) onRuledOut(host);
       else if (!rulesOf) noteRefusedWork({ by: 'rules', what: 'network', sessionId, host });
-      return false;
+      return { note: addressRuledOut(host, port, held) };
     }
     if (!settings.enabled || settings.network === 'open') return true;
     if (settings.network === 'blocked') return false;
@@ -657,6 +669,8 @@ export class SessionSandbox {
     if (phones) readable.push(phones);
     const services = this.servicesFolder();
     if (services) readable.push(services);
+    const chatPorts = network === 'limited' && backend.kind === 'bwrap' ? this.chatPorts(extra.inbound && inboundFolderName(extra.inbound.id)) : null;
+    if (chatPorts) readable.push(chatPorts);
     const system = backend.kind === 'bwrap' ? this.systemTree() : null;
     const card = backend.kind === 'bwrap' ? this.card() : [];
     if (card.length > 0 && existsSync(CARD_FOLDER)) readable.push(CARD_FOLDER);
@@ -719,6 +733,7 @@ export class SessionSandbox {
       ...(systems ? { systems } : {}),
       ...(extra.ports ? { dockerPorts: extra.ports } : docker ? { dockerPorts: join(docker, DOCKER_PORTS_FOLDER) } : {}),
       ...(phones ? { phonePorts: join(phones, DOCKER_PORTS_FOLDER) } : {}),
+      ...(chatPorts ? { chatPorts } : {}),
       ...(services ? { services: { folder: services, database: databaseOf(workingDir, this.options.configDir ?? CONFIG_DIR) } } : {}),
       ...(system ? { system } : {}),
       ...(card.length + (extra.devices?.length ?? 0) > 0 ? { devices: [...card, ...(extra.devices ?? [])] } : {}),
@@ -783,6 +798,8 @@ export class SessionSandbox {
     if (phones) readable.push(phones);
     const services = this.servicesFolder();
     if (services) readable.push(services);
+    const chatPorts = this.chatPorts();
+    if (chatPorts) readable.push(chatPorts);
     const git = this.cloudGitPaths(resolve(cwd));
     writable.push(...git.writable);
     readable.push(...git.readable, ...this.skillFolders(), ...this.worktreePaths(resolve(cwd)));

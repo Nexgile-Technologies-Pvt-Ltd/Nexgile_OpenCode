@@ -31,20 +31,25 @@ export class CommandError extends Error {
 
 export const wrongUse = (message: string): CommandError => new CommandError(EXIT.wrongUse, 'wrong_use', message)
 
-/** What the system said when a file could not be read or written, in words. */
-export function fileError(err: unknown, path: string, doing: 'read' | 'write'): CommandError {
-  const code = (err as NodeJS.ErrnoException).code ?? 'unknown error'
-  const words: Record<string, string> = {
-    EACCES: 'you may not do that there',
-    EPERM: 'you may not do that there',
-    EROFS: 'this disk can only be read',
-    ENOSPC: 'the disk is full',
-    EDQUOT: 'your part of the disk is full',
-    ENOENT: 'there is no such file or folder',
-    ENOTDIR: 'a part of the path is no folder',
-    EISDIR: 'this is a folder',
-    EEXIST: 'the file is there already',
-    ENAMETOOLONG: 'the name is too long',
-  }
-  return new CommandError(EXIT.problem, doing === 'read' ? 'cannot_read' : 'cannot_write', `Cannot ${doing} ${path}: ${words[code] ?? 'the system refused it'} (${code}).`)
+const WORDS: Record<string, string> = {
+  EACCES: 'you may not do that there',
+  EPERM: 'you may not do that there',
+  EROFS: 'this disk can only be read',
+  ENOSPC: 'the disk is full',
+  EDQUOT: 'your part of the disk is full',
+  EIO: 'the disk is broken',
+  ENOENT: 'there is no such file or folder',
+  ENOTDIR: 'a part of the path is no folder',
+  EISDIR: 'this is a folder',
+  EEXIST: 'the file is there already',
+  ENAMETOOLONG: 'the name is too long',
 }
+/** Why the system refused it, with its code. */
+export function systemWords(err: unknown): string {
+  const code = (err as NodeJS.ErrnoException).code ?? 'unknown error'
+  return `${WORDS[code] ?? 'the system refused it'} (${code})`
+}
+
+/** What the system said when a file could not be read or written, in words. */
+export const fileError = (err: unknown, path: string, doing: 'read' | 'write'): CommandError =>
+  new CommandError(EXIT.problem, doing === 'read' ? 'cannot_read' : 'cannot_write', `Cannot ${doing} ${path}: ${systemWords(err)}.`)

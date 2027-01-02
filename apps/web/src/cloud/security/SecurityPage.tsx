@@ -73,7 +73,7 @@ function Numbers({ numbers, hrefOf }: { numbers: CodeFindingNumbers; hrefOf(aske
     { name: 'no-problem', title: t('web.security.state.not_a_problem'), number: numbers.notAProblem, says: accepted > 0 ? t('web.security.numbers.quietAndAccepted', { count: accepted, number: formatNumber(accepted) }) : t('web.security.numbers.quiet'), href: hrefOf({ state: 'not_a_problem' }) },
   ]
   return (
-    <ul role="list" className="grid min-w-0 grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4" data-finding-numbers="">
+    <ul role="list" className="grid min-w-0 grid-cols-2 gap-2.5 max-[16rem]:grid-cols-1 sm:gap-3 lg:grid-cols-4" data-finding-numbers="">
       {cards.map(({ name, title, number, says, href }) => (
         <li key={name} className={`${CARD} relative flex flex-col gap-0.5 px-3 py-2.5 hover:bg-fill-hover sm:px-4 sm:py-3`} data-number={name}>
           <ShellLink href={href} className="text-label-sm text-secondary outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:!ring-0 focus-visible:after:ring-2 focus-visible:after:ring-accent">{title}</ShellLink>

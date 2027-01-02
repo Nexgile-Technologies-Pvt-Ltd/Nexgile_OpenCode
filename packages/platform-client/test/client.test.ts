@@ -577,6 +577,25 @@ describe('retries', () => {
       expect((await failure(off.c.call('things.delete', thing))).code).toBe('not_found')
     })
 
+    test('of something that says what it deleted hears that, with the same key', async () => {
+      const thing = { params: { orgId: ORG, thingId: 't' } }
+      const { c, calls } = client((_, n) => (n === 0 ? 'network' : json(THING)), { samePress: true })
+      await failure(c.call('things.detach', thing))
+      expect(await c.call('things.detach', thing)).toEqual(THING)
+      const [first, again] = calls.map((x) => x.headers.get('idempotency-key'))
+      expect(first).toBeString()
+      expect(again).toBe(first!)
+    })
+
+    test('may hear that it is not allowed, or that nothing is there, because it was done: also where the route takes a key', async () => {
+      for (const error of [apiError('forbidden', 403), apiError('not_found', 404)]) {
+        const { c } = client((_, n) => (n === 0 ? 'network' : error), { samePress: true })
+        expect((await failure(make(c))).isMaybeOwn).toBe(false)
+        expect((await failure(make(c))).isMaybeOwn).toBe(true)
+        expect((await failure(make(c))).isMaybeOwn).toBe(false)
+      }
+    })
+
     test('is forgotten after three minutes', async () => {
       const now = Date.now
       try {
@@ -608,9 +627,9 @@ describe('retries', () => {
       const other = client((_, n) => (n === 0 ? 'network' : taken), { samePress: true })
       await make(other.c)
       expect((await make(other.c, 'y')).isMaybeOwn).toBe(false)
-      const refused = client((_, n) => (n === 0 ? 'network' : apiError('forbidden', 403)), { samePress: true })
-      await make(refused.c)
-      expect((await make(refused.c)).isMaybeOwn).toBe(false)
+      const wrong = client((_, n) => (n === 0 ? 'network' : apiError('validation_failed', 400)), { samePress: true })
+      await make(wrong.c)
+      expect((await make(wrong.c)).isMaybeOwn).toBe(false)
       expect((await make(client(() => taken, { samePress: true }).c)).isMaybeOwn).toBe(false)
       const plain = client((_, n) => (n === 0 ? 'network' : taken))
       await make(plain.c)

@@ -96,7 +96,7 @@ export const WEB_EDITOR_ROUTES = {
   /** Starts it when it does not run, and answers at once: ask again until it is `ready`. Its address is for this session of the person, so a token gets none. */
   'webEditor.open': defineRoute({ id: 'webEditor.open', method: 'POST', path: EDITOR_PATH, params: WorkspaceParams, body: WebEditorOpen, response: WebEditorOpened, auth: 'session', scope: 'org' }),
   /** Ends it, for every window of the person. Asked again, it answers the same. */
-  'webEditor.close': defineRoute({ id: 'webEditor.close', method: 'DELETE', path: EDITOR_PATH, params: WorkspaceParams, response: WebEditorState, auth: 'session_or_token', scope: 'org', scopes: ['workspaces:write'] }),
+  'webEditor.close': defineRoute({ id: 'webEditor.close', method: 'DELETE', path: EDITOR_PATH, params: WorkspaceParams, response: WebEditorState, auth: 'session_or_token', scope: 'org', scopes: ['workspaces:write'], idempotency: 'supported' }),
   /** Forgets what is kept of the person's settings and extensions. A workspace where the editor was used has them until it is deleted. */
   'webEditor.forget': defineRoute({ id: 'webEditor.forget', method: 'DELETE', path: '/api/v1/orgs/:orgId/editor-settings', params: z.strictObject({ orgId: Id }), response: z.undefined(), status: 204, auth: 'session', scope: 'org' }),
 }

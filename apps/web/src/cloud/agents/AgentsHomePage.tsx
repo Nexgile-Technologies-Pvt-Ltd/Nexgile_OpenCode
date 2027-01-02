@@ -181,8 +181,8 @@ function WorkspaceTable({ group, title, items, ...rest }: { group: string; title
         <thead className="bg-sunken max-md:sr-only">
           <tr>
             <th scope="col" className={`${head} w-[16%] text-start`}>{t('cloud.agents.column.name')}</th>
-            <th scope="col" className={`${head} w-[19%] text-start`}>{t('cloud.agents.column.repositories')}</th>
-            <th scope="col" className={`${head} w-[14%] text-start`}>{t('cloud.agents.column.state')}</th>
+            <th scope="col" className={`${head} w-[17%] text-start`}>{t('cloud.agents.column.repositories')}</th>
+            <th scope="col" className={`${head} w-[16%] text-start`}>{t('cloud.agents.column.state')}</th>
             <th scope="col" className={`${head} w-[12%] text-start`}>{t('cloud.agents.column.owner')}</th>
             <th scope="col" className={`${head} w-[9%] text-start`}>{t('cloud.agents.column.lastActive')}</th>
             <th scope="col" className={`${head} w-[30%] text-end`}>{t('cloud.agents.column.actions')}</th>

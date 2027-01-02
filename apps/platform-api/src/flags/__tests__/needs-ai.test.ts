@@ -21,7 +21,7 @@ const PEOPLE_USE = `cloud.platform_code_index cloud.browser_tool cloud.container
   specs.suggestion_answers specs.requirement_sources specs.open_points specs.drawings specs.contracts specs.repository_templates specs.parity specs.cutover
   specs.product_merge specs.places specs.terms specs.quality_targets specs.missing_topics specs.scope specs.goals specs.question_sets specs.demands
   specs.skills_library specs.security_findings specs.feature_rechecks specs.product_forks specs.compare_systems
-  specs.rule_tests specs.ai_features specs.word_changes specs.submodules`.split(/\s+/)
+  specs.rule_tests specs.ai_features specs.word_changes specs.submodules specs.two_ways`.split(/\s+/)
 
 /** Only what an agent that works is given or told: without one they do nothing. */
 const TOOLS_OF_AN_AGENT = 'specs.skill_rules specs.open_repository specs.search_all_code specs.code_releases specs.knowledge_outline specs.done_work_items specs.rule_files'.split(' ')

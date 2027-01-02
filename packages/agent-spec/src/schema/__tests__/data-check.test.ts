@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { checkData, fitData, jsonSchemaOf, sentData, withNulls, type DataSchema, type ObjectData } from '../index.ts'
+import { checkAnswer, checkData, fitAnswer, fitData, jsonSchemaOf, plainData, sentData, withNulls, type DataSchema, type ObjectData } from '../index.ts'
 
 const invoice: DataSchema = {
   type: 'object',
@@ -164,4 +164,60 @@ test('plain JSON Schema for a model', () => {
   const time = jsonSchemaOf({ type: 'string', format: 'time', description: 'When the shop opens.' })
   expect(time).toEqual({ type: 'string', pattern: expect.any(String), description: 'When the shop opens. A time of day such as "14:30", without a time zone.' })
   for (const value of ['14:30', '09:15:30', '09:15:30.5', '24:00', '9:15', '14:30:00Z', '']) expect([value, new RegExp(time.pattern as string).test(value)]).toEqual([value, checkData({ type: 'string', format: 'time' }, value).length === 0])
+})
+
+describe('a number with check digits', () => {
+  const [RIGHT, WRONG, SPACED] = ['DE89370400440532013000', 'DE89370400440532013800', 'de89 3704 0044 0532 0130 00']
+  const PAYMENT: ObjectData = {
+    type: 'object',
+    properties: {
+      account: { type: 'string', format: 'iban' }, bank: { type: 'string', format: 'bic', nullable: true }, others: { type: 'array', items: { type: 'object', properties: { vat: { type: 'string', format: 'vat-id' } }, required: ['vat'] } },
+      short: { type: 'string', format: 'iban', maxLength: 20 }, one: { type: 'string', format: 'iban', enum: [RIGHT] }, note: { type: 'string' },
+    },
+    required: ['account'],
+  }
+
+  test('is refused when a digit is wrong, wherever it stands, and a right one in groups is told how to write it', () => {
+    expect(checkData(PAYMENT, { account: RIGHT, bank: null, others: [{ vat: 'DE123456788' }], note: WRONG })).toEqual([])
+    expect(checkData(PAYMENT, { account: WRONG, bank: 'BANKDEFF', others: [{ vat: 'DE123456788' }, { vat: 'DE123456789' }] }).map(({ path, code }) => [path.join('.'), code])).toEqual([['account', 'wrong_value'], ['others.1.vat', 'wrong_value']])
+    expect(checkData(PAYMENT, { account: SPACED })[0]!.message).toBe(`Write this IBAN without spaces and other signs: "${RIGHT}".`)
+    expect(checkData(PAYMENT, { account: 89 })[0]!.message).toBe('Here has to be a text, not a number.')
+    expect(checkData(PAYMENT, { account: null })[0]!.code).toBe('wrong_type')
+  })
+  test('what may be said of a hidden one names no digit, no place and no country', () => {
+    const [problem] = checkData(PAYMENT, { account: 'DE89370400440532O13000' })
+    expect(problem!.message).toContain('at place 17')
+    expect(problem!.whenHidden).toBe('the hidden value is not a right IBAN: at least one digit or letter in it is wrong. Ask for it again, and never guess it.')
+  })
+  test('has one spelling in a run, in which its length and its choices are counted too', () => {
+    expect(fitData(PAYMENT, { account: SPACED, others: [{ vat: 'USt-IdNr. DE 123 456 788' }], one: SPACED, extra: 1 })).toEqual({ ok: true, value: { account: RIGHT, others: [{ vat: 'DE123456788' }], one: RIGHT } })
+    expect(sentData(PAYMENT, { account: SPACED })).toEqual({ ok: true, value: { account: RIGHT } })
+    expect(fitData(PAYMENT, { account: WRONG }).ok).toBe(false)
+    expect(fitData(PAYMENT, { account: RIGHT, short: RIGHT }).ok).toBe(false)
+  })
+  test('a wrong one in the record of a system stays there as it is, and its other rules still hold', () => {
+    expect(fitAnswer(PAYMENT, { account: WRONG, others: [{ vat: 'none' }, { vat: 'DE 123456788' }], bank: '' })).toEqual({ ok: true, value: { account: WRONG, others: [{ vat: 'none' }, { vat: 'DE123456788' }], bank: '' } })
+    expect(fitAnswer(PAYMENT, { account: WRONG, short: 'x'.repeat(21) }).ok).toBe(false)
+    expect(fitAnswer(PAYMENT, { account: 7 }).ok).toBe(false)
+    expect(checkAnswer(PAYMENT, { account: WRONG, others: [{ vat: 'none' }] })).toEqual([])
+    expect(checkAnswer(PAYMENT, { account: WRONG, extra: 1 }).map(({ code }) => code)).toEqual(['unknown_field'])
+  })
+  test('the sign of a hidden value is taken, and a text that only looks a bit like one is not', () => {
+    for (const sign of ['[iban 1 kfzqt]', '[bank account 12 abcde]', '[iban 3.1 kfzqt]']) expect(checkData(PAYMENT, { account: sign })).toEqual([])
+    for (const text of ['[iban]', '[iban 1 kfzqt] ', '[IBAN 1 kfzqt]', '[iban 1 kfzqt][iban 2 kfzqt]', `${WRONG} [iban 1 kfzqt]`]) expect([text, checkData(PAYMENT, { account: text }).length]).toEqual([text, 1])
+  })
+  test('the same value with one spelling, and the value itself when there is nothing to change', () => {
+    const right = { account: RIGHT, others: [{ vat: 'DE123456788' }], note: SPACED, extra: SPACED }
+    expect(plainData(PAYMENT, right)).toBe(right)
+    expect(plainData(PAYMENT, { ...right, account: SPACED, others: [{ vat: 'de 123456788' }] })).toEqual(right)
+    const wrong = { account: `${WRONG} `, others: 'none' as unknown as [] }
+    expect(plainData(PAYMENT, wrong)).toBe(wrong)
+    expect(plainData({ type: 'array', items: { type: 'string', format: 'iban' } }, [RIGHT, SPACED, WRONG])).toEqual([RIGHT, RIGHT, WRONG])
+  })
+  test('a model reads what it is in the words of the field, because its program knows no such format', () => {
+    const { properties } = jsonSchemaOf({ type: 'object', properties: { account: { type: 'string', format: 'iban', description: 'Of the supplier.' }, bank: { type: 'string', format: 'bic', nullable: true } } }) as { properties: Record<string, { format?: string; description: string }> }
+    expect(properties.account!.format).toBeUndefined()
+    expect(properties.account!.description).toBe('Of the supplier. An IBAN without spaces. Its check digits are checked, so copy it sign by sign and never fill in one that you cannot read.')
+    expect(properties.bank!.description).toContain('A BIC with 8 or 11 letters and digits')
+  })
 })

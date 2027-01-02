@@ -36,6 +36,7 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { isBusyElsewhere } from '../../shell/page-heading'
 import { useSession } from '../../shell/session'
+import { useOnlyReadWords } from '../components/only-read'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { sendWithKeys } from '../components/send-with-keys'
 import { PeopleNotRead } from '../components/lists-not-read'
@@ -159,6 +160,7 @@ export interface PointViewProps {
 
 export function PointView({ at, detail, me, isGuest = false, rights, members, peopleNotRead, now, busy, problem, commentProblem, said, agentOn, askHref = null, resting = null, fixing = null, holding = null, following = null, rulesOn = true, comparisonHref = null, odditiesOn = true, bugsOn = true, onSame = null, onAccept, onLog, onAskAgent, onOpen, onChange, onUnlink, onComment }: PointViewProps) {
   const { t } = useTranslation()
+  const onlyRead = useOnlyReadWords()
   const id = useId()
   const words = useLinkWords()
   const { point, history, log, tests, alike = [] } = detail
@@ -223,7 +225,7 @@ export function PointView({ at, detail, me, isGuest = false, rights, members, pe
           {/* anyone in the project can be made the owner, and the mail asks them to settle it: say what their role lets them do */}
           {point.state === 'open' && point.ownerId === me && !rights.edit && (rights.comment
             ? <p className="text-label-sm" data-point-owner-comments="">{t('specs.openPoints.page.ownerComments')}</p>
-            : <p className="text-label-sm" data-point-owner-reads="">{t('specs.openPoints.page.ownerReads')}</p>)}
+            : <p className="text-label-sm" data-point-owner-reads="">{onlyRead ?? t('specs.openPoints.page.ownerReads')}</p>)}
           {choices.length > 0 && <PointChoices choices={choices} busy={busy} onChoose={onOpen} />}
           <div className="flex flex-wrap gap-2 empty:hidden" data-point-actions="">
             {/* what an agent proposed can be answered at once: "accepted" alone would answer nothing (QAL-1) */}

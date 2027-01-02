@@ -73,8 +73,8 @@ describe('messages', () => {
     expect(consentProblem({ code: 'validation_failed', status: 400 })).toEqual({ kind: 'gone' })
     expect(consentProblem({ code: 'scope_not_requested', status: 422 })).toEqual({ kind: 'notRequested' })
     expect(consentProblem({ code: 'rate_limited', status: 429, retryAfterSeconds: 12.2 })).toEqual({ kind: 'rateLimited', seconds: 13 })
-    expect(consentProblem({ code: 'internal', status: 500, requestId: 'r-1' })).toEqual({ kind: 'unexpected', requestId: 'r-1' })
-    expect(consentProblem(new Error('offline'))).toEqual({ kind: 'unexpected' })
+    expect(consentProblem({ code: 'internal', status: 500, requestId: 'r-1' })).toEqual({ kind: 'unexpected', words: { key: 'web.common.unexpectedWithId', values: { requestId: 'r-1' } } })
+    expect(consentProblem(new Error('offline'))).toEqual({ kind: 'unexpected', words: { key: 'web.common.unexpected' } })
   })
 
   test('every scope, error page code and problem has its English string', () => {

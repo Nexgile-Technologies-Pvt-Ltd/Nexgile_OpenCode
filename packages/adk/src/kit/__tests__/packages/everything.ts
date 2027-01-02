@@ -6,12 +6,12 @@
  */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { action, agent, agentPackage, askTables, boolean, date, decimal, document, facts, fields, file, fromPerson, integer, isMissing, link, list, money, not, object, oneOf, optional, person, policy, read, role, rule, script, skill, sql, template, testCase, text, type ActionEntry, type WorkflowEntry, uri, workflow } from '@nexgile/adk'
+import { action, agent, agentPackage, askTables, boolean, date, decimal, document, facts, fields, file, fromPerson, gtin, iban, integer, isMissing, link, list, money, not, object, oneOf, optional, person, policy, read, role, rule, script, skill, sql, template, testCase, text, type ActionEntry, type WorkflowEntry, uri, vatId, workflow } from '@nexgile/adk'
 
 const DIGEST = 'sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
 const [LEAD, HEAD, MIA] = [role('shop-lead'), role('shop-head'), person('mia@acme.test')] as const
 const NOON = '2028-02-29T09:00:00Z'
-const TESTED = { state: 'tested', source: { kind: 'code', ref: 'shop' }, owner: LEAD, valid: { from: '2027-01-01', until: '2027-12-31' } } as const
+const TESTED = { state: 'tested', source: { kind: 'code', ref: 'shop' }, owner: LEAD, valid: { from: '2027-01-01', until: '2099-12-31' } } as const
 const OF_2028 = { state: 'approved', owner: LEAD, valid: { from: '2028-02-29', until: null } } as const
 const BENCH = {
   image: 'java', network: { connection: 'pages', sites: ['files.shop.example.test'], packages: { npm: ['prettier', '@shop/*'], pypi: ['pandas', 'numpy'], maven: ['org.shop:*', 'org.shop.tools:printer'] } },
@@ -31,6 +31,8 @@ export const order = object('order', {
     price: decimal({ minimum: '0.00', maximum: '9.99', currency: 'EUR', sentAs: 'number' }),
     other: decimal({ currencyField: 'currency' }),
     vat: decimal({ currency: 'EUR' }),
+    freight: decimal({ currency: 'EUR' }),
+    paid: decimal({ currencyField: 'currency' }),
     currency: 'text',
     weight: decimal(),
     quantity: integer(),
@@ -41,17 +43,23 @@ export const order = object('order', {
     open: boolean({ title: 'Open', description: 'Still open.', nullable: false }),
     asked: sql({ database: 'postgres', maxLength: 4_000 }),
     contract: 'openapi',
+    account: iban({ title: 'Account', description: 'Where the money goes.', nullable: true }),
+    bank: 'bic',
+    bankOfTheUs: 'routing-number',
+    taxNumber: vatId(),
+    article: gtin({ title: 'Number under the bar code' }),
     tags: list('text', { title: 'Tags', description: 'Words.', nullable: true, minItems: 0, maxItems: 5 }),
     scan: file({ title: 'Scan', description: 'On paper.', nullable: true, types: ['application/pdf', 'image/*'], maxBytes: 5_000_000, reading: 'text' }),
     buyer: fields({ name: 'text' }, { title: 'Buyer', description: 'Who ordered.', nullable: true }),
     placed: date({ nullable: true }),
     promised: date({ nullable: true }),
   },
-  columns: { orderId: 'ORDER_NO', line: 'LINE_NO', open: 'OPEN', tags: 'TAGS', scan: 'SCAN', buyer: 'BUYER', placed: 'ERDAT', promised: 'LFDAT' },
+  columns: { orderId: 'ORDER_NO', freight: 'FRACHT_CT', line: 'LINE_NO', open: 'OPEN', tags: 'TAGS', scan: 'SCAN', buyer: 'BUYER', placed: 'ERDAT', promised: 'LFDAT' },
   personal: { orderId: false, line: false, open: false, tags: false, scan: true, buyer: true },
   ignoreChanges: { orderId: false, line: false, open: true, tags: true, scan: false, buyer: false },
   written: { placed: 'yyyymmdd', promised: 'yyyy-mm-dd' },
   tax: { price: 'included', other: 'excluded', vat: 'alone' },
+  keptIn: { freight: 'hundredths', paid: 'minor_units' },
   unit: { weight: 'kg', pallets: 'pallets' },
   unitField: { quantity: 'uom', loaded: 'uom' },
   questions: { connection: 'warehouse', columns: {}, rows: [{ who: LEAD, all: true }] },
@@ -281,6 +289,7 @@ export const byTool = action('by-tool', {
   approval: {
     when: ({ input }) => input.amount.is('1.00'), by: LEAD, deadline: '1m', standIn: HEAD,
     inParts: { sumOf: 'amount', over: money('10.00', 'USD'), within: '7d', same: ({ run, input }) => [run.caseId, input.amount], name: 'sums' },
+    neverBy: ({ run }) => ['mia@shop.test', `${run.caseId}@shop.test`],
   },
   ...TESTED,
 })
@@ -412,6 +421,7 @@ export const everything: WorkflowEntry<typeof ORDER_ID> = workflow(
       standIn: HEAD,
       giveUp: '3h',
       clock: 'working_hours',
+      neverBy: [`${w.run.caseId}@shop.test`],
       onFailure: 'stop',
     })
     const fork = w.choose('fork', {

@@ -24,7 +24,7 @@ import { count, WrongCall } from './draft-map-file.ts'
 import type { Output } from './main.ts'
 import { promptForPackage, skillForPackage, toolForPackage } from './mcp-package-text.ts'
 
-const USAGE = `Usage: try-read --connection <file> [--tool <name> | --skill <name> | --prompt <name> [--input <json>] | --read <file> [--input <json>] [--for <person>]]
+export const TRY_READ_USAGE = `Usage: try-read --connection <file> [--tool <name> | --skill <name> | --prompt <name> [--input <json>] | --read <file> [--input <json>] [--for <person>]]
   --connection <file>  A YAML file with "settings:" as in docs/agents/databases.md, and
                        "password: { env: NAME }" or "password: { file: /path }".
                        For an MCP server "kind: mcp" and "settings:" as in docs/agents/mcp.md, for an HTTP service
@@ -412,11 +412,11 @@ function optionsOf(args: string[]): Options {
   try {
     values = parseArgs({ args, options: { connection: { type: 'string' }, tool: { type: 'string' }, skill: { type: 'string' }, prompt: { type: 'string' }, read: { type: 'string' }, input: { type: 'string' }, for: { type: 'string' } } }).values
   } catch {
-    throw new WrongCall(USAGE)
+    throw new WrongCall(TRY_READ_USAGE)
   }
   const { connection, ...rest } = values
   const asked = [rest.read, rest.tool, rest.skill, rest.prompt].filter((name) => name !== undefined).length
-  if (connection === undefined || asked > 1 || (rest.input !== undefined && rest.read === undefined && rest.prompt === undefined) || (rest.for !== undefined && rest.read === undefined)) throw new WrongCall(USAGE)
+  if (connection === undefined || asked > 1 || (rest.input !== undefined && rest.read === undefined && rest.prompt === undefined) || (rest.for !== undefined && rest.read === undefined)) throw new WrongCall(TRY_READ_USAGE)
   return { connection, ...rest }
 }
 

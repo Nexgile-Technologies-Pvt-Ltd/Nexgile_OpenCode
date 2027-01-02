@@ -11,6 +11,7 @@ import { clockOf, unanswered, withClock, withPeoplesWords } from './asked.ts'
 import { contentText, contentTextOrNull, textDigest } from './canonical.ts'
 import { changeContent, newEntry } from './change.ts'
 import { entryKey, keyOf, type Actor, type BusinessMap, type EntryContent, type EntryFields, type MapEntry, type Proposal } from './entry.ts'
+import { asTheMapKeeps } from './kept-before.ts'
 import { freeId, idFrom, sameNames, sharedIds, takenIds } from './map.ts'
 import { isOneOfMany, meaningOf, meaningsOf } from './one-of-many.ts'
 import { fieldOf, type OpenPoint } from './open.ts'
@@ -104,7 +105,8 @@ interface Places {
   keys: (string | null)[]
 }
 
-function placesOf(existing: BusinessMap, found: readonly Find[], onto: Onto = new Map()): Places {
+function placesOf(existing: BusinessMap, finds: readonly Find[], onto: Onto = new Map()): Places {
+  const found = asTheMapKeeps(existing, finds, isUntouched)
   const { entries, removed } = existing
   const report: Places = { placed: [], idOf: () => undefined, twice: [], withoutSource: 0, keys: [] }
   const places = new Map<string, Place>()

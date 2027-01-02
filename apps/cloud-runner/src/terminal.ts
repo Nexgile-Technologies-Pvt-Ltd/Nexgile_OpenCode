@@ -60,6 +60,7 @@ import {
   type TerminalManagerEvents,
 } from '@nexgile/server-core/terminal'
 import type { HandlerFn, RequestContext, RpcServer } from '@nexgile/server-core/transport'
+import type { ChatPorts, ChatServer } from './chat-ports.ts'
 import { isFeatureDisabled, onDisabledFeaturesChanged } from './disabled-features.ts'
 import { logEvent, type LogLevel, type RunnerLogEvent } from './log.ts'
 import type { OwnSecrets } from './own-secrets/index.ts'
@@ -134,6 +135,8 @@ export interface RunnerTerminalsOptions {
   isSwitchedOff?: () => boolean
   /** The environment the shells start from (default: the runner's, `process.env`, without what commands never get). */
   env?: () => Readonly<Record<string, string | undefined>>
+  /** How what runs here reaches the other servers of its chat, and the chat's commands all of them. */
+  chatPorts?: Pick<ChatPorts, 'starts' | 'look'>
   /** Whether a dev server answers on a port (the port router's answer: each is on a network of its own). */
   portAnswers?: (port: number) => Promise<boolean>
   /** Whose name a shell's commits get, where an organisation chose the person's (PRQ-6). */
@@ -175,7 +178,7 @@ export interface RunnerTerminals {
   /** The person may not work here any more: their own terminals end. */
   endThoseOf(personId: string): void
   /** RUN-17: the inbound sockets of the dev servers and (RUN-22) the shells that run now (the port router's source). */
-  inboundSockets(): InboundSocket[]
+  inboundSockets(): ChatServer[]
   /** SHW-1: the command of the newest dev server of an owner, without the secrets in it; null when none was started. */
   devServerCommand(owner: string): string | null
   /** SHW-2: when a dev server of this owner was stopped last, by a person or an agent; null when none was. */
@@ -327,6 +330,8 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
     // its id is the session's (PRQ-6), or the own terminal's
     if (person !== null) await options.ownSecrets?.shellOpens(context.sessionId, sessionOfShell(context.sessionId), person)
     await options.personGit?.shellOpened(context.sessionId, person ?? opening.get(context.sessionId) ?? null)
+    const inbound = `sh-${randomBytes(6).toString('hex')}`
+    await options.chatPorts?.starts(sessionOfShell(context.sessionId), inbound)
     const plan = await launch({
       command: TERMINAL_SHELL.file,
       args: [...TERMINAL_SHELL.args],
@@ -338,7 +343,7 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
       ...(person !== null ? { terminalId: context.sessionId } : {}),
       writable: [history],
       // RUN-22: the shell's inbound socket, for the port router (a folder of its own each start)
-      inbound: { id: `sh-${randomBytes(6).toString('hex')}` },
+      inbound: { id: inbound },
     })
     try {
       // Switched off while the launcher built the sandbox: nothing starts
@@ -601,6 +606,7 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
             wrapSpawn: async (file: string, args: string[], cwd: string, extra?: WrapSpawnExtra) => {
               const launch = launcher()
               if (!launch) throw new Error('The cloud runner could not turn the sandbox on for this command.')
+              if (extra?.inbound) await options.chatPorts?.starts(sessionId, extra.inbound.id)
               // RUN-17: the dev server's inbound socket, for the port router
               const plan = await launch({ command: file, args, cwd, env: {}, purpose: 'terminal', sessionId, ...(extra?.inbound ? { inbound: extra.inbound } : {}) })
               return { file: plan.file, args: plan.args, env: plan.env, sandboxed: true, ...(plan.inboundSocket ? { inboundSocket: plan.inboundSocket } : {}) }
@@ -631,6 +637,8 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
       }
       try {
         const result = await devHost.start(sessionId, request)
+        // The next command finds it
+        await options.chatPorts?.look()
         counted(sessionId, result.reused ? 'reused' : 'started', { terminalId: result.server.id })
         return result
       } catch (error) {
@@ -641,9 +649,12 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
     },
     list: sessionId => devHost.list(sessionId),
     output: (sessionId, id, opts) => devHost.output(sessionId, id, opts),
-    stop: (sessionId, id) => {
+    stop: async (sessionId, id) => {
       if (tracked.get(id)?.running) ending.set(id, 'stopped')
-      return devHost.stop(sessionId, id)
+      const stopped = await devHost.stop(sessionId, id)
+      // The next command may take its port
+      await options.chatPorts?.look()
+      return stopped
     },
     // In the launcher's sandbox each command has a network of its own; without one (a developer's machine) they share it
     separateNetworks: () => launcher() !== null,
@@ -713,10 +724,10 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
     },
     inboundSockets() {
       pruneShellInbound()
-      const shells: InboundSocket[] = []
+      const shells: ChatServer[] = []
       for (const [terminalId, socket] of shellInbound) {
         const shell = runningShell(terminalId)
-        if (shell) shells.push({ owner: sessionOfShell(shell.sessionId), terminalId, socket, startedAt: shell.startedAt })
+        if (shell) shells.push({ owner: sessionOfShell(shell.sessionId), terminalId, socket, startedAt: shell.startedAt, ...(personOfShell(terminalId) === null ? {} : { isOwn: true }) })
       }
       return [...devHost.inboundSockets(), ...shells]
     },

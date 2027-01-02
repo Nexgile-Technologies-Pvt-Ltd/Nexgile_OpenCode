@@ -99,6 +99,8 @@ export const ERROR_CODES = {
   last_owner: { status: 409, i18nKey: 'specs.project.errors.lastOwner' },
   /** A project key that is not 2 to 6 capital letters and digits, starting with a letter. */
   invalid_key: { status: 422, i18nKey: 'specs.project.errors.invalidKey' },
+  /** A project key that the app has given to something in every project (`details.key`, `details.means`: `TC` is a `test_case`). */
+  key_reserved: { status: 422, i18nKey: 'specs.project.errors.keyReserved' },
   /** A spec name that leaves no usable folder name (`slugifySpecName` gives nothing that matches `SPEC_NAME_REGEX`). */
   invalid_name: { status: 422, i18nKey: 'specs.project.errors.invalidName' },
   /** The person is not a member of the organisation, so they cannot join one of its projects. */
@@ -534,7 +536,7 @@ export class PlatformApiError extends Error {
   readonly retryAfterSeconds?: number
   readonly routeId?: string
   readonly method?: string
-  /** With `samePress`, of a 409 of a route that takes no key: the same press before this one got no answer, so what is in the way may be what it did itself. */
+  /** With `samePress`, of a 403, a 404, and a 409 of a route that takes no key: the same press before this one got no answer, so what is in the way may be what it did itself. */
   isMaybeOwn = false
 
   constructor(init: PlatformApiErrorInit) {

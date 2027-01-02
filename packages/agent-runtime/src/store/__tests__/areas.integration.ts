@@ -781,6 +781,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listRestsOfSteps: { call: (tx, ids) => store.listRestsOfSteps(tx, ids.runId), answer: { rests: new Map(), tooLarge: [] } },
   listAskedRequests: { call: (tx, ids) => store.listAskedRequests(tx, [ids.runId]), answer: [] },
   startOfRun: { call: (tx, ids) => store.startOfRun(tx, ids.runId), answer: null },
+  beginningOf: { call: (tx, ids) => store.beginningOf(tx, ids.runId), answer: null },
   listStartedOf: { call: (tx, ids) => store.listStartedOf(tx, ids.runId, [ids.runId]), answer: new Set() },
   listStartsOfRuns: { call: (tx, ids) => store.listStartsOfRuns(tx, ids.runId), answer: [] },
   inputOfStep: { call: (tx, ids) => store.inputOfStep(tx, ids.runId, 'read'), answer: { actionId: null, input: undefined, taken: null, hasLeft: false } },
@@ -1372,6 +1373,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   endWorkOf: { call: (tx, ids) => store.endWorkOf(tx, ids.runId, at), answer: false },
   // run-left.ts
   listDoneBefore: { call: (tx, ids) => store.listDoneBefore(tx, ids.runId, ['book-refund']), answer: [] },
+  listWrittenSince: { call: (tx, ids) => store.listWrittenSince(tx, ids.runId, ['book-refund'], new Date(0)), answer: [] },
   listActionsOfRun: { call: (tx, ids) => store.listActionsOfRun(tx, ids.runId).then(({ actions }) => actions), answer: [] },
   runsWithSomethingLeft: { call: (tx, ids) => store.runsWithSomethingLeft(tx, [ids.runId]), answer: new Set() },
   settledRuns: { call: (tx, ids) => store.settledRuns(tx, [ids.runId]), answer: new Set() },
@@ -1759,6 +1761,10 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listBaseDocuments: { call: (tx) => store.listBaseDocuments(tx, BASE_SHELF, { edition: 1 }), answer: [] },
   countBaseDocuments: { call: (tx) => store.countBaseDocuments(tx, BASE_SHELF, { edition: 1 }), answer: 0 },
   sizeOfReadable: { call: (tx) => store.sizeOfReadable(tx, BASE_SHELF, { edition: 1 }), answer: { documents: 0, parts: 0 } },
+  // knowledge-whole.ts
+  countWhole: { call: (tx) => store.countWhole(tx, BASE_SHELF, { edition: 1, reader: ['role:builder'] }), answer: { documents: 0, bytes: 0, hidden: 0, fromSources: 0, fromCases: 0, lost: 0 } },
+  sizesOfWhole: { call: (tx) => store.sizesOfWhole(tx, BASE_SHELF, { edition: 1, reader: ['role:builder'] }, { after: null, to: null }), answer: [] },
+  listWhole: { call: (tx) => store.listWhole(tx, BASE_SHELF, { edition: 1, reader: ['role:builder'] }, { after: null, to: null }, { limit: 10 }), answer: { documents: [], next: null } },
   addRemovalOf: { call: (tx) => store.addRemovalOf(tx, BASE, BY_PERSON, { edition: 1 }, at), answer: null },
   compareEditions: { call: (tx) => store.compareEditions(tx, BASE_SHELF, { from: 0, to: 1 }), answer: { added: 0, changed: 0, removed: 0, documents: [] } },
   addVersion: { call: (tx) => store.addVersion(tx, BASE, { what: 'change', backTo: null, madeBy: BY_PERSON, at }, { closed: [], opened: [] }), answer: 'refused' },
@@ -2586,6 +2592,8 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   groupsOfPerson: { call: (tx) => store.groupsOfPerson(tx, PERSON), answer: [] },
   countKnownReaders: { call: async (tx) => [await store.countKnownReaders(tx, 'roles', ['operator', 'finance-head', 'nobody']), await store.countKnownReaders(tx, 'emails', ['sam@example.com']), await store.countKnownReaders(tx, 'groups', ['staff'])], answer: [0, 0, 0] },
   findPersonOfDirectory: { call: (tx) => store.findPersonOfDirectory(tx, 'tenant/sales').then((person) => person?.roles), answer: [] },
+  // of an address that a package has named itself: whose account it is, so that this person is kept out of a decision
+  accountsAt: { call: (tx) => store.accountsAt(tx, ['Sam@example.com']), answer: [PERSON] },
   listPeopleFor: { call: (tx) => store.listPeopleFor(tx, { roles: ['operator'], people: [PERSON, 'sam@example.com'] }), answer: [] },
   lockInboxOfRun: { call: (tx, ids) => store.lockInboxOfRun(tx, ids.runId), answer: { isOver: false, isTry: false } },
   senderDoubtOf: { call: (tx, ids) => store.senderDoubtOf(tx, ids.runId), answer: null },
@@ -2915,6 +2923,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   addAttempt: { call: (tx, ids) => store.addAttempt(tx, attemptIn(ids.runId, 'new')), answer: 'refused' },
   findAttempt: { call: (tx) => store.findAttempt(tx, 'book-refund', 'key of sales'), answer: null },
   findAttemptOfRequest: { call: (tx, ids) => store.findAttemptOfRequest(tx, { runId: ids.runId, requestKey: 'refund/1', action: 'book-refund' }), answer: null },
+  findAttemptsReadAs: { call: (tx) => store.findAttemptsReadAs(tx, 'book-refund', { digests: ['reads like the one of sales'], keys: [] }), answer: [] },
   findUndoOf: { call: (tx, ids) => store.findUndoOf(tx, ids.attemptId), answer: null },
   markAttemptAnswered: { call: (tx, ids) => store.markAttemptAnswered(tx, { id: ids.attemptId, runId: ids.runId }, { at, output: { inline: 1 } }), answer: null },
   findContradictedFailure: { call: (tx) => store.findContradictedFailure(tx, 'book-refund', 'key of sales'), answer: null },
@@ -4173,7 +4182,7 @@ describe('no function reaches a row of another area', () => {
       expect((await store.listPagePieces(tx, FILE.given)).map(({ page, state, content, version, costUsd }) => [page, state, content, version, costUsd])).toEqual([[1, 'reading', null, 1, '0'], [2, 'read', new Uint8Array([4]), 2, '0.2']])
       expect(await store.pageMoneyOf(tx, '2026-12-05')).toEqual({ usd: '0.5', pages: 1 })
       expect(await store.listReadingTests(tx, 10)).toMatchObject([{ id: READING_TEST.id, state: 'running', done: 0, costUsd: '0' }])
-      expect(await store.listAskedWithFile(tx, { id: FILE.given, runId: ids.runId }, at)).toContainEqual({ role: 'operator', standIn: null, isStandInAsked: false })
+      expect(await store.listAskedWithFile(tx, { id: FILE.given, runId: ids.runId }, at)).toContainEqual({ role: 'operator', standIn: null, isStandInAsked: false, neverBy: [] })
       expect((await store.listApprovalsWithFile(tx, { id: FILE.given, runId: ids.runId }, ['approver'])).length).toBeGreaterThan(0)
       expect((await store.getPersonAccess(tx, 'service-desk', PERSON))?.sealed).toEqual(SEALED)
       expect(await store.listAreaAccess(tx)).toMatchObject([{ connection: ACCESS.connection, state: 'ready', agreedBy: PERSON }])

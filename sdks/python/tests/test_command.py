@@ -62,7 +62,7 @@ def test_each_finding_leads_to_the_line_of_the_code(folder: Path, capsys: pytest
     file = folder / "refund.py"
     code = file.read_text("utf-8")
     wrong = code.replace('"letter": w.input.letter}', '"letter": w.input.leter}').replace(
-        'valid_until="2027-12-31"', 'valid_until="2026-12-31"'
+        'quote="Only paid invoices can be refunded."),', 'quote="Only paid invoices can be refunded."), valid_until="2026-12-31",'
     )
     assert wrong != code
     file.write_text(wrong, encoding="utf-8")

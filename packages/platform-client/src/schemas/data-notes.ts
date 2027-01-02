@@ -76,5 +76,5 @@ export const DATA_NOTE_ROUTES = {
   }),
   'data.addNote': defineRoute({ id: 'data.addNote', method: 'POST', path: at, params: OfConnection, body: DataNoteBody, response: Answer, status: 201, idempotency: 'supported', ...people }),
   'data.updateNote': defineRoute({ id: 'data.updateNote', method: 'PATCH', path: `${at}/:noteId`, params: OfNote, body: DataNotePatch, response: Answer, ...people, idempotency: 'supported' }),
-  'data.deleteNote': defineRoute({ id: 'data.deleteNote', method: 'DELETE', path: `${at}/:noteId`, params: OfNote, response: z.strictObject({ ok: z.literal(true) }), ...people }),
+  'data.deleteNote': defineRoute({ id: 'data.deleteNote', method: 'DELETE', path: `${at}/:noteId`, params: OfNote, response: z.strictObject({ ok: z.literal(true) }), ...people, idempotency: 'supported' }),
 } as const

@@ -15,16 +15,15 @@ import { writeFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
 import { threadState } from '../../../../packages/shared/src/threads/state.ts'
 import type { ThreadRecord } from '../../../../packages/shared/src/threads/types.ts'
-import { messageText } from '../../../electron/e2e/support/fake-llm-server.ts'
-import { pricesOf } from '../specs/support/run-numbers.ts'
 import { platformScript, setFlag } from '../support/admin.ts'
 import { expect, test, type FakeGithubHelpers, type RealModel, type TestOrg } from '../support/fixtures.ts'
 import { loadUntilShown } from '../support/load.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
 import { startThreadsWithoutAsking } from '../support/scripted.ts'
-import { asOwner, deleteWorkspaces, onlySharedModels, shareModels, trustAndOpen } from '../support/workspace.ts'
+import { asOwner, deleteWorkspaces, onlySharedModels, trustAndOpen } from '../support/workspace.ts'
 import { spentWith, type Files } from './commit.ts'
 import { builtAhead } from './machines.ts'
+import { requestsOf, sharesRealModel, toolsIn, type Request } from './real-day.ts'
 import { JOBS, JOBS_WITH_TROUBLES, LOGO_HOST, MESSAGE, MESSAGE_WITH_TROUBLES, SHOP, SHOP_WITH_TROUBLES, type Job } from './real-jobs.ts'
 import { wrongIn } from './steps.ts'
 import { Walk } from './walk.ts'
@@ -32,28 +31,14 @@ import { Walk } from './walk.ts'
 const MINUTES = 60_000
 const FLAGS = ['cloud.environments', 'cloud.thread_machines', 'cloud.side_services', 'cloud.containers', 'cloud.desktop_screen']
 
-/** Every tool that a model called, in the words of its call, and the beginning of what came back. */
-function toolsIn({ proxy }: RealModel): string {
-  const [calls, answers] = [new Map<string, string>(), new Map<string, string>()]
-  for (const { body } of proxy.requests) {
-    for (const message of (body?.messages ?? []) as Array<{ role: string; tool_call_id?: string; tool_calls?: Array<{ id: string; function: { name: string; arguments: string } }> }>) {
-      for (const call of message.tool_calls ?? []) calls.set(call.id, `${call.function.name} ${call.function.arguments}`)
-      if (message.role === 'tool' && message.tool_call_id) answers.set(message.tool_call_id, messageText(message))
-    }
-  }
-  return [...calls].map(([id, call]) => `>>> ${call.slice(0, 1_500)}\n${(answers.get(id) ?? '(nothing)').slice(0, 1_500)}\n`).join('\n')
-}
-
 interface Day { page: Page; org: TestOrg; fakeGithub: FakeGithubHelpers; realModel: RealModel; walk: Walk; consoleGuard: { allow(pattern: RegExp): void } }
-interface Request { number: number; title: string; changed: string[]; files: Files }
 
 /** One message in a workspace whose threads have machines of their own, until `count` threads have an end or wait for a person. */
 async function oneMessage({ page, org, fakeGithub, realModel, walk, consoleGuard }: Day, { files, message, count }: { files: Files; message: string; count: number }) {
   consoleGuard.allow(/WebSocket is already in CLOSING or CLOSED state|Failed to load resource|WebSocket connection/)
   for (const flag of FLAGS) await setFlag(flag, '--allow-org', org.slug)
   await platformScript(['scripts/plans.ts', 'assign', '--org', org.id, '--plan', 'default', '--override', 'runners.running.max=8', '--operator', 'e2e'])
-  const { input: inputPrice, cached: cachedInputPrice, output: outputPrice } = pricesOf(realModel.provider)!
-  await shareModels(org, realModel, { [realModel.model]: { inputPrice, cachedInputPrice, outputPrice, contextWindow: realModel.contextWindow } }, realModel.model)
+  await sharesRealModel(org, realModel)
   const { repositories: [repository] } = await fakeGithub.installApp(org, { repositories: ['shop-demo'] })
   const { id, fullName } = repository!
   await fakeGithub.pushCommit(fullName, files, 'The shop')
@@ -87,10 +72,7 @@ async function oneMessage({ page, org, fakeGithub, realModel, walk, consoleGuard
     const { summary, question } = thread.lastReport?.report ?? {}
     walk.fact(thread.title, `${threadState(thread)}, ${thread.machine ? 'on a machine of its own' : 'without a machine of its own'}${question ? `, asks: ${JSON.stringify(question)}` : ''}. ${summary ?? 'No report.'}`)
   }
-  const requests = (): Promise<Request[]> => fakeGithub.pullRequests(fullName).then(all => Promise.all(all.map(async ({ number, title, head }) => {
-    const files = await fakeGithub.readFiles(fullName, head.sha)
-    return { number, title, files, changed: Object.keys({ ...before, ...files }).filter(path => files[path] !== before[path]) }
-  })))
+  const requests = () => requestsOf(fakeGithub, fullName, before)
   for (const { number, title, changed } of await requests()) {
     const body = (await fakeGithub.pullRequests(fullName)).find(one => one.number === number)?.body ?? ''
     console.log(`[walk] Pull request #${number}: ${title}\n${`${body}\n${changed.join(', ')}`.replace(/^/gm, '  | ')}`)

@@ -9,7 +9,7 @@ import { personNeedOf } from '@nexgile/agent-spec/changes'
 import type { InformationClass } from '@nexgile/agent-spec/classes'
 import { startOf } from '@nexgile/agent-spec/cut'
 import { type CheckedExpression, evaluate, evaluateValue, type ExprValues } from '@nexgile/agent-spec/expr'
-import { type AgentPackage, checkData, type DataProblem, fitData, type ObjectData, withFilesAs } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, checkData, type DataProblem, fitData, type ObjectData, plainData, withFilesAs } from '@nexgile/agent-spec/schema'
 import { agentsAtWork } from '@nexgile/agent-spec/one-agent'
 import { examplesOf } from '@nexgile/agent-spec/trial'
 import { type AskerOfBudget, isOwnOf, OverBudget, toldOf } from '../budgets/index.ts'
@@ -350,6 +350,7 @@ export class Starts {
       if (result.kind === 'away') return this.refuse(asked, row.id, 'files_wait', 'A file of this event could not be fetched now. Send the event again in a moment.', result.problems.map(asWrongField))
       input = result.input
     }
+    input = plainData(start.workflow.input, input as JsonObject)
     let problems: DataProblem[]
     if (asked.leavesOut) {
       const fitted = fitData(start.workflow.input, input)
@@ -536,7 +537,7 @@ export class Starts {
     const { by, forPerson, accessKey, passOn } = asked
     const { id: runId } = run
     await addRun(tx, { id: runId, caseId, releaseId: row.releaseId, package: row.package, workflow: row.workflow, state: 'queued', startedBy: by, isTest: this.options.isTest ?? false, input, whole, forPerson, passOn, connections, mailSender: asked.happened?.mailSender ?? null, at, deadlineAt: new Date(at.getTime() + start.deadlineMs) })
-    await addStart(tx, { runId, triggerId: row.id, forPerson, accessKey, content: content as unknown as Json, at, waits })
+    await addStart(tx, { runId, triggerId: row.id, forPerson, accessKey, content: content as unknown as Json, at, waits, ...(asked.happened?.at && { happenedAt: asked.happened.at }) })
     await this.options.classes?.stateIn(tx, { caseId, runId }, classOfCase(start, whole, run), 'workflow')
     await this.options.classes?.stateIn(tx, { caseId, runId }, asked.class, 'person', by.kind === 'person' ? by.id : undefined)
     const tries = seriesOf(this.triesOf(asked, row), start.workflow.safe_again)

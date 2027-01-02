@@ -4,13 +4,14 @@
  *
  * The types know what each field holds, so `input.amount.above('500')` compiles and `input.invoiceId.above('500')` does not.
  */
+import { CHECKED_NUMBERS, type CheckedNumber } from '@nexgile/agent-spec/checked-numbers'
 import type { DataSchema, ObjectData } from '@nexgile/agent-spec/schema'
 import type { SqlDatabase } from '@nexgile/agent-spec/sql'
 import { type RunPersonField, RUN_PERSON_FIELDS } from '@nexgile/agent-spec/expr'
 import { DescriptionError, inWords, isGroup, only } from './entry.ts'
 
 /** The words for a field without more to say. `text` is `type: string` of the format, the others are its formats and types. */
-export type Word = 'text' | 'integer' | 'decimal' | 'boolean' | 'date' | 'date-time' | 'time' | 'email' | 'uri' | 'file' | 'openapi'
+export type Word = 'text' | 'integer' | 'decimal' | 'boolean' | 'date' | 'date-time' | 'time' | 'email' | 'uri' | 'file' | 'openapi' | 'iban' | 'bic' | 'routing-number' | 'vat-id' | 'gtin'
 
 /** A decimal number as a text, so that no digit is lost: `'5000.00'`. A JavaScript number does not compile here. */
 export type DecimalText = `${number}`
@@ -106,6 +107,8 @@ export interface FileOptions extends Common {
    */
   reading?: 'text' | 'everything' | 'itself'
 }
+/** A number with a check digit has no length of its own to say, and no choices: only its name, its description and whether it may be missing. */
+export type NumberOptions = Common
 export interface ListOptions extends Common {
   minItems?: number
   maxItems?: number
@@ -123,6 +126,7 @@ const WORDS: Readonly<Record<Word, DataSchema>> = {
   uri: { type: 'string', format: 'uri' },
   file: { type: 'string', format: 'file' },
   openapi: { type: 'string', format: 'openapi' },
+  ...(Object.fromEntries(CHECKED_NUMBERS.map((format) => [format, { type: 'string', format }])) as Record<CheckedNumber, DataSchema>),
 }
 
 const made = <What extends Holds>(schema: DataSchema): Field<What, false> => Object.freeze({ [FIELD]: Object.freeze({ schema, optional: false as const }) })
@@ -257,6 +261,52 @@ export function uri<const IsNullable extends boolean = false>(options: Said<Text
   return textWith('uri', 'uri', options)
 }
 /**
+ * The number of a bank account with its two check digits. One wrong digit is found before an agent's answer is taken, before an action runs, and while
+ * somebody types it. How it is written does not matter: spaces, small letters. That it is the account of the right one, nobody can see in it. A text for expressions.
+ *
+ * @example
+ * input: { account: iban({ title: 'Account of the supplier' }) }
+ */
+export function iban<const IsNullable extends boolean = false>(options: Said<NumberOptions, IsNullable> = {}): Field<{ kind: 'text'; of: string } & OrNull<IsNullable>, false> {
+  return made(said({ type: 'string' as const, ...common('iban', options, COMMON, "iban({ title: 'Account' })"), format: 'iban' as const }))
+}
+/**
+ * The code of a bank (BIC, also called SWIFT code). It has no check digit, so only its form is looked at. For expressions it is a text.
+ *
+ * @example
+ * input: { bank: bic({ nullable: true }) }
+ */
+export function bic<const IsNullable extends boolean = false>(options: Said<NumberOptions, IsNullable> = {}): Field<{ kind: 'text'; of: string } & OrNull<IsNullable>, false> {
+  return made(said({ type: 'string' as const, ...common('bic', options, COMMON, "bic({ title: 'Bank' })"), format: 'bic' as const }))
+}
+/**
+ * The routing number of a bank in the USA, with its check digit. For expressions it is a text.
+ *
+ * @example
+ * input: { bank: routingNumber({ title: 'Routing number' }) }
+ */
+export function routingNumber<const IsNullable extends boolean = false>(options: Said<NumberOptions, IsNullable> = {}): Field<{ kind: 'text'; of: string } & OrNull<IsNullable>, false> {
+  return made(said({ type: 'string' as const, ...common('routingNumber', options, COMMON, "routingNumber({ title: 'Bank' })"), format: 'routing-number' as const }))
+}
+/**
+ * A VAT number of the European Union, Great Britain, Switzerland or Norway, each checked by the rule of its country. For expressions it is a text.
+ *
+ * @example
+ * input: { supplierVat: vatId({ title: 'VAT number of the supplier' }) }
+ */
+export function vatId<const IsNullable extends boolean = false>(options: Said<NumberOptions, IsNullable> = {}): Field<{ kind: 'text'; of: string } & OrNull<IsNullable>, false> {
+  return made(said({ type: 'string' as const, ...common('vatId', options, COMMON, "vatId({ title: 'VAT number' })"), format: 'vat-id' as const }))
+}
+/**
+ * The number under a bar code (GTIN, EAN or UPC), with its check digit. For expressions it is a text.
+ *
+ * @example
+ * input: { article: gtin({ title: 'Number under the bar code' }) }
+ */
+export function gtin<const IsNullable extends boolean = false>(options: Said<NumberOptions, IsNullable> = {}): Field<{ kind: 'text'; of: string } & OrNull<IsNullable>, false> {
+  return made(said({ type: 'string' as const, ...common('gtin', options, COMMON, "gtin({ title: 'Article' })"), format: 'gtin' as const }))
+}
+/**
  * SQL for one kind of database. An agent whose answer the database could not read hears what is wrong with it, and answers again. Nothing runs
  * the SQL, and whether its tables exist nobody looks up. For expressions it is a text.
  *
@@ -369,6 +419,11 @@ const WORD_HINTS: Readonly<Record<string, string>> = {
   datetime: "'date-time'",
   money: "decimal({ currency: 'EUR' })",
   sql: "sql({ database: 'postgres' })",
+  swift: "'bic'",
+  vat: "'vat-id'",
+  ean: "'gtin'",
+  upc: "'gtin'",
+  'routing number': "'routing-number'",
 }
 
 /** The schema of the format for one field. */

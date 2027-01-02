@@ -6,6 +6,7 @@
 import { KNOWLEDGE_TRUST_RULES, KNOWLEDGE_VALIDITY_RULES, LONG_KNOWLEDGE_FILE_RULES, untrustedAttr } from '@nexgile/spec-model'
 import { escapeUntrustedData } from '@nexgile/spec-model/agent-jobs'
 import { flagRules, SOURCE_ORDER_RULES, standingOf, type ToldSource } from '@nexgile/spec-model/source-trust'
+import { twoWaysRules } from '@nexgile/spec-model/two-ways-rules'
 import { NOTE_ONLY_ON_PAPER } from '../../mcp/client-tools.ts'
 import { languageName } from '../agent-language.ts'
 import type { ComparedPage, ComparedText, SpeakingTicket } from './compare.ts'
@@ -96,6 +97,8 @@ export interface SourceList {
   outline: boolean
   trust: boolean
   validity: boolean
+  /** #2547: a day or an amount that can be two is asked and never chosen. */
+  twoWays?: boolean
 }
 
 export const hasSources = (s: SourceList) => s.files.length + s.moreFiles + s.tickets.length + s.moreTickets > 0
@@ -155,7 +158,7 @@ export const readingRules = (s: SourceList, { notes }: { notes: boolean }): stri
 }
 
 /** SOU-2: the differences and the open questions of an area stand at the lines of its documents, not in an answer that nobody reads. */
-const flagLines = (): string[] => ['## Differences and open questions', '', 'Differences between two places of the code count too, such as a page that says 15 minutes where the service does 1.', '', ...flagRules({ comments: false }), '']
+const flagLines = (twoWays = false): string[] => ['## Differences and open questions', '', 'Differences between two places of the code count too, such as a page that says 15 minutes where the service does 1.', '', ...flagRules({ comments: false }), ...(twoWays ? [`- ${twoWaysRules('flag')}`] : []), '']
 
 /** What an area's answer is told of what people wrote; when there is nothing that it may read, only that each criterion names where it comes from. */
 export function areaSourceLines(s: SourceList, opts: { questions: boolean }): string[] {
@@ -180,7 +183,7 @@ export function areaSourceLines(s: SourceList, opts: { questions: boolean }): st
     `- What a source promises about the features of this area and no line of this area does gets no criterion and no section. Call ${NOTE_ONLY_ON_PAPER} once, after the documents, with all such promises: each in one sentence, with the file and its section or the ticket, and its words. Take only what counts and what you looked for in the code; a draft, an open ticket and what is set aside promise nothing. Leave out what clearly belongs to another part of the product: another answer of this run looks for it there.`,
     `- When the sources say nothing about a feature, say so once in its design document, and go on: never write that something is agreed because the code does it.${opts.questions ? ' A difference or a promise is no question for ask_questions, and neither is what is open at one line of a document: that is a flag there.' : ''}`,
     '',
-    ...flagLines(),
+    ...flagLines(s.twoWays),
     ...listLines(s, 'those first in which the words of this area were found'),
   ]
 }
@@ -195,6 +198,7 @@ export function pageSourceLines(s: SourceList): string[] {
     '',
     ...rulesOf(s),
     ...readingRules(s, { notes: false }),
+    ...(s.twoWays ? [`- ${twoWaysRules('text')}`] : []),
     '- Where a sentence of the page comes from a file or a ticket, say so in it: its name, and the section or the comment. What is only wished for or planned is not on the page.',
     '',
     ...listLines(s, 'those first in which the words of this part were found'),

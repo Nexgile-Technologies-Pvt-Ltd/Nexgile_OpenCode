@@ -15,6 +15,7 @@ export const linesOf = (texts: Texts, { properties, required = [] }: Pick<Object
 
 const FORMATS: Readonly<Record<string, TextKey>> = {
   date: 'connections.kind.date', 'date-time': 'connections.kind.moment', time: 'connections.kind.time', email: 'connections.kind.mail', uri: 'connections.kind.link', decimal: 'connections.kind.number', file: 'connections.kind.file',
+  iban: 'connections.kind.iban', bic: 'connections.kind.bic', 'routing-number': 'connections.kind.routing', 'vat-id': 'connections.kind.vat', gtin: 'connections.kind.article',
 }
 /** More values than this do not fit beside a name. */
 const MOST_VALUES = 6

@@ -5,6 +5,7 @@
  */
 import { exprChangedFrom, FIRST_MONDAY, type CheckedColumn, type CheckedKey, type DayPart } from '@nexgile/agent-spec/asked'
 import { parseDay, writeDay, type Expr } from '@nexgile/agent-spec/expr'
+import { columnsIn, partsOf } from '@nexgile/agent-spec/meanings'
 import type { DayRead } from './clock.ts'
 import { by, exactOf, minus, plus, times, written, writtenWith, type Exact } from './exact.ts'
 import { NotWritten } from './write.ts'
@@ -98,7 +99,7 @@ export function functionOf({ name, args }: Extract<Expr, { kind: 'call' }>): { k
 /** Two trees that say the same, wherever they stood in the query. */
 export const bare = (value: unknown): string => JSON.stringify(value, (key, inside: unknown) => (key === 'from' || key === 'to' ? undefined : inside))
 
-function wholeIn(cell: string): number {
+export function wholeIn(cell: string): number {
   const exact = exactOf(cell)
   if (!exact || exact.over % exact.under !== 0n) throw new NotWritten('The database gave no whole number where one was asked for.')
   return Number(exact.over / exact.under)
@@ -137,6 +138,13 @@ export function keyRead(key: CheckedKey, column: CheckedColumn, cell: string | n
     }
   }
 }
+
+/**
+ * Cents times the exchange rate of their row have more digits than somebody reads as well. Whoever wrote that over cents divided by 100, which said so. Where the map has the amount in full there is no
+ * division any more. `isKept`: whether a column is one that its source does not keep in full.
+ */
+export const isChangedAmount = (expr: Expr, isKept: (id: string) => boolean): boolean =>
+  [...partsOf(expr)].some((part) => part.kind === 'math' && part.op === '*' && [[part.left, part.right], [part.right, part.left]].some(([one, by]) => columnsIn(one!).some(isKept) && columnsIn(by!).length > 0))
 
 /** More digits than somebody reads come from a division alone. */
 export function numberRead({ digits, kind, unit }: CheckedColumn, value: Exact | null, isDivided: boolean, isPart = false, dayRead = asCounted): string | null {

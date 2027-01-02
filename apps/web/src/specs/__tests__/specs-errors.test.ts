@@ -16,6 +16,7 @@ describe('specsProblem', () => {
     ['key_taken', 409, 'specs.project.errors.keyTaken', 'key'],
     ['key_locked', 409, 'specs.project.errors.keyLocked', 'key'],
     ['invalid_key', 422, 'specs.project.errors.invalidKey', 'key'],
+    ['key_reserved', 422, 'specs.project.errors.keyReserved', 'key'],
     ['invalid_name', 422, 'specs.project.errors.invalidName', 'name'],
     ['last_owner', 409, 'specs.project.errors.lastOwner', undefined],
     ['not_org_member', 422, 'specs.project.errors.notOrgMember', undefined],
@@ -25,6 +26,11 @@ describe('specsProblem', () => {
     expect(problem.key).toBe(key)
     expect(problem.field).toBe(field as 'key' | 'name' | undefined)
     expect(problem.retryable).toBeUndefined()
+  })
+
+  test('letters that the app uses itself: what for, where the page knows it', () => {
+    expect(specsProblem(error(422, 'key_reserved', { details: { key: 'CR', means: 'change_request' } }))).toEqual({ key: 'specs.project.errors.keyOfChangeRequests', values: { key: 'CR' }, field: 'key' })
+    expect(specsProblem(error(422, 'key_reserved', { details: { key: 'NEW', means: 'something_later' } }))).toEqual({ key: 'specs.project.errors.keyReserved', field: 'key' })
   })
 
   test('a name over the limit is said to be too long, at the name, not to be one thing too many', () => {

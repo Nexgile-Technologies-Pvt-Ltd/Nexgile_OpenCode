@@ -2,7 +2,8 @@
  * `/unsubscribe#t=<token>` (WEB-15 step 10), public: the page an email's unsubscribe link opens.
  * It takes the token out of the address bar before anything else, says what will stop ("Stop
  * emails about … from …?"), and unsubscribes only when "Unsubscribe" is pressed (once, however
- * often it is pressed). An expired or changed token says so; nothing changes on load. A second link
+ * often it is pressed). An expired or changed token says so; nothing changes on load. What did not work can be tried again here: the
+ * token is out of the address bar, so a reload would not find it. A second link
  * opened in the same tab (only the fragment changes, so the page does not load again) is read the same way. The page
  * loads nothing from another site (WEB-10's policy and `Referrer-Policy: no-referrer`).
  */
@@ -13,7 +14,7 @@ import { PageColumn, PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { usePageHeadingFocus } from '../shell/page-heading'
 import { platform } from '../shell/platform'
 import { spaceWording } from '../shell/space-wording'
-import { aboutOf, describeToken, questionOf, takeUnsubscribeToken, unsubscribeWithToken, type UnsubscribeState } from './unsubscribe'
+import { aboutOf, describeToken, questionOf, takeUnsubscribeToken, unsubscribeWithToken, type Description, type UnsubscribeState } from './unsubscribe'
 
 const SETTINGS_PATH = '/account/notifications'
 
@@ -60,11 +61,25 @@ export default function UnsubscribePage() {
     }
   }, [])
 
-  async function confirm() {
-    if (sending.current || state.step !== 'confirm' || !token.current) return
+  async function confirm(description: Description) {
+    if (sending.current || !token.current) return
     sending.current = true
-    setState({ step: 'sending', description: state.description })
-    setState(await unsubscribeWithToken(platform, token.current, aboutOf(state.description)))
+    setState({ step: 'sending', description })
+    const of = token.current
+    const next = await unsubscribeWithToken(platform, of, description)
+    // another link was opened in this tab meanwhile
+    if (of !== token.current) return
+    sending.current = false
+    setState(next)
+  }
+
+  async function again() {
+    if (state.step !== 'failed') return
+    if (state.description) return confirm(state.description)
+    const of = token.current ?? null
+    setState({ step: 'loading' })
+    const next = await describeToken(platform, of)
+    if (of === (token.current ?? null)) setState(next)
   }
 
   const settingsLink = (
@@ -83,7 +98,7 @@ export default function UnsubscribePage() {
       <>
         <p className="text-label text-foreground" data-unsubscribe-question="">{t(question.key, question.values)}</p>
         <div className="flex gap-2">
-          <PrimaryButton onClick={() => void confirm()} disabled={state.step === 'sending'} aria-busy={state.step === 'sending'} data-unsubscribe-confirm="">
+          <PrimaryButton onClick={() => void confirm(state.description)} disabled={state.step === 'sending'} aria-busy={state.step === 'sending'} data-unsubscribe-confirm="">
             {t(state.description.scope === 'feedback' ? 'web.notifications.unsubscribe.confirmFeedback' : 'web.notifications.unsubscribe.confirm')}
           </PrimaryButton>
           <SecondaryButton onClick={() => setState({ step: 'cancelled', ...aboutOf(state.description) })} disabled={state.step === 'sending'} data-unsubscribe-cancel="">
@@ -116,7 +131,8 @@ export default function UnsubscribePage() {
   } else {
     body = (
       <div role="alert" className="flex flex-col gap-2" data-unsubscribe-failed="">
-        <p className="text-label text-foreground">{t(state.isFeedback ? 'web.notifications.unsubscribe.failedFeedback' : 'web.notifications.unsubscribe.failed')}</p>
+        <p className="text-label text-foreground">{t(state.words ?? (state.isFeedback ? 'web.notifications.unsubscribe.failedFeedback' : 'web.notifications.unsubscribe.failed'))}</p>
+        <SecondaryButton className="self-start" onClick={() => void again()} data-unsubscribe-again="">{t('web.notifications.retry')}</SecondaryButton>
         {!state.isFeedback && settingsLink}
       </div>
     )

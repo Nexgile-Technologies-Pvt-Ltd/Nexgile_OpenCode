@@ -88,6 +88,17 @@ describe('an action', () => {
     expect(onlyProblem(ActionSchema, inParts(IN_PARTS, { when: 'always' }), 'approval.in_parts')).toContain('Leave "in_parts" out')
   })
 
+  test('who must not decide: an address, or a value that holds one', () => {
+    const never = (never_by: unknown) => action({ approval: { ...bookRefund.approval, never_by } })
+    for (const one of [['${input.employee}'], ['mia@acme.test', '${input.guests}'], ['${input.name}@acme.test'], undefined]) valid(ActionSchema, never(one))
+    for (const wrong of ['role:finance-lead', 'person:mia@acme.test', 'mailto:mia@acme.test', 'Mia']) expect(onlyProblem(ActionSchema, never([wrong]), 'approval.never_by[0]')).not.toBe('')
+    expect(onlyProblem(ActionSchema, never(['Mia']), 'approval.never_by[0]')).toContain('email address')
+    expect(places(ActionSchema, never([]))).toHaveLength(1)
+    expect(places(ActionSchema, never('${input.employee}'))).toContain('approval.never_by wrong_type')
+    expect(places(ActionSchema, never(Array.from({ length: L.neverBy + 1 }, (_, at) => `p${at}@acme.test`)))).toEqual(['approval.never_by too_large'])
+    expect(problemsOf(ActionSchema, action({ approval: { when: 'never', reason: 'It is small.', never_by: ['mia@acme.test'] } })).length).toBeGreaterThan(0)
+  })
+
   test('approvals: two people, a last end after the deadline, and who may not approve', () => {
     const approval = (change: object) => action({ approval: { ...bookRefund.approval, ...change } })
     valid(ActionSchema, approval({ when: 'always', in_parts: undefined, people: 2, give_up: '96h', own: { reason: 'The branch has one person.' }, together: { max_amount: { amount: '100.00', currency: 'EUR' }, reason: 'Many small ones.' } }))

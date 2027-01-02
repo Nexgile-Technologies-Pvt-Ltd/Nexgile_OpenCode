@@ -13,6 +13,7 @@
  * text too. TRC-8: `section` also takes the id of a section, as read_knowledge_outline and search_knowledge give it. What an answer
  * of a chat or an agent job reads is noted part by part, so that the chapters it did not read can be named (outline/reads.ts). SOU-1: what
  * an answer of a long recovery run reads is also noted for the run, which reads long files by their sections only (mcp/run-reads.ts).
+ * #2547: days and amounts on the page that can be read in two ways, and that nothing in the file settles, are named in its text.
  * JSY-4: a list of tickets that ServiceNow or Rally exported says which column holds what (`ticketExport`), on its first page's text too.
  */
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
@@ -24,6 +25,8 @@ import { originFields } from '../../knowledge/origins.ts'
 import { noteRead } from '../../knowledge/outline/reads.ts'
 import { sectionOf } from '../../knowledge/outline/sections.ts'
 import { knowledgeFileText, type KnowledgeFileText } from '../../knowledge/text.ts'
+import { twoWaysOfFile } from '../../specs/source-two-ways.ts'
+import { twoWaysOn } from '../../specs/two-ways.ts'
 import { ticketExportLine, ticketExportOf } from '../../trackers/exports.ts'
 import { McpToolFailure } from '../errors.ts'
 import { noteForRun, refusePastRunReads, refuseWholeFile } from '../run-reads.ts'
@@ -87,6 +90,9 @@ export const readKnowledgeFileTool = defineSpecsTool('read_knowledge_file', asyn
     const map = section === undefined && page.offset === 0 && knowledgeOutlineOn(deps, ctx, found.org.id) ? ' read_knowledge_outline lists its chapters.' : ''
     text = `${text}\n\n_(${page.total - end} more characters: call again with cursor ${next}.${map})_`
   }
+  // #2547: which days and amounts of this page can be two, before an agent writes one of them down as if the file said it
+  const twoWays = page.markdown && twoWaysOn(deps.app.flags, found.org.id, ctx.principal.userId) ? await inOrg(deps, ctx, found.org, 'read_knowledge_file.two_ways', (tx) => twoWaysOfFile(tx, ctx.principal.userId, file, page.markdown)) : null
+  if (twoWays) text = `${twoWays}\n\n${text}`
   if (ticketExport) text = `${ticketExportLine(ticketExport)}\n\n${text}`
   // SRC-1: where its original is, on its first page
   const origin = knowledgeOriginLine(file.origin)

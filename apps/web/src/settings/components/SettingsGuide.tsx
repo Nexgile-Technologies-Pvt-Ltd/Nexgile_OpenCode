@@ -11,7 +11,7 @@ export function SettingsGuide({ guide, section }: { guide: GuideId; section?: st
       rel="noreferrer noopener"
       // It stands at the end of a sentence: its room for a thumb lies above and below the line, so nothing moves for it. With letters of
       // twice the size on a phone the line itself has that room, and a link in the line above keeps its own
-      className="font-medium text-accent underline underline-offset-4 max-sm:py-3.5 pointer-coarse:py-3.5 max-[16rem]:py-0"
+      className="font-medium text-accent underline underline-offset-4 max-sm:py-3.5 pointer-coarse:py-3.5 max-[16rem]:py-0!"
       data-settings-guide={guide}
     >
       {t('web.settings.connections.guideOpen')}

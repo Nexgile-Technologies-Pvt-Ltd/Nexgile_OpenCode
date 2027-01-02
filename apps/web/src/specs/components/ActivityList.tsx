@@ -607,6 +607,7 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.source.removed': 'specs.project.activity.sourceRemoved',
   'specs.source.confirmed': 'specs.project.activity.sourceConfirmed',
   'specs.source.dated': 'specs.project.activity.sourceDated',
+  'specs.source.meant': 'specs.project.activity.sourceMeant',
   // a spec as a whole
   'specs.spec.features_changed': 'specs.project.activity.specFeaturesChanged',
   'specs.spec.restored_to': 'specs.project.activity.specRestoredTo',

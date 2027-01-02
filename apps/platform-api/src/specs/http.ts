@@ -113,14 +113,14 @@ export function projectJson(p: SpecProjectRow) {
 export async function projectDetailJson(tx: OrgTx, userId: string, p: SpecProjectRow, now = Date.now()): Promise<z.input<typeof SpecProjectDetail>> {
   const { role, allowed, areas, guest } = await allowedSpecsActions(tx, { userId }, { id: p.id, orgId: p.orgId, visibility: p.visibility })
   if (!role) throw new ApiError('not_found')
+  // RPL-9: its system was switched off, and what took its place
+  const switchedOff = (await switchedOffJson(tx, userId, [p.id])).get(p.id)
   // SGN-7: with a role on parts of the project: which these are, and not what the project says about all of it
-  if (areas) return { ...projectJson(p), description: null, myRole: role, allowed, areas: await areasOf(tx, p.id, userId) }
+  if (areas) return { ...projectJson(p), description: null, ...(switchedOff ? { switchedOff } : {}), myRole: role, allowed, areas: await areasOf(tx, p.id, userId) }
   // IMP-10: whether the app shows the caller the project's security findings page
   const findings = await seesFindings(tx, p.id, userId)
   const parts = allowed.includes('document.edit') && (await hasParts(tx, p.id))
   const staysStored = allowed.includes('project.delete') && (await isSignedIn(tx, p.id))
-  // RPL-9: its system was switched off, and what took its place
-  const switchedOff = (await switchedOffJson(tx, userId, [p.id])).get(p.id)
   const readsRecords = switchedOff && (await heldActionsOn(tx, { userId }, { id: p.id, orgId: p.orgId, visibility: p.visibility })).includes('document.edit')
   // #2408: it is a copy, and not whole; nothing comes into a project that is read only
   const unfinishedCopy = allowed.includes('project.delete') && !switchedOff ? await unfinishedCopyOf(tx, userId, p, now) : null

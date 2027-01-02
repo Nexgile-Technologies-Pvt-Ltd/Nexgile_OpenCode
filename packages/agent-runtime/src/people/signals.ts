@@ -47,7 +47,8 @@ async function tell(deps: PeopleDeps, areaId: string, kind: InboxKind, id: strin
   return true
 }
 
-type Asked = Pick<QuestionRequest, 'title' | 'text' | 'form' | 'details' | 'same' | 'mail' | 'outside' | 'system'>
+/** What an approver asked back says nothing of `people`. */
+type Asked = Pick<QuestionRequest, 'title' | 'text' | 'form' | 'details' | 'same' | 'mail' | 'outside' | 'system'> & Partial<Pick<QuestionRequest, 'people'>>
 
 /** What the person reads. The request never changes. */
 export async function askedIn(deps: Pick<PeopleDeps, 'store'>, areaId: string, row: Pick<QuestionRow, 'request'>): Promise<Asked> {

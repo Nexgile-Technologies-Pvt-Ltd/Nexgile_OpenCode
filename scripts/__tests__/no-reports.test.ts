@@ -33,7 +33,7 @@ describe(`${LIBRARY} tells nobody anything`, () => {
   test('everybody who loads it is known, and so is who starts that', () => {
     const found = Bun.spawnSync(['git', 'grep', '-l', '--untracked', '-E', `(from|import|require\\()[[:space:]]*\\(?['"]${LIBRARY}['"]`, '--', 'apps', 'packages', 'scripts', 'infra'], { cwd: ROOT })
     expect(found.stdout.toString().trim().split('\n').toSorted()).toEqual(Object.keys(LOADS_IT))
-  })
+  }, 60_000) // it reads every file of the repository
 
   test('the program that search by meaning starts gets the switch', () =>
     scratch(async (folder) => {

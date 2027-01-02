@@ -11,7 +11,7 @@ export const LONGEST_REASON = 2_000
 
 /** Every way in which a person or the gateway hears no. A page has words of its own for each, in the language of the person. */
 export const INBOX_REFUSALS = [
-  'not_found', 'not_here', 'not_asked', 'not_yet', 'own', 'wanted',
+  'not_found', 'not_here', 'not_asked', 'not_yet', 'own', 'wanted', 'kept_out',
   'reason_missing', 'question_missing', 'too_long', 'bad_character', 'wanted_with_yes', 'wanted_unusable', 'said_before', 'too_many_questions', 'no_stand_in',
   'no_later', 'time_wrong', 'time_over', 'time_too_late',
   'answer_refused', 'content_refused', 'unknown_field', 'unknown_group', 'file_empty', 'file_too_large', 'file_kind', 'file_name', 'file_refused', 'file_not_looked_at',
@@ -28,6 +28,7 @@ export const MAY_NOT: Record<MayNot, string> = {
   not_asked: 'This waits for people with another role.',
   not_yet: 'You stand in for this from the deadline on. Until then the others are asked.',
   own: 'You started this, or it happens in your name. Another person has to decide.',
+  kept_out: 'This is about you, so another person has to decide.',
   wanted: 'You wanted this instead of an earlier request, or chose somebody outside who answers it. Another person has to decide.',
 }
 export const NOT_FOUND = refused('not_found', 'This does not exist any more.')

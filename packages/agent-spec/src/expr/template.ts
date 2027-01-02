@@ -2,6 +2,7 @@
  * Texts and values with references: `"Refund for ${input.invoiceId}"`, `{ amount: "${steps.read.output.amount}" }`. Nothing is calculated
  * in them. A text that is one reference and nothing else is that value, with its type. In every other text the values are written into it.
  */
+import { isCheckedNumber, spelled } from '../checked-numbers/index.ts'
 import type { DataSchema } from '../schema/data.ts'
 import { checkData } from '../schema/data-check.ts'
 import { PACKAGE_LIMITS, VALUE_LIMIT } from '../schema/limits.ts'
@@ -323,11 +324,12 @@ const below = (name: string | number, problem: ValueProblem): ValueResult => ({ 
 
 /**
  * A whole number as the text of an amount, where the schema wants an amount. A field without a value is null where it has to be there and
- * may be null, and is left out where it may be missing and may not be null, also inside a group that was handed on as a whole. Everything
- * else stays as it is.
+ * may be null, and is left out where it may be missing and may not be null, also inside a group that was handed on as a whole. A right number with
+ * check digits is written without its spaces. Everything else stays as it is.
  */
 export function writeInto(json: Json, schema: DataSchema): Json {
   if (typeof json === 'number' && schema.type === 'string' && schema.format === 'decimal') return String(json)
+  if (typeof json === 'string' && schema.type === 'string' && isCheckedNumber(schema.format)) return spelled(schema.format, json)
   if (Array.isArray(json) && schema.type === 'array') return json.map((item) => writeInto(item, schema.items))
   if (typeof json === 'object' && json !== null && !Array.isArray(json) && schema.type === 'object') {
     const fields = Object.entries(json).flatMap(([name, item]): Array<[string, Json]> => {

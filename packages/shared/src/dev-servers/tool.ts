@@ -80,8 +80,8 @@ function pick(servers: DevServerInfo[], request: DevServerToolRequest): DevServe
   return running.length === 1 ? running[0] : undefined;
 }
 
-/** What an agent whose commands have a network of their own must know before it says that nothing listens on a port. */
-export const SEPARATE_NETWORKS_NOTE = 'Your Bash commands have a network of their own: ss, lsof and curl there reach neither these servers nor one that the user started in the terminal (it is not in this list). The browser tool, run_journeys and the user\'s Browser panel reach both at http://localhost:<port>: open the address in the browser tool to see whether something answers, before you say that nothing listens or start a second server.';
+/** What an agent must know of the ports where every command has a network of its own, before it says that nothing listens on one. */
+export const SEPARATE_NETWORKS_NOTE = 'Your Bash commands reach these servers at localhost:<port>, and those that the user started in this chat\'s terminal, which are not in this list. The servers reach each other there, too. So ask with curl before you say that nothing listens or start a second one: a port that one of them has is taken. What you leave in the background of a Bash command is not reached by the next one: start here what others need. The browser tool, run_journeys and the user\'s Browser panel open http://localhost:<port> of every server in this workspace, also of other chats.';
 
 export interface DevServerToolOutput {
   text: string;

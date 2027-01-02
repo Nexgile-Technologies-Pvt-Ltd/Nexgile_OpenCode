@@ -7,12 +7,19 @@ import { FIELD } from '../../ui/field.ts'
 import { visible } from '../../ui/outside.ts'
 import type { Approval } from '../words.ts'
 
-/** The fields of the input that people will read word for word: what the system shows of it is exactly what stands in them. Without an agent nobody could take another text. */
-export function textsOf({ agent, takesBack, input, shows }: Pick<Approval, 'agent' | 'takesBack' | 'input' | 'shows'>): string[] {
-  if (agent === null || takesBack || shows === null) return []
-  const read = new Set(shows.parts.flatMap(({ title, text }) => [title, text]))
-  return Object.entries(input).flatMap(([name, value]) => (typeof value === 'string' && value !== '' && read.has(value) ? [name] : []))
+/**
+ * The fields of the input that people will read word for word: what the system shows of it is exactly what stands in them, or somebody has to finish them. Without
+ * an agent nobody could take another text.
+ */
+export function textsOf({ agent, takesBack, input, shows, unfinished }: Pick<Approval, 'agent' | 'takesBack' | 'input' | 'shows' | 'unfinished'>): string[] {
+  if (agent === null || takesBack) return []
+  const read = new Set(shows?.parts.flatMap(({ title, text }) => [title, text]))
+  const open = new Set(unfinished.flatMap(({ path }) => (path.length === 1 ? path : [])))
+  return Object.entries(input).flatMap(([name, value]) => (typeof value === 'string' && value !== '' && (read.has(value) || open.has(name)) ? [name] : []))
 }
+
+/** All of a letter with short lines stands there, and a long one can be rolled. */
+const rowsFor = (text: string): number => Math.min(14, Math.max(3 + Math.floor(text.length / 120), text.split('\n').length + 1))
 
 export function ChangeText({ view, isOff, onSend }: { view: Approval; isOff: boolean; onSend(reason: string, wanted: Record<string, unknown>): void }) {
   const { t } = useTexts()
@@ -30,11 +37,11 @@ export function ChangeText({ view, isOff, onSend }: { view: Approval; isOff: boo
   }
   return (
     <form ref={form} onSubmit={send} className="space-y-3">
-      <p id={`${id}-more`} className="text-label text-secondary">{t(view.isTheirsAlone ? 'inbox.agent.text.own' : 'inbox.agent.text.more')}</p>
+      <p id={`${id}-more`} className="text-label text-secondary">{t(view.isTheirsAlone ? 'inbox.agent.text.own' : view.askedBy === 'letter-check' ? 'inbox.agent.text.letter' : 'inbox.agent.text.more')}</p>
       {names.map((name) => (
         <label key={name} className="block text-label">
           <span className="mb-1 block font-medium break-words">{visible(nameOf([name], view.inputFields))}</span>
-          <textarea name={name} dir="auto" rows={Math.min(12, 3 + Math.floor(String(view.input[name]).length / 120))} defaultValue={String(view.input[name])} aria-invalid={isSame} aria-describedby={`${id}-more${isSame ? ` ${id}-error` : ''}`} className={`${FIELD} py-1`} />
+          <textarea name={name} dir="auto" rows={rowsFor(String(view.input[name]))} defaultValue={String(view.input[name])} aria-invalid={isSame} aria-describedby={`${id}-more${isSame ? ` ${id}-error` : ''}`} className={`${FIELD} py-1`} />
         </label>
       ))}
       {isSame && <p id={`${id}-error`} className="text-label font-medium text-destructive">{t('inbox.agent.same')}</p>}

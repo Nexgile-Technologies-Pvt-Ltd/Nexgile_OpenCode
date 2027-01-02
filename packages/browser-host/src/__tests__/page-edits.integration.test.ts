@@ -332,6 +332,9 @@ describeChromium('changes by hand on Chromium (SHW-5)', () => {
         // To the pixel: the picture that the person saw, and the page of the code now, without the ring of the panel
         await editor.leave()
         const now = (await manager.screenshot(id, { mode: 'raw', format: 'png' })).imageBuffer
+        mkdirSync(join(process.cwd(), 'logs'), { recursive: true })
+        writeFileSync(join(process.cwd(), 'logs', `${kind}-now.png`), now)
+        writeFileSync(join(process.cwd(), 'logs', `${kind}-shown.png`), Buffer.from(shown, 'base64'))
         expect(Buffer.compare(now, Buffer.from(shown, 'base64'))).toBe(0)
       } finally {
         project = before

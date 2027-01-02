@@ -46,7 +46,7 @@ export async function openShop(): Promise<Shop> {
       cpSync(join(import.meta.dir, '../../../../packages/agent-spec/fixtures/v1/refund'), folder, { recursive: true })
       for (const path of readdirSync(join(folder, 'ontology'), { recursive: true, encoding: 'utf8' })) {
         const file = join(folder, 'ontology', path)
-        if (statSync(file).isFile()) writeFileSync(file, readFileSync(file, 'utf8').replace('from: 2027-01-01, until: 2027-12-31', 'from: 2026-01-01, until: null').replace('from: 2027-01-01', 'from: 2026-01-01'))
+        if (statSync(file).isFile()) writeFileSync(file, readFileSync(file, 'utf8').replace('from: 2027-01-01', 'from: 2026-01-01'))
       }
       writeFileSync(join(folder, '.nexgile-dev.yaml'), `connections:
   ledgerly: { kind: http, settings: { url: "http://127.0.0.1:${ledger.port}", sign_in: none } }

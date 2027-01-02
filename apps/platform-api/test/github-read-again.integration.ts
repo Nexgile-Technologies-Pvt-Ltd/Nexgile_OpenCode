@@ -13,8 +13,11 @@ import { PUSH_FOUND_JOB, registerPushLook } from '../src/modules/git/push-look.t
 import { READ_AGAIN_JOB, READ_AGAIN_WAIT_MS } from '../src/modules/git/read-again-queue.ts'
 import { readAgain, registerReadAgain } from '../src/modules/git/read-again.ts'
 import { pushLookDeps } from '../src/specs/repo-sync/hosts.ts'
+import { BACKFILL_JOB } from '../src/specs/github/pr-sync.ts'
+import { catchUp } from '../src/specs/open-again.ts'
 import { createProject, DEFAULT_SPECS_LIMITS } from '../src/specs/store.ts'
 import { githubWorld, type GitHubWorld } from './helpers/github-world.ts'
+import { switchOff } from './helpers/switched-off.ts'
 
 setDefaultTimeout(60_000)
 
@@ -213,6 +216,31 @@ describe('a while without a word', () => {
     await foundDone()
     // on the same branch: a push that nobody told of, with the commit before it
     expect(told().filter((t) => t.branch === 'trunk')).toEqual([{ repository: (await row('gamma')).id, branch: 'trunk', before, after: missed, again: false, defaultBranch: 'trunk' }])
+  })
+
+  test('#2546: a project that was closed for a while: its code is read again although nothing is new to us; once it is closed again nothing is asked for', async () => {
+    // read, and nothing new since
+    await look('gamma')
+    await foundDone()
+    heard.length = 0
+    expect(await look('gamma')).toBe('same')
+    const { id, headCommit } = await row('gamma')
+    const { db, admin } = g.w.t
+    const [{ projectId }] = (await admin`select project_id as "projectId" from spec_project_repositories where git_repository_id = ${id}`) as [{ projectId: string }]
+    const at = new Date(g.w.clock.now)
+    const open = await switchOff(admin, g.org.id, projectId)
+    const ask = () => db.withOrg(g.org.id, (tx) => catchUp(db, tx, projectId, at))
+    await ask()
+    expect(await waiting()).toEqual([])
+    await open()
+    await ask()
+    await ask()
+    expect(await waiting()).toEqual([{ id, seconds: 0 }])
+    expect(await admin`select 1 from jobs where kind = ${BACKFILL_JOB} and payload->>'repositoryId' = ${id}`).toHaveLength(2)
+    await g.until(20_000, async () => heard.length > 0, 'the job ran')
+    await foundDone()
+    expect(told()).toEqual([{ repository: id, branch: 'trunk', before: null, after: headCommit, again: true, defaultBranch: 'trunk' }])
+    expect((await row('gamma')).headCommit).toBe(headCommit)
   })
 
   test('a push that comes late, after a newer one, leaves the newer head', async () => {

@@ -277,6 +277,33 @@ describe('ThreadRunner', () => {
     expect(states(other.slug)).toEqual({ A: 'working', B: 'working', C: 'queued' })
   })
 
+  // Threads start one after another, each with a worktree and a chat of its own: the person does not wait for the last one
+  it('whoever lowers Threads at once, pauses or archives while threads start stops those that have not begun', async () => {
+    const changes: Array<[string, (slug: string) => void | Promise<void>, (slug: string) => void | Promise<void>]> = [
+      ['the number of everybody', () => { settings = { ...settings, maxAtOnce: 1 } }, () => { settings = { ...settings, maxAtOnce: 3 } }],
+      ['its own number', slug => { updateProject(root, slug, { threadSettings: { threadsAtOnce: 1 } } as never) }, slug => { updateProject(root, slug, { threadSettings: { threadsAtOnce: 3 } } as never) }],
+      ['a pause', slug => runner.pause('ws', slug), slug => runner.resume('ws', slug)],
+      ['the archive', slug => { updateProject(root, slug, { archivedAt: Date.now() } as never) }, slug => { updateProject(root, slug, { archivedAt: null } as never) }],
+    ]
+    for (const [what, change, back] of changes) {
+      const project = createProject(root, { name: `Shop, ${what}`, workingDirectory: folder })
+      addThreads(project.slug, ['One', 'Two', 'Three'])
+      const begin = sessions.api.createSession
+      let changed: void | Promise<void> = undefined
+      sessions.api.createSession = async (ws, options) => {
+        sessions.api.createSession = begin
+        changed = change(project.slug)
+        return begin(ws, options)
+      }
+      await runner.schedule('ws', project.id)
+      await changed
+      expect({ what, ...states(project.slug) }).toMatchObject({ what, Two: 'queued', Three: 'queued' })
+      await back(project.slug)
+      await runner.schedule('ws', project.id)
+      expect({ what, ...states(project.slug) }).toMatchObject({ what, Two: 'working', Three: 'working' })
+    }
+  })
+
   it('puts each report under its card: Finished, Blocked, Failed and Stopped', async () => {
     const project = createProject(root, { name: 'Shop', workingDirectory: folder })
     addThreads(project.slug, ['Done', 'Stuck', 'Broken', 'Halted'])

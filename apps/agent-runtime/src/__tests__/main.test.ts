@@ -19,6 +19,9 @@ async function run(args: string[], env: Record<string, string> = {}) {
   return { code: await main(args, { out: (text) => out.push(text), err: (text) => err.push(text) }, env), out, err }
 }
 
+/** The usage stands last. What `help.test.ts` is about can stand before it. */
+const usageOf = ({ code, out, err }: Awaited<ReturnType<typeof run>>) => ({ code, out, usage: err.at(-1) })
+
 const file = (text: string): string => {
   const path = join(mkdtempSync(join(tmpdir(), 'agent-runtime-settings-')), 'runtime.yaml')
   writeFileSync(path, text)
@@ -33,9 +36,9 @@ describe('the program', () => {
   test('refuses a command that it does not know, and no command, and says which there are', async () => {
     expect(await run(['fly'])).toEqual({ code: 2, out: [], err: ['Unknown command "fly". There are: run, check, migrate, record, stops, keys, settings, recovery, areas, people, rules, studio, report, test, simulate, improve, boxes, office, draft-map, check-map, try-read, try-models, version'] })
     expect(await run([])).toEqual({ code: 2, out: [], err: ['Name a command: run, check, migrate, record, stops, keys, settings, recovery, areas, people, rules, studio, report, test, simulate, improve, boxes, office, draft-map, check-map, try-read, try-models, version'] })
-    for (const args of [['run', '--setting', 'x'], ['run', '--settings'], ['check', 'x'], ['check', '--settings', 'x', 'y']]) expect(await run(args)).toMatchObject({ code: 2, err: [`Usage: ${args[0]} [--settings <file>]`] })
-    for (const args of [['migrate', 'x'], ['migrate', '--indexes', '--settings'], ['migrate', '--indexes', '--indexes']]) expect(await run(args)).toMatchObject({ code: 2, err: ['Usage: migrate [--indexes] [--settings <file>]'] })
-    expect(await run(['check', '--indexes'])).toMatchObject({ code: 2, err: ['Usage: check [--settings <file>]'] })
+    for (const args of [['run', '--setting', 'x'], ['run', '--settings'], ['check', 'x'], ['check', '--settings', 'x', 'y']]) expect(usageOf(await run(args))).toEqual({ code: 2, out: [], usage: `Usage: ${args[0]} [--settings <file>]` })
+    for (const args of [['migrate', 'x'], ['migrate', '--indexes', '--settings'], ['migrate', '--indexes', '--indexes']]) expect(usageOf(await run(args))).toEqual({ code: 2, out: [], usage: 'Usage: migrate [--indexes] [--settings <file>]' })
+    expect(await run(['check', '--indexes'])).toEqual({ code: 2, out: [], err: ['There is no option --indexes.', 'Usage: check [--settings <file>]'] })
   })
 
   test('record: refuses what it does not know or what lacks something, and says how it is used', async () => {
@@ -46,11 +49,11 @@ describe('the program', () => {
       ['find', 'Ada Example'], ['find', '--text', ''], ['find', '--case', 'c'], ['forget', '--area', 'finance', '--case', 'c', '--reason', 'r', '--documents', 'maybe'], ['find', '--text', 'a', '--documents', 'keep'], ['export', '--area', 'finance', '--out', 'x', '--run', 'r', '--case', 'c'],
       // the files belong to one case, and their names are personal data
       ['export', '--area', 'finance', '--out', 'x', '--with-personal-data', '--files', 'f'], ['export', '--area', 'finance', '--out', 'x', '--case', 'c', '--files', 'f']]
-    for (const args of wrong) expect([args, await run(['record', ...args])]).toEqual([args, { code: 2, out: [], err: [RECORD_USAGE] }])
+    for (const args of wrong) expect([args, usageOf(await run(['record', ...args]))]).toEqual([args, { code: 2, out: [], usage: RECORD_USAGE }])
   })
 
   test('people: refuses what it does not know, and says how it is used', async () => {
-    for (const args of [[], ['addresses'], ['fly', 'list.csv'], ['addresses', 'list.csv', '--force']]) expect([args, await run(['people', ...args])]).toEqual([args, { code: 2, out: [], err: [PEOPLE_USAGE] }])
+    for (const args of [[], ['addresses'], ['fly', 'list.csv'], ['addresses', 'list.csv', '--force']]) expect([args, usageOf(await run(['people', ...args]))]).toEqual([args, { code: 2, out: [], usage: PEOPLE_USAGE }])
   })
 
   test('stops: refuses what is not said clearly, and says how it is used, before it opens anything', async () => {
@@ -63,7 +66,7 @@ describe('the program', () => {
       // an end is a moment, and one without its zone could be anybody's
       ...['', 'tomorrow', '2027-01-10', '2027-01-10T06:00', '06:00'].map((until) => ['set', '--area', 'finance', '--until', until, ...why]), ['lift', '--stop', 's', '--reason', 'x', '--until', '2027-01-10T06:00:00Z'],
     ]
-    for (const args of wrong) expect([args, await run(['stops', ...args])]).toEqual([args, { code: 2, out: [], err: [STOPS_USAGE] }])
+    for (const args of wrong) expect([args, usageOf(await run(['stops', ...args]))]).toEqual([args, { code: 2, out: [], usage: STOPS_USAGE }])
     expect(readStopsCommand(['set', '--area', 'finance', '--model', 'glm-4', '--allows-reserve', '--by', 'Otto', ...why])).toEqual({ what: 'set', everything: false, area: 'finance', by: 'Otto', stop: { covers: 'model', id: 'glm-4', form: 'pause', allowsReserve: true, reason: 'x', until: null } })
     expect(readStopsCommand(['set', '--area', 'finance', '--connection', 'ledger', '--until', '2027-01-10T06:00:00+01:00', ...why])).toMatchObject({ stop: { covers: 'connection', until: new Date('2027-01-10T05:00:00Z') } })
     expect(readStopsCommand(['set', '--everything', '--until', '2027-01-10T06:00:00Z', ...why])).toMatchObject({ everything: true, until: new Date('2027-01-10T06:00:00Z') })
@@ -80,7 +83,7 @@ describe('the program', () => {
 
   test('studio: refuses what it does not know or what lacks something, and says how it is used', async () => {
     const wrong = [[], ['fly'], ['toString'], ['pair'], ['pair', '--code'], ['pair', '--code', ''], ['pair', 'AAAA-BBBB-CCCC-DDDD'], ['pair', '--code', 'x', '--by', ''], ['status', '--code', 'x'], ['status', '--by', 'x'], ['leave', '--code', 'x'], ['leave', 'now']]
-    for (const args of wrong) expect([args, await run(['studio', ...args])]).toEqual([args, { code: 2, out: [], err: [STUDIO_USAGE] }])
+    for (const args of wrong) expect([args, usageOf(await run(['studio', ...args]))]).toEqual([args, { code: 2, out: [], usage: STUDIO_USAGE }])
     expect(readStudioCommand(['pair', '--code', 'c', '--by', 'Otto', '--settings', 'x.yaml'])).toEqual({ what: 'pair', code: 'c', by: 'Otto', settings: 'x.yaml' })
     expect(readStudioCommand(['leave'])).toEqual({ what: 'leave', by: expect.stringMatching(/./) })
     expect(readStudioCommand(['status'])).toEqual({ what: 'status' })
@@ -96,7 +99,7 @@ describe('the program', () => {
       [...one, '--against', 'nobody'], [...one, '--against', ''], [...one, '--release', '--against', 'one-agent'],
       ...['', 'tomorrow', '2028-02-29', '2027-02-29T12:00:00Z', '2028-02-29T12:00:00'].map((time) => [...one, '--at', time]), [...one, '--release', '--at', '2028-02-29T12:00:00Z'],
     ]
-    for (const args of wrong) expect([args, await run(['test', ...args])]).toEqual([args, { code: 2, out: [], err: [TEST_USAGE] }])
+    for (const args of wrong) expect([args, usageOf(await run(['test', ...args]))]).toEqual([args, { code: 2, out: [], usage: TEST_USAGE }])
     expect(readTestCommand([...one, '--only', 'a', '--only', 'b', '--runs', '5', '--at-once', '1', '--minutes', '10', '--settings', 'x.yaml'])).toEqual({ package: 'a.tar.gz', only: ['a', 'b'], runs: 5, atOnce: 1, longestMs: 600_000, settings: 'x.yaml', release: null })
     expect(readTestCommand([...one, '--with', 'c.tar.gz', '--with', 'd.tar.gz'])).toEqual({ package: 'a.tar.gz', with: ['c.tar.gz', 'd.tar.gz'], release: null })
     expect(readTestCommand([...one, '--with', ''])).toBeNull()

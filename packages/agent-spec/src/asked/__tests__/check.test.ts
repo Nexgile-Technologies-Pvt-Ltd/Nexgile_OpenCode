@@ -111,7 +111,7 @@ describe('names', () => {
   test('that nobody knows are said with the nearest one and with those that there are', () => {
     expect(said('select region from ordr')).toEqual(['unknown_table: There is no table "ordr". Did you mean order? The tables are order, order_line, customer, product, invoice, complaint.'])
     expect(said('select regoin from order')).toEqual(['unknown_field: There is no column "regoin" in order. Did you mean region? order has order_no, order_day, customer, region, net_amount, state, promised_day, shipped_day.'])
-    expect(said('select segment from order')[0]).toStartWith('unknown_field: There is no column "segment" in order. There is customer.segment. order has ')
+    expect(said('select segment from order')[0]).toStartWith('unknown_field: There is no column "segment" in order. There is customer.segment. Write it with its table, such as customer.segment, everywhere in the query. The tables between are brought along. order has ')
     expect(said('select x.region from order o')).toEqual(['unknown_table: "x" is no table of this query. It has o.'])
     // the name that the database has for a column is no name here
     expect(said('select ctry_cd from order')[0]).toStartWith('unknown_field: There is no column "ctry_cd" in order.')
@@ -130,6 +130,21 @@ describe('names', () => {
     expect(said('select region, turnover from order group by region having turnover > 100')).toEqual([])
     // of a column that is in no table nothing else is said than before
     expect(said('select sum(turnovr) from order')[0]).toStartWith('unknown_field: There is no column "turnovr" in order.')
+  })
+
+  test('a number of the company where the day should stand is told to be left out, because it has one', () => {
+    const own = (written: string) => `not_allowed: "turnover" is a number of the company and no day. It goes by a day of its own: write during(${written}), and leave its name out.`
+    expect(said("select region, turnover from order where during(turnover, '2026') group by region")).toEqual([own("'2026'")])
+    expect(said("select region, o.turnover from order o where during(o.turnover, 'it''s') group by region")[0]).toBe(own("'it''s'"))
+    expect(said('select turnover from order where during(turnover)')[0]).toBe(own("'last month'"))
+    const noDay = { ...ASKABLE, numbers: ASKABLE.numbers.map((one) => ({ ...one, ...(one.id === 'turnover' && { day: null }) })) }
+    expect(said("select turnover from order where during(turnover, '2026')", noDay)[0]).toStartWith('not_allowed: "turnover" is a number of the company and no day. Say which column holds the day: during(order.')
+    // one that belongs to another table is nothing of this one, and a column stays a column
+    expect(said("select count(*) from order o join customer c on c.customer_no = o.customer where during(c.turnover, '2026')")[0]).toStartWith('unknown_field: There is no column "turnover" in c.')
+    expect(said("select turnover from order where during(order_day, '2026')")).toEqual([])
+    const sameName = { ...ASKABLE, numbers: ASKABLE.numbers.map((one) => ({ ...one, ...(one.id === 'turnover' && { name: 'order_day' }) })) }
+    expect(said("select count(*) from order where during(order_day, '2026')", sameName)).toEqual([])
+    expect(said('select count(*) from order o where o.turnover > 5')[0]).toStartWith('not_allowed: "turnover" is a number of the company and no column')
   })
 
   test('where only the lines are counted, a line may stand for what may be shown and not grouped', () => {

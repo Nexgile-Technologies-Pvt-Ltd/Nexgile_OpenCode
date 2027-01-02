@@ -7,18 +7,22 @@ import { cn } from '@/lib/utils'
  * refused, the field that the person was in has the focus again.
  */
 export function SavingFields({ saving, className, children }: { saving: boolean; className?: string; children: React.ReactNode }) {
-  const fields = React.useRef<HTMLFieldSetElement>(null)
-  const before = React.useRef<HTMLElement | null>(null)
+  // Not asked of the page once the fields are locked: Chrome took the focus away in that moment until version 153, later
+  // versions do so a frame after it
+  const focused = React.useRef<HTMLElement | null>(null)
 
   React.useLayoutEffect(() => {
-    if (saving) {
-      const focused = document.activeElement
-      before.current = focused instanceof HTMLElement && fields.current?.contains(focused) ? focused : null
-      return
-    }
-    if (document.activeElement === document.body) before.current?.focus()
-    before.current = null
+    if (!saving && document.activeElement === document.body) focused.current?.focus()
   }, [saving])
 
-  return <fieldset ref={fields} disabled={saving} className={cn('min-w-0', className)}>{children}</fieldset>
+  return (
+    <fieldset
+      disabled={saving}
+      className={cn('min-w-0', className)}
+      onFocus={({ target }) => { focused.current = target }}
+      onBlur={({ currentTarget }) => { if (!currentTarget.disabled) focused.current = null }}
+    >
+      {children}
+    </fieldset>
+  )
 }

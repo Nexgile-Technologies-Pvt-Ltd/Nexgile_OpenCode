@@ -5,7 +5,7 @@
  *
  * Between the two stands our own database. While it is away, the same question is asked again: nothing that is asked here counts twice.
  */
-import { type DataSchema, fitData, FunctionCallSchema, KeySentAsSchema } from '@nexgile/agent-spec/schema'
+import { type DataSchema, fitAnswer, FunctionCallSchema, KeySentAsSchema } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import { type ConnectionTest, type FoundWrite, notTested, saidNo, saidYes, type TestAsked, TestSheet, type ToolCall, type ToolConnector, type ToolOutcome, type WorkerNeed } from '../contracts/index.ts'
 import { roomFor } from '../engine/large.ts'
@@ -152,7 +152,7 @@ function askedBy({ areaId, connection, operation, input, outputSchema, files, fr
 function outcomeOf({ kind, outputSchema }: AskedCall, ended: Ended): ToolOutcome {
   if (ended.state === 'done') {
     // without the fields that nobody asked for. That an action happened is not lost with an answer of another shape: whoever asks looks at it
-    const fits = outputSchema && fitData(outputSchema as unknown as DataSchema, ended.output)
+    const fits = outputSchema && fitAnswer(outputSchema as unknown as DataSchema, ended.output)
     return { kind: 'done', ...handedOverIn(outputSchema as unknown as DataSchema | null, fits?.ok ? fits.value : ended.output), at: ended.at.toISOString(), version: null, more: false, notes: [] }
   }
   const { code, message, again, nothingHappened } = ended.error

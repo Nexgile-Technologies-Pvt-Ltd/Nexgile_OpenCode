@@ -4,6 +4,8 @@ import { isArabic, isArabicFormOf, isDense, plainForm, writtenWords } from '../w
 
 export const fold = (text: string): string => plainForm(text).trim()
 export const wordsOf = (text: string): string[] => writtenWords(fold(text))
+/** `month_end` and `monthEnd` as a person writes them. */
+export const spaced = (name: string): string => name.replaceAll('_', ' ').replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2')
 /** `words` of a column of an answer: the word of each value that has one for itself. Of several the first one that somebody wrote counts. */
 export function wordsFor(field: ObjectField): { words?: Record<string, string> } {
   const own = ('value_words' in field ? (field.value_words ?? []) : []).flatMap(({ word, values }) => (values.length === 1 ? [[String(values[0]), word] as const] : []))

@@ -117,7 +117,7 @@ test('a wrong file or argument ends with 2, and says what to repair', async () =
   const [warehouse, order] = [at('warehouse.yaml'), at('order.yaml')]
   expect(await wrong()).toStartWith('Usage: try-read')
   expect(await wrong('--connection', warehouse, '--input', '{}')).toStartWith('Usage: try-read')
-  expect(await wrong('--conection', warehouse)).toStartWith('Usage: try-read')
+  expect(await wrong('--conection', warehouse)).toStartWith('There is no option --conection. Did you mean --connection?\nUsage: try-read')
   expect(await wrong('--connection', at('nothing.yaml'))).toContain('cannot be read')
   expect(await wrong('--connection', warehouse, '--read', order, '--input', '{')).toContain('no JSON')
   expect(await wrong('--connection', warehouse, '--read', order, '--input', '{"orderNos":"A-1"}')).toContain('orderNos')

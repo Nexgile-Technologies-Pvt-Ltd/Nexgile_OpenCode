@@ -5,7 +5,7 @@
  */
 import { typeOfData } from '../expr/index.ts'
 import type { Expr, LiteralType } from '../expr/tree.ts'
-import { columnsIn, mapColumns, partsOf } from '../meanings/index.ts'
+import { columnsIn, keptOf, mapColumns, moved, partsOf } from '../meanings/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import type { Askable } from './askable.ts'
 import type { CheckedColumn, CheckedQuestion } from './check.ts'
@@ -163,8 +163,12 @@ export function mayStandForNothing(text: string, question: CheckedQuestion, aska
     if (!asked || !table || !field || !kind || table.key.includes(name) || asked.once?.fields.includes(name) || seen.has(`${table.id} ${name}`)) return []
     const known = new Set(codesOf(field).filter(({ says }) => !SAYS_NOTHING.test(says)).map(({ value }) => value))
     const isDecided = (value: string): boolean => !word(name).test(text) && new RegExp(`(?<![\\p{L}\\p{N}-])${RegExp.escape(value)}(?![\\p{L}\\p{N}])`, 'u').test(approved)
+    // somebody typed 9999999 into a field that holds cents, and a question finds it there as 99999.99
+    const kept = keptOf(field)
+    const inFull = (value: string): string => (kept !== null && 'moves' in kept ? (moved(value, kept.moves) ?? value) : value)
     const values = (kind === 'text' ? (use.for === 'value' ? [] : TEXTS) : kind === 'day' ? [...EARLY, ...LATE] : NUMBERS)
-      .filter((value) => !known.has(value) && !isDecided(value) && !use.but?.includes(value) && (use.values === undefined || use.values.includes(value)))
+      .filter((value) => (use.values === undefined || use.values.includes(value)) && ![value, inFull(value)].some((each) => known.has(each) || isDecided(each) || use.but?.includes(each)))
+      .map(inFull)
     if (values.length === 0) return []
     seen.add(`${table.id} ${name}`)
     const of = `"${titleOf(name, field)}" of "${table.title}"`
@@ -188,7 +192,7 @@ export function mayStandForNothing(text: string, question: CheckedQuestion, aska
 }
 /** How many rows have each of these days or numbers, and of numbers the smallest and the largest other one. */
 function asksFor({ tables, chosen, today, used }: CheckedQuestion, path: string, rows: Expr | null, kind: 'day' | 'number', values: readonly string[]): CheckedQuestion {
-  const of = values.map((value) => literal(kind === 'day' ? 'date' : 'whole', value))
+  const of = values.map((value) => literal(kind === 'day' ? 'date' : value.includes('.') ? 'decimal' : 'whole', value))
   const isOne = (one: Expr): Expr => ({ kind: 'compare', op: '==', left: column(path), right: one, ...at })
   const made = (title: string, how: CheckedColumn['how'], formula: Expr): CheckedColumn => ({ title, how, kind: how === 'count' ? 'whole' : 'number', from: { formula }, isOwnTitle: true, unit: null, digits: null, isPersonal: false, number: null })
   const others: Expr = { kind: 'not', of: call('one_of', [column(path), ...of]), ...at }

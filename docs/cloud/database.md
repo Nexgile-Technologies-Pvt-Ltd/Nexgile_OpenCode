@@ -2907,6 +2907,8 @@ The base tables:
 - `0860_company_map_words.sql` (CMP-8, [when a source changes](company-map-changes.md#when-a-source-writes-its-words-in-another-way)) lets `company_map_key_counts` have a row for an object too, and adds
   `words`: how many of its rows have each word by which a number chooses them, and how many other values the column has. Expand only: a column that may be null, and a wider check.
 - `0861_name_order.sql` (#2528, [writing queries](#writing-queries)) adds the collation `name_order`, in which "Step 2" stands before "Step 10". Expand only.
+- `0862_source_two_ways.sql` and `0863_source_two_ways_index.sql` (#2547, [../specs/sources.md](../specs/sources.md#when-a-passage-can-be-read-in-two-ways)) add to `requirement_sources` what a day or
+  an amount of the quoted passage means that can be read in two ways (`read_as`), as a person said, who (`read_as_by`) and when (`read_as_at`). Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

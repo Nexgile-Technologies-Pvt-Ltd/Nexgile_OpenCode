@@ -11,7 +11,7 @@ import type { Expr } from '@nexgile/agent-spec/expr'
 import { columnsIn } from '@nexgile/agent-spec/meanings'
 import { daysLeft } from './days-left.ts'
 import { hiddenIn } from './hidden.ts'
-import { bare, functionOf, isNumber, keyRead, lastOf, nameOf, numberRead, readFormula, type FunctionKind, type ReadFormula } from './read.ts'
+import { bare, functionOf, isChangedAmount, isNumber, keyRead, lastOf, nameOf, numberRead, readFormula, type FunctionKind, type ReadFormula, wholeIn } from './read.ts'
 import type { QuestionSql } from './sql.ts'
 import { NotWritten, type Portion, RowsWriter, type AskedRows, type Asking } from './write.ts'
 
@@ -57,7 +57,10 @@ export function writeQuestion(sql: QuestionSql, question: CheckedQuestion, table
 
   const keys = question.keys.map((key) => names.add(nameOf(key)))
   const keyAt = (at: number): string => keyOf(rows, question.keys[at]!, question.isPart === true)
-  const inner = question.keys.map((_, at) => `${keyAt(at)} as ${sql.quoted(keys[at]!)}`)
+  // What stands in a list and in no order of it can be put by the clock of the company when it is here. The lines of a part are put together afterwards, so two of them may have the same time then
+  const isLater = (at: number): boolean => (question.isPart || !question.isGrouped) && !question.order.some(({ by }) => 'key' in by && by.key === at)
+  const later = question.keys.map((key, at) => (key.kind === 'field' && rows.isTime(key.field) && isLater(at) ? rows.minutesOfSource(key.field) : null))
+  const inner = question.keys.map((_, at) => `${later[at]?.sql ?? keyAt(at)} as ${sql.quoted(keys[at]!)}`)
   const functions = new Functions(marked, rows, names, inner)
 
   const seen = (as: string): string[] => {
@@ -108,10 +111,9 @@ export function writeQuestion(sql: QuestionSql, question: CheckedQuestion, table
   const conditions = [...seen(question.tables[0]!.as), ...(question.where ? [rows.condition(question.where)] : []), ...(index?.only ? [index.only] : []), ...choices()]
   // what stands in the rows of a source: the keys, and the row with which the portion before ended
   const beforeRows = values.length
-  const ofRows = [
-    ...(asking.among ? [{ asked: rows.among(asking.among), shown: rows.amongShown(asking.among) }] : []),
-    ...(asking.portion?.behind ? [{ asked: behind(asking.portion.behind, keyAt, (at, value) => rows.valueOf(question.keys[at]!, value)), shown: '/* behind the rows that came before */' }] : []),
-  ]
+  const among = asking.among ? { asked: [rows.among(asking.among)], shown: [rows.amongShown(asking.among)] } : null
+  // by the names of the keys: how one of them is made can take thousands of letters, and here it stands up to three times
+  const next = asking.portion?.behind ? { asked: behind(asking.portion.behind, (at) => `r.${sql.quoted(keys[at]!)}`, (at, value) => rows.valueOf(question.keys[at]!, value)), shown: '/* behind the rows that came before */' } : null
   const countOfRows = values.length - beforeRows
 
   // each column of the answer, and those of a formula that is worked out here
@@ -126,21 +128,25 @@ export function writeQuestion(sql: QuestionSql, question: CheckedQuestion, table
       const value = `r.${sql.quoted(keys[source.key]!)}`
       const own = placed.get(source.key) ?? place(isNumber(key, column) ? sql.written(value) : value, keys[source.key]!)
       placed.set(source.key, own)
-      return (cells: ReadonlyArray<string | null>) => keyRead(key, column, cells[own] ?? null, question.isPart, sql.dayRead)
+      const shown = later[source.key]?.shown
+      const byClock = (cell: string | null): string | null => (cell === null || !shown ? cell : String(shown(wholeIn(cell))))
+      return (cells: ReadonlyArray<string | null>) => keyRead(key, column, byClock(cells[own] ?? null), question.isPart, sql.dayRead)
     }
     const { uses, read } = asks[at]!
-    return (cells: ReadonlyArray<string | null>) => numberRead(column, read((value) => cells[functionPlaces.get(value)!] ?? null), uses.isDivided, question.isPart, sql.dayRead)
+    const isDivided = uses.isDivided || isChangedAmount(source.formula, (id) => rows.isKept(id))
+    return (cells: ReadonlyArray<string | null>) => numberRead(column, read((value) => cells[functionPlaces.get(value)!] ?? null), isDivided, question.isPart, sql.dayRead)
   })
   const functionPlaces = new Map<number, number>()
   for (const { uses } of asks.filter((one) => one !== null)) for (const at of uses.functions) if (!functionPlaces.has(at)) functionPlaces.set(at, place(sql.written(functions.all[at]!.sql), functions.all[at]!.name))
 
-  const linesWith = (only: readonly string[]): string[] => [
+  const linesWith = (only: readonly string[], onlyNext: string | undefined): string[] => [
     `select ${outer.join(', ')}`,
     'from (',
     `  select ${inner.join(', ')}`,
     ...from.map((line) => `  ${line}`),
     ...(only.length > 0 ? [`  where ${only.join('\n    and ')}`] : []),
     ') r',
+    ...(onlyNext === undefined ? [] : [`where ${onlyNext}`]),
     ...(question.isGrouped && keys.length > 0 ? [`group by ${keys.map((name) => `r.${sql.quoted(name)}`).join(', ')}`] : []),
     ...(having === null ? [] : [`having ${having}`]),
   ]
@@ -154,17 +160,17 @@ export function writeQuestion(sql: QuestionSql, question: CheckedQuestion, table
     // one more, so that somebody notices that there are others
     end.push(sql.limited(ordered.length > 0 ? '' : sql.anyOrder, isOne ? 1 : (asking.portion?.lines ?? question.limit) + 1).trim())
   }
-  const partsWith = (only: readonly string[]): Array<string | number> => [...linesWith(only), ...end].join('\n').split(MARK).map((part, at) => (at % 2 === 0 ? part : Number(part)))
+  const partsWith = (which: 'asked' | 'shown'): Array<string | number> => [...linesWith([...conditions, ...(among?.[which] ?? [])], next?.[which]), ...end].join('\n').split(MARK).map((part, at) => (at % 2 === 0 ? part : Number(part)))
   return {
-    parts: partsWith([...conditions, ...ofRows.map(({ asked }) => asked)]), values, names: back, read: (cells) => readers.map((read) => read(cells)),
-    ...(ofRows.length > 0 && { shown: { parts: partsWith([...conditions, ...ofRows.map(({ shown }) => shown)]).map((one) => (typeof one === 'number' && one >= beforeRows ? one - countOfRows : one)), values: values.toSpliced(beforeRows, countOfRows) } }),
+    parts: partsWith('asked'), values, names: back, read: (cells) => readers.map((read) => read(cells)),
+    ...((among || next) && { shown: { parts: partsWith('shown').map((one) => (typeof one === 'number' && one >= beforeRows ? one - countOfRows : one)), values: values.toSpliced(beforeRows, countOfRows) } }),
     ...(index && { early: { isWhole: isOne || index.only === null, ...(isOne && { isOne }) } }),
     withoutZone: [...rows.withoutZone],
     mark: (cells) => keys.map((_, at) => { const own = placed.get(at); if (own === undefined) throw new Error('This key does not come back.'); return cells[own] ?? null }),
   }
 }
 
-/** What comes after a line in the order of its keys, in which nothing stands at the end. `key` is written each time anew, because it can have values beside the query. */
+/** What comes after a line in the order of its keys, in which nothing stands at the end. */
 function behind(mark: NonNullable<Portion['behind']>, key: (at: number) => string, value: (at: number, cell: string) => string): string {
   const from = (at: number): string => {
     const [cell, isLast] = [mark[at]!, at === mark.length - 1]

@@ -19,7 +19,8 @@
  * - With `samePress` (the web app) every request of a route that takes a key has one, and one that nobody answered keeps it:
  *   the same request again within three minutes is somebody who presses the button once more. It makes nothing twice, whatever
  *   became of the first, and a change that names the version it was made on is not refused as if somebody else had been
- *   faster. A 409 of a route that takes no key says `isMaybeOwn` then. A `DELETE` has no key: pressed once more, it is done when nothing is there any more. Any other change in between
+ *   faster. A 409 of a route that takes no key, a 403 and a 404 say `isMaybeOwn` then. A `DELETE` that answers nothing has no key: pressed once more, it is done when nothing is there any more.
+ *   Any other change in between
  *   ends that: a thing that was made, deleted and is made again is a new one.
  * - 401 calls `onUnauthorized` (the web app goes to sign-in) and throws `unauthenticated`.
  * - Responses are checked against the route's schema (`validateResponses`, on by default): a mismatch throws
@@ -598,7 +599,8 @@ export function createClient<T extends RouteTable = Routes>(options: ClientOptio
       if (isBusy || RETRY_STATUSES.has(res.status)) noAnswer()
       else if (unsafe) unanswered.clear()
       if (!error) return success(route, res, text)
-      if (isMaybeDone && press && key === undefined && res.status === 409) error.isMaybeOwn = true
+      // what was changed may have taken the right to change it, or the thing itself, away: that is asked before a key is looked at
+      if (isMaybeDone && press && (res.status === 403 || res.status === 404 || (res.status === 409 && key === undefined))) error.isMaybeOwn = true
       if (isMaybeDone && (route.repeatable || press) && route.method === 'DELETE' && error.code === 'not_found') {
         // where a deletion answers with something, that is an empty object
         if (route.status === 204) return undefined

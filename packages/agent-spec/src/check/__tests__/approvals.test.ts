@@ -150,3 +150,33 @@ describe('a large amount goes out in small parts', () => {
     expect(other('${input.invoiceId}', '${input.customerId}')).toEqual([expect.stringContaining('approval.in_parts.same[0]')])
   })
 })
+
+describe('what is for somebody of the company, and waits for somebody of the company', () => {
+  const REFUND = 'ontology/actions/book-refund.yaml'
+  const WARNING = `APPROVAL_OF_OWN ${REFUND} approval`
+  const END = 'stand_in: role:finance-head }'
+  const field = (text: string) => swap(REFUND, '    invoiceId: {', `    ${text}\n    invoiceId: {`)
+  const isNeeded = [swap(REFUND, 'required: [invoiceId, ', 'required: [employee, invoiceId, '), swap('workflows/refund.yaml', '            with:\n              invoiceId: ${input.invoiceId}\n              amount:', '            with:\n              employee: mia@acme.test\n              invoiceId: ${input.invoiceId}\n              amount:')]
+  const says = (text: string) => swap(REFUND, END, END.replace(' }', `, ${text} }`))
+
+  for (const text of [
+    'employee: { type: string }', 'employeeEmail: { type: string, format: email }', 'mitarbeiter_id: { type: string }', 'employee_number: { type: integer }', 'colleagues: { type: array, items: { type: string } }',
+  ]) test(`warns: ${text}`, () => expect(codes('refund', field(text))).toEqual([WARNING]))
+  for (const text of [
+    'customer: { type: string }', 'numberOfEmployees: { type: integer }', 'employeeType: { type: string, enum: [new, old] }', 'employedSince: { type: string, format: date }', 'employee: { type: string, from_person: email }',
+  ]) test(`is quiet: ${text}`, () => expect(codes('refund', field(text))).toEqual([]))
+
+  test('is quiet when the package says who must not decide, or why people may decide about their own', () => {
+    for (const text of ['never_by: ["${input.employee}"]', 'own: { reason: The branch has one person. }']) expect(codes('refund', field('employee: { type: string }'), ...isNeeded, says(text))).toEqual([])
+  })
+  test('a field that may be missing is said, because without it nobody is asked', () =>
+    expect(codes('refund', field('employee: { type: string }'), says('never_by: ["${input.employee}"]'))).toEqual([`may_be_missing ${REFUND} approval.never_by[0]`]))
+  test('the message and the repair name the field and who says yes', () => {
+    const [finding] = found('refund', field('employee: { type: string }'))
+    // without "required" the next look would name that, so both stand here at once
+    expect([finding!, found('refund', field('employee: { type: string }'), ...isNeeded)[0]!].map(({ fix }) => fix.includes('"employee" has to stand under "required" of the input'))).toEqual([true, false])
+    expect(finding).toMatchObject({ severity: 'warning', message: expect.stringContaining('("employee"), and a person with role:finance-lead says yes to it'), fix: expect.stringContaining('never_by: ["${input.employee}"]') })
+  })
+  test('what stands in it is checked as every expression', () =>
+    expect(codes('refund', says('never_by: ["${input.nobody}"]'))).toEqual([expect.stringContaining('approval.never_by[0]')]))
+})

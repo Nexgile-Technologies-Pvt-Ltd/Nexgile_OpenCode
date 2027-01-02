@@ -5,7 +5,7 @@
  */
 import { isLocking, type KeyPurpose, purposeOf } from '@nexgile/agent-spec/protect'
 import { howHidden, isFileType } from '@nexgile/agent-spec/places'
-import { fitData, type ProtectStep } from '@nexgile/agent-spec/schema'
+import { fitAnswer, type ProtectStep } from '@nexgile/agent-spec/schema'
 import { type Checked, checkText, type KeyRing, kidOf, type Locking, once, ProtectProblem, readSignedLetter, readSignedText, type Signing, signText, utf8 } from '@nexgile/protect'
 import { notPutBack } from '../content-checks/signs.ts'
 import { type Json, type JsonObject, KINDS_FOR_WORK } from '../contracts/index.ts'
@@ -227,7 +227,7 @@ function shaped(text: string, output: NonNullable<ProtectStep['output']>): Json 
   } catch {
     throw new StepProblem('output', 'It was opened, and what is in it is no JSON. Take "output" out of the step, when it is a text.')
   }
-  const fitted = fitData(output, value)
+  const fitted = fitAnswer(output, value)
   if (!fitted.ok) throw new StepProblem('output', `It was opened, and what is in it has not the shape that the step says${placeOf({ path: fitted.problems[0]!.path, message: NOT_THERE[fitted.problems[0]!.code] ?? 'It does not fit.' })}`)
   return fitted.value
 }

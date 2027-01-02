@@ -251,7 +251,7 @@ export const TASK_START_ROUTES = {
     ...write,
   }),
   'tasks.address.update': defineRoute({ id: 'tasks.address.update', method: 'PATCH', path: `${PATH}/:taskId/address`, params: TaskParams, body: UpdateTaskAddressBody, response: TaskAddressChanged, ...write }),
-  'tasks.address.remove': defineRoute({ id: 'tasks.address.remove', method: 'DELETE', path: `${PATH}/:taskId/address`, params: TaskParams, response: z.strictObject({ deleted: z.literal(true) }), ...write }),
+  'tasks.address.remove': defineRoute({ id: 'tasks.address.remove', method: 'DELETE', path: `${PATH}/:taskId/address`, params: TaskParams, response: z.strictObject({ deleted: z.literal(true) }), ...write, idempotency: 'supported' }),
   'tasks.messages.list': defineRoute({ id: 'tasks.messages.list', method: 'GET', path: `${PATH}/:taskId/messages`, params: TaskParams, query: TaskMessagesQuery, response: TaskMessageList, ...read }),
   'tasks.messages.read': defineRoute({ id: 'tasks.messages.read', method: 'GET', path: `${PATH}/:taskId/messages/:messageId`, params: MessageParams, response: TaskMessageContent, ...read }),
   'tasks.messages.again': defineRoute({

@@ -137,6 +137,7 @@ export const SECRET_ROUTES = {
     maxBodyBytes: PUT_BODY_LIMIT,
     auth: 'session',
     scope: 'org',
+    idempotency: 'supported',
   }),
   'secrets.org.delete': defineRoute({
     id: 'secrets.org.delete',
@@ -167,6 +168,7 @@ export const SECRET_ROUTES = {
     maxBodyBytes: PUT_BODY_LIMIT,
     auth: 'session',
     scope: 'org',
+    idempotency: 'supported',
   }),
   'secrets.workspace.delete': defineRoute({
     id: 'secrets.workspace.delete',

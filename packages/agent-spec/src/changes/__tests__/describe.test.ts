@@ -100,6 +100,9 @@ describe('more is riskier, less is safer', () => {
     says(ACTION, [['deadline: 48h', 'deadline: 72h']], ['riskier approval.deadline changed'])
     says(ACTION, [['deadline: 48h', 'deadline: 48h, people: 2']], ['safer approval.people changed'])
     says(ACTION, [['deadline: 48h', 'deadline: 48h, own: { reason: Few people. }']], ['riskier approval.own added'])
+    const keepsOut = 'deadline: 48h, never_by: ["${input.invoiceId}"]'
+    says(ACTION, [['deadline: 48h', keepsOut]], ['safer approval.never_by added'])
+    says(ACTION, [[keepsOut, 'deadline: 48h']], ['riskier approval.never_by removed'], edited(ACTION, [['deadline: 48h', keepsOut]]))
     // whoever asks decides alone: nobody else looks at it, and nobody else reads it
     const [few, alone] = ['deadline: 48h, own: { reason: Few people. }', 'deadline: 48h, own: { reason: Few people., only: true }']
     says(ACTION, [['deadline: 48h', alone]], ['riskier approval.own added'])

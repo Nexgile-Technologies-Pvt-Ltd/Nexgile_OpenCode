@@ -1,0 +1,41 @@
+# On this branch only, and never on main: why the picture of a changed page is not the page's own at GitHub (LST, #2305)
+name: Probe, a page's picture on Linux
+
+on:
+  push:
+    branches: [claude/project-thread-0moyzr]
+    paths: [.github/workflows/probe-linux.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: Probe, a page's picture on ubuntu-latest
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      - name: Install the browser
+        run: bunx playwright install --with-deps chromium
+
+      - name: The test
+        run: bun test --timeout 90000 ./packages/browser-host/src/__tests__/page-edits.integration.test.ts
+
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pictures
+          path: logs
+          retention-days: 3

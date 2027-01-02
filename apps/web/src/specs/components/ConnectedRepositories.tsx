@@ -20,6 +20,7 @@ import { useChangedSettings } from '../hooks/use-changed-settings'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { seesLess } from '../permissions'
 import { orgGitSettingsPath } from '../paths'
+import { useOnlyReadWords } from './only-read'
 import { ShellLink } from './parts'
 import { ProjectEmpty } from './ProjectEmpty'
 import { ProjectSettingsHeading } from './ProjectSettingsParts'
@@ -90,6 +91,7 @@ export function ConnectedRepositoriesList({ project, connected, codeRead, onLoad
   onRetry(): void
 }) {
   const { t } = useTranslation()
+  const onlyRead = useOnlyReadWords()
   const columns = useMemo<SettingsColumn<SpecProjectRepository>[]>(() => [
     {
       key: 'name',
@@ -115,13 +117,13 @@ export function ConnectedRepositoriesList({ project, connected, codeRead, onLoad
     return (
       <ProjectEmpty icon={FolderGit2} data-specs-empty="repositories">
         <h3 className="text-label-lg font-semibold">{t('specs.project.repositories.emptyTitle')}</h3>
-        <p className="text-label-sm text-foreground/70">{t('specs.project.repositories.whoManages')}</p>
+        <p className="text-label-sm text-foreground/70">{onlyRead ?? t('specs.project.repositories.whoManages')}</p>
       </ProjectEmpty>
     )
   }
   return (
     <>
-      <p className="text-label-sm text-foreground/70" data-repositories-read-only="">{t('specs.project.repositories.whoManages')}</p>
+      <p className="text-label-sm text-foreground/70" data-repositories-read-only="">{onlyRead ?? t('specs.project.repositories.whoManages')}</p>
       <SettingsTable
         name="project-repositories"
         caption={t('specs.project.repositories.caption', { project: project.name })}

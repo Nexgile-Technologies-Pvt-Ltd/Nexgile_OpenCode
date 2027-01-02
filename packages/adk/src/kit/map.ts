@@ -1,10 +1,10 @@
 /** The business map in code: objects, links, numbers, examples, reads, rules and actions (`ontology/` of a package). */
 import { FIELDS_OF_FILE, type FileField } from '@nexgile/agent-spec/expr'
-import type { GitAction, GitRead, Tax, WrittenDay } from '@nexgile/agent-spec/schema'
+import type { GitAction, GitRead, KeptIn, Tax, WrittenDay } from '@nexgile/agent-spec/schema'
 import { dataOf, list, objectOf, optional, text, type AnswerClock, type Day, type DecimalText, type Described, type Duration, type Fields, type FieldSpec, type HoldsOf, type Shape } from './data.ts'
 import { approvedOf, CIRCLE, DescriptionError, fieldsOf, headOf, inWords, isGroup, makeEntry, needs, only, said, sourceOf, titleOf, type Compiler, type CopyFields, type Entry, type EntryFields, type Money, type Person, type Ref, type Role, type Sha256, type SourceSpec } from './entry.ts'
 import { missingOf, readingOf, shapeOfThing, THING_FIELDS, type KeyReading, type MissingPartners, type ThingEntry } from './things.ts'
-import { askingOf, type MailSpec, type OutsideSpec } from './asks.ts'
+import { askingOf, type MailSpec, type NeverBy, type OutsideSpec } from './asks.ts'
 import { conditionText, describing, expressionText, isExpr, numberNamed, ofRows, passedOn, pathOf, root, rowOf, rowOfTable, runRoot, schemaOfValue, templateText, touch, type AnyExpr, type BooleanExpr, type Condition, type DateExpr, type DecimalExpr, type ExprOf, type FixedOf, type IntegerExpr, type ObjectExpr, type ReferenceText, type RunExpr, type TextExpr, type TimeExpr, type UnknownExpr, type ValueFor } from './expr.ts'
 
 const ENTRY_FIELDS = ['title', 'description', 'state', 'source', 'owner', 'valid', 'approved'] as const
@@ -13,7 +13,7 @@ const COPY_FIELDS = ['companyMap', ...ENTRY_FIELDS] as const
 
 /** The names that the kit takes for each thing of the format. A test compares them with the schema, field by field. */
 export const MAP_FIELDS = {
-  object: ['table', 'key', 'fields', 'columns', 'personal', 'ignoreChanges', 'written', 'tax', 'unit', 'unitField', 'rates', 'questions', ...COPY_FIELDS],
+  object: ['table', 'key', 'fields', 'columns', 'personal', 'ignoreChanges', 'written', 'tax', 'keptIn', 'unit', 'unitField', 'rates', 'questions', ...COPY_FIELDS],
   ratesOfObject: ['currency', 'since', 'rate', 'into', 'where'],
   questions: ['connection', 'also', 'columns', 'rows', 'timeZone'],
   asked: ['agentsMay', 'also', 'examples', 'valueWords'],
@@ -44,7 +44,7 @@ export const MAP_FIELDS = {
   sumLimit: ['sumOf', 'max', 'per', 'for'],
   countLimit: ['countOf', 'max', 'per', 'for'],
   noLimit: ['max', 'reason'],
-  approval: ['when', 'by', 'people', 'deadline', 'standIn', 'giveUp', 'clock', 'inParts', 'own', 'together', 'mail', 'outside'],
+  approval: ['when', 'by', 'people', 'deadline', 'standIn', 'giveUp', 'clock', 'inParts', 'own', 'neverBy', 'together', 'mail', 'outside'],
   inParts: ['sumOf', 'over', 'within', 'same', 'name'],
   notInParts: ['over', 'reason'],
   noApproval: ['when', 'reason'],
@@ -159,6 +159,8 @@ export interface ObjectSpec<F extends Shape> extends EntryFields, CopyFields {
   written?: { readonly [Name in keyof F]?: WrittenDay }
   /** For an amount, whether the tax is in it: "included" for what somebody pays, "excluded" for the price without it, "alone" for the tax itself. Both kinds are then never added up or compared as if they were the same. */
   tax?: { readonly [Name in keyof F]?: Tax }
+  /** In what the source keeps a number that it does not keep in full: "hundredths" for whole cents, so that 4711 is 47.11, "thousands" for 12 that means 12,000, "minor_units" for the smallest coin of the currency of each row. Every question then has the number in full. */
+  keptIn?: { readonly [Name in keyof F]?: KeptIn }
   /** In what a number is counted, when it is the same in every row: { weight: 'kg' }. Numbers in two units are then never added up or compared. */
   unit?: { readonly [Name in keyof F]?: string }
   /** The field with the unit of each row, when they have several: { quantity: 'uom' }, or one of another table with its name in front, 'material.unit'. A sum then takes one unit, or has one line for each. */
@@ -213,6 +215,7 @@ export function object<const F extends Shape>(id: string, spec: ObjectSpec<F>): 
     for (const [name, mark] of marks(spec.ignoreChanges)) known(name, 'ignoreChanges').ignore_changes = mark
     for (const [name, way] of Object.entries(spec.written ?? {})) if (way !== undefined) known(name, 'written').written = way
     for (const [name, tax] of Object.entries(spec.tax ?? {})) if (tax !== undefined) known(name, 'tax').tax = tax
+    for (const [name, way] of Object.entries(spec.keptIn ?? {})) if (way !== undefined) known(name, 'keptIn').kept_in = way
     for (const [name, unit] of Object.entries(spec.unit ?? {})) if (unit !== undefined) known(name, 'unit').unit = unit
     for (const [name, holder] of Object.entries(spec.unitField ?? {})) if (holder !== undefined) known(name, 'unitField').unit_field = holder
     const { rates } = spec
@@ -1354,6 +1357,11 @@ export interface NeededApproval<I extends Shape> {
   inParts?: AddedUp<I> | { over: 'none'; reason: string }
   /** A person may approve what they started themselves, for this reason. With `only`, nobody else is asked about it, or reads it, before the deadline. It does not go together with two people. */
   own?: { reason: string; only?: true }
+  /**
+   * Who must not decide, because it is about them: `({ input }) => [input.employee]`. They are known by their email address. They are not asked, cannot say yes, and read nothing
+   * of it. When nobody can tell who it is, nobody is asked, and the action is refused.
+   */
+  neverBy?: NeverBy | ((values: { input: ObjectExpr<I>; run: RunExpr }) => NeverBy)
   /** Several equal ones up to this amount may be decided together. */
   together?: { maxAmount: Money; reason: string }
   /** The email that says it waits, in your own words. Without it, the email says only that something waits, and where. */

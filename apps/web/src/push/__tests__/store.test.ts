@@ -350,6 +350,20 @@ describe('the devices', () => {
     expect(w.failed).toEqual(['end'])
   })
 
+  test('nobody answered, and it is off the list: it ended, and this browser gives its address up (#2305)', async () => {
+    const w = await on()
+    const lost = () => Object.assign(new Error('network'), { code: 'network' })
+    w.platform.fail['me.push.devices.end'] = [lost(), lost()]
+    await w.store.end('d1')
+    expect(w.failed).toEqual(['end'])
+    expect(w.kept()).not.toBeNull()
+    w.platform.state.devices = w.platform.state.devices.filter((d) => d.id !== 'd1')
+    await w.store.end('d1')
+    expect(w.failed).toEqual(['end'])
+    expect(w.kept()).toBeNull()
+    expect(w.store.snapshot().here).toBe('off')
+  })
+
   test('"Try" says when the message arrived', async () => {
     const w = await on()
     w.platform.onTry = () => (w.platform.state.devices[0]!.lastArrivedAt = '2027-01-05T10:00:01.000Z')
@@ -407,6 +421,24 @@ describe('the settings', () => {
     await w.store.saveSettings({ quiet: true })
     expect(w.failed).toEqual(['save'])
     expect(w.store.snapshot().state!.settings!.quiet).toBe(false)
+  })
+
+  test('nobody answered: what the platform has says whether it is saved (#2305)', async () => {
+    const w = world()
+    await w.store.load()
+    const lost = () => Object.assign(new Error('network'), { code: 'network' })
+    w.platform.state.settings = { ...settings, quiet: true }
+    w.platform.fail['me.push.settings.set'] = [lost(), lost(), lost()]
+    await w.store.saveSettings({ quiet: true })
+    expect(w.failed).toEqual([])
+    expect(w.store.snapshot()).toMatchObject({ savedRound: 1, state: { settings: { quiet: true } } })
+    await w.store.saveSettings({ shows: 'line' })
+    expect(w.failed).toEqual(['save'])
+    expect(w.store.snapshot().state!.settings!.shows).toBe(settings.shows)
+    w.platform.fail['me.push.get'] = [lost()]
+    await w.store.saveSettings({ shows: 'line' })
+    expect(w.failed).toEqual(['save', 'save'])
+    expect(w.store.snapshot()).toMatchObject({ savedRound: 1, state: { settings: { quiet: true, shows: settings.shows } } })
   })
 })
 

@@ -17,7 +17,7 @@ import { lastMessageRole, lastUserText, offeredToolName, toolResultTexts } from 
 import { bash, note, plays, report, turnDoors } from './support/door.ts'
 import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
-import { setChatPrograms } from './support/chat-programs.ts'
+import { comesBackTo, setChatPrograms } from './support/chat-programs.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
 import { THE_CHATS } from './support/made-up-chats.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
@@ -80,12 +80,12 @@ test('a mistake with a picture in a channel: mentioned, asked, answered, pull re
   checksPass = async () => { await fakeGithub.changePullRequest(repo, 1, 'checks', { conclusion: 'success' }) }
   await connectSlack(page, org)
 
-  // the bot is invited, and the channel gets the repository in the settings
+  // the bot is invited while the settings are open in another window, and the channel gets the repository there
+  await page.goto(`/o/${org.slug}/settings/chat-programs`)
   await slack.does('channel', { name: CHANNEL, people: ['mia', 'eddie', 'olivia'] })
   await slack.does('invite', { person: 'mia', channel: CHANNEL })
-  await page.goto(`/o/${org.slug}/settings/chat-programs`)
   const row = page.getByRole('table', { name: words('rooms.title') }).getByRole('row').filter({ hasText: CHANNEL })
-  await expect(row).toBeVisible()
+  await comesBackTo(page, row)
   await row.locator('[data-chat-change]').click()
   const form = page.getByRole('dialog')
   await form.locator('select').first().selectOption({ label: repo })

@@ -41,9 +41,16 @@ export function toolSentences(texts: Texts, { kind, title, connection, also, cha
     const who = t('agents.tool.approval.who', { count: approval.people, role: roleName(texts, approval.by) })
     said.push(approval.when === 'always' ? t('agents.tool.approval.always', { who }) : t('agents.tool.approval.when', { who }))
     if (approval.inParts) said.push(partsSentence(texts, approval.inParts))
+    if (approval.neverBy.length > 0) said.push(t('agents.tool.approval.never', { who: listOf(texts.language, approval.neverBy.map((one) => neverWords(texts, one))) }))
   }
   if (change.noLimit !== null) said.push(t('agents.tool.noLimit', { reason: visible(change.noLimit) }))
   return said
+}
+
+/** An address stands there as it is, and of a value of the case the name of its field. */
+function neverWords(texts: Texts, template: string): string {
+  const field = /^\$\{input\.([^}]+)\}$/.exec(template)?.[1]
+  return field === undefined ? visible(template) : texts.t('agents.tool.approval.field', { field: inQuotes(texts, [visible(field)]) })
 }
 
 function partsSentence({ t, language }: Texts, { over, currency, withinMs, same }: NonNullable<NonNullable<NonNullable<Tool['change']>['approval']>['inParts']>): string {

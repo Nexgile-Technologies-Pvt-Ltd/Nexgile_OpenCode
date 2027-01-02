@@ -54,7 +54,7 @@ import { COMMAND_ENV_DENY_ENV, withoutDeniedEnv } from '../sandbox/command-env.t
 import { OWN_SECRETS_ROOT_ENV } from '../sandbox/session-secrets.ts'
 import { isSandboxForced } from '../sandbox/settings.ts'
 import { getExtraCommandEnv, getSecretCommandEnv } from './extra-env.ts'
-import { type ProcessRules, rulesOfSession, saidBySets } from '../rule-sets/in-force.ts'
+import { NO_RULES, type ProcessRules, rulesInForce } from '../rule-sets/in-force.ts'
 import { SECRET_ENV_NAMES_ENV } from './secret-output.ts'
 import { PiSteerTracker } from './pi-agent/steer-tracker.ts'
 import { afterCallInEditor } from './editor/index.ts'
@@ -102,7 +102,7 @@ export function buildPiSubprocessEnv(input: {
 }
 
 /** CTL-6: what a process knows of rules that was told nothing. */
-export const NO_RULES_TOLD = JSON.stringify({ network: null, saidBy: '', without: [] } satisfies ProcessRules);
+export const NO_RULES_TOLD = JSON.stringify({ ...NO_RULES, without: [] } satisfies ProcessRules);
 
 /**
  * Backend implementation using the Pi coding agent SDK via subprocess.
@@ -615,8 +615,9 @@ export class PiAgent extends BaseAgent {
 
   /** CTL-6: what of the rules the subprocess holds itself. It hears of them before its first command, and before the next one after each change; without any, nothing. */
   rulesForProcess(): ProcessRules {
-    const sessionId = this.config.session?.id;
-    return { network: rulesOfSession(sessionId).network ?? null, saidBy: saidBySets(sessionId, 'network'), without: this.secretsTakenAway() };
+    const { rules: { network }, saidBy, because } = rulesInForce(this.config.session?.id);
+    const held = network ? { rules: { network }, saidBy: { network: saidBy.network ?? [] }, ...(because && { because }) } : NO_RULES;
+    return { ...held, without: this.secretsTakenAway() };
   }
 
   override rulesChanged(): void {

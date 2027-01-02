@@ -34,10 +34,12 @@ import { openingError, StoreError } from '@nexgile/agent-runtime/store'
 import { AREAS_USAGE, areasCommand, readAreasCommand } from './areas-command.ts'
 import { BOXES_USAGE, boxesCommand, readBoxesCommand } from './boxes-command.ts'
 import { whyAway } from './database-away.ts'
-import { draftMap } from './draft-map.ts'
+import { DRAFT_MAP_USAGE, draftMap } from './draft-map.ts'
+import { asksForHelp, COMMANDS, helpForAll, isCommand, noCommand, whatIsWrong, wrongCall, type CommandName } from './help.ts'
 import { IMPROVE_USAGE, improveCommand, readImproveCommand } from './improve-command.ts'
 import { buildIndexes } from './indexes-part.ts'
 import { KEYS_USAGE, keysCommand, readKeysCommand } from './keys-command.ts'
+import { errorWords } from './log.ts'
 import { migrateDatabase, startProgram, type Program } from './program.ts'
 import { OFFICE_USAGE, officeCommand, readOfficeCommand } from './office-command.ts'
 import { PEOPLE_USAGE, peopleCommand, readPeopleCommand } from './people-command.ts'
@@ -49,13 +51,14 @@ import { readRulesCommand, RULES_USAGE, rulesCommand } from './rules-command.ts'
 import { DEFAULT_SETTINGS, readSettings, sayProblem, type Settings, SettingsError, settingsText } from './settings.ts'
 import { readSettingsCommand, SETTINGS_USAGE, settingsCommand } from './settings-command.ts'
 import { doubtsIn } from './settings-doubts.ts'
+import { openAnswer } from './standard-output.ts'
 import { readStopsCommand, STOPS_USAGE, stopsCommand } from './stops-command.ts'
 import { readStudioCommand, STUDIO_USAGE, studioCommand } from './studio-command.ts'
 import { readSimulateCommand, SIMULATE_USAGE, simulateCommand } from './simulate-command.ts'
 import { onTerminal } from './terminal.ts'
 import { readTestCommand, TEST_USAGE, testCommand } from './test-command.ts'
 import { tryModels } from './try-models.ts'
-import { tryRead } from './try-read.ts'
+import { TRY_READ_USAGE, tryRead } from './try-read.ts'
 import { VERSION } from './version.ts'
 
 export interface Output {
@@ -63,7 +66,31 @@ export interface Output {
   err(text: string): void
 }
 
-const COMMANDS = 'run, check, migrate, record, stops, keys, settings, recovery, areas, people, rules, studio, report, test, simulate, improve, boxes, office, draft-map, check-map, try-read, try-models, version'
+const simple = (command: string, options = ''): string => `Usage: ${command} ${options}[--settings <file>]`
+/** How each command is used. `check-map` says it itself, with the command line of the ADK. */
+const USAGES: Record<Exclude<CommandName, 'check-map' | 'version'>, string> = {
+  run: simple('run'),
+  check: simple('check'),
+  migrate: simple('migrate', '[--indexes] '),
+  'try-models': simple('try-models'),
+  record: RECORD_USAGE,
+  stops: STOPS_USAGE,
+  keys: KEYS_USAGE,
+  settings: SETTINGS_USAGE,
+  recovery: RECOVERY_USAGE,
+  areas: AREAS_USAGE,
+  people: PEOPLE_USAGE,
+  rules: RULES_USAGE,
+  studio: STUDIO_USAGE,
+  report: REPORT_USAGE,
+  test: TEST_USAGE,
+  simulate: SIMULATE_USAGE,
+  improve: IMPROVE_USAGE,
+  boxes: BOXES_USAGE,
+  office: OFFICE_USAGE,
+  'draft-map': DRAFT_MAP_USAGE,
+  'try-read': TRY_READ_USAGE,
+}
 
 /** In development nobody waits for the end of long work: an open run goes on at the next start. */
 const DEVELOPMENT_STOP_MS = 5_000
@@ -115,32 +142,32 @@ interface OwnCommand {
   run(settings: Settings, output: Output, env: Environment): Promise<number>
 }
 
-const withArguments = <C extends { settings?: string }>(usage: string, read: (args: string[]) => C | null, run: (command: C, settings: Settings, output: Output, env: Environment) => Promise<number>) =>
-  (args: string[]): { usage: string; own: OwnCommand | null } => {
+const withArguments = <C extends { settings?: string }>(read: (args: string[]) => C | null, run: (command: C, settings: Settings, output: Output, env: Environment) => Promise<number>) =>
+  (args: string[]): OwnCommand | null => {
     const command = read(args)
-    return { usage, own: command && { ...(command.settings !== undefined && { settings: command.settings }), run: (settings, output, env) => run(command, settings, output, env) } }
+    return command && { ...(command.settings !== undefined && { settings: command.settings }), run: (settings, output, env) => run(command, settings, output, env) }
   }
 
 /** The commands that take more than `--settings`. */
-const OWN_ARGUMENTS: Record<string, ReturnType<typeof withArguments>> = {
-  record: withArguments(RECORD_USAGE, readRecordCommand, recordCommand),
-  stops: withArguments(STOPS_USAGE, readStopsCommand, stopsCommand),
-  keys: withArguments(KEYS_USAGE, readKeysCommand, keysCommand),
-  settings: withArguments(SETTINGS_USAGE, readSettingsCommand, settingsCommand),
-  recovery: withArguments(RECOVERY_USAGE, readRecoveryCommand, recoveryCommand),
-  areas: withArguments(AREAS_USAGE, readAreasCommand, areasCommand),
-  people: withArguments(PEOPLE_USAGE, readPeopleCommand, peopleCommand),
-  rules: withArguments(RULES_USAGE, readRulesCommand, rulesCommand),
-  studio: withArguments(STUDIO_USAGE, readStudioCommand, studioCommand),
-  test: withArguments(TEST_USAGE, readTestCommand, (command, settings, output, env) => {
+const OWN_ARGUMENTS: Partial<Record<CommandName, ReturnType<typeof withArguments>>> = {
+  record: withArguments(readRecordCommand, (command, settings, output, env) => recordCommand(command, settings, output, env, untilStopped)),
+  stops: withArguments(readStopsCommand, stopsCommand),
+  keys: withArguments(readKeysCommand, keysCommand),
+  settings: withArguments(readSettingsCommand, settingsCommand),
+  recovery: withArguments(readRecoveryCommand, recoveryCommand),
+  areas: withArguments(readAreasCommand, areasCommand),
+  people: withArguments(readPeopleCommand, peopleCommand),
+  rules: withArguments(readRulesCommand, rulesCommand),
+  studio: withArguments(readStudioCommand, studioCommand),
+  test: withArguments(readTestCommand, (command, settings, output, env) => {
     const stopped = untilStopped(command.area !== undefined || settings.development?.endsWithInput)
     return testCommand(command, settings, output, env, stopped, command.pagesOnInput ? lineOfInput(stopped) : null)
   }),
-  simulate: withArguments(SIMULATE_USAGE, readSimulateCommand, (command, settings, output, env) => {
+  simulate: withArguments(readSimulateCommand, (command, settings, output, env) => {
     const stopped = untilStopped(command.area !== undefined || settings.development?.endsWithInput)
     return simulateCommand(command, settings, output, env, stopped, command.pagesOnInput ? lineOfInput(stopped) : null)
   }),
-  improve: withArguments(IMPROVE_USAGE, readImproveCommand, (command, settings, output, env) => {
+  improve: withArguments(readImproveCommand, (command, settings, output, env) => {
     const stopped = untilStopped(true)
     return improveCommand(command, settings, output, env, stopped, command.pagesOnInput ? lineOfInput(stopped) : null)
   }),
@@ -149,50 +176,54 @@ const OWN_ARGUMENTS: Record<string, ReturnType<typeof withArguments>> = {
 /** Runs one command; the answer is the exit code. */
 export async function main(args: string[], output: Output, env: Record<string, string | undefined> = process.env): Promise<number> {
   const [command, ...rest] = args
+  const about = command === 'help' ? rest[0] : asksForHelp(command) ? undefined : asksForHelp(rest.at(-1)) ? command : null
+  if (about === undefined) {
+    output.out(helpForAll(DEFAULT_SETTINGS))
+    return 0
+  }
+  if (about !== null && isCommand(about) && about !== 'check-map' && about !== 'version') {
+    output.out(`${COMMANDS[about]}.\n\n${USAGES[about]}`)
+    return 0
+  }
+  if (command === 'help') return await main(about === 'check-map' ? [about, '--help'] : [about!], output, env)
+  if (command === '--version') return await main(['version'], output, env)
+  if (command === undefined || !isCommand(command)) {
+    output.err(noCommand(command))
+    return 2
+  }
   if (command === 'version') {
     output.out(VERSION)
     return 0
   }
+  // with the command line of the ADK, which the Runtime itself does not need
+  if (command === 'check-map') return await (await import('./check-map.ts')).checkMap(rest, output, env, untilStopped())
+  const wrong = (): number => {
+    for (const line of wrongCall(command, rest, USAGES[command])) output.err(line)
+    return 2
+  }
   if (command === 'boxes') {
     const boxes = readBoxesCommand(rest)
-    if (boxes) return await boxesCommand(boxes, output, env, untilStopped)
-    output.err(BOXES_USAGE)
-    return 2
+    return boxes ? await boxesCommand(boxes, output, env, untilStopped) : wrong()
   }
   if (command === 'office') {
     const office = readOfficeCommand(rest)
-    if (office) return await officeCommand(office, output, env, untilStopped)
-    output.err(OFFICE_USAGE)
-    return 2
+    return office ? await officeCommand(office, output, env, untilStopped) : wrong()
   }
   // also with settings that cannot be read: that can be what is wrong
   if (command === 'report') {
     const report = readReportCommand(rest)
-    if (report) return await reportCommand(report, output, env)
-    output.err(REPORT_USAGE)
-    return 2
+    return report ? await reportCommand(report, output, env) : wrong()
   }
-  if (command === 'draft-map') return await draftMap(rest, output, env, untilStopped())
-  // with the command line of the ADK, which the Runtime itself does not need
-  if (command === 'check-map') return await (await import('./check-map.ts')).checkMap(rest, output, env, untilStopped())
-  if (command === 'try-read') return await tryRead(rest, output, env, untilStopped())
-  const reading = command !== undefined && Object.hasOwn(OWN_ARGUMENTS, command) ? OWN_ARGUMENTS[command]!(rest) : null
-  if (reading?.own === null) {
-    output.err(reading.usage)
-    return 2
+  if (command === 'draft-map' || command === 'try-read') {
+    if (whatIsWrong(command, rest, USAGES[command]) !== null) return wrong()
+    return await (command === 'draft-map' ? draftMap : tryRead)(rest, output, env, untilStopped())
   }
-  const own = reading?.own ?? null
-  if (!own && command !== 'run' && command !== 'check' && command !== 'migrate' && command !== 'try-models') {
-    output.err(command === undefined ? `Name a command: ${COMMANDS}` : `Unknown command ${JSON.stringify(command)}. There are: ${COMMANDS}`)
-    return 2
-  }
+  const own = OWN_ARGUMENTS[command]?.(rest)
+  if (own === null) return wrong()
   const onlyIndexes = command === 'migrate' && rest.includes('--indexes')
   if (onlyIndexes) rest.splice(rest.indexOf('--indexes'), 1)
   const [flag, path = env.NEXGILE_AGENTS_SETTINGS || DEFAULT_SETTINGS] = !own ? rest : own.settings === undefined ? [] : ['--settings', own.settings]
-  if (!own && (rest.length > 2 || (flag !== undefined && (flag !== '--settings' || rest.length < 2)))) {
-    output.err(`Usage: ${command} ${command === 'migrate' ? '[--indexes] ' : ''}[--settings <file>]`)
-    return 2
-  }
+  if (!own && (rest.length > 2 || (flag !== undefined && (flag !== '--settings' || rest.length < 2)))) return wrong()
   let database: string | null = null
   try {
     const settings = readSettings(path, env)
@@ -243,6 +274,20 @@ export async function main(args: string[], output: Output, env: Record<string, s
   }
 }
 
+/** For what nobody has foreseen. Its text may hold a value that nobody should see in a log, so only the kind of the error is said, and where it was. */
+function sayMistake(err: unknown, output: Output, env: Environment): number {
+  const { error, code, at } = errorWords(err)
+  output.err(`This is a mistake of the Runtime and not yours: ${[error, code, at && `at ${at}`].filter(Boolean).join(', ')}. Set NEXGILE_DEBUG=1 to see all of it, and tell us.`)
+  if (env.NEXGILE_DEBUG) output.err(err instanceof Error ? (err.stack ?? String(err)) : String(err))
+  return 1
+}
+
 if (import.meta.main) {
-  process.exitCode = await main(process.argv.slice(2), { out: (text) => console.log(onTerminal(text)), err: (text) => console.error(onTerminal(text)) })
+  const answer = openAnswer()
+  const output: Output = { out: (text) => answer.print(`${onTerminal(text)}\n`), err: (text) => console.error(onTerminal(text)) }
+  const exit = await main(process.argv.slice(2), output).catch((err: unknown) => sayMistake(err, output, process.env))
+  const lost = await answer.end()
+  // a script that reads an empty file has to hear of it
+  if (lost !== null) output.err(`The answer could not be written (${lost}).${exit === 0 ? ' What the command had to do is done.' : ''}`)
+  process.exitCode = lost !== null && exit === 0 ? 1 : exit
 }

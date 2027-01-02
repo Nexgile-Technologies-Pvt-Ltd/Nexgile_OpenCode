@@ -20,7 +20,7 @@ function idAt(ms: number, n: number): string {
 
 const item = (id: string): NotificationItem => ({ id, orgId: USER, type: 'workspace.failed', createdAt: new Date(T0), readAt: null, actor: null, resource: null, payload: {} })
 
-/** `isHeard`: the listener works, and hears its own pings. Without it they are never heard: after two beats the streams poll. */
+/** `isHeard`: the listener works, and no beat comes while a test runs (on a machine that stands still for two of 20 ms the listener would count as lost). Without it no ping is heard: after two beats the streams poll. */
 function world({ isHeard = false } = {}) {
   const rows: string[] = []
   let deliver: (payload: string) => void = () => {}
@@ -42,7 +42,7 @@ function world({ isHeard = false } = {}) {
         .slice(0, o.limit)
         .map(item),
   } as unknown as Inbox
-  const hub = new NotificationStreams({ db, inbox, log: createCapturingLogger({ level: 'error' }).logger, max: 10, heartbeatMs: 20, pollMs: 20, commentMs: 60_000 })
+  const hub = new NotificationStreams({ db, inbox, log: createCapturingLogger({ level: 'error' }).logger, max: 10, heartbeatMs: isHeard ? 60_000 : 20, pollMs: 20, commentMs: 60_000 })
   return { rows, hub, live: (id: string) => deliver(`${USER}:${id}`) }
 }
 
@@ -98,12 +98,17 @@ describe('read on another device', () => {
       })()
       return lines
     })
-    await Bun.sleep(10)
-    for (const lines of said) lines.length = 0
+    const count = ['event: unread', 'data: {"count":0}']
+    const areTold = async () => {
+      for (const until = Date.now() + 4_000; Date.now() < until && said.some((lines) => lines.length < count.length);) await Bun.sleep(5)
+      for (const lines of said) expect(lines.splice(0)).toEqual(count)
+    }
+    await areTold() // what each begins with
     w.live('read')
     w.live('something else')
+    await areTold()
     await Bun.sleep(10)
-    for (const lines of said) expect(lines).toEqual(['event: unread', 'data: {"count":0}'])
+    expect(said).toEqual([[], []])
     await w.hub.close()
   })
 })

@@ -16,7 +16,8 @@ import {
 } from '../store/index.ts'
 import { stopIn, untilWords } from '../stops/index.ts'
 import type { AnswerClock, AnswerTimes } from '../work-time/index.ts'
-import { askedOf, askFirst, finishApproval, finishQuestion, hasYes, needsInside, passOn, peopleNamed, stepApproval, tellYes, toDecision, votesOf } from './change.ts'
+import { isNamedIn, trueAddresses } from './never.ts'
+import { askedOf, askFirst, finishApproval, finishQuestion, hasYes, keptOutBy, needsInside, passOn, peopleNamed, stepApproval, tellYes, toDecision, votesOf } from './change.ts'
 import { askedUntil, OPERATOR_ROLE, type PeopleDeps, scopeOf, timesIn } from './deps.ts'
 import { harmRefused } from './harm.ts'
 import { asksAgain, goesAtOf, latestOf, MISSED, timeProblem } from './later.ts'
@@ -64,6 +65,7 @@ export class PostgresApprovals implements Approvals {
     const known = request.outside ? await addressesOf(this.deps, request.scope, request.outside.people) : []
     const kept = await this.deps.store.keep(areaId, `runs/${runId}`, request as unknown as Json)
     const wantedBy = await this.wantedBy(request)
+    const never = await trueAddresses(this.deps, request.scope, request.people.never)
     const found = await this.deps.store.inArea(areaId, async tx => {
       const now = this.deps.clock.now()
       const run = await lockInboxOfRun(tx, runId)
@@ -100,7 +102,7 @@ export class PostgresApprovals implements Approvals {
         {
           ...plan, id, runId, requestKey: request.requestKey, digest: request.digest, title: request.title,
           ...asks, ...sizes, farAbove: above, mailSender, request: kept, standIn,
-          peopleNeeded: request.twoPeople ? 2 : 1, notBy: request.excluded, ownAllowed: request.ownAllowed ?? null, wantedBy: run.isTry ? [] : wantedBy, retries: request.retries ?? 0, askedAt: now, lastStep: null,
+          peopleNeeded: request.twoPeople ? 2 : 1, notBy: request.excluded, ownAllowed: request.ownAllowed ?? null, wantedBy: run.isTry ? [] : wantedBy, neverBy: run.isTry ? [] : await keptOutBy(tx, never), retries: request.retries ?? 0, askedAt: now, lastStep: null,
           standInAskedAt: null, clock,
         },
         // A cancel was first: it is there for the record, and nobody sees it
@@ -171,9 +173,11 @@ export class PostgresApprovals implements Approvals {
       if (!mine && answer === 'yes' && row.goesAt !== null) return { kind: 'late', row }
       const wrongTime = goesAt === null ? null : timeProblem(goesAt, latestOf(request, row, now), now)
       if (wrongTime) return wrongTime
-      const saw = here?.saw !== undefined ? saveable(here.saw) : shownText(request, await this.askedBack(tx, row.id), await limitsLeft(tx, request.limits ?? [], row.caseId, now), filesShown(await listFilesBehind(tx, row.runId), request.input), row.farAbove, row.mailSender)
+      const person = request.named ? await personIn(tx, input.person) : null
+      const isAboutThem = person !== null && isNamedIn(request, person)
+      const saw = here?.saw !== undefined ? saveable(here.saw) : shownText(request, await this.askedBack(tx, row.id), await limitsLeft(tx, request.limits ?? [], row.caseId, now), filesShown(await listFilesBehind(tx, row.runId), request.input), row.farAbove, row.mailSender, isAboutThem)
       await addDecision(tx, {
-        id: Bun.randomUUIDv7(), approvalId: row.id, person: input.person, answer, reason, wanted, role: may.role, ownReason: may.ownReason, saw, seenDigest: sha256(saw),
+        id: Bun.randomUUIDv7(), approvalId: row.id, person: input.person, answer, reason, wanted, role: may.role, ownReason: may.ownReason, saw, seenDigest: sha256(saw), isAboutThem,
         asStandIn: may.role !== row.role, channel: here?.channel, goesAt, turn: mine === undefined ? 0 : mine.turn + 1, at: now,
       })
       const others = before.filter(d => d !== mine)

@@ -39,9 +39,11 @@ async function newRun(store: Store, releaseId?: string): Promise<RunScope> {
 }
 /** Without the engine, of which one process can have only one. */
 const start = async (): Promise<Program> => (running = await t.start({ parts: ({ actions }) => [actions] }))
+/** One that looks after no action: on a busy machine the first look of the other one comes late, and ends what the test has only just written down. */
+const startIdle = async (): Promise<Program> => (running = await t.start({ parts: () => [] }))
 
 test('at its start the program ends the claim of a process that stopped, with its event in the record', async () => {
-  const { runtime } = await start()
+  const { runtime } = await startIdle()
   const scope = await newRun(runtime.store)
   // a process of eleven minutes ago took the key and was gone
   const old = new PostgresLedger({ store: runtime.store, now: () => new Date(Date.now() - 11 * 60_000) })
@@ -61,7 +63,7 @@ test('at its start the program ends the claim of a process that stopped, with it
 })
 
 test('after a restore, such a claim may have left: it is looked for, and does not count as never sent', async () => {
-  const { runtime } = await start()
+  const { runtime } = await startIdle()
   const old = new PostgresLedger({ store: runtime.store, now: () => new Date(Date.now() - 11 * 60_000) })
   const claimed = await old.claim({ scope: await newRun(runtime.store), requestKey: 'book', actionId: 'book-refund', key: ['inv-2'], input: { invoiceId: 'inv-2' }, keyIsSent: false, limits: [] })
   if (claimed.kind !== 'claimed') throw new Error(claimed.kind)
@@ -124,10 +126,10 @@ test('it is after midnight on this machine and before midnight in the database: 
 
 const book = (scope: RunScope): ActionRequest => ({ scope, requestKey: 'book', tool: { kind: 'action', id: 'book-refund' }, input: { invoiceId: 'inv-secret', amount: '10.00' }, agentId: null, forPerson: null, observationIds: [] })
 
-/** The example holds from 2027 on, and one entry of it for a year. */
+/** The example holds from 2027 on. */
 const HOLDS = Object.fromEntries(['actions/book-refund', 'objects/invoice', 'reads/get-invoice', 'reads/get-refund', 'rules/refund-allowed'].map((entry) => [
   `ontology/${entry}.yaml`,
-  (entry === 'rules/refund-allowed' ? ['from: 2027-01-01, until: 2027-12-31', 'from: 2026-01-01, until: null'] : ['from: 2027-01-01', 'from: 2026-01-01']) as [string, string],
+  ['from: 2027-01-01', 'from: 2026-01-01'] as [string, string],
 ]))
 const POLICY = 'policies/refund.cedar'
 /** What the record says about a refund that a release with these policies was asked for. */

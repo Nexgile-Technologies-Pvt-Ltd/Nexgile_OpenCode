@@ -4,6 +4,7 @@
  * a text, or a day that another one has written so, is let through and read afterwards.
  */
 import type { Expr } from '@nexgile/agent-spec/expr'
+import { moved } from '@nexgile/agent-spec/meanings'
 import { dayAfter, FAR } from './clock.ts'
 import { beginAt, nameOf, partsOf, type DocumentField, type DocumentRows } from './document-rows.ts'
 import { Beside, withoutLists, WRITABLE, type Part } from './documents.ts'
@@ -72,7 +73,10 @@ function looksOf(rows: DocumentRows, expr: Expr, own: string, mayUse: (as: strin
     return look && [look]
   }
   if (right.is !== 'number' || right.fixed === null) return null
-  const near = around(right.fixed)
+  // of cents the currency of each row can say how many of them make one
+  if (field.kept !== null && !('moves' in field.kept)) return null
+  const fixed = field.kept === null ? right.fixed : moved(right.fixed, -field.kept.moves)
+  const near = fixed === null ? null : around(fixed)
   if (!near) return null
   const ends = op === '==' ? { $gte: near.low, $lte: near.high } : op === '<' || op === '<=' ? { $lte: near.high } : { $gte: near.low }
   return [{ path, ends, types: ['string'] }]

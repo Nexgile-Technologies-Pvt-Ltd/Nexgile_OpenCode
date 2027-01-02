@@ -47,6 +47,8 @@ export interface EgressDecision {
    * gave. Absent when allowed.
    */
   reason?: string;
+  /** What `isAllowed` said about it to the person. */
+  note?: string;
   /** The address the proxy checked and connects to (only with `checkAddress`). */
   address?: string;
   /** `connect` (CONNECT tunnel) or `http` (plain HTTP request). */
@@ -94,10 +96,10 @@ export interface EgressProxyOptions {
    */
   authorize?(req: http.IncomingMessage): boolean;
   /**
-   * Whether a connection to host:port may go out: false refuses it as `not_allowed`, a text for that reason. `req`: the
-   * client's request, which says who asks (its `Proxy-Authorization`).
+   * Whether a connection to host:port may go out: false refuses it as `not_allowed`, a text for that reason, and `{ note }` as
+   * `not_allowed` with a sentence for whoever asked. `req`: the client's request, which says who asks (its `Proxy-Authorization`).
    */
-  isAllowed(host: string, port: number, req: http.IncomingMessage): boolean | string;
+  isAllowed(host: string, port: number, req: http.IncomingMessage): boolean | string | { note: string };
   /**
    * When set, the proxy resolves an allowed name itself (`lookup`) and calls this for every address:
    * the reason to refuse it, or null. One refused address refuses the connection, and the proxy then
@@ -442,7 +444,7 @@ function statusText(code: number): string {
 
 type Admission =
   | { ok: true; addresses: string[] | null; release(): void }
-  | { ok: false; reason: string };
+  | { ok: false; reason: string; note?: string };
 
 export async function startEgressProxy(listen: EgressListen, options: EgressProxyOptions): Promise<EgressProxy> {
   const checking = typeof options.checkAddress === 'function';
@@ -486,23 +488,24 @@ export async function startEgressProxy(listen: EgressListen, options: EgressProx
     }
   };
   /** The reason to refuse it, or null. */
-  const refusedByList = (host: string, port: number, req: http.IncomingMessage): string | null => {
+  const refusedByList = (host: string, port: number, req: http.IncomingMessage): { reason: string; note?: string } | null => {
     try {
       const answer = options.isAllowed(host, port, req);
-      return answer === true ? null : answer || 'not_allowed';
+      if (answer === true) return null;
+      return typeof answer === 'object' ? { reason: 'not_allowed', note: answer.note } : { reason: answer || 'not_allowed' };
     } catch {
-      return 'not_allowed';
+      return { reason: 'not_allowed' };
     }
   };
 
   /** The allow-list, then the limits, then (with checkAddress) the addresses; one decision either way. */
   const admit = async (req: http.IncomingMessage, host: string, port: number, kind: 'connect' | 'http', routed = false): Promise<Admission> => {
-    const refuse = (reason: string, address?: string): Admission => {
-      report({ host, port, allowed: false, reason, kind, ...(address ? { address } : {}) });
-      return { ok: false, reason };
+    const refuse = (reason: string, address?: string, note?: string): Admission => {
+      report({ host, port, allowed: false, reason, kind, ...(note ? { note } : {}), ...(address ? { address } : {}) });
+      return { ok: false, reason, ...(note ? { note } : {}) };
     };
     const refused = routed ? null : refusedByList(host, port, req);
-    if (refused) return refuse(refused);
+    if (refused) return refuse(refused.reason, undefined, refused.note);
     if (routed && options.route!.isUncounted) {
       report({ host, port, allowed: true, kind });
       return { ok: true, addresses: null, release: () => {} };
@@ -581,9 +584,10 @@ export async function startEgressProxy(listen: EgressListen, options: EgressProx
   const serveHttp = (req: http.IncomingMessage, res: http.ServerResponse, target: URL, host: string, port: number, note: string | null) => {
     void admit(req, host, port, 'http').then(async (admission) => {
       if (!admission.ok) {
+        const words = admission.note ?? note;
         res.writeHead(refusalStatus(admission.reason).code, {
-          'Content-Type': 'text/plain; charset=utf-8', [BLOCKED_HEADER]: 'blocked', [REASON_HEADER]: admission.reason, ...noteHeader(note),
-        }).end(refusalBody(host, admission.reason, note));
+          'Content-Type': 'text/plain; charset=utf-8', [BLOCKED_HEADER]: 'blocked', [REASON_HEADER]: admission.reason, ...noteHeader(words),
+        }).end(refusalBody(host, admission.reason, words));
         return;
       }
       // One kind of address: the first, as it is. Both kinds: a request cannot fall back to the other on its way, as a tunnel does
@@ -789,8 +793,9 @@ export async function startEgressProxy(listen: EgressListen, options: EgressProx
       const admission = await admit(req, target.host, target.port, 'connect', isRouted);
       if (!admission.ok) {
         const status = refusalStatus(admission.reason);
-        const body = refusalBody(target.host, admission.reason, note);
-        clientSocket.end(`HTTP/1.1 ${status.code} ${status.text}\r\n${BLOCKED_HEADER}: blocked\r\n${REASON_HEADER}: ${admission.reason}\r\n${headerLines(noteHeader(note))}Content-Type: text/plain; charset=utf-8\r\nContent-Length: ${Buffer.byteLength(body)}\r\nConnection: close\r\n\r\n${body}`);
+        const words = admission.note ?? note;
+        const body = refusalBody(target.host, admission.reason, words);
+        clientSocket.end(`HTTP/1.1 ${status.code} ${status.text}\r\n${BLOCKED_HEADER}: blocked\r\n${REASON_HEADER}: ${admission.reason}\r\n${headerLines(noteHeader(words))}Content-Type: text/plain; charset=utf-8\r\nContent-Length: ${Buffer.byteLength(body)}\r\nConnection: close\r\n\r\n${body}`);
         return;
       }
       if (clientSocket.destroyed) {

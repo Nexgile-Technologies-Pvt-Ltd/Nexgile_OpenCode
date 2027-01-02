@@ -31,6 +31,11 @@ describe('a query', () => {
     same("select case when state = 'open' then 'x' end from order", "select case state when 'open' then 'x' end from order")
   })
 
+  test('compares also as a page writes it, and never inside of a text', () => {
+    for (const sign of ['<', '<=', '<>', '>', '>=']) expect([sign, plain(queryOf(`select a from b where c ${sign.replaceAll('<', '&lt;').replaceAll('>', '&gt;')} 3`))]).toEqual([sign, plain(queryOf(`select a from b where c ${sign} 3`))])
+    expect(queryOf("select a from b where c = '&lt;'").where).toMatchObject({ right: { kind: 'text', value: '&lt;' } })
+    for (const wrong of ['c &amp; 3', 'c & 3', 'c &lt 3']) expect([wrong, said(`select a from b where ${wrong}`)]).toEqual([wrong, expect.stringContaining('"&"')])
+  })
   test('names that are words of SQL', () => {
     // a table of orders is called "order", and a column "group"
     expect(plain(queryOf('select group, order.region from order join product group by group order by group').items)).toEqual([{ as: null, expr: { kind: 'name', table: null, name: 'group' } }, { as: null, expr: { kind: 'name', table: 'order', name: 'region' } }])
@@ -56,6 +61,7 @@ test('what is not possible is said in a sentence that helps', () => {
     ['select a from b; select a from b', 'more_than_one: One query at a time. Something stands behind the first one.'], ['with x as (select 1) select a from x', 'more_than_one: A query is one SELECT, without WITH.'], ['select a from b union select a from c', 'more_than_one: UNION is not possible'],
     ['select a from (select b from c)', 'more_than_one: A query cannot stand in another one.'], ['select a from b where c in (select d from e)', 'more_than_one: A query cannot stand in another one.'], ['select a from b, c', 'unknown_link: Two tables are brought together with JOIN'],
     ['select a from b right join c', 'not_allowed: RIGHT JOIN is not possible.'], ['select a from b join c using (d)', 'unexpected: Write ON with both columns'], ['select a from b.c', 'unknown_table: A table has one name'], ['select a.b.c from a', 'unknown_field: A column has one name with its table in front'],
+    ['select a from b join c ...', 'unexpected: "..." leaves a part of the query out. Write all of it.'], ['select a from b join c on …', 'unexpected: "..." leaves a part'],
     ['select a from b -- c', 'not_allowed: A query has no comments.'], ['select a /* c */ from b', 'not_allowed: A query has no comments.'], ["select a from b where c = 'd", 'unfinished: A text begins here and has no end.'], ['select "a from b', 'unfinished: A name begins here and has no end.'], ["select a from b where c = E'd'", 'not_allowed: Write a text in single quotes, without "E" in front of it.'],
     ['select a from b where c = ?', 'unexpected: A value has no place holder.'], ['select a from b where c = :d', 'unexpected: A value has no place holder.'], ['select a || b from c', 'not_allowed: Texts are not put together in a query.'], ['select a from b where c ~ \'x\'', 'not_allowed: Patterns are not possible.'], ["select a from b where c not like 'x' escape '!'", 'not_allowed: ESCAPE is not possible.'],
     ['select sum(a) over (partition by b) from c', 'not_allowed: Window functions are not possible.'], ['select a from b limit 10 offset 5', 'not_allowed: Only the first rows can be asked for'], ['select a from b limit 5, 10', 'not_allowed: Only the first rows can be asked for'], ['select a from b limit 0', 'bad_number: Say how many rows'], ['select a from b limit 1.5', 'bad_number: Say how many rows'], ['select a from b limit x', 'bad_number: Say how many rows'],

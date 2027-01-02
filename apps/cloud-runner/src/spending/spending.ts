@@ -18,6 +18,7 @@ import type { MeteredSpending, SideUsageInput } from '../telemetry/usage.ts'
 import { sideSessionId } from '../telemetry/usage.ts'
 import { costOfUse, NO_TOKENS, SpendBook, type Who } from './book.ts'
 import { SpendGate } from './gate.ts'
+import type { UsedTokens } from './measure.ts'
 import { costOf, freeModelOf, priceOf, type KnownPrice } from './prices.ts'
 import { askedModel, isLater } from './request.ts'
 import { createVoiceMeter, speakerOf } from './voice.ts'
@@ -40,8 +41,11 @@ export interface SpendingEngine {
   /** Whose budget a chat's work counts for, and as what. */
   spendingOf: (sessionId: string) => { payer: string | null; work: Who['work'] }
   isWorking: (sessionId: string) => boolean
-  /** Whether what the chat itself may cost has room for one more request; without, its turn is being stopped. */
-  hasRoom: (sessionId: string) => Promise<boolean>
+  /**
+   * Whether what the chat itself may cost has room for one more request; without, its turn is being stopped. Where it may cost only so much, it wants to
+   * hear what the request cost, in USD: null is nothing, undefined that nobody knows the price.
+   */
+  hasRoom: (sessionId: string) => Promise<boolean | { ended: (usd: number | null | undefined) => void }>
   /** A budget is at its end: the turn stops, and the chat says why. */
   stopAtBudget: (sessionId: string, end: BudgetEndNotice) => void
   /** Somebody changed a budget: what waits for money asks again. */
@@ -251,14 +255,22 @@ export function createSpending(o: SpendingOptions): Spending {
       }
     },
     async pass({ sessionId: agent, connectionSlug, method, path, body, encoding }, signal) {
-      // the limit of a task holds whether the organisation keeps budgets or not
-      if (engine?.has(agent) && engine.isWorking(agent) && askedModel(method, path, body, encoding) && !(await engine.hasRoom(agent))) {
+      const asked = askedModel(method, path, body, encoding)
+      // The limit of a task holds whether the organisation keeps budgets or not. Its agent sends its next step in the moment in which its turn is stopped, when the
+      // chat does not work any more: that step is asked for too, and what somebody asks for beside the turn is not
+      const isOfAgent = !!asked && !!engine?.has(agent) && (asked.hasTools || engine.isWorking(agent))
+      const room = !isOfAgent || (await engine!.hasRoom(agent))
+      if (!room) {
         await untilStopped(signal)
         return { state: 'refused', status: 403, message: 'This work has used what it may cost. Do not try again.' }
       }
-      if (!gate.mayCount()) return null
+      const ended = (used: UsedTokens | null) => {
+        if (room === true || !asked) return
+        const price = priceOf(connectionOf(connectionSlug), asked.model)
+        room.ended(used && (price ? costOf(price, used) / 1e6 : undefined))
+      }
+      if (!gate.mayCount()) return room === true || !asked ? null : { state: 'go', inputTokens: asked.inputTokens, done: ended }
       if (gate.isOn() && isLater(method, path)) return { state: 'refused', status: 403, message: 'The organisation counts what models cost, and a batch of requests cannot be counted. Ask the model directly.' }
-      const asked = askedModel(method, path, body, encoding)
       if (!asked) return null
       const answer = await gate.enter(
         {
@@ -271,7 +283,8 @@ export function createSpending(o: SpendingOptions): Spending {
         },
         signal,
       )
-      if (answer.state === 'go') return { state: 'go', inputTokens: asked.inputTokens, done: (used) => answer.call.done(used) }
+      if (answer.state === 'go') return { state: 'go', inputTokens: asked.inputTokens, done: (used) => (ended(used), answer.call.done(used)) }
+      ended(null)
       if (answer.state === 'unreachable') return { state: 'refused', status: 503, message: 'The budget of this work could not be asked for ten minutes, so the model was not asked. Try again.' }
       const { end } = answer
       if (engine?.has(agent) && engine.isWorking(agent)) {

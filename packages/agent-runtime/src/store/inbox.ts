@@ -20,7 +20,7 @@ import { runFamily } from './run-family.ts'
 import { FINAL_RUN_STATES, type RunState } from './runs.ts'
 import { OUTSIDE, outsideIdOf } from './outside.ts'
 import { isGivenOn, isHeldBack } from './away.ts'
-import { arrayOf, isApprovalFor, isQuestionFor } from './inbox-for.ts'
+import { arrayOf, isApprovalFor, isKeptOut, isQuestionFor } from './inbox-for.ts'
 import { fromColumns, toColumns, type Kept } from './values.ts'
 
 export type ClockStep = 'remind' | 'stand_in' | 'remind_stand_in' | 'end'
@@ -103,6 +103,18 @@ export async function addressesOfLeft(tx: AreaTx, addresses: readonly string[]):
   return new Set(rows.map(({ address }) => address))
 }
 
+/**
+ * All accounts of the people with these addresses: also those of the same person under another one, as far as the directory of the company says so. Who has had the
+ * address before is one of them too.
+ */
+export async function accountsAt(tx: AreaTx, addresses: readonly string[]): Promise<string[]> {
+  if (addresses.length === 0) return []
+  const rows = await sqlOf(tx)<{ id: string }>`
+    with theirs as materialized (select p.id, p.directory_id from people p where lower(p.email) = any(${arrayOf(partOf(tx), addresses.map((address) => address.trim().toLowerCase()))}))
+    select id from theirs union select o.id from people o join theirs t on o.directory_id = t.directory_id order by id`
+  return rows.map(({ id }) => id)
+}
+
 /** The one whom the directory of the company knows under this number (`people.directory_id`). Null: nobody, or several, whose accounts come from different sign-in services. */
 export async function findPersonOfDirectory(tx: AreaTx, directoryId: string): Promise<PersonInArea | null> {
   const rows = await sqlOf(tx)<RawPerson>`
@@ -159,6 +171,8 @@ export interface NewApproval extends InboxTimes {
   notBy: readonly string[]
   ownAllowed: string | null
   wantedBy: readonly string[]
+  /** Who must not decide, whatever else they may: `keysOfPerson` (people/never.ts). */
+  neverBy?: readonly string[]
   /** How often a person had let a step of the run go again when this was asked. */
   retries: number
   /** To how many people it goes and how many records it changes, as its system says. */
@@ -177,6 +191,7 @@ export interface OfRun {
 }
 
 export interface ApprovalRow extends NewApproval, OfRun {
+  neverBy: readonly string[]
   state: ApprovalRowState
   handedOverBy: string | null
   endedAt: Date | null
@@ -189,7 +204,7 @@ export interface ApprovalRow extends NewApproval, OfRun {
   goesAt: Date | null
 }
 
-interface RawApproval extends Omit<ApprovalRow, 'amount' | 'request' | 'notBy' | 'wantedBy' | 'farAbove'> {
+interface RawApproval extends Omit<ApprovalRow, 'amount' | 'request' | 'notBy' | 'wantedBy' | 'neverBy' | 'farAbove'> {
   farAbove: string | null
   amount: string | null
   currency: string | null
@@ -198,6 +213,7 @@ interface RawApproval extends Omit<ApprovalRow, 'amount' | 'request' | 'notBy' |
   requestSize: string | number | null
   notBy: string[] | null
   wantedBy: string[] | null
+  neverBy: string[] | null
 }
 
 function toApproval(row: RawApproval): ApprovalRow {
@@ -208,6 +224,7 @@ function toApproval(row: RawApproval): ApprovalRow {
     request: fromColumns(`runs/${row.runId}`, requestJson, requestDigest, requestSize)!,
     notBy: row.notBy ?? [],
     wantedBy: row.wantedBy ?? [],
+    neverBy: row.neverBy ?? [],
     farAbove: row.farAbove === null ? [] : (JSON.parse(row.farAbove) as FarAbove[]),
   }
 }
@@ -222,17 +239,20 @@ export async function lockInboxOfRun(tx: AreaTx, runId: string): Promise<{ isOve
   return { isOver: run !== undefined && (FINAL_RUN_STATES as readonly RunState[]).includes(run.state), isTry: run?.isTry ?? false }
 }
 
+/** Null for nobody: nearly every request keeps nobody out, and the lists need not look. */
+const keptOut = (tx: AreaTx, keys: readonly string[] = []): SqlFragment | null => (keys.length === 0 ? null : arrayOf(partOf(tx), keys))
+
 /** Adds an approval. With `ended` it is over from the beginning, because its run is. */
 export async function addApproval(tx: AreaTx, a: NewApproval, ended?: { state: 'withdrawn'; reason: string }): Promise<void> {
   const request = toColumns(a.request, `runs/${a.runId}`)
   await sqlOf(tx)`
     insert into approvals (area_id, id, run_id, request_key, digest, rule, title, effect, amount, currency, request, request_digest, request_size, role, stand_in_role,
-      not_by, own_allowed, wanted_by, retries, people_needed, state, created_at, remind_at, due_at, remind_stand_in_at, ends_at, next_at, ended_at, ended_reason, clock, people, records, far_above, mail_sender)
+      not_by, own_allowed, wanted_by, retries, people_needed, state, created_at, remind_at, due_at, remind_stand_in_at, ends_at, next_at, ended_at, ended_reason, clock, people, records, far_above, mail_sender, never_by)
     values (${tx.area}, ${a.id}, ${a.runId}, ${a.requestKey}, ${a.digest}, ${oneText(a.rule)}, ${oneText(a.title)}, ${a.effect}, ${a.amount?.value ?? null}, ${a.amount?.currency ?? null},
       ${request.json}::text::jsonb, ${request.digest}, ${request.size}, ${a.role}, ${a.standIn},
       array(select jsonb_array_elements_text(${JSON.stringify(a.notBy)}::text::jsonb)), ${a.ownAllowed}, array(select jsonb_array_elements_text(${JSON.stringify(a.wantedBy)}::text::jsonb)),
       ${a.retries}, ${a.peopleNeeded}, ${ended?.state ?? 'open'}, ${a.askedAt}, ${a.remindAt}, ${a.deadlineAt}, ${a.remindStandInAt}, ${a.endsAt}, ${ended ? null : a.remindAt}, ${ended ? a.askedAt : null}, ${ended?.reason ?? null}, ${a.clock ?? null},
-      ${a.people ?? null}, ${a.records ?? null}, ${a.farAbove?.length ? JSON.stringify(a.farAbove) : null}::text::jsonb, ${a.mailSender ?? null})`
+      ${a.people ?? null}, ${a.records ?? null}, ${a.farAbove?.length ? JSON.stringify(a.farAbove) : null}::text::jsonb, ${a.mailSender ?? null}, ${keptOut(tx, a.neverBy)})`
   await tellOfRun(tx, a.runId)
 }
 
@@ -244,7 +264,7 @@ async function listApprovalsById(tx: AreaTx, ids: readonly string[]): Promise<Ap
       a.own_allowed as "ownAllowed", a.wanted_by as "wantedBy", a.retries, a.people_needed as "peopleNeeded", a.state, a.created_at as "askedAt", a.remind_at as "remindAt",
       a.due_at as "deadlineAt", a.remind_stand_in_at as "remindStandInAt", a.ends_at as "endsAt", a.last_step as "lastStep", a.stand_in_asked_at as "standInAskedAt",
       a.handed_over_by as "handedOverBy", a.ended_at as "endedAt", a.ended_reason as "endedReason", a.used_by as "usedByKey", a.signal_due as "signalDue", a.goes_at as "goesAt", a.clock, a.passed_on as "passedOn",
-      a.people, a.records, a.far_above::text as "farAbove", a.mail_sender as "mailSender"
+      a.people, a.records, a.far_above::text as "farAbove", a.mail_sender as "mailSender", a.never_by as "neverBy"
     from approvals a join runs r on r.area_id = a.area_id and r.id = a.run_id join releases rel on rel.area_id = r.area_id and rel.id = r.release_id
     where a.area_id = ${tx.area} and a.id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb)))
     order by a.created_at desc, a.id desc`
@@ -393,11 +413,14 @@ export interface NewQuestion extends InboxTimes {
   toPeople: readonly string[] | null
   standIn: string | null
   about: { approvalId: string; askedBy: string } | null
+  /** As of an approval. */
+  neverBy?: readonly string[]
   /** `QuestionRequest.same` */
   sameAs?: string | null
 }
 
 export interface QuestionRow extends NewQuestion, OfRun {
+  neverBy: readonly string[]
   state: QuestionRowState
   answer: Kept | undefined
   answeredBy: { id: string; name: string } | null
@@ -413,7 +436,8 @@ export interface QuestionRow extends NewQuestion, OfRun {
   passedOn: boolean
 }
 
-interface RawQuestion extends Omit<QuestionRow, 'request' | 'answer' | 'about' | 'answeredBy'> {
+interface RawQuestion extends Omit<QuestionRow, 'request' | 'answer' | 'about' | 'answeredBy' | 'neverBy'> {
+  neverBy: string[] | null
   requestJson: string | null
   requestDigest: string | null
   requestSize: string | number | null
@@ -432,6 +456,7 @@ function toQuestion(row: RawQuestion): QuestionRow {
     ...rest,
     request: fromColumns(`runs/${row.runId}`, requestJson, requestDigest, requestSize)!,
     about: aboutApproval === null ? null : { approvalId: aboutApproval, askedBy: askedBy! },
+    neverBy: row.neverBy ?? [],
     answer: fromColumns(`runs/${row.runId}`, answerJson, answerDigest, answerSize),
     answeredBy: answeredById === null ? null : { id: answeredById, name: answeredByName ?? '' },
   }
@@ -442,11 +467,11 @@ export async function addQuestion(tx: AreaTx, q: NewQuestion, ended?: { state: '
   const request = toColumns(q.request, `runs/${q.runId}`)
   const rows = await sqlOf(tx)`
     insert into questions (area_id, id, run_id, request_key, title, request, request_digest, request_size, role, to_people, stand_in_role, about_approval, asked_by, state, created_at, remind_at, due_at,
-      remind_stand_in_at, ends_at, next_at, ended_at, ended_reason, same_as, clock)
+      remind_stand_in_at, ends_at, next_at, ended_at, ended_reason, same_as, clock, never_by)
     values (${tx.area}, ${q.id}, ${q.runId}, ${q.requestKey}, ${oneText(q.title)}, ${request.json}::text::jsonb, ${request.digest}, ${request.size}, ${q.role},
       case when ${q.toPeople !== null} then array(select jsonb_array_elements_text(${JSON.stringify(q.toPeople ?? [])}::text::jsonb)) end, ${q.standIn},
       ${q.about?.approvalId ?? null}, ${q.about?.askedBy ?? null}, ${ended?.state ?? 'open'}, ${q.askedAt}, ${q.remindAt}, ${q.deadlineAt}, ${q.remindStandInAt}, ${q.endsAt},
-      ${ended ? null : q.remindAt}, ${ended ? q.askedAt : null}, ${ended?.reason ?? null}, ${q.sameAs ?? null}, ${q.clock ?? null})
+      ${ended ? null : q.remindAt}, ${ended ? q.askedAt : null}, ${ended?.reason ?? null}, ${q.sameAs ?? null}, ${q.clock ?? null}, ${keptOut(tx, q.neverBy)})
     on conflict (area_id, run_id, request_key) do nothing returning id`
   await tellOfRun(tx, q.runId)
   return rows.length > 0
@@ -482,7 +507,7 @@ export async function listQuestionsOfRun(tx: AreaTx, runId: string): Promise<Que
 async function listQuestionsWhere(tx: AreaTx, by: { id?: string; approvalId?: string; runId?: string }): Promise<QuestionRow[]> {
   const rows = await sqlOf(tx)<RawQuestion>`
     select q.id, q.run_id as "runId", r.case_id as "caseId", rel.digest as "releaseDigest", q.request_key as "requestKey", q.title,
-      q.request::text as "requestJson", q.request_digest as "requestDigest", q.request_size as "requestSize", q.role, q.to_people as "toPeople", q.stand_in_role as "standIn",
+      q.request::text as "requestJson", q.request_digest as "requestDigest", q.request_size as "requestSize", q.role, q.to_people as "toPeople", q.stand_in_role as "standIn", q.never_by as "neverBy",
       q.about_approval as "aboutApproval", q.asked_by as "askedBy", shown_name(asker) as "askedByName", q.state, q.answer::text as "answerJson", q.answer_digest as "answerDigest", q.is_looked_at as "isLookedAt",
       q.answer_size as "answerSize", coalesce('outside:' || d.outside_id, d.person_id) as "answeredById", shown_name(answerer) as "answeredByName", d.channel as "answeredIn", q.created_at as "askedAt", q.remind_at as "remindAt",
       q.due_at as "deadlineAt", q.remind_stand_in_at as "remindStandInAt", q.ends_at as "endsAt", q.last_step as "lastStep", q.stand_in_asked_at as "standInAskedAt",
@@ -536,7 +561,7 @@ export async function listOpenQuestions(tx: AreaTx, runId: string): Promise<stri
 
 export async function moveQuestion(tx: AreaTx, id: string, times: InboxTimes & { nextAt: Date; at: Date; passedOn?: boolean }): Promise<void> {
   await sqlOf(tx)`
-    update questions set remind_stand_in_at = ${times.remindStandInAt}, ends_at = ${times.endsAt}, last_step = ${times.lastStep},
+    update questions set due_at = ${times.deadlineAt}, remind_stand_in_at = ${times.remindStandInAt}, ends_at = ${times.endsAt}, last_step = ${times.lastStep},
       stand_in_asked_at = ${times.standInAskedAt}, next_at = ${times.nextAt}, passed_on = passed_on or ${times.passedOn ?? false},
       reminded_at = case when ${times.lastStep}::text in ('remind', 'remind_stand_in') then ${times.at}::timestamptz else reminded_at end
     where area_id = ${tx.area} and id = ${id} and state = 'open'`
@@ -651,10 +676,10 @@ export async function listApprovalsWithFile(tx: AreaTx, { id, runId }: { id: str
  * Who is asked for an approval that shows this file (`listFilesBehind`). `runId`: the run that began with it. `isStandInAsked`: the stand-in too,
  * also when the clockwork is late.
  */
-export async function listAskedWithFile(tx: AreaTx, { id, runId }: { id: string; runId: string }, now: Date): Promise<Array<{ role: string; standIn: string | null; isStandInAsked: boolean }>> {
+export async function listAskedWithFile(tx: AreaTx, { id, runId }: { id: string; runId: string }, now: Date): Promise<Array<{ role: string; standIn: string | null; isStandInAsked: boolean; neverBy: string[] }>> {
   return all(await sqlOf(tx)`
     with recursive ${runFamily(tx, runId)}
-    select distinct a.role, a.stand_in_role as "standIn", a.stand_in_role is not null and (a.stand_in_asked_at is not null or (a.state = 'open' and a.due_at <= ${now})) as "isStandInAsked"
+    select distinct a.role, a.stand_in_role as "standIn", a.stand_in_role is not null and (a.stand_in_asked_at is not null or (a.state = 'open' and a.due_at <= ${now})) as "isStandInAsked", coalesce(a.never_by, '{}') as "neverBy"
     from family f join runs r on r.area_id = ${tx.area} and r.id = f.id join approvals a on a.area_id = ${tx.area} and a.run_id = r.id
     where r.parent_run_id is null or strpos(r.input::text, ${id}) > 0`)
 }
@@ -673,6 +698,8 @@ export interface DecisionRow {
   wanted: Json
   role: string | null
   ownReason: string | null
+  /** Their own email address stood in the input. */
+  isAboutThem: boolean
   saw: string
   /** The chat program in which they said it. Null: in the Console, or on the page for somebody outside. */
   channel: string | null
@@ -683,7 +710,8 @@ export interface DecisionRow {
   at: Date
 }
 
-export interface NewDecision extends Omit<DecisionRow, 'personName' | 'channel' | 'goesAt' | 'turn'> {
+export interface NewDecision extends Omit<DecisionRow, 'personName' | 'channel' | 'goesAt' | 'turn' | 'isAboutThem'> {
+  isAboutThem?: boolean
   channel?: string | null
   goesAt?: Date | null
   turn?: number
@@ -696,16 +724,16 @@ export interface NewDecision extends Omit<DecisionRow, 'personName' | 'channel' 
 export async function addDecision(tx: AreaTx, d: NewDecision): Promise<void> {
   const outsideId = outsideIdOf(d.person)
   await sqlOf(tx)`
-    insert into decisions (area_id, id, approval_id, question_id, person_id, outside_id, answer, reason, wanted, role, own_reason, saw, seen_digest, as_stand_in, channel, goes_at, turn, at)
+    insert into decisions (area_id, id, approval_id, question_id, person_id, outside_id, answer, reason, wanted, role, own_reason, saw, seen_digest, as_stand_in, channel, goes_at, turn, at, is_about_them)
     values (${tx.area}, ${d.id}, ${d.approvalId ?? null}, ${d.questionId ?? null}, ${outsideId === null ? d.person : OUTSIDE}, ${outsideId}, ${d.answer}, ${d.reason}, ${d.wanted === null ? null : JSON.stringify(d.wanted)}::text::jsonb,
-      ${d.role}, ${d.ownReason}, ${d.saw}, ${d.seenDigest}, ${d.asStandIn}, ${d.channel ?? null}, ${d.goesAt ?? null}, ${d.turn ?? 0}, ${d.at})`
+      ${d.role}, ${d.ownReason}, ${d.saw}, ${d.seenDigest}, ${d.asStandIn}, ${d.channel ?? null}, ${d.goesAt ?? null}, ${d.turn ?? 0}, ${d.at}, ${d.isAboutThem ?? false})`
   if (d.approvalId) await tellOfAsked(tx, 'approval', d.approvalId)
 }
 
 /** Everything that was said about an approval, in the order of time. */
 export async function listDecisions(tx: AreaTx, approvalId: string): Promise<DecisionRow[]> {
   return all(await sqlOf(tx)<DecisionRow>`
-    select d.id, coalesce('outside:' || d.outside_id, d.person_id) as person, shown_name(p) as "personName", d.answer, d.reason, d.wanted, d.role, d.own_reason as "ownReason", d.saw, d.channel, d.goes_at as "goesAt", d.turn, d.at
+    select d.id, coalesce('outside:' || d.outside_id, d.person_id) as person, shown_name(p) as "personName", d.answer, d.reason, d.wanted, d.role, d.own_reason as "ownReason", d.is_about_them as "isAboutThem", d.saw, d.channel, d.goes_at as "goesAt", d.turn, d.at
     from decisions d join people p on p.id = d.person_id where d.area_id = ${tx.area} and d.approval_id = ${approvalId} order by d.at, d.turn, d.id`)
 }
 
@@ -869,6 +897,7 @@ export async function listInbox(tx: AreaTx, q: InboxQuestion): Promise<InboxEntr
     from approvals a
     where area_id = ${tx.area} and state = 'open' and (goes_at is not null) = ${q.goesOut === true}
       and (role = any(array(select jsonb_array_elements_text(${who}::text::jsonb))) or (stand_in_asked_at is not null and stand_in_role = any(array(select jsonb_array_elements_text(${who}::text::jsonb)))))
+      and not ${isKeptOut(part, { personId: q.personId, neverBy: part`a.never_by` })}
       and (${untilTime}::timestamptz is null or ${until} < ${untilTime}::timestamptz)
       and (${afterTime}::timestamptz is null or (${until}, id collate "C") > (${afterTime}::timestamptz, ${afterId}))
       ${ofCase(part`a.run_id`)}
@@ -880,6 +909,7 @@ export async function listInbox(tx: AreaTx, q: InboxQuestion): Promise<InboxEntr
     where area_id = ${tx.area} and state = 'open'
       and (role = any(array(select jsonb_array_elements_text(${who}::text::jsonb))) or ${askedBack}::text = any(to_people)
         or (stand_in_asked_at is not null and stand_in_role = any(array(select jsonb_array_elements_text(${who}::text::jsonb)))))
+      and not ${isKeptOut(part, { personId: q.personId, neverBy: part`q.never_by` })}
       and (${untilTime}::timestamptz is null or case when stand_in_asked_at is null then due_at else ends_at end < ${untilTime}::timestamptz)
       and (${afterTime}::timestamptz is null or (case when stand_in_asked_at is null then due_at else ends_at end, id collate "C") > (${afterTime}::timestamptz, ${afterId}))
       ${ofCase(part`q.run_id`)}

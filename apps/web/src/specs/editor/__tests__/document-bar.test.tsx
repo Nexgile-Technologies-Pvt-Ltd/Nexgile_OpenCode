@@ -273,6 +273,12 @@ describe('the line of the phases', () => {
     expect(textOf(html)).toContain(`requirements ${en('specs.approvals.state.approved')}`)
   })
 
+  test('a link says which step it is: the menu has a link "Requirements" too, to those of all specs', () => {
+    const html = render(<PhaseLine phases={[phase('requirements', { title: 'requirements.md' }), phase('design'), phase('orders.yaml', { isPart: true }), phase('tasks', { title: 'tasks.md' })]} />)
+    const said = [...html.matchAll(/<a [^>]*>/g)].map(([link]) => /aria-description="([^"]*)"/.exec(link)?.[1] ?? null)
+    expect(said).toEqual(['Step 1 of this spec, requirements.md', 'Step 2 of this spec', null, 'Step 3 of this spec, tasks.md'])
+  })
+
   test('a document without phases has no line, and an API contract is named as a part of the design', () => {
     expect(render(<PhaseLine phases={[]} />)).toBe('')
     const html = render(<PhaseLine phases={[phase('design'), phase('orders.yaml', { isCurrent: true, isPart: true })]} />)

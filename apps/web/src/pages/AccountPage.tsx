@@ -14,13 +14,13 @@ import { Check, LogOut, Monitor, MonitorSmartphone, UserRound } from 'lucide-rea
 import { SettingsCard } from '../settings/components/SettingsCard'
 import { SettingsTableSkeleton } from '../settings/components/SettingsLoading'
 import { nameProps } from '../shell/display'
-import { isHandledBySession, requestIdOf } from '../shell/errors'
+import { isHandledBySession, lastWords } from '../shell/errors'
 import { useOwnTranslation } from '../shell/own-installation'
 import { usePageHeadingFocus } from '../shell/page-heading'
 import { platform } from '../shell/platform'
 import { useChatsHere } from '../shell/chats-here'
 import { sessionStore, useSession } from '../shell/session'
-import { RequestError } from '../notifications/RequestError'
+import { RequestError, type RequestProblem } from '../notifications/RequestError'
 import { DangerButton, Notice, PageColumn, SecondaryButton } from './page-parts'
 import { publicUrl } from './SignUpPage'
 import { NameForm } from './NameForm'
@@ -28,7 +28,7 @@ import { LanguageForm } from '../languages/LanguageForm'
 import { WorkAreaForm } from './WorkAreaForm'
 import { summariseUserAgent } from './user-agent'
 
-type SessionsState = { status: 'loading' } | { status: 'done'; items: SessionListItem[] } | { status: 'failed'; requestId?: string }
+type SessionsState = { status: 'loading' } | { status: 'done'; items: SessionListItem[] } | { status: 'failed'; problem: RequestProblem }
 
 export interface AccountPageProps {
   /** Inside WEB-15's account layout, which draws the column and the heading. */
@@ -43,7 +43,7 @@ export default function AccountPage({ embedded = false }: AccountPageProps) {
   const [round, setRound] = useState(0)
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
-  const [notice, setNotice] = useState<{ tone: 'info'; text: string } | { tone: 'error'; requestId?: string } | null>(null)
+  const [notice, setNotice] = useState<{ tone: 'info'; text: string } | { tone: 'error'; problem: RequestProblem } | null>(null)
   const confirmRef = useRef<HTMLButtonElement>(null)
   const othersRef = useRef<HTMLButtonElement>(null)
   const accountUrl = publicUrl(import.meta.env.NEXGILE_WEB_PUBLIC_ACCOUNT_URL)
@@ -67,8 +67,7 @@ export default function AccountPage({ embedded = false }: AccountPageProps) {
       (error: unknown) => {
         // A 401 signs the tab out or in again: the page shows nothing of its own
         if (cancelled || isHandledBySession(error)) return
-        const requestId = requestIdOf(error)
-        setSessions(requestId ? { status: 'failed', requestId } : { status: 'failed' })
+        setSessions({ status: 'failed', problem: lastWords(error) })
       },
     )
     return () => {
@@ -90,8 +89,7 @@ export default function AccountPage({ embedded = false }: AccountPageProps) {
       setNotice({ tone: 'info', text: t('web.account.sessions.revokedOne') })
     } catch (error) {
       if (isHandledBySession(error)) return
-      const requestId = requestIdOf(error)
-      setNotice({ tone: 'error', requestId })
+      setNotice({ tone: 'error', problem: lastWords(error) })
     } finally {
       setBusy(null)
     }
@@ -109,8 +107,7 @@ export default function AccountPage({ embedded = false }: AccountPageProps) {
       focusSoon(() => othersRef.current)
     } catch (error) {
       if (isHandledBySession(error)) return
-      const requestId = requestIdOf(error)
-      setNotice({ tone: 'error', requestId })
+      setNotice({ tone: 'error', problem: lastWords(error) })
     } finally {
       setBusy(null)
     }
@@ -156,15 +153,11 @@ export default function AccountPage({ embedded = false }: AccountPageProps) {
 
       <SettingsCard id="account-sessions" title={t('web.account.sessions.heading')} icon={MonitorSmartphone}>
         {notice?.tone === 'info' && <Notice tone="info">{notice.text}</Notice>}
-        {notice?.tone === 'error' && (
-          <RequestError problem={notice.requestId
-            ? { key: 'web.common.unexpectedWithId', values: { requestId: notice.requestId } }
-            : { key: 'web.common.unexpected' }} />
-        )}
+        {notice?.tone === 'error' && <RequestError problem={notice.problem} />}
         {sessions.status === 'loading' && <SettingsTableSkeleton />}
         {sessions.status === 'failed' && (
           <div className="flex flex-col items-start gap-2">
-            <Notice>{sessions.requestId ? t('web.common.unexpectedWithId', { requestId: sessions.requestId }) : t('web.common.unexpected')}</Notice>
+            <RequestError problem={sessions.problem} />
             <SecondaryButton onClick={() => setRound(n => n + 1)}>{t('web.shell.retry')}</SecondaryButton>
           </div>
         )}

@@ -8,11 +8,11 @@
  *   keeps the answer and says that nothing is sent.
  * - "Delete account": a dialog that asks for the account's email address (or a phrase, for an account without one),
  *   traps the focus and closes on Escape (`SettingsDialog`). `DELETE /api/v1/me`: 202 signs the tab out and `/sign-in`
- *   says until when the data stays; 409 `sole_owner` lists the organisations to hand over first; 401
+ *   says until when the data stays, also when its answer got lost and the session is gone; 409 `sole_owner` lists the organisations to hand over first; 401
  *   `reauth_required` takes the person to sign in again and back here.
  */
 import { formatList } from '../format'
-import { useId, useMemo, useState } from 'react'
+import { useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DELETION_GRACE_DAYS } from '@nexgile/platform-client'
 import { ShieldCheck, Trash2 } from 'lucide-react'
@@ -25,6 +25,7 @@ import { ExportsStore } from '../privacy/exports'
 import { deleteAccountProblem } from '../privacy/privacy-errors'
 import { ConfirmByTyping } from '../settings/components/ConfirmByTyping'
 import { SettingsCard } from '../settings/components/SettingsCard'
+import { wasMaybeDone } from '../shell/errors'
 import { useFlag } from '../shell/flags'
 import { platform } from '../shell/platform'
 import { sessionStore, useSession } from '../shell/session'
@@ -104,11 +105,15 @@ function CrashReportsSwitch() {
   )
 }
 
+/** How long after a deletion that nobody answered the end of the session is taken for what it did. */
+const LOST_MS = 3 * 60_000
+
 /** "Delete account" and its dialog. */
 function DeleteAccount() {
   const { t, i18n } = useTranslation()
   const { session } = useSession()
   const [open, setOpen] = useState(false)
+  const lostAt = useRef(-Infinity)
   const email = session?.user.email ?? null
   const phrase = t('web.privacy.delete.confirmPhrase')
   // a personal space goes with the account; in an organisation somebody else has to go on (SGN-9)
@@ -135,8 +140,18 @@ function DeleteAccount() {
           describe={error => deleteAccountProblem(error, names => joinNames(names, i18n.language || 'en'))}
           onClose={() => setOpen(false)}
           onConfirm={async () => {
-            const answer = await platform.call('me.delete', {})
-            await sessionStore.ended(accountDeletedPath(answer.hardDeleteAfter))
+            let until = ''
+            try {
+              until = (await platform.call('me.delete', {})).hardDeleteAfter
+            } catch (error) {
+              if (wasMaybeDone(error)) {
+                lostAt.current = performance.now()
+                await sessionStore.refresh().catch(() => undefined)
+              }
+              // the deletion signs the person out: whoever is, right after it, has deleted their account, and hears so instead of "your session ended"
+              if (sessionStore.snapshot().state !== 'signed-out' || performance.now() - lostAt.current > LOST_MS) throw error
+            }
+            await sessionStore.ended(accountDeletedPath(until))
           }}
         />
       )}

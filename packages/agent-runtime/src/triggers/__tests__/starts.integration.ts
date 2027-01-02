@@ -161,6 +161,19 @@ describe('the input', () => {
     expect([await area.runs(), await rowsOf('hidden_values')]).toEqual([0, 0])
   })
 
+  test('with an account number: a wrong digit starts nothing, groups of four do, and a hidden one reaches the workflow as its sign', async () => {
+    await area.activate(workflow({ more: '    account: { type: string, format: iban }\n' }))
+    const refused = await area.start({ order: 'A-1', account: 'DE89 3704 0044 0532 0138 00' }, MIA)
+    expect(refused).toMatchObject({ reason: 'input_wrong', fields: [{ field: 'account', code: 'wrong_digit' }] })
+    expect([await area.runs(), await rowsOf('hidden_values')]).toEqual([0, 0])
+    const input = { ...DEFAULT_CONTENT_POLICY.places.input }
+    area.policy = { ...DEFAULT_CONTENT_POLICY, places: { ...DEFAULT_CONTENT_POLICY.places, input: { ...input, iban: 'let_through' } } }
+    expect((await area.run(await area.started({ order: 'A-1', account: 'IBAN DE89 3704 0044 0532 0130 00' }))).input).toEqual({ inline: { order: 'A-1', account: 'DE89370400440532013000' } })
+    area.policy = { ...area.policy, places: { ...area.policy.places, input: { ...input, iban: 'hide' } } }
+    const hidden = (await area.run(await area.started({ order: 'A-2', account: 'DE89 3704 0044 0532 0130 00' }))).input as { inline: { account: string } }
+    expect(hidden.inline.account).toMatch(/^\[iban 1 [a-z]{5}\]$/)
+  })
+
   test('of a person who made a mistake is no problem of the operators', async () => {
     await area.activate()
     expect(reasonOf(await area.start({}, MIA))).toBe('input_wrong')

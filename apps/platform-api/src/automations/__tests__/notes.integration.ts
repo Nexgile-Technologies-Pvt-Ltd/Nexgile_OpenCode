@@ -11,6 +11,7 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { AUTOMATION_LIMITS, type AutomationNoteChange, type AutomationNotes } from '@nexgile/platform-client'
 import { agentRuns, toolCode, toolMessage, type AgentRuns, type RunnerTurn, type StartedRun } from '../../../test/helpers/agent-runs.ts'
+import { switchOff } from '../../../test/helpers/switched-off.ts'
 import { BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person } from '../../../test/helpers/two-orgs.ts'
 import { readRulesOf } from '../../../test/helpers/skills-read.ts'
 
@@ -252,6 +253,22 @@ describe('a run that leaves nothing', () => {
     expect(next.turn.req.prompt).toContain('[1] Known. (a person, ')
     await runs.end(next)
     expect((await audits(a.automationId)).map((r) => r.details.keeps)).toEqual([undefined, false, undefined, true])
+  })
+
+  test('#2548: the system of the project is switched off while a run works: it notes nothing more, and its answer hears why', async () => {
+    const a = await automation()
+    const run = await start(a)
+    await noted(run.turn, [{ part: 'decided', text: 'The export is slow.' }])
+    const open = await switchOff(w.t.admin, A, a.projectId)
+    try {
+      const r = await notes(run.turn, [{ part: 'decided', text: 'The import is slow too.' }])
+      expect([toolCode(r), toolMessage(r)]).toEqual(['forbidden', expect.stringContaining('its old system was switched off')])
+    } finally {
+      await open()
+    }
+    await noted(run.turn, [{ part: 'decided', text: 'Opened again.' }])
+    await runs.end(run)
+    expect(textsOf(await page(a.automationId))).toEqual(['The export is slow.', 'Opened again.'])
   })
 
   test('while the agent may not write in the organisation, a run reads the notes and is not told to write any', async () => {

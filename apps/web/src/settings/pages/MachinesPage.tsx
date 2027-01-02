@@ -148,6 +148,8 @@ export default function MachinesPage() {
     {
       key: 'name',
       header: t('web.settings.machines.columnMachine'),
+      // a long name may break anywhere, so without this the other columns leave it a few letters a line
+      className: 'md:min-w-32',
       cell: (m) => {
         const card = cardText(m.facts, t, locale)
         return (

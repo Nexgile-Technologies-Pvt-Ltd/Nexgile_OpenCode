@@ -4109,8 +4109,8 @@ export type GoalsNote = z.infer<typeof GoalsNote>
 const TwoWaysNote = z.strictObject({
   /** All of them; `values` holds the first. */
   total: z.number().int().min(1),
-  /** In the order of the text: the 1-based line of the whole document, what stands there, and both things that it can be. */
-  values: z.array(z.strictObject({ line: z.number().int().min(1), written: z.string().max(100), readings: z.array(z.string().max(100)).length(2) })).max(SPECS_MCP_LIMITS.twoWays),
+  /** In the order of the text: the 1-based line of the whole document, what stands there, and both things that it can be. With `source`, the line is clear and its source is not: this is what the source can mean. */
+  values: z.array(z.strictObject({ line: z.number().int().min(1), written: z.string().max(100), readings: z.array(z.string().max(100)).length(2), source: z.string().max(REQUIREMENT_SOURCE_LIMITS.labelChars).optional() })).max(SPECS_MCP_LIMITS.twoWays),
 })
 export type TwoWaysNote = z.infer<typeof TwoWaysNote>
 

@@ -26,6 +26,7 @@ import { FakeGitRepository, type FileContent } from '../../../../test/fakes/git-
 import { answeredOrWaiting } from '../../../../test/helpers/at-once.ts'
 import { githubConfigOf } from '../../../../test/helpers/github.ts'
 import { testFixtures } from '../../../../test/helpers/github-world.ts'
+import { switchOff } from '../../../../test/helpers/switched-off.ts'
 import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import type { AppDeps } from '../../../http/deps.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
@@ -572,6 +573,32 @@ describe('what starts a look', () => {
     // turned on again: the next push is looked at from the commit before it
     const next = await push('github', s.release, { [s.file]: text({ 5: 'export const line5 = 4', 9: 'export const line9 = 4' }) })
     expect(await open(s)).toEqual([[next, s.release, 'missing']])
+  })
+
+  test('a project whose system was switched off: no fix is looked for and none is closed; opened again, the next push goes on from where the list stood', async () => {
+    const s = await scene('github')
+    const first = await push('github', s.release, { [s.file]: text({ 5: 'export const line5 = 1' }) })
+    expect(await open(s)).toEqual([[first, s.release, 'missing']])
+    const before = headOf('github', s.release)
+    const openAgain = await switchOff(w.t.admin, A, s.projectId)
+    const [looks, rechecks, asked] = [await jobs(LOOK_JOB), await jobs(RECHECK_JOB), gh.requests.length]
+    const after = commit('github', s.release, { [s.file]: text({ 5: 'export const line5 = 1', 9: 'export const line9 = 1' }) })
+    await publish(pushEvent('github', s.release, before, after))
+    // the fix comes to the default branch too
+    await push('github', 'main', { [s.file]: text({ 5: 'export const line5 = 1' }) })
+    expect([await jobs(LOOK_JOB), await jobs(RECHECK_JOB)]).toEqual([looks, rechecks])
+    // jobs that were queued before that day
+    const at = { projectId: s.projectId, repositoryId: s.at }
+    await queue.enqueue({ kind: LOOK_JOB, orgId: A, payload: { ...at, branch: s.release, before, after, made: false }, dedupeKey: `late-look-${n}` })
+    await queue.enqueue({ kind: RECHECK_JOB, orgId: A, payload: at, dedupeKey: `late-recheck-${n}` })
+    expect([await run(LOOK_JOB), await run(RECHECK_JOB)]).toEqual([[null], [null]])
+    expect(gh.requests.length).toBe(asked)
+    expect([await open(s), await closed(s)]).toEqual([[[first, s.release, 'missing']], []])
+    await openAgain()
+    const last = await push('github', s.release, { [s.file]: text({ 5: 'export const line5 = 1', 9: 'export const line9 = 1', 12: 'export const line12 = 1' }) })
+    await push('github', 'main', { 'package.json': pkg('4.0.1') })
+    expect((await open(s)).map(([commit]) => commit).sort()).toEqual([after, last].sort())
+    expect((await closed(s)).map(([commit, outcome]) => [commit, outcome])).toEqual([[first, 'on_main']])
   })
 
   test('a host that limits calls or fails: the job runs again and goes on where it was', async () => {

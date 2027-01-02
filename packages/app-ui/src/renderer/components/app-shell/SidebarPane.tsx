@@ -79,7 +79,7 @@ interface SidebarPaneProps {
 
 /** Primary-navigation row chrome: 34px, 14px text, 16px glyph */
 const NAV_ROW_CLASS =
-  "group flex h-[2.125rem] w-full items-center gap-2.5 rounded-lg px-2 text-[0.875rem] text-foreground select-none outline-none " +
+  "group flex h-[2.125rem] w-full items-center gap-2 rounded-lg px-2 text-[0.875rem] text-foreground select-none outline-none " +
   "transition-[background-color] duration-micro ease-out-subtle hover:bg-fill-hover hover:duration-instant focus-visible:bg-fill-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent " +
   "data-[state=open]:bg-fill-hover data-[active=true]:bg-fill-selected [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-secondary"
 
@@ -89,11 +89,11 @@ const NAV_ROW_CLASS =
  */
 function RowKeys({ hotkey }: { hotkey?: string | null }) {
   return (
-    <span className="-ms-2.5 flex h-full min-w-0 flex-1 flex-wrap justify-end overflow-hidden">
+    <span className="-ms-2 flex h-full min-w-0 flex-1 flex-wrap justify-end overflow-hidden">
       <span aria-hidden="true" className="h-full" />
       <HotkeyKeycaps
         hotkey={hotkey}
-        className="ms-2.5 self-center opacity-0 transition-opacity duration-micro group-hover:opacity-100 group-hover:duration-instant group-focus-visible:opacity-100"
+        className="ms-2 self-center opacity-0 transition-opacity duration-micro group-hover:opacity-100 group-hover:duration-instant group-focus-visible:opacity-100"
       />
     </span>
   )

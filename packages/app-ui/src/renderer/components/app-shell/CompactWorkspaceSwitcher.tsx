@@ -69,7 +69,7 @@ function HostMenuCompactSwitcher({ menu, open }: { menu: HostWorkspaceMenu; open
         >
           {/* The name is the visible text, so it is also the accessible name (after the hidden "Select Workspace") */}
           <span aria-hidden className="contents">
-            <WorkspaceAvatar workspaceId={current?.id} workspaceName={current?.name} src={icon} className="size-6 rounded-sm shadow-elev-0" fallbackClassName="rounded-full text-[0.6875rem]" />
+            <WorkspaceAvatar workspaceId={current?.id} workspaceName={current?.name} src={icon} className="size-6 rounded-sm shadow-elev-0 max-[16rem]:hidden" fallbackClassName="rounded-full text-[0.6875rem]" />
           </span>
           <span className="sr-only">{t('workspace.selectWorkspace')}: </span>
           <span className="truncate min-w-0 flex-1 text-left">{current?.name ?? t('cloud.agents.switcher.all')}</span>
@@ -197,7 +197,7 @@ function LocalCompactWorkspaceSwitcher({
               workspaceId={selectedWorkspace?.id}
               workspaceName={selectedWorkspace?.name}
               src={selectedWorkspace ? workspaceIconMap.get(selectedWorkspace.id) : undefined}
-              className="size-6 rounded-sm shadow-elev-0"
+              className="size-6 rounded-sm shadow-elev-0 max-[16rem]:hidden"
               fallbackClassName="rounded-full text-[0.6875rem]"
             />
             <span className="truncate min-w-0 flex-1 text-left">{selectedWorkspace?.name || t('workspaceSwitcher.workspace')}</span>

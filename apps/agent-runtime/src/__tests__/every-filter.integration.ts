@@ -14,6 +14,7 @@ const ELSEWHERE: Readonly<Record<string, string>> = {
   'runs.workbench_acts': 'one step of one run: `run-workbenches.integration.ts`',
   'person_requests.finds': 'its rows are encrypted one by one: `person-requests.integration.ts`',
   'knowledge_bases.compare': 'two versions, and no filter',
+  'knowledge_bases.whole_file': 'the documents from one name to another, in an archive: `saved-base.integration.ts`',
   'knowledge_records.names': 'needs a source with records: `knowledge-records.integration.ts`',
   'knowledge_facts.whole_things': 'a place in the picture: `knowledge-facts.integration.ts`',
   'conversations.events': 'a stream or a list of the same',

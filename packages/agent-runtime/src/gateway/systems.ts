@@ -4,8 +4,8 @@
  */
 import { startOf } from '@nexgile/agent-spec/cut'
 import { evaluate, evaluateCondition, evaluateValue, type ExprValues, type RunPerson } from '@nexgile/agent-spec/expr'
-import { type DataSchema, fitData, sentData } from '@nexgile/agent-spec/schema'
-import { KINDS_FOR_WORK, type AnsweredBack, type ApprovedVersion, type AskReason, type AskedBack, type AskedDatabase, type ContentAbout, type ContentAnswer, type Exchange, type FoundDocument, type FoundWrite, type Heard, isBusy, type Json, type JsonObject, type LeavesRecord, type MetFile, NotNow, type PersonalFields, type PlacedFile, placeOfFile, type ReadUse, type RowsInto, type RunEvent, type RunScope, type SentFile, type ShownBefore, type ToolCall, type TakeFile, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS } from '../contracts/index.ts'
+import { type DataSchema, fitAnswer, sentData } from '@nexgile/agent-spec/schema'
+import { KINDS_FOR_WORK, type AnsweredBack, type AnsweredSince, type ApprovedVersion, type AskReason, type AskedBack, type AskedDatabase, type ContentAbout, type ContentAnswer, type Exchange, type FoundDocument, type FoundWrite, type Heard, isBusy, type Json, type JsonObject, type LeavesRecord, type MetFile, NotNow, type OwnWrite, type PersonalFields, type PlacedFile, placeOfFile, type ReadUse, type RowsInto, type RunEvent, type RunScope, type SentFile, type ShownBefore, type ToolCall, type TakeFile, type Time, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS } from '../contracts/index.ts'
 import { whoseTexts, withTextsOf } from '../classes/index.ts'
 import { LABELS, signsIn } from '../content-checks/signs.ts'
 import { asWritten, eachText } from '../content-checks/stands-in.ts'
@@ -138,6 +138,8 @@ interface ShownNow {
   output: ShownBefore
   shown: ShownBefore | null
 }
+/** What nobody could see, and why. */
+export type NotSeen = NotDone | (Refusal & { said?: undefined })
 type NotSent = Extract<ToolOutcome, { kind: 'not_sent' }>
 type Refusal = Extract<ToolOutcome, { kind: 'refused' }>
 /** What the read of a check can show. */
@@ -230,7 +232,7 @@ export class Systems {
     // one that does not tell its documents has not heard that only some of them may be used
     if (onlyPages && !outcome.documents) return { kind: 'refused', code: 'no_documents', message: `The connection "${tool.connection.name}" cannot say which documents it gives, so nothing of it can be used for a decision.` }
     if (tool.needsAll && outcome.more) return { kind: 'refused', code: 'not_all', message: `There are more than the ${String(tool.operation.limit)} that the read "${tool.id}" lets through, and it needs all of them, so nothing goes on with a part. Ask for less at once, or raise its "limit".` }
-    const fits = fitData(tool.output, outcome.output)
+    const fits = fitAnswer(tool.output, outcome.output)
     if (!fits.ok) {
       const other = { kind: 'not_known', code: 'wrong_shape', message: `The answer of the system has another shape than the read "${tool.id}" says: ${whereOf(fits.problems)}` } as const
       this.noteAnswer(asking, tool, other)
@@ -244,7 +246,7 @@ export class Systems {
 
   /** What stands in a try in place of the answer of a system: nothing is called. It comes from outside like every answer, so it is looked at like one. */
   async pinned(asking: Asking, tool: PreparedRead, output: Json): Promise<Seen> {
-    const fits = fitData(tool.output, output)
+    const fits = fitAnswer(tool.output, output)
     if (!fits.ok) return { kind: 'not_known', code: 'wrong_shape', message: `The pinned answer has another shape than the read "${tool.id}" says: ${whereOf(fits.problems)}` }
     return { kind: 'done', output: fits.value, shown: await this.shown(asking, fits.value), version: null, at: this.parts.clock.now().toISOString(), notes: [], documents: [] }
   }
@@ -393,7 +395,7 @@ export class Systems {
       this.noteAnswer(asking, tool, { kind: 'done', output: {} })
       return null
     }
-    const fits = fitData(tool.output, output)
+    const fits = fitAnswer(tool.output, output)
     // an order that is taken and done later has no answer yet
     if (output !== null) this.noteAnswer(asking, tool, fits.ok ? { kind: 'done', output: fits.value } : { kind: 'not_known', code: 'wrong_shape', message: `The answer of the system has another shape than the action "${tool.id}" says: ${whereOf(fits.problems)}` })
     if (!fits.ok) {
@@ -639,7 +641,7 @@ export class Systems {
    * What would come of an action, for the person who says yes to it. `output`: with the true values, for the call that does exactly this. `shown`: with signs in
    * place of what the area hides; null when a check refuses to show it. Null: its system has nothing to show beside the input.
    */
-  async shows(asking: Asking, tool: PreparedAction, input: JsonObject, forPerson: string | null): Promise<ShownNow | NotDone | (Refusal & { said?: undefined }) | null> {
+  async shows(asking: Asking, tool: PreparedAction, input: JsonObject, forPerson: string | null): Promise<ShownNow | NotSeen | null> {
     // as in `asksFirst`, and a server of Git repositories: it says where a push goes, and a push that it refuses is no question for a person
     if (tool.connection.kind !== 'app' && tool.connection.kind !== 'git') return null
     const to = await this.wayTo(asking, tool, { input, forPerson, attemptId: null, key: null, expectVersion: null, timeoutMs: READ_WITHIN_MS })
@@ -654,6 +656,32 @@ export class Systems {
     await this.tellIfRefused(asking, to.call, outcome)
     if (outcome.kind !== 'done') return this.saidNo(asking, outcome)
     return { kind: 'done', output: outcome.output as unknown as ShownBefore, shown: ((await this.shown(asking, outcome.output))?.value as unknown as ShownBefore | undefined) ?? null }
+  }
+
+  /** Whether this action answers a customer, and its system can say who else has. */
+  async answers(asking: Asking, tool: PreparedAction): Promise<boolean> {
+    if (tool.connection.kind !== 'app') return false
+    const found = await this.connectorFor(asking, tool)
+    return !('code' in found) && found.connector.answered?.isFor(tool.operation) === true
+  }
+
+  /** Who has answered them since (`ToolConnector.answered`). `shown`: with signs in place of what the area hides; what a check refuses to show says only that it is there. */
+  async answered(asking: Asking, tool: PreparedAction, input: JsonObject, forPerson: string | null, asked: { since: Time; ours: () => Promise<readonly OwnWrite[]> }): Promise<{ kind: 'done'; output: AnsweredSince; shown: AnsweredSince } | NotSeen | null> {
+    const to = await this.wayTo(asking, tool, { input, forPerson, attemptId: null, key: null, expectVersion: null, timeoutMs: READ_WITHIN_MS })
+    if ('code' in to) return to
+    const told = await this.told(asking, to.connector, to.call)
+    if ('code' in told) return told
+    const { answered } = to.connector
+    if (!answered?.isFor(tool.operation)) return null
+    const look = () => answered.since(told, asked, asking.signal)
+    const { aroundCalls } = this.parts
+    const outcome = asNotSent(await this.inTime(asking, tool, to.call, () => (aroundCalls ? aroundCalls('read', to.call, look) : look())))
+    this.noteUse(asking, to.call, outcome)
+    await this.tellIfRefused(asking, to.call, outcome)
+    if (outcome.kind !== 'done') return this.saidNo(asking, outcome)
+    const output = outcome.output as unknown as AnsweredSince
+    const shown = (await this.shown(asking, outcome.output))?.value as unknown as AnsweredSince | undefined
+    return { kind: 'done', output, shown: shown ?? { ...output, answers: output.answers.map((one) => ({ ...one, by: null, text: '' })) } }
   }
 
   /**
@@ -837,7 +865,7 @@ const unhurried = (asking: Asking): Asking => ({ ...asking, signal: new AbortCon
 /** The check asked for a list and has shown that it happened: when one entry is in it, that is what the action has made. */
 const theOne = (wanted: DataSchema, shown: Json): Json => (wanted.type === 'object' && Array.isArray(shown) && shown.length === 1 ? shown[0]! : shown)
 const fitted = (schema: DataSchema, value: Json): Json => {
-  const fits = fitData(schema, value)
+  const fits = fitAnswer(schema, value)
   return fits.ok ? fits.value : null
 }
 

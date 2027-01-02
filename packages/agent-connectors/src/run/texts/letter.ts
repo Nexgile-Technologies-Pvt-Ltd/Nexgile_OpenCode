@@ -3,10 +3,10 @@
  * beside itself how it looks (https://developers.google.com/workspace/gmail/design/css). Beside it goes the same text as words alone, for whoever reads no HTML.
  */
 import { elsewhere, joined, partText } from '@nexgile/agent-spec/text-tree'
+import { asText } from '../../calls/html.ts'
 import type { JsonObject } from '../../json.ts'
 import { asHtml, squeezed } from '../common.ts'
 import { asHtmlText } from './html.ts'
-import { textOfPage } from './page.ts'
 import { type Block, type Inline, LETTERS_ONLY, type ListItem, meantTree } from './there.ts'
 
 export interface Letter { html: string; words: string }
@@ -25,13 +25,14 @@ export const wordsIn = (input: JsonObject): string => (isMarked(input) ? letterO
 
 /**
  * Whether a text that stands there is the one of this input. Each system writes a page with a form in its own way, with or without the numbers of a list, so of
- * such a text only the letters and digits count. `isStart`: something of theirs may stand behind it.
+ * such a text only the letters and digits count. `isStart`: something of theirs may stand behind it. `isCut`: a long one may be there only with its beginning.
  */
-export function isOurs(input: JsonObject, there: string, isStart = false): boolean {
-  const is = (ours: string, theirs: string): boolean => (isStart ? theirs.startsWith(ours) : theirs === ours)
-  if (!isMarked(input)) return is(squeezed(typedIn(input)), squeezed(there))
+export function isOurs(input: JsonObject, there: string, isStart = false, isCut = false): boolean {
+  const is = (ours: string, theirs: string): boolean => (isStart ? theirs.startsWith(ours) : theirs === ours) || (isCut && theirs.length >= 100 && ours.startsWith(theirs))
+  // signs without a width are not read again
+  if (!isMarked(input)) return [typedIn(input), asText(asHtml(typedIn(input)))].some((ours) => is(squeezed(ours), squeezed(there)))
   const { html, words } = letterOf(typedIn(input))
-  const all = [words, textOfPage(html), html.replace(/<[^>]*>/g, '').replace(/&(amp|lt|gt|quot);/g, (_, name: string) => SIGNS[name]!)]
+  const all = [words, asText(html), html.replace(/<[^>]*>/g, '').replace(/&(amp|lt|gt|quot);/g, (_, name: string) => SIGNS[name]!)]
   const theirs = lettersIn(there)
   return theirs === '' ? all.some((ours) => squeezed(ours) === squeezed(there)) : all.some((ours) => lettersIn(ours) !== '' && is(lettersIn(ours), theirs))
 }

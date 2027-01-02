@@ -571,7 +571,8 @@
       "you": [29,".Question.You"],
       "clock": [30,"string"],
       "not_reached": [31,"list .Question.NotReached"],
-      "passed_on": [32,"bool"]
+      "passed_on": [32,"bool"],
+      "never_by": [33,"list string"]
     },
     "Question.Detail": {
       "options": [1,"map string"],
@@ -825,7 +826,13 @@
       "far_above": [63,"list .Approval.FarAbove"],
       "mail_sender": [64,"string"],
       "two_ways": [65,"list .Approval.TwoWay"],
-      "in_parts": [66,".Approval.InParts"]
+      "in_parts": [66,".Approval.InParts"],
+      "answered": [67,"list .Approval.Answered"],
+      "is_answer": [68,"bool"],
+      "never_by": [69,"list string"],
+      "is_about_you": [70,"bool"],
+      "unfinished": [71,"list .Approval.Unfinished"],
+      "reads_alike": [72,".Approval.ReadsAlike"]
     },
     "Approval.Limit": {
       "name": [1,"string"],
@@ -1001,7 +1008,8 @@
       "at": [7,"string"],
       "goes_at": [8,"string"],
       "channel": [9,"string"],
-      "saw": [10,"string"]
+      "saw": [10,"string"],
+      "is_about_them": [11,"bool"]
     },
     "Approval.Change": {
       "in_which": [1,"string"],
@@ -1523,6 +1531,23 @@
     },
     "SentenceCheck.Action": {
       "id": [1,"string"]
+    },
+    "Approval.Answered": {
+      "by": [1,"string"],
+      "at": [2,"string"],
+      "text": [3,"string"]
+    },
+    "Approval.Unfinished": {
+      "path": [1,"list string"],
+      "kind": [2,"string"],
+      "written": [3,"string"]
+    },
+    "Approval.ReadsAlike": {
+      "at": [1,"string"],
+      "key": [2,"string"],
+      "amount": [3,".Inbox.Entry.Amount"],
+      "is_done": [4,"bool"],
+      "run_id": [5,"string"]
     }
   },
   "calls": {

@@ -81,6 +81,7 @@ describe('each method writes the sign or the function of the format', () => {
     ['the number without its currency', (i) => i.amount.asDecimal().is(i.rate.asDecimal()), 'decimal(${input.amount}) == decimal(${input.rate})', false],
     ['a text that holds a part', (i) => i.invoiceId.contains('nv-'), 'contains(${input.invoiceId}, "nv-")', true],
     ['begins with', (i) => i.invoiceId.startsWith('inv'), 'starts_with(${input.invoiceId}, "inv")', true],
+    ['is right as an IBAN', (i) => i.invoiceId.isRightNumber('iban'), 'is_right_number(${input.invoiceId}, "iban")', false],
     ['ends with', (i) => i.invoiceId.endsWith(i.customer.group), 'ends_with(${input.invoiceId}, ${input.customer.group})', false],
     ['a pattern with a backslash', (i) => i.invoiceId.matches('^inv-\\d+$'), 'matches(${input.invoiceId}, "^inv-\\d+$")', true],
     ['a pattern with a point, a quote and a backslash as itself', (i) => i.invoiceId.matches('^a\\.b"c\\\\d$'), 'matches(${input.invoiceId}, "^a\\.b\\"c\\\\\\\\d$")', false],
@@ -275,7 +276,7 @@ describe('a value without a schema', () => {
   })
 
   test('a field with the name of a method that reshapes is still a field, and called it is the method', () => {
-    const names = ['asCsv', 'asDate', 'asJson', 'asMoment', 'asNumberIn', 'asRows', 'asShortRows', 'asShortTable', 'base64Decoded', 'base64Encoded', 'first', 'flattened', 'groupedBy', 'hashed', 'inChunks', 'joined', 'mergedWith', 'monthEnd', 'monthStart', 'pick', 'sorted', 'sortedBy', 'sum', 'sumsBy', 'unique', 'urlDecoded', 'urlEncoded', 'where', 'written', 'writtenIn']
+    const names = ['asCsv', 'asDate', 'asJson', 'asMoment', 'asNumberIn', 'asRows', 'asShortRows', 'asShortTable', 'base64Decoded', 'base64Encoded', 'first', 'flattened', 'groupedBy', 'hashed', 'inChunks', 'joined', 'mergedWith', 'monthEnd', 'monthStart', 'pick', 'sorted', 'sortedBy', 'sum', 'sumsBy', 'unique', 'urlDecoded', 'urlEncoded', 'where', 'written', 'writtenAs', 'writtenIn']
     for (const name of names) {
       expect(templateText(free()[name], 'x')).toBe(`\${steps.look.output.${name}}`)
       expect(describing(() => free()[name]!.is!('open'), (value) => conditionText(value, 'x'))).toBeDefined()

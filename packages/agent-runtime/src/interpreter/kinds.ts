@@ -1,7 +1,7 @@
 /** What each kind of step does. `workflow-run.ts` has done its `when` before, and does its `on_failure` after. */
 import {
-  type ActionStep, type AgentPackage, type AgentStep, type AskStep, checkData, type ChooseStep, type CodeStep, type DataSchema, type DataStep, type EachStep, type EndStep, filePath, fitData, formDetails, formShape, itemsOfKept, type ObjectData, type ParallelStep, type ReadStep,
-  type RepeatStep, type RememberStep, REMEMBER_WAYS, type Retry, type RuleStep, type ScriptStep, type Step, type TemplateKind, USUAL_SCRIPT_LIMITS, VALUE_LIMIT, type WaitStep, type WorkflowStep, type WriteFileStep, kindOfTemplate, kindToWrite, wayOfWriting,
+  type ActionStep, type AgentPackage, type AgentStep, type AskStep, checkData, type ChooseStep, type CodeStep, type DataSchema, type DataStep, type EachStep, type EndStep, filePath, formDetails, formShape, itemsOfKept, type ObjectData, type ParallelStep, type ReadStep,
+  type RepeatStep, type RememberStep, REMEMBER_WAYS, type Retry, type RuleStep, type ScriptStep, type Step, type TemplateKind, USUAL_SCRIPT_LIMITS, VALUE_LIMIT, type WaitStep, type WorkflowStep, type WriteFileStep, kindOfTemplate, kindToWrite, wayOfWriting, fitAnswer,
 } from '@nexgile/agent-spec/schema'
 import { behindResult, calculateResults, resultPlaces, resultsOfFiles, type Calculated, type Calculation, type ResultPath, type RowsRead, type RowsWanted } from '@nexgile/agent-spec/data-step'
 import { hashKeysIn, opensText, sizeOf } from '@nexgile/agent-spec/expr'
@@ -131,7 +131,7 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
       const request: ActionRequest = {
         scope: run.scope, requestKey: name.key, tool, input: value, agentId: null, forPerson: run.start.forPerson, observationIds: [...rests], ...run.seen(rests), ...(approval && { approvalId: approval.waiting }), ...pinnedReads(run.start),
         ...(run.ctx.retries > 0 && { retries: run.ctx.retries }), ...(nth > 1 && { nth }),
-        ...(isAction && { waitsUntil: frame.deadline?.toISOString() ?? null, ...(run.holdsAiText(step, frame, 'value', 'with') && { aiWords: true as const }) }),
+        ...(isAction && { waitsUntil: frame.deadline?.toISOString() ?? null, ...(run.holdsAiText(step, frame, 'value', 'with') && { aiWords: true as const }), ...run.nowhereIn(tool.id, value) }),
       }
       const result = await run.within(timeoutMs, signal, tooLong, inTime => gateway.act(request, inTime))
       switch (result.kind) {
@@ -246,7 +246,7 @@ async function code(run: WorkflowRun, work: Work<CodeStep>): Promise<Done> {
           failed++
           throw new StepProblem(result.code, await wordsOfFunction(run, result.message, value, signal), result.again)
         case 'done': {
-          const output = fitData(step.output, await run.keptFiles(work, connection, result, signal))
+          const output = fitAnswer(step.output, await run.keptFiles(work, connection, result, signal))
           if (!output.ok) throw new StepProblem('output', `The function "${step.function}" gave something else than the step says${placeOf(output.problems[0]!)}`)
           return run.writeDone(work, await run.looked(work, 'from_outside', output.value, signal, value), rests)
         }
@@ -447,6 +447,7 @@ async function agentUntilDone(run: WorkflowRun, work: Work<AgentStep>, turn: Cha
     const activeMs = step.timeout === undefined ? limits.activeMs : Math.min(limits.activeMs, lengthOf(step.timeout))
     const asked: AgentStepRequest = { ...request, asksOther: asksOther(run, work), ...(words && { chat: words.message, files: words.files, isWatched: true }), ...(reader && { reader }), ...(onAsked && { onAsked }), budgets, until: frame.deadline, allowed: run.allowed, waitsForModel, waitsForRepair, agent: { ...request.agent, limits: { ...limits, activeMs } } }
     const result = await runAgentStep(asked, { ctx, ...services })
+    run.hasWritten(result)
     if (result.receipts.length > 0 || (result.kind === 'failed' && result.code === 'action_unknown')) hasActed(step.id, frame.stretch)
     if (result.kind === 'failed' && result.code === 'overdue') return OVERDUE
     if (result.kind === 'failed') failures++
@@ -572,9 +573,10 @@ function ask(run: WorkflowRun, work: Work<AskStep>): Promise<Done> {
   const deadlineMs = lengthOf(step.deadline)
   const question = run.text(step, frame, 'question')
   const words = 'problem' in question ? null : run.asking(step, frame, question.value)
-  const text = 'problem' in question || words === null ? question : 'problem' in words ? words : { value: question.value, rests: together(question.rests, words.rests) }
+  const never = run.never(step, frame)
+  const text = 'problem' in question || words === null ? question : 'problem' in words ? words : 'problem' in never ? never : { value: question.value, rests: together(question.rests, words.rests, never.rests) }
   return askPerson(run, work, {
-    text, words: words !== null && 'value' in words ? words.value : undefined, ...(step.outside?.enough !== undefined && { counted: { yes: step.outside.yes } }), form: formShape(step.form), details: formDetails(step.form), to: step.to, standIn: step.stand_in ?? null, deadlineMs, endMs: step.give_up === undefined ? 2 * deadlineMs : lengthOf(step.give_up), ...(step.clock !== undefined && { clock: step.clock }),
+    text, words: words !== null && 'value' in words ? words.value : undefined, ...(step.outside?.enough !== undefined && { counted: { yes: step.outside.yes } }), form: formShape(step.form), details: formDetails(step.form), to: step.to, standIn: step.stand_in ?? null, ...('value' in never && never.value.length > 0 && { never: never.value }), deadlineMs, endMs: step.give_up === undefined ? 2 * deadlineMs : lengthOf(step.give_up), ...(step.clock !== undefined && { clock: step.clock }),
   })
 }
 
@@ -699,7 +701,7 @@ async function ruleDecided(run: WorkflowRun, { name }: Work<RuleStep>, event: Ex
 async function askPerson(
   run: WorkflowRun,
   work: Work,
-  asks: { text: Read<string>; words?: (askedAt: Date) => AskedWords; form: ObjectData; details?: Record<string, QuestionFieldDetails>; /** So many people outside have to say yes, and the output says whether they have. */ counted?: { yes?: { field: string; is: string } }; to: string; standIn: string | null; /** The package names no time. */ ours?: true } & AnswerLengths,
+  asks: { text: Read<string>; words?: (askedAt: Date) => AskedWords; form: ObjectData; details?: Record<string, QuestionFieldDetails>; /** So many people outside have to say yes, and the output says whether they have. */ counted?: { yes?: { field: string; is: string } }; to: string; standIn: string | null; /** Who must not answer it (`AskedPeople.never`). */ never?: string[]; /** The package names no time. */ ours?: true } & AnswerLengths,
   { mayAsk, decided }: { mayAsk?: () => Promise<void>; decided?: (output: Json, person: string | null) => Promise<void> } = {},
 ): Promise<Done> {
   const { name, frame, step } = work
@@ -713,7 +715,7 @@ async function askPerson(
     const now = services.clock.now()
     const { questionId } = await services.questions.ask({
       scope, requestKey, title: step.title, text: (asks.text as { value: string }).value, form: asks.form as unknown as JsonObject, ...(asks.details && { details: asks.details }),
-      people: { role: asks.to, standInRole: asks.standIn, ...answerUntil(services.questions, scope.areaId, now, asks), ...(asks.ours && { ours: true }) }, ...asks.words?.(now),
+      people: { role: asks.to, standInRole: asks.standIn, ...answerUntil(services.questions, scope.areaId, now, asks), ...(asks.ours && { ours: true }), ...(asks.never && { never: asks.never }) }, ...asks.words?.(now),
     })
     await services.journal.stepWaits(scope, name)
     return { questionId, retries: ctx.retries }
@@ -810,7 +812,7 @@ async function waitForEvent(run: WorkflowRun, work: Work<WaitStep>, event: strin
       const told = lookedAtEvent(signal.value)
       if (told && 'problem' in told) throw wrong(told.problem)
       if (told) return run.writeDone(work, await run.noted(work, 'from_outside', told.value, told.note), restsOf(key))
-      const brought = fitData(takes, signal.value)
+      const brought = fitAnswer(takes, signal.value)
       if (!brought.ok) throw wrong(placeOf(brought.problems[0]!))
       return run.writeDone(work, await run.looked(work, 'from_outside', brought.value, stopped), restsOf(key))
     })

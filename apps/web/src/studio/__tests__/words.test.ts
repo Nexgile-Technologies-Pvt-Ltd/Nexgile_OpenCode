@@ -26,6 +26,8 @@ describe('a condition in words', () => {
     ['is_missing(${run.person.name}) or ${run.person.id} == ${input.id}', 'the name of the person for whom the run works is missing or the number of the person for whom the run works is “id” from the start'],
     ['is_missing(${input.note})', '“note” from the start is missing'],
     ['not contains(lower(${input.text}), "refund")', 'not (“text” from the start contains “refund”)'],
+    ['not is_right_number(${input.account}, "iban")', 'not (“account” from the start is right as an IBAN)'],
+    ['is_right_number(${input.article}, "gtin") and ${input.n} > 2', '“article” from the start is right as an article number (GTIN, EAN or UPC) and “n” from the start is more than 2'],
     ['days_between(${steps.invoice.output.date}, today()) < 30', 'the days from “date” of “Look at the invoice” to today is less than 30'],
     ['decimal(${input.amount}) > 12500.50 and ${input.day} >= 2027-01-31', '“amount” from the start is more than 12,500.50 and “day” from the start is Jan 31, 2027 or more'],
     ['(${input.a} + ${input.b}) * 2 > 10 - (4 - 3)', '(“a” from the start + “b” from the start) × 2 is more than 10 − (4 − 3)'],
@@ -184,6 +186,7 @@ test('the functions that give data another shape', () => {
     ['parse_short_table(${input.text})', 'what the text “text” from the start in the short form holds'],
     ['format_number(${input.n}, "de", 2)', '“n” from the start as a number in German, digits after the point: 2'],
     ['parse_number(${input.text}, "de") * 2', '(the number in “text” from the start, written there in German) × 2'],
+    ['write_as(${input.text}, "K-0000000")', 'the number in “text” from the start, written like “K-0000000”'],
   ]
   for (const [source, said] of words) expect(expressionWords(t, source), source).toBe(said)
   // Each of them is here, so that a new one is not forgotten
@@ -261,5 +264,6 @@ test('an approval', () => {
   ])
   expect(approvalWords(t, { ...needed, own: { reason: 'Their own ticket.', only: true } }).at(-1)).toBe('Whoever it is for says yes alone, and nobody else reads it before the deadline. The reason: Their own ticket.')
   expect(approvalWords(t, { ...needed, when: 'true' })[0]).toBe('finance-lead always has to say yes.')
+  expect(approvalWords(t, { ...needed, never_by: ['${input.employee}', 'mia@acme.test'] }).at(-1)).toMatch(/^Not asked, because it is about them: .*employee.* and mia@acme\.test\.$/)
   expect(approvalWords(t, { when: 'never', reason: 'It only reads.' })).toEqual(['Nobody has to say yes. The reason: It only reads.'])
 })

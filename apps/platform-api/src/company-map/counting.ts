@@ -37,6 +37,8 @@ export interface CountingEntry extends CompanyMapKey {
   more: boolean
   /** Of a thing: fields for which a part counts that is missing here. Whoever gives their value says whose it is (ONE-5). */
   elsewhere?: string[]
+  /** The part that says which ones of the thing there are is missing here. Whoever counts them says whose they are. */
+  ledElsewhere?: true
   /** What it names and what does not count today, such as the table of a number that is outdated, or the other end of a link that was taken out. Nothing is answered out of an entry with one. */
   missing: CompanyMapKey[]
 }
@@ -84,8 +86,8 @@ async function counting(tx: OrgTx, viewer: Viewer, { now, at: moment, ...which }
   const found: Counting = {
     version: await seenVersion(tx, open, head),
     entries: rows.map(({ kind, digest, approved, area, needs }, index) => {
-      const { content, more, elsewhere } = cut[index]!
-      return { kind, id: content.id, title: titleOf(content), content, digest, approvedAt: approved.at, area, sources: sourcesIn(open, needs), needs: needsIn(open, needs), more, ...(elsewhere && { elsewhere }), missing: missing[index]! }
+      const { content, more, elsewhere, ledElsewhere } = cut[index]!
+      return { kind, id: content.id, title: titleOf(content), content, digest, approvedAt: approved.at, area, sources: sourcesIn(open, needs), needs: needsIn(open, needs), more, ...(elsewhere && { elsewhere }), ...(ledElsewhere && { ledElsewhere }), missing: missing[index]! }
     }),
   }
   return { counting: found, rows, open }

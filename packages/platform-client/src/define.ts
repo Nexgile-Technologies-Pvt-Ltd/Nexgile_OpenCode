@@ -62,7 +62,8 @@ export const ROUTE_SCOPES: readonly RouteScope[] = ['org', 'user', 'none']
  * routes only, PLT-06: GitLab sends the header on every delivery) leaves the header to the handler, which deduplicates
  * by it itself, so the binder neither stores an answer nor refuses it. Every `POST` answering 201 or 202 declares one;
  * `PATCH` and `PUT` may declare `'supported'`: one that names the version it was made on (`was`, `version`) is refused the second time, as
- * if somebody else had been faster, although its own first answer got lost.
+ * if somebody else had been faster, although its own first answer got lost. So may a `DELETE` that answers something: asked again it finds
+ * nothing, and nobody hears what it had to say. One that answers nothing (204) needs no key.
  */
 export type RouteIdempotency = 'supported' | { refuse: string } | { byHandler: string }
 

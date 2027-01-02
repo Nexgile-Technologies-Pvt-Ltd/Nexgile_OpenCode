@@ -465,6 +465,8 @@ actions:
           text: |-
             Hello Mia,
             here is the invoice.
+          older: []
+          passesOn: false
           files: [4711.pdf]
   read-mail:
     - input: {mail: AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC=}
@@ -531,6 +533,8 @@ actions:
         text: |-
           Hello Mia,
           here is the invoice.
+        older: []
+        passesOn: false
         files: [{name: 4711.pdf, type: application/pdf, size: 16, file: 4711.pdf}]
       kept: {4711.pdf: {type: application/pdf, text: "%PDF-1.4 invoice"}}
   find-folders:
@@ -9236,7 +9240,7 @@ actions:
           - {block: "39028055-4d11-4abc-b6c4-fbfdb6e2c2d3", kind: text, text: New from January.}
           - block: "007c8535-24b7-4e6f-8ab1-89bacd1bae27"
             kind: table
-            text: "Country\tHotel\nGermany\t120 EUR\nFrance\t150 EUR"
+            text: "Country | Hotel\nGermany | 120 EUR\nFrance | 150 EUR"
             rows: [[Country, Hotel], [Germany, "120 EUR"], [France, "150 EUR"]]
           - block: "9227d331-deea-480b-8cb0-83f1b04a5128"
             kind: link
@@ -10010,7 +10014,7 @@ actions:
       agreed:
         parts:
           - title: Travel limits 2027
-            text: "Travel limits 2027\n\nNew from January.\n\nCountry\tHotel\nGermany\t120 EUR\nFrance\t150 EUR\n\nTravel policy: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Policies/Travel%20policy.docx"
+            text: "Travel limits 2027\n\nNew from January.\n\nCountry | Hotel\nGermany | 120 EUR\nFrance | 150 EUR\n\nTravel policy: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Policies/Travel%20policy.docx"
         facts: [{kind: stands_in, value: https://fabrikam.sharepoint.com/sites/finance/SitePages/Travel-limits-2027.aspx}]
       request:
         method: GET
@@ -10110,7 +10114,7 @@ actions:
       agreed:
         parts:
           - title: Travel limits 2027
-            text: "Travel limits 2027\n\nNew from January.\n\nCountry\tHotel\nGermany\t120 EUR\nFrance\t150 EUR\n\nTravel policy: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Policies/Travel%20policy.docx"
+            text: "Travel limits 2027\n\nNew from January.\n\nCountry | Hotel\nGermany | 120 EUR\nFrance | 150 EUR\n\nTravel policy: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Policies/Travel%20policy.docx"
         facts: [{kind: stands_in, value: https://fabrikam.sharepoint.com/sites/finance/SitePages/Travel-limits-2027.aspx}]
       request:
         method: GET
@@ -10276,7 +10280,7 @@ actions:
       agreed:
         parts:
           - title: Travel limits 2027
-            text: "Travel limits 2027\n\nNew from January.\n\nCountry\tHotel\nGermany\t120 EUR\nFrance\t150 EUR\n\nTravel policy: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Policies/Travel%20policy.docx"
+            text: "Travel limits 2027\n\nNew from January.\n\nCountry | Hotel\nGermany | 120 EUR\nFrance | 150 EUR\n\nTravel policy: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Policies/Travel%20policy.docx"
         facts: [{kind: stands_in, value: https://fabrikam.sharepoint.com/sites/finance/SitePages/Travel-limits-2027.aspx}]
       request:
         method: GET
@@ -10351,7 +10355,7 @@ actions:
       agreed:
         parts:
           - title: Travel limits 2027
-            text: "Travel limits 2027\n\nNew from January.\n\nCountry\tHotel\nGermany\t120 EUR\nFrance\t150 EUR\n\nTravel policy: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Policies/Travel%20policy.docx"
+            text: "Travel limits 2027\n\nNew from January.\n\nCountry | Hotel\nGermany | 120 EUR\nFrance | 150 EUR\n\nTravel policy: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Policies/Travel%20policy.docx"
         facts: [{kind: stands_in, value: https://fabrikam.sharepoint.com/sites/finance/SitePages/Travel-limits-2027.aspx}]
       request:
         method: GET
@@ -28197,6 +28201,8 @@ starts:
         isDraft: false
         hasFiles: true
         text: Two more of Größe 4, please.
+        older: []
+        passesOn: false
         files: [order.pdf]
         isAutomatic: false
     - input: {mailbox: invoices@fabrikam.test, folder: Archive}
@@ -28296,6 +28302,8 @@ starts:
         isDraft: false
         hasFiles: false
         text: Here is our invoice.
+        older: []
+        passesOn: false
         files: []
         isAutomatic: true
   message-came:

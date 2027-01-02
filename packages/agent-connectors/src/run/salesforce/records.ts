@@ -381,7 +381,7 @@ export const merges: AppFunction = async (parts) => {
   return { merges: rows.map(({ Id: gone, MasterRecordId: record, MasterRecord: left, SystemModstamp: at }) => ({ object, gone: gone!, record: record!, name: textOrNull((left as JsonObject | null)?.[name.split('.')[1]!]), mergedAt: new Date(String(at)).toISOString() })) }
 }
 
-export const seenOf = async ({ fields }: FunctionParts, object: string, names: readonly string[]): Promise<string[]> => {
+export const seenOf = async ({ fields }: PrepareParts, object: string, names: readonly string[]): Promise<string[]> => {
   const there = new Set((await fields(object)).fields.map(({ name }) => name))
   return names.filter((name) => there.has(name))
 }

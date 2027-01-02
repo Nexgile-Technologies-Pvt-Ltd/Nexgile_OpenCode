@@ -129,8 +129,8 @@ checks the structural part again at startup.
    under `/internal/v1/ops/`. Other internal-listener paths (`/metrics`, `/internal/v1/jwks.json`) are listed in
    `test/route-exemptions.ts` with their reason.
 4. **Idempotency.** Every `POST` answering 201 or 202 declares `idempotency`: `'supported'`, or
-   `{ refuse: '<reason>' }` when its answer holds a secret. `'supported'` is only for `POST`, `PATCH` or `PUT` with a JSON
-   answer. A change that names the version it was made on (`was`, `version`, `revision`) takes one, or knows by itself
+   `{ refuse: '<reason>' }` when its answer holds a secret. `'supported'` is only for what changes something and has a JSON
+   answer, so not for a `DELETE` that answers 204: asked again it says `not_found`, and the client takes that as done. A change that names the version it was made on (`was`, `version`, `revision`) takes one, or knows by itself
    that it is done already: otherwise a second press after a lost answer hears that somebody else was faster. Such a route
    says `repeatable: true`, and the client then asks again by itself when no answer came.
 5. **Ids and parameters.** Ids look like `<area>.<verb>` (`orgs.create`, `orgs.members.list`) and are the table keys;

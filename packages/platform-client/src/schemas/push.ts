@@ -173,7 +173,7 @@ export const PUSH_ROUTES = {
     auth: 'session',
     scope: 'user',
   }),
-  'me.push.devices.end': defineRoute({ id: 'me.push.devices.end', method: 'DELETE', path: '/api/v1/me/push/devices/:deviceId', params: DeviceParams, response: z.strictObject({ ended: z.literal(true) }), auth: 'session', scope: 'user' }),
+  'me.push.devices.end': defineRoute({ id: 'me.push.devices.end', method: 'DELETE', path: '/api/v1/me/push/devices/:deviceId', params: DeviceParams, response: z.strictObject({ ended: z.literal(true) }), auth: 'session', scope: 'user', idempotency: 'supported' }),
   'me.push.devices.try': defineRoute({
     id: 'me.push.devices.try',
     method: 'POST',

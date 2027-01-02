@@ -27,6 +27,13 @@ describe('whether another time was counted', () => {
     // where nobody has said when it begins, the person may have
     expect(other('Turnover in fiscal year 2026, which began in July 2025', '2025-07 to 2026-06', [])).toBe(false)
   })
+  test('a table whose rows say their own year needs no days', () => {
+    for (const query of ['SELECT closing_balance FROM ledger WHERE fiscal_year = 2026', 'select gjahr, sum(saldo) from salden group by gjahr', 'SELECT "GJAHR", sum("HSL") FROM "ACDOCA" GROUP BY 1', 'SELECT l.fiscalYear, l.worth FROM ledger l']) {
+      for (const years of [OCTOBER, []]) expect([query, isOfOtherKind('Closing balance by fiscal year', { query, days: '', isOfYear: false }, years)]).toEqual([query, false])
+    }
+    // the year of the calendar, and a text that only speaks of it, are none
+    for (const query of ["select sum(saldo) from salden where during(day, '2026')", "select sum(saldo) from salden where note = 'fiscal_year'"]) expect([query, isOfOtherKind('Closing balance by fiscal year', { query, days: '', isOfYear: false }, [])]).toEqual([query, true])
+  })
   test('a number without any days is not one of a year', () => {
     for (const years of [OCTOBER, []]) expect(isOfOtherKind('Turnover in fiscal year 2026', { query: 'select turnover', days: '', isOfYear: false }, years)).toBe(true)
   })

@@ -10,6 +10,11 @@ belongs to no spec. Each has a key made of the project's key and a number, such 
 project and are never used again, even after an item is deleted. Once a project has its first item, its key can no
 longer change.
 
+No new project gets the letters that the app itself uses in every project: `TC` (a test case), `BUG` (a bug that tests
+found), `FB` and `THM` (feedback and its themes), `CR` (a change request), `OP` (an open point) and `GOAL` (a goal of
+a product document). `TC-3` would otherwise be a work item and a test case. A project that has such a key from before
+keeps it; its settings say so, and while it has no work item the key can change.
+
 ## Fields
 
 | Field | Values | Set by |

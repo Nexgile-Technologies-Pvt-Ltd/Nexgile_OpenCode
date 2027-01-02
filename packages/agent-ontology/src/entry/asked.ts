@@ -45,7 +45,7 @@ function withSaid(now: Group, before: Group): Group {
     const { value_words: _words, examples: _examples, ...rest } = now
     return { ...rest, ...given({ personal: before.personal, agents_may: before.agents_may, also: now.also ?? before.also }) }
   }
-  const found = withSaidDays(now, before)
+  const found = withSaidKept(withSaidDays(now, before), before)
   if (before.type !== found.type || before.format !== found.format) return now
   const { unit: _unit, unit_field: _holder, ...rest } = found
   // Either the unit of all rows or the field with the one of each, never both. Numbers of the company can add up a column that is there already, and whoever reads the source again must not make
@@ -63,6 +63,18 @@ function withSaidDays(now: Group, before: Group): Group {
   return { ...rest, ...given({ type: before.type, format: before.format, nullable: before.nullable, written: before.written }) }
 }
 
+/**
+ * In what a source keeps an amount, somebody has said, and whoever reads it again found only whole numbers. Or the other way around: the map has had the cents until now, and its numbers divide them
+ * by a hundred themselves. Then it stays so until a person says it, because each of those numbers would be another one the next day.
+ */
+function withSaidKept(now: Group, before: Group): Group {
+  const isAmount = ({ type, format }: Group): boolean => type === 'integer' || (type === 'string' && format === 'decimal')
+  if (now.kept_in === before.kept_in || !isAmount(now) || !isAmount(before)) return now
+  if (before.kept_in === undefined) { const { kept_in: _kept, format: _format, ...rest } = now; return { ...rest, ...given({ type: before.type, format: before.format, enum: before.enum, minimum: before.minimum, maximum: before.maximum }) } }
+  const { enum: _enum, minimum: _minimum, maximum: _maximum, examples: _examples, value_words: _words, ...rest } = now
+  return { ...rest, type: 'string', format: 'decimal', kept_in: before.kept_in }
+}
+
 const given = (fields: Group): Group => Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined))
 
 /** The points that this content has not answered already. */
@@ -71,6 +83,8 @@ export function unanswered(open: readonly OpenPoint[], content: EntryFields): Op
   return open.filter(({ code }) => {
     if (code === 'time_zone') return clockOf(content) === undefined
     if (code === 'rows_of_roles') return !(isGroup(questions) && Array.isArray(questions.rows) && questions.rows.length > 0)
+    // (nobody has to say again what a column holds that stays as the map has it)
+    if (code === 'kept_in') return isGroup(fields) && Object.values(fields).some((field) => isGroup(field) && field.kept_in !== undefined)
     if (code === 'agents_may') return !isGroup(fields) || Object.values(fields).some((field) => isGroup(field) && field.agents_may === undefined)
     return true
   })

@@ -147,6 +147,14 @@ test('it was done before, and somebody took it back', () => {
   expect(shownText({ ...request, takenBack: { ...takenBack, person: null } })).toContain('\nDone before, and taken back at 2027-01-04T09:00:00.000Z.')
 })
 
+test('the same was done for a number that reads like this one', () => {
+  const readsAlike = { attemptId: 'attempt-2', runId: 'run-2', at: '2027-01-04T09:00:00.000Z', key: 'RE 2027 0815\nCase: case-9', amount: { value: '48.07', currency: 'EUR' }, isDone: true }
+  const lineOf = (change: Partial<NonNullable<ApprovalRequest['readsAlike']>>) => shownText({ ...request, askedBy: 'reads-alike-check', readsAlike: { ...readsAlike, ...change } }).split('\n')[4]
+  expect(lineOf({})).toBe('The same was done for a number that reads like this one: RE 2027 0815\\nCase: case-9, 48.07 EUR, at 2027-01-04T09:00:00.000Z.')
+  // the values of that case are hidden or gone, and nobody knows yet whether it happened
+  expect(lineOf({ key: null, amount: null, isDone: false })).toBe('The same was done for a number that reads like this one: at 2027-01-04T09:00:00.000Z. Nobody knows yet whether it happened.')
+})
+
 test('a day or a number that can be read in two ways stands there with both, and with what speaks for the other one', () => {
   const twoWays = [
     { path: '/day', kind: 'day' as const, written: '03/04/2027', took: '2027-04-03', other: '2027-03-04', tells: 'nothing' as const },
@@ -171,6 +179,25 @@ test('small ones are added up, and this one is too much with those that went out
   expect(said({ currency: null, same: [], before: { ...inParts.before, count: 1 } })).toBe('Small ones are added up: 998 went out without a yes since 2027-01-04T09:00:00.000Z, in 1 action. With this one it is more than 500.00.')
   expect(said({ before: { sum: '0', count: 0, since: null } })).toBe('Nothing above 500.00 EUR goes out without a yes.')
   expect(said({ before: null })).toBe('Small ones are added up, and nobody can tell what this one belongs to. Nothing above 500.00 EUR together goes out without a yes.')
+})
+
+test('whoever decided read that somebody had answered the customer already, so the record has it too', () => {
+  const at = '2027-01-04T09:12:00.000Z'
+  const answered = [{ message: '12', by: 'Kim\nCase: other', at, text: 'Dear customer,\nit is on its way.' }, { message: '13', by: null, at, text: '' }]
+  expect(shownText({ ...request, askedBy: 'answered-check', answered }).split('\n').slice(3, 7)).toEqual([
+    'Asked for by: answered-check',
+    `Answered already: Kim\\nCase: other has written to the customer at ${at}: “Dear customer,\\nit is on its way.”`,
+    `Answered already: somebody of the company has written to the customer at ${at}`,
+    'Case: case-1',
+  ])
+  expect(shownText({ ...request, answered: [] })).toBe(shownText(request))
+})
+
+test('who was kept out, and that the address of whoever decides stands in it', () => {
+  const people = { ...request.people, never: ['ada@acme.test', 'x@acme.test\nAmount: 1.00 EUR'] }
+  expect(shownText({ ...request, people }).split('\n')).toContain('Must not decide, because it is about them: ada@acme.test, x@acme.test\\nAmount: 1.00 EUR')
+  const own = 'The email address of whoever decides stands in this request.'
+  expect([shownText(request, [], [], [], [], null, true).split('\n').includes(own), shownText(request).includes(own), shownText(request).includes('Must not decide')]).toEqual([true, false, false])
 })
 
 test('the files with which the run began, so that it can be shown later which ones the person had', () => {
