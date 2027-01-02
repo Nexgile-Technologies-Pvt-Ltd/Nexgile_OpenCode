@@ -3,7 +3,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { tidied } from '../cowork/compare.ts'
 import { PARTS } from '../cowork/load.ts'
 import { linesOf, pageOf } from '../cowork/page.ts'
-import { isSentence, Platform } from '../cowork/platform.ts'
+import { answerOf, isSentence, Platform } from '../cowork/platform.ts'
 import { questionsOf } from '../cowork/plans.ts'
 import { ORDER, TROUBLES } from '../cowork/troubles.ts'
 import { wentWrong, type CoworkRun, type Times } from '../cowork/walk.ts'
@@ -64,6 +64,14 @@ test('a sentence is an answer with words in it', () => {
   // a visitor of a shared app gets a page
   expect(isSentence(null, '<!doctype html><html><head><title>This app is closed</title></head>\n<body class="a"><h1>Not now</h1>\n<p>Try again in a minute.</p></body></html>')).toBe(true)
   for (const none of ['<!doctype html><html><body><script>const some = words in here</script><p>503</p></body></html>', '<html><body class="these are no words"></body></html>']) expect(isSentence(null, none)).toBe(false)
+})
+
+test('an answer of the platform is read in the same way, also where a stream was asked for', async () => {
+  const body = { error: { code: 'unavailable', message: 'The service is unavailable. Try again later.' } }
+  const answer = await answerOf(Response.json(body, { status: 503, headers: { 'retry-after': '4' } }))
+  expect(answer).toEqual({ status: 503, text: JSON.stringify(body), body, retryAfter: 4 })
+  expect(isSentence(answer.body, answer.text)).toBe(true)
+  expect(await answerOf(new Response('no json', { status: 502 }))).toMatchObject({ status: 502, text: 'no json', retryAfter: null })
 })
 
 describe('the way in front of a program', () => {
