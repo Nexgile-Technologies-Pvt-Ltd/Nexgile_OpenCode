@@ -18,6 +18,7 @@ const NOT_COUNTED: Readonly<Record<string, string>> = {
   conversation_sheets: OF_THE_CASE,
   conversation_summaries: OF_THE_CASE,
   conversation_turns: OF_THE_CASE,
+  danger_reports: OF_THE_CASE,
   conversations: OF_THE_CASE,
   page_pieces: OF_THE_CASE,
   person_asks: OF_THE_CASE,

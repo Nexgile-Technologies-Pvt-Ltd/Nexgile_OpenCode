@@ -2,12 +2,13 @@
 import { Promises } from '@nexgile/agent-runtime/promises'
 import { getRun, listBarePromises } from '@nexgile/agent-runtime/store'
 import type { Program } from '../program.ts'
-import { startTestRun } from './test-runs.ts'
+import { recordedRun } from './recorded-run.ts'
 
 export const PROMISES = '/api/v1/areas/finance/promises'
 /** "We will call you tomorrow", in the answer of a case of its own. */
 export async function newPromise(program: Program): Promise<string> {
-  const run = await startTestRun(program, 'finance', 'books@test')
+  // not one of the engine: the tests of what is off ask for it where no engine is open
+  const run = await recordedRun(program)
   return `${PROMISES}/${await answerPromised(program, 'finance', run, { text: 'We will call you tomorrow.' })}`
 }
 

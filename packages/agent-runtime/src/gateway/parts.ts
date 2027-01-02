@@ -13,6 +13,7 @@ import type { ApprovedPages } from '../knowledge/index.ts'
 import type { PostgresLedger } from '../ledger/index.ts'
 import type { Eyes } from '../observations/index.ts'
 import type { ReadsGivenTables } from '../own-tables/index.ts'
+import type { LetterDangers } from '../danger/reports.ts'
 import type { LetterAsks } from '../person-requests/asks.ts'
 import type { Promises } from '../promises/keeper.ts'
 import type { ReleaseIndex } from '../search/index.ts'
@@ -318,6 +319,8 @@ export interface GatewayParts {
   ownData?: Pick<LetterAsks, 'find' | 'keep'>
   /** Reads what goes out to people for what it promises them (`../promises`), and says what was promised to whoever has sent a letter. Left out: nobody does. */
   promises?: Pick<Promises, 'ofAction' | 'inLetters'>
+  /** Reads the same letters for what says that somebody was hurt, or can be, and knows which action rests on one (`../danger/reports.ts`). Left out: nobody does. */
+  dangers?: Pick<LetterDangers, 'find' | 'keep' | 'forAction'>
   approvals: Pick<Approvals, 'ask' | 'get' | 'use' | 'times'> & {
     /**
      * People had said yes, and the gateway refuses for good: they hear that nothing was done, and why. Left out: nobody hears it.

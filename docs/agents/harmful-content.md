@@ -9,6 +9,8 @@ network for it.** Everything else about the checks of texts and the four places 
 This is a net, and no judge of people. It finds most of what is meant here and misses some ([below](#what-it-misses)). So let people decide
 where a mistake would cost somebody something.
 
+A letter in which somebody tells that your lamp has burnt them harms nobody, and it is the most urgent one of the day. For that there is [another look](danger-in-a-letter.md), which needs no model.
+
 ## Subjects and levels
 
 | Subject | `low` | `medium` | `high` |

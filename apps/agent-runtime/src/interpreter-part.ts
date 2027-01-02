@@ -87,6 +87,8 @@ export interface InterpreterBase {
   ownData: NonNullable<InterpreterServices['ownData']>
   /** Knows what was promised in a case, and notes what an answer promises. */
   promises: NonNullable<InterpreterServices['promises']> & NonNullable<ConstructorParameters<typeof StoredChatTurns>[0]['promises']>
+  /** And what says that somebody was hurt, or can be. */
+  dangers: NonNullable<InterpreterServices['dangers']>
   /** What steps put into knowledge bases. */
   bases: NonNullable<InterpreterServices['bases']>
   /** Finds what agents remember by its meaning, and hears of new entries. */

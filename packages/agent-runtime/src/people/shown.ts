@@ -6,7 +6,7 @@ import { pagesOfDocument } from '@nexgile/agent-spec/documents'
 import { isMay, type May, shownBefore, type StandsFor } from '@nexgile/agent-spec/shown-before'
 import { lookAlikes, nameOfSign, written } from '@nexgile/agent-spec/signs'
 import type { News } from '../came-again/index.ts'
-import type { ApprovalRequest, AskReason, Json, JsonObject, ShownBefore } from '../contracts/index.ts'
+import type { ApprovalRequest, AskReason, Json, JsonObject, LetterDanger, ShownBefore } from '../contracts/index.ts'
 import { fileIdsIn } from '../files/in-input.ts'
 import type { LimitLeft } from '../ledger/index.ts'
 import type { FarAbove, SenderDoubt } from '../store/index.ts'
@@ -126,6 +126,7 @@ function partsLine({ before, over, currency, same }: NonNullable<ApprovalRequest
 }
 
 const DAYS_OF_THE_WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+const DANGER_WORDS: Readonly<Record<LetterDanger, string>> = { hurt: 'somebody was hurt', gas: 'it smells of gas', fire: 'something burnt or burst', shock: 'somebody got an electric shock', could: 'something can hurt somebody' }
 type IsUnfinished = NonNullable<ApprovalRequest['unfinished']>[number]
 const UNFINISHED_WORDS: Record<IsUnfinished['kind'], (is: IsUnfinished['is']) => string> = {
   gap: () => 'A gap that nobody has filled in', attachment: () => 'It speaks of an attachment, and nothing is attached', to_us: () => 'Said to whoever works with the agent, and not to whoever gets it',
@@ -214,6 +215,7 @@ export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<Ask
   }
   for (const { by, at, text } of request.answered ?? []) lines.push(`Answered already: ${by === null ? 'somebody of the company' : line(by)} has written to the customer at ${at}${text === '' ? '' : `: “${line(text)}”`}`)
   for (const { path, address, near } of request.unread ?? []) lines.push(`Read nowhere: ${line(path.slice(1))}. The agent has read “${line(address)}” in nothing of this case.${near.length === 0 ? '' : ` It has read ${near.map((one) => `“${line(one)}”`).join(' and ')}.`}`)
+  for (const { what } of request.danger ?? []) lines.push(`A letter behind it may say: ${what.map((one) => DANGER_WORDS[one]).join(', ')}`)
   lines.push(`Case: ${line(request.scope.caseId)}`)
   lines.push(`Action: ${request.actionId}`)
   for (const [name, value] of Object.entries(request.input)) {

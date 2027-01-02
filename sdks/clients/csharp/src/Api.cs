@@ -134,6 +134,8 @@ internal static class Api
         evidence.exceptions GET /api/v1/areas/{area}/evidence/exceptions
         evidence.changes GET /api/v1/areas/{area}/evidence/changes
         evidence.files GET /api/v1/areas/{area}/evidence/files
+        danger_reports.list GET /api/v1/areas/{area}/danger-reports
+        danger_reports.get GET /api/v1/areas/{area}/danger-reports/{report}
         person_requests.list GET /api/v1/areas/{area}/person-requests
         person_requests.days GET /api/v1/areas/{area}/person-request-days
         person_requests.get GET /api/v1/areas/{area}/person-requests/{request}

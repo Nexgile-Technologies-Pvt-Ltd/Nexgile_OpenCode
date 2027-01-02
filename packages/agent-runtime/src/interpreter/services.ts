@@ -1,6 +1,7 @@
 /** What the interpreter needs from the other parts of the Runtime, and how a run is started. */
 import type { KeptValues } from '../kept-values/index.ts'
 import type { RunPerson, StepResult } from '@nexgile/agent-spec/expr'
+import type { Danger } from '@nexgile/agent-spec/danger'
 import type { OwnDataAsk } from '@nexgile/agent-spec/own-data'
 import type { Agent, AgentPackage, DataSchema } from '@nexgile/agent-spec/schema'
 import type { AgentRequestInput, AgentStepRequest, AgentStepServices, BudgetLimits, Budgets, CallRoom, CallsAtWork, CaseFiles, CasePictures, PapersOfValues, RulesInUse, SharedBudget, TopicsByMeaning } from '../agent-step/index.ts'
@@ -440,6 +441,8 @@ export interface InterpreterServices {
   ownData?: { inWork(scope: Pick<RunScope, 'areaId' | 'runId'>, input?: Json): Promise<OwnDataAsk[]> }
   /** Knows what was promised before in the case of a run, or to whoever writes in it (`../promises`). Left out: nobody looks for it. */
   promises?: Pick<Promises, 'before'>
+  /** And what says that somebody was hurt, or can be (`../danger/reports.ts`). Left out: nobody looks for it. */
+  dangers?: { inWork(scope: Pick<RunScope, 'areaId' | 'caseId' | 'runId'>, input?: Json): Promise<Danger[]> }
   /** Who the person is for whom a run works, now. Left out: nobody is known here. */
   people?: { of(start: Pick<RunStart, 'scope' | 'forPerson'>): Promise<RunPerson | null> }
   engine: Pick<DurableEngine, 'signal'>

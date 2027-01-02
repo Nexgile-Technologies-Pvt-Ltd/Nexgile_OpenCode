@@ -54,7 +54,7 @@ export async function improve(run: WorkflowRun, work: Work<ImproveStep>): Promis
   const tellsThings = 'judges' in by && scores.needThings(pkg, by.judges)
   /** The answers that are there, by their keys. */
   const there = new Map<string, { asked: AgentStepRequest; result: Extract<AgentStepResult, { kind: 'done' }> }>()
-  const done = await untilDone(run, work, input, async (value, key, asker, { nth, rests, waitsForRepair, sourcesRule, fitRules, ownData, promised }) => {
+  const done = await untilDone(run, work, input, async (value, key, asker, { nth, rests, waitsForRepair, sourcesRule, fitRules, ownData, promised, danger }) => {
     const { shared: budgets, until, waitsForModel } = asker
     // for whoever reads the run, each answer is one more attempt of this step. The keys go on when a person lets the step go again
     const keyOf = (number: number) => `${name.key}/attempt-${(nth - 1) * step.max + number}`
@@ -66,7 +66,7 @@ export async function improve(run: WorkflowRun, work: Work<ImproveStep>): Promis
       ctx: run.ctx,
       record: services.record,
       make: async (key, draft, observationIds) => {
-        const request = await withDeeds(run, work, agentRequest(run, step, key, value, observationIds, { sourcesRule, ...(ownData && { ownData }), ...(promised && { promised }) }))
+        const request = await withDeeds(run, work, agentRequest(run, step, key, value, observationIds, { sourcesRule, ...(ownData && { ownData }), ...(promised && { promised }), ...(danger && { danger }) }))
         const { limits } = request.agent
         const activeMs = step.timeout === undefined ? limits.activeMs : Math.min(limits.activeMs, lengthOf(step.timeout))
         const asked: AgentStepRequest = { ...request, asksOther: asksOther(run, work), draft, ...ofAll, ...(fits?.only && { onlyPart: fits.only }), ...(tellsThings && { tellsThings }), agent: { ...request.agent, limits: { ...limits, activeMs } } }

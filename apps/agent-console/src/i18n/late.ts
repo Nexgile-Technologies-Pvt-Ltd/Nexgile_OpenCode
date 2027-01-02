@@ -100,6 +100,8 @@ export const LATE = [
   'content.packages',
   'content.readable',
   'content.sources',
+  'danger',
+  'danger.says',
   'database',
   'dayCalls',
   'documents',

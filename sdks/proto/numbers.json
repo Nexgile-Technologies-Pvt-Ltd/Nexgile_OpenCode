@@ -848,7 +848,8 @@
       "one_of": [76,"list .Approval.OneOf"],
       "not_now": [77,".Approval.NotNow"],
       "papers": [78,".Approval.Papers"],
-      "promised": [79,".Approval.Promised"]
+      "promised": [79,".Approval.Promised"],
+      "danger": [80,"list .Approval.Danger"]
     },
     "Approval.Limit": {
       "name": [1,"string"],
@@ -1689,6 +1690,14 @@
     "Approval.Promised.Amount": {
       "value": [1,"string"],
       "currency": [2,"string"]
+    },
+    "Approval.Danger": {
+      "id": [1,"string"],
+      "says": [2,"list string"],
+      "came": [3,"string"],
+      "sentences": [4,".Strings"],
+      "state": [5,"string"],
+      "may_open": [6,"bool"]
     }
   },
   "calls": {
