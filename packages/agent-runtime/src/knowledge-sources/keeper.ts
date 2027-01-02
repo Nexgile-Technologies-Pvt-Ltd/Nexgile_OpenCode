@@ -13,7 +13,7 @@ import type { Fetch, InsideRules } from '../http/index.ts'
 import { whileHeld } from '../knowledge-bases/held.ts'
 import { filesWithOldRights, getArea, getSource, holdReading, isDown, letGoReadings, listOtherTimeZones, newHolder, openReading, type ReadingRow, restReading, setNextReading, setOldRights, type SourceRow, type Store, takeDueSources, takeOldRights, takeReading } from '../store/index.ts'
 import { nextTime } from '../triggers/schedule.ts'
-import { type WhereWaits, whereWaits } from '../waiting/index.ts'
+import { HeldIn, type WhereWaits, whereWaits } from '../waiting/index.ts'
 import { type Ended, restOrEnd, RESTS_MS } from './ending.ts'
 import { failReading, type Finished, finishReading, madeBySource } from './finish.ts'
 import { Gates } from './gates.ts'
@@ -76,6 +76,8 @@ export const hostsToAsk = ({ id, kind, settings }: Pick<SourceRow, 'id' | 'kind'
 export class SourceKeeper {
   /** Names this program among those that share the database. */
   private readonly holder = newHolder()
+  /** Where it has to give something back at its end. */
+  private readonly had = new HeldIn()
   private readonly heldMs: number
   private readonly reader: PageReader
   private readonly site: Pick<SiteParts, 'gates' | 'answerWithinMs' | 'onceMoreAfterMs'>
@@ -114,7 +116,7 @@ export class SourceKeeper {
       over.abort()
     }
     await Promise.all([...this.going, this.renewing, ...this.asking.values()])
-    for (const areaId of areas()) await store.inArea(areaId, (tx) => letGoReadings(tx, this.holder), 'sources.let_go').catch(() => {})
+    await this.had.letGo((areaId) => store.inArea(areaId, (tx) => letGoReadings(tx, this.holder), 'sources.let_go'))
   }
 
   private said(areaId: string, err: unknown, signal: AbortSignal): void {
@@ -174,7 +176,7 @@ export class SourceKeeper {
 
   private take(areaId: string): Promise<ReadingRow | null> {
     const now = this.parts.clock.now()
-    return this.parts.store.inArea(areaId, (tx) => takeReading(tx, this.holder, now, new Date(now.getTime() + this.heldMs)), 'sources.take')
+    return this.had.take(areaId, this.parts.store.inArea(areaId, (tx) => takeReading(tx, this.holder, now, new Date(now.getTime() + this.heldMs)), 'sources.take'))
   }
 
   /** Opens the readings whose time has come. What was missed while no program was there is read once. */

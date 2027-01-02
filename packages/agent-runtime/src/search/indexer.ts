@@ -11,7 +11,7 @@ import type { Clock } from '../contracts/index.ts'
 import {
   addShelfModel, addVectors, copyVectors, deleteOldVectors, endSearchWork, giveUpSearchWork, holdSearchWork, letGoSearchWork, listShelfModels, listShelfStates, listShelves, missingIndexOf, partsWithoutVector, type SearchWork, setModelUses, settleTroubles, type ShelfState, type Store, takeSearchWork, takeShelf,
 } from '../store/index.ts'
-import { type WhereWaits, whereWaits } from '../waiting/index.ts'
+import { HeldIn, type WhereWaits, whereWaits } from '../waiting/index.ts'
 import type { VectorModels } from './models.ts'
 import { passageVectors } from './passages.ts'
 import { type ShelvedDocument, Shelves } from './shelves.ts'
@@ -82,6 +82,8 @@ interface Pause {
 export class SearchIndexer {
   /** Names this program among those that share the database. */
   private readonly holder = Bun.randomUUIDv7()
+  /** Where it has to give something back at its end. */
+  private readonly had = new HeldIn()
   private readonly shelves: Shelves
   private bell = Promise.withResolvers<void>()
   private readonly where: WhereWaits
@@ -133,7 +135,7 @@ export class SearchIndexer {
     }
     await looks.all()
     await works.all()
-    for (const areaId of areas()) await store.inArea(areaId, (tx) => letGoSearchWork(tx, this.holder), 'search.let_go').catch(() => {})
+    await this.had.letGo((areaId) => store.inArea(areaId, (tx) => letGoSearchWork(tx, this.holder), 'search.let_go'))
   }
 
   private async said(areaId: string, signal: AbortSignal, work: () => Promise<void>): Promise<void> {
@@ -207,7 +209,7 @@ export class SearchIndexer {
     const next = async (): Promise<void> => {
       while (!signal.aborted && !(await isStopped(areaId))) {
         const now = clock.now()
-        const work = await store.inArea(areaId, (tx) => takeSearchWork(tx, model.name, this.holder, now, new Date(now.getTime() + HELD_MS)), 'search.take')
+        const work = await this.had.take(areaId, store.inArea(areaId, (tx) => takeSearchWork(tx, model.name, this.holder, now, new Date(now.getTime() + HELD_MS)), 'search.take'))
         if (!work) return
         await this.readDocument(areaId, model, work, calls, signal, over)
       }

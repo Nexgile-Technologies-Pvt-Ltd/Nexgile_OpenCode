@@ -75,6 +75,8 @@ export function cleaning({ settings, store, workbenches, cleans, clock, log }: {
     let modelCalls = 0
     // also of the closed areas: what they keep has an end too, and nobody else looks there any more
     for (const { id } of await store.asAdministrator((tx) => listAreas(tx), 'cleaning')) {
+      // the program ends: with hundreds of areas it would wait for the last of them, and the next start cleans all of them again
+      if (stopped.signal.aborted) break
       troubles += await store.inArea(id, (tx) => deleteOldTroubles(tx, before(KEEP_TROUBLES_MS)), 'cleaning')
       memories += await store.inArea(id, (tx) => deleteOldMemory(tx, clock.now(), { isNoted: hasFeature(settings, id, 'memory') }), 'cleaning')
       await store.inArea(id, (tx) => deleteOldMemoryDeletions(tx, before(KEEP_TROUBLES_MS)), 'cleaning')

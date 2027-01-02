@@ -106,6 +106,7 @@ export class InboxClockwork {
     // read before anything else of this round: who changes after it is seen in the next one
     const marks = await this.deps.store.asAdministrator((tx) => rolesMarks(tx, this.deps.clock.now()), 'inbox.marks')
     for (const id of areas) {
+      if (signal?.aborted) return done
       // What goes wrong in one area does not stop the others
       try {
         if (due.has(id)) {

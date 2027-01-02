@@ -228,6 +228,8 @@ describe('one that is open', () => {
       select p.id || '-' || n, p.issuer, p.subject || '-' || n, p.name, p.created_at from people p join public_agents a on a.person_id = p.id, generate_series(1, 999) n where a.id = ${id}`
     await t.owner`insert into public_agents select (jsonb_populate_record(a, jsonb_build_object('id', a.id || '-' || n, 'name', 'help-' || n, 'agent', 'help-' || n, 'person_id', a.person_id || '-' || n))).* from public_agents a, generate_series(1, 999) n where a.id = ${id}`
     await t.owner`insert into public_counts select a.area_id, a.id, c.day, c.what, c.who, c.count from public_agents a, public_counts c where c.public_id = ${id} and a.id <> ${id}`
+    // PostgreSQL counts a table again by itself some time after it has grown. When it had just counted the one agent, it took this one for the whole table and read all visitors for each of the thousand
+    await t.owner`analyze people, public_agents, public_counts`
     const took: number[] = []
     for (let n = 0; n < 20; n++) {
       const from = performance.now()

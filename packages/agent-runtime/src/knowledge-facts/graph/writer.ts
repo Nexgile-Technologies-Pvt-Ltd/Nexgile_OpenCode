@@ -16,7 +16,7 @@ import {
   addFactGraph, countDifferences, countFactsToLie, countGraphChanges, countGraphItems, deleteFactGraph, factGraphIsCounted, factGraphIsGone, type FactGraphRow, type FactGraphState, getBase, getFactGraph, getFactMap, type GraphNames, holdFactGraph, hurryFactGraphs, letGoFactGraphs, listFactGraphs, lockFactGraphsOf,
   nameFactGraph, sayHowFactGraphIs, setFactGraphState, settleTroubles, type Store, type TakenBy, takeFactGraph, typesOfGraph,
 } from '../../store/index.ts'
-import { type WhereWaits, whereWaits } from '../../waiting/index.ts'
+import { HeldIn, type WhereWaits, whereWaits } from '../../waiting/index.ts'
 import { mapFrom } from '../reader.ts'
 import { graphNames, sameNames } from './names.ts'
 import { beginAgain, dropAll, dropRules, makeRules, relabel } from './ours.ts'
@@ -82,6 +82,8 @@ export interface FactGraphNow {
 
 export class FactGraphWriter {
   private readonly holder = Bun.randomUUIDv7()
+  /** Where it has to give something back at its end. */
+  private readonly had = new HeldIn()
   private bell = Promise.withResolvers<void>()
   private readonly where: WhereWaits
   private readonly heldMs: number
@@ -127,7 +129,7 @@ export class FactGraphWriter {
       over.abort()
     }
     await works.all()
-    for (const areaId of areas()) await store.inArea(areaId, (tx) => letGoFactGraphs(tx, this.holder), 'fact_graph.let_go').catch(() => {})
+    await this.had.letGo((areaId) => store.inArea(areaId, (tx) => letGoFactGraphs(tx, this.holder), 'fact_graph.let_go'))
   }
   private said(areaId: string, err: unknown, signal: AbortSignal): void {
     if (!signal.aborted) this.parts.log.warn('fact_graph_failed', { area: areaId, problem: err instanceof Error ? err.name : 'unknown', code: String((err as { code?: unknown } | null)?.code ?? '') })
@@ -199,7 +201,7 @@ export class FactGraphWriter {
   /** Works on a graph as long as no other program does, and writes down how it went. */
   private async held(areaId: string, place: FactGraphPlace, id: string, outer: AbortSignal, work: (row: FactGraphRow, signal: AbortSignal) => Promise<void>): Promise<void> {
     const { store, clock, log } = this.parts
-    const row = await store.inArea(areaId, (tx) => takeFactGraph(tx, id, { holder: this.holder, at: clock.now(), until: this.until() }), 'fact_graph.take')
+    const row = await this.had.take(areaId, store.inArea(areaId, (tx) => takeFactGraph(tx, id, { holder: this.holder, at: clock.now(), until: this.until() }), 'fact_graph.take'))
     if (!row) return
     const over = new AbortController()
     const signal = AbortSignal.any([outer, over.signal])

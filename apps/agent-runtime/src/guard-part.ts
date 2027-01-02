@@ -136,7 +136,7 @@ export function createGuard({ settings, areaSettings, store, clock, stops, model
         if (!stopped.signal.aborted) log.warn('guard_not_cleaned', errorWords(err))
         return []
       })
-      for (const { id, timeZone } of areas) await clean(id, timeZone).catch((err: unknown) => void (stopped.signal.aborted || log.warn('guard_not_cleaned', { area: id, ...errorWords(err) })))
+      for (const { id, timeZone } of areas) if (!stopped.signal.aborted) await clean(id, timeZone).catch((err: unknown) => void (stopped.signal.aborted || log.warn('guard_not_cleaned', { area: id, ...errorWords(err) })))
       await pause(clock, lookEveryMs, stopped.signal).catch(() => {})
     }
   }

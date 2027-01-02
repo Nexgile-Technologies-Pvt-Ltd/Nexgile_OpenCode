@@ -26,7 +26,7 @@ import {
   classesOfCases, classesOfFiles,
   type EndedChange, type FileRow, finishChange, forgetOldVersions, getBase, getFile, getVersion, holdItem, type ItemRow, cutOf, itemHasPictures, itemWaitsBehind, itemRead, itemUnreadable, itemWentOn, keepBase, lastOf, letAnswer, letGoItems, listBases, listBasesToFinish, type RereadRow, startOfOldestRun, type Store, takeItem,
 } from '../store/index.ts'
-import { type WhereWaits, whereWaits } from '../waiting/index.ts'
+import { HeldIn, type WhereWaits, whereWaits } from '../waiting/index.ts'
 import { writable } from './fields.ts'
 import { splitHead } from './head.ts'
 import { whileHeld } from './held.ts'
@@ -86,6 +86,8 @@ export interface BaseKeeperParts {
 export class BaseKeeper {
   /** Names this program among those that share the database. */
   private readonly holder = Bun.randomUUIDv7()
+  /** Where it has to give something back at its end. */
+  private readonly had = new HeldIn()
   private readonly reader: DocumentReader
   private bell = Promise.withResolvers<void>()
   private readonly where: WhereWaits
@@ -139,7 +141,7 @@ export class BaseKeeper {
       over.abort()
     }
     await works.all()
-    for (const areaId of areas()) await store.inArea(areaId, (tx) => letGoItems(tx, this.holder), 'bases.let_go').then(() => this.rebuilds.letGo(areaId)).catch(() => {})
+    await this.had.letGo((areaId) => store.inArea(areaId, (tx) => letGoItems(tx, this.holder), 'bases.let_go').then(() => this.rebuilds.letGo(areaId)))
   }
 
   private said(areaId: string, err: unknown, signal: AbortSignal): void {
@@ -164,7 +166,7 @@ export class BaseKeeper {
     const { store, clock, isStopped } = this.parts
     while (!signal.aborted && !(await isStopped(areaId))) {
       const now = clock.now()
-      const item = await store.inArea(areaId, (tx) => takeItem(tx, this.holder, now, new Date(now.getTime() + this.heldMs), { pictures: true }), 'bases.take')
+      const item = await this.had.take(areaId, store.inArea(areaId, (tx) => takeItem(tx, this.holder, now, new Date(now.getTime() + this.heldMs), { pictures: true }), 'bases.take'))
       if (!item) return
       await this.read(areaId, item, signal)
       await this.finish(areaId)
@@ -182,14 +184,14 @@ export class BaseKeeper {
     const next = async (): Promise<void> => {
       while (!both.aborted && !(await isStopped(areaId))) {
         const now = clock.now()
-        const item = await store.inArea(areaId, (tx) => takeItem(tx, this.holder, now, new Date(now.getTime() + this.heldMs)), 'bases.take')
+        const item = await this.had.take(areaId, store.inArea(areaId, (tx) => takeItem(tx, this.holder, now, new Date(now.getTime() + this.heldMs)), 'bases.take'))
         if (item) {
           await this.read(areaId, item, both)
           await this.finish(areaId)
           continue
         }
         // whoever brings a document does not wait until all the others are cut in another way
-        const again = await this.rebuilds.take(areaId, this.rereads.has(areaId) ? [...(this.withPages.get(areaId) ?? [])] : [])
+        const again = await this.had.take(areaId, this.rebuilds.take(areaId, this.rereads.has(areaId) ? [...(this.withPages.get(areaId) ?? [])] : []))
         if (again) await this.readAgain(areaId, again, both)
         else if ((await this.rebuilds.plan(areaId)) === 0) return
       }

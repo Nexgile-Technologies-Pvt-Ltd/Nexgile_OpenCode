@@ -73,6 +73,7 @@ export function releasesPart({ settings, areaSettings, releases, studioTrust, cl
   const look = async (): Promise<void> => {
     while (!over.signal.aborted) {
       for (const { id: area } of settings.areas) {
+        if (over.signal.aborted) break
         await lookAtTests(area)
         await releases.lookAtKeyEnds(area).catch((err: unknown) => log.warn('release_keys_not_looked_at', { area, ...errorWords(err) }))
       }
