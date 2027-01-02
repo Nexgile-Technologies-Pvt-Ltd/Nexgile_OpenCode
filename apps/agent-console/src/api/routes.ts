@@ -30193,6 +30193,11 @@ export interface ApiRoutes {
         run: string
         toRead: number
       } | null
+      letterBefore?: {
+        at: string
+        run: string | null
+        state: "queued" | "running" | "waiting" | "paused" | "done" | "failed" | "canceled" | "overdue" | null
+      }
       isSettled: boolean
       events: number
       lastEventAt: string | null
@@ -32797,6 +32802,8 @@ export interface ApiRoutes {
           }> | null
           hasMore: boolean
           onlyThanks: boolean
+          sameLetter: boolean
+          startTitle?: string
         }>
         fields: {
           titles: Record<string, string>
@@ -32852,6 +32859,8 @@ export interface ApiRoutes {
           }> | null
           hasMore: boolean
           onlyThanks: boolean
+          sameLetter: boolean
+          startTitle?: string
         }>
         fields: {
           titles: Record<string, string>
@@ -33834,6 +33843,8 @@ export interface ApiRoutes {
           }> | null
           hasMore: boolean
           onlyThanks: boolean
+          sameLetter: boolean
+          startTitle?: string
         }
         fields: {
           titles: Record<string, string>
@@ -34823,6 +34834,8 @@ export interface ApiRoutes {
             }> | null
             hasMore: boolean
             onlyThanks: boolean
+            sameLetter: boolean
+            startTitle?: string
           }
           fields: {
             titles: Record<string, string>
@@ -35677,6 +35690,8 @@ export interface ApiRoutes {
             }> | null
             hasMore: boolean
             onlyThanks: boolean
+            sameLetter: boolean
+            startTitle?: string
           }
           fields: {
             titles: Record<string, string>
@@ -36533,6 +36548,8 @@ export interface ApiRoutes {
             }> | null
             hasMore: boolean
             onlyThanks: boolean
+            sameLetter: boolean
+            startTitle?: string
           }
           fields: {
             titles: Record<string, string>
@@ -37387,6 +37404,8 @@ export interface ApiRoutes {
             }> | null
             hasMore: boolean
             onlyThanks: boolean
+            sameLetter: boolean
+            startTitle?: string
           }
           fields: {
             titles: Record<string, string>
@@ -38141,6 +38160,8 @@ export interface ApiRoutes {
           }> | null
           hasMore: boolean
           onlyThanks: boolean
+          sameLetter: boolean
+          startTitle?: string
         }
         fields: {
           titles: Record<string, string>
@@ -38434,6 +38455,8 @@ export interface ApiRoutes {
             }> | null
             hasMore: boolean
             onlyThanks: boolean
+            sameLetter: boolean
+            startTitle?: string
           }
           fields: {
             titles: Record<string, string>

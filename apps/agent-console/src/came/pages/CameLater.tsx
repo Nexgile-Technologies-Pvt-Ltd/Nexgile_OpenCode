@@ -91,10 +91,11 @@ export function CameLaterOf({ area, run, stand, times, isPrint, refresh, onKnown
           <li key={`${one.number} ${one.at}`} className="space-y-2 py-3">
             <p className="break-words">
               {whence(texts, one, times)}
-              {!one.onlyThanks && one.number > later.read && <strong className="font-semibold"> · {t('came.unread')}</strong>}
+              {!one.onlyThanks && !one.sameLetter && one.number > later.read && <strong className="font-semibold"> · {t('came.unread')}</strong>}
             </p>
             {one.onlyThanks && <p data-only-thanks>{t('came.onlyThanks')}</p>}
-            <Different came={one} fields={later.fields} times={times} />
+            {one.sameLetter && <p data-same-letter className="break-words">{one.startTitle === undefined ? t('came.sameLetter') : t('came.sameLetter.over', { start: visible(one.startTitle) })}</p>}
+            {!(one.sameLetter && one.differs?.length === 0) && <Different came={one} fields={later.fields} times={times} />}
           </li>
         ))}
       </ol>

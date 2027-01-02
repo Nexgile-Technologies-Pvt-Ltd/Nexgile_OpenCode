@@ -1205,7 +1205,7 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       noSummary: name.nullable(),
     }),
   },
-  'case.came_again': { 1: caseCameAgain, 2: caseCameAgain.extend({ v: v2, waits: z.literal(false) }) },
+  'case.came_again': { 1: caseCameAgain, 2: caseCameAgain.extend({ v: v2, waits: z.literal(false) }), 3: caseCameAgain.extend({ v: v3, waits: z.literal(false) }) },
   'case.looked_at': { 1: z.strictObject({ type: z.literal('case.looked_at'), v: v1, person: name, upTo: count }) },
   'case.given_out': {
     1: caseGivenOut,

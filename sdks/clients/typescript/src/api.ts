@@ -1427,6 +1427,13 @@ export interface RunInfoCameAgain {
 }
 
 /** Of `runs.get`. */
+export interface RunInfoLetterBefore {
+  at: string
+  run: string | null
+  state: 'queued' | 'running' | 'waiting' | 'paused' | 'done' | 'failed' | 'canceled' | 'overdue' | (string & {}) | null
+}
+
+/** Of `runs.get`. */
 export interface RunInfoNamesStepsPlanMoney {
   amount: string
   currency: string
@@ -1594,6 +1601,7 @@ export interface RunInfo {
   hasTries?: boolean
   throughKey?: RunInfoThroughKey
   cameAgain: RunInfoCameAgain | null
+  letterBefore?: RunInfoLetterBefore
   isSettled: boolean
   events: number
   lastEventAt: string | null

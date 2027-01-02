@@ -20,6 +20,7 @@ triggers:
     from: ${input.task}
     limit: { at_once: 5, per_hour: 200, in_a_row: 10, per_sender: 20 }
     thanks: begin
+    same_letter: join
   - { id: by-hand, kind: manual }
 input:
   type: object

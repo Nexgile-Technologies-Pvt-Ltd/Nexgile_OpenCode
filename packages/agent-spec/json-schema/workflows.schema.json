@@ -533,6 +533,14 @@
               ],
               "description": "What becomes of a letter that says nothing but \"Thank you!\". \"nothing\": it begins no run, and the page Starts counts it. \"begin\": it begins one, like any other. \"begin\" when nothing is written."
             },
+            "same_letter": {
+              "type": "string",
+              "enum": [
+                "join",
+                "begin"
+              ],
+              "description": "What becomes of a letter that came over another way within the last two hours, such as to another address of the company. \"join\": it stands with the run that has it, and begins none. \"begin\": each one begins a run. \"join\" when nothing is written."
+            },
             "try_again": {
               "$ref": "#/$defs/TryAgain"
             },
@@ -627,6 +635,14 @@
                 "nothing"
               ],
               "description": "What becomes of a letter that says nothing but \"Thank you!\". \"nothing\": it begins no run, and the page Starts counts it. \"begin\": it begins one, like any other. \"begin\" when nothing is written."
+            },
+            "same_letter": {
+              "type": "string",
+              "enum": [
+                "join",
+                "begin"
+              ],
+              "description": "What becomes of a letter that came over another way within the last two hours, such as to another address of the company. \"join\": it stands with the run that has it, and begins none. \"begin\": each one begins a run. \"join\" when nothing is written."
             },
             "try_again": {
               "$ref": "#/$defs/TryAgain"

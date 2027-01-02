@@ -1608,6 +1608,15 @@ public sealed record RunInfoCameAgain
 }
 
 /// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoLetterBefore
+{
+    [JsonPropertyName("at")] public DateTimeOffset At { get; init; }
+    [JsonPropertyName("run")] public string? Run { get; init; }
+    /// <summary>queued, running, waiting, paused, done, failed, canceled, overdue</summary>
+    [JsonPropertyName("state")] public string? State { get; init; }
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
 public sealed record RunInfoNamesStepsPlanMoney
 {
     [JsonPropertyName("amount")] public string Amount { get; init; } = null!;
@@ -1798,6 +1807,7 @@ public sealed record RunInfo
     [JsonPropertyName("hasTries")] public bool? HasTries { get; init; }
     [JsonPropertyName("throughKey")] public RunInfoThroughKey? ThroughKey { get; init; }
     [JsonPropertyName("cameAgain")] public RunInfoCameAgain? CameAgain { get; init; }
+    [JsonPropertyName("letterBefore")] public RunInfoLetterBefore? LetterBefore { get; init; }
     [JsonPropertyName("isSettled")] public bool IsSettled { get; init; }
     [JsonPropertyName("events")] public long Events { get; init; }
     [JsonPropertyName("lastEventAt")] public DateTimeOffset? LastEventAt { get; init; }

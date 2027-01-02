@@ -1,6 +1,7 @@
 /** What came later for the case of a run, such as a second letter about the same invoice, as somebody reads it who decides in the run or looks after it (docs/agents/came-again.md). */
-import { againstRun, type CameLater, type Difference, lastLook, newsOf, thingsOf } from '@nexgile/agent-runtime/came-again'
+import { againstRun, type CameLater, type Difference, IS_TO, lastLook, newsOf, thingsOf } from '@nexgile/agent-runtime/came-again'
 import { type AreaTx, cameAgainOf, getRunFacts, listRuns, namesOfIds } from '@nexgile/agent-runtime/store'
+import { triggerId } from '@nexgile/agent-runtime/triggers'
 import type { DataSchema } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
@@ -43,6 +44,10 @@ const Thing = z.object({
   hasMore: z.boolean(),
   /** It says nothing but thanks, so nobody has to read it, and nothing waits for it. */
   onlyThanks: z.boolean(),
+  /** It is the letter that the case has already, and came over another start or to another address as well. Nobody has to read it, and nothing waits for it. */
+  sameLetter: z.boolean(),
+  /** What the package calls the start over which it came. Left out: nothing. */
+  startTitle: z.string().optional(),
 })
 
 /** Above the buttons of a yes: the last thing that came. Whoever says yes sends `came` back with their answer (`cameAgain`), so nobody says yes to what they have not read. What came after it and says nothing but thanks is not counted here. */
@@ -57,15 +62,20 @@ export const CameLaterView = CameCount.extend({
 })
 export type CameLaterView = z.input<typeof CameLaterView>
 
-const shownThing = ({ number, at, start, startedBy, waits, input, isThanks }: CameLater, differs: readonly Difference[], names: Awaited<ReturnType<typeof namesOfIds>>, schema: DataSchema | undefined, shows: boolean): z.input<typeof Thing> => ({
+const shownThing = ({ number, at, start, startedBy, waits, input, isThanks, isSameLetter }: CameLater, differs: readonly Difference[], names: Awaited<ReturnType<typeof namesOfIds>>, { input: schema, titles }: FormOfCase, shows: boolean): z.input<typeof Thing> => ({
   number, at: new Date(at), start, waits,
   by: { ...startedBy, name: (startedBy.kind === 'person' ? names.people[startedBy.id] : startedBy.kind === 'api' ? names.keys[startedBy.id] : undefined) ?? null },
   differs: shows && input ? asInForm(schema, differs).slice(0, MOST_FIELDS).map(({ path, before, now }) => ({ path: path.map(String), ...(before !== null && { before }), ...(now !== null && { now }) })) : null,
-  hasMore: shows && differs.length > MOST_FIELDS, onlyThanks: isThanks,
+  hasMore: shows && differs.length > MOST_FIELDS, onlyThanks: isThanks, sameLetter: isSameLetter,
+  ...(titles.has(start) && { startTitle: titles.get(start)! }),
 })
 
-/** Of a letter that says nothing but thanks, its words: that it names no amount, or the one of the letter before it, says nothing. */
-function saidIn({ isThanks, changed }: CameLater, differs: readonly Difference[]): readonly Difference[] {
+/**
+ * Of a letter that says nothing but thanks, its words: that it names no amount, or the one of the letter before it, says nothing. Of the same letter once more, to whom it went: the number that
+ * the other mailbox has given to it says nothing either.
+ */
+function saidIn({ isThanks, isSameLetter, changed }: CameLater, differs: readonly Difference[]): readonly Difference[] {
+  if (isSameLetter) return differs.filter(({ path, now }) => now !== null && IS_TO.test(String(path.findLast((part) => typeof part === 'string'))))
   if (!isThanks) return differs
   const there = differs.filter(({ now }) => now !== null)
   const own = there.filter(({ field }) => changed.includes(field))
@@ -83,11 +93,15 @@ const namesOf = (tx: AreaTx, things: readonly CameLater[], people: readonly stri
   return namesOfIds(tx, { people: [...new Set([...of('person'), ...people])], keys: [...new Set(of('api'))] })
 }
 
-/** What the package says of the fields with which the run began that has the case. */
-export async function inputOfCase(runtime: Runtime, area: string, runId: string): Promise<DataSchema | undefined> {
+/** What the package says of the run that has the case: of the fields with which it began, and what its starts are called, by their ids. */
+interface FormOfCase { input: DataSchema | undefined; titles: ReadonlyMap<string, string> }
+export const inputOfCase = async (runtime: Runtime, area: string, runId: string): Promise<DataSchema | undefined> => (await formOfCase(runtime, area, runId)).input
+async function formOfCase(runtime: Runtime, area: string, runId: string): Promise<FormOfCase> {
   const found = await runtime.store.inArea(area, async (tx) => ({ run: (await listRuns(tx, { ids: [runId], limit: 1 }))[0], facts: await getRunFacts(tx, runId) }), 'runs.came_again')
   const pack = found.facts && (await packageOf(runtime, area, found.facts.release.digest))
-  return pack && found.run && Object.hasOwn(pack.workflows, found.run.workflow) ? pack.workflows[found.run.workflow]!.input : undefined
+  const workflow = pack && found.run && Object.hasOwn(pack.workflows, found.run.workflow) ? pack.workflows[found.run.workflow]! : undefined
+  const titles = (workflow?.triggers ?? []).flatMap(({ id, title }) => (title === undefined ? [] : [[triggerId(found.run!.package, found.run!.workflow, id), title] as const]))
+  return { input: workflow?.input, titles: new Map(titles) }
 }
 
 /** For whoever decides in this run. `shows`: they see the values. Null: nothing came. */
@@ -95,15 +109,15 @@ export async function cameAgainFor(runtime: Runtime, area: string, runId: string
   const stand = await runtime.store.inArea(area, (tx) => cameAgainOf(tx, runId), 'inbox.came_again')
   if (!stand || stand.toRead === 0) return null
   const { runId: run } = stand
-  const schema = await inputOfCase(runtime, area, run)
-  const fields = fieldsOf(schema)
+  const form = await formOfCase(runtime, area, run)
+  const fields = fieldsOf(form.input)
   const found = await runtime.store.inArea(area, async (tx) => {
     const news = await newsOf(runtime, tx, runId, fields.forms)
     return news && { news, names: await namesOf(tx, [news.last]) }
   }, 'inbox.came_again')
   if (!found) return null
   const { news: { came, read, last, differs }, names } = found
-  return { came, read, run, last: shownThing(last, differs, names, schema, shows), fields }
+  return { came, read, run, last: shownThing(last, differs, names, form, shows), fields }
 }
 
 /** What came for the case of a run that the caller sees. Null: nothing did, or the case has another run by now, which is not for them. */
@@ -119,8 +133,8 @@ export async function cameLaterOf(runtime: Runtime, area: string, runId: string,
   const stand = await runtime.store.inArea(area, (tx) => cameFor(tx, runId, caller), 'runs.came_again')
   if (!stand) return null
   const { came, read, toRead, runId: run } = stand
-  const schema = await inputOfCase(runtime, area, run)
-  const fields = fieldsOf(schema)
+  const form = await formOfCase(runtime, area, run)
+  const fields = fieldsOf(form.input)
   const { things, differs, look, names } = await runtime.store.inArea(area, async (tx) => {
     const things = await thingsOf(runtime, tx, runId, MOST_THINGS)
     const look = await lastLook(runtime, tx, runId)
@@ -128,7 +142,7 @@ export async function cameLaterOf(runtime: Runtime, area: string, runId: string,
   }, 'runs.came_again')
   const may = await Promise.all(things.map(mayRead))
   return {
-    came, read, toRead, run, things: things.map((thing, index) => shownThing(thing, saidIn(thing, differs[index]!), names, schema, may[index]!)), fields,
+    came, read, toRead, run, things: things.map((thing, index) => shownThing(thing, saidIn(thing, differs[index]!), names, form, may[index]!)), fields,
     looked: look && { at: new Date(look.at), upTo: look.upTo, person: { id: look.person, name: names.people[look.person] ?? null } },
   }
 }

@@ -405,7 +405,7 @@ An agent was wrong for a while, and several people look at the runs of that time
 
 ### What came later for its case
 
-When something else came for the case of a run after it had begun, such as a second letter about the same invoice, its page has the part **Came later for this case**: the last 20 things, what each of them says otherwise than the run has, and who has read them. An operator presses **I have read it**. [How it works](came-again.md). The code is in `src/came`: `CameLater.tsx` on the page of the run, and `CameNotice.tsx` above the buttons of a yes, in the inbox, in a conversation and on the bench. With [a letter that only says thanks](only-thanks.md) stands that nobody has to read it.
+When something else came for the case of a run after it had begun, such as a second letter about the same invoice, its page has the part **Came later for this case**: the last 20 things, what each of them says otherwise than the run has, and who has read them. An operator presses **I have read it**. [How it works](came-again.md). The code is in `src/came`: `CameLater.tsx` on the page of the run, and `CameNotice.tsx` above the buttons of a yes, in the inbox, in a conversation and on the bench. With [a letter that only says thanks](only-thanks.md), and with [the same letter that came to another address as well](the-same-letter.md), stands that nobody has to read it. When the letter with which a run began had come before, its page says when, with the way to the run that began with it then.
 
 ### What a run left behind
 

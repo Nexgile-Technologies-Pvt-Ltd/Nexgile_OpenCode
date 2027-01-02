@@ -329,14 +329,14 @@ test('what came later for the case is told with what it says, and who has read i
   const came = { type: 'case.came_again', number: 1, start: 'refund.letter', startedBy: { kind: 'event', id: 'refund.letter' }, input: { amount: '90.00' }, changed: ['amount'] }
   const lines: string[] = []
   const stop = new AbortController()
-  const runs = new Runs(runtimeWith([{ id: 'r1', workflow: 'refund', parent: null, events: [began({}), { ...came, v: 1, waits: false }, { ...came, v: 1, waits: true }, { ...came, v: 2, input: { text: 'Thanks!' }, waits: false }, { type: 'case.looked_at', person: 'p1', upTo: 2 }] }]), (line) => lines.push(line), new Map(), () => {})
+  const runs = new Runs(runtimeWith([{ id: 'r1', workflow: 'refund', parent: null, events: [began({}), { ...came, v: 1, waits: false }, { ...came, v: 1, waits: true }, { ...came, v: 2, input: { text: 'Thanks!' }, waits: false }, { ...came, v: 3, changed: [], waits: false }, { type: 'case.looked_at', person: 'p1', upTo: 2 }] }]), (line) => lines.push(line), new Map(), () => {})
   const following = runs.follow(stop.signal)
   while (!lines.some((line) => line.includes('has read'))) await Bun.sleep(5)
   stop.abort()
   await following
   expect(lines).toEqual([
     'INV-1: refund begins with {}', 'INV-1: something else came for this case: {"amount":"90.00"}', 'INV-1: something else came for this case: {"amount":"90.00"}. The run waits until somebody has read it in the Console',
-    'INV-1: a letter came for this case that says nothing but thanks: {"text":"Thanks!"}', 'INV-1: p1 has read what came',
+    'INV-1: a letter came for this case that says nothing but thanks: {"text":"Thanks!"}', 'INV-1: the letter that this case has already came over another way as well: no second run begins', 'INV-1: p1 has read what came',
   ])
 })
 

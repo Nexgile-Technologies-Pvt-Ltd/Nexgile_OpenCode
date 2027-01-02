@@ -127,6 +127,7 @@ export type RunEvent =
   | ConversationHeard
   | CaseCameAgain
   | CaseCameWithThanks
+  | CaseCameTwice
   | CaseLookedAt
   | CaseGivenOut
   | CaseGivenOutWithNote
@@ -2066,6 +2067,11 @@ interface CaseCameWithThanks extends Omit<CaseCameAgain, 'v' | 'waits'> {
   v: 2
   waits: false
 }
+/** It is the letter that the case has already, and came over another way, such as to another address of ours (`../came-again/letters.ts`): nobody has to read it. Nothing has to be different in it. */
+interface CaseCameTwice extends Omit<CaseCameAgain, 'v' | 'waits'> {
+  v: 3
+  waits: false
+}
 /** A person has read what came for the case, up to this number. */
 interface CaseLookedAt {
   type: 'case.looked_at'
@@ -2328,7 +2334,7 @@ export const RUN_EVENTS = {
   'other_agent.told': [1],
   'other_agent.answered': [1],
   'conversation.heard': [1],
-  'case.came_again': [1, 2],
+  'case.came_again': [1, 2, 3],
   'case.looked_at': [1],
   'case.given_out': [1, 2],
   'case.kept_back': [1],

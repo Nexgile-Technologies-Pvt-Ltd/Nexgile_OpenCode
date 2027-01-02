@@ -33,6 +33,7 @@ import type {
   ToolRef, UnfinishedText, UnreadAddress,
   Time,
 } from '../contracts/index.ts'
+import type { SameLetter } from '../came-again/before.ts'
 import type { Telephones } from '../telephones/index.ts'
 import type { Budgets, SharedBudget } from './budget.ts'
 import type { TopicsByMeaning } from './fitting-step.ts'
@@ -303,6 +304,8 @@ export interface AgentStepRequest extends AskedAsHelper {
   mailInCopy?: true
   /** The letter with which the run began says nothing but thanks (`../came-again/only-thanks.ts`). Left out: it says more, or nobody has written one. */
   onlyThanks?: true
+  /** It had come before, word for word, and what became of it then (`../came-again/before.ts`). The actions by their titles. Left out: it had not, or nobody knows it. */
+  sameLetter?: SameLetter
   /** It was looked at before, and only this part of it is for the agent. */
   onlyPart?: { topics: readonly string[]; says: string }
   /** A person waits for the answer at this moment: they hear early that a model does not answer. */

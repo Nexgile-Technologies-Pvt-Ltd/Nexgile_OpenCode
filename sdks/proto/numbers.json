@@ -103,7 +103,8 @@
       "more_children": [39,"int64"],
       "came_again": [40,".CameCount"],
       "held_at": [41,"string"],
-      "came_back": [42,"int64"]
+      "came_back": [42,"int64"],
+      "letter_before": [43,".Run.LetterBefore"]
     },
     "Starter": {
       "kind": [1,"string"],
@@ -1628,7 +1629,9 @@
       "waits": [5,"bool"],
       "differs": [6,".CameAgain.Last.DiffersList"],
       "has_more": [7,"bool"],
-      "only_thanks": [8,"bool"]
+      "only_thanks": [8,"bool"],
+      "same_letter": [9,"bool"],
+      "start_title": [10,"string"]
     },
     "CameAgain.Last.Differ": {
       "path": [1,"list string"],
@@ -1923,6 +1926,11 @@
       "written": [4,"string"],
       "near": [5,"list string"],
       "is_hidden": [6,"bool"]
+    },
+    "Run.LetterBefore": {
+      "at": [1,"string"],
+      "run": [2,"string"],
+      "state": [3,"string"]
     }
   },
   "calls": {

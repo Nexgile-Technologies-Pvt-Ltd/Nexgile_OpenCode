@@ -149,6 +149,51 @@ test('a letter that says nothing but thanks: nobody has to read it, nothing wait
   await small.close()
 })
 
+test('one letter to two addresses: one run has it, and nobody has to read it a second time', async ({ bench, context, browser }) => {
+  const { runs: [first, second] } = await bench.tell('letterTo', { area: 'halflap', to: ['service', 'info'] })
+  expect(second).toBe(first)
+  const page = await open(bench, context, 'Olga', 'halflap', `runs/${first}`, ['operator'])
+  await expect(later(page).locator('[data-same-letter]')).toHaveText('It is the letter that the run has already, and it came over “Info” as well. Nobody has to read it.')
+  await expect(later(page)).not.toContainText('nobody has read it yet')
+  await expect(later(page).getByRole('button', { name: 'I have read it' })).toHaveCount(0)
+  await expect(main(page).getByText('The letter that this case has already came over another way as well, such as to another address of yours. Nobody has to read it, and no second run began.')).toHaveCount(1)
+  await expect(main(page).locator('[data-letter-before]')).toHaveCount(0)
+  await expectAccessible(page)
+  await fits(page)
+  await page.goto(`${bench.address}/areas/halflap/problems`)
+  await expect(main(page).getByRole('heading', { level: 1 })).toBeVisible()
+  await expect(main(page).getByRole('link', { name: 'Read what came' })).toHaveCount(0)
+  // whoever says what to write is asked once, and hears of nothing new
+  const people = await browser.newContext()
+  const inbox = await open(bench, people, 'Lea', 'halflap', 'inbox', ['finance-lead'])
+  await expect(main(inbox).getByRole('listitem').filter({ hasText: 'Say what to write' })).toHaveCount(1)
+  await expect(main(inbox)).not.toContainText('Something else came')
+  await people.close()
+})
+
+test('the same letter comes once more, to the same address: the page of the new run says when it came before, and leads to the run that began with it', async ({ bench, context, browser }) => {
+  const { runs: [first, second] } = await bench.tell('letterTo', { area: 'bridle', to: ['service', 'service'] })
+  expect(second).not.toBe(first)
+  const page = await open(bench, context, 'Olga', 'bridle', `runs/${second}`, ['operator'])
+  const before = main(page).locator('[data-letter-before]')
+  await expect(before).toContainText(/^The same letter came before\. It was written on .+ then\.\s*The run that began with it\s*Waiting$/)
+  await expectAccessible(page)
+  await fits(page)
+  await before.getByRole('link', { name: 'The run that began with it' }).click()
+  await expect(page).toHaveURL(new RegExp(`/runs/${first}$`))
+  await expect(main(page).getByRole('heading', { level: 1 })).toBeVisible()
+  await expect(before).toHaveCount(0)
+
+  // in German, on a small dark screen
+  const small = await browser.newContext({ locale: 'de-DE', viewport: { width: 320, height: 640 }, colorScheme: 'dark' })
+  const german = await open(bench, small, 'Olga', 'bridle', `runs/${second}`, ['operator'])
+  await expect(main(german).locator('[data-letter-before]')).toContainText(/^Derselbe Brief kam schon einmal\. Damals war er vom .+\./)
+  await expect(main(german).getByRole('link', { name: 'Der Lauf, der damit begann' })).toBeVisible()
+  await expectAccessible(german)
+  await fits(german)
+  await small.close()
+})
+
 test('whoever enters the same case once more hears whether what they wrote stands there, and whoever is asked a question reads it above the form', async ({ bench, context, browser }) => {
   const { invoiceId, runId } = await comes(bench, 'dovetail', { flow: 'asks', comes: [{ amount: '900.00' }] })
   const page = await open(bench, context, 'Cleo', 'dovetail', 'starts/bookings.asks.by-hand', ['clerk', 'operator'])

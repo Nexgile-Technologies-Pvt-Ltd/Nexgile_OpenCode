@@ -77,6 +77,7 @@ def _trigger(
     /,
     *,
     thanks: str | None = None,
+    same_letter: str | None = None,
     **more: object,
 ) -> Trigger:
     limit = written(at_once=at_once, per_hour=per_hour, in_a_row=in_a_row, per_sender=per_sender) or None
@@ -90,6 +91,7 @@ def _trigger(
             about=maybe_expression(about, Given()),
             from_=maybe_expression(from_, Given()),
             thanks=thanks,
+            same_letter=same_letter,
             try_again=None if again is None else again.value,
             **more,
         )
@@ -150,15 +152,30 @@ def event(
     in_a_row: int | None = None,
     per_sender: int | None = None,
     thanks: Literal["begin", "nothing"] | None = None,
+    same_letter: Literal["join", "begin"] | None = None,
     try_again: TryAgain | None = None,
 ) -> Trigger:
     """An event starts it. ``proof`` is how the sender shows who it is: a signature over time and body, or an access key.
 
     ``about``, ``in_a_row``, ``from_`` and ``per_sender`` are as for `api`. ``thanks="nothing"``: a letter that says nothing but "Thank you!" begins no
-    run, and the page Starts counts it.
+    run, and the page Starts counts it. A letter that came over another way within the last two hours, such as to another address of the company, stands
+    with the run that has it. ``same_letter="begin"``: each one begins a run all the same.
     """
     return _trigger(
-        id, "event", title, case_key, at_once, per_hour, try_again, about, in_a_row, from_, per_sender, proof=proof, thanks=thanks
+        id,
+        "event",
+        title,
+        case_key,
+        at_once,
+        per_hour,
+        try_again,
+        about,
+        in_a_row,
+        from_,
+        per_sender,
+        proof=proof,
+        thanks=thanks,
+        same_letter=same_letter,
     )
 
 
@@ -179,6 +196,7 @@ def app(
     in_a_row: int | None = None,
     per_sender: int | None = None,
     thanks: Literal["begin", "nothing"] | None = None,
+    same_letter: Literal["join", "begin"] | None = None,
     try_again: TryAgain | None = None,
 ) -> Trigger:
     """Something that has happened at a ready system starts it: ``start.app("task-done", to_do, "task-finished", "1")``.
@@ -188,7 +206,8 @@ def app(
     ``input=lambda c: {"name": c.output.title}``.
 
     The connection says by itself what it is about. ``about`` says more, and ``in_a_row`` is as for `api`. For an email the Runtime knows who has sent it, so
-    ``per_sender`` needs no ``from_`` there. ``thanks`` is as for `event`.
+    ``per_sender`` needs no ``from_`` there. ``thanks`` and
+    ``same_letter`` are as for `event`.
     """
     given = None if input is None else value_with(input, Answered())
     return _trigger(
@@ -209,6 +228,7 @@ def app(
         with_=with_,
         input=given,
         thanks=thanks,
+        same_letter=same_letter,
     )
 
 

@@ -18,8 +18,8 @@ async function runIsThere(runtime: Runtime, area: string, runId: string, caller:
 }
 
 async function viewFor(runtime: Runtime, area: string, runId: string, caller: Caller): Promise<z.input<typeof CameLaterView> | null> {
-  const view = await cameLaterOf(runtime, area, runId, caller, ({ runId: of, number, start, startedBy, input, changed, waits, isThanks }: CameLater) =>
-    maySeeValuesOf(runtime, area, of, { event: { type: 'case.came_again', ...(isThanks ? { v: 2, waits: false } : { v: 1, waits }), number, start, startedBy, input: input ?? {}, changed }, number }, caller))
+  const view = await cameLaterOf(runtime, area, runId, caller, ({ runId: of, number, start, startedBy, input, changed, waits, isThanks, isSameLetter }: CameLater) =>
+    maySeeValuesOf(runtime, area, of, { event: { type: 'case.came_again', ...(isThanks ? { v: 2, waits: false } : isSameLetter ? { v: 3, waits: false } : { v: 1, waits }), number, start, startedBy, input: input ?? {}, changed }, number }, caller))
   if (!view || !isProgramKey(caller)) return view
   // a key that was made for one example (TLK-3) hears that somebody did it, and not who that was
   const { things, looked } = view

@@ -463,6 +463,7 @@ export class Runs {
       }
       case 'case.came_again':
         if (event.v === 2) return `a letter came for this case that says nothing but thanks: ${valueText(event.input)}`
+        if (event.v === 3) return 'the letter that this case has already came over another way as well: no second run begins'
         return `something else came for this case: ${valueText(event.input)}${event.waits ? '. The run waits until somebody has read it in the Console' : ''}`
       case 'case.looked_at':
         return `${people[event.person as string] ?? event.person} has read what came`

@@ -13,6 +13,7 @@ import type { SheetKind } from '@nexgile/agent-spec/sheets'
 import { callingCodeOf, countryIn } from '@nexgile/agent-spec/telephones'
 import { PROMISED_THERE } from '../gateway/told-of-promises.ts'
 import { nameOfLanguage } from '@nexgile/agent-spec/written-in'
+import type { SameLetter } from '../came-again/before.ts'
 import { tellOfDanger } from '../danger/told.ts'
 import { toldToAgent } from '../person-requests/told.ts'
 import { promisesForAgent, type PromisedInWork } from '../promises/told.ts'
@@ -21,6 +22,7 @@ import { calculateRules } from './calculate-step.ts'
 import { type WritingTools, writingRules } from './write-step.ts'
 import { markAsData } from './data-text.ts'
 import type { RuleStanding } from './own-tools.ts'
+import { STATES } from './older-messages.ts'
 import { FEW_ROWS, readsShort } from './short-lists.ts'
 import { sheetRules, tellSheets } from './sheet-step.ts'
 import type { StepSkill } from './skills.ts'
@@ -312,6 +314,18 @@ export const ONLY_IN_COPY = [
   '# To whom the email is written',
   'The email that this work began with is written to somebody else, and the mailbox that it came into stands only in its copy. What it asks for is theirs to do, and they may be at it already. Do only what it asks of this mailbox itself, and what your instructions want done with such an email. Where nothing is left to do, do nothing, and say so.',
 ].join('\n\n')
+
+/** Nobody here sees that the same letter has an answer already, or that somebody works on it: an agent that does not know it does everything a second time. */
+export function aboutSameLetter({ at, state, endedAt, did }: SameLetter, timeZone: string): string {
+  const day = (time: string): string => inFull(new Date(time), timeZone)
+  const became = { open: 'is not over yet', done: 'was finished', failed: 'broke off because something went wrong', canceled: 'was canceled by somebody', overdue: 'broke off because it took too long' }[state]
+  const deeds = did.length === 0 ? 'Nothing was done in another system in it, and nothing was sent.' : `This was done in it:\n\n${did.map((one) => `- ${one.action}: ${STATES[one.state]}.`).join('\n')}`
+  return `# The same letter came before
+
+What this work began with had come before, word for word and from the same person. It was written on ${day(at)} then. The work that began with it ${became}${endedAt === null ? '' : `, on ${day(endedAt)}`}. ${deeds}
+
+Do nothing a second time only because the letter is here again. Find out first how far it is: what was done stands in the systems that you can read. Whoever sends the same letter again has often not seen an answer, or still waits for something. So say how it stands, and do what is still missing.`
+}
 
 /** Somebody writes that we have promised something. */
 export const ABOUT_PROMISES = `# What somebody says that we have promised\n\n${PROMISED_THERE}`

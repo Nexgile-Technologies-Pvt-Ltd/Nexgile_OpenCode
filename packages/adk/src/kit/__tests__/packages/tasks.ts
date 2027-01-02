@@ -149,6 +149,7 @@ const afterATask = workflow(
         from: '${input.task}',
         limit: { atOnce: 5, perHour: 200, inARow: 10, perSender: 20 },
         thanks: 'begin',
+        sameLetter: 'join',
         tryAgain: { times: 3 },
       },
       { id: 'by-hand', kind: 'manual' },

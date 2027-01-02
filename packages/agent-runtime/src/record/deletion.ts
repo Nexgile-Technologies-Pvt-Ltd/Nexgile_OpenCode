@@ -21,6 +21,7 @@ import {
   deleteOldLeft,
   deleteOldPlaces,
   deleteOldHours,
+  deleteOldLettersIn,
   deleteOldMessagesToOne,
   deleteOldCaseKeys,
   deleteRunRecords,
@@ -43,6 +44,7 @@ import {
   replacePlainKeys,
   type Store,
   takeOldRuns,
+  LETTERS_KEPT_MS,
 } from '../store/index.ts'
 import { addAreaEvent } from './area-record.ts'
 import type { RuntimeKeys } from './case-keys.ts'
@@ -233,6 +235,7 @@ export async function cleanUp({ store, clock, engine }: Pick<DeletionOptions, 's
     await deleteOldLeft(tx, new Date(now.getTime() - LEFT_KEPT_MS))
     await deleteOldMessagesToOne(tx, new Date(now.getTime() - MESSAGES_KEPT_MS))
     await deleteOldHours(tx, new Date(now.getTime() - HOURS_KEPT_MS))
+    await deleteOldLettersIn(tx, new Date(now.getTime() - LETTERS_KEPT_MS))
   }, 'record.clean-up')
   let count = 0
   for (let after = ''; ; ) {

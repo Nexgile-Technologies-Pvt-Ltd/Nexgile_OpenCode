@@ -20,7 +20,7 @@ import type { StoredRunRecord } from '../record/index.ts'
 import { innerRunId } from '../runs/inner-runs.ts'
 import {
   addRun, addRunWebhook, addStart, type AreaTx, FINAL_RUN_STATES, findActiveDigest, findReleaseByDigest, getRelease, getRun, giveCaseTo, holdRelease, holdRun, holdRunsBefore, isRunDeleted, type Kept, listRuns, listRunWebhooks, listSameWork, listTriggers, releaseForNewRun, type ReleaseRow,
-  type RepeatOf, type RunRow, type RunState, RUNTIME_FULL, startOfRun, stepsThatLeft,
+  type LetterBefore, type RepeatOf, type RunRow, type RunState, RUNTIME_FULL, startOfRun, stepsThatLeft,
 } from '../store/index.ts'
 import { classByWorkflow } from '../triggers/checked-start.ts'
 import { hasLimit } from '../triggers/rows.ts'
@@ -141,7 +141,7 @@ const LARGEST_FORM = 256 * 1024
 interface Found {
   outer: RunRow
   release: ReleaseRow
-  start: { triggerId: string; forPerson: string | null; happenedAt: Date | null }
+  start: { triggerId: string; forPerson: string | null; happenedAt: Date | null; letterBefore: LetterBefore | null }
   levels: LevelBefore[]
   look: RepeatLook
   /** With which the first one was started. */
@@ -349,7 +349,7 @@ export class Repeats {
         ...(outer.passOn && { passOn: outer.passOn }), connections: outer.connections, at, deadlineAt, repeats,
       })
       await addStart(tx, {
-        runId, triggerId: start.triggerId, forPerson: start.forPerson, accessKey, content: (saysSomething(note) ? note : null) as unknown as Json, at: beginner.askedAt ?? at, begunAt: at, waits: isInLine || (budgets?.stops(areaId) ?? false), ...(start.happenedAt && { happenedAt: start.happenedAt }),
+        runId, triggerId: start.triggerId, forPerson: start.forPerson, accessKey, content: (saysSomething(note) ? note : null) as unknown as Json, at: beginner.askedAt ?? at, begunAt: at, waits: isInLine || (budgets?.stops(areaId) ?? false), ...(start.happenedAt && { happenedAt: start.happenedAt }), letterBefore: start.letterBefore,
       })
       // whoever asked with the start to be called for the run before is called for this one too
       for (const webhook of await listRunWebhooks(tx, [outer.id])) await addRunWebhook(tx, { ...webhook, runId })
@@ -388,7 +388,7 @@ export class Repeats {
     if (waits) this.options.onWaits()
     else {
       this.options.onReady(runStart({
-        areaId, runId, caseId: outer.caseId, workflow: outer.workflow, releaseDigest: wanted.digest, startedBy, forPerson: start.forPerson, input, content: saysSomething(note) ? note : null, createdAt: at, happenedAt: start.happenedAt, mailInCopy: outer.mailInCopy,
+        areaId, runId, caseId: outer.caseId, workflow: outer.workflow, releaseDigest: wanted.digest, startedBy, forPerson: start.forPerson, input, content: saysSomething(note) ? note : null, createdAt: at, happenedAt: start.happenedAt, mailInCopy: outer.mailInCopy, letterBefore: start.letterBefore,
         passOn: outer.passOn, connections: outer.connections, repeats,
       }))
     }
@@ -407,7 +407,7 @@ export class Repeats {
     if (outer.isTry || outer.parentRunId !== null || !start || start.triggerId === null) return refused('not_repeatable', 'Only a run of a workflow can be repeated, and no try of a draft.')
     if (isDeleted) return refused('data_deleted', DATA_DELETED)
     if (!isOpen && !isOver(outer.state)) return refused('run_open', RUN_OPEN)
-    return open ?? { outer, release, start: { triggerId: start.triggerId, forPerson: start.forPerson, happenedAt: start.happenedAt }, accessKey: start.accessKey, levels: [], look: null }
+    return open ?? { outer, release, start: { triggerId: start.triggerId, forPerson: start.forPerson, happenedAt: start.happenedAt, letterBefore: start.letterBefore }, accessKey: start.accessKey, levels: [], look: null }
   }
 
   // --- The look ---------------------------------------------------------------------------------------------------------------------------
@@ -458,7 +458,7 @@ export class Repeats {
       releases: await this.releasesFor(areaId, outer, release, start.forPerson !== null, levels), taken, takenCount, again,
       values: await this.valuesOf(areaId, last, first.id, start.forPerson !== null),
     }
-    return { outer, release, start: { triggerId: start.triggerId, forPerson: start.forPerson, happenedAt: start.happenedAt }, accessKey: start.accessKey, levels, look }
+    return { outer, release, start: { triggerId: start.triggerId, forPerson: start.forPerson, happenedAt: start.happenedAt, letterBefore: start.letterBefore }, accessKey: start.accessKey, levels, look }
   }
 
   private async releasesFor(areaId: string, outer: RunRow, same: ReleaseRow, isForPerson: boolean, levels: readonly LevelBefore[]): Promise<RepeatRelease[]> {

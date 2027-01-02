@@ -2,6 +2,7 @@
 import type { Danger } from '@nexgile/agent-spec/danger'
 import { type AnswerSources, checkData, type ObjectData, type Retry } from '@nexgile/agent-spec/schema'
 import type { AgentStepRequest, AgentStepResult } from '../agent-step/index.ts'
+import type { SameLetter } from '../came-again/before.ts'
 import { beginsWithThanks } from '../came-again/only-thanks.ts'
 import type { PromisedInWork } from '../promises/told.ts'
 import { type ActionRequest, type FitRules, type Json, type JsonObject, KINDS_FOR_WORK, type SentencesRule } from '../contracts/index.ts'
@@ -59,24 +60,26 @@ export type AskedByRules = {
   danger?: Danger[]
   /** The letter with which the run began says nothing but thanks. Left out: it says more, or nobody has written one. */
   onlyThanks?: true
+  /** It had come before, and what became of it then, with the names of the actions in their files. Left out: it had not. */
+  sameLetter?: SameLetter
 }
 /**
  * What the rules ask now. Without `input`, somebody talks with the agent. Ask in the durable step in which an attempt begins, and hand the answer to `agentRequest`: a program that goes on with the run
  * then holds the text and the answer to the same, whatever has changed meanwhile.
  */
-export const askedByRules = async ({ services: { content, ownData: desk, promises, dangers }, scope, start: { workflow, startedBy, input: begunWith } }: WorkflowRun, input?: Json): Promise<AskedByRules> => {
+export const askedByRules = async ({ services: { content, ownData: desk, promises, dangers, sameLetter: letters }, scope, start: { workflow, startedBy, input: begunWith, letterBefore } }: WorkflowRun, input?: Json): Promise<AskedByRules> => {
   const { areaId, caseId, runId } = scope
   const of = { areaId, caseId, about: { run: runId, workflow } }
-  const [sourcesRule, fitRules, ownData = [], promised = null, danger = []] = await Promise.all([content.sourcesRule?.(of), content.fitRules?.(of), desk?.inWork({ areaId, runId }, input), promises?.before(scope, { isTalk: input === undefined }), dangers?.inWork({ areaId, caseId, runId }, input)])
-  return { sourcesRule: sourcesRule ?? null, ...(fitRules && { fitRules: fitRules as unknown as JsonObject }), ...(ownData.length > 0 && { ownData }), ...(promised && { promised }), ...(danger.length > 0 && { danger }), ...(input !== undefined && startedBy.kind === 'event' && beginsWithThanks(begunWith) && { onlyThanks: true as const }) }
+  const [sourcesRule, fitRules, ownData = [], promised = null, danger = [], sameLetter = null] = await Promise.all([content.sourcesRule?.(of), content.fitRules?.(of), desk?.inWork({ areaId, runId }, input), promises?.before(scope, { isTalk: input === undefined }), dangers?.inWork({ areaId, caseId, runId }, input), input !== undefined && letterBefore ? letters?.of(areaId, letterBefore) : null])
+  return { sourcesRule: sourcesRule ?? null, ...(fitRules && { fitRules: fitRules as unknown as JsonObject }), ...(ownData.length > 0 && { ownData }), ...(promised && { promised }), ...(danger.length > 0 && { danger }), ...(input !== undefined && startedBy.kind === 'event' && beginsWithThanks(begunWith) && { onlyThanks: true as const }), ...(sameLetter && { sameLetter }) }
 }
 
 /** What an agent of this run works on. `key`: its place in the run. */
-export function agentRequest(run: WorkflowRun, { id: stepId, title, agent: agentId, sources }: { id: string; title: string; agent: string; sources?: AnswerSources | undefined }, key: string, input: JsonObject, rests: readonly string[], { sourcesRule, fitRules = null, ownData, promised, danger, onlyThanks }: AskedByRules): AgentStepRequest {
+export function agentRequest(run: WorkflowRun, { id: stepId, title, agent: agentId, sources }: { id: string; title: string; agent: string; sources?: AnswerSources | undefined }, key: string, input: JsonObject, rests: readonly string[], { sourcesRule, fitRules = null, ownData, promised, danger, onlyThanks, sameLetter }: AskedByRules): AgentStepRequest {
   const { services, scope, start, checked: { pkg } } = run
   const { workflow: workflowId, forPerson, startedAt, happenedAt, mailInCopy, repeats, trial } = start
   return services.agents.requestFor({
     pkg, agentId, key, stepTitle: title, scope, workflowId, forPerson, input, observationIds: rests, ...run.seen(rests), startedAt, ...(happenedAt !== undefined && { happenedAt }), ...(mailInCopy && { mailInCopy }), ...(run.run.person && { person: run.run.person }),
-    ...(repeats && { origin: repeats.origin }), ...(run.checked.isDeciding(stepId) && { decides: true as const }), ...(trial && { isTrial: true as const }), ...(trial?.model !== undefined && { model: trial.model }), ...pinnedReads(start), ...(sources && { sources }), sourcesRule, fitRules: fitRules as unknown as FitRules | null, ...(ownData && { ownData }), ...(promised && { promised }), ...(danger && { danger }), ...(onlyThanks && { onlyThanks }),
+    ...(repeats && { origin: repeats.origin }), ...(run.checked.isDeciding(stepId) && { decides: true as const }), ...(trial && { isTrial: true as const }), ...(trial?.model !== undefined && { model: trial.model }), ...pinnedReads(start), ...(sources && { sources }), sourcesRule, fitRules: fitRules as unknown as FitRules | null, ...(ownData && { ownData }), ...(promised && { promised }), ...(danger && { danger }), ...(onlyThanks && { onlyThanks }), ...(sameLetter && { sameLetter: { ...sameLetter, did: sameLetter.did.map(({ action, state }) => ({ action: pkg.actions[action]?.title ?? action, state })) } }),
   })
 }

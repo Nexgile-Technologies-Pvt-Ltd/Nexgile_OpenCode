@@ -85,7 +85,7 @@ export interface CaseNow {
   isOver: boolean
   /** What came last for it and said more than thanks, with the digests of its files. Null: its data is deleted, or cannot be read any more. */
   last: JsonObject | null
-  /** The thank-you that came after it. Null: none did. */
+  /** What came after it and nobody has to read: a thank-you, or the same letter over another way. Null: nothing did. */
   thanks: JsonObject | null
   /** How many things have come since its run began. */
   came: number
@@ -142,6 +142,8 @@ export interface CameLater {
   waits: boolean
   /** It says nothing but thanks, and nobody has to read it. */
   isThanks: boolean
+  /** It is the letter that the case has already, and came over another way, such as to another address of ours. Nobody has to read it. */
+  isSameLetter: boolean
 }
 
 /** The last things that came for the case of this run since it began, the newest first. Those that came for an earlier run of the case are none of them. `after`: so many of the newest ones are left out. */
@@ -154,7 +156,7 @@ export async function thingsOf({ record }: ReadsCase, tx: AreaTx, runId: string,
     const [kept] = await record.readIn(tx, { runId: place.runId, after: place.number - 1, limit: 1 })
     if (kept?.event.type !== 'case.came_again') continue
     const { number, start, startedBy, input, changed, waits } = kept.event
-    found.push({ runId: place.runId, number, at: kept.at, start, startedBy, input: isDeleted || kept.personalDataDeleted ? null : input, changed, waits, isThanks: kept.event.v === 2 })
+    found.push({ runId: place.runId, number, at: kept.at, start, startedBy, input: isDeleted || kept.personalDataDeleted ? null : input, changed, waits, isThanks: kept.event.v === 2, isSameLetter: kept.event.v === 3 })
   }
   return found
 }

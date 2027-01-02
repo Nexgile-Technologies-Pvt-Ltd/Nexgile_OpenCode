@@ -260,6 +260,14 @@ describe('the files that an agent writes', () => {
     expect(requestFor(input(pkg))).not.toHaveProperty('onlyThanks')
   })
 
+  test('and that the same letter came before, what it does not tell its helper either', () => {
+    const pkg = changed({ team: { helpers: [{ agent: 'other' }] } }, ({ agents }) => void (agents.other = { ...agents['letter-reader']!, id: 'other', team: undefined as never }))
+    const sameLetter = { at: '2027-03-01T09:02:00.000Z', state: 'done' as const, endedAt: null, did: [] }
+    const asked = requestFor(input(pkg, { sameLetter }))
+    expect([asked.sameLetter, asked.agent.team!.helpers[0]!.requestFor!({ key: 'a', input: { invoiceId: 'R-9', letter: 'x' }, observationIds: [] }).sameLetter]).toEqual([sameLetter, undefined])
+    expect(requestFor(input(pkg))).not.toHaveProperty('sameLetter')
+  })
+
   test('a try is one for a helper too, and a release without the template cannot run', () => {
     const pkg = withLetter({ kinds: ['md'] }, ({ agents }) => {
       agents.other = { ...agents['letter-reader']!, id: 'other', write_files: FILES }

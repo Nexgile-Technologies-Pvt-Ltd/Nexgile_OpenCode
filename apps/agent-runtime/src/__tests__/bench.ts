@@ -106,6 +106,7 @@ import { ALL_ON, partsHere } from './all-parts.ts'
 import { createInstallation, RELEASE_KEY } from './test-program.ts'
 import { until } from './test-runs.ts'
 import { MAY_ASK, SALES_KEY, salesLine } from './salesforce-office.ts'
+import { activeTwoAddresses, LETTER } from './same-letter-flow.ts'
 import { AREA_FEATURES, type AreaFeature } from '../features.ts'
 import { PROJECT_KEYS, projectLines } from '../package-tests/__tests__/project-connections.ts'
 import { VISIT_KEYS, visitLines } from '../package-tests/__tests__/visit-connections.ts'
@@ -284,7 +285,7 @@ REPEAT_AREAS.push(...RECHECK_AREAS)
 const SAID_NO_AREAS = ['protest', 'veto']
 REPEAT_AREAS.push(...SAID_NO_AREAS)
 /** For what comes later for a case (`came-again.e2e.ts`): the workflows of came-again-flows.ts, each test with an area of its own. */
-const SECOND_AREAS = ['tenon', 'spokeshave', 'dovetail', 'mortise']
+const SECOND_AREAS = ['tenon', 'spokeshave', 'dovetail', 'mortise', 'halflap', 'bridle']
 REPEAT_AREAS.push(...SECOND_AREAS)
 BOOKING_AREAS.push(...REPEAT_AREAS)
 const repairBooks = startLedgerly()
@@ -1602,6 +1603,18 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
       await until('the run is over or waits', async () => ['done', 'failed', 'waiting', 'paused'].includes((await program!.runtime.store.inArea(area, (tx) => getRun(tx, runId)))!.state))
     }
     return { runId, invoiceId, cameAs }
+  },
+  /** A customer writes a letter, and it comes to each of these addresses: `{ area, to: ['service', 'info'] }`, in one of SECOND_AREAS. `runs`: which run each of them has. Somebody is asked what to write. */
+  async letterTo({ area, to, email = 'Anna Weber <anna@kunde.test>', text = LETTER }: { area: string; to: Array<'service' | 'info'>; email?: string; text?: string }) {
+    await drawnOnce(`letters ${area}`, async () => ({ made: await activeTwoAddresses(program!, area) }))
+    const runs: string[] = []
+    for (const one of to) {
+      const result = await program!.runtime.starts.startByEvent({ areaId: area, trigger: `orders.returns.${one}`, id: Bun.randomUUIDv7(), accessKey: null, input: { order: `T-${crypto.randomUUID().slice(0, 8)}`, email, text } })
+      if (result.kind !== 'started') throw new Error(JSON.stringify(result))
+      runs.push(result.runId)
+      await until('somebody is asked', async () => ['waiting', 'done'].includes((await program!.runtime.store.inArea(area, (tx) => getRun(tx, result.runId)))!.state))
+    }
+    return { runs }
   },
   /** `Nights` of nights.ts: the schedule is there, with the finance system as it is `now`. */
   async nights({ books = 'there', ...options }) {

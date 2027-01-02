@@ -418,6 +418,17 @@ function Head({ area, me, run, seesCameBack, schedule, times, began, hasLength, 
             {t('runs.head.cameBack.more')}{seesCameBack && <> <Link to={areaPath(area, 'came-back')} className="underline underline-offset-2">{t('runs.head.cameBack.to')}</Link></>}
           </Notice>
         )}
+        {run.letterBefore && (
+          <p data-letter-before className="flex flex-wrap items-center gap-x-2 text-label">
+            {t('runs.head.letterBefore', { at: times.moment(run.letterBefore.at) })}
+            {run.letterBefore.run !== null && run.letterBefore.state !== null && (
+              <>
+                <Link to={areaPath(area, 'runs', run.letterBefore.run)} className="underline underline-offset-2">{t('runs.head.letterBefore.run')}</Link>
+                <StateMark state={run.letterBefore.state} />
+              </>
+            )}
+          </p>
+        )}
         {run.isTest && <Notice>{t('runs.head.test')}</Notice>}
         {run.door && <Notice title={t(run.door.namedCase ? 'runs.head.door' : 'runs.head.door.noCase')}>{t(run.door.namedCase ? 'runs.head.door.more' : 'runs.head.door.noCase.more', { agent: agentName })}</Notice>}
         {isQuiet && <Notice title={t('runs.head.quiet', { at: times.moment(run.lastEventAt!), ago: agoIn(language, now - Date.parse(run.lastEventAt!)) })}>{t('runs.head.quiet.more')}</Notice>}

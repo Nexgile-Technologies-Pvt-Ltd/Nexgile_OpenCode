@@ -249,6 +249,7 @@ message Run {
   CameCount came_again = 40;
   optional string held_at = 41;
   optional int64 came_back = 42;
+  LetterBefore letter_before = 43;
 
   message Connection {
     string name = 1;
@@ -325,6 +326,13 @@ message Run {
   message ThroughKey {
     string id = 1;
     optional string name = 2;
+  }
+
+  message LetterBefore {
+    string at = 1;
+    optional string run = 2;
+    // One of: queued, running, waiting, paused, done, failed, canceled, overdue.
+    optional string state = 3;
   }
 
   message Knowledge {
@@ -1162,6 +1170,8 @@ message CameAgain {
     DiffersList differs = 6;
     bool has_more = 7;
     bool only_thanks = 8;
+    bool same_letter = 9;
+    optional string start_title = 10;
 
     message Differ {
       repeated string path = 1;

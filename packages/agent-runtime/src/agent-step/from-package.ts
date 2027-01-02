@@ -52,6 +52,7 @@ import { filesBeside } from '@nexgile/agent-spec/skills'
 import { checkRule } from '@nexgile/agent-spec/tables'
 import { answeredBy, ANSWERS_QUESTION, ANSWERS_QUESTION_SCHEMA } from '@nexgile/agent-spec/a2a'
 import type { Decimal, FitRules, Json, JsonObject, RunScope, SeenBy, SentencesRule, Time } from '../contracts/index.ts'
+import type { SameLetter } from '../came-again/before.ts'
 import { spelled } from '../ledger/key.ts'
 import { dayOf } from '../ledger/window.ts'
 import { formProblem } from '../people/form.ts'
@@ -129,6 +130,8 @@ export interface AgentRequestInput {
   onlyThanks?: true
   /** `AgentStepRequest.mailInCopy`. Not for helpers. */
   mailInCopy?: true
+  /** `AgentStepRequest.sameLetter`. Not for helpers. */
+  sameLetter?: SameLetter
 }
 
 export interface AgentRequestOptions {
@@ -176,6 +179,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
     ...(input.danger && { danger: input.danger }),
     ...(input.mailInCopy && { mailInCopy: input.mailInCopy }),
     ...(input.onlyThanks && { onlyThanks: input.onlyThanks }),
+    ...(input.sameLetter && { sameLetter: input.sameLetter }),
     input: input.input,
     about,
     observationIds: input.observationIds,
@@ -222,7 +226,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
       ...(agent.team && {
         team: {
           helpers: helpers.map(({ helper, ref }) => helper.package === undefined
-            ? helperOf(pkg, pkg.agents[helper.agent]!, names.get(ref)!, helper.hands_over ?? [], (call) => requestFor({ ...input, sources: undefined, sourcesRule: null, fitRules: null, ownData: undefined, promised: undefined, danger: undefined, onlyThanks: undefined, mailInCopy: undefined, about, ...call, agentId: helper.agent, modelLabels }, dollarsFor))
+            ? helperOf(pkg, pkg.agents[helper.agent]!, names.get(ref)!, helper.hands_over ?? [], (call) => requestFor({ ...input, sources: undefined, sourcesRule: null, fitRules: null, ownData: undefined, promised: undefined, danger: undefined, onlyThanks: undefined, mailInCopy: undefined, sameLetter: undefined, about, ...call, agentId: helper.agent, modelLabels }, dollarsFor))
             : otherHelperOf(helper, names.get(ref)!)),
           atOnce: agent.team.at_once ?? DEFAULTS.helpersAtOnce,
         },

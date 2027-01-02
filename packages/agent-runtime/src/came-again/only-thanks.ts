@@ -8,10 +8,10 @@ import { FILE_ID } from '../files/in-input.ts'
 import type { Difference } from './compare.ts'
 
 /** The mails before this one. */
-const OLDER = /^(?:older|head|history|quoted|previous|thread)$/iu
-const SUBJECT = /^(?:subject|title|betreff|topic)$/iu
+export const OLDER = /^(?:older|head|history|quoted|previous|thread)$/iu
+export const SUBJECT = /^(?:subject|title|betreff|topic)$/iu
 /** The title of an answer is the one of the letter before. */
-const ANSWERS = /^\s*(?:re|aw|antw|antwort|sv|r|i|res|odp|ref)\s*:/iu
+export const ANSWERS = /^\s*(?:re|aw|antw|antwort|sv|r|i|res|odp|ref)\s*:/iu
 /** Who has written it. */
 const WRITER = /^(?:sender|absender|(?:from|sender|person)_?name)$/iu
 /** And to whom, when an address stands there: a journey has a "from" and a "to" as well. */
@@ -26,14 +26,14 @@ const TIME = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]
 const MOST_IN_HEAD = 320
 
 type Way = ReadonlyArray<string | number>
-const isFields = (one: Json | undefined): one is JsonObject => typeof one === 'object' && one !== null && !Array.isArray(one)
-const isNothing = (one: Json | undefined): boolean => one === undefined || one === null || one === '' || one === false || (Array.isArray(one) && one.length === 0) || (typeof one === 'string' && one.trim() === '')
+export const isFields = (one: Json | undefined): one is JsonObject => typeof one === 'object' && one !== null && !Array.isArray(one)
+export const isNothing = (one: Json | undefined): boolean => one === undefined || one === null || one === '' || one === false || (Array.isArray(one) && one.length === 0) || (typeof one === 'string' && one.trim() === '')
 const isFile = (text: string): boolean => FILE_ID.test(text) || /^sha256:/u.test(text)
 const at = (value: Json, way: Way): Json | undefined => way.reduce<Json | undefined>((one, part) => (Array.isArray(one) ? one[part as number] : isFields(one) ? one[part] : undefined), value)
-const nameIn = (way: Way): string => String(way.findLast((part) => typeof part === 'string') ?? '')
+export const nameIn = (way: Way): string => String(way.findLast((part) => typeof part === 'string') ?? '')
 
 /** What changes with each letter, whatever stands in it. */
-function isHarmless(name: string, value: Json): boolean {
+export function isHarmless(name: string, value: Json): boolean {
   if (isNothing(value)) return true
   if (typeof value === 'number') return ITSELF.test(name)
   if (typeof value !== 'string' || isFile(value)) return false
@@ -58,7 +58,7 @@ const textsOf = (one: Json | undefined): string[] =>
   typeof one === 'string' ? [one] : Array.isArray(one) ? one.flatMap(textsOf) : isFields(one) ? Object.entries(one).flatMap(([name, value]) => (OLDER.test(name) || SUBJECT.test(name) ? [] : textsOf(value))) : []
 
 /** Every value with its place. What stands in the mails before is none of them. */
-function* valuesIn(value: Json, way: Way = []): Generator<{ way: Way; value: Json }> {
+export function* valuesIn(value: Json, way: Way = []): Generator<{ way: Way; value: Json }> {
   if (typeof value !== 'object' || value === null) yield { way, value }
   else for (const [name, one] of Array.isArray(value) ? value.entries() : Object.entries(value)) if (typeof name === 'number' || !OLDER.test(name)) yield* valuesIn(one, [...way, name])
 }
@@ -83,8 +83,8 @@ export function cameWithThanks(all: JsonObject, differs: readonly Difference[], 
 }
 
 /** What a system says of a letter beside its words. Without a word of these, nothing is known to speak against it. */
-const WORDS = ['text', 'body', 'content', 'message', 'comment', 'note', 'description'] as const
-const hasFiles = ({ files, attachments, hasFiles: has, hasAttachments }: JsonObject): boolean => has === true || hasAttachments === true || [files, attachments].some((one) => (Array.isArray(one) ? one.length > 0 : !isNothing(one) && one !== 0))
+export const WORDS = ['text', 'body', 'content', 'message', 'comment', 'note', 'description'] as const
+export const hasFiles = ({ files, attachments, hasFiles: has, hasAttachments }: JsonObject): boolean => has === true || hasAttachments === true || [files, attachments].some((one) => (Array.isArray(one) ? one.length > 0 : !isNothing(one) && one !== 0))
 
 /** Something has happened in a ready connection, as its system tells it. `passesOn`: the sender passes the letter of somebody else on, and that one counts. */
 export function isLetterOfThanks(entry: JsonObject): boolean {

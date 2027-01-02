@@ -254,6 +254,9 @@ describe('more is riskier, less is safer', () => {
     const byEvent = (more = '') => edited(WORKFLOW, [['kind: api\n', `kind: event\n    proof: signature\n${more}`]])
     expect(between(byEvent(), byEvent('    thanks: begin\n')).changes).toEqual([])
     expect(between(byEvent(), byEvent('    thanks: nothing\n')).changes).toMatchObject([{ risk: 'neutral', key: 'trigger.thanks', kind: 'changed', before: 'begin', after: 'nothing' }])
+    // and of one that came to another address as well: it stands with the run that is there when nothing is written
+    expect(between(byEvent(), byEvent('    same_letter: join\n')).changes).toEqual([])
+    expect(between(byEvent(), byEvent('    same_letter: begin\n')).changes).toMatchObject([{ risk: 'neutral', key: 'trigger.same_letter', kind: 'changed', before: 'join', after: 'begin' }])
     // a start of another kind, and its limit is still a change of its own
     says(WORKFLOW, [['kind: api\n    limit: { at_once: 10 }', 'kind: manual\n    limit: { at_once: 20 }']], ['unclear trigger.kind changed from-mailbox', 'riskier trigger.limit.at_once changed from-mailbox'])
     says(WORKFLOW, [['deadline: 10d', 'deadline: 240h'], ['keep: 30d', 'keep: 7d']], ['riskier workflow.case.keep changed'])

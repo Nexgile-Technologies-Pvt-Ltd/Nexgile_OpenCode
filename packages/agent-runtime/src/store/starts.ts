@@ -32,12 +32,15 @@ export interface NewStart {
   heldFrom?: string | undefined
   /** When it happened over there, for a run that something in a ready connection has begun. Left out: nobody knows it, or nothing has. */
   happenedAt?: Date
+  /** The same letter had come before (`../came-again/letters.ts`): the run that began with it, and when it was written. */
+  letterBefore?: LetterBefore | null
 }
+export interface LetterBefore { runId: string; at: Date }
 
 export async function addStart(tx: AreaTx, start: NewStart): Promise<void> {
   await sqlOf(tx)`
-    insert into starts (area_id, run_id, trigger_id, for_person, access_key, content, asked_at, begun_at, happened_at, place_at, held_from)
-    values (${tx.area}, ${start.runId}, ${start.triggerId}, ${start.forPerson}, ${start.accessKey}, ${start.content === null ? null : JSON.stringify(start.content)}::text::jsonb, ${start.at}, ${start.waits ? null : (start.begunAt ?? start.at)}, ${start.happenedAt ?? null}, ${start.placeAt ?? null}, ${start.heldFrom ?? null})`
+    insert into starts (area_id, run_id, trigger_id, for_person, access_key, content, asked_at, begun_at, happened_at, place_at, held_from, letter_before_run, letter_before_at)
+    values (${tx.area}, ${start.runId}, ${start.triggerId}, ${start.forPerson}, ${start.accessKey}, ${start.content === null ? null : JSON.stringify(start.content)}::text::jsonb, ${start.at}, ${start.waits ? null : (start.begunAt ?? start.at)}, ${start.happenedAt ?? null}, ${start.placeAt ?? null}, ${start.heldFrom ?? null}, ${start.letterBefore?.runId ?? null}, ${start.letterBefore?.at ?? null})`
 }
 
 /**
@@ -56,11 +59,15 @@ export async function beginningOf(tx: AreaTx, runId: string): Promise<{ since: D
   return row && row.since !== null ? { since: row.since, forPerson: row.forPerson } : null
 }
 
+const letterBefore = (runId: string | null, at: Date | null): LetterBefore | null => (runId !== null && at !== null ? { runId, at } : null)
+
 /** How a run was started that no step has started. Null: nobody has started it so, such as the try of a draft, but for one of a chat. */
-export async function startOfRun(tx: AreaTx, runId: string): Promise<{ triggerId: string | null; forPerson: string | null; accessKey: string | null; /** What the content checks found in the input. */ content: Json | null; /** As in `NewStart`. */ happenedAt: Date | null } | null> {
-  const row = one(await sqlOf(tx)<{ triggerId: string | null; forPerson: string | null; accessKey: string | null; content: string | null; happenedAt: Date | null }>`
-    select trigger_id as "triggerId", for_person as "forPerson", access_key as "accessKey", content::text as content, happened_at as "happenedAt" from starts where area_id = ${tx.area} and run_id = ${runId}`)
-  return row && { ...row, content: row.content === null ? null : (JSON.parse(row.content) as Json) }
+export async function startOfRun(tx: AreaTx, runId: string): Promise<{ triggerId: string | null; forPerson: string | null; accessKey: string | null; /** What the content checks found in the input. */ content: Json | null; /** As in `NewStart`. */ happenedAt: Date | null; letterBefore: LetterBefore | null } | null> {
+  const row = one(await sqlOf(tx)<{ triggerId: string | null; forPerson: string | null; accessKey: string | null; content: string | null; happenedAt: Date | null; beforeRun: string | null; beforeAt: Date | null }>`
+    select trigger_id as "triggerId", for_person as "forPerson", access_key as "accessKey", content::text as content, happened_at as "happenedAt", letter_before_run as "beforeRun", letter_before_at as "beforeAt" from starts where area_id = ${tx.area} and run_id = ${runId}`)
+  if (!row) return null
+  const { beforeRun, beforeAt, content, ...start } = row
+  return { ...start, content: content === null ? null : (JSON.parse(content) as Json), letterBefore: letterBefore(beforeRun, beforeAt) }
 }
 
 /** The run that holds the key of a case, or the case that was there before and is free by now. Null: the key is new. */
@@ -209,6 +216,7 @@ export interface StartToGive {
   happenedAt: Date | null
   /** As in `NewRun`. */
   mailInCopy: boolean
+  letterBefore: LetterBefore | null
   passOn: Record<string, string> | null
   connections: RunConnections | null
   repeats: RepeatOf | null
@@ -216,8 +224,10 @@ export interface StartToGive {
 
 /** Runs that nobody has given to the engine: those of `runIds`, or those that were let in before `before`, the oldest first. `without`: not those of these workflows. */
 export async function listStartsToGive(tx: AreaTx, which: { runIds: readonly string[] } | { before: Date; limit: number; without?: readonly string[] }): Promise<StartToGive[]> {
-  interface Raw extends Omit<StartToGive, 'input' | 'content' | 'startedBy' | 'passOn' | 'connections' | 'repeats'> {
+  interface Raw extends Omit<StartToGive, 'input' | 'content' | 'startedBy' | 'passOn' | 'connections' | 'repeats' | 'letterBefore'> {
     kind: StarterKind
+    before_run: string | null
+    before_at: Date | null
     starter: string
     content: string | null
     input: string | null
@@ -234,13 +244,13 @@ export async function listStartsToGive(tx: AreaTx, which: { runIds: readonly str
   const { before, limit, without = [] } = 'before' in which ? which : { before: null, limit: null }
   const rows = await sqlOf(tx)<Raw>`
     select s.run_id as "runId", r.case_id as "caseId", r.workflow, l.digest as "releaseDigest", r.started_by_kind as kind, r.started_by as starter, s.for_person as "forPerson", s.content::text as content,
-      r.created_at as "createdAt", s.happened_at as "happenedAt", r.mail_in_copy as "mailInCopy", r.input::text as input, r.input_digest, r.input_size, r.passed_on::text as passed_on, r.connections::text as connections, r.repeats_run_id, r.repeats_from::text as repeats_from, r.origin_run_id, r.origin_at
+      r.created_at as "createdAt", s.happened_at as "happenedAt", s.letter_before_run as before_run, s.letter_before_at as before_at, r.mail_in_copy as "mailInCopy", r.input::text as input, r.input_digest, r.input_size, r.passed_on::text as passed_on, r.connections::text as connections, r.repeats_run_id, r.repeats_from::text as repeats_from, r.origin_run_id, r.origin_at
     from starts s join runs r on r.area_id = s.area_id and r.id = s.run_id join releases l on l.area_id = r.area_id and l.id = r.release_id
     where s.area_id = ${tx.area} and s.begun_at is not null and s.given_at is null and (${before}::timestamptz is null or s.begun_at <= ${before}) and (${runIds}::text is null or s.run_id = any(array(select jsonb_array_elements_text(${runIds ?? '[]'}::text::jsonb))))
       and (${without.length === 0} or r.workflow <> all(array(select jsonb_array_elements_text(${JSON.stringify(without)}::text::jsonb))))
     order by s.begun_at, s.run_id limit ${limit}`
-  return rows.map(({ kind, starter, content, input, input_digest: digest, input_size: size, passed_on: passOn, connections, repeats_run_id, repeats_from, origin_run_id, origin_at, ...row }) => ({
-    ...row, connections: connections === null ? null : (JSON.parse(connections) as RunConnections), repeats: toRepeat({ repeats_run_id, repeats_from, origin_run_id, origin_at }), startedBy: { kind, id: starter }, content: content === null ? null : (JSON.parse(content) as Json), input: fromColumns(`runs/${row.runId}`, input, digest, size)!, passOn: readPassedOn(passOn),
+  return rows.map(({ kind, starter, content, input, input_digest: digest, input_size: size, passed_on: passOn, connections, repeats_run_id, repeats_from, origin_run_id, origin_at, before_run, before_at, ...row }) => ({
+    ...row, letterBefore: letterBefore(before_run, before_at), connections: connections === null ? null : (JSON.parse(connections) as RunConnections), repeats: toRepeat({ repeats_run_id, repeats_from, origin_run_id, origin_at }), startedBy: { kind, id: starter }, content: content === null ? null : (JSON.parse(content) as Json), input: fromColumns(`runs/${row.runId}`, input, digest, size)!, passOn: readPassedOn(passOn),
   }))
 }
 

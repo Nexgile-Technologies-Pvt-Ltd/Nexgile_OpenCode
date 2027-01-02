@@ -188,6 +188,7 @@ def follow_up(w: Steps) -> None:
             in_a_row=10,
             per_sender=20,
             thanks="begin",
+            same_letter="join",
             try_again=start.try_again(3),
         ),
         start.manual("by-hand"),

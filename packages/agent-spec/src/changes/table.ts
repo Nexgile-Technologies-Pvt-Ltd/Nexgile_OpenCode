@@ -888,7 +888,7 @@ const TRY_AGAIN: Shape = {
 const tryAgain: Shape['fields'] = { try_again: { as: 'group', shape: TRY_AGAIN, risk: gives(), optional: true } }
 /** What tells the Runtime that a run answers its own work. With a higher number, or about another thing, more runs begin before somebody looks. */
 const byPrograms: Shape['fields'] = { about: { as: 'expression', risk: unclear, optional: true }, from: { as: 'expression', risk: unclear, optional: true } }
-const byLetters: Shape['fields'] = { thanks: value(neutral, absent('begin')) }
+const byLetters: Shape['fields'] = { thanks: value(neutral, absent('begin')), same_letter: value(neutral, absent('join')) }
 const AT_ONCE: Shape['fields'] = { at_once: value(more(count), optional), per_hour: value(more(count), optional) }
 const limitOf = (fields: Shape['fields']): Field => ({ as: 'group', shape: { name: 'trigger.limit', fields }, absent: () => ({}) })
 /** A person and a clock never begin a run because of the work of the run before. */

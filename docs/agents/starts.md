@@ -334,6 +334,10 @@ Both ask for a reason, and both stand in the record of the area with the name of
 - In the database stands only a digest of the sender, for a day.
 - What somebody starts by hand, by the clock or [to try something](try-a-draft.md) has no sender and is not counted.
 
+## One letter to two of your addresses
+
+A customer writes the same letter to `service@` and to `info@`, and both bring it to this workflow. Within two hours one run has it, and nobody has to read it a second time. With `same_letter: begin` at the start of an app or an event, each one begins a run. [What counts as the same letter, and what happens later than that](the-same-letter.md).
+
 ## A letter that only says thanks
 
 A customer answers your mail with "Thank you so much!", and a run begins that has nothing to do. With `thanks: nothing` at the start of an app or an event, none does. The page **Starts** counts such letters. [What counts as one, and what does not](only-thanks.md).

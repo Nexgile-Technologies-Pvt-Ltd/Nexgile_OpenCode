@@ -8,6 +8,7 @@ import { type AgentMemoryOptions, StoredAgentMemory } from '@nexgile/agent-runti
 import { type KeptValues, StoredKeptValues } from '@nexgile/agent-runtime/kept-values'
 import type { HarmDesk } from '@nexgile/agent-runtime/content-checks'
 import { agentRequests, type CallRoom, type TopicsByMeaning } from '@nexgile/agent-runtime/agent-step'
+import { LettersBefore } from '@nexgile/agent-runtime/came-again'
 import type { Calculations } from '@nexgile/agent-runtime/calculations'
 import type { CodeDesk } from '@nexgile/agent-runtime/code'
 import type { ActionGateway, Approvals, Clock, ContentChecks, DurableEngine, ModelClient, Observations, Questions, Stops } from '@nexgile/agent-runtime/contracts'
@@ -153,6 +154,7 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
     kept: base.around?.kept?.(kept) ?? kept,
     bases: base.around?.bases?.(base.bases, base.engine) ?? base.bases,
     deeds: new StoredDeeds({ store }),
+    sameLetter: new LettersBefore({ store }),
     chats: new StoredChatTurns({ store, keys: base.settings.encryptionKeys, clock, live: base.live, promises: base.promises, cancel, observations: base.observations }),
     plans: new StoredPlanTalk({ store, record, keys: base.settings.encryptionKeys, clock }),
     people: peopleOfRuns(base.facts),

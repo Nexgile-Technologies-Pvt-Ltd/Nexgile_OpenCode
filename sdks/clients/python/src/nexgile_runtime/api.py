@@ -1560,6 +1560,14 @@ class RunInfoCameAgain(TypedDict):
     toRead: int
 
 
+class RunInfoLetterBefore(TypedDict):
+    """Of `runs.get`."""
+
+    at: str
+    run: str | None
+    state: Literal["queued", "running", "waiting", "paused", "done", "failed", "canceled", "overdue"] | str | None
+
+
 class RunInfoNamesStepsPlanMoney(TypedDict):
     """Of `runs.get`."""
 
@@ -1735,6 +1743,7 @@ class _RunInfo(TypedDict, total=False):
     others: RunInfoOthers
     hasTries: bool
     throughKey: RunInfoThroughKey
+    letterBefore: RunInfoLetterBefore
     searches: dict[str, str]
     bases: dict[str, str]
     knowledge: list[RunInfoKnowledge]

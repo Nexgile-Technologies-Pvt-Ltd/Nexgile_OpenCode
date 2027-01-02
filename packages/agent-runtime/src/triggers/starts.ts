@@ -27,7 +27,9 @@ import { spelled } from '../ledger/key.ts'
 import { keyedDigests } from '../ledger/keyed-digest.ts'
 import { type SameInput, sameInput } from '../ledger/same-input.ts'
 import { againOf, CAME_TOO_OFTEN, type CaseNow, caseNow, changedFields, differences, isOver, lastOfCase, NEWS_KEEPER, NEWS_WAITS, withDigests } from '../came-again/index.ts'
+import { isOfSameConnections, type LetterNow, LettersIn } from '../came-again/letters.ts'
 import { beginsWithThanks, cameWithThanks, isLetterOfThanks } from '../came-again/only-thanks.ts'
+import { letterIn } from '../came-again/same-letter.ts'
 import { thingNames } from '../ledger/things.ts'
 import { tellOfRefused, tellOfRun } from '../people/harm.ts'
 import { tellOfNotLetIn } from '../people/rules.ts'
@@ -37,7 +39,7 @@ import { setStopIn } from '../stops/switches.ts'
 import { asJson, lastMoment, seriesOf, type TryAgainSetting, whyNotBegins } from '../series/setting.ts'
 import {
   addRun, addSeries, addStart, addStartRounds, addTrouble, type AreaTx, asRuntime, cameAgainOf, countCameAgain, countThanks, endTimeOfCase, endTriggerEvent, type FileGiver, type FileOfField, type FileRow, findCase, findDoneAbout, findDoneThings, findHeldCases, findTriggers, holdSender, MANY_FROM_ONE, forgetHiddenValues, getRun, getTriggerEvent, giveFilesToRun, holdNamedRun, holdRelease, holdRun, IN_CIRCLES, keepTriggerEvent, type Kept, knownTriggerEvents, letGoOfCase, listNamedStarts, lockStops, lookAtYesOfCase, madeFor, MOST_CAME_AGAIN, releaseOfRun, startOfRun, tellAskedOfCase, type NewTrouble, type ReadyTrigger, refuseTriggerEvent, releaseForNewRun, sha256, type StarterKind, takeCase,
-  type RepeatOf, RUNTIME_FULL, type SenderDoubt, senderDoubtIn, type TriggerEventRow, type TriggerKind,
+  type LetterBefore, type LetterLike, type RepeatOf, RUNTIME_FULL, type SenderDoubt, senderDoubtIn, type TriggerEventRow, type TriggerKind,
 } from '../store/index.ts'
 import { caseOfPlanned, checkedStart, classOfCase, type CheckedStart, type CheckedTrigger, inputOfPlanned, triggerOf } from './checked-start.ts'
 import { fieldCode, type FieldCode } from './field-code.ts'
@@ -50,12 +52,16 @@ import type { AppStart, EventStart, LookedAt, ScheduleStart, StartForm, StartNow
 
 /** A release may become active in the middle of a start. Then it begins anew, with that one. */
 const MOST_TRIES = 5
+/** Each time that the same letter came in between, somebody else has got on. So this ends, and a flood of the same letter comes to an end too. */
+const MOST_LETTER_TRIES = 60
 const NOBODY = { forPerson: null, accessKey: null }
 /** So long a start waits until somebody has looked at its files. */
 const LOOK_MS = 10_000
 
 /** Something changed between a look and the transaction. */
 class Again extends Error {}
+/** The same letter came in between. */
+class LetterAgain extends Again {}
 
 /** Everything about one start that does not change when it begins anew. */
 interface Asked {
@@ -162,10 +168,23 @@ interface SomethingElse {
   waits: boolean
   /** All that is new in it is a thank-you: no run begins with it, none waits for it, and nobody has to read it. */
   isThanks: boolean
+  /** It is the letter that this case has already, over another way (`../came-again/letters.ts`), so nobody has to read it either. `isOther`: without that it would be a case of its own. */
+  sameLetter: { isOther: boolean } | null
   now: CaseNow & { last: JsonObject }
 }
+const isToRead = ({ isThanks, sameLetter }: SomethingElse): boolean => !isThanks && sameLetter === null
 /** Who holds a run for which something else came, until a person has looked at it. */
 const KEEPS_NEWS = { kind: 'server', name: NEWS_KEEPER } as const
+
+/** As the package says it, or as the mail does. Null: nobody knows it. */
+function whoWrote({ entry }: Asked, trigger: Opened['trigger'], { input, run }: { input: JsonObject; run: NonNullable<ExprValues['run']> }): string | null {
+  // everybody who uses the form of the website would be one sender
+  const said = trigger.from && evaluate(trigger.from, { input: asWritten(input), run })
+  return sameSender(said ? (said.ok ? nameOfCase(said.value) : '') : ((entry && senderOfMail(entry)) ?? ''))
+}
+
+/** A program has written it, and not only passed on what somebody has typed into a form. */
+const isByProgram = ({ happened, entry }: Asked): boolean => happened?.isAutomatic === true && !(entry && writerOf(entry) !== null)
 
 /** The clock and whoever tries a workflow bring nothing for a case, and where each event is a case of its own, no second one comes. */
 function bringsNews({ isTrial, schedule, ownCase }: Asked, { workflow }: Pick<CheckedStart, 'workflow'>): boolean {
@@ -186,11 +205,13 @@ export class Starts {
   private readonly same: SameInput
   private readonly nameDigests: ReturnType<typeof keyedDigests>
   private readonly nameOfThing: (name: string) => string
+  private readonly letters: LettersIn
 
   constructor(private readonly options: StartsOptions) {
     this.same = sameInput(options.keys)
     this.nameDigests = keyedDigests(options.keys, 'names of starts: digest')
     this.nameOfThing = thingNames(options.keys)
+    this.letters = new LettersIn(options.keys)
   }
 
   /** For a person who presses a button and for a program that calls the API. */
@@ -385,14 +406,14 @@ export class Starts {
   private async untilDone(asked: Asked): Promise<StartResult> {
     this.openAnswers++
     try {
-      for (let tries = 1; ; tries++) {
+      for (let [tries, ofLetter] = [1, 1]; ; ) {
         try {
           // as the Runtime: what a person sends can have a class that they may not see, and the case begins all the same
           // thousands of starts of one workflow share their turns, and nobody else waits behind them
           return await workFor(`${asked.areaId}/${'id' in asked.find ? asked.find.id : asked.find.workflow}`, () => asRuntime(() => this.tryStart(asked)))
         } catch (error) {
           if (!(error instanceof Again)) throw error
-          if (tries === MOST_TRIES) return refused('busy', 'The releases of this workflow change right now. Try again in a moment.')
+          if (error instanceof LetterAgain ? ofLetter++ === MOST_LETTER_TRIES : tries++ === MOST_TRIES) return refused('busy', error instanceof LetterAgain ? 'The same letter comes very often right now. Try again in a moment.' : 'The releases of this workflow change right now. Try again in a moment.')
         }
       }
     } finally {
@@ -485,14 +506,18 @@ export class Starts {
     if (!given.ok) return this.refuse(asked, row.id, 'no_case_key', `This start has no key for its case: ${given.problem.message}`, emptyFieldsOf(trigger.key, input))
     const text = nameOfCase(given.value)
     if (text === '') return this.refuse(asked, row.id, 'no_case_key', 'The key of the case is empty, and all cases would become one. Give the fields that it is made of a value.', emptyFieldsOf(trigger.key, input))
-    const place = { package: row.package, workflow: row.workflow, key: shortened(text) }
+    const own = { package: row.package, workflow: row.workflow, key: shortened(text) }
+    const letter = this.letterOf(asked, { row, trigger, start }, { input: withDigests(input, digestsIn(files)), run, at })
 
-    const there = await store.inArea(areaId, async (tx) => {
+    const [ofKey, before] = await store.inArea(areaId, async (tx) => {
       // The run before goes on when it is open, with a case of its own. When the same request was faster by a moment, the case is that one's
-      if (asked.isTrial && !(asked.name && (await getTriggerEvent(tx, row.id, asked.name.kept)))) await letGoOfCase(tx, { ...place, at })
-      return findCase(tx, { ...place, at })
+      if (asked.isTrial && !(asked.name && (await getTriggerEvent(tx, row.id, asked.name.kept)))) await letGoOfCase(tx, { ...own, at })
+      return [await findCase(tx, { ...own, at }), letter && (await this.letters.find(tx, letter, at))] as const
     }, 'starts.look')
-    const news = there?.isHeld ? await this.somethingElse(asked, start, there.runId, withDigests(input, digestsIn(files))) : null
+    const twin = before?.twin && (await this.standsWith(asked, { trigger, connections }, before.twin, ofKey)) ? before.twin : null
+    // the case that its key says, or the one of the same letter when that came to another address of ours
+    const [there, place] = twin && !ofKey?.isHeld ? [{ caseId: twin.caseId, runId: twin.now.runId, isHeld: true }, { ...own, key: twin.key }] : [ofKey, own]
+    const news = there?.isHeld ? await this.somethingElse(asked, start, there.runId, withDigests(input, digestsIn(files)), twin && { isOther: !ofKey?.isHeld }) : null
     if (there?.isHeld && !news && !asked.name) return this.openCase(asked, row.id, there.runId)
     if (news?.does === 'keep') {
       const open = await this.openCase(asked, row.id, there!.runId)
@@ -511,6 +536,7 @@ export class Starts {
     }
     const inputDigest = await this.digestOfInput(asked)
     if (inputDigest === 'wait') return FILES_WAIT
+    const letterBefore = before?.last ? { runId: before.last.runId, at: before.last.writtenAt } : null
 
     // The signs of what the area hides belong to the case, so its id has to be known before
     const caseId = there?.caseId ?? Bun.randomUUIDv7()
@@ -525,7 +551,7 @@ export class Starts {
     }
     const kept = checked && !isJoined ? await store.keep(areaId, `runs/${runId}`, checked.input) : null
     // what a clock or a program has written asks nothing, unless it has passed on what somebody has typed into a form, and nobody has written what somebody tries
-    const isNobodys = !checked || asked.isTrial || asked.schedule || (asked.happened?.isAutomatic && !(asked.entry && writerOf(asked.entry) !== null))
+    const isNobodys = !checked || asked.isTrial || asked.schedule || isByProgram(asked)
     const cameAt = asked.happened?.at ?? at
     const asksOwn = isNobodys ? [] : (this.options.ownData?.find(areaId, () => namedLettersOfInput(checked.input, input, cameAt)) ?? [])
     const dangers = isNobodys ? [] : (this.options.dangers?.find(areaId, () => namedLettersOfInput(checked.input, input, cameAt)) ?? [])
@@ -541,9 +567,14 @@ export class Starts {
     const result = await store.inArea(areaId, async (tx): Promise<StartResult> => {
       const release = row.callRelease === null ? await releaseForNewRun(tx, row.package) : { kind: 'ready' as const, release: await holdRelease(tx, row.callRelease) }
       if (release.kind === 'none' || release.release?.id !== row.releaseId || release.release.state !== row.releaseState) throw new Again()
+      // before all that a start holds of a case: two programs that bring the same letter wait here for each other
+      if (letter) {
+        await this.letters.hold(tx, letter)
+        if ((await this.letters.find(tx, letter, at)).twin?.caseId !== before?.twin?.caseId) throw new LetterAgain()
+      }
       const eventId = Bun.randomUUIDv7()
       // the approvals of a run, the stops and then the run itself: always in this order
-      if (isJoined && news && !news.isThanks) await lookAtYesOfCase(tx, caseId, at)
+      if (isJoined && news && isToRead(news)) await lookAtYesOfCase(tx, caseId, at)
       if (isJoined && news?.waits) await lockStops(tx)
       if (asked.name) {
         const { kept: names } = asked.name
@@ -566,7 +597,8 @@ export class Starts {
         const mayWait = isInLine || (budgets?.stops(areaId) ?? false)
         const inLine = from === null ? null : await this.lookAtSender(tx, row, from, { mayWait, at })
         isHeld = inLine !== null && inLine.over !== null
-        await this.write(tx, asked, { row, start, run, caseId, at, connections, input: kept!, whole: checked.input, content: checked.content, waits: mayWait || isHeld, inLine })
+        await this.write(tx, asked, { row, start, run, caseId, at, connections, input: kept!, whole: checked.input, content: checked.content, waits: mayWait || isHeld, inLine, letterBefore })
+        if (letter) await this.letters.keep(tx, letter, { runId, number: 0, caseId, at })
         await this.options.ownData?.write(tx, { areaId, caseId, runId }, asksOwn)
         await this.options.dangers?.write(tx, { areaId, caseId, runId }, dangers)
         await this.options.wanted?.write(tx, { areaId, caseId, runId }, wanted)
@@ -581,12 +613,12 @@ export class Starts {
       // its time was over just now, or somebody has repeated its run
       if (isJoined && news && (taken.isTaken || taken.runId !== there!.runId)) throw new Again()
       // a second letter of the case can ask it too, and nobody works on that one
-      if (isJoined && news) {
+      if (isJoined && news && !news.sameLetter) {
         await this.options.ownData?.write(tx, { areaId, caseId, runId: taken.runId }, asksOwn)
         await this.options.dangers?.write(tx, { areaId, caseId, runId: taken.runId }, dangers)
         await this.options.wanted?.write(tx, { areaId, caseId, runId: taken.runId }, wanted)
       }
-      const cameAs = isJoined && news && checked ? await this.keepNews(tx, asked, { row, start, run: { ...run, id: taken.runId }, caseId, at, news, files, checked }) : null
+      const cameAs = isJoined && news && checked ? await this.keepNews(tx, asked, { row, start, run: { ...run, id: taken.runId }, caseId, at, news, files, checked, letter }) : null
       if (asked.name) await endTriggerEvent(tx, eventId, { runId: taken.runId, at })
       // the last thing: all starts of the area come through here one after the other
       if (taken.isTaken && budgetsNow) {
@@ -624,7 +656,7 @@ export class Starts {
     // a person lets it go on, or cancels it (`SenderDesk`)
     if (isHeld) return result
     if (waits) this.options.onWaits()
-    else this.options.onReady(runStart({ areaId, runId, caseId, workflow: row.workflow, releaseDigest: row.releaseDigest, startedBy: asked.by, forPerson: asked.forPerson, input: checked!.input, content: checked!.content, createdAt: at, happenedAt: asked.happened?.at, mailInCopy: asked.happened?.mailInCopy, passOn: asked.passOn, connections }))
+    else this.options.onReady(runStart({ areaId, runId, caseId, workflow: row.workflow, releaseDigest: row.releaseDigest, startedBy: asked.by, forPerson: asked.forPerson, input: checked!.input, content: checked!.content, createdAt: at, happenedAt: asked.happened?.at, mailInCopy: asked.happened?.mailInCopy, letterBefore, passOn: asked.passOn, connections }))
     return result
   }
 
@@ -641,19 +673,25 @@ export class Starts {
   /**
    * Whether this start brings something else for its case than what came last, and what becomes of that. Null: it is the same once more, or nobody has to hear of it.
    */
-  private async somethingElse(asked: Asked, { workflow }: Pick<CheckedStart, 'workflow'>, runId: string, input: JsonObject): Promise<SomethingElse | null> {
+  private async somethingElse(asked: Asked, { workflow }: Pick<CheckedStart, 'workflow'>, runId: string, input: JsonObject, sameLetter: SomethingElse['sameLetter']): Promise<SomethingElse | null> {
     const { areaId, seesOnlyOwn, by } = asked
     const { open, over, ...counts } = againOf(workflow)
-    if (!bringsNews(asked, { workflow })) return null
+    if (!sameLetter?.isOther && !bringsNews(asked, { workflow })) return null
     const now = await caseNow(this.options, areaId, runId)
+    if (sameLetter?.isOther) {
+      // its data was deleted just now, and nobody knows the letter again after that
+      if (!now?.last) throw new Again()
+      return { does: 'keep', waits: false, isThanks: false, sameLetter, now: { ...now, last: now.last } }
+    }
     if (!now?.last || (now.isOver ? over : open) === 'nothing') return null
     const differs = differences(now.last, input, counts)
     if (differs.length === 0 || (now.thanks && changedFields(now.thanks, input, counts).length === 0)) return null
     // whoever sees only their own runs hears that it is somebody else's, and puts nothing into it
     if (seesOnlyOwn && !(await this.isOwn(areaId, runId, by))) return null
+    if (sameLetter) return { does: 'keep', waits: false, isThanks: false, sameLetter, now: { ...now, last: now.last } }
     // a person of the company has a reason to enter it, whatever it says
     const isThanks = by.kind !== 'person' && cameWithThanks(input, differs, counts.ignore)
-    return { does: now.isOver && over === 'begin' && !isThanks ? 'begin' : 'keep', waits: !now.isOver && open === 'wait' && !isThanks, isThanks, now: { ...now, last: now.last } }
+    return { does: now.isOver && over === 'begin' && !isThanks ? 'begin' : 'keep', waits: !now.isOver && open === 'wait' && !isThanks, isThanks, sameLetter: null, now: { ...now, last: now.last } }
   }
 
   /** Holds the run of the case. What was decided about it holds only as long as it is as far as it was. */
@@ -665,7 +703,7 @@ export class Starts {
   /** What came stands with the case. Null: it is the same once more, or so much has come already that nothing more is kept. */
   private async keepNews(
     tx: AreaTx, asked: Asked,
-    { row, start, run, caseId, at, news, files, checked }: { row: ReadyTrigger; start: CheckedStart; run: NonNullable<ExprValues['run']>; caseId: string; at: Date; news: SomethingElse; files: GivenFiles; checked: Checked },
+    { row, start, run, caseId, at, news, files, checked, letter }: { row: ReadyTrigger; start: CheckedStart; run: NonNullable<ExprValues['run']>; caseId: string; at: Date; news: SomethingElse; files: GivenFiles; checked: Checked; letter: LetterNow | null },
   ): Promise<number | null> {
     const { id: runId } = run
     const { record, classes, clock, harm = harmDesk() } = this.options
@@ -675,24 +713,25 @@ export class Starts {
     // where the area hides something, only its signs say that it is the same once more
     const [now, again] = [withDigests(checked.input, digestsIn(files)), againOf(start.workflow)]
     const changed = last && changedFields(last, now, again)
-    if (!changed || changed.length === 0 || (thanks && changedFields(thanks, now, again).length === 0)) return null
+    if (!changed || (!news.sameLetter?.isOther && (changed.length === 0 || (thanks && changedFields(thanks, now, again).length === 0)))) return null
     // what came meanwhile can say that it was no answer to this, or that more is new in it. What waits for it is held before the run is
     if (news.isThanks && came !== news.now.came && !cameWithThanks(now, differences(last, now, again), again.ignore)) throw new Again()
-    if (checked.danger) await tellOfRun(tx, { runId, caseId, harms: checked.danger, tells: harm.tells(asked.areaId), at })
-    const number = await countCameAgain(tx, caseId, news.isThanks)
+    if (checked.danger && !news.sameLetter) await tellOfRun(tx, { runId, caseId, harms: checked.danger, tells: harm.tells(asked.areaId), at })
+    const number = await countCameAgain(tx, caseId, !isToRead(news))
     if (number === null) {
       await addTrouble(tx, { code: CAME_TOO_OFTEN, about: { trigger: row.id, run: runId }, message: `${MOST_CAME_AGAIN} more things came over "${row.id}" for the case of the run ${runId}, and what comes now is not kept any more. Look whether the key of the case is right: it may stand for more than one case.`, at })
       return null
     }
+    if (letter) await this.letters.keep(tx, letter, { runId, number, caseId, at })
     if (!(await giveFilesToRun(tx, unusedIn(files), { runId, caseId }))) throw new Again()
     await classes?.stateIn(tx, { caseId, runId }, classOfCase(start, checked.input, { ...run, caseId }), 'workflow')
     if (news.waits) await setStopIn(tx, clock, { covers: 'run', id: runId, form: 'pause', reason: NEWS_WAITS }, KEEPS_NEWS)
     const { kind, id } = asked.by
     await record.appendIn(tx, {
       scope: { areaId: asked.areaId, runId, caseId, releaseDigest: (await releaseOfRun(tx, runId))! }, eventKey: `case.came_again:${number}`, actor: kind === 'person' ? { kind, id } : { kind: 'system' },
-      event: { type: 'case.came_again', ...(news.isThanks ? { v: 2, waits: false } : { v: 1, waits: news.waits }), number, start: row.id, startedBy: { kind: kind as 'person' | 'event' | 'api', id }, input: checked.input, changed },
+      event: { type: 'case.came_again', ...(news.isThanks ? { v: 2, waits: false } : news.sameLetter ? { v: 3, waits: false } : { v: 1, waits: news.waits }), number, start: row.id, startedBy: { kind: kind as 'person' | 'event' | 'api', id }, input: checked.input, changed },
     })
-    if (!news.isThanks) await tellAskedOfCase(tx, caseId)
+    if (isToRead(news)) await tellAskedOfCase(tx, caseId)
     return number
   }
 
@@ -714,12 +753,26 @@ export class Starts {
   }
 
   /** Who has sent what begins the run, as a digest. Null: nobody knows it, or somebody tries it. */
-  private senderOf({ entry, isTrial }: Asked, { row, trigger }: Pick<Opened, 'row' | 'trigger'>, { input, run }: { input: JsonObject; run: NonNullable<ExprValues['run']> }): string | null {
-    if (isTrial) return null
-    // everybody who uses the form of the website would be one sender
-    const said = trigger.from && evaluate(trigger.from, { input: asWritten(input), run })
-    const from = sameSender(said ? (said.ok ? nameOfCase(said.value) : '') : ((entry && senderOfMail(entry)) ?? ''))
+  private senderOf(asked: Asked, { row, trigger }: Pick<Opened, 'row' | 'trigger'>, values: { input: JsonObject; run: NonNullable<ExprValues['run']> }): string | null {
+    const from = asked.isTrial ? null : whoWrote(asked, trigger, values)
     return from === null ? null : this.nameOfThing(JSON.stringify(['from', row.id, from]))
+  }
+
+  /** The letter that it is. Null: no person outside has written one, or nobody could know it again. */
+  private letterOf(asked: Asked, { row, trigger, start }: Pick<Opened, 'row' | 'trigger' | 'start'>, { at, ...values }: { input: JsonObject; run: NonNullable<ExprValues['run']>; at: Date }): LetterNow | null {
+    const { entry, isTrial, schedule, by, happened } = asked
+    if (isTrial || schedule || by.kind === 'person' || isByProgram(asked)) return null
+    // what the form of the website has passed on is the letter of whoever has filled it in
+    const letter = letterIn({ input: asWritten(values.input), entry: entry && asWritten(entry), from: whoWrote(asked, trigger, values), start: row.id, ignore: start.workflow.case.again?.ignore, isOurs: !happened?.mailInCopy })
+    return letter && { letter, workflow: { package: row.package, workflow: row.workflow }, writtenAt: happened?.at ?? at }
+  }
+
+  /** Whether the letter stands with the run that has it already. It is not asked where each one begins a run, or where this one would work with other accounts or belongs to somebody else. */
+  private async standsWith(asked: Asked, { trigger: { trigger }, connections }: Pick<Opened, 'trigger'> & { connections: RunConnections | null }, twin: LetterLike, ofKey: { caseId: string; isHeld: boolean } | null): Promise<boolean> {
+    if (ofKey?.isHeld) return ofKey.caseId === twin.caseId
+    const { areaId, kind, ownCase, seesOnlyOwn, by } = asked
+    if ((kind !== 'event' && kind !== 'app') || ownCase || ('same_letter' in trigger && trigger.same_letter === 'begin')) return false
+    return isOfSameConnections(twin.now.connections, connections) && (!seesOnlyOwn || this.isOwn(areaId, twin.now.runId, by))
   }
 
   /** In the transaction that writes the run. Null: nothing waits at this start, and nothing counts its senders. */
@@ -743,12 +796,12 @@ export class Starts {
 
   private async write(
     tx: AreaTx, asked: Asked,
-    { row, start, run, caseId, at, connections, input, whole, content, waits, inLine }: { row: ReadyTrigger; start: CheckedStart; run: NonNullable<ExprValues['run']>; caseId: string; at: Date; connections: RunConnections | null; input: Kept; whole: JsonObject; content: ContentNote | null; waits: boolean; inLine: InLine | null },
+    { row, start, run, caseId, at, connections, input, whole, content, waits, inLine, letterBefore }: { row: ReadyTrigger; start: CheckedStart; run: NonNullable<ExprValues['run']>; caseId: string; at: Date; connections: RunConnections | null; input: Kept; whole: JsonObject; content: ContentNote | null; waits: boolean; inLine: InLine | null; letterBefore: LetterBefore | null },
   ): Promise<void> {
     const { by, forPerson, accessKey, passOn } = asked
     const { id: runId } = run
     await addRun(tx, { id: runId, caseId, releaseId: row.releaseId, package: row.package, workflow: row.workflow, state: 'queued', startedBy: by, isTest: this.options.isTest ?? false, input, whole, forPerson, passOn, connections, mailSender: asked.happened?.mailSender ?? null, mailInCopy: asked.happened?.mailInCopy ?? false, at, deadlineAt: new Date(at.getTime() + start.deadlineMs) })
-    await addStart(tx, { runId, triggerId: row.id, forPerson, accessKey, content: content as unknown as Json, at, waits, placeAt: inLine?.placeAt, heldFrom: inLine && inLine.over !== null ? inLine.from : undefined, ...(asked.happened?.at && { happenedAt: asked.happened.at }) })
+    await addStart(tx, { runId, triggerId: row.id, forPerson, accessKey, content: content as unknown as Json, at, waits, placeAt: inLine?.placeAt, heldFrom: inLine && inLine.over !== null ? inLine.from : undefined, ...(asked.happened?.at && { happenedAt: asked.happened.at }), letterBefore })
     await this.options.classes?.stateIn(tx, { caseId, runId }, classOfCase(start, whole, run), 'workflow')
     await this.options.classes?.stateIn(tx, { caseId, runId }, asked.class, 'person', by.kind === 'person' ? by.id : undefined)
     const tries = seriesOf(this.triesOf(asked, row), start.workflow.safe_again)
@@ -989,10 +1042,11 @@ export function runStart(from: {
   repeats?: RepeatOf | null
   happenedAt?: Date | null | undefined
   mailInCopy?: boolean | undefined
+  letterBefore?: LetterBefore | null | undefined
 }): RunStart {
-  const { areaId, runId, caseId, releaseDigest, createdAt, happenedAt, mailInCopy, passOn, connections, repeats, ...rest } = from
+  const { areaId, runId, caseId, releaseDigest, createdAt, happenedAt, mailInCopy, letterBefore, passOn, connections, repeats, ...rest } = from
   return {
-    ...rest, ...(passOn && { passOn }), ...(connections && { connections: keysOf(connections) }), scope: { areaId, runId, caseId, releaseDigest }, startedAt: (repeats?.origin.at ?? createdAt).toISOString(), ...(happenedAt && { happenedAt: happenedAt.toISOString() }), ...(mailInCopy && { mailInCopy }), level: 1, parentRunId: null,
+    ...rest, ...(passOn && { passOn }), ...(connections && { connections: keysOf(connections) }), scope: { areaId, runId, caseId, releaseDigest }, startedAt: (repeats?.origin.at ?? createdAt).toISOString(), ...(happenedAt && { happenedAt: happenedAt.toISOString() }), ...(mailInCopy && { mailInCopy }), ...(letterBefore && { letterBefore: { runId: letterBefore.runId, at: letterBefore.at.toISOString() } }), level: 1, parentRunId: null,
     ...(repeats && { begunAt: createdAt.toISOString(), repeats: { runId: repeats.runId, origin: repeats.origin.runId, askedIn: runId, ...(repeats.from && { from: repeats.from }) } }),
   }
 }

@@ -69,7 +69,7 @@ test('a second letter with another amount: it starts nothing, whoever decides re
   const { cameAgain, state: stand } = await approvalOf(run)
   const differs = [{ path: ['amount'], before: '900.00', now: '80.00' }, { path: ['note'], before: 'It came broken.', now: 'Only the lid was broken.' }, { path: ['sentAt'], now: '2027-01-02' }]
   expect([stand, cameAgain]).toEqual(['open', {
-    came: 1, read: 0, run, last: { number: 1, at: expect.any(String), start: 'bookings.tells.by-program', by: { kind: 'api', id: expect.any(String), name: expect.any(String) }, waits: false, differs, hasMore: false, onlyThanks: false },
+    came: 1, read: 0, run, last: { number: 1, at: expect.any(String), start: 'bookings.tells.by-program', by: { kind: 'api', id: expect.any(String), name: expect.any(String) }, waits: false, differs, hasMore: false, onlyThanks: false, sameLetter: false },
     fields: { titles: { invoiceId: 'Invoice', amount: 'Amount', note: 'What they wrote', sentAt: 'Sent at' }, forms: { amount: { format: 'decimal', currency: 'EUR', currencyField: null } } },
   }])
 

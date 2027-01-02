@@ -222,6 +222,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('trigger.proof', { as: v.word('proof') }),
   ...all('trigger.when_missed', { as: v.word('missed') }),
   ...all('trigger.thanks', { as: v.word('onlyThanks') }),
+  ...all('trigger.same_letter', { as: v.word('sameLetter') }),
   // a run that failed is tried again
   ['trigger.try_again', { as: inside('times', v.count('times')) }],
   ['trigger.try_again.times', { as: v.count('times') }],

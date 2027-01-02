@@ -56,6 +56,8 @@ export interface MemoryWorkflowsOptions {
   tables?: MemoryCaseFiles['tables']
   /** Who the person of a run is. Left out: nobody is known here. */
   people?: InterpreterServices['people']
+  /** What became of the letter that had come before. Left out: nobody says it. */
+  sameLetter?: InterpreterServices['sameLetter']
   /** People can say something to an agent that plans its work: `workflows.talk`. Left out: nobody can, and the clock does not go on for it. */
   hearsPeople?: boolean
   /** Before a release is read, for one that cannot be read at the moment. */
@@ -135,6 +137,7 @@ export class MemoryWorkflows {
       content: { ...letsAllThrough, ...options.content },
       stops: options.stops ?? { covering: async () => null },
       ...(options.tries && { tries: options.tries }),
+      ...(options.sameLetter && { sameLetter: options.sameLetter }),
       ...(options.hashKeys && { hashKeys: options.hashKeys }),
       protectKeys: options.protectKeys ?? new MadeUpProtectKeys(pkg),
       rights: this.rights,

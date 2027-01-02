@@ -959,9 +959,12 @@ const byPrograms = {
 }
 /** What a letter does that says nothing but thanks (docs/agents/only-thanks.md). */
 export const WITH_THANKS = ['begin', 'nothing'] as const
+/** What one letter does that comes to two addresses of the company (docs/agents/the-same-letter.md). */
+export const WITH_SAME_LETTER = ['join', 'begin'] as const
 /** For the starts over which a letter of a person can come. */
 const byLetters = {
   thanks: z.enum(WITH_THANKS).describe('What becomes of a letter that says nothing but "Thank you!". "nothing": it begins no run, and the page Starts counts it. "begin": it begins one, like any other. "begin" when nothing is written.').optional(),
+  same_letter: z.enum(WITH_SAME_LETTER).describe('What becomes of a letter that came over another way within the last two hours, such as to another address of the company. "join": it stands with the run that has it, and begins none. "begin": each one begins a run. "join" when nothing is written.').optional(),
 }
 /** The most tries after the first run. */
 export const MOST_TRIES_AGAIN = 10

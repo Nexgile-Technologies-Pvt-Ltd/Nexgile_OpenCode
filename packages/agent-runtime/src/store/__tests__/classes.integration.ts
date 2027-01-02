@@ -203,7 +203,7 @@ describe('who sees it', () => {
     agent_memory_kind_jobs: 'its step is one of the job', agent_memory_looks: 'its step is one of the look', person_tours: 'its step is one of a tour',
     public_talks: 'which visitor a conversation belongs to: the visitor is a number', public_questions: 'whether an answer had anything', public_proofs: 'digests of what a visitor has proven',
     knowledge_marks: 'its question is one of a test of the search', knowledge_measured: 'the same', knowledge_group_measured: 'the same', knowledge_rereads: 'what a program still has to read', knowledge_source_pages: 'which pages a website has',
-    things_done: 'a digest with a key, and how many runs came before', start_rounds: 'the same',
+    things_done: 'a digest with a key, and how many runs came before', start_rounds: 'the same', letters_in: 'digests with a key alone, of a letter and of who wrote it',
     outside_documents: 'which documents an index of the company has', run_file_parts: 'encrypted for whoever asked for the file', search_work: 'what a program still has to read', talks_outside: 'what a memory service still has to be told',
   }
   test('PostgreSQL holds it for every table that names a case, a run, a conversation, a request, a file or a document', async () => {

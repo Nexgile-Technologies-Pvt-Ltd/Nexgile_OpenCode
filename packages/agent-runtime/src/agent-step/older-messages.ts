@@ -269,7 +269,7 @@ const namesOf = (turns: readonly number[]): string => (turns.length === 0 ? '' :
 /** For the person who corrects it, and for the model. */
 export const textOfPoints = (points: readonly SummaryPoint[]): string => points.map(({ text, turns }) => `- ${text}${namesOf(turns)}`).join('\n')
 
-const STATES: Record<KeptAct['state'], string> = {
+export const STATES: Record<KeptAct['state'], string> = {
   done: 'it was done', failed: 'it was not done', unknown: 'nobody knows whether it was done', approved: 'a person has approved it', refused: 'a person has refused it', over: 'nobody has approved it in time',
   withdrawn: 'the request for approval was withdrawn', open: 'a person has not decided yet',
 }

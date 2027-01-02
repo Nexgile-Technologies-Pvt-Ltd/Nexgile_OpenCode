@@ -10,6 +10,7 @@ import type { AgentMemory } from '../agent-memory/index.ts'
 import type { Calculations } from '../calculations/index.ts'
 import type { PictureModels } from '../pictures/index.ts'
 import type { ProtectedFiles, ProtectKeys } from '../protect/index.ts'
+import type { SameLetter } from '../came-again/before.ts'
 import type { Promises } from '../promises/keeper.ts'
 import type { WrittenFiles } from '../written-files/index.ts'
 import type { SourceAnswers } from '../knowledge/index.ts'
@@ -56,6 +57,8 @@ export interface RunStart {
   happenedAt?: Time
   /** The email that began the work is written to somebody else, and our mailbox stands only in its copy (`NewRun.mailInCopy`). Left out: nobody says so. */
   mailInCopy?: true
+  /** The letter with which it began had come before (`NewStart.letterBefore`): the run that began with it then, and when it was written. Left out: it had not, or nobody knows it. */
+  letterBefore?: { runId: string; at: Time }
   /** Of a run that repeats another one: when it began itself. Its deadline counts from here, and `startedAt` is still the time of the first run. */
   begunAt?: Time
   /** The run that this one repeats (`../repeats`). Left out: it repeats none. */
@@ -456,6 +459,8 @@ export interface InterpreterServices {
   promises?: Pick<Promises, 'before'>
   /** And what says that somebody was hurt, or can be (`../danger/reports.ts`). Left out: nobody looks for it. */
   dangers?: { inWork(scope: Pick<RunScope, 'areaId' | 'caseId' | 'runId'>, input?: Json): Promise<Danger[]> }
+  /** What became of the same letter when it came before (`../came-again/before.ts`). Left out: nobody says it. */
+  sameLetter?: { of(areaId: string, before: NonNullable<RunStart['letterBefore']>): Promise<SameLetter | null> }
   /** Who the person is for whom a run works, now. Left out: nobody is known here. */
   people?: { of(start: Pick<RunStart, 'scope' | 'forPerson'>): Promise<RunPerson | null> }
   engine: Pick<DurableEngine, 'signal'>

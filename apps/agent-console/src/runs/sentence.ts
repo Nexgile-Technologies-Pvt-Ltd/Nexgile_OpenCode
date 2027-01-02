@@ -327,6 +327,7 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       const { startedBy: { kind, id } } = event
       const changed = event.changed.length > 0 ? words.list(event.changed.map((name) => words.quoted(name))) : null
       if (event.v === 2) return say('plain', sentence('runs.story.cameThanks'), fact('runs.fact.input', event.input))
+      if (event.v === 3) return say('plain', sentence('runs.story.cameSameLetter'), fact('runs.fact.input', event.input))
       const text = kind === 'person' ? sentence('runs.story.cameAgainByPerson', { who: words.person(id) }) : kind === 'api' ? sentence('runs.story.cameAgainByApi', { who: words.accessKey(id) }) : sentence('runs.story.cameAgainByEvent')
       return say(event.waits ? 'waiting' : 'plain', text, fact('runs.fact.waitsForLook', event.waits ? words.t('runs.fact.waitsForLook.yes') : null), fact('runs.fact.changed', changed), fact('runs.fact.input', event.input))
     }

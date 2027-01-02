@@ -296,6 +296,11 @@ export const runRoutes = [
       throughKey: z.object({ id: Id, name: z.string().nullable() }).optional(),
       /** Something else came for its case since it began, such as a second letter about the same invoice: `runs.came_again` says what. Null: nothing did. */
       cameAgain: CameCount.nullable(),
+      /**
+       * The letter with which it began had come before, word for word and from the same person: when it was written then, and the run that began with it. `run` and `state` are null when
+       * the caller does not see that run, or nobody knows it any more. Left out: it had not come before.
+       */
+      letterBefore: z.object({ at: Time, run: Id.nullable(), state: State.nullable() }).optional(),
       /** False for a moment after the run has failed, and after its step was let run again: ask again soon. */
       isSettled: z.boolean(),
       /** How many were written, also when the record is deleted. */
@@ -339,14 +344,17 @@ export const runRoutes = [
         const known = isFound ? (await factsOfRuns(tx, [run.id])).get(run.id) : undefined
         const waits = !runtime.budgets.isOn(area) || run.endedAt !== null ? null : run.state === 'queued' ? await budgetWaitOf(tx, run.id) : await budgetRestOf(tx, run.id)
         const repeatedBy = await described(tx, await listRuns(tx, { ids: await listRepeatsOf(tx, run.id), limit: 100, ...runsOf(caller, area) }), false, choices)
-        const through = run.startedBy.kind === 'person' ? ((await startOfRun(tx, run.id))?.accessKey ?? null) : null
+        const start = run.parentRunId === null ? await startOfRun(tx, run.id) : null
+        const through = run.startedBy.kind === 'person' ? (start?.accessKey ?? null) : null
+        const ofLetter = start?.letterBefore ? (await listRuns(tx, { ids: [start.letterBefore.runId], limit: 1, ...runsOf(caller, area) }))[0] : undefined
+        const letterBefore = start?.letterBefore ? { at: start.letterBefore.at, run: ofLetter?.id ?? null, state: ofLetter?.state ?? null } : undefined
         const throughKey = through === null ? undefined : { id: through, name: (await namesOfIds(tx, { people: [], keys: [through] })).keys[through] ?? null }
         const hasTries = hasFeature(runtime.settings, area, 'schedules') ? (await findSeriesOf(tx, run.id)) !== null : undefined
         const heldAt = run.state === 'queued' ? await heldStartOf(tx, run.id) : null
-        return { run, before: place?.before ?? 0, facts, repeatedBy, hasTries, throughKey, heldAt, others: await getOthersOfRun(tx, run.id), stand: await cameFor(tx, run.id, caller), stop: !waits || ('budget' in waits && waits.budget === null) ? null : (waits.said as unknown as BudgetStopOfRun), more: isFound ? { facts: known ? shownFacts(known, run, titlesIn(packages), seesAllRuns(caller, area)) : null } : {}, described: (await described(tx, [run], maySeeValues(caller, area), choices))[0]! }
+        return { run, before: place?.before ?? 0, facts, repeatedBy, hasTries, throughKey, letterBefore, heldAt, others: await getOthersOfRun(tx, run.id), stand: await cameFor(tx, run.id, caller), stop: !waits || ('budget' in waits && waits.budget === null) ? null : (waits.said as unknown as BudgetStopOfRun), more: isFound ? { facts: known ? shownFacts(known, run, titlesIn(packages), seesAllRuns(caller, area)) : null } : {}, described: (await described(tx, [run], maySeeValues(caller, area), choices))[0]! }
       }, 'runs.get')
       if (!found) throw noSuchRun()
-      const { run, facts, repeatedBy, hasTries, throughKey, heldAt, stop, stand } = found
+      const { run, facts, repeatedBy, hasTries, throughKey, letterBefore, heldAt, stop, stand } = found
       const pack = await packageOf(runtime, area, facts.release.digest)
       const { names: othersNames, ...others } = await othersOfRun(runtime, area, pack, found.others)
       const talk = await talkOf(runtime, area, run.id)
@@ -367,6 +375,7 @@ export const runRoutes = [
         cameAgain: stand ? { came: stand.came, read: stand.read, toRead: stand.toRead, run: stand.runId } : null,
         ...(hasTries !== undefined && { hasTries }),
         ...(throughKey && { throughKey }),
+        ...(letterBefore && { letterBefore }),
         ...(heldAt !== null && { heldAt }),
         events: found.before + facts.events,
         lastEventAt: facts.lastEventAt,
