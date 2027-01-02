@@ -3,10 +3,12 @@ import { DbUnavailableError, type ClaimedJob, type JobQueue } from '@nexgile/db'
 import { describe, expect, test } from 'bun:test'
 import { Lifecycle } from '../../lifecycle.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
+import { GitHubRateLimitError } from '../../modules/git/github/client.ts'
 import { MetricsRegistry } from '../../observability/metrics.ts'
+import { HostRateLimitError } from '../../specs/repo-sync/host-error-types.ts'
 import { fakeDb } from '../../../test/helpers/fake-db.ts'
 import { JobRegistry, RetryJobAt } from '../registry.ts'
-import { createRanJobs, DISK_FULL_AGAIN_MS, LATER_MS, RAN_MS, startWorker } from '../worker.ts'
+import { createRanJobs, DISK_FULL_AGAIN_MS, HOST_WAIT_MIN_MS, LATER_MS, RAN_MS, startWorker } from '../worker.ts'
 
 describe('worker', () => {
   test('logs worker_started, registers its shutdown hook, and stops once', async () => {
@@ -202,14 +204,19 @@ describe('worker', () => {
     expect([...asked].sort()).toEqual(['later.one', 'later.two', 'noisy.job'])
   }, 20_000)
 
-  test('a job that found no room on the disk waits for it, and its attempt does not count, nor does the one of a job that says so', async () => {
+  test('a job waits for a full disk and for a Git host that limits calls, and as long as it says itself; only some of that counts as an attempt', async () => {
     const at = new Date(Date.now() + 5_000)
+    const hour = new Date(Date.now() + 3_600_000)
     for (const [error, wanted] of [
       [new DbUnavailableError('disk_full', 'The disk of the database is full'), { retryAt: expect.any(Date), isNotCounted: true }],
       [new DbUnavailableError('statement_timeout', 'Too slow'), undefined],
       [new RetryJobAt(at, 'Later'), { retryAt: at }],
       [new RetryJobAt(at, 'Others are at it', true), { retryAt: at, isNotCounted: true }],
       [new Error('Something else'), undefined],
+      [new GitHubRateLimitError('repo.pulls', 403, 'API rate limit exceeded', hour.getTime()), { retryAt: hour }],
+      [new HostRateLimitError('gitlab', 'merge_request', 429, hour.getTime()), { retryAt: hour }],
+      // one that names no time, or one that is over
+      [new HostRateLimitError('bitbucket', 'pull_request', 429, 0), { retryAt: expect.any(Date) }],
     ] as const) {
       const registry = new JobRegistry()
       registry.register('quick.job', { handler: () => Promise.reject(error), samplePayload: {} })
@@ -219,6 +226,7 @@ describe('worker', () => {
       const options = await heard.promise
       await w.stop()
       expect(options).toEqual(wanted as never)
+      if (error instanceof HostRateLimitError) expect(options!.retryAt!.getTime() - Date.now()).toBeGreaterThan(HOST_WAIT_MIN_MS - 5_000)
       if (error instanceof DbUnavailableError && options?.isNotCounted) expect(Math.abs(options.retryAt!.getTime() - Date.now() - DISK_FULL_AGAIN_MS)).toBeLessThan(5_000)
     }
   })

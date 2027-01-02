@@ -21773,6 +21773,7 @@
   "threads.pr.news.mergeFailed": "Unisci quando è pronta: {{request}} non è stata unita: {{detail}} (riprova quando cambia)",
   "threads.pr.news.mergeWaits": "Unisci quando è pronta: {{request}} è pronta e attende che {{detail}} venga unita prima.",
   "threads.pr.news.merged": "{{requestTitle}} è stata unita, quindi questo thread è risolto.",
+  "threads.pr.news.mergedGoesOn": "{{requestTitle}} è stata unita. Questo thread contiene altro lavoro, quindi resta aperto.",
   "threads.pr.news.mergedWaiting": "{{requestTitle}} è stata unita. Il thread è risolto quando anche le altre sue richieste sono unite.",
   "threads.pr.news.mergedWhenReady": "Unisci quando è pronta: {{request}} è pronta, quindi viene unita ({{method}}).",
   "threads.pr.news.ready": "{{requestTitle}} è pronta per la revisione: i controlli passano e non ci sono conflitti.",

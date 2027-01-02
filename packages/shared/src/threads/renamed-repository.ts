@@ -69,6 +69,7 @@ export function threadAfterRename(thread: ThreadRecord, renamed: RenamedReposito
     ...thread,
     ...(thread.pr ? { pr: pullRequest(thread.pr) } : {}),
     ...(thread.repos ? { repos: thread.repos.map(r => (r.pr ? { ...r, pr: pullRequest(r.pr) } : r)) } : {}),
+    ...(thread.endedPrs ? { endedPrs: thread.endedPrs.map(one => ({ ...one, url: addressOf(one.url) })) } : {}),
     ...(thread.described ? { described: thread.described.map(one => ({ ...one, url: addressOf(one.url) })) } : {}),
   }
   return isChanged ? next : null

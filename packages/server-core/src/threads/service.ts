@@ -553,6 +553,7 @@ export class ThreadsService {
           resolveThread: (workspaceId, projectId, threadId) => this.runner.resolveThread(workspaceId, projectId, threadId, 'coordinator'),
           endMergeGrant: (thread) => this.runner.endMergeGrant(thread.sessionId),
           lookUpPr: (workspaceId, projectId, threadId) => this.runner.lookUpMissedPr(workspaceId, projectId, threadId),
+          lookForLater: (workspaceId, projectId, threadId, target) => this.runner.lookForLater(workspaceId, projectId, threadId, target),
           keepStacks: { isOn: () => this.runner.stacks.isOn(), now: (workspaceId, project) => this.runner.keepStacks(workspaceId, project) },
           followTemplate: (workspaceId, projectId, threadId, target, base) => this.runner.followTemplate(workspaceId, projectId, threadId, target, base),
           followCode: (workspaceId, projectId, threadId, target, at) => this.runner.followCode(workspaceId, projectId, threadId, target, at),

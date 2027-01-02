@@ -76204,6 +76204,7 @@
   "threads.pr.news.mergeFailed": "Merge when ready: {{request}} was not merged: {{detail}} (tried again when it changes)",
   "threads.pr.news.mergeWaits": "Merge when ready: {{request}} is ready and waits for {{detail}} to merge first.",
   "threads.pr.news.merged": "{{requestTitle}} was merged, so this thread is resolved.",
+  "threads.pr.news.mergedGoesOn": "{{requestTitle}} was merged. This thread has more work than that, so it stays open.",
   "threads.pr.news.mergedWaiting": "{{requestTitle}} was merged. The thread is resolved once its other requests are merged.",
   "threads.pr.news.mergedWhenReady": "Merge when ready: {{request}} is ready, so it is being merged ({{method}}).",
   "threads.pr.news.ready": "{{requestTitle}} is ready for review: its checks pass and it has no conflicts.",

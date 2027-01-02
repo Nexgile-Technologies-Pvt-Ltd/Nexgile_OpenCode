@@ -21773,6 +21773,7 @@
   "threads.pr.news.mergeFailed": "Fusionar cuando esté lista: {{request}} no se fusionó: {{detail}} (se reintentará cuando cambie)",
   "threads.pr.news.mergeWaits": "Fusionar cuando esté lista: {{request}} está lista y espera a que {{detail}} se fusione primero.",
   "threads.pr.news.merged": "{{requestTitle}} se fusionó, así que este hilo está resuelto.",
+  "threads.pr.news.mergedGoesOn": "{{requestTitle}} se fusionó. Este hilo tiene más trabajo que ese, así que sigue abierto.",
   "threads.pr.news.mergedWaiting": "{{requestTitle}} se fusionó. El hilo se resolverá cuando se fusionen sus otras pull requests.",
   "threads.pr.news.mergedWhenReady": "Fusionar cuando esté lista: {{request}} está lista, así que se está fusionando ({{method}}).",
   "threads.pr.news.ready": "{{requestTitle}} está lista para revisión: sus comprobaciones pasan y no tiene conflictos.",

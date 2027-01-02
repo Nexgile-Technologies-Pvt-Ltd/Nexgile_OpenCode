@@ -438,6 +438,12 @@ What the runner does with them (RUN-19, [apps/cloud-runner/README.md](../../apps
   mergeability, the thread is told of a failed pipeline and new notes, **Merge it** and **Merge when ready** merge from
   the runner at the head it read, and the chat chip shows the branch's merge request. A watcher read is 3 API calls.
   Generic Git servers have no merge requests ("Merge requests are not available for this Git host.").
+- **More work after a merge.** A request that was merged or closed takes no more commits, on any host. After each turn of a thread whose
+  request has ended, the runner compares its branch with the request's last commit (`later-work.ts`). Commits that came after a merge go into a second
+  request: the app opens it where it opens the others, and on GitHub the agent is told to. After a close nobody opens one by itself, and the
+  card offers **Create PR**. A thread is told once that its request ended, with its next message, or at once while it works
+  (`packages/shared/src/threads/ended-requests.ts`). One that works at the merge is resolved after its turn, when nothing is left. The same news a
+  second time changes nothing.
 - **The host has no time, or is not there.** When it answers **Merge when ready** with "too many requests" or an error of its own, or does not
   answer at all, the next reads try again, up to six hours for one commit (`isPassingFailure`, on every host). Only then does the chat say that it was not merged. An answer that
   says no is said at once.

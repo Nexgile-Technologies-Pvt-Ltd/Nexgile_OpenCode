@@ -61,7 +61,7 @@ import { isHeldFrom, isOutsideHeld, OUTSIDE_MESSAGES_KEPT, outsideAddedToTask, o
 import { CodedError, type SendMessageOptions } from '@nexgile/shared/protocol'
 import { ONLY_OWNERS_RAISE } from '../handlers/task-limit-rights'
 import { replyPreviewText } from '@nexgile/shared/sessions/reply-to'
-import { LONG_SIDE_REQUEST_MAX_TOKENS, setThreadApprovals, setThreadBranches, setThreadCommandEnv, setThreadFolderAccess, setThreadMergeGrant, setThreadReportCallbacks, setThreadReviewRequest } from '@nexgile/shared/agent'
+import { LONG_SIDE_REQUEST_MAX_TOKENS, setThreadApprovals, setThreadBranches, setThreadCommandEnv, setThreadFolderAccess, getThreadMergeGrant, setThreadMergeGrant, setThreadReportCallbacks, setThreadReviewRequest } from '@nexgile/shared/agent'
 import { getSecretCommandEnv } from '@nexgile/shared/agent/extra-env'
 import { setSessionLimits } from '@nexgile/shared/agent/session-limits'
 import { readIncidentReport } from '@nexgile/shared/threads/incident-report'
@@ -86,6 +86,7 @@ import {
   waitingNotesTurnNote,
   threadMessageForCoordinator,
   newThreadsId,
+  onOwnMachine,
   readProjectChat,
   readThreadMessageLog,
   readThreadsIndex,
@@ -139,7 +140,8 @@ import {
 import { DESCRIPTION_ROOM } from '@nexgile/shared/threads/pr-template'
 import { withCodeCheck, type CodeCheck } from '@nexgile/shared/threads/code-check'
 import { insightsReason, isPersonsWords, REPORTS_OF_THE_APP } from '@nexgile/shared/threads/pane'
-import { THREAD_MERGE_GRANT_MS, openPr, threadPrTargets, type ThreadPrTarget } from '@nexgile/shared/threads/pr-watch'
+import { THREAD_MERGE_GRANT_MS, allThreadPrsDone, openPr, threadPrTargets, type ThreadPrTarget } from '@nexgile/shared/threads/pr-watch'
+import { endedRequest, forgetEnded, laterWork, noteEnded, noteOfEnd, untoldEnds } from '@nexgile/shared/threads/ended-requests'
 import {
   approvedBudget,
   budgetReached,
@@ -197,6 +199,7 @@ import { nobodySince, peopleNamed, throughService, type SessionWork } from '../s
 import { setSubtaskModels, type SubtaskModels } from '../sessions/subtask-models'
 import type { ThreadAppToShare, ThreadPreviewHost } from './preview-host'
 import { firstToGo, git, gitEnvOfApp, gitText, ThreadWorktrees, type ThreadWorktreeRemoval, type UpdateFromBaseResult } from './worktrees'
+import { workAfter, type LaterWork } from './later-work'
 import type { ShownJobLog } from '@nexgile/shared/threads/failed-jobs'
 import type { ShownPrText } from '@nexgile/shared/threads/pr-template'
 import { CARD_IS_OLD, cardJobLog, failedChecksAnswer, failedLogs, type CardJob, type CardPr, type OwnRequest } from './failed-checks'
@@ -751,6 +754,11 @@ function threadMessageText(title: string, id: string, text: string): string {
   ].join('\n')
 }
 
+/** Open again after its requests had ended: that was said, and what comes late from their host says it no second time. */
+function saidItsEnds(thread: ThreadRecord): void {
+  for (const { pr } of threadPrTargets(thread)) if (pr.state === 'merged' || pr.state === 'closed') noteEnded(thread, pr.url, { said: pr.state, resolves: undefined })
+}
+
 export class ThreadRunner {
   protected readonly bySession = new Map<string, ThreadSession>()
   /** THR-11: turns being started (where each starts is kept before its message goes), for `settled()`. */
@@ -1259,6 +1267,7 @@ export class ThreadRunner {
       th.resolvedBy = undefined
       th.worktreeKept = undefined
       th.lastActivityAt = new Date().toISOString()
+      saidItsEnds(th)
     }) ?? thread
     if (current.worktree && current.worktreeRemovedAt) {
       await this.worktrees.reopen({ projectId: config.id, thread: current })
@@ -1296,6 +1305,7 @@ export class ThreadRunner {
       th.resolvedAt = undefined
       th.resolvedBy = undefined
       th.worktreeKept = undefined
+      saidItsEnds(th)
     }) ?? thread
     if (current.repos?.some(r => r.removedAt)) {
       await this.reopenRepos(project, current)
@@ -3549,6 +3559,8 @@ export class ThreadRunner {
       th.secondOpinion = undefined
       th.retry = undefined
       th.lastActivityAt = at
+      // They want more of it: a merge does not resolve it after this turn
+      for (const one of th.endedPrs ?? []) delete one.resolves
       if (!working) {
         th.running = true
         th.needsYou = undefined
@@ -3970,6 +3982,8 @@ export class ThreadRunner {
     // THR-13: the PRs of its other repositories, and the links between them all.
     const thread = own?.repos?.length ? await this.lookUpRepoPrs(workspaceId, project, own, failed) : own
     if (thread) await this.describeLaterWork(project, thread)
+    // not before it is known what came after them
+    if (failed.length === 0 && thread && !onOwnMachine(thread)) await this.afterEnds(workspaceId, project, threadId)
     // not for a report that came while this one looked: that one looks again
     if (thread?.prLookup === undefined || thread.lastReport?.at !== report) return thread
     const saved = this.patch(project, threadId, (th) => {
@@ -4008,6 +4022,7 @@ export class ThreadRunner {
             appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at: new Date().toISOString(), kind: 'pr_card', threadId: thread.id, number: found.number, url: found.url, repo: repo.folder, ...this.nameOfPr(thread, repo.branch, found) })
             this.host.log?.info(`[threads] ${config.slug}: thread ${thread.id} has pull request #${found.number} in ${repo.folder}`)
           }
+          if (!openPr(found)) await this.keepLater(project, thread.id, cwd, { branch: repo.branch, pr: found, isPushed: await this.github.branchOnRemote(cwd, repo.branch) }, failed)
           if (ended) this.host.prFound?.(workspaceId, project, thread.id)
         } else {
           const pushed = await this.github.branchOnRemote(cwd, repo.branch)
@@ -4161,6 +4176,101 @@ export class ThreadRunner {
     this.patch(this.resolve(workspaceId, projectIdOrSlug), threadId, th => { th.previewComments = [...(th.previewComments ?? []).filter(known => known !== id), id].slice(-PREVIEW_COMMENTS_KEPT) })
   }
 
+  /**
+   * What the thread has on its branch that a request lacks which was merged or closed, kept on its record (`ended-requests.ts`). Not for a part
+   * of a stack: the stack says where its commits go.
+   */
+  private async keepLater(project: LoadedProject, threadId: string, cwd: string, { branch, pr, isPushed }: { branch: string; pr: ThreadPr; isPushed: boolean }, failed: unknown[]): Promise<LaterWork | undefined> {
+    if (this.recordOf(project, threadId)?.stack) return undefined
+    let later: LaterWork | undefined
+    try {
+      const { headRefOid: head, baseRefName: base } = await this.github.prView(cwd, pr)
+      later = head ? await workAfter(cwd, { branch, head, isPushed, ...(base ? { base } : {}) }) : undefined
+    } catch (error) {
+      // that it has ended is shown all the same; what came later is looked for again
+      failed.push(error)
+      this.host.log?.warn(`[threads] ${project.config.slug}: could not tell what thread ${threadId} has that ${requestName(pr.url, pr.number)} lacks: ${error instanceof Error ? error.message : String(error)}`)
+      return undefined
+    }
+    if (endedRequest(this.recordOf(project, threadId) ?? {}, pr.url)?.later !== later?.where) this.patch(project, threadId, th => noteEnded(th, pr.url, { later: later?.where }))
+    return later
+  }
+
+  /**
+   * For the PR watcher, which read that a request was merged, before that resolves its thread: what the thread has that the request lacks. Its last
+   * turn may have pushed after the merge, when nobody knew of it. `unknown`: its host did not say.
+   */
+  lookForLater(workspaceId: string, projectId: string, threadId: string, target: ThreadPrTarget): Promise<LaterWork['where'] | 'unknown' | undefined> {
+    const project = this.resolve(workspaceId, projectId)
+    return this.afterLookups(project, threadId, async () => {
+      const thread = this.threadOf(project, threadId)
+      // the branch of one on its own machine is there, and its machine looks after each turn
+      if (onOwnMachine(thread)) return laterWork(thread, target.pr)
+      const cwd = this.targetPlace(project, thread, target)
+      const branch = target.folder ? thread.repos?.find(r => r.folder === target.folder)?.branch : thread.branch
+      if (!cwd || !branch) return undefined
+      const isPushed = await this.github.branchOnRemote(cwd, branch).catch(() => undefined)
+      if (isPushed === undefined) return 'unknown'
+      const failed: unknown[] = []
+      const later = await this.keepLater(project, threadId, cwd, { branch, pr: target.pr, isPushed }, failed)
+      if (failed.length > 0) return 'unknown'
+      // it gets another request, or its agent is told
+      if (later?.where === 'pushed') void this.refreshPr(workspaceId, projectId, threadId)
+      return later?.where
+    })
+  }
+
+  /** The workstream's chat says once that a request was merged, and that its thread stays open. */
+  private sayGoesOn(workspaceId: string, project: LoadedProject, threadId: string, pr: ThreadPr, folder?: string): void {
+    if (endedRequest(this.recordOf(project, threadId) ?? {}, pr.url)?.said === 'merged') return
+    this.patch(project, threadId, th => noteEnded(th, pr.url, { said: 'merged' }))
+    this.sayOfRequest(workspaceId, project, threadId, 'merged_goes_on', pr.number, folder)
+  }
+
+  private sayOfRequest(workspaceId: string, project: LoadedProject, threadId: string, news: 'merged' | 'merged_goes_on', number: number, folder?: string): void {
+    appendProjectChatEntry(project.workspaceRootPath, project.config.slug, {
+      id: newThreadsId('msg'), at: new Date().toISOString(), kind: 'event', event: 'pr_watch', threadId, news, number, ...(folder ? { folder } : {}),
+    })
+    this.host.changed(workspaceId, project.config.id)
+  }
+
+  /**
+   * After a turn whose thread has a request that ended. One that was merged during that turn resolves the thread now, as it would have before, unless
+   * there is work that came later. Where the agent opens the requests, it is told of commits that it pushed after the merge; the app opens them elsewhere.
+   */
+  protected async afterEnds(workspaceId: string, project: LoadedProject, threadId: string): Promise<void> {
+    const thread = this.recordOf(project, threadId)
+    const state = thread && threadState(thread)
+    if (!thread?.endedPrs || (state !== 'finished' && state !== 'blocked')) return
+    if (!laterWork(thread)) {
+      if (state === 'blocked' || !thread.endedPrs.some(one => one.resolves) || !allThreadPrsDone(thread)) return
+      const { pr, folder } = threadPrTargets(thread).filter(target => target.pr.state === 'merged').at(-1)!
+      this.patch(project, threadId, th => { saidItsEnds(th) })
+      await this.resolveThread(workspaceId, project.config.id, threadId, 'coordinator')
+      this.sayOfRequest(workspaceId, project, threadId, 'merged', pr.number, folder)
+      return
+    }
+    for (const { pr, folder } of threadPrTargets(thread)) {
+      if (pr.state !== 'merged' || laterWork(thread, pr) === undefined) continue
+      this.sayGoesOn(workspaceId, project, threadId, pr, folder)
+      const { landing, opensPullRequest } = landingOfThread(project.config, thread)
+      const opens = !thread.attempt && !thread.noPullRequest && !thread.landsOn && (landing === 'pr' || opensPullRequest)
+      if (onOwnMachine(thread) || laterWork(thread, pr) !== 'pushed' || !opens || requestHostOf(pr.url) || endedRequest(thread, pr.url)?.told) continue
+      this.patch(project, threadId, th => noteEnded(th, pr.url, { told: true }))
+      this.tellFromApp(workspaceId, project.config.id, threadId, noteOfEnd(project.config, thread, pr, { isLate: true }))
+    }
+  }
+
+  /** What the thread was not told yet of its requests that ended, for the message that begins its next turn. */
+  private untoldEndNotes(sessionId: string, thread: ThreadRecord): string[] {
+    const live = this.bySession.get(sessionId)
+    const ends = live && !thread.stack ? untoldEnds(thread) : []
+    if (!live || ends.length === 0) return []
+    const { config } = this.resolve(live.workspaceId, live.projectId)
+    for (const { url } of ends) noteEnded(thread, url, { told: true })
+    return ends.map(pr => noteOfEnd(config, thread, pr))
+  }
+
   private async lookUpOwnPr(workspaceId: string, project: LoadedProject, threadId: string, failed: unknown[]): Promise<ThreadRecord | undefined> {
     const { config } = project
     const thread = this.recordOf(project, threadId)
@@ -4169,20 +4279,26 @@ export class ThreadRunner {
     if (!cwd || !existsSync(cwd) || !(await this.worktrees.hasHostedRemote(cwd))) return thread
     try {
       const found = await this.github.prForBranch(cwd, thread.branch)
-      if (found) return this.adoptPr(workspaceId, project, threadId, found)
+      if (found && openPr(found)) return this.adoptPr(workspaceId, project, threadId, found)
       const pushed = await this.github.branchOnRemote(cwd, thread.branch)
+      // One that was merged or closed takes no more commits: what came since needs another one
+      const later = found && await this.keepLater(project, threadId, cwd, { branch: thread.branch, pr: found, isPushed: pushed }, failed)
+      if (found && !(later?.where === 'pushed' && found.state === 'merged')) return this.adoptPr(workspaceId, project, threadId, found)
       // RUN-19: a host that opens the requests itself does it once the branch is pushed, when the project opens one
       if (pushed && (await this.hostOpensRequest(project, thread, cwd))) {
+        const title = later?.subject ?? thread.title
+        if (found) this.sayGoesOn(workspaceId, project, threadId, found)
         const created = await this.openRequest(workspaceId, project, thread, cwd, {
           head: thread.branch,
           ...(thread.base ? { base: prBaseBranch(thread.base) } : {}),
-          title: thread.workItem && !thread.title.startsWith(`${thread.workItem.key}: `) ? `${thread.workItem.key}: ${thread.title}` : thread.title,
+          title: thread.workItem && !title.startsWith(`${thread.workItem.key}: `) ? `${thread.workItem.key}: ${title}` : title,
           body: await this.prDescription(project, thread, cwd, { head: thread.branch, base: thread.base }),
           ...(thread.sessionId ? { by: { sessionId: thread.sessionId } } : {}),
         })
         this.host.log?.info(`[threads] ${config.slug}: opened ${requestName(created.url, created.number)} for thread ${threadId}`)
         return this.adoptPr(workspaceId, project, threadId, created)
       }
+      if (found) return this.adoptPr(workspaceId, project, threadId, found)
       // DOR-9: its commits go onto the branch of a pull request that is open already
       const landed = thread.landsOn && await this.worktrees.landedCommit(cwd, thread.landsOn, threadTrailer(config.id, threadId))
       if (pushed === (thread.pushed ?? false) && landed === thread.landsOn?.commit) return thread
@@ -4350,6 +4466,7 @@ export class ThreadRunner {
       const kept = !isNew && th.pr ? { ...(th.pr.watch === false ? { watch: false as const } : {}), ...(th.pr.mergeWhenReady ? { mergeWhenReady: true as const, ...(th.pr.mergeWhenReadyBy ? { mergeWhenReadyBy: th.pr.mergeWhenReadyBy } : {}) } : {}) } : {}
       th.pr = { ...found, title: found.title ?? th.pr?.title ?? th.title, ...kept }
       th.pushed = true
+      if (openPr(found)) forgetEnded(th, found.url)
     })
     if (changesRequested && projectThreadSettings(config).offerInsights) {
       appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at: new Date().toISOString(), kind: 'event', event: 'insights_offer', threadId, reason: 'changes_requested' })
@@ -4405,7 +4522,7 @@ export class ThreadRunner {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const withButton = () => {
       const th = this.threadOf(project, threadId)
-      if (!threadPrButtons({ state: threadState(th), pr: th.pr, branch: th.branch, pushed: th.pushed }).includes(action)) throw new Error('That button is no longer on the thread\'s card: its pull request changed. Look at the card again.')
+      if (!threadPrButtons({ state: threadState(th), pr: th.pr, branch: th.branch, pushed: th.pushed, later: laterWork(th) }).includes(action)) throw new Error('That button is no longer on the thread\'s card: its pull request changed. Look at the card again.')
       return th
     }
     const thread = withButton()
@@ -4417,14 +4534,16 @@ export class ThreadRunner {
     if (action === 'create_pr') {
       const cwd = this.prPlace(project, thread)
       if (!cwd) throw new Error('This thread has no folder to open a pull request from.')
-      const created = await this.openRequest(workspaceId, project, thread, cwd, {
+      // One of its other repositories has work since its request ended, and this one has not: nothing to open here
+      const isOnlyOthers = !!pr && laterWork(thread, pr) !== 'pushed'
+      const created = isOnlyOthers ? pr : await this.openRequest(workspaceId, project, thread, cwd, {
         head: thread.branch!,
         ...(thread.base ? { base: prBaseBranch(thread.base) } : {}),
         title: thread.title,
         body: await this.prDescription(project, thread, cwd, { head: thread.branch!, base: thread.base }),
         ...(personId ? { by: { personId } } : {}),
       })
-      this.adoptPr(workspaceId, project, threadId, created, 'person', personId)
+      if (!isOnlyOthers) this.adoptPr(workspaceId, project, threadId, created, 'person', personId)
       // THR-13: one in each other repository whose branch is pushed, each linking the others.
       if (thread.repos?.length) await this.createRepoPrs(workspaceId, project, threadId, personId)
       await this.describeLaterWork(project, this.threadOf(project, threadId))
@@ -4478,7 +4597,7 @@ export class ThreadRunner {
     const { workspaceRootPath: root, config } = project
     const thread = this.threadOf(project, threadId)
     for (const repo of thread.repos ?? []) {
-      if (repo.pr) continue
+      if (repo.pr && laterWork(thread, repo.pr) !== 'pushed') continue
       const cwd = !repo.removedAt && existsSync(repo.worktree) ? repo.worktree : repo.folder
       if (!(await this.github.branchOnRemote(cwd, repo.branch).catch(() => false))) continue
       const created = await this.openRequest(workspaceId, project, thread, cwd, { head: repo.branch, base: prBaseBranch(repo.base), title: thread.title, body: await this.prDescription(project, thread, cwd, { head: repo.branch, base: repo.base }), ...(personId ? { by: { personId } } : {}) })
@@ -4569,9 +4688,11 @@ export class ThreadRunner {
     return this.wake(workspaceId, project, thread, text, from) ? 'woken' : 'held'
   }
 
-  /** THR-16: a thread's PR was merged or closed: a Merge it grant for it ends early. */
-  endMergeGrant(sessionId: string | undefined): void {
+  /** THR-16: a thread's PR was merged or closed: a Merge it grant for it ends early. Whether one stood: then the thread merged it itself, as it was asked. */
+  endMergeGrant(sessionId: string | undefined): boolean {
+    const stood = !!sessionId && !!getThreadMergeGrant(sessionId)
     if (sessionId) setThreadMergeGrant(sessionId, undefined)
+    return stood
   }
 
   // ─── Running ──────────────────────────────────────────────────────────────
@@ -5967,10 +6088,12 @@ export class ThreadRunner {
     updateThreads(root, slug, threads => {
       const th = threads.find(t => t.id === threadId)
       thread = th
-      if (!th || (!th.pendingNotes?.length && !th.inbox?.length)) return
+      if (!th) return
+      const ends = this.untoldEndNotes(sessionId, th)
+      if (!th.pendingNotes?.length && !th.inbox?.length && ends.length === 0) return
       // THR-10: messages from other threads that waited for its next turn.
       const titles = new Map(threads.map(t => [t.id, t.title]))
-      notes = [...inboxText(th.inbox, titles), ...(th.pendingNotes ?? [])].filter(n => n !== text)
+      notes = [...inboxText(th.inbox, titles), ...(th.pendingNotes ?? []), ...ends].filter(n => n !== text)
       th.pendingNotes = undefined
       th.inbox = undefined
     })
@@ -6148,7 +6271,8 @@ export class ThreadRunner {
       th.lastActivityAt = at
       th.lastReport = { at, report }
       // its lookup may be cut short: the PR watcher makes up for it
-      th.prLookup = (th.branch && !th.pr) || th.repos?.some(r => !r.pr) ? 0 : undefined
+      // one that has ended may lack what this turn did (`keepLater`)
+      th.prLookup = (th.branch && !(th.pr && openPr(th.pr))) || th.repos?.some(r => !(r.pr && openPr(r.pr))) ? 0 : undefined
       th.stopped = stopped ? { reason: stopped, at, ...(why ? { why } : {}), ...(model ? { model } : {}) } : undefined
       // It asks nobody about its setup command any more: that runs again when the thread does
       if (stopped && !th.sessionId && setupBlocksStart(th.setup)) th.setup = undefined

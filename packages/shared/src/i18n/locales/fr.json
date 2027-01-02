@@ -25541,6 +25541,7 @@
   "threads.pr.news.mergeFailed": "Fusionner quand c'est prêt : {{request}} n'a pas été fusionnée : {{detail}} (nouvel essai quand elle change)",
   "threads.pr.news.mergeWaits": "Fusionner quand c'est prêt : {{request}} est prête et attend que {{detail}} soit fusionnée d'abord.",
   "threads.pr.news.merged": "{{requestTitle}} a été fusionnée, ce fil est donc résolu.",
+  "threads.pr.news.mergedGoesOn": "{{requestTitle}} a été fusionnée. Ce fil a plus de travail que cela, il reste donc ouvert.",
   "threads.pr.news.mergedWaiting": "{{requestTitle}} a été fusionnée. Le fil sera résolu une fois ses autres demandes fusionnées.",
   "threads.pr.news.mergedWhenReady": "Fusionner quand c'est prêt : {{request}} est prête, elle est donc en cours de fusion ({{method}}).",
   "threads.pr.news.ready": "{{requestTitle}} est prête pour la revue : ses vérifications passent et elle n'a aucun conflit.",

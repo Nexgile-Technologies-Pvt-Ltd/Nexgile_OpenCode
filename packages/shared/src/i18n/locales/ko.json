@@ -19974,6 +19974,7 @@
   "threads.pr.news.mergeFailed": "준비되면 병합: {{request}}이(가) 병합되지 않았습니다: {{detail}} (변경되면 다시 시도)",
   "threads.pr.news.mergeWaits": "준비되면 병합: {{request}}이(가) 준비되었고 {{detail}}이(가) 먼저 병합되기를 기다립니다.",
   "threads.pr.news.merged": "{{requestTitle}}이(가) 병합되어 이 스레드가 해결되었습니다.",
+  "threads.pr.news.mergedGoesOn": "{{requestTitle}}이(가) 병합되었습니다. 이 스레드에는 그 밖의 작업이 더 있으므로 열린 상태로 둡니다.",
   "threads.pr.news.mergedWaiting": "{{requestTitle}}이(가) 병합되었습니다. 다른 요청이 모두 병합되면 스레드가 해결됩니다.",
   "threads.pr.news.mergedWhenReady": "준비되면 병합: {{request}}이(가) 준비되어 병합 중입니다 ({{method}}).",
   "threads.pr.news.ready": "{{requestTitle}}이(가) 검토할 준비가 되었습니다: 검사가 통과했고 충돌이 없습니다.",

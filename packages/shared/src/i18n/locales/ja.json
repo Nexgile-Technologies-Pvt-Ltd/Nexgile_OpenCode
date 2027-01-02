@@ -19973,6 +19973,7 @@
   "threads.pr.news.mergeFailed": "準備ができたらマージ: {{request}} はマージされませんでした: {{detail}}（変更時に再試行します）",
   "threads.pr.news.mergeWaits": "準備ができたらマージ: {{request}} は準備完了で、{{detail}} のマージを待っています。",
   "threads.pr.news.merged": "{{requestTitle}} がマージされたため、このスレッドは解決済みです。",
+  "threads.pr.news.mergedGoesOn": "{{requestTitle}} はマージされました。このスレッドにはほかの作業もあるため、開いたままにします。",
   "threads.pr.news.mergedWaiting": "{{requestTitle}} がマージされました。ほかのリクエストがマージされると、スレッドは解決済みになります。",
   "threads.pr.news.mergedWhenReady": "準備ができたらマージ: {{request}} は準備完了のため、マージしています（{{method}}）。",
   "threads.pr.news.ready": "{{requestTitle}} はレビュー可能です: チェックが通り、競合もありません。",

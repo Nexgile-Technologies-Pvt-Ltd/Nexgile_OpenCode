@@ -21773,6 +21773,7 @@
   "threads.pr.news.mergeFailed": "Fazer merge quando estiver pronto: {{request}} não teve merge: {{detail}} (tenta novamente quando mudar)",
   "threads.pr.news.mergeWaits": "Fazer merge quando estiver pronto: {{request}} está pronto e aguarda {{detail}} fazer merge primeiro.",
   "threads.pr.news.merged": "{{requestTitle}} teve merge, então esta thread está resolvida.",
+  "threads.pr.news.mergedGoesOn": "O pull request {{requestTitle}} teve merge. Esta thread tem mais trabalho além disso, então continua aberta.",
   "threads.pr.news.mergedWaiting": "{{requestTitle}} teve merge. A thread fica resolvida quando os outros pull requests dela tiverem merge.",
   "threads.pr.news.mergedWhenReady": "Fazer merge quando estiver pronto: {{request}} está pronto, então o merge está sendo feito ({{method}}).",
   "threads.pr.news.ready": "{{requestTitle}} está pronto para revisão: as verificações passam e não há conflitos.",

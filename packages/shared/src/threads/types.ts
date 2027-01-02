@@ -361,7 +361,7 @@ export type ThreadMergeMethod = (typeof THREAD_MERGE_METHODS)[number]
  * with its base, merged (the thread is resolved), closed without merging, and Merge when ready's
  * merge, its failure, and its repairs of a conflict or a branch behind its base (at most 3 a day).
  */
-export const THREAD_PR_NEWS = ['ready', 'conflict', 'merged', 'closed', 'merged_when_ready', 'merge_failed', 'repairing_conflict', 'repairing_behind', 'repair_stopped', 'merged_waiting', 'merge_waits'] as const
+export const THREAD_PR_NEWS = ['ready', 'conflict', 'merged', 'merged_goes_on', 'closed', 'merged_when_ready', 'merge_failed', 'repairing_conflict', 'repairing_behind', 'repair_stopped', 'merged_waiting', 'merge_waits'] as const
 export type ThreadPrNews = (typeof THREAD_PR_NEWS)[number]
 
 /** THR-07: at most this many points of What went wrong?. */
@@ -614,6 +614,17 @@ export const threadRecordSchema = z.object({
   pushed: z.boolean().optional(),
   /** It reported, and its pull request was not looked for yet: how often that failed. Absent once it was: a restart or a host that is away loses none. */
   prLookup: z.number().int().min(0).optional(),
+  /**
+   * Its requests that were merged or closed (`ended-requests.ts`), by their address. `said`: the workstream's chat says it, `told`: the thread knows it.
+   * `later`: it has work since that is in no request, on its remote (`pushed`) or only here. `resolves`: it worked at that moment, and is resolved after its turn.
+   */
+  endedPrs: z.array(z.object({
+    url: nonEmpty,
+    said: z.enum(['merged', 'closed']).optional(),
+    told: z.literal(true).optional(),
+    later: z.enum(['pushed', 'here']).optional(),
+    resolves: z.literal(true).optional(),
+  })).optional(),
   /** SCN-7: the commits about which it was told that their new lines are like public code, so that no pull request was opened (the newest last). */
   codeTold: z.array(z.string()).optional(),
   /** Its requests on a host where the app opens them: the commit and the report that the description of each speaks of, for what later work adds to it. */

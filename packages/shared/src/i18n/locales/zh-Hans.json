@@ -19974,6 +19974,7 @@
   "threads.pr.news.mergeFailed": "就绪后合并：{{request}} 未合并：{{detail}}（有变化时会重试）",
   "threads.pr.news.mergeWaits": "就绪后合并：{{request}} 已就绪，等待 {{detail}} 先合并。",
   "threads.pr.news.merged": "{{requestTitle}} 已合并，因此该线程已解决。",
+  "threads.pr.news.mergedGoesOn": "{{requestTitle}} 已合并。这个线程还有别的工作，因此保持开启。",
   "threads.pr.news.mergedWaiting": "{{requestTitle}} 已合并。等其他请求合并后，该线程即解决。",
   "threads.pr.news.mergedWhenReady": "就绪后合并：{{request}} 已就绪，正在合并（{{method}}）。",
   "threads.pr.news.ready": "{{requestTitle}} 已可审查：检查通过且没有冲突。",

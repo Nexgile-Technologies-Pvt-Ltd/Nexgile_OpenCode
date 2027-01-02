@@ -101,6 +101,9 @@ export class HomeThreadRunner extends ThreadRunner {
       },
       event: (workspaceId, project, thread, type, text, quiet) => { host.onThreadEvent?.(workspaceId, project, thread, type as ThreadEventType, text, quiet) },
       pullRequest: (workspaceId, project, threadId) => { host.prFound?.(workspaceId, project, threadId) },
+      looked: (workspaceId, project, threadId) => this.afterEnds(workspaceId, project, threadId).catch((error: unknown) => {
+        host.log?.warn(`[threads] ${project.config.slug}: what follows from a pull request of thread ${threadId} that ended was not done: ${error instanceof Error ? error.message : String(error)}`)
+      }),
       messageProject: (workspaceId, project, threadId, input) => this.messageProjectFrom({ workspaceId, projectId: project.config.id, threadId }, input as Parameters<ThreadRunner['messageProject']>[1]),
       comesHome: (workspaceId, project, threadId) => this.worksHere(workspaceId, project, threadId),
       cannotStart: (workspaceId, project, thread, seen) => { this.noMachine(workspaceId, project, thread, seen) },
@@ -371,6 +374,7 @@ export class HomeThreadRunner extends ThreadRunner {
       th.resolvedAt = undefined
       th.resolvedBy = undefined
       if (outside) takeOutside(th, outside.id)
+      for (const one of th.endedPrs ?? []) delete one.resolves
     })
     if (chat) await chat.deliver(text, { ...chat.options, ...rest })
     else this.note(workspaceId, project, threadId, { do: 'person', text: kept[0]!, ...(Object.keys(rest).length ? { extra: rest } : {}) })
@@ -410,10 +414,11 @@ export class HomeThreadRunner extends ThreadRunner {
     if (isWaiting) this.note(workspaceId, project, threadId, { do: 'goal_money' })
   }
 
-  override endMergeGrant(sessionId: string | undefined): void {
-    super.endMergeGrant(sessionId)
+  override endMergeGrant(sessionId: string | undefined): boolean {
+    const stood = super.endMergeGrant(sessionId)
     const threadId = sessionId && this.options.chats.farThreadOf(sessionId)
     if (threadId) this.far.noteTo(threadId, { do: 'end_merge_grant' })
+    return stood
   }
 
   override async takeModels(workspaceId: string, project: LoadedProject, thread: ThreadRecord, models: Parameters<ThreadRunner['takeModels']>[3]): Promise<void> {

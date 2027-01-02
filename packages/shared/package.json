@@ -199,6 +199,7 @@
     "./threads/machines": "./src/threads/machines.ts",
     "./threads/types": "./src/threads/types.ts",
     "./threads/azure-devops": "./src/threads/azure-devops.ts",
+    "./threads/ended-requests": "./src/threads/ended-requests.ts",
     "./threads/bitbucket": "./src/threads/bitbucket.ts",
     "./threads/stacks": "./src/threads/stacks.ts",
     "./threads/stack-parts": "./src/threads/stack-parts.ts",

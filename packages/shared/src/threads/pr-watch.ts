@@ -558,6 +558,8 @@ export interface PrWatchEntry {
   codeHeld?: string
   /** Merge when ready: since when its host does not answer the merge of this commit, or has no time for it (`isPassingFailure`). */
   mergeTriedSince?: { head: string; at: string }
+  /** It is merged, and how often its host did not say what its thread has that it lacks. */
+  endTries?: number
 }
 
 /** So long Merge when ready tries again by itself when the Git host does not answer; then a person is told. */
@@ -722,6 +724,7 @@ export const THREAD_PR_NEWS_KEYS = {
   ready: 'threads.pr.news.ready',
   conflict: 'threads.pr.news.conflict',
   merged: 'threads.pr.news.merged',
+  merged_goes_on: 'threads.pr.news.mergedGoesOn',
   closed: 'threads.pr.news.closed',
   merged_when_ready: 'threads.pr.news.mergedWhenReady',
   merge_failed: 'threads.pr.news.mergeFailed',

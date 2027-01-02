@@ -24,7 +24,9 @@ import type { JobsConfig } from '../config.ts'
 import type { Lifecycle } from '../lifecycle.ts'
 import type { Logger } from '../observability/logger.ts'
 import { MetricsRegistry, type Counter, type Gauge } from '../observability/metrics.ts'
+import { GitHubRateLimitError } from '../modules/git/github/client.ts'
 import { isOwnKeyAway } from '../modules/keys/provider.ts'
+import { HostRateLimitError } from '../specs/repo-sync/host-error-types.ts'
 import { defaultJobRegistry, RetryJobAt, type JobPlaces, type JobRegistry } from './registry.ts'
 
 export const QUEUE_DEPTH_INTERVAL_MS = 30_000
@@ -76,9 +78,14 @@ export const DISK_FULL_AGAIN_MS = 60_000
 /** CTL-9: so long a job waits that needed an organisation's own key, and found it refused or away. Once the organisation is locked for it, its jobs are not taken at all. */
 export const OWN_KEY_AGAIN_MS = 5 * 60_000
 
+/** A Git host that limits calls is not asked again sooner, whatever time it names. */
+export const HOST_WAIT_MIN_MS = 60_000
+
 /** How a job goes on that has thrown. A full disk is not its fault, so the attempt does not count: mails and documents of that hour come when somebody has made room. */
 function retryOf(err: unknown): { retryAt: Date; isNotCounted?: boolean } | undefined {
   if (err instanceof RetryJobAt) return { retryAt: err.retryAt, ...(err.isNotCounted ? { isNotCounted: true } : {}) }
+  // A Git host that asks for an hour of patience. Most jobs say so themselves; one that does not must not use its attempts up within minutes
+  if (err instanceof GitHubRateLimitError || err instanceof HostRateLimitError) return { retryAt: new Date(Math.max(err.resetAt || 0, Date.now() + HOST_WAIT_MIN_MS)) }
   if (isOwnKeyAway(err)) return { retryAt: new Date(Date.now() + OWN_KEY_AGAIN_MS), isNotCounted: true }
   return isDbUnavailable(err) && err.reason === 'disk_full' ? { retryAt: new Date(Date.now() + DISK_FULL_AGAIN_MS), isNotCounted: true } : undefined
 }

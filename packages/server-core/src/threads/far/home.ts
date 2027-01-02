@@ -19,6 +19,7 @@ import {
 } from '@nexgile/shared/threads'
 import { appendProjectUsageRecord, getProjectPath, readProjectUsageRecords, type LoadedProject } from '@nexgile/shared/projects'
 import type { ThreadAppStatus } from '@nexgile/shared/threads/apps'
+import { endsOfBoth } from '@nexgile/shared/threads/ended-requests'
 import { PASTED_FILES_DIR } from '../attached-files'
 import { HeardChats, type FarChats } from './chats'
 import { inside, placeFiles } from './files'
@@ -76,6 +77,8 @@ export interface FarThreadsHost {
   reported(workspaceId: string, project: LoadedProject, thread: ThreadRecord, report: ThreadReport): void
   event(workspaceId: string, project: LoadedProject, thread: ThreadRecord, type: string, text: string, quiet?: boolean): void
   pullRequest(workspaceId: string, project: LoadedProject, threadId: string): void
+  /** The machine looked for the thread's pull requests after a turn, and one of them had ended. */
+  looked(workspaceId: string, project: LoadedProject, threadId: string): Promise<void>
   messageProject(workspaceId: string, project: LoadedProject, threadId: string, input: unknown): Promise<{ message: string }>
   /** No machine for this thread: it works in the workspace. */
   comesHome(workspaceId: string, project: LoadedProject, threadId: string): Promise<void>
@@ -512,6 +515,8 @@ export class FarThreads {
     for (const event of message.events ?? []) this.host.push(workspaceId, event, threadId)
     const at = this.at(live)
     if (ofPullRequest && at) this.host.pullRequest(workspaceId, at.project, threadId)
+    // Its turn is over, and the machine looked what came after a request that ended meanwhile
+    if (at?.thread.endedPrs && !at.thread.running && at.thread.prLookup === undefined) void this.host.looked(workspaceId, at.project, threadId)
     if (isLastWord) return { kind: 'ok', home: this.run }
     this.restWhenOver(live)
     return { kind: 'ok', home: this.run, ...(again.length ? { again } : {}), ...(live.wantsRecord ? { wantsRecord: true as const } : {}), ...(await this.forMachine(live)) }
@@ -535,6 +540,8 @@ export class FarThreads {
       const pr = pullRequestOfBoth(mine.pr, record.pr)
       isNews = !!record.pr && (record.pr.number !== mine.pr?.number || (isOpen(mine.pr) && !isOpen(record.pr)))
       if (pr) next.pr = pr
+      const ends = endsOfBoth(mine.endedPrs, record.endedPrs)
+      if (ends) next.endedPrs = ends
       threads[index] = parseThreadRecord(next)
       live.folders = foldersOf(threads[index])
     })
@@ -753,7 +760,7 @@ export class FarThreads {
     const projectDigest = digest(JSON.stringify(config))
     const elsewhere = typeof config.costLimitUsd === 'number' ? await this.host.spentElsewhere?.(live.workspaceId, at.project, at.thread) : undefined
     const now: WorkspaceNow = {
-      fields: Object.fromEntries([...THREAD_FIELDS_OF_WORKSPACE, 'pr' as const].filter(key => key !== 'machine' && key !== 'worksOn' && key !== 'wantsToRemember').map(key => [key, at.thread[key] ?? null])) as Partial<ThreadRecord>,
+      fields: Object.fromEntries([...THREAD_FIELDS_OF_WORKSPACE, 'pr' as const, 'endedPrs' as const].filter(key => key !== 'machine' && key !== 'worksOn' && key !== 'wantsToRemember').map(key => [key, at.thread[key] ?? null])) as Partial<ThreadRecord>,
       paused: this.host.isPaused(at.project),
       projectDigest,
       ...(elsewhere !== undefined ? { spentElsewhereUsd: Math.round(elsewhere * 100) / 100 } : {}),
