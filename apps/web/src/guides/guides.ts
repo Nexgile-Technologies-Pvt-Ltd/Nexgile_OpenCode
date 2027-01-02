@@ -48,6 +48,7 @@ export const GUIDE_FILES = {
   'plugin-rules': 'docs/cloud/plugin-rules.md',
   'cloud-sign-in': 'docs/cloud/cloud-sign-in.md',
   'customer-keys': 'docs/cloud/customer-keys.md',
+  leaving: 'docs/cloud/leaving.md',
   benefit: 'docs/cloud/benefit.md',
   knowledge: 'docs/cloud/knowledge.md',
   'pull-requests': 'docs/cloud/pull-requests.md',

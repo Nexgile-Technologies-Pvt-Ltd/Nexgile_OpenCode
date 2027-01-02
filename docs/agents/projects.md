@@ -290,8 +290,11 @@ The audit log has a row for each of these changes, with numbers only: never a ti
 
 One project goes along as [a file](package-as-file.md).
 
-An Owner or an Admin makes a zip file of the whole organisation under **Settings → Data → Export data**. All of Studio is in it, as one
-file for each table with one row a line (`tables/studio_….jsonl`), and nothing else is needed to go on without Studio:
+An Owner or an Admin makes a zip file of the whole organisation under **Settings → Data → Export data**. In its folder `studio/` is, as files that other programs
+take: of every project the newest version, each signed release, and the test sets; the public keys of your signatures; and the skills, judges and decision tables of the
+library. [Go on without our cloud service](../cloud/leaving.md) says what takes which file.
+
+All of Studio is in the zip too as one file for each table with one row a line (`tables/studio_….jsonl`). From these a program gets what was before:
 
 | What you want | How to get it from the export |
 | --- | --- |

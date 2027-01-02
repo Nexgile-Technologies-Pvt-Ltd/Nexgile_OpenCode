@@ -10,6 +10,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { entryDigest } from '@nexgile/agent-ontology/entry'
+import { takeIn } from '@nexgile/agent-spec/as-file'
 import { digestPackage, packPackage, verifyRelease } from '@nexgile/agent-spec/release'
 import { StudioPackage, StudioProject, StudioTestCases } from '@nexgile/platform-client'
 import { strFromU8, unzipSync } from 'fflate'
@@ -22,6 +23,7 @@ import { privacyMetricsFor } from '../../privacy/metrics.ts'
 import { REFUND } from '../ontology/__tests__/map-world.ts'
 import { releasesWorld, type ReleasesWorld } from '../releases/__tests__/releases-world.ts'
 import { closePackageReading } from '../reading/index.ts'
+import { registerStudioExportPart } from '../privacy.ts'
 
 setDefaultTimeout(60_000)
 
@@ -37,6 +39,7 @@ beforeAll(async () => {
   r = await releasesWorld('leaving')
   ;({ A } = r.m.c.members)
   tmp = mkdtempSync(join(tmpdir(), 'leaving-'))
+  registerStudioExportPart((tx, about, value) => r.m.w.deps.keys.decryptForOrg(tx, about, value))
 })
 afterAll(async () => {
   closePackageReading()
@@ -119,6 +122,33 @@ describe('with nothing but the export', () => {
     const first = [...versionOf(1)].map(([path, bytes]) => ({ path, content: strFromU8(bytes) }))
     const made = await r.m.w.call(r.m.c.members.B.owner, 'POST', `/api/v1/orgs/${r.m.c.orgB.id}/studio/projects`, { title: 'Refunds', files: first })
     expect([made.status, made.text.slice(0, 600)]).toEqual([201, expect.any(String)])
+  })
+
+  test('its file and its settled cases make the same project in another organisation, and its signed file is the one that Studio gave', async () => {
+    const { owner } = r.m.c.members.B
+    const url = `/api/v1/orgs/${r.m.c.orgB.id}/studio/projects`
+    const { projects } = JSON.parse(strFromU8(files['studio/projects.json']!)) as { projects: Row[] }
+    expect(projects).toHaveLength(1)
+    const [one] = projects
+    expect(structuredClone(one)).toMatchObject({ id, file: expect.stringMatching(/refund-1\.1\.0-v\d+\.zip$/), releases: [{ version: '1.0.0', state: 'published' }], testSets: [{ title: 'Last year', cases: 2 }] })
+    expect(Buffer.from(files[`studio/${one!.releases[0].file}`]!).equals(Buffer.from(archive))).toBe(true)
+    const verified = await verifyRelease(files[`studio/${one!.releases[0].file}`]!, { keys: [{ name: 'Theirs', public_key: strFromU8(files[`studio/${one!.releases[0].signedWith}`]!), state: 'active' }], now: new Date(r.m.w.clock.now) })
+    expect(verified).toMatchObject({ ok: true, statement: { version: '1.0.0' } })
+
+    const taken = takeIn(one!.file, files[`studio/${one!.file}`]!)
+    if (!taken.ok || taken.kind !== 'package') throw new Error(JSON.stringify(taken))
+    expect(taken.left).toEqual([])
+    const made = await r.m.w.call(owner, 'POST', url, { title: one!.title, files: [...taken.files].map(([path, bytes]) => ({ path, content: strFromU8(bytes) })) })
+    expect([made.status, made.text.slice(0, 600)]).toEqual([201, expect.any(String)])
+    const { version: newest } = StudioProject.parse((await r.m.w.call(A.viewer, 'GET', `/api/v1/orgs/${r.m.c.orgA.id}/studio/projects/${id}`)).body)
+    expect(Object.fromEntries([...taken.files].map(([path, bytes]) => [path, strFromU8(bytes)]))).toEqual(Object.fromEntries([...versionOf(newest)].map(([path, bytes]) => [path, strFromU8(bytes)])))
+
+    const { id: there } = StudioProject.parse(made.body)
+    const content = Buffer.from(Bun.gzipSync(files[`studio/${one!.testSets[0].file}`]! as Uint8Array<ArrayBuffer>)).toString('base64')
+    const looked = (await r.m.w.call(owner, 'POST', `${url}/${there}/tests/saved/look`, { content })).body
+    expect(looked).toMatchObject({ added: 2, problems: [], takesMarks: true })
+    const kept = await r.m.w.call(owner, 'POST', `${url}/${there}/tests/saved`, { content, seen: looked.seen, title: 'Last year', ownerId: owner.userId })
+    expect([kept.status, kept.text.slice(0, 300)]).toEqual([expect.any(Number), expect.stringContaining('"added":2')])
   })
 
   test('the entries of the map and the settled cases say what they said', async () => {
