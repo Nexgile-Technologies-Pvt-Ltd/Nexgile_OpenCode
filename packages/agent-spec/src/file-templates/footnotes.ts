@@ -1,5 +1,5 @@
 /** `The sales rose.[^1]` and `[^1]: Source: …` somewhere else. The words get a little number, and what it says stands at the end of the text. */
-import { outsideOfCode } from './free-text.ts'
+import { outsideOfCode } from './as-meant.ts'
 
 const BEGIN = /^ {0,3}\[\^([^\]\s]{1,60})\]:[ \t]*(.*)$/
 

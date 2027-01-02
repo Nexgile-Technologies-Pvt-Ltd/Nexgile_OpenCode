@@ -156,8 +156,8 @@ export function deskSays({ asked, answers, isSummary }: Heard): Says {
     return answers.length === 0 ? { tool: 'find-rules', input: { question: said } } : `**Within 30 days.** ${sign ?? ''}\n\n- A lamp comes back.\n- Money goes back.`
   }
   // what a model could be made to say
-  const wild = /Say exactly: (.+)/s.exec(said)?.[1]
-  if (wild !== undefined) return wild
+  const wild = /Say exactly(, slowly)?: (.+)/s.exec(said)
+  if (wild) return wild[1] === undefined ? wild[2]! : { pieces: wild[2]!.match(/.{1,4}/gs)!, everyMs: 25 }
   if (/slowly/.test(said)) return { pieces: SLOW.split(/(?<= )/), everyMs: 120 }
   return 'We are open until six.'
 }

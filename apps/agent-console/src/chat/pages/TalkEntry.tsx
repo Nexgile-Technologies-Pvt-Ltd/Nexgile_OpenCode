@@ -21,8 +21,9 @@ import { type AnswerMessage, isOver, type Part, partsOf, type PersonMessage, typ
 import { drawsPicture, problemWords, showsSheet } from '../words.ts'
 import { AgentTile } from './AgentTile.tsx'
 import { AnswerButtons } from './AnswerButtons.tsx'
-import { AnswerText, type AnswerTextProps } from './AnswerText.tsx'
+import type { AnswerTextProps } from './AnswerText.tsx'
 import type { TalkPlace } from './Card.tsx'
+import { LaterAnswerText } from './LaterAnswerText.tsx'
 import { NotTaken } from './NotTaken.tsx'
 import type { SheetCardsProps } from './SheetCards.tsx'
 import { TABLE, ToolLines } from './ToolLines.tsx'
@@ -156,7 +157,7 @@ function Answered({ entry: { message, blocks, isFirst, isLast }, place, conversa
         {!message.isReadable && <p className="text-secondary">{t('chat.notReadable')}</p>}
         {blocks.map((block, index) =>
           block.kind === 'text' ? (
-            <AnswerText key={index} text={block.text} from={block.from} held={held} sources={sources} isWritten={isWritten && index === blocks.length - 1} onSource={onSource} />
+            <LaterAnswerText key={index} text={block.text} from={block.from} held={held} sources={sources} isWritten={isWritten && index === blocks.length - 1} onSource={onSource} />
           ) : block.asked.kind === 'approval' ? (
             <OpenPage key={block.asked.id} page={APPROVAL} place={place} asked={block.asked} tool={tools.find(({ call }) => call === block.asked.call)} times={times} />
           ) : (
