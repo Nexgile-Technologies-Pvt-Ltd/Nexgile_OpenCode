@@ -9,6 +9,8 @@
  * in another language is harder to read than all of it in English.
  */
 
+import { marked } from './name-marks.ts';
+
 type Values = Record<string, string | number>;
 type Say = (key: string, values?: Values) => string;
 type Shown = (found: string, language: string, say: Say) => string | null;
@@ -21,9 +23,6 @@ const SHARE = '(?:[Mm]ore than |[Ll]ess than )?\\d+(?:\\.\\d+)?%';
 
 const number = (text: string, language: string): string => new Intl.NumberFormat(language).format(Number(text.replaceAll(',', '')));
 const day = (text: string, language: string): string => (/^\d{4}-\d\d-\d\d$/.test(text) ? new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${text}T00:00:00Z`)) : text);
-/** A name between the marks that the language has for it. */
-const MARKS: Readonly<Record<string, readonly [string, string]>> = { ja: ['「', '」'], de: ['„', '“'], fr: ['« ', ' »'] };
-const marked = (name: string, language: string): string => { const [open, close] = MARKS[language.slice(0, 2)] ?? ['“', '”']; return `${open}${name}${close}`; };
 const WORDS: Readonly<Record<string, string>> = { 'the table': 'theTable', 'a document': 'aDocument' };
 /** A place that has no name: a kept answer, or a question, by the end of its id. */
 const KEPT = /^a (kept answer|question that is asked often) \(([^)]+)\): (.+)$/;

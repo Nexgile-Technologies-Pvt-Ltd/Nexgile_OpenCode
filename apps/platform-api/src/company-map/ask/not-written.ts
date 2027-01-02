@@ -36,6 +36,15 @@ const SPANS = [
 const digitsIn = (text: string): Set<string> => new Set((text.replace(/(?<=\d)[.,’' ](?=\d{3}(?!\d))/g, '').match(/\d+/g) ?? []).map((one) => one.replace(/^0+(?=\d)/, '')))
 const dayOf = (day: string): number => Date.parse(`${day}T00:00:00Z`) / 86_400_000
 
+/** Without what stands in `NOT EXISTS (…)`: a day in there says that nothing was before it. */
+function withoutNone(query: string): string {
+  const begin = /\bnot\s+exists\s*\(/i.exec(query)
+  if (!begin) return query
+  let [at, depth] = [begin.index + begin[0].length, 1]
+  for (; at < query.length && depth > 0; at++) depth += query[at] === '(' ? 1 : query[at] === ')' ? -1 : 0
+  return `${query.slice(0, begin.index)} ${withoutNone(query.slice(at))}`
+}
+
 const A_LINE_EACH = /\b(?:date_trunc\s*\(\s*'(?:day|week|month|quarter)'|(?:year_)?month\s*\(|extract\s*\(\s*(?:month|day|week)\b)/i
 /**
  * "avg order value dec" was the average of all orders that there ever were, and nobody was told (#2481). `days`: the days that the words of a time in the query stand for. From the first day to the last one
@@ -53,7 +62,7 @@ function monthLeftOut(question: string, query: string, days: string): string | n
   })
   const numberOf = (month: string): number => Number(month.slice(0, 4)) * 12 + Number(month.slice(5)) - 1
   // how something stood at the end of September is what had begun before the first of October
-  const ends = [...query.matchAll(/<\s*'((?:19|20)\d\d-\d\d)-01(?!\d)/g)].map(([, month]) => numberOf(month!) - 1)
+  const ends = [...withoutNone(query).matchAll(/<\s*'((?:19|20)\d\d-\d\d)-01(?!\d)/g)].map(([, month]) => numberOf(month!) - 1)
   const all = [...parts, ...ends, ...(`${query} ${days}`.match(/(?:19|20)\d\d-(?:0[1-9]|1[0-2])(?!\d)/g) ?? []).map(numberOf)]
   // a year stands beside it: that a query has no time at all is said elsewhere, also when it is about today
   if (all.length === 0 && timeIn(question) !== null) return null

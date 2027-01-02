@@ -84,7 +84,7 @@ describe('what a chat reads', () => {
   })
   test('cannot name everybody, link somewhere or draw something with a text from a database', () => {
     const withRates = card({ says: ['Amounts in USD were changed into EUR with the rates of "Rates".', '"Average order" has no number in 2 of these 4 lines, because nothing is there that counts. Say so, and do not write 0.', 'Something *new* of <!here>.'] })
-    expect(answerInChat('t', withRates, 'UTC')).toContain('Amounts in USD were changed into EUR with the rates of “Rates”\\.\n“Average order” has no number in 2 of 4 rows, because nothing is there that counts\\.\nSomething \\*new\\* of ')
+    expect(answerInChat('t', withRates, 'UTC')).toContain('- Amounts in USD were changed into EUR with the rates of “Rates”\\.\n- “Average order” has no number in 2 of 4 rows, because nothing is there that counts\\.\n- Something \\*new\\* of ')
     expect(answerInChat('t', withRates, 'UTC')).not.toContain('<!here>')
     // a line whose value is empty in the source, by itself and among several parts
     const [east, none] = [{ name: '', values: ['10', '14'] }, { name: 'open', values: ['1', '2'] }]
