@@ -16,7 +16,7 @@ import {
   withAppCheck,
   withUnansweredLines,
 } from '../verify.ts'
-import { threadReportSchema, type ThreadRecord, type ThreadReport } from '../types.ts'
+import { threadReportSchema, type ThreadAppCheck, type ThreadRecord, type ThreadReport } from '../types.ts'
 
 const AT = '2026-11-24T10:00:00.000Z'
 const report = (over: Partial<ThreadReport> = {}): ThreadReport => ({
@@ -87,6 +87,19 @@ describe('withUnansweredLines (#344)', () => {
     expect(withUnansweredLines(LINES, [], { ...inWords, verification: { state: 'failed', rounds: 1, at: AT } }, LINES).some(d => d.met)).toBe(false)
     const notMet = thread({ doneWhen: LINES, lastReport: { at: AT, report: report({ doneWhen: [{ line: LINES[0]!, met: false, how: 'broke it' }] }) } })
     expect(withUnansweredLines(LINES, [], notMet, [LINES[0]!])[0]!.met).toBe(false)
+  })
+})
+
+describe('what the coordinator reads of the tests (#2305)', () => {
+  const text = (...checks: ThreadAppCheck[]) => threadReportEventText({ id: 't1', title: 'Add VAT' }, { ...report(), appChecks: checks })
+  const tests = { kind: 'tests_failed', note: 'In the last run of the tests that the app saw, 1 of 3 failed.' } as const
+  it('says what the app saw with the result, and does not forbid to say that the work is there', () => {
+    expect(text(tests)).toContain('App check (tests_failed): In the last run of the tests that the app saw, 1 of 3 failed.')
+    expect(text(tests)).toContain('Never write that the tests pass.')
+    expect(text(tests)).not.toContain('do not tell the person the work is done')
+  })
+  it('a stronger check stands before it', () => {
+    expect(text(tests, { kind: 'not_verified', note: 'Short.' })).toContain('do not tell the person the work is done')
   })
 })
 

@@ -54,6 +54,7 @@ import { expandPath, LONG_RESPONSES_DIR } from '@nexgile/shared/utils'
 import { buildGoalDirective, goalConditionOf } from '@nexgile/shared/slash-commands/goal'
 import { loadWorkspaceProjects, saveThreadDeliveriesToLibrary, saveThreadScreenshotsToLibrary } from '@nexgile/shared/projects'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
+import { testsCheckNote, testsDoubt, type TestsSeen } from '@nexgile/shared/look-back'
 import { builtinSkillsDir, invalidateSkillsCache, offerIncidentSkill, offerMeasuringSkills } from '@nexgile/shared/skills'
 import { getSessionPath as sessionFolderOf, loadSession as readStoredSession, type StoredSession } from '@nexgile/shared/sessions'
 import { PREVIEW_COMMENTS_KEPT, withPreviewLink } from '@nexgile/shared/threads/previews'
@@ -96,6 +97,7 @@ import {
   updateThreadsIndex,
   type ThreadAsk,
   type ThreadHeldBack,
+  type ThreadAppCheck,
   type ThreadRecord,
   type ThreadReport,
   type ThreadDeliveredCopy,
@@ -221,6 +223,7 @@ import { rulesOfWork } from '@nexgile/shared/rule-sets/in-force'
 import { personRefusal } from '@nexgile/shared/agent/person-rights'
 import { stackHold, stackHoldText, stackNewsText, stackRules, waitsForStack, type StackNews } from '@nexgile/shared/threads/stacks'
 import { heldBackBy, heldBackRefusal, heldBackText, mayUseModel, ruledOutWish, threadFrom } from './rules'
+import { testsOfWork } from './tests-of-work'
 import { ThreadApps } from './apps'
 import { TryOuts, type TryOutBrowser } from './try-out'
 import { tryFilmsPath } from './work-item-events'
@@ -246,7 +249,7 @@ import { readProjectText } from '@nexgile/shared/agent/project-files'
 export type ThreadRunnerSessions = Pick<
   ISessionManager,
   'createSession' | 'sendMessage' | 'onSessionComplete' | 'onSessionActivity' | 'cancelProcessing' | 'isWaitingForPerson'
-> & Partial<Pick<ISessionManager, 'personsOf' | 'comesFrom' | 'alsoFrom' | 'pullRequestName' | 'deleteSession' | 'lockSessionMode' | 'setSessionAdditionalDirectories' | 'releaseSessionAgent' | 'warmAgent' | 'askSessionModel' | 'getSessionSnapshot' | 'getProjectUsage' | 'pendingPermissionAsks' | 'respondToPermission' | 'listSessionCheckpoints' | 'restoreCheckpoint' | 'canUndoCheckpointRestore' | 'undoCheckpointRestore' | 'dropCheckpointRestoreUndo' | 'setSessionGoal' | 'subtasksOf' | 'costWithSubtasks' | 'modelsUsedBy' | 'updateSessionModel' | 'tryOutInChild' | 'tryOutScreen' | 'bookTurn' | 'goOnWith' | 'modelNotAllowedNow'>>
+> & Partial<Pick<ISessionManager, 'personsOf' | 'comesFrom' | 'alsoFrom' | 'pullRequestName' | 'deleteSession' | 'lockSessionMode' | 'setSessionAdditionalDirectories' | 'releaseSessionAgent' | 'warmAgent' | 'askSessionModel' | 'getSessionSnapshot' | 'messagesInMemory' | 'getProjectUsage' | 'pendingPermissionAsks' | 'respondToPermission' | 'listSessionCheckpoints' | 'restoreCheckpoint' | 'canUndoCheckpointRestore' | 'undoCheckpointRestore' | 'dropCheckpointRestoreUndo' | 'setSessionGoal' | 'subtasksOf' | 'costWithSubtasks' | 'modelsUsedBy' | 'updateSessionModel' | 'tryOutInChild' | 'tryOutScreen' | 'bookTurn' | 'goOnWith' | 'modelNotAllowedNow'>>
 
 /** THR-06: the project's checks of a finishing thread (Project settings > General). */
 /** ART-49: what an Ask to change adds to the person's message to a thread. */
@@ -439,6 +442,8 @@ interface ThreadSession {
   checklist?: { steps: number; said?: boolean; reminded?: boolean }
   /** It was asked once in this turn whether it knows that it is finished ({@link doubtAbout}), or told which rules hold back what it waits for (`ruledOutWish`). */
   isAskedAgain?: boolean
+  /** It was told once in this turn what the app saw of the tests of its work (`testsDoubt`). */
+  isToldOfTests?: boolean
   /** SCN-5: numbers of its repair are kept (`measure`). */
   isMeasured?: boolean
   /** Its "Done when" lines that were met when this turn began. */
@@ -582,6 +587,8 @@ export function outsideWordsUnread(thread: Pick<ThreadRecord, 'outside'>, messag
 
 /** How long a report's summary made from a turn's last message may be. */
 const SUMMARY_MAX = 600
+/** What the app saw of the tests, as the app check of a report names it. */
+const TESTS_CHECKS = { failed: 'tests_failed', outdated: 'tests_outdated', no_result: 'tests_not_run', not_run: 'tests_not_run' } as const satisfies Record<TestsSeen['state'], ThreadAppCheck['kind']>
 
 /** What a session's event says of its model: it answers, or takes a step. */
 const HEARD_EVENTS: ReadonlySet<string> = new Set(['text_delta', 'text_complete', 'tool_start', 'tool_result'])
@@ -1633,15 +1640,23 @@ export class ThreadRunner {
         const { found, unknown } = await this.reportedArtifacts(live, input.artifacts)
         const named = found.length ? { ...report, artifacts: found } : report
         // #344: a Finished report of a thread that edits files, with no change in its worktree.
-        const flagged = named.outcome === 'finished' && !named.nothingNew ? await this.flagNoChangeOf(live, thread.id, named) : named
+        const isFinished = named.outcome === 'finished' && !named.nothingNew
+        const changed = isFinished ? await this.flagNoChangeOf(live, thread.id, named) : named
+        // #2305: what the app saw of the tests, where the work is changed code
+        const tests = isFinished && !changed.appChecks?.length ? await this.testsSeenOf(live, thread.id, sessionId) : null
+        const flagged = tests ? withAppCheck(changed, { kind: TESTS_CHECKS[tests.state], note: testsCheckNote(tests) }) : changed
         live.report = flagged
         const missing = unknown.length ? ` No artifact has the id ${unknown.map(id => `"${id}"`).join(', ')}, so the report leaves it out.` : ''
         const unchanged = flagged.appChecks?.some(c => c.kind === 'no_change')
           ? ' The app found no change in your worktree since its base, so this Finished report shows the person "Finished, but changed no file" and stays open for them. If your task needed a change, make it and call report_to_project again before you end your turn.'
           : ''
         // once in a turn: whoever says it again means it
-        const doubt = unchanged || live.isAskedAgain ? '' : doubtAbout(flagged) || ruledOutWish(sessionId, flagged)
+        let doubt = unchanged || live.isAskedAgain ? '' : doubtAbout(flagged) || ruledOutWish(sessionId, flagged)
         if (doubt) live.isAskedAgain = true
+        else if (tests && !live.isToldOfTests) {
+          live.isToldOfTests = true
+          doubt = testsDoubt(tests)
+        }
         return { message: `Report recorded (${flagged.outcome}).${missing}${unchanged} It shows under your thread's card when your turn ends.${doubt || (unchanged ? '' : ' End your turn now.')}` }
       },
       message: async (input) => this.messageProject(sessionId, input),
@@ -2426,6 +2441,7 @@ export class ThreadRunner {
       if (live) {
         live.checklist = undefined
         live.isAskedAgain = undefined
+        live.isToldOfTests = undefined
         live.metBefore = carried
       }
       const dir = thread.worktree && !thread.worktreeRemovedAt
@@ -5504,6 +5520,29 @@ export class ThreadRunner {
     if (!(await this.changedNothing(project, thread))) return report
     this.host.log?.info(`[threads] ${project.config.slug}: thread ${thread.id} reported finished with no change in its worktree: flagged`)
     return withAppCheck(report, { kind: 'no_change', note: NO_CHANGE_CHECK_NOTE })
+  }
+
+  /**
+   * #2305: what the app saw of the tests of a thread that says it is finished. Null: they ran after its last change and passed, there are none for it, or
+   * nobody can tell. A run with steps has a step "Tests" that says it, and a pull request with checks has its own word. Never fails the report.
+   */
+  private async testsSeenOf(live: ThreadSession, threadId: string, sessionId: string): Promise<TestsSeen | null> {
+    try {
+      const project = this.resolve(live.workspaceId, live.projectId)
+      const thread = this.threadOf(project, threadId)
+      const mode = getModeBySlug(threadModeSlug(thread.mode))
+      const messages = this.host.sessions.messagesInMemory?.(sessionId)
+      if (!messages || !mode || !modeGroupNames(mode).has('edit') || thread.runSteps || (thread.pr && thread.pr.checks !== 'none')) return null
+      const base = this.workBaseOf(thread)
+      const folder = base?.folder ?? this.appPlace(project, thread)
+      const places = [...(folder ? [{ folder, base: base?.base }] : []), ...(thread.repos ?? []).filter(repo => !repo.removedAt).map(repo => ({ folder: repo.workDir ?? repo.worktree, base: repo.base }))]
+      const seen = await testsOfWork(messages, places)
+      if (seen) this.host.log?.info(`[threads] ${project.config.slug}: thread ${threadId} reported finished, tests: ${seen.state}`)
+      return seen
+    } catch (error) {
+      this.host.log?.warn(`[threads] what was seen of the tests of ${threadId} is not known: ${error instanceof Error ? error.message : String(error)}`)
+      return null
+    }
   }
 
   /** A turn's report: checked first when the project asks (THR-06), else recorded. */

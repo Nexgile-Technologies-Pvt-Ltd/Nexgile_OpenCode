@@ -479,11 +479,22 @@ export function outsideThreadChange(project: { id: string; slug: string }, threa
   return thread.outside ? { outsideId: thread.outside.id, ...threadNow(project, thread, at) } : null
 }
 
+/**
+ * A report as it leaves the workspace: after the thread's words, what the app saw of the tests (#2305), since whoever reads it in a channel or a ticket sees
+ * no card with the app's check. Not once the pull request's own checks have passed.
+ */
+function reportToTell(thread: Thread): string {
+  const { summary = '', appChecks } = thread.lastReport?.report ?? {}
+  const note = thread.pr?.checks === 'passing' ? '' : (appChecks?.find((check) => check.kind.startsWith('tests_'))?.note ?? '')
+  const said = summary.trim() && outsideText(summary, OUTSIDE_REPORT_MAX - (note ? note.length + 2 : 0))
+  return said && note ? `${said}\n\n${note}` : said
+}
+
 /** How any thread of a workstream stands. */
 export function threadNow(project: { id: string; slug: string }, thread: Thread, at: Date): Omit<OutsideThreadChange, 'outsideId'> {
   const state = stateToTell(thread)
   const waits = state === 'working' ? thread.retry : undefined
-  const report = (thread.lastReport?.report.summary ?? '').trim()
+  const report = reportToTell(thread)
   const question = questionOf(thread, state)
   return {
     projectId: project.id,
@@ -491,7 +502,7 @@ export function threadNow(project: { id: string; slug: string }, thread: Thread,
     threadId: thread.id,
     state,
     ...(question ? { question } : {}),
-    ...(report ? { report: outsideText(report, OUTSIDE_REPORT_MAX) } : {}),
+    ...(report ? { report } : {}),
     ...(thread.stopped && state === 'stopped' ? { stopReason: thread.stopped.reason } : waits ? { stopReason: waitReasonOf(waits) } : {}),
     ...(thread.pr ? { pr: { url: thread.pr.url, number: thread.pr.number, state: thread.pr.state, checks: thread.pr.checks } } : {}),
     ...(thread.landsOn?.commit ? { landed: { branch: thread.landsOn.branch, commit: thread.landsOn.commit } } : {}),

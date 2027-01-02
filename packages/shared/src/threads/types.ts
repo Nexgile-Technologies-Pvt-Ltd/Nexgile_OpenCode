@@ -84,9 +84,11 @@ export type ThreadDeliveredCopy = z.infer<typeof threadDeliveredCopySchema>
  * - `no_report`: its turn ended without `report_to_project` (the report is the app's, Blocked);
  * - `no_change`: it reported Finished, but its worktree has no change since its base;
  * - `not_verified`: Verify threads found its work short of its "Done when" lines after its last
- *   round (it reported Finished; the app records it Blocked).
+ *   round (it reported Finished; the app records it Blocked);
+ * - `tests_failed`, `tests_outdated`, `tests_not_run`: it reported Finished with changed code that has tests, and the last run
+ *   of them that the app saw had a failure, was before the last change, or there was none (#2305, `testsSeen`).
  */
-export const THREAD_APP_CHECK_KINDS = ['no_report', 'no_change', 'not_verified'] as const
+export const THREAD_APP_CHECK_KINDS = ['no_report', 'no_change', 'not_verified', 'tests_failed', 'tests_outdated', 'tests_not_run'] as const
 export const threadAppCheckSchema = z.object({
   kind: z.enum(THREAD_APP_CHECK_KINDS),
   /** What was found, in a sentence or two (for the coordinator and the card). */

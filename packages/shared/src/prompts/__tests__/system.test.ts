@@ -87,7 +87,8 @@ describe('system prompt guidance', () => {
     // ~145 more for the guide on project rules and ignore files (#1786: an agent asked how to keep a file from it searched
     // the disk with 31 commands, because nothing named the guide)
     // ~380 more for the passage of a document that a statement comes from, which the app marks beside the answer
-    expect(lengthAsOnLinux(prompt)).toBeLessThan(26_560)
+    // ~200 more for the tests of a change in code (#2305: two of two small changes ended untested, and no answer said so)
+    expect(lengthAsOnLinux(prompt)).toBeLessThan(26_770)
   })
 
   it('includes the inline visuals section in both backends (ART-48)', () => {
@@ -537,7 +538,8 @@ describe('coding agent profile', () => {
     // ~145 more for the path of a nested setting (same)
     // ~250 more for a type check that covers the package that was changed (checks-rule.ts)
     // ~380 more for the passage of a document that a statement comes from (same)
-    expect(lengthAsOnLinux(coding())).toBeLessThan(16_825)
+    // ~190 more for the tests of a change in code (same)
+    expect(lengthAsOnLinux(coding())).toBeLessThan(17_020)
   })
 
   it('keeps the coding essentials', () => {

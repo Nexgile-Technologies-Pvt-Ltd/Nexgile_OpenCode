@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import i18next, { type TFunction } from 'i18next'
 import { DONE_WHEN_EARLIER, DONE_WHEN_UNANSWERED, NO_CHANGE_CHECK_NOTE, NO_REPORT_CHECK_NOTE, notVerifiedCheckNote } from '@nexgile/shared/threads/verify'
+import { testsCheckNote } from '@nexgile/shared/look-back/tests-seen'
 import de from '@nexgile/shared/i18n/locales/de.json'
 import en from '@nexgile/shared/i18n/locales/en.json'
 import { appCheckWords, checkedHow } from '../app-words'
@@ -26,6 +27,16 @@ describe('what the app wrote into a thread\'s record', () => {
     expect(checkedHow(german, DONE_WHEN_UNANSWERED)).not.toBe(DONE_WHEN_UNANSWERED)
     expect(checkedHow(german, `${DONE_WHEN_EARLIER}: npm test: 4 pass`)).toEndWith(': npm test: 4 pass')
     expect(checkedHow(german, DONE_WHEN_EARLIER)).not.toContain('earlier')
+  })
+  test('what the app saw of the tests reads the same in English, and with its numbers in every other language', () => {
+    for (const [kind, state] of [['tests_failed', 'failed'], ['tests_outdated', 'outdated'], ['tests_not_run', 'no_result'], ['tests_not_run', 'not_run']] as const) {
+      for (const numbers of state === 'failed' ? [{ failed: 2, total: 14 }, { failed: 0, total: 14 }] : [{ failed: 0, total: 0 }]) {
+        const note = testsCheckNote({ state, ...numbers })
+        expect(appCheckWords(english, { kind, note })).toBe(note)
+        expect(appCheckWords(german, { kind, note })).not.toMatch(/\b(the|tests were|saw)\b/)
+        if (numbers.failed) expect(appCheckWords(german, { kind, note })).toMatch(/\b2\b.*\b14\b/)
+      }
+    }
   })
   test('the words of an agent, and a note of an older version, stay as they are', () => {
     expect(appCheckWords(german, { kind: 'no_change', note: 'An older sentence.' })).toBe('An older sentence.')

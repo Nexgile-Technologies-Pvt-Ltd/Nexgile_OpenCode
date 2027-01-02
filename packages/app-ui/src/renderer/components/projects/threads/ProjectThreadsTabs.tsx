@@ -822,6 +822,9 @@ const APP_CHECK_LABEL_KEYS: Record<ThreadAppCheck['kind'], string> = {
   no_report: 'threads.report.appCheck.noReport',
   no_change: 'threads.report.appCheck.noChange',
   not_verified: 'threads.report.appCheck.notVerified',
+  tests_failed: 'threads.report.appCheck.testsFailed',
+  tests_outdated: 'threads.report.appCheck.testsOutdated',
+  tests_not_run: 'threads.report.appCheck.testsNotRun',
 }
 
 function ThreadReportItem({ entry, thread, workspaceId, projectSlug }: {

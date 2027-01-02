@@ -208,6 +208,27 @@ workspace's owner sees that list in the workspace app under **Settings > App > S
   an Owner or Admin opened them for the workspace ([Let workspaces use systems in your own network](inner-systems.md)). A command that calls
   one that is closed says whom to ask. This is behind a switch, and off for most organisations.
 
+## When a thread says that it is finished
+
+A report is the words of an agent. Nexgile holds them against what it saw in the thread's own steps, and says under the summary what does not fit:
+
+| Under the report | What was seen |
+| --- | --- |
+| **Finished, but tests fail** | In the last run of the tests some failed; the line says how many of how many |
+| **Finished, but not tested after the last change** | The tests ran, and then the agent changed code again |
+| **Finished, but not tested** | There are tests for what was changed, and no run of them, or one without a result |
+| **Finished, but changed no file** | The task was a change, and the thread's branch is the same as before |
+| **Not verified** | With **Verify threads before review** on: a second look found a "Done when" line that is not met |
+
+The agent hears the same at once, while it still works: it then runs the tests, or writes into its summary why it could not. The line goes away when they pass.
+A thread with such a line stays open until you have looked at it, and a channel or a ticket that hears of the thread gets the line too.
+
+Nothing is said where there is nothing to hold against the words: only documents, styles or pictures were changed, the package has no tests, sub-tasks
+did the work, or the checks of the pull request say it themselves. The tests are read from the output of the usual programs (`npm test`, `pytest`,
+`go test`, `dotnet test`, `mvn`, `gradle` and others). That tests pass does not say that they test the right thing: the change is still yours to review.
+
+In a chat there is no report. There the agent is asked to run the tests after its last change, or to say in its answer that it did not, and why.
+
 ## When the disk is full
 
 A workspace's disk has the size it was made with. Each thread has a folder of its own on it, with the code and with what its setup installs.

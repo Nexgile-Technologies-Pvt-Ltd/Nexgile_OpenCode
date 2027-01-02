@@ -259,6 +259,12 @@ function git(folder: string, args: string[]): Promise<string | null> {
   })
 }
 
+/** Every file of a folder in git, by its path in it, with those that are not committed yet; undefined where that is no folder of a repository. */
+export async function filesIn(folder: string): Promise<string[] | undefined> {
+  if (!existsSync(folder)) return undefined
+  return (await git(folder, ['ls-files', '-z', '--cached', '--others', '--exclude-standard']))?.split('\0').filter(Boolean)
+}
+
 /**
  * The files changed in a folder against `base` (absent: HEAD; a branch: where HEAD parted from it),
  * new files included, with their diff, paths relative to the folder; undefined when the folder is

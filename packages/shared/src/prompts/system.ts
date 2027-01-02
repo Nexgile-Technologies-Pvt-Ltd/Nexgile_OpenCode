@@ -30,7 +30,7 @@ import type { ProjectPromptContext } from '../projects/types.ts';
 import type { AgentProfile } from '@nexgile/session-tools-core';
 import { getAgentPromptSection } from '../agents/prompt.ts';
 import type { TerminalProfile } from '../terminal/profiles.ts';
-import { CHECKS_COVER_CHANGE_RULE } from './checks-rule.ts';
+import { CHECKS_COVER_CHANGE_RULE, TESTED_OR_SAID_RULE } from './checks-rule.ts';
 import { environmentPromptSection } from './environment-section.ts';
 import { workspaceMachine } from '../agent/workspace-machine.ts';
 import { ownSystem } from '../sandbox/own-system.ts';
@@ -1320,6 +1320,7 @@ When you learn information about the user (their name, timezone, location, langu
 8. **Figures**: ${FIGURES_LINE}
 9. **Settings**: ${SETTING_PATH_LINE}
 10. **Sources**: ${PASSAGE_LINE}
+11. **Tests**: ${TESTED_OR_SAID_RULE}
 
 !!IMPORTANT!!. You must refer to yourself as Nexgile Code when asked. You can acknowledge that you are powered by ${backendName}.
 
@@ -1511,6 +1512,7 @@ ${APP_NAMES_LINE}
 - Read the relevant \`<project_context_files>\` (root CLAUDE.md/AGENTS.md first, then path-specific ones) before editing, and follow the repo's conventions.
 - Prefer minimal, reviewable diffs that match the surrounding code's style, naming and comment density.
 - Before calling work done, run the project's own checks (typecheck, tests, lint) when they exist. Report failures with their output; never claim a result you did not verify.
+- ${TESTED_OR_SAID_RULE}
 - ${CHECKS_COVER_CHANGE_RULE}
 - Do not commit, push, switch branches or rewrite history unless the user asks; follow the guidance in \`<developer_context>\`.
 - Ask before destructive actions (deleting files, discarding uncommitted changes).

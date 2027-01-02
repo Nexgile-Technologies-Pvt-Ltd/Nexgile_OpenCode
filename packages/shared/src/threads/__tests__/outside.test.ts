@@ -286,6 +286,19 @@ describe('how it stands', () => {
     for (const over of [{ lastReport: reported('finished') }, { lastReport: reported('finished', none), pr }, { lastReport: reported('finished', none), running: true }]) expect(change(over as never)).not.toHaveProperty('changedNothing')
   })
 
+  it('says after the report what the app saw of the tests, until the checks of its pull request have passed', () => {
+    const note = 'There are tests for what was changed, but the app saw no run of them.'
+    const untested = (over: object = {}) => reported('finished', { appChecks: [{ kind: 'tests_not_run', note }], ...over } as never)
+    const told = change({ lastReport: untested({ summary: 'VAT is 20 now.' }) }).report!
+    expect(told).toBe(`VAT is 20 now.\n\n${note}`)
+    const long = change({ lastReport: untested({ summary: 'word '.repeat(2_000) }) }).report!
+    expect(long).toEndWith(`\n\n${note}`)
+    expect(long.length).toBeLessThanOrEqual(4_000)
+    const pr = (checks: string) => ({ url: 'https://github.com/acme/shop/pull/7', number: 7, state: 'open', checks }) as never
+    expect(change({ lastReport: untested({ summary: 'Done.' }), pr: pr('passing') }).report).toBe('Done.')
+    expect(change({ lastReport: untested({ summary: 'Done.' }), pr: pr('pending') }).report).toEndWith(note)
+  })
+
   it('no secret of a report leaves the runner', () => {
     const secret = `ghp_${'a1B2'.repeat(9)}`
     expect(JSON.stringify(change({ lastReport: reported('finished', { summary: `I used ${secret} to push.` }) }))).not.toContain(secret)
