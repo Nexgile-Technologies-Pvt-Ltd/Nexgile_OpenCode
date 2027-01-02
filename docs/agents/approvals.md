@@ -150,6 +150,10 @@ In the kit for TypeScript it is `inParts: { sumOf: 'amount', over: money('500.00
 
 It needs a Runtime that knows the field. An older one refuses the release and says so.
 
+## Something else came for the case
+
+A customer wrote a second letter while the run waits for a yes, and it says another amount. Above the buttons stands what came, when and from whom, and each field that says something else. The list and the cards say it too. Whoever says yes says that they have read it, and a yes that was faster than the letter does not count. [A second letter about the same case](came-again.md) says what a package can do with it.
+
 ## A colleague has answered already
 
 An answer to a customer waits for a yes, and meanwhile a colleague answers by hand in the help desk. The page says so above the buttons: "Eddie Editor has answered the customer already", with the time and the beginning of what they wrote. So do the cards in a conversation and in a [chat program](#in-a-chat-program). While the page is open, the system is asked once a minute, and when nobody has answered, the page says that too, and when it asked.

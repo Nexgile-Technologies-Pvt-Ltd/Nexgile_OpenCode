@@ -178,7 +178,7 @@ test('the message of an event goes after 14 days or after those of its address, 
     for (const id of ['usual', 'short']) {
       await putTrigger(tx, { id, package: 'refunds', workflow: 'refund', kind: 'event', settings: {}, nextAt: null, at })
       await addEventMessage(tx, id, { id: `of-${id}`, at, size: 1, body: plain, ciphertext: plain, keyId: 'k' })
-      await addEventArrival(tx, id, { id: `of-${id}`, at, messageId: `of-${id}`, part: 1, event: 'x', eventId: null, outcome: 'not_wanted', why: null, place: null, field: null, status: 202, times: 1, secret: null, runId: null, againOf: null, by: null, isExample: false })
+      await addEventArrival(tx, id, { id: `of-${id}`, at, messageId: `of-${id}`, part: 1, event: 'x', eventId: null, outcome: 'not_wanted', why: null, place: null, field: null, status: 202, times: 1, secret: null, runId: null, cameAs: null, againOf: null, by: null, isExample: false })
     }
     for (const number of [1, 2]) await putEventSecret(tx, 'usual', { number, madeHere: true, madeAt: at, madeBy: 'p', ciphertext: plain, keyId: 'k' }, { oldUntil: new Date(at.getTime() + 2 * DAY) })
   })

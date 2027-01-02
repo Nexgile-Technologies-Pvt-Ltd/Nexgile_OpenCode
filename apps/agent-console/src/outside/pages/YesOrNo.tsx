@@ -43,7 +43,7 @@ export function YesOrNo({ begins, words, at, refresh, onTaken, send: ask }: YesO
       () => ask(answer!, why || null),
       async ({ outcome, problem }) => {
         if (outcome === 'taken') onTaken()
-        else setSaid(outcome === 'late' ? t('inbox.late') : refusedText(texts, problem))
+        else setSaid(outcome === 'late' ? t('inbox.late') : problem?.code === 'came_again' ? t('answer.came.again') : refusedText(texts, problem))
         await refresh()
       },
     )

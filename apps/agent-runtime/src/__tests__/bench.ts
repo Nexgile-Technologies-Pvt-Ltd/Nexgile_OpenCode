@@ -71,7 +71,7 @@ import { CONTENT_KEYS, contentLines } from './content-connections.ts'
 import { DeliveriesBench, DELIVERY_AREAS, type DeliveryPlay } from './deliveries-bench.ts'
 import { OWNER as BASE_OWNER } from './knowledge-base.ts'
 import { activeLetters, keep } from './letters.ts'
-import { askApproval, askQuestion, openRun, readBefore, unknownResult } from './inbox-things.ts'
+import { askApproval, askQuestion, comesLater, openRun, readBefore, unknownResult } from './inbox-things.ts'
 import type { PiecesReader, ReadingTestsParts } from '@nexgile/agent-runtime/recognition'
 import { showDots } from '@nexgile/text-recognition'
 import { testPageWithEverything } from '@nexgile/text-recognition/pieces/test-pages/pages'
@@ -94,6 +94,7 @@ import { activate } from './orders.ts'
 import { SOCIAL_FILES, SOCIAL_KEYS, socialLines, SYSTEM_OF } from './social-office.ts'
 import { refundsToCompare, runWithRounds } from './pictured-runs.ts'
 import { Nights } from './nights.ts'
+import { activeSecondLetters, type SecondFlow } from './came-again-flows.ts'
 import { activeRepairs, sponsorRepairs, startLedgerly } from './repairs.ts'
 import { RepairsBench, type RepairPlay, REPAIR_AREAS } from './repairs-bench.ts'
 import { addEvents, recordedRun, scopeOf } from './recorded-run.ts'
@@ -271,6 +272,9 @@ REPEAT_AREAS.push(...RECHECK_AREAS)
 /** Real runs about people who have said no to what agents do with them (#2215). */
 const SAID_NO_AREAS = ['protest', 'veto']
 REPEAT_AREAS.push(...SAID_NO_AREAS)
+/** For what comes later for a case (`came-again.e2e.ts`): the workflows of came-again-flows.ts, each test with an area of its own. */
+const SECOND_AREAS = ['tenon', 'spokeshave', 'dovetail']
+REPEAT_AREAS.push(...SECOND_AREAS)
 BOOKING_AREAS.push(...REPEAT_AREAS)
 const repairBooks = startLedgerly()
 // and those of the pages of scans and photos (#2023). Their buttons are pressed in `darkroom`
@@ -1528,6 +1532,27 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     repairBooks.refusesRefunds = false
     return { runId, invoiceId }
   },
+  /**
+   * Something comes for an invoice, over and over: `{ area, flow, invoiceId, comes: [{ amount, note }] }`, in one of SECOND_AREAS. The first begins the run, and the others stand with it. It is over then, or waits
+   * for somebody. `by`: over an access key, else the person Cleo entered it.
+   */
+  async secondLetter({ area, flow = 'tells', invoiceId = `INV-${crypto.randomUUID().slice(0, 8)}`, comes, by = 'person' }: { area: string; flow?: SecondFlow; invoiceId?: string; comes: object[]; by?: 'person' | 'api' }) {
+    const { cleo, key } = (await drawnOnce(`second letters ${area}`, async () => {
+      await activeSecondLetters(program!, (await addPerson(program!, 'Sven', { [area]: ['operator'] })).id, area)
+      return { cleo: (await addPerson(program!, 'Cleo', { [area]: ['clerk'] })).id, key: (await addKey(program!, area, 'operator', { name: 'Mailbox' })).id }
+    })) as { cleo: string; key: string }
+    let runId = ''
+    const cameAs: Array<number | undefined> = []
+    for (const input of comes) {
+      const result = await program!.runtime.starts.start({ areaId: area, workflow: flow, input: { invoiceId, ...input }, by: by === 'api' ? { kind: 'api', id: key } : { kind: 'person', id: cleo } })
+      if (result.kind === 'refused') throw new Error(JSON.stringify(result))
+      runId = result.runId
+      cameAs.push(result.cameAs)
+      // it has come so far that somebody is asked, before something else comes
+      await until('the run is over or waits', async () => ['done', 'failed', 'waiting', 'paused'].includes((await program!.runtime.store.inArea(area, (tx) => getRun(tx, runId)))!.state))
+    }
+    return { runId, invoiceId, cameAs }
+  },
   /** `Nights` of nights.ts: the schedule is there, with the finance system as it is `now`. */
   async nights({ books = 'there', ...options }) {
     nights.booksAre(options.area, books)
@@ -1792,6 +1817,10 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     const id = await (about === 'question' ? askQuestion : askApproval)(program!, { ...options, area, run, outside })
     const { links } = (await DEEDS.outsiders!({ area, about, id })) as { links: Array<{ invitation: string; page: string }> }
     return { run, id, invitation: links[0]!.invitation, page: links[0]!.page }
+  },
+  /** Something else comes for the case of this run from another system: `{ area, run, input }`. */
+  async cameLater({ area, run, input }) {
+    return { number: await comesLater(program!, run, input, area) }
   },
   /** The links of everybody who was asked about this until now, in the order in which they were asked: `{ area, about, id }`. */
   async outsiders({ area, about = 'question', id }) {

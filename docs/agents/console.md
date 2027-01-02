@@ -403,6 +403,10 @@ An agent was wrong for a while, and several people look at the runs of that time
 - **The next run comes by itself** after a press, and the line above it says what was said of the one before, with the way back to it.
 - **No answer came after "Say what came of them"?** The page asks for these runs alone: they may stand on other pages of the list, or in none of it as soon as it was done.
 
+### What came later for its case
+
+When something else came for the case of a run after it had begun, such as a second letter about the same invoice, its page has the part **Came later for this case**: the last 20 things, what each of them says otherwise than the run has, and who has read them. An operator presses **I have read it**. [How it works](came-again.md). The code is in `src/came`: `CameLater.tsx` on the page of the run, and `CameNotice.tsx` above the buttons of a yes, in the inbox, in a conversation and on the bench.
+
 ### What a run left behind
 
 The page of a run has the card **What stands in other systems** as soon as it has done something there or has ended in the middle ([what it says, and what to do](stops.md#a-run-that-ends-in-the-middle)). The code is in `src/runs/behind.ts`, `LeftBehind.tsx` and `Settle.tsx`; `BeforeEnd.tsx` is the same in the window **Stop**, and `EndedRuns.tsx` beside a stop.
@@ -509,6 +513,7 @@ The page **Problems** (`areas/<area>/problems`), for the same people, is the one
 | --- | --- | --- |
 | Runs that hang | Open runs that nobody works on, with a step that fails and is tried again, or with one that takes more than 10 minutes, and what the system said last | [engine.md](engine.md#for-the-operator) has it for each |
 | Runs that failed in the last 24 hours | Those that failed or became overdue in this time, the last one first, also when they began weeks ago, without those that were [tried again](tries.md) or [repeated](repeat.md) since, those that will be tried again by themselves, and those in which [nothing is left to do](stops.md#nothing-is-left-to-do-here): 20 of them, the way to all, and the way to [many at once](#many-failed-runs-at-once) | Opens the run, where an operator can [try its step again](#trying-a-failed-step-again) |
+| Came later for a case | In an area with the part `runs`: for how many cases of the last 90 days [something else came](came-again.md) after their run had begun, and nobody has read it | Opens the list, and reads it on the page of each run |
 | Half done in other systems | In an area with the part `runs`: how many runs of the last 90 days ended in the middle and [have left something](stops.md#a-run-that-ends-in-the-middle) that nobody has seen to | Opens the list, and decides about each, or about many at once |
 | Results that nobody knows | How many | [Looks at the business system](#a-result-that-nobody-knows) |
 | Agents | Those that nobody answers for, without access or model, or near a limit | Opens the agent, which says it in full |

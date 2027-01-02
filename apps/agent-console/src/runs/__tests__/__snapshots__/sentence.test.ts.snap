@@ -1574,6 +1574,28 @@ exports[`every event has a sentence in every language en 1`] = `
     (plain)"
 ,
   
+"case.came_again: Olivia Owner entered something else for this case. No second run began.
+    (waiting)
+    Waits: until somebody has read it
+    Changed: “amount” and “lines.2.price”
+    With: amount 80.00"
+,
+  
+"case.came_again: Something else came for this case, over the access key “Mailbox”. No second run began.
+    (plain)
+    Changed: “amount”
+    With: amount 81.00"
+,
+  
+"case.came_again: Something else came for this case, sent by another system. No second run began.
+    (plain)
+    With: amount 82.00"
+,
+  
+"case.looked_at: Olivia Owner has read what came for the case.
+    (plain)"
+,
+  
 "run.settled: Olivia Owner said that nothing is left to do here.
     (plain)
     Reason: Ada Example got the letter on paper."
@@ -5713,6 +5735,28 @@ exports[`every event has a sentence in every language de 1`] = `
 ,
   
 "run.tried_again: Der Lauf davor ist fehlgeschlagen. Das ist Versuch 2, ab „Read the letter“.
+    (plain)"
+,
+  
+"case.came_again: Olivia Owner hat zu diesem Fall noch etwas eingegeben. Ein zweiter Lauf begann nicht.
+    (waiting)
+    Wartet: bis es jemand gelesen hat
+    Geändert: „amount“ und „lines.2.price“
+    Mit: amount 80.00"
+,
+  
+"case.came_again: Zu diesem Fall kam noch etwas, über den Zugangsschlüssel „Mailbox“. Ein zweiter Lauf begann nicht.
+    (plain)
+    Geändert: „amount“
+    Mit: amount 81.00"
+,
+  
+"case.came_again: Zu diesem Fall kam noch etwas, von einem anderen System gesendet. Ein zweiter Lauf begann nicht.
+    (plain)
+    Mit: amount 82.00"
+,
+  
+"case.looked_at: Olivia Owner hat gelesen, was zu dem Fall kam.
     (plain)"
 ,
   

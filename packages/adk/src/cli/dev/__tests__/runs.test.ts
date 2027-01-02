@@ -314,6 +314,20 @@ test('whether what came in was something for the agent is told with the topics, 
   ])
 })
 
+test('what came later for the case is told with what it says, and who has read it', async () => {
+  const came = { type: 'case.came_again', number: 1, start: 'refund.letter', startedBy: { kind: 'event', id: 'refund.letter' }, input: { amount: '90.00' }, changed: ['amount'] }
+  const lines: string[] = []
+  const stop = new AbortController()
+  const runs = new Runs(runtimeWith([{ id: 'r1', workflow: 'refund', parent: null, events: [began({}), { ...came, waits: false }, { ...came, waits: true }, { type: 'case.looked_at', person: 'p1', upTo: 2 }] }]), (line) => lines.push(line), new Map(), () => {})
+  const following = runs.follow(stop.signal)
+  while (!lines.some((line) => line.includes('has read'))) await Bun.sleep(5)
+  stop.abort()
+  await following
+  expect(lines).toEqual([
+    'INV-1: refund begins with {}', 'INV-1: something else came for this case: {"amount":"90.00"}', 'INV-1: something else came for this case: {"amount":"90.00"}. The run waits until somebody has read it in the Console', 'INV-1: p1 has read what came',
+  ])
+})
+
 test('a rule is told with the row that decided, with all rows that fit, and without one', async () => {
   const decided = (more: object) => ({ type: 'rule.decided', step: 'points', rule: 'delay-points', by: 'table', person: null, ...more })
   const events = [

@@ -357,6 +357,7 @@ runs.step_input GET /api/v1/areas/{area}/runs/{run}/step-input
 runs.left GET /api/v1/areas/{area}/runs/{run}/left
 stops.would_end GET /api/v1/areas/{area}/stops/would-end
 stops.ended GET /api/v1/areas/{area}/stops/{stop}/ended
+runs.came_again GET /api/v1/areas/{area}/runs/{run}/came-again
 runs.times GET /api/v1/areas/{area}/runs/{run}/times
 models.times GET /api/v1/areas/{area}/models/times
 actions.find GET /api/v1/areas/{area}/actions
@@ -921,6 +922,7 @@ export interface StartedWaitsFor {
 export interface Started {
   runId: string
   isNew: boolean
+  cameAs?: number
   waitsFor?: StartedWaitsFor
   callsWebhook?: boolean
   isSeen?: unknown
@@ -1356,6 +1358,13 @@ export interface RunInfoThroughKey {
 }
 
 /** Of `runs.get`. */
+export interface RunInfoCameAgain {
+  came: number
+  read: number
+  run: string
+}
+
+/** Of `runs.get`. */
 export interface RunInfoNamesStepsPlanMoney {
   amount: string
   currency: string
@@ -1521,6 +1530,7 @@ export interface RunInfo {
   repeatedBy: Array<RunInfoRepeatedBy>
   hasTries?: boolean
   throughKey?: RunInfoThroughKey
+  cameAgain: RunInfoCameAgain | null
   isSettled: boolean
   events: number
   lastEventAt: string | null

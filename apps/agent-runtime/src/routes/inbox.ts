@@ -73,6 +73,8 @@ const Entry = z.object({
   isFarAbove: z.boolean(),
   /** An email stands behind it, and nothing proves that it comes from the address in it. `failed`: the check has shown that it does not. */
   mailSender: z.enum(SENDER_DOUBTS).nullable(),
+  /** Something else came for its case since the run began, such as a second letter about the same invoice. What, the approval or the question itself says. */
+  hasCameAgain: z.boolean(),
   run: Id,
   ...RunNames,
   isTest: z.boolean(),
@@ -301,12 +303,14 @@ export const inboxRoutes = [
       wanted: z.record(z.string(), z.unknown()).nullable().default(null),
       /** With a yes: when it goes out, before `latest`. Null: now. Left out by somebody who has said yes before, their time stays. */
       goesAt: z.iso.datetime({ offset: true }).nullable().optional(),
+      /** With a yes: `cameAgain.came` of the approval as the person had it before them. Left out: nothing had come. When there is more by now, the yes is refused with `came_again`. */
+      cameAgain: z.int().min(0).max(1_000).optional(),
     }),
     anyText: 'what the person wrote is refused with words for the page, and stays in its field',
     answer: ApprovalAnswer,
     async handle(ctx) {
       const { runtime, area, params, body, caller } = ctx
-      const result = await runtime.approvals.decide({ areaId: area, approvalId: params.approval, person: personOf(caller).id, here: programOf(caller), answer: body.answer, reason: body.reason, wanted: body.wanted as JsonObject | null, ...(body.goesAt !== undefined && { goesAt: body.goesAt }) })
+      const result = await runtime.approvals.decide({ areaId: area, approvalId: params.approval, person: personOf(caller).id, here: programOf(caller), answer: body.answer, reason: body.reason, wanted: body.wanted as JsonObject | null, ...(body.goesAt !== undefined && { goesAt: body.goesAt }), ...(body.cameAgain !== undefined && { cameAgain: body.cameAgain }) })
       return await approvalAnswer(ctx, params.approval, result)
     },
   }),
@@ -529,6 +533,6 @@ async function unknownOf(ctx: Context, id: string): Promise<UnknownView> {
   return view
 }
 
-const entryView = ({ kind, id, title, effect, amount, currency, role, standInAsked, askedAt, until, isOwn, hasSaidYes, goesAt, isFarAbove, mailSender, runId }: InboxEntry) => ({
-  kind, id, title, effect, amount: amount === null ? null : { value: amount, currency: currency ?? '' }, role, standInAsked, askedAt, until, isOwn, hasSaidYes, goesAt, isFarAbove, mailSender, run: runId,
+const entryView = ({ kind, id, title, effect, amount, currency, role, standInAsked, askedAt, until, isOwn, hasSaidYes, goesAt, isFarAbove, mailSender, hasCameAgain, runId }: InboxEntry) => ({
+  kind, id, title, effect, amount: amount === null ? null : { value: amount, currency: currency ?? '' }, role, standInAsked, askedAt, until, isOwn, hasSaidYes, goesAt, isFarAbove, mailSender, hasCameAgain, run: runId,
 })

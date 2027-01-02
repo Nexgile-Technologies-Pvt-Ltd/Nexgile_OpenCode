@@ -1,9 +1,10 @@
 /**
- * What of a request somebody does not see by themselves: that the same was done for a number that reads like this one, that a colleague has
- * answered the customer already, that nothing proves who has sent the email behind it, which day or number of it can be read in two ways in the text that it comes from, what in its text nobody has finished, and what of it is far above the ones
- * before it that got their yes.
+ * What of a request somebody does not see by themselves: what else came for its case since the run began, that the same was done for a number that reads like this one, that
+ * a colleague has answered the customer already, that nothing proves who has sent the email behind it, which day or number of it can be read in two ways in the text that it
+ * comes from, what in its text nobody has finished, and what of it is far above the ones before it that got their yes.
  */
 import { decimalIn, moneyIn, nameOf, wayOf } from '@nexgile/agent-spec/values'
+import { CameNotice } from '../../came/pages/CameNotice.tsx'
 import type { Times } from '../../runs/times.ts'
 import { areaPath } from '../../state/address.ts'
 import { useTexts } from '../../state/console.tsx'
@@ -16,12 +17,12 @@ import { AnsweredAlready, type AnsweredAlreadyProps } from './AnsweredAlready.ts
 
 export interface FarAboveProps {
   area: string
-  view: Pick<Approval, 'farAbove' | 'amount' | 'inputFields' | 'mailSender' | 'readsAlike' | 'twoWays' | 'unfinished' | 'agent'> & AnsweredAlreadyProps['view']
+  view: Pick<Approval, 'farAbove' | 'amount' | 'inputFields' | 'mailSender' | 'readsAlike' | 'twoWays' | 'unfinished' | 'agent' | 'cameAgain' | 'run'> & AnsweredAlreadyProps['view']
   times: Times
 }
 
 export function FarAbove({ area, view, times }: FarAboveProps) {
-  const { farAbove, amount, inputFields, mailSender, readsAlike, twoWays, unfinished, agent } = view
+  const { farAbove, amount, inputFields, mailSender, readsAlike, twoWays, unfinished, agent, cameAgain, run } = view
   const { t, language } = useTexts()
   const currency = amount?.currency ?? ''
   const far = farAbove.map(({ what, before, highest, half, since }) => {
@@ -35,6 +36,7 @@ export function FarAbove({ area, view, times }: FarAboveProps) {
   const isMadeUp = unfinished.every(({ kind }) => kind === 'nowhere')
   return (
     <>
+      {cameAgain !== null && <CameNotice area={area} came={cameAgain} isForYes mayOpen={run.mayOpen} times={times} />}
       {readsAlike !== null && <ReadsAlike area={area} before={readsAlike} times={times} />}
       {(view.isAnswer || view.answered.length > 0) && <AnsweredAlready area={area} view={view} times={times} />}
       {mailSender !== null && (

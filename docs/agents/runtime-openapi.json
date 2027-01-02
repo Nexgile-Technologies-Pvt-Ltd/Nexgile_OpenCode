@@ -184085,6 +184085,10 @@
                     "isNew": {
                       "type": "boolean"
                     },
+                    "cameAs": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
                     "waitsFor": {
                       "type": "object",
                       "properties": {
@@ -184224,6 +184228,10 @@
                     },
                     "isNew": {
                       "type": "boolean"
+                    },
+                    "cameAs": {
+                      "type": "integer",
+                      "format": "int64"
                     },
                     "waitsFor": {
                       "type": "object",
@@ -184520,6 +184528,10 @@
                     "isNew": {
                       "type": "boolean"
                     },
+                    "cameAs": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
                     "waitsFor": {
                       "type": "object",
                       "properties": {
@@ -184659,6 +184671,10 @@
                     },
                     "isNew": {
                       "type": "boolean"
+                    },
+                    "cameAs": {
+                      "type": "integer",
+                      "format": "int64"
                     },
                     "waitsFor": {
                       "type": "object",
@@ -184964,6 +184980,10 @@
                     "isNew": {
                       "type": "boolean"
                     },
+                    "cameAs": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
                     "waitsFor": {
                       "type": "object",
                       "properties": {
@@ -185088,6 +185108,10 @@
                           },
                           "isNew": {
                             "type": "boolean"
+                          },
+                          "cameAs": {
+                            "type": "integer",
+                            "format": "int64"
                           }
                         },
                         "required": [
@@ -185135,6 +185159,10 @@
                     "isNew": {
                       "type": "boolean"
                     },
+                    "cameAs": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
                     "waitsFor": {
                       "type": "object",
                       "properties": {
@@ -185259,6 +185287,10 @@
                           },
                           "isNew": {
                             "type": "boolean"
+                          },
+                          "cameAs": {
+                            "type": "integer",
+                            "format": "int64"
                           }
                         },
                         "required": [
@@ -198018,6 +198050,13 @@
                             "type": "integer",
                             "format": "int64"
                           },
+                          "cameAs": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "format": "int64"
+                          },
                           "arrival": {
                             "type": [
                               "string",
@@ -198047,6 +198086,7 @@
                           "place",
                           "field",
                           "status",
+                          "cameAs",
                           "arrival",
                           "runId",
                           "message"
@@ -198362,6 +198402,13 @@
                           "isExample": {
                             "type": "boolean"
                           },
+                          "cameAs": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "format": "int64"
+                          },
                           "againOf": {
                             "type": [
                               "string",
@@ -198435,6 +198482,7 @@
                           "secret",
                           "by",
                           "isExample",
+                          "cameAs",
                           "againOf",
                           "hasMessage",
                           "run"
@@ -198689,6 +198737,13 @@
                         "isExample": {
                           "type": "boolean"
                         },
+                        "cameAs": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "format": "int64"
+                        },
                         "againOf": {
                           "type": [
                             "string",
@@ -198762,6 +198817,7 @@
                         "secret",
                         "by",
                         "isExample",
+                        "cameAs",
                         "againOf",
                         "hasMessage",
                         "run"
@@ -199014,6 +199070,13 @@
                       "type": "integer",
                       "format": "int64"
                     },
+                    "cameAs": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "format": "int64"
+                    },
                     "arrival": {
                       "type": [
                         "string",
@@ -199043,6 +199106,7 @@
                     "place",
                     "field",
                     "status",
+                    "cameAs",
                     "arrival",
                     "runId",
                     "message"
@@ -228625,6 +228689,32 @@
                         "name"
                       ]
                     },
+                    "cameAgain": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "came": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "read": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "run": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        }
+                      },
+                      "required": [
+                        "came",
+                        "read",
+                        "run"
+                      ]
+                    },
                     "isSettled": {
                       "type": "boolean"
                     },
@@ -229206,6 +229296,7 @@
                     "goesOnFrom",
                     "repeats",
                     "repeatedBy",
+                    "cameAgain",
                     "isSettled",
                     "events",
                     "lastEventAt",
@@ -244887,6 +244978,707 @@
         ]
       }
     },
+    "/api/v1/areas/{area}/runs/{run}/came-again": {
+      "get": {
+        "tags": [
+          "runs"
+        ],
+        "operationId": "runs.came_again",
+        "summary": "What came for the case of a run after it had begun, such as a second letter about the same invoice: the last 20, the newest first, each with what it says otherwise than the run has, and who has read them. The same thing once more is none of them.",
+        "description": "Needs a role in the area, also one that only a package names.",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "run",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "cameAgain": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "came": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "read": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "run": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "things": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "number": {
+                                "type": "integer",
+                                "format": "int64"
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "start": {
+                                "type": "string"
+                              },
+                              "by": {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "person",
+                                      "event",
+                                      "api"
+                                    ]
+                                  },
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "id",
+                                  "name"
+                                ]
+                              },
+                              "waits": {
+                                "type": "boolean"
+                              },
+                              "differs": {
+                                "type": [
+                                  "array",
+                                  "null"
+                                ],
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "path": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "before": {},
+                                    "now": {}
+                                  },
+                                  "required": [
+                                    "path"
+                                  ]
+                                }
+                              },
+                              "hasMore": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "number",
+                              "at",
+                              "start",
+                              "by",
+                              "waits",
+                              "differs",
+                              "hasMore"
+                            ]
+                          }
+                        },
+                        "fields": {
+                          "type": "object",
+                          "properties": {
+                            "titles": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "type": "string"
+                              }
+                            },
+                            "forms": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "type": "object",
+                                "properties": {
+                                  "format": {
+                                    "type": "string",
+                                    "enum": [
+                                      "decimal",
+                                      "date-time"
+                                    ]
+                                  },
+                                  "currency": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "currencyField": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "format",
+                                  "currency",
+                                  "currencyField"
+                                ]
+                              }
+                            },
+                            "people": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "titles",
+                            "forms"
+                          ]
+                        },
+                        "looked": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "at": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "person": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name"
+                              ]
+                            },
+                            "upTo": {
+                              "type": "integer",
+                              "format": "int64"
+                            }
+                          },
+                          "required": [
+                            "at",
+                            "person",
+                            "upTo"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "came",
+                        "read",
+                        "run",
+                        "things",
+                        "fields",
+                        "looked"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "cameAgain"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ]
+      }
+    },
+    "/api/v1/areas/{area}/runs/{run}/came-again/read": {
+      "post": {
+        "tags": [
+          "runs"
+        ],
+        "operationId": "runs.read_came_again",
+        "summary": "A person says that they have read what came for the case of a run. Their name stands in the record, `has=came_again` finds the run no more, and a run that waited for it goes on. Whoever says yes to an action of the run has read it too, and needs no second word.",
+        "description": "Needs the role operator in the area. Not with an access key.",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "run",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "upTo": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000
+                  }
+                },
+                "required": [
+                  "upTo"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "outcome": {
+                      "type": "string",
+                      "enum": [
+                        "read",
+                        "known",
+                        "more"
+                      ]
+                    },
+                    "cameAgain": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "came": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "read": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "run": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "things": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "number": {
+                                "type": "integer",
+                                "format": "int64"
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "start": {
+                                "type": "string"
+                              },
+                              "by": {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "person",
+                                      "event",
+                                      "api"
+                                    ]
+                                  },
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "id",
+                                  "name"
+                                ]
+                              },
+                              "waits": {
+                                "type": "boolean"
+                              },
+                              "differs": {
+                                "type": [
+                                  "array",
+                                  "null"
+                                ],
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "path": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "before": {},
+                                    "now": {}
+                                  },
+                                  "required": [
+                                    "path"
+                                  ]
+                                }
+                              },
+                              "hasMore": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "number",
+                              "at",
+                              "start",
+                              "by",
+                              "waits",
+                              "differs",
+                              "hasMore"
+                            ]
+                          }
+                        },
+                        "fields": {
+                          "type": "object",
+                          "properties": {
+                            "titles": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "type": "string"
+                              }
+                            },
+                            "forms": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "type": "object",
+                                "properties": {
+                                  "format": {
+                                    "type": "string",
+                                    "enum": [
+                                      "decimal",
+                                      "date-time"
+                                    ]
+                                  },
+                                  "currency": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "currencyField": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "format",
+                                  "currency",
+                                  "currencyField"
+                                ]
+                              }
+                            },
+                            "people": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "titles",
+                            "forms"
+                          ]
+                        },
+                        "looked": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "at": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "person": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name"
+                              ]
+                            },
+                            "upTo": {
+                              "type": "integer",
+                              "format": "int64"
+                            }
+                          },
+                          "required": [
+                            "at",
+                            "person",
+                            "upTo"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "came",
+                        "read",
+                        "run",
+                        "things",
+                        "fields",
+                        "looked"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "outcome",
+                    "cameAgain"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "operator"
+        ]
+      }
+    },
     "/api/v1/areas/{area}/runs/{run}/times": {
       "get": {
         "tags": [
@@ -248048,6 +248840,9 @@
                               null
                             ]
                           },
+                          "hasCameAgain": {
+                            "type": "boolean"
+                          },
                           "run": {
                             "type": "string",
                             "minLength": 1,
@@ -248084,6 +248879,7 @@
                           "goesAt",
                           "isFarAbove",
                           "mailSender",
+                          "hasCameAgain",
                           "run",
                           "caseKey",
                           "subject",
@@ -250293,6 +251089,167 @@
                         ]
                       }
                     },
+                    "cameAgain": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "came": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "read": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "run": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "last": {
+                          "type": "object",
+                          "properties": {
+                            "number": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "at": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "start": {
+                              "type": "string"
+                            },
+                            "by": {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "person",
+                                    "event",
+                                    "api"
+                                  ]
+                                },
+                                "id": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "id",
+                                "name"
+                              ]
+                            },
+                            "waits": {
+                              "type": "boolean"
+                            },
+                            "differs": {
+                              "type": [
+                                "array",
+                                "null"
+                              ],
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "path": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "before": {},
+                                  "now": {}
+                                },
+                                "required": [
+                                  "path"
+                                ]
+                              }
+                            },
+                            "hasMore": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "number",
+                            "at",
+                            "start",
+                            "by",
+                            "waits",
+                            "differs",
+                            "hasMore"
+                          ]
+                        },
+                        "fields": {
+                          "type": "object",
+                          "properties": {
+                            "titles": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "type": "string"
+                              }
+                            },
+                            "forms": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "type": "object",
+                                "properties": {
+                                  "format": {
+                                    "type": "string",
+                                    "enum": [
+                                      "decimal",
+                                      "date-time"
+                                    ]
+                                  },
+                                  "currency": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "currencyField": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "format",
+                                  "currency",
+                                  "currencyField"
+                                ]
+                              }
+                            },
+                            "people": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "titles",
+                            "forms"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "came",
+                        "read",
+                        "run",
+                        "last",
+                        "fields"
+                      ]
+                    },
                     "unfinished": {
                       "type": "array",
                       "items": {
@@ -251566,6 +252523,7 @@
                     "farAbove",
                     "mailSender",
                     "twoWays",
+                    "cameAgain",
                     "unfinished",
                     "answered",
                     "isAnswer",
@@ -252711,6 +253669,11 @@
                       "null"
                     ],
                     "format": "date-time"
+                  },
+                  "cameAgain": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000
                   }
                 },
                 "required": [
@@ -252776,6 +253739,7 @@
                             "file_name",
                             "file_refused",
                             "file_not_looked_at",
+                            "came_again",
                             "changed",
                             "used_before",
                             "said_no",
@@ -254676,6 +255640,167 @@
                             ]
                           }
                         },
+                        "cameAgain": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "came": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "read": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "run": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            },
+                            "last": {
+                              "type": "object",
+                              "properties": {
+                                "number": {
+                                  "type": "integer",
+                                  "format": "int64"
+                                },
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                "start": {
+                                  "type": "string"
+                                },
+                                "by": {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "person",
+                                        "event",
+                                        "api"
+                                      ]
+                                    },
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "id",
+                                    "name"
+                                  ]
+                                },
+                                "waits": {
+                                  "type": "boolean"
+                                },
+                                "differs": {
+                                  "type": [
+                                    "array",
+                                    "null"
+                                  ],
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "path": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "before": {},
+                                      "now": {}
+                                    },
+                                    "required": [
+                                      "path"
+                                    ]
+                                  }
+                                },
+                                "hasMore": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "number",
+                                "at",
+                                "start",
+                                "by",
+                                "waits",
+                                "differs",
+                                "hasMore"
+                              ]
+                            },
+                            "fields": {
+                              "type": "object",
+                              "properties": {
+                                "titles": {
+                                  "type": "object",
+                                  "additionalProperties": {
+                                    "type": "string"
+                                  }
+                                },
+                                "forms": {
+                                  "type": "object",
+                                  "additionalProperties": {
+                                    "type": "object",
+                                    "properties": {
+                                      "format": {
+                                        "type": "string",
+                                        "enum": [
+                                          "decimal",
+                                          "date-time"
+                                        ]
+                                      },
+                                      "currency": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "currencyField": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "format",
+                                      "currency",
+                                      "currencyField"
+                                    ]
+                                  }
+                                },
+                                "people": {
+                                  "type": "object",
+                                  "additionalProperties": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "required": [
+                                "titles",
+                                "forms"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "came",
+                            "read",
+                            "run",
+                            "last",
+                            "fields"
+                          ]
+                        },
                         "unfinished": {
                           "type": "array",
                           "items": {
@@ -255949,6 +257074,7 @@
                         "farAbove",
                         "mailSender",
                         "twoWays",
+                        "cameAgain",
                         "unfinished",
                         "answered",
                         "isAnswer",
@@ -256177,6 +257303,7 @@
                             "file_name",
                             "file_refused",
                             "file_not_looked_at",
+                            "came_again",
                             "changed",
                             "used_before",
                             "said_no",
@@ -258077,6 +259204,167 @@
                             ]
                           }
                         },
+                        "cameAgain": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "came": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "read": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "run": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            },
+                            "last": {
+                              "type": "object",
+                              "properties": {
+                                "number": {
+                                  "type": "integer",
+                                  "format": "int64"
+                                },
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                "start": {
+                                  "type": "string"
+                                },
+                                "by": {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "person",
+                                        "event",
+                                        "api"
+                                      ]
+                                    },
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "id",
+                                    "name"
+                                  ]
+                                },
+                                "waits": {
+                                  "type": "boolean"
+                                },
+                                "differs": {
+                                  "type": [
+                                    "array",
+                                    "null"
+                                  ],
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "path": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "before": {},
+                                      "now": {}
+                                    },
+                                    "required": [
+                                      "path"
+                                    ]
+                                  }
+                                },
+                                "hasMore": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "number",
+                                "at",
+                                "start",
+                                "by",
+                                "waits",
+                                "differs",
+                                "hasMore"
+                              ]
+                            },
+                            "fields": {
+                              "type": "object",
+                              "properties": {
+                                "titles": {
+                                  "type": "object",
+                                  "additionalProperties": {
+                                    "type": "string"
+                                  }
+                                },
+                                "forms": {
+                                  "type": "object",
+                                  "additionalProperties": {
+                                    "type": "object",
+                                    "properties": {
+                                      "format": {
+                                        "type": "string",
+                                        "enum": [
+                                          "decimal",
+                                          "date-time"
+                                        ]
+                                      },
+                                      "currency": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "currencyField": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "format",
+                                      "currency",
+                                      "currencyField"
+                                    ]
+                                  }
+                                },
+                                "people": {
+                                  "type": "object",
+                                  "additionalProperties": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "required": [
+                                "titles",
+                                "forms"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "came",
+                            "read",
+                            "run",
+                            "last",
+                            "fields"
+                          ]
+                        },
                         "unfinished": {
                           "type": "array",
                           "items": {
@@ -259350,6 +260638,7 @@
                         "farAbove",
                         "mailSender",
                         "twoWays",
+                        "cameAgain",
                         "unfinished",
                         "answered",
                         "isAnswer",
@@ -259559,6 +260848,7 @@
                             "file_name",
                             "file_refused",
                             "file_not_looked_at",
+                            "came_again",
                             "changed",
                             "used_before",
                             "said_no",
@@ -261459,6 +262749,167 @@
                             ]
                           }
                         },
+                        "cameAgain": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "came": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "read": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "run": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            },
+                            "last": {
+                              "type": "object",
+                              "properties": {
+                                "number": {
+                                  "type": "integer",
+                                  "format": "int64"
+                                },
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                "start": {
+                                  "type": "string"
+                                },
+                                "by": {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "person",
+                                        "event",
+                                        "api"
+                                      ]
+                                    },
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "id",
+                                    "name"
+                                  ]
+                                },
+                                "waits": {
+                                  "type": "boolean"
+                                },
+                                "differs": {
+                                  "type": [
+                                    "array",
+                                    "null"
+                                  ],
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "path": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "before": {},
+                                      "now": {}
+                                    },
+                                    "required": [
+                                      "path"
+                                    ]
+                                  }
+                                },
+                                "hasMore": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "number",
+                                "at",
+                                "start",
+                                "by",
+                                "waits",
+                                "differs",
+                                "hasMore"
+                              ]
+                            },
+                            "fields": {
+                              "type": "object",
+                              "properties": {
+                                "titles": {
+                                  "type": "object",
+                                  "additionalProperties": {
+                                    "type": "string"
+                                  }
+                                },
+                                "forms": {
+                                  "type": "object",
+                                  "additionalProperties": {
+                                    "type": "object",
+                                    "properties": {
+                                      "format": {
+                                        "type": "string",
+                                        "enum": [
+                                          "decimal",
+                                          "date-time"
+                                        ]
+                                      },
+                                      "currency": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "currencyField": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "format",
+                                      "currency",
+                                      "currencyField"
+                                    ]
+                                  }
+                                },
+                                "people": {
+                                  "type": "object",
+                                  "additionalProperties": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "required": [
+                                "titles",
+                                "forms"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "came",
+                            "read",
+                            "run",
+                            "last",
+                            "fields"
+                          ]
+                        },
                         "unfinished": {
                           "type": "array",
                           "items": {
@@ -262732,6 +264183,7 @@
                         "farAbove",
                         "mailSender",
                         "twoWays",
+                        "cameAgain",
                         "unfinished",
                         "answered",
                         "isAnswer",
@@ -263684,6 +265136,7 @@
                                   "file_name",
                                   "file_refused",
                                   "file_not_looked_at",
+                                  "came_again",
                                   "changed",
                                   "used_before",
                                   "said_no",
@@ -264822,6 +266275,167 @@
                         "sources"
                       ]
                     },
+                    "cameAgain": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "came": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "read": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "run": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "last": {
+                          "type": "object",
+                          "properties": {
+                            "number": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "at": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "start": {
+                              "type": "string"
+                            },
+                            "by": {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "person",
+                                    "event",
+                                    "api"
+                                  ]
+                                },
+                                "id": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "id",
+                                "name"
+                              ]
+                            },
+                            "waits": {
+                              "type": "boolean"
+                            },
+                            "differs": {
+                              "type": [
+                                "array",
+                                "null"
+                              ],
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "path": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "before": {},
+                                  "now": {}
+                                },
+                                "required": [
+                                  "path"
+                                ]
+                              }
+                            },
+                            "hasMore": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "number",
+                            "at",
+                            "start",
+                            "by",
+                            "waits",
+                            "differs",
+                            "hasMore"
+                          ]
+                        },
+                        "fields": {
+                          "type": "object",
+                          "properties": {
+                            "titles": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "type": "string"
+                              }
+                            },
+                            "forms": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "type": "object",
+                                "properties": {
+                                  "format": {
+                                    "type": "string",
+                                    "enum": [
+                                      "decimal",
+                                      "date-time"
+                                    ]
+                                  },
+                                  "currency": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "currencyField": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "format",
+                                  "currency",
+                                  "currencyField"
+                                ]
+                              }
+                            },
+                            "people": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "titles",
+                            "forms"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "came",
+                        "read",
+                        "run",
+                        "last",
+                        "fields"
+                      ]
+                    },
                     "askedAt": {
                       "type": "string",
                       "format": "date-time"
@@ -264985,6 +266599,7 @@
                     "system",
                     "neverBy",
                     "sentences",
+                    "cameAgain",
                     "askedAt",
                     "until",
                     "endsAt",
@@ -265449,6 +267064,7 @@
                             "file_name",
                             "file_refused",
                             "file_not_looked_at",
+                            "came_again",
                             "changed",
                             "used_before",
                             "said_no",
@@ -266447,6 +268063,167 @@
                             "sources"
                           ]
                         },
+                        "cameAgain": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "came": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "read": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "run": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            },
+                            "last": {
+                              "type": "object",
+                              "properties": {
+                                "number": {
+                                  "type": "integer",
+                                  "format": "int64"
+                                },
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                "start": {
+                                  "type": "string"
+                                },
+                                "by": {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "person",
+                                        "event",
+                                        "api"
+                                      ]
+                                    },
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "id",
+                                    "name"
+                                  ]
+                                },
+                                "waits": {
+                                  "type": "boolean"
+                                },
+                                "differs": {
+                                  "type": [
+                                    "array",
+                                    "null"
+                                  ],
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "path": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "before": {},
+                                      "now": {}
+                                    },
+                                    "required": [
+                                      "path"
+                                    ]
+                                  }
+                                },
+                                "hasMore": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "number",
+                                "at",
+                                "start",
+                                "by",
+                                "waits",
+                                "differs",
+                                "hasMore"
+                              ]
+                            },
+                            "fields": {
+                              "type": "object",
+                              "properties": {
+                                "titles": {
+                                  "type": "object",
+                                  "additionalProperties": {
+                                    "type": "string"
+                                  }
+                                },
+                                "forms": {
+                                  "type": "object",
+                                  "additionalProperties": {
+                                    "type": "object",
+                                    "properties": {
+                                      "format": {
+                                        "type": "string",
+                                        "enum": [
+                                          "decimal",
+                                          "date-time"
+                                        ]
+                                      },
+                                      "currency": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "currencyField": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "format",
+                                      "currency",
+                                      "currencyField"
+                                    ]
+                                  }
+                                },
+                                "people": {
+                                  "type": "object",
+                                  "additionalProperties": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "required": [
+                                "titles",
+                                "forms"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "came",
+                            "read",
+                            "run",
+                            "last",
+                            "fields"
+                          ]
+                        },
                         "askedAt": {
                           "type": "string",
                           "format": "date-time"
@@ -266610,6 +268387,7 @@
                         "system",
                         "neverBy",
                         "sentences",
+                        "cameAgain",
                         "askedAt",
                         "until",
                         "endsAt",
@@ -266845,6 +268623,7 @@
                             "file_name",
                             "file_refused",
                             "file_not_looked_at",
+                            "came_again",
                             "changed",
                             "used_before",
                             "said_no",
@@ -270351,6 +272130,26 @@
                         ]
                       }
                     },
+                    "cameAgain": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "came": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "at": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      },
+                      "required": [
+                        "came",
+                        "at"
+                      ]
+                    },
                     "openUntil": {
                       "type": "string",
                       "format": "date-time"
@@ -270407,6 +272206,7 @@
                     "form",
                     "files",
                     "given",
+                    "cameAgain",
                     "openUntil",
                     "answered"
                   ]
@@ -270524,6 +272324,11 @@
                           "null"
                         ],
                         "description": "Without it: null."
+                      },
+                      "cameAgain": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 1000
                       }
                     },
                     "required": [
@@ -270591,6 +272396,7 @@
                             "file_name",
                             "file_refused",
                             "file_not_looked_at",
+                            "came_again",
                             "changed",
                             "used_before",
                             "said_no",
@@ -270962,6 +272768,26 @@
                             ]
                           }
                         },
+                        "cameAgain": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "came": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "at": {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          },
+                          "required": [
+                            "came",
+                            "at"
+                          ]
+                        },
                         "openUntil": {
                           "type": "string",
                           "format": "date-time"
@@ -271018,6 +272844,7 @@
                         "form",
                         "files",
                         "given",
+                        "cameAgain",
                         "openUntil",
                         "answered"
                       ]
@@ -271232,6 +273059,7 @@
                             "file_name",
                             "file_refused",
                             "file_not_looked_at",
+                            "came_again",
                             "changed",
                             "used_before",
                             "said_no",
@@ -273060,6 +274888,7 @@
                             "file_name",
                             "file_refused",
                             "file_not_looked_at",
+                            "came_again",
                             "changed",
                             "used_before",
                             "said_no",

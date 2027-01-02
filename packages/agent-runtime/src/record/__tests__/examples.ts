@@ -357,6 +357,10 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'case.class_asked', v: 1, change: 'change-1', file: null, before: 'protected', class: 'official', person: 'person-1', reason: 'Ada Example sent the wrong paper, and it is deleted.' },
   { type: 'case.class_decided', v: 1, change: 'change-1', file: null, before: 'protected', class: 'official', decision: 'approved', askedBy: 'person-1', person: 'person-4', note: 'Ada Example has said so too.' },
   {
+    type: 'case.came_again', v: 1, number: 1, start: 'refund.letter', startedBy: { kind: 'event', id: 'refund.letter' }, input: { customer: 'Ada Example', order: 4711, note: 'Ada Example has changed her mind.' }, changed: ['note'], waits: false,
+  },
+  { type: 'case.looked_at', v: 1, person: 'person-4', upTo: 1 },
+  {
     type: 'text.translated', v: 1, approvalId: 'approval-1', questionId: null, person: 'person-4', language: 'en', model: 'house/large', costUsd: '0.0021', leftOut: 0,
     texts: [{ text: 'Ada Example bekommt 300 EUR zurück.', from: 'de', pieces: [{ text: 'Ada Example bekommt 300 EUR zurück.', said: 'Ada Example gets 300 EUR back.' }], differs: { missing: [], added: [], isShort: false } }],
   },

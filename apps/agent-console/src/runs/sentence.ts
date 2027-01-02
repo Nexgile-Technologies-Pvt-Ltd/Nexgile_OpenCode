@@ -312,6 +312,14 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       const changed = event.changed.length > 0 ? words.list(event.changed.map((name) => words.quoted(name))) : null
       return say('plain', sentence(asked.repeats === event ? 'runs.story.repeats' : 'runs.story.repeated', values), fact('runs.fact.reason', event.reason), fact('runs.fact.changed', changed), fact('runs.fact.input', event.input))
     }
+    case 'case.came_again': {
+      const { startedBy: { kind, id } } = event
+      const changed = event.changed.length > 0 ? words.list(event.changed.map((name) => words.quoted(name))) : null
+      const text = kind === 'person' ? sentence('runs.story.cameAgainByPerson', { who: words.person(id) }) : kind === 'api' ? sentence('runs.story.cameAgainByApi', { who: words.accessKey(id) }) : sentence('runs.story.cameAgainByEvent')
+      return say(event.waits ? 'waiting' : 'plain', text, fact('runs.fact.waitsForLook', event.waits ? words.t('runs.fact.waitsForLook.yes') : null), fact('runs.fact.changed', changed), fact('runs.fact.input', event.input))
+    }
+    case 'case.looked_at':
+      return say('plain', sentence('runs.story.cameLookedAt', { who: words.person(event.person) }))
     case 'run.settled':
       return say('plain', sentence('runs.story.settled', { who: words.person(event.person) }), fact('runs.fact.reason', event.reason))
     case 'run.tried_again': {

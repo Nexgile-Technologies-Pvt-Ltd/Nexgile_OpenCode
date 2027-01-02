@@ -49,6 +49,13 @@ export function stopCommand(area: string, { covers, id }: Pick<StopTarget, 'cove
   return ['bun run apps/agent-runtime/src/main.ts stops set', `--area ${quoted(area)}`, id === null ? '' : `--${covers} ${quoted(id)}`, `--form ${form}`, allowsReserve ? '--allows-reserve' : '', until === null ? '' : `--until ${until}`, `--reason=${quoted(reason)}`].filter((part) => part !== '').join(' ')
 }
 
+/** The stop of a run for whose case something else came. It always has the same reason, so the Console says it in the language of the reader. */
+export const UNTIL_READ = 'server:came-again'
+/** The Runtime set these itself: nobody has such a name, and no login on the server. */
+const BY_ITSELF: ReadonlySet<string> = new Set([UNTIL_READ, 'server:identities', 'server:rounds', 'server:settings'])
+/** Whether the Runtime stopped it by itself. Its reason says why. */
+export const isByItself = (by: string): boolean => BY_ITSELF.has(by)
+
 /** What a stop that holds covers: `the agent “refund-booker”`. */
 export const coveredBy = ({ t }: Texts, { covers, id, release }: Pick<OpenStop, 'covers' | 'id'> & Partial<Pick<OpenStop, 'release'>>, names: ReadonlyMap<string, string> = new Map()): string =>
   t(`agents.stop.covers.${covers}`, { name: visible(names.get(`${covers}:${id}`) ?? (release ? `${release.package} ${release.version}` : id) ?? '') })

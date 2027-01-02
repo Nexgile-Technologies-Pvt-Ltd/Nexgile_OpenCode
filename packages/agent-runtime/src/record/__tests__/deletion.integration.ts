@@ -274,7 +274,7 @@ async function fullRun(): Promise<RunScope> {
     await endTriggerEvent(tx, `event-${runId}`, { runId, at })
     await giveFilesToRun(tx, [{ id: began, field: 'letter' }], { runId, caseId })
     await addEventMessage(tx, 'form', { id: `message-${runId}`, at, size: 9, body: new TextEncoder().encode(ADA), ciphertext: new Uint8Array(1), keyId: 'k' })
-    await addEventArrival(tx, 'form', { id: `arrival-${runId}`, at, messageId: `message-${runId}`, part: 1, event: 'order.returned', eventId: `mail of ${ADA}`, outcome: 'started', why: null, place: null, field: null, status: 202, times: 1, secret: 1, runId, againOf: null, by: null, isExample: false })
+    await addEventArrival(tx, 'form', { id: `arrival-${runId}`, at, messageId: `message-${runId}`, part: 1, event: 'order.returned', eventId: `mail of ${ADA}`, outcome: 'started', why: null, place: null, field: null, status: 202, times: 1, secret: 1, runId, cameAs: null, againOf: null, by: null, isExample: false })
     await addStart(tx, { runId, triggerId: 'form', forPerson: 'sam', accessKey: 'key-1', content: { found: [{ kind: 'email', rule: 'hide', count: 1, paths: ['/mail'] }] }, at, waits: false })
     await putRight(tx, caseId, 'invoice', { runId, step: 'read', agentId: 'reader', givenTo: 'clerk', givenStep: 'read/clerk/1' }, at)
     await holdBudget(tx, { runId, key: 'case' }, at)

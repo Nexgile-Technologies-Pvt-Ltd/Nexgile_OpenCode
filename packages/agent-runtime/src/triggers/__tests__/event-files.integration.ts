@@ -88,9 +88,11 @@ describe('an event brings a file', () => {
 
   test('the same content is the same case, when the file is its key', async () => {
     await area.activate(workflow({ more: FIELDS, triggers: BY_SHOP, key: '${input.invoice}' }))
-    const one = await send({ invoice: { base64: base64(PDF()), name: 'one.pdf' } })
-    expect(await send({ invoice: { base64: base64(PDF()), name: 'two.pdf' } })).toEqual({ ...one, isNew: false } as EventResult)
-    expect((await filesHere()).map(({ name }) => name)).toEqual(['one.pdf'])
+    const one = await send({ order: 'A-1', invoice: { base64: base64(PDF()), name: 'one.pdf' } })
+    expect(await send({ order: 'A-1', invoice: { base64: base64(PDF()), name: 'two.pdf' } })).toEqual({ ...one, isNew: false } as EventResult)
+    // with something else beside it, it is a second letter about it
+    expect(await send({ order: 'A-2', invoice: { base64: base64(PDF()), name: 'three.pdf' } })).toEqual({ ...one, isNew: false, cameAs: 1 } as EventResult)
+    expect((await filesHere()).map(({ name }) => name).toSorted()).toEqual(['one.pdf', 'three.pdf'])
   })
 
   test('the same address in two fields is fetched once', async () => {

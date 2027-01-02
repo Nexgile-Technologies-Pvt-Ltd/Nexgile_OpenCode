@@ -6,6 +6,7 @@ import { ANSWER_CLOCKS, type AnswerClock } from '@nexgile/agent-spec/schema'
 import { askedOnComputer, connectionAskedFor, getApproval, getPersonInArea, getQuestion, getRunFacts, listNotReached, listQuestionFiles, listRuns, namesOfIds, type QuestionRow } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { Id, Time } from '../http/fields.ts'
+import { CameAgain, cameAgainFor } from '../runs/came-again.ts'
 import { isTalkOfOther, othersDataOf } from '../runs/others-data.ts'
 import type { Runtime } from '../runtime.ts'
 import { NotReached, notReachedView } from './not-reached.ts'
@@ -68,6 +69,8 @@ export const QuestionView = z.object({
   neverBy: z.array(z.string()),
   /** The step of an agent asks whether its answer may go on, because too few of its sentences have a source: each sentence with its sources. Null: it asks something else, or they were read with the access of somebody else. */
   sentences: SentencesView.nullable(),
+  /** Something else came for the case of the run since that began, such as a second letter about the same invoice. Null: nothing came, or the question is not open any more. */
+  cameAgain: CameAgain.nullable(),
   askedAt: Time,
   until: Time,
   endsAt: Time,
@@ -131,6 +134,7 @@ export async function questionView(runtime: Runtime, area: string, personId: str
     about: about && { approval: about.id, title: shows ? about.title : '', askedBy: row.askedByName ?? '' },
     connects: isOpen && may.may ? found.connects : null, computer: isOpen ? found.computer : null, system: request?.system ?? null, neverBy: request?.people?.never ?? [],
     sentences: shows ? await sentencesOfQuestion(runtime, { area, runId: row.runId, person }, row.requestKey) : null,
+    cameAgain: isOpen ? await cameAgainFor(runtime, area, row.runId, { shows }) : null,
     askedAt: row.askedAt, until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, endsAt: row.endsAt, clock: row.clock ?? null, endedAt: row.endedAt, run: found.run,
     you: { may: isOpen && may.may, why: !isOpen ? 'closed' : may.may ? null : may.why, asStandIn: may.may && may.asStandIn },
   }

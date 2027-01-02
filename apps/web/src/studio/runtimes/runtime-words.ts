@@ -40,6 +40,7 @@ const TROUBLES: Readonly<Record<string, string>> = {
   'budget.near': 'studio.runtimes.trouble.budget.near',
   'budget.used_up': 'studio.runtimes.trouble.budget.used_up',
   'channel.agent_gone': 'studio.runtimes.trouble.channel.agent_gone',
+  'case.came_too_often': 'studio.runtimes.trouble.case.came_too_often',
   'channel.button_changed': 'studio.runtimes.trouble.channel.button_changed',
   'channel.certificate_ends': 'studio.runtimes.trouble.channel.certificate_ends',
   'channel.file_not_read': 'studio.runtimes.trouble.channel.file_not_read',

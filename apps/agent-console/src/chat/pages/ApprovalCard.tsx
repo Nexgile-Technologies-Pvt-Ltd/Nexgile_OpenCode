@@ -31,6 +31,9 @@ import { AT_ONCE, readWhen, type When } from '../../inbox/when.ts'
 import { isBlocked, type Send, useSend } from '../../inbox/use-send.ts'
 import { deedOf } from '../../inbox/own-title.ts'
 import { type Approval, limitWords, refusedText } from '../../inbox/words.ts'
+import type { MeanwhileProps } from '../../came/pages/Meanwhile.tsx'
+import { useMeanwhile } from '../../came/use-meanwhile.ts'
+import { MEANWHILE } from '../../came/opens.ts'
 import type { TextKey } from '../../i18n/index.ts'
 import type { Times } from '../../runs/times.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
@@ -156,6 +159,7 @@ function Open({ place, asked, view, known, sending: { state, send }, say, tellFa
   const inbox = inboxIn(place)
   const there = useNowOf(inbox, asked.id)
   const [since] = useState(() => performance.now())
+  const meanwhile = useMeanwhile(view)
   const [isNo, setNo] = useState(false)
   const [when, setWhen] = useState<When>(AT_ONCE)
   const [wrongTime, setWrongTime] = useState<TextKey | null>(null)
@@ -190,7 +194,7 @@ function Open({ place, asked, view, known, sending: { state, send }, say, tellFa
     void tell(async () => {
       const today = await client('approvals.now', { params }, { timeoutMs: LOOK_MS }).catch(() => null)
       if (today?.kind === 'changed' && JSON.stringify(today.changes) !== changes) return 'look'
-      return client('approvals.decide', { params, body: { answer: 'yes', ...(goesAt !== null && { goesAt }) } })
+      return client('approvals.decide', { params, body: { answer: 'yes', ...meanwhile.body, ...(goesAt !== null && { goesAt }) } })
     }, view.peopleNeeded - view.decisions.length > 1 ? t('inbox.done.firstYes', { deed }) : goesAt !== null ? t('inbox.done.later', { deed, at: times.moment(goesAt) }) : t('inbox.done.yes', { deed }), after)
   }
   const no = (reason: string, wanted: Record<string, unknown> | null): void => void tell(() => client('approvals.decide', { params, body: { answer: 'no', reason, wanted } }), t('inbox.done.no', { deed }))
@@ -226,10 +230,13 @@ function Open({ place, asked, view, known, sending: { state, send }, say, tellFa
             />
           )}
           <HowReal system={view.realSystem} />
+          {meanwhile.isNewer && <OpenPage<MeanwhileProps> page={MEANWHILE} isOff={isOff} onRead={meanwhile.read} />}
           <div className="flex flex-wrap items-center gap-3">
-            <Button look="main" disabled={isOff} aria-describedby={ids.once} onClick={yes}>
-              {t('chat.card.yes')}
-            </Button>
+            {!meanwhile.isNewer && (
+              <Button look="main" disabled={isOff} aria-describedby={ids.once} onClick={yes}>
+                {t('chat.card.yes')}
+              </Button>
+            )}
             <Button disabled={isOff} aria-expanded={isNo} aria-controls={isNo ? ids.no : undefined} onClick={() => setNo(!isNo)}>
               {t('chat.card.no')}
             </Button>

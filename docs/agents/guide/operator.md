@@ -92,6 +92,17 @@ The Console does not answer? Whoever may use the server can stop everything with
 
 Open the run, and below the action press **Can this be taken back?** The page says what takes it back, with the values, or why it cannot be. It happens once. For some actions another person has to agree first.
 
+## Something else came for a case
+
+A customer wrote a second time about the same invoice, with another amount. The case has its run already, so no second one began.
+
+1. Open **Problems**. Under **Came later for a case** stands how many there are. Press **Read what came**.
+2. Open a run. **Came later for this case** says what is different from what the run has.
+3. Is the run right all the same? Press **I have read it**. Your name stands in the record, and a run that waited goes on.
+4. Is the new letter right? Stop the run if it is still open, or take back what it did. Then start the case with the right values.
+
+A yes in the inbox says that you have read it, too. More: [a second letter about the same case](../came-again.md).
+
 ## A run ended in the middle
 
 It failed, or somebody ended it, and a part of its work stands in other systems: the invoice is booked, and the letter was never sent.

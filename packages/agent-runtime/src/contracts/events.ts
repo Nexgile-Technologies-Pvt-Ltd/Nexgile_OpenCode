@@ -119,6 +119,8 @@ export type RunEvent =
   | OtherAgentTold
   | OtherAgentAnswered
   | ConversationHeard
+  | CaseCameAgain
+  | CaseLookedAt
   | CaseGivenOut
   | CaseGivenOutWithNote
   | CaseKeptBack
@@ -1936,6 +1938,33 @@ interface ConversationHeard {
 }
 
 /**
+ * Something else has come for the case of this run, such as a second letter about the same invoice (#2215). Nothing began because of it: it stands here, and whoever has to say yes
+ * reads it first. It can come before the run has begun, and after its end.
+ */
+interface CaseCameAgain {
+  type: 'case.came_again'
+  v: 1
+  /** 1 for the first thing that came after the start of the case, also when the run is repeated in between. */
+  number: number
+  /** The start over which it came, by its id. */
+  start: string
+  startedBy: { kind: 'person' | 'event' | 'api'; id: string }
+  /** After the checks of the content, as the input of a run. */
+  input: JsonObject
+  /** The fields that are different from what came before it: `amount`, or `lines.2.price`. */
+  changed: string[]
+  /** The run waits since then until somebody has looked. */
+  waits: boolean
+}
+/** A person has read what came for the case, up to this number. */
+interface CaseLookedAt {
+  type: 'case.looked_at'
+  v: 1
+  person: string
+  upTo: number
+}
+
+/**
  * Two people have made a test of this case with made-up data in it, and it goes to Studio (QUA-3). Written when the second one says yes, so nothing
  * leaves that does not stand here. The actor is the one who said yes.
  */
@@ -2184,6 +2213,8 @@ export const RUN_EVENTS = {
   'other_agent.told': [1],
   'other_agent.answered': [1],
   'conversation.heard': [1],
+  'case.came_again': [1],
+  'case.looked_at': [1],
   'case.given_out': [1, 2],
   'case.kept_back': [1],
   'case.classed': [1],

@@ -13,7 +13,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { Said } from '../../ui/Voice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { actionsText } from '../held-actions.ts'
-import { coveredBy, type OpenStop } from '../words.ts'
+import { coveredBy, isByItself, type OpenStop, UNTIL_READ } from '../words.ts'
 import type { EndedRunsProps } from './EndedRuns.tsx'
 import { Lift } from './Lift.tsx'
 import { maySetStops } from './StopsThatHold.tsx'
@@ -62,9 +62,9 @@ function OneStop({ area, stop, names, at, refresh: refreshStops }: StopsProps & 
   }
   return (
     <Notice kind={isPlanned ? 'info' : 'bad'} titleId={id} title={stop.until === null ? t(`agents.stop.held.${stop.form}`, { what }) : t('agents.lift.until', { what, until: times.moment(stop.until) })}>
-      <p id={`${id}-by`}>{t(isPlanned ? 'agents.lift.planned' : 'agents.lift.by', { who, at: times.moment(stop.at) })}</p>
+      <p id={`${id}-by`}>{isByItself(stop.by) ? t('agents.lift.byItself', { at: times.moment(stop.at) }) : t(isPlanned ? 'agents.lift.planned' : 'agents.lift.by', { who, at: times.moment(stop.at) })}</p>
       <blockquote className="my-1 border-s-2 border-control ps-3 break-words whitespace-pre-line">
-        <bdi>{visible(stop.reason)}</bdi>
+        <bdi>{stop.by === UNTIL_READ ? t('agents.lift.untilRead') : visible(stop.reason)}</bdi>
       </blockquote>
       {stop.allowsReserve && <p>{t('agents.lift.withReserve')}</p>}
       {stop.waitingRuns !== null && stop.waitingRuns > 0 && <p>{t('agents.lift.waiting', { count: stop.waitingRuns })} <Link to={stoppedPath(area.id, stop.stopId)} className="font-medium underline underline-offset-2">{t('agents.lift.see')}</Link></p>}

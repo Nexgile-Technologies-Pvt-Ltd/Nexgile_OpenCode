@@ -15,7 +15,7 @@ export const INBOX_REFUSALS = [
   'reason_missing', 'question_missing', 'too_long', 'bad_character', 'wanted_with_yes', 'wanted_unusable', 'said_before', 'too_many_questions', 'no_stand_in',
   'no_later', 'time_wrong', 'time_over', 'time_too_late',
   'answer_refused', 'content_refused', 'unknown_field', 'unknown_group', 'file_empty', 'file_too_large', 'file_kind', 'file_name', 'file_refused', 'file_not_looked_at',
-  'changed', 'used_before', 'said_no', 'nobody_answered', 'withdrawn',
+  'came_again', 'changed', 'used_before', 'said_no', 'nobody_answered', 'withdrawn',
   'stopped',
 ] as const
 export type InboxRefusal = (typeof INBOX_REFUSALS)[number]
@@ -31,6 +31,8 @@ export const MAY_NOT: Record<MayNot, string> = {
   kept_out: 'This is about you, so another person has to decide.',
   wanted: 'You wanted this instead of an earlier request, or chose somebody outside who answers it. Another person has to decide.',
 }
+/** They had not before them what came meanwhile. */
+export const CAME_AGAIN = refused('came_again', 'Something else came for this case, and you have not read it yet. Read it, and then decide.')
 export const NOT_FOUND = refused('not_found', 'This does not exist any more.')
 
 /** `words`: what the area says to whoever wrote a text that can hurt somebody. Nothing of the text is kept. */

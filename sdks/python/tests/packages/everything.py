@@ -489,6 +489,9 @@ count_again = script(
     time_zone="Europe/Berlin",
     case_key=lambda c: c.input.orderId,
     case_keep="7d",
+    again_open="wait",
+    again_over="begin",
+    again_ignore=["orderId"],
     case_class="official-sensitive",
     triggers=[
         start.manual("by-hand", title="By hand", open_to=[LEAD], case_key=lambda c: c.run.id, at_once=1, per_hour=10),

@@ -36,7 +36,7 @@ const FEW = 10
 
 /** What came of a message that somebody sent or had read once more. */
 interface Became {
-  result: Pick<Extract<TakenAgain, { result: unknown }>['result'], 'outcome' | 'why' | 'place' | 'field' | 'runId'> | null
+  result: Pick<Extract<TakenAgain, { result: unknown }>['result'], 'outcome' | 'why' | 'place' | 'field' | 'runId' | 'cameAs'> | null
 }
 type Done = { text: TextKey } | (Became & { isExample: boolean }) | Extract<TakenAgain, { error: unknown }>
 
@@ -170,7 +170,7 @@ function DoneNotice({ area, done }: { area: string; done: Done }) {
   const lead = t(isExample ? 'addresses.said.sent' : 'addresses.said.again')
   if (result === null) return <Notice>{`${lead} ${t('addresses.became.question')}`}</Notice>
   const why = whyWords(texts, result)
-  const words = isBad(result) ? t('addresses.became.refused', { why: why ?? '' }) : t(`addresses.became.${result.outcome as 'started' | 'again' | 'joined' | 'not_wanted' | 'hello'}`)
+  const words = isBad(result) ? t('addresses.became.refused', { why: why ?? '' }) : t(`addresses.became.${result.outcome === 'joined' && result.cameAs !== null ? 'joined.new' : (result.outcome as 'started' | 'again' | 'joined' | 'not_wanted' | 'hello')}`)
   return (
     <Notice kind={isBad(result) ? 'bad' : result.outcome === 'started' ? 'good' : 'info'}>
       {`${lead} ${words}`}

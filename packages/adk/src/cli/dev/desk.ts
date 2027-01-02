@@ -24,6 +24,11 @@ interface Field {
   enum?: Array<string | number>
   items?: { enum?: string[] }
 }
+/** What came later for the case, such as a second letter about the same invoice. A value that is left out was not there. */
+interface CameAgain {
+  came: number
+  last: { differs: Array<{ path: string[]; before?: unknown; now?: unknown }> | null; hasMore: boolean }
+}
 interface Approval {
   state: string
   title: string
@@ -31,6 +36,7 @@ interface Approval {
   because: string | null
   limits: Array<{ per: string; max: string; takes: string; left: string; currency: string | null }>
   peopleNeeded: number
+  cameAgain?: CameAgain | null
   you: { may: boolean }
 }
 interface Question {
@@ -38,15 +44,16 @@ interface Question {
   title: string
   text: string
   form: { properties: Record<string, Field>; required?: string[] }
+  cameAgain?: CameAgain | null
   you: { may: boolean }
 }
 interface Outcome {
   outcome: 'taken' | 'late' | 'refused'
-  problem: { message: string; fields?: Array<{ field: string; message: string }> } | null
+  problem: { code?: string; message: string; fields?: Array<{ field: string; message: string }> } | null
 }
 
 /** What stands before the person now. In `answer`, a file is the number that the Runtime has given it. */
-type Asked = { waiting: Waiting; person: Person } & ({ kind: 'approval' } | { kind: 'question'; form: Question['form']; left: string[]; answer: Record<string, unknown> })
+type Asked = { waiting: Waiting; person: Person } & ({ kind: 'approval'; /** So many things that came later for the case stood there. */ came: number } | { kind: 'question'; form: Question['form']; left: string[]; answer: Record<string, unknown> })
 
 export interface DeskOptions {
   /** The one who starts the runs comes first. */
@@ -157,6 +164,7 @@ export class Desk {
       const { person, view } = found
       if ('text' in view) {
         tell(`${one.place}: ${view.text}`)
+        this.tellWhatCame(view)
         this.asked = { waiting: one, person, kind: 'question', form: view.form, left: Object.keys(view.form.properties), answer: {} }
         return
       }
@@ -165,19 +173,35 @@ export class Desk {
       if (view.because) tell(`  A person decides, because ${view.because}`)
       for (const { per, takes, max, left, currency } of view.limits) tell(`  It takes ${takes} of ${max}${currency ? ` ${currency}` : ''} for each ${per}, and ${left} is left`)
       if (view.peopleNeeded > 1) tell(`  It needs the yes of ${view.peopleNeeded} people`)
-      this.asked = { waiting: one, person, kind: 'approval' }
+      this.tellWhatCame(view)
+      this.asked = { waiting: one, person, kind: 'approval', came: view.cameAgain?.came ?? 0 }
       return
     }
   }
 
-  private async decide({ waiting, person }: Asked, line: string): Promise<void> {
+  /** What is different in it stands before the person, right above the place where they type their yes. */
+  private tellWhatCame({ cameAgain }: Approval | Question): void {
+    if (!cameAgain) return
+    const { came, last: { differs, hasMore } } = cameAgain
+    const head = came === 1 ? 'Something else came for this case later' : `${came} more things came for this case later`
+    this.options.tell(`  ${head}${!differs ? '' : differs.length === 0 ? `, and ${came === 1 ? 'it' : 'the last one'} says again what stands here` : `. ${came === 1 ? 'It' : 'The last one'} says something else:`}`)
+    const side = (value: unknown) => (value === undefined ? 'not there' : typeof value === 'string' ? value : JSON.stringify(value))
+    for (const { path, before, now } of differs ?? []) this.options.tell(`    ${path.join('.')}: ${side(before)} → ${side(now)}`)
+    if (hasMore) this.options.tell('    There is more. The Console shows all of it.')
+  }
+
+  private async decide({ waiting, person, came }: Extract<Asked, { kind: 'approval' }>, line: string): Promise<void> {
     const { tell } = this.options
     const isYes = /^y(?:es)?$/i.test(line)
     const no = /^no?(?:[\s:,.;-]+(.*))?$/i.exec(line)
     if (!isYes && !no) return tell('Type yes, or no and why. An empty line leaves it open.')
     if (no && !no[1]) return tell('Say why after the no, such as: no the delay was agreed')
-    const { outcome, problem } = await person.call<Outcome>('/api/v1/areas/:area/approvals/:id/decide', { method: 'POST', params: { id: waiting.id }, body: no ? { answer: 'no', reason: no[1] } : { answer: 'yes' } })
-    if (outcome === 'refused') return tell(problem?.message ?? NOT_TAKEN)
+    const { outcome, problem } = await person.call<Outcome>('/api/v1/areas/:area/approvals/:id/decide', { method: 'POST', params: { id: waiting.id }, body: no ? { answer: 'no', reason: no[1] } : { answer: 'yes', ...(came > 0 && { cameAgain: came }) } })
+    if (outcome === 'refused') {
+      tell(problem?.message ?? NOT_TAKEN)
+      // it is read before it is asked again
+      return problem?.code === 'came_again' ? this.ask() : undefined
+    }
     // when it needs two people, the next one is asked now
     this.asked = null
     await this.ask()

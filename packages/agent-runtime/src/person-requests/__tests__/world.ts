@@ -133,7 +133,7 @@ export async function requestsWorld(): Promise<RequestsWorld> {
       await addEventMessage(tx, 'shop', { id, at, size: 9, ...sealMessage(KEYS, AREA, id, { headers: {}, type: 'application/json', ...kept }) })
       await addEventArrival(tx, 'shop', {
         id: `arrival-${id}`, at, messageId: id, part: 1, event: 'order.returned', eventId: `what the shop calls ${id}`, outcome: began ? 'started' : 'refused', why: began ? null : 'mapping', place: null, field: null,
-        status: began ? 202 : 422, times: 1, secret: 1, runId: began?.runId ?? null, againOf: null, by: null, isExample: false,
+        status: began ? 202 : 422, times: 1, secret: 1, runId: began?.runId ?? null, cameAs: null, againOf: null, by: null, isExample: false,
       })
     }),
     events: async () => (await store.inArea(AREA, (tx) => listAreaEvents(tx, { limit: 1000 }))).toReversed().map(({ type, actor, details }) => ({ type, actor: 'id' in actor ? actor.id : actor.kind, details: details as Record<string, unknown> })),

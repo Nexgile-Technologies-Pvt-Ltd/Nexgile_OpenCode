@@ -4,6 +4,7 @@ import { asksForSources, verdictsFor } from '@nexgile/agent-runtime/testing'
 import { type AskedWorld, askedWorld, callerKey } from './asked-world.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
 import { helpdeskIn, HelpdeskWorld, type Says, Talker, withDamage, wordsOf } from './helpdesk.ts'
+import { comesLater } from './inbox-things.ts'
 import { until } from './test-runs.ts'
 import { TokenService } from './token-service.ts'
 
@@ -173,6 +174,27 @@ describe('what the agent does', () => {
     expect([over.status.state, textOf(over)]).toEqual(['TASK_STATE_COMPLETED', 'It is booked.'])
     expect((await taskOf(send(mia, yes))).id).toBe(task.id)
     expect(world.refunds.slice(before)).toMatchObject([{ invoiceId: 'INV-2', amount: '80.00' }])
+  })
+
+  test('does not go out with a yes that has not seen what came for the case meanwhile', async () => {
+    const before = world.refunds.length
+    world.invoices.set('INV-8', { invoiceId: 'INV-8', customerId: 'C-1', amount: '15.00', status: 'paid' })
+    world.script = ({ answers }): Says => (answers.length === 0 ? book('15.00', 'INV-8') : 'It is booked.')
+    const task = await taskOf(send(mia, message('Refund 15 euros of INV-8.')))
+    const { approval } = task.status.message.parts[1].data
+    await comesLater(w.program, task.id, { text: 'Refund 5 euros of INV-8.' })
+    const now = (await rpc(mia, 'GetTask', { id: task.id })).result
+    expect(now.status.message.parts).toMatchObject([{ text: expect.stringContaining('Something else came for this case') }, { data: { approval, cameAgain: { came: 1, at: expect.any(String), differs: expect.any(Array) } } }])
+    for (const said of [{}, { cameAgain: 0 }]) {
+      expect((await send(mia, message([{ data: { approval, answer: 'yes', ...said } }], { taskId: task.id }))).error).toMatchObject({ code: -32602, message: expect.stringContaining('came') })
+    }
+    for (const cameAgain of [-1, 1.5, '1']) {
+      expect((await send(mia, message([{ data: { approval, answer: 'yes', cameAgain } }], { taskId: task.id }))).error).toMatchObject({ code: -32602, message: expect.stringContaining('cameAgain') })
+    }
+    expect(world.refunds).toHaveLength(before)
+    const over = await taskOf(send(mia, message([{ data: { approval, answer: 'yes', cameAgain: 1 } }], { taskId: task.id })))
+    expect([over.status.state, textOf(over)]).toEqual(['TASK_STATE_COMPLETED', 'It is booked.'])
+    expect(world.refunds.slice(before)).toMatchObject([{ invoiceId: 'INV-8', amount: '15.00' }])
   })
 
   test('is not done after a no', async () => {

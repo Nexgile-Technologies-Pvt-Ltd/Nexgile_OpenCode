@@ -385,7 +385,7 @@ export const everything: WorkflowEntry<typeof ORDER_ID> = workflow(
   {
     description: 'Every kind of step, with every field.',
     timeZone: 'Europe/Berlin',
-    case: { key: ({ input }) => input.orderId, keep: '7d', class: 'official-sensitive' },
+    case: { key: ({ input }) => input.orderId, keep: '7d', again: { open: 'wait', over: 'begin', ignore: ['orderId'] }, class: 'official-sensitive' },
     triggers: [
       { id: 'by-hand', title: 'By hand', kind: 'manual', openTo: [LEAD], caseKey: '${run.id}', limit: { atOnce: 1, perHour: 10 } },
       { id: 'by-program', title: 'By a program', kind: 'api', caseKey: '${run.id}', about: '${input.orderId}', limit: { atOnce: 1, inARow: 50 } },

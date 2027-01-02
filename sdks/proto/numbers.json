@@ -32,7 +32,8 @@
       "is_new": [2,"bool"],
       "waits_for": [3,".LimitWait"],
       "calls_webhook": [4,"bool"],
-      "is_seen": [5,"bool"]
+      "is_seen": [5,"bool"],
+      "came_as": [6,"int64"]
     },
     "LimitWait": {
       "for_what": [1,"string"],
@@ -99,7 +100,8 @@
       "through_key": [36,".Run.ThroughKey"],
       "connections": [37,"list .Run.Connection"],
       "bases": [38,"map string"],
-      "more_children": [39,"int64"]
+      "more_children": [39,"int64"],
+      "came_again": [40,".CameCount"]
     },
     "Starter": {
       "kind": [1,"string"],
@@ -529,7 +531,8 @@
       "is_test": [16,"bool"],
       "is_talk": [17,"bool"],
       "is_far_above": [18,"bool"],
-      "mail_sender": [19,"string"]
+      "mail_sender": [19,"string"],
+      "has_came_again": [20,"bool"]
     },
     "Inbox.Entry.Amount": {
       "value": [1,"string"],
@@ -572,7 +575,8 @@
       "clock": [30,"string"],
       "not_reached": [31,"list .Question.NotReached"],
       "passed_on": [32,"bool"],
-      "never_by": [33,"list string"]
+      "never_by": [33,"list string"],
+      "came_again": [34,".CameAgain"]
     },
     "Question.Detail": {
       "options": [1,"map string"],
@@ -832,7 +836,8 @@
       "never_by": [69,"list string"],
       "is_about_you": [70,"bool"],
       "unfinished": [71,"list .Approval.Unfinished"],
-      "reads_alike": [72,".Approval.ReadsAlike"]
+      "reads_alike": [72,".Approval.ReadsAlike"],
+      "came_again": [73,".CameAgain"]
     },
     "Approval.Limit": {
       "name": [1,"string"],
@@ -1045,7 +1050,8 @@
       "answer": [3,"string"],
       "reason": [4,"string"],
       "wanted": [5,"Struct"],
-      "goes_at": [6,"string"]
+      "goes_at": [6,"string"],
+      "came_again": [7,"int64"]
     },
     "Decided": {
       "outcome": [1,"string"],
@@ -1549,6 +1555,35 @@
       "amount": [3,".Inbox.Entry.Amount"],
       "is_done": [4,"bool"],
       "run_id": [5,"string"]
+    },
+    "CameCount": {
+      "came": [1,"int64"],
+      "read": [2,"int64"],
+      "run": [3,"string"]
+    },
+    "CameAgain": {
+      "came": [1,"int64"],
+      "read": [2,"int64"],
+      "run": [3,"string"],
+      "last": [4,".CameAgain.Last"],
+      "fields": [5,".Approval.InputFields"]
+    },
+    "CameAgain.Last": {
+      "number": [1,"int64"],
+      "at": [2,"string"],
+      "start": [3,"string"],
+      "by": [4,".Starter"],
+      "waits": [5,"bool"],
+      "differs": [6,".CameAgain.Last.DiffersList"],
+      "has_more": [7,"bool"]
+    },
+    "CameAgain.Last.Differ": {
+      "path": [1,"list string"],
+      "before": [2,"Value"],
+      "now": [3,"Value"]
+    },
+    "CameAgain.Last.DiffersList": {
+      "items": [1,"list .CameAgain.Last.Differ"]
     }
   },
   "calls": {

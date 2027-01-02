@@ -673,6 +673,10 @@ decides_about:
 | `case` | yes | fields | One piece of business work. The same case is not started twice. |
 | `case.key` | yes | text | What makes two starts the same case: "${input.invoiceId}". One value, because an expression does not put texts together. |
 | `case.keep` |  | text | For this time, the same key gives the run that is there. 30 days when nothing is written. |
+| `case.again` |  | fields | What becomes of something else that comes for the same case, such as a second letter about the same invoice. Exactly the same once more is never something else. |
+| `case.again.open` |  | `tell`, `wait`, `nothing` | While the run is open. "tell": it stands with the run, and whoever has to say yes reads it first. "wait": the same, and the run waits before its next step until an operator has looked. "nothing": as if it had not come. "tell" when nothing is written. |
+| `case.again.over` |  | `tell`, `begin`, `nothing` | When the run is over. "tell": it stands with the run, and the page Problems says that nobody has read it. "begin": a new run of the case begins with it. "nothing": as if it had not come. "tell" when nothing is written. |
+| `case.again.ignore` |  | list: text | Fields of the input that are nothing new alone, such as the time at which something was sent or the number of an email. |
 | `case.class` |  | `unofficial`, `official`, `official-sensitive`, `protected`, `secret`, `top-secret` or text | The class of its information, for the rules of the organisation: one that every case has, such as "protected", or the field that says it, such as "${input.class}". A marking in the texts of the case counts too: the higher one holds. What is no class counts as the highest that a rule names. |
 | `triggers` | yes | list: fields | What starts it. An empty list for a workflow that only other workflows use. |
 | `input` | yes | [shape](#shapes-of-data) of the type `object` | What is known at the start. |
@@ -705,7 +709,9 @@ decides_about:
 
 **The case.** Two starts with the same `case.key` are one case: the second one starts nothing and gets the run that is
 there. So two letters about one invoice do not start two refunds. This holds for the time in `case.keep`; after it, the
-same key starts a new run.
+same key starts a new run. When the second one says something else, it is not lost: it stands with that run, and whoever has to
+say yes reads it first. `case.again` says whether the run waits until somebody has looked, and whether a new run begins when it
+is over ([A second letter about the same case](came-again.md)).
 
 **The order.** Steps are done one after the other, as they stand in the list. `after: [a, b]` waits for these two steps
 instead, and `after: []` begins at once. `when` is an expression: when it is false, the step is skipped, and its output is

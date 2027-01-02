@@ -40,7 +40,7 @@ export const OF_SOURCES = ['sources', 'sources_refused', 'sources_unmatched'] as
 /** Only where the sentences of answers are held against what was read, or what was done. */
 export const OF_ANSWERS = ['answers_unsourced', 'answers_untrue'] as const
 /** What a run has when one of the numbers above the list is counted from it. */
-export const HAS = ['time', 'first_word', 'tokens', 'cost', 'talk', 'person', 'score', 'wait', 'tool', 'cache', 'file', 'left', 'half_done', ...OF_SOURCES, ...OF_ANSWERS] as const satisfies ReadonlyArray<Asked['has']>
+export const HAS = ['time', 'first_word', 'tokens', 'cost', 'talk', 'person', 'score', 'wait', 'tool', 'cache', 'file', 'left', 'half_done', 'came_again', ...OF_SOURCES, ...OF_ANSWERS] as const satisfies ReadonlyArray<Asked['has']>
 /** The time beside which the numbers stand: the one right before, or the same days a year ago. */
 export type Against = NonNullable<NonNullable<CallInput<'runs.numbers'>['query']>['against']>
 export const ENDED = ['24', '168'] as const

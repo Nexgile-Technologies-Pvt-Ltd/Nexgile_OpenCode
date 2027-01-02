@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { type Random, randomFrom } from '../../testing/random.ts'
 import {
-  addApproval, addAttempt, addDecision, addNotices, addQuestion, addQuestionFile, type ApprovalRow, type AreaTx, countInbox, delayNotices, deleteOldNotices, endApproval, endNotices, endQuestion, endSignal, getApproval, getQuestion, giveApprovalBack, holdLiveInbox,
+  addApproval, addAttempt, addDecision, addNotices, addQuestion, addQuestionFile, type ApprovalRow, type AreaTx, cameAgainOf, countCameAgain, countInbox, delayNotices, deleteOldNotices, endApproval, endNotices, endQuestion, endSignal, getApproval, getQuestion, giveApprovalBack, holdLiveInbox,
   type InboxQuestion, listApprovalsAlike, listApprovalsOfRequest, listDue, listInbox, listLiveApprovals, listOpenQuestions, listQuestionFiles, listQuestionsAbout,
   listSameQuestions, listSignalsDue, lockApprovalsLike, markAttemptSent, moveApproval, moveQuestion, nextOfInbox, noteNothingDone, putApprovalForward, putApprovalOff, putArea, putPerson, type QuestionRow, sha256, takeNotices, useApproval,
 } from '../index.ts'
@@ -26,13 +26,17 @@ beforeAll(async () => {
 })
 afterAll(() => t?.drop())
 
-/** Two workflows. No two runs have the same id, also not in two areas. */
+/** Two workflows. No two runs have the same id, also not in two areas. Something else came for the case of the second one. */
 const runsOf = (area: string) => ['refund', 'refund', 'delivery'].map((workflow, index) => ({ id: `run-${index + 1}-${area}`, workflow }))
+const hasCame = (runId: string) => runId.startsWith('run-2-')
 async function addArea(area: string): Promise<void> {
   await t.store.asAdministrator((tx) => putArea(tx, { id: area, name: area, timeZone: 'Europe/Berlin', at: at(0) }))
   const releaseId = await addTestRelease(t.store, area)
   await addTestRelease(t.store, area, '2.0.0')
-  for (const run of runsOf(area)) await addTestRun(t.store, area, { ...run, releaseId })
+  for (const run of runsOf(area)) {
+    await addTestRun(t.store, area, { ...run, releaseId })
+    if (hasCame(run.id)) await t.store.inArea(area, async (tx) => countCameAgain(tx, (await cameAgainOf(tx, run.id))!.caseId))
+  }
 }
 
 type Approval = Omit<ApprovalRow, 'caseId' | 'releaseDigest'> & { nextAt: Date | null }
@@ -89,7 +93,7 @@ class Plain {
       effect: isApproval(row) ? row.effect : null, amount: isApproval(row) ? row.amount?.value ?? null : null, currency: isApproval(row) ? row.amount?.currency ?? null : null,
       askedAt: row.askedAt, until: untilOf(row), endsAt: row.endsAt, standInAsked: row.standInAskedAt !== null,
       isOwn: isApproval(row) && (row.wantedBy.includes(personId) || (row.ownAllowed === null && row.notBy.includes(personId))),
-      hasSaidYes: isApproval(row) && this.saidYes.some((one) => one.approvalId === row.id && one.person === personId), goesAt: goesAtOf(row), isFarAbove: isApproval(row) && (row.farAbove ?? []).length > 0, mailSender: (isApproval(row) && row.mailSender) || null,
+      hasSaidYes: isApproval(row) && this.saidYes.some((one) => one.approvalId === row.id && one.person === personId), goesAt: goesAtOf(row), isFarAbove: isApproval(row) && (row.farAbove ?? []).length > 0, mailSender: (isApproval(row) && row.mailSender) || null, hasCameAgain: hasCame(row.runId),
     }))
   }
 }

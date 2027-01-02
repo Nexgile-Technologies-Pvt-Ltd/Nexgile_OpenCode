@@ -126,6 +126,10 @@ Days, whole numbers, choices and the number of a thing are of no kind, and may s
 - **Up to 20 files** of the case, which they may open on the page. They see no others, and nothing else of the case.
 - **In a test,** `by: outside` answers for them ([tests.md](tests.md#what-a-test-says)). In a try and in a test nobody gets an email.
 
+### When something else came for the case
+
+A second letter came about the case while somebody outside is asked for a yes. Their page says that something came and when, and not what it says: a person of the company has to [read it](came-again.md) first. Their yes counts when they have seen that line, and a no always counts.
+
 ### What somebody outside can never do
 
 - **Approve alone what cannot be taken back.** For an action with `effect: final` their yes counts as one, and one of the area has to say yes too. The people of the area are asked at the same moment. The check wants `people: 2` there ([OUTSIDE_ALONE](checks.md#outside_alone)), and the Runtime holds to it also when a package of before does not say it.

@@ -55,11 +55,13 @@ export interface StartWords {
   real: TextKey
   started: TextKey
   there: TextKey
+  /** The same, and what they entered says something else. */
+  thereNew: TextKey
   toThere: TextKey
   toList: TextKey
   person: TextKey
 }
-const WORDS: StartWords = { title: 'starts.form.title', go: 'starts.form.go', real: 'starts.form.real', started: 'starts.form.started', there: 'starts.form.there', toThere: 'starts.form.toRun', toList: 'starts.form.toList', person: 'starts.form.person' }
+const WORDS: StartWords = { title: 'starts.form.title', go: 'starts.form.go', real: 'starts.form.real', started: 'starts.form.started', there: 'starts.form.there', thereNew: 'starts.form.there.new', toThere: 'starts.form.toRun', toList: 'starts.form.toList', person: 'starts.form.person' }
 
 /** `tables`: of what there is to choose, for those who look after it. The page gives it, because the pages for employees have none and load nothing of it. */
 export function StartByHand({ area, id, words, tables }: { area: AreaOfMe; id: string; words?: StartWords; tables?(form: Form, refresh: () => void): ReactNode }) {
@@ -128,7 +130,8 @@ function InputForm({ area, chosen, onChoose, form: { package: name, workflow, id
   /** The case has a class that the person who has started it may not see. */
   const [unseen, setUnseen] = useState<{ isNew: boolean } | null>(null)
   /** The run that the case had already. */
-  const [there, setThere] = useState<string | null>(null)
+  /** The run that the case had already. `isSaidNew`: what they entered says something else, and stands with it now. */
+  const [there, setThere] = useState<{ run: string; isSaidNew: boolean } | null>(null)
   /** What is wrong stands in the row of a file. */
   const [isInRow, setIsInRow] = useState(false)
   const nameOf = useMemo(namesOfRequests, [])
@@ -193,7 +196,7 @@ function InputForm({ area, chosen, onChoose, form: { package: name, workflow, id
           throw error
         }
       },
-      ({ runId, isNew, waitsFor, isSeen }) => {
+      ({ runId, isNew, waitsFor, isSeen, cameAs }) => {
         if (isSeen === false) {
           if (isNew) {
             desk?.files.handOver()
@@ -201,7 +204,11 @@ function InputForm({ area, chosen, onChoose, form: { package: name, workflow, id
           }
           return setUnseen({ isNew })
         }
-        if (!isNew) return setThere(runId)
+        if (!isNew) {
+          // what stands with the run now has its files too
+          if (cameAs !== undefined) desk?.files.handOver()
+          return setThere({ run: runId, isSaidNew: cameAs !== undefined })
+        }
         desk?.files.handOver()
         address.go(areaPath(area, 'runs', runId))
         voice.say(waitsFor ? budgetSays(waitsFor, 'waits') : t(words.started))
@@ -258,7 +265,8 @@ function InputForm({ area, chosen, onChoose, form: { package: name, workflow, id
         {unseen && <OpenPage<UnseenProps> page={UNSEEN} {...unseen} />}
         {there !== null && (
           <Notice title={t(words.there)}>
-            <Link to={areaPath(area, 'runs', there)} className="underline underline-offset-2">
+            {there.isSaidNew && <p>{t(words.thereNew)}</p>}
+            <Link to={areaPath(area, 'runs', there.run)} className="underline underline-offset-2">
               {t(words.toThere)}
             </Link>
           </Notice>

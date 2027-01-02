@@ -11,7 +11,7 @@ import type { BroughtFiles, FileBeside, Files } from '../files/index.ts'
 import type { SeenAnswers } from '../gateway/parts.ts'
 import type { RunStart } from '../interpreter/index.ts'
 import type { StoredOthers } from '../others/index.ts'
-import type { RuntimeKeys } from '../record/index.ts'
+import type { RuntimeKeys, StoredRunRecord } from '../record/index.ts'
 import type { TryAgainSetting } from '../series/index.ts'
 import type { StoppedForNow } from '../stops/for-new.ts'
 import type { AreaTx, FileGiver, ReadyTrigger, Store, TriggerKind, WholeRoom } from '../store/index.ts'
@@ -101,6 +101,8 @@ export type StartResult =
       kind: 'started'
       runId: string
       isNew: boolean
+      /** Something else came for a case that has its run already: as which one it stands there now, 1 for the first. */
+      cameAs?: number
       /** The run is written down and waits for a budget of the area. */
       waitsFor?: BudgetStopTold
       /** Of a start with an access key that has a budget: what is left of it now. */
@@ -219,6 +221,8 @@ export interface StartsOptions {
     load(areaId: string, releaseDigest: string): Promise<AgentPackage | null>
   }
   content: Pick<ContentChecks, 'check' | 'knownIn'>
+  /** Where something stands that comes for a case which has its run already (`came-again.ts`). */
+  record: Pick<StoredRunRecord, 'appendIn' | 'readIn'>
   hidesInName: HidesInName
   /** Whom to tell and what to say when an input can hurt people. Left out: what holds until an area writes something else. */
   harm?: HarmDesk

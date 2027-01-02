@@ -3905,6 +3905,54 @@
       },
       "private": "AAHAmTwIbwxizBqvV09dnAOQFV2PLFa++HPMsOQwhOFp/AcL5oJLhRyW6gBAk/iKYnFULnh36kWJiM6ehFy0s5DJty0uKub8EmKHioPUGFDqIZ3LuvAWkYxHJHhr/Q==",
       "digest": "3604c0e93b49fbdc93ed12f7c5b1070050c6f40c6c320e9eeb469d3c45bd9673"
+    },
+    {
+      "number": 139,
+      "key": "example-139",
+      "at": "2026-12-04T10:02:19.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "case.came_again",
+      "v": 1,
+      "previousDigest": "3604c0e93b49fbdc93ed12f7c5b1070050c6f40c6c320e9eeb469d3c45bd9673",
+      "details": {
+        "type": "case.came_again",
+        "v": 1,
+        "number": 1,
+        "start": "refund.letter",
+        "startedBy": {
+          "kind": "event",
+          "id": "refund.letter"
+        },
+        "changed": [
+          "note"
+        ],
+        "waits": false
+      },
+      "private": "AAEBClqpr9ckRFUkcPpU2BbXhT0OOvVkoFo76E5+4tn4l1Yjj35BArMPYOK/BdeJFR09U5MFeAKm1zfkA2T10np9OMWxJqwdm1LmyDYmyiFS93cU7x4/g4Ok1doLyEv9BCdoZis3e3yflaAwdT/x0c8ESeJRePNVX1c=",
+      "digest": "34b44589c8f3a203d5998ec89fa93330a02baff724fe623c37f029d1dd829e93"
+    },
+    {
+      "number": 140,
+      "key": "example-140",
+      "at": "2026-12-04T10:02:20.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "case.looked_at",
+      "v": 1,
+      "previousDigest": "34b44589c8f3a203d5998ec89fa93330a02baff724fe623c37f029d1dd829e93",
+      "details": {
+        "type": "case.looked_at",
+        "v": 1,
+        "person": "person-4",
+        "upTo": 1
+      },
+      "private": null,
+      "digest": "1c3fb3d779da28d771a5d71acddee87181dc419270ca0e5162b45b8de9090ce8"
     }
   ]
 }

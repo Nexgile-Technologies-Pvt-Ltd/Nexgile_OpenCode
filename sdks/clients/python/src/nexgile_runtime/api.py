@@ -360,6 +360,7 @@ runs.step_input GET /api/v1/areas/{area}/runs/{run}/step-input
 runs.left GET /api/v1/areas/{area}/runs/{run}/left
 stops.would_end GET /api/v1/areas/{area}/stops/would-end
 stops.ended GET /api/v1/areas/{area}/stops/{stop}/ended
+runs.came_again GET /api/v1/areas/{area}/runs/{run}/came-again
 runs.times GET /api/v1/areas/{area}/runs/{run}/times
 models.times GET /api/v1/areas/{area}/models/times
 actions.find GET /api/v1/areas/{area}/actions
@@ -992,6 +993,7 @@ class StartedWaitsFor(_StartedWaitsForAlways, _StartedWaitsFor):
 
 
 class _Started(TypedDict, total=False):
+    cameAs: int
     waitsFor: StartedWaitsFor
     callsWebhook: bool
     isSeen: Any
@@ -1490,6 +1492,14 @@ class RunInfoThroughKey(TypedDict):
     name: str | None
 
 
+class RunInfoCameAgain(TypedDict):
+    """Of `runs.get`."""
+
+    came: int
+    read: int
+    run: str
+
+
 class RunInfoNamesStepsPlanMoney(TypedDict):
     """Of `runs.get`."""
 
@@ -1695,6 +1705,7 @@ class RunInfo(_RunInfo):
     goesOnFrom: RunInfoGoesOnFrom | None
     repeats: RunInfoRepeats | None
     repeatedBy: list[RunInfoRepeatedBy]
+    cameAgain: RunInfoCameAgain | None
     isSettled: bool
     events: int
     lastEventAt: str | None

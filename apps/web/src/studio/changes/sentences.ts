@@ -70,7 +70,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   // numbers, times and money
   ...all('agent.budget.money agent.chat.budget.money step.budget.money step.worker.budget.money workflow.budget.money', { as: v.money }),
   ...all('agent.budget.tokens agent.chat.budget.tokens agent.max_answer_tokens step.budget.tokens step.worker.budget.tokens workflow.budget.tokens', { as: v.count('tokens') }),
-  ...all('call.across call.question call.things agent.chat.examples agent.chat.history.model agent.chat.time_zone agent.memory.about agent.memory.propose.kinds agent.memory.propose.model agent.sources.model step.sources.model step.worker.model', PLAIN),
+  ...all('call.across call.question call.things agent.chat.examples workflow.case.again.ignore agent.chat.history.model agent.chat.time_zone agent.memory.about agent.memory.propose.kinds agent.memory.propose.model agent.sources.model step.sources.model step.worker.model', PLAIN),
   ...all('agent.max_model_calls agent.max_tool_calls step.retry.attempts step.rounds step.votes step.worker.max_model_calls', { as: v.count('times') }),
   ...all('data.maxItems data.minItems', { as: v.count('items') }),
   ...all('data.maxLength data.minLength form_field.max_length', { as: v.count('characters') }),
@@ -86,6 +86,8 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('agent.chat.keep agent.memory.keep kept.keep agent.timeout approval.deadline approval.give_up step.approval.deadline step.approval.give_up step.ask.deadline step.ask.give_up step.worker.timeout call.behind check.late step.deadline step.for step.give_up step.retry.wait step.timeout workflow.case.keep workflow.deadline manifest.keep_files', { as: v.duration }),
   ...all('document.date entry.valid.from', { as: v.day }),
   ...all('document.class workflow.case.class', { as: v.informationClass }),
+  ...all('workflow.case.again.open', { as: v.word('cameOpen') }),
+  ...all('workflow.case.again.over', { as: v.word('cameOver') }),
   ...all('entry.valid.until', { as: v.lastDay }),
   // since when the text counts in the company map, which is the version that it is a copy of
   ...all('test.at object.company_map link.company_map map_match.company_map map_thing.company_map map_word.company_map number.company_map', { as: v.moment }),

@@ -437,6 +437,10 @@ export class Runs {
         const from = (event.from as string[]).join(' › ')
         return event.as === run.id ? `is try ${event.number} of the run ${event.run}${from && `, from the step ${from}`}` : `is tried again${from && ` from the step ${from}`}, as the run ${event.as}`
       }
+      case 'case.came_again':
+        return `something else came for this case: ${valueText(event.input)}${event.waits ? '. The run waits until somebody has read it in the Console' : ''}`
+      case 'case.looked_at':
+        return `${people[event.person as string] ?? event.person} has read what came`
       case 'run.settled':
         return `${people[event.person as string] ?? event.person} says that nothing is left to do here: ${event.reason}`
       case 'steps.taken': {

@@ -1124,6 +1124,12 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       noSummary: name.nullable(),
     }),
   },
+  'case.came_again': {
+    1: z.strictObject({
+      type: z.literal('case.came_again'), v: v1, number: count, start: name, startedBy: z.strictObject({ kind: z.enum(['person', 'event', 'api']), id: name }), input: personal(jsonObject), changed: z.array(name).max(1_000), waits: z.boolean(),
+    }),
+  },
+  'case.looked_at': { 1: z.strictObject({ type: z.literal('case.looked_at'), v: v1, person: name, upTo: count }) },
   'case.given_out': {
     1: caseGivenOut,
     2: caseGivenOut.extend({ v: v2, note: personal(z.string().max(MOST_GIVEN_OUT)) }),

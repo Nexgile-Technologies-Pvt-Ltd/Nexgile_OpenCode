@@ -8,13 +8,14 @@ import { settingWords } from '../setting-words.ts'
 import { answerWords, type Arrival, arrivedAt, eventWords, isBad, nameOf, ofWorkflow, shortEvent, toneOf, whyWords } from '../words.ts'
 
 const [en, de] = [textsOf('en'), textsOf('de')]
-const line = (part: Partial<Arrival>): Arrival => ({ outcome: 'started', status: 202, why: null, place: null, field: null, times: 1, event: null, eventId: null, ...part }) as Arrival
+const line = (part: Partial<Arrival>): Arrival => ({ outcome: 'started', status: 202, why: null, place: null, field: null, times: 1, event: null, eventId: null, cameAs: null, ...part }) as Arrival
 
 test('what the other system was told, and what that means', () => {
   const cases: ReadonlyArray<readonly [Partial<Arrival>, string, string, string]> = [
     [{}, 'good', '202', '202'],
     [{ outcome: 'again' }, 'plain', '202, was here before', '202, war schon hier'],
     [{ outcome: 'joined' }, 'plain', '202, its case has a run already', '202, sein Fall hat schon einen Lauf'],
+    [{ outcome: 'joined', cameAs: 2 }, 'plain', '202, its case has a run already, and this is new for it', '202, sein Fall hat schon einen Lauf, und das ist neu dazu'],
     [{ outcome: 'not_wanted' }, 'plain', '202, not wanted', '202, nicht gewünscht'],
     [{ outcome: 'hello' }, 'plain', '202, no event', '202, kein Ereignis'],
     [{ outcome: 'hello', status: 200, why: 'question' }, 'plain', '200, a question, answered', '200, eine Frage, beantwortet'],

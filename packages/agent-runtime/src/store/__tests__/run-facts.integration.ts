@@ -346,6 +346,8 @@ if (file) await sql`insert into files (area_id, id, run_id, case_id, state, name
     sources: () => false, sources_refused: () => false, sources_unmatched: () => false, answers_unsourced: () => false, answers_untrue: () => false,
     // and none has done anything outside: that is in `run-left.integration.ts`
     left: () => false, half_done: () => false,
+    // and nothing came later for a case: that is in `triggers/__tests__/came-again.integration.ts`
+    came_again: () => false,
   }
   /** Whether one thing that is asked holds, without its `not`. */
   function holds(ask: store.RunAsk, run: Known): boolean {

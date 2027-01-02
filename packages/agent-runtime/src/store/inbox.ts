@@ -708,13 +708,16 @@ export interface DecisionRow {
   /** Which of their words this is, from 0: whoever has put it off can name another time, or say no after all. */
   turn: number
   at: Date
+  /** So many things that came later for the case they had before them. */
+  cameAgain: number
 }
 
-export interface NewDecision extends Omit<DecisionRow, 'personName' | 'channel' | 'goesAt' | 'turn' | 'isAboutThem'> {
+export interface NewDecision extends Omit<DecisionRow, 'personName' | 'channel' | 'goesAt' | 'turn' | 'isAboutThem' | 'cameAgain'> {
   isAboutThem?: boolean
   channel?: string | null
   goesAt?: Date | null
   turn?: number
+  cameAgain?: number
   approvalId?: string
   questionId?: string
   seenDigest: string
@@ -724,16 +727,16 @@ export interface NewDecision extends Omit<DecisionRow, 'personName' | 'channel' 
 export async function addDecision(tx: AreaTx, d: NewDecision): Promise<void> {
   const outsideId = outsideIdOf(d.person)
   await sqlOf(tx)`
-    insert into decisions (area_id, id, approval_id, question_id, person_id, outside_id, answer, reason, wanted, role, own_reason, saw, seen_digest, as_stand_in, channel, goes_at, turn, at, is_about_them)
+    insert into decisions (area_id, id, approval_id, question_id, person_id, outside_id, answer, reason, wanted, role, own_reason, saw, seen_digest, as_stand_in, channel, goes_at, turn, at, is_about_them, came_again)
     values (${tx.area}, ${d.id}, ${d.approvalId ?? null}, ${d.questionId ?? null}, ${outsideId === null ? d.person : OUTSIDE}, ${outsideId}, ${d.answer}, ${d.reason}, ${d.wanted === null ? null : JSON.stringify(d.wanted)}::text::jsonb,
-      ${d.role}, ${d.ownReason}, ${d.saw}, ${d.seenDigest}, ${d.asStandIn}, ${d.channel ?? null}, ${d.goesAt ?? null}, ${d.turn ?? 0}, ${d.at}, ${d.isAboutThem ?? false})`
+      ${d.role}, ${d.ownReason}, ${d.saw}, ${d.seenDigest}, ${d.asStandIn}, ${d.channel ?? null}, ${d.goesAt ?? null}, ${d.turn ?? 0}, ${d.at}, ${d.isAboutThem ?? false}, ${d.cameAgain ?? 0})`
   if (d.approvalId) await tellOfAsked(tx, 'approval', d.approvalId)
 }
 
 /** Everything that was said about an approval, in the order of time. */
 export async function listDecisions(tx: AreaTx, approvalId: string): Promise<DecisionRow[]> {
   return all(await sqlOf(tx)<DecisionRow>`
-    select d.id, coalesce('outside:' || d.outside_id, d.person_id) as person, shown_name(p) as "personName", d.answer, d.reason, d.wanted, d.role, d.own_reason as "ownReason", d.is_about_them as "isAboutThem", d.saw, d.channel, d.goes_at as "goesAt", d.turn, d.at
+    select d.id, coalesce('outside:' || d.outside_id, d.person_id) as person, shown_name(p) as "personName", d.answer, d.reason, d.wanted, d.role, d.own_reason as "ownReason", d.is_about_them as "isAboutThem", d.saw, d.channel, d.goes_at as "goesAt", d.turn, d.at, d.came_again as "cameAgain"
     from decisions d join people p on p.id = d.person_id where d.area_id = ${tx.area} and d.approval_id = ${approvalId} order by d.at, d.turn, d.id`)
 }
 
@@ -848,6 +851,8 @@ export interface InboxEntry {
   isFarAbove: boolean
   /** An email stands behind it, and nothing proves who has sent that. */
   mailSender: SenderDoubt | null
+  /** Something else came for the case since its run began. */
+  hasCameAgain: boolean
 }
 
 export interface InboxQuestion {
@@ -887,13 +892,15 @@ export async function listInbox(tx: AreaTx, q: InboxQuestion): Promise<InboxEntr
       ? part``
       : part`and (select c.key ~ ${lookedForIn(q.search)} or r.subject ~ ${lookedForIn(q.search)} or r.id = ${q.search}
           from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id where r.area_id = ${tx.area} and r.id = ${runId})`
+  const hasCame = (runId: SqlFragment): SqlFragment =>
+    part`coalesce((select c.came_again > 0 from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id where r.area_id = ${tx.area} and r.id = ${runId}), false)`
   const until = part`case when goes_at is not null then goes_at when stand_in_asked_at is null then due_at else ends_at end`
   const approvals = q.kinds !== undefined && !q.kinds.includes('approval') ? [] : await sql<InboxEntry>`
     select 'approval' as kind, id, title, run_id as "runId", role, stand_in_role as "standIn", effect, amount, currency, created_at as "askedAt",
       ${until} as until, ends_at as "endsAt", stand_in_asked_at is not null as "standInAsked",
       ${q.personId} = any(wanted_by) or (own_allowed is null and ${q.personId} = any(not_by)) as "isOwn",
       coalesce((select true from decisions d where d.area_id = a.area_id and d.approval_id = a.id and d.person_id = ${q.personId} and d.answer = 'yes' limit 1), false) as "hasSaidYes", goes_at as "goesAt",
-      far_above is not null as "isFarAbove", mail_sender as "mailSender"
+      far_above is not null as "isFarAbove", mail_sender as "mailSender", ${hasCame(part`a.run_id`)} as "hasCameAgain"
     from approvals a
     where area_id = ${tx.area} and state = 'open' and (goes_at is not null) = ${q.goesOut === true}
       and (role = any(array(select jsonb_array_elements_text(${who}::text::jsonb))) or (stand_in_asked_at is not null and stand_in_role = any(array(select jsonb_array_elements_text(${who}::text::jsonb)))))
@@ -904,7 +911,7 @@ export async function listInbox(tx: AreaTx, q: InboxQuestion): Promise<InboxEntr
     order by until, id collate "C" limit ${limit}`
   const questions = q.goesOut || (q.kinds !== undefined && !q.kinds.includes('question')) ? [] : await sql<InboxEntry>`
     select 'question' as kind, id, title, run_id as "runId", role, stand_in_role as "standIn", null as effect, null as amount, null as currency, created_at as "askedAt",
-      case when stand_in_asked_at is null then due_at else ends_at end as until, ends_at as "endsAt", stand_in_asked_at is not null as "standInAsked", false as "isOwn", false as "hasSaidYes", null::timestamptz as "goesAt", false as "isFarAbove", null as "mailSender"
+      case when stand_in_asked_at is null then due_at else ends_at end as until, ends_at as "endsAt", stand_in_asked_at is not null as "standInAsked", false as "isOwn", false as "hasSaidYes", null::timestamptz as "goesAt", false as "isFarAbove", null as "mailSender", ${hasCame(part`q.run_id`)} as "hasCameAgain"
     from questions q
     where area_id = ${tx.area} and state = 'open'
       and (role = any(array(select jsonb_array_elements_text(${who}::text::jsonb))) or ${askedBack}::text = any(to_people)

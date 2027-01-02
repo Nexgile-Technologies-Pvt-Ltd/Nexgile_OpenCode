@@ -1,7 +1,7 @@
 /** What waits in an inbox, made through the parts of the program as a run makes it: approvals, questions, and results that nobody knows. */
 import type { ApprovalRequest, JsonObject, Problem, QuestionRequest, RunEvent } from '@nexgile/agent-runtime/contracts'
 import { approvalDigest, namedIn } from '@nexgile/agent-runtime/people'
-import { addObservation } from '@nexgile/agent-runtime/store'
+import { addObservation, countCameAgain, tellAskedOfCase } from '@nexgile/agent-runtime/store'
 import type { Program } from '../program.ts'
 import { addPerson } from './callers.ts'
 import { addEvents, recordedRun, scopeOf, type RecordedOptions } from './recorded-run.ts'
@@ -13,6 +13,19 @@ const ago = (program: Program, ms: number) => new Date(program.runtime.clock.now
 export const openRun = (program: Program, options: RecordedOptions = {}): Promise<string> => {
   const startedBy = options.startedBy ?? { kind: 'event' as const, id: 'trigger-1' }
   return recordedRun(program, { isOver: false, events: [{ type: 'run.started', v: 1, workflow: 'refund', startedBy, input: { customer: 'Ada Example' } }], ...options, startedBy })
+}
+
+/** Something else comes over another system for the case of this run, as a start keeps it (docs/agents/came-again.md). Returns its number. */
+export async function comesLater(program: Program, runId: string, input: JsonObject, area = 'finance'): Promise<number> {
+  const { store, record } = program.runtime
+  const scope = await scopeOf(program, runId, area)
+  return await store.inArea(area, async (tx) => {
+    const number = (await countCameAgain(tx, scope.caseId))!
+    const startedBy = { kind: 'event' as const, id: `event-${number}` }
+    await record.appendIn(tx, { scope, eventKey: `case.came_again:${number}`, actor: { kind: 'system' }, event: { type: 'case.came_again', v: 1, number, start: 'refund.letter', startedBy, input, changed: Object.keys(input), waits: false } })
+    await tellAskedOfCase(tx, scope.caseId)
+    return number
+  }, 'test')
 }
 
 export interface ReadOptions {

@@ -32,6 +32,8 @@ export type AskNow =
       caseId?: string
       /** What the answer is about, as a text. With another one, nobody may answer with what they have seen before. */
       about: string
+      /** So many things that came later for the case stand on it. Left out: none. */
+      came?: number
       /** Empty: this person has said what they can say, and waits for others, or everything does not fit there. */
       answers: Array<{ answer: AskAnswer; label: string; isMain?: boolean }>
       /** Word for word what the person has before them, for the record. */
@@ -48,6 +50,6 @@ export type AskTaken =
 export interface Asks {
   /** `looksAgain`: the business system is asked whether the data behind it is still the same. */
   look(asked: AskedHere, how: { looksAgain: boolean }): Promise<AskNow>
-  /** `fields`: what stood in those of the card. */
-  answer(asked: AskedHere, given: { answer: AskAnswer; fields: Readonly<Record<string, string>>; saw: string }): Promise<AskTaken>
+  /** `fields`: what stood in those of the card. `came`: as `look` has said it, of the card that they had before them. */
+  answer(asked: AskedHere, given: { answer: AskAnswer; fields: Readonly<Record<string, string>>; saw: string; came?: number }): Promise<AskTaken>
 }
