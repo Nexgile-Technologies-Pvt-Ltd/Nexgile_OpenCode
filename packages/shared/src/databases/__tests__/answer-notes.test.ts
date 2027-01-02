@@ -22,6 +22,7 @@ const NOTES: ReadonlyArray<[note: string, says: string]> = [
   [onlyOne('Turnover', ['Complaints', 'Invoices', 'Returns']), 'Only “Turnover” stands here. Ask for this by itself: Complaints, Invoices, and Returns.'],
   ['Worked out of 12 lines, one for each "month".', 'Worked out of one value for each month: 12.'],
   ['Worked out of 1200 lines, one for each "Region" and "City, as written".', 'Worked out of one value for each Region and City, as written: 1,200.'],
+  ['There are more rows than the 1000 of this answer.', 'There are more rows than the 1,000 of this answer. So do not add these up.'],
   ['Worked out of 1 line.', 'Number of rows that this is worked out of: 1.'],
   ['What belongs to no "Region" is in none of these lines: "Turnover" 120.50 EUR. Say so.', 'What has no Region is not shown here: Turnover €120.50.'],
   ['What belongs to no "Region" and "City, as written" is in none of these lines: "Turnover" -21339.7 EUR, "Orders" 1204 and "Returned" 4.5 %. Say so.', 'What has no Region and City, as written is not shown here: Turnover -€21,339.70, Orders 1,204, and Returned 4.5%.'],
@@ -113,6 +114,7 @@ const NOTES: ReadonlyArray<[note: string, says: string]> = [
   ['Not counted here: rows of "Claim" where "Closed, or not" is yes.', 'Not counted here: rows of “Claim” where Closed, or not is yes.'],
   ['The business year 2025/26 begins in October: 2025-Q4 is its quarter 1, 2026-Q1 is its quarter 2, 2026-Q2 is its quarter 3, 2026-Q3 is its quarter 4.', 'In the business year 2025/26, 2025-Q4 is the 1st quarter, 2026-Q1 the 2nd, 2026-Q2 the 3rd and 2026-Q3 the 4th.'],
   ['"Net in cents" is held against 10,000 cents here, and that is 100 in the currency itself.', '“Net in cents” is held against 10,000 cents here, and that is 100 in the currency itself.'],
+  ['The question asks for more than this one number, and the rest is not here.', 'The question asks for more than this one number, and the rest is not here.'],
   ['"Net of the year" is an amount in cents.', '“Net of the year” is an amount in cents.'],
   ['"Quantity" of "Order lines" is added up as it stands, whatever unit "Unit" of "Order lines" names.', '“Quantity” of “Order lines” is added up as it stands, whatever unit “Unit” of “Order lines” names.'],
   ['Only what is counted in kg is in here, and what "Order lines" has in another unit is left out.', 'Only what is counted in kg counts here. What “Order lines” has in another unit is left out.'],
@@ -132,6 +134,7 @@ const NOTES: ReadonlyArray<[note: string, says: string]> = [
   ['"Left on" of "Customers" has values that often only fill an empty field, "9999-12-31" 40, and these rows do not count here as empty.', 'In “Left on” of “Customers” there are values that often only fill an empty field: 9999-12-31 (40). These rows do not count here as empty.'],
   ['"Supplier" of "Orders" has values that often only fill an empty field, "unknown" 2, and each of them counts here as a value of its own.', 'In “Supplier” of “Orders” there are values that often only fill an empty field: unknown (2). Each of them counts here as a value of its own.'],
   ['"Stars" of "Ratings" has values that often only fill an empty field, "0" 31, and they count here like any other value.', 'In “Stars” of “Ratings” there are values that often only fill an empty field: 0 (31). They count here like any other value.'],
+  ['"Paid on" of "Invoices" has values that often only fill an empty field, "9999-12-31" 7, and some of these rows may count here.', 'In “Paid on” of “Invoices” there are values that often only fill an empty field: 9999-12-31 (7). Some of these rows may count here.'],
   ['"Growth" has no number, because what it has changed from is 0 or less there, and from that nothing changes by a percentage. Say so, and do not write 0.', '“Growth” has no number, because what it has changed from is 0 or less. From that, nothing changes by a percentage.'],
   ['"Growth" has no number in 2 of these 3 lines, because what it has changed from is 0 or less there, and from that nothing changes by a percentage. Say so, and do not write 0.', '“Growth” has no number in 2 of 3 rows, because what it has changed from is 0 or less there. From that, nothing changes by a percentage.'],
 ];

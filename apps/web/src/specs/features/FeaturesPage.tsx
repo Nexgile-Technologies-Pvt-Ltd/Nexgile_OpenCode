@@ -33,7 +33,7 @@ import { MEASUREMENTS_FLAG } from '../measurements/flag'
 import { PLATFORM_UPGRADES_FLAG } from '../platform-upgrades/flag'
 import { SHARED_REQUIREMENTS_FLAG } from '../shared-requirements/flag'
 import { compareSystemsPath, cutoverPath, forksPath, lostProgramsPath, measurementsPath, mergePath, parityPath, placesPath, platformUpgradesPath, sharedRequirementsPath, ruleCheckProgressPath, ruleChecksPath, whatChangedPath } from '../paths'
-import { mayChangeFeatures, projectAllows, seesLess } from '../permissions'
+import { mayChangeFeatures, projectAllows, readsRecords, seesLess } from '../permissions'
 import { specsProblem } from '../specs-errors'
 import { RetiredFeatures, retiredShown } from '../retirement/RetiredFeatures'
 import { RoomNotice } from '../room/RoomNotice'
@@ -226,7 +226,7 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
     ...(forksOn ? [{ id: 'forks', href: forksPath(org.slug, project.key), label: t('specs.forks.title') }] : []),
     ...(compareOn ? [{ id: 'compare-systems', href: compareSystemsPath(org.slug, [project.key]), label: t('specs.compareSystems.linkFromFeatures') }] : []),
     ...(checksOn && projectAllows(project, 'document.suggest') ? [{ id: 'rule-checks', href: ruleChecksPath(org.slug, project.key), label: t('specs.ruleChecks.title') }] : []),
-    ...(checksOn && projectAllows(project, 'document.edit') ? [{ id: 'rule-check-progress', href: ruleCheckProgressPath(org.slug, project.key), label: t('specs.ruleChecks.overview.title') }] : []),
+    ...(checksOn && readsRecords(project) ? [{ id: 'rule-check-progress', href: ruleCheckProgressPath(org.slug, project.key), label: t('specs.ruleChecks.overview.title') }] : []),
   ]
   const isStarted = nodes !== null && nodes.length > 0
   const own = featuresInBar(t, {

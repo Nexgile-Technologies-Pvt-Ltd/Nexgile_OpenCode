@@ -13,7 +13,7 @@ import { allowedSpecsActions } from '../authz.ts'
 import { codeOwnersOn } from '../code-owners/files.ts'
 import { peopleOfDocuments } from '../code-owners/service.ts'
 import { syncProjectRules } from '../feature-rules.ts'
-import { actorOf, OWN_AUDIT, projectResource, READS, traceProject, WRITES } from '../http.ts'
+import { actorOf, OWN_AUDIT, projectRecordResource, projectResource, READS, traceProject, WRITES } from '../http.ts'
 import { ruleSamplesOn } from '../rule-samples/routes.ts'
 import { myChecks, progressOf, rulesList, sendableAreas } from './read.ts'
 import { answerCheck, passOn, projectOf, requireRuleChecks, ruleChecksEnv, sendRules } from './service.ts'
@@ -31,6 +31,7 @@ export function ruleCheckHandlers(deps: AppDeps): Handlers<R> {
     return actor
   }
   const edit = { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: projectResource } as const
+  const record = { ...edit, resource: projectRecordResource } as const
   /** The project with its rules read up to their texts. */
   const read = async (ctx: RequestContext, projectId: string) => {
     const { tx } = orgScope(ctx)
@@ -40,7 +41,7 @@ export function ruleCheckHandlers(deps: AppDeps): Handlers<R> {
   }
   return {
     'specs.ruleChecks.progress': {
-      authz: edit,
+      authz: record,
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params, query }) {
@@ -62,7 +63,7 @@ export function ruleCheckHandlers(deps: AppDeps): Handlers<R> {
     },
 
     'specs.ruleChecks.rules': {
-      authz: edit,
+      authz: record,
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params, query }) {

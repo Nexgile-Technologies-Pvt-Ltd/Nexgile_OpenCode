@@ -2,6 +2,7 @@
 import { useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { MAP_QUALITY_LIMITS as L, type MapKnownAnswer, type MapKnownNew, type MapQuestion } from '@nexgile/platform-client'
+import { numberKeys } from '@nexgile/ui/number-keys'
 import { FIELD, LABEL } from '../../cloud/looks'
 import { useAnswer } from '../../cloud/use-answer'
 import { useStep } from '../../cloud/use-step'
@@ -88,7 +89,7 @@ export function QuestionDialog({ client, orgId, before, start = null, onClose, o
           <div className="grid min-w-0 gap-4 sm:grid-cols-2">
             <span className="flex min-w-0 flex-col gap-1.5">
               <TextField
-                id={`${place}-number`} className="max-sm:h-11" label={t('companyMap.quality.dialog.number')} hint={t('companyMap.quality.dialog.numberHint')} value={number} maxLength={60} inputMode="decimal" autoComplete="off" dir="ltr"
+                id={`${place}-number`} className="max-sm:h-11" label={t('companyMap.quality.dialog.number')} hint={t('companyMap.quality.dialog.numberHint')} value={number} maxLength={60} {...numberKeys()} autoComplete="off" dir="ltr"
                 error={faultOf(is === null, 'companyMap.quality.dialog.noNumber')} onChange={({ target }) => setNumber(target.value)} data-known-number=""
               />
               {is !== null && <Understood>{numberWords(is)}</Understood>}

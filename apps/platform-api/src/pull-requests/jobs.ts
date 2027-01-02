@@ -140,7 +140,7 @@ export function registerPullRequestJobs(registry: JobRegistry, envOf: () => Pull
     samplePayload: {},
     maxAttempts: 2,
     // somebody looks at the list
-    places: { most: (concurrency) => Math.max(1, Math.floor(concurrency / 4)), isFirst: true },
+    places: { most: (concurrency) => Math.max(1, Math.floor(concurrency / 4)), isFirst: true, isWaiting: true },
     async handler(_payload, ctx) {
       const env = envOf()
       const { orgId } = ctx

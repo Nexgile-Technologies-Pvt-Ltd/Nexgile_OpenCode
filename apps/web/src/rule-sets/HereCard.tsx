@@ -85,10 +85,10 @@ export function RulesThere({ orgId, words, says, readAgain = 0, query }: { orgId
 
 function Line({ name, value, data, children }: { name: string; value: string; data: string; children: ReactNode }) {
   return (
-    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-0.5 border-t border-border py-2.5 first:border-t-0" data-rule-here={data}>
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-0.5 @max-[14rem]:grid-cols-1 border-t border-border py-2.5 first:border-t-0" data-rule-here={data}>
       <dt className="text-label-sm font-semibold">{name}</dt>
       <dd className="col-start-1 text-label-sm wrap-anywhere">{value}</dd>
-      <dd className="col-start-2 row-span-2 row-start-1 flex max-w-36 flex-wrap justify-end gap-1">{children}</dd>
+      <dd className="col-start-2 row-span-2 row-start-1 flex max-w-36 flex-wrap justify-end gap-1 @max-[14rem]:col-start-1 @max-[14rem]:row-start-3 @max-[14rem]:max-w-full @max-[14rem]:justify-start">{children}</dd>
     </div>
   )
 }

@@ -161,6 +161,7 @@ export const NETWORK_ROUTES = {
     response: z.strictObject({ system: NetworkSystem }),
     auth: 'session',
     scope: 'org',
+    idempotency: 'supported',
   }),
   'network.systems.uses': defineRoute({
     id: 'network.systems.uses',

@@ -9,11 +9,11 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { longDayIn } from '../../ui/time.ts'
 import type { Approval } from '../words.ts'
-import { Answered, type AnsweredProps } from './Answered.tsx'
+import { AnsweredAlready, type AnsweredAlreadyProps } from './AnsweredAlready.tsx'
 
 export interface FarAboveProps {
   area: string
-  view: Pick<Approval, 'farAbove' | 'amount' | 'inputFields' | 'mailSender' | 'twoWays'> & AnsweredProps['view']
+  view: Pick<Approval, 'farAbove' | 'amount' | 'inputFields' | 'mailSender' | 'twoWays'> & AnsweredAlreadyProps['view']
   times: Times
 }
 
@@ -31,7 +31,7 @@ export function FarAbove({ area, view, times }: FarAboveProps) {
   })
   return (
     <>
-      {(view.isAnswer || view.answered.length > 0) && <Answered area={area} view={view} times={times} />}
+      {(view.isAnswer || view.answered.length > 0) && <AnsweredAlready area={area} view={view} times={times} />}
       {mailSender !== null && (
         <Notice title={t(`inbox.far.mail.${mailSender}`)}>
           <p>{t(`inbox.far.mail.${mailSender}.more`)}</p>

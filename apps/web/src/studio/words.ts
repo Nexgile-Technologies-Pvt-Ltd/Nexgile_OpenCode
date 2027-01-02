@@ -289,7 +289,11 @@ export function amountWords(amount: string, currency: string, locale: string = a
   if (!NUMBER.test(amount) || digits > MOST_DIGITS) return `${amount} ${currency}`
   try {
     // The digits are given as text, so that a large amount is not rounded
-    return numberFormat(locale, { style: 'currency', currency, currencyDisplay: 'code', minimumFractionDigits: digits, maximumFractionDigits: digits }).format(amount as `${number}`)
+    const parts = numberFormat(locale, { style: 'currency', currency, currencyDisplay: 'code', minimumFractionDigits: digits, maximumFractionDigits: digits }).formatToParts(amount as `${number}`)
+    // "EUR -5,000.00": in "-EUR 5,000.00" a line can end behind the minus
+    const [minus, code, first] = (['minusSign', 'currency', 'integer'] as const).map((type) => parts.findIndex((part) => part.type === type)) as [number, number, number]
+    if (minus >= 0 && minus < code && code < first) parts.splice(first - 1, 0, ...parts.splice(minus, 1))
+    return parts.map(({ value }) => value).join('')
   } catch {
     return `${amount} ${currency}`
   }

@@ -22,6 +22,8 @@ export interface PressedAgain {
   second: 'nothing' | 'same key' | 'another key' | 'no key' | 'something else'
   /** How the service answered the second one. */
   status: number | null
+  /** How it answered the first one, which the page heard only with `twice`. What was refused anyway is refused again. */
+  answered?: number | null
   /** The button could not be pressed again: it is locked, or it is gone. `itself`: the page saves by itself, so the same button again would be another change. `test`: the test has pressed it again. */
   stands: Stands | 'itself' | 'test'
   /** The same a moment after the first press, while the service works on it. */
@@ -72,7 +74,7 @@ function pressEachAgain({ how, mark, asks, where }: { how: PressAgain; mark: str
   const now = performance.now.bind(performance)
   const wait = (ms: number): Promise<void> => new Promise((done) => later(done, ms))
   interface Sent { route: string; key: string | null; status: number | null }
-  interface Press { at: number; on: HTMLElement; isKey: boolean; /** Ctrl+S: no button was pressed. */ saves: KeyboardEventInit | null; first: Sent | null; second: Sent[]; isAgain: boolean; meanwhile: Stands; /** What a switch or a choice shows with this press, which is not saved yet. */ shows: string | null; fields: Map<HTMLElement, string>; said: string[] }
+  interface Press { at: number; on: HTMLElement; isKey: boolean; /** Ctrl+S: no button was pressed. */ saves: KeyboardEventInit | null; first: Sent | null; second: Sent[]; isAgain: boolean; meanwhile: Stands; answered: number | null; /** What a switch or a choice shows with this press, which is not saved yet. */ shows: string | null; fields: Map<HTMLElement, string>; said: string[] }
   type Field = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
   const isOnOff = (on: HTMLElement): on is HTMLInputElement => on instanceof HTMLInputElement && (on.type === 'checkbox' || on.type === 'radio')
   const isLocked = (on: HTMLElement): boolean => (on as HTMLButtonElement).disabled || on.getAttribute('aria-disabled') === 'true' || on.closest('fieldset:disabled, [inert]') !== null
@@ -95,7 +97,7 @@ function pressEachAgain({ how, mark, asks, where }: { how: PressAgain; mark: str
     // at a click a box to tick and a choice show the new state already, and a switch that the page draws still the old one
     const shows = shown(on)
     const isDrawn = !isOnOff(on) && !(on instanceof HTMLSelectElement) && (shows === 'true' || shows === 'false')
-    last = { at: now(), on, isKey, saves, first: null, second: [], isAgain: false, meanwhile: 'pressed', shows: isDrawn ? String(shows === 'false') : shows, fields: fieldsAround(on), said: says() }
+    last = { at: now(), on, isKey, saves, first: null, second: [], isAgain: false, meanwhile: 'pressed', answered: null, shows: isDrawn ? String(shows === 'false') : shows, fields: fieldsAround(on), said: says() }
   }
   if (how === 'refused') document.addEventListener('change', ({ target }) => { if (target instanceof HTMLSelectElement) begins(target, false) }, true)
   document.addEventListener('click', ({ target }) => begins((target as Element).closest('button, a, label, input, [role=button], [role=menuitem], [role=option], [role=switch]'), false), true)
@@ -155,7 +157,7 @@ function pressEachAgain({ how, mark, asks, where }: { how: PressAgain; mark: str
       route, page: location.pathname, on: words, hasKey: key !== null, stands, says: before, saysThen: isRefused && last === press ? says() : [], meanwhile: press.meanwhile, status: second?.status ?? null,
       second: !second ? 'nothing' : second.route !== route ? 'something else' : second.key === null ? 'no key' : second.key === key ? 'same key' : 'another key',
     }
-    console.debug(mark + JSON.stringify(how === 'refused' ? { ...told, isKept, lost } : told))
+    console.debug(mark + JSON.stringify(how === 'refused' ? { ...told, isKept, lost } : { ...told, answered: press.answered }))
     if (how !== 'refused' || told.status === null || told.status >= 400) return
     await wait(800)
     // the next press may have been refused meanwhile
@@ -189,6 +191,7 @@ function pressEachAgain({ how, mark, asks, where }: { how: PressAgain; mark: str
         if (how === 'twice') void pressOnceMore(press)
       }, 30)
       const [answer] = await Promise.all([real(input, init).catch((error: unknown) => { if (how === 'twice') throw error }), wait(MOMENT_MS)])
+      press.answered = answer?.status ?? null
       if (answer && how === 'twice') return answer
       later(() => void pressOnceMore(press), GIVES_UP_MS)
       throw new TypeError('Failed to fetch')

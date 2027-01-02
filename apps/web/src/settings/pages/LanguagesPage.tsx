@@ -147,8 +147,10 @@ function HowFar() {
   const cell = 'border-t border-border py-2.5 pe-3 align-top text-label-sm'
   return (
     <SettingsCard id="languages-table" icon={Languages} title={t('web.languages.table.title')}>
+      {/* With letters of twice the size three columns are wider than a phone */}
+      <div className="relative overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" role="region" aria-labelledby="languages-caption" tabIndex={0}>
       <table className="w-full border-collapse text-start" data-languages-table="">
-        <caption className="sr-only">{t('web.languages.table.caption')}</caption>
+        <caption id="languages-caption" className="sr-only">{t('web.languages.table.caption')}</caption>
         <thead>
           <tr>{[t('web.languages.table.language'), t('web.languages.table.translated'), t('web.languages.table.read')].map((name) => <th key={name} scope="col" className="pb-2 pe-3 text-start text-label-sm font-medium text-secondary">{name}</th>)}</tr>
         </thead>
@@ -178,6 +180,7 @@ function HowFar() {
           })}
         </tbody>
       </table>
+      </div>
     </SettingsCard>
   )
 }

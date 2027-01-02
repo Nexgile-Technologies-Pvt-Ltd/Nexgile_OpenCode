@@ -1,7 +1,7 @@
 /** The words and small rules of a task's address and of what came in (AUT-1): no React, no window. */
 import { TASK_TRIGGER_LIMITS, type TaskMessage, type TaskMessageState, type TaskOverview, type TaskWaitReason } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
-import { codeOf, invalidPaths, reasonOf } from '../../shell/errors'
+import { codeOf, invalidPaths, isMaybeOwn, MAYBE_OWN, reasonOf } from '../../shell/errors'
 import { agentsProblem, type AgentsProblem } from '../agents/agents-errors'
 
 export type Tone = 'success' | 'warning' | 'destructive' | 'default' | 'accent'
@@ -100,7 +100,7 @@ export function taskProblem(error: unknown): AgentsProblem {
   // the workspace is there and says nothing: another try may do
   if (code === 'unavailable' && reason.startsWith('runner_')) return { key: 'cloud.taskStarts.problem.noAnswer' }
   if (code === 'limit_reached') return { key: 'cloud.taskStarts.triggers.full', values: { number: formatNumber(TASK_TRIGGER_LIMITS.perTask) } }
-  if (PROBLEMS[code]) return { key: PROBLEMS[code] }
+  if (PROBLEMS[code]) return { key: code === 'stale' && isMaybeOwn(error) ? MAYBE_OWN : PROBLEMS[code] }
   if (code === 'validation_failed') {
     const path = invalidPaths(error)[0] ?? ''
     if (path.startsWith('signature')) return { key: 'cloud.taskStarts.signature.wrongSecret' }

@@ -53,6 +53,13 @@ describe('the numbers of a fact', () => {
     for (const text of ['5,000', '5.000', "5'000", '5 000', '5000', '５０００']) expect([text, [...numbersIn(text)]]).toEqual([text, ['5000']])
     expect([...numbersIn('on 24.12. at 5.50')]).toEqual(['24', '12', '5', '50'])
   })
+
+  test('a debt is another number than the same one without its minus', () => {
+    for (const text of ['-500.00', '\u2212500,00', '500.00-', 'EUR -500.00', '-\u20ac500.00']) expect([text, [...numbersIn(text)]]).toEqual([text, ['-500', '00']])
+    for (const text of ['INV-500', '10-500', '- 500', '500,-']) expect([text, [...numbersIn(text)].some((one) => one.startsWith('-'))]).toEqual([text, false])
+    expect(whyNotTheSame('The balance is -500 EUR.', 'The balance is 500 EUR.')).toBe('number')
+    expect([hasItsNumbers('Owes 500 EUR.', 'Balance: -500 EUR'), hasItsNumbers('The balance is -500 EUR.', 'Balance: 500 EUR')]).toEqual([true, false])
+  })
   test('each one has to stand in the sentence', () => {
     expect([hasItsNumbers('Goods go to gate 3.', 'Please bring the goods to gate 3 of the yard.'), hasItsNumbers('Goods go to gate 5.', 'Please bring the goods to gate 3.'), hasItsNumbers('Wants mails.', 'Mails, 3 a day.')]).toEqual([true, false, true])
   })

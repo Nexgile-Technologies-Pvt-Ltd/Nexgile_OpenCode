@@ -53,6 +53,8 @@ export interface OutsideParts {
   keys: RuntimeKeys
   /** How the emails of the organisation look, and the page behind their button (STP-3). Without it, as they always did. */
   designs?: Pick<MailDesigns, 'in'>
+  /** Whether whoever has this address has said that no agent writes to them. Without it, nobody has. */
+  refusesLetters?(tx: AreaTx, address: string): Promise<boolean>
   /** Only for the tests of packages: no email goes out, so every address may stand there. */
   isInTests?: boolean
 }

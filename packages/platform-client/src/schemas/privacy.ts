@@ -110,6 +110,7 @@ export const PRIVACY_ROUTES = {
     response: RestoreOrgResponse,
     auth: 'session',
     scope: 'org',
+    idempotency: 'supported',
   }),
   'orgs.exports.create': defineRoute({
     id: 'orgs.exports.create',

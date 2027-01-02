@@ -96,6 +96,18 @@ export const TEST_ROUTES = {
     auth: 'session',
     scope: 'org',
   }),
+  /** Names the version that it was made on, so a second one is refused. */
+  'things.change': defineRoute({
+    id: 'things.change',
+    method: 'PATCH',
+    path: '/api/v1/orgs/:orgId/things/:thingId',
+    params: z.strictObject({ orgId: Id, thingId: z.string().min(1).max(64) }),
+    body: z.strictObject({ name: z.string().min(1).max(40), version: z.number().int() }),
+    response: Thing,
+    auth: 'session',
+    scope: 'org',
+    idempotency: 'supported',
+  }),
   /** Both know that they were done before. */
   'things.rename': defineRoute({
     id: 'things.rename',

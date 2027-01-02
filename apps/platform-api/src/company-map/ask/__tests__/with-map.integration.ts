@@ -30,7 +30,7 @@ const ALL = euros(INVOICES.reduce((sum, { cents }) => sum + cents, 0))
 
 beforeAll(async () => {
   // two tables that the map left out: an old copy of one of its things, and something else
-  w = await acrossWorld(async ({ crmShop, erpShop }) => { await crmShop.admin.query("alter table sales.accounts add column left_on date, add column gone char(1), add column land char(2); update sales.accounts set land = case when account_no <= 'C-000007' then 'PL' else 'DE' end; update sales.accounts set gone = 'X' where account_no in (select account_no from sales.accounts order by account_no limit 7)"); await erpShop.admin.query(`alter table sales.debtors add column region text, add column new_no text, add column came_on date not null default '2020-05-01'; alter table sales.invoices add column money text not null default 'EUR', add column kind char(1) not null default 'R', add column net_ct int, add column stars int, add column due_on date, add column office text; update sales.invoices set net_ct = (amount * 100)::int, office = case when no % 2 = 0 then 'North' else 'South''s' end; create table sales.old_customers (no int primary key, name text); create table sales.carriers (no int primary key, name text); create table sales.offices (code text primary key, name text); insert into sales.offices values ('North', 'Nord'), ('South''s', 'Süd'); create table sales.addresses (customer_no text, valid_from date, valid_until date, town text, primary key (customer_no, valid_from)); insert into sales.addresses values ('A1', '2025-01-01', '2026-06-30', 'Ulm'), ('A1', '2026-07-01', null, 'Bonn'), ('A2', '2025-01-01', null, 'Bonn'), ('A3', '2025-01-01', null, 'Ulm'); grant select on sales.old_customers, sales.carriers, sales.offices, sales.addresses to ${erpShop.reader}`) })
+  w = await acrossWorld(async ({ crmShop, erpShop }) => { await crmShop.admin.query("alter table sales.accounts add column left_on date, add column gone char(1), add column land char(2); update sales.accounts set land = case when account_no <= 'C-000007' then 'PL' else 'DE' end; update sales.accounts set gone = 'X' where account_no in (select account_no from sales.accounts order by account_no limit 7)"); await erpShop.admin.query(`alter table sales.debtors add column region text, add column new_no text, add column came_on date not null default '2020-05-01'; alter table sales.invoices add column money text not null default 'EUR', add column kind char(1) not null default 'R', add column net_ct int, add column stars int, add column due_on date, add column runs_to text, add column office text; update sales.invoices set net_ct = (amount * 100)::int, office = case when no % 2 = 0 then 'North' else 'South''s' end; create table sales.old_customers (no int primary key, name text); create table sales.carriers (no int primary key, name text); create table sales.offices (code text primary key, name text); insert into sales.offices values ('North', 'Nord'), ('South''s', 'Süd'); create table sales.addresses (customer_no text, valid_from date, valid_until date, town text, primary key (customer_no, valid_from)); insert into sales.addresses values ('A1', '2025-01-01', '2026-06-30', 'Ulm'), ('A1', '2026-07-01', null, 'Bonn'), ('A2', '2025-01-01', null, 'Bonn'), ('A3', '2025-01-01', null, 'Ulm'); grant select on sales.old_customers, sales.carriers, sales.offices, sales.addresses to ${erpShop.reader}`) })
   app = w.x.w.app({ deps: { flags: w.x.w.deps.flags }, config: { rateLimitFactor: 1_000, dataHosts: { allowPrivateAddresses: HERE } } })
   env = w.quiet(dataEnv(app.deps))
   const made = await app.call(w.admin, 'POST', `/api/v1/orgs/${w.x.A}/ai-connections`, { slug: 'quick', name: 'Quick', providerType: 'pi', presetId: 'deepseek', models: [MODEL], defaultModel: MODEL, workspaceScope: 'all', apiKey: 'sk-made-up-company-map' })
@@ -259,7 +259,7 @@ describe('a question over two systems', () => {
     expect((await ask('Umsatz im Norden im Dezember 2026, und wie viel im Februar?')).answer!.card).toMatchObject(atTimes)
     // euros and a count are no two of a kind
     model.reset(first([withMap({ query: 'SELECT turnover, turnover * 1 AS again, count(*) AS n FROM invoice', no_check: 'One way.' })], [withMap({ query: 'SELECT turnover FROM invoice' })]))
-    expect((await ask('Turnover, and how many invoices')).answer!.card).toMatchObject({ value: ALL })
+    expect((await ask('What does everything together bring us?')).answer!.card).toMatchObject({ value: ALL })
     expect(told()).toContain('Say which one.')
   })
 
@@ -884,7 +884,7 @@ describe('a model that gives up before it has tried', () => {
     expect((await ask('Is our turnover more than that of January?')).answer!.card!.value).toBe(euros(INVOICES.reduce((sum, { cents }) => sum + cents, 0) - inJanuary))
     expect(told()).toContain('The question holds one number against another, and the card would show one alone, without bills. Let one number answer it')
     model.reset(first([both]))
-    expect((await ask('Turnover, and how many bills?')).answer!.card).toMatchObject({ value: ALL })
+    expect((await ask('What is our turnover with all these bills?')).answer!.card).toMatchObject({ value: ALL })
     expect(model.asked).toHaveLength(1)
   })
   test('hears once that its number is of complaints, where it says itself that customers are counted', async () => {
@@ -2044,8 +2044,8 @@ test('a code of which the question forgets a value: the model hears once what th
 test('values that only fill an empty field: the model hears once which ones stand there, and whoever counts them all the same says it on the card', async () => {
   const FILLS = 'has values that often only fill an empty field'
   const before = (await w.map(w.admin, 'GET', '/entries/object/invoice')).content.fields
-  await w.change('object/invoice', { fields: { ...(ENTRIES['object/invoice'] as { fields: object }).fields, stars: { type: 'integer', title: 'Stars', agents_may: ['show', 'add_up', 'group'] }, due_on: { type: 'string', format: 'date', title: 'Due on', agents_may: ['show', 'group'] } } })
-  await w.erpShop.admin.query("update sales.invoices set stars = 1 + no % 5, due_on = sent_on + 30")
+  await w.change('object/invoice', { fields: { ...(ENTRIES['object/invoice'] as { fields: object }).fields, stars: { type: 'integer', title: 'Stars', agents_may: ['show', 'add_up', 'group'] }, due_on: { type: 'string', format: 'date', title: 'Due on', agents_may: ['show', 'group'] }, runs_to: { type: 'string', format: 'date', written: 'yyyymmdd', title: 'Runs to', agents_may: ['show', 'group'] } } })
+  await w.erpShop.admin.query("update sales.invoices set stars = 1 + no % 5, due_on = sent_on + 30, runs_to = case when no = 6 then '00000000' when no <= 5 then '99991231' else to_char(sent_on + 30, 'YYYYMMDD') end")
   await w.erpShop.admin.query("update sales.invoices set stars = 0, due_on = '9999-12-31' where no <= 4")
   await w.erpShop.admin.query("update sales.invoices set due_on = '1900-01-01' where no = 5")
   await w.crmShop.admin.query("insert into sales.complaints select 900000 + n, 'C-000020', case when n < 4 then 'n/a' when n = 4 then '-' end from generate_series(1, 6) n")
@@ -2070,11 +2070,28 @@ test('values that only fill an empty field: the model hears once which ones stan
   expect([rounds, Math.abs(Number(value) - average) < 0.01, says]).toEqual([2, true, [taken('Stars', '"0" 4')]])
   expect((await stays('How many days does a customer have to pay, on average?', 'SELECT avg(due_on - sent_on) AS days FROM invoice', 'days'))[2]).toEqual([taken('Due on', '"9999-12-31" 4 and "1900-01-01" 1')])
   expect((await stays('How many invoices were due before 1950?', "SELECT count(*) AS invoices FROM invoice WHERE due_on < '1950-01-01'", 'invoices'))[2]).toEqual([taken('Due on', '"1900-01-01" 1')])
+  // a day in digits, in the days of a contract times its price a day. 00000000 is none for the query already
+  expect((await stays('What is the worth of all running contracts?', 'SELECT sum(amount * days_between(sent_on, runs_to)) AS worth FROM invoice', 'EUR'))[2]).toEqual([taken('Runs to', '"9999-12-31" 5')])
   // whoever leaves them out, or asks for what has no end, hears nothing
   for (const [question, query] of [['How many stars do we get on average, without the invoices that have none?', 'SELECT avg(stars) AS stars FROM invoice WHERE stars > 0 AND stars <= 5'], ['How many invoices are due after 2030?', "SELECT count(*) AS invoices FROM invoice WHERE due_on > '2030-12-31'"]] as const) {
     model.reset(first([counts(query, 'invoices')]))
     expect([question, (await ask(question)).answer!.card!.says?.filter((one) => one.includes(FILLS)) ?? [], model.asked.length]).toEqual([question, [], 1])
   }
+  // another system says which invoices count, so the source is asked for all of them, and nobody says that each of these rows is in the number
+  const among = `"Stars" of "Invoice" ${FILLS}, "0" 4, and some of these rows may count here.`
+  const inNorth = INVOICES.filter(({ customer }) => regionOf(customer) === 'North')
+  const ofNorth = inNorth.reduce((all, { no }) => all + (no <= 4 ? 0 : 1 + (no % 5)), 0) / inNorth.length
+  await w.write('number/stars-north', { title: 'Stars in the North', description: 'What customers of the North gave.', thing: 'customer', formula: 'average(invoice.stars)', where: "region == 'North'", day: 'invoice.sent_on', unit: 'stars' })
+  await w.approve('number/stars-north')
+  for (const [question, query] of [['How many stars do we get from the North?', "SELECT avg(i.stars) AS stars FROM invoice i JOIN customer c ON c.customer_no = i.customer_no WHERE c.region = 'North'"], ['What are our stars in the North?', 'SELECT stars_north FROM customer']] as const) {
+    const [rounds, value, says] = await stays(question, query, 'stars')
+    expect([question, rounds, Math.abs(Number(value) - ofNorth) < 0.01, says]).toEqual([question, 2, true, [among]])
+  }
+  // the field of a thing stands in the table of one of its systems
+  const addresses = await w.crmShop.admin.query("select account_no, email from sales.accounts where account_no in ('C-000001', 'C-000002')")
+  await w.crmShop.admin.query("update sales.accounts set email = 'unknown' where account_no in ('C-000001', 'C-000002')")
+  expect((await stays('How many customers have an address?', 'SELECT count(*) AS customers FROM customer WHERE email IS NOT NULL', 'customers'))[2]).toEqual([expect.stringContaining(`"Address" of "Customer" ${FILLS}, "unknown" 2, and `)])
+  for (const { account_no, email } of addresses.rows) await w.crmShop.admin.query('update sales.accounts set email = $2 where account_no = $1', [account_no, email])
   await w.crmShop.admin.query('delete from sales.complaints where id > 900000')
   await w.change('object/invoice', { fields: before })
 })
@@ -2110,6 +2127,33 @@ test('an amount that the source keeps in cents: the model hears once how to get 
   model.reset(first([withMap({ query: 'SELECT amount, net_ct FROM invoice', no_check: 'One way.', unit: 'bills', row: 'how_many' })]))
   const counted = (await ask('How many bills have an amount without the tax?')).answer!.card!
   expect([model.asked.length, Number(counted.value), counted.says ?? []]).toEqual([1, INVOICES.length, []])
+  await w.change('object/invoice', { fields: before })
+})
+
+test('a question for two numbers, of which the card would show one: the model hears once of the second, and an answer that stays with one says so', async () => {
+  // the cases before this one gave the bills other columns
+  const before = (await w.map(w.admin, 'GET', '/entries/object/invoice')).content.fields
+  await w.change('object/invoice', { fields: (ENTRIES['object/invoice'] as { fields: object }).fields })
+  const one = withMap({ query: "SELECT count(*) AS bills FROM invoice WHERE during(sent_on, '2026-11')", no_check: 'One way.', unit: 'bills' })
+  const both = withMap({ query: "SELECT count(*) AS bills, sum(amount) AS total FROM invoice WHERE during(sent_on, '2026-11')", no_check: 'One way.', unit: 'bills', row: 'all', value_column: null })
+  const HALF = 'The question asks for more than this one number, and the rest is not here.'
+  const asked = async (question: string, ...calls: Array<ReturnType<typeof withMap>>): Promise<DataAnswerCard> => {
+    model.reset(first(...calls.map((call) => [call]), calls.slice(-1)))
+    const card = (await ask(question)).answer!.card!
+    expect(model.asked).toHaveLength(calls.length)
+    return card
+  }
+  const whole = await asked('How many bills did we write in November 2026, and over what amount?', one, both)
+  const november = INVOICES.filter(({ no }) => 1 + (no % 12) === 11)
+  expect([whole.kind, whole.unit, whole.points?.labels, whole.points?.series[0]!.values]).toEqual(['rows', null, ['bills', 'total (EUR)'], [String(november.length), euros(november.reduce((sum, { cents }) => sum + cents, 0))]])
+  expect(whole.says ?? []).not.toContain(HALF)
+  // a name beside the number is the other thing that was asked for
+  const named = await asked('What did the region with the most bills in November 2026 buy, and how many were they?', withMap({ query: "SELECT c.region, count(*) AS bills FROM invoice i JOIN customer c ON c.customer_no = i.customer_no WHERE during(i.sent_on, '2026-11') GROUP BY c.region ORDER BY bills DESC LIMIT 1", no_check: 'One way.', unit: 'bills', row: 'first', label_column: 'region', value_column: 'bills' }))
+  expect([named.kind, (named.points?.labels ?? []).length, named.says ?? []]).toEqual(['number', 1, []])
+  const half = await asked('How many bills did we write in November 2026, and for how much?', one, one)
+  expect([half.kind, half.says]).toEqual(['number', [HALF]])
+  // one that asks for one thing hears nothing of it
+  expect((await asked('How many bills did we write in November 2026?', one)).says ?? []).toEqual([])
   await w.change('object/invoice', { fields: before })
 })
 

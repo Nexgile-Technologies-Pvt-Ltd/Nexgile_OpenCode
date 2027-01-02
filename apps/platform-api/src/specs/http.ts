@@ -14,7 +14,7 @@ import { ApiError } from '../http/errors.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 import { cut } from '../modules/identity/store.ts'
 import { areasOf, hasParts } from './areas/store.ts'
-import { allowedSpecsActions, combineRoles, type SpecsRole, worksInSpecs } from './authz.ts'
+import { allowedSpecsActions, combineRoles, heldActionsOn, type SpecsRole, worksInSpecs } from './authz.ts'
 import type { OrgTx } from '@nexgile/db'
 import { seesFindings } from './finding-access.ts'
 import { switchedOffJson } from './parity/closing/switched-off.ts'
@@ -78,6 +78,8 @@ type Params<K extends string> = { params: { orgId: string } & Record<K, string> 
 export const projectResource = (i: Params<'projectId'>): ResourceRef => ({ type: 'spec_project', id: i.params.projectId, orgId: i.params.orgId })
 /** SPJ-2: a project archived or live (the restore route; a purged one answers 404 like one that does not exist). */
 export const anyProjectResource = (i: Params<'projectId'>): ResourceRef => ({ type: 'spec_project_any', id: i.params.projectId, orgId: i.params.orgId })
+/** RPL-9: a project for a route that only reads: what somebody reads by the right to edit, they read still while nobody may edit (`spec_project_record`). */
+export const projectRecordResource = (i: Params<'projectId'>): ResourceRef => ({ type: 'spec_project_record', id: i.params.projectId, orgId: i.params.orgId })
 /** KB-3: the project event stream's project, also the organisation's knowledge project (`spec_project_events`). */
 export const projectEventsResource = (i: Params<'projectId'>): ResourceRef => ({ type: 'spec_project_events', id: i.params.projectId, orgId: i.params.orgId })
 /** SCP-7: the project of a list of demands, also the organisation's knowledge project, where its own lists are. */
@@ -119,9 +121,10 @@ export async function projectDetailJson(tx: OrgTx, userId: string, p: SpecProjec
   const staysStored = allowed.includes('project.delete') && (await isSignedIn(tx, p.id))
   // RPL-9: its system was switched off, and what took its place
   const switchedOff = (await switchedOffJson(tx, userId, [p.id])).get(p.id)
+  const readsRecords = switchedOff && (await heldActionsOn(tx, { userId }, { id: p.id, orgId: p.orgId, visibility: p.visibility })).includes('document.edit')
   // #2408: it is a copy, and not whole; nothing comes into a project that is read only
   const unfinishedCopy = allowed.includes('project.delete') && !switchedOff ? await unfinishedCopyOf(tx, userId, p, now) : null
-  return { ...projectJson(p), ...(switchedOff ? { switchedOff } : {}), myRole: role, allowed, ...(findings ? { securityFindings: true as const } : {}), ...(parts ? { hasParts: true as const } : {}), ...(staysStored ? { staysStored: true as const } : {}), ...(unfinishedCopy ? { unfinishedCopy } : {}), ...(guest ? { guest } : {}) }
+  return { ...projectJson(p), ...(switchedOff ? { switchedOff } : {}), ...(readsRecords ? { readsRecords: true as const } : {}), myRole: role, allowed, ...(findings ? { securityFindings: true as const } : {}), ...(parts ? { hasParts: true as const } : {}), ...(staysStored ? { staysStored: true as const } : {}), ...(unfinishedCopy ? { unfinishedCopy } : {}), ...(guest ? { guest } : {}) }
 }
 
 export function memberJson(m: MemberView) {

@@ -3,7 +3,7 @@
  * it is open, a right that is lost in the middle, a role that the organisation made itself, the keyboard alone, two tabs, and a personal space.
  */
 import type { Page } from '@playwright/test'
-import { asPerson, begin, card, decide, done, entriesPath, field, hasDecided, openEntries, openEntry, openForm, ORDER, readEntry, row, rows, sendDrafts, TURNOVER } from './support/company-map.ts'
+import { approveAll, asPerson, begin, card, decide, done, entriesPath, field, hasDecided, openEntries, openEntry, openForm, ORDER, readEntry, row, rows, sendDrafts, TURNOVER } from './support/company-map.ts'
 import { noMapTours, ownSpace, setCompanyMap } from './support/company-map-ask.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
@@ -93,14 +93,44 @@ test('a right that is lost in the middle: nothing is saved, and what was typed s
   await addMember(org, SECOND, 'admin')
   const eddie = await addMember(org, EDITOR, 'editor')
   await sendDrafts(page, org, [word('takings', 'Takings')])
+  const is = (role: 'editor' | 'viewer') => asOwner(org, (client) => client.call('orgs.members.update', { params: { orgId: org.id, userId: eddie }, body: { role } }))
   await asPerson(browser, org, EDITOR, async (theirs) => {
+    const mayNot = theirs.locator('[data-may-not-write]')
     await begin(theirs, org, 'word', 'Return', 'What comes back to us.')
-    await asOwner(org, (client) => client.call('orgs.members.update', { params: { orgId: org.id, userId: eddie }, body: { role: 'viewer' } }))
+    await is('viewer')
     await theirs.locator('[data-write-save="draft"]').click()
     await expect(theirs.locator('[data-write-problem], [role="alert"], [data-sonner-toast]').filter({ hasText: /\S/ }).first()).toBeVisible({ timeout: 20_000 })
     await expect(field(theirs, 'description')).toHaveValue('What comes back to us.')
+    // the page learns it with the next change of the map that somebody else makes, and says it. The form stays
+    await sendDrafts(page, org, [word('takings', 'Takings', 'All that came in.')])
+    await expect(mayNot).toBeVisible({ timeout: 30_000 })
+    await expect(field(theirs, 'description')).toHaveValue('What comes back to us.')
+    await field(theirs, 'description').fill('What comes back to our shop.')
+    // the way out is open, and a new one cannot be begun
+    await theirs.getByRole('button', { name: en('common.cancel') }).click()
+    await expect(field(theirs, 'description')).toHaveCount(0)
+    await theirs.goto(entriesPath(org, 'page=new&make=word'))
+    await expect(mayNot).toBeVisible()
+    await expect(field(theirs, 'description')).toHaveCount(0)
+    // the same while an entry is changed that they still see afterwards, because it is approved
+    await is('editor')
+    await sendDrafts(page, org, [word('deposit', 'Deposit')])
+    await asPerson(browser, org, SECOND, (his) => approveAll(his, org, ['word/deposit']))
+    await openEntry(theirs, org, 'word/deposit')
+    await openForm(theirs, 'change').click()
+    await field(theirs, 'description').fill('What somebody pays before the rest.')
+    await expect(mayNot).toHaveCount(0)
+    await is('viewer')
+    // and somebody else works on the same entry
+    const { revision } = await readEntry(page, org, 'word/deposit')
+    await asOwner(org, (client) => client.call('companyMap.decide', { params: { orgId: org.id, kind: 'word', entryId: 'deposit' }, body: { decision: 'area', revision, area: 'Shop' } }))
+    await expect(mayNot).toBeVisible({ timeout: 30_000 })
+    await expect(field(theirs, 'description')).toHaveValue('What somebody pays before the rest.')
+    await theirs.getByRole('button', { name: en('common.cancel') }).click()
+    await expect(field(theirs, 'description')).toHaveCount(0)
+    await expect(openForm(theirs, 'change')).toHaveCount(0)
   })
-  expect(await platformClient(page.request).call('companyMap.list', { params: { orgId: org.id }, query: { state: 'all' } } as never)).toMatchObject({ entries: [{ id: 'takings' }] })
+  expect(await platformClient(page.request).call('companyMap.list', { params: { orgId: org.id }, query: { state: 'all' } } as never)).toMatchObject({ entries: [{ id: 'deposit', title: 'Deposit' }, { id: 'takings', title: 'Takings' }] })
   // the same person gets a role that the organisation made: writing, and nothing else
   await rolesOn(org)
   await expect.poll(async () => (await platformClient(page.request).call('flags.org', { params: { orgId: org.id } })).flags[ROLES_FLAG], { timeout: 30_000 }).toBe(true)
@@ -153,7 +183,7 @@ test('a question that is open is answered where it is asked: the form opens at t
   }
 })
 
-test('among 500 people one is found by name, and looks after the entry', async ({ page, org }) => {
+test('among 500 people one is found by name, and looks after the entry', async ({ page, org, browserName }) => {
   await seedPeople(org, 500)
   await sendDrafts(page, org, [word('takings', 'Takings')])
   await openEntry(page, org, 'word/takings')
@@ -163,9 +193,10 @@ test('among 500 people one is found by name, and looks after the entry', async (
   const people = give.getByRole('combobox')
   await expect.poll(() => people.locator('option').count()).toBeGreaterThanOrEqual(500)
   const last = (await people.locator('option').last().textContent())!
-  // whoever types the name on the closed list gets there
+  // whoever types the name on the closed list gets there. In WebKit the space in it opens the list, which has no window here
   await people.focus()
-  await page.keyboard.type(last)
+  if (browserName === 'webkit') await people.selectOption({ label: last })
+  else await page.keyboard.type(last)
   await expect(people.locator('option:checked')).toHaveText(last)
   await decide(page, 'give').click()
   await expect(page.locator('main')).toContainText(en('companyMap.done.give', { title: 'Takings' }))

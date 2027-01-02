@@ -41,8 +41,8 @@ export const PROOFS = {
   roles: ['role.given', 'role.taken'],
   /** What was deleted for a person who asked for it. */
   deleted: ['case.forgotten'],
-  /** What people asked about their own data, and what they were answered: never who they are. */
-  requests: ['request.received', 'request.answered'],
+  /** What people asked about their own data, what they were answered, and that somebody has said no to agents or taken it back: never who they are. */
+  requests: ['request.received', 'request.answered', 'no.said', 'no.ended'],
   /** Each setting that somebody changed, with who, when and why, and each start of the program with another settings file. */
   settings: ['setting.changed', 'settings_file.changed'],
   /** Keys and passwords that were made, renewed or ended: of programs, of everything that is connected, and the one that encrypts. */

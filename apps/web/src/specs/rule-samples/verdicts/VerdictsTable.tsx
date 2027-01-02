@@ -25,14 +25,19 @@ export interface VerdictsTableProps {
   projectKey: string
   /** Something is on its way: nothing else can be pressed. */
   busy: boolean
-  onDecide(row: VerdictFileRow, decision: Decision): void
+  /** Null while the project can only be read. */
+  onDecide: ((row: VerdictFileRow, decision: Decision) => void) | null
 }
 
 const QUIET = 'w-fit rounded-sm text-start underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60'
 
-export function VerdictsTable({ rows, state, caption, orgSlug, projectKey, busy, onDecide }: VerdictsTableProps) {
+const NOTHING = () => {}
+
+export function VerdictsTable({ rows, state, caption, orgSlug, projectKey, busy, onDecide: decide }: VerdictsTableProps) {
   const { t } = useTranslation()
-  const isRead = state === 'read'
+  /** Read from the file and not taken over yet: each row can be decided. */
+  const isRead = state === 'read' && decide !== null
+  const onDecide = decide ?? NOTHING
   return (
     <table className="verdicts-table" data-verdicts-table={rows.length}>
       <caption className="sr-only">{caption}</caption>
@@ -50,7 +55,8 @@ export function VerdictsTable({ rows, state, caption, orgSlug, projectKey, busy,
       <tbody>
         {rows.map((row) => {
           const name = ruleName(row.rule, t)
-          const does = doesOf(row, state)
+          // a file that nobody can take over any more does nothing
+          const does = state === 'read' && !isRead ? null : doesOf(row, state)
           const names = row.answer === null && row.remark === null && row.right === null ? [] : peopleOf(row)
           const right = rightWords(row)
           return (

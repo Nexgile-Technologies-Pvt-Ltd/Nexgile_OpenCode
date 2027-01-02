@@ -200,7 +200,7 @@ describe('Outlook', () => {
 describe('Instagram and Instantly', () => {
   test('a message that somebody has written in the app of Instagram counts', async () => {
     const own = '17841400000000000'
-    const talk = { id: 'talk', participants: { data: [{ id: own }, { id: '987654321', username: 'kim' }] }, messages: { data: [
+    const talk = { id: 'talk', participants: { data: [{ id: own, username: 'acme' }, { id: '987654321', username: 'kim' }] }, messages: { data: [
       { id: '1', message: 'By hand', from: { id: own }, created_time: '2027-03-30T11:00:00+0000' }, { id: '2', message: 'Hello?', from: { id: '987654321' }, created_time: '2027-03-30T11:10:00+0000' }, { id: '3', message: 'Old', from: { id: own }, created_time: '2027-03-30T09:00:00+0000' },
     ] } }
     expect(who(await look('instagram', { person: '987654321', text: 'x' }, { '/{of}/conversations': { data: [talk] } }))).toEqual([['1', null, 'By hand']])

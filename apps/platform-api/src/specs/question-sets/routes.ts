@@ -11,7 +11,7 @@ import type { Handlers } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
-import { actorOf, OWN_AUDIT, projectResource, READS, traceProject, WRITES } from '../http.ts'
+import { actorOf, OWN_AUDIT, projectRecordResource, projectResource, READS, traceProject, WRITES } from '../http.ts'
 import { answerQuestion, mySet, setsOfGuest, type Answered } from './answers.ts'
 import { questionSetsEnv } from './env.ts'
 import { mergedJson, readMerged, requirementDocuments, toSettle } from './merge.ts'
@@ -24,7 +24,7 @@ import { guestBlockOf, readGuestSettings } from '../guests/store.ts'
 export function questionSetHandlers(deps: AppDeps): Handlers<typeof SPECS_QUESTION_SET_ROUTES> {
   const now = () => new Date(deps.now())
   const edit = { authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: projectResource } } as const
-  const read = { ...edit, rateLimit: READS, audit: null } as const
+  const read = { authz: { ...edit.authz, resource: projectRecordResource }, rateLimit: READS, audit: null } as const
   const write = { ...edit, rateLimit: WRITES, audit: { none: OWN_AUDIT } } as const
   // answers that differ become open points in transactions of their own, after the change they follow from
   const writeAlone = { ...write, authz: { ...edit.authz, transaction: 'authz-only' } } as const

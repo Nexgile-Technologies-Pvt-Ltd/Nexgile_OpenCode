@@ -519,7 +519,8 @@ export interface UsageConfig {
 export interface NotificationsConfig {
   /**
    * PLATFORM_UNSUBSCRIBE_KEY (or `_FILE`): base64 of 32 bytes that sign unsubscribe links, and seal the confirmed rules
-   * of an export (RUL-2, specs/rule-confirmations.ts) and signatures (SGN-11, specs/signatures/record.ts). Required outside
+   * of an export (RUL-2, specs/rule-confirmations.ts) and signatures (SGN-11, specs/signatures/record.ts). The keys under which
+   * requests with an Idempotency-Key are compared are made of it (http/middleware/idempotency.ts). Required outside
    * development and test; there, when unset, a random key is made at each start (links stop working on restart).
    */
   unsubscribeKey: Uint8Array

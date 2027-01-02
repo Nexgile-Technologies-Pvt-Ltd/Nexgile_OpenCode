@@ -85,3 +85,17 @@ test('a FILTER inside of the brackets of its sum is the one behind them', () => 
   expect(formula("sum(net FILTER (WHERE kind = 'G')) FILTER (WHERE state = 'open')")).toStartWith('no: ')
   expect(formula("round(net FILTER (WHERE kind = 'G'), 2)")).toStartWith('no: ')
 })
+
+test('a sum with its condition in the brackets, as the map writes the formulas of its numbers, is the one with FILTER', () => {
+  for (const condition of ["kind = 'G'", "kind = 'G' AND net > 1", "NOT kind = 'G'", 'net BETWEEN 1 AND 5', "kind IN ('G', 'R')", "kind LIKE 'G%'", 'kind IS NULL', 'is_missing(kind)', "one_of(kind, 'G', 'R')", "during(day, '2026')", "contains(kind, 'G')"]) {
+    for (const [name, value] of [['sum', 'net * rate'], ['avg', 'net'], ['max', 'net'], ['count', 'DISTINCT kind'], ['count_different', 'kind']]) {
+      const right = formula(`${name}(${value}) FILTER (WHERE ${condition})`)
+      expect(right).not.toStartWith('no: ')
+      expect([name, condition, formula(`${name}(${value}, ${condition})`)]).toEqual([name, condition, right])
+    }
+  }
+  expect(formula("-sum(net, kind = 'G') + sum(net, kind <> 'G')")).toBe(formula("-sum(net) FILTER (WHERE kind = 'G') + sum(net) FILTER (WHERE kind <> 'G')"))
+  // two values are two, two conditions are not put together, and a name in place of a condition is none
+  for (const no of ['sum(net, rate)', "sum(net, kind = 'G') FILTER (WHERE net > 1)", "sum(net, kind = 'G', net > 1)", "round(sum(net), kind = 'G')"]) expect([no, formula(no).slice(0, 4)]).toEqual([no, 'no: '])
+  expect(formula('sum(net, rate)')).toBe('no: "sum" takes one value.')
+})

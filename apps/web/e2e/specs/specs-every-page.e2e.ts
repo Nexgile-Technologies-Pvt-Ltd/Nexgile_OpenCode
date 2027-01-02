@@ -37,6 +37,7 @@ import { lostInHighContrast } from '@nexgile/ui/high-contrast'
 import { lostInLowWindow } from '@nexgile/ui/low-window'
 import { palePartsOf } from '@nexgile/ui/pale-parts'
 import { failingViolations, scanAccessibility } from '../support/axe.ts'
+import { littleRoom } from '../support/little-room.ts'
 import { loadUntilShown } from '../support/load.ts'
 import { signInNew } from '../support/people.ts'
 import { isDevelopmentVersion } from '../support/perf.ts'
@@ -189,18 +190,6 @@ interface Found {
   outside: Set<string>
 }
 
-/** The part of the page that scrolls, where the bars around it leave it only a little of the window, and lists of a line or two. */
-const littleRoom = (page: Page, room: number): Promise<string[]> =>
-  page.evaluate(([shown, share]) => {
-    let part: Element | null = [...document.querySelectorAll(shown)].find((one) => one.checkVisibility()) ?? null
-    while (part && !(part.scrollHeight > part.clientHeight && /auto|scroll/.test(getComputedStyle(part).overflowY))) part = part.parentElement
-    const little = (one: Element, most: number) => (one.clientHeight < most ? [`${one.clientHeight} of ${window.innerHeight} pixels: ${one.tagName.toLowerCase()} ${one.className}`] : [])
-    // a list that scrolls by itself, such as the tree of Knowledge, shows some of its lines
-    const lists = [...document.querySelectorAll('main *')].filter((one) => one !== part && one.clientHeight > 0 && one.scrollHeight > one.clientHeight + 8 && one.checkVisibility({ visibilityProperty: true })
-      && !one.closest('textarea, [inert]') && /auto|scroll/.test(getComputedStyle(one).overflowY))
-    return [...(part ? little(part, window.innerHeight * share) : []), ...lists.flatMap((one) => little(one, 96))]
-  }, [SHOWN, room] as const)
-
 async function resize(page: Page, { width, height, letters }: Size): Promise<void> {
   await page.setViewportSize({ width, height })
   await page.evaluate((percent) => {
@@ -262,7 +251,7 @@ async function walk(context: BrowserContext, base: string, pages: Pages, { sizes
         if (look === 'phone') say(size, 'too small for a thumb', await missedByThumb(page))
         if (look === 'computer' || look === 'widths') say(size, 'one over the other', await liesOver(page))
         if (look === 'low') say(size, 'lost in a low window', await lostInLowWindow(page))
-        if (size.room) say(size, 'has little room', await littleRoom(page, size.room))
+        if (size.room) say(size, 'has little room', await littleRoom(page, size.room, SHOWN))
       }
       say(first, 'moves', await moved())
       if (look === 'widths' || look === 'low') return
@@ -274,7 +263,7 @@ async function walk(context: BrowserContext, base: string, pages: Pages, { sizes
         if (await opensList.count() === 0) return
         await opensList.click({ timeout: 10_000 })
         await page.locator('[data-frame-close-tree]').waitFor({ timeout: 10_000 })
-        say(low, 'its list has little room', await littleRoom(page, low.room!))
+        say(low, 'its list has little room', await littleRoom(page, low.room!, SHOWN))
         return await page.locator('[data-frame-close-tree]').click({ timeout: 10_000 })
       }
       if (look === 'computer') say(first, 'on paper', await lostOnPaper(page))

@@ -84,6 +84,10 @@ const KEPT = new Set('select from where having limit offset fetch join left righ
 const CHANGING = new Set('insert update delete merge replace upsert drop create alter truncate rename grant revoke comment copy call do execute exec prepare deallocate declare set reset show describe desc explain analyze vacuum refresh lock begin start commit rollback savepoint use attach detach pragma load import export put get list unload optimize restore backup kill shutdown listen notify values table handler'.split(' '))
 const SIGNS: Readonly<Record<string, CompareSign>> = { '=': '=', '==': '=', '<>': '<>', '!=': '<>', '<': '<', '<=': '<=', '>': '>', '>=': '>=' }
 const FLIPPED_CASTS = new Set('numeric decimal number int integer bigint smallint float double real int64 float64 bignumeric number'.split(' '))
+/** What says of a row whether it counts, and is no value of it. */
+const CONDITIONS: ReadonlySet<AskedExpr['kind']> = new Set(['compare', 'logic', 'not', 'between', 'in', 'like', 'missing'])
+const CALLED_CONDITIONS = new Set(['during', 'is_missing', 'one_of', 'contains', 'starts_with', 'startswith'])
+const isCondition = (expr: AskedExpr): boolean => CONDITIONS.has(expr.kind) || (expr.kind === 'call' && CALLED_CONDITIONS.has(expr.name))
 const UNITS: Readonly<Record<string, string>> = { day: 'day', days: 'day', week: 'week', weeks: 'week', month: 'month', months: 'month', quarter: 'quarter', quarters: 'quarter', year: 'year', years: 'year' }
 export const unitOf = (word: string): string | null => (Object.hasOwn(UNITS, word.toLowerCase()) ? UNITS[word.toLowerCase()]! : null)
 
@@ -608,7 +612,10 @@ class Reader {
     // what stands there and would be left out without a word makes another number than the one that was asked for
     if (isDistinct && !isOverRows) this.fail('not_allowed', `DISTINCT goes with count, and not with "${token.written}".`, token)
     if (only !== null && args.length > 0 && !isOverRows && !MEASURES.has(token.text)) this.fail('not_allowed', `FILTER stands behind a sum, a count or a number of the company, and not behind "${token.written}". A condition for all rows stands in WHERE.`, token)
-    return { kind: 'call', name: token.text, args, isDistinct, only, from: token.from, to: this.tokens[this.at - 1]!.to }
+    const spot = { from: token.from, to: this.tokens[this.at - 1]!.to }
+    // `sum(net, kind = 'R')`, as the map writes the formulas of its numbers, and a model reads them there
+    if (isOverRows && only === null && args.length === 2 && isCondition(args[1]!)) return { kind: 'call', name: token.text, args: [args[0]!], isDistinct, only: args[1]!, ...spot }
+    return { kind: 'call', name: token.text, args, isDistinct, only, ...spot }
   }
 
   /** `percentile_cont(0.5) WITHIN GROUP (ORDER BY turnover)` */

@@ -1,7 +1,8 @@
 /**
  * A set of questions that was sent (SCP-6): how far each person is, who gave a question back and who would know, and
  * what the sender does about it: remind somebody, ask somebody else, take somebody out, another last day, close it early.
- * What was asked stays as it is; **Copy for another role** starts a new set with the same questions.
+ * What was asked stays as it is; **Copy for another role** starts a new set with the same questions. Once the project's system was
+ * switched off (`readOnly`) nothing of it can be done, and a set that was never sent is read here too.
  */
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -21,7 +22,7 @@ import { useOrgPeople } from '../hooks/useOrgPeople'
 import { questionAnswersPath, questionSetPath } from '../paths'
 import { ProgressBar } from '../rule-checks/ProgressBar'
 import { AskSomebodyDialog, UntilDialog } from './dialogs'
-import { answersSearch, ASKED_WORDS, dayOf, KIND_WORDS, questionSetsProblem } from './model'
+import { answersSearch, ASKED_WORDS, dayOf, GAP_WORDS, KIND_WORDS, questionSetsProblem } from './model'
 import { Heading, SetStateBadge, useSetFacts, useWords, type SetsClient } from './parts'
 import type { Place } from './SetFields'
 import { startSearch } from './start'
@@ -33,6 +34,8 @@ type Dialog = { kind: 'ask'; questionIds: string[] } | { kind: 'until' } | { kin
 
 export interface SentSetProps {
   set: QuestionSet
+  /** The project can only be read. */
+  readOnly?: boolean
   /** Who looks at it: they may be among those who are asked. */
   me: string | null
   around: QuestionSetList
@@ -45,7 +48,7 @@ export interface SentSetProps {
   onStale(): void
 }
 
-export function SentSet({ set, me, around, at, orgId, projectId, client, onSet, onSaid, onStale }: SentSetProps) {
+export function SentSet({ set, readOnly = false, me, around, at, orgId, projectId, client, onSet, onSaid, onStale }: SentSetProps) {
   const { t, i18n } = useTranslation()
   const id = useId()
   const locale = i18n.language || 'en'
@@ -54,7 +57,8 @@ export function SentSet({ set, me, around, at, orgId, projectId, client, onSet, 
   const action = useOneAction(questionSetsProblem)
   const facts = useSetFacts()
   const params = { orgId, projectId, setId: set.id }
-  const open = set.state === 'open'
+  const open = set.state === 'open' && !readOnly
+  const wasSent = set.sentAt !== null
   const nameOf = (p: AskedPerson) => p.name ?? p.email ?? t('specs.members.unnamed')
   const day = set.dueOn ? dayWords(set.dueOn, locale) : null
   const changed = (next: QuestionSet, words: string) => {
@@ -86,8 +90,8 @@ export function SentSet({ set, me, around, at, orgId, projectId, client, onSet, 
         title={<span {...nameProps(set.title, 200)} dir="auto" />}
         actions={
           <>
-            <ShellLink href={questionAnswersPath(at.orgSlug, at.projectKey, answersSearch({ setId: set.id, show: 'all' }))} className={SECONDARY_BUTTON_CLASS} data-set-answers="">{t('specs.questionSets.answers.open')}</ShellLink>
-            <ShellLink href={questionSetPath(at.orgSlug, at.projectKey, null, startSearch({ from: 'copy', setId: set.id }))} className={SECONDARY_BUTTON_CLASS} data-set-copy="">{t('specs.questionSets.copy')}</ShellLink>
+            {wasSent && <ShellLink href={questionAnswersPath(at.orgSlug, at.projectKey, answersSearch({ setId: set.id, show: 'all' }))} className={SECONDARY_BUTTON_CLASS} data-set-answers="">{t('specs.questionSets.answers.open')}</ShellLink>}
+            {!readOnly && <ShellLink href={questionSetPath(at.orgSlug, at.projectKey, null, startSearch({ from: 'copy', setId: set.id }))} className={SECONDARY_BUTTON_CLASS} data-set-copy="">{t('specs.questionSets.copy')}</ShellLink>}
           </>
         }
       >
@@ -104,13 +108,13 @@ export function SentSet({ set, me, around, at, orgId, projectId, client, onSet, 
           <h3 id={`${id}-people`} className="text-label-lg font-semibold">{t('specs.questionSets.people.title')}</h3>
           <div className="flex min-w-0 flex-wrap gap-2">
             {open && <PrimaryButton onClick={() => setDialog({ kind: 'ask', questionIds: set.items.map((q) => q.id) })} data-ask-somebody="">{t('specs.questionSets.ask.open')}</PrimaryButton>}
-            <SecondaryButton onClick={() => setDialog({ kind: 'until' })} data-set-until="">{t(open ? 'specs.questionSets.until.open' : 'specs.questionSets.until.again')}</SecondaryButton>
+            {!readOnly && <SecondaryButton onClick={() => setDialog({ kind: 'until' })} data-set-until="">{t(open ? 'specs.questionSets.until.open' : 'specs.questionSets.until.again')}</SecondaryButton>}
             {open && <SecondaryButton onClick={() => setDialog({ kind: 'close' })} data-set-close="">{t('specs.questionSets.close.open')}</SecondaryButton>}
           </div>
         </div>
-        <ProgressBar done={set.answers} of={set.asked} label={t('specs.questionSets.progress')} text={t('specs.questionSets.counts.answers', { count: set.asked, done: set.answers })} />
-        <p className="text-label-sm text-foreground/70" data-set-answered={set.answers}>{t('specs.questionSets.counts.answers', { count: set.asked, done: set.answers })}</p>
-        <div className={`${SPECS_PANEL} min-w-0 overflow-hidden`}>
+        {wasSent && <ProgressBar done={set.answers} of={set.asked} label={t('specs.questionSets.progress')} text={t('specs.questionSets.counts.answers', { count: set.asked, done: set.answers })} />}
+        {wasSent && <p className="text-label-sm text-foreground/70" data-set-answered={set.answers}>{t('specs.questionSets.counts.answers', { count: set.asked, done: set.answers })}</p>}
+        {set.asks.length === 0 ? <p className="text-label-sm text-foreground/70" data-set-people="0">{t(GAP_WORDS.no_people)}</p> : <div className={`${SPECS_PANEL} min-w-0 overflow-hidden`}>
           <table className="spec-list-table w-full border-collapse text-label-sm max-md:block max-md:px-3" data-set-people={set.asks.length}>
             <thead className="max-md:sr-only">
               <tr>
@@ -146,7 +150,7 @@ export function SentSet({ set, me, around, at, orgId, projectId, client, onSet, 
               ))}
             </tbody>
           </table>
-        </div>
+        </div>}
       </section>
       {set.passed.length > 0 && (
         <section aria-labelledby={`${id}-passed`} className="flex min-w-0 flex-col gap-2">
@@ -171,7 +175,7 @@ export function SentSet({ set, me, around, at, orgId, projectId, client, onSet, 
       <section aria-labelledby={`${id}-questions`} className="flex min-w-0 flex-col gap-2">
         <h3 id={`${id}-questions`} className="text-label-lg font-semibold">{t('specs.questionSets.form.questions')}</h3>
         {set.intro && <p className="max-w-3xl text-label-sm whitespace-pre-wrap text-foreground/70 wrap-anywhere" dir="auto">{set.intro}</p>}
-        <SetQuestions items={set.items} />
+        {set.items.length === 0 ? <p className="text-label-sm text-foreground/70" data-set-questions="0">{t(GAP_WORDS.no_questions)}</p> : <SetQuestions items={set.items} />}
       </section>
       {dialog?.kind === 'ask' && (
         <AskSomebodyDialog

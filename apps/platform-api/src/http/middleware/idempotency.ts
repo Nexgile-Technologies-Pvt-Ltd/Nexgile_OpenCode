@@ -23,14 +23,17 @@
  * again, as after a crash.
  *
  * Rows expire after 24 hours (`idempotency.cleanup`, hourly). Routes whose answer holds a secret declare
- * `{ refuse: reason }` and answer 400 to the header, so no secret is ever stored.
+ * `{ refuse: reason }` and answer 400 to the header, so no secret is ever stored. A request may hold one, such as the new
+ * password of a database: of a request only a hash is kept, and that under a key of the service (`requestHashKeys`), so nobody
+ * can find out from a copy of the table which password a request held by trying one after the other.
  *
  * Every SQL statement on `idempotency_keys` names `principal_key` (one caller never reaches another's rows), except
  * the hourly cleanup, which deletes expired rows of every caller; `idempotency.test.ts` checks this file for it.
  */
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash, createHmac, hkdfSync, randomUUID } from 'node:crypto'
 import { IDEMPOTENCY_KEY_PATTERN, type AnyRouteDef } from '@nexgile/platform-client'
 import type { Db, Tx } from '@nexgile/db'
+import type { NotificationsConfig } from '../../config.ts'
 import type { Principal, RequestContext } from '../context.ts'
 import { ApiError } from '../errors.ts'
 
@@ -141,6 +144,17 @@ export interface IdempotencyStoreOptions {
   /** Clock in epoch milliseconds (tests). Instances keep their clocks in sync (NTP). */
   now?: () => number
   ttlSeconds?: number
+  /** The keys under which the hash of a request is kept (`requestHashKeys`): the first one for new rows; a row of an earlier one is still known. */
+  hashKeys?: readonly Uint8Array[]
+}
+
+/**
+ * The keys of `hashKeys`, made of those that sign unsubscribe links. None for a key that is made at each start (development and
+ * tests): the same request would be another one after a restart.
+ */
+export function requestHashKeys({ unsubscribeKey, unsubscribeKeyGenerated, previousUnsubscribeKeys }: Pick<NotificationsConfig, 'unsubscribeKey' | 'unsubscribeKeyGenerated' | 'previousUnsubscribeKeys'>): Uint8Array[] {
+  if (unsubscribeKeyGenerated) return []
+  return [unsubscribeKey, ...previousUnsubscribeKeys].map((key) => new Uint8Array(hkdfSync('sha256', key, new Uint8Array(0), 'nexgile idempotency v1', 32)))
 }
 
 function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
@@ -215,6 +229,7 @@ type KeyRow = { route_id: string; request_hash: Uint8Array; state: 'in_progress'
 export class PostgresIdempotencyStore implements IdempotencyStore {
   private readonly now: () => number
   private readonly ttlMs: number
+  private readonly hashKeys: readonly Uint8Array[]
 
   constructor(
     private readonly db: Db,
@@ -222,11 +237,14 @@ export class PostgresIdempotencyStore implements IdempotencyStore {
   ) {
     this.now = options.now ?? Date.now
     this.ttlMs = (options.ttlSeconds ?? IDEMPOTENCY_TTL_SECONDS) * 1000
+    this.hashKeys = options.hashKeys ?? []
   }
 
   async begin(input: BeginInput): Promise<BeginResult> {
     const { principalKey: pk, scope, key, routeId } = input
-    const hash = Buffer.from(input.requestHash)
+    // the plain one last: a row of before there were keys
+    const hashes = [...this.hashKeys.map((one) => new Uint8Array(createHmac('sha256', one).update(input.requestHash).digest())), input.requestHash]
+    const hash = Buffer.from(hashes[0]!)
     // A few rounds at most: a row can vanish (released, expired) or be taken over between two statements.
     for (let round = 0; round < 4; round++) {
       const now = new Date(this.now())
@@ -251,7 +269,7 @@ export class PostgresIdempotencyStore implements IdempotencyStore {
             await tx.sql`delete from idempotency_keys where principal_key = ${pk} and org_scope = ${scope} and key = ${key} and expires_at <= ${now}`
             return { retry: true }
           }
-          if (row.route_id !== routeId || !sameBytes(new Uint8Array(row.request_hash), input.requestHash)) return { result: { kind: 'reused' } as BeginResult }
+          if (row.route_id !== routeId || !hashes.some((one) => sameBytes(new Uint8Array(row.request_hash), one))) return { result: { kind: 'reused' } as BeginResult }
           if (row.state === 'done') return { result: { kind: 'replay', status: row.response_status ?? 200, bodyText: row.body_text } as BeginResult }
           if (now.getTime() - row.attempt_started_at.getTime() < input.takeoverSeconds * 1000) return { result: { kind: 'in_progress' } as BeginResult }
           // not a row that the earlier attempt holds: the database still has its transaction open, so it may be stored yet

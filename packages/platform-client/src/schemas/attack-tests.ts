@@ -260,7 +260,7 @@ export const ATTACK_TEST_ROUTES = {
   'attackTests.targets.verify': defineRoute({ id: 'attackTests.targets.verify', method: 'POST', path: `${PATH}/targets/:targetId/verify`, params: TargetParams, response: AttackTestTarget, ...manage }),
   'attackTests.targets.place': defineRoute({ id: 'attackTests.targets.place', method: 'PUT', path: `${PATH}/targets/:targetId/repository`, params: TargetParams, body: PlaceTargetBody, response: AttackTestTarget, ...manage }),
   'attackTests.agreement.get': defineRoute({ id: 'attackTests.agreement.get', method: 'GET', path: `${PATH}/targets/:targetId/agreement`, params: TargetParams, response: AttackTestAgreement.nullable(), ...read }),
-  'attackTests.agreement.accept': defineRoute({ id: 'attackTests.agreement.accept', method: 'PUT', path: `${PATH}/targets/:targetId/agreement`, params: TargetParams, body: AcceptAgreementBody, response: AttackTestAgreement, auth: 'session', scope: 'org' }),
+  'attackTests.agreement.accept': defineRoute({ id: 'attackTests.agreement.accept', method: 'PUT', path: `${PATH}/targets/:targetId/agreement`, params: TargetParams, body: AcceptAgreementBody, response: AttackTestAgreement, auth: 'session', scope: 'org', idempotency: 'supported' }),
   'attackTests.list': defineRoute({ id: 'attackTests.list', method: 'GET', path: PATH, params: OrgParams, query: AttackTestsQuery, response: AttackTestsPage, ...read }),
   'attackTests.start': defineRoute({ id: 'attackTests.start', method: 'POST', path: PATH, params: OrgParams, body: StartAttackTestBody, response: AttackTest, status: 202, idempotency: 'supported', ...manage }),
   'attackTests.get': defineRoute({ id: 'attackTests.get', method: 'GET', path: `${PATH}/:runId`, params: RunParams, response: AttackTest, ...read }),

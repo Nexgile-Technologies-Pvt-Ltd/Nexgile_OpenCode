@@ -83,6 +83,7 @@ export const ROLE_REQUEST_ROUTES = {
     response: RoleAskResponse,
     auth: 'session',
     scope: 'org',
+    idempotency: 'supported',
   }),
   /** The open requests of people who are viewers now, the oldest first. */
   'orgs.roleRequests.list': defineRoute({
@@ -108,6 +109,7 @@ export const ROLE_REQUEST_ROUTES = {
     status: 204,
     auth: 'session',
     scope: 'org',
+    idempotency: 'supported',
   }),
   /** The person sees that they were declined where they asked, and can ask again after 7 days. */
   'orgs.roleRequests.decline': defineRoute({
@@ -119,5 +121,6 @@ export const ROLE_REQUEST_ROUTES = {
     status: 204,
     auth: 'session',
     scope: 'org',
+    idempotency: 'supported',
   }),
 } as const

@@ -398,8 +398,8 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
     })
   }
   /** A small question beside this one, to one source: in the name of the same person, over the same way and with the same limits. */
-  async function askBeside(asks: CheckedQuestion, until: AbortSignal, among: AmongKeys | null = null): Promise<ReadonlyArray<ReadonlyArray<string | null>>> {
-    const plan = ready.planOf(asks)
+  async function askBeside(asks: CheckedQuestion, until: AbortSignal, among: AmongKeys | null = null, tables?: readonly AskableTable[]): Promise<ReadonlyArray<ReadonlyArray<string | null>>> {
+    const plan = ready.planOf(asks, tables)
     const [part] = plan.parts
     const { row } = places.get(part!.connection)!
     // an app is asked as it is at this moment, and no job fills it
@@ -424,7 +424,7 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
     // nobody reads the notes of a number that a draft tries
     if (asking.map) return { told: new Map(), nothings: [] }
     const until = AbortSignal.any([signal, AbortSignal.timeout(QUICK_MS)])
-    const rowsOf = (one: CheckedQuestion | null, among: AmongKeys | null = null) => (one === null ? null : askBeside(one, until, among).catch(() => null))
+    const rowsOf = (one: CheckedQuestion | null, among: AmongKeys | null = null, tables?: readonly AskableTable[]) => (one === null ? null : askBeside(one, until, among, tables).catch(() => null))
     const [amounts, explained, nothings, days, sides] = await Promise.all([
       Promise.all(asItStandsIn(asking.question, question, ready.askable).map(async ({ note, saidIn }) => {
         const which = saidIn === null ? null : checkQuestion(`SELECT "${saidIn.column}" AS said, count(*) AS n FROM "${saidIn.table}" GROUP BY "${saidIn.column}"`, ready.askable, { today: question.today, limit: MOST_CURRENCIES })
@@ -433,7 +433,14 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
       })),
       Promise.all([...looksPast(asking.question, question, ready.askable), ...forgottenCodes(asking.question, question, ready.askable)].map(async (one) => { const rows = await rowsOf(one.values); return [one.note, rows === null ? one.note : withValues(one, rows)] as const })),
       // 9999-12-31 for "no end" and "n/a" for a phone number: only the source knows whether they stand there, and when it does not say so nobody guesses
-      Promise.all(mayStandForNothing(asking.question, question, ready.askable).map(async ({ asks, among, note }) => note((await rowsOf(asks, among && { columns: [among.column], rule: null, keys: among.texts })) ?? []) ?? [])),
+      Promise.all(mayStandForNothing(asking.question, question, ready.askable, isAcross(question) ? await firstQuestions(question, ready.askable) : []).map(async ({ alone, ...whole }) => {
+        for (const one of [whole, ...(alone ? [alone] : [])]) {
+          const { asks, among, note } = one
+          const rows = await rowsOf(asks, among && { columns: [among.column], rule: null, keys: among.texts }, one === alone ? tablesOfSums(ready.askable.tables) : undefined)
+          if (rows !== null) return note(rows) ?? []
+        }
+        return []
+      })),
       // "how it stood on the last day that there is": without the day nobody sees that it is one of two weeks ago
       Promise.all(lastDaysToSay(question, (id) => ready.askable.tables.find((table) => table.id === id)).map(async ({ note, asks, withDay }) => { const day = (await rowsOf(asks))?.[0]?.[0]; return [note, day ? withDay(day) : note] as const })),
       sidesAndUnits(question, rowsOf),

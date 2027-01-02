@@ -172,11 +172,11 @@ const Key = z.strictObject({ orgId: Id, keyId: Id })
 
 export const GIT_SIGNING_ROUTES = {
   'git.signing.get': defineRoute({ id: 'git.signing.get', method: 'GET', path: '/api/v1/orgs/:orgId/git/signing', params: Org, response: GitSigning, auth: 'session', scope: 'org' }),
-  'git.signing.add': defineRoute({ id: 'git.signing.add', method: 'POST', path: '/api/v1/orgs/:orgId/git/signing/keys', params: Org, body: AddSigningKeyBody, response: GitSigning, auth: 'session', scope: 'org' }),
+  'git.signing.add': defineRoute({ id: 'git.signing.add', method: 'POST', path: '/api/v1/orgs/:orgId/git/signing/keys', params: Org, body: AddSigningKeyBody, response: GitSigning, auth: 'session', scope: 'org', idempotency: 'supported' }),
   'git.signing.update': defineRoute({ id: 'git.signing.update', method: 'PATCH', path: '/api/v1/orgs/:orgId/git/signing/keys/:keyId', params: Key, body: UpdateSigningKeyBody, response: GitSigning, auth: 'session', scope: 'org' }),
   'git.signing.remove': defineRoute({ id: 'git.signing.remove', method: 'DELETE', path: '/api/v1/orgs/:orgId/git/signing/keys/:keyId', params: Key, response: GitSigning, auth: 'session', scope: 'org' }),
   'git.signing.check': defineRoute({ id: 'git.signing.check', method: 'POST', path: '/api/v1/orgs/:orgId/git/signing/check', params: Org, body: CheckSigningBody, response: SigningCheck, auth: 'session', scope: 'org' }),
-  'me.gitSigning.add': defineRoute({ id: 'me.gitSigning.add', method: 'POST', path: '/api/v1/me/git-identities/signing-keys', body: AddOwnSigningKeyBody, response: SigningKeys, auth: 'session', scope: 'user' }),
+  'me.gitSigning.add': defineRoute({ id: 'me.gitSigning.add', method: 'POST', path: '/api/v1/me/git-identities/signing-keys', body: AddOwnSigningKeyBody, response: SigningKeys, auth: 'session', scope: 'user', idempotency: 'supported' }),
   'me.gitSigning.update': defineRoute({ id: 'me.gitSigning.update', method: 'PATCH', path: '/api/v1/me/git-identities/signing-keys/:orgId/:keyId', params: Key, body: UpdateOwnSigningKeyBody, response: SigningKeys, auth: 'session', scope: 'user' }),
   'me.gitSigning.remove': defineRoute({ id: 'me.gitSigning.remove', method: 'DELETE', path: '/api/v1/me/git-identities/signing-keys/:orgId/:keyId', params: Key, response: SigningKeys, auth: 'session', scope: 'user' }),
 } as const

@@ -56,6 +56,13 @@ export function groupNumbers(numbers: readonly PlaceNumber[]): Groups {
   const found = every.filter((one) => !isOfModel(one))
   const near = new Map(every.flatMap((one) => (isOfModel(one) ? [[one, found.filter((other) => isCalledLike(one, other))] as const] : [])))
   const groups = every.filter((one) => !(near.get(one)?.length && one.places.every(({ place }) => place.kind === 'table')))
+  // "BELEGE" of a view is what a paper calls "Invoices", counted in another way: whichever way counts, people know it by the word of the paper
+  for (const one of groups) {
+    const same = one.places.some(({ model }) => model !== undefined) ? [] : [...near].flatMap(([said, others]) => (others.length === 1 && others[0] === one ? [said] : []))
+    if (same.length !== 1 || calledIn(same[0]!.title, null).name === calledIn(one.title, null).name) continue
+    one.also = [...new Set([one.title, ...one.also])].filter((word) => word !== same[0]!.title)
+    one.title = same[0]!.title
+  }
   const conflicts = [...Map.groupBy(groups.filter(({ name }) => name !== ''), ({ name }) => name).values()].flatMap((same) => (same.length > 1 ? [same.map(({ id }) => id)] : []))
   for (const one of groups) {
     const others = (near.get(one) ?? []).map(({ id }) => id)

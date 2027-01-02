@@ -246,6 +246,13 @@ export function tokenProblem(error: unknown): TokenProblem {
   return lastWords(error)
 }
 
+/**
+ * The name is taken, by the token that the press before made: nobody answered it (`lost`: the name of then), so its value was never seen, and the name is
+ * not free before it is revoked.
+ */
+export const unseenToken = (problem: TokenProblem, name: string, lost: string | null): TokenProblem =>
+  (problem.key === 'web.apiTokens.error.nameTaken' && lost === name ? { ...problem, key: 'web.apiTokens.error.nameUnseen' } : problem)
+
 /** The tokens of one organisation the tab lists: not revoked, the soonest to expire first. */
 export function tokensOf(items: readonly ApiToken[], orgId: string): ApiToken[] {
   return items.filter(token => token.orgId === orgId && token.state !== 'revoked').sort((a, b) => Date.parse(a.expiresAt) - Date.parse(b.expiresAt) || a.name.localeCompare(b.name, shownLocale()))

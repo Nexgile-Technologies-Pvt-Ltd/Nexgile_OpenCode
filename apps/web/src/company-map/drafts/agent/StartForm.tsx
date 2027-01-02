@@ -70,12 +70,14 @@ export interface StartFormProps {
   sourcesHref: string
   /** Null: this person may not connect a model. */
   modelHref: string | null
+  /** Where documents are added to Knowledge, for whoever may. */
+  papersHref: string | null
   /** `leadOn` goes on from the page on which it was pressed, and only from there. */
   onStarted: Parameters<typeof useStart>[3]
   /** What can be chosen may be something else by now. */
   onRefused(): void
 }
-export function StartForm({ client, orgId, choices: { sources, areas: known, models }, runs, sourcesHref, modelHref, onStarted, onRefused }: StartFormProps) {
+export function StartForm({ client, orgId, choices: { sources, areas: known, models }, runs, sourcesHref, modelHref, papersHref, onStarted, onRefused }: StartFormProps) {
   const t = useMapText()
   const id = useId()
   const me = sessionStore.snapshot().session?.user
@@ -131,7 +133,7 @@ export function StartForm({ client, orgId, choices: { sources, areas: known, mod
       <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0" aria-describedby={`${id}-papers-hint`}>
         <legend className="p-0 text-label font-semibold">{t('companyMap.agent.papers.choose.title')}</legend>
         <p id={`${id}-papers-hint`} className="text-label-sm text-secondary">{t(canRead ? 'companyMap.agent.papers.choose.hint' : 'companyMap.agent.papers.choose.noModel')}</p>
-        {canRead && <PaperPicker client={client} orgId={orgId} picked={papers} busy={busy} onPick={(choice, isOn) => change({ papers: [...papers.filter((one) => keyOfPick(one) !== keyOfPick(choice)), ...(isOn ? [choice] : [])] })} />}
+        {canRead && <PaperPicker client={client} orgId={orgId} addHref={papersHref} picked={papers} busy={busy} onPick={(choice, isOn) => change({ papers: [...papers.filter((one) => keyOfPick(one) !== keyOfPick(choice)), ...(isOn ? [choice] : [])] })} />}
       </fieldset>
 
       <div className="grid min-w-0 gap-x-8 gap-y-5 sm:grid-cols-2">

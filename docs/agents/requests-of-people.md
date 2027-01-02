@@ -16,7 +16,8 @@ It is there in an area with the part [`organization_rules`](runtime.md#new-parts
 3. **See where something of them is.** The program looks through every place and lists what it found: cases, memories, kept values, documents, accounts in a chat, messages of other systems. Each leads to its page.
 4. **Decide.** For each thing, or for all in a place: delete it, it stays, or it is of somebody else with the same name. For a request to correct something you correct it where it stands, and say so here; of somebody who [has another name from today](another-name.md), look for the one before too.
 5. **Look yourself where the program cannot:** in the systems behind your connections, in Studio and in backups. The page lists them, and you say for each what you found.
-6. **Answer the person** in your own letter, and say on the page what they were told: done, done in part, or refused, and why. "Done" is refused as long as it is not true: a place was not looked through, something is
+6. **Hold agents back** when the person asks that their data are used no more, or that no program decides about them alone: [the list of those who have said no](said-no.md) is asked before each action of an agent. What to write into it is filled in.
+7. **Answer the person** in your own letter, and say on the page what they were told: done, done in part, or refused, and why. "Done" is refused as long as it is not true: a place was not looked through, something is
    undecided, not deleted yet, or stays.
 
 **Save what was found** gives one file with everything that was found, one JSON object on each line, for a request to see the data or to get a copy. What you called the data of somebody else is not in it. Read it before it goes out: a case can hold something of others, too.
@@ -57,6 +58,7 @@ When nothing is open any more, the request is over. **Then the name, the address
   every 6 hours. The page says for each thing what it waits for. You can tell the person "done in part" meanwhile, and the program goes on.
 - **A document that comes from a source,** such as a folder of a document system, comes back with the next reading. Delete it there, too.
 - **What it could not open,** because a key or bytes are lost, it counts and names. Nobody can read these.
+- **[What they have said no to](said-no.md)** stays until somebody ends it. Else the next agent would write to them again. No page shows an address of it.
 - **The record** of the area cannot be changed. The page says how many of its events name the person, such as a sentence that somebody wrote as a reason. Tell the person that they stay, and why.
 
 **It does not look into:** the inside of files that no agent has read, the inside of a document that nobody could read, the names in the list of a folder that a source has read, names that somebody gave to a saved view of the runs, questions that somebody asked about a run (they are kept for a day), tests in the settings of the area, the log of the server, exports that somebody saved, and copies of the database. For backups it

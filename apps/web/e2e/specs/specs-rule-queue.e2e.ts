@@ -20,6 +20,7 @@ import { holds, steady } from '../support/waits.ts'
 import { expectNoToolLink, openToolLink } from './support/feature-tools.ts'
 import { seedDocument, storedMarkdown } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { switchOffSystem } from './support/switched-off.ts'
 import { waitsAtHome, wayFromHome } from './support/waits.ts'
 import { openPanel } from './support/side-panel.ts'
 
@@ -338,6 +339,17 @@ test('RUL-3: sent by feature; the code on request; a correction is a suggestion 
   await expect(counts(editor, 3, 0)).toBeVisible()
   await expect(words(editor)).toHaveText(DAYS)
   await expect(editor.locator('[data-rule-check-passed]')).toHaveText(en('specs.ruleChecks.card.passedBy', { name: 'Mia Member' }))
+
+  // #2544: once the system is switched off the Editor reads who said what of every rule still, and sends and passes on nothing
+  await switchOffSystem(orgId, project.id)
+  await openShown(editor, team, at(team, '/checks/progress'), editor.locator('[data-checked-rule]').first())
+  await expect(editor.locator('[data-checked-rule]')).toHaveCount(5)
+  await expect(editor.locator('[data-checked-right]')).not.toHaveCount(0)
+  await expect(editor.locator('[data-send-checks], [data-progress-pass-on], [data-progress-gone], [data-progress-own]')).toHaveCount(0)
+  await expectNoSeriousViolations(editor, { include: '[data-check-progress-page]' })
+  await editor.setViewportSize({ width: 320, height: 640 })
+  await expect.poll(() => sideways(editor)).toBeLessThanOrEqual(0)
+  await openShown(expert, team, at(team, '/checks/progress'), expert.locator('[data-closed-to-role="editors"]'))
 })
 
 test('RUL-3: single rules from the Rules tab; who left is listed and their rules passed on; a Viewer reads and does not answer; the switch off', async ({ browser, specsTeam }) => {

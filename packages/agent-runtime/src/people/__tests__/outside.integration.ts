@@ -1,5 +1,6 @@
 /** People outside the company who answer, on a real PostgreSQL (FLW-9): the link, the code, the answer, what the area allows, and what the record keeps. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { lettersRefused, SaidNoDesk } from '../../said-no/index.ts'
 import { untilWords } from '@nexgile/agent-spec/mails'
 import { createContentChecks, MemoryHiddenValues, parseContentPolicy } from '../../content-checks/index.ts'
 import type { AskedOutside, ContentAnswer, Json, OutsidePerson } from '../../contracts/index.ts'
@@ -380,6 +381,31 @@ describe('what the area allows', () => {
     await round()
     return { a, one: one!, sent: mails.filter(({ to }) => to === person.email).length }
   }
+
+  test('who has said that no agent writes to them gets no email, also when they said it after they were asked. People here are asked', async () => {
+    const list = new SaidNoDesk({ store: w.t.store, clock: w.clock, keys: KEYS })
+    const say = (email: string, what: 'decide' | 'write') => list.add('finance', { what, marks: [{ kind: 'email', is: email }], request: null }, { kind: 'person', id: 'otto' })
+    w.deps.outside!.refusesLetters = lettersRefused(KEYS)
+    try {
+      await say('no.letters@weber.test', 'write')
+      const { a, one, sent } = await refusedFor({ email: 'No.Letters+x@weber.test' })
+      expect([one.state, one.why, sent]).toEqual(['not_allowed', 'said_no', 0])
+      expect(await w.notices(a.id)).toEqual(['asked sam'])
+      expect((await outsideEvents(a.runId))[0]![1]).toMatchObject({ refused: 'said_no' })
+      // whoever wants a person to decide still gets emails
+      await say('decides@weber.test', 'decide')
+      expect((await refusedFor({ email: 'decides@weber.test' })).sent).toBe(1)
+      // the email waits, and then they say it
+      const later = await askQuestion(outsideFor({ ...jonas, email: 'later@weber.test' }))
+      await say('later@weber.test', 'write')
+      await round()
+      expect(mails.filter(({ to }) => to === 'later@weber.test')).toEqual([])
+      expect((await invited(later)).map(({ state, why }) => [state, why])).toEqual([['not_allowed', 'said_no']])
+      expect(await w.notices(later.id)).toEqual(['asked sam'])
+    } finally {
+      delete w.deps.outside!.refusesLetters
+    }
+  })
 
   test('a domain that it does not name, an address that is none, and somebody with an account are not asked. People here are, at once', async () => {
     await rules.allowDomain('finance', { domain: 'acme.test', ...FIRST })

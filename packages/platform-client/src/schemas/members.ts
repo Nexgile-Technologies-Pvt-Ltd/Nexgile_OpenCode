@@ -169,5 +169,6 @@ export const MEMBER_ROUTES = {
     response: MemberCreatedAccess,
     auth: 'session',
     scope: 'org',
+    idempotency: 'supported',
   }),
 } as const

@@ -333,11 +333,11 @@ function OpenSecurity({ client, openId, isWrongAddress }: { client: SecurityClie
           {isNever ? (
             <div className={`${CARD} flex flex-col items-start gap-3 px-5 py-8`} data-findings-never={view ?? 'security'}>
               <Views asked={asked} numbers={numbers.value} onAsked={onAsked} />
-              <h2 className="text-label-lg font-semibold">{t('web.security.never.title')}</h2>
+              <h2 id="security-never" className="text-label-lg font-semibold">{t('web.security.never.title')}</h2>
               <p className="max-w-3xl text-label text-secondary">{t(view ? (scan ? 'web.security.never.ofView' : 'web.security.never.ofViewOthers') : scan ? 'web.security.never.aboutScan' : mayWrite ? 'web.security.never.about' : 'web.security.never.aboutViewer')}</p>
               <div className="flex flex-wrap gap-2 empty:hidden">
                 {scan && <ShellLink href={scan} className={`${PRIMARY_BUTTON_CLASS} min-h-10`} data-scan-first="">{t('web.security.never.scan')}</ShellLink>}
-                {mayWrite && !view && <SecondaryButton onClick={() => setDialog({ kind: 'take' })} className="min-h-10">{t('web.security.take.button')}</SecondaryButton>}
+                {mayWrite && !view && <SecondaryButton onClick={() => setDialog({ kind: 'take' })} aria-describedby="security-never" className="min-h-10">{t('web.security.take.button')}</SecondaryButton>}
                 {numbers.value?.mayManage && !view && <ShellLink href={scannersPath(slug)} className={`${SECONDARY_BUTTON_CLASS} min-h-10`} data-first-scanner="">{t('web.security.scanners.add.button')}</ShellLink>}
               </div>
             </div>

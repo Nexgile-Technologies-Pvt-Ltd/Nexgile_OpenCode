@@ -77,7 +77,7 @@ export const TUNNEL_ROUTES = {
     auth: 'session_or_token', scope: 'org', scopes: ['workspaces:write', 'workspaces:connect'],
   }),
   'tunnels.rules': defineRoute({ id: 'tunnels.rules', method: 'GET', path: '/api/v1/orgs/:orgId/tunnel-rules', params: OrgParams, response: TunnelRulesResponse, ...RULES }),
-  'tunnels.saveRules': defineRoute({ id: 'tunnels.saveRules', method: 'PUT', path: '/api/v1/orgs/:orgId/tunnel-rules', params: OrgParams, body: SaveTunnelRulesRequest, response: TunnelRulesResponse, ...RULES }),
+  'tunnels.saveRules': defineRoute({ id: 'tunnels.saveRules', method: 'PUT', path: '/api/v1/orgs/:orgId/tunnel-rules', params: OrgParams, body: SaveTunnelRulesRequest, response: TunnelRulesResponse, ...RULES, idempotency: 'supported' }),
 } as const
 
 /** RSA keys below this can be broken. */

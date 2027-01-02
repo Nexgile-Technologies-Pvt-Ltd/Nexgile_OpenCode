@@ -99,7 +99,8 @@ test('every script and length, two projects with two meanings, by the keyboard a
   await expect(button).toBeFocused()
   await page.keyboard.press('Enter')
   for (let n = 0; n < 20 && !(await decide.locator('[data-right]').evaluateAll((all) => all.includes(document.activeElement as never))); n++) await page.keyboard.press('Tab')
-  await page.keyboard.press('ArrowUp')
+  // it is the last one; WebKit does not go round from the first
+  for (let n = 0; n < 4 && !(await decide.locator('[data-right="both"]').isChecked()); n++) await page.keyboard.press('ArrowDown')
   await expect(decide.locator('[data-right="both"]')).toBeChecked()
   await page.route('**/company-map/notes/*', async (route) => { await new Promise((done) => { setTimeout(done, 1_500) }); await route.continue() })
   await page.keyboard.press('Enter')

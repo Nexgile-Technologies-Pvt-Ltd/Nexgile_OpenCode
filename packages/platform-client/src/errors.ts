@@ -534,6 +534,8 @@ export class PlatformApiError extends Error {
   readonly retryAfterSeconds?: number
   readonly routeId?: string
   readonly method?: string
+  /** With `samePress`, of a 409 of a route that takes no key: the same press before this one got no answer, so what is in the way may be what it did itself. */
+  isMaybeOwn = false
 
   constructor(init: PlatformApiErrorInit) {
     super(init.message)

@@ -11,8 +11,9 @@
 # on AWS is written into a rule set here, the way web:serve answers
 # (scripts/__tests__/cdn-frontdoor.test.ts replays the rules against it):
 # - which file a path gets: / is the default document; on web-static a path
-#   with no file extension, outside /assets/ and /button/ and with no dot
-#   segment is a shell route and gets index.html. Build files, source maps, dot paths
+#   under /o/ (its last part may be a name like Basket.Service), or one with no
+#   file extension outside /assets/ and /button/, with no dot segment is a
+#   shell route and gets index.html. Build files, source maps, dot paths
 #   (except /.well-known/security.txt), paths with a backslash or NUL, and
 #   paths that do not decode are rewritten to a name no deploy writes, so the
 #   site answers 404 even if a deploy left one of them there;
@@ -101,10 +102,11 @@ locals {
   malformed = { match = "path", operator = "RegEx", values = ["%([^0-9A-Fa-f]|[0-9A-Fa-f][^0-9A-Fa-f]|[0-9A-Fa-f]?$)"], transforms = [] }
 
   # web:serve's shell route, on the decoded path (no leading slash): no
-  # segment starts with a dot (an empty one may come between), the last has
-  # no extension (letters and digits behind its last dot); a path under /assets/ or /button/ never is one (a second condition,
+  # segment starts with a dot (an empty one may come between), and it is a page
+  # of an organisation (o/...) or its last segment has no extension (letters
+  # and digits behind its last dot); a path under /assets/ or /button/ never is one (a second condition,
   # since Front Door's regular expressions are not documented to look ahead).
-  shell_regex = "^(([^/.][^/]*)?/)*([^/.]+|[^/.][^/]*\\.([^/.]*[^/.A-Za-z0-9][^/.]*)?)/?$"
+  shell_regex = "^(o/(([^/.][^/]*)?/)*[^/.][^/]*|(([^/.][^/]*)?/)*([^/.]+|[^/.][^/]*\\.([^/.]*[^/.A-Za-z0-9][^/.]*)?))/?$"
   shell = local.fallback_document == null ? [] : [
     { match = "path", operator = "RegEx", values = [local.shell_regex], transforms = ["UrlDecode"] },
     { match = "path", operator = "NotBeginsWith", values = ["assets/", "button/"], transforms = ["UrlDecode"] },
@@ -124,7 +126,8 @@ locals {
   # None of them is a shell route or /, so no two rewrites apply to a path.
   refused = concat(
     [[{ match = "path", operator = "Equal", values = ["_headers.json", "bundle-report.json"], transforms = ["UrlDecode"] }]],
-    [[{ match = "path", operator = "EndsWith", values = [".map"], transforms = ["UrlDecode"] }]],
+    # A page of an organisation may end like one: the name of a component.
+    [for alt in local.not_shell : concat([{ match = "path", operator = "EndsWith", values = [".map"], transforms = ["UrlDecode"] }], alt)],
     # A backslash (as sent or encoded) or an encoded NUL, unless the path is a
     # shell route: web:serve and CloudFront give those index.html.
     [for alt in local.not_shell : concat([{ match = "path", operator = "Contains", values = ["\\"], transforms = ["UrlDecode"] }], alt)],

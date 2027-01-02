@@ -548,6 +548,35 @@ describe('retries', () => {
       expect(await isSame('network', (c) => c.call('things.get', { params: { orgId: ORG, thingId: 't' } }).catch(() => {}))).toBe(true)
     })
 
+    test('holds for a change that names the version it was made on: the service answers what it answered before, and not that somebody else was faster', async () => {
+      const { c, calls } = client((_, n) => (n === 0 ? 'network' : json(THING)), { samePress: true })
+      const change = (version: number) => c.call('things.change', { params: { orgId: ORG, thingId: 't' }, body: { name: 'two', version } })
+      await failure(change(1))
+      expect(await change(1)).toEqual(THING)
+      await change(2)
+      const keys = calls.map((x) => x.headers.get('idempotency-key'))
+      expect(keys[0]).not.toBeNull()
+      expect(keys).toEqual([keys[0]!, keys[0]!, expect.any(String)])
+      expect(keys[2]).not.toBe(keys[0]!)
+    })
+
+    test('of something that deletes is done when nothing is there any more; without a lost answer before it, somebody else was faster', async () => {
+      const thing = { params: { orgId: ORG, thingId: 't' } }
+      const lost = client((_, n) => (n === 0 ? 'network' : apiError('not_found', 404)), { samePress: true })
+      await failure(lost.c.call('things.delete', thing))
+      expect(await lost.c.call('things.delete', thing)).toBeUndefined()
+      expect(lost.calls.map((x) => x.headers.get('idempotency-key'))).toEqual([null, null])
+      const other = client(() => apiError('not_found', 404), { samePress: true })
+      expect((await failure(other.c.call('things.delete', thing))).code).toBe('not_found')
+      // another thing, or another client: nobody pressed that before
+      const another = client((_, n) => (n === 0 ? 'network' : apiError('not_found', 404)), { samePress: true })
+      await failure(another.c.call('things.delete', thing))
+      expect((await failure(another.c.call('things.delete', { params: { orgId: ORG, thingId: 'u' } }))).code).toBe('not_found')
+      const off = client((_, n) => (n === 0 ? 'network' : apiError('not_found', 404)))
+      await failure(off.c.call('things.delete', thing))
+      expect((await failure(off.c.call('things.delete', thing))).code).toBe('not_found')
+    })
+
     test('is forgotten after three minutes', async () => {
       const now = Date.now
       try {
@@ -565,6 +594,27 @@ describe('retries', () => {
       const away = client(() => json({}, 503), { samePress: true })
       expect((await failure(make(away.c))).status).toBe(503)
       expect(away.calls).toHaveLength(1)
+    })
+
+    test('a 409 of a route that takes no key says whether it may be because of the press before, which nobody answered', async () => {
+      const taken = apiError('conflict', 409, { details: { reason: 'name_taken' } })
+      const make = (c: ReturnType<typeof client>['c'], name = 'x') => failure(c.call('tokens.create', { body: { name } }))
+      const lost = client((_, n) => (n === 0 ? 'network' : taken), { samePress: true })
+      expect((await make(lost.c)).isMaybeOwn).toBe(false)
+      expect(await make(lost.c)).toMatchObject({ reason: 'name_taken', isMaybeOwn: true })
+      // that was an answer: the next one is a press of its own
+      expect((await make(lost.c)).isMaybeOwn).toBe(false)
+      // another name, another reason than a conflict, nobody lost anything, a client without presses
+      const other = client((_, n) => (n === 0 ? 'network' : taken), { samePress: true })
+      await make(other.c)
+      expect((await make(other.c, 'y')).isMaybeOwn).toBe(false)
+      const refused = client((_, n) => (n === 0 ? 'network' : apiError('forbidden', 403)), { samePress: true })
+      await make(refused.c)
+      expect((await make(refused.c)).isMaybeOwn).toBe(false)
+      expect((await make(client(() => taken, { samePress: true }).c)).isMaybeOwn).toBe(false)
+      const plain = client((_, n) => (n === 0 ? 'network' : taken))
+      await make(plain.c)
+      expect((await make(plain.c)).isMaybeOwn).toBe(false)
     })
 
     test('says nothing to a route that takes no key, and is off unless it is asked for', async () => {

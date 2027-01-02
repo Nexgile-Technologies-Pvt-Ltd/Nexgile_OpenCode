@@ -341,6 +341,7 @@ export const ENVIRONMENT_ROUTES = {
   'environments.get': defineRoute({ id: 'environments.get', method: 'GET', path: ONE, params: EnvironmentParams, response: EnvironmentAnswer, scopes: READ, ...base }),
   'environments.update': defineRoute({
     id: 'environments.update', method: 'PATCH', path: ONE, params: EnvironmentParams, body: UpdateEnvironmentBody, response: EnvironmentAnswer, maxBodyBytes: 256 * 1024, scopes: WRITE, ...base,
+    idempotency: 'supported',
   }),
   'environments.delete': defineRoute({ id: 'environments.delete', method: 'DELETE', path: ONE, params: EnvironmentParams, response: z.undefined(), status: 204, scopes: WRITE, ...base }),
   'environments.build': defineRoute({

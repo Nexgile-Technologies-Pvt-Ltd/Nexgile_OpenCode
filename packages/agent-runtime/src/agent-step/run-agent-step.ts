@@ -29,7 +29,7 @@ import { CALCULATE, CALCULATED, type FolderFile, ON_WORKBENCH } from '../calcula
 import { type Decided, repeats } from '../knowledge/compare.ts'
 import { isPassedOnInside } from '../observations/passed-on.ts'
 import { compileSchema, oddSigns, readAnswer, schemaErrors } from './answer.ts'
-import { answerText, LOOK_UP, type GivenTold, lookUpTables, MOST_CORRECTIONS, NO_MORE_CORRECTIONS, tablesOf, tablesText, tellGiven } from './asked-step.ts'
+import { answerText, LOOK_UP, type GivenTold, lookUpTables, MOST_CORRECTIONS, NO_MORE_CORRECTIONS, tablesOf, tablesText, tellGiven, withoutRules } from './asked-step.ts'
 import type { SharedBudget } from './budget.ts'
 import { Decision } from './decision.ts'
 import { heldHarms } from '../content-checks/harm/held.ts'
@@ -443,7 +443,7 @@ class AgentStep {
       this.system = fits!.only ? `${text}\n\n${onlyThisPart(fits!.only, this.request.chat !== undefined)}` : text
       this.shared = shared
       this.messages.push(...this.first(parts, files, older))
-      if (this.hearsAll) this.toldFirst = [this.system, ...this.messages.map(({ text }) => text)]
+      if (this.hearsAll) this.toldFirst = [withoutRules(this.system), ...this.messages.map(({ text }) => text)]
       await this.findLevel()
       await this.work()
     }

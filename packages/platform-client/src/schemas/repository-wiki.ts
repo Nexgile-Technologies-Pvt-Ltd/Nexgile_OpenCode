@@ -296,7 +296,7 @@ export const REPOSITORY_WIKI_ROUTES = {
     response: Page(WikiEntry), ...reads,
   }),
   'wiki.org.get': defineRoute({ id: 'wiki.org.get', method: 'GET', path: '/api/v1/orgs/:orgId/wiki-settings', params: Org, response: OrgAnswer, ...people }),
-  'wiki.org.put': defineRoute({ id: 'wiki.org.put', method: 'PUT', path: '/api/v1/orgs/:orgId/wiki-settings', params: Org, body: OrgWikiSettingsBody, response: OrgAnswer, ...people }),
+  'wiki.org.put': defineRoute({ id: 'wiki.org.put', method: 'PUT', path: '/api/v1/orgs/:orgId/wiki-settings', params: Org, body: OrgWikiSettingsBody, response: OrgAnswer, ...people, idempotency: 'supported' }),
   'wiki.get': defineRoute({ id: 'wiki.get', method: 'GET', path: at, params: InRepository, response: Answer, ...reads }),
   'wiki.page.get': defineRoute({ id: 'wiki.page.get', method: 'GET', path: `${at}/pages/:page`, params: OnPage, response: PageAnswer, ...reads }),
   'wiki.search': defineRoute({
@@ -309,9 +309,9 @@ export const REPOSITORY_WIKI_ROUTES = {
     body: z.strictObject({ isAll: z.boolean().default(false) }), response: Answer, status: 202, idempotency: 'supported', ...people,
   }),
   'wiki.stop': defineRoute({ id: 'wiki.stop', method: 'POST', path: `${at}/runs/stop`, params: InRepository, response: Answer, ...people }),
-  'wiki.settings.put': defineRoute({ id: 'wiki.settings.put', method: 'PUT', path: `${at}/settings`, params: InRepository, body: WikiSettingsBody, response: Answer, ...people }),
+  'wiki.settings.put': defineRoute({ id: 'wiki.settings.put', method: 'PUT', path: `${at}/settings`, params: InRepository, body: WikiSettingsBody, response: Answer, ...people, idempotency: 'supported' }),
   'wiki.delete': defineRoute({ id: 'wiki.delete', method: 'DELETE', path: at, params: InRepository, response: Answer, ...people }),
-  'wiki.page.put': defineRoute({ id: 'wiki.page.put', method: 'PUT', path: `${at}/pages/:page`, params: OnPage, body: WikiPageBody, response: PageAnswer, answerSeconds: 60, ...people }),
-  'wiki.page.decide': defineRoute({ id: 'wiki.page.decide', method: 'POST', path: `${at}/pages/:page/decisions`, params: OnPage, body: WikiDecisionBody, response: PageAnswer, answerSeconds: 60, ...people }),
+  'wiki.page.put': defineRoute({ id: 'wiki.page.put', method: 'PUT', path: `${at}/pages/:page`, params: OnPage, body: WikiPageBody, response: PageAnswer, answerSeconds: 60, ...people, idempotency: 'supported' }),
+  'wiki.page.decide': defineRoute({ id: 'wiki.page.decide', method: 'POST', path: `${at}/pages/:page/decisions`, params: OnPage, body: WikiDecisionBody, response: PageAnswer, answerSeconds: 60, ...people, idempotency: 'supported' }),
   'wiki.pullRequest': defineRoute({ id: 'wiki.pullRequest', method: 'POST', path: `${at}/pull-request`, params: InRepository, response: z.strictObject({ pullRequest: WikiPullRequest, isNew: z.boolean() }), answerSeconds: 110, ...people }),
 } as const

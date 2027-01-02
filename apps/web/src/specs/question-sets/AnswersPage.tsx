@@ -1,7 +1,8 @@
 /**
  * What people answered, `/o/:orgSlug/specs/:projectKey/question-sets/answers` (SCP-6): each question once, however many
  * were asked it, with the answers beside each other, and what became of them. A person decides that here: a requirement is
- * suggested, an open point is made, or there is nothing more to do. Nothing on this page changes a document by itself.
+ * suggested, an open point is made, or there is nothing more to do. Nothing on this page changes a document by itself. Once the project's
+ * system was switched off, the answers are only read.
  */
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -25,7 +26,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { PointStateBadge } from '../open-points/parts'
 import { WithProject } from '../pages/WithProject'
 import { openPointPath, questionAnswersPath, questionSetPath, questionSetsPath, specPath } from '../paths'
-import { projectAllows } from '../permissions'
+import { projectAllows, readsRecords } from '../permissions'
 import { BADGE } from '../standards/parts'
 import { SUGGESTION_WORDS } from '../what-changed/model'
 import { ANSWER_FILTERS, answerGroups, answersPlaceOf, answersSearch, countingAnswers, earlierAnswers, questionSetsProblem, setsApart, settleActions, verdictWords, type SettleAction } from './model'
@@ -105,6 +106,8 @@ export interface QuestionAnswersProps {
   points: boolean
   busy: boolean
   problem: ReturnType<typeof questionSetsProblem> | null
+  /** The project can only be read: nobody decides any more what becomes of an answer. */
+  readOnly?: boolean
   onAction(action: SettleAction, question: MergedQuestion): void
 }
 
@@ -113,13 +116,13 @@ function Note({ answer: a }: { answer: PersonsAnswer }) {
 }
 
 /** One question with its answers (unit tests render it with `react-dom/server`). */
-export function QuestionAnswers({ question: q, at, documents, points, busy, problem, onAction }: QuestionAnswersProps) {
+export function QuestionAnswers({ question: q, at, documents, points, busy, problem, readOnly = false, onAction }: QuestionAnswersProps) {
   const { t } = useTranslation()
   const words = useAnswerWords()
   const id = useId()
   const groups = answerGroups(countingAnswers(q.answers))
   const earlier = earlierAnswers(q.answers)
-  const actions = settleActions(q, points)
+  const actions = readOnly ? [] : settleActions(q, points)
   return (
     <li className="flex min-w-0 flex-col gap-3 px-4 py-4 text-label-sm sm:px-5" data-answers-of={q.key} data-verdict={q.verdict} data-to-settle={q.toSettle || undefined}>
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
@@ -190,6 +193,7 @@ function Answers({ org, project, client }: { org: CurrentOrg; project: SpecProje
   const at: Place = { orgSlug: org.slug, projectKey: project.key }
   const place = answersPlaceOf(useShellSearch())
   const points = useFlag('specs.open_points', org.orgId)
+  const mayWrite = projectAllows(project, 'document.edit')
   const { state, reload, refresh, set: put } = useLoaded(`question-answers:${project.id}:${place.setId ?? ''}`, async () => {
     const [answers, sets] = await Promise.all([client.call('specs.questionAnswers.list', { params, query: place.setId ? { setId: place.setId } : {} }), client.call('specs.questionSets.list', { params })])
     const titles = setsApart(sets.items)
@@ -257,7 +261,7 @@ function Answers({ org, project, client }: { org: CurrentOrg; project: SpecProje
         <ShellLink href={questionSetsPath(org.slug, project.key)} className={`${LINK} w-fit text-label-sm`}>{t('specs.questionSets.all')}</ShellLink>
         <div className="flex min-w-0 flex-col gap-1">
           <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight">{t('specs.questionSets.answers.title')}</h2>
-          <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.questionSets.answers.intro')}</p>
+          {mayWrite && <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.questionSets.answers.intro')}</p>}
         </div>
         <p role="status" data-press-result="" className="text-label-sm empty:sr-only" data-set-said="">{said}</p>
         {data && data.sets.length > 0 && <Filters show={place.show} setId={place.setId} sets={data.sets} count={count} all={items.length} onShow={(show) => go({ show })} onSet={(setId) => go({ setId })} />}
@@ -275,7 +279,7 @@ function Answers({ org, project, client }: { org: CurrentOrg; project: SpecProje
         )}
         {data && shown.length > 0 && (
           <ul className={`${SPECS_PANEL} divide-y divide-border`} data-answers={shown.length}>
-            {shown.map((q) => <QuestionAnswers key={q.key} question={q} at={at} documents={data.answers.documents} points={points} busy={action.busy} problem={refused === q.key ? action.problem : null} onAction={act} />)}
+            {shown.map((q) => <QuestionAnswers key={q.key} question={q} at={at} documents={data.answers.documents} points={points} busy={action.busy} problem={refused === q.key ? action.problem : null} readOnly={!mayWrite} onAction={act} />)}
           </ul>
         )}
         {data?.answers.more && <p className="text-label-sm text-foreground/70" data-answers-more="">{t('specs.questionSets.answers.more', { max: formatNumber(QUESTION_SET_LIMITS.answersListed) })}</p>}
@@ -322,5 +326,5 @@ function Filters({ show, setId, sets, count, all, onShow, onSet }: { show: 'to_s
 
 export default function AnswersPage({ projectKey, client = platform }: { projectKey: string; client?: SpecsClient }) {
   const { t } = useTranslation()
-  return <WithProject projectKey={projectKey} client={client} render={(org, project) => (projectAllows(project, 'document.edit') ? <Answers key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} /> : <EditorsOnlyPage org={org} project={project} client={client} title={t('specs.questionSets.answers.title')} current="questionSets" />)} />
+  return <WithProject projectKey={projectKey} client={client} render={(org, project) => (readsRecords(project) ? <Answers key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} /> : <EditorsOnlyPage org={org} project={project} client={client} title={t('specs.questionSets.answers.title')} current="questionSets" />)} />
 }

@@ -921,6 +921,7 @@ export const KNOWLEDGE_CONNECTION_ROUTES = {
     body: KnowledgeConnectionUpdateBody,
     response: KnowledgeConnectionResult,
     ...session,
+    idempotency: 'supported',
   }),
   'specs.knowledgeConnections.delete': defineRoute({
     id: 'specs.knowledgeConnections.delete',
@@ -1097,6 +1098,7 @@ export const KNOWLEDGE_CONNECTION_ROUTES = {
     body: KnowledgeConnectionStatesBody,
     response: KnowledgeConnectionStates,
     ...session,
+    idempotency: 'supported',
   }),
   'specs.knowledgeConnections.validity.set': defineRoute({
     id: 'specs.knowledgeConnections.validity.set',
@@ -1106,6 +1108,7 @@ export const KNOWLEDGE_CONNECTION_ROUTES = {
     body: KnowledgeConnectionValidityBody,
     response: KnowledgeConnectionResult,
     ...session,
+    idempotency: 'supported',
   }),
   'specs.knowledgeConnections.owner.set': defineRoute({
     id: 'specs.knowledgeConnections.owner.set',

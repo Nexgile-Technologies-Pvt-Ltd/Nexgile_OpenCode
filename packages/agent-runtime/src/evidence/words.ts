@@ -29,7 +29,7 @@ export const WORDS: Record<CsvLanguage, FileWords> = {
     kinds: {
       runs: 'What each run did', approvals: 'Approvals of people', answers: 'Answers of people', decisions: 'Decisions of rules', stops: 'Stops', classes: 'Classes of information that a case got, and those that two people have lowered', texts: 'Texts in which something was found', faults: 'Faults, and what followed',
       releases: 'Releases that came into use', roles: 'Roles given and taken', deleted: 'People whose data was deleted', settings: 'Settings that somebody changed', keys: 'Keys and passwords made, changed and taken away',
-      lists: 'Signed lists over the record', sign_ins: 'Sign-ins of people', requests: 'Requests of people about their data, noted and answered',
+      lists: 'Signed lists over the record', sign_ins: 'Sign-ins of people', requests: 'Requests of people about their data, noted and answered, and their no to agents',
     },
     changes: {
       setting: 'Setting changed', settings_file: 'Started with another settings file', rules: 'Rules of the organization taken in', rules_ended: 'Rules of the organization ended', role_given: 'Role given', role_taken: 'Role taken', person_back: 'Somebody who had left is here again', person_away: 'Said of somebody that they are away for some days', person_here_again: 'Said of somebody who was away that they are here again',
@@ -77,7 +77,7 @@ export const WORDS: Record<CsvLanguage, FileWords> = {
     kinds: {
       runs: 'Was jeder Lauf tat', approvals: 'Genehmigungen von Personen', answers: 'Antworten von Personen', decisions: 'Entscheidungen von Regeln', stops: 'Stopps', classes: 'Schutzklassen, die ein Fall bekam, und solche, die zwei Personen gesenkt haben', texts: 'Texte, in denen etwas gefunden wurde', faults: 'Störungen und was darauf folgte',
       releases: 'Versionen, die in Gebrauch kamen', roles: 'Vergebene und zurückgenommene Rollen', deleted: 'Personen, deren Daten gelöscht wurden', settings: 'Einstellungen, die jemand geändert hat', keys: 'Schlüssel und Passwörter: neu, geändert, zurückgenommen',
-      lists: 'Signierte Listen über das Protokoll', sign_ins: 'Anmeldungen von Personen', requests: 'Anfragen von Personen zu ihren Daten: eingetragen und beantwortet',
+      lists: 'Signierte Listen über das Protokoll', sign_ins: 'Anmeldungen von Personen', requests: 'Anfragen von Personen zu ihren Daten: eingetragen und beantwortet, und ihr Nein zu Agenten',
     },
     changes: {
       setting: 'Einstellung geändert', settings_file: 'Start mit einer anderen Einstellungsdatei', rules: 'Regeln der Organisation übernommen', rules_ended: 'Regeln der Organisation beendet', role_given: 'Rolle vergeben', role_taken: 'Rolle zurückgenommen', person_back: 'Jemand ist nach dem Ausscheiden wieder da', person_away: 'Jemand für einige Tage als abwesend gemeldet', person_here_again: 'Jemand nach einer Abwesenheit als wieder da gemeldet',

@@ -70,7 +70,7 @@ export function PeriodChoice({ period, onChoose }: { period: BudgetPeriod; onCho
   const { t } = useTranslation()
   const name = useId()
   return (
-    <fieldset className="inline-flex rounded-md border border-border bg-background p-0.5 text-label-sm" data-use-period={period}>
+    <fieldset className="flex w-fit max-w-full flex-wrap rounded-md border border-border bg-background p-0.5 text-label-sm" data-use-period={period}>
       <legend className="sr-only">{t('web.account.usage.period.label')}</legend>
       {PERIODS.map(p => (
         <label key={p} className="relative cursor-pointer">

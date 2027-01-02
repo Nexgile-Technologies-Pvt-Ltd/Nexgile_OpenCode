@@ -22,6 +22,7 @@ import {
   QUESTION_SET_LIMITS,
   QuestionSet,
   QuestionSetList,
+  SpecProjectDetail,
   SentQuestionSets,
   type QuestionInput,
 } from '@nexgile/platform-client'
@@ -995,6 +996,41 @@ describe('the last day', () => {
       expect([outside, (await askOf(who, outside)).open]).toEqual([outside, true])
       expect([outside, (await answer(who, ids[n]!, { answer: 'given', words: 'It goes back.' }, outside)).status]).toEqual([outside, 200])
     }
+  })
+
+  test('#2544: once the system is switched off, whoever read the questions and answers reads them as before, and changes nothing', async () => {
+    const p = await aProject()
+    const set = await sent(p, [change, free], [people[0]!, people[1]!])
+    await says(people[0]!, set.id, { answer: 'given', chosen: [0] })
+    await says(people[1]!, set.id, { answer: 'given', chosen: [2] })
+    const draft = await create(p, { questions: [days] })
+    const readers = [P.owner, P.lead, P.ed]
+    const reads = (who: Person) => Promise.all([setsUrl(p), setsUrl(p, `/${set.id}`), setsUrl(p, `/${draft.id}`), answersUrl(p)].map((url) => call(who, 'GET', url)))
+    const detail = async (who: Person) => SpecProjectDetail.parse(ok(await call(who, 'GET', `/api/v1/orgs/${A}/spec-projects/${p.id}`)))
+    const before = await Promise.all(readers.map(reads))
+    expect(before.flat().map((r) => r.status)).toEqual(Array(12).fill(200))
+    expect((await detail(P.ed)).readsRecords).toBeUndefined()
+    const open = await switchOff(w.t.admin, A, p.id)
+    for (const [i, who] of readers.entries()) {
+      expect((await reads(who)).map((r) => ({ status: r.status, body: r.body }))).toEqual(before[i]!.map((r) => ({ status: r.status, body: r.body })))
+      const { readsRecords, allowed } = await detail(who)
+      expect([readsRecords, allowed.includes('document.edit')]).toEqual([true, false])
+    }
+    // who did not read them does not now
+    for (const who of [P.com, P.viewer]) {
+      expect((await reads(who)).map((r) => r.status)).toEqual([403, 403, 403, 403])
+      expect((await detail(who)).readsRecords).toBeUndefined()
+    }
+    const [q] = (await merged(p, '', P.lead)).items
+    const person = set.asks[0]!.id
+    const writes: Array<[string, string, unknown?]> = [
+      ['POST', setsUrl(p), { title: 'Questions', questions: [free] }], ['POST', setsUrl(p, '/send'), { sets: [{ id: draft.id, updatedAt: draft.updatedAt }], dueOn: dayFrom(7) }], ['DELETE', setsUrl(p, `/${draft.id}`)],
+      ['POST', setsUrl(p, `/${set.id}/close`)], ['POST', setsUrl(p, `/${set.id}/people/${person}/reminders`)], ['DELETE', setsUrl(p, `/${set.id}/people/${person}`)],
+      ['POST', answersUrl(p, '/outcomes'), { key: q!.key, answersKey: q!.answersKey, outcome: { kind: 'settled', note: 'Enough' } }],
+    ]
+    for (const [method, url, body] of writes) expect([method, url, (await call(P.owner, method, url, body)).status]).toEqual([method, url, 403])
+    await open()
+    expect((await reads(P.ed)).map((r) => r.body)).toEqual(before[2]!.map((r) => r.body))
   })
 
   test('a project that is archived, and an organisation where it is off, remind nobody', async () => {

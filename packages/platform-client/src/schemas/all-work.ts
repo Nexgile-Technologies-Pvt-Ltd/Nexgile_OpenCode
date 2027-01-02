@@ -154,5 +154,6 @@ export const ALL_WORK_ROUTES = {
     scopes: ['workspaces:write', 'workspaces:connect'],
     /** A workspace that sleeps wakes up first. */
     answerSeconds: 110,
+    idempotency: 'supported',
   }),
 } as const

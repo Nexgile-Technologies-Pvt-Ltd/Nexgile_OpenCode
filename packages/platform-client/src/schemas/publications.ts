@@ -345,6 +345,7 @@ export const PUBLICATION_ROUTES = {
   /** The same version twice is one version. 422 `key_found` for a page with a key in it. */
   'publications.publish': defineRoute({
     id: 'publications.publish', method: 'POST', path: '/api/v1/orgs/:orgId/workspaces/:workspaceId/publications', params: WorkspaceParams, body: PublishCreationRequest, response: PublishCreationResponse, ...WRITES, ...LONG,
+    idempotency: 'supported',
   }),
   'publications.ofCreation': defineRoute({
     id: 'publications.ofCreation', method: 'GET', path: '/api/v1/orgs/:orgId/workspaces/:workspaceId/publications', params: WorkspaceParams, query: z.strictObject({ creationId: CreationId }), response: PublicationOfCreation, ...READS,
@@ -357,6 +358,7 @@ export const PUBLICATION_ROUTES = {
   'publications.get': defineRoute({ id: 'publications.get', method: 'GET', path: '/api/v1/orgs/:orgId/publications/:publicationId', params: PublicationParams, response: PublicationDetail, ...READS }),
   'publications.update': defineRoute({
     id: 'publications.update', method: 'PATCH', path: '/api/v1/orgs/:orgId/publications/:publicationId', params: PublicationParams, body: UpdatePublicationRequest, response: PublicationDetail, ...WRITES,
+    idempotency: 'supported',
   }),
   /** At once, for everybody; the copies and what visitors wrote go with it. Asked again it answers the same. */
   'publications.end': defineRoute({
@@ -365,6 +367,7 @@ export const PUBLICATION_ROUTES = {
   'publications.rules': defineRoute({ id: 'publications.rules', method: 'GET', path: '/api/v1/orgs/:orgId/publication-rules', params: OrgParams, response: PublicationRulesResponse, ...RULES }),
   'publications.saveRules': defineRoute({
     id: 'publications.saveRules', method: 'PUT', path: '/api/v1/orgs/:orgId/publication-rules', params: OrgParams, body: SavePublicationRulesRequest, response: PublicationRulesResponse, ...RULES,
+    idempotency: 'supported',
   }),
   'publications.open': defineRoute({ id: 'publications.open', method: 'POST', path: '/api/v1/me/publications/open', body: VisitPublicationRequest, response: VisitPublicationResponse, ...PERSON }),
   'publications.page': defineRoute({

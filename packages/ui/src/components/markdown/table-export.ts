@@ -19,6 +19,15 @@ export interface ExportColumn {
   currency?: string
 }
 
+/** A second sheet with words about the table: what each line is about, and the line itself. */
+export interface SheetOfWords {
+  /** Of both sheets. */
+  names: { table: string; words: string }
+  lines: ReadonlyArray<readonly [about: string, text: string]>
+  /** The file opens on it: the numbers cannot be read without it. */
+  isFirst?: boolean
+}
+
 // ── Markdown ─────────────────────────────────────────────────────────────────
 
 export function tableToMarkdown(columns: ExportColumn[], rows: Record<string, unknown>[]): string {
@@ -76,12 +85,12 @@ function colIndexToLetter(i: number): string {
   return result
 }
 
-const CONTENT_TYPES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+const contentTypes = (sheets: number) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
   <Default Extension="xml" ContentType="application/xml"/>
   <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
-  <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+  ${Array.from({ length: sheets }, (_, at) => `<Override PartName="/xl/worksheets/sheet${at + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}
   <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
 </Types>`
 
@@ -90,15 +99,19 @@ const RELS = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
 </Relationships>`
 
-const WORKBOOK = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+/** As Excel takes it: at most 31 signs, and none of those that stand in the address of a cell. */
+const sheetName = (name: string): string => xmlEscape(name.replace(/[[\]:*?/\\]/g, ' ').replace(/^'+|'+$/g, '').trim().slice(0, 31)) || 'Sheet'
+
+const workbook = (names: readonly string[], opens: number) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-  <sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets>
+  <bookViews><workbookView activeTab="${opens}"/></bookViews>
+  <sheets>${names.map((name, at) => `<sheet name="${sheetName(name)}" sheetId="${at + 1}" r:id="rId${at + 1}"/>`).join('')}</sheets>
 </workbook>`
 
-const WORKBOOK_RELS = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+const workbookRels = (sheets: number) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
-  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+  ${Array.from({ length: sheets }, (_, at) => `<Relationship Id="rId${at + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${at + 1}.xml"/>`).join('')}
+  <Relationship Id="rId${sheets + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
 </Relationships>`
 
 // ── XLSX Styles ──────────────────────────────────────────────────────────────
@@ -116,18 +129,21 @@ const WORKBOOK_RELS = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 //   9 = badge success (green)
 //  10 = badge error   (red)
 //  11 = badge default (gray)
-//  12 and on = the table's other currencies, in the order of `otherCurrencies`
+//  12 = number with what stands behind its point (#,##0.00####)
+//  13 = text over several lines
+//  14 and on = the table's other currencies, in the order of `otherCurrencies`
 
 /** How many styles every table has. */
-const FIXED_STYLES = 12
+const FIXED_STYLES = 14
 
 const stylesXml = (currencies: string[]) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-  <numFmts count="${3 + currencies.length}">
+  <numFmts count="${4 + currencies.length}">
     <numFmt numFmtId="164" formatCode="$#,##0"/>
     <numFmt numFmtId="165" formatCode="0.0%"/>
-    <numFmt numFmtId="166" formatCode="#,##0"/>${currencies.map((currency, i) => `
-    <numFmt numFmtId="${167 + i}" formatCode="${xmlEscape(currencyFormatCode(currency, { whole: true }))}"/>`).join('')}
+    <numFmt numFmtId="166" formatCode="#,##0"/>
+    <numFmt numFmtId="167" formatCode="#,##0.00####"/>${currencies.map((currency, i) => `
+    <numFmt numFmtId="${168 + i}" formatCode="${xmlEscape(currencyFormatCode(currency, { whole: true }))}"/>`).join('')}
   </numFmts>
   <fonts count="5">
     <font><sz val="11"/><name val="Calibri"/></font>
@@ -158,8 +174,10 @@ const stylesXml = (currencies: string[]) => `<?xml version="1.0" encoding="UTF-8
     <xf numFmtId="0" fontId="4" fillId="0" borderId="0" xfId="0" applyFont="1"/>
     <xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>
     <xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>
-    <xf numFmtId="0" fontId="4" fillId="0" borderId="0" xfId="0" applyFont="1"/>${currencies.map((_, i) => `
-    <xf numFmtId="${167 + i}" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>`).join('')}
+    <xf numFmtId="0" fontId="4" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+    <xf numFmtId="167" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>${currencies.map((_, i) => `
+    <xf numFmtId="${168 + i}" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>`).join('')}
   </cellXfs>
 </styleSheet>`
 
@@ -181,9 +199,14 @@ const S = {
   BADGE_SUCCESS: 9,
   BADGE_ERROR: 10,
   BADGE_DEFAULT: 11,
+  DECIMAL: 12,
+  WRAPPED: 13,
 } as const
 
-function getCellStyle(col: ExportColumn, val: unknown, currencies: string[]): number {
+/** Whether a number of the column has something behind its point. All of them are written the same then: as whole ones a rate of 0.93 would read 1. */
+const hasParts = ({ key, type }: ExportColumn, rows: ReadonlyArray<Record<string, unknown>>): boolean => (type === 'number' || type === 'formula') && rows.some((row) => typeof row[key] === 'number' && !Number.isInteger(row[key]))
+
+function getCellStyle(col: ExportColumn, val: unknown, currencies: string[], isOfParts: boolean): number {
   switch (col.type) {
     case 'currency': {
       const other = currencies.indexOf(currencyCode(col.currency))
@@ -196,7 +219,7 @@ function getCellStyle(col: ExportColumn, val: unknown, currencies: string[]): nu
     }
     case 'number':
     case 'formula':
-      return S.NUMBER
+      return isOfParts ? S.DECIMAL : S.NUMBER
     case 'boolean':
       return val ? S.BOOL_YES : S.BOOL_NO
     case 'badge': {
@@ -210,10 +233,19 @@ function getCellStyle(col: ExportColumn, val: unknown, currencies: string[]): nu
   }
 }
 
+/** A column is as wide as what stands in it, up to a line of text: in a narrower one Excel shows ##### in the place of a number. */
+const widthOf = ({ key, label, type }: ExportColumn, rows: ReadonlyArray<Record<string, unknown>>): number => {
+  // with what its format puts around it: the signs between the thousands, the digits behind the point, the currency
+  const long = (value: unknown) => (typeof value === 'number' ? Math.ceil(String(Math.trunc(value)).length * 4 / 3) + (type === undefined || type === 'text' ? 0 : 7) : String(value ?? '').length)
+  return Math.min(60, rows.reduce((most, row) => Math.max(most, long(row[key])), Math.max(8, label.length)) + 2)
+}
+
 function buildSheetXml(columns: ExportColumn[], rows: Record<string, unknown>[]): string {
   const currencies = otherCurrencies(columns)
+  const ofParts = columns.map((col) => hasParts(col, rows))
   let xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
   xml += '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+  if (columns.length > 0) xml += `<cols>${columns.map((col, at) => `<col min="${at + 1}" max="${at + 1}" width="${widthOf(col, rows)}" customWidth="1"/>`).join('')}</cols>`
   xml += '<sheetData>'
 
   // Header row (bold)
@@ -232,7 +264,7 @@ function buildSheetXml(columns: ExportColumn[], rows: Record<string, unknown>[])
       const ref = `${colIndexToLetter(ci)}${rowNum}`
       const val = row[col.key]
       if (val === null || val === undefined) return
-      const style = getCellStyle(col, val, currencies)
+      const style = getCellStyle(col, val, currencies, ofParts[ci]!)
       const sAttr = style ? ` s="${style}"` : ''
 
       if (typeof val === 'number' && isFinite(val)) {
@@ -253,17 +285,26 @@ function buildSheetXml(columns: ExportColumn[], rows: Record<string, unknown>[])
   return xml
 }
 
-/** The bytes of a workbook with the table on its one sheet. */
-export function tableXlsxBytes(columns: ExportColumn[], rows: Record<string, unknown>[]): Uint8Array {
+/** What each line is about stands beside it once, in bold. */
+function wordsSheetXml(lines: SheetOfWords['lines'], isFirst: boolean): string {
+  const cell = (ref: string, style: number, text: string) => `<c r="${ref}" s="${style}" t="inlineStr"><is><t xml:space="preserve">${xmlEscape(text)}</t></is></c>`
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView${isFirst ? ' tabSelected="1"' : ''} workbookViewId="0"/></sheetViews><cols><col min="1" max="1" width="22" customWidth="1"/><col min="2" max="2" width="64" customWidth="1"/></cols><sheetData>${
+    lines.map(([about, text], at) => `<row r="${at + 1}">${about === lines[at - 1]?.[0] ? '' : cell(`A${at + 1}`, S.BOLD, about)}${cell(`B${at + 1}`, S.WRAPPED, text)}</row>`).join('')}</sheetData></worksheet>`
+}
+
+/** The bytes of a workbook with the table on its first sheet, and with the words about it on a second one. */
+export function tableXlsxBytes(columns: ExportColumn[], rows: Record<string, unknown>[], words?: SheetOfWords): Uint8Array {
   const enc = new TextEncoder()
   const sheetXml = buildSheetXml(columns, rows)
+  const names = words ? [words.names.table, words.names.words] : ['Sheet1']
 
   return zipSync({
-    '[Content_Types].xml': enc.encode(CONTENT_TYPES),
+    '[Content_Types].xml': enc.encode(contentTypes(names.length)),
     '_rels/.rels': enc.encode(RELS),
-    'xl/workbook.xml': enc.encode(WORKBOOK),
-    'xl/_rels/workbook.xml.rels': enc.encode(WORKBOOK_RELS),
+    'xl/workbook.xml': enc.encode(workbook(names, words?.isFirst ? 1 : 0)),
+    'xl/_rels/workbook.xml.rels': enc.encode(workbookRels(names.length)),
     'xl/worksheets/sheet1.xml': enc.encode(sheetXml),
+    ...(words && { 'xl/worksheets/sheet2.xml': enc.encode(wordsSheetXml(words.lines, words.isFirst ?? false)) }),
     'xl/styles.xml': enc.encode(stylesXml(otherCurrencies(columns))),
   })
 }

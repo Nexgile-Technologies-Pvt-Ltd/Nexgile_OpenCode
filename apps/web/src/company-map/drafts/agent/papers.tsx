@@ -28,7 +28,7 @@ const KIND_ICON = { file: FileText, folder: Folder, source: Library } as const
 export const keyOfPick = ({ kind, id }: CompanyMapDraftPaperPick): string => `${kind} ${id}`
 
 /** Files, folders and connected sources of Knowledge. What is chosen stays in the list, whatever somebody looks for next. */
-export function PaperPicker({ client, orgId, picked, busy, onPick }: { client: DraftsClient; orgId: string; picked: readonly CompanyMapDraftPaperChoice[]; busy: boolean; onPick(choice: CompanyMapDraftPaperChoice, isOn: boolean): void }) {
+export function PaperPicker({ client, orgId, addHref, picked, busy, onPick }: { client: DraftsClient; orgId: string; /** Where documents are added, for whoever may. */ addHref: string | null; picked: readonly CompanyMapDraftPaperChoice[]; busy: boolean; onPick(choice: CompanyMapDraftPaperChoice, isOn: boolean): void }) {
   const { t } = useTranslation()
   const id = useId()
   const [words, setWords] = useState('')
@@ -38,7 +38,7 @@ export function PaperPicker({ client, orgId, picked, busy, onPick }: { client: D
   const others = (found.value?.choices ?? []).filter((choice) => !chosen.has(keyOfPick(choice)))
   const isFull = picked.length >= L.paperPicks
   const isEmpty = found.value !== null && !found.isOther && found.value.choices.length === 0
-  if (isEmpty && search === '' && words === '' && picked.length === 0) return <p className="text-label-sm text-secondary" data-no-papers="">{t('companyMap.agent.papers.choose.nothing')}</p>
+  if (isEmpty && search === '' && words === '' && picked.length === 0) return <p className="text-label-sm text-secondary" data-no-papers="">{t('companyMap.agent.papers.choose.nothing')}{addHref !== null && <> <ShellLink href={addHref} className={LINK}>{t('companyMap.agent.papers.choose.add')}</ShellLink></>}</p>
   return (
     <div className="flex min-w-0 flex-col gap-2" data-draft-papers={picked.length} data-answer-waits={found.value === null && found.error === null ? '' : undefined}>
       <input type="search" dir="auto" value={words} maxLength={200} disabled={busy} onChange={({ target }) => setWords(target.value)} aria-label={t('companyMap.agent.papers.choose.find')} placeholder={t('companyMap.agent.papers.choose.find')} className={`${FIELD} h-9 max-w-sm`} data-find-paper="" />

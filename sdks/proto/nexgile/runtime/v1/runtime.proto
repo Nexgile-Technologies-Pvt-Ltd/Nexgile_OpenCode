@@ -930,7 +930,7 @@ message OutsidePerson {
   string language = 4;
   // One of: asked, answered, not_needed, taken_back, over, closed, not_delivered, not_allowed.
   string state = 5;
-  // One of: address, twice, domain, account, no_mail, content.
+  // One of: address, twice, domain, account, no_mail, content, said_no.
   optional string why = 6;
   string asked_at = 7;
   string until = 8;

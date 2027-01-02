@@ -79,7 +79,7 @@ const SETTINGS = '/api/v1/orgs/:orgId/settings/containers'
 
 export const CONTAINERS_ROUTES = {
   'orgs.containers.get': defineRoute({ id: 'orgs.containers.get', method: 'GET', path: SETTINGS, params: OrgParams, response: OrgContainers, auth: 'session', scope: 'org' }),
-  'orgs.containers.set': defineRoute({ id: 'orgs.containers.set', method: 'PUT', path: SETTINGS, params: OrgParams, body: SetOrgContainersBody, response: OrgContainers, auth: 'session', scope: 'org' }),
+  'orgs.containers.set': defineRoute({ id: 'orgs.containers.set', method: 'PUT', path: SETTINGS, params: OrgParams, body: SetOrgContainersBody, response: OrgContainers, auth: 'session', scope: 'org', idempotency: 'supported' }),
   'usage.containers': defineRoute({
     id: 'usage.containers', method: 'GET', path: '/api/v1/orgs/:orgId/usage/containers', params: OrgParams, query: z.strictObject({ period: z.enum(['current', 'previous']).optional() }), response: UsageContainers,
     auth: 'session_or_token', scope: 'org', scopes: ['usage:read'],

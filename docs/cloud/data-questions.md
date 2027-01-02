@@ -17,7 +17,7 @@ before it answers. It does not change files, and it asks back when a word can me
 - **the number** with its unit, the time that it is about, up to when the data goes, and how it changed since the time before,
 - **whether two ways agree**: the same number twice, two numbers that differ (then both stand there with what the difference is), or "counted in one way" with the
   reason why there is no second one,
-- a chart or a table of the rows behind it, with the values as text and as a file,
+- a chart or a table of the rows behind it, with the values as text and [as a file](#the-answer-as-a-file),
 - why it is so, when the data shows a reason,
 - **the statement**, folded, with the database, the tables, how much was read and what that cost.
 
@@ -25,6 +25,19 @@ The numbers of a card come from the database and not from the agent: the agent s
 there is no number, the card says so, and why: no rows, a table that may not be seen, a limit, a database that does not answer, or something in the
 [company map](company-map-changes.md) that it rests on and that is stopped. Where
 each person gets only [their own rows](data-rows.md), the card says **Only the rows that you may see**.
+
+### The answer as a file
+
+**As a file** gives the rows, or the one number, for Excel (`.xlsx`) or as CSV (`.csv`). A file goes to people who have never seen the card, so the Excel file has a second sheet, **About this answer**, in
+the language of whoever saves it: the question, the time that it is about, when it was asked, whether it is a checked number, where it comes from, and the notes that it went by. Under **Please note** stands
+everything that changes how the numbers are read, and then the file opens on this sheet:
+
+- what stands beside the number on the card, such as credit notes that were added up, or rows without a partner in another source,
+- that there are more rows than the file has. A card holds at most 500 rows, and the sum of those is not the sum of all,
+- that only the rows were counted that this person may see, and that two ways of counting differ.
+
+A CSV file is read line by line by programs, so no sentence can stand in it. When there is something to note, the menu says that only the Excel file has it. The numbers keep what stands behind their point (a
+rate of 0.93 is not shown as 1), the column of an approved number has its name, and a customer number such as `007` stays one.
 
 ### With the company map
 

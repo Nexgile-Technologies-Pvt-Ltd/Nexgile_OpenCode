@@ -62,9 +62,16 @@ describe('a text that is none', () => {
     const [day] = found('SELECT count(left_on) FROM customer').map(({ asks }) => asks)
     expect(read(day!.where)).toBe('(not is_missing(t0.left_on) and one_of(t0.left_on, 0001-01-01, 1753-01-01, 1800-01-01, 1899-12-30, 1899-12-31, 1900-01-01, 1901-01-01, 1970-01-01, 2099-12-31, 2199-12-31, 2999-12-31, 3000-01-01, 9999-01-01, 9999-12-31))')
   })
-  test('one that the map explains is a value', () => {
-    const askable = world({ phone: field('Phone', { description: 'none: the customer wants no calls. "-" means that it was taken out.' }) })
-    expect(said('SELECT count(phone) FROM customer', { none: 5, '-': 4, 'n/a': 1 }, askable)).toEqual([note('Phone', '"n/a" 1', THERE)])
+  test('"missing or empty" is one condition, and what it names itself is not looked for', () => {
+    const there = { 'n/a': 14, '-': 3 }
+    const some = (values: string, so: string) => [note('Phone', values, so)]
+    for (const [where, values, so] of [
+      ["phone IS NULL OR phone = ''", '"n/a" 14 and "-" 3', MISSING], ["phone = 'n/a' OR phone IS NULL", '"-" 3', MISSING], ["(phone IS NULL OR phone IN ('', 'n/a'))", '"-" 3', MISSING],
+      ["NOT (phone IS NULL OR phone = 'n/a')", '"-" 3', THERE], ["phone IS NOT NULL AND phone <> ''", '"n/a" 14 and "-" 3', THERE],
+    ] as const) expect([where, said(`SELECT count(*) FROM customer WHERE ${where}`, there)]).toEqual([where, some(values, so)])
+    expect(read(found("SELECT count(*) FROM customer WHERE (phone IS NULL OR phone = 'n/a') AND age > 30").find(({ among }) => among)!.asks.where)).toBe('(t0.age > 30)')
+    // one of two columns is missing: that says nothing of a single one
+    expect(found('SELECT count(*) FROM customer WHERE phone IS NULL OR left_on IS NULL')).toEqual([])
   })
   test('a list by a text, or one value of it, asks for nothing', () => {
     for (const query of ['SELECT phone, count(*) FROM customer GROUP BY phone', "SELECT count(*) FROM customer WHERE phone = 'n/a'", "SELECT count(*) FROM customer WHERE phone <> 'n/a'", 'SELECT count(*) FROM customer', 'SELECT no, phone FROM customer LIMIT 5']) expect([query, found(query)]).toEqual([query, []])
@@ -78,6 +85,12 @@ describe('a day that is none', () => {
     expect(said('SELECT max(left_on) AS last FROM customer', there)).toEqual([note('Left on', '"9999-12-31" 40 and "1900-01-01" 12', VALUE)])
     expect(said('SELECT count(*) FROM customer WHERE left_on IS NULL', { '9999-12-31': 40 })).toEqual([note('Left on', '"9999-12-31" 40', MISSING)])
     expect(said('SELECT count(seen_at) FROM customer', { '1970-01-01': 2 })).toEqual([note('Seen at', '"1970-01-01" 2', THERE)])
+  })
+  test('the days of a contract times its price a day, where one until 9999 is worth more than all the others together', () => {
+    const query = 'SELECT sum(price * (left_on - born_on)) AS worth FROM customer'
+    const [born, left, price] = found(query)
+    expect([born, left, price].map((one) => one!.note([one!.asks.columns.map(({ title }, at) => (title === 'smallest' ? '3' : title === 'largest' ? '420' : one !== born && at === 13 ? '40' : '0'))])))
+      .toEqual([null, note('Left on', '"9999-12-31" 40', VALUE), null])
   })
   test('before a day the early ones count too. After a day the last one means "no end", and between two days there is none', () => {
     expect(said("SELECT count(*) FROM customer WHERE born_on < '1960-01-01'", there)).toEqual([note('Born on', '"1900-01-01" 12', VALUE)])
@@ -108,14 +121,35 @@ describe('a number that is none', () => {
     // nothing but such values: there is nothing to hold them against
     expect(average({ 0: 31 }, 'stars')).toEqual([null])
   })
+  test('it counts as filled in, as not missing and as one more', () => {
+    const there = { 0: 31, smallest: 1, largest: 5 }
+    expect(said('SELECT count(*) FROM customer WHERE stars IS NOT NULL', there)).toEqual([note('Stars', '"0" 31', THERE)])
+    expect(said('SELECT count(*) FROM customer WHERE stars IS NULL', there)).toEqual([note('Stars', '"0" 31', MISSING)])
+    expect(said('SELECT count(DISTINCT stars) FROM customer', there)).toEqual([note('Stars', '"0" 31', DIFFERENT)])
+    // its average is one number, however it is asked for
+    for (const query of ['SELECT avg(stars) AS a FROM customer WHERE stars IS NOT NULL', 'SELECT sum(stars) / count(stars) AS a FROM customer']) expect([query, said(query, there)]).toEqual([query, [note('Stars', '"0" 31', VALUE)]])
+  })
+  test('the key of a row is never empty', () => expect(found('SELECT count(DISTINCT no) AS n FROM customer WHERE no IS NOT NULL')).toEqual([]))
   test('a plain sum asks for nothing, and neither does a number between two others', () => {
     for (const query of ['SELECT sum(price) AS p FROM customer', 'SELECT count(*) FROM customer WHERE age >= 30 AND age < 40', 'SELECT count(*) FROM customer WHERE age = 30']) expect([query, found(query)]).toEqual([query, []])
   })
 })
 
-test('what a number of the company goes by was approved by somebody, and is not asked each time', () => {
-  const numbers = { reached: { id: 'reached', title: 'Reached', object: 'customer', formula: 'count()', where: 'not is_missing(phone)', unit: 'customers' } } as never
-  const askable = world({ numbers })
-  expect(found('SELECT reached FROM customer', askable)).toEqual([])
-  expect(said('SELECT reached FROM customer WHERE phone IS NOT NULL', { '-': 2 }, askable)).toEqual([note('Phone', '"-" 2', THERE)])
+describe('what the company has written down', () => {
+  const number = (more: object) => world({ numbers: { reached: { id: 'reached', object: 'customer', unit: 'customers', title: 'Reached', formula: 'count()', where: 'not is_missing(phone)', ...more } } as never })
+  const ask = (more: object, there: There) => said('SELECT reached FROM customer', there, number(more))
+  test('a number that somebody has approved counts them too, until its text names the value', () => {
+    expect(ask({}, { '-': 2, 'n/a': 1 })).toEqual([note('Phone', '"-" 2 and "n/a" 1', THERE)])
+    expect(ask({ description: 'Customers with a phone number. "n/a" counts as well.' }, { '-': 2, 'n/a': 1 })).toEqual([note('Phone', '"-" 2', THERE)])
+    const stars = { title: 'Average stars', formula: 'average(stars)', where: undefined, unit: 'stars' }
+    expect(ask(stars, { 0: 31, smallest: 1, largest: 5 })).toEqual([note('Stars', '"0" 31', VALUE)])
+    expect(ask({ ...stars, description: 'Whoever gave 0 stars was angry.' }, { 0: 31, smallest: 1, largest: 5 })).toEqual([null])
+    expect(ask({ ...stars, description: 'Out of 10 or 2026-01-01.' }, { 0: 31, smallest: 1, largest: 5 })).toEqual([note('Stars', '"0" 31', VALUE)])
+  })
+  test('a value that the map explains is one, but for "0: not rated"', () => {
+    const askable = (description: string) => world({ phone: field('Phone', { description }) })
+    const there = { none: 5, '-': 4, 'n/a': 1 }
+    expect(said('SELECT count(phone) FROM customer', there, askable('none: the customer wants no calls.'))).toEqual([note('Phone', '"-" 4 and "n/a" 1', THERE)])
+    expect(said('SELECT count(phone) FROM customer', there, askable('"-": not known. none: the customer wants calls by day.'))).toEqual([note('Phone', '"-" 4 and "n/a" 1', THERE)])
+  })
 })

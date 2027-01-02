@@ -89,8 +89,9 @@ function rowsIn(numbers: readonly ModelNumber[], others: readonly Omit<Counted, 
     // the lead of logistics answers for everything in the warehouse, and not for each table of it
     const placeOf = (table: BusinessObject): string => (rows.values === null ? table.questions?.connection ?? table.id : table.id)
     const left = new Set(all.filter(({ leaves }) => leaves.some((one) => keyOf(one) === rows.key)).map(({ table }) => placeOf(table)))
-    // "The turnover leaves them out. Do they count in the turnover?" asks nobody anything: another number that does stands at the beginning
-    const likeBeside = (those: typeof all): string => all.find(({ one, leaves }) => !those.some((other) => other.one.id === one.id) && leaves.some((each) => keyOf(each) === rows.key))?.one.title ?? rows.like
+    // "The turnover leaves them out. Do they count in the turnover?" asks nobody anything. So a number stands at the beginning that is not asked about at all, and else one of another question
+    const leaveIt = all.filter(({ leaves }) => leaves.some((each) => keyOf(each) === rows.key))
+    const likeBeside = (those: typeof all): string => [open, those].flatMap((asked) => leaveIt.find((one) => !asked.includes(one) && !those.some((other) => other.one.title === one.one.title)) ?? [])[0]?.one.title ?? rows.like
     return [...Map.groupBy(open, ({ table }) => placeOf(table))].map(([over, those]): OpenRows => ({ ...rows, like: likeBeside(those), key: `${rows.key} over ${over}`, isBeside: left.has(over), numbers: those.map(({ one }) => one.id) }))
   }).toSorted((a, b) => Number(b.isBeside) - Number(a.isBeside) || b.numbers.length - a.numbers.length)
 }

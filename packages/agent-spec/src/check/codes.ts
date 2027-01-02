@@ -975,6 +975,11 @@ export const CODES = codes({
     says: 'Two actions say that they are added up with each other, and they never can be.',
     why: 'They have the same name there, and one counts euros and the other dollars, or one says the customer and the other also the order. Each then has a sum of its own, and nobody notices.',
   },
+  APPROVAL_NOT_BELOW_ZERO: {
+    group: 'approvals', severity: 'warning',
+    says: 'An action needs an approval above an amount, and the amount can also be below zero.',
+    why: 'Many systems keep a credit note as -4000.00. That is not above 500, so nobody is asked, although it is as much money as 4000.00.',
+  },
   BRANCH_BY_A_WORD: {
     group: 'approvals', severity: 'warning',
     says: 'A branch or a step is taken only when an agent has written a certain word, and its answer can hold any text there.',

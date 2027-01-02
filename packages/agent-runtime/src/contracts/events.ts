@@ -1583,8 +1583,8 @@ interface QuestionAnswered2 extends Omit<QuestionAnswered1, 'v'> {
 
 type QuestionAnswered = QuestionAnswered1 | QuestionAnswered2
 
-/** Why somebody outside was not asked, although the package names them. `twice`: the address stands there twice. */
-export const NOT_ASKED = ['address', 'twice', 'domain', 'account', 'no_mail', 'content'] as const
+/** Why somebody outside was not asked, although the package names them. `twice`: the address stands there twice. `said_no`: they want no email of an agent. */
+export const NOT_ASKED = ['address', 'twice', 'domain', 'account', 'no_mail', 'content', 'said_no'] as const
 export type NotAsked = (typeof NOT_ASKED)[number]
 
 /** Somebody outside the company is asked (FLW-9), or gets a new link. `question.answered` and `approval.said` name them as `outside:<outsideId>`. */

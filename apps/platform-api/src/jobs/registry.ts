@@ -66,6 +66,11 @@ export interface JobPlaces {
    * first that got nothing for longer. Behind all others they would stand still for as long as a noisy sender keeps the line of those full.
    */
   isInTurn?: boolean
+  /**
+   * LST: these jobs wait for somebody outside (a customer's machine, Git server or address, a model), and nothing of this computer keeps them to their places.
+   * Where slow ones hold them all, the other organisations get places beside them (worker.ts).
+   */
+  isWaiting?: boolean
 }
 
 export interface JobKindDefinition {

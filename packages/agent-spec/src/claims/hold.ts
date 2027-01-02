@@ -4,6 +4,7 @@
  * sentence have to stand there. So neither a digit nor a word of a model alone lets a sentence through.
  */
 import { isSmallWord, languageOf } from '../judges/language.ts'
+import { signAt } from '../values/minus.ts'
 import { isCourtesy } from './courtesy.ts'
 import { type Fact, factsIn, plainName, sameIn, unitOf } from './facts.ts'
 import { type Passage, passagesOf, type ReadText } from './passages.ts'
@@ -95,6 +96,15 @@ const LONG = 4
 const LONGEST_VALUE = 8
 /** With a capital letter or a digit, or between two such words. */
 const OF_A_VALUE = /^(?:[^\p{L}\p{N}]*[\p{Lu}\p{N}].*|&|and|of|the|und|von|vom|zu|zur|der|die|das|den|am|im|van|ter|de|del|della|di|da|la|le|du|des|et|y|e)$/u
+/** Whether a source writes the amounts of a value with the same signs. `500.00` is not what `500.00-` says: a program leaves that to whoever reads both. */
+function hasSignsOf(value: string, source: string): boolean {
+  return [...value.matchAll(DIGITS_OF_AMOUNT)].every(({ 0: digits, index }) => {
+    const sign = signAt(value, index, index + digits.length)
+    const there = [...source.matchAll(DIGITS_OF_AMOUNT)].filter(({ 0: one }) => one === digits)
+    return there.length === 0 || there.some(({ index: at }) => signAt(source, at, at + digits.length) === sign)
+  })
+}
+const DIGITS_OF_AMOUNT = /\d+(?:[.,'’\u00a0\u202f ]\d+)*/gu
 const asOne = (text: string): string => text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim()
 
 /** So many passages say in which language a word is. */
@@ -338,7 +348,7 @@ export class ReadIndex {
     const words = text.split(' ')
     if (words.length > LONGEST_VALUE || /[.!?:;]$/u.test(text) || !words.every((word) => OF_A_VALUE.test(word)) || !/[\p{Lu}\p{N}]/u.test(text)) return null
     const plain = asOne(text)
-    return this.passages.flatMap(({ number, text: said }) => (` ${asOne(said)} `.includes(` ${plain} `) ? [number] : []))
+    return this.passages.flatMap(({ number, text: said }) => (` ${asOne(said)} `.includes(` ${plain} `) && hasSignsOf(text, said) ? [number] : []))
   }
 
   /** "Friday, 3 May 2026", which is a Sunday. A source that says it so has it wrong, too, and then the answer has it from there. */

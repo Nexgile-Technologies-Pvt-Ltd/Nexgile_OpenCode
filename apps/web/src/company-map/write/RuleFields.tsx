@@ -2,6 +2,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, Plus, X } from 'lucide-react'
 import type { DataSchema } from '@nexgile/agent-spec/schema'
+import { numberKeys } from '@nexgile/ui/number-keys'
 import { useMoreLines } from '@nexgile/ui/page-search'
 import { useMapText } from '../../studio/ontology/map-text'
 import { amountWords } from '../../studio/ontology/questions/asked-words'
@@ -194,7 +195,7 @@ function Value({ label, schema, choices, mayBeEmpty = false, isText, isWide = fa
   return (
     <div className={`flex flex-col gap-1 ${place}`}>
       <input
-        aria-label={label} aria-describedby={`${id}-said`} aria-invalid={wrong !== null || undefined} type={!isText && format === 'date' ? 'date' : 'text'} inputMode={!isText && (schema.type === 'integer' || format === 'decimal') ? 'decimal' : undefined}
+        aria-label={label} aria-describedby={`${id}-said`} aria-invalid={wrong !== null || undefined} type={!isText && format === 'date' ? 'date' : 'text'} {...(!isText && (schema.type === 'integer' || format === 'decimal') && numberKeys({ least: (schema as unknown as Fields).minimum as string | number | undefined }))}
         dir="auto" maxLength={2_000} value={text} disabled={disabled} onChange={({ target }) => onText(target.value)} className={INPUT} data-case-value=""
       />
       <p id={`${id}-said`} role="status" className={`text-label-sm wrap-anywhere empty:sr-only ${wrong === null ? 'text-secondary' : 'text-destructive'}`} data-amount-read={wrong === null ? '' : 'wrong'}>

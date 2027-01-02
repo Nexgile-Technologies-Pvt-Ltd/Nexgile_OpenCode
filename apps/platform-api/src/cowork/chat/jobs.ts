@@ -113,7 +113,7 @@ export async function tidyChats(db: Db, now: number): Promise<{ words: number; e
 }
 
 /** Somebody waits for an answer, and a model and a database of somebody else take their time: half of the places stay free for everything else. */
-const DATA_PLACES: JobPlaces = { most: (concurrency) => Math.max(1, Math.floor(concurrency / 2)), isInTurn: true }
+const DATA_PLACES: JobPlaces = { most: (concurrency) => Math.max(1, Math.floor(concurrency / 2)), isInTurn: true, isWaiting: true }
 const DATA_TRIES = 6
 
 export function registerCoworkChatJobs(registry: JobRegistry, env: ChatEnv): void {

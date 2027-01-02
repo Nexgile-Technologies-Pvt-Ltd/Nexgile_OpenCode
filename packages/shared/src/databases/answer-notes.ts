@@ -70,6 +70,7 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     read: ([, numbers], language) => ({ numbers: quotedList(numbers!, language) }),
   },
   { key: 'dataAnswer.says.chosenBy', is: /^What is found here is decided by "(.+?)", which counts only the rows with /, read: ([, number]) => ({ number: number! }) },
+  { key: 'dataAnswer.says.moreRows', isBeside: true, is: /^There are more rows than the (\d+) of this answer\.$/, read: ([, rows], language) => ({ number: number(rows!, language) }) },
   // the year by which a company counts (`business-year.ts` of agent-spec and of Ask)
   { key: 'dataAnswer.says.byCalendar', isBeside: true, is: /^The question speaks of a business year, and this is counted by the calendar: the company map does not say when the business year begins\.$/, read: () => ({}) },
   { key: 'dataAnswer.says.notTheYear', isBeside: true, is: /^The question speaks of a business year, and these are not the days of one\.$/, read: () => ({}) },
@@ -120,8 +121,8 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     read: ([, columns, of], language) => ({ columns: quotedList(columns!, language), of: of! }),
   },
   {
-    key: ([, , , , as]) => `dataAnswer.says.nothing.${as!.startsWith('these rows count') ? 'there' : as!.startsWith('these rows do not') ? 'missing' : as!.startsWith('each') ? 'different' : 'value'}`, isBeside: true,
-    is: /^"(.+)" of "(.+)" has values that often only fill an empty field, (".+" \d+), and (these rows count here as filled in|these rows do not count here as empty|each of them counts here as a value of its own|they count here like any other value)\.$/,
+    key: ([, , , , as]) => `dataAnswer.says.nothing.${as!.startsWith('these rows count') ? 'there' : as!.startsWith('these rows do not') ? 'missing' : as!.startsWith('each') ? 'different' : as!.startsWith('some') ? 'perhaps' : 'value'}`, isBeside: true,
+    is: /^"(.+)" of "(.+)" has values that often only fill an empty field, (".+" \d+), and (these rows count here as filled in|these rows do not count here as empty|each of them counts here as a value of its own|they count here like any other value|some of these rows may count here)\.$/,
     read: ([, field, of, values], language) => ({ field: field!, of: of!, values: countsIn(values!, language) }),
   },
   {
@@ -195,6 +196,7 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
   },
   { key: 'dataAnswer.says.notSeen', is: /^Where a row of "(.+)" has no "(.+)" here, there can be one that the person who asks may not see: they see only some rows of ".+"\.$/, read: ([, of, partner]) => ({ of: of!, partner: partner! }) },
   { key: 'dataAnswer.says.limitInCents', isBeside: true, is: /^"(.+)" is held against ([\d,.]+) cents here, and that is ([\d,.]+) in the currency itself\.$/, read: ([, of, cents, money], language) => ({ of: of!, cents: number(cents!, language), money: number(money!, language) }) },
+  { key: 'dataAnswer.says.asksMore', is: /^The question asks for more than this one number, and the rest is not here\.$/, read: () => ({}) },
   { key: 'dataAnswer.says.inCents', isBeside: true, is: /^"(.+)" is an amount in cents\.$/, read: ([, of]) => ({ of: of! }) },
   {
     key: ([, , , , , values]) => (values === undefined ? 'dataAnswer.says.asItStandsUnit' : 'dataAnswer.says.asItStandsUnitSome'), isBeside: true,
@@ -311,9 +313,11 @@ export const judged = (said: string): string => `The question says "${said}", an
 /** "How many large customers?", counted as those who are a key account: whether the two are the same, the reader knows. */
 export const onlyYes = (field: string, table: string): string => `Only rows with yes at "${field}" of "${table}" are counted, and the question does not name it.`
 /** "How many pieces of L-20?", and no condition names L-20: the number can be the one of all lamps. */
+export const notNamed = (said: string): string => `The question says "${said}", and what was counted never names it.`;
 /** "More than 10,000 euros", held against an amount that is kept in cents. */
 export const heldInCents = (title: string, cents: number): string => `"${title}" is held against ${cents.toLocaleString('en-US')} cents here, and that is ${(cents / 100).toLocaleString('en-US')} in the currency itself.`;
-export const notNamed = (said: string): string => `The question says "${said}", and what was counted never names it.`;
+/** "How many credit notes, and over what amount?", and the card shows how many. */
+export const ASKS_MORE = 'The question asks for more than this one number, and the rest is not here.'
 /** "How many repairs?", counted over all jobs, where the column "Kind" says which of them is a repair. */
 export const ofItsKind = (field: string, table: string, text: string): string => `"${field}" of "${table}" can be "${text.slice(0, 100)}", and all the others count here too.`;
 /** "Turnover with companies" asked as the customers of the kind "P", and nobody has written down what "P" is. */
@@ -351,6 +355,9 @@ export const isBesideNote = (note: string): boolean => SAID.some(({ is, isBeside
 const ENDS = ['dataAnswer.says.endsAt', 'dataAnswer.says.noneInAYear'];
 /** It says that a table ends before the days that were asked for. */
 export const isOfEnd = (note: string): boolean => SAID.some(({ is, key }) => { const found = is.exec(note); return found !== null && ENDS.some((one) => (typeof key === 'string' ? key : key(found)).startsWith(one)); });
+/** What is said where an answer goes on without its card, and its rows are not all of them: in a message, and in a file. */
+export const moreRowsThan = (rows: number): string => `There are more rows than the ${rows} of this answer.`;
+
 /** One of them in the language of whoever reads, or as it is where the program says something that has no key yet. */
 export function noteInWords(note: string, language: string, t: (key: string, values: Values) => string): string {
   for (const { key, is, read } of SAID) {

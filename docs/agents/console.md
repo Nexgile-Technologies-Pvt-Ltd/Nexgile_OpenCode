@@ -768,6 +768,9 @@ With the part `changes_overview` too, the page begins with the [overview](audit-
 The page **Requests of people** (`areas/<area>/requests`) is there when the area has the part [`organization_rules`](runtime.md#new-parts-of-an-area). Operators note there what somebody asks about their own data, see where something of
 them is, delete it, and say what the person was told. Auditors read it. [How it works](requests-of-people.md).
 
+**Who has said no to agents** (`areas/<area>/requests/said-no`) is the list that agents ask before each action: who does not want that a program decides about them alone, that an agent writes to them, or that an agent does anything about them. It
+shows no name and no address, and finds somebody by their whole address or number. [How it works](said-no.md).
+
 ## Evidence
 
 The page **Evidence** (`areas/<area>/evidence`) is there when the area has the part [`organization_rules`](runtime.md#new-parts-of-an-area), for administrators and auditors. It shows for a time of up to 400 days how often each kind of thing that proves

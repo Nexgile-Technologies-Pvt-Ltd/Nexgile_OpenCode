@@ -14,6 +14,7 @@ export * from './harm-choices.ts'
 /** The ready rules in words by name, without what a model reads of them: that is long, and stands in `content-rules`. */
 export { isQuestionId, nameOfQuestion, type QuestionId } from '../content-rules/judged/names.ts'
 export { checkIn, JUDGED_CHECK } from '../content-rules/judged/without.ts'
+export { saidNoIn } from '../content-rules/said-no.ts'
 
 /** The kinds that are personal data, in the order in which people ask for them. A key or a token is none, and those of `SHAPES_BY_CHOICE` are asked for one by one. */
 export const PERSONAL_SHAPES = [

@@ -111,6 +111,9 @@ export function MapPicture({ handle, scene, chosen, way = NO_WAY, inset, lid, is
   /** The box that gets the focus as soon as it has its button. */
   const wanted = useRef<string | null>(null)
   const [said, setSaid] = useState('')
+  /** Where the picture begins on the screen, and how near it is. */
+  const corner = useRef({ x: 0, y: 0, zoom: 1 })
+  const unit = useRef(1)
   /** What of the scene is drawn from here: all of it, or of a large one a part, or marks that stand for many. */
   const [drawn, setDrawn] = useState<Scene>(scene)
   const seen = useRef<Scene>(scene)
@@ -140,6 +143,13 @@ export function MapPicture({ handle, scene, chosen, way = NO_WAY, inset, lid, is
     setZoom(near)
     if (near >= NEAR) heard.current.onNear?.(keys)
   }, [])
+  /** The buttons over the picture as it is painted now. */
+  const layOver = useCallback((): void => {
+    const { x, y, zoom: near } = corner.current
+    if (!over.current) return
+    over.current.style.transform = `translate(${x}px, ${y}px) scale(${near / unit.current})`
+    over.current.style.setProperty('--near', String(near / unit.current))
+  }, [])
   // in this order: first the picture, then what lies over its edges, which says where everything fits, and then what it shows
   useLayoutEffect(() => {
     const own = (stage.current = new MapStage(canvas.current!, hears.current!, {
@@ -147,9 +157,8 @@ export function MapPicture({ handle, scene, chosen, way = NO_WAY, inset, lid, is
       onPress: press,
       onRest: look,
       onPaint({ x, y, zoom: near }, { width, height }) {
-        if (!over.current) return
-        over.current.style.transform = `translate(${width / 2 - x * near}px, ${height / 2 - y * near}px) scale(${near})`
-        over.current.style.setProperty('--near', String(near))
+        corner.current = { x: width / 2 - x * near, y: height / 2 - y * near, zoom: near }
+        layOver()
       },
       onMoved: (key, to) => heard.current.onMoved(key, to),
       onDrawn: (from, to) => heard.current.onDrawn?.(from, to),
@@ -159,7 +168,12 @@ export function MapPicture({ handle, scene, chosen, way = NO_WAY, inset, lid, is
       own.close()
       stage.current = null
     }
-  }, [look])
+  }, [look, layOver])
+  const ofBox = unitAt(zoom)
+  useLayoutEffect(() => {
+    unit.current = ofBox
+    layOver()
+  }, [ofBox, layOver])
   const { top, right, bottom, left } = inset
   useLayoutEffect(() => {
     if (stage.current) Object.assign(stage.current, { inset: { top, right, bottom, left }, lid })
@@ -290,14 +304,14 @@ export function MapPicture({ handle, scene, chosen, way = NO_WAY, inset, lid, is
               onFocus={({ currentTarget }) => { setAt(key); stage.current?.bringBox(key); if (currentTarget.matches(':focus-visible')) onKeys?.() }}
               // the mouse and fingers press the picture; this is the keyboard, or a screen reader
               onClick={() => (placing !== null ? scene.box.has(key) && stage.current?.moveBox(placing, scene.box.get(key)!) : of !== undefined ? stage.current?.goInto(key) : isOpen === undefined ? onChoose(key) : onGroup(key))}
-              style={{ left: span.x, top: span.y, width: span.width, height: span.height, borderRadius: 10 }}
+              style={{ left: span.x * ofBox, top: span.y * ofBox, width: span.width * ofBox, height: span.height * ofBox, borderRadius: 10 * ofBox }}
               className="absolute bg-transparent outline-none focus-visible:[outline:calc(3px/var(--near,1))_solid_var(--accent-text)] focus-visible:[outline-offset:calc(2px/var(--near,1))]"
             />
           ))}
           {[...people].map(([key, people]) => {
             const { spot, width, height } = stops.get(key)!
             return (
-              <div key={key} aria-hidden="true" className="absolute flex w-max gap-0.5 [transform:translate(-100%,calc(-50%-var(--lift)/var(--near,1)))_scale(calc(1/var(--near,1)))] origin-right" style={{ left: spot.x + width / 2, top: spot.y - height / 2, '--lift': zoom < SMALL && !drawn.isFar ? '16px' : '0px' } as CSSProperties} data-faces-at={key}>
+              <div key={key} aria-hidden="true" className="absolute flex w-max gap-0.5 [transform:translate(-100%,calc(-50%-var(--lift)/var(--near,1)))_scale(calc(1/var(--near,1)))] origin-right" style={{ left: (spot.x + width / 2) * ofBox, top: (spot.y - height / 2) * ofBox, '--lift': zoom < SMALL && !drawn.isFar ? '16px' : '0px' } as CSSProperties} data-faces-at={key}>
                 {people.slice(0, people.length > MOST_FACES ? MOST_FACES - 1 : MOST_FACES).map((person) => <span key={person.id} className="rounded-full bg-raised shadow-lift-1"><Face person={person} className="size-6" /></span>)}
                 {people.length > MOST_FACES && <span className="rounded-full bg-raised shadow-lift-1"><span className="grid size-6 place-items-center rounded-full bg-fill-hover text-[0.625rem] font-semibold">+{people.length - MOST_FACES + 1}</span></span>}
               </div>
@@ -316,6 +330,11 @@ export function MapPicture({ handle, scene, chosen, way = NO_WAY, inset, lid, is
     </div>
   )
 }
+/**
+ * A pixel of the picture in pixels of the buttons: about what it is on the screen, and never more than one. From far away a group is 30,000 pixels wide. Were its button as
+ * large and made small by its parent alone, a browser that keeps what it has painted in its own size (WebKit) would take seconds for the line around what has the focus.
+ */
+const unitAt = (zoom: number): number => (zoom > 0 && zoom < 1 ? 2 ** Math.round(Math.log2(zoom)) : 1)
 /** A mark of the picture from far away. A box of the map, also a folded group, is none. */
 const isFarMark = (scene: Scene, key: string): boolean => !scene.box.has(key)
 const nearest = ({ boxes }: Scene, { x, y }: Point, except: readonly string[] = []): string | null => {

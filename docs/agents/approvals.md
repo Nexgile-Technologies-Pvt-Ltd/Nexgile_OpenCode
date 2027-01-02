@@ -19,6 +19,19 @@ An approval is for one action with one input. It is bound to a digest (SHA-256) 
 
 When an agent has [calculated with code](calculate.md#what-it-says-about-a-decision) and asks for an action with an amount of money that nobody else has said, a person is asked, also where the package asks for no approval. The page of the approval says so, and shows the program beside the values on which the action rests. The people who approve this action otherwise decide. Where the package names nobody, those who answer for the action (`owner`) are asked.
 
+## An amount below zero
+
+Many systems keep a credit note as an amount with a minus: -4,000. It is as much money as 4,000, and it is not "above 500". So an approval with `when: decimal(${input.amount}) > 500` asks nobody about it. [The check of a package](checks.md#approval_not_below_zero) warns where that can happen. Write one of the two:
+
+- The amount is never below zero: `minimum: "0"` at the field in `input`. The Runtime refuses every other one, and nobody is asked because nothing is done.
+- It can be: `when: decimal(${input.amount}) > 500 or decimal(${input.amount}) < -500`.
+
+A [limit](package-format.md#limits) that adds amounts up (`sum_of`) refuses an amount below zero by itself: otherwise a credit note would make room for a payment. Where [small ones are added up](#a-large-amount-in-small-parts) for an approval, a person is asked about each one below zero. So the check is quiet in both cases.
+
+Programs write the minus in many ways: `-500.00`, `−500.00`, `EUR -500.00`, `-€500.00`, and `500.00-` in lists out of SAP. The Runtime takes them for the same amount wherever it compares one text with another: an answer with what it was read in, a [translation](#in-another-language) with its text, and two sentences that an agent [remembers](memory.md). `(500.00)`, `500.00 CR` and `500,00 H` can mean either, so they are never taken for a mistake by themselves.
+
+On an approval page, in emails and in chats the minus stands right at the digits, `EUR -4,000.00`, so that no line ends between the two.
+
 ## A day or a number that can be read in two ways
 
 A letter says "Please deliver it on 03/04/2027". In London that is 3 April, in Chicago 4 March. "1.234 kg" is more than a ton in Berlin and a little more than a kilogram in Dublin. An agent that takes such a value over has chosen one of two, and a delivery that was moved to the wrong month looks like every other one.
@@ -55,6 +68,10 @@ areas:
 ## What a system asks for by itself
 
 Some changes wait for a person, also where the package asks for no approval: a post that everybody can see, a mail to many people, something that is gone for good. The [description of the ready connection](ready-connections.md#a-person-says-yes-first) says which ones and why, and the page of the approval tells the reason. The people who approve this action otherwise decide. Where the package names nobody, those who answer for the action (`owner`) are asked. An administrator can write actions that need no yes in this area into the settings of the connection (`asks_nobody`). Whoever takes something back has decided it themselves, so nobody else is asked for that reason.
+
+## Somebody has said no
+
+Whoever does not want that a program decides about them stands in the [list of the area](said-no.md). Each action about them then waits for a yes, also one that the agent otherwise does by itself. The page says so, with the number of the entry.
 
 ## What would come of it
 

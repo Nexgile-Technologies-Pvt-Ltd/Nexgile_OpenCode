@@ -221,7 +221,7 @@ export function AllWork({ items, sources, hasComputer, host, heading, headingLoo
   return (
     <div ref={page} className="@container flex min-w-0 flex-col gap-4" data-testid="all-work" data-shown={rows.length}>
       <header className="flex min-w-0 flex-wrap items-end justify-between gap-x-6 gap-y-3">
-        <div className={cn('flex min-w-0 flex-col gap-1', actions && 'flex-1')}>
+        <div className={cn('flex min-w-0 flex-col gap-1', actions && 'flex-1 @max-[16rem]:basis-full')}>
           <h1 ref={heading} tabIndex={-1} className={cn('outline-none', headingLook)}>{t('allWork.title')}</h1>
           <p className="text-label text-secondary">{t(hasComputer ? 'allWork.about' : 'allWork.aboutCloud')}</p>
         </div>

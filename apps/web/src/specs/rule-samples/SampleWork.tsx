@@ -22,6 +22,7 @@ import { useLinkedInView } from '../hooks/useStaysInSight'
 import { readOldSystemQuery } from '../old-system/model'
 import type { ProjectParams } from '../old-system/useOldSystem'
 import { oldSystemStepPath, openPointPath } from '../paths'
+import { readsRecords } from '../permissions'
 import { keepKeys, keysAreOn } from '../rule-checks/keys'
 import { DrawDialog, PeopleDialog } from './dialogs'
 import { GradeCard, type GradeForm } from './GradeCard'
@@ -267,9 +268,11 @@ export function SampleWork({ client, org, project, params, systemId, seq, beside
 
   const { sample, samples, allowed } = view
   const mayDraw = allowed.includes('draw')
+  /** Everybody's answers: for who draws, and still once the project's system was switched off. */
+  const seesAll = mayDraw || readsRecords(project)
   const open = samples.find((s) => s.state === 'open') ?? null
   const isMine = sample !== null && (sample.mine.isAsked || sample.mine.graded > 0)
-  const shows: RuleSampleShow[] = [...(isMine ? (['mine'] as const) : []), ...(mayDraw ? (['not_right', 'differ', 'unknown', 'all'] as const) : [])]
+  const shows: RuleSampleShow[] = [...(isMine ? (['mine'] as const) : []), ...(seesAll ? (['not_right', 'differ', 'unknown', 'all'] as const) : [])]
   const shownList = list && shows.includes(list) ? list : firstList(sample, shows)
   const onSaved = (next: RuleSample) => {
     setDialog(null)
@@ -286,10 +289,10 @@ export function SampleWork({ client, org, project, params, systemId, seq, beside
             <NoSample mayDraw={mayDraw} onDraw={() => setDialog('draw')} />
           ) : sample.state === 'open' && sample.mine.isAsked ? (
             <GradeNow key={sample.id} {...{ client, params, place, sample, seq, changing, onStale }} userId={me} onChanging={setChanging} onSample={onSample} />
-          ) : (
+          ) : project.switchedOff && sample.state === 'open' ? null : (
             <NotGrading sample={sample} mayDraw={mayDraw} onPeople={() => setDialog('people')} />
           )}
-          {sample && (mayDraw || allowed.includes('grade')) && <VerdictFiles key={`files:${sample.id}`} client={client} params={params} sample={sample} at={place} seq={seq} mayBring={mayDraw} />}
+          {sample && (seesAll || allowed.includes('grade')) && <VerdictFiles key={`files:${sample.id}`} client={client} params={params} sample={sample} at={place} seq={seq} mayBring={mayDraw} seesFiles={seesAll} />}
         </div>
         {(sample || beside) && (
           <div className={`flex min-w-0 flex-col gap-4 ${sample ? '@3xl:col-start-2 @3xl:row-span-2 @3xl:row-start-1' : ''}`}>

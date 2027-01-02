@@ -1,6 +1,6 @@
 /** What a person writes into the form of a question. Whether the Runtime takes it, apps/agent-console/e2e/inbox.e2e.ts tests with the real one. */
 import { expect, test } from 'bun:test'
-import { answerOf, fieldsOf, readAnswer, wordsOf, type Written } from '../index.ts'
+import { answerOf, decimalOf, fieldsOf, readAnswer, wordsOf, type Written } from '../index.ts'
 
 const FORM = {
   type: 'object',
@@ -81,4 +81,10 @@ test('the words of the form for its choices, its days and its files stand in the
   expect(fieldsOf(invoice)[0]).toMatchObject({ kind: 'file', types: ['application/pdf'], maxBytes: 5 })
   expect(fieldsOf(invoice, { invoice: { maxBytes: 3 } })[0]).toMatchObject({ types: ['application/pdf'], maxBytes: 3 })
   expect(readAnswer([address!, odd!], { address: 'old', toString: 'old' }, [], String)).toEqual({ address: 'The one of last year', toString: 'old' } as never)
+})
+
+test('an amount below zero, as people and lists write it', () => {
+  for (const [typed, plain] of [['-500,00', '-500.00'], ['−500,00', '-500.00'], ['−500', '-500'], ['500,00-', '-500.00'], ['500.00 -', '-500.00'], ['-0.5', '-0.5'], ['500-', '500-'], ['--5', '--5'], ['5,000-', '5,000-'], ['5-3', '5-3']] as const) {
+    expect([typed, decimalOf(typed)]).toEqual([typed, plain])
+  }
 })

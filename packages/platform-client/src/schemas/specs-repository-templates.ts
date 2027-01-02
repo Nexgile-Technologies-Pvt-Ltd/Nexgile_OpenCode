@@ -194,7 +194,7 @@ const session = { auth: 'session', scope: 'org' } as const
 export const SPECS_REPOSITORY_TEMPLATE_ROUTES = {
   'specs.repositoryTemplates.list': defineRoute({ id: 'specs.repositoryTemplates.list', method: 'GET', path: TEMPLATES, params: OrgParams, response: RepositoryTemplateList, ...session }),
   'specs.repositoryTemplates.create': defineRoute({ id: 'specs.repositoryTemplates.create', method: 'POST', path: TEMPLATES, params: OrgParams, body: SaveRepositoryTemplateBody, response: SavedRepositoryTemplate, status: 201, idempotency: 'supported', ...session }),
-  'specs.repositoryTemplates.update': defineRoute({ id: 'specs.repositoryTemplates.update', method: 'PUT', path: `${TEMPLATES}/:templateId`, params: TemplateParams, body: UpdateRepositoryTemplateBody, response: SavedRepositoryTemplate, ...session }),
+  'specs.repositoryTemplates.update': defineRoute({ id: 'specs.repositoryTemplates.update', method: 'PUT', path: `${TEMPLATES}/:templateId`, params: TemplateParams, body: UpdateRepositoryTemplateBody, response: SavedRepositoryTemplate, ...session, idempotency: 'supported' }),
   'specs.repositoryTemplates.delete': defineRoute({ id: 'specs.repositoryTemplates.delete', method: 'DELETE', path: `${TEMPLATES}/:templateId`, params: TemplateParams, response: z.undefined(), status: 204, ...session }),
   'specs.repositoryTemplates.rule': defineRoute({ id: 'specs.repositoryTemplates.rule', method: 'PUT', path: '/api/v1/orgs/:orgId/repository-name-rule', params: OrgParams, body: RepositoryNameRuleBody, response: RepositoryNameRuleAnswer, ...session }),
   'specs.repositoryCreations.list': defineRoute({ id: 'specs.repositoryCreations.list', method: 'GET', path: CREATIONS, params: ProjectParams, response: RepositoryCreationList, ...session }),

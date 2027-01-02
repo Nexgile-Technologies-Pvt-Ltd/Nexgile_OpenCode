@@ -10,9 +10,10 @@ import type { OrgTx } from '@nexgile/db'
 import { DATA_LIMITS, DATA_REASONS, type DataAnswerCard, type DataAnswerLook, type DataNoAnswer, type DataReason } from '@nexgile/platform-client'
 import { bytesOf, sourcesOf, usdOf } from '@nexgile/shared/databases'
 import { ANSWER_LIMITS, type AnswerCard, type AnswerSource, makeAnswer } from '@nexgile/shared/databases/answer'
-import { heldInCents, judged, leadsElsewhere, notKnownBefore, notNamed, notOfTime, onlyOne, onlyYes } from '@nexgile/shared/databases/answer-notes'
+import { ASKS_MORE, heldInCents, judged, leadsElsewhere, notKnownBefore, notNamed, notOfTime, onlyOne, onlyYes } from '@nexgile/shared/databases/answer-notes'
 import { BESIDE, isInTime } from '@nexgile/shared/databases/answer-words'
 import { yearOverIn } from '@nexgile/shared/databases/model-words'
+import { secondAsked } from '@nexgile/shared/databases/second-asked'
 import { NO_NUMBER, notesNow, whyNoAnswer } from '../../data-connections/answers.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
 import type { RowsPart } from '../../data-connections/ask.ts'
@@ -120,12 +121,14 @@ export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, 
   if (checked && isNoCount(checked, other?.isCount)) return { no: { why: 'other', message: TOO_MANY }, isForModel: true, isOfCheck: true }
   const numbers = asked.question.uses.flatMap(({ kind, id }) => (kind === 'number' ? [id] : []))
   const stands = await whatStandsThere(env, asking, { query: asked.question.question, asking: look.question, numbers, notes: asked.answer.notes, seen }, (small) => lookInMap(env, asking, { title: `${title} (what stands there)`, query: small }, signal))
-  const beside = isCount ? null : numbersBeside(asked.answer, look, query, isAgain)
+  const asksMore = secondAsked(look.question) !== null
+  const beside = isCount ? null : numbersBeside(asked.answer, look, query, { isAgain, asksMore })
+  const isOfSeveral = beside !== null && !isOfOneUnit(asked.answer, beside)
   const byName = withNames(look, asked, checked)
   const named = { ...(isCount ? { ...look, valueColumn: HOW_MANY, labelColumn: null, seriesColumn: null, row: 'last' as const } : byName), checkColumn: checked && (other?.isCount ? HOW_MANY : byName.checkColumn) }
   const { notes, stopped } = noteIds.length === 0 ? { notes: [], stopped: null } : await env.db.withOrg(asking.orgId, async (tx) => notesNow(tx, env, { connectionId: (await connectionsFor(tx, asking)).map(({ id }) => id), userId: asking.userId, readers: asking.readers }, noteIds), { name: 'map_ask.notes_of_map' })
   if (stopped) return { no: stopped, isForModel: false }
-  const wanted = beside === null ? named : { ...named, labelColumn: NAMES, seriesColumn: null, valueColumn: VALUES, row: 'all' as const, checkColumn: checked && VALUES }
+  const wanted = beside === null ? named : { ...named, labelColumn: NAMES, seriesColumn: null, valueColumn: VALUES, row: 'all' as const, checkColumn: checked && VALUES, ...(isOfSeveral && { unit: null }) }
   const { columns } = asked.answer
   const called = (column: CheckedColumn): string => spoken(column, columns, asked.question)
   const sources = [sourceOf(asked, asking, isCount), checked && sourceOf(checked, asking, other?.isCount === true)] as const
@@ -137,7 +140,7 @@ export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, 
   const ofRow = unitOfRow(asked.answer, wanted)
   const isNone = wanted.unit !== null && (isNoUnit(wanted.unit) || (counted !== undefined && 'formula' in counted.from && namesRows(wanted.unit, counted.from.formula, titles)))
   const unit = ofRow !== undefined ? ofRow : isNone ? null : wanted.unit
-  const inRows = (one: AnswerSource): AnswerSource => (beside === null ? one : besideEachOther(one, columns.length, beside.map((at) => ({ at, name: called(columns[at]!) }))))
+  const inRows = (one: AnswerSource): AnswerSource => (beside === null ? one : besideEachOther(one, columns.length, beside.map((at) => ({ at, name: `${called(columns[at]!)}${isOfSeveral && columns[at]!.unit != null ? ` (${columns[at]!.unit})` : ''}` }))))
   const [source, again] = [inRows(sources[0]), sources[1] && inRows(sources[1])]
   const made = makeAnswer({ look: checked === null ? { ...wanted, unit, checkColumn: null, checkedHow: null, because: wanted.because ?? '' } : { ...wanted, unit }, asked: source, checked: again, notes, isAgain })
   const days = daysOf(asked.answer)
@@ -160,7 +163,9 @@ export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, 
   const leftIn = isZero ? [] : await neverLeft(env, asking, asked.question.question, (small) => lookInMap(env, asking, { title: `${title} (what its words are)`, query: small }, signal))
   const isOfYear = asked.question.uses.some(({ kind }) => kind === 'word')
   const ofYear = await saysByCalendar(env, asking, look.question, { query, days, isOfYear })
-  const says = [...ofYear, ...(stands.unsaid === null ? [] : [notNamed(stands.unsaid)]), ...stands.inCents.map(({ title, cents }) => heldInCents(title, cents)), ...(stands.own === null ? [] : [`${OWN_NUMBER}: ${stands.own.name} (${stands.own.title}).`]), ...(stands.led === null ? [] : [leadsElsewhere(stands.led.title, stands.led.of, stands.led.from)]), ...(stands.judged === null || notes.some(({ about, note }) => hasWords(`${about} ${note}`, stands.judged!)) ? [] : [judged(stands.judged)]), ...stands.flags.map(({ title, of }) => onlyYes(title, of)), ...(others.length > 0 ? [onlyOne(called(columns[at]!), others.map(called))] : []), ...(over === null ? [] : [notOfTime(over)]), ...never, ...leftIn, ...withoutLine(query, asked.answer), ...(stands.inPlace === null ? [] : [stands.inPlace.says]), ...stands.named.map((one) => one.says), ...stands.guessed]
+  // a list answers more than one thing, and a number with a name beside it too: "which customer paid the most, and how much?"
+  const isHalf = asksMore && made.card.kind === 'number' && !made.card.points
+  const says = [...(isHalf ? [ASKS_MORE] : []), ...ofYear, ...(stands.unsaid === null ? [] : [notNamed(stands.unsaid)]), ...stands.inCents.map(({ title, cents }) => heldInCents(title, cents)), ...(stands.own === null ? [] : [`${OWN_NUMBER}: ${stands.own.name} (${stands.own.title}).`]), ...(stands.led === null ? [] : [leadsElsewhere(stands.led.title, stands.led.of, stands.led.from)]), ...(stands.judged === null || notes.some(({ about, note }) => hasWords(`${about} ${note}`, stands.judged!)) ? [] : [judged(stands.judged)]), ...stands.flags.map(({ title, of }) => onlyYes(title, of)), ...(others.length > 0 ? [onlyOne(called(columns[at]!), others.map(called))] : []), ...(over === null ? [] : [notOfTime(over)]), ...never, ...leftIn, ...withoutLine(query, asked.answer), ...(stands.inPlace === null ? [] : [stands.inPlace.says]), ...stands.named.map((one) => one.says), ...stands.guessed]
   // the unit beside the number says it already, and a column that the card does not show is no matter of it
   const shown = [...says, ...(made.card.says ?? []).filter((note) => (beside !== null && made.card.unit !== CENTS) || !note.endsWith(`${IN_CENTS}.`))]
   // the sources say it with their names before it, and the card says it as of one source (ACR-5)
@@ -254,16 +259,16 @@ const withoutCents = ({ unit }: { unit?: string | null }): string | null => (uni
 /**
  * `now` and `before` in one row: both were asked for, and a card with the first one alone would say half of it. Also where the row has the name of what was asked about, such as France, which a model
  * writes into it of its own accord. And where it names one of them, but they are the same number at two times. Null: there is one number, or they are not of one kind, and then whoever asks says
- * which one is meant.
+ * which one is meant. `asksMore`: both were asked for with words of their own, such as "how many, and over what amount", and each says its unit.
  */
-function numbersBeside({ columns, rows }: AcrossAnswer, { valueColumn, labelColumn, row }: DataAnswerLook, query: string, isAgain: boolean): number[] | null {
+function numbersBeside({ columns, rows }: AcrossAnswer, { valueColumn, labelColumn, row }: DataAnswerLook, query: string, { isAgain, asksMore }: { isAgain: boolean; asksMore: boolean }): number[] | null {
   const hasKey = columns.some(({ from }) => 'key' in from)
   if (rows.length !== 1 || (isAgain && valueColumn !== null)) return null
   const numbers = columns.flatMap(({ from }, at) => ('key' in from ? [] : [at]))
   if (row !== 'all' && (hasKey || labelColumn !== null || valueColumn !== null) && !isOneAtTimes(query, numbers)) return null
-  const first = columns[numbers[0] ?? 0]!
-  return numbers.length > 1 && numbers.every((at) => (columns[at]!.kind === 'whole' || columns[at]!.kind === 'number') && withoutCents(columns[at]!) === withoutCents(first)) ? numbers : null
+  return numbers.length > 1 && numbers.every((at) => columns[at]!.kind === 'whole' || columns[at]!.kind === 'number') && (asksMore || isOfOneUnit({ columns }, numbers)) ? numbers : null
 }
+const isOfOneUnit = ({ columns }: Pick<AcrossAnswer, 'columns'>, numbers: readonly number[]): boolean => new Set(numbers.map((at) => withoutCents(columns[at]!))).size < 2
 /** The same numbers, each with its name, one below the other: `now`, or `FR, now` where the row has a name. `of`: so many columns the numbers were found in. */
 function besideEachOther(source: AnswerSource, of: number, numbers: ReadonlyArray<{ at: number; name: string }>): AnswerSource {
   const { columns, rows } = source.rows

@@ -394,6 +394,7 @@ describe('a question of a try', () => {
     expect(words(show({ ask: approval({ askedBy: 'reading-check', because: null }) }))).toContain('can be read in two ways, such as 03/04/2027.')
     expect(words(show({ ask: approval({ askedBy: 'answered-check', because: null }) }))).toContain('Somebody else has answered the customer already, so a person decides')
     expect(words(show({ ask: approval({ askedBy: 'taken-back-check', because: null }) }))).toContain('It was done before, and a person took it back.')
+    expect(words(show({ ask: approval({ askedBy: 'said-no', because: null }) }))).toContain('Somebody whom it is about has said no to what agents do with them.')
     expect(words(show({ ask: approval({ askedBy: 'system-check', because: null }) }))).toContain('The system wants a person to say yes first,')
     expect(words(show({ ask: approval({ because: null }) }))).toContain('asks for a yes every time')
   })
