@@ -123,6 +123,16 @@ export interface App {
 export const NAME = /^[\p{L}_][\p{L}\p{N}_]{0,127}$/u
 /** What a record has under this name. Nothing that each object of this language has. */
 export const toldOf = (record: Readonly<Record<string, unknown>>, name: string): unknown => (Object.hasOwn(record, name) ? record[name] : undefined)
+/** The same for a system that writes each field that it was asked for, also one without a value. One that is not there is no empty one: a sum would be too small, and nobody would know. */
+export function givenIn(title: string, table: string, record: Readonly<Record<string, unknown>>, name: string): unknown {
+  const value = toldOf(record, name)
+  if (value === undefined) throw new SqlFailure('refused', 'no_column', `${title} did not give "${name}" of "${table}", although it was asked for. Leave it out of the question.`)
+  return value
+}
+/** Groups of which each one stands there once. The same one again would count twice. */
+export function eachOnce(title: string, table: string, groups: ReadonlyArray<Readonly<Record<string, unknown>>>, by: readonly string[]): void {
+  if (new Set(groups.map((group) => JSON.stringify(by.map((name) => toldOf(group, name) ?? null)))).size < groups.length) throw new SqlFailure('refused', 'bad_answer', `${title} gives the same group of "${table}" more than once, so a sum of them would be too large.`)
+}
 
 const DAY = String.raw`\d{4}-\d\d-\d\d`
 const CLOCK = String.raw`\d\d:\d\d(?::\d\d(?:\.\d{1,12})?)?`
