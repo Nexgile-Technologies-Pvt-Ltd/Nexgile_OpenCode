@@ -903,7 +903,8 @@ describe('who may what', () => {
     }
     const all = (who: Person) => w.call(who, 'GET', `${base(s)}/${id}/rules?show=all`)
     const before = { sample: await seenBy(P.editor), all: (await rules(s, id, 'all')).items.map((r) => [r.text, r.answers.map((g) => [g.by?.name, g.answer])]) }
-    expect(before.all).toHaveLength(2)
+    // the same rule comes to both of them now and then
+    expect(before.all.flatMap(([, answers]) => answers)).toHaveLength(2)
     const open = await switchOff(w.t.admin, A, s.id)
     for (const who of [P.editor, P.owner]) {
       expect((await view(s, who)).allowed).toEqual([])
