@@ -27,6 +27,7 @@ let turns: Array<RelayOrder[] | Refused | Error | { orders: RelayOrder[]; unknow
 /** What the next requests that bring an answer or a file end with. */
 let noes: Array<Refused | Error>
 let identity: () => Identity | null
+let worker: Worker
 
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), 'relay-worker-'))
@@ -41,8 +42,9 @@ const nexgile = {
   async work(_me: Identity, body: RelayWorkInput) {
     asked.push(structuredClone(body))
     const turn = turns.shift()
-    // whatever is worked on ends first
+    // whatever is worked on ends first, however slow the machine is
     if (turn === undefined) {
+      for (const end = Date.now() + 2_000; worker['busy'].size + worker['busyGit'].size > 0 && Date.now() < end;) await Bun.sleep(5)
       await Bun.sleep(20)
       stop.abort()
       throw new Error('stopped')
@@ -75,7 +77,8 @@ async function worked(...sources: WorkerSource[]): Promise<void> {
 }
 async function workedWith(git: GitWork | null, ...sources: WorkerSource[]): Promise<void> {
   const log = (event: string, fields: LogFields = {}) => void logged.push([event, fields])
-  await new Worker({ server: nexgile, identity: () => identity(), sources, ...(git ? { git } : {}), temp: join(folder, 'temp'), log: { info: log, warn: log }, sleep: async (ms) => void waits.push(ms) }).run(stop.signal)
+  worker = new Worker({ server: nexgile, identity: () => identity(), sources, ...(git ? { git } : {}), temp: join(folder, 'temp'), log: { info: log, warn: log }, sleep: async (ms) => void waits.push(ms) })
+  await worker.run(stop.signal)
 }
 const list = (id: string, of = 'wiki'): RelayOrder => ({ id, do: 'list', source: of, marker: null, runId: RUN })
 const read = (id: string, over: object = {}): RelayOrder => ({ id, do: 'read', source: 'wiki', item: { externalId: '7', version: '1' }, maxBytes: 100, ...over }) as RelayOrder
