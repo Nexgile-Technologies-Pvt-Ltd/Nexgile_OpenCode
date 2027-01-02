@@ -135,12 +135,13 @@ describe('splitMessages', () => {
     expect(asked.filter((file) => !file.startsWith('apps/web/'))).toEqual([])
   })
 
+  // every one of them: a busy machine takes longer than Bun's 5 s
   test('no page of this app has a text that its strings would miss at first', async () => {
     const messages = JSON.parse(readFileSync(resolve(import.meta.dir, '../../../../packages/shared/src/i18n/locales/en.json'), 'utf8')) as Record<string, string>
     const src = resolve(import.meta.dir, '../../src')
     const codes = [...new Bun.Glob('**/*.{ts,tsx}').scanSync(src)].filter((file) => !/__tests__|\.test\./.test(file)).map((file) => readFileSync(resolve(src, file), 'utf8'))
     expect(textsBuiltUnseen(messages, codes)).toEqual([])
-  })
+  }, 60_000)
 
   test('code that only looks like a key (a property path, a sentence) names nothing', () => {
     const { shell } = splitMessages(MESSAGES, ['props.current.view; const note = "See the docs."; a.b.c()'])
