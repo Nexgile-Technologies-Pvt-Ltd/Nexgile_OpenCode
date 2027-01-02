@@ -11820,6 +11820,7 @@
   "projectGoal.form.problem.number": "Write a number, such as 10 or 10.5.",
   "projectGoal.form.problem.past": "This day is over.",
   "projectGoal.form.problem.time": "Write a time.",
+  "projectGoal.form.problem.twoWays": "This can be read in two ways. Write 1500 for a thousand and a half, and 1.5 for one and a half.",
   "projectGoal.form.problem.zone": "Choose a time zone.",
   "projectGoal.form.reach": "What is the goal?",
   "projectGoal.form.removeGuard": "Remove number {{number}}",

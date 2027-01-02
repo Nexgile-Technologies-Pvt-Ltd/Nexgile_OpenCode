@@ -39,6 +39,8 @@ import { usePermittedPermissionMode } from '@/hooks/useAvailablePermissionModes'
 import { permissionLevelLabelKey } from '@/lib/permission-labels'
 import { useSameOpening } from '@/hooks/useTypedOn'
 import { SavingFields } from '@/components/ui/saving-fields'
+import { readTypedNumber } from '@nexgile/ui/typed-number'
+import { typedNumberWords } from '@/lib/typed-number-words'
 
 // Client-side fallback for async generate, for a result push that never arrives. The server
 // always pushes one, failing a stalled turn after 90 s without progress and capping each of its
@@ -875,6 +877,8 @@ export function TaskEditor({
 
   // Create the task (write task.yaml + orchestrator session). When `run` is true, also start a
   // run; otherwise the task tile just lands on the board in ToDo for the user to run later.
+  const repairs = readTypedNumber(maxRepairs, { isWhole: true })
+  const repairsProblem = typedNumberWords(t, maxRepairs, { isWhole: true, least: 0, most: MAX_REPAIR_ATTEMPTS_CAP })
   const sameOpening = useSameOpening()
   async function submit(run: boolean) {
     if (!title.trim()) {
@@ -889,6 +893,10 @@ export function TaskEditor({
       toast.error(t('tasks.toastNeedPrompt'))
       return
     }
+    if (repairsProblem) {
+      toast.error(t('tasks.maxRepairs'), { description: repairsProblem })
+      return
+    }
     // Edit mode pins the existing slug so the title can change without forking a new task folder
     // and orphaning the bound orchestrator session.
     const spec = buildSpec(
@@ -896,7 +904,7 @@ export function TaskEditor({
         title,
         goal,
         acceptanceCriteria,
-        maxRepairs: maxRepairs.trim() === '' ? undefined : Number(maxRepairs),
+        maxRepairs: repairs.is === 'number' ? repairs.value : undefined,
         projectId,
         orchModel,
         orchConnection,
@@ -1210,11 +1218,10 @@ export function TaskEditor({
 
             <FieldRow label={t('tasks.maxRepairs')}>
               <Input
-                type="number"
                 inputMode="numeric"
-                min={0}
-                max={MAX_REPAIR_ATTEMPTS_CAP}
+                autoComplete="off"
                 value={maxRepairs}
+                aria-invalid={repairsProblem !== null || undefined}
                 onChange={(e) => setMaxRepairs(e.target.value)}
                 placeholder={String(DEFAULT_REPAIR_ATTEMPTS)}
                 title={t('tasks.maxRepairsHint')}
