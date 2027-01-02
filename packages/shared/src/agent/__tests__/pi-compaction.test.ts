@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'bun:test';
 import { PiAgent } from '../pi-agent.ts';
 import { AbortReason } from '../backend/types.ts';
 import { nothingToCompactNote } from '../pi-agent/chat.ts';
+import { setSideUsageListener, type SideUsage } from '../side-usage.ts';
 
 const agents: PiAgent[] = [];
 function makeAgent(): any {
@@ -50,6 +51,27 @@ describe('Pi manual compaction RPC', () => {
     expect(events[0].message).toBe('Compacting conversation...');
     expect(events[1].contextUsage).toMatchObject({ usedTokens: 12_000, limitTokens: 469_000 });
     expect(events[2].compactionTrigger).toBe('manual');
+  });
+
+  it('its end says what the summary used, also where it failed, and what the chat takes now', async () => {
+    const agent = makeAgent();
+    const used = { type: 'side_usage', model: 'm', tokens: { input: 80_000, output: 900, cacheRead: 5, cacheWrite: 0 }, costUsd: 0.25, isOfTurn: true };
+    const billedTokens = { input: 80_000, output: 900, cacheRead: 5, cacheWrite: 0 };
+    agent.send = (msg: any) => {
+      if (msg.type !== 'compact') return;
+      agent.handleLine(JSON.stringify(used));
+      agent.handleCompactResult({ type: 'compact_result', id: msg.id, success: true, result });
+    };
+    expect((await collect(agent.chatImpl('/compact'))).at(-1)).toMatchObject({ type: 'complete', usage: { costUsd: 0.25, outputTokens: 900, inputTokens: 12_000, billedTokens } });
+    agent.send = (msg: any) => {
+      if (msg.type !== 'compact') return;
+      agent.handleLine(JSON.stringify(used));
+      agent.handleCompactResult({ id: msg.id, success: false, errorMessage: 'Summary failed' });
+    };
+    expect((await collect(agent.chatImpl('/compact'))).at(-1)).toMatchObject({ type: 'complete', usage: { costUsd: 0.25, billedTokens } });
+    // One that asked the model for nothing has none
+    agent.send = (msg: any) => { if (msg.type === 'compact') agent.handleCompactResult({ id: msg.id, success: false, errorMessage: 'Already compacted' }); };
+    expect((await collect(agent.chatImpl('/compact'))).at(-1)).toEqual({ type: 'complete' });
   });
 
   it('treats an empty successful response as failure, not successful plan acceptance', async () => {
@@ -166,5 +188,58 @@ describe('what the agent is told once, in a chat that is shortened in the middle
     const line = (event: object) => [...agent.adapter.adaptEvent({ type: 'compaction_end', reason: 'threshold', result, aborted: false, ...event })].find((one: any) => one.type === 'info');
     expect(line({ isSaidAgain: true })).toMatchObject({ compactionTrigger: 'auto', isSaidAgain: true });
     expect(line({})).not.toHaveProperty('isSaidAgain');
+  });
+});
+
+describe('what a summary in the middle of a run used', () => {
+  const used = JSON.stringify({ type: 'side_usage', model: 'm', tokens: { input: 30_000, output: 900, cacheRead: 50_000, cacheWrite: 0 }, costUsd: 0.25, isOfTurn: true });
+  const answer = { role: 'assistant', content: [{ type: 'text', text: 'Done.' }], stopReason: 'stop', usage: { input: 1_000, output: 100, cacheRead: 60_000, cacheWrite: 0, totalTokens: 61_100, cost: { total: 0.5 } } };
+  afterEach(() => { setSideUsageListener(null); });
+  const beside = () => {
+    const heard: SideUsage[] = [];
+    setSideUsageListener(use => { heard.push(use); });
+    return heard;
+  };
+
+  it('counts with the turn at once, so a limit knows it, and is told nobody else', async () => {
+    const heard = beside();
+    const agent = makeAgent();
+    agent.send = (msg: any) => {
+      if (msg.type !== 'prompt') return;
+      agent.handleSubprocessEvent({ type: 'agent_start' });
+      agent.handleSubprocessEvent({ type: 'message_end', message: answer });
+      agent.handleLine(used);
+      agent.handleLine(used);
+      agent.handleSubprocessEvent({ type: 'message_end', message: answer });
+      agent.handleSubprocessEvent({ type: 'agent_end', messages: [] });
+    };
+    const events = await collect(agent.chatImpl('Read the texts.'));
+    expect(events.filter(event => event.type === 'usage_update').map(({ turn, usage }) => [turn.costUsd, usage.inputTokens])).toEqual([[0.5, 61_000], [0.75, 61_000], [1, 61_000], [1.5, 61_000]]);
+    expect(events.at(-1)).toMatchObject({
+      type: 'complete',
+      usage: { costUsd: 1.5, outputTokens: 2_000, inputTokens: 61_000, billedTokens: { input: 62_000, output: 2_000, cacheRead: 220_000, cacheWrite: 0 } },
+    });
+    expect(heard).toEqual([]);
+  });
+
+  it('comes with the first answer where the chat was shortened before it, and not with the next turn', async () => {
+    const agent = makeAgent();
+    let isFirst = true;
+    agent.send = (msg: any) => {
+      if (msg.type !== 'prompt') return;
+      agent.handleSubprocessEvent({ type: 'agent_start' });
+      if (isFirst) agent.handleLine(used);
+      isFirst = false;
+      agent.handleSubprocessEvent({ type: 'message_end', message: answer });
+      agent.handleSubprocessEvent({ type: 'agent_end', messages: [] });
+    };
+    expect((await collect(agent.chatImpl('One.'))).at(-1).usage.costUsd).toBe(0.75);
+    expect((await collect(agent.chatImpl('Two.'))).at(-1).usage.costUsd).toBe(0.5);
+  });
+
+  it('counts beside the turns where the turn was stopped before it came', () => {
+    const heard = beside();
+    makeAgent().handleLine(used);
+    expect(heard).toEqual([expect.objectContaining({ model: 'm', costUsd: 0.25, tokens: { input: 30_000, output: 900, cacheRead: 50_000, cacheWrite: 0 } })]);
   });
 });

@@ -168,8 +168,14 @@ export function handleLine(this: PiAgent, line: string): void {
     }
 
     case 'side_usage':
-      // What a side request used, whoever waits for its answer
-      reportSideUsage(this.config, typeof msg.model === 'string' ? msg.model : undefined, msg.tokens as SideTokens, Number(msg.costUsd) || 0);
+      // What a side request used, whoever waits for its answer. A summary of this chat belongs to the turn that goes on with it, and to its limits
+      if (msg.isOfTurn === true && this._isProcessing) {
+        const update = this.adapter.addToTurn(msg.tokens as SideTokens, Number(msg.costUsd) || 0);
+        // The turn of a /compact does not read the queue: its end has the sums
+        if (!this.isCompactionInFlight()) this.eventQueue.enqueue(update);
+      } else {
+        reportSideUsage(this.config, typeof msg.model === 'string' ? msg.model : undefined, msg.tokens as SideTokens, Number(msg.costUsd) || 0);
+      }
       break;
 
     case 'address_refused':

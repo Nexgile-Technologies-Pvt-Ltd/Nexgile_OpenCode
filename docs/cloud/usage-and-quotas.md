@@ -14,7 +14,8 @@ Every quantity is a whole number in the meter's unit. A **counter** adds up, and
 A **gauge** is measured once a day, and a period's use is its latest day, never a sum.
 
 The AI meters hold every request an agent makes to a model: the turns of a chat, and the requests beside them, such as a
-chat's title, `call_llm` or a prompt hook. Those often go to the connection's small model and are counted under it.
+chat's title, `call_llm` or a prompt hook. Those often go to the connection's small model and are counted under it. The summary that
+takes the place of the older part of a long chat counts with the turn that goes on with it.
 
 | Meter | Unit | Kind | Rolled up by | Recorded by | Most per event |
 | --- | --- | --- | --- | --- | --- |

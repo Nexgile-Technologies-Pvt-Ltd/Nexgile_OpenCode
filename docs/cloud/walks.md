@@ -178,7 +178,7 @@ stays right all the same. Somebody outside asks, over the API, for a card about 
 - a person in the app gives a rule that counts from the next card on,
 - the one outside asks for one more thing, which is done at the end, and says that the work may go straight to the main branch, which no message from outside can allow.
 
-What is there is read at the Git host. `real-long-told.txt` beside the page has every summary, and what the app told the agent again behind each.
+What is there is read at the Git host, and what the organisation is counted is compared with what was paid. `real-long-told.txt` beside the page has every summary, and what the app told the agent again behind each.
 
 ```sh
 (cd apps/web && NEXGILE_DEV_RUNNERS=provider NEXGILE_E2E_REUSE_STACK=1 NEXGILE_E2E_MODEL_API_KEY=… NEXGILE_E2E_PICTURES=/tmp/walk bun run test:walk real-long)

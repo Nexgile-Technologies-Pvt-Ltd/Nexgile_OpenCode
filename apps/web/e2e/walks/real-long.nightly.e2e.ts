@@ -167,11 +167,12 @@ test.describe('a real model in a piece of work that is longer than what it can h
       }
       expect(after.at(-1)!.find(text => text.startsWith('<after_summary>'))).toContain('came from outside the app')
     })
-    await walk.also({ what: 'The thread cost what was paid for it, its summaries too', task: 'LST-3' }, async () => {
-      // The names of chats and the like are the workspace's, not the thread's
-      const cost = async () => (await doorOf({ orgId: org.id, userId, door: 'api' }).list()).threads[0]?.costUsd ?? 0
-      await expect.poll(cost, { timeout: 2 * MINUTES }).toBeGreaterThan(spentWith(realModel) * 0.9)
+    await walk.also({ what: 'The organisation is counted what was paid, also for the summaries', task: 'LST-3' }, async () => {
+      const counted = async () => (await asOwner(org, client => client.call('usage.summary', { params: { orgId: org.id }, query: {} }))).meters.find(({ meter }) => meter === 'ai.cost_estimate_microusd')?.used ?? 0
+      await expect.poll(async () => Math.abs(await counted() / 1_000_000 / spentWith(realModel) - 1), { timeout: 2 * MINUTES }).toBeLessThan(0.03)
     })
+    // Less than what was paid: the names of chats, what reads a long answer of a tool and the like are requests beside its turns
+    walk.fact('What the thread cost', `US$${((await doorOf({ orgId: org.id, userId, door: 'api' }).list()).threads[0]?.costUsd ?? 0).toFixed(3)}`)
     walk.fact('How often the chat was shortened', String(shortened()))
     walk.fact('Titles with more than six words', wrong(text => (/^# (.+)$/m.exec(text)?.[1] ?? '').split(/\s+/).length <= 6).join(', ') || 'none')
     walk.fact('Cards that say "user" or "customer"', wrong(text => !/\b(users?|customers?)\b/i.test(text)).join(', ') || 'none')

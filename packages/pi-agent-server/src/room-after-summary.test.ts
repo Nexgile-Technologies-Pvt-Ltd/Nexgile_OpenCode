@@ -4,11 +4,14 @@ import { afterSummaryCharacters } from '../../shared/src/agent/core/after-summar
 import { getSessionToolProxyDefs } from '../../shared/src/agent/backend/pi/session-tool-defs.ts'
 import { piMcpToolDefs } from '../../shared/src/agent/pi-agent/subprocess.ts'
 import { DEFAULT_MCP_TOOL_SETTINGS, estimateToolDefinitionTokens, SMALL_CONTEXT_WINDOW } from '../../shared/src/mcp-config/tool-settings.ts'
+import { ensureConfigDir } from '../../shared/src/config/storage.ts'
 import { getSystemPrompt } from '../../shared/src/prompts/system.ts'
 import { createCraftSettingsManager } from './session-settings.ts'
 import { summaryTokensFor } from './summary-length.ts'
 
 const noServers = { getConnectedSlugs: () => [], isMcpSource: () => false, getProxyToolDefs: () => [] }
+// The list of the tools asks the settings whether the browser is one of them
+ensureConfigDir()
 const own = getSessionToolProxyDefs({ profile: 'default', hasEnabledSources: true, includeTeamTools: true })
 
 // The second number is the person's own "Compact context at"

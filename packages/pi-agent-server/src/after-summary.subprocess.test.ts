@@ -57,6 +57,7 @@ async function run(said: (asked: Body, n: number) => string | null | undefined, 
   const summaries: string[] = [];
   const asked: Body[] = [];
   let read = 0;
+  const counted = (body: Body) => (instructions ? Math.ceil(JSON.stringify(body).length / 4) : undefined);
   endpoint = Bun.serve({
     hostname: '127.0.0.1',
     port: 0,
@@ -65,10 +66,10 @@ async function run(said: (asked: Body, n: number) => string | null | undefined, 
       if (textOf(body.messages[0]).includes('summarization')) {
         summaries.push(textOf(body.messages.at(-1)));
         if (isRefused(summaries.length)) return new Response('{"error":{"message":"no"}}', { status: 400 });
-        return answer({ content: `Summary ${summaries.length}.` }, 'stop');
+        return answer({ content: `Summary ${summaries.length}.` }, 'stop', counted(body));
       }
       requests.push(body);
-      const sent = instructions ? Math.ceil(JSON.stringify(body).length / 4) : undefined;
+      const sent = counted(body);
       if (read >= files) return answer({ content: 'All read.' }, 'stop', sent);
       read += 1;
       return answer({ tool_calls: [{ index: 0, id: `call-${read}`, type: 'function', function: { name: 'read', arguments: JSON.stringify({ path: `text-${read}.md` }) } }] }, 'tool_calls', sent);
@@ -119,7 +120,7 @@ async function run(said: (asked: Body, n: number) => string | null | undefined, 
   send({ type: 'prompt', id: 'turn-1', message: 'Read the texts.', systemPrompt: instructions || 'You are a test.' });
   await waitFor(m => m.type === 'event' && m.event.type === 'agent_end' && !m.event.willRetry, 'the run to end');
   const ended = messages.filter(m => m.type === 'event' && m.event.type === 'compaction_end').map(m => m.event);
-  return { requests, summaries, asked, ended, send, waitFor };
+  return { requests, summaries, asked, ended, send, waitFor, used: messages.filter(m => m.type === 'side_usage') };
 }
 
 const shortened = (requests: Body[]) => requests.filter(body => body.messages.some((message: Body) => textOf(message).includes('<summary>')));
@@ -144,12 +145,15 @@ it('where a summary comes with almost every file, the words behind the one befor
   // About 4,000 tokens: less than what stays word for word, so the words behind the last summary are among the newest messages
   for (let n = 1; n <= FILES; n++) writeFileSync(join(folder, `text-${n}.md`), `Text ${n}: ${'what stood in it '.repeat(900)}`);
   const words = `${RULES} ${'And so on. '.repeat(700)}`;
-  const { requests, ended } = await run((_, n) => `<after_summary>${n}. ${words}</after_summary>`, { instructions: 'You are a test. '.repeat(7_600) });
+  const { requests, ended, summaries, used } = await run((_, n) => `<after_summary>${n}. ${words}</after_summary>`, { instructions: 'You are a test. '.repeat(7_600) });
   expect(ended.length).toBeGreaterThan(5);
   const told = shortened(requests).map(body => (body.messages.map(textOf) as string[]).filter(text => text.includes(RULES)).map(text => Number.parseInt(text.replace('<after_summary>', ''), 10)));
   // Always those behind the newest summary
   expect(told.every((numbers, at) => numbers.length === 1 && numbers[0]! >= (told[at - 1]?.[0] ?? 1))).toBe(true);
   expect(told.at(-1)).toEqual([ended.length]);
+  // Each summary is reported with what it used: the turn pays for it
+  expect(used).toHaveLength(summaries.length);
+  expect(used.filter(({ model, isOfTurn, tokens }) => model !== 'endpoint-model' || isOfTurn !== true || tokens.output !== 1 || tokens.input < 1_000)).toEqual([]);
 }, WAIT_MS * 2);
 
 it('the host is told how much there may be: a sixteenth of the room of this chat', async () => {

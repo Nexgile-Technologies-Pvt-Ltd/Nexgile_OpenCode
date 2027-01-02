@@ -148,16 +148,38 @@ export class PiEventAdapter extends BaseEventAdapter {
 
   /** What the turn's requests used so far; undefined before the first one ended. */
   private turnUsage(): AgentEventUsage | undefined {
-    if (!this.lastUsage) return undefined;
+    if (!this.lastUsage && !this.hasSummaryInTurn) return undefined;
     return {
-      inputTokens: this.lastUsage.input + (this.lastUsage.cacheRead || 0),
-      outputTokens: this.turnOutputTokens,
-      cacheReadTokens: this.lastUsage.cacheRead,
-      cacheCreationTokens: this.lastUsage.cacheWrite,
+      inputTokens: this.chatTokens(),
+      outputTokens: this.turnOutputTokens + this.turnSummaryOutputTokens,
+      cacheReadTokens: this.lastUsage?.cacheRead ?? 0,
+      cacheCreationTokens: this.lastUsage?.cacheWrite ?? 0,
       costUsd: this.turnCostUsd,
       contextWindow: this.contextWindow,
       billedTokens: { ...this.turnBilled },
     };
+  }
+
+  private chatTokens(): number {
+    return this.lastUsage ? this.lastUsage.input + (this.lastUsage.cacheRead || 0) : this.contextUsage?.usedTokens ?? 0;
+  }
+
+  /**
+   * Counts a summary of this chat with the turn that goes on with it. The engine reports it beside its messages, and for a
+   * thread with long files it was a third of what the thread cost: no limit and no budget knew of it (#2305).
+   */
+  addToTurn(tokens: { input: number; output: number; cacheRead: number; cacheWrite: number }, costUsd: number): CraftAgentEvent {
+    this.hasSummaryInTurn = true;
+    this.turnSummaryOutputTokens += tokens.output || 0;
+    this.turnCostUsd += costUsd;
+    for (const kind of ['input', 'output', 'cacheRead', 'cacheWrite'] as const) this.turnBilled[kind] += tokens[kind] || 0;
+    return { type: 'usage_update', usage: { inputTokens: this.chatTokens(), contextWindow: this.contextWindow }, turn: this.turnUsage() };
+  }
+
+  /** What a /compact used, with what the chat takes now; undefined when it asked the model for nothing. */
+  usageOfCompact(): AgentEventUsage | undefined {
+    const usage = this.hasSummaryInTurn ? this.turnUsage() : undefined;
+    return usage && { ...usage, inputTokens: this.contextUsage?.usedTokens ?? usage.inputTokens };
   }
 
   /**
@@ -190,6 +212,9 @@ export class PiEventAdapter extends BaseEventAdapter {
   // Output and cost of every assistant message in the turn (lastUsage holds only the final call)
   private turnOutputTokens = 0;
   private turnCostUsd = 0;
+  /** A summary that the turn waited for (`addToTurn`). Its words are no words of the answer. */
+  private hasSummaryInTurn = false;
+  private turnSummaryOutputTokens = 0;
   /** Billed tokens of the turn's requests, for a profile's custom prices (PRV-04). */
   private turnBilled = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 
@@ -432,6 +457,8 @@ export class PiEventAdapter extends BaseEventAdapter {
     this.messageSubTurnId = null;
     this.turnOutputTokens = 0;
     this.turnCostUsd = 0;
+    this.hasSummaryInTurn = false;
+    this.turnSummaryOutputTokens = 0;
     this.turnBilled = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
     this.turnShowedSomething = false;
     this.pulse.reset();

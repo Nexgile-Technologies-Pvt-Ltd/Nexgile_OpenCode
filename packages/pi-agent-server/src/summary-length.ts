@@ -88,6 +88,8 @@ export function keepSummariesShort(
   log: (message: string) => void,
   /** What else a request for a summary says at this moment. */
   moreRules: () => string | null = () => null,
+  /** What the requests for one summary used, also when it failed or was stopped: no message of the chat holds it. */
+  onUsed: (model: string, usage: AssistantMessage['usage']) => void = () => {},
 ): void {
   const streamSimple = runtime.streamSimple.bind(runtime)
   runtime.streamSimple = (model, context, options) => {
@@ -106,6 +108,7 @@ export function keepSummariesShort(
         log(`[summary] ${summary.length} characters where ${words} words were asked for; written again: ${usable ? text.length : `not usable (${shorter.stopReason})`}`)
         message = { ...(usable ? shorter : message), usage: usageOfBoth(message.usage, shorter.usage) }
       }
+      onUsed(model.id, message.usage)
       if (message.stopReason === 'error' || message.stopReason === 'aborted') answer.push({ type: 'error', reason: message.stopReason, error: message })
       else answer.push({ type: 'done', reason: message.stopReason === 'pending' ? 'stop' : message.stopReason, message })
       answer.end()

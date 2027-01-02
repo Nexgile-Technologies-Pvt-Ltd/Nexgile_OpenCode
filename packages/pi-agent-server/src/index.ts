@@ -329,8 +329,11 @@ interface OutboundWriteInEditorReq { type: 'write_in_editor_request'; requestId:
 interface OutboundToolExecReq { type: 'tool_execute_request'; requestId: string; toolName: string; toolCallId?: string; args: Record<string, unknown> }
 interface OutboundSessionToolCompleted { type: 'session_tool_completed'; toolName: string; args: Record<string, unknown>; isError: boolean }
 interface OutboundMiniResult { type: 'mini_completion_result'; id: string; text: string | null }
-/** What one side request used (a title, call_llm, a summary), also when it failed or was stopped: no turn's usage holds it. */
-interface OutboundSideUsage { type: 'side_usage'; model: string; tokens: { input: number; output: number; cacheRead: number; cacheWrite: number }; costUsd: number }
+/**
+ * What one side request used (a title, call_llm), also when it failed or was stopped: no turn's usage holds it. `isOfTurn`: the summary that takes the place of the
+ * older part of this chat. The turn that goes on with it pays for it.
+ */
+interface OutboundSideUsage { type: 'side_usage'; model: string; tokens: { input: number; output: number; cacheRead: number; cacheWrite: number }; costUsd: number; isOfTurn?: true }
 /** A piece of a streamed queryLlm answer (sent when the llm_query asked for `stream`) */
 interface OutboundLlmQueryDelta { type: 'llm_query_delta'; id: string; delta: string }
 interface OutboundLlmQueryResult {
@@ -641,7 +644,9 @@ async function createAuthenticatedRuntime(): Promise<{
       });
       hideBlockedProviders(modelRuntime, credentials);
       askForMoreOutput(modelRuntime, assumedOutputLimits, debugLog);
-      keepSummariesShort(modelRuntime, roomOf, debugLog, () => (afterSummary.isFollowed() ? SAID_AGAIN_RULE : null));
+      keepSummariesShort(modelRuntime, roomOf, debugLog, () => (afterSummary.isFollowed() ? SAID_AGAIN_RULE : null), (model, { input, output, cacheRead, cacheWrite, cost }) => {
+        if (input + output + cacheRead + cacheWrite > 0) send({ type: 'side_usage', model, tokens: { input, output, cacheRead, cacheWrite }, costUsd: cost.total, isOfTurn: true });
+      });
       const modelRegistry = new PiModelRegistry(modelRuntime);
 
       // A regional preset: the provider's built-in models, all at the region's API (a
